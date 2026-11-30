@@ -327,3 +327,143 @@ test "law: importing OpenSpec and exporting it again keeps every file" {
     seed=2007,
   )
 }
+
+///|
+fn pad2(n : Int32) -> String {
+  if n < 10 {
+    "0" + n.to_string()
+  } else {
+    n.to_string()
+  }
+}
+
+///|
+fn pad4(n : Int32) -> String {
+  let s = n.to_string()
+  let mut out = s
+  while out.length() < 4 {
+    out = "0" + out
+  }
+  out
+}
+
+///|
+/// A valid RFC 3339 date-time with offset, built by construction.
+#derive(Debug)
+priv struct Rfc3339Case {
+  year : Int32
+  month : Int32
+  day : Int32
+  hour : Int32
+  minute : Int32
+  second : Int32
+  offset_sign : Int32
+  offset_hour : Int32
+  offset_minute : Int32
+}
+
+///|
+fn days_in_month_law(year : Int32, month : Int32) -> Int32 {
+  match month {
+    2 =>
+      if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 {
+        29
+      } else {
+        28
+      }
+    4 | 6 | 9 | 11 => 30
+    _ => 31
+  }
+}
+
+///|
+impl @quickcheck.Arbitrary for Rfc3339Case with fn arbitrary(size, state) {
+  let u : Array[UInt32] = @quickcheck.Arbitrary::arbitrary(size + 9, state)
+  let pick = (i : Int32, m : Int32) => {
+    if u.is_empty() {
+      0
+    } else {
+      (u[i % u.length()] % m.reinterpret_as_uint()).reinterpret_as_int()
+    }
+  }
+  let year = 1970 + pick(0, 100)
+  let month = 1 + pick(1, 12)
+  let day = 1 + pick(2, days_in_month_law(year, month))
+  {
+    year,
+    month,
+    day,
+    hour: pick(3, 24),
+    minute: pick(4, 60),
+    second: pick(5, 60),
+    offset_sign: if pick(6, 2) == 0 {
+      1
+    } else {
+      -1
+    },
+    offset_hour: pick(7, 24),
+    offset_minute: pick(8, 60),
+  }
+}
+
+///|
+impl @shrink.Shrink for Rfc3339Case with fn shrink(self) {
+  let out : Array[Rfc3339Case] = []
+  if self.offset_hour > 0 || self.offset_minute > 0 {
+    out.push({ ..self, offset_hour: 0, offset_minute: 0, })
+  }
+  if self.hour > 0 || self.minute > 0 || self.second > 0 {
+    out.push({ ..self, hour: 0, minute: 0, second: 0, })
+  }
+  out.iter()
+}
+
+///|
+test "law: RFC 3339 date-time offsets match UTC arithmetic and date-only equals midnight UTC" {
+  @expect.for_all(
+    (c : Rfc3339Case) => {
+      let date = "\{pad4(c.year)}-\{pad2(c.month)}-\{pad2(c.day)}"
+      let sign = if c.offset_sign < 0 { "-" } else { "+" }
+      let offset = "\{sign}\{pad2(c.offset_hour)}:\{pad2(c.offset_minute)}"
+      let with_offset = "\{date}T\{pad2(c.hour)}:\{pad2(c.minute)}:\{pad2(c.second)}\{offset}"
+      let utc = "\{date}T\{pad2(c.hour)}:\{pad2(c.minute)}:\{pad2(c.second)}Z"
+      let midnight = "\{date}T00:00:00Z"
+      let no_offset = "\{date}T\{pad2(c.hour)}:\{pad2(c.minute)}:\{pad2(c.second)}"
+      let expected_shift = (c.offset_sign *
+        (c.offset_hour * 60 + c.offset_minute)).to_int64() *
+        60000L
+      @expect.expect_all(s => {
+        guard @okf.Instant::parse(with_offset) is Some(parsed) &&
+          @okf.Instant::parse(utc) is Some(utc_inst) &&
+          @okf.Instant::parse(date, date_only=true) is Some(date_inst) &&
+          @okf.Instant::parse(midnight) is Some(mid_inst) else {
+          s.expect(false, label="parse valid RFC 3339").to_equal(true)
+          return
+        }
+        s
+        .expect(utc_inst.millis() - parsed.millis(), label="offset shift")
+        .to_equal(expected_shift)
+        s.expect(date_inst, label="date equals midnight UTC").to_equal(mid_inst)
+        s
+        .expect(@okf.Instant::is_date_only(date), label="is_date_only date")
+        .to_equal(true)
+        s
+        .expect(
+          @okf.Instant::is_date_only(with_offset),
+          label="is_date_only datetime",
+        )
+        .to_equal(false)
+        s
+        .expect(
+          @okf.Instant::parse(no_offset, date_only=true) is None,
+          label="missing offset rejected",
+        )
+        .to_equal(true)
+      })
+    },
+    count=300,
+    max_size=12,
+    max_shrinks=100,
+    seed=2008,
+  )
+}

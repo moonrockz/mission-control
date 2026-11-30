@@ -19,18 +19,21 @@ pub(all) enum NestedLogs {
 }
 
 ///|
-/// The options for each known difference between the OKF v0.2 specification
-/// and existing tools. `Options::default()` follows the specification.
+/// The options for each known difference between the OKF specification and
+/// existing tools. `Options::default()` follows OKF v0.3; `Options::v02()`
+/// selects OKF v0.2 behavior.
 #derive(Eq, Debug)
 pub(all) struct Options {
   /// The base for relative links.
   link_base : LinkBase
-  /// The status of a concept without `status`. OKF v0.2 says `stable`.
+  /// The status of a concept without `status`. OKF says `stable`.
   status_default : Status?
   /// Which `log.md` files load.
   nested_logs : NestedLogs
-  /// Accept `YYYY-MM-DD` dates where OKF v0.2 requires a datetime.
+  /// Accept `YYYY-MM-DD` dates as the start of that day in UTC (true in v0.3).
   date_only_instants : Bool
+  /// Exclude files and directories whose names start with `.` (true in v0.3).
+  ignore_dotfiles : Bool
   /// Read the v0.1 forms `timestamp` (as `generated.at`) and a `# Citations`
   /// section (as sources).
   v01_fields : Bool
@@ -39,13 +42,28 @@ pub(all) struct Options {
 }
 
 ///|
-/// The OKF v0.2 behavior.
+/// The OKF v0.3 behavior.
 pub fn Options::default() -> Options {
   {
     link_base: FileDirectory,
     status_default: Some(Stable),
     nested_logs: AllLevels,
+    date_only_instants: true,
+    ignore_dotfiles: true,
+    v01_fields: false,
+    index_links_count: false,
+  }
+}
+
+///|
+/// The OKF v0.2 behavior.
+pub fn Options::v02() -> Options {
+  {
+    link_base: FileDirectory,
+    status_default: Some(Stable),
+    nested_logs: AllLevels,
     date_only_instants: false,
+    ignore_dotfiles: false,
     v01_fields: false,
     index_links_count: false,
   }
@@ -59,6 +77,7 @@ pub fn Options::update(
   status_default? : Status?,
   nested_logs? : NestedLogs,
   date_only_instants? : Bool,
+  ignore_dotfiles? : Bool,
   v01_fields? : Bool,
   index_links_count? : Bool,
 ) -> Options {
@@ -70,6 +89,7 @@ pub fn Options::update(
     },
     nested_logs: nested_logs.unwrap_or(self.nested_logs),
     date_only_instants: date_only_instants.unwrap_or(self.date_only_instants),
+    ignore_dotfiles: ignore_dotfiles.unwrap_or(self.ignore_dotfiles),
     v01_fields: v01_fields.unwrap_or(self.v01_fields),
     index_links_count: index_links_count.unwrap_or(self.index_links_count),
   }

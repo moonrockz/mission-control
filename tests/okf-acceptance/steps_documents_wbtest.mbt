@@ -35,6 +35,34 @@ fn configure_documents(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       Some(version),
     )
   })
+  setup.then0("the OKF version is known", () => {
+    let b = match world.loaded().bundles().iter().collect() {
+      [b, ..] => b
+      [] => fail("no bundle")
+    }
+    @expect.expect(b.knows_version()).to_equal(true)
+  })
+  setup.then0("the OKF version is unknown", () => {
+    let b = match world.loaded().bundles().iter().collect() {
+      [b, ..] => b
+      [] => fail("no bundle")
+    }
+    @expect.expect(b.knows_version()).to_equal(false)
+  })
+  setup.then2("the tags of {string} are single tag {string}", (
+    path : String,
+    tag : String,
+  ) => {
+    let (_, d) = world.doc(path)
+    @expect.expect(d.metadata().tags()).to_equal([tag])
+  })
+  setup.then2("the list field {string} of {string} is empty", (
+    key : String,
+    path : String,
+  ) => {
+    let (_, d) = world.doc(path)
+    @expect.expect(d.metadata().texts(key)).to_equal([])
+  })
   setup.then2("the keys of {string} are {string}", (
     path : String,
     keys : String,

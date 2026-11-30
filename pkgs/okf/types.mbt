@@ -459,6 +459,7 @@ pub impl Compare for LogDate with fn compare(self, other) {
 pub enum OkfVersion {
   V01
   V02
+  V03
   /// A version that this library does not know, with its text.
   Unknown(String)
 }
@@ -468,6 +469,7 @@ pub fn OkfVersion::parse(text : String) -> OkfVersion {
   match text {
     "0.1" => V01
     "0.2" => V02
+    "0.3" => V03
     _ => Unknown(text)
   }
 }
@@ -477,6 +479,7 @@ pub fn OkfVersion::to_string(self : OkfVersion) -> String {
   match self {
     V01 => "0.1"
     V02 => "0.2"
+    V03 => "0.3"
     Unknown(text) => text
   }
 }

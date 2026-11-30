@@ -60,12 +60,22 @@ pub fn Value::as_text(self : Value) -> String? {
 }
 
 ///|
-/// Reads a value as a list of texts. A scalar becomes a list with one item.
-/// Items that are not scalars are left out.
+/// Reads a value as a list of non-empty texts. A non-empty scalar becomes a
+/// list with one item (never split at commas). Null, empty strings and
+/// non-scalar items are left out (OKF v0.3, section 11.2).
 pub fn Value::as_texts(self : Value) -> Array[String] {
   match self {
-    Scalar(text) => [text]
-    Seq(items) => items.iter().filter_map(v => v.as_text()).collect()
+    Scalar(text) => if text.length() == 0 { [] } else { [text] }
+    Seq(items) =>
+      items
+      .iter()
+      .filter_map(v => {
+        match v {
+          Scalar(text) if text.length() > 0 => Some(text)
+          _ => None
+        }
+      })
+      .collect()
     _ => []
   }
 }

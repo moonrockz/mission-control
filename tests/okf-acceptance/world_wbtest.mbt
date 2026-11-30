@@ -185,6 +185,9 @@ fn configure_given(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   setup.given0("the options accept date-only instants", () => {
     world.options = world.options.update(date_only_instants=true)
   })
+  setup.given0("the options use the OKF v0.2 preset", () => {
+    world.options = @okf.Options::v02()
+  })
   setup.given0("the options load root logs only", () => {
     world.options = world.options.update(nested_logs=RootOnly)
   })

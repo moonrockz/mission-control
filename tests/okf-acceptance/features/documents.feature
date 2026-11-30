@@ -114,7 +114,51 @@ Feature: OKF documents
       | morphir/ir  | morphir |
     And the strays are "bundles/notes.md"
 
-  Scenario: Unknown OKF version
-    Given the file "next/index.md" with the text "---\nokf_version: \"0.3\"\n---\n"
-    When the bundles under "next" are discovered
+  Scenario: Known OKF v0.3 version
+    Given the file "v3/index.md" with the text "---\nokf_version: \"0.3\"\n---\n"
+    When the bundles under "v3" are discovered
     Then the OKF version is "0.3"
+    And the OKF version is known
+
+  Scenario: Unknown OKF version
+    Given the file "next/index.md" with the text "---\nokf_version: \"0.4\"\n---\n"
+    When the bundles under "next" are discovered
+    Then the OKF version is "0.4"
+    And the OKF version is unknown
+
+  Scenario: Blank and single-scalar list values
+    Given the file "metrics/tags.md":
+      """
+      ---
+      type: Metric
+      tags: "sales, orders"
+      empty_tags: ""
+      ---
+      """
+    When the bundle at "" is loaded
+    Then the tags of "/metrics/tags.md" are single tag "sales, orders"
+    And the list field "empty_tags" of "/metrics/tags.md" is empty
+
+  Scenario: Date-only stale_after works by default in v0.3 and is rejected in v0.2
+    Given the file "metrics/daily.md":
+      """
+      ---
+      type: Metric
+      stale_after: "2026-09-01"
+      ---
+      """
+    When the bundle at "" is loaded
+    Then "/metrics/daily.md" is stale at "2026-09-01T00:00:00Z"
+    And "/metrics/daily.md" is not stale at "2026-08-31T23:59:59Z"
+
+  Scenario: Explicit v0.2 preset rejects date-only stale_after
+    Given the options use the OKF v0.2 preset
+    And the file "metrics/daily.md":
+      """
+      ---
+      type: Metric
+      stale_after: "2026-09-01"
+      ---
+      """
+    When the bundle at "" is loaded
+    Then "/metrics/daily.md" is not stale at "2026-09-01T00:00:00Z"

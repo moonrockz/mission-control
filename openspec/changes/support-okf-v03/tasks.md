@@ -2,9 +2,9 @@
 
 ## 1. Version, options, blank values, and RFC 3339 timestamps
 
-- [ ] 1.1 Add `OkfVersion::V03` (`"0.3"`) in `pkgs/okf/types.mbt`, update `Options::default()` to OKF v0.3 (`date_only_instants: true`, `ignore_dotfiles: true`), add `Options::v02()`, and update `Value::as_texts()` in `pkgs/okf/metadata.mbt` so `""` and `null` read as absent without comma-splitting non-empty scalars; verify with `moon test -p moonrockz/okf`.
-- [ ] 1.2 Tighten `Instant::parse` in `pkgs/okf/fields.mbt` to strict RFC 3339 `date-time` (with offset bounds) and `full-date` (`YYYY-MM-DD` as `00:00:00Z`), and add `Instant::is_date_only`; verify with unit tests in `pkgs/okf/types_test.mbt` and QuickCheck laws in `tests/okf-laws/`.
-- [ ] 1.3 Update unknown-version tests (`"0.3"` to `"0.4"`) and add acceptance scenarios for `OkfVersion::V03`, blank list values, and default date-only timestamps in `tests/okf-acceptance/features/documents.feature`; verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance`.
+- [x] 1.1 Add `OkfVersion::V03` (`"0.3"`) in `pkgs/okf/types.mbt`, update `Options::default()` to OKF v0.3 (`date_only_instants: true`, `ignore_dotfiles: true`), add `Options::v02()`, and update `Value::as_texts()` in `pkgs/okf/metadata.mbt` so `""` and `null` read as absent without comma-splitting non-empty scalars; verify with `moon test -p moonrockz/okf`.
+- [x] 1.2 Tighten `Instant::parse` in `pkgs/okf/fields.mbt` to strict RFC 3339 `date-time` (with offset bounds) and `full-date` (`YYYY-MM-DD` as `00:00:00Z`), and add `Instant::is_date_only`; verify with unit tests in `pkgs/okf/types_test.mbt` and QuickCheck laws in `tests/okf-laws/`.
+- [x] 1.3 Update unknown-version tests (`"0.3"` to `"0.4"`) and add acceptance scenarios for `OkfVersion::V03`, blank list values, and default date-only timestamps in `tests/okf-acceptance/features/documents.feature`; verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance`.
 
 ## 2. Actors, current verification trust tiers, freshness, and supersession
 

@@ -58,9 +58,10 @@ fn days_in_month(year : Int32, month : Int32) -> Int32 {
 }
 
 ///|
-/// Parses an ISO 8601 datetime with an explicit offset, such as
+/// Parses an RFC 3339 `date-time` with an explicit offset, such as
 /// `2026-06-30T14:00:00Z` or `2026-06-30T14:00:00.250+02:00`. With
-/// `date_only=true`, a `YYYY-MM-DD` date is the start of that day in UTC.
+/// `date_only=true`, an RFC 3339 `full-date` (`YYYY-MM-DD`) is the start of
+/// that day in UTC.
 pub fn Instant::parse(text : String, date_only~ : Bool = false) -> Instant? {
   let text = text.trim(chars=" \t").to_owned()
   guard digits(text, 0, 4) is Some(year) &&
@@ -81,29 +82,28 @@ pub fn Instant::parse(text : String, date_only~ : Bool = false) -> Instant? {
   if text.length() == 10 {
     return if date_only { Some({ millis: days * 86400000L, }) } else { None }
   }
-  guard (text[10] == 'T' || text[10] == 't' || text[10] == ' ') &&
+  guard (text[10] == 'T' || text[10] == 't') &&
+    text.length() >= 20 &&
     digits(text, 11, 2) is Some(hour) &&
-    text.length() >= 16 &&
     text[13] == ':' &&
-    digits(text, 14, 2) is Some(minute) else {
+    digits(text, 14, 2) is Some(minute) &&
+    text[16] == ':' &&
+    digits(text, 17, 2) is Some(second) else {
     return None
   }
-  let mut i = 16
-  let mut second = 0
+  let mut i = 19
   let mut millis = 0
-  if i < text.length() && text[i] == ':' {
-    guard digits(text, i + 1, 2) is Some(s) else { return None }
-    second = s
-    i += 3
-    if i < text.length() && (text[i] == '.' || text[i] == ',') {
+  if i < text.length() && text[i] == '.' {
+    i += 1
+    let mut frac_digits = 0
+    let mut scale = 100
+    while i < text.length() && text[i] >= '0' && text[i] <= '9' {
+      millis += (text[i].to_int() - '0'.to_int()) * scale
+      scale /= 10
+      frac_digits += 1
       i += 1
-      let mut scale = 100
-      while i < text.length() && text[i] >= '0' && text[i] <= '9' {
-        millis += (text[i].to_int() - '0'.to_int()) * scale
-        scale /= 10
-        i += 1
-      }
     }
+    guard frac_digits > 0 else { return None }
   }
   guard hour <= 23 && minute <= 59 && second <= 60 else { return None }
   guard i < text.length() else { return None }
@@ -111,17 +111,13 @@ pub fn Instant::parse(text : String, date_only~ : Bool = false) -> Instant? {
     guard i + 1 == text.length() else { return None }
     0
   } else if text[i] == '+' || text[i] == '-' {
-    guard digits(text, i + 1, 2) is Some(oh) else { return None }
-    let om = if i + 3 < text.length() && text[i + 3] == ':' {
-      guard digits(text, i + 4, 2) is Some(m) && i + 6 == text.length() else {
-        return None
-      }
-      m
-    } else {
-      guard digits(text, i + 3, 2) is Some(m) && i + 5 == text.length() else {
-        return None
-      }
-      m
+    guard i + 6 == text.length() &&
+      digits(text, i + 1, 2) is Some(oh) &&
+      text[i + 3] == ':' &&
+      digits(text, i + 4, 2) is Some(om) &&
+      oh <= 23 &&
+      om <= 59 else {
+      return None
     }
     let sign = if text[i] == '-' { -1 } else { 1 }
     sign * (oh * 60 + om)
@@ -145,6 +141,12 @@ pub fn Instant::parse_date(text : String) -> Instant? {
   } else {
     None
   }
+}
+
+///|
+/// True when `text` is a valid RFC 3339 date-only value (`YYYY-MM-DD`).
+pub fn Instant::is_date_only(text : String) -> Bool {
+  Instant::parse_date(text.trim(chars=" \t").to_owned()) is Some(_)
 }
 
 ///|

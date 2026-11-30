@@ -668,6 +668,7 @@ pub fn Instant::date_text(Self) -> String
 pub fn Instant::equal(Self, Self) -> Bool
 pub fn Instant::hash(Self) -> Int32
 pub fn Instant::hash_combine(Self, Hasher) -> Unit
+pub fn Instant::is_date_only(String) -> Bool
 pub fn Instant::millis(Self) -> Int64
 pub fn Instant::not_equal(Self, Self) -> Bool
 pub fn Instant::of_millis(Int64) -> Self
@@ -934,6 +935,7 @@ pub fn Obligation::requires_key(FieldKey) -> Self
 pub enum OkfVersion {
   V01
   V02
+  V03
   Unknown(String)
 }
 pub fn OkfVersion::equal(Self, Self) -> Bool
@@ -949,6 +951,7 @@ pub(all) struct Options {
   status_default : Status?
   nested_logs : NestedLogs
   date_only_instants : Bool
+  ignore_dotfiles : Bool
   v01_fields : Bool
   index_links_count : Bool
 }
@@ -956,7 +959,8 @@ pub fn Options::default() -> Self
 pub fn Options::equal(Self, Self) -> Bool
 pub fn Options::not_equal(Self, Self) -> Bool
 pub fn Options::to_repr(Self) -> @debug.Repr
-pub fn Options::update(Self, link_base? : LinkBase, status_default? : Status?, nested_logs? : NestedLogs, date_only_instants? : Bool, v01_fields? : Bool, index_links_count? : Bool) -> Self
+pub fn Options::update(Self, link_base? : LinkBase, status_default? : Status?, nested_logs? : NestedLogs, date_only_instants? : Bool, ignore_dotfiles? : Bool, v01_fields? : Bool, index_links_count? : Bool) -> Self
+pub fn Options::v02() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Parameter {

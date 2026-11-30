@@ -89,8 +89,13 @@ test "duplicate keys are frontmatter errors" {
 
 ///|
 test "lenient accessors" {
-  let m = @okf.Metadata("tags: finance\nflag: Yes\nn: 42\n")
-  @debug.debug_inspect(m.texts("tags"), content="[\"finance\"]")
+  let m = @okf.Metadata(
+    "tags: \"sales, orders\"\nempty_str: \"\"\nnull_val: null\nwith_blank: [\"a\", \"\", \"b\"]\nflag: Yes\nn: 42\n",
+  )
+  @debug.debug_inspect(m.texts("tags"), content="[\"sales, orders\"]")
+  @debug.debug_inspect(m.texts("empty_str"), content="[]")
+  @debug.debug_inspect(m.texts("null_val"), content="[]")
+  @debug.debug_inspect(m.texts("with_blank"), content="[\"a\", \"b\"]")
   @debug.debug_inspect(m.bool("flag"), content="Some(true)")
   @debug.debug_inspect(m.int("n"), content="Some(42)")
 }
@@ -134,9 +139,13 @@ test "status default and date-only option" {
   let no_default = @okf.Options::default().update(status_default=None)
   @debug.debug_inspect(m.effective_status(options=no_default), content="None")
   let now = @okf.Instant::parse("2026-09-01T00:00:00Z").unwrap()
-  @debug.debug_inspect(m.is_stale(now), content="false")
-  let dates = @okf.Options::default().update(date_only_instants=true)
-  @debug.debug_inspect(m.is_stale(now, options=dates), content="true")
+  // OKF v0.3 default accepts date-only instants.
+  @debug.debug_inspect(m.is_stale(now), content="true")
+  // OKF v0.2 preset rejects date-only instants.
+  @debug.debug_inspect(
+    m.is_stale(now, options=@okf.Options::v02()),
+    content="false",
+  )
 }
 
 ///|
