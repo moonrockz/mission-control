@@ -1,0 +1,251 @@
+{
+  "bundle": {
+    "path": "acme_retail",
+    "title": "Acme Retail",
+    "description": "Tables, metrics, policies, and sanctioned computations for Acme Retail finance. Use it for revenue and gross-margin questions.",
+    "license": null
+  },
+  "okf_version": "0.3",
+  "now": "2026-10-23T00:00:00+00:00",
+  "summary": {
+    "concepts": 9,
+    "selected": 9,
+    "not_concepts": 0,
+    "types": {
+      "Metric": 3,
+      "Attested Computation": 2,
+      "Policy": 2,
+      "Skill": 1,
+      "BigQuery Table": 1
+    },
+    "trust": {
+      "human-reviewed": 8,
+      "machine-confirmed": 0,
+      "unverified": 1
+    },
+    "stale": 0,
+    "deprecated": 1,
+    "draft": 0,
+    "not_current": 1
+  },
+  "concepts": [
+    {
+      "id": "computations/gross-margin-period",
+      "path": "computations/gross-margin-period.md",
+      "type": "Attested Computation",
+      "title": "Gross margin for a period",
+      "description": "Sanctioned SQL that produces the gross-margin figure for a period, per Acme's FY2026 Cost Allocation Standard (full COGS = product + fulfillment + shipping + payment fees).",
+      "tags": [
+        "finance",
+        "margin",
+        "attested"
+      ],
+      "resource": null,
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "human-reviewed",
+      "verified_before_change": false,
+      "generated_at": "2026-06-30T14:00:00Z",
+      "stale_after": "2026-12-31T00:00:00Z",
+      "stale": false,
+      "runtime": "bigquery",
+      "notes": []
+    },
+    {
+      "id": "computations/revenue-ytd",
+      "path": "computations/revenue-ytd.md",
+      "type": "Attested Computation",
+      "title": "Revenue for a fiscal year",
+      "description": "Sanctioned SQL that produces the recognized-revenue figure for a given fiscal year, per Acme's FY2026 Revenue Recognition Policy.",
+      "tags": [
+        "finance",
+        "revenue",
+        "attested"
+      ],
+      "resource": null,
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "human-reviewed",
+      "verified_before_change": false,
+      "generated_at": "2026-06-30T14:00:00Z",
+      "stale_after": "2026-12-31T00:00:00Z",
+      "stale": false,
+      "runtime": "bigquery",
+      "notes": []
+    },
+    {
+      "id": "metrics/gross-margin-legacy",
+      "path": "metrics/gross-margin-legacy.md",
+      "type": "Metric",
+      "title": "Gross Margin (legacy, pre-FY2026)",
+      "description": "Retired gross-margin definition that included only product cost. Preserved for historical query reproducibility. Do not use for new analyses.",
+      "tags": [
+        "finance",
+        "margin",
+        "deprecated"
+      ],
+      "resource": null,
+      "status": "deprecated",
+      "current": false,
+      "superseded_by": "/metrics/gross-margin.md",
+      "replacement_id": "metrics/gross-margin",
+      "trust": "human-reviewed",
+      "verified_before_change": false,
+      "generated_at": "2024-01-15T10:00:00Z",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "metrics/gross-margin",
+      "path": "metrics/gross-margin.md",
+      "type": "Metric",
+      "title": "Gross Margin",
+      "description": "Gross margin for a period, per Acme's FY2026 Cost Allocation Standard (product cost + inbound fulfillment + outbound shipping + payment fees).",
+      "tags": [
+        "finance",
+        "margin",
+        "headline-metric"
+      ],
+      "resource": null,
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "human-reviewed",
+      "verified_before_change": false,
+      "generated_at": "2026-06-30T14:00:00Z",
+      "stale_after": "2026-12-31T00:00:00Z",
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "metrics/revenue",
+      "path": "metrics/revenue.md",
+      "type": "Metric",
+      "title": "Revenue",
+      "description": "Recognized revenue for a period, per Acme's FY2026 revenue-recognition policy. Backed by an Attested Computation.",
+      "tags": [
+        "finance",
+        "revenue",
+        "headline-metric"
+      ],
+      "resource": null,
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "human-reviewed",
+      "verified_before_change": false,
+      "generated_at": "2026-06-30T14:00:00Z",
+      "stale_after": "2026-12-31T00:00:00Z",
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "policies/margin-standard",
+      "path": "policies/margin-standard.md",
+      "type": "Policy",
+      "title": "Acme Retail \u2014 Cost Allocation & Margin Standard (FY2026)",
+      "description": "Finance policy defining COGS composition and the standard gross-margin formula. Introduced FY2026 (superseded a legacy definition that excluded fulfillment/shipping).",
+      "tags": [
+        "finance",
+        "policy",
+        "margin",
+        "cogs"
+      ],
+      "resource": "https://wiki.acme.internal/finance/margin-standard",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "human-reviewed",
+      "verified_before_change": false,
+      "generated_at": "2026-02-01T10:00:00Z",
+      "stale_after": "2026-12-31T00:00:00Z",
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "policies/revenue-recognition",
+      "path": "policies/revenue-recognition.md",
+      "type": "Policy",
+      "title": "Acme Retail \u2014 Revenue Recognition Policy (FY2026)",
+      "description": "Finance policy defining when a customer order is recognized as revenue. Reviewed annually.",
+      "tags": [
+        "finance",
+        "policy",
+        "revenue"
+      ],
+      "resource": "https://wiki.acme.internal/finance/revenue-recognition",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "human-reviewed",
+      "verified_before_change": false,
+      "generated_at": "2026-01-05T10:00:00Z",
+      "stale_after": "2026-12-31T00:00:00Z",
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "skills/run-on-bq",
+      "path": "skills/run-on-bq.md",
+      "type": "Skill",
+      "title": "Run an Attested Computation on BigQuery",
+      "description": "Executor skill for `Attested Computation` concepts with `runtime: bigquery`. Binds declared parameters, submits the job, and returns a receipt the attester will verify.",
+      "tags": [
+        "skill",
+        "executor",
+        "bigquery"
+      ],
+      "resource": null,
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-06-30T14:00:00Z",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "tables/orders",
+      "path": "tables/orders.md",
+      "type": "BigQuery Table",
+      "title": "Customer Orders",
+      "description": "One row per completed customer order across web, mobile, and marketplace channels. The grain is the order, not the line item; per-line product detail lives in `order_lines`.",
+      "tags": [
+        "sales",
+        "orders",
+        "revenue"
+      ],
+      "resource": "https://console.cloud.google.com/bigquery?p=acme&d=sales&t=orders",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "human-reviewed",
+      "verified_before_change": false,
+      "generated_at": "2026-06-30T14:00:00Z",
+      "stale_after": "2026-12-31T00:00:00Z",
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    }
+  ],
+  "not_concepts": []
+}

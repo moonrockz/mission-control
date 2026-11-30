@@ -34,8 +34,8 @@
 
 ## 7. Upstream v0.3 fixtures, golden cross-checks, and full verification
 
-- [ ] 7.1 Update `tests/okf-fixtures/okf-samples/` to the four upstream OKF v0.3 bundles (`acme_retail`, `ga4`, `crypto_bitcoin`, `stackoverflow` at commit `527e81af`, without `viz.html`), capture offline golden JSON snapshots from upstream `validate.py` and `scan.py` under `tests/okf-fixtures/okf-samples/golden/`, update `tests/okf-fixtures/README.md`, and add golden assertions in `tests/okf-acceptance/golden_wbtest.mbt` alongside the v0.2 `morphir` golden tests; verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance`.
-- [ ] 7.2 Run `mise run format`, `mise run check` (lint, validate, tests across `wasm`, `wasm-gc`, `js`, and `native`, and build), `openspec validate --all --strict`, and `mise run test:browser`, confirming all pass with zero warnings.
+- [x] 7.1 Update `tests/okf-fixtures/okf-samples/` to the four upstream OKF v0.3 bundles (`acme_retail`, `ga4`, `crypto_bitcoin`, `stackoverflow` at commit `527e81af`, without `viz.html`), capture offline golden JSON snapshots from upstream `validate.py` and `scan.py` under `tests/okf-fixtures/okf-samples/golden/`, update `tests/okf-fixtures/README.md`, and add golden assertions in `tests/okf-acceptance/golden_wbtest.mbt` alongside the v0.2 `morphir` golden tests; verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance`.
+- [x] 7.2 Run `mise run format`, `mise run check` (lint, validate, tests across `wasm`, `wasm-gc`, `js`, and `native`, and build), `openspec validate --all --strict`, and `mise run test:browser`, confirming all pass with zero warnings.
 
 ## Workflow follow-up
 
