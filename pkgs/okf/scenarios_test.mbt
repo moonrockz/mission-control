@@ -292,6 +292,80 @@ test "a generated root index keeps all root frontmatter verbatim and skips non-c
 }
 
 ///|
+test "URI percent-decoding and v0.2 path-field bundle-root fallback" {
+  let v2 = @okf.load_bundle(
+    set_of([
+      ("index.md", "---\nokf_version: \"0.2\"\n---\n"),
+      (
+        "computations/rev.md", "---\ntype: Attested Computation\nexecutor:\n  resource: skills/run%20bq.md\n---\n",
+      ),
+      ("skills/run bq.md", "---\ntype: Playbook\n---\n"),
+    ]),
+  )
+  let rev2 = v2.document(@okf.BundlePath("/computations/rev.md")).unwrap()
+  let res2 = @okf.resolve_field_path_in_bundle(v2, rev2, "skills/run%20bq.md")
+  assert_true(res2.used_v02_fallback)
+  assert_eq(
+    res2.resolution,
+    StoreTarget(
+      path=@okf.StorePath("skills/run bq.md"),
+      fragment=None,
+      escapes=false,
+    ),
+  )
+
+  let v3 = @okf.load_bundle(
+    set_of([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      (
+        "computations/rev.md", "---\ntype: Attested Computation\nexecutor:\n  resource: skills/run%20bq.md\n---\n",
+      ),
+      ("skills/run bq.md", "---\ntype: Playbook\n---\n"),
+    ]),
+  )
+  let rev3 = v3.document(@okf.BundlePath("/computations/rev.md")).unwrap()
+  let res3 = @okf.resolve_field_path_in_bundle(v3, rev3, "skills/run%20bq.md")
+  assert_false(res3.used_v02_fallback)
+  assert_eq(
+    res3.resolution,
+    StoreTarget(
+      path=@okf.StorePath("computations/skills/run bq.md"),
+      fragment=None,
+      escapes=false,
+    ),
+  )
+}
+
+///|
+test "path fields targeting concepts create graph edges and resolve in typed_references" {
+  let set = set_of([
+    ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    (
+      "metrics/legacy.md", "---\ntype: Metric\nstatus: deprecated\nsuperseded_by: /metrics/current.md\n---\n",
+    ),
+    ("metrics/current.md", "---\ntype: Metric\n---\n"),
+    (
+      "computations/rev.md", "---\ntype: Attested Computation\nattester:\n  resource: /attesters/check.py\n---\n",
+    ),
+    ("attesters/check.py", "def check(): return True\n"),
+  ])
+  let k = @okf.Knowledge([@okf.load_bundle(set)])
+  let g = @okf.Graph::build(k)
+  let b = k.bundles()[0]
+  let current = b.document(@okf.BundlePath("/metrics/current.md")).unwrap()
+  let backlinks = g.backlinks(@okf.DocKey::of(b, current))
+  assert_eq(backlinks.length(), 1)
+  assert_true(
+    backlinks[0].link.origin is PathField(field~, ..) &&
+    field.to_string() == "superseded_by",
+  )
+  let rev = b.document(@okf.BundlePath("/computations/rev.md")).unwrap()
+  let refs = @okf.typed_references(k, b, rev)
+  assert_eq(refs.length(), 1)
+  assert_eq(refs[0].target, ToFile(@okf.StorePath("attesters/check.py")))
+}
+
+///|
 test "root-only logs report nested logs as ignored" {
   let set = set_of([("log.md", "# Log\n"), ("tables/log.md", "# Log\n")])
   let options = @okf.Options::default().update(nested_logs=RootOnly)

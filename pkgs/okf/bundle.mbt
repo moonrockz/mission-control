@@ -242,7 +242,8 @@ pub fn Bundle::replacement_of(self : Bundle, doc : Document) -> Document? {
     guard current.metadata().superseded_by() is Some(target) else {
       return if stepped { Some(current) } else { None }
     }
-    match resolve_field_path(self, current, target, options=self.options) {
+    match
+      resolve_field_path_in_bundle(self, current, target, options=self.options).resolution {
       StoreTarget(path~, escapes=false, ..) =>
         match self.bundle_path_of(path).bind(rel => self.document(rel)) {
           Some(next) if next.is_concept() => {

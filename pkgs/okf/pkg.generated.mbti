@@ -49,11 +49,15 @@ pub fn okf_v02_conformance() -> RuleSet
 
 pub fn parse_index_entry(String, line_number? : Int32) -> IndexEntry?
 
+pub fn percent_decode(String) -> String
+
 pub fn profile_conflicts(ArrayView[&Profile]) -> Array[ProfileConflict]
 
 pub fn registers_of(ArrayView[&Profile]) -> Array[Register]
 
 pub fn resolve_field_path(Bundle, Document, String, options? : Options) -> Resolution
+
+pub fn resolve_field_path_in_bundle(Bundle, Document, String, resolver? : &LinkResolver, options? : Options) -> FieldPathResolution
 
 pub fn resolve_link(Bundle, Document, Link, options? : Options) -> Resolution
 
@@ -461,6 +465,15 @@ pub impl Compare for FieldKey
 pub impl Show for FieldKey
 
 #derive(Eq, @debug.Debug)
+pub(all) struct FieldPathResolution {
+  resolution : Resolution
+  used_v02_fallback : Bool
+}
+pub fn FieldPathResolution::equal(Self, Self) -> Bool
+pub fn FieldPathResolution::not_equal(Self, Self) -> Bool
+pub fn FieldPathResolution::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type Fields
 pub fn Fields::Fields(ArrayView[(String, Value)]) -> Self
 pub fn Fields::bool(Self, String) -> Bool?
@@ -808,6 +821,7 @@ pub fn LinkKind::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub enum LinkOrigin {
   Body(line~ : Int32)
+  PathField(field~ : FieldKey, line~ : Int32?)
   FromProfile
 }
 pub fn LinkOrigin::equal(Self, Self) -> Bool

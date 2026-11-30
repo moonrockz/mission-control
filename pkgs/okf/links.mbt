@@ -13,12 +13,14 @@ pub(all) enum LinkKind {
 }
 
 ///|
-/// Where a link comes from. Only this package makes body links, from lines
-/// that it reads, so a body line is always a real file line.
+/// Where a link comes from. Only this package makes body and path-field links,
+/// from lines that it reads, so a body line is always a real file line.
 #derive(Eq, Debug)
 pub enum LinkOrigin {
   /// A link in a document body, with its file line, counted from 1.
   Body(line~ : Int32)
+  /// A link from an OKF frontmatter path field (OKF v0.3, section 6.4).
+  PathField(field~ : FieldKey, line~ : Int32?)
   /// A link that a profile adds.
   FromProfile
 }
@@ -35,10 +37,11 @@ pub struct Link {
 }
 
 ///|
-/// The file line of a body link.
+/// The file line of a body or path-field link.
 pub fn Link::line_number(self : Link) -> Int32? {
   match self.origin {
     Body(line~) => Some(line)
+    PathField(line~, ..) => line
     FromProfile => None
   }
 }
@@ -108,11 +111,72 @@ fn body_link(text : String, destination : String, line : Int32) -> Link {
 }
 
 ///|
-/// The destination without its fragment.
+/// A path-field link at the optional file line `line`.
+fn path_field_link(
+  field : FieldKey,
+  destination : String,
+  line : Int32?,
+) -> Link {
+  {
+    text: field.to_string(),
+    destination,
+    origin: PathField(field~, line~),
+    kind: classify_destination(destination),
+  }
+}
+
+///|
+fn hex_nibble(code : UInt16) -> Int32? {
+  if code >= '0'.to_int().to_uint16() && code <= '9'.to_int().to_uint16() {
+    Some(code.to_int() - '0'.to_int())
+  } else if code >= 'a'.to_int().to_uint16() && code <= 'f'.to_int().to_uint16() {
+    Some(10 + code.to_int() - 'a'.to_int())
+  } else if code >= 'A'.to_int().to_uint16() && code <= 'F'.to_int().to_uint16() {
+    Some(10 + code.to_int() - 'A'.to_int())
+  } else {
+    None
+  }
+}
+
+///|
+/// Decodes RFC 3986 percent-encoded UTF-8 sequences such as `%20` or `%C3%A9`.
+/// Incomplete or invalid `%` sequences stay as written.
+pub fn percent_decode(text : String) -> String {
+  if !text.contains("%") {
+    return text
+  }
+  let out = Buffer()
+  let n = text.length()
+  let mut i = 0
+  while i < n {
+    let c = text[i]
+    if c == '%' && i + 2 < n {
+      match (hex_nibble(text[i + 1]), hex_nibble(text[i + 2])) {
+        (Some(hi), Some(lo)) => {
+          out.write_byte(((hi << 4) | lo).to_byte())
+          i += 3
+          continue
+        }
+        _ => ()
+      }
+    }
+    let ch = text.get_char(i).unwrap_or(Int32::unsafe_to_char(0xFFFD))
+    out.write_char_utf8(ch)
+    i += if ch.to_int() > 0xFFFF { 2 } else { 1 }
+  }
+  decode_utf8(out.to_bytes())
+}
+
+///|
+/// The destination without its fragment or query string.
 pub fn Link::path_part(self : Link) -> String {
-  match self.destination.find("#") {
+  let no_frag = match self.destination.find("#") {
     Some(i) => self.destination[:i].to_owned()
     None => self.destination
+  }
+  match no_frag.find("?") {
+    Some(i) => no_frag[:i].to_owned()
+    None => no_frag
   }
 }
 
@@ -324,7 +388,8 @@ pub fn resolve_link(
 }
 
 ///|
-/// Resolves `path` against `base` (bundle segments) inside `bundle`.
+/// Resolves `path` against `base` (bundle segments) inside `bundle`, decoding
+/// RFC 3986 percent-encoded sequences first (OKF v0.3, section 6).
 fn resolve_path(
   bundle : Bundle,
   base : Array[String],
@@ -332,6 +397,7 @@ fn resolve_path(
   fragment : String?,
   original : String,
 ) -> Resolution {
+  let path = percent_decode(path)
   let in_bundle = base.copy()
   let mut above = 0
   for part in path.replace_all(old="\\", new="/").split("/") {
@@ -383,6 +449,81 @@ pub fn resolve_field_path(
   options~ : Options = bundle.options(),
 ) -> Resolution {
   resolve_link(bundle, doc, Link("", value), options~)
+}
+
+///|
+/// The resolution of a frontmatter path field, recording whether the OKF v0.2
+/// bundle-root fallback (sections 6.2 and 12.1) was used.
+#derive(Eq, Debug)
+pub(all) struct FieldPathResolution {
+  resolution : Resolution
+  used_v02_fallback : Bool
+}
+
+///|
+fn target_exists_in_bundle(
+  bundle : Bundle,
+  path : StorePath,
+  resolver : &LinkResolver?,
+) -> Bool {
+  match bundle.bundle_path_of(path) {
+    Some(rel) =>
+      if bundle.document(rel) is Some(_) || bundle.assets().contains(rel) {
+        return true
+      }
+    None => ()
+  }
+  match resolver {
+    Some(r) => r.exists(path)
+    None => false
+  }
+}
+
+///|
+/// Resolves an OKF path field in `bundle`, applying the section 6.2 / 12.1
+/// bundle-root fallback when `bundle` declares `okf_version` 0.2 or earlier
+/// (or no version) and a bare path does not resolve from the file's directory.
+pub fn resolve_field_path_in_bundle(
+  bundle : Bundle,
+  doc : Document,
+  value : String,
+  resolver? : &LinkResolver,
+  options~ : Options = bundle.options(),
+) -> FieldPathResolution {
+  let primary = resolve_field_path(bundle, doc, value, options~)
+  let allows_fallback = match bundle.okf_version() {
+    None | Some(V01) | Some(V02) => true
+    Some(V03) | Some(Unknown(_)) => false
+  }
+  if allows_fallback &&
+    options.link_base is FileDirectory &&
+    classify_destination(value) is Relative {
+    let found_primary = match primary {
+      StoreTarget(path~, escapes=false, ..) =>
+        target_exists_in_bundle(bundle, path, resolver)
+      _ => false
+    }
+    if !found_primary {
+      let link = Link("", value)
+      let path_part = link.path_part()
+      if path_part.length() > 0 {
+        let fallback = resolve_path(
+          bundle,
+          [],
+          path_part,
+          link.fragment(),
+          value,
+        )
+        match fallback {
+          StoreTarget(path~, escapes=false, ..) if target_exists_in_bundle(
+              bundle, path, resolver,
+            ) => return { resolution: fallback, used_v02_fallback: true, }
+          _ => ()
+        }
+      }
+    }
+  }
+  { resolution: primary, used_v02_fallback: false, }
 }
 
 ///|
@@ -491,7 +632,7 @@ pub fn link_escapes(
       } else {
         doc.path().directory().join("/")
       }
-      normalize_path(base + "/" + link.path_part()).above > 0
+      normalize_path(base + "/" + percent_decode(link.path_part())).above > 0
     }
   }
 }
@@ -501,3 +642,9 @@ pub extend LinkOrigin with Eq::{not_equal, equal}
 
 ///|
 pub extend LinkOrigin with @debug.Debug::{to_repr}
+
+///|
+pub extend FieldPathResolution with Eq::{not_equal, equal}
+
+///|
+pub extend FieldPathResolution with @debug.Debug::{to_repr}

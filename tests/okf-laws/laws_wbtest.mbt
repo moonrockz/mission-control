@@ -606,3 +606,44 @@ test "law: regenerating the root index preserves all existing root frontmatter v
     seed=2011,
   )
 }
+
+///|
+test "law: percent-encoding spaces in a bundle link resolves to the original document" {
+  @expect.for_all(
+    (input : BundleCase) => {
+      let word = "part " + (1 + input.pick(0, 50)).to_string()
+      let target_path = "notes/\{word}.md"
+      let encoded = "notes/part%20" +
+        (1 + input.pick(0, 50)).to_string() +
+        ".md"
+      let files = [
+        ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+        (target_path, "---\ntype: Note\n---\n"),
+        ("ref.md", "---\ntype: Note\n---\nSee [target](\{encoded}).\n"),
+      ]
+      let set = @okf.DocumentSet::of_texts(files) catch { _ => panic() }
+      let b = @okf.load_bundle(set)
+      let ref_doc = b.document(@okf.BundlePath("/ref.md")).unwrap()
+      let links = ref_doc.links()
+      let expected_store = @okf.StorePath(target_path) catch { _ => panic() }
+      @expect.expect_all(s => {
+        s.expect(links.length(), label="one link").to_equal(1)
+        s
+        .expect(links[0].destination, label="raw destination kept")
+        .to_equal(encoded)
+        s
+        .expect(
+          @okf.resolve_link(b, ref_doc, links[0]),
+          label="resolved target",
+        )
+        .to_equal(
+          StoreTarget(path=expected_store, fragment=None, escapes=false),
+        )
+      })
+    },
+    count=200,
+    max_size=12,
+    max_shrinks=100,
+    seed=2012,
+  )
+}

@@ -64,6 +64,23 @@ fn configure_relationships(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     let actual = graph_of(world).orphans(k).map(key => key.path.to_string())
     @expect.expect(actual).to_equal(items(list))
   })
+  setup.then3(
+    "the path-field edge from {string} for {string} targets {string}",
+    (from : String, field_name : String, target : String) => {
+      let key = world.key(from)
+      let expected = world.key(target)
+      let matched = graph_of(world)
+        .outbound(key)
+        .any(e => {
+          match (e.link.origin, e.target) {
+            (PathField(field~, ..), Doc(k)) =>
+              field.to_string() == field_name && k == expected
+            _ => false
+          }
+        })
+      @expect.expect(matched).to_equal(true)
+    },
+  )
 }
 
 ///|

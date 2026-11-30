@@ -20,8 +20,8 @@
 
 ## 4. URI percent-decoding, path-field fallback, and bundle graph edges
 
-- [ ] 4.1 Add RFC 3986 percent-decoding and query stripping to `resolve_path` in `pkgs/okf/links.mbt`, and add bundle-version-aware v0.2 bare path-field fallback (`okf_version` absent or `<= 0.2`) with fallback reporting; verify with unit tests in `pkgs/okf/` and QuickCheck path laws in `tests/okf-laws/`.
-- [ ] 4.2 Add `LinkOrigin::PathField(field~, line~)` in `pkgs/okf/links.mbt`, include all six §6.2 path fields (`resource`, `sources[].resource`, `computation`, `executor.resource`, `attester.resource`, `superseded_by`) in `typed_references` (`pkgs/okf/references.mbt`) and concept-targeting path-field edges in `Graph::build` (`pkgs/okf/graph.mbt`); verify with `moon test -p moonrockz/okf` and `tests/okf-acceptance/features/relationships.feature` (confirming `morphir` golden tests still match).
+- [x] 4.1 Add RFC 3986 percent-decoding and query stripping to `resolve_path` in `pkgs/okf/links.mbt`, and add bundle-version-aware v0.2 bare path-field fallback (`okf_version` absent or `<= 0.2`) with fallback reporting; verify with unit tests in `pkgs/okf/` and QuickCheck path laws in `tests/okf-laws/`.
+- [x] 4.2 Add `LinkOrigin::PathField(field~, line~)` in `pkgs/okf/links.mbt`, include all six §6.2 path fields (`resource`, `sources[].resource`, `computation`, `executor.resource`, `attester.resource`, `superseded_by`) in `typed_references` (`pkgs/okf/references.mbt`) and concept-targeting path-field edges in `Graph::build` (`pkgs/okf/graph.mbt`); verify with `moon test -p moonrockz/okf` and `tests/okf-acceptance/features/relationships.feature` (confirming `morphir` golden tests still match).
 
 ## 5. Attested Computations
 
