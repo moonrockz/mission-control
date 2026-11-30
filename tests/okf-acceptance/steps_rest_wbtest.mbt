@@ -252,6 +252,35 @@ fn configure_validation(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       ),
     )
   })
+  setup.when1("the knowledge at {string} is validated for OKF v0.3", (
+    root : String,
+  ) => {
+    let root = @okf.StoreDir(root)
+    let knowledge = @okf.Knowledge(
+      [
+        @okf.load_bundle(
+          world.set(),
+          root~,
+          options=world.options,
+          profiles=world.profiles,
+        ),
+      ],
+      options=world.options,
+    )
+    world.knowledge = Some(knowledge)
+    world.report = Some(
+      @okf.validate(
+        knowledge,
+        [@okf.okf_v03_conformance(), @okf.advisory()],
+        world.clock,
+        config=@okf.ValidationConfig(
+          overrides=world.overrides,
+          disabled=world.disabled,
+        ),
+        profiles=world.profiles,
+      ),
+    )
+  })
   setup.then0("there are no errors", () => {
     @expect.expect(world.validated().count(Error)).to_equal(0)
   })

@@ -463,6 +463,67 @@ test "attested computation locator and attestability enforce section 10 rules" {
 }
 
 ///|
+test "OKF v0.3 conformance and advisory rules cover log frontmatter, x- keys and computations" {
+  let k = @okf.Knowledge([
+    @okf.load_bundle(
+      set_of([
+        (
+          "index.md", "---\nokf_version: \"0.3\"\ntitle: Demo\ndescription: Demo.\nlicense: Apache-2.0\nx-demo-org: acme\n---\n",
+        ),
+        ("README.md", "# Readme\n"),
+        ("broken.md", "---\ntitle: [bad\n---\n"),
+        ("log.md", "---\ntitle: Bad\n---\n## 2026-10-20\n* Update\n"),
+        (
+          "comp.md",
+          (
+            #|---
+            #|type: Attested Computation
+            #|title: Bad Comp
+            #|description: Bad Comp
+            #|x-demo-key: ok
+            #|generated: { by: "agent/1.0", at: "2026-06-25T10:00:00Z" }
+            #|verified: { by: "human:alice", at: "2026-06-20T10:00:00Z" }
+            #|sources:
+            #|  - id: dup
+            #|    resource: https://example.com/a
+            #|    usage_count: 5
+            #|  - id: dup
+            #|    resource: https://example.com/b
+            #|  - title: missing resource
+            #|parameters:
+            #|  - { name: p }
+            #|executor:
+            #|  receipt: not-a-list
+            #|---
+            #|Claim.[^missing-id]
+            #|
+            #|[^missing-id]: Missing
+          ),
+        ),
+      ]),
+    ),
+  ])
+  let report = @okf.validate(
+    k,
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    @okf.FixedClock::at("2026-10-23T00:00:00Z"),
+  )
+  let rules = report.findings().map(f => f.rule.to_string()).iter().collect()
+  for
+    expected in [
+      "frontmatter-invalid", "log-has-frontmatter", "markdown-not-concept", "verified-before-change",
+      "source-incomplete", "source-duplicate-id", "source-missing-usage-window",
+      "citation-unresolved", "computation-missing-runtime", "computation-missing-body",
+      "parameter-incomplete", "executor-incomplete", "computation-missing-attester",
+    ] {
+    assert_true(rules.contains(expected), msg="expected rule \{expected}")
+  }
+  assert_false(rules.contains("frontmatter-unknown-key"))
+  assert_false(rules.contains("index-frontmatter-key"))
+  assert_false(rules.contains("license-invalid"))
+}
+
+///|
 test "root-only logs report nested logs as ignored" {
   let set = set_of([("log.md", "# Log\n"), ("tables/log.md", "# Log\n")])
   let options = @okf.Options::default().update(nested_logs=RootOnly)

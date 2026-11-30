@@ -43,9 +43,13 @@ pub fn normalize_id(String, IdWidth) -> RecordId?
 
 pub fn normalize_path(String) -> Normalized
 
+pub let okf_bundle_keys : ReadOnlyArray[String]
+
 pub let okf_concept_keys : ReadOnlyArray[String]
 
 pub fn okf_v02_conformance() -> RuleSet
+
+pub fn okf_v03_conformance() -> RuleSet
 
 pub fn parse_index_entry(String, line_number? : Int32) -> IndexEntry?
 

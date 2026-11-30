@@ -696,6 +696,12 @@ pub let okf_concept_keys : ReadOnlyArray[String] = [
 ]
 
 ///|
+/// The keys that OKF v0.3 defines for the bundle-root `index.md` (section 8.1).
+pub let okf_bundle_keys : ReadOnlyArray[String] = [
+  "okf_version", "title", "description", "license",
+]
+
+///|
 pub extend Instant with Eq::{not_equal, equal}
 
 ///|

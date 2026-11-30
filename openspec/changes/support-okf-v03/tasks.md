@@ -29,8 +29,8 @@
 
 ## 6. OKF v0.3 conformance, advisory rules, and documentation
 
-- [ ] 6.1 Add `okf_bundle_keys` (`okf_version`, `title`, `description`, `license`) and `x-` extension-key recognition to `Vocabulary` in `pkgs/okf/validation.mbt`, add `okf_v03_conformance()` (`frontmatter-invalid`, `subindex-has-frontmatter`, `log-has-frontmatter`, `log-undated-section`) in `pkgs/okf/rules.mbt` while keeping `okf_v02_conformance()`, and add v0.3 advisory checks (`markdown-not-concept`, `stale-after-malformed`, timestamp, actor, `verified`, `sources`, citation, `superseded_by`, `path-field-v02-fallback`, `license`, and Attested Computation rules); verify with `moon test -p moonrockz/okf` and `tests/okf-acceptance/features/validation.feature`.
-- [ ] 6.2 Update `pkgs/okf/README.md` and `AGENTS.md` to reference `open-knowledge-format/open-knowledge-format` and document OKF v0.3 defaults, `okf_v03_conformance()`, `Freshness`, `superseded_by`, bundle metadata, and Attested Computations; verify that code snippets in `pkgs/okf/README.md` match `pkgs/okf/pkg.generated.mbti`.
+- [x] 6.1 Add `okf_bundle_keys` (`okf_version`, `title`, `description`, `license`) and `x-` extension-key recognition to `Vocabulary` in `pkgs/okf/validation.mbt`, add `okf_v03_conformance()` (`frontmatter-invalid`, `subindex-has-frontmatter`, `log-has-frontmatter`, `log-undated-section`) in `pkgs/okf/rules.mbt` while keeping `okf_v02_conformance()`, and add v0.3 advisory checks (`markdown-not-concept`, `stale-after-malformed`, timestamp, actor, `verified`, `sources`, citation, `superseded_by`, `path-field-v02-fallback`, `license`, and Attested Computation rules); verify with `moon test -p moonrockz/okf` and `tests/okf-acceptance/features/validation.feature`.
+- [x] 6.2 Update `pkgs/okf/README.md` and `AGENTS.md` to reference `open-knowledge-format/open-knowledge-format` and document OKF v0.3 defaults, `okf_v03_conformance()`, `Freshness`, `superseded_by`, bundle metadata, and Attested Computations; verify that code snippets in `pkgs/okf/README.md` match `pkgs/okf/pkg.generated.mbti`.
 
 ## 7. Upstream v0.3 fixtures, golden cross-checks, and full verification
 
