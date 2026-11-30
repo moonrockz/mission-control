@@ -272,7 +272,7 @@ test "import creates native concepts, an index and a log" {
     fail("no index")
   }
   assert_true(
-    index.content.text().has_prefix("---\nokf_version: \"0.2\"\n---\n"),
+    index.content.text().has_prefix("---\nokf_version: \"0.3\"\n---\n"),
   )
   let native = @okf.discover(set)
   assert_eq(native.bundles().length(), 1)

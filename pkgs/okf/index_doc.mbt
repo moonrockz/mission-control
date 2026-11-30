@@ -375,7 +375,7 @@ pub fn generate_index(
     }
     guard inside else { continue }
     if n == dir.length() + 1 {
-      guard !doc.kind().is_index() && !(doc.kind() is Log) else { continue }
+      guard doc.is_concept() else { continue }
       let group = match doc.concept_type() {
         Some(t) => Typed(t)
         None => Untyped
@@ -422,9 +422,22 @@ pub fn generate_index(
   })
   let body = sections.join("\n\n") + "\n"
   if dir.is_empty() {
-    match bundle.okf_version() {
-      Some(v) => "---\nokf_version: \"\{v.to_string()}\"\n---\n\n" + body
-      None => body
+    match bundle.root_index() {
+      Some(root) if root.header().shape is Block(_) => {
+        let prefix = root.text()[:root.header().body_offset].to_owned()
+        let ending = detect_line_ending(prefix).text()
+        let sep = if prefix.has_suffix("\n") || prefix.has_suffix("\r") {
+          ending
+        } else {
+          ending + ending
+        }
+        prefix + sep + body
+      }
+      _ =>
+        match bundle.okf_version() {
+          Some(v) => "---\nokf_version: \"\{v.to_string()}\"\n---\n\n" + body
+          None => body
+        }
     }
   } else {
     body

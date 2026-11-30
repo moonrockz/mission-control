@@ -11,10 +11,17 @@ struct Bundle {
 }
 
 ///|
+fn has_dot_segment(segments : ArrayView[String]) -> Bool {
+  segments.iter().any(s => s.has_prefix("."))
+}
+
+///|
 /// Loads the bundle whose root is the directory `root` of a document set.
 /// Each Markdown file under the root becomes a document; other files become
-/// assets. Without `label`, the label is the name of the root directory, or
-/// `.` for the store root.
+/// assets. Under OKF v0.3 (`options.ignore_dotfiles`), files and directories
+/// whose names start with `.` are excluded unless a profile opts them in via
+/// `treats_as_asset`. Without `label`, the label is the name of the root
+/// directory, or `.` for the store root.
 pub fn load_bundle(
   set : DocumentSet,
   root~ : StoreDir = StoreDir::root(),
@@ -32,8 +39,11 @@ pub fn load_bundle(
       .exact_view(start=root.segments().length())
       .to_owned()
     let path = BundlePath::of_segments(rel)
-    if !is_markdown_name(path.name()) ||
-      profiles.iter().any(p => p.treats_as_asset(path)) {
+    let is_profile_asset = profiles.iter().any(p => p.treats_as_asset(path))
+    if options.ignore_dotfiles && has_dot_segment(rel[:]) && !is_profile_asset {
+      continue
+    }
+    if !is_markdown_name(path.name()) || is_profile_asset {
       assets.push(path)
       continue
     }
@@ -115,6 +125,12 @@ pub fn Bundle::concepts(self : Bundle) -> Array[Document] {
 }
 
 ///|
+/// Non-reserved Markdown files that have no non-empty `type` (OKF v0.3, section 3.2).
+pub fn Bundle::non_concepts(self : Bundle) -> Array[Document] {
+  self.documents.iter().filter(d => d.kind() is NonConcept).collect()
+}
+
+///|
 /// The root index and the sub-indexes.
 pub fn Bundle::indexes(self : Bundle) -> Array[Document] {
   self.documents.iter().filter(d => d.kind().is_index()).collect()
@@ -168,12 +184,32 @@ pub fn Bundle::concept(self : Bundle, id : ConceptId) -> Document? {
 }
 
 ///|
-/// The root index frontmatter: `okf_version` and profile bundle keys.
+/// The root index frontmatter: `okf_version`, `title`, `description`, `license`,
+/// extension keys and profile bundle keys (OKF v0.3, section 8.1).
 pub fn Bundle::config(self : Bundle) -> Metadata {
   match self.root_index() {
     Some(doc) => doc.metadata()
     None => Metadata::empty()
   }
+}
+
+///|
+/// The `title` declared in the bundle-root `index.md` frontmatter (OKF v0.3, section 8.1).
+pub fn Bundle::title(self : Bundle) -> String? {
+  self.config().title()
+}
+
+///|
+/// The `description` declared in the bundle-root `index.md` frontmatter (OKF v0.3, section 8.1).
+pub fn Bundle::description(self : Bundle) -> String? {
+  self.config().description()
+}
+
+///|
+/// The `license` declared in the bundle-root `index.md` frontmatter (OKF v0.3, section 8.1):
+/// an SPDX expression or a bundle path to a license file.
+pub fn Bundle::license(self : Bundle) -> String? {
+  self.config().text("license")
 }
 
 ///|

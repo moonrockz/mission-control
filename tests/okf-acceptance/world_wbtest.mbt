@@ -122,6 +122,7 @@ fn kind_name(kind : @okf.DocKind) -> String {
     SubIndex => "sub-index"
     Log => "log"
     Concept => "concept"
+    NonConcept => "non-concept"
   }
 }
 

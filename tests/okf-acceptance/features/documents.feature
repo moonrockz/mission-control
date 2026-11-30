@@ -246,3 +246,30 @@ Feature: OKF documents
     Then the current concepts are "/metrics/current.md, /metrics/wip.md, /tables/customers.md"
     And the replacement of "/metrics/legacy.md" is "/metrics/current.md"
     And "/metrics/loop-a.md" has no replacement
+
+  Scenario: Non-concept Markdown files, dot-paths and bundle metadata
+    Given the file "v3/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Acme finance
+      description: Finance metrics and computations.
+      license: CC-BY-4.0
+      ---
+      """
+    And the file "v3/README.md" with the text "# Readme"
+    And the file "v3/notes.md" with the text "---\ntitle: Untyped\n---\n"
+    And the file "v3/metrics/revenue.md" with the text "---\ntype: Metric\n---\n"
+    And the file "v3/.git/config" with the text "hidden"
+    And the file "v3/.github/notes.md" with the text "---\ntype: Note\n---\n"
+    When the bundle at "v3" is loaded
+    Then the documents are:
+      | path                | kind        |
+      | /README.md          | non-concept |
+      | /index.md           | root index  |
+      | /metrics/revenue.md | concept     |
+      | /notes.md           | non-concept |
+    And the assets are ""
+    And the bundle title is "Acme finance"
+    And the bundle description is "Finance metrics and computations."
+    And the bundle license is "CC-BY-4.0"

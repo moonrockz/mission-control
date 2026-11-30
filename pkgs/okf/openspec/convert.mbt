@@ -136,7 +136,7 @@ fn index_text(
     }
   }
   types.sort_by(@okf.lexical_compare)
-  let out = ["---", "okf_version: \"0.2\"", "---", ""]
+  let out = ["---", "okf_version: \"0.3\"", "---", ""]
   for t in types {
     out.push("# \{t}")
     out.push("")

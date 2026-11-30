@@ -162,6 +162,7 @@ pub fn Bundle::bundle_path_of(Self, StorePath) -> BundlePath?
 pub fn Bundle::concept(Self, ConceptId) -> Document?
 pub fn Bundle::concepts(Self) -> Array[Document]
 pub fn Bundle::config(Self) -> Metadata
+pub fn Bundle::description(Self) -> String?
 pub fn Bundle::description_drift(Self) -> Array[Drift]
 pub fn Bundle::document(Self, BundlePath) -> Document?
 pub fn Bundle::documents(Self) -> ReadOnlyArray[Document]
@@ -171,8 +172,10 @@ pub fn Bundle::index_entries_for(Self, BundlePath) -> Array[(Document, IndexEntr
 pub fn Bundle::indexes(Self) -> Array[Document]
 pub fn Bundle::knows_version(Self) -> Bool
 pub fn Bundle::label(Self) -> BundleLabel
+pub fn Bundle::license(Self) -> String?
 pub fn Bundle::logs(Self) -> Array[Document]
 pub fn Bundle::name(Self) -> String
+pub fn Bundle::non_concepts(Self) -> Array[Document]
 pub fn Bundle::okf_version(Self) -> OkfVersion?
 pub fn Bundle::options(Self) -> Options
 pub fn Bundle::replacement_of(Self, Document) -> Document?
@@ -180,6 +183,7 @@ pub fn Bundle::root(Self) -> StoreDir
 pub fn Bundle::root_index(Self) -> Document?
 pub fn Bundle::root_log(Self) -> Document?
 pub fn Bundle::store_path_of(Self, BundlePath) -> StorePath
+pub fn Bundle::title(Self) -> String?
 pub fn Bundle::unindexed_concepts(Self) -> Array[Document]
 
 #derive(Eq, Hash, @debug.Debug)
@@ -322,6 +326,7 @@ pub(all) enum DocKind {
   SubIndex
   Log
   Concept
+  NonConcept
 }
 pub fn DocKind::equal(Self, Self) -> Bool
 pub fn DocKind::is_index(Self) -> Bool

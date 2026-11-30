@@ -33,12 +33,15 @@ fn check_frontmatter_invalid(ctx : ValidationContext) -> Array[Issue] {
 }
 
 ///|
-/// Each concept without a frontmatter block, unless a profile derived its metadata.
+/// Each non-reserved Markdown document without a frontmatter block, unless a
+/// profile derived its metadata.
 fn check_concept_no_frontmatter(ctx : ValidationContext) -> Array[Issue] {
   let out = []
-  for pair in ctx.knowledge.concepts() {
+  for pair in ctx.knowledge.documents() {
     let (bundle, doc) = pair
-    if !doc.has_frontmatter_block() && !doc.is_derived() {
+    if doc.kind() is NonConcept &&
+      !doc.has_frontmatter_block() &&
+      !doc.is_derived() {
       out.push(
         Issue::at(
           bundle,
@@ -54,13 +57,13 @@ fn check_concept_no_frontmatter(ctx : ValidationContext) -> Array[Issue] {
 }
 
 ///|
-/// Each concept with valid metadata but no non-empty `type`.
+/// Each non-reserved Markdown document with valid metadata but no non-empty `type`.
 fn check_concept_missing_type(ctx : ValidationContext) -> Array[Issue] {
   let out = []
-  for pair in ctx.knowledge.concepts() {
+  for pair in ctx.knowledge.documents() {
     let (bundle, doc) = pair
     let has_metadata = doc.written_metadata() is Some(_) || doc.is_derived()
-    if has_metadata && doc.concept_type() is None {
+    if doc.kind() is NonConcept && has_metadata && doc.concept_type() is None {
       out.push(
         Issue::at(
           bundle,

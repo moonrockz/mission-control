@@ -89,6 +89,36 @@ Feature: OKF indexes, logs and queries
 
       """
 
+  Scenario: Generated root index preserves all existing frontmatter and skips non-concepts
+    Given the file "v3/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Acme
+      license: CC-BY-4.0
+      # keep comment
+      x-acme-team: fpa
+      ---
+      """
+    And the file "v3/README.md" with the text "# Readme"
+    And the file "v3/revenue.md" with the text "---\ntype: Metric\ntitle: Revenue\n---\n"
+    When the bundle at "v3" is loaded
+    Then the generated index of "" is:
+      """
+      ---
+      okf_version: "0.3"
+      title: Acme
+      license: CC-BY-4.0
+      # keep comment
+      x-acme-team: fpa
+      ---
+
+      # Metric
+
+      * [Revenue](revenue.md)
+
+      """
+
   Scenario: Lookup, filters and facets
     When the bundle at "" is loaded
     Then the lookup of "customers.md" finds nothing

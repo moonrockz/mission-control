@@ -1,5 +1,5 @@
 ///|
-/// The kind of an OKF document, from its file name (OKF v0.2, section 3.1).
+/// The kind of an OKF document (OKF v0.3, sections 3.1 and 3.2).
 #derive(Eq, Debug)
 pub(all) enum DocKind {
   /// The `index.md` at the bundle root.
@@ -8,12 +8,16 @@ pub(all) enum DocKind {
   SubIndex
   /// A `log.md` file.
   Log
-  /// Any other Markdown file.
+  /// A non-reserved Markdown file with written or derived non-empty `type`.
   Concept
+  /// A non-reserved Markdown file without frontmatter or without non-empty `type`.
+  NonConcept
 }
 
 ///|
-/// The kind of the Markdown file at `path`.
+/// The path-based kind of the Markdown file at `path`. Non-reserved Markdown
+/// files start as `Concept`; `Document` refines them to `NonConcept` when no
+/// non-empty `type` is present.
 pub fn kind_of(path : BundlePath) -> DocKind {
   match path.name().to_lower() {
     "index.md" => if path.depth() == 0 { RootIndex } else { SubIndex }
@@ -71,10 +75,18 @@ pub fn Document::Document(
         m => (Some(m), None)
       }
   }
+  let kind = match kind_of(path) {
+    Concept =>
+      match written.bind(m => m.concept_type()) {
+        Some(_) => Concept
+        None => NonConcept
+      }
+    other => other
+  }
   {
     path,
     store_path,
-    kind: kind_of(path),
+    kind,
     text,
     header,
     written,
@@ -87,7 +99,16 @@ pub fn Document::Document(
 ///|
 /// A copy with derived metadata, for a document without frontmatter.
 pub fn Document::with_derived(self : Document, fields : Fields) -> Document {
-  { ..self, derived: Some(Metadata::of_fields(fields)), }
+  let derived = Metadata::of_fields(fields)
+  let kind = match self.kind {
+    NonConcept =>
+      match derived.concept_type() {
+        Some(_) => Concept
+        None => NonConcept
+      }
+    other => other
+  }
+  { ..self, kind, derived: Some(derived), }
 }
 
 ///|

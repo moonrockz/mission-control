@@ -14,9 +14,9 @@
 
 ## 3. Non-concept Markdown files, dot-path exclusion, and bundle metadata
 
-- [ ] 3.1 Add `DocKind::NonConcept` in `pkgs/okf/document.mbt` for non-reserved `.md` files without written or profile-derived non-empty `type`, add `Bundle::non_concepts()`, and exclude dot-paths in `load_bundle` and `discover` unless a profile returns `true` from `Profile::treats_as_asset(path)`; verify with `moon test -p moonrockz/okf`.
-- [ ] 3.2 Add typed bundle metadata accessors (`Bundle::title()`, `Bundle::description()`, `Bundle::license()`) in `pkgs/okf/bundle.mbt`, update `generate_index` in `pkgs/okf/index_doc.mbt` to preserve existing root `index.md` frontmatter verbatim and skip `NonConcept` documents; verify with unit tests in `pkgs/okf/`, acceptance scenarios in `tests/okf-acceptance/features/indexes.feature`, and a frontmatter-preservation law in `tests/okf-laws/`.
-- [ ] 3.3 Update `OpenSpecProfile::treats_as_asset` in `pkgs/okf/openspec/profile.mbt` to opt in `.openspec.yaml` and update `import_openspec` in `pkgs/okf/openspec/convert.mbt` to emit `okf_version: "0.3"`; update tests and verify with `moon test -p moonrockz/okf/openspec -p moonrockz/mission-control-tests/okf-openspec-acceptance`.
+- [x] 3.1 Add `DocKind::NonConcept` in `pkgs/okf/document.mbt` for non-reserved `.md` files without written or profile-derived non-empty `type`, add `Bundle::non_concepts()`, and exclude dot-paths in `load_bundle` and `discover` unless a profile returns `true` from `Profile::treats_as_asset(path)`; verify with `moon test -p moonrockz/okf`.
+- [x] 3.2 Add typed bundle metadata accessors (`Bundle::title()`, `Bundle::description()`, `Bundle::license()`) in `pkgs/okf/bundle.mbt`, update `generate_index` in `pkgs/okf/index_doc.mbt` to preserve existing root `index.md` frontmatter verbatim and skip `NonConcept` documents; verify with unit tests in `pkgs/okf/`, acceptance scenarios in `tests/okf-acceptance/features/indexes.feature`, and a frontmatter-preservation law in `tests/okf-laws/`.
+- [x] 3.3 Update `OpenSpecProfile::treats_as_asset` in `pkgs/okf/openspec/profile.mbt` to opt in `.openspec.yaml` and update `import_openspec` in `pkgs/okf/openspec/convert.mbt` to emit `okf_version: "0.3"`; update tests and verify with `moon test -p moonrockz/okf/openspec -p moonrockz/mission-control-tests/okf-openspec-acceptance`.
 
 ## 4. URI percent-decoding, path-field fallback, and bundle graph edges
 

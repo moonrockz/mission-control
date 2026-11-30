@@ -577,3 +577,32 @@ test "law: malformed stale_after is never fresh and is_stale agrees with freshne
     seed=2010,
   )
 }
+
+///|
+test "law: regenerating the root index preserves all existing root frontmatter verbatim" {
+  @expect.for_all(
+    (input : BundleCase) => {
+      let extra_key = "x-prop-" + (1 + input.pick(0, 99)).to_string()
+      let root_fm = "---\nokf_version: \"0.3\"\ntitle: Bundle \{input.pick(1, 50)}\nlicense: CC-BY-4.0\n# comment\n\{extra_key}: keep\n---\n"
+      let files = [("index.md", root_fm + "# Old\n"), ("README.md", "# Skip\n")]
+      for i, p in input.paths() {
+        files.push((p, input.concept_text(i)))
+      }
+      let set = @okf.DocumentSet::of_texts(files) catch { _ => panic() }
+      let b = @okf.load_bundle(set)
+      let generated = @okf.generate_index(b)
+      @expect.expect_all(s => {
+        s
+        .expect(generated.has_prefix(root_fm + "\n"), label="frontmatter kept")
+        .to_equal(true)
+        s
+        .expect(generated.contains("README.md"), label="non-concept excluded")
+        .to_equal(false)
+      })
+    },
+    count=200,
+    max_size=12,
+    max_shrinks=100,
+    seed=2011,
+  )
+}

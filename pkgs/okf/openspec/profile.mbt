@@ -467,7 +467,8 @@ pub extend OpenSpecProfile with @moonrockz/okf.Profile::{
 }
 
 ///|
-/// Schema templates are configuration assets, even when their extension is Markdown.
+/// Schema templates and `.openspec.yaml` metadata files are assets, even when
+/// their extension is Markdown or their name starts with a dot.
 pub impl @okf.Profile for OpenSpecProfile with fn treats_as_asset(_, path) {
-  path.segments().get(0) == Some("schemas")
+  path.segments().get(0) == Some("schemas") || path.name() == ".openspec.yaml"
 }

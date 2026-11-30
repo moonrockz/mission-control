@@ -256,6 +256,42 @@ test "a generated root index keeps okf_version" {
 }
 
 ///|
+test "a generated root index keeps all root frontmatter verbatim and skips non-concepts" {
+  let root_fm =
+    #|---
+    #|okf_version: "0.3"
+    #|title: Acme finance
+    #|description: Finance metrics.
+    #|license: CC-BY-4.0
+    #|# keep this comment
+    #|x-acme-team: fpa
+    #|---
+    #|
+  let b = @okf.load_bundle(
+    set_of([
+      ("index.md", root_fm + "# Old\n"),
+      ("README.md", "# Readme\n"),
+      ("notes.md", "---\ntitle: Untyped\n---\n"),
+      ("a.md", "---\ntype: Metric\ntitle: Revenue\n---\n"),
+      (".git/config", "ignored\n"),
+      (".github/PULL_REQUEST_TEMPLATE.md", "---\ntype: Note\n---\n"),
+    ]),
+  )
+  assert_eq(b.title(), Some("Acme finance"))
+  assert_eq(b.description(), Some("Finance metrics."))
+  assert_eq(b.license(), Some("CC-BY-4.0"))
+  assert_eq(b.concepts().map(d => d.path().to_string()), ["/a.md"])
+  assert_eq(b.non_concepts().map(d => d.path().to_string()), [
+    "/README.md", "/notes.md",
+  ])
+  assert_eq(b.assets().length(), 0)
+  assert_eq(
+    @okf.generate_index(b),
+    root_fm + "\n# Metric\n\n* [Revenue](a.md)\n",
+  )
+}
+
+///|
 test "root-only logs report nested logs as ignored" {
   let set = set_of([("log.md", "# Log\n"), ("tables/log.md", "# Log\n")])
   let options = @okf.Options::default().update(nested_logs=RootOnly)

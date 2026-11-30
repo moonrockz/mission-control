@@ -140,6 +140,15 @@ fn configure_documents(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     let (b, d) = world.doc(path)
     @expect.expect(b.replacement_of(d) is None).to_equal(true)
   })
+  setup.then1("the bundle title is {string}", (title : String) => {
+    @expect.expect(world.only_bundle().title()).to_equal(Some(title))
+  })
+  setup.then1("the bundle description is {string}", (desc : String) => {
+    @expect.expect(world.only_bundle().description()).to_equal(Some(desc))
+  })
+  setup.then1("the bundle license is {string}", (license : String) => {
+    @expect.expect(world.only_bundle().license()).to_equal(Some(license))
+  })
   setup.then2("the display title of {string} is {string}", (
     path : String,
     title : String,
