@@ -25,7 +25,7 @@
 
 ## 5. Attested Computations
 
-- [ ] 5.1 Require both `name` and `type` in `Metadata::parameters()`, add `is_fenced : Bool` to `CodeBlock` in `pkgs/okf/query.mbt`, and implement §10.2–§10.3 computation location (`ComputationSource`) and `Bundle::attestability(doc)` (`Attestability`) in `pkgs/okf/`; verify with unit tests in `pkgs/okf/` and Gherkin scenarios in `tests/okf-acceptance/`.
+- [x] 5.1 Require both `name` and `type` in `Metadata::parameters()`, add `is_fenced : Bool` to `CodeBlock` in `pkgs/okf/query.mbt`, and implement §10.2–§10.3 computation location (`ComputationSource`) and `Bundle::attestability(doc)` (`Attestability`) in `pkgs/okf/`; verify with unit tests in `pkgs/okf/` and Gherkin scenarios in `tests/okf-acceptance/`.
 
 ## 6. OKF v0.3 conformance, advisory rules, and documentation
 

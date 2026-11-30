@@ -356,11 +356,12 @@ pub(all) enum Freshness {
 }
 
 ///|
-/// One `parameters` entry of an Attested Computation.
+/// One `parameters` entry of an Attested Computation (OKF v0.3, section 10.2).
+/// Both `name` and `type` are required; `required` defaults to `false`.
 #derive(Eq, Debug)
 pub(all) struct Parameter {
   name : String
-  type_ : String?
+  type_ : String
   required : Bool
 }
 
@@ -640,19 +641,21 @@ pub fn Metadata::runtime(self : Metadata) -> String? {
 }
 
 ///|
+/// Valid `parameters` entries of an Attested Computation. Entries missing
+/// `name` or `type` are ignored (OKF v0.3, sections 10.2 and 11.2).
 pub fn Metadata::parameters(self : Metadata) -> Array[Parameter] {
   self
   .mappings("parameters")
   .iter()
   .filter_map(fields => {
-    match fields.text("name") {
-      Some(name) =>
+    match (fields.text("name"), fields.text("type")) {
+      (Some(name), Some(type_)) =>
         Some({
           name,
-          type_: fields.text("type"),
+          type_,
           required: fields.bool("required").unwrap_or(false),
         })
-      None => None
+      _ => None
     }
   })
   .collect()

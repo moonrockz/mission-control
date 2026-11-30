@@ -366,6 +366,103 @@ test "path fields targeting concepts create graph edges and resolve in typed_ref
 }
 
 ///|
+test "attested computation locator and attestability enforce section 10 rules" {
+  let set = set_of([
+    ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("attesters/sql.py", "def ok(): return True\n"),
+    ("queries/rev.sql", "SELECT 1\n"),
+    (
+      "computations/inline.md",
+      (
+        #|---
+        #|type: Attested Computation
+        #|runtime: bigquery
+        #|parameters:
+        #|  - { name: year, type: integer, required: true }
+        #|  - { name: missing_type }
+        #|attester:
+        #|  resource: /attesters/sql.py
+        #|---
+        #|## Computation
+        #|
+        #|```sql
+        #|SELECT SUM(amount) FROM orders
+        #|```
+      ),
+    ),
+    (
+      "computations/file.md",
+      (
+        #|---
+        #|type: Attested Computation
+        #|runtime: bigquery
+        #|computation: /queries/rev.sql
+        #|attester:
+        #|  resource: /attesters/sql.py
+        #|---
+      ),
+    ),
+    (
+      "computations/indented.md",
+      (
+        #|---
+        #|type: Attested Computation
+        #|runtime: bigquery
+        #|attester:
+        #|  resource: /attesters/sql.py
+        #|---
+        #|# Computation
+        #|
+        #|    SELECT 1
+      ),
+    ),
+    (
+      "computations/no-attester.md",
+      (
+        #|---
+        #|type: Attested Computation
+        #|runtime: bigquery
+        #|---
+        #|# Computation
+        #|
+        #|```sql
+        #|SELECT 1
+        #|```
+      ),
+    ),
+  ])
+  let b = @okf.load_bundle(set)
+  let inline_doc = b
+    .document(@okf.BundlePath("/computations/inline.md"))
+    .unwrap()
+  assert_eq(inline_doc.metadata().parameters().length(), 1)
+  assert_true(b.attestability(inline_doc).is_attestable())
+  guard b.locate_computation(inline_doc) is Some(Inline(block)) else {
+    fail("expected inline block")
+  }
+  assert_true(block.is_fenced)
+  assert_eq(block.language, Some("sql"))
+
+  let file_doc = b.document(@okf.BundlePath("/computations/file.md")).unwrap()
+  assert_eq(
+    b.locate_computation(file_doc),
+    Some(File(@okf.BundlePath("/queries/rev.sql"))),
+  )
+  assert_true(b.attestability(file_doc).is_attestable())
+
+  let indented_doc = b
+    .document(@okf.BundlePath("/computations/indented.md"))
+    .unwrap()
+  assert_eq(b.locate_computation(indented_doc), None)
+  assert_eq(b.attestability(indented_doc), NotAttestable([MissingComputation]))
+
+  let no_att = b
+    .document(@okf.BundlePath("/computations/no-attester.md"))
+    .unwrap()
+  assert_eq(b.attestability(no_att), NotAttestable([MissingAttester]))
+}
+
+///|
 test "root-only logs report nested logs as ignored" {
   let set = set_of([("log.md", "# Log\n"), ("tables/log.md", "# Log\n")])
   let options = @okf.Options::default().update(nested_logs=RootOnly)

@@ -304,6 +304,8 @@ pub(all) struct CodeBlock {
   language : String?
   code : String
   line : Int32
+  /// True when the block is fenced (``` or ~~~), false when indented.
+  is_fenced : Bool
 }
 
 ///|
@@ -332,6 +334,7 @@ pub fn Document::code_blocks(self : Document) -> Array[CodeBlock] {
               language,
               code: code.join("\n"),
               line: self.line_of(view.location()),
+              is_fenced: node.v.layout is Fenced(_),
             })
           }
           _ => ()

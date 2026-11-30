@@ -273,3 +273,51 @@ Feature: OKF documents
     And the bundle title is "Acme finance"
     And the bundle description is "Finance metrics and computations."
     And the bundle license is "CC-BY-4.0"
+
+  Scenario: Attested Computation resolution and attestability
+    Given the file "attesters/sql.py" with the text "def check(): return True"
+    And the file "computations/rev.md":
+      """
+      ---
+      type: Attested Computation
+      runtime: bigquery
+      parameters:
+        - { name: year, type: integer, required: true }
+        - { name: untyped }
+      attester:
+        resource: /attesters/sql.py
+      ---
+      ## Computation
+
+      ```sql
+      SELECT 1
+      ```
+      """
+    And the file "computations/indented.md":
+      """
+      ---
+      type: Attested Computation
+      runtime: bigquery
+      attester:
+        resource: /attesters/sql.py
+      ---
+      # Computation
+
+          SELECT 1
+      """
+    And the file "computations/no-attester.md":
+      """
+      ---
+      type: Attested Computation
+      runtime: bigquery
+      ---
+      # Computation
+
+      ```sql
+      SELECT 1
+      ```
+      """
+    When the bundle at "" is loaded
+    Then "/computations/rev.md" is attestable with 1 parameter
+    And "/computations/indented.md" is not attestable
+    And "/computations/no-attester.md" is not attestable

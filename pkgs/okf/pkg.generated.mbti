@@ -152,6 +152,29 @@ pub fn Actor::parse(String) -> Self?
 pub fn Actor::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Attestability {
+  Attestable(runtime~ : String, source~ : ComputationSource, attester~ : String, executor~ : Executor?, parameters~ : ReadOnlyArray[Parameter])
+  NotAttestable(ReadOnlyArray[AttestabilityProblem])
+}
+pub fn Attestability::equal(Self, Self) -> Bool
+pub fn Attestability::is_attestable(Self) -> Bool
+pub fn Attestability::not_equal(Self, Self) -> Bool
+pub fn Attestability::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestabilityProblem {
+  NotAnAttestedComputation
+  MissingRuntime
+  MissingAttester
+  UnresolvedAttester(String)
+  MissingComputation
+  UnresolvedComputation(String)
+}
+pub fn AttestabilityProblem::equal(Self, Self) -> Bool
+pub fn AttestabilityProblem::not_equal(Self, Self) -> Bool
+pub fn AttestabilityProblem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Attribution {
   by : Actor?
   at : String?
@@ -162,6 +185,7 @@ pub fn Attribution::to_repr(Self) -> @debug.Repr
 
 type Bundle
 pub fn Bundle::assets(Self) -> ReadOnlyArray[BundlePath]
+pub fn Bundle::attestability(Self, Document, resolver? : &LinkResolver) -> Attestability
 pub fn Bundle::bundle_path_of(Self, StorePath) -> BundlePath?
 pub fn Bundle::concept(Self, ConceptId) -> Document?
 pub fn Bundle::concepts(Self) -> Array[Document]
@@ -177,6 +201,7 @@ pub fn Bundle::indexes(Self) -> Array[Document]
 pub fn Bundle::knows_version(Self) -> Bool
 pub fn Bundle::label(Self) -> BundleLabel
 pub fn Bundle::license(Self) -> String?
+pub fn Bundle::locate_computation(Self, Document, resolver? : &LinkResolver) -> ComputationSource?
 pub fn Bundle::logs(Self) -> Array[Document]
 pub fn Bundle::name(Self) -> String
 pub fn Bundle::non_concepts(Self) -> Array[Document]
@@ -250,6 +275,7 @@ pub(all) struct CodeBlock {
   language : String?
   code : String
   line : Int32
+  is_fenced : Bool
 }
 pub fn CodeBlock::equal(Self, Self) -> Bool
 pub fn CodeBlock::not_equal(Self, Self) -> Bool
@@ -264,6 +290,15 @@ pub fn CommitSha::hash_combine(Self, Hasher) -> Unit
 pub fn CommitSha::not_equal(Self, Self) -> Bool
 pub fn CommitSha::to_repr(Self) -> @debug.Repr
 pub fn CommitSha::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComputationSource {
+  File(BundlePath)
+  Inline(CodeBlock)
+}
+pub fn ComputationSource::equal(Self, Self) -> Bool
+pub fn ComputationSource::not_equal(Self, Self) -> Bool
+pub fn ComputationSource::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
 type ConceptId
@@ -360,6 +395,8 @@ pub fn Document::display_title(Self) -> String
 pub fn Document::has_frontmatter_block(Self) -> Bool
 pub fn Document::header(Self) -> Header
 pub fn Document::index_model(Self) -> IndexModel
+pub fn Document::inline_computation_blocks(Self) -> Array[CodeBlock]
+pub fn Document::is_attested_computation(Self) -> Bool
 pub fn Document::is_concept(Self) -> Bool
 pub fn Document::is_derived(Self) -> Bool
 pub fn Document::kind(Self) -> DocKind
@@ -1004,7 +1041,7 @@ pub fn Options::v02() -> Self
 #derive(Eq, @debug.Debug)
 pub(all) struct Parameter {
   name : String
-  type_ : String?
+  type_ : String
   required : Bool
 }
 pub fn Parameter::equal(Self, Self) -> Bool

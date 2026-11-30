@@ -149,6 +149,22 @@ fn configure_documents(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   setup.then1("the bundle license is {string}", (license : String) => {
     @expect.expect(world.only_bundle().license()).to_equal(Some(license))
   })
+  setup.then2("{string} is attestable with {int} parameter", (
+    path : String,
+    count : Int32,
+  ) => {
+    let (b, d) = world.doc(path)
+    match b.attestability(d) {
+      Attestable(parameters~, ..) =>
+        @expect.expect(parameters.length()).to_equal(count)
+      NotAttestable(problems) =>
+        fail("expected attestable, got \{@debug.to_string(problems)}")
+    }
+  })
+  setup.then1("{string} is not attestable", (path : String) => {
+    let (b, d) = world.doc(path)
+    @expect.expect(b.attestability(d).is_attestable()).to_equal(false)
+  })
   setup.then2("the display title of {string} is {string}", (
     path : String,
     title : String,
