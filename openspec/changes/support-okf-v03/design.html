@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>support-okf-v03: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; --accent: #0f766e; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; --accent: #5eead4; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; vertical-align: top; }
+svg { max-width: 100%; height: auto; }
+svg .box { fill: var(--panel); stroke: var(--line); }
+svg .hot { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+svg text { fill: var(--fg); font: 13px system-ui, sans-serif; }
+svg .small { fill: var(--muted); font-size: 11px; }
+svg .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#head); }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>support-okf-v03: design</h1>
+<p class="meta">OpenSpec change support-okf-v03 | 2026-11-30 | proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a>
+  <ul>
+  <li><a href="#ver-1">VER-1. OKF v0.3 defaults with explicit v0.2 preset</a></li>
+  <li><a href="#doc-1">DOC-1. Non-concept Markdown classification</a></li>
+  <li><a href="#dot-1">DOT-1. Dot-path exclusion and profile opt-in</a></li>
+  <li><a href="#time-1">TIME-1. Strict RFC 3339 timestamps and blank value equivalence</a></li>
+  <li><a href="#trust-1">TRUST-1. Current verification events and actor schemes</a></li>
+  <li><a href="#life-1">LIFE-1. Freshness enum, current status, and supersession</a></li>
+  <li><a href="#path-1">PATH-1. Percent-decoded URI resolution, v0.2 fallback, and path-field edges</a></li>
+  <li><a href="#comp-1">COMP-1. Attested Computation resolution and attestability</a></li>
+  <li><a href="#val-1">VAL-1. Separate v0.3 conformance, root index preservation, and advisory rules</a></li>
+  <li><a href="#test-1">TEST-1. Upstream v0.3 fixtures and offline golden JSON snapshots</a></li>
+  </ul>
+</li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the reason and affected modules. Observed state in <code>pkgs/okf</code> today:</p>
+<ul>
+<li><code>OkfVersion</code> parses only <code>"0.1"</code> and <code>"0.2"</code>; <code>"0.3"</code> becomes <code>Unknown("0.3")</code>.</li>
+<li><code>Options::default()</code> sets <code>date_only_instants: false</code>. <code>Instant::parse</code> accepts some non-RFC-3339 forms (missing seconds, comma fractional seconds, offsets without a colon) and does not bound offset hours or minutes.</li>
+<li><code>kind_of</code> classifies every non-reserved <code>.md</code> file as <code>DocKind::Concept</code> from its filename alone. <code>load_bundle</code> and <code>discover</code> do not filter dot-paths from an in-memory <code>DocumentSet</code> (only <code>FsStore::list</code> skips hidden entries on disk). <code>OpenSpecProfile</code> relies on <code>.openspec.yaml</code> staying in <code>bundle.assets()</code> during import and export.</li>
+<li><code>Metadata::verified()</code> accepts entries without <code>at</code>; <code>Metadata::trust_tier()</code> ignores <code>generated.at</code>; <code>Metadata::is_stale()</code> returns <code>false</code> when <code>stale_after</code> does not parse; <code>Value::as_texts()</code> turns <code>Scalar("")</code> into <code>[""]</code>.</li>
+<li><code>resolve_path</code> does not percent-decode RFC 3986 escape sequences; <code>resolve_field_path</code> has no v0.2 bundle-root fallback; <code>Graph::build</code> includes only body links and profile relations; <code>typed_references</code> covers only <code>sources[].resource</code> and profile reference fields.</li>
+<li><code>Vocabulary::of_profiles</code> knows only <code>okf_version</code> on the root index. <code>generate_index</code> rewrites root frontmatter to <code>okf_version</code> alone, dropping <code>title</code>, <code>description</code>, <code>license</code>, comments, and extension keys.</li>
+<li><code>okf_v02_conformance()</code> errors on missing concept frontmatter or <code>type</code>, has no <code>log-has-frontmatter</code> check, and has no v0.3 rule set.</li>
+<li><code>tests/okf-fixtures/</code> pins <code>finos/morphir</code> (v0.2) with golden CLI JSON and two older v0.2 samples (<code>acme_retail</code>, <code>ga4</code>) from commit <code>ad30107</code>.</li>
+</ul>
+
+<svg viewBox="0 0 900 260" role="img" aria-labelledby="pipeline-title">
+<title id="pipeline-title">OKF v0.3 pure processing pipeline in moonrockz/okf</title>
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<rect class="box" x="10" y="20" width="155" height="92" rx="6"/>
+<text x="22" y="44">1. Load &amp; Filter</text>
+<text class="small" x="22" y="64">skip dot-paths (DOT-1)</text>
+<text class="small" x="22" y="82">profile asset opt-in</text>
+<text class="small" x="22" y="100">parse YAML + cmark</text>
+
+<rect class="hot" x="195" y="20" width="160" height="92" rx="6"/>
+<text x="207" y="44">2. Classify (DOC-1)</text>
+<text class="small" x="207" y="64">RootIndex / SubIndex</text>
+<text class="small" x="207" y="82">Log / Concept (has type)</text>
+<text class="small" x="207" y="100">NonConcept (.md no type)</text>
+
+<rect class="hot" x="385" y="20" width="160" height="92" rx="6"/>
+<text x="397" y="44">3. Trust &amp; Lifecycle</text>
+<text class="small" x="397" y="64">RFC 3339 (TIME-1)</text>
+<text class="small" x="397" y="82">current verified (TRUST-1)</text>
+<text class="small" x="397" y="100">Freshness + superseded_by</text>
+
+<rect class="hot" x="575" y="20" width="155" height="92" rx="6"/>
+<text x="587" y="44">4. Graph &amp; Refs</text>
+<text class="small" x="587" y="64">%XX decode (PATH-1)</text>
+<text class="small" x="587" y="82">v0.2 root fallback</text>
+<text class="small" x="587" y="100">body + path-field edges</text>
+
+<rect class="box" x="760" y="20" width="130" height="92" rx="6"/>
+<text x="772" y="44">5. Validate</text>
+<text class="small" x="772" y="64">okf_v03_conformance</text>
+<text class="small" x="772" y="82">okf_v02_conformance</text>
+<text class="small" x="772" y="100">v0.3 advisory + x-*</text>
+
+<path class="arrow" d="M165,66 H190"/>
+<path class="arrow" d="M355,66 H380"/>
+<path class="arrow" d="M545,66 H570"/>
+<path class="arrow" d="M730,66 H755"/>
+
+<rect class="box" x="195" y="150" width="240" height="86" rx="6"/>
+<text x="209" y="174">Bundle Metadata &amp; Indexes (VAL-1)</text>
+<text class="small" x="209" y="194">title, description, license on root index</text>
+<text class="small" x="209" y="212">generate_index preserves root frontmatter</text>
+
+<rect class="box" x="475" y="150" width="255" height="86" rx="6"/>
+<text x="489" y="174">Attested Computations (COMP-1)</text>
+<text class="small" x="489" y="194">file path OR first fenced Computation block</text>
+<text class="small" x="489" y="212">Attestability = runtime + attester + code</text>
+
+<path class="arrow" d="M275,112 V145"/>
+<path class="arrow" d="M652,112 V145"/>
+</svg>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> full OKF v0.3 conformance in the pure functional core of <code>moonrockz/okf</code> across <code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, and <code>native</code>; clean domain types that make invalid OKF states unrepresentable; continued support for v0.2 bundles (including the <code>finos/morphir</code> golden suite) with zero Python runtime dependencies.</p>
+<p><strong>Non-goals:</strong> executing Attested Computations or defining receipt/attester ABIs; vendoring upstream Python scripts; changing other published modules or adding CLI/UI commands.</p>
+
+<h2 id="decisions">Decisions</h2>
+<p>Follow one worked example through the stages below: loading the upstream v0.3 <code>acme_retail</code> bundle, which has a root <code>index.md</code> with <code>okf_version: "0.3"</code>, <code>title</code>, and <code>description</code>, a deprecated concept <code>metrics/gross-margin-legacy.md</code> with <code>superseded_by: /metrics/gross-margin.md</code>, an <code>Attested Computation</code> at <code>computations/revenue-ytd.md</code>, a <code>team:</code> source author, and optional non-concept Markdown files such as <code>README.md</code>.</p>
+
+<h3 id="ver-1">VER-1. OKF v0.3 defaults with explicit v0.2 preset</h3>
+<p>Add <code>OkfVersion::V03</code> (<code>"0.3"</code>). Update <code>Options::default()</code> to follow OKF v0.3: <code>date_only_instants: true</code>, <code>ignore_dotfiles: true</code>, and current-only trust tier evaluation. Add <code>Options::v02()</code> with <code>date_only_instants: false</code> and add a <code>trust_tier_uses_generated_at</code> (or version-level) flag only if a caller explicitly requests v0.2 trust-tier behavior.</p>
+<ul>
+<li><strong>Why it fits:</strong> OKF v0.3 §13.1 notes that deriving trust tiers from current events only moves tiers in the safe direction (downward), and accepting RFC 3339 date-only timestamps restores v0.2 bundles that wrote dates without times. Keeping <code>Options::v02()</code> and <code>okf_v02_conformance()</code> gives v0.2 callers an explicit opt-in without holding the default back on a superseded specification.</li>
+<li><strong>Alternative rejected:</strong> Keep <code>Options::default()</code> on v0.2 and force every caller to pass <code>Options::v03()</code>. Rejected because new callers expect the library default to match the current OKF specification.</li>
+</ul>
+
+<h3 id="doc-1">DOC-1. Non-concept Markdown classification</h3>
+<p>Extend <code>DocKind</code> with <code>NonConcept</code> for Markdown files that are not <code>index.md</code> or <code>log.md</code> and have neither written nor profile-derived metadata containing a non-empty <code>type</code>. Keep <code>kind_of(path)</code> for path-based classification of reserved files (<code>RootIndex</code>, <code>SubIndex</code>, <code>Log</code>), and finalize <code>Concept</code> vs <code>NonConcept</code> during document construction and after <code>Document::with_derived</code>.</p>
+<ul>
+<li><strong>Behavior:</strong> <code>Bundle::concepts()</code> returns only <code>DocKind::Concept</code> documents, so <code>generate_index</code>, <code>Graph::orphans</code>, <code>Bundle::unindexed_concepts</code>, <code>Knowledge::filter</code>, and <code>search_knowledge</code> automatically skip <code>README.md</code> and <code>AGENTS.md</code>. <code>Bundle::documents()</code> retains <code>NonConcept</code> documents, and <code>Bundle::non_concepts()</code> lists them directly, so <code>frontmatter-invalid</code>, <code>okf_v02_conformance()</code>, and the v0.3 <code>markdown-not-concept</code> warning all inspect them.</li>
+<li><strong>Failure behavior:</strong> A non-concept Markdown file with malformed YAML frontmatter has <code>kind = NonConcept</code> and <code>metadata_error = Some(...)</code>; both v0.2 and v0.3 conformance report <code>frontmatter-invalid</code> as an error per §11.1.</li>
+<li><strong>Alternative rejected:</strong> Drop non-concept Markdown files during <code>load_bundle</code>. Rejected because §11.1 still requires valid YAML in any frontmatter block present on a non-concept <code>.md</code> file, §3.2 asks validators to warn about them, and <code>okf_v02_conformance()</code> must still report them.</li>
+</ul>
+
+<h3 id="dot-1">DOT-1. Dot-path exclusion and profile opt-in</h3>
+<p>In <code>load_bundle</code> and <code>discover</code>, skip any file whose bundle-relative path has a segment starting with <code>.</code> when <code>options.ignore_dotfiles</code> is true (the v0.3 default), <em>unless</em> a profile returns <code>true</code> from <code>Profile::treats_as_asset(path)</code>. Update <code>OpenSpecProfile::treats_as_asset</code> to return <code>true</code> for <code>.openspec.yaml</code> in addition to <code>schemas/</code> files.</p>
+<ul>
+<li><strong>Why it fits:</strong> Satisfies OKF v0.3 §3.2 item 4 uniformly across <code>DocumentSet</code>, <code>MemoryStore</code>, <code>FsStore</code>, <code>NodeStore</code>, <code>BrowserStore</code>, and <code>IdbStore</code> without breaking OpenSpec's lossless <code>import_openspec</code> / <code>export_openspec</code> round trip for <code>.openspec.yaml</code>.</li>
+<li><strong>Alternative rejected:</strong> Set <code>ignore_dotfiles: false</code> globally in <code>OpenSpecProfile::options()</code>. Rejected because an OpenSpec repository also contains <code>.git/</code> or editor dotfiles that should stay excluded; opting in only <code>.openspec.yaml</code> is precise.</li>
+</ul>
+
+<h3 id="time-1">TIME-1. Strict RFC 3339 timestamps and blank value equivalence</h3>
+<ul>
+<li><strong>Timestamps:</strong> Tighten <code>Instant::parse</code> to accept the two RFC 3339 forms in §5: <code>YYYY-MM-DD[Tt]HH:MM:SS(.frac)?(Z|z|[+-]HH:MM)</code> (with offset hours <code>00..23</code> and minutes <code>00..59</code>, real calendar dates) and, when <code>date_only=true</code>, <code>YYYY-MM-DD</code> as <code>00:00:00Z</code>. Add a helper <code>Instant::is_date_only(text)</code> so validators can emit the §5 SHOULD warning when <code>generated.at</code> or <code>verified[].at</code> uses a date without a time.</li>
+<li><strong>Blank values (§11.2 rule 1):</strong> Update <code>Value::as_texts()</code> so <code>Scalar("")</code> returns <code>[]</code> and empty strings inside a sequence are ignored. Keep single non-empty scalars as one-item lists without comma splitting (<code>tags: "sales, orders"</code> gives <code>["sales, orders"]</code>).</li>
+</ul>
+
+<h3 id="trust-1">TRUST-1. Current verification events and actor schemes</h3>
+<ul>
+<li><strong>Actor enum:</strong> Extend <code>Actor</code> to <code>Producer(name~, version~) | Human(String) | Team(String) | Process(String) | Scheme(scheme~, id~) | Other(String)</code>. A valid custom scheme starts with an ASCII letter followed by letters, digits, <code>+</code>, <code>-</code>, or <code>.</code>, then <code>:</code> and a non-empty non-whitespace identifier (matching RFC 3986 scheme grammar and §7). Only <code>Human(_)</code> returns <code>is_human() == true</code>; <code>Team(_)</code>, <code>Process(_)</code>, <code>Producer(..)</code>, and <code>Scheme(..)</code> are valid non-human actors. <code>Other(_)</code> captures invalid actor strings so validators do not re-parse raw text. Add <code>Source::author_actor()</code> (or parse <code>author : Actor?</code>) so <code>sources[].author</code> uses the same parser.</li>
+<li><strong>Verification events:</strong> Represent valid verification records with both a parsed <code>by : Actor</code> and a parsed <code>at : Instant</code> (plus raw <code>at_text : String</code>), ignoring entries missing <code>by</code> or a valid RFC 3339 <code>at</code> (§5.2, §11.2 rule 3).</li>
+<li><strong>Trust tier derivation:</strong> <code>Metadata::current_verifications(options~)</code> filters <code>verified</code> events to those with <code>event.at &gt;= generated_at</code> (or all events when <code>generated.at</code> is absent or unparseable, matching §5.3). <code>Metadata::historical_verifications(options~)</code> returns events with <code>event.at &lt; generated_at</code>. <code>Metadata::trust_tier(options~)</code> inspects only <code>current_verifications</code>: empty =&gt; <code>Unverified</code>, any <code>Human(_)</code> =&gt; <code>HumanReviewed</code>, otherwise =&gt; <code>MachineConfirmed</code>.</li>
+</ul>
+
+<h3 id="life-1">LIFE-1. Freshness enum, current status, and supersession</h3>
+<ul>
+<li><strong>Freshness ADT:</strong> Add <code>pub(all) enum Freshness { NoExpiry; Fresh(Instant); Stale(Instant); Malformed(String) }</code> with <code>Metadata::freshness(self, now, options~) -&gt; Freshness</code>. Update <code>Metadata::is_stale(self, now, options~)</code> to return <code>true</code> for <code>Stale(_)</code> and <code>Malformed(_)</code>, guaranteeing no consumer treats a malformed <code>stale_after</code> as fresh (§5.5, §11.2).</li>
+<li><strong>Current status:</strong> Add <code>Status::is_current(self) -&gt; Bool</code> (<code>true</code> for <code>Stable</code> and <code>Draft</code>; <code>false</code> for <code>Deprecated</code> and <code>Unknown(_)</code>) and <code>Filter::Current</code> in <code>query.mbt</code>.</li>
+<li><strong>Supersession:</strong> Add <code>"superseded_by"</code> to <code>okf_concept_keys</code>, add <code>Metadata::superseded_by(self) -&gt; String?</code>, and add <code>Bundle::replacement_of(self, doc) -&gt; Document?</code> which resolves <code>superseded_by</code> only when effective status is <code>Deprecated</code>, following chains with a visited set so cycles terminate safely.</li>
+</ul>
+
+<h3 id="path-1">PATH-1. Percent-decoded URI resolution, v0.2 fallback, and path-field edges</h3>
+<ul>
+<li><strong>URI decoding:</strong> Strip <code>?query</code> and <code>#fragment</code> and decode valid <code>%XX</code> UTF-8 byte sequences in <code>resolve_path</code> before matching <code>BundlePath</code> / <code>StorePath</code>, keeping <code>Link.destination</code> raw.</li>
+<li><strong>v0.2 bare path-field fallback (§6.2, §12.1):</strong> Add a bundle-aware path-field resolver that checks <code>bundle.okf_version()</code>. When the bundle declares <code>None</code>, <code>V01</code>, or <code>V02</code>, and a bare path field (no leading <code>/</code>, no URI scheme) does not exist relative to the file's directory, try resolving it from the bundle root and flag <code>used_v02_fallback = true</code> so advisory validation can report <code>path-field-v02-fallback</code>. Never fall back when the bundle declares <code>V03</code> or an unknown newer version.</li>
+<li><strong>Graph and typed references (§6.4):</strong> Add <code>LinkOrigin::PathField(field~ : FieldKey, line~ : Int32?)</code>. Collect all six §6.2 path fields (<code>resource</code>, non-free-text <code>sources[].resource</code>, <code>computation</code>, <code>executor.resource</code>, <code>attester.resource</code>, <code>superseded_by</code>) in <code>typed_references</code>, and include path fields that resolve to a concept in <code>Graph::build</code>. Keep <code>Graph::orphans</code> counting inbound edges cleanly (concepts linked via <code>superseded_by</code> or <code>sources</code> have real inbound edges per §6.4).</li>
+</ul>
+
+<h3 id="comp-1">COMP-1. Attested Computation resolution and attestability</h3>
+<ul>
+<li><strong>Parameters:</strong> Require both <code>name</code> and <code>type</code> in <code>Metadata::parameters()</code>; store <code>type_ : String</code> (non-optional) or keep a smart constructor / accessor that ignores entries without both keys (§10.2, §11.2 rule 3).</li>
+<li><strong>Fenced code blocks:</strong> Add <code>is_fenced : Bool</code> to <code>CodeBlock</code> (from cmark's block info) so the §10.3 locator ignores indented code blocks.</li>
+<li><strong>Locator and attestability ADT:</strong> Add <code>ComputationSource</code> (<code>File(BundlePath)</code> | <code>Inline(CodeBlock)</code>) and <code>Attestability</code> (<code>Attestable(runtime~, source~, attester~, executor~, parameters~)</code> | <code>NotAttestable(ReadOnlyArray[AttestabilityProblem])</code>) with <code>Bundle::attestability(self, doc)</code>. A concept is <code>Attestable</code> only when its type is <code>Attested Computation</code>, <code>runtime</code> is non-empty, <code>attester.resource</code> is present and resolves inside the bundle (or is a URI), and either <code>computation</code> resolves to an existing file in the bundle or the <code>Computation</code> section (any ATX heading level, ending at the next heading of the same or higher level) contains a fenced code block.</li>
+</ul>
+
+<h3 id="val-1">VAL-1. Separate v0.3 conformance, root index preservation, and advisory rules</h3>
+<ul>
+<li><strong>Root index preservation (§8.1):</strong> Add <code>okf_bundle_keys = ["okf_version", "title", "description", "license"]</code> and typed accessors on <code>Bundle</code>. In <code>generate_index</code>, when <code>dir.is_empty()</code> and <code>bundle.root_index()</code> has a <code>Block</code> header, slice and emit the original frontmatter block verbatim (preserving comments, key order, quoting, and extension keys) before the regenerated body.</li>
+<li><strong>Extension keys (§4.1):</strong> Update <code>Vocabulary::knows</code> and <code>Vocabulary::knows_bundle_key</code> to accept keys with prefix <code>"x-"</code>.</li>
+<li><strong>Rule sets:</strong> Keep <code>okf_v02_conformance()</code> unchanged for v0.2 bundles. Add <code>okf_v03_conformance()</code> with the four §11.1 conformance errors: <code>frontmatter-invalid</code>, <code>subindex-has-frontmatter</code>, <code>log-has-frontmatter</code>, and <code>log-undated-section</code>.</li>
+<li><strong>Advisory rules:</strong> Add v0.3 advisory checks (defaulting to Warning or Info per §3.2–§11.2): <code>markdown-not-concept</code>, <code>stale-after-malformed</code>, <code>timestamp-invalid</code>, <code>timestamp-date-only</code>, <code>actor-invalid</code>, <code>verified-incomplete</code>, <code>verified-before-change</code>, <code>generated-incomplete</code>, <code>source-incomplete</code>, <code>source-duplicate-id</code>, <code>source-missing-usage-window</code>, <code>citation-unresolved</code>, <code>superseded-by-not-deprecated</code>, <code>path-field-v02-fallback</code>, <code>root-index-missing-version</code>, <code>license-invalid</code>, and Attested Computation contract checks. Note: keep existing <code>morphir</code> golden check expectations intact by scoping or matching severities cleanly.</li>
+</ul>
+
+<h3 id="test-1">TEST-1. Upstream v0.3 fixtures and offline golden JSON snapshots</h3>
+<p>Do not vendor upstream Python <code>validate.py</code> or <code>scan.py</code> scripts. Instead, follow the existing <code>finos/morphir</code> golden pattern in <code>tests/okf-fixtures/</code>:</p>
+<ol>
+<li>Copy the four upstream v0.3 sample bundles (<code>acme_retail</code>, <code>ga4</code>, <code>crypto_bitcoin</code>, <code>stackoverflow</code>, without <code>viz.html</code>) at pinned commit <code>527e81af</code> into <code>tests/okf-fixtures/okf-samples/</code>.</li>
+<li>Run upstream <code>validate.py --json --now 2026-10-23T00:00:00Z</code> and <code>scan.py --json --now 2026-10-23T00:00:00Z</code> offline once and save the JSON snapshots under <code>tests/okf-fixtures/okf-samples/golden/</code>, recording the upstream URL and commit in <code>tests/okf-fixtures/README.md</code>.</li>
+<li>In <code>tests/okf-acceptance/golden_wbtest.mbt</code>, assert that <code>moonrockz/okf</code> matches the golden snapshots on concept counts, trust tiers, freshness, current status, <code>superseded_by</code> replacement IDs, and v0.3 conformance errors — with zero Python needed at test or CI time.</li>
+</ol>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Existing <code>finos/morphir</code> golden tests or unit tests break when <code>Options::default()</code> moves to v0.3 or when path fields enter <code>Graph::build</code>.</td><td>Keep <code>okf_v02_conformance()</code> and <code>Options::v02()</code>; keep <code>morphir</code> golden tests running with <code>okf_v02_conformance()</code> and verify the exact 32-error baseline in <code>golden_wbtest.mbt</code> after adding path-field edges (check whether any <code>morphir</code> <code>sources[].resource</code> adds broken edges or changes orphan counts).</td></tr>
+<tr><td><code>OpenSpecProfile</code> round trip loses <code>.openspec.yaml</code> under v0.3 dot-path exclusion.</td><td>Opt <code>.openspec.yaml</code> in via <code>OpenSpecProfile::treats_as_asset</code> and assert round-trip retention in <code>tests/okf-openspec-acceptance</code>.</td></tr>
+<tr><td>Changing <code>Metadata::trust_tier()</code> or <code>Metadata::is_stale()</code> changes results for callers with outdated verifications or malformed <code>stale_after</code>.</td><td>Both changes are mandated by OKF v0.3 (§5.3, §5.5, §11.2) and fail in the safer direction (lower trust tier, stale instead of fresh). Document both clearly in <code>pkgs/okf/README.md</code> and release notes.</td></tr>
+<tr><td>Tightening <code>Instant::parse</code> could reject legacy timestamps in existing fixtures or tests.</td><td>Audit all timestamps in <code>tests/okf-fixtures/</code> and unit tests against RFC 3339 before tightening; verify property laws across edge cases (leap years, offsets, fractional seconds, date-only).</td></tr>
+<tr><td><code>Parameter.type_</code> changing from <code>String?</code> to <code>String</code> is a struct field break.</td><td>Check all call sites in the workspace; update tests and <code>pkg.generated.mbti</code> cleanly as part of the pre-1.0 minor bump.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<ol>
+<li>Implement the changes behind this OpenSpec proposal in <code>pkgs/okf</code> and <code>tests/</code> without breaking the <code>finos/morphir</code> v0.2 golden suite.</li>
+<li>Update callers inside this workspace (<code>tests/okf-acceptance</code>, <code>tests/okf-laws</code>, <code>tests/okf-openspec-acceptance</code>, <code>pkgs/okf/openspec</code>) to use <code>okf_v03_conformance()</code> for v0.3 bundles and <code>okf_v02_conformance()</code> for v0.2 bundles.</li>
+<li>Run <code>mise run format</code>, <code>mise run check</code> (all targets: <code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, <code>native</code>), <code>openspec validate --all --strict</code>, and <code>mise run test:browser</code>.</li>
+<li>Rollback: revert the pull request; no persistent storage format or external lock file changes.</li>
+</ol>
+
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Whether a future change should add OKF validation and scanning subcommands to <code>apps/cli</code> (<code>mission-control</code>); deferred as out of scope for this library change.</li>
+</ul>
+
+</main>
+</body>
+</html>

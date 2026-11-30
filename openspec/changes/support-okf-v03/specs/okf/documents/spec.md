@@ -1,0 +1,173 @@
+# Delta for okf/documents
+
+## ADDED Requirements
+
+### Requirement: Dot-path exclusion
+WHEN a caller loads a bundle or discovers bundles under a directory, the library SHALL exclude files and directories whose names start with a dot, unless a profile explicitly opts a path in as an asset.
+
+#### Scenario: Hidden directory in a bundle
+- **WHEN** a bundle tree contains `.git/config` and `.github/notes.md` alongside `tables/orders.md`
+- **THEN** the loaded bundle contains only `tables/orders.md`, and neither hidden file is a document, an asset or a stray
+
+#### Scenario: Profile opts in a dot-file
+- **WHEN** a bundle tree contains `changes/fix/.openspec.yaml` and a profile treats that path as an asset
+- **THEN** the loaded bundle includes `changes/fix/.openspec.yaml` in its assets
+
+### Requirement: Actor convention
+The library SHALL parse an actor as a producer (`<producer>/<version>`), a human (`human:<id>`), a team (`team:<id>`), a process (`process:<id>`), another `<scheme>:<id>` value or an unparsed non-blank text. It SHALL treat only `human:<id>` as human, and it SHALL expose `sources[].author` through the actor parser.
+
+#### Scenario: Team actor in verified
+- **WHEN** a concept has a current `verified` event with `by: "team:finance-fpa"`
+- **THEN** the actor is a team actor, it is not human, and the trust tier is machine-confirmed
+
+#### Scenario: Custom scheme actor
+- **WHEN** a concept has `generated: { by: "service:catalog-sync", at: "2026-06-20T14:00:00Z" }`
+- **THEN** the actor is parsed with the scheme `service` and the identifier `catalog-sync`, and it is not human
+
+#### Scenario: Source author actor
+- **WHEN** a source entry has `author: "team:ga4-docs"`
+- **THEN** the source exposes the author as a team actor
+
+### Requirement: Bundle metadata
+The library SHALL give typed access to the OKF v0.3 root `index.md` bundle metadata keys `title`, `description` and `license`, alongside `okf_version` and extension keys.
+
+#### Scenario: Root index metadata
+- **WHEN** a bundle root `index.md` has `okf_version: "0.3"`, `title: Acme finance`, `description: Finance metrics.` and `license: CC-BY-4.0`
+- **THEN** the bundle exposes that title, description and license
+
+### Requirement: Attested computations
+WHEN a concept has the type `Attested Computation`, the library SHALL locate its computation from the `computation` path field when present, or else from the first fenced code block in the body section with the heading `Computation` at any ATX heading level. It SHALL ignore `parameters` entries that lack `name` or `type`, and it SHALL report the concept as attestable only when `runtime`, `attester.resource` and a resolvable computation are all present.
+
+#### Scenario: Inline fenced computation
+- **WHEN** an `Attested Computation` concept has `runtime: bigquery`, `attester: { resource: /attesters/sql.py }` and a fenced `sql` block under `## Computation`
+- **THEN** the library locates the inline fenced code block and reports the concept as attestable
+
+#### Scenario: Missing attester
+- **WHEN** an `Attested Computation` concept has `runtime: bigquery` and an inline computation but no `attester`
+- **THEN** the library reports the concept as not attestable
+
+#### Scenario: Indented code block is not inline computation
+- **WHEN** an `Attested Computation` concept has no `computation` field and only an indented code block under `# Computation`
+- **THEN** the library reports that the computation is missing and that the concept is not attestable
+
+#### Scenario: Parameter without type
+- **WHEN** `parameters` has `{ name: year }` without `type`
+- **THEN** the library ignores that entry when returning typed parameters
+
+## MODIFIED Requirements
+
+### Requirement: Document kinds
+The library SHALL classify each file named `index.md` as an index, each file named `log.md` as a log, each other Markdown file with written or profile-derived metadata containing a non-empty `type` as a concept, and each other Markdown file without a non-empty `type` as a non-concept Markdown document. It SHALL separate the root index from the sub-indexes.
+
+#### Scenario: Reserved files at any depth
+- **WHEN** a bundle holds `/index.md`, `/tables/index.md` and `/tables/log.md`
+- **THEN** `/index.md` is the root index, `/tables/index.md` is a sub-index, `/tables/log.md` is a log, and none of them is a concept
+
+#### Scenario: Non-concept Markdown file
+- **WHEN** a bundle holds `README.md` with no frontmatter and `notes.md` with frontmatter that has only `title: Notes`
+- **THEN** the bundle keeps both files in its documents as non-concept Markdown documents, and neither appears in its concepts
+
+#### Scenario: Non-Markdown files
+- **WHEN** a bundle holds `/computations/revenue.py`
+- **THEN** the bundle lists it as an asset, and it is not a concept
+
+### Requirement: Typed OKF fields
+The library SHALL give typed access to the OKF v0.3 fields `type`, `title`, `description`, `resource`, `tags`, `sources`, `usage_window`, `generated`, `verified`, `status`, `superseded_by`, `stale_after`, `runtime`, `parameters`, `computation`, `executor` and `attester`.
+
+#### Scenario: Read sources
+- **WHEN** a concept has `sources` with one entry that has `id: ga4-schema` and `resource: https://example.com/schema`
+- **THEN** the typed sources contain one source with that id and resource
+
+#### Scenario: Bare verified mapping
+- **WHEN** a concept has `verified: {by: "human:jsmith", at: "2026-06-30T14:00:00Z"}`
+- **THEN** the typed verified value is a list with one entry
+
+#### Scenario: Superseded concept
+- **WHEN** a concept has `status: deprecated` and `superseded_by: /metrics/gross-margin.md`
+- **THEN** the typed `superseded_by` accessor returns `/metrics/gross-margin.md`
+
+#### Scenario: Title fallback
+- **WHEN** `/metrics/revenue.md` has no `title`
+- **THEN** its display title is `revenue`
+
+### Requirement: Lenient accessors
+The library SHALL give lenient accessors that read a frontmatter value as text, as a list of text, as a Boolean, as an integer or as a list of mappings. It SHALL treat null, an empty string and an empty list as an absent value. WHEN a list accessor reads a non-empty scalar, it SHALL return a list with that one value without splitting at commas.
+
+#### Scenario: Scalar read as a list
+- **WHEN** a caller reads `tags: "sales, orders"` as a list
+- **THEN** the result is the single-item list `["sales, orders"]`
+
+#### Scenario: Empty string read as a list
+- **WHEN** a caller reads `tags: ""` as a list
+- **THEN** the result is the empty list `[]`
+
+### Requirement: Trust tier
+The library SHALL require both `by` and a valid RFC 3339 `at` timestamp on each `verified` event and SHALL ignore incomplete events. It SHALL derive the trust tier from current `verified` events only (events whose `at` is at or after `generated.at`, or all events when `generated.at` is absent): unverified, machine-confirmed, or human-reviewed for `human:`. It SHALL keep earlier events as history.
+
+#### Scenario: Human verifier
+- **WHEN** `generated.at` is `2026-06-20T14:00:00Z` and `verified` has `okf-agent/0.2` and `human:jsmith` at `2026-06-25T09:00:00Z`
+- **THEN** the trust tier is human-reviewed
+
+#### Scenario: No verifier
+- **WHEN** a concept has no `verified` key
+- **THEN** the trust tier is unverified
+
+#### Scenario: Verification older than generation
+- **WHEN** `generated.at` is `2026-06-25T09:00:00Z` and the only `verified` event is `human:jsmith` at `2026-06-20T14:00:00Z`
+- **THEN** the trust tier is unverified and the event remains available in historical verifications
+
+#### Scenario: Incomplete verified event
+- **WHEN** `verified` has `{ by: "human:jsmith" }` without `at`
+- **THEN** the library ignores the event and the trust tier is unverified
+
+### Requirement: Lifecycle status and staleness
+The library SHALL read `status` as `draft`, `stable`, `deprecated` or an unknown value, and SHALL treat `stable` and `draft` as current and `deprecated` and unknown values as not current. WHEN a caller supplies the current instant, the library SHALL report concept freshness as no expiry, fresh, stale or malformed, and SHALL never treat a malformed `stale_after` value as fresh.
+
+#### Scenario: Stale concept
+- **WHEN** a concept has `stale_after: "2026-09-01T00:00:00Z"` and the caller supplies `2026-09-02T00:00:00Z`
+- **THEN** the freshness is stale and `is_stale` returns true
+
+#### Scenario: Malformed stale_after is not fresh
+- **WHEN** a concept has `stale_after: "next Tuesday"` and the caller supplies `2026-09-02T00:00:00Z`
+- **THEN** the freshness is malformed with the raw value and `is_stale` returns true
+
+#### Scenario: Unknown status
+- **WHEN** a concept has `status: archived`
+- **THEN** the status is unknown with the text `archived` and `is_current` returns false
+
+### Requirement: Specification options
+The library SHALL follow OKF v0.3 by default, accepting both RFC 3339 date-time and `YYYY-MM-DD` date-only timestamps, and SHALL expose an option preset for OKF v0.2 and options for each known difference between the specification and existing tools: the relative link base, the status default, nested `log.md` files, date-only timestamps, dot-path exclusion and the v0.1 field forms.
+
+#### Scenario: Default status
+- **WHEN** a concept has no `status` and the caller uses the default options
+- **THEN** the effective status is `stable`
+
+#### Scenario: Status default turned off
+- **WHEN** a concept has no `status` and the options set no status default
+- **THEN** the effective status is absent
+
+#### Scenario: Date-only stale_after
+- **WHEN** a concept has `stale_after: "2026-09-01"` and the caller uses the default options
+- **THEN** the concept is stale from the start of `2026-09-01` in UTC
+
+#### Scenario: Explicit v0.2 preset
+- **WHEN** a caller selects the v0.2 options preset
+- **THEN** date-only timestamps are rejected as in OKF v0.2
+
+### Requirement: OKF version
+The library SHALL read `okf_version` from the root index frontmatter. WHEN a bundle declares a version that the library does not know, the library SHALL load the bundle with best effort and SHALL report the version.
+
+#### Scenario: Unknown version
+- **WHEN** the root index has `okf_version: "0.4"`
+- **THEN** the bundle loads and reports the OKF version `0.4`
+
+### Requirement: OKF version values
+The library SHALL give the OKF version of a bundle as a known version (`0.1`, `0.2` or `0.3`) or as an unknown version with its text, not as raw text.
+
+#### Scenario: Known v0.3 version
+- **WHEN** the root index has `okf_version: "0.3"`
+- **THEN** the bundle reports the known OKF version `0.3`
+
+#### Scenario: Unknown version
+- **WHEN** the root index has `okf_version: "0.4"`
+- **THEN** the bundle reports an unknown OKF version with the text `0.4`
