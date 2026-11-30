@@ -161,4 +161,88 @@ Feature: OKF documents
       ---
       """
     When the bundle at "" is loaded
-    Then "/metrics/daily.md" is not stale at "2026-09-01T00:00:00Z"
+    Then the freshness of "/metrics/daily.md" at "2026-09-01T00:00:00Z" is "malformed"
+    And "/metrics/daily.md" is stale at "2026-09-01T00:00:00Z"
+
+  Scenario: Current vs historical verifications and team actors
+    Given the file "metrics/stale-review.md":
+      """
+      ---
+      type: Metric
+      generated: { by: "agent/1.0", at: "2026-06-25T10:00:00Z" }
+      verified:
+        - { by: "human:alice", at: "2026-06-20T09:00:00Z" }
+        - { by: "human:bob" }
+      ---
+      """
+    And the file "metrics/team-review.md":
+      """
+      ---
+      type: Metric
+      generated: { by: "service:catalog-sync", at: "2026-06-20T09:00:00Z" }
+      verified: { by: "team:finance-fpa", at: "2026-06-25T10:00:00Z" }
+      sources:
+        - resource: https://example.com/policy
+          author: "team:ga4-docs"
+      ---
+      """
+    When the bundle at "" is loaded
+    Then the trust tier of "/metrics/stale-review.md" is "unverified"
+    And "/metrics/stale-review.md" has 1 historical verification
+    And the trust tier of "/metrics/team-review.md" is "machine-confirmed"
+
+  Scenario: Malformed stale_after is never fresh
+    Given the file "metrics/bad-date.md":
+      """
+      ---
+      type: Metric
+      stale_after: "next Tuesday"
+      ---
+      """
+    When the bundle at "" is loaded
+    Then the freshness of "/metrics/bad-date.md" at "2026-09-01T00:00:00Z" is "malformed"
+    And "/metrics/bad-date.md" is stale at "2026-09-01T00:00:00Z"
+
+  Scenario: Current knowledge filter and supersession lookup
+    Given the file "metrics/legacy.md":
+      """
+      ---
+      type: Metric
+      status: deprecated
+      superseded_by: /metrics/current.md
+      ---
+      """
+    And the file "metrics/current.md":
+      """
+      ---
+      type: Metric
+      status: stable
+      ---
+      """
+    And the file "metrics/wip.md":
+      """
+      ---
+      type: Metric
+      status: draft
+      ---
+      """
+    And the file "metrics/loop-a.md":
+      """
+      ---
+      type: Metric
+      status: deprecated
+      superseded_by: /metrics/loop-b.md
+      ---
+      """
+    And the file "metrics/loop-b.md":
+      """
+      ---
+      type: Metric
+      status: deprecated
+      superseded_by: /metrics/loop-a.md
+      ---
+      """
+    When the bundle at "" is loaded
+    Then the current concepts are "/metrics/current.md, /metrics/wip.md, /tables/customers.md"
+    And the replacement of "/metrics/legacy.md" is "/metrics/current.md"
+    And "/metrics/loop-a.md" has no replacement

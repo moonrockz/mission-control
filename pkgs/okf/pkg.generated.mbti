@@ -135,11 +135,14 @@ pub fn ValueError::to_repr(Self) -> @debug.Repr
 pub enum Actor {
   Producer(name~ : String, version~ : String)
   Human(String)
+  Team(String)
   Process(String)
+  Scheme(scheme~ : String, id~ : String)
   Other(String)
 }
 pub fn Actor::equal(Self, Self) -> Bool
 pub fn Actor::is_human(Self) -> Bool
+pub fn Actor::is_valid(Self) -> Bool
 pub fn Actor::not_equal(Self, Self) -> Bool
 pub fn Actor::parse(String) -> Self?
 pub fn Actor::to_repr(Self) -> @debug.Repr
@@ -172,6 +175,7 @@ pub fn Bundle::logs(Self) -> Array[Document]
 pub fn Bundle::name(Self) -> String
 pub fn Bundle::okf_version(Self) -> OkfVersion?
 pub fn Bundle::options(Self) -> Options
+pub fn Bundle::replacement_of(Self, Document) -> Document?
 pub fn Bundle::root(Self) -> StoreDir
 pub fn Bundle::root_index(Self) -> Document?
 pub fn Bundle::root_log(Self) -> Document?
@@ -488,6 +492,7 @@ pub fn FileEntry::to_repr(Self) -> @debug.Repr
 pub(all) enum Filter {
   TypeIs(ConceptType)
   StatusIs(Status)
+  Current
   HasTag(String)
   InBundle(BundleLabel)
   FieldIs(FieldKey, String)
@@ -534,6 +539,17 @@ pub fn FixedClock::not_equal(Self, Self) -> Bool
 pub fn FixedClock::now(Self) -> Instant
 pub fn FixedClock::to_repr(Self) -> @debug.Repr
 pub impl Clock for FixedClock
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Freshness {
+  NoExpiry
+  Fresh(Instant)
+  Stale(Instant)
+  Malformed(String)
+}
+pub fn Freshness::equal(Self, Self) -> Bool
+pub fn Freshness::not_equal(Self, Self) -> Bool
+pub fn Freshness::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type GitHubSource
@@ -874,14 +890,17 @@ pub fn Metadata::bool(Self, String) -> Bool?
 pub fn Metadata::computation(Self) -> String?
 pub fn Metadata::concept_type(Self) -> ConceptType?
 pub fn Metadata::contains(Self, String) -> Bool
+pub fn Metadata::current_verifications(Self, options? : Options) -> Array[Attribution]
 pub fn Metadata::description(Self) -> String?
 pub fn Metadata::effective_status(Self, options? : Options) -> Status?
 pub fn Metadata::empty() -> Self
 pub fn Metadata::equal(Self, Self) -> Bool
 pub fn Metadata::executor(Self) -> Executor?
 pub fn Metadata::fields(Self) -> Fields
+pub fn Metadata::freshness(Self, Instant, options? : Options) -> Freshness
 pub fn Metadata::generated(Self, options? : Options) -> Attribution?
 pub fn Metadata::get(Self, String) -> Value?
+pub fn Metadata::historical_verifications(Self, options? : Options) -> Array[Attribution]
 pub fn Metadata::int(Self, String) -> Int32?
 pub fn Metadata::is_stale(Self, Instant, options? : Options) -> Bool
 pub fn Metadata::keys(Self) -> Array[String]
@@ -898,14 +917,15 @@ pub fn Metadata::runtime(Self) -> String?
 pub fn Metadata::sources(Self) -> Array[Source]
 pub fn Metadata::stale_after(Self) -> String?
 pub fn Metadata::status(Self) -> Status?
+pub fn Metadata::superseded_by(Self) -> String?
 pub fn Metadata::tags(Self) -> Array[String]
 pub fn Metadata::text(Self, String) -> String?
 pub fn Metadata::texts(Self, String) -> Array[String]
 pub fn Metadata::title(Self) -> String?
 pub fn Metadata::to_repr(Self) -> @debug.Repr
-pub fn Metadata::trust_tier(Self) -> TrustTier
+pub fn Metadata::trust_tier(Self, options? : Options) -> TrustTier
 pub fn Metadata::usage_window(Self) -> UsageWindow?
-pub fn Metadata::verified(Self) -> Array[Attribution]
+pub fn Metadata::verified(Self, options? : Options) -> Array[Attribution]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NestedLogs {
@@ -1239,7 +1259,7 @@ pub(all) struct Source {
   resource : String
   id : String?
   title : String?
-  author : String?
+  author : Actor?
   usage_count : Int32?
   last_modified : String?
   usage_window : UsageWindow?
@@ -1268,6 +1288,7 @@ pub(all) enum Status {
   Unknown(UnknownStatus)
 }
 pub fn Status::equal(Self, Self) -> Bool
+pub fn Status::is_current(Self) -> Bool
 pub fn Status::not_equal(Self, Self) -> Bool
 pub fn Status::parse(String) -> Self?
 pub fn Status::to_repr(Self) -> @debug.Repr

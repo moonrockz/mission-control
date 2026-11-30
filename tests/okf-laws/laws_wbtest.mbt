@@ -467,3 +467,113 @@ test "law: RFC 3339 date-time offsets match UTC arithmetic and date-only equals 
     seed=2008,
   )
 }
+
+///|
+/// A pair of ordered-or-equal timestamps and an actor kind for trust tier laws.
+#derive(Debug)
+priv struct TrustTierCase {
+  gen_day : Int32
+  ver_day : Int32
+  actor_kind : Int32
+}
+
+///|
+impl @quickcheck.Arbitrary for TrustTierCase with fn arbitrary(size, state) {
+  let u : Array[UInt32] = @quickcheck.Arbitrary::arbitrary(size + 3, state)
+  let pick = (i : Int32, m : Int32) => {
+    if u.is_empty() {
+      0
+    } else {
+      (u[i % u.length()] % m.reinterpret_as_uint()).reinterpret_as_int()
+    }
+  }
+  {
+    gen_day: 1 + pick(0, 28),
+    ver_day: 1 + pick(1, 28),
+    actor_kind: pick(2, 4),
+  }
+}
+
+///|
+impl @shrink.Shrink for TrustTierCase with fn shrink(self) {
+  let out : Array[TrustTierCase] = []
+  if self.gen_day > 1 {
+    out.push({ ..self, gen_day: 1, })
+  }
+  if self.ver_day > 1 {
+    out.push({ ..self, ver_day: 1, })
+  }
+  out.iter()
+}
+
+///|
+test "law: trust tier depends only on current verifications and human: is the sole human scheme" {
+  @expect.for_all(
+    (c : TrustTierCase) => {
+      let actor = match c.actor_kind {
+        0 => "human:alice"
+        1 => "team:finance"
+        2 => "process:nightly"
+        _ => "agent/1.0"
+      }
+      let gen_ts = "2026-06-\{pad2(c.gen_day)}T12:00:00Z"
+      let ver_ts = "2026-06-\{pad2(c.ver_day)}T12:00:00Z"
+      let raw = "type: Metric\ngenerated: { by: \"agent/1.0\", at: \"\{gen_ts}\" }\nverified: { by: \"\{actor}\", at: \"\{ver_ts}\" }\n"
+      let m = @okf.Metadata(raw) catch { _ => panic() }
+      let expected : @okf.TrustTier = if c.ver_day < c.gen_day {
+        Unverified
+      } else if c.actor_kind == 0 {
+        HumanReviewed
+      } else {
+        MachineConfirmed
+      }
+      @expect.expect_all(s => {
+        s.expect(m.trust_tier(), label="trust tier").to_equal(expected)
+        s
+        .expect(m.current_verifications().length(), label="current count")
+        .to_equal(if c.ver_day < c.gen_day { 0 } else { 1 })
+        s
+        .expect(m.historical_verifications().length(), label="historical count")
+        .to_equal(if c.ver_day < c.gen_day { 1 } else { 0 })
+      })
+    },
+    count=300,
+    max_size=12,
+    max_shrinks=100,
+    seed=2009,
+  )
+}
+
+///|
+test "law: malformed stale_after is never fresh and is_stale agrees with freshness" {
+  @expect.for_all(
+    (c : Rfc3339Case) => {
+      let now = @okf.Instant::parse("2026-06-15T00:00:00Z").unwrap()
+      let valid_date = "\{pad4(c.year)}-\{pad2(c.month)}-\{pad2(c.day)}"
+      let bad_value = "not-a-timestamp-\{c.year}"
+      let m_valid = @okf.Metadata(
+        "type: Metric\nstale_after: \"\{valid_date}\"\n",
+      ) catch {
+        _ => panic()
+      }
+      let m_bad = @okf.Metadata("type: Metric\nstale_after: \"\{bad_value}\"\n") catch {
+        _ => panic()
+      }
+      @expect.expect_all(s => {
+        let fv = m_valid.freshness(now)
+        let expected_stale = fv is (Stale(_) | Malformed(_))
+        s
+        .expect(m_valid.is_stale(now), label="valid agrees")
+        .to_equal(expected_stale)
+        s
+        .expect(m_bad.freshness(now), label="bad is malformed")
+        .to_equal(Malformed(bad_value))
+        s.expect(m_bad.is_stale(now), label="malformed is stale").to_equal(true)
+      })
+    },
+    count=200,
+    max_size=12,
+    max_shrinks=100,
+    seed=2010,
+  )
+}

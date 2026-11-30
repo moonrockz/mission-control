@@ -8,9 +8,9 @@
 
 ## 2. Actors, current verification trust tiers, freshness, and supersession
 
-- [ ] 2.1 Extend `Actor` in `pkgs/okf/fields.mbt` with `Team(String)` and `Scheme(scheme~, id~)`, expose `sources[].author` via `Actor`, require both `by` and valid RFC 3339 `at` on `verified` events, and derive `Metadata::trust_tier()` from current events (`at >= generated.at`) while exposing `current_verifications()` and `historical_verifications()`; verify with `moon test -p moonrockz/okf`.
-- [ ] 2.2 Add the `Freshness` enum (`NoExpiry`, `Fresh`, `Stale`, `Malformed`), `Metadata::freshness()`, safe `Metadata::is_stale()` (malformed is never fresh), `Status::is_current()`, `superseded_by` in `okf_concept_keys` and `Metadata::superseded_by()`, `Bundle::replacement_of()` with cycle protection, and `Filter::Current` in `pkgs/okf/query.mbt`; verify with `moon test -p moonrockz/okf`.
-- [ ] 2.3 Add acceptance scenarios in `tests/okf-acceptance/` (actors, current vs historical verifications, malformed `stale_after`, `Filter::Current`, `superseded_by` cycles) and QuickCheck laws in `tests/okf-laws/` (trust-tier recency monotonicity and never-fresh-when-malformed); verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance -p moonrockz/mission-control-tests/okf-laws`.
+- [x] 2.1 Extend `Actor` in `pkgs/okf/fields.mbt` with `Team(String)` and `Scheme(scheme~, id~)`, expose `sources[].author` via `Actor`, require both `by` and valid RFC 3339 `at` on `verified` events, and derive `Metadata::trust_tier()` from current events (`at >= generated.at`) while exposing `current_verifications()` and `historical_verifications()`; verify with `moon test -p moonrockz/okf`.
+- [x] 2.2 Add the `Freshness` enum (`NoExpiry`, `Fresh`, `Stale`, `Malformed`), `Metadata::freshness()`, safe `Metadata::is_stale()` (malformed is never fresh), `Status::is_current()`, `superseded_by` in `okf_concept_keys` and `Metadata::superseded_by()`, `Bundle::replacement_of()` with cycle protection, and `Filter::Current` in `pkgs/okf/query.mbt`; verify with `moon test -p moonrockz/okf`.
+- [x] 2.3 Add acceptance scenarios in `tests/okf-acceptance/` (actors, current vs historical verifications, malformed `stale_after`, `Filter::Current`, `superseded_by` cycles) and QuickCheck laws in `tests/okf-laws/` (trust-tier recency monotonicity and never-fresh-when-malformed); verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance -p moonrockz/mission-control-tests/okf-laws`.
 
 ## 3. Non-concept Markdown files, dot-path exclusion, and bundle metadata
 

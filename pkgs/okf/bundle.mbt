@@ -192,6 +192,40 @@ pub fn Bundle::knows_version(self : Bundle) -> Bool {
 }
 
 ///|
+/// The replacement concept named by `superseded_by` for a deprecated concept,
+/// following chains safely without looping on cycles (OKF v0.3, section 5.4).
+pub fn Bundle::replacement_of(self : Bundle, doc : Document) -> Document? {
+  let visited : Array[BundlePath] = [doc.path()]
+  let mut current = doc
+  let mut stepped = false
+  while true {
+    guard current.metadata().effective_status(options=self.options)
+      is Some(Deprecated) else {
+      return if stepped { Some(current) } else { None }
+    }
+    guard current.metadata().superseded_by() is Some(target) else {
+      return if stepped { Some(current) } else { None }
+    }
+    match resolve_field_path(self, current, target, options=self.options) {
+      StoreTarget(path~, escapes=false, ..) =>
+        match self.bundle_path_of(path).bind(rel => self.document(rel)) {
+          Some(next) if next.is_concept() => {
+            if visited.contains(next.path()) {
+              return None
+            }
+            visited.push(next.path())
+            current = next
+            stepped = true
+          }
+          _ => return if stepped { Some(current) } else { None }
+        }
+      _ => return if stepped { Some(current) } else { None }
+    }
+  }
+  None
+}
+
+///|
 /// The store path of a bundle path.
 pub fn Bundle::store_path_of(self : Bundle, path : BundlePath) -> StorePath {
   let segments = self.root.segments().iter().collect()

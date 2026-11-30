@@ -91,8 +91,54 @@ fn configure_documents(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     path : String,
     tier : String,
   ) => {
-    let (_, d) = world.doc(path)
-    @expect.expect(tier_name(d.metadata().trust_tier())).to_equal(tier)
+    let (b, d) = world.doc(path)
+    @expect.expect(tier_name(d.metadata().trust_tier(options=b.options()))).to_equal(
+      tier,
+    )
+  })
+  setup.then2("{string} has {int} historical verification", (
+    path : String,
+    count : Int32,
+  ) => {
+    let (b, d) = world.doc(path)
+    @expect.expect(
+      d.metadata().historical_verifications(options=b.options()).length(),
+    ).to_equal(count)
+  })
+  setup.then3("the freshness of {string} at {string} is {string}", (
+    path : String,
+    at : String,
+    expected : String,
+  ) => {
+    let (b, d) = world.doc(path)
+    let now = @okf.FixedClock::at(at).instant
+    let actual = match d.metadata().freshness(now, options=b.options()) {
+      NoExpiry => "no-expiry"
+      Fresh(_) => "fresh"
+      Stale(_) => "stale"
+      Malformed(_) => "malformed"
+    }
+    @expect.expect(actual).to_equal(expected)
+  })
+  setup.then1("the current concepts are {string}", (list : String) => {
+    let actual = world
+      .loaded()
+      .filter([Current])
+      .map(p => p.1.path().to_string())
+    @expect.expect(actual).to_equal(items(list))
+  })
+  setup.then2("the replacement of {string} is {string}", (
+    path : String,
+    expected : String,
+  ) => {
+    let (b, d) = world.doc(path)
+    @expect.expect(b.replacement_of(d).map(r => r.path().to_string())).to_equal(
+      Some(expected),
+    )
+  })
+  setup.then1("{string} has no replacement", (path : String) => {
+    let (b, d) = world.doc(path)
+    @expect.expect(b.replacement_of(d) is None).to_equal(true)
   })
   setup.then2("the display title of {string} is {string}", (
     path : String,

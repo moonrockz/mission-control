@@ -203,38 +203,91 @@ pub fn Status::to_string(self : Status) -> String {
 }
 
 ///|
-/// Who produced or verified knowledge (OKF v0.2, section 7). Only
+/// True when the status represents current knowledge (`stable` or `draft`).
+/// `deprecated` and unknown values are not current (OKF v0.3, section 5.4).
+pub fn Status::is_current(self : Status) -> Bool {
+  self is (Stable | Draft)
+}
+
+///|
+fn is_scheme_char(c : Char, first : Bool) -> Bool {
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  (!first && ((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.'))
+}
+
+///|
+fn is_valid_scheme(text : String) -> Bool {
+  let chars = text.to_array()
+  if chars.is_empty() {
+    return false
+  }
+  for i, c in chars {
+    if !is_scheme_char(c, i == 0) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn has_space(text : String) -> Bool {
+  text.iter().any(is_space_char)
+}
+
+///|
+/// Who produced, authored or verified knowledge (OKF v0.3, section 7). Only
 /// `Actor::parse` makes one, so no case holds an empty ID.
 #derive(Eq, Debug)
 pub enum Actor {
   /// An automated producer, `<producer>/<version>`.
   Producer(name~ : String, version~ : String)
-  /// A person, `human:<id>`, with an ID that is not empty.
+  /// A person, `human:<id>`, with a non-empty ID.
   Human(String)
-  /// A process, `process:<id>`, with an ID that is not empty.
+  /// A group of people, `team:<id>`, with a non-empty ID (non-human).
+  Team(String)
+  /// An automated process, `process:<id>`, with a non-empty ID.
   Process(String)
-  /// Any other form that is not blank, kept as written.
+  /// Another `<scheme>:<id>` actor with a valid scheme and non-empty ID.
+  Scheme(scheme~ : String, id~ : String)
+  /// Any other non-blank text that does not match the OKF actor convention.
   Other(String)
 }
 
 ///|
-/// Parses an actor. A blank text names no actor.
+/// Parses an actor per OKF v0.3 section 7. A blank text names no actor.
 pub fn Actor::parse(text : String) -> Actor? {
   let text = text.trim(chars=" \t").to_owned()
   if text.length() == 0 {
     return None
   }
-  if text.has_prefix("human:") && text.length() > 6 {
-    return Some(Human(text[6:].to_owned()))
+  if !has_space(text) {
+    match text.find(":") {
+      Some(i) if i > 0 && i < text.length() - 1 => {
+        let scheme = text[:i].to_owned()
+        let id = text[i + 1:].to_owned()
+        if is_valid_scheme(scheme) {
+          return Some(
+            match scheme {
+              "human" => Human(id)
+              "team" => Team(id)
+              "process" => Process(id)
+              _ => Scheme(scheme~, id~)
+            },
+          )
+        }
+      }
+      _ => ()
+    }
+    match text.find("/") {
+      Some(i) if i > 0 && i < text.length() - 1 && !text.contains(":") =>
+        return Some(
+          Producer(name=text[:i].to_owned(), version=text[i + 1:].to_owned()),
+        )
+      _ => ()
+    }
   }
-  if text.has_prefix("process:") && text.length() > 8 {
-    return Some(Process(text[8:].to_owned()))
-  }
-  match text.rev_find("/") {
-    Some(i) if i > 0 && i < text.length() - 1 && !text.contains(":") =>
-      Some(Producer(name=text[:i].to_owned(), version=text[i + 1:].to_owned()))
-    _ => Some(Other(text))
-  }
+  Some(Other(text))
 }
 
 ///|
@@ -243,13 +296,19 @@ pub fn Actor::is_human(self : Actor) -> Bool {
 }
 
 ///|
-/// One `sources` entry (OKF v0.2, section 5.1).
+/// True when the actor matches `<producer>/<version>` or `<scheme>:<id>`.
+pub fn Actor::is_valid(self : Actor) -> Bool {
+  !(self is Other(_))
+}
+
+///|
+/// One `sources` entry (OKF v0.3, section 5.1).
 #derive(Eq, Debug)
 pub(all) struct Source {
   resource : String
   id : String?
   title : String?
-  author : String?
+  author : Actor?
   usage_count : Int32?
   last_modified : String?
   usage_window : UsageWindow?
@@ -273,12 +332,27 @@ pub(all) struct Attribution {
 }
 
 ///|
-/// The derived trust tier (OKF v0.2, section 5.3).
+/// The derived trust tier (OKF v0.3, section 5.3).
 #derive(Eq, Compare, Debug)
 pub(all) enum TrustTier {
   Unverified
   MachineConfirmed
   HumanReviewed
+}
+
+///|
+/// The freshness of a concept against a caller-supplied instant (OKF v0.3,
+/// section 5.5). A malformed `stale_after` is never `Fresh`.
+#derive(Eq, Debug)
+pub(all) enum Freshness {
+  /// No `stale_after` key (or empty/null).
+  NoExpiry
+  /// `now < stale_after`.
+  Fresh(Instant)
+  /// `now >= stale_after`.
+  Stale(Instant)
+  /// `stale_after` is present but cannot be parsed as a timestamp.
+  Malformed(String)
 }
 
 ///|
@@ -367,7 +441,7 @@ pub fn Metadata::sources(self : Metadata) -> Array[Source] {
           resource,
           id: fields.text("id"),
           title: fields.text("title"),
-          author: fields.text("author"),
+          author: fields.text("author").bind(Actor::parse),
           usage_count: fields.int("usage_count"),
           last_modified: fields.text("last_modified"),
           usage_window: match fields.get("usage_window") {
@@ -402,18 +476,93 @@ pub fn Metadata::generated(
 }
 
 ///|
-/// `verified` as a list. A single mapping is a list with one entry.
-pub fn Metadata::verified(self : Metadata) -> Array[Attribution] {
-  self.mappings("verified").iter().filter_map(attribution_of).collect()
+fn verified_event_of(
+  fields : Fields,
+  date_only : Bool,
+) -> (Attribution, Instant)? {
+  guard fields.text("by").bind(Actor::parse) is Some(by) else { return None }
+  guard fields.text("at") is Some(at) else { return None }
+  guard Instant::parse(at, date_only~) is Some(instant) else { return None }
+  Some(({ by: Some(by), at: Some(at), }, instant))
 }
 
 ///|
-/// The trust tier, derived from `verified` only.
-pub fn Metadata::trust_tier(self : Metadata) -> TrustTier {
-  let verified = self.verified()
-  if verified.is_empty() {
+/// Valid `verified` events as a list. A single mapping is a list with one entry.
+/// Events missing `by` or a valid RFC 3339 `at` are ignored (OKF v0.3, section 5.2).
+pub fn Metadata::verified(
+  self : Metadata,
+  options~ : Options = Options::default(),
+) -> Array[Attribution] {
+  self
+  .mappings("verified")
+  .iter()
+  .filter_map(fields => {
+    verified_event_of(fields, options.date_only_instants).map(p => p.0)
+  })
+  .collect()
+}
+
+///|
+fn Metadata::generated_instant(self : Metadata, options : Options) -> Instant? {
+  self
+  .generated(options~)
+  .bind(g => g.at)
+  .bind(t => Instant::parse(t, date_only=options.date_only_instants))
+}
+
+///|
+/// `verified` events that are current: `at >= generated.at`, or all valid events
+/// when `generated.at` is absent (OKF v0.3, section 5.3).
+pub fn Metadata::current_verifications(
+  self : Metadata,
+  options~ : Options = Options::default(),
+) -> Array[Attribution] {
+  let gen = self.generated_instant(options)
+  self
+  .mappings("verified")
+  .iter()
+  .filter_map(fields => {
+    match verified_event_of(fields, options.date_only_instants) {
+      Some((attr, at)) =>
+        match gen {
+          Some(g) => if at >= g { Some(attr) } else { None }
+          None => Some(attr)
+        }
+      None => None
+    }
+  })
+  .collect()
+}
+
+///|
+/// Earlier `verified` events whose `at` is before `generated.at` (OKF v0.3, section 5.3).
+pub fn Metadata::historical_verifications(
+  self : Metadata,
+  options~ : Options = Options::default(),
+) -> Array[Attribution] {
+  guard self.generated_instant(options) is Some(g) else { return [] }
+  self
+  .mappings("verified")
+  .iter()
+  .filter_map(fields => {
+    match verified_event_of(fields, options.date_only_instants) {
+      Some((attr, at)) if at < g => Some(attr)
+      _ => None
+    }
+  })
+  .collect()
+}
+
+///|
+/// The trust tier, derived from current `verified` events only (OKF v0.3, section 5.3).
+pub fn Metadata::trust_tier(
+  self : Metadata,
+  options~ : Options = Options::default(),
+) -> TrustTier {
+  let current = self.current_verifications(options~)
+  if current.is_empty() {
     Unverified
-  } else if verified.any(a => a.by is Some(Human(_))) {
+  } else if current.any(a => a.by is Some(Human(_))) {
     HumanReviewed
   } else {
     MachineConfirmed
@@ -442,26 +591,46 @@ pub fn Metadata::effective_status(
 }
 
 ///|
+/// The raw `superseded_by` path value (OKF v0.3, section 5.4).
+pub fn Metadata::superseded_by(self : Metadata) -> String? {
+  self.text("superseded_by")
+}
+
+///|
 /// The raw `stale_after` text.
 pub fn Metadata::stale_after(self : Metadata) -> String? {
   self.text("stale_after")
 }
 
 ///|
-/// True when `now` is at or after `stale_after`. A value that does not parse
-/// under `options` gives false.
+/// The freshness of this concept at `now` (OKF v0.3, section 5.5).
+pub fn Metadata::freshness(
+  self : Metadata,
+  now : Instant,
+  options~ : Options = Options::default(),
+) -> Freshness {
+  match self.stale_after() {
+    Some(text) =>
+      match Instant::parse(text, date_only=options.date_only_instants) {
+        Some(limit) => if now >= limit { Stale(limit) } else { Fresh(limit) }
+        None => Malformed(text)
+      }
+    None => NoExpiry
+  }
+}
+
+///|
+/// True when `now` is at or after `stale_after`, or when `stale_after` is
+/// malformed. A malformed `stale_after` is never treated as fresh (OKF v0.3,
+/// sections 5.5 and 11.2).
 pub fn Metadata::is_stale(
   self : Metadata,
   now : Instant,
   options~ : Options = Options::default(),
 ) -> Bool {
-  match self.stale_after() {
-    Some(text) =>
-      match Instant::parse(text, date_only=options.date_only_instants) {
-        Some(limit) => now >= limit
-        None => false
-      }
-    None => false
+  match self.freshness(now, options~) {
+    Stale(_) | Malformed(_) => true
+    NoExpiry | Fresh(_) => false
   }
 }
 
@@ -516,11 +685,11 @@ pub fn Metadata::attester(self : Metadata) -> String? {
 }
 
 ///|
-/// The keys that OKF v0.2 defines for concepts.
+/// The keys that OKF v0.3 defines for concepts.
 pub let okf_concept_keys : ReadOnlyArray[String] = [
   "type", "title", "description", "resource", "tags", "sources", "usage_window",
-  "generated", "verified", "status", "stale_after", "runtime", "parameters", "computation",
-  "executor", "attester",
+  "generated", "verified", "status", "superseded_by", "stale_after", "runtime", "parameters",
+  "computation", "executor", "attester",
 ]
 
 ///|
@@ -597,3 +766,9 @@ pub extend UnknownStatus with @debug.Debug::{to_repr}
 
 ///|
 pub extend UnknownStatus with Show::{output}
+
+///|
+pub extend Freshness with Eq::{not_equal, equal}
+
+///|
+pub extend Freshness with @debug.Debug::{to_repr}

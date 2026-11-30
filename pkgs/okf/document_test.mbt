@@ -140,11 +140,16 @@ test "status default and date-only option" {
   @debug.debug_inspect(m.effective_status(options=no_default), content="None")
   let now = @okf.Instant::parse("2026-09-01T00:00:00Z").unwrap()
   // OKF v0.3 default accepts date-only instants.
+  assert_true(m.freshness(now) is Stale(_))
   @debug.debug_inspect(m.is_stale(now), content="true")
-  // OKF v0.2 preset rejects date-only instants.
+  // OKF v0.2 preset rejects date-only instants; malformed stale_after is never fresh.
+  @debug.debug_inspect(
+    m.freshness(now, options=@okf.Options::v02()),
+    content="Malformed(\"2026-09-01\")",
+  )
   @debug.debug_inspect(
     m.is_stale(now, options=@okf.Options::v02()),
-    content="false",
+    content="true",
   )
 }
 
@@ -180,8 +185,73 @@ test "actors" {
   )
   @debug.debug_inspect(
     @okf.Actor::parse("team:ga4-docs"),
-    content="Some(Other(\"team:ga4-docs\"))",
+    content="Some(Team(\"ga4-docs\"))",
   )
+  @debug.debug_inspect(
+    @okf.Actor::parse("service:catalog-sync"),
+    content="Some(Scheme(scheme=\"service\", id=\"catalog-sync\"))",
+  )
+  assert_false(@okf.Actor::parse("team:ga4-docs").unwrap().is_human())
+  assert_true(@okf.Actor::parse("team:ga4-docs").unwrap().is_valid())
+  assert_false(@okf.Actor::parse("plain-name").unwrap().is_valid())
+}
+
+///|
+test "trust tier uses only current verified events and ignores incomplete ones" {
+  let outdated = @okf.Metadata(
+    (
+      #|type: Metric
+      #|generated: { by: "agent/1.0", at: "2026-06-25T10:00:00Z" }
+      #|verified:
+      #|  - { by: "human:alice", at: "2026-06-20T09:00:00Z" }
+      #|  - { by: "human:bob" }
+    ),
+  )
+  assert_eq(outdated.verified().length(), 1)
+  assert_eq(outdated.current_verifications().length(), 0)
+  assert_eq(outdated.historical_verifications().length(), 1)
+  assert_eq(outdated.trust_tier(), Unverified)
+
+  let team_verified = @okf.Metadata(
+    (
+      #|type: Metric
+      #|generated: { by: "agent/1.0", at: "2026-06-20T09:00:00Z" }
+      #|verified: { by: "team:finance-fpa", at: "2026-06-25T10:00:00Z" }
+    ),
+  )
+  assert_eq(team_verified.trust_tier(), MachineConfirmed)
+}
+
+///|
+test "superseded_by follows chains and stops safely on cycles" {
+  let set = @okf.DocumentSet::of_texts([
+    (
+      "metrics/v1.md", "---\ntype: Metric\nstatus: deprecated\nsuperseded_by: /metrics/v2.md\n---\n",
+    ),
+    (
+      "metrics/v2.md", "---\ntype: Metric\nstatus: deprecated\nsuperseded_by: /metrics/v3.md\n---\n",
+    ),
+    ("metrics/v3.md", "---\ntype: Metric\nstatus: stable\n---\n"),
+    (
+      "metrics/c1.md", "---\ntype: Metric\nstatus: deprecated\nsuperseded_by: /metrics/c2.md\n---\n",
+    ),
+    (
+      "metrics/c2.md", "---\ntype: Metric\nstatus: deprecated\nsuperseded_by: /metrics/c1.md\n---\n",
+    ),
+    (
+      "metrics/active.md", "---\ntype: Metric\nstatus: stable\nsuperseded_by: /metrics/v3.md\n---\n",
+    ),
+  ])
+  let b = @okf.load_bundle(set)
+  let v1 = b.document(@okf.BundlePath("/metrics/v1.md")).unwrap()
+  let c1 = b.document(@okf.BundlePath("/metrics/c1.md")).unwrap()
+  let active = b.document(@okf.BundlePath("/metrics/active.md")).unwrap()
+  assert_eq(
+    b.replacement_of(v1).map(d => d.path().to_string()),
+    Some("/metrics/v3.md"),
+  )
+  assert_true(b.replacement_of(c1) is None)
+  assert_true(b.replacement_of(active) is None)
 }
 
 ///|
