@@ -950,7 +950,7 @@ pub fn Metadata::bool(Self, String) -> Bool?
 pub fn Metadata::computation(Self) -> String?
 pub fn Metadata::concept_type(Self) -> ConceptType?
 pub fn Metadata::contains(Self, String) -> Bool
-pub fn Metadata::current_verifications(Self, options? : Options) -> Array[Attribution]
+pub fn Metadata::current_verifications(Self, options? : Options) -> Array[Verification]
 pub fn Metadata::description(Self) -> String?
 pub fn Metadata::effective_status(Self, options? : Options) -> Status?
 pub fn Metadata::empty() -> Self
@@ -960,7 +960,7 @@ pub fn Metadata::fields(Self) -> Fields
 pub fn Metadata::freshness(Self, Instant, options? : Options) -> Freshness
 pub fn Metadata::generated(Self, options? : Options) -> Attribution?
 pub fn Metadata::get(Self, String) -> Value?
-pub fn Metadata::historical_verifications(Self, options? : Options) -> Array[Attribution]
+pub fn Metadata::historical_verifications(Self, options? : Options) -> Array[Verification]
 pub fn Metadata::int(Self, String) -> Int32?
 pub fn Metadata::is_stale(Self, Instant, options? : Options) -> Bool
 pub fn Metadata::keys(Self) -> Array[String]
@@ -985,7 +985,7 @@ pub fn Metadata::title(Self) -> String?
 pub fn Metadata::to_repr(Self) -> @debug.Repr
 pub fn Metadata::trust_tier(Self, options? : Options) -> TrustTier
 pub fn Metadata::usage_window(Self) -> UsageWindow?
-pub fn Metadata::verified(Self, options? : Options) -> Array[Attribution]
+pub fn Metadata::verified(Self, options? : Options) -> Array[Verification]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NestedLogs {
@@ -1523,6 +1523,15 @@ pub fn Value::as_texts(Self) -> Array[String]
 pub fn Value::equal(Self, Self) -> Bool
 pub fn Value::not_equal(Self, Self) -> Bool
 pub fn Value::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type Verification
+pub fn Verification::at(Self) -> Instant
+pub fn Verification::at_text(Self) -> String
+pub fn Verification::by(Self) -> Actor
+pub fn Verification::equal(Self, Self) -> Bool
+pub fn Verification::not_equal(Self, Self) -> Bool
+pub fn Verification::to_repr(Self) -> @debug.Repr
 
 type Vocabulary
 pub fn Vocabulary::knows(Self, String) -> Bool

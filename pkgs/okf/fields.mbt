@@ -323,12 +323,38 @@ pub(all) struct UsageWindow {
 }
 
 ///|
-/// A `{by, at}` record, as in `generated` and `verified`. An attribution
-/// without an actor, such as a v0.1 `timestamp`, has no `by`.
+/// A `{by, at}` record, as in `generated`. An attribution without an actor,
+/// such as a v0.1 `timestamp`, has no `by`.
 #derive(Eq, Debug)
 pub(all) struct Attribution {
   by : Actor?
   at : String?
+}
+
+///|
+/// A parsed `verified` event (OKF v0.3, section 5.2). Both `by` and `at` are
+/// guaranteed present and valid. Only `Metadata::verified` (and its current and
+/// historical filters) constructs one.
+#derive(Eq, Debug)
+struct Verification {
+  by : Actor
+  at : Instant
+  at_text : String
+}
+
+///|
+pub fn Verification::by(self : Verification) -> Actor {
+  self.by
+}
+
+///|
+pub fn Verification::at(self : Verification) -> Instant {
+  self.at
+}
+
+///|
+pub fn Verification::at_text(self : Verification) -> String {
+  self.at_text
 }
 
 ///|
@@ -477,14 +503,11 @@ pub fn Metadata::generated(
 }
 
 ///|
-fn verified_event_of(
-  fields : Fields,
-  date_only : Bool,
-) -> (Attribution, Instant)? {
+fn verified_event_of(fields : Fields, date_only : Bool) -> Verification? {
   guard fields.text("by").bind(Actor::parse) is Some(by) else { return None }
-  guard fields.text("at") is Some(at) else { return None }
-  guard Instant::parse(at, date_only~) is Some(instant) else { return None }
-  Some(({ by: Some(by), at: Some(at), }, instant))
+  guard fields.text("at") is Some(at_text) else { return None }
+  guard Instant::parse(at_text, date_only~) is Some(at) else { return None }
+  Some({ by, at, at_text, })
 }
 
 ///|
@@ -493,13 +516,11 @@ fn verified_event_of(
 pub fn Metadata::verified(
   self : Metadata,
   options~ : Options = Options::default(),
-) -> Array[Attribution] {
+) -> Array[Verification] {
   self
   .mappings("verified")
   .iter()
-  .filter_map(fields => {
-    verified_event_of(fields, options.date_only_instants).map(p => p.0)
-  })
+  .filter_map(fields => verified_event_of(fields, options.date_only_instants))
   .collect()
 }
 
@@ -517,22 +538,12 @@ fn Metadata::generated_instant(self : Metadata, options : Options) -> Instant? {
 pub fn Metadata::current_verifications(
   self : Metadata,
   options~ : Options = Options::default(),
-) -> Array[Attribution] {
-  let gen = self.generated_instant(options)
-  self
-  .mappings("verified")
-  .iter()
-  .filter_map(fields => {
-    match verified_event_of(fields, options.date_only_instants) {
-      Some((attr, at)) =>
-        match gen {
-          Some(g) => if at >= g { Some(attr) } else { None }
-          None => Some(attr)
-        }
-      None => None
-    }
-  })
-  .collect()
+) -> Array[Verification] {
+  let events = self.verified(options~)
+  match self.generated_instant(options) {
+    Some(g) => events.filter(v => v.at >= g)
+    None => events
+  }
 }
 
 ///|
@@ -540,18 +551,9 @@ pub fn Metadata::current_verifications(
 pub fn Metadata::historical_verifications(
   self : Metadata,
   options~ : Options = Options::default(),
-) -> Array[Attribution] {
+) -> Array[Verification] {
   guard self.generated_instant(options) is Some(g) else { return [] }
-  self
-  .mappings("verified")
-  .iter()
-  .filter_map(fields => {
-    match verified_event_of(fields, options.date_only_instants) {
-      Some((attr, at)) if at < g => Some(attr)
-      _ => None
-    }
-  })
-  .collect()
+  self.verified(options~).filter(v => v.at < g)
 }
 
 ///|
@@ -563,7 +565,7 @@ pub fn Metadata::trust_tier(
   let current = self.current_verifications(options~)
   if current.is_empty() {
     Unverified
-  } else if current.any(a => a.by is Some(Human(_))) {
+  } else if current.any(v => v.by.is_human()) {
     HumanReviewed
   } else {
     MachineConfirmed
@@ -605,18 +607,40 @@ pub fn Metadata::stale_after(self : Metadata) -> String? {
 
 ///|
 /// The freshness of this concept at `now` (OKF v0.3, section 5.5).
+/// Missing, null, empty-string and empty-list values mean `NoExpiry`; any other
+/// non-timestamp value (including non-empty sequences and mappings) is
+/// `Malformed`.
 pub fn Metadata::freshness(
   self : Metadata,
   now : Instant,
   options~ : Options = Options::default(),
 ) -> Freshness {
-  match self.stale_after() {
-    Some(text) =>
-      match Instant::parse(text, date_only=options.date_only_instants) {
-        Some(limit) => if now >= limit { Stale(limit) } else { Fresh(limit) }
-        None => Malformed(text)
+  match self.get("stale_after") {
+    None | Some(Null) => NoExpiry
+    Some(Scalar(text)) =>
+      if text.length() == 0 {
+        NoExpiry
+      } else {
+        match Instant::parse(text, date_only=options.date_only_instants) {
+          Some(limit) => if now >= limit { Stale(limit) } else { Fresh(limit) }
+          None => Malformed(text)
+        }
       }
-    None => NoExpiry
+    Some(Seq(items)) if items.is_empty() => NoExpiry
+    Some(Seq(_)) => {
+      let raw = match self.raw_text("stale_after") {
+        Some(t) if t.length() > 0 => t
+        _ => "<sequence>"
+      }
+      Malformed(raw)
+    }
+    Some(Mapping(_)) => {
+      let raw = match self.raw_text("stale_after") {
+        Some(t) if t.length() > 0 => t
+        _ => "<mapping>"
+      }
+      Malformed(raw)
+    }
   }
 }
 
@@ -742,6 +766,12 @@ pub extend Attribution with Eq::{not_equal, equal}
 
 ///|
 pub extend Attribution with @debug.Debug::{to_repr}
+
+///|
+pub extend Verification with Eq::{not_equal, equal}
+
+///|
+pub extend Verification with @debug.Debug::{to_repr}
 
 ///|
 pub extend TrustTier with Eq::{not_equal, equal}

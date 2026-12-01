@@ -354,3 +354,70 @@ test "parse_date accepts only real YYYY-MM-DD dates" {
     assert_true(@okf.Instant::parse_date(bad) is None, msg=bad)
   }
 }
+
+///|
+test "verified returns typed Verification events with parsed Instant" {
+  let m = @okf.Metadata(
+    (
+      #|type: Metric
+      #|generated: { by: "agent/1.0", at: "2026-06-25T10:00:00Z" }
+      #|verified:
+      #|  - { by: "human:alice", at: "2026-06-20T09:00:00Z" }
+      #|  - { by: "team:finance", at: "2026-06-26T12:00:00+02:00" }
+      #|  - { by: "human:bob" }
+    ),
+  )
+  let all = m.verified()
+  assert_eq(all.length(), 2)
+  assert_eq(all[0].by(), @okf.Actor::parse("human:alice").unwrap())
+  assert_eq(all[0].at(), @okf.Instant::parse("2026-06-20T09:00:00Z").unwrap())
+  assert_eq(all[0].at_text(), "2026-06-20T09:00:00Z")
+  let current = m.current_verifications()
+  assert_eq(current.length(), 1)
+  assert_eq(current[0].by(), @okf.Actor::parse("team:finance").unwrap())
+  assert_eq(
+    current[0].at(),
+    @okf.Instant::parse("2026-06-26T10:00:00Z").unwrap(),
+  )
+  assert_eq(current[0].at_text(), "2026-06-26T12:00:00+02:00")
+  let historical = m.historical_verifications()
+  assert_eq(historical.length(), 1)
+  assert_eq(historical[0], all[0])
+}
+
+///|
+test "non-scalar stale_after values are malformed and fail closed" {
+  let now = @okf.Instant::parse("2026-06-01T00:00:00Z").unwrap()
+  for
+    absent in [
+      "type: Metric\n", "type: Metric\nstale_after: null\n", "type: Metric\nstale_after: \"\"\n",
+      "type: Metric\nstale_after: []\n",
+    ] {
+    let m = @okf.Metadata(absent)
+    assert_eq(m.freshness(now), NoExpiry)
+    assert_false(m.is_stale(now))
+  }
+  for
+    malformed in [
+      "type: Metric\nstale_after: [soon]\n", "type: Metric\nstale_after:\n  - soon\n",
+      "type: Metric\nstale_after: {at: 2026-09-01}\n", "type: Metric\nstale_after: {}\n",
+    ] {
+    let m = @okf.Metadata(malformed)
+    assert_true(m.freshness(now) is Malformed(_), msg=malformed)
+    assert_true(m.is_stale(now), msg=malformed)
+  }
+  let set = @okf.DocumentSet::of_texts([
+    (
+      "metrics/bad.md", "---\ntype: Metric\ntitle: Bad\ndescription: Bad.\nstale_after: [soon]\n---\n",
+    ),
+  ])
+  let k = @okf.Knowledge([@okf.load_bundle(set)])
+  let report = @okf.validate(
+    k,
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    @okf.FixedClock(now),
+  )
+  assert_true(
+    report.findings().any(f => f.rule.to_string() == "stale-after-malformed"),
+  )
+}
