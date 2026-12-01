@@ -9,9 +9,6 @@
 # Node.js runs the js target in `moon test --target js` and `moon run --target js`.
 node = "24.14.1"
 
-# YAML linting, pinned so lint results do not change between machines
-yamllint = "1.38.0"
-
 # Git hooks manager; the hooks are in lefthook.yml
 lefthook = "2.1.1"
 
@@ -91,6 +88,8 @@ run = "moonx scripts/lint-moonbit.mbtx"
 
 [tasks."lint:yaml"]
 description = "Lint YAML files with yamllint"
+# Scoped to this task so non-lint CI jobs do not install Python/PyPI tools; uv keeps installs fast.
+tools = { uv = "0.13.10", yamllint = "1.38.0" }
 run = "moonx scripts/lint-yaml.mbtx"
 
 [tasks.validate]
@@ -147,6 +146,10 @@ run = "mise tasks"
 
 [settings]
 experimental = true
+
+[settings.pypi]
+# Prefer uv over pipx for pypi: tools (such as yamllint) when uv is available.
+uvx = true
 
 [tasks."release:version"]
 description = "Print the next release version, computed by git-cliff from the commits"

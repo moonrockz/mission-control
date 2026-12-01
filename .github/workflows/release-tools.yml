@@ -85,6 +85,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          include-task-tools: 'true'
 
       - name: Lint and validate
         run: |

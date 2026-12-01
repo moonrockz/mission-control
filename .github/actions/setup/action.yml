@@ -6,24 +6,62 @@ inputs:
     description: Token for mise to query GitHub releases without rate limits.
     required: false
     default: ''
+  include-task-tools:
+    description: Also install tools scoped to tasks (such as yamllint for lint jobs).
+    required: false
+    default: 'false'
 
 runs:
   using: composite
   steps:
+    - name: Cache mise installs
+      uses: actions/cache@v4
+      with:
+        path: ~/.local/share/mise/installs
+        key: mise-${{ runner.os }}-${{ runner.arch }}-v2026.12.0-${{ hashFiles('.config/mise/config.toml') }}
+
     - name: Install mise and pinned tools
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         MISE_GITHUB_TOKEN: ${{ inputs.github-token }}
+        MISE_VERSION: v2026.12.0
+        MISE_LOCKFILE: '0'
+        INCLUDE_TASK_TOOLS: ${{ inputs.include-task-tools }}
       run: |
         set -euo pipefail
-        curl -fsSL https://mise.run | sh
+        retry() {
+          local attempt=1
+          local delay=2
+          while true; do
+            if "$@"; then
+              return 0
+            fi
+            if [ "$attempt" -ge 3 ]; then
+              return 1
+            fi
+            echo "Command failed (attempt $attempt/3); retrying in ${delay}s..." >&2
+            sleep "$delay"
+            attempt=$((attempt + 1))
+            delay=$((delay * 2))
+          done
+        }
+        install_mise() {
+          curl -fsSL https://mise.run | sh
+        }
+        retry install_mise
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
         echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
+        echo "MISE_LOCKFILE=0" >> "$GITHUB_ENV"
         export PATH="$HOME/.local/bin:$PATH"
         mise --version
         mise trust
-        mise install
+        install_args=()
+        if [ "$INCLUDE_TASK_TOOLS" = "true" ]; then
+          install_args+=(--include-task-tools)
+        fi
+        retry mise install "${install_args[@]}"
+        mise reshim
 
     - name: Complete the MoonBit toolchain
       shell: bash
@@ -34,8 +72,23 @@ runs:
         export PATH="$HOME/.local/bin:$PATH"
         moonbit_dir="$(mise where http:moonbit)"
         moonbit_version="$(mise current http:moonbit)"
-        curl -fsSL https://cli.moonbitlang.com/install/unix.sh | \
-          MOON_HOME="$moonbit_dir" bash -s -- "$moonbit_version"
+        if [ ! -x "$moonbit_dir/bin/moonx" ] || [ ! -d "$moonbit_dir/lib/core" ]; then
+          install_moonbit() {
+            curl -fsSL https://cli.moonbitlang.com/install/unix.sh | \
+              MOON_HOME="$moonbit_dir" bash -s -- "$moonbit_version"
+          }
+          attempt=1
+          delay=2
+          while ! install_moonbit; do
+            if [ "$attempt" -ge 3 ]; then
+              exit 1
+            fi
+            echo "MoonBit setup failed (attempt $attempt/3); retrying in ${delay}s..." >&2
+            sleep "$delay"
+            attempt=$((attempt + 1))
+            delay=$((delay * 2))
+          done
+        fi
         chmod +x "$moonbit_dir"/bin/* || true
         echo "$moonbit_dir/bin" >> "$GITHUB_PATH"
         echo "MOON_HOME=$moonbit_dir" >> "$GITHUB_ENV"
