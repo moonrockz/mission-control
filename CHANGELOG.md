@@ -8,7 +8,21 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.2.0] - 2026-12-01
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+This release adds Open Knowledge Format (OKF) v0.3 support to `moonrockz/okf`
+while keeping OKF v0.2 compatibility (`Options::v02()` and
+`okf_v02_conformance()`). Concepts now default to `okf_version: "0.3"` with
+blank value normalization, RFC 3339 timestamp parsing, typed `Verification`
+events, current vs. historical trust tier calculation, fail-closed `stale_after`
+freshness, `superseded_by` lifecycle resolution, non-concept Markdown
+classification, default dot-path exclusion, root `index.md` metadata
+preservation, URI percent-decoding, OKF path-field graph edges, Attested
+Computation resolution and attestability checks, and OKF v0.3 conformance and
+advisory rule sets.
+
+This release also publishes `moonrockz/openspec-ext` with the portable
+`html-design` OpenSpec schema and templates, introduces the
+`mission-control-tools` CLI for shared OpenSpec setup and verification commands,
+and upgrades the workspace toolchain to MoonBit 0.10.22.
 
 ### 🚀 Features
 
