@@ -2,7 +2,7 @@
 /// The base for relative links and relative path-valued fields.
 #derive(Eq, Debug)
 pub(all) enum LinkBase {
-  /// The directory of the file that holds the link (OKF v0.2, section 6.2).
+  /// The directory of the file that holds the link (OKF v0.3, section 6.2).
   FileDirectory
   /// The bundle root, as many OKF bundles write paths in practice.
   BundleRoot
@@ -12,7 +12,7 @@ pub(all) enum LinkBase {
 /// Which `log.md` files a bundle loads.
 #derive(Eq, Debug)
 pub(all) enum NestedLogs {
-  /// A `log.md` at any depth (OKF v0.2, section 3.1).
+  /// A `log.md` at any depth (OKF v0.3, section 3.1).
   AllLevels
   /// Only the bundle-root `log.md`. Nested ones are reported as ignored.
   RootOnly

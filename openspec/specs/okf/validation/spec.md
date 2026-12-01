@@ -1,7 +1,7 @@
 # okf/validation Specification
 
 ## Purpose
-Check OKF bundles against the OKF v0.2 conformance rules and against rules that profiles and callers add, and report the results as structured findings.
+Check OKF bundles against the OKF v0.3 and v0.2 conformance rules and against rules that profiles and callers add, and report the results as structured findings.
 
 ## Requirements
 

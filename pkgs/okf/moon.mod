@@ -10,7 +10,7 @@ import {
   "moonbitlang/async@0.22.10",
 }
 
-description = "Read, query, validate and edit Open Knowledge Format (OKF) bundles"
+description = "Read, query, validate and edit Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles"
 
 repository = "https://github.com/moonrockz/mission-control"
 

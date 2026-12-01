@@ -150,7 +150,7 @@ pub fn Instant::is_date_only(text : String) -> Bool {
 }
 
 ///|
-/// The lifecycle status of a concept (OKF v0.2, section 5.4).
+/// The lifecycle status of a concept (OKF v0.3, section 5.4).
 #derive(Eq, Debug)
 pub(all) enum Status {
   Draft

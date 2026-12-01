@@ -1,5 +1,5 @@
 Feature: OKF validation
-  Validation reports sorted findings from the OKF v0.2 conformance rules and
+  Validation reports sorted findings from the OKF v0.3 and v0.2 conformance rules and
   from advisory rules, with severities and rules that the caller chooses.
 
   Background:

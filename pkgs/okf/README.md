@@ -2,8 +2,8 @@
 
 `moonrockz/okf` reads, queries, validates and edits knowledge bases in the
 [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
-(OKF v0.3): directories of Markdown concepts with YAML frontmatter. It is built
-on [`moonrockz/mdc`](../mdc/README.md).
+(OKF v0.3, with v0.2 compatibility): directories of Markdown concepts with YAML
+frontmatter. It is built on [`moonrockz/mdc`](../mdc/README.md).
 
 OKF does not define how to store, index, search or extend a knowledge base, so
 this module keeps those concerns behind provider traits and a profile API.

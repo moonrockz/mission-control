@@ -41,7 +41,7 @@ pub fn IndexSection::title(self : IndexSection) -> String? {
 }
 
 ///|
-/// The parsed body of an `index.md` (OKF v0.2, section 8).
+/// The parsed body of an `index.md` (OKF v0.3, section 8).
 #derive(Eq, Debug)
 pub struct IndexModel {
   sections : ReadOnlyArray[IndexSection]

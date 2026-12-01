@@ -1,7 +1,7 @@
 # okf/documents Specification
 
 ## Purpose
-Read OKF v0.2 bundles into immutable values: bundles, concepts, reserved files, typed frontmatter and derived trust and lifecycle facts, with every unknown key kept.
+Read OKF v0.3 bundles (with v0.2 compatibility) into immutable values: bundles, concepts, reserved files, typed frontmatter and derived trust and lifecycle facts, with every unknown key kept.
 
 ## Requirements
 

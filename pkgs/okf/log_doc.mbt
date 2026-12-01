@@ -52,7 +52,7 @@ pub struct LogSection {
 }
 
 ///|
-/// The parsed body of a `log.md` (OKF v0.2, section 9).
+/// The parsed body of a `log.md` (OKF v0.3, section 9).
 #derive(Eq, Debug)
 pub struct LogModel {
   sections : ReadOnlyArray[LogSection]
