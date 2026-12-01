@@ -1,0 +1,72 @@
+---
+title: Architecture overview
+summary: How Mission Control separates its pure functional core from CLI, web, desktop and storage shells.
+order: 1
+---
+# Architecture overview
+
+Mission Control uses a functional core with an imperative shell. Domain models
+parse raw inputs once at boundaries into immutable types with private fields,
+and pass typed values through pure core modules.
+
+## Layer stack
+
+```layers
+Applications | CLI, Rabbita web UI, Proton desktop shell and tools CLI
+Profiles and extensions | okf/openspec profile and openspec-ext schema bundle
+Knowledge and specification core | okf, ears and mdc pure libraries
+Shared contracts | Typed commands and workspace Version values
+```
+
+## Module graph
+
+```mermaid
+flowchart TB
+  Contracts[pkgs/contracts]
+  MDC[pkgs/mdc]
+  EARS[pkgs/ears]
+  OKF[pkgs/okf]
+  Ext[apps/openspec-ext]
+  CLI[apps/cli]
+  Web[apps/web]
+  Desktop[apps/desktop]
+  Tools[apps/tools]
+
+  MDC --> EARS
+  MDC --> OKF
+  EARS --> OKF
+  Contracts --> CLI
+  Contracts --> Web
+  Contracts --> Desktop
+  Contracts --> Ext
+  Contracts --> Tools
+  Ext --> Tools
+```
+
+## Design principles
+
+1. **Parse, do not validate.** Smart constructors establish invariants once at
+   the boundary and return typed `suberror` values on failure. For example,
+   [`Version`](api:moonrockz/mission-control-contracts#Version) and
+   [`Command`](api:moonrockz/mission-control-contracts#Command) keep invalid
+   states unrepresentable.
+2. **Pure domain code.** Core modules under `pkgs/` perform no filesystem,
+   process or network I/O. Storage and index providers live behind async traits
+   in `moonrockz/okf/provider`.
+3. **Portable across four targets.** Every library builds and tests on `wasm`,
+   `wasm-gc`, `js` and `native`. Target restrictions (such as `apps/web` on
+   `js`, or native site tooling) are declared explicitly in `moon.pkg` with a
+   comment explaining the reason.
+4. **One shared workspace version.** All published modules share the version in
+   the root `moon.mod`, checked by `mise run validate:versions`. Only
+   `apps/tools` keeps its own binary release line (`tools-vX.Y.Z`).
+
+## Example: reading typed contracts
+
+```moonbit notest
+let current = @contracts.version()
+let cmd = @contracts.Command("version")
+```
+
+For full library usage and runnable examples, read the package guides under
+**Packages** in the sidebar or browse the generated API reference.

@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-site/assemble"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type Plan
+
+#derive(Eq, @debug.Debug)
+type Release
+
+// Type aliases
+
+// Traits

@@ -56,7 +56,7 @@ async fn main {
     println("❌ moon clean failed")
     ExitCode::Failure.exit()
   }
-  for dir in ["_build", "scripts/_build"] {
+  for dir in ["_build", "scripts/_build", "_site"] {
     if @fs.exists(dir) {
       @fs.rmdir(dir, recursive=true)
     }

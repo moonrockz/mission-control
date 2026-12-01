@@ -196,6 +196,15 @@ jobs:
       - name: Run the OKF browser store checks in Chromium, WebKit and Firefox
         run: mise run test:browser -- --install
 
+  # The docs site. It runs on each pull request with no path filter, because a path-filtered
+  # required check stays pending on other pull requests. It builds the site and does not deploy it.
+  site:
+    name: Site
+    needs: [lint]
+    uses: ./.github/workflows/site-build.yml
+    with:
+      pages: false
+
   # The only check that branch protection needs. Add every new job to `needs`.
   # `if: always()` is required: without it this job is skipped when a needed job fails, and
   # GitHub counts a skipped required check as passed.
@@ -204,7 +213,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [lint, build, build-windows, test, cross-build, test-native-zig, test-scripts, test-browser]
+    needs: [lint, build, build-windows, test, cross-build, test-native-zig, test-scripts, test-browser, site]
     steps:
       - name: Check that every job passed or was skipped
         env:
