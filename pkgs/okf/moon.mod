@@ -1,10 +1,10 @@
 name = "moonrockz/okf"
 
-version = "0.1.0"
+version = "0.2.0"
 
 import {
-  "moonrockz/mdc@0.1.0",
-  "moonrockz/ears@0.1.0",
+  "moonrockz/mdc@0.2.0",
+  "moonrockz/ears@0.2.0",
   "moonbit-community/cmark@0.4.17",
   "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",

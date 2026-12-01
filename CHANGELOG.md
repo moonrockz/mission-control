@@ -6,6 +6,50 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.2.0] - 2026-12-01
+
+This release adds Open Knowledge Format (OKF) v0.3 support to `moonrockz/okf`
+while keeping OKF v0.2 compatibility (`Options::v02()` and
+`okf_v02_conformance()`). Concepts now default to `okf_version: "0.3"` with
+blank value normalization, RFC 3339 timestamp parsing, typed `Verification`
+events, current vs. historical trust tier calculation, fail-closed `stale_after`
+freshness, `superseded_by` lifecycle resolution, non-concept Markdown
+classification, default dot-path exclusion, root `index.md` metadata
+preservation, URI percent-decoding, OKF path-field graph edges, Attested
+Computation resolution and attestability checks, and OKF v0.3 conformance and
+advisory rule sets.
+
+This release also publishes `moonrockz/openspec-ext` with the portable
+`html-design` OpenSpec schema and templates, introduces the
+`mission-control-tools` CLI for shared OpenSpec setup and verification commands,
+and upgrades the workspace toolchain to MoonBit 0.10.22.
+
+### 🚀 Features
+
+- Add shared OpenSpec extensions ([#22](https://github.com/moonrockz/mission-control/pull/22)) by @DamianReeves
+- *(tools)* Add the mission-control-tools CLI with the shared OpenSpec commands ([#27](https://github.com/moonrockz/mission-control/pull/27)) by @DamianReeves
+- *(tools)* Accept OpenSpec 1.16.x in openspec setup ([#30](https://github.com/moonrockz/mission-control/pull/30)) by @DamianReeves
+- *(tools)* Accept OpenSpec 2.2.x in openspec setup ([#33](https://github.com/moonrockz/mission-control/pull/33)) by @DamianReeves
+- *(okf)* Add OKF v0.3 support ([#36](https://github.com/moonrockz/mission-control/pull/36)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(openspec)* Align shared script conventions ([#23](https://github.com/moonrockz/mission-control/pull/23)) by @DamianReeves
+- *(openspec-ext)* Move script imports into frontmatter for MoonBit 0.10.18 ([#24](https://github.com/moonrockz/mission-control/pull/24)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Propose the mission-control-tools CLI for the shared OpenSpec commands ([#26](https://github.com/moonrockz/mission-control/pull/26)) by @DamianReeves
+- *(openspec)* Archive add-tools-cli ([#29](https://github.com/moonrockz/mission-control/pull/29)) by @DamianReeves
+- *(openspec)* Release narrative design guidance in tools 0.1.2 ([#32](https://github.com/moonrockz/mission-control/pull/32)) by @DamianReeves
+
+### 🏗️ Build and CI
+
+- *(openspec-ext)* Move the shared script to moonbitlang/async 0.22.7 ([#25](https://github.com/moonrockz/mission-control/pull/25)) by @DamianReeves
+- Upgrade MoonBit to 0.10.22 and update dependencies ([#35](https://github.com/moonrockz/mission-control/pull/35)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.1.0...v0.2.0
+
 ## [0.1.0] - 2026-10-25
 
 This release adds `moonrockz/okf`, a module that reads, queries, checks and
