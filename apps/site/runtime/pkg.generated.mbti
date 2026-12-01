@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-site/runtime"
+
+import {
+  "moonrockz/mission-control-site/policy",
+}
+
+// Values
+pub async fn run(@policy.Command) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

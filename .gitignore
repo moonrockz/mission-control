@@ -78,6 +78,8 @@ lefthook-local.yml
 dist/
 # Release outputs of the tools CLI (mise run build:tools).
 dist-tools/
+# Built documentation site (mise run build:site).
+_site/
 
 # Beads / Dolt files (added by bd init)
 .dolt/

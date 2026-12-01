@@ -1329,7 +1329,7 @@ async fn run_plan() -> Unit {
 /// Create the GitHub release of a version, or upload the assets it lacks. A re-run after a partial
 /// failure finishes the work. After each round the script reads the release again: it succeeds only
 /// when the release holds every asset.
-async fn github(version : String) -> Unit {
+async fn github(version : String, extra_assets~ : Array[String] = []) -> Unit {
   let version = match parse_version(version) {
     Ok(v) => v
     Err(message) => {
@@ -1347,8 +1347,14 @@ async fn github(version : String) -> Unit {
   if !@fs.exists(notes_file) {
     fail_with("\{notes_file} does not exist; write the release notes first")
   }
+  let expected_assets = release_assets.copy()
+  for name in extra_assets {
+    if !expected_assets.contains(name) {
+      expected_assets.push(name)
+    }
+  }
   let local_assets = @fs.readdir("dist")
-  let lacking = missing_names(release_assets, local_assets)
+  let lacking = missing_names(expected_assets, local_assets)
   if !lacking.is_empty() {
     fail_with(
       "dist/ lacks: \{lacking.join(", ")}; run `mise run build:release`",
@@ -1360,7 +1366,7 @@ async fn github(version : String) -> Unit {
     let steps = github_steps(
       exists,
       remote,
-      release_assets,
+      expected_assets,
       tag~,
       target~,
       notes_file~,
@@ -1368,7 +1374,7 @@ async fn github(version : String) -> Unit {
     )
     if steps.is_empty() {
       println(
-        "The GitHub release \{tag} has all \{release_assets.length()} assets.",
+        "The GitHub release \{tag} has all \{expected_assets.length()} assets.",
       )
       return
     }
@@ -1394,7 +1400,7 @@ async fn github(version : String) -> Unit {
   let steps = github_steps(
     exists,
     remote,
-    release_assets,
+    expected_assets,
     tag~,
     target~,
     notes_file~,
@@ -1402,12 +1408,12 @@ async fn github(version : String) -> Unit {
   )
   if steps.is_empty() {
     println(
-      "The GitHub release \{tag} has all \{release_assets.length()} assets.",
+      "The GitHub release \{tag} has all \{expected_assets.length()} assets.",
     )
     return
   }
   let detail = if exists {
-    let lacks = missing_names(release_assets, remote)
+    let lacks = missing_names(expected_assets, remote)
     if lacks.is_empty() {
       "it is still a draft"
     } else {
@@ -1654,6 +1660,8 @@ async fn main {
     ["refresh"] => refresh()
     ["plan"] => run_plan()
     ["github", version] => github(version)
+    ["github", version, .. extra] =>
+      github(version, extra_assets=extra.to_owned())
     ["status"] => status()
     _ => {
       eprintln(usage)

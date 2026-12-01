@@ -3,6 +3,7 @@ extends: default
 
 ignore:
   - _build/
+  - _site/
   - .mooncakes/
   - node_modules/
   - .git/

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-docs-site: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; --accent: #4f46e5; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0f1014; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #334155; --panel: #17181f; --link: #a5b4fc; --accent: #a5b4fc; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+.meta { color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .5rem; padding: 1rem 1.25rem; }
+code { font-family: ui-monospace, monospace; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left; vertical-align: top; }
+svg { max-width: 100%; height: auto; display: block; margin: 1rem 0; }
+svg .box { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+svg .hot { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+svg text { fill: var(--fg); font: 13px system-ui, sans-serif; }
+svg .small { fill: var(--muted); font-size: 11px; }
+svg .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#head); }
+</style>
+</head>
+<body>
+<main>
+<h1>add-docs-site: design</h1>
+<p class="meta">OpenSpec change add-docs-site | 2026-12-01 | archived</p>
+
+<h2>Context</h2>
+<p>Mission Control publishes MoonBit libraries and CLI binaries under <code>moonrockz/mission-control</code>.
+Sibling repositories (<code>moon-lander</code> and <code>diagrams.mbt</code>) build and deploy their documentation
+sites to GitHub Pages with <code>moonrockz/telescope</code>. Adopting the same Telescope consumer architecture keeps
+the documentation toolchain, theme, search, version switcher, and deployment pipeline consistent across Moonrockz repositories.</p>
+
+<h2>Architecture</h2>
+<svg viewBox="0 0 820 200" role="img" aria-label="Mission Control documentation site pipeline">
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <rect class="box" x="10" y="30" width="160" height="120" rx="8"/>
+  <text x="26" y="60" font-weight="700">Sources</text>
+  <text class="small" x="26" y="84">docs/, site/pages/</text>
+  <text class="small" x="26" y="104">pkgs/*/README.md</text>
+  <text class="small" x="26" y="124">moon doc metadata</text>
+
+  <line class="arrow" x1="170" y1="90" x2="220" y2="90"/>
+
+  <rect class="hot" x="220" y="30" width="180" height="120" rx="8"/>
+  <text x="236" y="60" font-weight="700">apps/site/driver</text>
+  <text class="small" x="236" y="84">Telescope 0.6.0 host</text>
+  <text class="small" x="236" y="104">Mermaid + layers fences</text>
+  <text class="small" x="236" y="124">Git source policy + API</text>
+
+  <line class="arrow" x1="400" y1="90" x2="450" y2="90"/>
+
+  <rect class="box" x="450" y="30" width="160" height="120" rx="8"/>
+  <text x="466" y="60" font-weight="700">Post-process</text>
+  <text class="small" x="466" y="84">Shiki dual-theme</text>
+  <text class="small" x="466" y="104">Islands gzip budget</text>
+  <text class="small" x="466" y="124">Host link check + tests</text>
+
+  <line class="arrow" x1="610" y1="90" x2="660" y2="90"/>
+
+  <rect class="hot" x="660" y="30" width="150" height="120" rx="8"/>
+  <text x="676" y="60" font-weight="700">GitHub Pages</text>
+  <text class="small" x="676" y="84">apps/site/assemble</text>
+  <text class="small" x="676" y="104">/next/ + /v/&lt;minor&gt;/</text>
+  <text class="small" x="676" y="124">root + /latest/ deploy</text>
+</svg>
+
+<h2>Key Decisions</h2>
+<table>
+  <thead><tr><th>ID</th><th>Decision</th><th>Rationale</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>D1</strong></td>
+      <td>Pin <code>moonrockz/telescope@0.6.0</code> in a private workspace module <code>apps/site</code>.</td>
+      <td>Matches the pinned MoonBit <code>0.10.22+124d61d05</code> toolchain without upgrading the workspace compiler, while enabling compiled Mermaid and layers fence renderers.</td>
+    </tr>
+    <tr>
+      <td><strong>D2</strong></td>
+      <td>Parse CLI arguments and GitHub release versions into bounded domain types.</td>
+      <td><code>policy</code> validates <code>LocalPath</code>, <code>Port</code>, <code>TreePrefix</code>, <code>BasePath</code>, and <code>Command</code> across all four targets. <code>assemble</code> parses <code>ReleaseVersion</code> and <code>MinorLine</code> with 1–9 digit non-leading-zero components, preventing <code>Int32</code> overflow and ignoring non-workspace tags such as <code>tools-v*</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>D3</strong></td>
+      <td>Set <code>versions.since</code> to <code>0.3</code>.</td>
+      <td>Releases through <code>v0.2.0</code> predate site assets. Starting at <code>0.3</code> lets <code>assemble</code> serve <code>main</code> at root with the pre-release banner immediately, and automatically publish versioned minor-line archives from <code>v0.3.0</code> onward.</td>
+    </tr>
+    <tr>
+      <td><strong>D4</strong></td>
+      <td>Separate build/check from GitHub Pages write permissions.</td>
+      <td>Pull requests invoke <code>site-build.yml</code> with <code>pages: false</code> under read-only permissions. Only the <code>deploy</code> job in <code>site.yml</code> on <code>main</code> holds <code>pages: write</code> and <code>id-token: write</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>D5</strong></td>
+      <td>Temporarily omit <code>pkgs/okf</code> from <code>api</code> while keeping it in <code>packages</code>.</td>
+      <td>Telescope <code>0.6.0</code> (and <code>0.7.0</code>) skips any output directory named <code>openspec</code> in <code>host/paths.mbt</code>, hiding <code>api/moonrockz/okf/openspec/</code> from <code>@host.check</code>. Keep the OKF package guide on the site and re-add <code>pkgs/okf</code> to <code>api</code> after the upstream fix.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Verification</h2>
+<div class="panel">
+  <ul>
+    <li><code>mise run build:site -- --main --tree next</code> and <code>mise run check:site -- --tree next</code></li>
+    <li><code>mise run test:site -- --tree next</code> (native site tests, JS policy tests, Shiki highlight tests, and Playwright Chromium smoke test)</li>
+    <li><code>mise run assemble:site</code> and <code>mise run check:site</code></li>
+    <li><code>mise run check</code>, <code>mise run test:scripts</code>, and <code>openspec validate --all --strict</code></li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

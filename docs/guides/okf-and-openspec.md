@@ -1,0 +1,52 @@
+---
+title: OKF and OpenSpec
+summary: Validate knowledge bundles with OKF v0.3, check EARS requirements and share OpenSpec schemas across repositories.
+order: 2
+---
+# OKF and OpenSpec
+
+Mission Control combines structured Markdown (`moonrockz/mdc`), EARS requirement
+parsing (`moonrockz/ears`), Open Knowledge Format bundles (`moonrockz/okf`) and
+portable OpenSpec extensions (`moonrockz/openspec-ext`).
+
+## Knowledge and specification stack
+
+The pure core layers stack cleanly without hidden I/O:
+
+```mermaid
+flowchart LR
+  MDC[moonrockz/mdc] --> EARS[moonrockz/ears]
+  MDC --> OKF[moonrockz/okf]
+  EARS --> OKF
+  OKF --> OpenSpecProfile[okf/openspec profile]
+```
+
+- **MDC** parses YAML frontmatter alongside a cmark document and exposes
+  immutable cursors, visitors, folds and bottom-up reduction.
+- **EARS** parses requirement sentences such as
+  `WHEN <trigger>, the <system> SHALL <response>` and reports typed diagnostics
+  such as [`LexiconError`](api:moonrockz/ears#LexiconError).
+- **OKF** models OKF v0.3 bundles (with v0.2 compatibility), graph links,
+  queries, validation rules and edits, keeping storage behind async provider
+  traits.
+- **OpenSpec profile** (`moonrockz/okf/openspec`) adapts an `openspec/` tree
+  into an OKF bundle and checks requirement sentences against EARS rules.
+
+## Shared OpenSpec `html-design` extension
+
+`apps/openspec-ext` owns the portable `html-design` schema and templates, and
+`apps/tools` ships the standalone `mission-control-tools` binary for consumer
+repositories.
+
+Inside this repository, run the tools from source through `mise`:
+
+```shell
+mise run openspec:check    # verify bundle integrity and ownership lock
+mise run openspec:install  # refresh managed files under openspec/schemas/html-design/
+mise run openspec:setup    # check snapshot and regenerate agent skills
+```
+
+> [!TIP]
+> Consumer repositories pin `mission-control-tools` through `mise` from
+> `tools-vX.Y.Z` GitHub releases. See [apps/tools/README.md](../../apps/tools/README.md)
+> for the full consumer installation and migration guide.

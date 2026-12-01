@@ -53,7 +53,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: versions.mbtx check [X.Y.Z] | set X.Y.Z | check-tools [X.Y.Z] | set-tools X.Y.Z"
+let usage : String = "Usage: versions.mbtx check [X.Y.Z] | set X.Y.Z | minor | check-tools [X.Y.Z] | set-tools X.Y.Z"
 
 ///|
 /// The source files that hold a version string, with the text that comes right before the version.
@@ -573,6 +573,14 @@ async fn set(version : Version) -> Unit {
 }
 
 ///|
+async fn minor() -> Unit {
+  match root_version(read_text("moon.mod")) {
+    Ok(v) => println("\{v.major}.\{v.minor}")
+    Err(error) => fail_with(error.message())
+  }
+}
+
+///|
 async fn main {
   match @env.args()[1:] {
     ["check"] => check(None)
@@ -586,6 +594,7 @@ async fn main {
         Some(version) => set(version)
         None => fail_with("\{v} is not a version of the form X.Y.Z.")
       }
+    ["minor"] => minor()
     ["check-tools"] => check_tools(None)
     ["check-tools", v] =>
       match Version::parse(v) {

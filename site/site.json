@@ -1,0 +1,76 @@
+{
+  "title": "Mission Control",
+  "description": "Knowledge, specifications and shared tooling for the MoonBit ecosystem.",
+  "base_path": "/mission-control/",
+  "site_url": "https://moonrockz.github.io/mission-control/",
+  "repo_url": "https://github.com/moonrockz/mission-control",
+  "versions": {
+    "since": "0.3"
+  },
+  "packages": [
+    "contracts",
+    "mdc",
+    "ears",
+    "okf"
+  ],
+  "api": [
+    "pkgs/contracts",
+    "pkgs/mdc",
+    "pkgs/ears",
+    "apps/openspec-ext"
+  ],
+  "nav": [
+    {
+      "group": "Guides",
+      "items": [
+        "guides/"
+      ]
+    },
+    {
+      "group": "Design",
+      "items": [
+        "design/"
+      ]
+    },
+    {
+      "group": "Packages",
+      "items": [
+        "packages/"
+      ]
+    },
+    {
+      "group": "Contribute",
+      "items": [
+        "WRITING_FOR_THE_SITE.md"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "source_roots": [
+    "docs",
+    "site/pages",
+    "site/articles",
+    "pkgs",
+    "apps",
+    "tests"
+  ],
+  "exclude": [
+    "docs/assets",
+    "apps/site",
+    ".dev",
+    "_build",
+    "_site",
+    ".mooncakes",
+    "node_modules",
+    "dist",
+    "dist-tools"
+  ],
+  "header_logo": "assets/brand/logo-64.png",
+  "favicon": "assets/brand/favicon.ico",
+  "static": [
+    {
+      "from": "site/assets",
+      "to": "assets"
+    }
+  ]
+}

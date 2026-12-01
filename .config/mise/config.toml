@@ -9,6 +9,9 @@
 # Node.js runs the js target in `moon test --target js` and `moon run --target js`.
 node = "24.14.1"
 
+# Bun installs site dependencies and runs Shiki highlighting and islands size checks (apps/site/).
+bun = "1.4.5"
+
 # Git hooks manager; the hooks are in lefthook.yml
 lefthook = "2.1.1"
 
@@ -69,6 +72,27 @@ run = "moonx scripts/build.mbtx native --release"
 [tasks."build:cross"]
 description = "Cross-compile native binaries with zig (args: build targets, then -- and package paths)"
 run = "moonx moonrockz/zig-cross@0.4.1 build"
+
+[tasks."build:site"]
+description = "Build the docs site into _site/ (args: --main, --tree next|<minor>)"
+run = "moonx scripts/site.mbtx build"
+
+[tasks."check:site"]
+description = "Check the built docs site in _site/, tree by tree when it is assembled (args: --tree next|<minor>)"
+run = "moonx scripts/site.mbtx check"
+
+[tasks."test:site"]
+description = "Test the docs site packages and the highlight step, and run the browser smoke test on _site/ (args: --tree next|<minor>, --port <n>)"
+run = "moonx scripts/site.mbtx test"
+
+[tasks."assemble:site"]
+description = "Add the release trees to the next build in _site/ and write the versioned site (needs gh; CI deploy)"
+run = "moonx scripts/site.mbtx assemble"
+
+[tasks."dev:site"]
+description = "Build the docs site, serve it at http://127.0.0.1:4173/mission-control/ and rebuild on change (args: --port <n>, --no-watch)"
+depends = ["build:site"]
+run = "moonx scripts/serve-site.mbtx"
 
 [tasks.test]
 description = "Run tests for all workspace members (args: targets; default: wasm wasm-gc js native)"
