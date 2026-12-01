@@ -66,7 +66,7 @@ async fn unpack(release : String, archive : String, to : String) -> Unit {
 ///|
 /// Download the site asset of `release` into `dir` with `gh release download`.
 async fn download(root : String, release : Release, dir : String) -> String {
-  let name = asset_name(minor_of(release.version))
+  let name = release.version.minor_line().asset_name()
   @fs.mkdir(dir, recursive=true, allow_exist=true)
   let (code, _, stderr) = @process.collect_output(
     "gh",
@@ -126,7 +126,9 @@ async fn main {
       "assemble: no release at or above `versions.since`; the root shows `main` with the pre-release banner",
     )
   } else {
-    println("assemble: the latest version is \{minor_of(selected[0].version)}")
+    println(
+      "assemble: the latest version is \{selected[0].version.minor_line().text()}",
+    )
   }
 }
 
@@ -159,19 +161,19 @@ async fn run(
     raise @model.Invalid(missing)
   }
   for release in selected {
-    let line = minor_of(release.version)
-    let archive = download(root, release, "\{assets_dir}/\{line}")
-    let tree = "\{site}/v/\{line}"
+    let line = release.version.minor_line()
+    let archive = download(root, release, "\{assets_dir}/\{line.text()}")
+    let tree = "\{site}/v/\{line.text()}"
     if @fs.exists(tree) {
       @fs.rmdir(tree, recursive=true)
     }
     unpack(release.tag, archive, tree)
-    println("assemble: \{release.tag} gives /v/\{line}/")
+    println("assemble: \{release.tag} gives /\{line.tree_path()}")
   }
   assemble_site(site, {
     base: config.base_path,
     site_url: config.site_url,
-    lines: selected.map(release => minor_of(release.version)),
+    lines: selected.map(release => release.version.minor_line()),
   })
   selected
 }

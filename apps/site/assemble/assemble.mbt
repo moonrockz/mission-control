@@ -3,7 +3,7 @@
 struct Plan {
   base : String
   site_url : String
-  lines : Array[String]
+  lines : Array[MinorLine]
 }
 
 ///|
@@ -42,13 +42,15 @@ async fn assemble_site(dir : String, plan : Plan) -> Unit {
   let input = @fs.tmpdir(prefix="mc-site-trees")
   defer @fs.rmdir(input, recursive=true)
   let trees : Array[Json] = []
-  for id in ["next", ..plan.lines] {
-    let path = @model.tree_path(id).trim_end(chars="/").to_owned()
+  stage_tree("\{dir}/next", "\{input}/next")
+  trees.push({ "id": "next", "path": "next", "base_path": plan.base + "next/" })
+  for line in plan.lines {
+    let path = line.tree_path().trim_end(chars="/").to_owned()
     stage_tree("\{dir}/\{path}", "\{input}/\{path}")
     trees.push({
-      "id": id,
+      "id": line.text(),
       "path": path,
-      "base_path": plan.base + @model.tree_path(id),
+      "base_path": plan.base + line.tree_path(),
     })
   }
   let manifest : Json = {
@@ -56,7 +58,7 @@ async fn assemble_site(dir : String, plan : Plan) -> Unit {
     "base_path": plan.base,
     "site_url": plan.site_url,
     "latest": match plan.lines.get(0) {
-      Some(line) => Json(line)
+      Some(line) => Json(line.text())
       None => Json::null()
     },
     "trees": trees,
@@ -64,7 +66,7 @@ async fn assemble_site(dir : String, plan : Plan) -> Unit {
   let file = input + "/versions-input.json"
   write_text(file, manifest.stringify())
   @host.assemble(file, dir)
-  for tree in ["", "next/", ..plan.lines.map(@model.tree_path)] {
+  for tree in ["", "next/", ..plan.lines.map(line => line.tree_path())] {
     label_pages(dir, plan, tree)
   }
   if !plan.lines.is_empty() {
@@ -106,8 +108,8 @@ async fn label_pages(
       None =>
         "<p>Pre-release docs. No versioned site release is published yet. These pages show <code>main</code>.</p>"
       Some(line) if tree == "next/" =>
-        "<p>You are reading docs for <code>main</code>, which is not released. The latest is \{line}.</p>"
-      Some(line) if tree.has_prefix("v/") && tree != @model.tree_path(line) => {
+        "<p>You are reading docs for <code>main</code>, which is not released. The latest is \{line.text()}.</p>"
+      Some(line) if tree.has_prefix("v/") && tree != line.tree_path() => {
         let old = tree[2:tree.length() - 1].to_owned()
         let route = if path == "index.html" {
           ""
@@ -119,7 +121,7 @@ async fn label_pages(
         let link = plan.base +
           "latest/" +
           (if @fs.exists("\{dir}/latest/\{path}") { route } else { "" })
-        "<p>You are reading \{old} docs. The latest is \{line}. <a href=\"\{link}\">Open the latest docs</a>.</p>"
+        "<p>You are reading \{old} docs. The latest is \{line.text()}. <a href=\"\{link}\">Open the latest docs</a>.</p>"
       }
       _ => ""
     }

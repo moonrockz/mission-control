@@ -15,12 +15,59 @@ fn tags(releases : Array[Release]) -> Array[String] {
 }
 
 ///|
+test "ReleaseVersion and MinorLine enforce bounds and reject overflow or leading zeros" {
+  let min_v = ReleaseVersion::from_tag("v0.0.0")
+  assert_eq(min_v.minor_line().text(), "0.0")
+  let max_v = ReleaseVersion::from_tag("v999999999.999999999.999999999")
+  assert_eq(max_v.minor_line().text(), "999999999.999999999")
+  assert_true(min_v < max_v)
+  for
+    bad in [
+      "0.3.0", "v0.3", "v0.3.0.1", "v0.3.", "v0.03.0", "v01.0.0", "v0.3.00", "v0.3.4294967296",
+      "v1000000000.0.0", "v0.3.-1", "tools-v0.3.0",
+    ] {
+    let rejected = try {
+      ignore(ReleaseVersion::from_tag(bad))
+      false
+    } catch {
+      InvalidVersion(_, _) => true
+    }
+    assert_true(rejected, msg=bad)
+  }
+  assert_eq(MinorLine("0.3").asset_name(), "site-0.3.tar.gz")
+  assert_eq(MinorLine("0.3").tree_path(), "v/0.3/")
+  for
+    bad in ["", "0", "0.3.0", "01.3", "0.03", "0.1000000000", "a.3", "0.", ".3"] {
+    let rejected = try {
+      ignore(MinorLine(bad))
+      false
+    } catch {
+      InvalidVersion(_, _) => true
+    }
+    assert_true(rejected, msg=bad)
+  }
+}
+
+///|
+test "overflowing release tags are ignored during release selection" {
+  let text = [
+    release_line("v0.3.4294967296", assets="site-0.3.tar.gz"),
+    release_line("v0.3.2", assets="site-0.3.tar.gz"),
+  ].join("\n")
+  assert_eq(tags(select_releases(parse_releases(text), MinorLine("0.3"))), [
+    "v0.3.2",
+  ])
+}
+
+///|
 test "Patch release" {
   let text = [
     release_line("v0.3.3", assets="site-0.3.tar.gz"),
     release_line("v0.3.2", assets="site-0.3.tar.gz"),
   ].join("\n")
-  assert_eq(tags(select_releases(parse_releases(text), "0.3")), ["v0.3.3"])
+  assert_eq(tags(select_releases(parse_releases(text), MinorLine("0.3"))), [
+    "v0.3.3",
+  ])
 }
 
 ///|
@@ -30,7 +77,7 @@ test "Release before site assets" {
     release_line("v0.1.0"),
     release_line("tools-v0.1.3"),
   ].join("\n")
-  assert_eq(select_releases(parse_releases(text), "0.3"), [])
+  assert_eq(select_releases(parse_releases(text), MinorLine("0.3")), [])
 }
 
 ///|
@@ -43,7 +90,10 @@ test "More than 30 releases" {
     lines.push(release_line("v0.3.\{patch}", assets="site-0.3.tar.gz"))
   }
   assert_eq(lines.length(), 45)
-  let selected = select_releases(parse_releases(lines.join("\n")), "0.3")
+  let selected = select_releases(
+    parse_releases(lines.join("\n")),
+    MinorLine("0.3"),
+  )
   assert_eq(tags(selected), ["v0.5.38", "v0.3.5"])
 }
 
@@ -57,7 +107,7 @@ test "drafts, prereleases, tools tags and other tags are left out" {
     release_line("v0.3.0", assets="checksums.txt,site-0.3.tar.gz"),
     release_line("nightly"),
   ].join("\n")
-  let selected = select_releases(parse_releases(text), "0.3")
+  let selected = select_releases(parse_releases(text), MinorLine("0.3"))
   assert_eq(tags(selected), ["v0.3.0"])
   assert_eq(selected[0].assets, ["checksums.txt", "site-0.3.tar.gz"])
   assert_eq(missing_assets(selected), [])
@@ -69,7 +119,7 @@ test "Missing asset" {
     release_line("v0.4.0"),
     release_line("v0.3.0", assets="site-0.3.tar.gz"),
   ].join("\n")
-  let selected = select_releases(parse_releases(text), "0.3")
+  let selected = select_releases(parse_releases(text), MinorLine("0.3"))
   assert_eq(missing_assets(selected).map(p => p.render()), [
     "v0.4.0: the release has no site asset `site-0.4.tar.gz`",
   ])
@@ -77,15 +127,23 @@ test "Missing asset" {
 
 ///|
 test "versions.since comes from site.json" {
-  assert_eq(versions_since("{\"versions\": {\"since\": \"0.3\"}}"), "0.3")
-  let message = try versions_since("{}") catch {
-    @model.Invalid(problems) => problems[0].render()
-  } noraise {
-    _ => ""
-  }
   assert_eq(
-    message, "site/site.json: `versions.since` must be a minor line, such as \"0.3\"",
+    versions_since("{\"versions\": {\"since\": \"0.3\"}}"),
+    MinorLine("0.3"),
   )
+  for
+    bad in [
+      "{}", "{\"versions\": {\"since\": \"0.03\"}}", "{\"versions\": {\"since\": \"0.4294967296\"}}",
+    ] {
+    let message = try versions_since(bad) catch {
+      @model.Invalid(problems) => problems[0].render()
+    } noraise {
+      _ => ""
+    }
+    assert_eq(
+      message, "site/site.json: `versions.since` must be a minor line, such as \"0.3\"",
+    )
+  }
 }
 
 ///|
@@ -174,7 +232,7 @@ async test "Old version page and Page in latest" {
   assemble_site(dir, {
     base: "/mc/",
     site_url: "https://e.org/mc/",
-    lines: ["0.4", "0.3"],
+    lines: [MinorLine("0.4"), MinorLine("0.3")],
   })
   let old = @fs.read_file("\{dir}/v/0.3/docs/design/overview/index.html").text()
   assert_true(

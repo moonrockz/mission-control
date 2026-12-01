@@ -1,9 +1,118 @@
 ///|
-/// One GitHub release, as the deploy reads it: the tag, its version, and the names of its assets.
+/// The syntax rule that a release tag or minor-line string broke.
+#derive(Eq, Debug)
+enum VersionRule {
+  TagPrefix
+  PartCount
+  EmptyPart
+  PartLength
+  LeadingZero
+  NonDigit
+}
+
+///|
+/// A raw version or minor-line string and the rule it broke.
+#derive(Eq, Debug)
+suberror VersionError {
+  InvalidVersion(String, VersionRule)
+}
+
+///|
+/// Parse one bounded decimal version component: 1 to 9 ASCII digits with no
+/// leading zero on multi-digit components. This prevents Int32 overflow.
+fn parse_component(
+  input : String,
+  part : StringView,
+) -> Int32 raise VersionError {
+  guard !part.is_empty() else { raise InvalidVersion(input, EmptyPart) }
+  guard part.length() <= 9 else { raise InvalidVersion(input, PartLength) }
+  guard !(part.length() > 1 && part.has_prefix("0")) else {
+    raise InvalidVersion(input, LeadingZero)
+  }
+  let mut value = 0
+  for c in part {
+    guard c >= '0' && c <= '9' else { raise InvalidVersion(input, NonDigit) }
+    value = value * 10 + (c.to_int() - '0'.to_int())
+  }
+  value
+}
+
+///|
+/// A validated `major.minor` release line with bounded non-negative components.
+#derive(Eq, Compare, Hash, Debug)
+struct MinorLine {
+  major : Int32
+  minor : Int32
+}
+
+///|
+/// Parse a `major.minor` line such as `"0.3"`.
+fn MinorLine::MinorLine(text : String) -> MinorLine raise VersionError {
+  let parts = text.split(".").collect()
+  guard parts is [major_text, minor_text] else {
+    raise InvalidVersion(text, PartCount)
+  }
+  let major = parse_component(text, major_text)
+  let minor = parse_component(text, minor_text)
+  { major, minor, }
+}
+
+///|
+/// The formatted `major.minor` text, such as `"0.3"`.
+fn MinorLine::text(self : MinorLine) -> String {
+  "\{self.major}.\{self.minor}"
+}
+
+///|
+/// The tree path below `_site/`, such as `"v/0.3/"`.
+fn MinorLine::tree_path(self : MinorLine) -> String {
+  "v/\{self.text()}/"
+}
+
+///|
+/// The site archive filename for this minor line, such as `"site-0.3.tar.gz"`.
+fn MinorLine::asset_name(self : MinorLine) -> String {
+  "site-\{self.text()}.tar.gz"
+}
+
+///|
+/// A validated `major.minor.patch` release version with bounded non-negative
+/// components.
+#derive(Eq, Compare, Debug)
+struct ReleaseVersion {
+  major : Int32
+  minor : Int32
+  patch : Int32
+}
+
+///|
+/// Parse a GitHub release tag of the form `v<major>.<minor>.<patch>`.
+/// Other tags (such as `tools-v0.1.3` or `nightly`) are rejected.
+fn ReleaseVersion::from_tag(tag : String) -> ReleaseVersion raise VersionError {
+  guard tag.has_prefix("v") else { raise InvalidVersion(tag, TagPrefix) }
+  let parts = tag[1:].split(".").collect()
+  guard parts is [major_text, minor_text, patch_text] else {
+    raise InvalidVersion(tag, PartCount)
+  }
+  let major = parse_component(tag, major_text)
+  let minor = parse_component(tag, minor_text)
+  let patch = parse_component(tag, patch_text)
+  { major, minor, patch, }
+}
+
+///|
+/// The `MinorLine` derived from this valid `ReleaseVersion`.
+fn ReleaseVersion::minor_line(self : ReleaseVersion) -> MinorLine {
+  { major: self.major, minor: self.minor, }
+}
+
+///|
+/// One GitHub release, as the deploy reads it: the tag, its parsed version,
+/// draft/prerelease flags and asset names.
 #derive(Eq, Debug)
 struct Release {
   tag : String
-  version : (Int32, Int32, Int32)
+  version : ReleaseVersion
   draft : Bool
   prerelease : Bool
   assets : Array[String]
@@ -16,55 +125,14 @@ struct Release {
 let releases_filter : String = ".[] | [.tag_name, .draft, .prerelease, ([.assets[].name] | join(\",\"))] | @tsv"
 
 ///|
-/// The value of the decimal digits `digits`.
-fn number(digits : String) -> Int32 {
-  let mut n = 0
-  for c in digits {
-    n = n * 10 + (c.to_int() - '0'.to_int())
-  }
-  n
-}
-
-///|
-/// The version of the tag `vX.Y.Z`, or `None` for any other tag (such as `tools-vX.Y.Z`).
-fn tag_version(tag : String) -> (Int32, Int32, Int32)? {
-  guard tag.has_prefix("v") else { return None }
-  let parts = tag[1:].split(".").collect()
-  guard parts.length() == 3 else { return None }
-  let numbers = []
-  for part in parts {
-    guard part != "" && part.iter().all(c => c >= '0' && c <= '9') else {
-      return None
-    }
-    numbers.push(number(part.to_owned()))
-  }
-  Some((numbers[0], numbers[1], numbers[2]))
-}
-
-///|
-/// The minor line `X.Y` of a version.
-fn minor_of(version : (Int32, Int32, Int32)) -> String {
-  "\{version.0}.\{version.1}"
-}
-
-///|
-/// The minor line `X.Y` as numbers, or `None` when `line` is not a minor line.
-fn line_numbers(line : String) -> (Int32, Int32)? {
-  guard @model.is_minor_line(line) else { return None }
-  let parts = line.split(".").collect()
-  Some((number(parts[0].to_owned()), number(parts[1].to_owned())))
-}
-
-///|
 /// The releases in the output of `gh api --paginate` with `releases_filter`. A line whose tag is not
-/// `vX.Y.Z` is left out, because it names no workspace minor line.
+/// a bounded `vX.Y.Z` version is left out, because it names no workspace minor line.
 fn parse_releases(text : String) -> Array[Release] {
   let found = []
   for line in text.split("\n") {
     let fields = line.split("\t").map(field => field.to_owned()).collect()
-    guard fields.length() == 4 && tag_version(fields[0]) is Some(version) else {
-      continue
-    }
+    guard fields.length() == 4 else { continue }
+    let version = ReleaseVersion::from_tag(fields[0]) catch { _ => continue }
     found.push({
       tag: fields[0],
       version,
@@ -81,46 +149,25 @@ fn parse_releases(text : String) -> Array[Release] {
 }
 
 ///|
-/// The site asset of the minor line `line`.
-fn asset_name(line : String) -> String {
-  "site-\{line}.tar.gz"
-}
-
-///|
-/// Compare two versions: negative, zero or positive.
-fn compare_versions(
-  a : (Int32, Int32, Int32),
-  b : (Int32, Int32, Int32),
-) -> Int32 {
-  if a.0 != b.0 {
-    a.0 - b.0
-  } else if a.1 != b.1 {
-    a.1 - b.1
-  } else {
-    a.2 - b.2
-  }
-}
-
-///|
 /// The release that the deploy uses for each minor line, newest line first: the newest release of the
 /// line by semantic version. Drafts, prereleases and lines below `since` are left out.
-fn select_releases(releases : Array[Release], since : String) -> Array[Release] {
-  let since = line_numbers(since).unwrap_or((0, 0))
-  let newest : Map[String, Release] = Map([])
+fn select_releases(
+  releases : Array[Release],
+  since : MinorLine,
+) -> Array[Release] {
+  let newest : Map[MinorLine, Release] = Map([])
   for release in releases {
-    let (major, minor, _) = release.version
-    let below = major < since.0 || (major == since.0 && minor < since.1)
-    if release.draft || release.prerelease || below {
+    let line = release.version.minor_line()
+    if release.draft || release.prerelease || line < since {
       continue
     }
-    let line = minor_of(release.version)
     match newest.get(line) {
-      Some(kept) if compare_versions(kept.version, release.version) >= 0 => ()
+      Some(kept) if kept.version >= release.version => ()
       _ => newest.set(line, release)
     }
   }
   let selected = newest.values().collect()
-  selected.sort_by((a, b) => compare_versions(b.version, a.version))
+  selected.sort_by((a, b) => Compare::compare(b.version, a.version))
   selected
 }
 
@@ -128,7 +175,7 @@ fn select_releases(releases : Array[Release], since : String) -> Array[Release] 
 /// A problem for each selected release that has no site asset. The problem names the release tag.
 fn missing_assets(selected : Array[Release]) -> Array[@model.Problem] {
   selected.filter_map(release => {
-    let name = asset_name(minor_of(release.version))
+    let name = release.version.minor_line().asset_name()
     if release.assets.contains(name) {
       None
     } else {
@@ -142,7 +189,7 @@ fn missing_assets(selected : Array[Release]) -> Array[@model.Problem] {
 ///|
 /// The `versions.since` value of the text of `site/site.json`: the first minor line that ships site
 /// assets.
-fn versions_since(text : String) -> String raise @model.Invalid {
+fn versions_since(text : String) -> MinorLine raise @model.Invalid {
   let json = @json.parse(text) catch {
     error =>
       raise @model.Invalid([
@@ -151,13 +198,19 @@ fn versions_since(text : String) -> String raise @model.Invalid {
   }
   guard json is Object(fields) &&
     fields.get("versions") is Some(Object(versions)) &&
-    versions.get("since") is Some(String(since)) &&
-    @model.is_minor_line(since) else {
+    versions.get("since") is Some(String(since_text)) else {
     raise @model.Invalid([
       @model.problem(
         "site/site.json", "`versions.since` must be a minor line, such as \"0.3\"",
       ),
     ])
   }
-  since
+  MinorLine(since_text) catch {
+    _ =>
+      raise @model.Invalid([
+        @model.problem(
+          "site/site.json", "`versions.since` must be a minor line, such as \"0.3\"",
+        ),
+      ])
+  }
 }
