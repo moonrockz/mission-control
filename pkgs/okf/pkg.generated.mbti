@@ -43,17 +43,25 @@ pub fn normalize_id(String, IdWidth) -> RecordId?
 
 pub fn normalize_path(String) -> Normalized
 
+pub let okf_bundle_keys : ReadOnlyArray[String]
+
 pub let okf_concept_keys : ReadOnlyArray[String]
 
 pub fn okf_v02_conformance() -> RuleSet
 
+pub fn okf_v03_conformance() -> RuleSet
+
 pub fn parse_index_entry(String, line_number? : Int32) -> IndexEntry?
+
+pub fn percent_decode(String) -> String
 
 pub fn profile_conflicts(ArrayView[&Profile]) -> Array[ProfileConflict]
 
 pub fn registers_of(ArrayView[&Profile]) -> Array[Register]
 
 pub fn resolve_field_path(Bundle, Document, String, options? : Options) -> Resolution
+
+pub fn resolve_field_path_in_bundle(Bundle, Document, String, resolver? : &LinkResolver, options? : Options) -> FieldPathResolution
 
 pub fn resolve_link(Bundle, Document, Link, options? : Options) -> Resolution
 
@@ -135,14 +143,40 @@ pub fn ValueError::to_repr(Self) -> @debug.Repr
 pub enum Actor {
   Producer(name~ : String, version~ : String)
   Human(String)
+  Team(String)
   Process(String)
+  Scheme(scheme~ : String, id~ : String)
   Other(String)
 }
 pub fn Actor::equal(Self, Self) -> Bool
 pub fn Actor::is_human(Self) -> Bool
+pub fn Actor::is_valid(Self) -> Bool
 pub fn Actor::not_equal(Self, Self) -> Bool
 pub fn Actor::parse(String) -> Self?
 pub fn Actor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Attestability {
+  Attestable(runtime~ : String, source~ : ComputationSource, attester~ : String, executor~ : Executor?, parameters~ : ReadOnlyArray[Parameter])
+  NotAttestable(ReadOnlyArray[AttestabilityProblem])
+}
+pub fn Attestability::equal(Self, Self) -> Bool
+pub fn Attestability::is_attestable(Self) -> Bool
+pub fn Attestability::not_equal(Self, Self) -> Bool
+pub fn Attestability::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestabilityProblem {
+  NotAnAttestedComputation
+  MissingRuntime
+  MissingAttester
+  UnresolvedAttester(String)
+  MissingComputation
+  UnresolvedComputation(String)
+}
+pub fn AttestabilityProblem::equal(Self, Self) -> Bool
+pub fn AttestabilityProblem::not_equal(Self, Self) -> Bool
+pub fn AttestabilityProblem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Attribution {
@@ -155,10 +189,12 @@ pub fn Attribution::to_repr(Self) -> @debug.Repr
 
 type Bundle
 pub fn Bundle::assets(Self) -> ReadOnlyArray[BundlePath]
+pub fn Bundle::attestability(Self, Document, resolver? : &LinkResolver) -> Attestability
 pub fn Bundle::bundle_path_of(Self, StorePath) -> BundlePath?
 pub fn Bundle::concept(Self, ConceptId) -> Document?
 pub fn Bundle::concepts(Self) -> Array[Document]
 pub fn Bundle::config(Self) -> Metadata
+pub fn Bundle::description(Self) -> String?
 pub fn Bundle::description_drift(Self) -> Array[Drift]
 pub fn Bundle::document(Self, BundlePath) -> Document?
 pub fn Bundle::documents(Self) -> ReadOnlyArray[Document]
@@ -168,14 +204,19 @@ pub fn Bundle::index_entries_for(Self, BundlePath) -> Array[(Document, IndexEntr
 pub fn Bundle::indexes(Self) -> Array[Document]
 pub fn Bundle::knows_version(Self) -> Bool
 pub fn Bundle::label(Self) -> BundleLabel
+pub fn Bundle::license(Self) -> String?
+pub fn Bundle::locate_computation(Self, Document, resolver? : &LinkResolver) -> ComputationSource?
 pub fn Bundle::logs(Self) -> Array[Document]
 pub fn Bundle::name(Self) -> String
+pub fn Bundle::non_concepts(Self) -> Array[Document]
 pub fn Bundle::okf_version(Self) -> OkfVersion?
 pub fn Bundle::options(Self) -> Options
+pub fn Bundle::replacement_of(Self, Document) -> Document?
 pub fn Bundle::root(Self) -> StoreDir
 pub fn Bundle::root_index(Self) -> Document?
 pub fn Bundle::root_log(Self) -> Document?
 pub fn Bundle::store_path_of(Self, BundlePath) -> StorePath
+pub fn Bundle::title(Self) -> String?
 pub fn Bundle::unindexed_concepts(Self) -> Array[Document]
 
 #derive(Eq, Hash, @debug.Debug)
@@ -238,6 +279,7 @@ pub(all) struct CodeBlock {
   language : String?
   code : String
   line : Int32
+  is_fenced : Bool
 }
 pub fn CodeBlock::equal(Self, Self) -> Bool
 pub fn CodeBlock::not_equal(Self, Self) -> Bool
@@ -252,6 +294,15 @@ pub fn CommitSha::hash_combine(Self, Hasher) -> Unit
 pub fn CommitSha::not_equal(Self, Self) -> Bool
 pub fn CommitSha::to_repr(Self) -> @debug.Repr
 pub fn CommitSha::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComputationSource {
+  File(BundlePath)
+  Inline(CodeBlock)
+}
+pub fn ComputationSource::equal(Self, Self) -> Bool
+pub fn ComputationSource::not_equal(Self, Self) -> Bool
+pub fn ComputationSource::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
 type ConceptId
@@ -318,6 +369,7 @@ pub(all) enum DocKind {
   SubIndex
   Log
   Concept
+  NonConcept
 }
 pub fn DocKind::equal(Self, Self) -> Bool
 pub fn DocKind::is_index(Self) -> Bool
@@ -347,6 +399,8 @@ pub fn Document::display_title(Self) -> String
 pub fn Document::has_frontmatter_block(Self) -> Bool
 pub fn Document::header(Self) -> Header
 pub fn Document::index_model(Self) -> IndexModel
+pub fn Document::inline_computation_blocks(Self) -> Array[CodeBlock]
+pub fn Document::is_attested_computation(Self) -> Bool
 pub fn Document::is_concept(Self) -> Bool
 pub fn Document::is_derived(Self) -> Bool
 pub fn Document::kind(Self) -> DocKind
@@ -452,6 +506,15 @@ pub impl Compare for FieldKey
 pub impl Show for FieldKey
 
 #derive(Eq, @debug.Debug)
+pub(all) struct FieldPathResolution {
+  resolution : Resolution
+  used_v02_fallback : Bool
+}
+pub fn FieldPathResolution::equal(Self, Self) -> Bool
+pub fn FieldPathResolution::not_equal(Self, Self) -> Bool
+pub fn FieldPathResolution::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type Fields
 pub fn Fields::Fields(ArrayView[(String, Value)]) -> Self
 pub fn Fields::bool(Self, String) -> Bool?
@@ -488,6 +551,7 @@ pub fn FileEntry::to_repr(Self) -> @debug.Repr
 pub(all) enum Filter {
   TypeIs(ConceptType)
   StatusIs(Status)
+  Current
   HasTag(String)
   InBundle(BundleLabel)
   FieldIs(FieldKey, String)
@@ -534,6 +598,17 @@ pub fn FixedClock::not_equal(Self, Self) -> Bool
 pub fn FixedClock::now(Self) -> Instant
 pub fn FixedClock::to_repr(Self) -> @debug.Repr
 pub impl Clock for FixedClock
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Freshness {
+  NoExpiry
+  Fresh(Instant)
+  Stale(Instant)
+  Malformed(String)
+}
+pub fn Freshness::equal(Self, Self) -> Bool
+pub fn Freshness::not_equal(Self, Self) -> Bool
+pub fn Freshness::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type GitHubSource
@@ -668,6 +743,7 @@ pub fn Instant::date_text(Self) -> String
 pub fn Instant::equal(Self, Self) -> Bool
 pub fn Instant::hash(Self) -> Int32
 pub fn Instant::hash_combine(Self, Hasher) -> Unit
+pub fn Instant::is_date_only(String) -> Bool
 pub fn Instant::millis(Self) -> Int64
 pub fn Instant::not_equal(Self, Self) -> Bool
 pub fn Instant::of_millis(Int64) -> Self
@@ -786,6 +862,7 @@ pub fn LinkKind::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub enum LinkOrigin {
   Body(line~ : Int32)
+  PathField(field~ : FieldKey, line~ : Int32?)
   FromProfile
 }
 pub fn LinkOrigin::equal(Self, Self) -> Bool
@@ -873,14 +950,17 @@ pub fn Metadata::bool(Self, String) -> Bool?
 pub fn Metadata::computation(Self) -> String?
 pub fn Metadata::concept_type(Self) -> ConceptType?
 pub fn Metadata::contains(Self, String) -> Bool
+pub fn Metadata::current_verifications(Self, options? : Options) -> Array[Verification]
 pub fn Metadata::description(Self) -> String?
 pub fn Metadata::effective_status(Self, options? : Options) -> Status?
 pub fn Metadata::empty() -> Self
 pub fn Metadata::equal(Self, Self) -> Bool
 pub fn Metadata::executor(Self) -> Executor?
 pub fn Metadata::fields(Self) -> Fields
+pub fn Metadata::freshness(Self, Instant, options? : Options) -> Freshness
 pub fn Metadata::generated(Self, options? : Options) -> Attribution?
 pub fn Metadata::get(Self, String) -> Value?
+pub fn Metadata::historical_verifications(Self, options? : Options) -> Array[Verification]
 pub fn Metadata::int(Self, String) -> Int32?
 pub fn Metadata::is_stale(Self, Instant, options? : Options) -> Bool
 pub fn Metadata::keys(Self) -> Array[String]
@@ -897,14 +977,15 @@ pub fn Metadata::runtime(Self) -> String?
 pub fn Metadata::sources(Self) -> Array[Source]
 pub fn Metadata::stale_after(Self) -> String?
 pub fn Metadata::status(Self) -> Status?
+pub fn Metadata::superseded_by(Self) -> String?
 pub fn Metadata::tags(Self) -> Array[String]
 pub fn Metadata::text(Self, String) -> String?
 pub fn Metadata::texts(Self, String) -> Array[String]
 pub fn Metadata::title(Self) -> String?
 pub fn Metadata::to_repr(Self) -> @debug.Repr
-pub fn Metadata::trust_tier(Self) -> TrustTier
+pub fn Metadata::trust_tier(Self, options? : Options) -> TrustTier
 pub fn Metadata::usage_window(Self) -> UsageWindow?
-pub fn Metadata::verified(Self) -> Array[Attribution]
+pub fn Metadata::verified(Self, options? : Options) -> Array[Verification]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NestedLogs {
@@ -934,6 +1015,7 @@ pub fn Obligation::requires_key(FieldKey) -> Self
 pub enum OkfVersion {
   V01
   V02
+  V03
   Unknown(String)
 }
 pub fn OkfVersion::equal(Self, Self) -> Bool
@@ -949,6 +1031,7 @@ pub(all) struct Options {
   status_default : Status?
   nested_logs : NestedLogs
   date_only_instants : Bool
+  ignore_dotfiles : Bool
   v01_fields : Bool
   index_links_count : Bool
 }
@@ -956,12 +1039,13 @@ pub fn Options::default() -> Self
 pub fn Options::equal(Self, Self) -> Bool
 pub fn Options::not_equal(Self, Self) -> Bool
 pub fn Options::to_repr(Self) -> @debug.Repr
-pub fn Options::update(Self, link_base? : LinkBase, status_default? : Status?, nested_logs? : NestedLogs, date_only_instants? : Bool, v01_fields? : Bool, index_links_count? : Bool) -> Self
+pub fn Options::update(Self, link_base? : LinkBase, status_default? : Status?, nested_logs? : NestedLogs, date_only_instants? : Bool, ignore_dotfiles? : Bool, v01_fields? : Bool, index_links_count? : Bool) -> Self
+pub fn Options::v02() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Parameter {
   name : String
-  type_ : String?
+  type_ : String
   required : Bool
 }
 pub fn Parameter::equal(Self, Self) -> Bool
@@ -1235,7 +1319,7 @@ pub(all) struct Source {
   resource : String
   id : String?
   title : String?
-  author : String?
+  author : Actor?
   usage_count : Int32?
   last_modified : String?
   usage_window : UsageWindow?
@@ -1264,6 +1348,7 @@ pub(all) enum Status {
   Unknown(UnknownStatus)
 }
 pub fn Status::equal(Self, Self) -> Bool
+pub fn Status::is_current(Self) -> Bool
 pub fn Status::not_equal(Self, Self) -> Bool
 pub fn Status::parse(String) -> Self?
 pub fn Status::to_repr(Self) -> @debug.Repr
@@ -1438,6 +1523,15 @@ pub fn Value::as_texts(Self) -> Array[String]
 pub fn Value::equal(Self, Self) -> Bool
 pub fn Value::not_equal(Self, Self) -> Bool
 pub fn Value::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type Verification
+pub fn Verification::at(Self) -> Instant
+pub fn Verification::at_text(Self) -> String
+pub fn Verification::by(Self) -> Actor
+pub fn Verification::equal(Self, Self) -> Bool
+pub fn Verification::not_equal(Self, Self) -> Bool
+pub fn Verification::to_repr(Self) -> @debug.Repr
 
 type Vocabulary
 pub fn Vocabulary::knows(Self, String) -> Bool

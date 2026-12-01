@@ -441,7 +441,9 @@ pub fn Vocabulary::of_profiles(profiles : ArrayView[&Profile]) -> Vocabulary {
     concept_keys[key] = "okf"
   }
   let bundle_keys : Map[String, String] = Map([])
-  bundle_keys["okf_version"] = "okf"
+  for key in okf_bundle_keys {
+    bundle_keys[key] = "okf"
+  }
   for profile in profiles {
     let defs = profile.vocabulary() catch { _ => [] }
     for def in defs {
@@ -462,15 +464,17 @@ pub fn Vocabulary::of_profiles(profiles : ArrayView[&Profile]) -> Vocabulary {
 }
 
 ///|
-/// True when the key is an OKF or profile concept key.
+/// True when the key is an OKF key, a profile concept key or an `x-` extension
+/// key (OKF v0.3, section 4.1).
 pub fn Vocabulary::knows(self : Vocabulary, key : String) -> Bool {
-  self.concept_keys.contains(key)
+  key.has_prefix("x-") || self.concept_keys.contains(key)
 }
 
 ///|
-/// True when the key is an OKF or profile root index key.
+/// True when the key is an OKF root index key, a profile bundle key or an `x-`
+/// extension key (OKF v0.3, sections 4.1 and 8.1).
 pub fn Vocabulary::knows_bundle_key(self : Vocabulary, key : String) -> Bool {
-  self.bundle_keys.contains(key)
+  key.has_prefix("x-") || self.bundle_keys.contains(key)
 }
 
 ///|

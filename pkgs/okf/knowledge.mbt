@@ -59,8 +59,13 @@ pub fn discover(
   profiles~ : ArrayView[&Profile] = [],
 ) -> Knowledge {
   let roots : Array[StoreDir] = []
+  let under_len = under.segments().length()
   for entry in set.entries() {
     guard under.contains(entry.path) else { continue }
+    let rel = entry.path.segments().exact_view(start=under_len).to_owned()
+    if options.ignore_dotfiles && has_dot_segment(rel[:]) {
+      continue
+    }
     guard entry.path.name().to_lower() == "index.md" else { continue }
     let header = split_header(entry.content.text())
     let declares = match header.shape {
@@ -108,6 +113,10 @@ pub fn discover(
   let strays = []
   for entry in set.entries() {
     guard under.contains(entry.path) else { continue }
+    let rel = entry.path.segments().exact_view(start=under_len).to_owned()
+    if options.ignore_dotfiles && has_dot_segment(rel[:]) {
+      continue
+    }
     guard is_markdown_name(entry.path.name()) else { continue }
     guard entry.path.name().to_lower() != "readme.md" else { continue }
     if !accepted.any(root => root.contains(entry.path)) {

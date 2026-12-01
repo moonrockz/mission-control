@@ -77,6 +77,42 @@ pub fn Graph::build(
           _ => ()
         }
       }
+      // OKF v0.3 section 6.4: path fields that resolve to a concept in the bundle
+      // are directed edges of the bundle graph.
+      if doc.is_concept() {
+        for item in okf_path_fields(doc) {
+          let (field, value, line, allows_free_text) = item
+          if allows_free_text &&
+            value.contains(" ") &&
+            !value.has_prefix("/") &&
+            !has_scheme(value) {
+            continue
+          }
+          let res = resolve_field_path_in_bundle(bundle, doc, value, resolver?)
+          match res.resolution {
+            StoreTarget(path~, escapes=false, ..) =>
+              match
+                bundle.bundle_path_of(path).bind(rel => bundle.document(rel)) {
+                Some(target_doc) if target_doc.is_concept() => {
+                  let key = DocKey::of(bundle, target_doc)
+                  let link = path_field_link(field, value, line)
+                  let index = edges.length()
+                  edges.push({ from, link, target: Doc(key), escapes: false, })
+                  match outbound.get(from) {
+                    Some(list) => list.push(index)
+                    None => outbound[from] = [index]
+                  }
+                  match inbound.get(key) {
+                    Some(list) => list.push(index)
+                    None => inbound[key] = [index]
+                  }
+                }
+                _ => ()
+              }
+            _ => ()
+          }
+        }
+      }
     }
   }
   { edges: ReadOnlyArray::from_array(edges), outbound, inbound, }

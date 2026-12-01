@@ -64,6 +64,23 @@ fn configure_relationships(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     let actual = graph_of(world).orphans(k).map(key => key.path.to_string())
     @expect.expect(actual).to_equal(items(list))
   })
+  setup.then3(
+    "the path-field edge from {string} for {string} targets {string}",
+    (from : String, field_name : String, target : String) => {
+      let key = world.key(from)
+      let expected = world.key(target)
+      let matched = graph_of(world)
+        .outbound(key)
+        .any(e => {
+          match (e.link.origin, e.target) {
+            (PathField(field~, ..), Doc(k)) =>
+              field.to_string() == field_name && k == expected
+            _ => false
+          }
+        })
+      @expect.expect(matched).to_equal(true)
+    },
+  )
 }
 
 ///|
@@ -226,6 +243,35 @@ fn configure_validation(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       @okf.validate(
         knowledge,
         [@okf.okf_v02_conformance(), @okf.advisory()],
+        world.clock,
+        config=@okf.ValidationConfig(
+          overrides=world.overrides,
+          disabled=world.disabled,
+        ),
+        profiles=world.profiles,
+      ),
+    )
+  })
+  setup.when1("the knowledge at {string} is validated for OKF v0.3", (
+    root : String,
+  ) => {
+    let root = @okf.StoreDir(root)
+    let knowledge = @okf.Knowledge(
+      [
+        @okf.load_bundle(
+          world.set(),
+          root~,
+          options=world.options,
+          profiles=world.profiles,
+        ),
+      ],
+      options=world.options,
+    )
+    world.knowledge = Some(knowledge)
+    world.report = Some(
+      @okf.validate(
+        knowledge,
+        [@okf.okf_v03_conformance(), @okf.advisory()],
         world.clock,
         config=@okf.ValidationConfig(
           overrides=world.overrides,

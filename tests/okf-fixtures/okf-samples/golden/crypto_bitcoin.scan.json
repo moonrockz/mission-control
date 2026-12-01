@@ -1,0 +1,250 @@
+{
+  "bundle": {
+    "path": "crypto_bitcoin",
+    "title": "Bitcoin blockchain (BigQuery public data)",
+    "description": "Blocks, transactions, inputs, and outputs of the Bitcoin blockchain in BigQuery, with join paths and metrics. Use it for questions about Bitcoin on-chain data.",
+    "license": null
+  },
+  "okf_version": "0.3",
+  "now": "2026-10-23T00:00:00+00:00",
+  "summary": {
+    "concepts": 9,
+    "selected": 9,
+    "not_concepts": 0,
+    "types": {
+      "Reference": 4,
+      "BigQuery Table": 4,
+      "BigQuery Dataset": 1
+    },
+    "trust": {
+      "human-reviewed": 0,
+      "machine-confirmed": 0,
+      "unverified": 9
+    },
+    "stale": 0,
+    "deprecated": 0,
+    "draft": 0,
+    "not_current": 0
+  },
+  "concepts": [
+    {
+      "id": "datasets/crypto_bitcoin",
+      "path": "datasets/crypto_bitcoin.md",
+      "type": "BigQuery Dataset",
+      "title": "Bitcoin Blockchain Dataset",
+      "description": "A public Google BigQuery dataset containing the complete transaction ledger and block history of the Bitcoin blockchain.",
+      "tags": [
+        "bitcoin",
+        "blockchain",
+        "crypto",
+        "public-data"
+      ],
+      "resource": "https://bigquery.googleapis.com/v2/projects/bigquery-public-data/datasets/crypto_bitcoin",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-07-10T23:14:11+00:00",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "references/joins/blocks___transactions",
+      "path": "references/joins/blocks___transactions.md",
+      "type": "Reference",
+      "title": "Blocks to Transactions Join Path",
+      "description": "Join relationship linking blocks to their corresponding transactions by block height / block number.",
+      "tags": [
+        "join",
+        "bitcoin"
+      ],
+      "resource": "https://github.com/blockchain-etl/bitcoin-etl",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-07-10T23:15:51+00:00",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "references/joins/inputs___transactions",
+      "path": "references/joins/inputs___transactions.md",
+      "type": "Reference",
+      "title": "Transactions to Inputs Join Path",
+      "description": "Join path between transactions and inputs to trace fund consumption details.",
+      "tags": [
+        "join",
+        "bitcoin"
+      ],
+      "resource": "https://github.com/blockchain-etl/bitcoin-etl",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-07-10T23:15:56+00:00",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "references/joins/outputs___transactions",
+      "path": "references/joins/outputs___transactions.md",
+      "type": "Reference",
+      "title": "Transactions to Outputs Join Path",
+      "description": "Join path between transactions and outputs to audit target recipient distribution.",
+      "tags": [
+        "join",
+        "bitcoin"
+      ],
+      "resource": "https://github.com/blockchain-etl/bitcoin-etl",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-07-10T23:15:59+00:00",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "references/metrics/duplicate_transactions",
+      "path": "references/metrics/duplicate_transactions.md",
+      "type": "Reference",
+      "title": "Duplicate Transactions Metric",
+      "description": "An anomaly detection metric to find historical duplicate transactions across different blocks.",
+      "tags": [
+        "metric",
+        "anomaly-detection",
+        "bitcoin"
+      ],
+      "resource": "https://cloud.google.com/blog/topics/public-datasets/bitcoin-in-bigquery-blockchain-analytics-on-public-data",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-07-10T23:15:47+00:00",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "tables/blocks",
+      "path": "tables/blocks.md",
+      "type": "BigQuery Table",
+      "title": "Bitcoin Blocks Table",
+      "description": "All blocks from the Bitcoin blockchain, including block headers, transaction counts, sizes, and timestamps.",
+      "tags": [
+        "bitcoin",
+        "blockchain",
+        "crypto"
+      ],
+      "resource": "https://bigquery.googleapis.com/v2/projects/bigquery-public-data/datasets/crypto_bitcoin/tables/blocks",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-07-10T23:16:06+00:00",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "tables/inputs",
+      "path": "tables/inputs.md",
+      "type": "BigQuery Table",
+      "title": "Bitcoin Transaction Inputs",
+      "description": "Bitcoin transaction inputs detailing UTXOs spent.",
+      "tags": [
+        "bitcoin",
+        "crypto",
+        "blockchain",
+        "utxo",
+        "inputs"
+      ],
+      "resource": "https://bigquery.googleapis.com/v2/projects/bigquery-public-data/datasets/crypto_bitcoin/tables/inputs",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-07-10T23:16:22+00:00",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "tables/outputs",
+      "path": "tables/outputs.md",
+      "type": "BigQuery Table",
+      "title": "Bitcoin Outputs Table",
+      "description": "Outputs from all Bitcoin transactions, including script details and values in Satoshis.",
+      "tags": [
+        "bitcoin",
+        "blockchain",
+        "crypto",
+        "utxo"
+      ],
+      "resource": "https://bigquery.googleapis.com/v2/projects/bigquery-public-data/datasets/crypto_bitcoin/tables/outputs",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-07-10T23:16:28+00:00",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    },
+    {
+      "id": "tables/transactions",
+      "path": "tables/transactions.md",
+      "type": "BigQuery Table",
+      "title": "Bitcoin Transactions Table",
+      "description": "All Bitcoin transactions containing inputs, outputs, block metadata, and fee structures.",
+      "tags": [
+        "bitcoin",
+        "crypto",
+        "blockchain",
+        "transactions"
+      ],
+      "resource": "https://bigquery.googleapis.com/v2/projects/bigquery-public-data/datasets/crypto_bitcoin/tables/transactions",
+      "status": "stable",
+      "current": true,
+      "superseded_by": null,
+      "replacement_id": null,
+      "trust": "unverified",
+      "verified_before_change": false,
+      "generated_at": "2026-07-10T23:16:14+00:00",
+      "stale_after": null,
+      "stale": false,
+      "runtime": null,
+      "notes": []
+    }
+  ],
+  "not_concepts": []
+}

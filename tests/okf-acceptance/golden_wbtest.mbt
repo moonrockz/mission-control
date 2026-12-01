@@ -127,25 +127,107 @@ test "broken links and drift match morphir kb check" {
 }
 
 ///|
-test "the OKF sample bundles report no conformance error" {
-  for name in ["acme_retail", "ga4"] {
+
+///|
+fn read_sample_golden(name : String) -> Json raise {
+  let set = load_fixture("okf-fixtures/okf-samples/golden")
+  guard set.get(@okf.StorePath(name)) is Some(entry) else {
+    fail("missing golden \{name}")
+  }
+  @json.parse(entry.content.text())
+}
+
+///|
+test "the OKF v0.3 sample bundles match upstream validate and scan golden snapshots" {
+  let now_text = "2026-10-23T00:00:00Z"
+  let clock = @okf.FixedClock::at(now_text)
+  for name in ["acme_retail", "ga4", "crypto_bitcoin", "stackoverflow"] {
     let set = load_fixture("okf-fixtures/okf-samples/" + name)
-    let knowledge = @okf.Knowledge([
-      @okf.load_bundle(set, label=@okf.BundleLabel(name)),
-    ])
-    let report = @okf.validate(
-      knowledge,
-      [@okf.okf_v02_conformance()],
-      @okf.FixedClock::at("2026-10-23T00:00:00Z"),
-    )
+    let bundle = @okf.load_bundle(set, label=@okf.BundleLabel(name))
+    let knowledge = @okf.Knowledge([bundle])
+
+    // 1. Validate conformance against upstream validate.py golden snapshot.
+    let val_golden = read_sample_golden(name + ".validate.json")
+    guard val_golden is { "errors": Number(expected_errors, ..), .. } else {
+      fail("bad validate golden for \{name}")
+    }
+    let report = @okf.validate(knowledge, [@okf.okf_v03_conformance()], clock)
+    assert_eq(report.count(Error), expected_errors.to_int(), msg=name)
+
+    // 2. Compare bundle metadata, concepts, trust tiers, status, freshness, and
+    //    superseded_by replacements against upstream scan.py golden snapshot.
+    let scan_golden = read_sample_golden(name + ".scan.json")
+    guard scan_golden
+      is {
+        "okf_version": String(expected_version),
+        "bundle": { "title": expected_title, "description": expected_desc, .. },
+        "concepts": Array(expected_concepts),
+        ..
+      } else {
+      fail("bad scan golden for \{name}")
+    }
     assert_eq(
-      report
-      .findings()
-      .map(f => f.rule.to_string() + " " + f.subject.path_text().unwrap_or(""))
-      .iter()
-      .collect(),
-      [],
+      bundle.okf_version().map(v => v.to_string()),
+      Some(expected_version),
       msg=name,
     )
+    let json_opt_str = (j : Json) => {
+      match j {
+        String(s) => Some(s)
+        _ => None
+      }
+    }
+    assert_eq(bundle.title(), json_opt_str(expected_title), msg=name)
+    assert_eq(bundle.description(), json_opt_str(expected_desc), msg=name)
+
+    let expected_rows = expected_concepts.map(c => {
+      guard c
+        is {
+          "id": String(id),
+          "type": String(concept_type),
+          "trust": String(trust),
+          "status": String(status),
+          "current": current,
+          "stale": stale,
+          "replacement_id": replacement,
+          ..
+        } else {
+        fail("bad concept in \{name}")
+      }
+      (
+        id,
+        concept_type,
+        trust,
+        status,
+        current == Json::boolean(true),
+        stale == Json::boolean(true),
+        json_opt_str(replacement).unwrap_or(""),
+      )
+    })
+    expected_rows.sort()
+
+    let actual_rows = bundle
+      .concepts()
+      .map(doc => {
+        let meta = doc.metadata()
+        let id = doc.concept_id().map(c => c.to_string()).unwrap_or("")
+        let concept_type = doc
+          .concept_type()
+          .map(t => t.to_string())
+          .unwrap_or("")
+        let trust = tier_name(meta.trust_tier(options=bundle.options()))
+        let eff = meta.effective_status(options=bundle.options())
+        let status = eff.map(s => s.to_string()).unwrap_or("")
+        let current = eff.map(s => s.is_current()).unwrap_or(false)
+        let stale = meta.is_stale(clock.instant, options=bundle.options())
+        let replacement = bundle
+          .replacement_of(doc)
+          .bind(r => r.concept_id())
+          .map(c => c.to_string())
+          .unwrap_or("")
+        (id, concept_type, trust, status, current, stale, replacement)
+      })
+    actual_rows.sort()
+    assert_eq(actual_rows, expected_rows, msg=name)
   }
 }

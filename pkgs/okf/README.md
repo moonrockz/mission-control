@@ -1,8 +1,8 @@
 # OKF
 
 `moonrockz/okf` reads, queries, validates and edits knowledge bases in the
-[Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
-(OKF v0.2): directories of Markdown concepts with YAML frontmatter. It is built
+[Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
+(OKF v0.3): directories of Markdown concepts with YAML frontmatter. It is built
 on [`moonrockz/mdc`](../mdc/README.md).
 
 OKF does not define how to store, index, search or extend a knowledge base, so
@@ -30,7 +30,7 @@ runs on every target, including wasm-gc.
 
 ```moonbit
 let set = @okf.DocumentSet::of_texts([
-  ("kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
+  ("kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Sales KB\n---\n"),
   ("kb/tables/orders.md", "---\ntype: BigQuery Table\ntitle: Orders\n---\nSee [customers](customers.md).\n"),
 ])
 let knowledge = @okf.discover(set)            // every directory whose index.md has okf_version
@@ -38,8 +38,8 @@ let bundle = knowledge.bundles()[0]
 let orders = bundle.concept(@okf.ConceptId("tables/orders")).unwrap()
 orders.concept_type()                          // Some(ConceptType "BigQuery Table")
 orders.links()                                 // body links with their origin and kind
-let graph = @okf.Graph::build(knowledge)       // outbound links, backlinks, orphans, broken links
-knowledge.filter([TypeIs(@okf.ConceptType("metric")), HasTag("finance")])
+let graph = @okf.Graph::build(knowledge)       // body links, concept path-field edges, backlinks, orphans, broken links
+knowledge.filter([Current, TypeIs(@okf.ConceptType("metric")), HasTag("finance")])
 knowledge.facet(Type)                          // or Tags, Bundles, Field(@okf.FieldKey("owner"))
 @okf.search_knowledge(knowledge, @okf.SearchRequest("revenue", limit=@okf.SearchLimit(10)))
 ```
@@ -67,24 +67,35 @@ fail, such as `StoreDir::root()`, `SearchLimit::default()` and
 `ScanField`, `LinkOrigin`, `IndexHeading`, `LogHeading` and `FindingSubject`.
 Free text, such as titles, descriptions and messages, stays a `String`.
 
-Typed accessors cover every OKF v0.2 field: `sources`, `usage_window`,
-`generated`, `verified` (a single mapping reads as a list), `status`,
-`stale_after`, and the Attested Computation fields. `trust_tier()` derives the
-tier from `verified`, and `is_stale(now)` compares `stale_after` with an instant
-that the caller supplies. Unknown keys keep their source order, and every scalar
-keeps its source text, so dates and timestamps stay as written.
+Typed accessors cover every OKF v0.3 concept and bundle field: `sources` (with
+parsed `Actor` authors), `usage_window`, `generated`, `verified` (a single
+mapping reads as a list; both `by` and valid RFC 3339 `at` are required),
+`status` (with `Status::is_current()`), `superseded_by` (with cycle-safe
+`Bundle::replacement_of()`), `stale_after`, root `index.md` metadata
+(`title()`, `description()`, `license()`), and the Attested Computation fields
+(`Bundle::locate_computation()`, `Bundle::attestability()`). `trust_tier()`
+derives the tier from current `verified` events (`at >= generated.at`), keeping
+earlier events in `historical_verifications()`. `freshness(now)` returns
+`NoExpiry`, `Fresh`, `Stale` or `Malformed`, and `is_stale(now)` never treats a
+malformed `stale_after` as fresh. Non-concept Markdown files (no frontmatter or
+no `type`) stay in `Bundle::non_concepts()`, and dot-paths are excluded by
+default unless a profile opts them in via `treats_as_asset`. Unknown keys
+(including `x-*` extension keys) keep their source order, and every scalar keeps
+its source text, so dates and timestamps stay as written.
 
-`Options::default()` follows OKF v0.2. `Options::update` changes each known
-difference between the specification and existing tools: the relative link base,
-the status default, nested logs, date-only instants, the v0.1 field forms, and
-whether index links count as backlinks.
+`Options::default()` follows OKF v0.3 (RFC 3339 date-time and date-only
+timestamps, dot-path exclusion, file-directory link base). `Options::v02()`
+selects OKF v0.2 behavior, and `Options::update` changes each known difference
+between the specification and existing tools: the relative link base, the status
+default, nested logs, date-only instants, dot-path exclusion, the v0.1 field
+forms, and whether index links count as backlinks.
 
 ## Validate
 
 ```moonbit
 let report = @okf.validate(
   knowledge,
-  [@okf.okf_v02_conformance(), @okf.advisory()],
+  [@okf.okf_v03_conformance(), @okf.advisory()],
   @okf.FixedClock::at("2026-10-23T00:00:00Z"),
   config=@okf.ValidationConfig(
     overrides=[(@okf.RuleName("link-broken"), Error)],
@@ -99,9 +110,14 @@ A config that names a rule that no active rule set defines gives a
 `validation-config-unknown-rule` warning, and a profile whose definitions break
 a rule gives a `profile-invalid` error.
 
-`okf_v02_conformance()` holds the OKF v0.2 section 11 rules. `advisory()` holds
-rules that OKF tolerates, such as missing titles, broken links, stale concepts,
-index coverage and description drift. The caller chooses their severities.
+`okf_v03_conformance()` holds the OKF v0.3 section 11.1 rules (valid YAML
+frontmatter in every Markdown file, no frontmatter on sub-indexes or `log.md`,
+and `YYYY-MM-DD` log headings). `okf_v02_conformance()` remains available for
+OKF v0.2 bundles. `advisory()` holds rules that OKF tolerates, such as
+non-concept Markdown files, missing titles, broken links, stale or malformed
+`stale_after`, invalid timestamps or actors, incomplete verification/source/
+computation contracts, index coverage and description drift. The caller chooses
+their severities.
 
 ## Edit
 

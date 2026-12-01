@@ -6,6 +6,8 @@ pub(all) enum Filter {
   TypeIs(ConceptType)
   /// The effective status equals the status.
   StatusIs(Status)
+  /// The effective status is current (`stable` or `draft`; OKF v0.3, section 5.4).
+  Current
   /// `tags` contains the tag.
   HasTag(String)
   /// The bundle label equals the label; a bare label also matches the bundle name.
@@ -24,6 +26,11 @@ pub fn Filter::matches(self : Filter, bundle : Bundle, doc : Document) -> Bool {
     StatusIs(s) =>
       match meta.effective_status(options=bundle.options()) {
         Some(v) => eq(v.to_string(), s.to_string())
+        None => false
+      }
+    Current =>
+      match meta.effective_status(options=bundle.options()) {
+        Some(v) => v.is_current()
         None => false
       }
     HasTag(tag) => meta.tags().any(v => eq(v, tag))
@@ -297,6 +304,8 @@ pub(all) struct CodeBlock {
   language : String?
   code : String
   line : Int32
+  /// True when the block is fenced (``` or ~~~), false when indented.
+  is_fenced : Bool
 }
 
 ///|
@@ -325,6 +334,7 @@ pub fn Document::code_blocks(self : Document) -> Array[CodeBlock] {
               language,
               code: code.join("\n"),
               line: self.line_of(view.location()),
+              is_fenced: node.v.layout is Fenced(_),
             })
           }
           _ => ()

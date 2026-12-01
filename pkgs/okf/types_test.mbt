@@ -125,17 +125,46 @@ test "log dates are real calendar dates" {
 
 ///|
 test "OKF versions are known or unknown with their text" {
-  assert_true(@okf.OkfVersion::parse("0.2") is V02)
   assert_true(@okf.OkfVersion::parse("0.1") is V01)
-  assert_true(@okf.OkfVersion::parse("0.3") is Unknown("0.3"))
+  assert_true(@okf.OkfVersion::parse("0.2") is V02)
+  assert_true(@okf.OkfVersion::parse("0.3") is V03)
   assert_eq(@okf.OkfVersion::parse("0.3").to_string(), "0.3")
-  assert_false(@okf.OkfVersion::parse("0.3").is_known())
-  let b = @okf.load_bundle(
+  assert_true(@okf.OkfVersion::parse("0.3").is_known())
+  assert_true(@okf.OkfVersion::parse("0.4") is Unknown("0.4"))
+  assert_eq(@okf.OkfVersion::parse("0.4").to_string(), "0.4")
+  assert_false(@okf.OkfVersion::parse("0.4").is_known())
+  let b3 = @okf.load_bundle(
     @okf.DocumentSet::of_texts([
       ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
     ]),
   )
-  assert_true(b.okf_version() is Some(Unknown("0.3")))
+  assert_true(b3.okf_version() is Some(V03))
+  let b4 = @okf.load_bundle(
+    @okf.DocumentSet::of_texts([
+      ("index.md", "---\nokf_version: \"0.4\"\n---\n"),
+    ]),
+  )
+  assert_true(b4.okf_version() is Some(Unknown("0.4")))
+}
+
+///|
+test "RFC 3339 timestamps enforce strict syntax and offset bounds" {
+  assert_true(@okf.Instant::parse("2026-06-30T14:00:00Z") is Some(_))
+  assert_true(@okf.Instant::parse("2026-06-30t14:00:00.250z") is Some(_))
+  assert_true(@okf.Instant::parse("2026-06-30T14:00:00+05:30") is Some(_))
+  assert_true(@okf.Instant::parse("2026-06-30T14:00:00-23:59") is Some(_))
+  assert_true(@okf.Instant::parse("2026-06-30", date_only=true) is Some(_))
+  assert_true(@okf.Instant::is_date_only("2026-06-30"))
+  assert_false(@okf.Instant::is_date_only("2026-06-30T00:00:00Z"))
+  assert_false(@okf.Instant::is_date_only("2026-02-29"))
+  for
+    bad in [
+      "2026-06-30 14:00:00Z", "2026-06-30T14:00Z", "2026-06-30T14:00:00", "2026-06-30T14:00:00.",
+      "2026-06-30T14:00:00,5Z", "2026-06-30T14:00:00+0200", "2026-06-30T14:00:00+24:00",
+      "2026-06-30T14:00:00+00:60",
+    ] {
+    assert_true(@okf.Instant::parse(bad, date_only=true) is None, msg=bad)
+  }
 }
 
 ///|

@@ -93,11 +93,16 @@ fn path_target(
   doc : Document,
   value : String,
   resolver : &LinkResolver?,
+  allows_free_text~ : Bool = true,
 ) -> RefTarget {
-  if value.contains(" ") && !value.has_prefix("/") && !has_scheme(value) {
+  if allows_free_text &&
+    value.contains(" ") &&
+    !value.has_prefix("/") &&
+    !has_scheme(value) {
     return FreeText(value)
   }
-  match resolve_field_path(bundle, doc, value) {
+  let res = resolve_field_path_in_bundle(bundle, doc, value, resolver?)
+  match res.resolution {
     ExternalUri(uri) => ToUri(uri)
     SameDocument(_) => ToDocument(DocKey::of(bundle, doc))
     Unresolvable(v) => Unresolved(v)
@@ -105,11 +110,19 @@ fn path_target(
       match knowledge.document_at(path) {
         Some((b, d)) => ToDocument(DocKey::of(b, d))
         None => {
+          let asset = match knowledge.bundle_at(path) {
+            Some(b) =>
+              match b.bundle_path_of(path) {
+                Some(rel) => b.assets().contains(rel)
+                None => false
+              }
+            None => false
+          }
           let known = match resolver {
             Some(r) => r.exists(path)
             None => false
           }
-          if known {
+          if asset || known {
             ToFile(path)
           } else {
             Unresolved(value)
@@ -141,13 +154,66 @@ fn doc_ref_target(
 }
 
 ///|
-/// The `sources` key, which is a valid field key.
+let resource_key : FieldKey = { text: "resource", }
+
+///|
 let sources_key : FieldKey = { text: "sources", }
 
 ///|
-/// The typed references of a document: each `sources[].resource`, and each
-/// value of the reference fields of `profiles`. A profile whose definitions
-/// break a rule adds no references; `validate` reports it.
+let computation_key : FieldKey = { text: "computation", }
+
+///|
+let executor_key : FieldKey = { text: "executor", }
+
+///|
+let attester_key : FieldKey = { text: "attester", }
+
+///|
+let superseded_by_key : FieldKey = { text: "superseded_by", }
+
+///|
+/// All OKF section 6.2 path fields on a document, as
+/// `(field_key, value, line, allows_free_text)`.
+fn okf_path_fields(doc : Document) -> Array[(FieldKey, String, Int32?, Bool)] {
+  let meta = doc.metadata()
+  let out : Array[(FieldKey, String, Int32?, Bool)] = []
+  match meta.resource() {
+    Some(value) =>
+      out.push((resource_key, value, meta.line_of("resource"), false))
+    None => ()
+  }
+  for source in meta.sources() {
+    out.push((sources_key, source.resource, meta.line_of("sources"), true))
+  }
+  match meta.computation() {
+    Some(value) =>
+      out.push((computation_key, value, meta.line_of("computation"), false))
+    None => ()
+  }
+  match meta.executor().bind(e => e.resource) {
+    Some(value) =>
+      out.push((executor_key, value, meta.line_of("executor"), false))
+    None => ()
+  }
+  match meta.attester() {
+    Some(value) =>
+      out.push((attester_key, value, meta.line_of("attester"), false))
+    None => ()
+  }
+  match meta.superseded_by() {
+    Some(value) =>
+      out.push((superseded_by_key, value, meta.line_of("superseded_by"), false))
+    None => ()
+  }
+  out
+}
+
+///|
+/// The typed references of a document: all OKF section 6.2 path fields
+/// (`resource`, `sources[].resource`, `computation`, `executor.resource`,
+/// `attester.resource`, `superseded_by`), and each value of the reference
+/// fields of `profiles`. A profile whose definitions break a rule adds no
+/// references; `validate` reports it.
 pub fn typed_references(
   knowledge : Knowledge,
   bundle : Bundle,
@@ -156,16 +222,48 @@ pub fn typed_references(
   resolver? : &LinkResolver,
 ) -> Array[TypedReference] {
   let meta = doc.metadata()
+  let registers = registers_of(profiles)
+  let claimed_keys : Array[FieldKey] = []
+  for profile in profiles {
+    let fields = profile.reference_fields() catch { _ => [] }
+    for field in fields {
+      if !claimed_keys.contains(field.key) {
+        claimed_keys.push(field.key)
+      }
+    }
+  }
+  match doc.concept_type() {
+    Some(ct) =>
+      for reg in registers {
+        if reg.concept_type() == ct {
+          match reg.superseded_by_key() {
+            Some(k) if !claimed_keys.contains(k) => claimed_keys.push(k)
+            _ => ()
+          }
+        }
+      }
+    None => ()
+  }
   let out = []
-  for source in meta.sources() {
+  for item in okf_path_fields(doc) {
+    let (key, value, line, allows_free_text) = item
+    if claimed_keys.contains(key) {
+      continue
+    }
     out.push({
-      key: sources_key,
-      value: source.resource,
-      line: meta.line_of("sources"),
-      target: path_target(knowledge, bundle, doc, source.resource, resolver),
+      key,
+      value,
+      line,
+      target: path_target(
+        knowledge,
+        bundle,
+        doc,
+        value,
+        resolver,
+        allows_free_text~,
+      ),
     })
   }
-  let registers = registers_of(profiles)
   for profile in profiles {
     let fields = profile.reference_fields() catch { _ => [] }
     for field in fields {

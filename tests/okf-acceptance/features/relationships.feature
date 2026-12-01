@@ -80,3 +80,56 @@ Feature: OKF relationships
     Given index links count as backlinks
     When the bundle at "" is loaded
     Then the orphans are ""
+
+  Scenario: Percent-encoded links resolve and keep their raw destination
+    Given the file "notes/my concept.md" with the text "---\ntype: Note\n---\n"
+    And the file "notes/ref.md":
+      """
+      ---
+      type: Note
+      ---
+      See [My Concept](my%20concept.md).
+      """
+    When the bundle at "" is loaded
+    Then the backlinks of "/notes/my concept.md" are "/notes/ref.md"
+
+  Scenario: Path fields targeting concepts add directed edges to the graph
+    Given the file "metrics/legacy.md":
+      """
+      ---
+      type: Metric
+      status: deprecated
+      superseded_by: /metrics/revenue.md
+      ---
+      """
+    When the bundle at "" is loaded
+    Then the backlinks of "/metrics/revenue.md" are "/metrics/legacy.md, /tables/orders.md"
+    And the path-field edge from "/metrics/legacy.md" for "superseded_by" targets "/metrics/revenue.md"
+
+  Scenario: Bare path field uses v0.2 fallback only on v0.2 or unversioned bundles
+    Given the file "v2/index.md" with the text "---\nokf_version: \"0.2\"\n---\n"
+    And the file "v2/computations/rev.md":
+      """
+      ---
+      type: Attested Computation
+      executor:
+        resource: skills/run-on-bq.md
+      ---
+      """
+    And the file "v2/skills/run-on-bq.md" with the text "---\ntype: Playbook\n---\n"
+    When the bundle at "v2" is loaded
+    Then the backlinks of "/skills/run-on-bq.md" are "/computations/rev.md"
+
+  Scenario: Bare path field does not use bundle-root fallback on v0.3 bundles
+    Given the file "v3/index.md" with the text "---\nokf_version: \"0.3\"\n---\n"
+    And the file "v3/computations/rev.md":
+      """
+      ---
+      type: Attested Computation
+      executor:
+        resource: skills/run-on-bq.md
+      ---
+      """
+    And the file "v3/skills/run-on-bq.md" with the text "---\ntype: Playbook\n---\n"
+    When the bundle at "v3" is loaded
+    Then the backlinks of "/skills/run-on-bq.md" are ""

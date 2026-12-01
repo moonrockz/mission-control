@@ -256,6 +256,274 @@ test "a generated root index keeps okf_version" {
 }
 
 ///|
+test "a generated root index keeps all root frontmatter verbatim and skips non-concepts" {
+  let root_fm =
+    #|---
+    #|okf_version: "0.3"
+    #|title: Acme finance
+    #|description: Finance metrics.
+    #|license: CC-BY-4.0
+    #|# keep this comment
+    #|x-acme-team: fpa
+    #|---
+    #|
+  let b = @okf.load_bundle(
+    set_of([
+      ("index.md", root_fm + "# Old\n"),
+      ("README.md", "# Readme\n"),
+      ("notes.md", "---\ntitle: Untyped\n---\n"),
+      ("a.md", "---\ntype: Metric\ntitle: Revenue\n---\n"),
+      (".git/config", "ignored\n"),
+      (".github/PULL_REQUEST_TEMPLATE.md", "---\ntype: Note\n---\n"),
+    ]),
+  )
+  assert_eq(b.title(), Some("Acme finance"))
+  assert_eq(b.description(), Some("Finance metrics."))
+  assert_eq(b.license(), Some("CC-BY-4.0"))
+  assert_eq(b.concepts().map(d => d.path().to_string()), ["/a.md"])
+  assert_eq(b.non_concepts().map(d => d.path().to_string()), [
+    "/README.md", "/notes.md",
+  ])
+  assert_eq(b.assets().length(), 0)
+  assert_eq(
+    @okf.generate_index(b),
+    root_fm + "\n# Metric\n\n* [Revenue](a.md)\n",
+  )
+}
+
+///|
+test "URI percent-decoding and v0.2 path-field bundle-root fallback" {
+  let v2 = @okf.load_bundle(
+    set_of([
+      ("index.md", "---\nokf_version: \"0.2\"\n---\n"),
+      (
+        "computations/rev.md", "---\ntype: Attested Computation\nexecutor:\n  resource: skills/run%20bq.md\n---\n",
+      ),
+      ("skills/run bq.md", "---\ntype: Playbook\n---\n"),
+    ]),
+  )
+  let rev2 = v2.document(@okf.BundlePath("/computations/rev.md")).unwrap()
+  let res2 = @okf.resolve_field_path_in_bundle(v2, rev2, "skills/run%20bq.md")
+  assert_true(res2.used_v02_fallback)
+  assert_eq(
+    res2.resolution,
+    StoreTarget(
+      path=@okf.StorePath("skills/run bq.md"),
+      fragment=None,
+      escapes=false,
+    ),
+  )
+
+  let v3 = @okf.load_bundle(
+    set_of([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      (
+        "computations/rev.md", "---\ntype: Attested Computation\nexecutor:\n  resource: skills/run%20bq.md\n---\n",
+      ),
+      ("skills/run bq.md", "---\ntype: Playbook\n---\n"),
+    ]),
+  )
+  let rev3 = v3.document(@okf.BundlePath("/computations/rev.md")).unwrap()
+  let res3 = @okf.resolve_field_path_in_bundle(v3, rev3, "skills/run%20bq.md")
+  assert_false(res3.used_v02_fallback)
+  assert_eq(
+    res3.resolution,
+    StoreTarget(
+      path=@okf.StorePath("computations/skills/run bq.md"),
+      fragment=None,
+      escapes=false,
+    ),
+  )
+}
+
+///|
+test "path fields targeting concepts create graph edges and resolve in typed_references" {
+  let set = set_of([
+    ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    (
+      "metrics/legacy.md", "---\ntype: Metric\nstatus: deprecated\nsuperseded_by: /metrics/current.md\n---\n",
+    ),
+    ("metrics/current.md", "---\ntype: Metric\n---\n"),
+    (
+      "computations/rev.md", "---\ntype: Attested Computation\nattester:\n  resource: /attesters/check.py\n---\n",
+    ),
+    ("attesters/check.py", "def check(): return True\n"),
+  ])
+  let k = @okf.Knowledge([@okf.load_bundle(set)])
+  let g = @okf.Graph::build(k)
+  let b = k.bundles()[0]
+  let current = b.document(@okf.BundlePath("/metrics/current.md")).unwrap()
+  let backlinks = g.backlinks(@okf.DocKey::of(b, current))
+  assert_eq(backlinks.length(), 1)
+  assert_true(
+    backlinks[0].link.origin is PathField(field~, ..) &&
+    field.to_string() == "superseded_by",
+  )
+  let rev = b.document(@okf.BundlePath("/computations/rev.md")).unwrap()
+  let refs = @okf.typed_references(k, b, rev)
+  assert_eq(refs.length(), 1)
+  assert_eq(refs[0].target, ToFile(@okf.StorePath("attesters/check.py")))
+}
+
+///|
+test "attested computation locator and attestability enforce section 10 rules" {
+  let set = set_of([
+    ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("attesters/sql.py", "def ok(): return True\n"),
+    ("queries/rev.sql", "SELECT 1\n"),
+    (
+      "computations/inline.md",
+      (
+        #|---
+        #|type: Attested Computation
+        #|runtime: bigquery
+        #|parameters:
+        #|  - { name: year, type: integer, required: true }
+        #|  - { name: missing_type }
+        #|attester:
+        #|  resource: /attesters/sql.py
+        #|---
+        #|## Computation
+        #|
+        #|```sql
+        #|SELECT SUM(amount) FROM orders
+        #|```
+      ),
+    ),
+    (
+      "computations/file.md",
+      (
+        #|---
+        #|type: Attested Computation
+        #|runtime: bigquery
+        #|computation: /queries/rev.sql
+        #|attester:
+        #|  resource: /attesters/sql.py
+        #|---
+      ),
+    ),
+    (
+      "computations/indented.md",
+      (
+        #|---
+        #|type: Attested Computation
+        #|runtime: bigquery
+        #|attester:
+        #|  resource: /attesters/sql.py
+        #|---
+        #|# Computation
+        #|
+        #|    SELECT 1
+      ),
+    ),
+    (
+      "computations/no-attester.md",
+      (
+        #|---
+        #|type: Attested Computation
+        #|runtime: bigquery
+        #|---
+        #|# Computation
+        #|
+        #|```sql
+        #|SELECT 1
+        #|```
+      ),
+    ),
+  ])
+  let b = @okf.load_bundle(set)
+  let inline_doc = b
+    .document(@okf.BundlePath("/computations/inline.md"))
+    .unwrap()
+  assert_eq(inline_doc.metadata().parameters().length(), 1)
+  assert_true(b.attestability(inline_doc).is_attestable())
+  guard b.locate_computation(inline_doc) is Some(Inline(block)) else {
+    fail("expected inline block")
+  }
+  assert_true(block.is_fenced)
+  assert_eq(block.language, Some("sql"))
+
+  let file_doc = b.document(@okf.BundlePath("/computations/file.md")).unwrap()
+  assert_eq(
+    b.locate_computation(file_doc),
+    Some(File(@okf.BundlePath("/queries/rev.sql"))),
+  )
+  assert_true(b.attestability(file_doc).is_attestable())
+
+  let indented_doc = b
+    .document(@okf.BundlePath("/computations/indented.md"))
+    .unwrap()
+  assert_eq(b.locate_computation(indented_doc), None)
+  assert_eq(b.attestability(indented_doc), NotAttestable([MissingComputation]))
+
+  let no_att = b
+    .document(@okf.BundlePath("/computations/no-attester.md"))
+    .unwrap()
+  assert_eq(b.attestability(no_att), NotAttestable([MissingAttester]))
+}
+
+///|
+test "OKF v0.3 conformance and advisory rules cover log frontmatter, x- keys and computations" {
+  let k = @okf.Knowledge([
+    @okf.load_bundle(
+      set_of([
+        (
+          "index.md", "---\nokf_version: \"0.3\"\ntitle: Demo\ndescription: Demo.\nlicense: Apache-2.0\nx-demo-org: acme\n---\n",
+        ),
+        ("README.md", "# Readme\n"),
+        ("broken.md", "---\ntitle: [bad\n---\n"),
+        ("log.md", "---\ntitle: Bad\n---\n## 2026-10-20\n* Update\n"),
+        (
+          "comp.md",
+          (
+            #|---
+            #|type: Attested Computation
+            #|title: Bad Comp
+            #|description: Bad Comp
+            #|x-demo-key: ok
+            #|generated: { by: "agent/1.0", at: "2026-06-25T10:00:00Z" }
+            #|verified: { by: "human:alice", at: "2026-06-20T10:00:00Z" }
+            #|sources:
+            #|  - id: dup
+            #|    resource: https://example.com/a
+            #|    usage_count: 5
+            #|  - id: dup
+            #|    resource: https://example.com/b
+            #|  - title: missing resource
+            #|parameters:
+            #|  - { name: p }
+            #|executor:
+            #|  receipt: not-a-list
+            #|---
+            #|Claim.[^missing-id]
+            #|
+            #|[^missing-id]: Missing
+          ),
+        ),
+      ]),
+    ),
+  ])
+  let report = @okf.validate(
+    k,
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    @okf.FixedClock::at("2026-10-23T00:00:00Z"),
+  )
+  let rules = report.findings().map(f => f.rule.to_string()).iter().collect()
+  for
+    expected in [
+      "frontmatter-invalid", "log-has-frontmatter", "markdown-not-concept", "verified-before-change",
+      "source-incomplete", "source-duplicate-id", "source-missing-usage-window",
+      "citation-unresolved", "computation-missing-runtime", "computation-missing-body",
+      "parameter-incomplete", "executor-incomplete", "computation-missing-attester",
+    ] {
+    assert_true(rules.contains(expected), msg="expected rule \{expected}")
+  }
+  assert_false(rules.contains("frontmatter-unknown-key"))
+  assert_false(rules.contains("index-frontmatter-key"))
+  assert_false(rules.contains("license-invalid"))
+}
+
+///|
 test "root-only logs report nested logs as ignored" {
   let set = set_of([("log.md", "# Log\n"), ("tables/log.md", "# Log\n")])
   let options = @okf.Options::default().update(nested_logs=RootOnly)
