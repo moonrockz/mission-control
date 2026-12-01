@@ -213,7 +213,7 @@ pub fn profile_conflicts(
 
 ///|
 /// The options to load with: the caller's options when given, else the
-/// options of the first profile that has some, else the OKF v0.2 defaults.
+/// options of the first profile that has some, else the OKF v0.3 defaults.
 pub fn effective_options(
   profiles : ArrayView[&Profile],
   caller? : Options,

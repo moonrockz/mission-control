@@ -9,7 +9,7 @@ A MoonBit monorepo for Mission Control: shared contracts, a command-line applica
 | `pkgs/contracts` | `moonrockz/mission-control-contracts` | Commands shared by the CLI, the web UI and the desktop shell |
 | `pkgs/mdc` | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors, visitors, folds and reduction |
 | `pkgs/ears` | `moonrockz/ears` | Typed EARS requirements, plain-text parsing and Markdown/MDC extraction |
-| `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format bundles: model, links, indexes, queries, validation, edits, stores and profiles |
+| `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles: model, links, indexes, queries, validation, edits, stores and profiles |
 | `apps/openspec-ext` | `moonrockz/openspec-ext` | Shared OpenSpec schemas, safe installation, drift checks and agent setup |
 | `apps/tools` | `moonrockz/mission-control-tools` | The `mission-control-tools` command for consumer repositories, released separately as `tools-vX.Y.Z` |
 | `apps/cli` | `moonrockz/mission-control-cli` | The `mission-control` command |
