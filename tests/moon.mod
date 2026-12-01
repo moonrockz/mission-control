@@ -1,15 +1,15 @@
 name = "moonrockz/mission-control-tests"
 
-version = "0.1.0"
+version = "0.2.0"
 
 import {
   "moonbit-community/cmark@0.4.17",
   "moonbitlang/async@0.22.10",
-  "moonrockz/mission-control-contracts@0.1.0",
-  "moonrockz/mdc@0.1.0",
-  "moonrockz/ears@0.1.0",
-  "moonrockz/okf@0.1.0",
-  "moonrockz/openspec-ext@0.1.0",
+  "moonrockz/mission-control-contracts@0.2.0",
+  "moonrockz/mdc@0.2.0",
+  "moonrockz/ears@0.2.0",
+  "moonrockz/okf@0.2.0",
+  "moonrockz/openspec-ext@0.2.0",
   "moonbitlang/x@0.5.8",
   "moonrockz/moonspec@0.12.0",
   "moonrockz/expect@0.7.0",

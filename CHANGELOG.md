@@ -6,6 +6,36 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.2.0] - 2026-12-01
+
+<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+
+### 🚀 Features
+
+- Add shared OpenSpec extensions ([#22](https://github.com/moonrockz/mission-control/pull/22)) by @DamianReeves
+- *(tools)* Add the mission-control-tools CLI with the shared OpenSpec commands ([#27](https://github.com/moonrockz/mission-control/pull/27)) by @DamianReeves
+- *(tools)* Accept OpenSpec 1.16.x in openspec setup ([#30](https://github.com/moonrockz/mission-control/pull/30)) by @DamianReeves
+- *(tools)* Accept OpenSpec 2.2.x in openspec setup ([#33](https://github.com/moonrockz/mission-control/pull/33)) by @DamianReeves
+- *(okf)* Add OKF v0.3 support ([#36](https://github.com/moonrockz/mission-control/pull/36)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(openspec)* Align shared script conventions ([#23](https://github.com/moonrockz/mission-control/pull/23)) by @DamianReeves
+- *(openspec-ext)* Move script imports into frontmatter for MoonBit 0.10.18 ([#24](https://github.com/moonrockz/mission-control/pull/24)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Propose the mission-control-tools CLI for the shared OpenSpec commands ([#26](https://github.com/moonrockz/mission-control/pull/26)) by @DamianReeves
+- *(openspec)* Archive add-tools-cli ([#29](https://github.com/moonrockz/mission-control/pull/29)) by @DamianReeves
+- *(openspec)* Release narrative design guidance in tools 0.1.2 ([#32](https://github.com/moonrockz/mission-control/pull/32)) by @DamianReeves
+
+### 🏗️ Build and CI
+
+- *(openspec-ext)* Move the shared script to moonbitlang/async 0.22.7 ([#25](https://github.com/moonrockz/mission-control/pull/25)) by @DamianReeves
+- Upgrade MoonBit to 0.10.22 and update dependencies ([#35](https://github.com/moonrockz/mission-control/pull/35)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.1.0...v0.2.0
+
 ## [0.1.0] - 2026-10-25
 
 This release adds `moonrockz/okf`, a module that reads, queries, checks and
