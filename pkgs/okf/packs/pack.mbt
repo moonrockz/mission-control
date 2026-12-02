@@ -1,0 +1,650 @@
+///|
+/// What is wrong with a rule pack text.
+#derive(Eq, Debug)
+pub(all) enum PackProblem {
+  /// The text is not YAML. The text is the parser message.
+  InvalidYaml(String)
+  /// The text has no YAML document.
+  Empty
+  /// A value has the wrong shape: the key and the expected shape.
+  WrongShape(String, String)
+  /// A key that the format does not define.
+  UnknownKey(String)
+  /// A key that the format requires.
+  MissingKey(String)
+  /// A text that must not be blank, by its key.
+  BlankText(String)
+  /// A rule name that is not kebab case.
+  InvalidRuleName(String)
+  /// A second rule with the same name.
+  DuplicateRule(String)
+  /// A severity other than `error`, `warn` or `info`.
+  InvalidSeverity(String)
+  /// A frontmatter key that is not a field key.
+  InvalidFieldKey(String)
+  /// A selector value that is not valid for its key: the key and the value.
+  InvalidSelectorValue(String, String)
+  /// A rule with no check, by name.
+  NoCheck(String)
+  /// A rule with more than one check: the name and the check keys.
+  SeveralChecks(String, Array[String])
+  /// `field` without `one-of`, or `one-of` without `field`, by rule name.
+  IncompleteOneOf(String)
+  /// A count that is not a whole number from 0: the key and the value.
+  InvalidCount(String, String)
+  /// `min` greater than `max`, by rule name.
+  InvalidRange(String)
+  /// A bundle path that is not valid.
+  InvalidBundlePath(String)
+}
+
+///|
+/// The problem in words.
+pub fn PackProblem::message(self : PackProblem) -> String {
+  match self {
+    InvalidYaml(text) => "the text is not YAML: \{text}"
+    Empty => "the pack is empty"
+    WrongShape(key, shape) => "`\{key}` must be \{shape}"
+    UnknownKey(key) => "the key `\{key}` is not part of the rule pack format"
+    MissingKey(key) => "the key `\{key}` is missing"
+    BlankText(key) => "`\{key}` must not be blank"
+    InvalidRuleName(name) => "`\{name}` is not a rule name in kebab case"
+    DuplicateRule(name) => "the rule `\{name}` is defined two times"
+    InvalidSeverity(text) => "`\{text}` is not error, warn or info"
+    InvalidFieldKey(key) => "`\{key}` is not a frontmatter key"
+    InvalidSelectorValue(key, value) => "`\{value}` is not a valid `\{key}`"
+    NoCheck(name) =>
+      "the rule `\{name}` has no check (require, one-of, links, unique or section)"
+    SeveralChecks(name, keys) =>
+      "the rule `\{name}` has more than one check: \{keys.join(", ")}"
+    IncompleteOneOf(name) =>
+      "the rule `\{name}` must give both `field` and `one-of`"
+    InvalidCount(key, value) =>
+      "`\{key}` must be a whole number from 0, not `\{value}`"
+    InvalidRange(name) => "the rule `\{name}` has `min` greater than `max`"
+    InvalidBundlePath(text) => "`\{text}` is not a bundle path"
+  }
+}
+
+///|
+/// Raised when a text is not a valid rule pack. The line counts from 1.
+#derive(Eq, Debug)
+pub(all) suberror PackError {
+  PackError(line~ : Int32, problem~ : PackProblem)
+}
+
+///|
+/// The path of a rule pack, as the user or the configuration gave it. It is
+/// display text for reports: it can be relative and can point outside a store.
+#derive(Eq, Hash, Debug)
+struct PackOrigin {
+  text : String
+}
+
+///|
+/// A pack origin from a path text that is not blank.
+pub fn PackOrigin::PackOrigin(
+  text : String,
+) -> PackOrigin raise @okf.ValueError {
+  guard text.trim(chars=" \t").length() > 0 else { raise BlankName(text) }
+  { text, }
+}
+
+///|
+pub fn PackOrigin::to_string(self : PackOrigin) -> String {
+  self.text
+}
+
+///|
+/// Documents that a pack rule applies to: those that match every filter. An
+/// empty selector matches every concept.
+#derive(Eq, Debug)
+struct Selector {
+  filters : ReadOnlyArray[@okf.Filter]
+}
+
+///|
+pub fn Selector::filters(self : Selector) -> ReadOnlyArray[@okf.Filter] {
+  self.filters
+}
+
+///|
+/// True when the concept matches every filter of the selector.
+pub fn Selector::matches(
+  self : Selector,
+  bundle : @okf.Bundle,
+  doc : @okf.Document,
+) -> Bool {
+  doc.is_concept() && self.filters.iter().all(f => f.matches(bundle, doc))
+}
+
+///|
+/// The check of a pack rule. Each rule has exactly one.
+#derive(Eq, Debug)
+pub enum Check {
+  /// Each listed field has a non-empty value.
+  Require(ReadOnlyArray[@okf.FieldKey])
+  /// Each value of the field is one of the allowed values, without letter case.
+  OneOf(@okf.FieldKey, ReadOnlyArray[String])
+  /// The number of documents that match `to` and that the document links to
+  /// is from `min` to `max` (no limit when `max` is `None`).
+  Links(to~ : Selector, min~ : Int32, max~ : Int32?)
+  /// No other selected document has a value of the field that this document has.
+  Unique(@okf.FieldKey)
+  /// The document has a heading with this text.
+  Section(String)
+}
+
+///|
+/// One rule of a pack.
+#derive(Eq, Debug)
+struct PackRule {
+  name : @okf.RuleName
+  severity : @okf.Severity
+  /// Free text for people.
+  description : String?
+  selector : Selector
+  check : Check
+  overridable : Bool
+  replaces : @okf.RuleName?
+  line : Int32
+}
+
+///|
+pub fn PackRule::name(self : PackRule) -> @okf.RuleName {
+  self.name
+}
+
+///|
+pub fn PackRule::severity(self : PackRule) -> @okf.Severity {
+  self.severity
+}
+
+///|
+pub fn PackRule::description(self : PackRule) -> String? {
+  self.description
+}
+
+///|
+pub fn PackRule::selector(self : PackRule) -> Selector {
+  self.selector
+}
+
+///|
+pub fn PackRule::check(self : PackRule) -> Check {
+  self.check
+}
+
+///|
+/// True when the pack lets a more specific layer lower or turn off the rule.
+pub fn PackRule::overridable(self : PackRule) -> Bool {
+  self.overridable
+}
+
+///|
+/// The rule that this rule replaces in the layers below its pack.
+pub fn PackRule::replaces(self : PackRule) -> @okf.RuleName? {
+  self.replaces
+}
+
+///|
+/// The line of the rule in the pack file.
+pub fn PackRule::line(self : PackRule) -> Int32 {
+  self.line
+}
+
+///|
+/// A finding that a test case expects.
+#derive(Eq, Debug)
+pub(all) struct ExpectedFinding {
+  rule : @okf.RuleName
+  path : @okf.BundlePath
+  line : Int32?
+}
+
+///|
+/// One test case of a pack: a fixture bundle and the findings of the pack
+/// rules that it must give.
+#derive(Eq, Debug)
+struct PackTest {
+  /// The fixture directory, relative to the pack file. Display text.
+  fixture : String
+  expect : ReadOnlyArray[ExpectedFinding]
+  line : Int32
+}
+
+///|
+pub fn PackTest::fixture(self : PackTest) -> String {
+  self.fixture
+}
+
+///|
+pub fn PackTest::expect(self : PackTest) -> ReadOnlyArray[ExpectedFinding] {
+  self.expect
+}
+
+///|
+pub fn PackTest::line(self : PackTest) -> Int32 {
+  self.line
+}
+
+///|
+/// A parsed rule pack. Only the parser makes one, so its rules are valid.
+#derive(Eq, Debug)
+struct RulePack {
+  origin : PackOrigin
+  name : String
+  /// Free text for people.
+  description : String?
+  vocabulary : ReadOnlyArray[@okf.KeyDefinition]
+  rules : ReadOnlyArray[PackRule]
+  tests : ReadOnlyArray[PackTest]
+}
+
+///|
+pub fn RulePack::origin(self : RulePack) -> PackOrigin {
+  self.origin
+}
+
+///|
+/// The pack name, from the key `pack`.
+pub fn RulePack::name(self : RulePack) -> String {
+  self.name
+}
+
+///|
+pub fn RulePack::description(self : RulePack) -> String? {
+  self.description
+}
+
+///|
+pub fn RulePack::vocabulary(
+  self : RulePack,
+) -> ReadOnlyArray[@okf.KeyDefinition] {
+  self.vocabulary
+}
+
+///|
+pub fn RulePack::rules(self : RulePack) -> ReadOnlyArray[PackRule] {
+  self.rules
+}
+
+///|
+pub fn RulePack::tests(self : RulePack) -> ReadOnlyArray[PackTest] {
+  self.tests
+}
+
+// The parser.
+
+///|
+fn problem_at(line : Int32, problem : PackProblem) -> PackError {
+  PackError(line~, problem~)
+}
+
+///|
+fn mapping(
+  node : Node,
+  key : String,
+) -> Array[(String, Int32, Node)] raise PackError {
+  match node {
+    Mapping(entries, _) => entries
+    // An empty value reads as an empty mapping.
+    Scalar("", true, _) => []
+    _ => raise problem_at(node.line(), WrongShape(key, "a mapping"))
+  }
+}
+
+///|
+fn sequence(node : Node, key : String) -> Array[Node] raise PackError {
+  match node {
+    Seq(items, _) => items
+    Scalar("", true, _) => []
+    _ => raise problem_at(node.line(), WrongShape(key, "a list"))
+  }
+}
+
+///|
+fn text(node : Node, key : String) -> String raise PackError {
+  match node {
+    Scalar(t, _, line) =>
+      if t.trim(chars=" \t").length() == 0 {
+        raise problem_at(line, BlankText(key))
+      } else {
+        t
+      }
+    _ => raise problem_at(node.line(), WrongShape(key, "a text"))
+  }
+}
+
+///|
+fn texts(node : Node, key : String) -> Array[String] raise PackError {
+  match node {
+    Scalar(_) => [text(node, key)]
+    _ => sequence(node, key).map(item => text(item, key))
+  }
+}
+
+///|
+fn boolean(node : Node, key : String) -> Bool raise PackError {
+  match node {
+    Scalar("true", true, _) => true
+    Scalar("false", true, _) => false
+    _ => raise problem_at(node.line(), WrongShape(key, "true or false"))
+  }
+}
+
+///|
+fn count(node : Node, key : String) -> Int32 raise PackError {
+  guard node is Scalar(t, true, line) else {
+    raise problem_at(node.line(), WrongShape(key, "a whole number"))
+  }
+  guard t.length() > 0 &&
+    t.length() <= 9 &&
+    t.iter().all(c => c >= '0' && c <= '9') else {
+    raise problem_at(line, InvalidCount(key, t))
+  }
+  let mut n = 0
+  for c in t {
+    n = n * 10 + (c.to_int() - '0'.to_int())
+  }
+  n
+}
+
+///|
+/// Refuses each key that is not in `allowed`.
+fn only_keys(
+  entries : Array[(String, Int32, Node)],
+  allowed : Array[String],
+) -> Unit raise PackError {
+  for entry in entries {
+    if !allowed.contains(entry.0) {
+      raise problem_at(entry.1, UnknownKey(entry.0))
+    }
+  }
+}
+
+///|
+fn get(entries : Array[(String, Int32, Node)], key : String) -> Node? {
+  entries.iter().find_first(e => e.0 == key).map(e => e.2)
+}
+
+///|
+fn require(
+  entries : Array[(String, Int32, Node)],
+  key : String,
+  line : Int32,
+) -> Node raise PackError {
+  match get(entries, key) {
+    Some(node) => node
+    None => raise problem_at(line, MissingKey(key))
+  }
+}
+
+///|
+fn field_key(node : Node, key : String) -> @okf.FieldKey raise PackError {
+  let t = text(node, key)
+  @okf.FieldKey::FieldKey(t) catch {
+    _ => raise problem_at(node.line(), InvalidFieldKey(t))
+  }
+}
+
+///|
+fn rule_name(node : Node, key : String) -> @okf.RuleName raise PackError {
+  let t = text(node, key)
+  @okf.RuleName::RuleName(t) catch {
+    _ => raise problem_at(node.line(), InvalidRuleName(t))
+  }
+}
+
+///|
+fn severity(node : Node) -> @okf.Severity raise PackError {
+  match text(node, "severity") {
+    "error" => Error
+    "warn" => Warning
+    "info" => Info
+    other => raise problem_at(node.line(), InvalidSeverity(other))
+  }
+}
+
+///|
+/// A selector from a mapping of filter keys: `type`, `status`, `tag` and
+/// `bundle`, and any other key as a frontmatter field.
+fn selector(node : Node, key : String) -> Selector raise PackError {
+  let filters = []
+  for entry in mapping(node, key) {
+    let (k, line, value) = entry
+    let v = text(value, k)
+    let bad = () => problem_at(line, InvalidSelectorValue(k, v))
+    let filter : @okf.Filter = match k {
+      "type" =>
+        TypeIs(@okf.ConceptType::ConceptType(v) catch { _ => raise bad() })
+      "status" =>
+        match @okf.Status::parse(v) {
+          Some(s) => StatusIs(s)
+          None => raise bad()
+        }
+      "tag" => HasTag(v)
+      "bundle" =>
+        InBundle(@okf.BundleLabel::BundleLabel(v) catch { _ => raise bad() })
+      _ =>
+        FieldIs(
+          @okf.FieldKey::FieldKey(k) catch {
+            _ => raise problem_at(line, InvalidFieldKey(k))
+          },
+          v,
+        )
+    }
+    filters.push(filter)
+  }
+  { filters: ReadOnlyArray::from_array(filters), }
+}
+
+///|
+let rule_keys : Array[String] = [
+  "name", "description", "severity", "select", "overridable", "replaces", "require",
+  "field", "one-of", "links", "unique", "section",
+]
+
+///|
+let check_keys : Array[String] = [
+  "require", "one-of", "links", "unique", "section",
+]
+
+///|
+fn check(
+  name : String,
+  entries : Array[(String, Int32, Node)],
+  line : Int32,
+) -> Check raise PackError {
+  let present = check_keys.filter(k => get(entries, k) is Some(_))
+  if get(entries, "field") is Some(_) && get(entries, "one-of") is None {
+    raise problem_at(line, IncompleteOneOf(name))
+  }
+  match present {
+    [] => raise problem_at(line, NoCheck(name))
+    [_, _, ..] => raise problem_at(line, SeveralChecks(name, present))
+    ["require"] => {
+      let node = require(entries, "require", line)
+      let spec = mapping(node, "require")
+      only_keys(spec, ["fields"])
+      let fields_node = require(spec, "fields", node.line())
+      let fields = match fields_node {
+        Scalar(_) => [field_key(fields_node, "fields")]
+        _ =>
+          sequence(fields_node, "fields").map(item => field_key(item, "fields"))
+      }
+      guard fields.length() > 0 else {
+        raise problem_at(
+          fields_node.line(),
+          WrongShape("fields", "a list that is not empty"),
+        )
+      }
+      Require(ReadOnlyArray::from_array(fields))
+    }
+    ["one-of"] => {
+      guard get(entries, "field") is Some(field_node) else {
+        raise problem_at(line, IncompleteOneOf(name))
+      }
+      let values_node = require(entries, "one-of", line)
+      let values = texts(values_node, "one-of")
+      guard values.length() > 0 else {
+        raise problem_at(
+          values_node.line(),
+          WrongShape("one-of", "a list that is not empty"),
+        )
+      }
+      OneOf(field_key(field_node, "field"), ReadOnlyArray::from_array(values))
+    }
+    ["links"] => {
+      let node = require(entries, "links", line)
+      let spec = mapping(node, "links")
+      only_keys(spec, ["to", "min", "max"])
+      let to = selector(require(spec, "to", node.line()), "to")
+      let min = match get(spec, "min") {
+        Some(n) => count(n, "min")
+        None => 1
+      }
+      let max = match get(spec, "max") {
+        Some(n) => Some(count(n, "max"))
+        None => None
+      }
+      if max is Some(m) && m < min {
+        raise problem_at(node.line(), InvalidRange(name))
+      }
+      Links(to~, min~, max~)
+    }
+    ["unique"] => Unique(field_key(require(entries, "unique", line), "unique"))
+    ["section"] => Section(text(require(entries, "section", line), "section"))
+    _ => raise problem_at(line, NoCheck(name))
+  }
+}
+
+///|
+fn pack_rule(node : Node) -> PackRule raise PackError {
+  let line = node.line()
+  let entries = mapping(node, "rules")
+  only_keys(entries, rule_keys)
+  let name = rule_name(require(entries, "name", line), "name")
+  {
+    name,
+    severity: match get(entries, "severity") {
+      Some(n) => severity(n)
+      None => Warning
+    },
+    description: match get(entries, "description") {
+      Some(n) => Some(text(n, "description"))
+      None => None
+    },
+    selector: match get(entries, "select") {
+      Some(n) => selector(n, "select")
+      None => { filters: [], }
+    },
+    check: check(name.to_string(), entries, line),
+    overridable: match get(entries, "overridable") {
+      Some(n) => boolean(n, "overridable")
+      None => false
+    },
+    replaces: match get(entries, "replaces") {
+      Some(n) => Some(rule_name(n, "replaces"))
+      None => None
+    },
+    line,
+  }
+}
+
+///|
+fn key_definition(node : Node) -> @okf.KeyDefinition raise PackError {
+  let entries = mapping(node, "vocabulary")
+  only_keys(entries, ["key", "values", "description"])
+  let key = field_key(require(entries, "key", node.line()), "key")
+  let values = match get(entries, "values") {
+    Some(n) => texts(n, "values")
+    None => []
+  }
+  let description = match get(entries, "description") {
+    Some(n) => text(n, "description")
+    None => ""
+  }
+  @okf.KeyDefinition::KeyDefinition(key, values~, description~)
+}
+
+///|
+fn expected_finding(node : Node) -> ExpectedFinding raise PackError {
+  let entries = mapping(node, "expect")
+  only_keys(entries, ["rule", "path", "line"])
+  let path_node = require(entries, "path", node.line())
+  let path_text = text(path_node, "path")
+  {
+    rule: rule_name(require(entries, "rule", node.line()), "rule"),
+    path: @okf.BundlePath::BundlePath(path_text) catch {
+      _ => raise problem_at(path_node.line(), InvalidBundlePath(path_text))
+    },
+    line: match get(entries, "line") {
+      Some(n) => Some(count(n, "line"))
+      None => None
+    },
+  }
+}
+
+///|
+fn pack_test(node : Node) -> PackTest raise PackError {
+  let entries = mapping(node, "tests")
+  only_keys(entries, ["fixture", "expect"])
+  let expect = match get(entries, "expect") {
+    Some(n) => sequence(n, "expect").map(expected_finding)
+    None => []
+  }
+  {
+    fixture: text(require(entries, "fixture", node.line()), "fixture"),
+    expect: ReadOnlyArray::from_array(expect),
+    line: node.line(),
+  }
+}
+
+///|
+/// Parses the YAML text of a rule pack. Raises `PackError` with the line and
+/// the problem for the first rule of the format that the text breaks.
+pub fn RulePack::RulePack(
+  origin : PackOrigin,
+  source : String,
+) -> RulePack raise PackError {
+  let tree = parse_tree(source) catch {
+    @yaml.YamlError(mark~, info~) =>
+      raise problem_at(mark.line, InvalidYaml(info))
+  }
+  guard tree is Some(root) else { raise problem_at(1, Empty) }
+  guard root is Mapping(entries, _) else {
+    raise problem_at(root.line(), WrongShape("the pack", "a mapping"))
+  }
+  only_keys(entries, ["pack", "description", "vocabulary", "rules", "tests"])
+  let name = text(require(entries, "pack", root.line()), "pack")
+  let rules : Array[PackRule] = []
+  if get(entries, "rules") is Some(node) {
+    for item in sequence(node, "rules") {
+      let rule = pack_rule(item)
+      if rules.iter().any(r => r.name == rule.name) {
+        raise problem_at(rule.line, DuplicateRule(rule.name.to_string()))
+      }
+      rules.push(rule)
+    }
+  }
+  let vocabulary = match get(entries, "vocabulary") {
+    Some(node) => sequence(node, "vocabulary").map(key_definition)
+    None => []
+  }
+  let tests = match get(entries, "tests") {
+    Some(node) => sequence(node, "tests").map(pack_test)
+    None => []
+  }
+  {
+    origin,
+    name,
+    description: match get(entries, "description") {
+      Some(n) => Some(text(n, "description"))
+      None => None
+    },
+    vocabulary: ReadOnlyArray::from_array(vocabulary),
+    rules: ReadOnlyArray::from_array(rules),
+    tests: ReadOnlyArray::from_array(tests),
+  }
+}

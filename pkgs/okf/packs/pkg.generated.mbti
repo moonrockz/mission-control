@@ -1,0 +1,113 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/okf/packs"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/okf",
+}
+
+// Values
+pub fn rule_pack_invalid() -> @okf.RuleName
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PackError {
+  PackError(line~ : Int32, problem~ : PackProblem)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub enum Check {
+  Require(ReadOnlyArray[@okf.FieldKey])
+  OneOf(@okf.FieldKey, ReadOnlyArray[String])
+  Links(to~ : Selector, min~ : Int32, max~ : Int32?)
+  Unique(@okf.FieldKey)
+  Section(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpectedFinding {
+  rule : @okf.RuleName
+  path : @okf.BundlePath
+  line : Int32?
+}
+
+pub enum PackLoad {
+  Loaded(RulePack)
+  Invalid(PackOrigin, PackError)
+}
+pub fn PackLoad::profile(Self) -> &@okf.Profile
+pub fn PackLoad::read(PackOrigin, String) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+type PackOrigin
+pub fn PackOrigin::PackOrigin(String) -> Self raise @okf.ValueError
+pub fn PackOrigin::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PackProblem {
+  InvalidYaml(String)
+  Empty
+  WrongShape(String, String)
+  UnknownKey(String)
+  MissingKey(String)
+  BlankText(String)
+  InvalidRuleName(String)
+  DuplicateRule(String)
+  InvalidSeverity(String)
+  InvalidFieldKey(String)
+  InvalidSelectorValue(String, String)
+  NoCheck(String)
+  SeveralChecks(String, Array[String])
+  IncompleteOneOf(String)
+  InvalidCount(String, String)
+  InvalidRange(String)
+  InvalidBundlePath(String)
+}
+pub fn PackProblem::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type PackRule
+pub fn PackRule::check(Self) -> Check
+pub fn PackRule::description(Self) -> String?
+pub fn PackRule::line(Self) -> Int32
+pub fn PackRule::name(Self) -> @okf.RuleName
+pub fn PackRule::overridable(Self) -> Bool
+pub fn PackRule::replaces(Self) -> @okf.RuleName?
+pub fn PackRule::selector(Self) -> Selector
+pub fn PackRule::severity(Self) -> @okf.Severity
+pub fn PackRule::to_rule(Self) -> @okf.Rule
+
+#derive(Eq, @debug.Debug)
+type PackTest
+pub fn PackTest::compare(Self, RulePack, ArrayView[@okf.Finding]) -> TestOutcome
+pub fn PackTest::expect(Self) -> ReadOnlyArray[ExpectedFinding]
+pub fn PackTest::fixture(Self) -> String
+pub fn PackTest::line(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+type RulePack
+pub fn RulePack::RulePack(PackOrigin, String) -> Self raise PackError
+pub fn RulePack::description(Self) -> String?
+pub fn RulePack::name(Self) -> String
+pub fn RulePack::origin(Self) -> PackOrigin
+pub fn RulePack::profile(Self) -> &@okf.Profile
+pub fn RulePack::rules(Self) -> ReadOnlyArray[PackRule]
+pub fn RulePack::tests(Self) -> ReadOnlyArray[PackTest]
+pub fn RulePack::vocabulary(Self) -> ReadOnlyArray[@okf.KeyDefinition]
+
+#derive(Eq, @debug.Debug)
+type Selector
+pub fn Selector::filters(Self) -> ReadOnlyArray[@okf.Filter]
+pub fn Selector::matches(Self, @okf.Bundle, @okf.Document) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TestOutcome {
+  missing : ReadOnlyArray[ExpectedFinding]
+  unexpected : ReadOnlyArray[ExpectedFinding]
+}
+pub fn TestOutcome::passed(Self) -> Bool
+
+// Type aliases
+
+// Traits
