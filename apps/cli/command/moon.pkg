@@ -5,6 +5,8 @@ import {
   "moonrockz/mission-control-cli/settings",
   "moonrockz/okf",
   "moonrockz/okf/provider",
+  "moonrockz/okf/packs",
+  "moonrockz/okf/openspec",
   "moonrockz/moon-lander-config" @config,
   "moonbitlang/core/debug",
 }

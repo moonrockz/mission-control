@@ -234,7 +234,7 @@ impl @okf.Profile for InvalidPackProfile with fn rule_sets(self) {
 
 ///|
 /// The result of reading one rule pack text.
-pub enum PackLoad {
+pub(all) enum PackLoad {
   Loaded(RulePack)
   Invalid(PackOrigin, PackError)
 }

@@ -346,6 +346,22 @@ pub fn Report::restrict(self : Report, documents : ArrayView[DocKey]) -> Report 
 }
 
 ///|
+/// One report from several: every finding of each, without exact duplicates,
+/// in the usual order. A caller that validates groups of bundles with
+/// different rules merges the reports of the groups.
+pub fn Report::merge(reports : ArrayView[Report]) -> Report {
+  let findings : Array[Finding] = []
+  for report in reports {
+    for f in report.findings {
+      if !findings.contains(f) {
+        findings.push(f)
+      }
+    }
+  }
+  Report::of_findings(findings)
+}
+
+///|
 /// The findings of one rule.
 pub fn Report::of_rule(self : Report, rule : RuleName) -> Array[Finding] {
   self.findings.iter().filter(f => f.rule == rule).collect()

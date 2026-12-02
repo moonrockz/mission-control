@@ -1228,6 +1228,7 @@ type Report
 pub fn Report::count(Self, Severity) -> Int32
 pub fn Report::fails(Self, strict? : Bool) -> Bool
 pub fn Report::findings(Self) -> ReadOnlyArray[Finding]
+pub fn Report::merge(ArrayView[Self]) -> Self
 pub fn Report::of_rule(Self, RuleName) -> Array[Finding]
 pub fn Report::restrict(Self, ArrayView[DocKey]) -> Self
 

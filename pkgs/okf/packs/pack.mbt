@@ -36,6 +36,8 @@ pub(all) enum PackProblem {
   InvalidRange(String)
   /// A bundle path that is not valid.
   InvalidBundlePath(String)
+  /// The pack file cannot be read. The text says why.
+  Unreadable(String)
 }
 
 ///|
@@ -63,6 +65,7 @@ pub fn PackProblem::message(self : PackProblem) -> String {
       "`\{key}` must be a whole number from 0, not `\{value}`"
     InvalidRange(name) => "the rule `\{name}` has `min` greater than `max`"
     InvalidBundlePath(text) => "`\{text}` is not a bundle path"
+    Unreadable(why) => "the pack file cannot be read: \{why}"
   }
 }
 

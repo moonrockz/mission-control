@@ -54,7 +54,7 @@ pub fn LayerOrigin::equal(Self, Self) -> Bool
 pub fn LayerOrigin::not_equal(Self, Self) -> Bool
 pub fn LayerOrigin::to_repr(Self) -> @debug.Repr
 
-pub enum PackLoad {
+pub(all) enum PackLoad {
   Loaded(RulePack)
   Invalid(PackOrigin, PackError)
 }
@@ -85,6 +85,7 @@ pub(all) enum PackProblem {
   InvalidCount(String, String)
   InvalidRange(String)
   InvalidBundlePath(String)
+  Unreadable(String)
 }
 pub fn PackProblem::message(Self) -> String
 

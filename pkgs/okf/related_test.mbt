@@ -215,3 +215,20 @@ test "pack findings sort after the config and before documents" {
     InBundle(label, @okf.BundlePath("/a.md")),
   ])
 }
+
+///|
+test "merged reports keep each finding once, in order" {
+  let k = related_bundle([
+    ("a.md", "---\ntype: Note\n---\nSee [gone](/gone.md).\n"),
+  ])
+  let clock = @okf.FixedClock(@okf.Instant::of_millis(0L))
+  let one = @okf.validate(k, [@okf.advisory()], clock)
+  let two = @okf.validate(
+    k,
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    clock,
+  )
+  let merged = @okf.Report::merge([one, two])
+  assert_eq(merged.findings().length(), two.findings().length())
+  assert_eq(merged.findings().iter().collect(), two.findings().iter().collect())
+}

@@ -33,6 +33,7 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
         exit: ExitCode::success(),
       }
     ConfigShow(format) => config_show(host, format)
+    Validate(r) => kb_validate(host, r)
     _ =>
       {
         lines: [
