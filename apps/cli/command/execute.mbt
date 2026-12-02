@@ -34,14 +34,11 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       }
     ConfigShow(format) => config_show(host, format)
     Validate(r) => kb_validate(host, r)
-    _ =>
-      {
-        lines: [
-          Stderr(
-            "mission-control: '\{command.path_text()}' is not available in this version",
-          ),
-        ],
-        exit: ExitCode::failure(),
-      }
+    RulesList(r) => rules_list(host, r)
+    RulesShow(name, r) => rules_show(host, name, r)
+    RulesCheck(paths, format) => rules_check(host, paths, format)
+    RulesTest(paths, format) => rules_test(host, paths, format)
+    ProfilesList(format) => profiles_list(format)
+    ProfilesShow(profile, format) => profiles_show(profile, format)
   }
 }

@@ -56,6 +56,8 @@ pub(all) struct RuleRecord {
   layer : String
   overridable : Bool
   replaces : @okf.RuleName?
+  /// Free text for people.
+  description : String?
 }
 
 ///|

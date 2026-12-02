@@ -426,15 +426,21 @@ fn target_keys(loaded : Loaded) -> (Array[@okf.DocKey], Array[@okf.StorePath]) {
 }
 
 ///|
-/// `kb validate`.
-async fn kb_validate(
+/// The inputs and the rule plans of `kb validate` and of the commands that
+/// show its rules.
+priv struct Prepared {
+  loaded : Loaded
+  /// The bundles that share a plan, and the plan.
+  groups : Array[(Array[@okf.Bundle], @packs.RulePlan)]
+  problems : Array[@settings.SettingProblem]
+}
+
+///|
+async fn prepare(
   host : Host,
   request : @request.ValidateRequest,
-) -> Outcome {
-  let out = Writer::new(request.format)
-  let loaded = load_inputs(host, request) catch {
-    Stop(message) => return usage_outcome(message)
-  }
+) -> Prepared raise Stop {
+  let loaded = load_inputs(host, request)
   let knowledge = loaded.knowledge
   let openspec = openspec_profile(loaded.set, loaded.roots)
   // The policy root and the command-line layer.
@@ -442,7 +448,7 @@ async fn kb_validate(
   for source in loaded.config_settings.uses {
     root_sources.push(
       rule_source(host, source, loaded.config_base, openspec, strict_file=false) catch {
-        Stop(m) => return usage_outcome(m)
+        Stop(m) => raise Stop(m)
       },
     )
   }
@@ -457,7 +463,7 @@ async fn kb_validate(
   for source in request.rules.uses {
     cli_sources.push(
       rule_source(host, source, cwd, openspec, strict_file=true) catch {
-        Stop(m) => return usage_outcome(m)
+        Stop(m) => raise Stop(m)
       },
     )
   }
@@ -509,7 +515,7 @@ async fn kb_validate(
       let base = bundle.root().to_string()
       sources.push(
         rule_source(host, source, base, openspec, strict_file=false) catch {
-          Stop(m) => return usage_outcome(m)
+          Stop(m) => raise Stop(m)
         },
       )
     }
@@ -526,6 +532,20 @@ async fn kb_validate(
     )
     groups.push(([bundle], plan))
   }
+  { loaded, groups, problems, }
+}
+
+///|
+/// `kb validate`.
+async fn kb_validate(
+  host : Host,
+  request : @request.ValidateRequest,
+) -> Outcome {
+  let out = Writer::new(request.format)
+  let { loaded, groups, problems, } = prepare(host, request) catch {
+    Stop(message) => return usage_outcome(message)
+  }
+  let knowledge = loaded.knowledge
   // One validation run for each group, over all the knowledge.
   let reports = []
   for group in groups {

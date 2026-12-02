@@ -81,6 +81,7 @@ pub fn Record::payload(self : Record) -> Json {
         "replaces",
         r.replaces.map(n => Json::string(n.to_string())),
       )
+      put_some(fields, "description", r.description.map(Json::string))
     }
     Profile(p) => {
       fields["name"] = Json::string(p.name)

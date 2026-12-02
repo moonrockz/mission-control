@@ -1,0 +1,333 @@
+///|
+fn layer_name(layer : @packs.LayerOrigin?) -> String {
+  match layer {
+    None => "default"
+    Some(PolicyRoot) => "config"
+    Some(BundleLayer(label)) => "bundle \{label}"
+    Some(CommandLine) => "command line"
+  }
+}
+
+///|
+fn rule_record(rule : @packs.PlannedRule) -> @output.RuleRecord {
+  {
+    name: rule.name,
+    severity: rule.severity,
+    default_severity: rule.default_severity,
+    source: rule.source,
+    layer: layer_name(rule.severity_layer),
+    overridable: rule.overridable,
+    replaces: rule.replaces,
+    description: rule.description,
+  }
+}
+
+///|
+/// The rules of every plan, each one time: the active ones, or all of them.
+fn planned_rules(
+  prepared : Prepared,
+  active_only~ : Bool,
+) -> Array[@packs.PlannedRule] {
+  let out : Array[@packs.PlannedRule] = []
+  for group in prepared.groups {
+    for rule in group.1.rules() {
+      if active_only && !rule.active() {
+        continue
+      }
+      let same = out
+        .iter()
+        .any(r => {
+          r.name == rule.name &&
+          r.source == rule.source &&
+          r.severity == rule.severity &&
+          r.severity_layer == rule.severity_layer
+        })
+      if !same {
+        out.push(rule)
+      }
+    }
+  }
+  out
+}
+
+///|
+/// `kb rules list`: each active rule for the targets and options.
+async fn rules_list(host : Host, request : @request.ValidateRequest) -> Outcome {
+  let out = Writer::new(request.format)
+  let prepared = prepare(host, request) catch {
+    Stop(message) => return usage_outcome(message)
+  }
+  for rule in planned_rules(prepared, active_only=true) {
+    out.record(
+      Rule(rule_record(rule)),
+      "\{rule.name}  \{rule.severity.to_string()}  \{rule.source}  (\{layer_name(rule.severity_layer)})",
+    )
+  }
+  out.done(ExitCode::success())
+}
+
+///|
+/// `kb rules show RULE`: one rule and what the layers did to it.
+async fn rules_show(
+  host : Host,
+  name : @okf.RuleName,
+  request : @request.ValidateRequest,
+) -> Outcome {
+  let out = Writer::new(request.format)
+  let prepared = prepare(host, request) catch {
+    Stop(message) => return usage_outcome(message)
+  }
+  let found = planned_rules(prepared, active_only=false).filter(r => {
+    r.name == name
+  })
+  if found.length() == 0 {
+    return out.fail("no rule has the name '\{name}'")
+  }
+  for rule in found {
+    let lines = [
+      "\{rule.name}",
+      "  description: \{rule.description.unwrap_or("-")}",
+      "  severity: \{rule.severity.to_string()} (default \{rule.default_severity.to_string()}, set by \{layer_name(rule.severity_layer)})",
+      "  source: \{rule.source}, defined by \{rule.defined_in.describe()}",
+      "  overridable: \{rule.overridable}",
+    ]
+    if rule.replaces is Some(old) {
+      lines.push("  replaces: \{old}")
+    }
+    if rule.replaced_by is Some(new) {
+      lines.push("  replaced by: \{new}")
+    }
+    if rule.disabled_by is Some(layer) {
+      lines.push("  turned off by: \{layer.describe()}")
+    }
+    out.record(Rule(rule_record(rule)), lines.join("\n"))
+  }
+  out.done(ExitCode::success())
+}
+
+///|
+/// The packs that `kb rules check` and `kb rules test` read: the given paths,
+/// or the packs of the configuration.
+async fn pack_paths(
+  host : Host,
+  paths : ReadOnlyArray[String],
+) -> Array[String] {
+  if paths.length() > 0 {
+    return paths.iter().map(p => store_text(host.working_dir, p)).collect()
+  }
+  let config = load_config(host) catch { _ => return [] }
+  let (settings, _) = @settings.KbSettings::of_config(config)
+  let base = config_base(config, host.working_dir)
+  settings.uses
+  .iter()
+  .filter_map(u => {
+    match u {
+      PackPath(text) => Some(store_text("/" + base, text))
+      Builtin(_) => None
+    }
+  })
+  .collect()
+}
+
+///|
+async fn read_pack(host : Host, path : String) -> @packs.PackLoad {
+  let origin = @packs.PackOrigin(display_path(host.working_dir, path)) catch {
+    _ => panic()
+  }
+  let text = Ok(host.store.read_text(@okf.StorePath::StorePath(path))) catch {
+    e => Err(@debug.to_string(e))
+  }
+  match text {
+    Ok(t) => @packs.PackLoad::read(origin, t)
+    Err(why) => Invalid(origin, PackError(line=1, problem=Unreadable(why)))
+  }
+}
+
+///|
+/// `kb rules check`: each problem of each pack as a `rule-pack-invalid` finding.
+async fn rules_check(
+  host : Host,
+  paths : ReadOnlyArray[String],
+  format : @request.OutputFormat,
+) -> Outcome {
+  let out = Writer::new(format)
+  let packs = pack_paths(host, paths)
+  let mut problems = 0
+  for path in packs {
+    match read_pack(host, path) {
+      Loaded(_) => ()
+      Invalid(origin, PackError(line~, problem~)) => {
+        problems += 1
+        out.record(
+          Finding({
+            severity: Error,
+            rule: @packs.rule_pack_invalid(),
+            subject: Pack(origin.to_string()),
+            line: Some(line),
+            message: problem.message(),
+            hint: None,
+          }),
+          "\{origin.to_string()}:\{line}: error rule-pack-invalid: \{problem.message()}",
+        )
+      }
+    }
+  }
+  out.message("\{packs.length()} rule packs checked, \{problems} with problems")
+  out.done(if problems > 0 { ExitCode::failure() } else { ExitCode::success() })
+}
+
+///|
+/// The findings of a pack's rules on a fixture directory.
+async fn run_fixture(
+  host : Host,
+  pack : @packs.RulePack,
+  dir : String,
+) -> Array[@okf.Finding] raise Stop {
+  let set = @provider.load_set(host.store, under=store_dir(dir)) catch {
+    e => raise Stop("cannot read the fixture '\{dir}': \{@debug.to_string(e)}")
+  }
+  let under = store_dir(dir) catch {
+    _ => raise Stop("the fixture path '\{dir}' is not valid")
+  }
+  let knowledge = @okf.discover(set, under~)
+  if knowledge.bundles().length() == 0 {
+    raise Stop("the fixture '\{dir}' has no OKF bundle")
+  }
+  @okf.validate(knowledge, [], host.clock, profiles=[pack.profile()])
+  .findings()
+  .iter()
+  .collect()
+}
+
+///|
+fn expected_text(e : @packs.ExpectedFinding) -> String {
+  match e.line {
+    Some(line) => "\{e.rule} \{e.path}:\{line}"
+    None => "\{e.rule} \{e.path}"
+  }
+}
+
+///|
+/// `kb rules test`: runs each test case of each pack on its fixture.
+async fn rules_test(
+  host : Host,
+  paths : ReadOnlyArray[String],
+  format : @request.OutputFormat,
+) -> Outcome {
+  let out = Writer::new(format)
+  let mut failed = 0
+  let mut cases = 0
+  for path in pack_paths(host, paths) {
+    let pack = match read_pack(host, path) {
+      Loaded(pack) => pack
+      Invalid(origin, PackError(line~, problem~)) => {
+        failed += 1
+        out.message("\{origin.to_string()}:\{line}: \{problem.message()}")
+        continue
+      }
+    }
+    for test_case in pack.tests() {
+      cases += 1
+      let dir = store_text("/" + parent_text(path), test_case.fixture())
+      let outcome = test_case.compare(pack, run_fixture(host, pack, dir)) catch {
+        Stop(message) => {
+          out.message(message)
+          { missing: test_case.expect(), unexpected: [], }
+        }
+      }
+      let convert = (e : @packs.ExpectedFinding) => @output.ExpectedFinding::{
+        rule: e.rule,
+        path: e.path,
+        line: e.line,
+      }
+      let record : @output.TestRecord = {
+        pack: pack.origin().to_string(),
+        fixture: test_case.fixture(),
+        missing: ReadOnlyArray::from_array(
+          outcome.missing.iter().map(convert).collect(),
+        ),
+        unexpected: ReadOnlyArray::from_array(
+          outcome.unexpected.iter().map(convert).collect(),
+        ),
+      }
+      let lines = [
+        "\{if record.passed() { "pass" } else { "fail" }} \{record.pack} \{record.fixture}",
+      ]
+      for e in outcome.missing {
+        lines.push("  missing: \{expected_text(e)}")
+      }
+      for e in outcome.unexpected {
+        lines.push("  unexpected: \{expected_text(e)}")
+      }
+      if !record.passed() {
+        failed += 1
+      }
+      out.record(Test(record), lines.join("\n"))
+    }
+  }
+  out.message("\{cases} test cases, \{failed} failed")
+  out.done(if failed > 0 { ExitCode::failure() } else { ExitCode::success() })
+}
+
+///|
+fn profile_of(profile : @request.BuiltinProfile) -> &@okf.Profile {
+  match profile {
+    OpenSpec => @openspec.OpenSpecProfile::OpenSpecProfile()
+  }
+}
+
+///|
+fn profile_description(profile : @request.BuiltinProfile) -> String {
+  match profile {
+    OpenSpec =>
+      "OpenSpec trees: specs, changes, requirements and the EARS check"
+  }
+}
+
+///|
+fn profile_record(profile : @request.BuiltinProfile) -> @output.ProfileRecord {
+  let p = profile_of(profile)
+  let keys = (p.vocabulary() catch { _ => [] }).map(k => k.key.to_string())
+  let rules = []
+  let sets = p.rule_sets() catch { _ => [] }
+  for set in sets {
+    for rule in set.rules() {
+      rules.push(rule.name())
+    }
+  }
+  {
+    name: profile.name(),
+    description: profile_description(profile),
+    keys: ReadOnlyArray::from_array(keys),
+    rules: ReadOnlyArray::from_array(rules),
+  }
+}
+
+///|
+/// `kb profiles list`.
+fn profiles_list(format : @request.OutputFormat) -> Outcome {
+  let out = Writer::new(format)
+  for profile in @request.builtin_profiles {
+    let record = profile_record(profile)
+    out.record(Profile(record), "\{record.name}  \{record.description}")
+  }
+  out.done(ExitCode::success())
+}
+
+///|
+/// `kb profiles show NAME`.
+fn profiles_show(
+  profile : @request.BuiltinProfile,
+  format : @request.OutputFormat,
+) -> Outcome {
+  let out = Writer::new(format)
+  let record = profile_record(profile)
+  let text = [
+    record.name,
+    "  \{record.description}",
+    "  keys: \{record.keys.iter().collect().join(", ")}",
+    "  rules: \{record.rules.iter().map(r => r.to_string()).collect().join(", ")}",
+  ].join("\n")
+  out.record(Profile(record), text)
+  out.done(ExitCode::success())
+}

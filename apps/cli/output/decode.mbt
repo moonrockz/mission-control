@@ -264,6 +264,7 @@ fn decode_record(
         layer: f.text("layer"),
         overridable: f.bool("overridable"),
         replaces: f.text_opt("replaces").map(t => f.rule_name_of("replaces", t)),
+        description: f.text_opt("description"),
       })
     ProfileType =>
       Profile({

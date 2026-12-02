@@ -57,6 +57,11 @@
       "description": "The rule that this rule replaces.",
       "type": "string",
       "x-since": "0.1.0"
+    },
+    "description": {
+      "description": "Text for people: what the rule checks.",
+      "type": "string",
+      "x-since": "0.1.0"
     }
   }
 }

@@ -276,6 +276,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         } else {
           Some(self.rule(8))
         },
+        description: self.text_opt(9),
       })
     3 =>
       Profile({

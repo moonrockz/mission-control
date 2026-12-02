@@ -156,6 +156,7 @@ pub(all) struct RuleRecord {
   layer : String
   overridable : Bool
   replaces : @okf.RuleName?
+  description : String?
 }
 pub fn RuleRecord::equal(Self, Self) -> Bool
 pub fn RuleRecord::not_equal(Self, Self) -> Bool
