@@ -13,6 +13,16 @@ pub(all) suberror DecimalError {
 }
 
 ///|
+pub impl Show for DecimalError with fn output(self, logger) {
+  match self {
+    InvalidDecimal(text~) => logger.write_string("invalid decimal `\{text}`")
+    DivisionByZero => logger.write_string("division by zero")
+    NonIntegerModulo => logger.write_string("modulo requires integer operands")
+    NonFiniteFloat => logger.write_string("non-finite floating-point value")
+  }
+}
+
+///|
 /// Exact arbitrary-precision decimal number represented canonically as
 /// `coeff * 10^exp`. Invariant: if `coeff == 0`, then `exp == 0`; otherwise
 /// `coeff` is not divisible by 10. Structural equality therefore equals

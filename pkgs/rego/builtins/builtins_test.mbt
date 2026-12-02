@@ -31,9 +31,13 @@ test "BuiltinName and BuiltinRegistry enforce invariants and immutability" {
       _ => Ok(None)
     }
   })
-  assert_false(base.contains("custom.double"))
-  assert_true(extended.contains("custom.double"))
-  guard extended.get("custom.double") is Some(entry) else { fail("missing") }
+  assert_false(base.contains(valid))
+  assert_true(extended.contains(valid))
+  guard extended.get(valid) is Some(entry) else { fail("missing") }
+  assert_eq(
+    entry.signature(),
+    @builtins.BuiltinSignature(valid, @builtins.BuiltinArity::fixed(1)),
+  )
   assert_eq(
     entry.call([@value.Value::int(21)], @builtins.BuiltinContext::empty()),
     Some(@value.Value::int(42)),
@@ -48,7 +52,9 @@ test "Tier-1 aggregates, numbers, bitwise, objects, arrays and sets" {
     name : String,
     args : Array[@value.Value],
   ) -> @value.Value? raise {
-    guard reg.get(name) is Some(entry) else { fail("missing builtin \{name}") }
+    guard reg.lookup(name) is Some(entry) else {
+      fail("missing builtin \{name}")
+    }
     entry.call(args, ctx)
   }
 
@@ -110,7 +116,9 @@ test "Tier-1 strings, sprintf, graph.reachable, walk, json/yaml and metadata" {
     name : String,
     args : Array[@value.Value],
   ) -> @value.Value? raise {
-    guard reg.get(name) is Some(entry) else { fail("missing builtin \{name}") }
+    guard reg.lookup(name) is Some(entry) else {
+      fail("missing builtin \{name}")
+    }
     entry.call(args, ctx)
   }
 

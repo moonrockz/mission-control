@@ -37,6 +37,16 @@ fn SlotAlloc::slot_for(self : SlotAlloc, name : String) -> Int32 {
 }
 
 ///|
+fn parse_builtin_name(
+  raw : String,
+  span : @syntax.SourceSpan,
+) -> @builtins.BuiltinName raise CompileError {
+  @builtins.BuiltinName(raw) catch {
+    _ => raise UndefinedFunction(name=raw, span~)
+  }
+}
+
+///|
 fn binary_op_builtin_name(op : @ast.BinaryOp) -> String {
   match op {
     Equal => "equal"
@@ -282,7 +292,7 @@ fn lower_term(
       let dst = alloc.fresh_temp()
       out.push(
         Stmt::CallBuiltin(
-          name="minus",
+          name=parse_builtin_name("minus", term.span()),
           args=ReadOnlyArray::from_array([
             Operand::Const(@value.Value::int(0)),
             inner_op,
@@ -298,7 +308,7 @@ fn lower_term(
       let dst = alloc.fresh_temp()
       out.push(
         Stmt::CallBuiltin(
-          name=binary_op_builtin_name(op),
+          name=parse_builtin_name(binary_op_builtin_name(op), term.span()),
           args=ReadOnlyArray::from_array([l_op, r_op]),
           dst=Some(dst),
         ),
@@ -314,7 +324,7 @@ fn lower_term(
           let k_op = lower_term(k, scope, alloc, grounded, with_mods, out)
           out.push(
             Stmt::CallBuiltin(
-              name="internal.member_3",
+              name=parse_builtin_name("internal.member_3", term.span()),
               args=ReadOnlyArray::from_array([k_op, v_op, d_op]),
               dst=Some(dst),
             ),
@@ -323,7 +333,7 @@ fn lower_term(
         None =>
           out.push(
             Stmt::CallBuiltin(
-              name="internal.member_2",
+              name=parse_builtin_name("internal.member_2", term.span()),
               args=ReadOnlyArray::from_array([v_op, d_op]),
               dst=Some(dst),
             ),
@@ -363,7 +373,7 @@ fn lower_term(
               Variadic => args.length()
             }
             raise WrongArity(
-              name~,
+              name=name.to_string(),
               expected=exp,
               actual=args.length(),
               span=term.span(),
@@ -388,7 +398,7 @@ fn lower_term(
           }
           out.push(
             Stmt::CallBuiltin(
-              name="walk",
+              name=parse_builtin_name("walk", term.span()),
               args=ReadOnlyArray::from_array(arg_ops),
               dst=Some(dst),
             ),
@@ -784,8 +794,8 @@ fn lower_with_modifiers(
         rest.push(parts[i])
       }
       WithTarget::WithData(ReadOnlyArray::from_array(rest))
-    } else if scope.builtins.contains(dotted) || dotted == "walk" {
-      WithTarget::WithBuiltin(dotted)
+    } else if scope.builtins.lookup(dotted) is Some(_) || dotted == "walk" {
+      WithTarget::WithBuiltin(parse_builtin_name(dotted, target_ref.span()))
     } else if scope.env is Some(e) {
       match e.imports.get(parts[0]) {
         Some(imp) => {
@@ -851,8 +861,12 @@ fn lower_with_modifiers(
         }
       }
       if with_val is None &&
-        (scope.builtins.contains(v_dotted) || v_dotted == "walk") {
-        with_val = Some(WithValue::WithBuiltinName(v_dotted))
+        (scope.builtins.lookup(v_dotted) is Some(_) || v_dotted == "walk") {
+        with_val = Some(
+          WithValue::WithBuiltinName(
+            parse_builtin_name(v_dotted, val_term.span()),
+          ),
+        )
       }
     }
     let resolved_val = match with_val {
@@ -1028,7 +1042,6 @@ fn lower_expr_inner(
     }
     Every(key~, value~, domain~, body~) => {
       let dom_op = lower_term(domain, scope, alloc, grounded, wms, out)
-      out.push(Stmt::AssertCollection(dom_op))
       let extra_locals : Map[String, Unit] = Map([])
       let inner_grounded = copy_grounded(grounded)
       let k_slot : Int32? = match key {
@@ -1066,12 +1079,20 @@ fn lower_expr_inner(
       for e in ordered {
         lower_expr(e, inner_scope, alloc, inner_grounded, body_stmts)
       }
-      // `every k, v in dom { body }` == `not (some k, v in dom; not body)`
+      // `every k, v in dom { body }` == `Block([AssertCollection(dom), not (some k, v in dom; not body), Break(0)])`
       let not_inner : Array[Stmt] = [
         Stmt::Scan(domain=dom_op, key_slot=k_slot, val_slot=v_slot),
         Stmt::Not(ReadOnlyArray::from_array(body_stmts)),
       ]
-      out.push(Stmt::Not(ReadOnlyArray::from_array(not_inner)))
+      out.push(
+        Stmt::Block(
+          ReadOnlyArray::from_array([
+            Stmt::AssertCollection(dom_op),
+            Stmt::Not(ReadOnlyArray::from_array(not_inner)),
+            Stmt::Break(0),
+          ]),
+        ),
+      )
     }
     Not(inner) => {
       let inner_stmts : Array[Stmt] = []
@@ -1407,13 +1428,39 @@ fn compile_clause(
     clause, full_path, doc_annotations, pkg_ann_map, subpkg_ann_map,
   )
 
+  // For complete rules with `else` branches, lower the primary clause and its
+  // `else` branches into a structured `Stmt::ElseChain` while retaining
+  // `else_branches` metadata for inspection.
+  let (final_num_slots, final_body, final_val_op) = if clause.param_terms.is_empty() &&
+    !compiled_elses.is_empty() {
+    let all_branches : Array[CompiledBranch] = [
+      {
+        num_slots: alloc.next_slot,
+        body: ReadOnlyArray::from_array(stmts),
+        result: val_op,
+      },
+    ]
+    for eb in compiled_elses {
+      all_branches.push(eb)
+    }
+    (
+      1,
+      ReadOnlyArray::from_array([
+        Stmt::ElseChain(branches=ReadOnlyArray::from_array(all_branches), dst=0),
+      ]),
+      Operand::Local(0),
+    )
+  } else {
+    (alloc.next_slot, ReadOnlyArray::from_array(stmts), val_op)
+  }
+
   {
-    num_slots: alloc.next_slot,
+    num_slots: final_num_slots,
     param_patterns: ReadOnlyArray::from_array(param_pats),
     key_operands: ReadOnlyArray::from_array(key_ops),
     leaf_kind: clause.leaf_kind,
-    value_operand: val_op,
-    body: ReadOnlyArray::from_array(stmts),
+    value_operand: final_val_op,
+    body: final_body,
     else_branches: ReadOnlyArray::from_array(compiled_elses),
     rule_metadata,
     chain_metadata,

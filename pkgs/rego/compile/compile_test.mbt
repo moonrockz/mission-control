@@ -180,14 +180,17 @@ test "Plan IR emission for every, comprehensions, template strings, with and els
   assert_true(clauses[0].rule_metadata is Some(_))
   let mut has_assert_coll = false
   let mut has_not = false
-  for st in clauses[0].body {
-    if st is AssertCollection(_) {
-      has_assert_coll = true
-    }
-    if st is Not(_) {
-      has_not = true
+  fn scan_stmts(stmts : ReadOnlyArray[@compile.Stmt]) -> Unit {
+    for st in stmts {
+      match st {
+        AssertCollection(_) => has_assert_coll = true
+        Not(_) => has_not = true
+        Block(inner) => scan_stmts(inner)
+        _ => ()
+      }
     }
   }
+  scan_stmts(clauses[0].body)
   assert_true(has_assert_coll)
   assert_true(has_not)
 

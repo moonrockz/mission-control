@@ -18,7 +18,7 @@ fn StepCounter::tick(self : StepCounter) -> Unit raise EvalError {
 priv enum OverlayValue {
   OverlayVal(@value.Value)
   OverlayFunc(ReadOnlyArray[String])
-  OverlayBuiltin(String)
+  OverlayBuiltin(@builtins.BuiltinName)
 }
 
 ///|
@@ -27,7 +27,7 @@ priv enum OverlayValue {
 priv struct WithScope {
   input_val : @value.Value?
   data_overlays : Array[(ReadOnlyArray[String], OverlayValue)]
-  builtin_overlays : Map[String, OverlayValue]
+  builtin_overlays : Map[@builtins.BuiltinName, OverlayValue]
   cache : Map[String, @value.Value?]
   in_progress : Map[String, Unit]
 }
@@ -487,7 +487,7 @@ fn VmState::apply_with_overlays(
 ) -> WithScope? raise EvalError {
   let mut next_input = parent.input_val
   let next_data = parent.data_overlays.copy()
-  let next_builtins : Map[String, OverlayValue] = Map([])
+  let next_builtins : Map[@builtins.BuiltinName, OverlayValue] = Map([])
   for k, v in parent.builtin_overlays {
     next_builtins.set(k, v)
   }
@@ -1121,14 +1121,14 @@ fn VmState::eval_func(
 /// Evaluates a registered built-in function, honoring `with` overrides.
 fn VmState::eval_builtin(
   self : VmState,
-  name : String,
+  name : @builtins.BuiltinName,
   args : Array[@value.Value],
   scope : WithScope,
   meta : @builtins.BuiltinContext,
 ) -> @value.Value? raise EvalError {
   self.counter.tick()
   if scope.builtin_overlays.get(name) is Some(ov) {
-    let stripped_builtins : Map[String, OverlayValue] = Map([])
+    let stripped_builtins : Map[@builtins.BuiltinName, OverlayValue] = Map([])
     let callee_scope : WithScope = {
       input_val: scope.input_val,
       data_overlays: scope.data_overlays,
@@ -1602,13 +1602,26 @@ fn VmState::exec_stmts(
         let mut chosen : @value.Value? = None
         for br in branches {
           let br_slots : Array[@value.Value?] = Array::make(br.num_slots, None)
-          self.exec_stmts(br.body, br_slots, frame.scope, meta, true, fn(
+          let mut br_found : @value.Value? = None
+          self.exec_stmts(br.body, br_slots, frame.scope, meta, false, fn(
             sol_slots,
             sol_scope,
           ) raise EvalError {
-            chosen = self.eval_operand(br.result, sol_slots, sol_scope)
+            if self.eval_operand(br.result, sol_slots, sol_scope) is Some(v) {
+              match br_found {
+                Some(prev) =>
+                  if prev != v {
+                    raise Conflict(
+                      path="<else-chain>",
+                      message="else branch produced conflicting values",
+                    )
+                  }
+                None => br_found = Some(v)
+              }
+            }
           })
-          if chosen is Some(_) {
+          if br_found is Some(_) {
+            chosen = br_found
             break
           }
         }
@@ -1894,6 +1907,8 @@ pub fn eval_query(
 
 ///|
 /// Directly evaluates a `data.<path...>` rule or package document in `policy`.
+/// `path` holds arbitrary `data` object keys (`ArrayView[String]`), which have
+/// no character-set restrictions in Rego or JSON.
 pub fn eval_rule(
   policy : @compile.CompiledPolicy,
   path : ArrayView[String],

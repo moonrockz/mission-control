@@ -1,7 +1,8 @@
 ///|
 /// A pure operand read by a Plan VM statement.
+/// Read-only externally; only `pkgs/rego/compile` constructs validated operands.
 #derive(Eq, Debug)
-pub(all) enum Operand {
+pub enum Operand {
   /// Pre-evaluated ground constant value.
   Const(@value.Value)
   /// Local slot index in the current VM frame.
@@ -15,7 +16,7 @@ pub(all) enum Operand {
 ///|
 /// A structural unification pattern (`lhs = rhs` or function parameter pattern).
 #derive(Eq, Debug)
-pub(all) enum Pattern {
+pub enum Pattern {
   /// Constant ground value.
   PConst(@value.Value)
   /// Local slot (bound or unbound).
@@ -33,7 +34,7 @@ pub(all) enum Pattern {
 ///|
 /// One segment of a runtime reference lookup `base[seg0][seg1]...`.
 #derive(Eq, Debug)
-pub(all) enum RefKey {
+pub enum RefKey {
   /// Static string key (from `.ident` or `["str"]`).
   Static(String)
   /// Already-grounded operand key (`[expr]` or `[bound_var]`).
@@ -48,31 +49,31 @@ pub(all) enum RefKey {
 ///|
 /// Target of a `with <target> as <value>` overlay.
 #derive(Eq, Debug)
-pub(all) enum WithTarget {
+pub enum WithTarget {
   /// Overrides `input` or a path under `input` (empty path replaces whole `input`).
   WithInput(ReadOnlyArray[String])
   /// Overrides a path under `data` (static data, virtual rule, or function).
   WithData(ReadOnlyArray[String])
   /// Overrides a registered built-in function name.
-  WithBuiltin(String)
+  WithBuiltin(@builtins.BuiltinName)
 }
 
 ///|
 /// Replacement supplied by a `with <target> as <value>` overlay.
 #derive(Eq, Debug)
-pub(all) enum WithValue {
+pub enum WithValue {
   /// Replaces the target with a runtime value operand.
   WithOperand(Operand)
   /// Replaces a callable target with a user-defined Rego function path.
   WithFuncPath(ReadOnlyArray[String])
   /// Replaces a callable target with another registered built-in.
-  WithBuiltinName(String)
+  WithBuiltinName(@builtins.BuiltinName)
 }
 
 ///|
 /// One resolved `with` modifier overlay.
 #derive(Eq, Debug)
-pub(all) struct WithOverlay {
+pub struct WithOverlay {
   target : WithTarget
   value : WithValue
 }
@@ -80,7 +81,7 @@ pub(all) struct WithOverlay {
 ///|
 /// One part of a compiled Rego template string (`$"..."` or `` $`...` ``).
 #derive(Eq, Debug)
-pub(all) enum CompiledTemplatePart {
+pub enum CompiledTemplatePart {
   /// Literal text segment.
   Lit(String)
   /// Interpolated expression evaluated in a mini-block yielding `slot`.
@@ -91,7 +92,7 @@ pub(all) enum CompiledTemplatePart {
 ///|
 /// A compiled branch inside an `else` chain.
 #derive(Eq, Debug)
-pub(all) struct CompiledBranch {
+pub struct CompiledBranch {
   num_slots : Int32
   body : ReadOnlyArray[Stmt]
   result : Operand
@@ -100,7 +101,7 @@ pub(all) struct CompiledBranch {
 ///|
 /// A structured Plan VM instruction.
 #derive(Eq, Debug)
-pub(all) enum Stmt {
+pub enum Stmt {
   /// Structured nested block; `Break(depth)` exits `depth + 1` enclosing blocks.
   Block(ReadOnlyArray[Stmt])
   /// Breaks out of `depth` enclosing `Block` statements (0 = innermost).
@@ -128,7 +129,11 @@ pub(all) enum Stmt {
   /// Invokes a built-in (respecting active `with` overrides).
   /// Fails if the built-in returns `None` (undefined).
   /// If `dst` is `Some(slot)`, binds result into `slot`.
-  CallBuiltin(name~ : String, args~ : ReadOnlyArray[Operand], dst~ : Int32?)
+  CallBuiltin(
+    name~ : @builtins.BuiltinName,
+    args~ : ReadOnlyArray[Operand],
+    dst~ : Int32?,
+  )
   /// Evaluates a virtual rule document at `path` under `data`, respecting `with`
   /// overrides and memoization. Fails if undefined.
   CallRule(path~ : ReadOnlyArray[String], dst~ : Int32)
@@ -177,7 +182,7 @@ pub(all) enum Stmt {
 /// Leaf contribution mode for dynamic ref-head object clauses (`a.b[c].d := v`
 /// or `a.b[c].d contains v`).
 #derive(Eq, Debug)
-pub(all) enum DynamicLeafKind {
+pub enum DynamicLeafKind {
   /// Assigns a complete value at the dynamic key path (conflict if unequal).
   DynamicValue
   /// Inserts a member into a partial set at the dynamic key path.
@@ -188,7 +193,7 @@ pub(all) enum DynamicLeafKind {
 /// A compiled clause for a complete rule, partial set, partial object, dynamic
 /// ref-head rule, or user-defined function.
 #derive(Eq, Debug)
-pub(all) struct CompiledClause {
+pub struct CompiledClause {
   num_slots : Int32
   param_patterns : ReadOnlyArray[Pattern]
   key_operands : ReadOnlyArray[Operand]
@@ -203,7 +208,7 @@ pub(all) struct CompiledClause {
 ///|
 /// A node in the compiled `data.*` virtual document tree.
 #derive(Eq, Debug)
-pub(all) enum CompiledRuleNode {
+pub enum CompiledRuleNode {
   /// Pure package / namespace container with child nodes.
   Package(children~ : ReadOnlyArray[(String, CompiledRuleNode)])
   /// Complete rule producing a single value (with optional ground or

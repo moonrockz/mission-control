@@ -13,6 +13,17 @@ pub(all) suberror ValueError {
 }
 
 ///|
+pub impl Show for ValueError with fn output(self, logger) {
+  match self {
+    InvalidNumber(err) => Show::output(err, logger)
+    InvalidJson(message~) => logger.write_string("invalid JSON: \{message}")
+    InvalidYaml(message~) => logger.write_string("invalid YAML: \{message}")
+    MultipleYamlDocuments(count~) =>
+      logger.write_string("expected one YAML document, found \{count}")
+  }
+}
+
+///|
 /// Explicit lexicographic Unicode code-point string comparison, independent of
 /// string length, matching OPA's Go string ordering across all four targets.
 fn cmp_string_lex(a : String, b : String) -> Int32 {

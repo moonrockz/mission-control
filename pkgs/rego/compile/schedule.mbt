@@ -2,7 +2,7 @@
 /// Resolved target of a call expression `callee(args...)`.
 priv enum ResolvedCallee {
   CalleeUserFunc(path~ : Array[String], arity~ : Int32)
-  CalleeBuiltin(name~ : String, arity~ : @builtins.BuiltinArity)
+  CalleeBuiltin(name~ : @builtins.BuiltinName, arity~ : @builtins.BuiltinArity)
   CalleeWalk
 }
 
@@ -180,8 +180,8 @@ fn ScopeCtx::resolve_callee(
     }
   }
   // 3. Resolve registered built-in
-  if self.builtins.get(raw_dotted) is Some(entry) {
-    return CalleeBuiltin(name=raw_dotted, arity=entry.arity())
+  if self.builtins.lookup(raw_dotted) is Some(entry) {
+    return CalleeBuiltin(name=entry.name(), arity=entry.arity())
   }
   raise UndefinedFunction(name=raw_dotted, span=callee.span())
 }
@@ -495,15 +495,15 @@ fn compute_body_outer_deps(
     match e.kind() {
       Term(t) =>
         if t.kind() is Call(callee~, args~) {
-          let resolved = inner_scope.resolve_callee(callee, e.with_modifiers()) catch {
-            _ =>
-              CalleeBuiltin(name="", arity=@builtins.BuiltinArity::variadic())
-          }
-          let is_rel = match resolved {
-            CalleeWalk => args.length() == 2
-            CalleeBuiltin(arity=Fixed(n), ..) => args.length() == n + 1
-            CalleeUserFunc(arity~, ..) =>
-              arity >= 0 && args.length() == arity + 1
+          let is_rel = try {
+            match inner_scope.resolve_callee(callee, e.with_modifiers()) {
+              CalleeWalk => args.length() == 2
+              CalleeBuiltin(arity=Fixed(n), ..) => args.length() == n + 1
+              CalleeUserFunc(arity~, ..) =>
+                arity >= 0 && args.length() == arity + 1
+              _ => false
+            }
+          } catch {
             _ => false
           }
           if is_rel {
@@ -666,7 +666,7 @@ fn is_with_builtin_ref(term : @ast.Term, scope : ScopeCtx) -> Bool {
   match extract_dotted_name(term) {
     Some(parts) => {
       let dotted = parts.join(".")
-      scope.builtins.contains(dotted) || dotted == "walk"
+      scope.builtins.lookup(dotted) is Some(_) || dotted == "walk"
     }
     None => false
   }

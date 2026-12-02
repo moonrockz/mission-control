@@ -14,6 +14,21 @@ pub(all) suberror BuiltinError {
 }
 
 ///|
+pub impl Show for BuiltinError with fn output(self, logger) {
+  match self {
+    InvalidName(text~) => logger.write_string("invalid built-in name `\{text}`")
+    InvalidArity(arity~) =>
+      logger.write_string("invalid built-in arity \{arity}")
+    WrongArity(name~, expected~, actual~) =>
+      logger.write_string(
+        "built-in `\{name}` expected \{expected} arguments, got \{actual}",
+      )
+    EvalFailure(name~, message~) =>
+      logger.write_string("built-in `\{name}` failed: \{message}")
+  }
+}
+
+///|
 fn is_valid_builtin_segment(seg : StringView) -> Bool {
   if seg.is_empty() {
     return false
@@ -258,16 +273,17 @@ fn BuiltinRegistry::from_entries(
 }
 
 ///|
-/// Looks up a built-in by name string in O(log n).
+/// Looks up a built-in by validated `BuiltinName` in O(log n).
 pub fn BuiltinRegistry::get(
   self : BuiltinRegistry,
-  name : String,
+  name : BuiltinName,
 ) -> BuiltinEntry? {
+  let key = name.to_string()
   let mut lo = 0
   let mut hi = self.entries.length() - 1
   while lo <= hi {
     let mid = lo + (hi - lo) / 2
-    let cmp = self.entries[mid].0.compare(name)
+    let cmp = self.entries[mid].0.compare(key)
     if cmp == 0 {
       return Some(self.entries[mid].1)
     } else if cmp < 0 {
@@ -280,9 +296,36 @@ pub fn BuiltinRegistry::get(
 }
 
 ///|
-/// Reports whether a built-in with `name` is registered.
-pub fn BuiltinRegistry::contains(self : BuiltinRegistry, name : String) -> Bool {
+/// Reports whether a built-in with validated `name` is registered.
+pub fn BuiltinRegistry::contains(
+  self : BuiltinRegistry,
+  name : BuiltinName,
+) -> Bool {
   self.get(name) is Some(_)
+}
+
+///|
+/// Boundary helper that parses a raw dotted name and looks up its entry,
+/// returning `None` if the name is malformed or unregistered.
+pub fn BuiltinRegistry::lookup(
+  self : BuiltinRegistry,
+  raw_name : String,
+) -> BuiltinEntry? {
+  let parsed = BuiltinName(raw_name) catch { _ => return None }
+  self.get(parsed)
+}
+
+///|
+/// Returns a new immutable registry with `signature` registered (or replaced).
+pub fn BuiltinRegistry::with_signature(
+  self : BuiltinRegistry,
+  signature : BuiltinSignature,
+  func : (ReadOnlyArray[@value.Value], BuiltinContext) -> Result[
+    @value.Value?,
+    BuiltinError,
+  ],
+) -> BuiltinRegistry {
+  self.with_builtin(signature.name(), signature.arity(), func)
 }
 
 ///|

@@ -204,6 +204,8 @@ pub fn eval_query_source(
 
 ///|
 /// Directly evaluates a `data.<path...>` rule or package document in `policy`.
+/// `path` holds arbitrary `data` object keys (`ArrayView[String]`), which have
+/// no character-set restrictions in Rego or JSON.
 pub fn eval_rule(
   policy : @compile.CompiledPolicy,
   path : ArrayView[String],
