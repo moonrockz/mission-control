@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-kb-validate-command: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; --accent: #0f766e; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; --accent: #5eead4; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+svg .box { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+svg .core { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+svg text { fill: var(--fg); font: 13px system-ui, sans-serif; }
+svg .small { fill: var(--muted); font-size: 11px; }
+svg .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#head); }
+svg #head path { fill: var(--muted); }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>add-kb-validate-command: design</h1>
+<p class="meta">OpenSpec change | 2026-12-01 | proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a>
+  <ul>
+  <li><a href="#cmd-1">CMD-1. Command tree in the contracts</a></li>
+  <li><a href="#cmd-2">CMD-2. Parse arguments once into a request</a></li>
+  <li><a href="#cfg-1">CFG-1. Configuration through moon-lander</a></li>
+  <li><a href="#cfg-2">CFG-2. Bundle rules in the root index</a></li>
+  <li><a href="#pack-1">PACK-1. Rule packs become profiles</a></li>
+  <li><a href="#pack-2">PACK-2. A closed set of checks</a></li>
+  <li><a href="#pack-3">PACK-3. Layer merge as a pure fold</a></li>
+  <li><a href="#val-1">VAL-1. Rules see the bundle, targets filter the report</a></li>
+  <li><a href="#val-2">VAL-2. One validation run for each rule plan</a></li>
+  <li><a href="#val-3">VAL-3. Related documents in the graph</a></li>
+  <li><a href="#out-1">OUT-1. The JSONL line model</a></li>
+  <li><a href="#out-2">OUT-2. Streams, errors and exit codes</a></li>
+  <li><a href="#tgt-1">TGT-1. Targets and file access</a></li>
+  </ul>
+</li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the motivation. The requirements are in the change-local specs: <a href="specs/cli/kb-validate/spec.md">cli/kb-validate</a>, <a href="specs/cli/kb-rules/spec.md">cli/kb-rules</a>, <a href="specs/cli/configuration/spec.md">cli/configuration</a>, <a href="specs/cli/jsonl-output/spec.md">cli/jsonl-output</a>, <a href="specs/okf/rule-packs/spec.md">okf/rule-packs</a>, and the deltas for <a href="specs/contracts/commands/spec.md">contracts/commands</a>, <a href="specs/cli/exit-codes/spec.md">cli/exit-codes</a>, <a href="specs/okf/relationships/spec.md">okf/relationships</a> and <a href="specs/okf/validation/spec.md">okf/validation</a>.</p>
+<p>The current state that shapes this design:</p>
+<ul>
+<li><code>apps/cli</code> has a flat <code>run(args) -&gt; Run</code> function with two results, <code>Text</code> and <code>Unknown</code>. It imports only <code>moonrockz/mission-control-contracts</code>. Its preferred target is <code>wasm</code>, so <code>moonx</code> runs it, and it has argument files for <code>js</code> and for the other targets.</li>
+<li><code>pkgs/contracts</code> has <code>pub(all) enum Command { Help, Version }</code>, with <code>name</code>, <code>proton_id</code> and <code>description</code>.</li>
+<li><code>moonrockz/okf</code> already has the validation engine. <code>validate(knowledge, rule_sets, clock, config~, resolver?, profiles~)</code> builds the graph with the profile relations and returns a sorted <code>Report</code>. A <code>Rule</code> is a name, a default severity and a closure over <code>ValidationContext</code>. <code>Profile</code> is an open trait. <code>ValidationConfig</code> holds severity overrides and disabled rules. <code>Filter</code> has the cases <code>TypeIs</code>, <code>StatusIs</code>, <code>Current</code>, <code>HasTag</code>, <code>InBundle</code> and <code>FieldIs</code>. <code>Graph</code> has <code>backlinks</code> and <code>linked_from</code>.</li>
+<li>The OKF file store <code>moonrockz/okf/fs</code> supports <code>native</code> and <code>wasm</code>. <code>moonrockz/okf/fs/node</code> supports <code>js</code>.</li>
+<li><code>moonrockz/moon-lander-config</code> (0.11.0) finds configuration files with pure discovery: it asks the host for file-tree entries with a <code>Need</code>/<code>Done</code> protocol and records the origin of each value.</li>
+</ul>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong></p>
+<ul>
+<li>Keep every rule decision in pure code that builds and tests on <code>wasm</code>, <code>wasm-gc</code>, <code>js</code> and <code>native</code>. The CLI only reads files, reads arguments and writes output.</li>
+<li>Run a rule pack, a built-in profile and the built-in rule sets through one path: the existing <code>validate</code> function.</li>
+<li>Give the same JSONL shape for all commands, so that later nouns reuse it without change.</li>
+</ul>
+<p><strong>Non-goals:</strong></p>
+<ul>
+<li>A general argument-parsing library. The parser covers the commands of this change.</li>
+<li>Speed work for large workspaces beyond one load of each bundle for each run.</li>
+<li>A stable public MoonBit API for the record model. The JSONL contract is stable; the MoonBit types behind it can change.</li>
+</ul>
+
+<h2 id="decisions">Decisions</h2>
+<p>The decisions follow one journey. A team keeps decision records in the bundle <code>design</code> under <code>docs/design</code>. The repository has <code>.config/mission-control/config.yaml</code>, which turns on the house rule pack and marks one rule as overridable. The bundle carries its own pack. A developer edits <code>docs/design/decisions/0001.md</code> and runs:</p>
+<pre><code class="language-console">$ mission-control kb validate docs/design/decisions/0001.md --related --format jsonl</code></pre>
+
+<svg viewBox="0 0 960 300" role="img" aria-labelledby="flow-title flow-desc">
+<title id="flow-title">Data flow of kb validate</title>
+<desc id="flow-desc">The CLI shell parses arguments, finds configuration and loads bundles. The pure core merges rule layers, validates, walks related documents and restricts the report. The shell then writes JSONL.</desc>
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text x="20" y="22">Imperative shell (apps/cli)</text>
+<rect class="box" x="20" y="34" width="170" height="64" rx="6"/><text x="34" y="60">parse arguments</text><text class="small" x="34" y="80">ValidateRequest (CMD-2)</text>
+<rect class="box" x="220" y="34" width="170" height="64" rx="6"/><text x="234" y="60">find config files</text><text class="small" x="234" y="80">moon-lander (CFG-1)</text>
+<rect class="box" x="420" y="34" width="170" height="64" rx="6"/><text x="434" y="60">load bundles, packs</text><text class="small" x="434" y="80">okf fs store (TGT-1)</text>
+<rect class="box" x="770" y="34" width="170" height="64" rx="6"/><text x="784" y="60">write records</text><text class="small" x="784" y="80">text or JSONL (OUT-1)</text>
+<path class="arrow" d="M190,66 L218,66"/><path class="arrow" d="M390,66 L418,66"/>
+<text x="20" y="150">Pure core (moonrockz/okf, moonrockz/okf/packs, apps/cli/output)</text>
+<rect class="core" x="20" y="162" width="170" height="70" rx="6"/><text x="34" y="190">parse packs</text><text class="small" x="34" y="210">RulePack (PACK-1, PACK-2)</text>
+<rect class="core" x="220" y="162" width="170" height="70" rx="6"/><text x="234" y="190">merge layers</text><text class="small" x="234" y="210">RulePlan (PACK-3)</text>
+<rect class="core" x="420" y="162" width="170" height="70" rx="6"/><text x="434" y="190">validate</text><text class="small" x="434" y="210">whole bundle (VAL-1, VAL-2)</text>
+<rect class="core" x="620" y="162" width="170" height="70" rx="6"/><text x="634" y="190">related + restrict</text><text class="small" x="634" y="210">target set (VAL-3)</text>
+<path class="arrow" d="M505,98 L105,160"/><path class="arrow" d="M190,197 L218,197"/><path class="arrow" d="M390,197 L418,197"/><path class="arrow" d="M590,197 L618,197"/><path class="arrow" d="M790,190 L850,100"/>
+<text class="small" x="20" y="280">The shell answers each file request of the core and of moon-lander. No core function reads the disk or the clock.</text>
+</svg>
+
+<h3 id="cmd-1">CMD-1. Command tree in the contracts</h3>
+<p>The first step parses <code>kb validate</code>. The contracts must know every command, because the CLI, the web UI and the desktop shell share them. A flat enum cannot express nouns and verbs without names such as <code>KbRulesList</code>, so the command becomes a tree of enums, one level for each noun:</p>
+<pre><code class="language-moonbit">pub(all) enum Command {
+  Help
+  Version
+  Kb(KbCommand)
+  Config(ConfigCommand)
+}
+
+pub(all) enum KbCommand {
+  Validate
+  Rules(RulesCommand)      // List | Show | Check | Test
+  Profiles(ProfilesCommand) // List | Show
+}
+
+pub(all) enum ConfigCommand { Show }
+
+/// Parses the leading words of the arguments. Returns the command and the
+/// number of words it used, so the CLI parses the rest as options.
+pub fn Command::Command(words : ArrayView[String]) -&gt; (Command, Int) raise CommandError</code></pre>
+<p><code>Command::path()</code> gives the words (<code>["kb", "validate"]</code>). <code>proton_id()</code> joins them with dots after <code>mission-control.</code>, so <code>Version</code> keeps <code>mission-control.version</code>. <code>commands</code> stays the help list, now as a tree for the help text. A noun without a verb (<code>mission-control kb</code>) parses to the help of that noun.</p>
+<p><strong>Alternatives:</strong> a command path as a validated string type. That keeps the enum small, but the CLI and the shells would then match on text and lose exhaustive checks. Flat top-level verbs (<code>mission-control validate</code>) were rejected in the exploration, because Mission Control will host other domains.</p>
+
+<h3 id="cmd-2">CMD-2. Parse arguments once into a request</h3>
+<p>After the command, the CLI parses the options of that command into one typed request. Every rule of an option is checked here, one time:</p>
+<pre><code class="language-moonbit">struct ValidateRequest {
+  targets : TargetSpec          // Paths(Array[TargetPath]) | Stdin | CurrentDir
+  select : Array[@okf.Filter]   // from --select KEY=VALUE
+  related : Related?            // Related(depth : RelatedDepth, direction : Direction)
+  uses : Array[RuleSource]      // Builtin(ProfileName) | Pack(PackPath)
+  severities : Array[(@okf.RuleName, @okf.Severity)]
+  skips : Array[@okf.RuleName]
+  strict : Bool
+  format : OutputFormat         // Text | Jsonl
+}</code></pre>
+<p><code>RelatedDepth</code> is a smart constructor that refuses 0. <code>Direction</code> is <code>Both | Out | In</code>. A usage error is a typed <code>UsageError</code> that names the option and the value; the shell prints it and exits with 2. <code>--use</code> decides between a built-in name and a path in the shell, because it must test whether the file exists: a known profile name wins, then an existing file, else a usage error.</p>
+<p><strong>Alternatives:</strong> an argument library. No MoonBit library that the workspace already uses covers subcommands and typed values, and a hand parser for these options is small and fully testable.</p>
+
+<h3 id="cfg-1">CFG-1. Configuration through moon-lander</h3>
+<p>Next the CLI finds the configuration. It uses <code>moonrockz/moon-lander-config/conventions</code> with <code>app_dirs("mission-control")</code> and the YAML format only. The <code>formats</code> virtual package override in <code>apps/cli/moon.pkg</code> selects YAML, so the other parsers do not go into the binary. The discovery is pure. The shell answers each <code>Need</code> request with the OKF file store, which works on <code>native</code> and <code>wasm</code>, and with the Node store on <code>js</code>. So the CLI does not need the moon-lander host package, which supports only <code>native</code> and <code>js</code>.</p>
+<p>For the journey, the merged configuration is:</p>
+<pre><code class="language-yaml"># .config/mission-control/config.yaml
+kb:
+  use: [./rules/house.yaml]
+  severity: { concept-missing-title: error }
+  overridable: [stale-after-passed]</code></pre>
+<p>The CLI decodes the <code>kb</code> section into a typed <code>KbSettings</code> value. moon-lander reports unknown keys; the CLI turns each into a finding with the config file as subject. A file that does not parse stops the run with an <code>error</code> record and exit code 1, because the rules are then unknown. <code>config show</code> prints each merged value with the origin that moon-lander records.</p>
+<p><strong>Alternatives:</strong> our own file search. It would repeat the moon-lander conventions and lose the origin of each value.</p>
+
+<h3 id="cfg-2">CFG-2. Bundle rules in the root index</h3>
+<p>Then the CLI loads the bundle <code>design</code>. Its root <code>index.md</code> carries the bundle layer:</p>
+<pre><code class="language-yaml">---
+okf_version: "0.3"
+x-mission-control:
+  use: [.rules/decisions.yaml]
+  disable: [stale-after-passed]
+---</code></pre>
+<p>The key starts with <code>x-</code>, so OKF conformance does not report it as unknown. The CLI reads it from the loaded bundle and decodes it into the same <code>KbSettings</code> type, without <code>overridable</code>, which only the policy root can set. Pack paths resolve from the bundle root. The rules travel with the bundle, and the web UI and the desktop shell can read them with no file search.</p>
+<p><strong>Alternatives:</strong> a moon-lander member file in each bundle directory. It is out of scope; see the proposal. A profile bundle key would also work, but the layer is not a profile, so a plain read is clearer.</p>
+
+<h3 id="pack-1">PACK-1. Rule packs become profiles</h3>
+<p>Now the core parses the two packs. A new package, <code>moonrockz/okf/packs</code>, holds the format. It has no I/O and imports only <code>moonrockz/okf</code> and the YAML parser that <code>moonrockz/okf</code> already uses. The states have their own types, so a caller cannot run a pack that did not parse:</p>
+<pre><code class="language-moonbit">/// Parses YAML text. Raises PackError with the line and the broken rule.
+pub fn RulePack::RulePack(origin : PackOrigin, text : String) -&gt; RulePack raise PackError
+
+/// A RulePack as an okf profile: name, vocabulary and one rule set.
+pub fn RulePack::profile(self : RulePack) -&gt; &amp;@okf.Profile
+
+pub fn RulePack::tests(self : RulePack) -&gt; ReadOnlyArray[PackTest]</code></pre>
+<p>Because a pack becomes a <code>&amp;Profile</code>, the existing <code>validate</code> runs it with no change, and the existing vocabulary logic makes its keys known. A pack that does not parse gives a <code>rule-pack-invalid</code> error with a new finding subject, <code>PackSubject(PackOrigin)</code>, that sorts after the config and before the profiles. The other packs still run.</p>
+<p><strong>Alternatives:</strong> an expression language (for example CEL-like predicates) in the pack. It gives more power, but it needs an interpreter in the core and makes error messages harder. External command rules come in the next change for the cases that data cannot express.</p>
+
+<h3 id="pack-2">PACK-2. A closed set of checks</h3>
+<p>Each pack rule has a selector and exactly one check. Both are closed types:</p>
+<pre><code class="language-moonbit">enum Check {
+  Require(ReadOnlyArray[@okf.FieldKey])
+  OneOf(@okf.FieldKey, ReadOnlyArray[String])
+  Links(to~ : Selector, min~ : Int, max~ : Int?)
+  Unique(@okf.FieldKey)
+  Section(String)
+}
+
+struct Selector { filters : ReadOnlyArray[@okf.Filter] }</code></pre>
+<p>The selector maps to the existing <code>Filter</code> cases, so <code>select</code> in a pack and <code>--select</code> on the command line match documents the same way. <code>Links</code> counts outgoing graph edges to <code>Doc</code> targets that match its selector. <code>Unique</code> groups the selected documents by value. <code>Section</code> uses <code>Document::section</code>. The parser refuses <code>min</code> greater than <code>max</code>.</p>
+
+<h3 id="pack-3">PACK-3. Layer merge as a pure fold</h3>
+<p>The core now merges the layers for the bundle <code>design</code>. The input is the policy root (the merged configuration and its packs), the bundle layer and the command-line layer:</p>
+<pre><code class="language-moonbit">enum LayerOrigin { PolicyRoot, Bundle(@okf.BundleLabel), CommandLine }
+
+struct Layer {
+  origin : LayerOrigin
+  sources : ReadOnlyArray[RuleSource]   // built-in profiles and parsed packs
+  severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  disabled : ReadOnlyArray[@okf.RuleName]
+  overridable : ReadOnlyArray[@okf.RuleName]   // read only from PolicyRoot
+}
+
+/// Folds the layers from the policy root to the most specific one.
+pub fn RulePlan::merge(builtin : ArrayView[@okf.RuleSet], layers : ArrayView[Layer]) -&gt; RulePlan</code></pre>
+<p><code>RulePlan</code> gives the rule sets, the profiles and a <code>ValidationConfig</code> for <code>validate</code>, the origin of each effective severity, the replacement links, and the policy findings (<code>rule-override-refused</code>, <code>rule-disabled</code>). A replacement in a pack rule removes the replaced rule from the plan for that layer and below. A refused change keeps the earlier value. Severity order is <code>info &lt; warn &lt; error</code>.</p>
+<p>In the journey, the bundle disables <code>stale-after-passed</code>. The policy root lists it as overridable, so the plan drops it and adds a <code>rule-disabled</code> information finding for <code>design</code>. If the bundle had disabled a rule of the house pack, the plan would keep the rule and add <code>rule-override-refused</code>.</p>
+<p>The CLI flags are a layer too. So <code>--skip</code> works only for overridable rules. This keeps CI honest: a CI script cannot skip a house rule by accident. A user who wants to see only some rules can filter the JSONL output.</p>
+<p><strong>Alternatives:</strong> plain layering (the most specific layer wins). It is simpler, but one line in a copied bundle could hide problems. This was decided in the exploration.</p>
+
+<h3 id="val-1">VAL-1. Rules see the bundle, targets filter the report</h3>
+<p>The targets of the journey are one file and its related documents. The rules still run over all loaded bundles, because many rules read across documents: a broken link is reported on the document that has it, and index drift is reported on the index. After validation, <code>Report::restrict(subjects)</code> keeps the findings for the target set and every finding whose subject is not a document. It counts the severities again, so <code>fails</code> and the summary agree with what the user sees.</p>
+<p>The CLI loads each bundle that holds a target, not every bundle under the current directory. A directory target loads the bundles at or under it.</p>
+
+<h3 id="val-2">VAL-2. One validation run for each rule plan</h3>
+<p>The bundle layer can differ between bundles, so two bundles can have two plans. <code>validate</code> takes one set of rules for all the knowledge. The CLI groups the bundles by plan, runs <code>validate</code> one time for each distinct plan over all loaded bundles, so cross-bundle links still resolve, and keeps from each run only the findings for bundles of that plan. It keeps the non-document findings from all runs, with duplicates removed. Then it merges and sorts the findings with the existing order.</p>
+<p>In most runs every bundle has the same plan, so there is one run. <strong>Alternative:</strong> a per-bundle config inside <code>validate</code>. That changes the core API for a rare case; it can come later if runs get slow.</p>
+
+<h3 id="val-3">VAL-3. Related documents in the graph</h3>
+<p><code>--related</code> uses a new <code>Graph::related(start, depth, direction)</code> in <code>moonrockz/okf</code>. It is a breadth-first walk with a visited set. It treats index and log documents (<code>DocKind</code>) as leaves: it adds them but does not expand them. It follows <code>Doc</code> targets in any loaded bundle, and it skips file, URI, fragment and broken targets. For a target path with no document, <code>Graph::broken_links_to(path)</code> gives the sources of broken links to it; a new map from broken target path to sources, built in <code>Graph::build</code>, makes this lookup cheap.</p>
+<p>The walk must use the graph that <code>validate</code> builds with the profiles, so that OpenSpec relations count. The CLI builds this graph with the same profiles and link resolver that it gives to <code>validate</code>.</p>
+<pre><code class="language-text">  0001.md --links--&gt; intents/0004.md          depth 1, both directions
+     ^                                        target set:
+     +--links-- 0007.md                         0001.md, intents/0004.md,
+     +--links-- index.md (leaf, not expanded)   0007.md, index.md</code></pre>
+<p>Supersession chains by register record ID are not graph edges and are not followed. The proposal lists this as out of scope.</p>
+
+<h3 id="out-1">OUT-1. The JSONL line model</h3>
+<p>The run ends with the output. One package in the CLI, <code>apps/cli/output</code>, has no I/O and models a line:</p>
+<pre><code class="language-moonbit">struct Line { version : RecordVersion, record : Record }
+
+enum Record {
+  Finding(FindingRecord)
+  Summary(SummaryRecord)
+  Rule(RuleRecord)
+  Profile(ProfileRecord)
+  Test(TestRecord)
+  Setting(SettingRecord)
+  Error(ErrorRecord)
+}
+
+/// Wraps @contracts.Version. Only the type is shared, not the value.
+struct RecordVersion { value : @contracts.Version }
+
+enum Compatibility { Compatible, Incompatible }
+
+fn RecordVersion::compatible(supported : RecordVersion, read : RecordVersion) -&gt; Compatibility
+
+suberror LineError {
+  NoRecordKey
+  SeveralRecordKeys(Array[String])
+  UnknownRecordType(String)
+  UnsupportedVersion(String, RecordVersion)
+}</code></pre>
+<p>The derived <code>ToJson</code> writes an enum as an array, so <code>Line</code> has its own <code>ToJson</code> and <code>FromJson</code>. The writer writes <code>v</code> first and the record key second. The reader removes the reserved keys (<code>v</code>, <code>seq</code>, <code>ts</code>, <code>run</code>, <code>src</code>), requires exactly one key left, and parses the payload for that type. Compatibility uses the pair (major, minor) while the major part is 0, and the major part after that.</p>
+<p>The journey prints:</p>
+<pre><code class="language-json">{"v":"0.1.0","finding":{"severity":"info","rule":"rule-disabled","bundle":"design","path":"/index.md","message":"The bundle turns off stale-after-passed."}}
+{"v":"0.1.0","finding":{"severity":"error","rule":"decision-needs-owner","bundle":"design","path":"/decisions/0001.md","line":1,"message":"The decision has no owner.","hint":"Add owner to the frontmatter."}}
+{"v":"0.1.0","summary":{"errors":1,"warnings":0,"info":1,"fails":true,"checked":4}}</code></pre>
+<p>The JSON Schemas go in <code>apps/cli/schemas/&lt;type&gt;/&lt;line&gt;.json</code> (for example <code>finding/0.1.json</code>). Each field has <code>x-since</code>. A test encodes a sample of each record type and checks it against its schema.</p>
+<p><strong>Alternatives:</strong> <code>{"kind":"finding",...}</code> and a wrapped <code>{"v":...,"event":{...}}</code>. Both were compared in the exploration. The sibling key keeps jq paths short (<code>.finding // empty</code>) and leaves room for envelope fields.</p>
+
+<h3 id="out-2">OUT-2. Streams, errors and exit codes</h3>
+<p>Records go only to standard output. Messages for people go only to standard error. In text mode, the CLI prints findings in the form <code>path:line: severity rule: message</code> and a summary line. A run that fails after it starts, for example an unreadable file, writes an <code>error</code> record as its last JSONL line and exits with 1. A usage error never writes records; it prints to standard error and exits with 2. <code>Run</code> grows from <code>Text | Unknown</code> into a result that holds the lines to write and an <code>ExitCode</code>, so the core decides and the shell only writes.</p>
+
+<h3 id="tgt-1">TGT-1. Targets and file access</h3>
+<p>The CLI resolves each path target to a store path. For a file, it walks up to the nearest directory with a root <code>index.md</code> to find the bundle. For a directory, it loads the bundles at or under it. It reads files through <code>moonrockz/okf/fs</code> on <code>native</code> and <code>wasm</code>, and <code>moonrockz/okf/fs/node</code> on <code>js</code>, with per-target files in <code>apps/cli/moon.pkg</code> as the argument files do now. The time for stale checks comes from a clock that the shell gives to the core.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>[Dependency versions] <code>moon-lander-config</code> 0.11.0 imports <code>moonbit-community/yaml@0.0.8</code> and <code>moonbitlang/async@0.22.5</code>; <code>moonrockz/okf</code> uses <code>yaml@0.0.10</code>. The versions can conflict, or the module can be missing from mooncakes.io.</td><td>Task group 1 is a spike: add the dependency, build all four targets and check that mooncakes.io has the version. If it fails, ask for a moon-lander release before the other groups.</td></tr>
+<tr><td>[Breaking contracts] The <code>Command</code> enum change breaks code that matches on it.</td><td>Update <code>apps/web</code> and <code>apps/desktop</code> in the same change, and mark the change as breaking in the changelog. The Proton ID of <code>version</code> does not change.</td></tr>
+<tr><td>[Policy surprises] A user does not know why a <code>--skip</code> or a bundle <code>disable</code> has no effect.</td><td>Each refusal is a finding that names the rule, the layer and the fix (<code>kb.overridable</code>). <code>kb rules show</code> prints each layer that changed a rule.</td></tr>
+<tr><td>[Run time] Several rule plans mean several validation runs.</td><td>One run for each distinct plan, not for each bundle. Measure in the acceptance suite with two bundles; revisit with VAL-2's alternative if needed.</td></tr>
+<tr><td>[Related gaps] <code>--related</code> does not follow supersession by record ID or name the relation kind.</td><td>Document the gaps in the command help and the spec purpose. They are out of scope and listed in the proposal.</td></tr>
+<tr><td>[Binary size] The CLI now links <code>okf</code>, YAML and moon-lander.</td><td>Select only the YAML format. Check the size of the native release binary in the release smoke job.</td></tr>
+<tr><td>[Schema drift] The JSON Schemas and the encoder can disagree.</td><td>A test encodes a sample of each record type and checks it against its schema.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<ol>
+<li>Release the change in the next minor version (0.3.0). The release notes name the <code>Command</code> change for contract consumers.</li>
+<li>Users with no configuration see no change in <code>help</code> and <code>version</code>.</li>
+<li>Rollback: revert the change. No stored data changes; configuration files and rule packs are new and optional.</li>
+</ol>
+
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Which JSON Schema validator checks the schemas in tests: the draft-07 support in moon-lander's <code>openrpc</code> package, or a small check that compares field lists. Either choice keeps the same task.</li>
+<li>The exact column layout of the text output. The specs do not fix it.</li>
+</ul>
+
+</main>
+</body>
+</html>
