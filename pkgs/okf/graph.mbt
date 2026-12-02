@@ -37,6 +37,8 @@ struct Graph {
   edges : ReadOnlyArray[Edge]
   outbound : Map[DocKey, Array[Int32]]
   inbound : Map[DocKey, Array[Int32]]
+  /// The broken edges, by the store path that they name.
+  broken_targets : Map[StorePath, Array[Int32]]
 }
 
 ///|
@@ -50,6 +52,7 @@ pub fn Graph::build(
   let edges : Array[Edge] = []
   let outbound : Map[DocKey, Array[Int32]] = Map([])
   let inbound : Map[DocKey, Array[Int32]] = Map([])
+  let broken_targets : Map[StorePath, Array[Int32]] = Map([])
   for bundle in knowledge.bundles() {
     for doc in bundle.documents() {
       let from = DocKey::of(bundle, doc)
@@ -73,6 +76,11 @@ pub fn Graph::build(
             match inbound.get(key) {
               Some(list) => list.push(index)
               None => inbound[key] = [index]
+            }
+          Broken(Some(path)) =>
+            match broken_targets.get(path) {
+              Some(list) => list.push(index)
+              None => broken_targets[path] = [index]
             }
           _ => ()
         }
@@ -115,7 +123,12 @@ pub fn Graph::build(
       }
     }
   }
-  { edges: ReadOnlyArray::from_array(edges), outbound, inbound, }
+  {
+    edges: ReadOnlyArray::from_array(edges),
+    outbound,
+    inbound,
+    broken_targets,
+  }
 }
 
 ///|
