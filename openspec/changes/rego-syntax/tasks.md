@@ -8,8 +8,8 @@
 
 ## 2. UTF-16 spans and strict Rego v1 lexer
 
-- [ ] 2.1 Implement smart-constructed `TextPosition`, `SourceSpan`, `TokenKind`, `SyntaxToken` and `LexDiagnostic` in `pkgs/rego/syntax` with private fields, verifying boundary conditions (invalid positions, inverted spans) in unit tests on all four targets.
-- [ ] 2.2 Implement the Rego v1 lexer covering keywords (keeping `and`/`or` as `Ident`), identifiers, numbers, double-quoted strings, raw backtick strings, operators, punctuation, whitespace, newlines, comments, and the nested template-string mode stack (`$"..."`, `` $`...` ``, escaped `\{`, nested `{expr}`), with recovery via `Illegal` tokens; verify unit tests cover every token kind, escape edge case and contiguous UTF-16 span round-trip.
+- [x] 2.1 Implement smart-constructed `TextPosition`, `SourceSpan`, `TokenKind`, `SyntaxToken` and `LexDiagnostic` in `pkgs/rego/syntax` with private fields, verifying boundary conditions (invalid positions, inverted spans) in unit tests on all four targets.
+- [x] 2.2 Implement the Rego v1 lexer covering keywords (keeping `and`/`or` as `Ident`), identifiers, numbers, double-quoted strings, raw backtick strings, operators, punctuation, whitespace, newlines, comments, and the nested template-string mode stack (`$"..."`, `` $`...` ``, escaped `\{`, nested `{expr}`), with recovery via `Illegal` tokens; verify unit tests cover every token kind, escape edge case and contiguous UTF-16 span round-trip.
 
 ## 3. Lossless green CST and SyntaxCursor
 

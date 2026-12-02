@@ -1,2 +1,6 @@
 import {
 }
+
+import {
+  "moonrockz/rego/syntax",
+} for "test"
