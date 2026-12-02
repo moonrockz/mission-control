@@ -2,6 +2,7 @@
 package "moonrockz/rego/builtins"
 
 import {
+  "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
   "moonrockz/rego/value",
 }
@@ -17,6 +18,7 @@ pub(all) suberror BuiltinError {
   WrongArity(name~ : String, expected~ : Int32, actual~ : Int32)
   EvalFailure(name~ : String, message~ : String)
 }
+pub impl Show for BuiltinError
 
 // Types and methods
 #derive(Eq, Hash, @debug.Debug)
@@ -31,9 +33,13 @@ pub fn BuiltinArity::variadic() -> Self
 #derive(Eq, @debug.Debug)
 type BuiltinContext
 pub fn BuiltinContext::chain_metadata(Self) -> @value.Value?
+pub fn BuiltinContext::clock(Self) -> Clock
 pub fn BuiltinContext::empty() -> Self
+pub fn BuiltinContext::random_seed(Self) -> RandomSeed
 pub fn BuiltinContext::rule_metadata(Self) -> @value.Value?
+pub fn BuiltinContext::with_clock(Self, Clock) -> Self
 pub fn BuiltinContext::with_metadata(rule_metadata~ : @value.Value?, chain_metadata~ : @value.Value?) -> Self
+pub fn BuiltinContext::with_random_seed(Self, RandomSeed) -> Self
 
 type BuiltinEntry
 pub fn BuiltinEntry::arity(Self) -> BuiltinArity
@@ -48,18 +54,44 @@ pub fn BuiltinName::to_string(Self) -> String
 pub impl Show for BuiltinName
 
 type BuiltinRegistry
-pub fn BuiltinRegistry::contains(Self, String) -> Bool
+pub fn BuiltinRegistry::contains(Self, BuiltinName) -> Bool
 pub fn BuiltinRegistry::empty() -> Self
-pub fn BuiltinRegistry::get(Self, String) -> BuiltinEntry?
+pub fn BuiltinRegistry::get(Self, BuiltinName) -> BuiltinEntry?
 pub fn BuiltinRegistry::length(Self) -> Int32
+pub fn BuiltinRegistry::lookup(Self, String) -> BuiltinEntry?
+pub fn BuiltinRegistry::standard() -> Self
 pub fn BuiltinRegistry::tier1() -> Self
 pub fn BuiltinRegistry::with_builtin(Self, BuiltinName, BuiltinArity, (ReadOnlyArray[@value.Value], BuiltinContext) -> Result[@value.Value?, BuiltinError]) -> Self
+pub fn BuiltinRegistry::with_signature(Self, BuiltinSignature, (ReadOnlyArray[@value.Value], BuiltinContext) -> Result[@value.Value?, BuiltinError]) -> Self
 
 #derive(Eq, Hash, @debug.Debug)
 type BuiltinSignature
 pub fn BuiltinSignature::BuiltinSignature(BuiltinName, BuiltinArity) -> Self
 pub fn BuiltinSignature::arity(Self) -> BuiltinArity
 pub fn BuiltinSignature::name(Self) -> BuiltinName
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type Clock
+pub fn Clock::Clock(UnixNanos) -> Self
+pub fn Clock::epoch() -> Self
+pub fn Clock::from_unix_nanos(Int64) -> Self
+pub fn Clock::now(Self) -> UnixNanos
+pub fn Clock::unix_nanos(Self) -> Int64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type RandomSeed
+pub fn RandomSeed::RandomSeed(UInt64) -> Self
+pub fn RandomSeed::default() -> Self
+pub fn RandomSeed::from_u64(UInt64) -> Self
+pub fn RandomSeed::to_u64(Self) -> UInt64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type UnixNanos
+pub fn UnixNanos::UnixNanos(Int64) -> Self
+pub fn UnixNanos::epoch() -> Self
+pub fn UnixNanos::to_bigint(Self) -> @bigint.BigInt
+pub fn UnixNanos::to_int64(Self) -> Int64
+pub impl Show for UnixNanos
 
 // Type aliases
 

@@ -36,14 +36,14 @@ pub impl Show for CompileError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) struct CompiledBranch {
+pub struct CompiledBranch {
   num_slots : Int32
   body : ReadOnlyArray[Stmt]
   result : Operand
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct CompiledClause {
+pub struct CompiledClause {
   num_slots : Int32
   param_patterns : ReadOnlyArray[Pattern]
   key_operands : ReadOnlyArray[Operand]
@@ -69,7 +69,7 @@ pub fn CompiledQuery::num_slots(Self) -> Int32
 pub fn CompiledQuery::output_bindings(Self) -> ReadOnlyArray[(String, Int32)]
 
 #derive(Eq, @debug.Debug)
-pub(all) enum CompiledRuleNode {
+pub enum CompiledRuleNode {
   Package(children~ : ReadOnlyArray[(String, CompiledRuleNode)])
   Complete(clauses~ : ReadOnlyArray[CompiledClause], default_value~ : @value.Value?, default_branch~ : CompiledBranch?)
   PartialSet(clauses~ : ReadOnlyArray[CompiledClause])
@@ -78,19 +78,19 @@ pub(all) enum CompiledRuleNode {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum CompiledTemplatePart {
+pub enum CompiledTemplatePart {
   Lit(String)
   Interp(stmts~ : ReadOnlyArray[Stmt], slot~ : Int32)
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum DynamicLeafKind {
+pub enum DynamicLeafKind {
   DynamicValue
   DynamicSetElem
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Operand {
+pub enum Operand {
   Const(@value.Value)
   Local(Int32)
   Input
@@ -98,7 +98,7 @@ pub(all) enum Operand {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Pattern {
+pub enum Pattern {
   PConst(@value.Value)
   PLocal(Int32)
   PWildcard
@@ -108,7 +108,7 @@ pub(all) enum Pattern {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum RefKey {
+pub enum RefKey {
   Static(String)
   Dynamic(Operand)
   BindKey(Int32)
@@ -116,7 +116,7 @@ pub(all) enum RefKey {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Stmt {
+pub enum Stmt {
   Block(ReadOnlyArray[Stmt])
   Break(Int32)
   AssertTruthy(Operand)
@@ -128,7 +128,7 @@ pub(all) enum Stmt {
   Scan(domain~ : Operand, key_slot~ : Int32?, val_slot~ : Int32)
   WalkScan(target~ : Operand, out~ : Pattern)
   Not(ReadOnlyArray[Stmt])
-  CallBuiltin(name~ : String, args~ : ReadOnlyArray[Operand], dst~ : Int32?)
+  CallBuiltin(name~ : @builtins.BuiltinName, args~ : ReadOnlyArray[Operand], dst~ : Int32?)
   CallRule(path~ : ReadOnlyArray[String], dst~ : Int32)
   CallFunc(path~ : ReadOnlyArray[String], args~ : ReadOnlyArray[Operand], dst~ : Int32)
   With(overlays~ : ReadOnlyArray[WithOverlay], body~ : ReadOnlyArray[Stmt])
@@ -147,23 +147,23 @@ pub(all) enum Stmt {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct WithOverlay {
+pub struct WithOverlay {
   target : WithTarget
   value : WithValue
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum WithTarget {
+pub enum WithTarget {
   WithInput(ReadOnlyArray[String])
   WithData(ReadOnlyArray[String])
-  WithBuiltin(String)
+  WithBuiltin(@builtins.BuiltinName)
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum WithValue {
+pub enum WithValue {
   WithOperand(Operand)
   WithFuncPath(ReadOnlyArray[String])
-  WithBuiltinName(String)
+  WithBuiltinName(@builtins.BuiltinName)
 }
 
 // Type aliases

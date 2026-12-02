@@ -273,3 +273,24 @@ test "rules, conflicts, defaults, general ref heads, template strings, with and 
     ),
   )
 }
+
+///|
+test "EngineOptions injects deterministic Clock and RandomSeed into VM evaluation" {
+  let mod_src =
+    #|package clocktest
+    #|t := time.now_ns()
+    #|
+  let opts = @vm.EngineOptions::default()
+    .with_clock(@builtins.Clock::from_unix_nanos(1700000000000000000L))
+    .with_random_seed(@builtins.RandomSeed::from_u64(99UL))
+  assert_eq(opts.clock().unix_nanos(), 1700000000000000000L)
+  assert_eq(opts.random_seed().to_u64(), 99UL)
+
+  let res1 = eval_policy_query([mod_src], "data.clocktest.t", options=opts)
+  let res2 = eval_policy_query([mod_src], "data.clocktest.t", options=opts)
+  let expected = Some(
+    @value.Value::Number(@value.Decimal("1700000000000000000")),
+  )
+  assert_eq(res1.first_value(), expected)
+  assert_eq(res2.first_value(), expected)
+}

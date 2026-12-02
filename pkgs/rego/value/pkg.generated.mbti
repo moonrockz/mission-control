@@ -18,6 +18,7 @@ pub(all) suberror DecimalError {
   NonIntegerModulo
   NonFiniteFloat
 }
+pub impl Show for DecimalError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ValueError {
@@ -26,6 +27,7 @@ pub(all) suberror ValueError {
   InvalidYaml(message~ : String)
   MultipleYamlDocuments(count~ : Int32)
 }
+pub impl Show for ValueError
 
 // Types and methods
 #derive(Eq, Hash, @debug.Debug)

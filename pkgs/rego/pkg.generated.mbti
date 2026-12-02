@@ -34,6 +34,8 @@ pub fn parse_query(String) -> @ast.Query raise @ast.LowerError
 
 pub fn parse_query_cst(String) -> @syntax.ParseResult
 
+pub fn standard_builtins() -> @builtins.BuiltinRegistry
+
 pub fn step_budget(Int32) -> @vm.StepBudget raise @vm.EngineError
 
 pub fn tier1_builtins() -> @builtins.BuiltinRegistry
@@ -64,6 +66,8 @@ pub using @builtins {type BuiltinRegistry}
 
 pub using @builtins {type BuiltinSignature}
 
+pub using @builtins {type Clock}
+
 pub using @compile {type CompileError}
 
 pub using @compile {type CompiledPolicy}
@@ -80,11 +84,15 @@ pub using @vm {type EvalError}
 
 pub using @vm {type EvalResult}
 
+pub using @builtins {type RandomSeed}
+
 pub using @value {type RegoObject}
 
 pub using @value {type RegoSet}
 
 pub using @vm {type StepBudget}
+
+pub using @builtins {type UnixNanos}
 
 pub using @value {type Value}
 

@@ -73,16 +73,21 @@ struct EngineOptions {
   step_budget : StepBudget
   builtins : @builtins.BuiltinRegistry
   strict_builtin_errors : Bool
+  clock : @builtins.Clock
+  random_seed : @builtins.RandomSeed
 }
 
 ///|
-/// Returns default engine options (`StepBudget::default()`, Tier-1 built-ins,
+/// Returns default engine options (`StepBudget::default()`, standard Tier-1 +
+/// Tier-2 pure built-ins, epoch `Clock`, default deterministic `RandomSeed`,
 /// and standard OPA soft-undefined built-in error behavior).
 pub fn EngineOptions::default() -> EngineOptions {
   {
     step_budget: StepBudget::default(),
-    builtins: @builtins.BuiltinRegistry::tier1(),
+    builtins: @builtins.BuiltinRegistry::standard(),
     strict_builtin_errors: false,
+    clock: @builtins.Clock::epoch(),
+    random_seed: @builtins.RandomSeed::default(),
   }
 }
 
@@ -114,6 +119,24 @@ pub fn EngineOptions::with_strict_builtin_errors(
 }
 
 ///|
+/// Returns a copy of these options with an explicit injected `Clock`.
+pub fn EngineOptions::with_clock(
+  self : EngineOptions,
+  clock : @builtins.Clock,
+) -> EngineOptions {
+  { ..self, clock, }
+}
+
+///|
+/// Returns a copy of these options with an explicit injected `RandomSeed`.
+pub fn EngineOptions::with_random_seed(
+  self : EngineOptions,
+  random_seed : @builtins.RandomSeed,
+) -> EngineOptions {
+  { ..self, random_seed, }
+}
+
+///|
 /// Returns the configured step budget.
 pub fn EngineOptions::step_budget(self : EngineOptions) -> StepBudget {
   self.step_budget
@@ -131,6 +154,18 @@ pub fn EngineOptions::builtins(
 /// Reports whether built-in errors abort evaluation instead of returning undefined.
 pub fn EngineOptions::strict_builtin_errors(self : EngineOptions) -> Bool {
   self.strict_builtin_errors
+}
+
+///|
+/// Returns the configured deterministic `Clock`.
+pub fn EngineOptions::clock(self : EngineOptions) -> @builtins.Clock {
+  self.clock
+}
+
+///|
+/// Returns the configured deterministic `RandomSeed`.
+pub fn EngineOptions::random_seed(self : EngineOptions) -> @builtins.RandomSeed {
+  self.random_seed
 }
 
 ///|

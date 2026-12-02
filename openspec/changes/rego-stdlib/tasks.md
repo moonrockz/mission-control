@@ -2,8 +2,8 @@
 
 ## 1. Deterministic Clock, RandomSeed and standard registry profile (`pkgs/rego/builtins`, `pkgs/rego/vm`, `pkgs/rego`)
 
-- [ ] 1.1 Add immutable `UnixNanos`, `Clock`, and `RandomSeed` domain types with smart constructors (`Clock::from_unix_nanos`, `Clock::epoch`, `RandomSeed::from_u64`, `RandomSeed::default`) to `pkgs/rego/builtins`, extend `BuiltinContext` with clock/seed/eval-scope memoization slots, and expose `BuiltinRegistry::standard()` alongside unchanged `BuiltinRegistry::tier1()`; verify unit tests cover domain invariants and registry isolation on all four targets (`wasm`, `wasm-gc`, `js`, `native`).
-- [ ] 1.2 Thread `Clock` and `RandomSeed` through `EngineOptions` in `pkgs/rego/vm` and `pkgs/rego`, switch `EngineOptions::default()` and `compile` to default to `BuiltinRegistry::standard()`, and preserve per-evaluation memoization for `rand.intn` and `uuid.rfc4122`; verify unit tests confirm deterministic replay and zero host clock/entropy access on all four targets.
+- [x] 1.1 Add immutable `UnixNanos`, `Clock`, and `RandomSeed` domain types with smart constructors (`Clock::from_unix_nanos`, `Clock::epoch`, `RandomSeed::from_u64`, `RandomSeed::default`) to `pkgs/rego/builtins`, extend `BuiltinContext` with clock/seed/eval-scope memoization slots, and expose `BuiltinRegistry::standard()` alongside unchanged `BuiltinRegistry::tier1()`; verify unit tests cover domain invariants and registry isolation on all four targets (`wasm`, `wasm-gc`, `js`, `native`).
+- [x] 1.2 Thread `Clock` and `RandomSeed` through `EngineOptions` in `pkgs/rego/vm` and `pkgs/rego`, switch `EngineOptions::default()` and `compile` to default to `BuiltinRegistry::standard()`, and preserve per-evaluation memoization for `rand.intn` and `uuid.rfc4122`; verify unit tests confirm deterministic replay and zero host clock/entropy access on all four targets.
 
 ## 2. Encodings, URIs, semantic versioning and units (`pkgs/rego/builtins`)
 

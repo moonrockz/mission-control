@@ -35,6 +35,18 @@ pub type BuiltinSignature = @builtins.BuiltinSignature
 pub type BuiltinContext = @builtins.BuiltinContext
 
 ///|
+/// Re-exported immutable Unix nanosecond timestamp type.
+pub type UnixNanos = @builtins.UnixNanos
+
+///|
+/// Re-exported immutable injected deterministic clock type.
+pub type Clock = @builtins.Clock
+
+///|
+/// Re-exported immutable injected deterministic random seed type.
+pub type RandomSeed = @builtins.RandomSeed
+
+///|
 /// Re-exported built-in error type.
 pub type BuiltinError = @builtins.BuiltinError
 
@@ -120,9 +132,16 @@ pub fn parse_query(source : String) -> @ast.Query raise @ast.LowerError {
 }
 
 ///|
-/// Returns the standard Tier-1 pure built-in registry matching OPA v1.23.0.
+/// Returns the minimal Tier-1 pure built-in registry matching OPA v1.23.0.
 pub fn tier1_builtins() -> @builtins.BuiltinRegistry {
   @builtins.BuiltinRegistry::tier1()
+}
+
+///|
+/// Returns the full pure standard library built-in registry (Tier-1 + Tier-2)
+/// matching OPA v1.23.0.
+pub fn standard_builtins() -> @builtins.BuiltinRegistry {
+  @builtins.BuiltinRegistry::standard()
 }
 
 ///|
@@ -132,7 +151,8 @@ pub fn step_budget(limit : Int32) -> @vm.StepBudget raise @vm.EngineError {
 }
 
 ///|
-/// Returns default `EngineOptions` (`StepBudget::default()`, Tier-1 built-ins).
+/// Returns default `EngineOptions` (`StepBudget::default()`, standard pure
+/// built-ins, epoch `Clock`, and default deterministic `RandomSeed`).
 pub fn default_options() -> @vm.EngineOptions {
   @vm.EngineOptions::default()
 }
@@ -141,7 +161,7 @@ pub fn default_options() -> @vm.EngineOptions {
 /// Compiles Rego v1 AST modules into an immutable `CompiledPolicy`.
 pub fn compile(
   modules : ArrayView[@ast.Module],
-  builtins~ : @builtins.BuiltinRegistry = @builtins.BuiltinRegistry::tier1(),
+  builtins~ : @builtins.BuiltinRegistry = @builtins.BuiltinRegistry::standard(),
 ) -> @compile.CompiledPolicy raise @compile.CompileError {
   @compile.compile_modules(modules, builtins)
 }
@@ -151,7 +171,7 @@ pub fn compile(
 /// immutable `CompiledPolicy`.
 pub fn compile_sources(
   sources : ArrayView[String],
-  builtins~ : @builtins.BuiltinRegistry = @builtins.BuiltinRegistry::tier1(),
+  builtins~ : @builtins.BuiltinRegistry = @builtins.BuiltinRegistry::standard(),
 ) -> @compile.CompiledPolicy raise PolicyError {
   let mods : Array[@ast.Module] = []
   for src in sources {

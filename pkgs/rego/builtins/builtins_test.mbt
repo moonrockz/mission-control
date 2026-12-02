@@ -157,3 +157,43 @@ test "Tier-1 strings, sprintf, graph.reachable, walk, json/yaml and metadata" {
   )
   assert_eq(call("rego.metadata.rule", []), Some(meta))
 }
+
+///|
+test "Clock, UnixNanos, RandomSeed and standard vs tier1 registry isolation" {
+  let nanos = @builtins.UnixNanos(1700000000000000000L)
+  assert_eq(nanos.to_int64(), 1700000000000000000L)
+  let clock = @builtins.Clock(nanos)
+  assert_eq(clock.unix_nanos(), 1700000000000000000L)
+  assert_eq(@builtins.Clock::epoch().unix_nanos(), 0L)
+  assert_eq(
+    @builtins.Clock::from_unix_nanos(42L).now(),
+    @builtins.UnixNanos(42L),
+  )
+
+  let seed = @builtins.RandomSeed::from_u64(12345UL)
+  assert_eq(seed.to_u64(), 12345UL)
+  assert_eq(@builtins.RandomSeed(12345UL), seed)
+
+  let ctx = @builtins.BuiltinContext::empty()
+    .with_clock(clock)
+    .with_random_seed(seed)
+  assert_eq(ctx.clock(), clock)
+  assert_eq(ctx.random_seed(), seed)
+
+  let tier1 = @builtins.BuiltinRegistry::tier1()
+  let standard = @builtins.BuiltinRegistry::standard()
+  let now_name = @builtins.BuiltinName("time.now_ns")
+  let count_name = @builtins.BuiltinName("count")
+  assert_true(tier1.contains(count_name))
+  assert_false(tier1.contains(now_name))
+  assert_true(standard.contains(count_name))
+  assert_true(standard.contains(now_name))
+
+  guard standard.get(now_name) is Some(entry) else {
+    fail("missing time.now_ns")
+  }
+  assert_eq(
+    entry.call([], ctx),
+    Some(@value.Value::Number(@value.Decimal("1700000000000000000"))),
+  )
+}

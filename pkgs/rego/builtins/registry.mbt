@@ -157,18 +157,133 @@ pub fn BuiltinSignature::arity(self : BuiltinSignature) -> BuiltinArity {
 }
 
 ///|
+/// Immutable Unix timestamp measured in nanoseconds since the Unix epoch
+/// (1970-01-01T00:00:00Z).
+#derive(Eq, Compare, Hash, Debug)
+struct UnixNanos {
+  nanos : Int64
+}
+
+///|
+/// Constructs a `UnixNanos` value from an exact signed 64-bit nanosecond count.
+pub fn UnixNanos::UnixNanos(nanos : Int64) -> UnixNanos {
+  { nanos, }
+}
+
+///|
+/// Returns the Unix epoch (`0` nanoseconds).
+pub fn UnixNanos::epoch() -> UnixNanos {
+  { nanos: 0L, }
+}
+
+///|
+/// Returns the signed 64-bit nanosecond count since the Unix epoch.
+pub fn UnixNanos::to_int64(self : UnixNanos) -> Int64 {
+  self.nanos
+}
+
+///|
+/// Returns the exact arbitrary-precision nanosecond count since the Unix epoch.
+pub fn UnixNanos::to_bigint(self : UnixNanos) -> @bigint.BigInt {
+  @bigint.BigInt::from_int64(self.nanos)
+}
+
+///|
+pub impl Show for UnixNanos with fn output(self, logger) {
+  logger.write_string(self.nanos.to_string())
+}
+
+///|
+/// Immutable injected clock supplying the deterministic timestamp returned by
+/// `time.now_ns()` without reading any host wall clock.
+#derive(Eq, Compare, Hash, Debug)
+struct Clock {
+  now : UnixNanos
+}
+
+///|
+/// Constructs a `Clock` fixed at `now`.
+pub fn Clock::Clock(now : UnixNanos) -> Clock {
+  { now, }
+}
+
+///|
+/// Constructs a `Clock` fixed at `nanos` nanoseconds since the Unix epoch.
+pub fn Clock::from_unix_nanos(nanos : Int64) -> Clock {
+  { now: UnixNanos(nanos), }
+}
+
+///|
+/// Returns a deterministic `Clock` fixed at the Unix epoch (`0`).
+pub fn Clock::epoch() -> Clock {
+  { now: UnixNanos::epoch(), }
+}
+
+///|
+/// Returns the fixed `UnixNanos` timestamp carried by this clock.
+pub fn Clock::now(self : Clock) -> UnixNanos {
+  self.now
+}
+
+///|
+/// Returns the fixed timestamp in nanoseconds since the Unix epoch.
+pub fn Clock::unix_nanos(self : Clock) -> Int64 {
+  self.now.to_int64()
+}
+
+///|
+/// Immutable injected seed controlling deterministic outputs of `rand.intn`
+/// and `uuid.rfc4122` without reading host entropy.
+#derive(Eq, Compare, Hash, Debug)
+struct RandomSeed {
+  seed : UInt64
+}
+
+///|
+/// Constructs a `RandomSeed` from an explicit 64-bit unsigned seed.
+pub fn RandomSeed::RandomSeed(seed : UInt64) -> RandomSeed {
+  { seed, }
+}
+
+///|
+/// Constructs a `RandomSeed` from an explicit 64-bit unsigned seed.
+pub fn RandomSeed::from_u64(seed : UInt64) -> RandomSeed {
+  { seed, }
+}
+
+///|
+/// Returns the default deterministic `RandomSeed`.
+pub fn RandomSeed::default() -> RandomSeed {
+  { seed: 0x9E3779B97F4A7C15UL, }
+}
+
+///|
+/// Returns the raw 64-bit unsigned seed value.
+pub fn RandomSeed::to_u64(self : RandomSeed) -> UInt64 {
+  self.seed
+}
+
+///|
 /// Pure explicit execution context passed into built-in calls (never reads
-/// global state, wall clock, or I/O).
+/// global state, wall clock, host entropy, or I/O).
 #derive(Eq, Debug)
 struct BuiltinContext {
   rule_metadata : @value.Value?
   chain_metadata : @value.Value?
+  clock : Clock
+  random_seed : RandomSeed
 }
 
 ///|
-/// Constructs an empty built-in context with no metadata.
+/// Constructs an empty built-in context with no metadata, epoch clock, and
+/// default deterministic random seed.
 pub fn BuiltinContext::empty() -> BuiltinContext {
-  { rule_metadata: None, chain_metadata: None, }
+  {
+    rule_metadata: None,
+    chain_metadata: None,
+    clock: Clock::epoch(),
+    random_seed: RandomSeed::default(),
+  }
 }
 
 ///|
@@ -177,7 +292,30 @@ pub fn BuiltinContext::with_metadata(
   rule_metadata~ : @value.Value?,
   chain_metadata~ : @value.Value?,
 ) -> BuiltinContext {
-  { rule_metadata, chain_metadata, }
+  {
+    rule_metadata,
+    chain_metadata,
+    clock: Clock::epoch(),
+    random_seed: RandomSeed::default(),
+  }
+}
+
+///|
+/// Returns a copy of this context with an explicit injected `Clock`.
+pub fn BuiltinContext::with_clock(
+  self : BuiltinContext,
+  clock : Clock,
+) -> BuiltinContext {
+  { ..self, clock, }
+}
+
+///|
+/// Returns a copy of this context with an explicit injected `RandomSeed`.
+pub fn BuiltinContext::with_random_seed(
+  self : BuiltinContext,
+  random_seed : RandomSeed,
+) -> BuiltinContext {
+  { ..self, random_seed, }
 }
 
 ///|
@@ -190,6 +328,18 @@ pub fn BuiltinContext::rule_metadata(self : BuiltinContext) -> @value.Value? {
 /// Returns the active metadata chain array, if any.
 pub fn BuiltinContext::chain_metadata(self : BuiltinContext) -> @value.Value? {
   self.chain_metadata
+}
+
+///|
+/// Returns the explicit injected `Clock` for `time.now_ns`.
+pub fn BuiltinContext::clock(self : BuiltinContext) -> Clock {
+  self.clock
+}
+
+///|
+/// Returns the explicit injected `RandomSeed` for `rand.intn` and `uuid.rfc4122`.
+pub fn BuiltinContext::random_seed(self : BuiltinContext) -> RandomSeed {
+  self.random_seed
 }
 
 ///|
@@ -375,4 +525,28 @@ pub fn BuiltinRegistry::tier1() -> BuiltinRegistry {
   register_core_builtins(list)
   register_string_graph_builtins(list)
   BuiltinRegistry::from_entries(list)
+}
+
+///|
+/// Returns the full pure standard library built-in registry (Tier-1 + Tier-2)
+/// matching OPA v1.23.0.
+pub fn BuiltinRegistry::standard() -> BuiltinRegistry {
+  let list : Array[(String, BuiltinEntry)] = []
+  register_core_builtins(list)
+  register_string_graph_builtins(list)
+  register_tier2_builtins(list)
+  BuiltinRegistry::from_entries(list)
+}
+
+///|
+fn register_tier2_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
+  add_fn(list, "time.now_ns", 0, fn(_, ctx) {
+    Ok(
+      Some(
+        @value.Value::Number(
+          @value.Decimal::from_bigint(ctx.clock().now().to_bigint()),
+        ),
+      ),
+    )
+  })
 }

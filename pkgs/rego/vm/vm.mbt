@@ -755,7 +755,7 @@ fn VmState::eval_data_path(
                     br.body,
                     br_slots,
                     scope,
-                    @builtins.BuiltinContext::empty(),
+                    self.make_builtin_context(),
                     true,
                     fn(sol_slots, sol_scope) raise EvalError {
                       br_val = self.eval_operand(
@@ -776,7 +776,7 @@ fn VmState::eval_data_path(
       let mut acc = @value.RegoSet::empty()
       for clause in clauses {
         let slots : Array[@value.Value?] = Array::make(clause.num_slots, None)
-        let meta = @builtins.BuiltinContext::with_metadata(
+        let meta = self.make_builtin_context(
           rule_metadata=clause.rule_metadata,
           chain_metadata=clause.chain_metadata,
         )
@@ -814,7 +814,7 @@ fn VmState::eval_data_path(
       }
       for clause in dynamic_clauses {
         let slots : Array[@value.Value?] = Array::make(clause.num_slots, None)
-        let meta = @builtins.BuiltinContext::with_metadata(
+        let meta = self.make_builtin_context(
           rule_metadata=clause.rule_metadata,
           chain_metadata=clause.chain_metadata,
         )
@@ -907,6 +907,17 @@ fn VmState::eval_data_path(
 }
 
 ///|
+fn VmState::make_builtin_context(
+  self : VmState,
+  rule_metadata~ : @value.Value? = None,
+  chain_metadata~ : @value.Value? = None,
+) -> @builtins.BuiltinContext {
+  @builtins.BuiltinContext::with_metadata(rule_metadata~, chain_metadata~)
+  .with_clock(self.options.clock())
+  .with_random_seed(self.options.random_seed())
+}
+
+///|
 /// Evaluates a single complete rule clause and its `else` branches.
 fn VmState::eval_complete_clause(
   self : VmState,
@@ -915,7 +926,7 @@ fn VmState::eval_complete_clause(
   path_label : String,
 ) -> @value.Value? raise EvalError {
   let slots : Array[@value.Value?] = Array::make(clause.num_slots, None)
-  let meta = @builtins.BuiltinContext::with_metadata(
+  let meta = self.make_builtin_context(
     rule_metadata=clause.rule_metadata,
     chain_metadata=clause.chain_metadata,
   )
@@ -1039,7 +1050,7 @@ fn VmState::eval_func(
     if !matched {
       continue
     }
-    let meta = @builtins.BuiltinContext::with_metadata(
+    let meta = self.make_builtin_context(
       rule_metadata=clause.rule_metadata,
       chain_metadata=clause.chain_metadata,
     )
@@ -1881,7 +1892,7 @@ pub fn eval_query(
     query.body(),
     slots,
     root_scope,
-    @builtins.BuiltinContext::empty(),
+    state.make_builtin_context(),
     false,
     fn(sol_slots, _) {
       let b_pairs : Array[(String, @value.Value)] = []

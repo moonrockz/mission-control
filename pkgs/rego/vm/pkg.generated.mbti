@@ -38,10 +38,14 @@ pub fn BindingSet::value(Self) -> @value.Value?
 
 type EngineOptions
 pub fn EngineOptions::builtins(Self) -> @builtins.BuiltinRegistry
+pub fn EngineOptions::clock(Self) -> @builtins.Clock
 pub fn EngineOptions::default() -> Self
+pub fn EngineOptions::random_seed(Self) -> @builtins.RandomSeed
 pub fn EngineOptions::step_budget(Self) -> StepBudget
 pub fn EngineOptions::strict_builtin_errors(Self) -> Bool
 pub fn EngineOptions::with_builtins(Self, @builtins.BuiltinRegistry) -> Self
+pub fn EngineOptions::with_clock(Self, @builtins.Clock) -> Self
+pub fn EngineOptions::with_random_seed(Self, @builtins.RandomSeed) -> Self
 pub fn EngineOptions::with_step_budget(Self, StepBudget) -> Self
 pub fn EngineOptions::with_strict_builtin_errors(Self, Bool) -> Self
 
