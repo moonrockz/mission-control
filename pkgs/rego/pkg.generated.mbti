@@ -1,8 +1,19 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "moonrockz/rego"
 
+import {
+  "moonrockz/rego/ast",
+  "moonrockz/rego/syntax",
+}
+
 // Values
-pub fn rego_version() -> String
+pub fn parse_module(String) -> @ast.Module raise @ast.LowerError
+
+pub fn parse_module_cst(String) -> @syntax.ParseResult
+
+pub fn parse_query(String) -> @ast.Query raise @ast.LowerError
+
+pub fn parse_query_cst(String) -> @syntax.ParseResult
 
 // Errors
 

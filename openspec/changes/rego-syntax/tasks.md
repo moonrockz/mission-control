@@ -23,9 +23,9 @@
 
 ## 5. Immutable smart-constructed AST and `# METADATA` annotations
 
-- [ ] 5.1 Implement immutable smart-constructed AST domain types (`Ident`, `PackagePath`, `NumberLiteral`, `Import`, `Rule`, `RuleHead`, `RuleBody`, `ElseBranch`, `Expr`, `Term`, `Ref`, `RefSegment`, `Comprehension`, `TemplateString`, `SomeDecl`, `Every`, `WithModifier`, `Module`, `Query`) and typed `LowerError` in `pkgs/rego/ast`, verifying every smart constructor's boundary rules in unit tests.
-- [ ] 5.2 Implement `# METADATA` comment block extraction and YAML parsing (`Annotation`, `AnnotationScope`, default scope inference for `package` and `rule`, standard OPA `v1.23.0` fields including author and related-resource shorthand, and typed `AnnotationError` on invalid YAML or unknown scope) in `pkgs/rego/ast`; verify unit tests cover all four scopes, custom fields and malformed blocks.
-- [ ] 5.3 Implement CST-to-AST lowering (`lower_module`, `lower_query`) and the root `moonrockz/rego` facade (`parse_module`, `parse_query`, `parse_module_cst`, `parse_query_cst`), write `pkgs/rego/README.md` with `mbt check` examples, and verify all unit tests and doctests pass on all four targets.
+- [x] 5.1 Implement immutable smart-constructed AST domain types (`Ident`, `PackagePath`, `NumberLiteral`, `Import`, `Rule`, `RuleHead`, `RuleBody`, `ElseBranch`, `Expr`, `Term`, `Ref`, `RefSegment`, `Comprehension`, `TemplateString`, `SomeDecl`, `Every`, `WithModifier`, `Module`, `Query`) and typed `LowerError` in `pkgs/rego/ast`, verifying every smart constructor's boundary rules in unit tests.
+- [x] 5.2 Implement `# METADATA` comment block extraction and YAML parsing (`Annotation`, `AnnotationScope`, default scope inference for `package` and `rule`, standard OPA `v1.23.0` fields including author and related-resource shorthand, and typed `AnnotationError` on invalid YAML or unknown scope) in `pkgs/rego/ast`; verify unit tests cover all four scopes, custom fields and malformed blocks.
+- [x] 5.3 Implement CST-to-AST lowering (`lower_module`, `lower_query`) and the root `moonrockz/rego` facade (`parse_module`, `parse_query`, `parse_module_cst`, `parse_query_cst`), write `pkgs/rego/README.md` with `mbt check` examples, and verify all unit tests and doctests pass on all four targets.
 
 ## 6. OPA v1.23.0 corpus conformance, acceptance suite and property laws
 

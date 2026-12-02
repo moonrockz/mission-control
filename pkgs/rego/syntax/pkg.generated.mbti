@@ -1,0 +1,273 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/syntax"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn lex(String) -> LexResult
+
+pub fn parse_module_cst(String) -> ParseResult
+
+pub fn parse_query_cst(String) -> ParseResult
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PositionError {
+  InvalidPosition(line~ : Int32, column~ : Int32)
+  StartAfterEnd(start~ : TextPosition, end~ : TextPosition)
+  InvalidOffsets(start~ : Int32, end~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TokenError {
+  SpanTextLengthMismatch(span_len~ : Int32, text_len~ : Int32)
+  NonEmptyEof(text~ : String)
+}
+
+// Types and methods
+type CstBuilder
+pub fn CstBuilder::CstBuilder() -> Self
+pub fn CstBuilder::build(Self, SourceSpan) -> SyntaxNode
+pub fn CstBuilder::checkpoint(Self) -> Int32
+pub fn CstBuilder::finish_node(Self) -> Unit
+pub fn CstBuilder::start_node(Self, SyntaxKind) -> Int32
+pub fn CstBuilder::start_node_at(Self, Int32, SyntaxKind) -> Unit
+pub fn CstBuilder::token(Self, SyntaxToken) -> Unit
+
+#derive(Eq, Hash, @debug.Debug)
+type LexDiagnostic
+pub fn LexDiagnostic::LexDiagnostic(kind~ : LexErrorKind, span~ : SourceSpan, message~ : String) -> Self
+pub fn LexDiagnostic::kind(Self) -> LexErrorKind
+pub fn LexDiagnostic::message(Self) -> String
+pub fn LexDiagnostic::span(Self) -> SourceSpan
+pub impl Show for LexDiagnostic
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum LexErrorKind {
+  UnterminatedString
+  UnterminatedRawString
+  UnterminatedTemplateString
+  InvalidEscape
+  InvalidNumber
+  LeadingZeroNumber
+  UnexpectedCharacter
+}
+
+#derive(Eq, @debug.Debug)
+type LexResult
+pub fn LexResult::diagnostics(Self) -> ReadOnlyArray[LexDiagnostic]
+pub fn LexResult::has_errors(Self) -> Bool
+pub fn LexResult::to_source(Self) -> String
+pub fn LexResult::tokens(Self) -> ReadOnlyArray[SyntaxToken]
+
+#derive(Eq, @debug.Debug)
+type ParseResult
+pub fn ParseResult::ParseResult(root~ : SyntaxNode, diagnostics~ : ArrayView[SyntaxDiagnostic]) -> Self
+pub fn ParseResult::diagnostics(Self) -> ReadOnlyArray[SyntaxDiagnostic]
+pub fn ParseResult::has_errors(Self) -> Bool
+pub fn ParseResult::root(Self) -> SyntaxNode
+pub fn ParseResult::to_source(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+type SourceSpan
+pub fn SourceSpan::SourceSpan(start~ : TextPosition, end~ : TextPosition, start_offset~ : Int32, end_offset~ : Int32) -> Self raise PositionError
+pub fn SourceSpan::contains(Self, Self) -> Bool
+pub fn SourceSpan::cover(Self, Self) -> Self
+pub fn SourceSpan::empty_at_start() -> Self
+pub fn SourceSpan::end(Self) -> TextPosition
+pub fn SourceSpan::end_offset(Self) -> Int32
+pub fn SourceSpan::len(Self) -> Int32
+pub fn SourceSpan::start(Self) -> TextPosition
+pub fn SourceSpan::start_offset(Self) -> Int32
+pub fn SourceSpan::to_string(Self) -> String
+pub impl Show for SourceSpan
+
+#derive(Eq, @debug.Debug)
+type SyntaxCursor
+pub fn SyntaxCursor::ancestors(Self) -> ReadOnlyArray[SyntaxNode]
+pub fn SyntaxCursor::child_at(Self, Int32) -> Self?
+pub fn SyntaxCursor::depth(Self) -> Int32
+pub fn SyntaxCursor::first_child(Self) -> Self?
+pub fn SyntaxCursor::last_child(Self) -> Self?
+pub fn SyntaxCursor::next_sibling(Self) -> Self?
+pub fn SyntaxCursor::node(Self) -> SyntaxNode
+pub fn SyntaxCursor::parent(Self) -> Self?
+pub fn SyntaxCursor::prev_sibling(Self) -> Self?
+pub fn SyntaxCursor::root(SyntaxNode) -> Self
+pub fn SyntaxCursor::span(Self) -> SourceSpan
+
+#derive(Eq, Hash, @debug.Debug)
+type SyntaxDiagnostic
+pub fn SyntaxDiagnostic::SyntaxDiagnostic(kind~ : SyntaxDiagnosticKind, span~ : SourceSpan, message~ : String) -> Self
+pub fn SyntaxDiagnostic::kind(Self) -> SyntaxDiagnosticKind
+pub fn SyntaxDiagnostic::message(Self) -> String
+pub fn SyntaxDiagnostic::span(Self) -> SourceSpan
+pub impl Show for SyntaxDiagnostic
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SyntaxDiagnosticKind {
+  Lexical(LexErrorKind)
+  UnexpectedToken
+  ExpectedToken
+  MissingIfKeyword
+  MissingContainsKeyword
+  ReservedKeywordAsVar
+  DuplicatePackage
+  MissingPackage
+  InvalidRuleHead
+  InvalidExpression
+  UnclosedDelimiter
+  UnexpectedPackageInQuery
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SyntaxElement {
+  Token(SyntaxToken)
+  Node(SyntaxNode)
+}
+pub fn SyntaxElement::span(Self) -> SourceSpan
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum SyntaxKind {
+  Module
+  Query
+  PackageDecl
+  ImportDecl
+  ImportAlias
+  Rule
+  DefaultRule
+  RuleHead
+  RuleHeadRef
+  RuleArgs
+  RuleContainsKey
+  RuleValue
+  RuleBody
+  ElseBranch
+  Expr
+  NotExpr
+  SomeDecl
+  SomeIn
+  EveryExpr
+  AssignExpr
+  UnifyExpr
+  InExpr
+  BinaryExpr
+  UnaryExpr
+  WithModifier
+  Ref
+  RefDot
+  RefBracket
+  CallExpr
+  ArgList
+  ParenTerm
+  Literal
+  Var
+  TemplateString
+  TemplatePartText
+  TemplatePartExpr
+  ArrayLiteral
+  ObjectLiteral
+  ObjectEntry
+  SetLiteral
+  EmptySet
+  ArrayComprehension
+  ObjectComprehension
+  SetComprehension
+  Error
+}
+
+#derive(Eq, Hash, @debug.Debug)
+type SyntaxNode
+pub fn SyntaxNode::child_nodes(Self) -> ReadOnlyArray[Self]
+pub fn SyntaxNode::child_tokens(Self) -> ReadOnlyArray[SyntaxToken]
+pub fn SyntaxNode::children(Self) -> ReadOnlyArray[SyntaxElement]
+pub fn SyntaxNode::kind(Self) -> SyntaxKind
+pub fn SyntaxNode::non_trivia_children(Self) -> ReadOnlyArray[SyntaxElement]
+pub fn SyntaxNode::span(Self) -> SourceSpan
+pub fn SyntaxNode::to_source(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+type SyntaxToken
+pub fn SyntaxToken::SyntaxToken(kind~ : TokenKind, text~ : String, span~ : SourceSpan) -> Self raise TokenError
+pub fn SyntaxToken::kind(Self) -> TokenKind
+pub fn SyntaxToken::span(Self) -> SourceSpan
+pub fn SyntaxToken::text(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TextPosition
+pub fn TextPosition::TextPosition(line~ : Int32, column~ : Int32) -> Self raise PositionError
+pub fn TextPosition::column(Self) -> Int32
+pub fn TextPosition::line(Self) -> Int32
+pub fn TextPosition::start_of_file() -> Self
+pub fn TextPosition::to_string(Self) -> String
+pub impl Show for TextPosition
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum TokenKind {
+  Whitespace
+  Newline
+  Comment
+  Package
+  Import
+  As
+  Default
+  Else
+  Not
+  Some
+  With
+  Null
+  True
+  False
+  Every
+  Contains
+  If
+  In
+  Ident
+  Number
+  String
+  RawString
+  TemplateStringStart
+  RawTemplateStringStart
+  TemplateStringText
+  TemplateExprStart
+  TemplateExprEnd
+  TemplateStringEnd
+  RawTemplateStringEnd
+  LBrack
+  RBrack
+  LBrace
+  RBrace
+  LParen
+  RParen
+  Comma
+  Colon
+  Dot
+  Semicolon
+  Add
+  Sub
+  Mul
+  Quo
+  Rem
+  And
+  Or
+  Unify
+  Equal
+  Assign
+  Neq
+  Gt
+  Lt
+  Gte
+  Lte
+  Illegal
+  Eof
+}
+pub fn TokenKind::is_dot_key(Self) -> Bool
+pub fn TokenKind::is_keyword(Self) -> Bool
+pub fn TokenKind::is_trivia(Self) -> Bool
+pub fn TokenKind::is_var_ident(Self) -> Bool
+
+// Type aliases
+
+// Traits

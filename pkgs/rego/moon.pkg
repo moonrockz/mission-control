@@ -1,2 +1,10 @@
 import {
+  "moonrockz/rego/syntax",
+  "moonrockz/rego/ast",
 }
+
+import {
+  "moonrockz/rego",
+  "moonrockz/rego/ast",
+  "moonrockz/rego/syntax",
+} for "test"

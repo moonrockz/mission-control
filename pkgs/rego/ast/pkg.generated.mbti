@@ -1,0 +1,267 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/ast"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rego/syntax",
+}
+
+// Values
+pub fn lower_module(@syntax.ParseResult) -> Module raise LowerError
+
+pub fn lower_query(@syntax.ParseResult) -> Query raise LowerError
+
+pub fn parse_metadata_yaml(String, default_scope~ : AnnotationScope, span~ : @syntax.SourceSpan) -> Annotation raise AnnotationError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AnnotationError {
+  InvalidYaml(span~ : @syntax.SourceSpan, message~ : String)
+  NotAMapping(span~ : @syntax.SourceSpan)
+  InvalidScope(span~ : @syntax.SourceSpan, value~ : String)
+  InvalidFieldShape(span~ : @syntax.SourceSpan, field~ : String, message~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror AstError {
+  InvalidIdent(text~ : String)
+  ReservedKeyword(text~ : String)
+  InvalidNumberLiteral(text~ : String)
+  EmptyPackagePath
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LowerError {
+  SyntaxErrors(ReadOnlyArray[@syntax.SyntaxDiagnostic])
+  AnnotationFailure(AnnotationError)
+  InvalidTree(span~ : @syntax.SourceSpan, message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+type Annotation
+pub fn Annotation::authors(Self) -> ReadOnlyArray[AuthorAnnotation]
+pub fn Annotation::compile(Self) -> CompileAnnotation?
+pub fn Annotation::custom(Self) -> MetadataValue?
+pub fn Annotation::description(Self) -> String?
+pub fn Annotation::entrypoint(Self) -> Bool
+pub fn Annotation::labels(Self) -> MetadataValue?
+pub fn Annotation::organizations(Self) -> ReadOnlyArray[String]
+pub fn Annotation::related_resources(Self) -> ReadOnlyArray[RelatedResourceAnnotation]
+pub fn Annotation::schemas(Self) -> ReadOnlyArray[SchemaAnnotation]
+pub fn Annotation::scope(Self) -> AnnotationScope
+pub fn Annotation::span(Self) -> @syntax.SourceSpan
+pub fn Annotation::title(Self) -> String?
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum AnnotationScope {
+  Rule
+  Document
+  Package
+  Subpackages
+}
+pub fn AnnotationScope::parse(String, @syntax.SourceSpan) -> Self raise AnnotationError
+pub fn AnnotationScope::to_string(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum AssignOp {
+  Assign
+  Unify
+}
+
+#derive(Eq, @debug.Debug)
+type AuthorAnnotation
+pub fn AuthorAnnotation::email(Self) -> String?
+pub fn AuthorAnnotation::name(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum BinaryOp {
+  Equal
+  Neq
+  Lt
+  Gt
+  Lte
+  Gte
+  Or
+  And
+  Add
+  Sub
+  Mul
+  Quo
+  Rem
+}
+
+#derive(Eq, @debug.Debug)
+type CompileAnnotation
+pub fn CompileAnnotation::mask_rule(Self) -> String?
+pub fn CompileAnnotation::unknowns(Self) -> ReadOnlyArray[String]
+
+#derive(Eq, @debug.Debug)
+type ElseBranch
+pub fn ElseBranch::ElseBranch(assign_op~ : AssignOp?, value~ : Term?, body~ : RuleBody?, span~ : @syntax.SourceSpan) -> Self
+pub fn ElseBranch::assign_op(Self) -> AssignOp?
+pub fn ElseBranch::body(Self) -> RuleBody?
+pub fn ElseBranch::span(Self) -> @syntax.SourceSpan
+pub fn ElseBranch::value(Self) -> Term?
+
+#derive(Eq, @debug.Debug)
+type Expr
+pub fn Expr::Expr(kind~ : ExprKind, with_modifiers~ : ArrayView[WithModifier], span~ : @syntax.SourceSpan) -> Self
+pub fn Expr::kind(Self) -> ExprKind
+pub fn Expr::span(Self) -> @syntax.SourceSpan
+pub fn Expr::with_modifiers(Self) -> ReadOnlyArray[WithModifier]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExprKind {
+  Term(Term)
+  Assign(Term, Term)
+  Unify(Term, Term)
+  Not(ExprKind)
+  SomeDecl(ReadOnlyArray[Ident])
+  SomeIn(key~ : Term?, value~ : Term, domain~ : Term)
+  Every(key~ : Ident?, value~ : Ident, domain~ : Term, body~ : RuleBody)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type Ident
+pub fn Ident::Ident(String) -> Self raise AstError
+pub fn Ident::to_string(Self) -> String
+pub impl Show for Ident
+
+#derive(Eq, @debug.Debug)
+type Import
+pub fn Import::Import(path~ : Ref, alias_name~ : Ident?, span~ : @syntax.SourceSpan) -> Self
+pub fn Import::alias_name(Self) -> Ident?
+pub fn Import::path(Self) -> Ref
+pub fn Import::span(Self) -> @syntax.SourceSpan
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MetadataValue {
+  Null
+  Bool(Bool)
+  Int(Int64)
+  Float(Double)
+  String(String)
+  Seq(ReadOnlyArray[MetadataValue])
+  Mapping(ReadOnlyArray[(String, MetadataValue)])
+}
+
+#derive(Eq, @debug.Debug)
+type Module
+pub fn Module::Module(package_path~ : PackagePath, package_annotations~ : ArrayView[Annotation], imports~ : ArrayView[Import], rules~ : ArrayView[Rule], span~ : @syntax.SourceSpan) -> Self
+pub fn Module::imports(Self) -> ReadOnlyArray[Import]
+pub fn Module::package_annotations(Self) -> ReadOnlyArray[Annotation]
+pub fn Module::package_path(Self) -> PackagePath
+pub fn Module::rules(Self) -> ReadOnlyArray[Rule]
+pub fn Module::span(Self) -> @syntax.SourceSpan
+
+#derive(Eq, Hash, @debug.Debug)
+type NumberLiteral
+pub fn NumberLiteral::NumberLiteral(String) -> Self raise AstError
+pub fn NumberLiteral::raw(Self) -> String
+pub impl Show for NumberLiteral
+
+#derive(Eq, @debug.Debug)
+type PackagePath
+pub fn PackagePath::PackagePath(segments~ : ArrayView[RefSegment], span~ : @syntax.SourceSpan) -> Self raise AstError
+pub fn PackagePath::segments(Self) -> ReadOnlyArray[RefSegment]
+pub fn PackagePath::span(Self) -> @syntax.SourceSpan
+pub fn PackagePath::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type Query
+pub fn Query::Query(exprs~ : ArrayView[Expr], span~ : @syntax.SourceSpan) -> Self
+pub fn Query::exprs(Self) -> ReadOnlyArray[Expr]
+pub fn Query::span(Self) -> @syntax.SourceSpan
+
+#derive(Eq, @debug.Debug)
+type Ref
+pub fn Ref::Ref(base~ : Term, segments~ : ArrayView[RefSegment], span~ : @syntax.SourceSpan) -> Self
+pub fn Ref::base(Self) -> Term
+pub fn Ref::segments(Self) -> ReadOnlyArray[RefSegment]
+pub fn Ref::span(Self) -> @syntax.SourceSpan
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RefSegment {
+  Dot(String)
+  Bracket(Term)
+}
+
+#derive(Eq, @debug.Debug)
+type RelatedResourceAnnotation
+pub fn RelatedResourceAnnotation::description(Self) -> String?
+pub fn RelatedResourceAnnotation::ref_uri(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type Rule
+pub fn Rule::Rule(head~ : RuleHead, body~ : RuleBody?, else_branches~ : ArrayView[ElseBranch], annotations~ : ArrayView[Annotation], span~ : @syntax.SourceSpan) -> Self
+pub fn Rule::annotations(Self) -> ReadOnlyArray[Annotation]
+pub fn Rule::body(Self) -> RuleBody?
+pub fn Rule::else_branches(Self) -> ReadOnlyArray[ElseBranch]
+pub fn Rule::head(Self) -> RuleHead
+pub fn Rule::span(Self) -> @syntax.SourceSpan
+
+#derive(Eq, @debug.Debug)
+type RuleBody
+pub fn RuleBody::RuleBody(exprs~ : ArrayView[Expr], span~ : @syntax.SourceSpan) -> Self
+pub fn RuleBody::exprs(Self) -> ReadOnlyArray[Expr]
+pub fn RuleBody::span(Self) -> @syntax.SourceSpan
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuleHead {
+  Complete(ref_head~ : Ref, assign_op~ : AssignOp?, value~ : Term?)
+  PartialSet(ref_head~ : Ref, key~ : Term)
+  PartialObject(ref_head~ : Ref, key~ : Term, assign_op~ : AssignOp, value~ : Term)
+  Function(ref_head~ : Ref, args~ : ReadOnlyArray[Term], assign_op~ : AssignOp?, value~ : Term?)
+  Default(ref_head~ : Ref, args~ : ReadOnlyArray[Term], assign_op~ : AssignOp, value~ : Term)
+}
+
+#derive(Eq, @debug.Debug)
+type SchemaAnnotation
+pub fn SchemaAnnotation::definition(Self) -> MetadataValue?
+pub fn SchemaAnnotation::path(Self) -> String
+pub fn SchemaAnnotation::schema(Self) -> String?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TemplatePart {
+  Literal(String)
+  Expr(Term)
+}
+
+#derive(Eq, @debug.Debug)
+type Term
+pub fn Term::Term(kind~ : TermKind, span~ : @syntax.SourceSpan) -> Self
+pub fn Term::kind(Self) -> TermKind
+pub fn Term::span(Self) -> @syntax.SourceSpan
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TermKind {
+  Null
+  Bool(Bool)
+  Number(NumberLiteral)
+  String(String)
+  TemplateString(raw~ : Bool, parts~ : ReadOnlyArray[TemplatePart])
+  Var(Ident)
+  Ref(Ref)
+  Call(callee~ : Term, args~ : ReadOnlyArray[Term])
+  UnaryNeg(Term)
+  Binary(BinaryOp, Term, Term)
+  In(key~ : Term?, value~ : Term, domain~ : Term)
+  Array(ReadOnlyArray[Term])
+  Set(ReadOnlyArray[Term])
+  Object(ReadOnlyArray[(Term, Term)])
+  ArrayComprehension(term~ : Term, body~ : RuleBody)
+  SetComprehension(term~ : Term, body~ : RuleBody)
+  ObjectComprehension(key~ : Term, value~ : Term, body~ : RuleBody)
+}
+
+#derive(Eq, @debug.Debug)
+type WithModifier
+pub fn WithModifier::WithModifier(target~ : Ref, value~ : Term, span~ : @syntax.SourceSpan) -> Self
+pub fn WithModifier::span(Self) -> @syntax.SourceSpan
+pub fn WithModifier::target(Self) -> Ref
+pub fn WithModifier::value(Self) -> Term
+
+// Type aliases
+
+// Traits
