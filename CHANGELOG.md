@@ -6,6 +6,39 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.3.0] - 2026-12-02
+
+This release adds the first application commands to `mission-control`.
+`mission-control kb validate` checks OKF bundles, a set of related documents
+(`--select`, `--related`, `--stdin`) or one document, with the OKF conformance
+and advisory rules, the OpenSpec profile and your own YAML rule packs
+(`moonrockz/okf/packs`). The command reads its settings from configuration
+files found with the moon-lander conventions (for example
+`.config/mission-control/config.yaml`) and from the `x-mission-control` key of
+each bundle's root `index.md`. Bundles and flags can only make the rules
+stricter, unless the configuration marks a rule as overridable. `kb rules`
+lists, shows, checks and tests rules and packs, `kb profiles` describes the
+built-in profiles, and `config show` prints each setting with its origin. Every
+command writes text or versioned JSONL records (`--format jsonl`), with a JSON
+Schema for each record type. Commands are now a noun and a verb, and releases
+no longer ship `mission-control-gc.wasm`. On Windows, `kb` and `config` stop
+with a message until drive-letter paths are supported.
+
+### ⚠️ Breaking changes
+
+- Contracts Command is a noun and verb tree and name() is replaced by path() and path_text(); okf FindingSubject has a new PackSubject case; the CLI builds for native and wasm only and releases no longer include mission-control-gc.wasm. ([#40](https://github.com/moonrockz/mission-control/pull/40))
+
+### 🚀 Features
+
+- *(site)* Add Telescope documentation site and GitHub Pages workflows ([#39](https://github.com/moonrockz/mission-control/pull/39)) by @DamianReeves
+- [**breaking**] Add kb validate with YAML rule packs, layered configuration and JSONL output ([#40](https://github.com/moonrockz/mission-control/pull/40)) by @DamianReeves
+
+### 🏗️ Build and CI
+
+- Harden mise setup, scope yamllint to lint, and update OKF v0.3 docs ([#38](https://github.com/moonrockz/mission-control/pull/38)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.2.0...v0.3.0
+
 ## [0.2.0] - 2026-12-01
 
 This release adds Open Knowledge Format (OKF) v0.3 support to `moonrockz/okf`
