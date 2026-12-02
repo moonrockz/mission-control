@@ -35,9 +35,94 @@ pub fn Value::from_json(json : Json) -> Value raise ValueError {
 }
 
 ///|
+fn parse_hex4(s : String, start : Int32) -> Int32? {
+  if start + 4 > s.length() {
+    return None
+  }
+  let mut v = 0
+  for i in 0..<4 {
+    let c = s.code_unit_at(start + i).to_int()
+    let d = if c >= 0x30 && c <= 0x39 {
+      c - 0x30
+    } else if c >= 0x41 && c <= 0x46 {
+      c - 0x41 + 10
+    } else if c >= 0x61 && c <= 0x66 {
+      c - 0x61 + 10
+    } else {
+      return None
+    }
+    v = (v << 4) | d
+  }
+  Some(v)
+}
+
+///|
+/// Replaces unpaired UTF-16 surrogate `\uXXXX` escapes inside JSON string
+/// literals with `\uFFFD`, matching Go `encoding/json` and OPA `v1.23.0`.
+fn sanitize_json_lone_surrogates(text : String) -> String {
+  if !text.contains("\\u") {
+    return text
+  }
+  let buf = StringBuilder()
+  let n = text.length()
+  let mut i = 0
+  let mut in_str = false
+  while i < n {
+    let c = text.code_unit_at(i).to_int()
+    if !in_str {
+      if c == 0x22 {
+        in_str = true
+      }
+      buf.write_string(text[i:i + 1].to_owned())
+      i += 1
+      continue
+    }
+    if c == 0x22 {
+      in_str = false
+      buf.write_char('"')
+      i += 1
+      continue
+    }
+    if c == 0x5C && i + 1 < n {
+      let nxt = text.code_unit_at(i + 1).to_int()
+      if nxt == 0x75 && parse_hex4(text, i + 2) is Some(u1) {
+        if u1 >= 0xD800 && u1 <= 0xDBFF {
+          // High surrogate: keep pair iff followed by low surrogate `\uDC00..\uDFFF`.
+          if i + 12 <= n &&
+            text.code_unit_at(i + 6).to_int() == 0x5C &&
+            text.code_unit_at(i + 7).to_int() == 0x75 &&
+            parse_hex4(text, i + 8) is Some(u2) &&
+            u2 >= 0xDC00 &&
+            u2 <= 0xDFFF {
+            buf.write_string(text[i:i + 12].to_owned())
+            i += 12
+          } else {
+            buf.write_string("\\uFFFD")
+            i += 6
+          }
+          continue
+        } else if u1 >= 0xDC00 && u1 <= 0xDFFF {
+          // Unpaired low surrogate.
+          buf.write_string("\\uFFFD")
+          i += 6
+          continue
+        }
+      }
+      buf.write_string(text[i:i + 2].to_owned())
+      i += 2
+      continue
+    }
+    buf.write_string(text[i:i + 1].to_owned())
+    i += 1
+  }
+  buf.to_string()
+}
+
+///|
 /// Parses a JSON string into an immutable Rego `Value`.
 pub fn Value::from_json_string(text : String) -> Value raise ValueError {
-  let parsed = @json.parse(text[:]) catch {
+  let clean = sanitize_json_lone_surrogates(text)
+  let parsed = @json.parse(clean[:]) catch {
     err => raise InvalidJson(message="\{err}")
   }
   Value::from_json(parsed)

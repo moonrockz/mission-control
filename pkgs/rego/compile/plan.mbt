@@ -40,6 +40,9 @@ pub(all) enum RefKey {
   Dynamic(Operand)
   /// Unbound local slot key (`[unbound_var]` or `[_]`) that scans all keys.
   BindKey(Int32)
+  /// Composite key pattern (`[[1, x]]` or `[{"k": x}]`) that scans all keys
+  /// and unifies each key against the pattern.
+  BindPattern(Pattern)
 }
 
 ///|
@@ -203,10 +206,12 @@ pub(all) struct CompiledClause {
 pub(all) enum CompiledRuleNode {
   /// Pure package / namespace container with child nodes.
   Package(children~ : ReadOnlyArray[(String, CompiledRuleNode)])
-  /// Complete rule producing a single value (with optional ground default).
+  /// Complete rule producing a single value (with optional ground or
+  /// comprehension default).
   Complete(
     clauses~ : ReadOnlyArray[CompiledClause],
     default_value~ : @value.Value?,
+    default_branch~ : CompiledBranch?,
   )
   /// Partial set rule producing a `RegoSet` (empty set when no clause matches).
   PartialSet(clauses~ : ReadOnlyArray[CompiledClause])

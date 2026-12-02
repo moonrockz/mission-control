@@ -87,8 +87,10 @@ fn decode_escaped_text(inner : String, allow_lbrace : Bool) -> String {
                     buf.write_char(cp.unsafe_to_char())
                     i += 6
                   }
-                  _ => buf.write_char(hi.unsafe_to_char())
+                  _ => buf.write_char('\u{FFFD}')
                 }
+              } else if hi >= 0xD800 && hi <= 0xDFFF {
+                buf.write_char('\u{FFFD}')
               } else {
                 buf.write_char(hi.unsafe_to_char())
               }

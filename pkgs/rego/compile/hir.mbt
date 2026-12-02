@@ -234,25 +234,21 @@ fn lower_term(
           )
           return Operand::Local(dst)
         }
-        // Evaluate static prefix first (if non-empty), then traverse dynamic tail.
-        let root_op : Operand = if static_path.is_empty() {
-          Operand::Data
-        } else {
-          let p_slot = alloc.fresh_temp()
-          out.push(
-            Stmt::CallRule(
-              path=ReadOnlyArray::from_array(static_path),
-              dst=p_slot,
-            ),
-          )
-          Operand::Local(p_slot)
+        // Keep `Operand::Data` as the `EvalRef` base with leading static
+        // segments so the VM resolves `data.nested[2]` and dynamic tails uniformly.
+        let all_keys : Array[RefKey] = []
+        for s in static_path {
+          all_keys.push(RefKey::Static(s))
+        }
+        for tk in tail_keys {
+          all_keys.push(tk)
         }
         let dst = alloc.fresh_temp()
         out.push(
           Stmt::EvalRef(
             dst~,
-            base=root_op,
-            segments=ReadOnlyArray::from_array(tail_keys),
+            base=Operand::Data,
+            segments=ReadOnlyArray::from_array(all_keys),
           ),
         )
         return Operand::Local(dst)
@@ -563,6 +559,24 @@ fn lower_ref_bracket(
         return RefKey::BindKey(slot)
       }
       RefKey::Dynamic(lower_term(idx, scope, alloc, grounded, with_mods, out))
+    }
+    Array(_) | Object(_) => {
+      let pvars : Map[String, @syntax.SourceSpan] = Map([])
+      collect_pattern_vars(idx, scope, pvars)
+      let mut has_unbound = false
+      for name, _ in pvars {
+        if !grounded.contains(name) {
+          has_unbound = true
+          break
+        }
+      }
+      if has_unbound {
+        let pat = lower_pattern(idx, scope, alloc, grounded, with_mods, out)
+        mark_pattern_grounded(idx, scope, grounded)
+        RefKey::BindPattern(pat)
+      } else {
+        RefKey::Dynamic(lower_term(idx, scope, alloc, grounded, with_mods, out))
+      }
     }
     _ =>
       RefKey::Dynamic(lower_term(idx, scope, alloc, grounded, with_mods, out))
@@ -894,6 +908,16 @@ fn lower_expr_inner(
   match kind {
     SomeDecl(_) => ()
     Assign(lhs, rhs) => {
+      // `[path, val] := walk(x)` iterates `walk_pairs(x)` via `WalkScan`.
+      if rhs.kind() is Call(callee~, args~) &&
+        args.length() == 1 &&
+        scope.resolve_callee(callee, wms) is CalleeWalk {
+        let target_op = lower_term(args[0], scope, alloc, grounded, wms, out)
+        let out_pat = lower_pattern(lhs, scope, alloc, grounded, wms, out)
+        mark_pattern_grounded(lhs, scope, grounded)
+        out.push(Stmt::WalkScan(target=target_op, out=out_pat))
+        return
+      }
       let rhs_op = lower_term(rhs, scope, alloc, grounded, wms, out)
       match lhs.kind() {
         Var(id) => {
@@ -921,6 +945,25 @@ fn lower_expr_inner(
       }
     }
     Unify(lhs, rhs) => {
+      // `[path, val] = walk(x)` or `walk(x) = [path, val]` iterates via `WalkScan`.
+      if rhs.kind() is Call(callee~, args~) &&
+        args.length() == 1 &&
+        scope.resolve_callee(callee, wms) is CalleeWalk {
+        let target_op = lower_term(args[0], scope, alloc, grounded, wms, out)
+        let out_pat = lower_pattern(lhs, scope, alloc, grounded, wms, out)
+        mark_pattern_grounded(lhs, scope, grounded)
+        out.push(Stmt::WalkScan(target=target_op, out=out_pat))
+        return
+      }
+      if lhs.kind() is Call(callee~, args~) &&
+        args.length() == 1 &&
+        scope.resolve_callee(callee, wms) is CalleeWalk {
+        let target_op = lower_term(args[0], scope, alloc, grounded, wms, out)
+        let out_pat = lower_pattern(rhs, scope, alloc, grounded, wms, out)
+        mark_pattern_grounded(rhs, scope, grounded)
+        out.push(Stmt::WalkScan(target=target_op, out=out_pat))
+        return
+      }
       let l_pat = lower_pattern(lhs, scope, alloc, grounded, wms, out)
       let r_pat = lower_pattern(rhs, scope, alloc, grounded, wms, out)
       mark_pattern_grounded(lhs, scope, grounded)
@@ -1153,17 +1196,19 @@ fn build_clause_metadata(
 ) -> (@value.Value?, @value.Value?) {
   let mut rule_meta : @value.Value? = None
   let chain : Array[@value.Value] = []
-  let path_vals : Array[@value.Value] = [@value.Value::String("data")]
+  let path_vals : Array[@value.Value] = []
   for s in full_path {
     path_vals.push(@value.Value::String(s))
   }
   let full_path_val = @value.Value::array(path_vals)
 
+  let mut has_rule_or_doc = false
   for ann in clause.rule.annotations() {
     match ann.scope() {
       Rule => {
         let v = annotation_to_value(ann)
         rule_meta = Some(v)
+        has_rule_or_doc = true
         chain.push(
           @value.Value::string_object([
             ("path", full_path_val),
@@ -1176,6 +1221,7 @@ fn build_clause_metadata(
     }
   }
   for ann in doc_annotations {
+    has_rule_or_doc = true
     chain.push(
       @value.Value::string_object([
         ("path", full_path_val),
@@ -1184,7 +1230,7 @@ fn build_clause_metadata(
     )
   }
   let pkg_key = clause.module_env.pkg_path.join(".")
-  let pkg_path_vals : Array[@value.Value] = [@value.Value::String("data")]
+  let pkg_path_vals : Array[@value.Value] = []
   for s in clause.module_env.pkg_path {
     pkg_path_vals.push(@value.Value::String(s))
   }
@@ -1201,7 +1247,7 @@ fn build_clause_metadata(
   // Subpackages annotations from current package up through ancestor prefixes.
   for len = clause.module_env.pkg_path.length(); len >= 1; len = len - 1 {
     let prefix : Array[String] = []
-    let p_vals : Array[@value.Value] = [@value.Value::String("data")]
+    let p_vals : Array[@value.Value] = []
     for i in 0..<len {
       prefix.push(clause.module_env.pkg_path[i])
       p_vals.push(@value.Value::String(clause.module_env.pkg_path[i]))
@@ -1216,6 +1262,15 @@ fn build_clause_metadata(
         )
       }
     }
+  }
+  if !has_rule_or_doc && !chain.is_empty() {
+    let with_rule_head : Array[@value.Value] = [
+      @value.Value::string_object([("path", full_path_val)]),
+    ]
+    for item in chain {
+      with_rule_head.push(item)
+    }
+    return (rule_meta, Some(@value.Value::array(with_rule_head)))
   }
   let chain_val = if chain.is_empty() {
     None
@@ -1240,16 +1295,9 @@ fn compile_clause(
   let param_locals : Map[String, Unit] = Map([])
   let initial_grounded : Map[String, Unit] = Map([])
 
-  let base_scope : ScopeCtx = {
-    raw_root: Some(root),
-    compiled_policy: None,
-    env: Some(clause.module_env),
-    builtins,
-    declared_locals: Map([]),
-  }
   for pt in clause.param_terms {
     let pv : Map[String, @syntax.SourceSpan] = Map([])
-    collect_pattern_vars(pt, base_scope, pv)
+    collect_param_vars(pt, pv)
     for k, _ in pv {
       param_locals.set(k, ())
       initial_grounded.set(k, ())
@@ -1314,7 +1362,7 @@ fn compile_clause(
     let eb_init : Map[String, Unit] = Map([])
     for pt in clause.param_terms {
       let pv : Map[String, @syntax.SourceSpan] = Map([])
-      collect_pattern_vars(pt, base_scope, pv)
+      collect_param_vars(pt, pv)
       for k, _ in pv {
         let _ = eb_alloc.slot_for(k)
         eb_init.set(k, ())
@@ -1423,9 +1471,37 @@ fn freeze_node(
       )
     RawComplete => {
       all_rule_paths.push(ReadOnlyArray::from_array(path.copy()))
+      let default_branch : CompiledBranch? = match node.default_term {
+        Some((def_env, def_term)) => {
+          let def_alloc = SlotAlloc::new()
+          let def_scope : ScopeCtx = {
+            raw_root: Some(root),
+            compiled_policy: None,
+            env: Some(def_env),
+            builtins,
+            declared_locals: Map([]),
+          }
+          let def_stmts : Array[Stmt] = []
+          let def_op = lower_term(
+            def_term,
+            def_scope,
+            def_alloc,
+            Map([]),
+            ReadOnlyArray::from_array([]),
+            def_stmts,
+          )
+          Some({
+            num_slots: def_alloc.next_slot,
+            body: ReadOnlyArray::from_array(def_stmts),
+            result: def_op,
+          })
+        }
+        None => None
+      }
       CompiledRuleNode::Complete(
         clauses=ReadOnlyArray::from_array(compiled_clauses),
         default_value=node.default_val,
+        default_branch~,
       )
     }
     RawPartialSet => {

@@ -50,6 +50,11 @@ fn object_merge_deep(
 }
 
 ///|
+fn eval_err(name : String, message : String) -> BuiltinError {
+  EvalFailure(name~, message~)
+}
+
+///|
 fn value_subset(sup : @value.Value, sub : @value.Value) -> Bool {
   match (sup, sub) {
     (Object(a), Object(b)) => {
@@ -65,6 +70,15 @@ fn value_subset(sup : @value.Value, sub : @value.Value) -> Bool {
     (Set(a), Set(b)) => {
       for item in b.items() {
         if !a.contains(item) {
+          return false
+        }
+      }
+      true
+    }
+    (Array(a), Set(b)) => {
+      let a_set = @value.RegoSet::of(copy_values(a))
+      for item in b.items() {
+        if !a_set.contains(item) {
           return false
         }
       }
@@ -134,7 +148,7 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
       Set(s) => Ok(Some(@value.Value::int(s.length())))
       Object(o) => Ok(Some(@value.Value::int(o.length())))
       String(s) => Ok(Some(@value.Value::int(count_codepoints(s))))
-      _ => Ok(None)
+      _ => Err(eval_err("count", "operand must be a collection or string"))
     }
   })
   add_fn(list, "sum", 1, (args, _) => {
@@ -210,62 +224,66 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
   add_fn(list, "plus", 2, (args, _) => {
     match (args[0], args[1]) {
       (Number(a), Number(b)) => Ok(Some(Number(a.add(b))))
-      _ => Ok(None)
+      _ => Err(eval_err("plus", "operands must be numbers"))
     }
   })
   add_fn(list, "minus", 2, (args, _) => {
     match (args[0], args[1]) {
       (Number(a), Number(b)) => Ok(Some(Number(a.sub(b))))
       (Set(a), Set(b)) => Ok(Some(Set(a.diff(b))))
-      _ => Ok(None)
+      _ => Err(eval_err("minus", "operands must be numbers or sets"))
     }
   })
   add_fn(list, "mul", 2, (args, _) => {
     match (args[0], args[1]) {
       (Number(a), Number(b)) => Ok(Some(Number(a.mul(b))))
-      _ => Ok(None)
+      _ => Err(eval_err("mul", "operands must be numbers"))
     }
   })
   add_fn(list, "div", 2, (args, _) => {
     match (args[0], args[1]) {
       (Number(a), Number(b)) => {
-        let q = a.div(b) catch { _ => return Ok(None) }
+        let q = a.div(b) catch {
+          _ => return Err(eval_err("div", "divide by zero"))
+        }
         Ok(Some(Number(q)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("div", "operands must be numbers"))
     }
   })
   add_fn(list, "rem", 2, (args, _) => {
     match (args[0], args[1]) {
       (Number(a), Number(b)) => {
-        let r = a.rem(b) catch { _ => return Ok(None) }
+        let r = a.rem(b) catch {
+          _ => return Err(eval_err("rem", "invalid modulo operand"))
+        }
         Ok(Some(Number(r)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("rem", "operands must be integers"))
     }
   })
   add_fn(list, "abs", 1, (args, _) => {
     match args[0] {
       Number(a) => Ok(Some(Number(a.abs())))
-      _ => Ok(None)
+      _ => Err(eval_err("abs", "operand must be a number"))
     }
   })
   add_fn(list, "round", 1, (args, _) => {
     match args[0] {
       Number(a) => Ok(Some(Number(a.round())))
-      _ => Ok(None)
+      _ => Err(eval_err("round", "operand must be a number"))
     }
   })
   add_fn(list, "ceil", 1, (args, _) => {
     match args[0] {
       Number(a) => Ok(Some(Number(a.ceil())))
-      _ => Ok(None)
+      _ => Err(eval_err("ceil", "operand must be a number"))
     }
   })
   add_fn(list, "floor", 1, (args, _) => {
     match args[0] {
       Number(a) => Ok(Some(Number(a.floor())))
-      _ => Ok(None)
+      _ => Err(eval_err("floor", "operand must be a number"))
     }
   })
   add_fn(list, "to_number", 1, (args, _) => {
@@ -274,64 +292,70 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
       Bool(true) => Ok(Some(Number(@value.Decimal::one())))
       Bool(false) | Null => Ok(Some(Number(@value.Decimal::zero())))
       String(s) => {
-        let d = @value.Decimal(s) catch { _ => return Ok(None) }
+        let d = @value.Decimal(s) catch {
+          _ => return Err(eval_err("to_number", "invalid numeric string"))
+        }
         Ok(Some(Number(d)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("to_number", "unsupported operand type"))
     }
   })
   add_fn(list, "numbers.range", 2, (args, _) => {
     match (args[0], args[1]) {
       (Number(a), Number(b)) => {
-        guard (a.to_int64(), b.to_int64()) is (Some(lo), Some(hi)) else {
-          return Ok(None)
+        guard (a.to_bigint(), b.to_bigint()) is (Some(lo), Some(hi)) else {
+          return Err(eval_err("numbers.range", "operands must be integers"))
         }
+        let one = @bigint.BigInt::from_int(1)
         let out : Array[@value.Value] = []
         if lo <= hi {
           let mut cur = lo
           while cur <= hi {
-            out.push(Number(@value.Decimal::from_int64(cur)))
-            cur += 1L
+            out.push(Number(@value.Decimal::from_bigint(cur)))
+            cur = cur + one
           }
         } else {
           let mut cur = lo
           while cur >= hi {
-            out.push(Number(@value.Decimal::from_int64(cur)))
-            cur -= 1L
+            out.push(Number(@value.Decimal::from_bigint(cur)))
+            cur = cur - one
           }
         }
         Ok(Some(@value.Value::array(out)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("numbers.range", "operands must be integers"))
     }
   })
   add_fn(list, "numbers.range_step", 3, (args, _) => {
     match (args[0], args[1], args[2]) {
       (Number(a), Number(b), Number(s)) => {
-        guard (a.to_int64(), b.to_int64(), s.to_int64())
+        guard (a.to_bigint(), b.to_bigint(), s.to_bigint())
           is (Some(lo), Some(hi), Some(step)) else {
-          return Ok(None)
+          return Err(
+            eval_err("numbers.range_step", "operands must be integers"),
+          )
         }
-        if step <= 0L {
-          return Ok(None)
+        let zero = @bigint.BigInt::from_int(0)
+        if step <= zero {
+          return Err(eval_err("numbers.range_step", "step must be positive"))
         }
         let out : Array[@value.Value] = []
         if lo <= hi {
           let mut cur = lo
           while cur <= hi {
-            out.push(Number(@value.Decimal::from_int64(cur)))
-            cur += step
+            out.push(Number(@value.Decimal::from_bigint(cur)))
+            cur = cur + step
           }
         } else {
           let mut cur = lo
           while cur >= hi {
-            out.push(Number(@value.Decimal::from_int64(cur)))
-            cur -= step
+            out.push(Number(@value.Decimal::from_bigint(cur)))
+            cur = cur - step
           }
         }
         Ok(Some(@value.Value::array(out)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("numbers.range_step", "operands must be integers"))
     }
   })
 
@@ -342,9 +366,9 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
         match (a.to_bigint(), b.to_bigint()) {
           (Some(x), Some(y)) =>
             Ok(Some(Number(@value.Decimal::from_bigint(x | y))))
-          _ => Ok(None)
+          _ => Err(eval_err("bits.or", "operands must be integers"))
         }
-      _ => Ok(None)
+      _ => Err(eval_err("bits.or", "operands must be integers"))
     }
   })
   add_fn(list, "bits.and", 2, (args, _) => {
@@ -353,9 +377,9 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
         match (a.to_bigint(), b.to_bigint()) {
           (Some(x), Some(y)) =>
             Ok(Some(Number(@value.Decimal::from_bigint(x & y))))
-          _ => Ok(None)
+          _ => Err(eval_err("bits.and", "operands must be integers"))
         }
-      _ => Ok(None)
+      _ => Err(eval_err("bits.and", "operands must be integers"))
     }
   })
   add_fn(list, "bits.xor", 2, (args, _) => {
@@ -364,9 +388,9 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
         match (a.to_bigint(), b.to_bigint()) {
           (Some(x), Some(y)) =>
             Ok(Some(Number(@value.Decimal::from_bigint(x ^ y))))
-          _ => Ok(None)
+          _ => Err(eval_err("bits.xor", "operands must be integers"))
         }
-      _ => Ok(None)
+      _ => Err(eval_err("bits.xor", "operands must be integers"))
     }
   })
   add_fn(list, "bits.negate", 1, (args, _) => {
@@ -381,9 +405,9 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
                 ),
               ),
             )
-          None => Ok(None)
+          None => Err(eval_err("bits.negate", "operand must be an integer"))
         }
-      _ => Ok(None)
+      _ => Err(eval_err("bits.negate", "operand must be an integer"))
     }
   })
   add_fn(list, "bits.lsh", 2, (args, _) => {
@@ -392,9 +416,12 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
         match (a.to_bigint(), b.to_int()) {
           (Some(x), Some(s)) if s >= 0 =>
             Ok(Some(Number(@value.Decimal::from_bigint(x << s))))
-          _ => Ok(None)
+          _ =>
+            Err(
+              eval_err("bits.lsh", "operands must be non-negative shift ints"),
+            )
         }
-      _ => Ok(None)
+      _ => Err(eval_err("bits.lsh", "operands must be integers"))
     }
   })
   add_fn(list, "bits.rsh", 2, (args, _) => {
@@ -403,9 +430,12 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
         match (a.to_bigint(), b.to_int()) {
           (Some(x), Some(s)) if s >= 0 =>
             Ok(Some(Number(@value.Decimal::from_bigint(x >> s))))
-          _ => Ok(None)
+          _ =>
+            Err(
+              eval_err("bits.rsh", "operands must be non-negative shift ints"),
+            )
         }
-      _ => Ok(None)
+      _ => Err(eval_err("bits.rsh", "operands must be integers"))
     }
   })
 
@@ -532,14 +562,30 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
         }
         Ok(Some(@value.Value::array(out)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("array.concat", "operands must be arrays"))
     }
+  })
+  add_fn(list, "array.flatten", 1, (args, _) => {
+    guard args[0] is Array(arr) else {
+      return Err(eval_err("array.flatten", "operand must be an array"))
+    }
+    let out : Array[@value.Value] = []
+    for item in arr {
+      match item {
+        Array(inner) =>
+          for x in inner {
+            out.push(x)
+          }
+        other => out.push(other)
+      }
+    }
+    Ok(Some(@value.Value::array(out)))
   })
   add_fn(list, "array.slice", 3, (args, _) => {
     match (args[0], args[1], args[2]) {
       (Array(arr), Number(s), Number(e)) => {
         guard (s.to_int(), e.to_int()) is (Some(start), Some(stop)) else {
-          return Ok(None)
+          return Err(eval_err("array.slice", "indices must be integers"))
         }
         let n = arr.length()
         let lo = if start < 0 { 0 } else if start > n { n } else { start }
@@ -550,11 +596,13 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
         }
         Ok(Some(@value.Value::array(out)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("array.slice", "invalid operand types"))
     }
   })
   add_fn(list, "array.reverse", 1, (args, _) => {
-    guard args[0] is Array(arr) else { return Ok(None) }
+    guard args[0] is Array(arr) else {
+      return Err(eval_err("array.reverse", "operand must be an array"))
+    }
     let out : Array[@value.Value] = []
     let mut i = arr.length() - 1
     while i >= 0 {
@@ -566,7 +614,9 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
 
   // --- Objects ---
   add_fn(list, "object.get", 3, (args, _) => {
-    guard args[0] is Object(obj) else { return Ok(None) }
+    guard args[0] is Object(obj) else {
+      return Err(eval_err("object.get", "first operand must be an object"))
+    }
     let key_or_path = args[1]
     let default_val = args[2]
     match key_or_path {
@@ -605,7 +655,9 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
     }
   })
   add_fn(list, "object.keys", 1, (args, _) => {
-    guard args[0] is Object(obj) else { return Ok(None) }
+    guard args[0] is Object(obj) else {
+      return Err(eval_err("object.keys", "operand must be an object"))
+    }
     let keys : Array[@value.Value] = []
     for entry in obj.entries() {
       keys.push(entry.0)
@@ -615,21 +667,33 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
   add_fn(list, "object.union", 2, (args, _) => {
     match (args[0], args[1]) {
       (Object(a), Object(b)) => Ok(Some(Object(object_merge_deep(a, b))))
-      _ => Ok(None)
+      _ => Err(eval_err("object.union", "operands must be objects"))
     }
   })
   add_fn(list, "object.union_n", 1, (args, _) => {
-    guard args[0] is Array(items) else { return Ok(None) }
+    guard args[0] is Array(items) else {
+      return Err(
+        eval_err("object.union_n", "operand must be an array of objects"),
+      )
+    }
     let mut acc = @value.RegoObject::empty()
     for item in items {
-      guard item is Object(o) else { return Ok(None) }
+      guard item is Object(o) else {
+        return Err(eval_err("object.union_n", "array elements must be objects"))
+      }
       acc = object_merge_deep(acc, o)
     }
     Ok(Some(Object(acc)))
   })
   add_fn(list, "object.remove", 2, (args, _) => {
-    guard args[0] is Object(obj) else { return Ok(None) }
-    guard extract_key_list(args[1]) is Some(keys) else { return Ok(None) }
+    guard args[0] is Object(obj) else {
+      return Err(eval_err("object.remove", "first operand must be an object"))
+    }
+    guard extract_key_list(args[1]) is Some(keys) else {
+      return Err(
+        eval_err("object.remove", "second operand must be a collection"),
+      )
+    }
     let mut cur = obj
     for k in keys {
       cur = cur.remove(k)
@@ -637,8 +701,14 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
     Ok(Some(Object(cur)))
   })
   add_fn(list, "object.filter", 2, (args, _) => {
-    guard args[0] is Object(obj) else { return Ok(None) }
-    guard extract_key_list(args[1]) is Some(keys) else { return Ok(None) }
+    guard args[0] is Object(obj) else {
+      return Err(eval_err("object.filter", "first operand must be an object"))
+    }
+    guard extract_key_list(args[1]) is Some(keys) else {
+      return Err(
+        eval_err("object.filter", "second operand must be a collection"),
+      )
+    }
     let key_set = @value.RegoSet::of(keys)
     let kept : Array[(@value.Value, @value.Value)] = []
     for entry in obj.entries() {
@@ -649,6 +719,12 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
     Ok(Some(@value.Value::object(kept)))
   })
   add_fn(list, "object.subset", 2, (args, _) => {
-    Ok(Some(Bool(value_subset(args[0], args[1]))))
+    match (args[0], args[1]) {
+      (Object(_), Object(_))
+      | (Set(_), Set(_))
+      | (Array(_), Array(_))
+      | (Array(_), Set(_)) => Ok(Some(Bool(value_subset(args[0], args[1]))))
+      _ => Err(eval_err("object.subset", "incompatible operand types"))
+    }
   })
 }

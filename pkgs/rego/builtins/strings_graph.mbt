@@ -172,6 +172,47 @@ fn format_fixed_decimal(d : @value.Decimal, prec : Int32) -> String {
 }
 
 ///|
+fn string_to_utf8_bytes(s : String) -> Array[Int32] {
+  let bytes : Array[Int32] = []
+  for ch in s {
+    let cp = ch.to_int()
+    if cp <= 0x7F {
+      bytes.push(cp)
+    } else if cp <= 0x7FF {
+      bytes.push(0xC0 | (cp >> 6))
+      bytes.push(0x80 | (cp & 0x3F))
+    } else if cp <= 0xFFFF {
+      bytes.push(0xE0 | (cp >> 12))
+      bytes.push(0x80 | ((cp >> 6) & 0x3F))
+      bytes.push(0x80 | (cp & 0x3F))
+    } else {
+      bytes.push(0xF0 | (cp >> 18))
+      bytes.push(0x80 | ((cp >> 12) & 0x3F))
+      bytes.push(0x80 | ((cp >> 6) & 0x3F))
+      bytes.push(0x80 | (cp & 0x3F))
+    }
+  }
+  bytes
+}
+
+///|
+fn format_bytes_hex(bytes : Array[Int32], prec : Int32, upper : Bool) -> String {
+  let hex = if upper { "0123456789ABCDEF" } else { "0123456789abcdef" }
+  let limit = if prec >= 0 && prec < bytes.length() {
+    prec
+  } else {
+    bytes.length()
+  }
+  let buf = StringBuilder()
+  for i in 0..<limit {
+    let b = bytes[i]
+    buf.write_char(hex.code_unit_at((b >> 4) & 0xF).to_int().unsafe_to_char())
+    buf.write_char(hex.code_unit_at(b & 0xF).to_int().unsafe_to_char())
+  }
+  buf.to_string()
+}
+
+///|
 fn eval_sprintf(fmt : String, args : ReadOnlyArray[@value.Value]) -> String? {
   let chars = string_to_chars(fmt)
   let n = chars.length()
@@ -239,12 +280,27 @@ fn eval_sprintf(fmt : String, args : ReadOnlyArray[@value.Value]) -> String? {
     let val = args[arg_idx]
     arg_idx += 1
     let formatted = match verb {
-      's' =>
-        match val {
+      's' => {
+        let raw = match val {
           String(s) => s
           other => other.format_template()
         }
-      'v' => val.format_template()
+        if prec >= 0 {
+          let cs = string_to_chars(raw)
+          if prec < cs.length() {
+            chars_to_string(cs[:prec])
+          } else {
+            raw
+          }
+        } else {
+          raw
+        }
+      }
+      'v' =>
+        match val {
+          Number(d) => d.to_string().replace_all(old="e+", new="e")
+          other => other.format_template()
+        }
       't' =>
         match val {
           Bool(true) => "true"
@@ -280,12 +336,14 @@ fn eval_sprintf(fmt : String, args : ReadOnlyArray[@value.Value]) -> String? {
       'x' =>
         match val {
           Number(d) if d.to_bigint() is Some(bi) => format_bigint_base(bi, 16)
+          String(s) => format_bytes_hex(string_to_utf8_bytes(s), prec, false)
           _ => return None
         }
       'X' =>
         match val {
           Number(d) if d.to_bigint() is Some(bi) =>
             format_bigint_base(bi, 16).to_upper()
+          String(s) => format_bytes_hex(string_to_utf8_bytes(s), prec, true)
           _ => return None
         }
       'f' | 'F' =>
@@ -302,7 +360,7 @@ fn eval_sprintf(fmt : String, args : ReadOnlyArray[@value.Value]) -> String? {
         }
       'g' | 'G' | 'e' | 'E' =>
         match val {
-          Number(d) => d.to_string()
+          Number(d) => d.to_string().replace_all(old="e+", new="e")
           _ => return None
         }
       _ => return None
@@ -368,6 +426,27 @@ fn parse_json_pointer_path(path : @value.Value) -> Array[@value.Value]? {
 }
 
 ///|
+fn parse_array_index_seg(seg : @value.Value) -> Int32? {
+  match seg {
+    Number(d) => d.to_int()
+    String(s) => {
+      if s.is_empty() || (s.length() > 1 && s.has_prefix("0")) {
+        return None
+      }
+      for i in 0..<s.length() {
+        let cu = s.code_unit_at(i).to_int()
+        if cu < 0x30 || cu > 0x39 {
+          return None
+        }
+      }
+      let d = @value.Decimal(s) catch { _ => return None }
+      d.to_int()
+    }
+    _ => None
+  }
+}
+
+///|
 fn json_remove_path(
   cur : @value.Value,
   path : ArrayView[@value.Value],
@@ -376,39 +455,625 @@ fn json_remove_path(
     return cur
   }
   match cur {
-    Object(obj) =>
+    Object(obj) => {
+      let key = path[0]
       if path.length() == 1 {
-        Object(obj.remove(path[0]))
+        Object(obj.remove(key))
       } else {
-        match obj.get(path[0]) {
+        match obj.get(key) {
           Some(child) =>
-            Object(obj.insert(path[0], json_remove_path(child, path[1:])))
+            Object(obj.insert(key, json_remove_path(child, path[1:])))
           None => cur
         }
+      }
+    }
+    Array(items) => {
+      guard parse_array_index_seg(path[0]) is Some(idx) &&
+        idx >= 0 &&
+        idx < items.length() else {
+        return cur
+      }
+      let next : Array[@value.Value] = []
+      if path.length() == 1 {
+        for i in 0..<items.length() {
+          if i != idx {
+            next.push(items[i])
+          }
+        }
+      } else {
+        for i in 0..<items.length() {
+          if i == idx {
+            next.push(json_remove_path(items[i], path[1:]))
+          } else {
+            next.push(items[i])
+          }
+        }
+      }
+      @value.Value::array(next)
+    }
+    Set(s) =>
+      if path.length() == 1 {
+        Set(s.diff(@value.RegoSet::of([path[0]])))
+      } else {
+        cur
       }
     _ => cur
   }
 }
 
 ///|
-fn json_filter_path(
+/// Sparse tree node used to combine multiple `json.filter` paths cleanly
+/// across nested objects and arrays (preserving array index order and
+/// collapsing filtered arrays into compact arrays matching OPA).
+priv enum FilterNode {
+  FLeaf(@value.Value)
+  FObj(Array[(@value.Value, FilterNode)])
+  FArr(Array[(Int32, FilterNode)])
+}
+
+///|
+fn filter_insert(
+  target : FilterNode?,
+  cur : @value.Value,
+  path : ArrayView[@value.Value],
+) -> FilterNode? {
+  if path.is_empty() {
+    return Some(FLeaf(cur))
+  }
+  match cur {
+    Object(obj) => {
+      let key = path[0]
+      guard obj.get(key) is Some(child) else { return target }
+      match target {
+        Some(FLeaf(_)) => target
+        _ => {
+          let entries : Array[(@value.Value, FilterNode)] = match target {
+            Some(FObj(es)) => es
+            _ => []
+          }
+          let mut found_idx = -1
+          for i in 0..<entries.length() {
+            if entries[i].0 == key {
+              found_idx = i
+              break
+            }
+          }
+          let existing = if found_idx >= 0 {
+            Some(entries[found_idx].1)
+          } else {
+            None
+          }
+          match filter_insert(existing, child, path[1:]) {
+            Some(updated) => {
+              if found_idx >= 0 {
+                entries[found_idx] = (key, updated)
+              } else {
+                entries.push((key, updated))
+              }
+              Some(FObj(entries))
+            }
+            None => target
+          }
+        }
+      }
+    }
+    Array(items) => {
+      guard parse_array_index_seg(path[0]) is Some(idx) &&
+        idx >= 0 &&
+        idx < items.length() else {
+        return target
+      }
+      match target {
+        Some(FLeaf(_)) => target
+        _ => {
+          let entries : Array[(Int32, FilterNode)] = match target {
+            Some(FArr(es)) => es
+            _ => []
+          }
+          let mut found_idx = -1
+          for i in 0..<entries.length() {
+            if entries[i].0 == idx {
+              found_idx = i
+              break
+            }
+          }
+          let existing = if found_idx >= 0 {
+            Some(entries[found_idx].1)
+          } else {
+            None
+          }
+          match filter_insert(existing, items[idx], path[1:]) {
+            Some(updated) => {
+              if found_idx >= 0 {
+                entries[found_idx] = (idx, updated)
+              } else {
+                entries.push((idx, updated))
+              }
+              Some(FArr(entries))
+            }
+            None => target
+          }
+        }
+      }
+    }
+    _ => target
+  }
+}
+
+///|
+fn filter_node_to_value(node : FilterNode) -> @value.Value {
+  match node {
+    FLeaf(v) => v
+    FObj(entries) => {
+      let pairs : Array[(@value.Value, @value.Value)] = []
+      for e in entries {
+        pairs.push((e.0, filter_node_to_value(e.1)))
+      }
+      @value.Value::object(pairs)
+    }
+    FArr(entries) => {
+      let sorted = entries.copy()
+      sorted.sort_by((a, b) => a.0.compare(b.0))
+      let vals : Array[@value.Value] = []
+      for e in sorted {
+        vals.push(filter_node_to_value(e.1))
+      }
+      @value.Value::array(vals)
+    }
+  }
+}
+
+///|
+/// RFC 6902 JSON Patch helpers (including OPA's Set patch extensions and
+/// non-string path segments in array-form pointers).
+fn parse_patch_pointer(v : @value.Value) -> Array[@value.Value]? {
+  match v {
+    String(s) => {
+      if s.is_empty() {
+        return Some([])
+      }
+      let trimmed = if s.has_prefix("/") { s[1:].to_owned() } else { s }
+      let segs : Array[@value.Value] = []
+      for part in trimmed.split("/") {
+        segs.push(
+          String(
+            part
+            .to_owned()
+            .replace_all(old="~1", new="/")
+            .replace_all(old="~0", new="~"),
+          ),
+        )
+      }
+      Some(segs)
+    }
+    Array(items) => Some(copy_values(items))
+    _ => None
+  }
+}
+
+///|
+fn patch_get(
   cur : @value.Value,
   path : ArrayView[@value.Value],
 ) -> @value.Value? {
   if path.is_empty() {
     return Some(cur)
   }
+  let seg = path[0]
   match cur {
-    Object(obj) =>
-      match obj.get(path[0]) {
-        Some(child) =>
-          match json_filter_path(child, path[1:]) {
-            Some(filtered) => Some(@value.Value::object([(path[0], filtered)]))
-            None => None
-          }
+    Object(o) =>
+      match o.get(seg) {
+        Some(child) => patch_get(child, path[1:])
         None => None
       }
+    Array(items) => {
+      guard parse_array_index_seg(seg) is Some(idx) &&
+        idx >= 0 &&
+        idx < items.length() else {
+        return None
+      }
+      patch_get(items[idx], path[1:])
+    }
+    Set(s) => if s.contains(seg) { patch_get(seg, path[1:]) } else { None }
     _ => None
+  }
+}
+
+///|
+fn patch_add(
+  cur : @value.Value,
+  path : ArrayView[@value.Value],
+  val : @value.Value,
+) -> @value.Value? {
+  if path.is_empty() {
+    return Some(val)
+  }
+  let seg = path[0]
+  if path.length() == 1 {
+    match cur {
+      Object(o) => Some(Object(o.insert(seg, val)))
+      Array(items) => {
+        let out = copy_values(items)
+        if seg == String("-") {
+          out.push(val)
+          return Some(@value.Value::array(out))
+        }
+        guard parse_array_index_seg(seg) is Some(idx) &&
+          idx >= 0 &&
+          idx <= out.length() else {
+          return None
+        }
+        let next : Array[@value.Value] = []
+        for i in 0..<idx {
+          next.push(out[i])
+        }
+        next.push(val)
+        for i in idx..<out.length() {
+          next.push(out[i])
+        }
+        Some(@value.Value::array(next))
+      }
+      Set(s) =>
+        if seg == String("-") || val == seg {
+          Some(Set(s.insert(val)))
+        } else {
+          None
+        }
+      _ => None
+    }
+  } else {
+    match cur {
+      Object(o) =>
+        match o.get(seg) {
+          Some(child) =>
+            match patch_add(child, path[1:], val) {
+              Some(updated) => Some(Object(o.insert(seg, updated)))
+              None => None
+            }
+          None => None
+        }
+      Array(items) => {
+        guard parse_array_index_seg(seg) is Some(idx) &&
+          idx >= 0 &&
+          idx < items.length() else {
+          return None
+        }
+        match patch_add(items[idx], path[1:], val) {
+          Some(updated) => {
+            let out = copy_values(items)
+            out[idx] = updated
+            Some(@value.Value::array(out))
+          }
+          None => None
+        }
+      }
+      Set(s) =>
+        if s.contains(seg) {
+          match patch_add(seg, path[1:], val) {
+            Some(updated) =>
+              Some(Set(s.diff(@value.RegoSet::of([seg])).insert(updated)))
+            None => None
+          }
+        } else {
+          None
+        }
+      _ => None
+    }
+  }
+}
+
+///|
+fn patch_remove(
+  cur : @value.Value,
+  path : ArrayView[@value.Value],
+) -> @value.Value? {
+  if path.is_empty() {
+    return None
+  }
+  let seg = path[0]
+  if path.length() == 1 {
+    match cur {
+      Object(o) =>
+        match o.get(seg) {
+          Some(_) => Some(Object(o.remove(seg)))
+          None => None
+        }
+      Array(items) => {
+        guard parse_array_index_seg(seg) is Some(idx) &&
+          idx >= 0 &&
+          idx < items.length() else {
+          return None
+        }
+        let next : Array[@value.Value] = []
+        for i in 0..<items.length() {
+          if i != idx {
+            next.push(items[i])
+          }
+        }
+        Some(@value.Value::array(next))
+      }
+      Set(s) =>
+        if s.contains(seg) {
+          Some(Set(s.diff(@value.RegoSet::of([seg]))))
+        } else {
+          None
+        }
+      _ => None
+    }
+  } else {
+    match cur {
+      Object(o) =>
+        match o.get(seg) {
+          Some(child) =>
+            match patch_remove(child, path[1:]) {
+              Some(updated) => Some(Object(o.insert(seg, updated)))
+              None => None
+            }
+          None => None
+        }
+      Array(items) => {
+        guard parse_array_index_seg(seg) is Some(idx) &&
+          idx >= 0 &&
+          idx < items.length() else {
+          return None
+        }
+        match patch_remove(items[idx], path[1:]) {
+          Some(updated) => {
+            let out = copy_values(items)
+            out[idx] = updated
+            Some(@value.Value::array(out))
+          }
+          None => None
+        }
+      }
+      Set(s) =>
+        if s.contains(seg) {
+          match patch_remove(seg, path[1:]) {
+            Some(updated) =>
+              Some(Set(s.diff(@value.RegoSet::of([seg])).insert(updated)))
+            None => None
+          }
+        } else {
+          None
+        }
+      _ => None
+    }
+  }
+}
+
+///|
+fn patch_replace(
+  cur : @value.Value,
+  path : ArrayView[@value.Value],
+  val : @value.Value,
+) -> @value.Value? {
+  if path.is_empty() {
+    return Some(val)
+  }
+  let seg = path[0]
+  if path.length() == 1 {
+    match cur {
+      Object(o) =>
+        match o.get(seg) {
+          Some(_) => Some(Object(o.insert(seg, val)))
+          None => None
+        }
+      Array(items) => {
+        guard parse_array_index_seg(seg) is Some(idx) &&
+          idx >= 0 &&
+          idx < items.length() else {
+          return None
+        }
+        let out = copy_values(items)
+        out[idx] = val
+        Some(@value.Value::array(out))
+      }
+      _ => None
+    }
+  } else {
+    match cur {
+      Object(o) =>
+        match o.get(seg) {
+          Some(child) =>
+            match patch_replace(child, path[1:], val) {
+              Some(updated) => Some(Object(o.insert(seg, updated)))
+              None => None
+            }
+          None => None
+        }
+      Array(items) => {
+        guard parse_array_index_seg(seg) is Some(idx) &&
+          idx >= 0 &&
+          idx < items.length() else {
+          return None
+        }
+        match patch_replace(items[idx], path[1:], val) {
+          Some(updated) => {
+            let out = copy_values(items)
+            out[idx] = updated
+            Some(@value.Value::array(out))
+          }
+          None => None
+        }
+      }
+      Set(s) =>
+        if s.contains(seg) {
+          match patch_replace(seg, path[1:], val) {
+            Some(updated) =>
+              Some(Set(s.diff(@value.RegoSet::of([seg])).insert(updated)))
+            None => None
+          }
+        } else {
+          None
+        }
+      _ => None
+    }
+  }
+}
+
+///|
+fn apply_json_patches(
+  doc : @value.Value,
+  patches : ReadOnlyArray[@value.Value],
+) -> @value.Value? {
+  let mut cur = doc
+  for p in patches {
+    guard p is Object(op_obj) else { return None }
+    guard op_obj.get_string("op") is Some(String(op)) else { return None }
+    guard op_obj.get_string("path") is Some(path_v) &&
+      parse_patch_pointer(path_v) is Some(path) else {
+      return None
+    }
+    match op {
+      "add" => {
+        guard op_obj.get_string("value") is Some(val) else { return None }
+        guard patch_add(cur, path, val) is Some(next) else { return None }
+        cur = next
+      }
+      "remove" => {
+        guard patch_remove(cur, path) is Some(next) else { return None }
+        cur = next
+      }
+      "replace" => {
+        guard op_obj.get_string("value") is Some(val) else { return None }
+        guard patch_replace(cur, path, val) is Some(next) else { return None }
+        cur = next
+      }
+      "copy" => {
+        guard op_obj.get_string("from") is Some(from_v) &&
+          parse_patch_pointer(from_v) is Some(from_path) else {
+          return None
+        }
+        guard patch_get(cur, from_path) is Some(val) else { return None }
+        guard patch_add(cur, path, val) is Some(next) else { return None }
+        cur = next
+      }
+      "move" => {
+        guard op_obj.get_string("from") is Some(from_v) &&
+          parse_patch_pointer(from_v) is Some(from_path) else {
+          return None
+        }
+        // RFC 6902: `from` must not be a proper prefix of `path`.
+        if from_path.length() < path.length() {
+          let mut is_pref = true
+          for i in 0..<from_path.length() {
+            if from_path[i] != path[i] {
+              is_pref = false
+              break
+            }
+          }
+          if is_pref {
+            return None
+          }
+        }
+        guard patch_get(cur, from_path) is Some(val) else { return None }
+        if from_path != path {
+          guard patch_remove(cur, from_path) is Some(removed) else {
+            return None
+          }
+          guard patch_add(removed, path, val) is Some(next) else { return None }
+          cur = next
+        }
+      }
+      "test" => {
+        guard op_obj.get_string("value") is Some(expected) else { return None }
+        guard patch_get(cur, path) is Some(actual) && actual == expected else {
+          return None
+        }
+      }
+      _ => return None
+    }
+  }
+  Some(cur)
+}
+
+///|
+fn repeat_indent(prefix : String, indent : String, depth : Int32) -> String {
+  let buf = StringBuilder()
+  buf.write_string(prefix)
+  for _ in 0..<depth {
+    buf.write_string(indent)
+  }
+  buf.to_string()
+}
+
+///|
+fn marshal_json_pretty(
+  v : @value.Value,
+  prefix : String,
+  indent : String,
+  depth : Int32,
+) -> String {
+  match v {
+    Array(items) => {
+      if items.is_empty() {
+        return "[]"
+      }
+      let buf = StringBuilder()
+      buf.write_string("[\n")
+      for i in 0..<items.length() {
+        if i > 0 {
+          buf.write_string(",\n")
+        }
+        buf.write_string(repeat_indent(prefix, indent, depth + 1))
+        buf.write_string(
+          marshal_json_pretty(items[i], prefix, indent, depth + 1),
+        )
+      }
+      buf.write_char('\n')
+      buf.write_string(repeat_indent(prefix, indent, depth))
+      buf.write_char(']')
+      buf.to_string()
+    }
+    Set(s) => {
+      let items = s.items()
+      if items.is_empty() {
+        return "[]"
+      }
+      let buf = StringBuilder()
+      buf.write_string("[\n")
+      for i in 0..<items.length() {
+        if i > 0 {
+          buf.write_string(",\n")
+        }
+        buf.write_string(repeat_indent(prefix, indent, depth + 1))
+        buf.write_string(
+          marshal_json_pretty(items[i], prefix, indent, depth + 1),
+        )
+      }
+      buf.write_char('\n')
+      buf.write_string(repeat_indent(prefix, indent, depth))
+      buf.write_char(']')
+      buf.to_string()
+    }
+    Object(o) => {
+      let entries = o.entries()
+      if entries.is_empty() {
+        return "{}"
+      }
+      let buf = StringBuilder()
+      buf.write_string("{\n")
+      for i in 0..<entries.length() {
+        if i > 0 {
+          buf.write_string(",\n")
+        }
+        buf.write_string(repeat_indent(prefix, indent, depth + 1))
+        let k_str = match entries[i].0 {
+          String(s) => s
+          other => other.to_json_string()
+        }
+        buf.write_string(@value.Value::String(k_str).to_json_string())
+        buf.write_string(": ")
+        buf.write_string(
+          marshal_json_pretty(entries[i].1, prefix, indent, depth + 1),
+        )
+      }
+      buf.write_char('\n')
+      buf.write_string(repeat_indent(prefix, indent, depth))
+      buf.write_char('}')
+      buf.to_string()
+    }
+    _ => v.to_json_string()
   }
 }
 
@@ -465,38 +1130,74 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
   add_fn(list, "strings.replace_n", 2, (args, _) => {
     match (args[0], args[1]) {
       (Object(patterns), String(s)) => {
-        let pairs : Array[(String, String)] = []
+        let non_empty : Array[(String, String)] = []
+        let mut empty_repl : String? = None
         for entry in patterns.entries() {
           guard (entry.0, entry.1) is (String(k), String(v)) else {
-            return Ok(None)
+            return Err(
+              eval_err(
+                "strings.replace_n", "pattern keys and values must be strings",
+              ),
+            )
           }
-          pairs.push((k, v))
+          if k.is_empty() {
+            empty_repl = Some(v)
+          } else {
+            non_empty.push((k, v))
+          }
         }
-        // Longest pattern first, simultaneous single-pass replacement.
-        pairs.sort_by((a, b) => b.0.length().compare(a.0.length()))
+        // Go `strings.NewReplacer` tries patterns in sorted key order (first
+        // matching key wins at each position; empty key inserts at every
+        // codepoint boundary).
+        non_empty.sort_by((a, b) => a.0.compare(b.0))
         let buf = StringBuilder()
-        let slen = s.length()
+        let chars = string_to_chars(s)
         let mut i = 0
-        while i < slen {
+        let n = chars.length()
+        if empty_repl is Some(er) {
+          buf.write_string(er)
+        }
+        while i < n {
           let mut matched = false
-          for pair in pairs {
+          for pair in non_empty {
             let (k, v) = pair
-            let klen = k.length()
-            if klen > 0 && i + klen <= slen && s[i:i + klen].to_owned() == k {
-              buf.write_string(v)
-              i += klen
-              matched = true
-              break
+            let kchars = string_to_chars(k)
+            let klen = kchars.length()
+            if i + klen <= n {
+              let mut eq = true
+              for j in 0..<klen {
+                if chars[i + j] != kchars[j] {
+                  eq = false
+                  break
+                }
+              }
+              if eq {
+                buf.write_string(v)
+                i += klen
+                matched = true
+                if empty_repl is Some(er) {
+                  buf.write_string(er)
+                }
+                break
+              }
             }
           }
           if !matched {
-            buf.write_string(s[i:i + 1].to_owned())
+            buf.write_char(chars[i])
             i += 1
+            if empty_repl is Some(er) {
+              buf.write_string(er)
+            }
           }
         }
         Ok(Some(String(buf.to_string())))
       }
-      _ => Ok(None)
+      _ =>
+        Err(
+          eval_err(
+            "strings.replace_n", "operands must be object of string pairs and string",
+          ),
+        )
     }
   })
   add_fn(list, "split", 2, (args, _) => {
@@ -514,7 +1215,45 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
         }
         Ok(Some(@value.Value::array(out)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("split", "operands must be strings"))
+    }
+  })
+  add_fn(list, "strings.split_n", 3, (args, _) => {
+    match (args[0], args[1], args[2]) {
+      (String(s), String(delim), Number(nd)) => {
+        guard nd.to_int() is Some(n) else {
+          return Err(eval_err("strings.split_n", "count must be an integer"))
+        }
+        if n == 0 {
+          return Ok(Some(@value.Value::array([])))
+        }
+        let all_parts : Array[String] = []
+        if delim.is_empty() {
+          for c in s {
+            all_parts.push(c.to_string())
+          }
+        } else {
+          for part in s.split(delim) {
+            all_parts.push(part.to_owned())
+          }
+        }
+        let out : Array[@value.Value] = []
+        let total = all_parts.length()
+        if n > 0 {
+          let take = if n < total { n } else { total }
+          for i in 0..<take {
+            out.push(String(all_parts[i]))
+          }
+        } else {
+          let want = -n
+          let start = if want >= total { 0 } else { total - want }
+          for i in start..<total {
+            out.push(String(all_parts[i]))
+          }
+        }
+        Ok(Some(@value.Value::array(out)))
+      }
+      _ => Err(eval_err("strings.split_n", "invalid operand types"))
     }
   })
   add_fn(list, "trim", 2, (args, _) => {
@@ -606,10 +1345,10 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
     match (args[0], args[1], args[2]) {
       (String(s), Number(start_d), Number(len_d)) => {
         guard (start_d.to_int(), len_d.to_int()) is (Some(start), Some(len)) else {
-          return Ok(None)
+          return Err(eval_err("substring", "indices must be integers"))
         }
         if start < 0 {
-          return Ok(None)
+          return Err(eval_err("substring", "negative offset"))
         }
         let chars = string_to_chars(s)
         let n = chars.length()
@@ -619,42 +1358,42 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
         let end = if len < 0 || start + len > n { n } else { start + len }
         Ok(Some(String(chars_to_string(chars[start:end]))))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("substring", "invalid operand types"))
     }
   })
   add_fn(list, "indexof", 2, (args, _) => {
     match (args[0], args[1]) {
       (String(s), String(sub)) => {
+        if sub.is_empty() {
+          return Err(eval_err("indexof", "empty search string"))
+        }
         let idx = indexof_chars(string_to_chars(s), string_to_chars(sub), 0)
         Ok(Some(@value.Value::int(idx)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("indexof", "operands must be strings"))
     }
   })
   add_fn(list, "indexof_n", 2, (args, _) => {
     match (args[0], args[1]) {
       (String(s), String(sub)) => {
+        if sub.is_empty() {
+          return Err(eval_err("indexof_n", "empty search string"))
+        }
         let hay = string_to_chars(s)
         let needle = string_to_chars(sub)
         let out : Array[@value.Value] = []
-        if needle.is_empty() {
-          for i in 0..<=hay.length() {
-            out.push(@value.Value::int(i))
+        let mut pos = 0
+        while pos <= hay.length() - needle.length() {
+          let found = indexof_chars(hay, needle, pos)
+          if found < 0 {
+            break
           }
-        } else {
-          let mut pos = 0
-          while pos <= hay.length() - needle.length() {
-            let found = indexof_chars(hay, needle, pos)
-            if found < 0 {
-              break
-            }
-            out.push(@value.Value::int(found))
-            pos = found + needle.length()
-          }
+          out.push(@value.Value::int(found))
+          pos = found + needle.length()
         }
         Ok(Some(@value.Value::array(out)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("indexof_n", "operands must be strings"))
     }
   })
   add_fn(list, "strings.count", 2, (args, _) => {
@@ -677,11 +1416,13 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
         }
         Ok(Some(@value.Value::int(count)))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("strings.count", "operands must be strings"))
     }
   })
   add_fn(list, "strings.reverse", 1, (args, _) => {
-    guard args[0] is String(s) else { return Ok(None) }
+    guard args[0] is String(s) else {
+      return Err(eval_err("strings.reverse", "operand must be a string"))
+    }
     let chars = string_to_chars(s)
     let buf = StringBuilder()
     let mut i = chars.length() - 1
@@ -794,15 +1535,15 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
   add_fn(list, "format_int", 2, (args, _) => {
     match (args[0], args[1]) {
       (Number(n), Number(b)) => {
-        guard (n.floor().to_bigint(), b.to_int()) is (Some(bi), Some(base)) else {
-          return Ok(None)
+        guard (n.trunc().to_bigint(), b.to_int()) is (Some(bi), Some(base)) else {
+          return Err(eval_err("format_int", "invalid integer or base"))
         }
         if base != 2 && base != 8 && base != 10 && base != 16 {
-          return Ok(None)
+          return Err(eval_err("format_int", "base must be 2, 8, 10, or 16"))
         }
         Ok(Some(String(format_bigint_base(bi, base))))
       }
-      _ => Ok(None)
+      _ => Err(eval_err("format_int", "operands must be numbers"))
     }
   })
   add_fn(list, "sprintf", 2, (args, _) => {
@@ -810,9 +1551,9 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
       (String(fmt), Array(vals)) =>
         match eval_sprintf(fmt, vals) {
           Some(s) => Ok(Some(String(s)))
-          None => Ok(None)
+          None => Err(eval_err("sprintf", "invalid format or arguments"))
         }
-      _ => Ok(None)
+      _ => Err(eval_err("sprintf", "operands must be format string and array"))
     }
   })
 
@@ -821,8 +1562,12 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
     Ok(Some(@value.Value::Array(walk_pairs(args[0]))))
   })
   add_fn(list, "graph.reachable", 2, (args, _) => {
-    guard args[0] is Object(graph) else { return Ok(None) }
-    guard collection_values(args[1]) is Some(initial) else { return Ok(None) }
+    guard args[0] is Object(graph) else {
+      return Err(eval_err("graph.reachable", "graph must be an object"))
+    }
+    guard collection_values(args[1]) is Some(initial) else {
+      return Err(eval_err("graph.reachable", "initial must be an array or set"))
+    }
     let mut visited = @value.RegoSet::empty()
     let queue : Array[@value.Value] = []
     for start in initial {
@@ -849,8 +1594,14 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
     Ok(Some(Set(visited)))
   })
   add_fn(list, "graph.reachable_paths", 2, (args, _) => {
-    guard args[0] is Object(graph) else { return Ok(None) }
-    guard collection_values(args[1]) is Some(initial) else { return Ok(None) }
+    guard args[0] is Object(graph) else {
+      return Err(eval_err("graph.reachable_paths", "graph must be an object"))
+    }
+    guard collection_values(args[1]) is Some(initial) else {
+      return Err(
+        eval_err("graph.reachable_paths", "initial must be an array or set"),
+      )
+    }
     let paths : Array[@value.Value] = []
     fn dfs(cur : @value.Value, path : Array[@value.Value]) -> Unit {
       let nexts : Array[@value.Value] = match graph.get(cur) {
@@ -861,13 +1612,11 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
           }
         None => []
       }
-      if nexts.is_empty() {
-        paths.push(@value.Value::array(path))
-        return
-      }
       let mut extended = false
       for nb in nexts {
-        if !path.contains(nb) {
+        // OPA only extends paths into neighbors that exist in `graph` and are
+        // not already on the current path (preventing cycles and dangling ends).
+        if graph.get(nb) is Some(_) && !path.contains(nb) {
           extended = true
           path.push(nb)
           dfs(nb, path)
@@ -890,9 +1639,76 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
   add_fn(list, "json.marshal", 1, (args, _) => {
     Ok(Some(String(args[0].to_json_string())))
   })
+  add_fn(list, "json.marshal_with_options", 2, (args, _) => {
+    guard args[1] is Object(opts) else {
+      return Err(
+        eval_err("json.marshal_with_options", "options must be an object"),
+      )
+    }
+    let mut pretty : Bool? = None
+    let mut indent = "\t"
+    let mut prefix = ""
+    let mut has_format_opt = false
+    for entry in opts.entries() {
+      guard entry.0 is String(k) else {
+        return Err(
+          eval_err("json.marshal_with_options", "option keys must be strings"),
+        )
+      }
+      match k {
+        "pretty" =>
+          match entry.1 {
+            Bool(b) => pretty = Some(b)
+            _ =>
+              return Err(
+                eval_err("json.marshal_with_options", "pretty must be boolean"),
+              )
+          }
+        "indent" =>
+          match entry.1 {
+            String(s) => {
+              indent = s
+              has_format_opt = true
+            }
+            _ =>
+              return Err(
+                eval_err("json.marshal_with_options", "indent must be string"),
+              )
+          }
+        "prefix" =>
+          match entry.1 {
+            String(s) => {
+              prefix = s
+              has_format_opt = true
+            }
+            _ =>
+              return Err(
+                eval_err("json.marshal_with_options", "prefix must be string"),
+              )
+          }
+        _ =>
+          return Err(
+            eval_err("json.marshal_with_options", "unknown option `\{k}`"),
+          )
+      }
+    }
+    let use_pretty = match pretty {
+      Some(b) => b
+      None => has_format_opt
+    }
+    if !use_pretty {
+      Ok(Some(String(args[0].to_json_string())))
+    } else {
+      Ok(Some(String(prefix + marshal_json_pretty(args[0], prefix, indent, 0))))
+    }
+  })
   add_fn(list, "json.unmarshal", 1, (args, _) => {
-    guard args[0] is String(s) else { return Ok(None) }
-    let v = @value.Value::from_json_string(s) catch { _ => return Ok(None) }
+    guard args[0] is String(s) else {
+      return Err(eval_err("json.unmarshal", "operand must be a string"))
+    }
+    let v = @value.Value::from_json_string(s) catch {
+      _ => return Err(eval_err("json.unmarshal", "invalid JSON input"))
+    }
     Ok(Some(v))
   })
   add_fn(list, "json.is_valid", 1, (args, _) => {
@@ -905,41 +1721,84 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
     }
     Ok(Some(Bool(ok)))
   })
+  add_fn(list, "json.pointer_escape", 1, (args, _) => {
+    guard args[0] is String(s) else {
+      return Err(eval_err("json.pointer_escape", "operand must be a string"))
+    }
+    let escaped = s
+      .replace_all(old="~", new="~0")
+      .replace_all(old="/", new="~1")
+    Ok(Some(String(escaped)))
+  })
   add_fn(list, "json.remove", 2, (args, _) => {
-    guard collection_values(args[1]) is Some(paths) else { return Ok(None) }
+    guard args[0] is Object(_) else {
+      return Err(eval_err("json.remove", "first operand must be an object"))
+    }
+    guard collection_values(args[1]) is Some(paths) else {
+      return Err(eval_err("json.remove", "paths must be an array or set"))
+    }
     let mut cur = args[0]
     for p in paths {
-      guard parse_json_pointer_path(p) is Some(segs) else { return Ok(None) }
+      guard parse_json_pointer_path(p) is Some(segs) else {
+        return Err(eval_err("json.remove", "invalid path element"))
+      }
       cur = json_remove_path(cur, segs)
     }
     Ok(Some(cur))
   })
   add_fn(list, "json.filter", 2, (args, _) => {
-    guard args[0] is Object(_) else { return Ok(None) }
-    guard collection_values(args[1]) is Some(paths) else { return Ok(None) }
-    let mut acc = @value.RegoObject::empty()
-    for p in paths {
-      guard parse_json_pointer_path(p) is Some(segs) else { return Ok(None) }
-      if json_filter_path(args[0], segs) is Some(Object(part)) {
-        acc = object_merge_deep(acc, part)
-      }
+    guard args[0] is Object(_) else {
+      return Err(eval_err("json.filter", "first operand must be an object"))
     }
-    Ok(Some(Object(acc)))
+    guard collection_values(args[1]) is Some(paths) else {
+      return Err(eval_err("json.filter", "paths must be an array or set"))
+    }
+    let mut tree : FilterNode? = None
+    for p in paths {
+      guard parse_json_pointer_path(p) is Some(segs) else {
+        return Err(eval_err("json.filter", "invalid path element"))
+      }
+      tree = filter_insert(tree, args[0], segs)
+    }
+    match tree {
+      Some(node) => Ok(Some(filter_node_to_value(node)))
+      None => Ok(Some(@value.Value::object([])))
+    }
+  })
+  add_fn(list, "json.patch", 2, (args, _) => {
+    guard args[1] is Array(patches) else {
+      return Err(eval_err("json.patch", "patches must be an array"))
+    }
+    match apply_json_patches(args[0], patches) {
+      Some(updated) => Ok(Some(updated))
+      None => Err(eval_err("json.patch", "patch operation failed"))
+    }
   })
   add_fn(list, "yaml.marshal", 1, (args, _) => {
     Ok(Some(String(args[0].to_yaml_string())))
   })
   add_fn(list, "yaml.unmarshal", 1, (args, _) => {
-    guard args[0] is String(s) else { return Ok(None) }
-    let v = @value.Value::from_yaml_string(s) catch { _ => return Ok(None) }
+    guard args[0] is String(s) else {
+      return Err(eval_err("yaml.unmarshal", "operand must be a string"))
+    }
+    let v = @value.Value::from_yaml_string(s) catch {
+      _ => return Err(eval_err("yaml.unmarshal", "invalid YAML input"))
+    }
     Ok(Some(v))
   })
   add_fn(list, "yaml.is_valid", 1, (args, _) => {
     guard args[0] is String(s) else { return Ok(Some(Bool(false))) }
+    // YAML 1.2 forbids tab indentation on block structure lines.
+    for line in s.split("\n") {
+      if line.has_prefix("\t") {
+        return Ok(Some(Bool(false)))
+      }
+    }
     let ok = try {
       let _ = @value.Value::from_yaml_string(s)
       true
     } catch {
+      @value.MultipleYamlDocuments(_) => true
       _ => false
     }
     Ok(Some(Bool(ok)))

@@ -104,3 +104,97 @@ async test "rego syntax acceptance features" {
   )
   |> ignore
 }
+
+///|
+struct EngineWorld {
+  modules : Array[String]
+  mut input_doc : @value.Value?
+  mut last_result : @vm.EvalResult?
+  mut last_error_kind : String?
+}
+
+///|
+fn EngineWorld::EngineWorld() -> EngineWorld {
+  { modules: [], input_doc: None, last_result: None, last_error_kind: None, }
+}
+
+///|
+impl @moonspec.World for EngineWorld with fn configure(self, setup) {
+  setup.given1("the Rego v1 policy module:", (doc : @moonspec.DocString) => {
+    self.modules.push(doc.content)
+  })
+  setup.given1("the JSON input document:", (doc : @moonspec.DocString) => {
+    self.input_doc = Some(@value.Value::from_json_string(doc.content))
+  })
+  setup.when1("the query {string} is evaluated", (query_src : String) => {
+    let policy = @rego.compile_sources(self.modules)
+    self.last_result = Some(
+      @rego.eval_query_source(policy, query_src, input=self.input_doc),
+    )
+    self.last_error_kind = None
+  })
+  setup.when1("evaluating the query {string} expecting an evaluation error", (
+    query_src : String,
+  ) => {
+    let policy = @rego.compile_sources(self.modules)
+    self.last_result = None
+    try {
+      let _ = @rego.eval_query_source(policy, query_src, input=self.input_doc)
+      self.last_error_kind = Some("none")
+    } catch {
+      @rego.Eval(@vm.Conflict(..)) => self.last_error_kind = Some("conflict")
+      @rego.Eval(@vm.BudgetExceeded(..)) =>
+        self.last_error_kind = Some("budget_exceeded")
+      @rego.Eval(@vm.BuiltinFailure(..)) =>
+        self.last_error_kind = Some("builtin_failure")
+      _ => self.last_error_kind = Some("other")
+    }
+  })
+  setup.when2(
+    "evaluating the query {string} with step budget {int} expecting an evaluation error",
+    (query_src : String, budget : Int32) => {
+      let policy = @rego.compile_sources(self.modules)
+      let opts = @vm.EngineOptions::default().with_step_budget(
+        @vm.StepBudget(budget),
+      )
+      self.last_result = None
+      try {
+        let _ = @rego.eval_query_source(
+          policy,
+          query_src,
+          input=self.input_doc,
+          options=opts,
+        )
+        self.last_error_kind = Some("none")
+      } catch {
+        @rego.Eval(@vm.Conflict(..)) => self.last_error_kind = Some("conflict")
+        @rego.Eval(@vm.BudgetExceeded(..)) =>
+          self.last_error_kind = Some("budget_exceeded")
+        @rego.Eval(@vm.BuiltinFailure(..)) =>
+          self.last_error_kind = Some("builtin_failure")
+        _ => self.last_error_kind = Some("other")
+      }
+    },
+  )
+  setup.then1("the first result JSON equals {string}", (expected : String) => {
+    guard self.last_result is Some(res) else { fail("no result") }
+    guard res.first_value() is Some(val) else { fail("empty result") }
+    @expect.expect(val.to_json_string()).to_equal(expected)
+  })
+  setup.then1("the evaluation error kind is {string}", (expected : String) => {
+    @expect.expect(self.last_error_kind).to_equal(Some(expected))
+  })
+}
+
+///|
+async test "rego engine acceptance features" {
+  @moonspec.run_or_fail(
+    () => EngineWorld(),
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File(
+        "rego-acceptance/features/rego_engine.feature",
+      ),
+    ]),
+  )
+  |> ignore
+}

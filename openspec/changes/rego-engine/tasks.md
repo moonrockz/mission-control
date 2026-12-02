@@ -25,9 +25,9 @@
 
 ## 5. OPA v1.23.0 evaluation compliance, property laws and publication
 
-- [ ] 5.1 Extend `tests/rego-acceptance/` with Gherkin evaluation scenarios and `eval_corpus_wbtest.mbt` running all active Tier-1 suites in `tests/rego-fixtures/opa-v1/` against the Plan VM (checking `want_result` and `want_error_code`, with an explicit manifest for deferred Phase 3 and out-of-core suites); verify `moon test tests/rego-acceptance` passes on `js` and `native`.
-- [ ] 5.2 Extend `tests/rego-laws/` with 4-target QuickCheck laws (explicit seeds, counts and shrinkers) verifying exact `Decimal` arithmetic invariants, total `Value` ordering (reflexivity, antisymmetry, transitivity), set/object determinism, JSON round-trips, and guaranteed `StepBudget` termination; verify `moon test tests/rego-laws` passes on `wasm`, `wasm-gc`, `js` and `native`.
-- [ ] 5.3 Add `("pkgs/rego", "moonrockz/rego")` to `publish_list` in both `scripts/publish.mbtx` and `scripts/release.mbtx`, update `tests/README.md`, and run `mise run check`, `moonx scripts/test-scripts.mbtx`, and `openspec validate --all --strict` to confirm every check passes.
+- [x] 5.1 Extend `tests/rego-acceptance/` with Gherkin evaluation scenarios and `eval_corpus_wbtest.mbt` running all active Tier-1 suites in `tests/rego-fixtures/opa-v1/` against the Plan VM (checking `want_result` and `want_error_code`, with an explicit manifest for deferred Phase 3 and out-of-core suites); verify `moon test tests/rego-acceptance` passes on `js` and `native`.
+- [x] 5.2 Extend `tests/rego-laws/` with 4-target QuickCheck laws (explicit seeds, counts and shrinkers) verifying exact `Decimal` arithmetic invariants, total `Value` ordering (reflexivity, antisymmetry, transitivity), set/object determinism, JSON round-trips, and guaranteed `StepBudget` termination; verify `moon test tests/rego-laws` passes on `wasm`, `wasm-gc`, `js` and `native`.
+- [x] 5.3 Add `("pkgs/rego", "moonrockz/rego")` to `publish_list` in both `scripts/publish.mbtx` and `scripts/release.mbtx`, update `tests/README.md`, and run `mise run check`, `moonx scripts/test-scripts.mbtx`, and `openspec validate --all --strict` to confirm every check passes.
 
 ## Workflow follow-up
 

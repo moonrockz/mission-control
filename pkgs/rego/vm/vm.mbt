@@ -29,11 +29,18 @@ priv struct WithScope {
   data_overlays : Array[(ReadOnlyArray[String], OverlayValue)]
   builtin_overlays : Map[String, OverlayValue]
   cache : Map[String, @value.Value?]
+  in_progress : Map[String, Unit]
 }
 
 ///|
 fn WithScope::root(input_val : @value.Value?) -> WithScope {
-  { input_val, data_overlays: [], builtin_overlays: Map([]), cache: Map([]), }
+  {
+    input_val,
+    data_overlays: [],
+    builtin_overlays: Map([]),
+    cache: Map([]),
+    in_progress: Map([]),
+  }
 }
 
 ///|
@@ -72,6 +79,14 @@ priv enum ChoiceKind {
     next_idx~ : Int32,
     dst~ : Int32,
     key_slot~ : Int32,
+    rem_segs~ : ReadOnlyArray[@compile.RefKey],
+    seg_start~ : Int32,
+  )
+  RefPatChoice(
+    items~ : Array[(@value.Value, @value.Value)],
+    next_idx~ : Int32,
+    dst~ : Int32,
+    key_pat~ : @compile.Pattern,
     rem_segs~ : ReadOnlyArray[@compile.RefKey],
     seg_start~ : Int32,
   )
@@ -183,20 +198,16 @@ fn patch_value_at(
 }
 
 ///|
-/// Traverses static string segments inside a `@value.Value`.
+/// Traverses static string segments inside a `@value.Value` (objects and sets).
 fn lookup_static_value(
   base : @value.Value,
   segs : ArrayView[String],
 ) -> @value.Value? {
   let mut cur = base
   for s in segs {
-    match cur {
-      Object(o) =>
-        match o.get_string(s) {
-          Some(next) => cur = next
-          None => return None
-        }
-      _ => return None
+    match lookup_single_key(cur, @value.Value::String(s)) {
+      Some(next) => cur = next
+      None => return None
     }
   }
   Some(cur)
@@ -510,6 +521,7 @@ fn VmState::apply_with_overlays(
     data_overlays: next_data,
     builtin_overlays: next_builtins,
     cache: Map([]),
+    in_progress: Map([]),
   })
 }
 
@@ -575,8 +587,9 @@ fn merge_dynamic_entry(
 }
 
 ///|
-/// Deep-merges virtual object entries over static data entries, raising
-/// `EvalError::Conflict` if two non-object values disagree at the same key.
+/// Deep-merges virtual document entries over static base data entries.
+/// In OPA, static base data takes precedence on scalar collisions while
+/// nested objects merge recursively.
 fn merge_objects(
   base : @value.RegoObject,
   overlay : @value.RegoObject,
@@ -592,13 +605,7 @@ fn merge_objects(
           k,
           @value.Value::Object(merge_objects(a, b, path_label)),
         )
-      (Some(existing), _) =>
-        if existing != v {
-          raise Conflict(
-            path=path_label,
-            message="virtual document conflicts with static data",
-          )
-        }
+      (Some(_), _) => ()
       (None, _) => acc = acc.insert(k, v)
     }
   }
@@ -643,6 +650,9 @@ fn VmState::eval_data_path(
   if scope.cache.get(cache_key) is Some(cached) {
     return cached
   }
+  if scope.in_progress.contains(cache_key) {
+    return None
+  }
 
   // Check exact or ancestor `WithData` overlays (latest wins).
   let mut exact_or_prefix : @value.Value?? = None
@@ -673,9 +683,45 @@ fn VmState::eval_data_path(
     return final_val
   }
 
+  // Before marking `cache_key` in-progress, check whether an ancestor prefix
+  // is a `VirtualObject` with dynamic clauses that is NOT already in-progress.
+  // Evaluating the merged ancestor first ensures static children AND dynamic
+  // clauses combine cleanly without `cache_key` blocking its own evaluation.
+  for len = path.length() - 1; len >= 1; len = len - 1 {
+    if self.policy.lookup_node(path[:len])
+      is Some(VirtualObject(dynamic_clauses~, ..)) &&
+      !dynamic_clauses.is_empty() {
+      let anc_key = path_cache_key(path[:len])
+      if !scope.in_progress.contains(anc_key) {
+        let mut resolved : @value.Value? = None
+        if self.eval_data_path(path[:len], scope) is Some(anc_val) {
+          let mut cur = anc_val
+          let mut ok = true
+          for j in len..<path.length() {
+            match lookup_single_key(cur, @value.Value::String(path[j])) {
+              Some(next) => cur = next
+              None => {
+                ok = false
+                break
+              }
+            }
+          }
+          if ok {
+            resolved = Some(cur)
+          }
+        }
+        let final_val = apply_descendant_data_overlays(path, resolved, scope)
+        scope.cache.set(cache_key, final_val)
+        return final_val
+      }
+    }
+  }
+
+  scope.in_progress.set(cache_key, ())
   let path_label = format_path(path)
+  errdefer scope.in_progress.remove(cache_key)
   let result : @value.Value? = match self.policy.lookup_node(path) {
-    Some(Complete(clauses~, default_value~)) => {
+    Some(Complete(clauses~, default_value~, default_branch~)) => {
       let mut found : @value.Value? = None
       for clause in clauses {
         let val = self.eval_complete_clause(clause, scope, path_label)
@@ -694,7 +740,36 @@ fn VmState::eval_data_path(
       }
       match found {
         Some(v) => Some(v)
-        None => default_value
+        None =>
+          match default_value {
+            Some(dv) => Some(dv)
+            None =>
+              match default_branch {
+                Some(br) => {
+                  let br_slots : Array[@value.Value?] = Array::make(
+                    br.num_slots,
+                    None,
+                  )
+                  let mut br_val : @value.Value? = None
+                  self.exec_stmts(
+                    br.body,
+                    br_slots,
+                    scope,
+                    @builtins.BuiltinContext::empty(),
+                    true,
+                    fn(sol_slots, sol_scope) raise EvalError {
+                      br_val = self.eval_operand(
+                        br.result,
+                        sol_slots,
+                        sol_scope,
+                      )
+                    },
+                  )
+                  br_val
+                }
+                None => None
+              }
+          }
       }
     }
     Some(PartialSet(clauses~)) => {
@@ -786,10 +861,47 @@ fn VmState::eval_data_path(
       Some(@value.Value::Object(obj))
     }
     Some(Function(..)) => None
-    None => lookup_static_value(self.static_data, path)
+    None => {
+      // Check if an ancestor prefix is a compiled rule (`Complete`,
+      // `PartialSet`, or `VirtualObject`), such as `data.pkg.obj.k` or
+      // `data.pkg.myset.member`, before falling back to static data.
+      let mut resolved : @value.Value? = None
+      let mut hit_virtual = false
+      for len = path.length() - 1; len >= 1; len = len - 1 {
+        match self.policy.lookup_node(path[:len]) {
+          Some(Complete(..)) | Some(PartialSet(..)) | Some(VirtualObject(..)) => {
+            hit_virtual = true
+            if self.eval_data_path(path[:len], scope) is Some(anc_val) {
+              let mut cur = anc_val
+              let mut ok = true
+              for j in len..<path.length() {
+                match lookup_single_key(cur, @value.Value::String(path[j])) {
+                  Some(next) => cur = next
+                  None => {
+                    ok = false
+                    break
+                  }
+                }
+              }
+              if ok {
+                resolved = Some(cur)
+              }
+            }
+            break
+          }
+          _ => ()
+        }
+      }
+      if hit_virtual {
+        resolved
+      } else {
+        lookup_static_value(self.static_data, path)
+      }
+    }
   }
 
   let final_val = apply_descendant_data_overlays(path, result, scope)
+  scope.in_progress.remove(cache_key)
   scope.cache.set(cache_key, final_val)
   final_val
 }
@@ -874,12 +986,28 @@ fn VmState::eval_func(
     }
   }
   if ov_found is Some(ov) {
+    // When invoking a `with` replacement, remove the dispatched overlay from
+    // the callee scope so a mock function can safely delegate to the original
+    // function without recursing into itself (matching OPA v1.23.0 semantics).
+    let stripped_data : Array[(ReadOnlyArray[String], OverlayValue)] = []
+    for pair in scope.data_overlays {
+      if !paths_equal(pair.0, path[:]) {
+        stripped_data.push(pair)
+      }
+    }
+    let callee_scope : WithScope = {
+      input_val: scope.input_val,
+      data_overlays: stripped_data,
+      builtin_overlays: scope.builtin_overlays,
+      cache: Map([]),
+      in_progress: Map([]),
+    }
     match ov {
       OverlayVal(v) => return Some(v)
       OverlayFunc(target_path) =>
-        return self.eval_func(target_path, args, scope, caller_meta)
+        return self.eval_func(target_path, args, callee_scope, caller_meta)
       OverlayBuiltin(bname) =>
-        return self.eval_builtin(bname, args, scope, caller_meta)
+        return self.eval_builtin(bname, args, callee_scope, caller_meta)
     }
   }
 
@@ -1000,12 +1128,20 @@ fn VmState::eval_builtin(
 ) -> @value.Value? raise EvalError {
   self.counter.tick()
   if scope.builtin_overlays.get(name) is Some(ov) {
+    let stripped_builtins : Map[String, OverlayValue] = Map([])
+    let callee_scope : WithScope = {
+      input_val: scope.input_val,
+      data_overlays: scope.data_overlays,
+      builtin_overlays: stripped_builtins,
+      cache: Map([]),
+      in_progress: Map([]),
+    }
     match ov {
       OverlayVal(v) => return Some(v)
       OverlayFunc(target_path) =>
-        return self.eval_func(target_path, args, scope, meta)
+        return self.eval_func(target_path, args, callee_scope, meta)
       OverlayBuiltin(bname) =>
-        return self.eval_builtin(bname, args, scope, meta)
+        return self.eval_builtin(bname, args, callee_scope, meta)
     }
   }
   guard self.policy.builtins().get(name) is Some(entry) else { return None }
@@ -1140,6 +1276,40 @@ fn VmState::exec_stmts(
           } else {
             let _ = choices.pop()
           }
+        RefPatChoice(items~, next_idx~, dst~, key_pat~, rem_segs~, seg_start~) =>
+          if next_idx < items.length() {
+            let pair = items[next_idx]
+            cp.kind = RefPatChoice(
+              items~,
+              next_idx=next_idx + 1,
+              dst~,
+              key_pat~,
+              rem_segs~,
+              seg_start~,
+            )
+            frames = restore_frames(cp.saved_frames)
+            let active_scope = if frames.is_empty() {
+              entry_scope
+            } else {
+              frames[frames.length() - 1].scope
+            }
+            if unify_value_pattern(pair.0, key_pat, slots, trail, self.counter) &&
+              self.eval_ref_segments(
+                pair.1,
+                rem_segs,
+                seg_start,
+                dst,
+                slots,
+                trail,
+                frames,
+                choices,
+                active_scope,
+              ) {
+              return true
+            }
+          } else {
+            let _ = choices.pop()
+          }
       }
     }
     unwind_trail(slots, trail, 0)
@@ -1212,24 +1382,95 @@ fn VmState::exec_stmts(
         }
       }
       EvalRef(dst~, base~, segments~) =>
-        match self.eval_operand(base, slots, frame.scope) {
-          Some(base_val) =>
-            if !self.eval_ref_segments(
-                base_val,
-                segments,
-                0,
-                dst,
-                slots,
-                trail,
-                frames,
-                choices,
-                frame.scope,
-              ) {
-              if !backtrack() {
-                return
+        if base is @compile.Operand::Data {
+          let data_prefix : Array[String] = []
+          let mut consumed = 0
+          let mut failed_prefix = false
+          for i in 0..<segments.length() {
+            match segments[i] {
+              Static(s) => {
+                data_prefix.push(s)
+                consumed = i + 1
               }
+              Dynamic(op) =>
+                match self.eval_operand(op, slots, frame.scope) {
+                  Some(String(s)) => {
+                    data_prefix.push(s)
+                    consumed = i + 1
+                  }
+                  Some(Number(d)) if d.to_bigint() is Some(_) =>
+                    // OPA `data` ref dereference: if `data.<prefix>` is an
+                    // Object (not an Array) and has string key `"2"`, index
+                    // `data[2]` / `data.nested[2]` resolves to `"2"`.
+                    match self.eval_data_path(data_prefix, frame.scope) {
+                      Some(Object(o)) if o.get_string(d.to_string()) is Some(_) => {
+                        data_prefix.push(d.to_string())
+                        consumed = i + 1
+                      }
+                      _ => break
+                    }
+                  Some(_) => break
+                  None => {
+                    failed_prefix = true
+                    break
+                  }
+                }
+              BindKey(k_slot) =>
+                match slots[k_slot] {
+                  Some(String(s)) => {
+                    data_prefix.push(s)
+                    consumed = i + 1
+                  }
+                  _ => break
+                }
+              BindPattern(_) => break
             }
-          None => if !backtrack() { return }
+          }
+          if failed_prefix {
+            if !backtrack() {
+              return
+            }
+          } else {
+            match self.eval_data_path(data_prefix, frame.scope) {
+              Some(base_val) =>
+                if !self.eval_ref_segments(
+                    base_val,
+                    segments,
+                    consumed,
+                    dst,
+                    slots,
+                    trail,
+                    frames,
+                    choices,
+                    frame.scope,
+                  ) {
+                  if !backtrack() {
+                    return
+                  }
+                }
+              None => if !backtrack() { return }
+            }
+          }
+        } else {
+          match self.eval_operand(base, slots, frame.scope) {
+            Some(base_val) =>
+              if !self.eval_ref_segments(
+                  base_val,
+                  segments,
+                  0,
+                  dst,
+                  slots,
+                  trail,
+                  frames,
+                  choices,
+                  frame.scope,
+                ) {
+                if !backtrack() {
+                  return
+                }
+              }
+            None => if !backtrack() { return }
+          }
         }
       Scan(domain~, key_slot~, val_slot~) =>
         match self.eval_operand(domain, slots, frame.scope) {
@@ -1514,13 +1755,9 @@ fn VmState::eval_ref_segments(
     self.counter.tick()
     match segments[i] {
       Static(s) =>
-        match cur {
-          Object(o) =>
-            match o.get_string(s) {
-              Some(next) => cur = next
-              None => return false
-            }
-          _ => return false
+        match lookup_single_key(cur, @value.Value::String(s)) {
+          Some(next) => cur = next
+          None => return false
         }
       Dynamic(op) =>
         match self.eval_operand(op, slots, scope) {
@@ -1561,6 +1798,45 @@ fn VmState::eval_ref_segments(
               }
               _ => return false
             }
+        }
+      BindPattern(key_pat) =>
+        match collection_entries(cur) {
+          Some(items) if !items.is_empty() => {
+            let mut matched_idx = -1
+            for j in 0..<items.length() {
+              let mark = trail.length()
+              if unify_value_pattern(
+                  items[j].0,
+                  key_pat,
+                  slots,
+                  trail,
+                  self.counter,
+                ) {
+                matched_idx = j
+                if j + 1 < items.length() {
+                  choices.push({
+                    kind: RefPatChoice(
+                      items~,
+                      next_idx=j + 1,
+                      dst~,
+                      key_pat~,
+                      rem_segs=segments,
+                      seg_start=i + 1,
+                    ),
+                    saved_frames: snapshot_frames(frames),
+                    trail_mark: mark,
+                  })
+                }
+                break
+              }
+              unwind_trail(slots, trail, mark)
+            }
+            if matched_idx < 0 {
+              return false
+            }
+            cur = items[matched_idx].1
+          }
+          _ => return false
         }
     }
   }

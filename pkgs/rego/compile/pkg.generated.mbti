@@ -71,7 +71,7 @@ pub fn CompiledQuery::output_bindings(Self) -> ReadOnlyArray[(String, Int32)]
 #derive(Eq, @debug.Debug)
 pub(all) enum CompiledRuleNode {
   Package(children~ : ReadOnlyArray[(String, CompiledRuleNode)])
-  Complete(clauses~ : ReadOnlyArray[CompiledClause], default_value~ : @value.Value?)
+  Complete(clauses~ : ReadOnlyArray[CompiledClause], default_value~ : @value.Value?, default_branch~ : CompiledBranch?)
   PartialSet(clauses~ : ReadOnlyArray[CompiledClause])
   VirtualObject(static_children~ : ReadOnlyArray[(String, CompiledRuleNode)], dynamic_clauses~ : ReadOnlyArray[CompiledClause])
   Function(arity~ : Int32, clauses~ : ReadOnlyArray[CompiledClause], default_value~ : @value.Value?)
@@ -112,6 +112,7 @@ pub(all) enum RefKey {
   Static(String)
   Dynamic(Operand)
   BindKey(Int32)
+  BindPattern(Pattern)
 }
 
 #derive(Eq, @debug.Debug)

@@ -55,6 +55,7 @@ pub fn Decimal::to_double(Self) -> Double
 pub fn Decimal::to_int(Self) -> Int32?
 pub fn Decimal::to_int64(Self) -> Int64?
 pub fn Decimal::to_string(Self) -> String
+pub fn Decimal::trunc(Self) -> Self
 pub fn Decimal::zero() -> Self
 pub impl Compare for Decimal
 pub impl Show for Decimal

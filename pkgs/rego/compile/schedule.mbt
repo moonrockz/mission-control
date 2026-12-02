@@ -187,6 +187,33 @@ fn ScopeCtx::resolve_callee(
 }
 
 ///|
+/// Collects all non-wildcard variable names appearing in a function parameter
+/// pattern (function parameters always shadow sibling rules/imports).
+fn collect_param_vars(
+  term : @ast.Term,
+  out : Map[String, @syntax.SourceSpan],
+) -> Unit {
+  match term.kind() {
+    Var(id) => {
+      let name = id.to_string()
+      if name != "_" && !out.contains(name) {
+        out.set(name, term.span())
+      }
+    }
+    Array(items) | Set(items) =>
+      for item in items {
+        collect_param_vars(item, out)
+      }
+    Object(pairs) =>
+      for pair in pairs {
+        collect_param_vars(pair.0, out)
+        collect_param_vars(pair.1, out)
+      }
+    _ => ()
+  }
+}
+
+///|
 /// Collects all variables appearing in a pattern term (`x`, `[a, b]`, `{k: v}`).
 fn collect_pattern_vars(
   term : @ast.Term,
@@ -328,6 +355,27 @@ fn collect_term_vars(
                   !grounded.contains(name) {
                   if !ref_binds.contains(name) {
                     ref_binds.set(name, idx.span())
+                  }
+                }
+              }
+              Array(_) | Object(_) => {
+                let pvars : Map[String, @syntax.SourceSpan] = Map([])
+                collect_pattern_vars(idx, scope, pvars)
+                let sub_req : Map[String, @syntax.SourceSpan] = Map([])
+                let sub_rb : Map[String, @syntax.SourceSpan] = Map([])
+                collect_term_vars(idx, scope, grounded, sub_req, sub_rb)
+                for name, sp in sub_req {
+                  if pvars.contains(name) {
+                    if !ref_binds.contains(name) {
+                      ref_binds.set(name, sp)
+                    }
+                  } else if !req.contains(name) {
+                    req.set(name, sp)
+                  }
+                }
+                for name, sp in sub_rb {
+                  if !ref_binds.contains(name) {
+                    ref_binds.set(name, sp)
                   }
                 }
               }
@@ -572,6 +620,36 @@ fn compute_body_outer_deps(
   for ht in head_terms {
     scan_term_all(ht)
   }
+  // Run a fixpoint pass over all `Unify` expressions inside this body using
+  // `outer_grounded U bound_inside` so chained unifications like
+  // `i = [z | ...]; i = y` or `a = arr[_]; [a, b] = pair` accurately classify
+  // locally-grounded variables.
+  let sim_grounded : Map[String, Unit] = Map([])
+  for k, _ in outer_grounded {
+    sim_grounded.set(k, ())
+  }
+  for k, _ in bound_inside {
+    sim_grounded.set(k, ())
+  }
+  let mut changed = true
+  while changed {
+    changed = false
+    for e in exprs {
+      match try_schedule_expr(e, inner_scope, sim_grounded) {
+        Some(newly) =>
+          for v in newly {
+            if !sim_grounded.contains(v) {
+              sim_grounded.set(v, ())
+              if !outer_grounded.contains(v) {
+                bound_inside.set(v, ())
+              }
+              changed = true
+            }
+          }
+        None => ()
+      }
+    }
+  }
   let deps : Map[String, @syntax.SourceSpan] = Map([])
   for k, sp in mentioned {
     if !bound_inside.contains(k) {
@@ -579,6 +657,19 @@ fn compute_body_outer_deps(
     }
   }
   deps
+}
+
+///|
+
+///|
+fn is_with_builtin_ref(term : @ast.Term, scope : ScopeCtx) -> Bool {
+  match extract_dotted_name(term) {
+    Some(parts) => {
+      let dotted = parts.join(".")
+      scope.builtins.contains(dotted) || dotted == "walk"
+    }
+    None => false
+  }
 }
 
 ///|
@@ -590,7 +681,9 @@ fn collect_expr_outer_deps(
   ref_binds : Map[String, @syntax.SourceSpan],
 ) -> Unit raise CompileError {
   for wm in expr.with_modifiers() {
-    collect_term_vars(wm.value(), scope, grounded, req, ref_binds)
+    if !is_with_builtin_ref(wm.value(), scope) {
+      collect_term_vars(wm.value(), scope, grounded, req, ref_binds)
+    }
   }
   match expr.kind() {
     Term(t) => collect_term_vars(t, scope, grounded, req, ref_binds)
@@ -635,6 +728,18 @@ fn collect_expr_outer_deps(
 }
 
 ///|
+fn terms_same_literal_key(a : @ast.Term, b : @ast.Term) -> Bool {
+  match (a.kind(), b.kind()) {
+    (Null, Null) => true
+    (Bool(x), Bool(y)) => x == y
+    (Number(x), Number(y)) => x.raw() == y.raw()
+    (String(x), String(y)) => x == y
+    (Var(x), Var(y)) => x.to_string() == y.to_string()
+    _ => false
+  }
+}
+
+///|
 /// Checks whether `lhs = rhs` can be scheduled given `grounded`, and if so
 /// returns the newly grounded variable names (supporting pairwise structural
 /// unification like `[a, 2] = [1, b]` and `[a, b] = [1, a]`).
@@ -656,13 +761,13 @@ fn try_schedule_unify(
           flatten_pair(xs[i], ys[i])
         }
       (Object(xs), Object(ys)) if xs.length() == ys.length() => {
-        // Match constant-key entries directly when possible.
+        // Match constant-key entries directly when possible (ignoring source spans).
         let mut all_matched = true
         let matched : Array[(@ast.Term, @ast.Term)] = []
         for x in xs {
           let mut found = false
           for y in ys {
-            if x.0 == y.0 {
+            if terms_same_literal_key(x.0, y.0) {
               matched.push((x.1, y.1))
               found = true
               break
@@ -792,11 +897,13 @@ fn try_schedule_expr(
 ) -> Array[String]? raise CompileError {
   // Check all `with` modifier value expressions are grounded first.
   for wm in expr.with_modifiers() {
-    let req : Map[String, @syntax.SourceSpan] = Map([])
-    let rb : Map[String, @syntax.SourceSpan] = Map([])
-    collect_term_vars(wm.value(), scope, grounded, req, rb)
-    if !req.is_empty() {
-      return None
+    if !is_with_builtin_ref(wm.value(), scope) {
+      let req : Map[String, @syntax.SourceSpan] = Map([])
+      let rb : Map[String, @syntax.SourceSpan] = Map([])
+      collect_term_vars(wm.value(), scope, grounded, req, rb)
+      if !req.is_empty() {
+        return None
+      }
     }
   }
   match expr.kind() {
@@ -1216,17 +1323,7 @@ fn check_cycles(
         let local_decls : Map[String, Unit] = Map([])
         for pt in clause.param_terms {
           let pv : Map[String, @syntax.SourceSpan] = Map([])
-          collect_pattern_vars(
-            pt,
-            {
-              raw_root: Some(root),
-              compiled_policy: None,
-              env: Some(clause.module_env),
-              builtins,
-              declared_locals: Map([]),
-            },
-            pv,
-          )
+          collect_param_vars(pt, pv)
           for k, _ in pv {
             local_decls.set(k, ())
           }
@@ -1284,7 +1381,7 @@ fn check_cycles(
           let next_path = path.copy()
           next_path.push(ck)
           let child_key = format_data_path(next_path)
-          if !path.is_empty() {
+          if !path.is_empty() && !(child.kind is RawFunction(_)) {
             let parent_edges = match graph.get(key) {
               Some(e) => e
               None => {

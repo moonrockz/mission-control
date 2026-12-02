@@ -49,6 +49,7 @@ let publish_list : Array[(String, String)] = [
   ("pkgs/contracts", "moonrockz/mission-control-contracts"),
   ("pkgs/mdc", "moonrockz/mdc"),
   ("pkgs/ears", "moonrockz/ears"),
+  ("pkgs/rego", "moonrockz/rego"),
   ("pkgs/okf", "moonrockz/okf"),
   ("apps/cli", "moonrockz/mission-control-cli"),
   ("apps/openspec-ext", "moonrockz/openspec-ext"),

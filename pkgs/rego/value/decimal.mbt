@@ -182,13 +182,15 @@ pub fn Decimal::Decimal(text : String) -> Decimal raise DecimalError {
       while i < len {
         let c = text.code_unit_at(i).to_int()
         if c >= 0x30 && c <= 0x39 {
-          exp_val = exp_val * 10 + (c - 0x30)
+          if exp_val <= 10000 {
+            exp_val = exp_val * 10 + (c - 0x30)
+          }
           i += 1
         } else {
           break
         }
       }
-      if i == exp_start {
+      if i == exp_start || exp_val > 10000 {
         raise InvalidDecimal(text~)
       }
       exp += if exp_neg { -exp_val } else { exp_val }
@@ -495,6 +497,16 @@ pub fn Decimal::round(self : Decimal) -> Decimal {
   } else {
     Decimal::from_bigint(q)
   }
+}
+
+///|
+/// Truncates this decimal toward zero, discarding any fractional digits.
+pub fn Decimal::trunc(self : Decimal) -> Decimal {
+  if self.exp >= 0 {
+    return self
+  }
+  let scale = pow10(-self.exp)
+  Decimal::from_bigint(self.coeff / scale)
 }
 
 ///|

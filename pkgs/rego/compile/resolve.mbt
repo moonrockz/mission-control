@@ -47,6 +47,7 @@ priv struct RawNode {
   children : Map[String, RawNode]
   clauses : Array[RawClause]
   mut default_val : @value.Value?
+  mut default_term : (ModuleEnv, @ast.Term)?
   doc_annotations : Array[@ast.Annotation]
   span : @syntax.SourceSpan
 }
@@ -58,6 +59,7 @@ fn RawNode::empty_package(span : @syntax.SourceSpan) -> RawNode {
     children: Map([]),
     clauses: [],
     default_val: None,
+    default_term: None,
     doc_annotations: [],
     span,
   }
@@ -457,13 +459,23 @@ fn build_raw_tree(
             full_path.push(s)
           }
           let node = ensure_node_at(root, full_path, rule.span())
-          if node.default_val is Some(_) {
+          if node.default_val is Some(_) || node.default_term is Some(_) {
             raise DuplicateDefault(
               path=format_data_path(full_path),
               span=rule.span(),
             )
           }
-          let ground = eval_ground_term(assigned.value())
+          let is_comp_default = match assigned.value().kind() {
+            ArrayComprehension(..)
+            | SetComprehension(..)
+            | ObjectComprehension(..) => true
+            _ => false
+          }
+          let ground_opt : @value.Value? = if is_comp_default && args.is_empty() {
+            None
+          } else {
+            Some(eval_ground_term(assigned.value()))
+          }
           if args.is_empty() {
             match node.kind {
               RawPackage =>
@@ -502,7 +514,10 @@ fn build_raw_tree(
                 )
             }
           }
-          node.default_val = Some(ground)
+          match ground_opt {
+            Some(g) => node.default_val = Some(g)
+            None => node.default_term = Some((env, assigned.value()))
+          }
           for ann in rule.annotations() {
             if ann.scope() is Document {
               node.doc_annotations.push(ann)
