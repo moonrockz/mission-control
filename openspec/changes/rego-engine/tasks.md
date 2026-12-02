@@ -13,9 +13,9 @@
 
 ## 3. Rego v1 compiler, safety checker, scheduler and HIR (`pkgs/rego/compile`)
 
-- [ ] 3.1 Create `pkgs/rego/compile` with multi-module namespace resolution (`data.<pkg>`), `import` rewriting (`as` aliases, `input.*`, sibling rules), general ref-head tree expansion (`a.b[c].d`), and duplicate/conflict checks; verify multi-module compilation and typed `CompileError` diagnostics in unit tests on all four targets.
-- [ ] 3.2 Implement AST desugaring (`some ... in`, `every`, comprehensions, `else` chains, implicit `true` rules, nested calls, template strings), variable safety analysis, dependency-based body scheduling (reordering `x == 2; x = y; y = 2`), stratified negation checks, and rule cycle detection; verify safety/cycle rejections and reordered schedules in unit tests on all four targets.
-- [ ] 3.3 Implement Plan IR emission lowering scheduled HIR into structured Plan VM operations (`Block`, `Scan`, `Break`, `Call`, `With`, `Unify`, `Equal`, `Assign`, `Not`, collection builders, `FormatTemplate`, `CallBuiltin`, `ResultSetAdd`) with local slot indices; verify emitted plans for rules and standalone queries in unit tests.
+- [x] 3.1 Create `pkgs/rego/compile` with multi-module namespace resolution (`data.<pkg>`), `import` rewriting (`as` aliases, `input.*`, sibling rules), general ref-head tree expansion (`a.b[c].d`), and duplicate/conflict checks; verify multi-module compilation and typed `CompileError` diagnostics in unit tests on all four targets.
+- [x] 3.2 Implement AST desugaring (`some ... in`, `every`, comprehensions, `else` chains, implicit `true` rules, nested calls, template strings), variable safety analysis, dependency-based body scheduling (reordering `x == 2; x = y; y = 2`), stratified negation checks, and rule cycle detection; verify safety/cycle rejections and reordered schedules in unit tests on all four targets.
+- [x] 3.3 Implement Plan IR emission lowering scheduled HIR into structured Plan VM operations (`Block`, `Scan`, `Break`, `Call`, `With`, `Unify`, `Equal`, `Assign`, `Not`, collection builders, `FormatTemplate`, `CallBuiltin`, `ResultSetAdd`) with local slot indices; verify emitted plans for rules and standalone queries in unit tests.
 
 ## 4. Structured Plan VM (`pkgs/rego/vm`) and root facade (`pkgs/rego`)
 
