@@ -1,0 +1,156 @@
+///|
+/// Loads until done, answering each request from `disk`, a map from file path
+/// to text. A directory exists when a file path in `disk` is below it.
+fn load_from(
+  builder : @config.ConfigBuilder,
+  disk : Map[String, String],
+  tree~ : @config.FileTree = @config.FileTree::new(),
+) -> @config.Config raise {
+  match @config.load(builder, tree) {
+    Done(config) => config
+    Need(requests) => {
+      let tree = requests.fold(init=tree, (tree, request) => {
+        match request {
+          ReadFile(path) =>
+            match disk.get(path.to_string()) {
+              Some(text) => tree.with_file(path, text)
+              None => tree.with_missing(path)
+            }
+          ListDir(dir) => {
+            let entries : Array[@config.DirEntry] = []
+            let prefix = if dir.to_string() == "/" {
+              "/"
+            } else {
+              dir.to_string() + "/"
+            }
+            for text, _ in disk {
+              guard text.has_prefix(prefix) else { continue }
+              let rest = text[prefix.length():].to_owned()
+              let entry : @config.DirEntry = match rest.find("/") {
+                Some(at) => { name: rest[:at].to_owned(), kind: Directory, }
+                None => { name: rest, kind: File, }
+              }
+              if !entries.contains(entry) {
+                entries.push(entry)
+              }
+            }
+            tree.with_listing(dir, entries)
+          }
+        }
+      })
+      load_from(builder, disk, tree~)
+    }
+  }
+}
+
+///|
+fn settings_at(
+  working_dir : String,
+  disk : Map[String, String],
+) -> (@settings.KbSettings, Array[@settings.SettingProblem]) raise {
+  let builder = @settings.config_builder(working_dir, platform=Linux)
+  @settings.KbSettings::of_config(load_from(builder, disk))
+}
+
+///|
+let project_text : String =
+  #|kb:
+  #|  use: [openspec, ./rules/house.yaml]
+  #|  severity: { concept-missing-title: warn }
+  #|  disable: [stale-after-passed]
+  #|  overridable: [decision-needs-owner]
+  #|
+
+///|
+test "each project location is found from a subdirectory" {
+  for
+    location in [
+      "/w/mission-control.yaml", "/w/.mission-control/mission-control.yaml", "/w/.config/mission-control/config.yaml",
+    ] {
+    let (settings, problems) = settings_at(
+      "/w/docs/design",
+      Map([(location, project_text), ("/w/docs/design/index.md", "")]),
+    )
+    assert_eq(problems, [], msg=location)
+    assert_eq(
+      settings.uses.iter().collect(),
+      [Builtin(OpenSpec), PackPath("./rules/house.yaml")],
+      msg=location,
+    )
+    assert_eq(settings.severities.length(), 1, msg=location)
+    assert_eq(settings.disabled.map(n => n.to_string()), ["stale-after-passed"])
+    assert_eq(settings.overridable.map(n => n.to_string()), [
+      "decision-needs-owner",
+    ])
+  }
+}
+
+///|
+test "a local override wins over the project file" {
+  let (settings, _) = settings_at("/w", {
+    "/w/mission-control.yaml": "kb:\n  severity: { concept-missing-title: warn }\n",
+    "/w/mission-control.local.yaml": "kb:\n  severity: { concept-missing-title: error }\n",
+  })
+  assert_eq(settings.severities.map(p => p.1), [Error])
+}
+
+///|
+test "no configuration gives empty settings" {
+  let (settings, problems) = settings_at("/w", { "/w/x.md": "" })
+  assert_eq(settings, @settings.KbSettings::empty())
+  assert_eq(problems, [])
+}
+
+///|
+test "a key that is not a setting is a problem with its file" {
+  let (_, problems) = settings_at("/w", {
+    "/w/mission-control.yaml": "kb:\n  sevrity: { x: error }\n  severity: { concept-missing-title: loud, Bad_Name: error }\n",
+  })
+  assert_eq(problems.map(p => (p.key, p.origin)), [
+    ("kb.sevrity", Some("/w/mission-control.yaml")),
+    ("kb.severity.concept-missing-title", Some("/w/mission-control.yaml")),
+    ("kb.severity.Bad_Name", Some("/w/mission-control.yaml")),
+  ])
+  inspect(problems[0].message, content="`kb.sevrity` is not a setting")
+}
+
+///|
+test "the bundle layer comes from the root index frontmatter" {
+  let knowledge = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      (
+        "design/index.md", "---\nokf_version: \"0.3\"\nx-mission-control:\n  use: [.rules/decisions.yaml]\n  disable: [stale-after-passed]\n  overridable: [x]\n---\n",
+      ),
+      ("plain/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ]),
+  )
+  let design = knowledge.bundles()[0]
+  let (settings, problems) = @settings.KbSettings::of_bundle(design)
+  assert_eq(settings.uses.iter().collect(), [PackPath(".rules/decisions.yaml")])
+  assert_eq(settings.disabled.map(n => n.to_string()), ["stale-after-passed"])
+  // Only the configuration marks rules as overridable.
+  assert_eq(settings.overridable.length(), 0)
+  assert_eq(problems.map(p => (p.key, p.origin)), [
+    ("x-mission-control.overridable", Some("design:/index.md")),
+  ])
+  let (plain, none) = @settings.KbSettings::of_bundle(knowledge.bundles()[1])
+  assert_eq(plain, @settings.KbSettings::empty())
+  assert_eq(none, [])
+}
+
+///|
+async test "the configuration search reads from a document store" {
+  let store = @memory.MemoryStore()
+  store.put(
+    @okf.StorePath("w/.config/mission-control/config.yaml"),
+    project_text,
+  )
+  store.put(@okf.StorePath("w/docs/index.md"), "")
+  let config = @settings.load_config(
+    store,
+    @settings.config_builder("/w/docs", platform=Linux),
+  )
+  let (settings, problems) = @settings.KbSettings::of_config(config)
+  assert_eq(problems, [])
+  assert_eq(settings.uses.length(), 2)
+}

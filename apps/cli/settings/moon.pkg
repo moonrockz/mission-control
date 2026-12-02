@@ -1,0 +1,16 @@
+import {
+  "moonrockz/okf",
+  "moonrockz/okf/provider",
+  "moonrockz/mission-control-cli/request",
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-config/conventions",
+  "moonrockz/moon-lander-config/parsers/yaml" @config_yaml,
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonrockz/okf",
+  "moonrockz/okf/memory",
+  "moonrockz/moon-lander-config" @config,
+  "moonbitlang/async",
+} for "test"
