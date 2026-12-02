@@ -10,9 +10,20 @@ priv enum TargetRef {
 }
 
 ///|
-/// A usage problem that stops the command with exit code 2.
+/// A problem that stops the command: a usage problem (exit code 2), or a
+/// failure to read what the command needs (exit code 1, and an `error` record).
 priv suberror Stop {
   Stop(String)
+  Failure(String)
+}
+
+///|
+/// The outcome of a stop, for a command that writes with `out`.
+fn Writer::stop(self : Writer, stop : Stop) -> Outcome {
+  match stop {
+    Stop(message) => usage_outcome(message)
+    Failure(message) => self.fail(message)
+  }
 }
 
 ///|
@@ -37,7 +48,7 @@ async fn path_target(host : Host, text : String) -> TargetRef raise Stop {
 async fn stdin_targets(host : Host) -> Array[TargetRef] raise Stop {
   let out = []
   let text = (host.read_stdin)() catch {
-    e => raise Stop("cannot read standard input: \{@debug.to_string(e)}")
+    e => raise Failure("cannot read standard input: \{@debug.to_string(e)}")
   }
   for i, raw in text.split("\n").collect() {
     let line = raw.trim(chars=" \t\r").to_owned()
@@ -87,24 +98,30 @@ async fn roots_of(
   let add = (root : String) => if !roots.contains(root) { roots.push(root) }
   for target in targets {
     match target {
-      DirTarget(dir) => {
-        let set = @provider.load_set(host.store, under=store_dir(dir)) catch {
-          e => raise Stop("cannot read '\{dir}': \{@debug.to_string(e)}")
-        }
-        let found = @okf.discover(set).bundles()
-        for bundle in found {
-          add(bundle.root().to_string())
-        }
-        if found.length() == 0 {
-          match fallback(dir) {
-            Some(root) => add(root)
-            None =>
-              raise Stop(
-                "no OKF bundle is at or above '\{display_path(host.working_dir, dir)}'",
-              )
+      DirTarget(dir) =>
+        // A directory inside a bundle belongs to the outermost bundle that
+        // holds it; otherwise it holds its own bundles.
+        match enclosing_root(host.store, dir) {
+          Some(root) => add(root)
+          None => {
+            let set = @provider.load_set(host.store, under=store_dir(dir)) catch {
+              e => raise Failure("cannot read '\{dir}': \{@debug.to_string(e)}")
+            }
+            let found = @okf.discover(set).bundles()
+            for bundle in found {
+              add(bundle.root().to_string())
+            }
+            if found.length() == 0 {
+              match fallback(dir) {
+                Some(root) => add(root)
+                None =>
+                  raise Stop(
+                    "no OKF bundle is at or above '\{display_path(host.working_dir, dir)}'",
+                  )
+              }
+            }
           }
         }
-      }
       FileTarget(file) =>
         match fallback(parent_text(file)) {
           Some(root) => add(root)
@@ -114,18 +131,29 @@ async fn roots_of(
             )
         }
       DocTarget(label, _) => {
+        // A label is the root relative to the working directory, or to the
+        // file system root when the run that wrote it had a bundle outside the
+        // working directory.
         let text = label.to_string()
-        add(
-          if text == "." {
-            scan_root
-          } else {
-            store_text("/" + scan_root, text)
-          },
-        )
+        let near = if text == "." {
+          scan_root
+        } else {
+          store_text("/" + scan_root, text)
+        }
+        let far = store_text("/", text)
+        if text != "." &&
+          !is_bundle_root(host.store, near) &&
+          !is_openspec_root(host.store, near) &&
+          (is_bundle_root(host.store, far) || is_openspec_root(host.store, far)) {
+          add(far)
+        } else {
+          add(near)
+        }
       }
     }
   }
-  roots
+  // A root inside another root is part of the outer bundle.
+  roots.filter(r => !roots.iter().any(o => o != r && within(r, o)))
 }
 
 ///|
@@ -139,7 +167,7 @@ async fn load_roots(
   for root in roots {
     let set = @provider.load_set(host.store, under=store_dir(root), assets=true) catch {
       e =>
-        raise Stop(
+        raise Failure(
           "cannot read the bundle at '\{root}': \{@debug.to_string(e)}",
         )
     }
@@ -329,7 +357,7 @@ async fn load_inputs(
   request : @request.ValidateRequest,
 ) -> Loaded raise Stop {
   let config = load_config(host) catch {
-    e => raise Stop("cannot read the configuration: \{@debug.to_string(e)}")
+    e => raise Failure("cannot read the configuration: \{@debug.to_string(e)}")
   }
   let (config_settings, problems) = @settings.KbSettings::of_config(config)
   let scan_root = store_text("/", host.working_dir)
@@ -447,9 +475,7 @@ async fn prepare(
   let root_sources = []
   for source in loaded.config_settings.uses {
     root_sources.push(
-      rule_source(host, source, loaded.config_base, openspec, strict_file=false) catch {
-        Stop(m) => raise Stop(m)
-      },
+      rule_source(host, source, loaded.config_base, openspec, strict_file=false),
     )
   }
   let policy = @packs.PolicyLayer(
@@ -461,11 +487,7 @@ async fn prepare(
   let cwd = store_text("/", host.working_dir)
   let cli_sources = []
   for source in request.rules.uses {
-    cli_sources.push(
-      rule_source(host, source, cwd, openspec, strict_file=true) catch {
-        Stop(m) => raise Stop(m)
-      },
-    )
+    cli_sources.push(rule_source(host, source, cwd, openspec, strict_file=true))
   }
   let command_line = @packs.Layer::command_line(
     sources=cli_sources,
@@ -513,11 +535,7 @@ async fn prepare(
         Builtin(_) => source
       }
       let base = bundle.root().to_string()
-      sources.push(
-        rule_source(host, source, base, openspec, strict_file=false) catch {
-          Stop(m) => raise Stop(m)
-        },
-      )
+      sources.push(rule_source(host, source, base, openspec, strict_file=false))
     }
     let layer = @packs.Layer::bundle(
       bundle.label(),
@@ -543,7 +561,7 @@ async fn kb_validate(
 ) -> Outcome {
   let out = Writer::new(request.format)
   let { loaded, groups, problems, } = prepare(host, request) catch {
-    Stop(message) => return usage_outcome(message)
+    stop => return out.stop(stop)
   }
   let knowledge = loaded.knowledge
   // One validation run for each group, over all the knowledge.

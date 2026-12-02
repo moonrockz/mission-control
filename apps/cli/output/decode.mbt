@@ -281,6 +281,7 @@ fn decode_record(
         fixture: f.text("fixture"),
         missing: ReadOnlyArray::from_array(f.expected("missing")),
         unexpected: ReadOnlyArray::from_array(f.expected("unexpected")),
+        error: f.text_opt("error"),
       })
     SettingType =>
       Setting({

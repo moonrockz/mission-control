@@ -149,12 +149,9 @@ test "kb profiles and config commands" {
     @request.Request::parse(Kb(Profiles(Show)), [
       "openspec", "--format", "jsonl",
     ]),
-    ProfilesShow(OpenSpec, Jsonl),
+    ProfilesShow("openspec", Jsonl),
   )
-  assert_eq(
-    refusal(Kb(Profiles(Show)), ["nope"]),
-    Some(InvalidValue("profile", "nope", "no built-in profile has that name")),
-  )
+  assert_eq(refusal(Kb(Profiles(Show)), []), Some(MissingValue("profile")))
   assert_eq(refusal(Kb(Profiles(List)), ["x"]), Some(UnexpectedArgument("x")))
   assert_eq(
     @request.Request::parse(Config(Show), ["--format", "jsonl"]),
@@ -172,5 +169,17 @@ test "usage messages" {
   inspect(
     @request.UsageError::Needs("--direction", "--related").message(),
     content="'--direction' needs '--related'",
+  )
+}
+
+///|
+test "--help after a command asks for the usage of the command" {
+  assert_eq(
+    @request.Request::parse(Kb(Validate), ["docs", "--help"]),
+    CommandHelp(Kb(Validate)),
+  )
+  assert_eq(
+    @request.Request::parse(Config(Show), ["-h"]),
+    CommandHelp(Config(Show)),
   )
 }

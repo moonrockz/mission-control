@@ -233,6 +233,9 @@ pub fn Request::parse(
   command : @contracts.Command,
   args : ArrayView[String],
 ) -> Request raise UsageError {
+  if args.iter().any(a => a == "--help" || a == "-h") {
+    return CommandHelp(command)
+  }
   match command {
     Help => Help
     Version => Version
@@ -255,14 +258,7 @@ pub fn Request::parse(
     Kb(Profiles(Show)) => {
       let (names, format) = parse_paths(args)
       match names {
-        [name] =>
-          match builtin_profiles.iter().find_first(p => p.name() == name) {
-            Some(p) => ProfilesShow(p, format)
-            None =>
-              raise InvalidValue(
-                "profile", name, "no built-in profile has that name",
-              )
-          }
+        [name] => ProfilesShow(name, format)
         [] => raise MissingValue("profile")
         [_, extra, ..] => raise UnexpectedArgument(extra)
       }

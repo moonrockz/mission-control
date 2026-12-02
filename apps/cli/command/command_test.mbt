@@ -141,3 +141,21 @@ async test "a failure after the start ends with an error record and exit code 1"
   assert_eq(text.exit.to_int(), 1)
   assert_eq(stdout(text), [])
 }
+
+///|
+async test "--help after a command prints its usage" {
+  let outcome = @command.execute(["kb", "validate", "--help"], host())
+  assert_eq(outcome.exit.to_int(), 0)
+  let text = stdout(outcome)[0]
+  assert_true(text.has_prefix("Usage: mission-control kb validate [TARGET...]"))
+  assert_true(text.contains("--related[=DEPTH]"))
+}
+
+///|
+async test "the kb and config commands stop on Windows" {
+  let windows = { ..host(), platform: Some(Windows), }
+  let outcome = @command.execute(["kb", "validate"], windows)
+  assert_eq(outcome.exit.to_int(), 1)
+  assert_true(stderr(outcome)[0].contains("does not support Windows yet"))
+  assert_eq(@command.execute(["version"], windows).exit.to_int(), 0)
+}

@@ -53,7 +53,10 @@ The command reads its settings from YAML configuration files, such as
 `index.md` of each bundle. See [Configuration](settings/README.mbt.md).
 
 The command exits with 0 for success, 1 for a failure and 2 for a usage error,
-such as an unknown command.
+such as an unknown command. `--help` after any command prints its options.
+
+On Windows, `help` and `version` work, and the `kb` and `config` commands stop
+with a message: they read paths with `/` between names only.
 
 Install a native binary from a GitHub release:
 

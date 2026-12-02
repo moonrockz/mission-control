@@ -57,13 +57,14 @@ pub fn Related::to_repr(Self) -> @debug.Repr
 pub(all) enum Request {
   Help
   Version
+  CommandHelp(@mission-control-contracts.Command)
   Validate(ValidateRequest)
   RulesList(ValidateRequest)
   RulesShow(@okf.RuleName, ValidateRequest)
   RulesCheck(ReadOnlyArray[String], OutputFormat)
   RulesTest(ReadOnlyArray[String], OutputFormat)
   ProfilesList(OutputFormat)
-  ProfilesShow(BuiltinProfile, OutputFormat)
+  ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
 }
 pub fn Request::equal(Self, Self) -> Bool

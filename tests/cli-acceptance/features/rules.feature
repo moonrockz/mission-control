@@ -125,5 +125,5 @@ Feature: kb rules and kb profiles
 
   Scenario: Unknown profile
     When I run "mission-control kb profiles show nope"
-    Then the exit code is 2
+    Then the exit code is 1
     And standard error mentions "nope"

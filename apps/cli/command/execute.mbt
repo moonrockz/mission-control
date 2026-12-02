@@ -25,8 +25,22 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
         exit: ExitCode::usage(),
       }
   }
+  // The kb and config commands read paths with `/` between names only.
+  if host.platform is Some(Windows) &&
+    !(request is (Help | Version | CommandHelp(_))) {
+    return {
+      lines: [
+        Stderr(
+          "mission-control: '\{command.path_text()}' does not support Windows yet",
+        ),
+      ],
+      exit: ExitCode::failure(),
+    }
+  }
   match request {
     Help => { lines: [Stdout(usage())], exit: ExitCode::success(), }
+    CommandHelp(c) =>
+      { lines: [Stdout(command_usage(c))], exit: ExitCode::success(), }
     Version =>
       {
         lines: [Stdout("mission-control " + @contracts.version().to_string())],
@@ -39,6 +53,6 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
     RulesCheck(paths, format) => rules_check(host, paths, format)
     RulesTest(paths, format) => rules_test(host, paths, format)
     ProfilesList(format) => profiles_list(format)
-    ProfilesShow(profile, format) => profiles_show(profile, format)
+    ProfilesShow(name, format) => profiles_show(name, format)
   }
 }

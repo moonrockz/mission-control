@@ -103,22 +103,25 @@ async fn is_bundle_root(
 }
 
 ///|
-/// The root of the nearest bundle that holds the directory, walking up.
+/// The root of the outermost bundle that holds the directory, walking up to
+/// the file system root. `discover` treats a bundle inside a bundle as part of
+/// the outer one, so the command does the same.
 async fn enclosing_root(
   store : &@provider.DocumentStore,
   dir : String,
 ) -> String? noraise {
+  let mut found = None
   let mut current = dir
   while true {
     if is_bundle_root(store, current) {
-      return Some(current)
+      found = Some(current)
     }
     if current == "" {
-      return None
+      break
     }
     current = parent_text(current)
   }
-  None
+  found
 }
 
 ///|

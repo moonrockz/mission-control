@@ -23,7 +23,7 @@
       "x-since": "0.1.0"
     },
     "passed": {
-      "description": "True when no finding is missing and none is unexpected.",
+      "description": "True when the test case ran, no finding is missing and none is unexpected.",
       "type": "boolean",
       "x-since": "0.1.0"
     },
@@ -85,6 +85,11 @@
           }
         }
       },
+      "x-since": "0.1.0"
+    },
+    "error": {
+      "description": "Why the test case could not run, such as a fixture that cannot be read. A test case with an error fails.",
+      "type": "string",
       "x-since": "0.1.0"
     }
   }

@@ -295,6 +295,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         fixture: self.text(2),
         missing: ReadOnlyArray::from_array(self.expected(3)),
         unexpected: ReadOnlyArray::from_array(self.expected(13)),
+        error: self.text_opt(20),
       })
     5 =>
       Setting({

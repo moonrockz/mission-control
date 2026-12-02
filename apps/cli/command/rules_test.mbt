@@ -193,5 +193,37 @@ async test "profiles list and show" {
   assert_true(stdout(show)[0].has_prefix("openspec"))
   assert_true(stdout(show).join("\n").contains("rules: "))
   let unknown = run(["kb", "profiles", "show", "nope"])
-  assert_eq(unknown.exit.to_int(), 2)
+  assert_eq(unknown.exit.to_int(), 1)
+  assert_true(stderr(unknown)[0].contains("nope"))
+}
+
+///|
+async test "rules test: a fixture that cannot be read fails the test case" {
+  let pack = "pack: p\nrules:\n  - name: r\n    section: A\ntests:\n  - fixture: fixtures/none\n"
+  let outcome = run(
+    ["kb", "rules", "test", "rules/p.yaml", "--format", "jsonl"],
+    files=[("w/rules/p.yaml", pack)],
+  )
+  assert_eq(outcome.exit.to_int(), 1)
+  guard records(outcome) is [Test(t)] else { fail("one test record") }
+  assert_false(t.passed())
+  assert_true(t.error is Some(_))
+}
+
+///|
+async test "rules check without packs: bundle packs and a broken configuration" {
+  let index = "---\nokf_version: \"0.3\"\nx-mission-control:\n  use: [.rules/bad.yaml]\n---\n"
+  let files = [
+    ("w/docs/index.md", index),
+    ("w/docs/.rules/bad.yaml", "pack: bad\nrules: oops\n"),
+  ]
+  let outcome = run(["kb", "rules", "check", "--format", "jsonl"], files~)
+  assert_eq(outcome.exit.to_int(), 1)
+  guard records(outcome) is [Finding(f)] else { fail("one finding") }
+  assert_eq(f.subject, Pack("docs/.rules/bad.yaml"))
+  let broken = run(["kb", "rules", "check"], files=[
+    ("w/mission-control.yaml", "kb: [x\n"),
+  ])
+  assert_eq(broken.exit.to_int(), 1)
+  assert_true(stderr(broken)[0].contains("cannot read the configuration"))
 }

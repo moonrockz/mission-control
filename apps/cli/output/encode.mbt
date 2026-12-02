@@ -101,6 +101,7 @@ pub fn Record::payload(self : Record) -> Json {
       fields["unexpected"] = Json::array(
         t.unexpected.iter().map(expected_json).collect(),
       )
+      put_some(fields, "error", t.error.map(Json::string))
     }
     Setting(s) => {
       fields["key"] = Json::string(s.key)

@@ -231,3 +231,35 @@ async test "an OpenSpec tree is a bundle when the OpenSpec profile is active" {
   assert_eq(with_profile.exit.to_int(), 0)
   assert_true(summary(with_profile).checked >= 1)
 }
+
+///|
+async test "a bundle inside a bundle belongs to the outer bundle" {
+  let files = [
+    ("w/docs/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("w/docs/sub/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("w/docs/sub/a.md", "---\ntype: Note\n---\nSee [x](/sub/b.md).\n"),
+    ("w/docs/sub/b.md", "---\ntype: Note\n---\n"),
+  ]
+  // The link is written for the outer bundle, so it resolves for every target.
+  for target in ["docs", "docs/sub", "docs/sub/a.md"] {
+    let outcome = validate([target], files~)
+    assert_false(
+      findings(outcome).iter().any(f => f.has_prefix("link-broken")),
+      msg=target,
+    )
+  }
+}
+
+///|
+async test "a record label from a run outside the working directory resolves" {
+  let files = [
+    ("srv/kb/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("srv/kb/a.md", "---\ntype: Note\n---\nSee [x](/gone.md).\n"),
+  ]
+  let first = validate(["/srv/kb"], files~)
+  let piped = stdout(first).filter(l => l.contains("\"finding\"")).join("\n")
+  assert_true(piped.contains("\"bundle\":\"srv/kb\""))
+  let again = validate(["--stdin"], files~, stdin=piped)
+  assert_eq(again.exit.to_int(), 0)
+  assert_true(findings(again).contains("link-broken /a.md"))
+}

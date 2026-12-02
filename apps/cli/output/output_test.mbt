@@ -176,6 +176,7 @@ test "test records pass only without missing and unexpected findings" {
     fixture: "f",
     missing: [],
     unexpected: [],
+    error: None,
   }
   assert_true(passing.passed())
   let failing = { ..passing, unexpected: [expected], }

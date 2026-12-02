@@ -202,6 +202,7 @@ pub(all) struct TestRecord {
   fixture : String
   missing : ReadOnlyArray[ExpectedFinding]
   unexpected : ReadOnlyArray[ExpectedFinding]
+  error : String?
 }
 pub fn TestRecord::equal(Self, Self) -> Bool
 pub fn TestRecord::not_equal(Self, Self) -> Bool

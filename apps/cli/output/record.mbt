@@ -91,12 +91,18 @@ pub(all) struct TestRecord {
   fixture : String
   missing : ReadOnlyArray[ExpectedFinding]
   unexpected : ReadOnlyArray[ExpectedFinding]
+  /// Why the test case could not run, such as a fixture that cannot be read.
+  /// Free text for people.
+  error : String?
 }
 
 ///|
-/// True when no finding is missing and no finding is unexpected.
+/// True when the test case ran, no finding is missing and no finding is
+/// unexpected.
 pub fn TestRecord::passed(self : TestRecord) -> Bool {
-  self.missing.length() == 0 && self.unexpected.length() == 0
+  self.error is None &&
+  self.missing.length() == 0 &&
+  self.unexpected.length() == 0
 }
 
 ///|

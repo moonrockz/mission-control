@@ -54,9 +54,7 @@ fn planned_rules(
 /// `kb rules list`: each active rule for the targets and options.
 async fn rules_list(host : Host, request : @request.ValidateRequest) -> Outcome {
   let out = Writer::new(request.format)
-  let prepared = prepare(host, request) catch {
-    Stop(message) => return usage_outcome(message)
-  }
+  let prepared = prepare(host, request) catch { stop => return out.stop(stop) }
   for rule in planned_rules(prepared, active_only=true) {
     out.record(
       Rule(rule_record(rule)),
@@ -74,9 +72,7 @@ async fn rules_show(
   request : @request.ValidateRequest,
 ) -> Outcome {
   let out = Writer::new(request.format)
-  let prepared = prepare(host, request) catch {
-    Stop(message) => return usage_outcome(message)
-  }
+  let prepared = prepare(host, request) catch { stop => return out.stop(stop) }
   let found = planned_rules(prepared, active_only=false).filter(r => {
     r.name == name
   })
@@ -107,26 +103,63 @@ async fn rules_show(
 
 ///|
 /// The packs that `kb rules check` and `kb rules test` read: the given paths,
-/// or the packs of the configuration.
+/// or the packs of the configuration and of the bundles at or below the
+/// working directory.
 async fn pack_paths(
   host : Host,
   paths : ReadOnlyArray[String],
-) -> Array[String] {
+) -> Array[String] raise Stop {
   if paths.length() > 0 {
     return paths.iter().map(p => store_text(host.working_dir, p)).collect()
   }
-  let config = load_config(host) catch { _ => return [] }
+  let config = load_config(host) catch {
+    e => raise Failure("cannot read the configuration: \{@debug.to_string(e)}")
+  }
   let (settings, _) = @settings.KbSettings::of_config(config)
   let base = config_base(config, host.working_dir)
-  settings.uses
-  .iter()
-  .filter_map(u => {
-    match u {
-      PackPath(text) => Some(store_text("/" + base, text))
-      Builtin(_) => None
+  let out = []
+  for u in settings.uses {
+    if u is PackPath(text) {
+      out.push(store_text("/" + base, text))
     }
-  })
-  .collect()
+  }
+  // The bundle packs: the bundle that holds the working directory, or the
+  // bundles below it.
+  let cwd = store_text("/", host.working_dir)
+  let roots = match enclosing_root(host.store, cwd) {
+    Some(root) => [root]
+    None => {
+      let set = @provider.load_set(host.store, under=store_dir(cwd)) catch {
+        e => raise Failure("cannot read '\{cwd}': \{@debug.to_string(e)}")
+      }
+      @okf.discover(set)
+      .bundles()
+      .iter()
+      .map(b => b.root().to_string())
+      .collect()
+    }
+  }
+  for root in roots {
+    let set = @provider.load_set(host.store, under=store_dir(root)) catch {
+      e =>
+        raise Failure(
+          "cannot read the bundle at '\{root}': \{@debug.to_string(e)}",
+        )
+    }
+    let dir = store_dir(root) catch { _ => continue }
+    let bundle = @okf.load_bundle(set, root=dir)
+    for u in @settings.KbSettings::of_bundle(bundle).0.uses {
+      guard u is PackPath(text) else { continue }
+      let path = @settings.bundle_pack_path(bundle, text) catch {
+        _ => continue
+      }
+      let p = path.to_string()
+      if !out.contains(p) {
+        out.push(p)
+      }
+    }
+  }
+  out
 }
 
 ///|
@@ -151,7 +184,7 @@ async fn rules_check(
   format : @request.OutputFormat,
 ) -> Outcome {
   let out = Writer::new(format)
-  let packs = pack_paths(host, paths)
+  let packs = pack_paths(host, paths) catch { stop => return out.stop(stop) }
   let mut problems = 0
   for path in packs {
     match read_pack(host, path) {
@@ -217,7 +250,8 @@ async fn rules_test(
   let out = Writer::new(format)
   let mut failed = 0
   let mut cases = 0
-  for path in pack_paths(host, paths) {
+  let packs = pack_paths(host, paths) catch { stop => return out.stop(stop) }
+  for path in packs {
     let pack = match read_pack(host, path) {
       Loaded(pack) => pack
       Invalid(origin, PackError(line~, problem~)) => {
@@ -229,10 +263,14 @@ async fn rules_test(
     for test_case in pack.tests() {
       cases += 1
       let dir = store_text("/" + parent_text(path), test_case.fixture())
-      let outcome = test_case.compare(pack, run_fixture(host, pack, dir)) catch {
-        Stop(message) => {
+      // A fixture that cannot be read fails the test case, whatever it expects.
+      let (outcome, error) : (@packs.TestOutcome, String?) = (
+        test_case.compare(pack, run_fixture(host, pack, dir)),
+        None,
+      ) catch {
+        Stop(message) | Failure(message) => {
           out.message(message)
-          { missing: test_case.expect(), unexpected: [], }
+          ({ missing: test_case.expect(), unexpected: [], }, Some(message))
         }
       }
       let convert = (e : @packs.ExpectedFinding) => @output.ExpectedFinding::{
@@ -249,6 +287,7 @@ async fn rules_test(
         unexpected: ReadOnlyArray::from_array(
           outcome.unexpected.iter().map(convert).collect(),
         ),
+        error,
       }
       let lines = [
         "\{if record.passed() { "pass" } else { "fail" }} \{record.pack} \{record.fixture}",
@@ -316,11 +355,12 @@ fn profiles_list(format : @request.OutputFormat) -> Outcome {
 
 ///|
 /// `kb profiles show NAME`.
-fn profiles_show(
-  profile : @request.BuiltinProfile,
-  format : @request.OutputFormat,
-) -> Outcome {
+fn profiles_show(name : String, format : @request.OutputFormat) -> Outcome {
   let out = Writer::new(format)
+  guard @request.builtin_profiles.iter().find_first(p => p.name() == name)
+    is Some(profile) else {
+    return out.fail("no built-in profile has the name '\{name}'")
+  }
   let record = profile_record(profile)
   let text = [
     record.name,

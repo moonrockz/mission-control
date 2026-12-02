@@ -155,6 +155,8 @@ pub(all) struct ValidateRequest {
 pub(all) enum Request {
   Help
   Version
+  /// `--help` or `-h` after a command: the usage of that command.
+  CommandHelp(@contracts.Command)
   Validate(ValidateRequest)
   /// `kb rules list`: the rules for the targets and options of `kb validate`.
   RulesList(ValidateRequest)
@@ -164,7 +166,8 @@ pub(all) enum Request {
   RulesCheck(ReadOnlyArray[String], OutputFormat)
   RulesTest(ReadOnlyArray[String], OutputFormat)
   ProfilesList(OutputFormat)
-  ProfilesShow(BuiltinProfile, OutputFormat)
+  /// The name as the user gave it; the command looks it up.
+  ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
 }
 
@@ -172,7 +175,7 @@ pub(all) enum Request {
 /// The output format of the request.
 pub fn Request::format(self : Request) -> OutputFormat {
   match self {
-    Help | Version => Text
+    Help | Version | CommandHelp(_) => Text
     Validate(r) | RulesList(r) | RulesShow(_, r) => r.format
     RulesCheck(_, f)
     | RulesTest(_, f)

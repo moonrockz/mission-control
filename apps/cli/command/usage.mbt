@@ -47,3 +47,55 @@ pub fn noun_usage(noun : @contracts.Noun) -> String {
   ] +
   table(rows)).join("\n")
 }
+
+///|
+/// The options of a command, for its usage text.
+fn options_of(
+  command : @contracts.Command,
+) -> (String, Array[(String, String)]) {
+  let format = (
+    "--format text|jsonl", "Write text (the default) or JSONL records",
+  )
+  let validate = [
+    (
+      "--select KEY=VALUE", "Keep the documents that match (type, status, tag, bundle or a field)",
+    ),
+    (
+      "--related[=DEPTH]", "Add the documents linked to the targets (depth 1 by default)",
+    ),
+    (
+      "--direction both|out|in", "The link direction of --related (both by default)",
+    ),
+    ("--stdin", "Read targets from standard input: JSONL records or paths"),
+    ("--use NAME|PATH", "Turn on a built-in profile or a rule pack"),
+    ("--severity RULE=LEVEL", "Set the severity of a rule: error, warn or info"),
+    ("--skip RULE", "Turn off an overridable rule"),
+    ("--strict", "Fail for warnings too"),
+    format,
+  ]
+  match command {
+    Kb(Validate) => ("[TARGET...]", validate)
+    Kb(Rules(List)) => ("[TARGET...]", validate)
+    Kb(Rules(Show)) => ("RULE [TARGET...]", validate)
+    Kb(Rules(Check)) | Kb(Rules(Test)) => ("[PACK...]", [format])
+    Kb(Profiles(Show)) => ("NAME", [format])
+    Kb(Profiles(List)) | Config(Show) => ("", [format])
+    Help | Version => ("", [])
+  }
+}
+
+///|
+/// The help text of one command: its arguments and options.
+pub fn command_usage(command : @contracts.Command) -> String {
+  let (arguments, options) = options_of(command)
+  let line = ["Usage: mission-control", command.path_text(), arguments]
+    .filter(p => p.length() > 0)
+    .join(" ")
+  let lines = [line, "", command.description()]
+  if options.length() > 0 {
+    lines.push("")
+    lines.push("Options:")
+    lines.append(table(options))
+  }
+  lines.join("\n")
+}

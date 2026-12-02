@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub fn command_usage(@mission-control-contracts.Command) -> String
+
 pub async fn execute(ArrayView[String], Host) -> Outcome
 
 pub fn noun_usage(@mission-control-contracts.Noun) -> String
