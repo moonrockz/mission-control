@@ -37,7 +37,7 @@ The library SHALL implement deterministic pure `base64.encode`, `base64.decode`,
 
 #### Scenario: URL query and URI parsing
 - **WHEN** the engine evaluates `urlquery.decode_object("a=1&a=2&b=hello+world")` and `uri.parse("https://example.com:8443/p?q=1#f")`
-- **THEN** `urlquery.decode_object` returns `{"a": ["1", "2"], "b": ["hello world"]}` and `uri.parse` returns an object with `scheme: "https"`, `host: "example.com:8443"`, `path: "/p"`, `raw_query: "q=1"`, and `fragment: "f"`
+- **THEN** `urlquery.decode_object` returns `{"a": ["1", "2"], "b": ["hello world"]}` and `uri.parse` returns an object with `scheme: "https"`, `hostname: "example.com"`, `port: "8443"`, `path: "/p"`, `raw_path: "/p"`, `raw_query: "q=1"`, and `fragment: "f"`
 
 ### Requirement: Semantic versioning and unit conversion built-ins
 The library SHALL implement `semver.is_valid`, `semver.compare`, `units.parse`, and `units.parse_bytes` matching OPA `v1.23.0` exact arithmetic and precedence rules.

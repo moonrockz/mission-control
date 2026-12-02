@@ -197,3 +197,125 @@ test "Clock, UnixNanos, RandomSeed and standard vs tier1 registry isolation" {
     Some(@value.Value::Number(@value.Decimal("1700000000000000000"))),
   )
 }
+
+///|
+test "Tier-2 encodings, URIs, semver and units built-ins" {
+  let reg = @builtins.BuiltinRegistry::standard()
+  let ctx = @builtins.BuiltinContext::empty()
+  let call = fn(
+    name : String,
+    args : Array[@value.Value],
+  ) -> @value.Value? raise {
+    guard reg.lookup(name) is Some(entry) else {
+      fail("missing builtin \{name}")
+    }
+    entry.call(args, ctx)
+  }
+
+  // Base64 & Base64url & Hex
+  assert_eq(
+    call("base64.encode", [@value.Value::String("hello")]),
+    Some(@value.Value::String("aGVsbG8=")),
+  )
+  assert_eq(
+    call("base64.decode", [@value.Value::String("aGVsbG8=")]),
+    Some(@value.Value::String("hello")),
+  )
+  assert_eq(
+    call("base64.is_valid", [@value.Value::String("abc")]),
+    Some(@value.Value::Bool(false)),
+  )
+  assert_eq(
+    call("base64url.encode_no_pad", [@value.Value::String("hello")]),
+    Some(@value.Value::String("aGVsbG8")),
+  )
+  assert_eq(
+    call("base64url.decode", [@value.Value::String("aGVsbG8")]),
+    Some(@value.Value::String("hello")),
+  )
+  assert_eq(
+    call("hex.encode", [@value.Value::String("ok")]),
+    Some(@value.Value::String("6f6b")),
+  )
+  assert_eq(
+    call("hex.decode", [@value.Value::String("6f6b")]),
+    Some(@value.Value::String("ok")),
+  )
+
+  // URL query & URI
+  assert_eq(
+    call("urlquery.encode", [@value.Value::String("a=b+1")]),
+    Some(@value.Value::String("a%3Db%2B1")),
+  )
+  assert_eq(
+    call("urlquery.decode", [@value.Value::String("a%3Db%2B1")]),
+    Some(@value.Value::String("a=b+1")),
+  )
+  assert_eq(
+    call("urlquery.decode_object", [
+      @value.Value::String("a=1&a=2&b=hello+world"),
+    ]),
+    Some(
+      @value.Value::string_object([
+        (
+          "a",
+          @value.Value::array([
+            @value.Value::String("1"),
+            @value.Value::String("2"),
+          ]),
+        ),
+        ("b", @value.Value::array([@value.Value::String("hello world")])),
+      ]),
+    ),
+  )
+  assert_eq(
+    call("uri.parse", [@value.Value::String("https://example.com:8443/p?q=1#f")]),
+    Some(
+      @value.Value::string_object([
+        ("scheme", @value.Value::String("https")),
+        ("hostname", @value.Value::String("example.com")),
+        ("port", @value.Value::String("8443")),
+        ("path", @value.Value::String("/p")),
+        ("raw_path", @value.Value::String("/p")),
+        ("raw_query", @value.Value::String("q=1")),
+        ("fragment", @value.Value::String("f")),
+      ]),
+    ),
+  )
+  assert_eq(
+    call("uri.is_valid", [@value.Value::String("http://exa%6dple.com/")]),
+    Some(@value.Value::Bool(false)),
+  )
+
+  // Semver & Units
+  assert_eq(
+    call("semver.is_valid", [@value.Value::String("1.2.3-rc.1+build.01")]),
+    Some(@value.Value::Bool(true)),
+  )
+  assert_eq(
+    call("semver.is_valid", [@value.Value::String("1.02.3")]),
+    Some(@value.Value::Bool(false)),
+  )
+  assert_eq(
+    call("semver.compare", [
+      @value.Value::String("1.0.0-alpha.1"),
+      @value.Value::String("1.0.0-alpha.beta"),
+    ]),
+    Some(@value.Value::int(-1)),
+  )
+  assert_eq(
+    call("semver.compare", [
+      @value.Value::String("1.2.3+01"),
+      @value.Value::String("1.2.3+2"),
+    ]),
+    Some(@value.Value::int(0)),
+  )
+  assert_eq(
+    call("units.parse", [@value.Value::String("500m")]),
+    Some(@value.Value::Number(@value.Decimal("0.5"))),
+  )
+  assert_eq(
+    call("units.parse_bytes", [@value.Value::String("1.1KiB")]),
+    Some(@value.Value::int(1126)),
+  )
+}

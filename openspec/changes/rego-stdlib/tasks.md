@@ -7,8 +7,8 @@
 
 ## 2. Encodings, URIs, semantic versioning and units (`pkgs/rego/builtins`)
 
-- [ ] 2.1 Implement pure `base64.encode`, `base64.decode`, `base64.is_valid`, `base64url.encode`, `base64url.encode_no_pad`, `base64url.decode`, `hex.encode`, `hex.decode`, `urlquery.encode`, `urlquery.encode_object`, `urlquery.decode`, `urlquery.decode_object`, `uri.parse`, and `uri.is_valid` matching OPA `v1.23.0`; verify unit tests cover valid inputs, padding edge cases, percent-encoding, and soft-undefined/strict errors on all four targets.
-- [ ] 2.2 Implement pure `semver.is_valid`, `semver.compare`, `units.parse`, and `units.parse_bytes` using exact `BigInt`/`Decimal` arithmetic (including SI decimal and IEC binary suffixes, fractional values, and prerelease/build-metadata precedence) matching OPA `v1.23.0`; verify unit tests pass on all four targets.
+- [x] 2.1 Implement pure `base64.encode`, `base64.decode`, `base64.is_valid`, `base64url.encode`, `base64url.encode_no_pad`, `base64url.decode`, `hex.encode`, `hex.decode`, `urlquery.encode`, `urlquery.encode_object`, `urlquery.decode`, `urlquery.decode_object`, `uri.parse`, and `uri.is_valid` matching OPA `v1.23.0`; verify unit tests cover valid inputs, padding edge cases, percent-encoding, and soft-undefined/strict errors on all four targets.
+- [x] 2.2 Implement pure `semver.is_valid`, `semver.compare`, `units.parse`, and `units.parse_bytes` using exact `BigInt`/`Decimal` arithmetic (including SI decimal and IEC binary suffixes, fractional values, and prerelease/build-metadata precedence) matching OPA `v1.23.0`; verify unit tests pass on all four targets.
 
 ## 3. Pure linear-time RE2 regex engine and glob matcher (`pkgs/rego/builtins`)
 

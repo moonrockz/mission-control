@@ -540,6 +540,8 @@ pub fn BuiltinRegistry::standard() -> BuiltinRegistry {
 
 ///|
 fn register_tier2_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
+  register_encoding_uri_builtins(list)
+  register_semver_units_builtins(list)
   add_fn(list, "time.now_ns", 0, fn(_, ctx) {
     Ok(
       Some(
