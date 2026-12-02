@@ -201,7 +201,7 @@ pub fn RulePack::tests(self : RulePack) -&gt; ReadOnlyArray[PackTest]</code></pr
 }
 
 struct Selector { filters : ReadOnlyArray[@okf.Filter] }</code></pre>
-<p>The selector maps to the existing <code>Filter</code> cases, so <code>select</code> in a pack and <code>--select</code> on the command line match documents the same way. <code>Links</code> counts outgoing graph edges to <code>Doc</code> targets that match its selector. <code>Unique</code> groups the selected documents by value. <code>Section</code> uses <code>Document::section</code>. The parser refuses <code>min</code> greater than <code>max</code>.</p>
+<p>The selector maps to the existing <code>Filter</code> cases, so <code>select</code> in a pack and <code>--select</code> on the command line match documents the same way. <code>Links</code> counts the distinct <code>Doc</code> targets of the outgoing graph edges that match its selector, so two links to one document count one time. <code>Unique</code> groups the selected documents by value. <code>Section</code> uses <code>Document::section</code>. The parser refuses <code>min</code> greater than <code>max</code>.</p>
 
 <h3 id="pack-3">PACK-3. Layer merge as a pure fold</h3>
 <p>The core now merges the layers for the bundle <code>design</code>. The input is the policy root (the merged configuration and its packs), the bundle layer and the command-line layer:</p>

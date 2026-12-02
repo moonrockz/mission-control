@@ -7,7 +7,7 @@ Let users define OKF validation rules as data in a YAML rule pack, without MoonB
 ```yaml
 pack: team-decisions
 vocabulary:
-  - { key: owner, type: text }
+  - { key: owner, description: The team that owns the decision }
 rules:
   - name: decision-needs-owner
     severity: error
@@ -78,7 +78,7 @@ WHEN a pack rule has `field` and `one-of`, the library SHALL report each selecte
 - **THEN** the rule reports a finding that names `rejected` and the allowed values
 
 ### Requirement: Required links check
-WHEN a pack rule has `links: { to: SELECTOR, min: N, max: M }`, the library SHALL count, for each selected document, its outgoing graph links to documents that match the selector, and SHALL report each document whose count is less than the minimum or more than the maximum. The minimum SHALL default to 1 and the maximum SHALL default to no limit.
+WHEN a pack rule has `links: { to: SELECTOR, min: N, max: M }`, the library SHALL count, for each selected document, the distinct documents that match the selector and that the document links to in the graph, and SHALL report each document whose count is less than the minimum or more than the maximum. The minimum SHALL default to 1 and the maximum SHALL default to no limit.
 
 #### Scenario: Accepted decision without an intent
 - **WHEN** a rule has `links: { to: { type: Intent } }` and a selected decision links to no intent
