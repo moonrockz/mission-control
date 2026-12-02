@@ -5,9 +5,9 @@ import {
   "moonbitlang/core/env",
 }
 
-options(
-  targets: {
-    "args_js.mbt": [ "js" ],
-    "args_native.mbt": [ "native", "wasm", "wasm-gc" ],
-  },
-)
+// The executable reads bundles and configuration files through the OKF file
+// store (`moonrockz/okf/fs`), which supports native and wasm only. The shipped
+// forms are the native release binaries and `moonx` (wasm). The pure command
+// packages under apps/cli build on all four targets.
+
+supported_targets = "native+wasm"

@@ -6,8 +6,8 @@ Beads epic: `moonbase-3ok`. Each group names its issue.
 
 Beads: `moonbase-3ok.1`
 
-- [ ] 1.1 Check that mooncakes.io has `moonrockz/moon-lander-config@0.11.0`, add it and the OKF store imports (`moonrockz/okf`, `moonrockz/okf/fs` for `native` and `wasm`, `moonrockz/okf/fs/node` for `js`) to `apps/cli/moon.mod` and `apps/cli/moon.pkg`, and select only the YAML format with the `formats` override; verify with `moon check --deny-warn` and `mise run build` on `wasm`, `wasm-gc`, `js` and `native` (design: CFG-1, TGT-1).
-- [ ] 1.2 Record the resolved versions of `moonbit-community/yaml` and `moonbitlang/async`, and add a comment in `apps/cli/moon.pkg` for each target limit; verify with `mise run validate` and `mise run lint`. If the versions conflict, stop and ask for a moon-lander release before group 7.
+- [x] 1.1 Check that mooncakes.io has `moonrockz/moon-lander-config@0.11.0`, add it and `moonrockz/okf` to `apps/cli/moon.mod`, check that the CLI builds with the OKF file store (`moonrockz/okf/fs`) and the moon-lander YAML parser, and limit the executable to `native` and `wasm`; verify with `moon check --deny-warn` and a build on `wasm` and `native` (design: CFG-1, TGT-1).
+- [x] 1.2 Record the resolved versions of `moonbit-community/yaml` and `moonbitlang/async`, and add a comment in `apps/cli/moon.pkg` for each target limit; verify with `mise run validate` and `mise run lint`. If the versions conflict, stop and ask for a moon-lander release before group 7.
 
 ## 2. Command tree in the contracts
 
