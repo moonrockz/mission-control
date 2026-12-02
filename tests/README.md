@@ -91,13 +91,15 @@ holds two golden checks and the morphir reference profile:
   `morphir kb decision list` exactly, and checks the Intent register
   transitions.
 
-`okf-laws/` runs ten properties on all four targets: frontmatter keys and
+`okf-laws/` runs thirteen properties on all four targets: frontmatter keys and
 scalar text survive loading, Concept IDs convert both ways, each resolved link
 has one matching backlink, a key edit changes only its line and repeats as a
 no-op, a generated index lists every concept, supersession checks match a
 model, an OpenSpec import and export keeps every file, and a related-documents
 walk contains its start, grows with depth, keeps each direction inside both
-directions, and gives sorted, unique, loaded documents.
+directions, and gives sorted, unique, loaded documents. A rule layer merge without overridable rules never lowers
+a policy root severity or turns off a policy root rule, gives the same plan for
+the same layers, and does not change for an empty layer.
 
 `okf-openspec-acceptance/` loads this repository's own `openspec/` tree with
 the OpenSpec profile, checks it, and round-trips it through a native bundle.
