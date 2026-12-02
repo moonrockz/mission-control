@@ -116,6 +116,22 @@ mise exec -- moon test tests/okf-laws --target wasm-gc
 mise run test:browser
 ```
 
+## CLI acceptance tests
+
+`cli-acceptance/features/` holds the Gherkin scenarios of `mission-control kb
+validate`, the configuration and the JSONL output. They run the command core of
+`mission-control-cli/command` against an in-memory file system, with `/w` as the
+working directory. Moonspec runs steps synchronously and the command core is
+async, so the test runs the scenarios two times: the first pass records each
+`When I run` command with its files and standard input, the test then runs the
+recorded commands, and the second pass checks their outcomes. State stays in
+each scenario's World; only the outcomes are shared between the passes.
+
+```shell
+mise exec -- moon test tests/cli-acceptance --target js
+mise exec -- moon test tests/cli-acceptance --target native
+```
+
 ## CLI laws
 
 `cli-laws/` checks the JSONL record contract of `mission-control-cli/output`:

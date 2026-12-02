@@ -68,7 +68,7 @@ Beads: `moonbase-3ok.8`
 
 - [x] 8.1 Change `run` so that it returns the lines to write and an `ExitCode`, and add the shell that writes records to standard output and messages to standard error; verify with the existing CLI tests and new tests for the `error` record (spec: cli/jsonl-output, cli/exit-codes; design: OUT-2).
 - [x] 8.2 Implement `kb validate`: resolve targets to bundles, apply `--select`, read `--stdin`, merge the layers for each bundle, run `validate` one time for each distinct plan, expand `--related` and restrict the report; verify with unit tests on an in-memory store (spec: cli/kb-validate; design: VAL-1, VAL-2, TGT-1).
-- [ ] 8.3 Add `tests/cli-acceptance/` with Gherkin features for each requirement of cli/kb-validate, cli/configuration, cli/jsonl-output and the cli/exit-codes delta, run against the CLI core with an in-memory file tree; add it to the tests module; verify with `moon test -p moonrockz/mission-control-tests/cli-acceptance`.
+- [x] 8.3 Add `tests/cli-acceptance/` with Gherkin features for each requirement of cli/kb-validate, cli/configuration, cli/jsonl-output and the cli/exit-codes delta, run against the CLI core with an in-memory file tree; add it to the tests module; verify with `moon test -p moonrockz/mission-control-tests/cli-acceptance`.
 - [ ] 8.4 Add the `kb validate` section to `apps/cli/README.md` and a guide at `docs/guides/validate-knowledge.md` with the decision record example and a jq pipeline; verify that `mise run build:site` builds the guide.
 
 ## 9. The kb rules and kb profiles commands
