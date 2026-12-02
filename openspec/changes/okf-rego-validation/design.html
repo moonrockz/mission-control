@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>okf-rego-validation: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; --accent: #0f766e; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; --accent: #2dd4bf; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; display: block; margin: 1rem auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>okf-rego-validation: design</h1>
+<p class="meta">OpenSpec change | 2026-12-02 | Phase 4 of 4 (<code>moonrockz/okf</code> + <code>moonrockz/mission-control-cli</code>)</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>Phases 1–3 shipped <code>moonrockz/rego</code> (pure 4-target Rego v1 parser, AST with <code># METADATA</code> annotations, exact <code>Value</code> model, Tier-1 + Tier-2 standard library with injected <code>Clock</code> and <code>RandomSeed</code>, HIR compiler, explicit-stack Plan VM with <code>StepBudget</code>, and pure <code>run_tests</code> runner, passing 1,919/1,919 active OPA <code>v1.23.0</code> cases). Existing OKF rule packs live in <code>pkgs/okf/packs</code>, where <code>RulePack</code> parses YAML rules into <code>Check</code> variants, <code>RulePlan::merge</code> enforces stricter-only layers across <code>PolicyLayer</code> and <code>Layer</code>, and <code>apps/cli/command/</code> runs <code>kb validate</code> and <code>kb rules {list,show,check,test}</code>. See <a href="proposal.md">proposal.md</a> for motivation and <a href="specs/okf/rego-rules/spec.md">specs/okf/rego-rules/spec.md</a> for normative contracts.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong></p>
+<ul>
+<li>Support both Option C authoring modes in <code>moonrockz/okf/packs</code>: inline <code>rego:</code> checks inside YAML rule packs AND standalone <code>.rego</code> policy files wired via <code># METADATA</code>.</li>
+<li>Compile Rego sources once at load/parse time (parse, do not validate) and report all syntax, lowering, compilation, and metadata errors as typed <code>PackError</code> values.</li>
+<li>Keep <code>moonrockz/okf/packs</code> 100% pure and zero-I/O across <code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, and <code>native</code>, injecting <code>ctx.now</code> into <code>@rego.Clock</code> and enforcing positive <code>StepBudget</code> limits.</li>
+<li>Integrate standalone <code>.rego</code> policies cleanly into <code>RulePlan::merge</code>, <code>kb validate --use</code>, <code>kb.use</code>, <code>x-mission-control.use</code>, <code>kb rules list/show/check/test</code>.</li>
+</ul>
+<p><strong>Non-goals:</strong> Host I/O built-ins, remote OPA bundles, web/desktop editor UI, or changing existing YAML check syntax.</p>
+
+<h2 id="decisions">Decisions</h2>
+
+<svg viewBox="0 0 860 250" role="img" aria-label="Data flow from YAML packs and standalone Rego policies through RulePlan::merge and the Rego Plan VM">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g stroke="currentColor" stroke-width="1.5" fill="none">
+    <rect x="20" y="25" width="165" height="52" rx="6" fill="var(--panel)" />
+    <rect x="20" y="145" width="165" height="52" rx="6" fill="var(--panel)" stroke="var(--accent)" stroke-width="2" />
+    <rect x="235" y="25" width="175" height="52" rx="6" fill="var(--panel)" stroke="var(--accent)" stroke-width="2" />
+    <rect x="235" y="145" width="175" height="52" rx="6" fill="var(--panel)" stroke="var(--accent)" stroke-width="2" />
+    <rect x="460" y="85" width="165" height="56" rx="6" fill="var(--panel)" />
+    <rect x="675" y="30" width="165" height="54" rx="6" fill="var(--panel)" stroke="var(--accent)" stroke-width="2" />
+    <rect x="675" y="145" width="165" height="54" rx="6" fill="var(--panel)" />
+
+    <line x1="185" y1="51" x2="233" y2="51" marker-end="url(#arrow)" />
+    <line x1="185" y1="171" x2="233" y2="171" marker-end="url(#arrow)" />
+    <line x1="410" y1="51" x2="458" y2="105" marker-end="url(#arrow)" />
+    <line x1="410" y1="171" x2="458" y2="122" marker-end="url(#arrow)" />
+    <line x1="625" y1="106" x2="673" y2="62" marker-end="url(#arrow)" />
+    <line x1="625" y1="120" x2="673" y2="168" marker-end="url(#arrow)" />
+  </g>
+  <g font-family="ui-monospace, monospace" font-size="11.5" fill="currentColor" text-anchor="middle">
+    <text x="102" y="47">YAML rule pack</text>
+    <text x="102" y="64" font-size="10">Check::Rego(RegoCheck)</text>
+    <text x="102" y="167">Standalone .rego</text>
+    <text x="102" y="184" font-size="10"># METADATA custom.okf</text>
+    <text x="322" y="47">PackLoad (compiled)</text>
+    <text x="322" y="64" font-size="10">RuleSource::PackSource</text>
+    <text x="322" y="167">RegoPolicyLoad</text>
+    <text x="322" y="184" font-size="10">RuleSource::RegoSource</text>
+    <text x="542" y="109">RulePlan::merge</text>
+    <text x="542" y="127" font-size="10">stricter-only layers</text>
+    <text x="757" y="53">moonrockz/rego VM</text>
+    <text x="757" y="70" font-size="10">Clock(ctx.now) + Budget</text>
+    <text x="757" y="168">@okf.Finding stream</text>
+    <text x="757" y="185" font-size="10">text / JSONL / tests</text>
+  </g>
+</svg>
+
+<h3 id="inp-1">INP-1. Pure deterministic OKF-to-Rego <code>input</code> projection</h3>
+<p><code>pkgs/okf/packs/rego_input.mbt</code> projects <code>@okf.ValidationContext</code> once per policy evaluation into an immutable <code>@value.Value</code> object with three top-level keys:</p>
+<ul>
+<li><code>documents</code>: sorted array of document objects (<code>bundle</code>, <code>path</code>, <code>store_path</code>, <code>kind</code>, <code>type</code>, <code>id</code>, <code>title</code>, <code>status</code>, <code>tags</code>, <code>fields</code> from parsed frontmatter YAML, <code>headings</code> from <code>doc.outline()</code>, <code>body</code>, and outbound <code>links</code>). When a rule is scoped to a single bundle layer (<code>in_bundle(label)</code>), <code>documents</code> contains only that bundle's documents while <code>bundles</code> and <code>links</code> remain available for cross-bundle link inspection.</li>
+<li><code>bundles</code>: sorted array of bundle summary objects (<code>label</code>, <code>name</code>, <code>title</code>, <code>version</code>, <code>root</code>).</li>
+<li><code>links</code>: sorted array of resolved link graph edges (<code>from_bundle</code>, <code>from_path</code>, <code>to_bundle</code>, <code>to_path</code>, <code>kind</code>).</li>
+</ul>
+<p>For embedded YAML <code>rego:</code> checks that run per selected document, the input additionally exposes <code>input.document</code> (the current selected document object) and <code>input.bundle</code> (its bundle object). The VM receives <code>@rego.EngineOptions::default().with_clock(clock_of_instant(ctx.now)).with_step_budget(budget)</code>, guaranteeing 100% deterministic execution across all four targets with zero wall-clock reads.</p>
+
+<h3 id="yaml-1">YAML-1. Embedded YAML <code>rego:</code> check (<code>Check::Rego(RegoCheck)</code>)</h3>
+<p><code>RulePack::RulePack</code> accepts a <code>rego</code> key on any rule (mutually exclusive with <code>require</code>, <code>one-of</code>, <code>links</code>, <code>unique</code>, and <code>section</code>). Two ergonomic shapes are parsed into the opaque immutable domain struct <code>RegoCheck</code>:</p>
+<ul>
+<li><strong>String shorthand:</strong> <code>rego: | package check ...</code> — compiles the module, targets rule <code>"deny"</code>, and uses <code>StepBudget::default()</code>.</li>
+<li><strong>Mapping form:</strong> <code>rego: { module: "...", rule: "deny", budget: 50000 }</code> — validates that <code>module</code> is non-blank, <code>rule</code> is a valid Rego identifier (defaulting to <code>"deny"</code>), and <code>budget</code> (when present) constructs a valid positive <code>@rego.StepBudget</code>.</li>
+</ul>
+<p>Compilation happens once inside <code>RulePack::RulePack</code> via <code>@rego.compile_sources</code>, followed by checking <code>policy.lookup_node(target_path)</code>. Any syntax, compile, budget, or missing-rule failure raises <code>PackError(line~, problem=InvalidRego(rule_name, detail))</code> immediately at parse time.</p>
+
+<h3 id="rego-1">REGO-1. Standalone <code>.rego</code> policy source via <code># METADATA</code></h3>
+<p><code>pkgs/okf/packs/rego_policy.mbt</code> defines opaque immutable types <code>RegoPolicy</code>, <code>RegoExportedRule</code>, and <code>RegoPolicyLoad</code> (<code>Loaded(RegoPolicy) | Invalid(PackOrigin, PackError)</code>). During <code>RegoPolicy::RegoPolicy(origin, source)</code>:</p>
+<ul>
+<li>Parses the module via <code>@rego.parse_module(source)</code> and compiles it via <code>@rego.compile([mod])</code>.</li>
+<li>Reads package-scope <code># METADATA</code> <code>custom.okf.vocabulary</code> (optional array of <code>{ key, description }</code> mappings) into <code>@okf.KeyDefinition</code> entries.</li>
+<li>Walks rule-scope <code># METADATA</code> annotations looking for <code>custom.okf.rule</code>. Each annotated rule parses <code>rule</code> (validated <code>@okf.RuleName</code>, rejecting duplicates), <code>severity</code> (<code>error</code>/<code>warn</code>/<code>info</code>, defaulting to <code>Warning</code>), <code>overridable</code> (default <code>false</code>), <code>replaces</code> (optional <code>@okf.RuleName</code>), <code>budget</code> (optional positive <code>@rego.StepBudget</code>), and <code>description</code> (from annotation <code>description</code> or <code>title</code>).</li>
+<li>Rejects files that export zero OKF rules with <code>PackError(line=1, problem=InvalidRego(origin, "no rules with custom.okf.rule metadata"))</code> so misconfigured policy files fail loudly.</li>
+</ul>
+
+<h3 id="lay-1">LAY-1. Unified <code>RuleSource</code> and <code>RulePlan::merge</code> integration</h3>
+<p>Adding <code>RuleSource::RegoSource(RegoPolicyLoad)</code> alongside <code>ProfileSource</code> and <code>PackSource</code> lets <code>RulePlan::merge</code> handle YAML packs and standalone <code>.rego</code> policies through one shared layer-merge algorithm. Bundle-scoped <code>.rego</code> policies automatically filter their input documents to the owning <code>BundleLabel</code>, and invalid <code>.rego</code> policies emit a single <code>rule-pack-invalid</code> issue with path and line while keeping all other layers intact.</p>
+
+<h3 id="err-1">ERR-1. Finding decoding and runtime error containment</h3>
+<p>Both embedded and standalone Rego rules decode evaluation results uniformly:</p>
+<ul>
+<li><code>Bool(true)</code> -> one finding using the rule's description or default message (for embedded per-document rules, attached to that document; for standalone rules, attached to the policy origin).</li>
+<li><code>String(msg)</code> or <code>Set</code>/<code>Array</code> of <code>String</code> -> one finding per message.</li>
+<li><code>Object</code> or <code>Set</code>/<code>Array</code> of <code>Object</code> with <code>message</code> (required string) and optional <code>bundle</code>, <code>path</code>, <code>line</code> (positive integer), <code>hint</code> -> attached to the matching <code>DocKey</code> when <code>path</code> resolves to a document in <code>ctx.knowledge</code> (defaulting <code>bundle</code> to the sole bundle when omitted or matched by path), otherwise attached via <code>Issue::pack</code>.</li>
+<li>Any <code>@rego.EvalError</code> (<code>BudgetExceeded</code>, <code>Conflict</code>, <code>BuiltinFailure</code>) is caught inside the rule closure and emitted as an <code>@okf.Issue::pack</code> diagnostic naming the rule and failure cause, never panicking or aborting sibling rules.</li>
+</ul>
+
+<h3 id="cli-1">CLI-1. CLI command extensions (<code>apps/cli/command</code>)</h3>
+<ul>
+<li><code>rule_source</code> in <code>apps/cli/command/validate.mbt</code> dispatches on <code>.rego</code> extension to load <code>RuleSource::RegoSource(@packs.RegoPolicyLoad::read(origin, text))</code>. Missing <code>--use</code> files still raise usage exit code 2; missing/invalid config or bundle <code>.rego</code> files produce <code>rule-pack-invalid</code>.</li>
+<li><code>kb rules list</code> and <code>kb rules show</code> require no special-casing because <code>RulePlan::rules()</code> already exposes every planned rule uniformly.</li>
+<li><code>kb rules check [PACK...]</code> inspects both YAML packs and <code>.rego</code> policies (whether passed explicitly or discovered from active config/bundle <code>use</code> lists) and reports any parse/compile/metadata error as <code>rule-pack-invalid</code> with line number.</li>
+<li><code>kb rules test [PACK...]</code> continues running <code>PackTest</code> fixtures for YAML packs (now including embedded <code>rego:</code> rules) and for any <code>.rego</code> path compiles the policy together with an adjacent <code>&lt;stem&gt;_test.rego</code> file (when present in the store) and executes <code>@rego.run_tests</code>, emitting pass/fail/skip/error output in both text and JSONL.</li>
+</ul>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Adding <code>moonrockz/rego</code> dependency to <code>moonrockz/okf</code> increases compile size of <code>okf</code></td><td><code>moonrockz/rego</code> is zero-I/O pure MoonBit with no new third-party dependencies, and <code>pkgs/okf/packs</code> is already a dedicated subpackage so callers importing only <code>moonrockz/okf</code> root pay zero runtime overhead.</td></tr>
+<tr><td>Large knowledge bases projecting every document body into Rego <code>Value</code> repeatedly</td><td>Project <code>ValidationContext</code> once per rule invocation (and reuse the shared knowledge base projection across selected documents for embedded YAML <code>rego:</code> checks).</td></tr>
+<tr><td>Author forgets <code># METADATA</code> <code>custom.okf.rule</code> on a standalone <code>.rego</code> file</td><td><code>RegoPolicy::RegoPolicy</code> fails fast with a clear <code>PackError</code> diagnostic surfaced by <code>kb rules check</code> and <code>kb validate</code>.</td></tr>
+<tr><td>Sibling version drift in <code>pkgs/okf/moon.mod</code></td><td>Add <code>"moonrockz/rego@0.3.0"</code> and verify with <code>mise run validate:versions</code> and <code>moonx scripts/test-scripts.mbtx</code>.</td></tr>
+</tbody>
+</table>
+
+<h2 id="open-questions">Open questions</h2>
+<p>None — Option C (both inline YAML <code>rego:</code> checks and standalone <code>.rego</code> policy sources via <code># METADATA</code>) is confirmed and aligns directly with existing <code>pkgs/okf/packs</code> and <code>apps/cli</code> contracts.</p>
+
+</main>
+</body>
+</html>
