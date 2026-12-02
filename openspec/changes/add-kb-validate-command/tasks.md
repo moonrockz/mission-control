@@ -40,7 +40,7 @@ Beads: `moonbase-3ok.5`
 
 - [x] 5.1 Add the `pkgs/okf/packs` package (`moonrockz/okf/packs`) with `RulePack` parsing, `PackError` with line numbers, rule names, severities, `Selector`, `Check` and test cases; verify with unit tests for each rule of the format on both sides of its limit (spec: okf/rule-packs; design: PACK-1, PACK-2).
 - [x] 5.2 Implement the five checks and `RulePack::profile()`, so that `validate` runs a pack as a profile with its vocabulary; verify with unit tests for each check and for the vocabulary key.
-- [ ] 5.3 Add the `rule-pack-invalid` finding for a pack that does not parse, and the comparison of expected and actual findings for test cases; verify with unit tests.
+- [x] 5.3 Add the `rule-pack-invalid` finding for a pack that does not parse, and the comparison of expected and actual findings for test cases; verify with unit tests.
 - [ ] 5.4 Add Gherkin scenarios in `tests/okf-acceptance/features/rule-packs.feature` for each requirement of okf/rule-packs except the layer requirements; verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance`.
 - [ ] 5.5 Write `pkgs/okf/packs/README.mbt.md` with the pack format and one checked example; verify with `moon test -p moonrockz/okf/packs` on all four targets.
 
