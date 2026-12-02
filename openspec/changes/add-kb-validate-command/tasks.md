@@ -84,8 +84,8 @@ Beads: `moonbase-3ok.9`
 
 Beads: `moonbase-3ok.10`
 
-- [ ] 10.1 Run `mise run format`, `mise run check` and `openspec validate --all --strict`; verify that all pass with no warnings.
-- [ ] 10.2 Run the native CLI on `openspec/` with `--use openspec --format jsonl`, pipe the findings through `jq` back into `kb validate --stdin --related`, and verify that each output line parses against its schema.
+- [x] 10.1 Run `mise run format`, `mise run check` and `openspec validate --all --strict`; verify that all pass with no warnings.
+- [x] 10.2 Run the native CLI on `openspec/` with `--use openspec --format jsonl`, pipe the findings through `jq` back into `kb validate --stdin --related`, and verify that each output line parses against its schema.
 
 ## Workflow follow-up
 
