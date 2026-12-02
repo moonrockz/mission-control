@@ -246,7 +246,14 @@ fn lower_ref_node(node : @syntax.SyntaxNode) -> Ref raise LowerError {
         guard non_trivia.length() >= 2 && non_trivia[1] is @syntax.Token(tok) else {
           raise InvalidTree(span=seg.span(), message="incomplete dot segment")
         }
-        segments.push(Dot(tok.text()))
+        let key = DotKey(tok.text()) catch {
+          _ =>
+            raise InvalidTree(
+              span=tok.span(),
+              message="invalid dot key `\{tok.text()}`",
+            )
+        }
+        segments.push(Dot(key))
       }
       @syntax.RefBracket => {
         let seg_nodes = seg.child_nodes()
@@ -535,7 +542,18 @@ fn lower_expr_kind(node : @syntax.SyntaxNode) -> ExprKind raise LowerError {
         }
         vars.push(lower_ident(tok.text(), tok.span(), false))
       }
-      SomeDecl(ReadOnlyArray::from_array(vars))
+      guard !vars.is_empty() else {
+        raise InvalidTree(
+          span=node.span(),
+          message="`some` declaration requires at least one variable",
+        )
+      }
+      let first = vars[0]
+      let rest : Array[Ident] = []
+      for i in 1..<vars.length() {
+        rest.push(vars[i])
+      }
+      SomeDecl(first~, rest=ReadOnlyArray::from_array(rest))
     }
     @syntax.SomeIn => {
       let kids = node.child_nodes()
@@ -620,7 +638,7 @@ fn lower_body(node : @syntax.SyntaxNode) -> RuleBody raise LowerError {
 ///|
 fn lower_rule_value(
   node : @syntax.SyntaxNode,
-) -> (AssignOp, Term) raise LowerError {
+) -> AssignedValue raise LowerError {
   let elems = node.non_trivia_children()
   let mut op : AssignOp? = None
   let mut term : Term? = None
@@ -633,26 +651,21 @@ fn lower_rule_value(
   guard op is Some(aop) && term is Some(t) else {
     raise InvalidTree(span=node.span(), message="malformed rule value")
   }
-  (aop, t)
+  AssignedValue(op=aop, value=t)
 }
 
 ///|
 fn lower_else_branch(node : @syntax.SyntaxNode) -> ElseBranch raise LowerError {
-  let mut assign_op : AssignOp? = None
-  let mut value : Term? = None
+  let mut assigned : AssignedValue? = None
   let mut body : RuleBody? = None
   for child in node.child_nodes() {
     match child.kind() {
-      @syntax.RuleValue => {
-        let (op, t) = lower_rule_value(child)
-        assign_op = Some(op)
-        value = Some(t)
-      }
+      @syntax.RuleValue => assigned = Some(lower_rule_value(child))
       @syntax.RuleBody => body = Some(lower_body(child))
       _ => ()
     }
   }
-  ElseBranch(assign_op~, value~, body~, span=node.span())
+  ElseBranch(assigned~, body~, span=node.span())
 }
 
 ///|
@@ -662,8 +675,7 @@ fn lower_default_rule(
 ) -> Rule raise LowerError {
   let mut ref_head : Ref? = None
   let args : Array[Term] = []
-  let mut assign_op : AssignOp? = None
-  let mut value : Term? = None
+  let mut assigned : AssignedValue? = None
   for child in node.child_nodes() {
     match child.kind() {
       @syntax.RuleHeadRef => ref_head = Some(lower_ref_node(child))
@@ -671,22 +683,17 @@ fn lower_default_rule(
         for arg in child.child_nodes() {
           args.push(lower_term(arg))
         }
-      @syntax.RuleValue => {
-        let (op, t) = lower_rule_value(child)
-        assign_op = Some(op)
-        value = Some(t)
-      }
+      @syntax.RuleValue => assigned = Some(lower_rule_value(child))
       _ => ()
     }
   }
-  guard ref_head is Some(rh) && assign_op is Some(op) && value is Some(val) else {
+  guard ref_head is Some(rh) && assigned is Some(av) else {
     raise InvalidTree(span=node.span(), message="malformed default rule")
   }
   let head = RuleHead::Default(
     ref_head=rh,
     args=ReadOnlyArray::from_array(args),
-    assign_op=op,
-    value=val,
+    assigned=av,
   )
   Rule(head~, body=None, else_branches=[], annotations~, span=node.span())
 }
@@ -713,8 +720,7 @@ fn lower_rule(
   let mut ref_head : Ref? = None
   let mut fn_args : ReadOnlyArray[Term]? = None
   let mut contains_key : Term? = None
-  let mut assign_op : AssignOp? = None
-  let mut value : Term? = None
+  let mut assigned : AssignedValue? = None
   for child in hn.child_nodes() {
     match child.kind() {
       @syntax.RuleHeadRef => ref_head = Some(lower_ref_node(child))
@@ -735,22 +741,17 @@ fn lower_rule(
         }
         contains_key = Some(lower_term(ck_kids[0]))
       }
-      @syntax.RuleValue => {
-        let (op, t) = lower_rule_value(child)
-        assign_op = Some(op)
-        value = Some(t)
-      }
+      @syntax.RuleValue => assigned = Some(lower_rule_value(child))
       _ => ()
     }
   }
   guard ref_head is Some(rh) else {
     raise InvalidTree(span=hn.span(), message="rule head missing reference")
   }
-  let head : RuleHead = match (fn_args, contains_key, assign_op, value) {
-    (Some(args), _, op, val) =>
-      Function(ref_head=rh, args~, assign_op=op, value=val)
-    (None, Some(key), _, _) => PartialSet(ref_head=rh, key~)
-    (None, None, Some(op), Some(val)) => {
+  let head : RuleHead = match (fn_args, contains_key, assigned) {
+    (Some(args), _, av) => Function(ref_head=rh, args~, assigned=av)
+    (None, Some(key), _) => PartialSet(ref_head=rh, key~)
+    (None, None, Some(av)) => {
       // If the rule head ref ends in a `[key]` bracket segment, classify as PartialObject
       // with the prefix ref and trailing key split cleanly.
       let segs = rh.segments()
@@ -765,12 +766,12 @@ fn lower_rule(
           segments=prefix,
           span=rh.span(),
         )
-        PartialObject(ref_head=prefix_ref, key~, assign_op=op, value=val)
+        PartialObject(ref_head=prefix_ref, key~, assigned=av)
       } else {
-        Complete(ref_head=rh, assign_op=Some(op), value=Some(val))
+        Complete(ref_head=rh, assigned=Some(av))
       }
     }
-    (None, None, op, val) => Complete(ref_head=rh, assign_op=op, value=val)
+    (None, None, None) => Complete(ref_head=rh, assigned=None)
   }
   Rule(head~, body~, else_branches=elses, annotations~, span=node.span())
 }
@@ -786,7 +787,16 @@ fn lower_package_path(
   let r = lower_ref_node(kids[0])
   let segs : Array[RefSegment] = []
   match r.base().kind() {
-    Var(id) => segs.push(Dot(id.to_string()))
+    Var(id) => {
+      let key = DotKey(id.to_string()) catch {
+        _ =>
+          raise InvalidTree(
+            span=r.base().span(),
+            message="invalid package head `\{id}`",
+          )
+      }
+      segs.push(Dot(key))
+    }
     _ =>
       raise InvalidTree(
         span=r.base().span(),

@@ -1538,9 +1538,10 @@ fn Parser::parse_array_or_comprehension(self : Parser) -> Unit {
 ///|
 fn Parser::replace_node_kind(
   self : Parser,
-  event_idx : Int32,
+  cp : Checkpoint,
   new_kind : SyntaxKind,
 ) -> Unit {
+  let event_idx = cp.index
   if event_idx >= 0 && event_idx < self.builder.events.length() {
     match self.builder.events[event_idx] {
       StartNode(_, fp) =>

@@ -71,6 +71,12 @@ pub(all) enum AssignOp {
 }
 
 #derive(Eq, @debug.Debug)
+type AssignedValue
+pub fn AssignedValue::AssignedValue(op~ : AssignOp, value~ : Term) -> Self
+pub fn AssignedValue::op(Self) -> AssignOp
+pub fn AssignedValue::value(Self) -> Term
+
+#derive(Eq, @debug.Debug)
 type AuthorAnnotation
 pub fn AuthorAnnotation::email(Self) -> String?
 pub fn AuthorAnnotation::name(Self) -> String
@@ -97,13 +103,18 @@ type CompileAnnotation
 pub fn CompileAnnotation::mask_rule(Self) -> String?
 pub fn CompileAnnotation::unknowns(Self) -> ReadOnlyArray[String]
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+type DotKey
+pub fn DotKey::DotKey(String) -> Self raise AstError
+pub fn DotKey::to_string(Self) -> String
+pub impl Show for DotKey
+
 #derive(Eq, @debug.Debug)
 type ElseBranch
-pub fn ElseBranch::ElseBranch(assign_op~ : AssignOp?, value~ : Term?, body~ : RuleBody?, span~ : @syntax.SourceSpan) -> Self
-pub fn ElseBranch::assign_op(Self) -> AssignOp?
+pub fn ElseBranch::ElseBranch(assigned~ : AssignedValue?, body~ : RuleBody?, span~ : @syntax.SourceSpan) -> Self
+pub fn ElseBranch::assigned(Self) -> AssignedValue?
 pub fn ElseBranch::body(Self) -> RuleBody?
 pub fn ElseBranch::span(Self) -> @syntax.SourceSpan
-pub fn ElseBranch::value(Self) -> Term?
 
 #derive(Eq, @debug.Debug)
 type Expr
@@ -118,7 +129,7 @@ pub(all) enum ExprKind {
   Assign(Term, Term)
   Unify(Term, Term)
   Not(ExprKind)
-  SomeDecl(ReadOnlyArray[Ident])
+  SomeDecl(first~ : Ident, rest~ : ReadOnlyArray[Ident])
   SomeIn(key~ : Term?, value~ : Term, domain~ : Term)
   Every(key~ : Ident?, value~ : Ident, domain~ : Term, body~ : RuleBody)
 }
@@ -184,7 +195,7 @@ pub fn Ref::span(Self) -> @syntax.SourceSpan
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RefSegment {
-  Dot(String)
+  Dot(DotKey)
   Bracket(Term)
 }
 
@@ -210,11 +221,11 @@ pub fn RuleBody::span(Self) -> @syntax.SourceSpan
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RuleHead {
-  Complete(ref_head~ : Ref, assign_op~ : AssignOp?, value~ : Term?)
+  Complete(ref_head~ : Ref, assigned~ : AssignedValue?)
   PartialSet(ref_head~ : Ref, key~ : Term)
-  PartialObject(ref_head~ : Ref, key~ : Term, assign_op~ : AssignOp, value~ : Term)
-  Function(ref_head~ : Ref, args~ : ReadOnlyArray[Term], assign_op~ : AssignOp?, value~ : Term?)
-  Default(ref_head~ : Ref, args~ : ReadOnlyArray[Term], assign_op~ : AssignOp, value~ : Term)
+  PartialObject(ref_head~ : Ref, key~ : Term, assigned~ : AssignedValue)
+  Function(ref_head~ : Ref, args~ : ReadOnlyArray[Term], assigned~ : AssignedValue?)
+  Default(ref_head~ : Ref, args~ : ReadOnlyArray[Term], assigned~ : AssignedValue)
 }
 
 #derive(Eq, @debug.Debug)

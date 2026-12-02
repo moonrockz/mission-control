@@ -99,16 +99,19 @@ fn SyntaxNode::make(
 }
 
 ///|
+/// Returns the syntax kind of this node.
 pub fn SyntaxNode::kind(self : SyntaxNode) -> SyntaxKind {
   self.kind
 }
 
 ///|
+/// Returns all direct children (nodes and tokens, including trivia).
 pub fn SyntaxNode::children(self : SyntaxNode) -> ReadOnlyArray[SyntaxElement] {
   self.children
 }
 
 ///|
+/// Returns the UTF-16 source span covering this node.
 pub fn SyntaxNode::span(self : SyntaxNode) -> SourceSpan {
   self.span
 }
@@ -204,6 +207,7 @@ struct SyntaxDiagnostic {
 }
 
 ///|
+/// Creates an immutable syntax diagnostic.
 pub fn SyntaxDiagnostic::SyntaxDiagnostic(
   kind~ : SyntaxDiagnosticKind,
   span~ : SourceSpan,
@@ -213,16 +217,19 @@ pub fn SyntaxDiagnostic::SyntaxDiagnostic(
 }
 
 ///|
+/// Returns the category of this diagnostic.
 pub fn SyntaxDiagnostic::kind(self : SyntaxDiagnostic) -> SyntaxDiagnosticKind {
   self.kind
 }
 
 ///|
+/// Returns the UTF-16 source span of this diagnostic.
 pub fn SyntaxDiagnostic::span(self : SyntaxDiagnostic) -> SourceSpan {
   self.span
 }
 
 ///|
+/// Returns the human-readable diagnostic message.
 pub fn SyntaxDiagnostic::message(self : SyntaxDiagnostic) -> String {
   self.message
 }
@@ -250,11 +257,13 @@ pub fn ParseResult::ParseResult(
 }
 
 ///|
+/// Returns the root green CST node.
 pub fn ParseResult::root(self : ParseResult) -> SyntaxNode {
   self.root
 }
 
 ///|
+/// Returns all lexical and syntax diagnostics in source order.
 pub fn ParseResult::diagnostics(
   self : ParseResult,
 ) -> ReadOnlyArray[SyntaxDiagnostic] {
@@ -262,6 +271,7 @@ pub fn ParseResult::diagnostics(
 }
 
 ///|
+/// Reports whether parsing produced any diagnostic.
 pub fn ParseResult::has_errors(self : ParseResult) -> Bool {
   !self.diagnostics.is_empty()
 }
@@ -270,6 +280,12 @@ pub fn ParseResult::has_errors(self : ParseResult) -> Bool {
 /// Reconstructs the exact original source text from the CST root.
 pub fn ParseResult::to_source(self : ParseResult) -> String {
   self.root.to_source()
+}
+
+///|
+/// Internal opaque checkpoint index inside a `CstBuilder`.
+priv struct Checkpoint {
+  index : Int32
 }
 
 ///|
@@ -283,38 +299,38 @@ priv enum ParseEvent {
 }
 
 ///|
-/// An event-driven builder that constructs an immutable green CST in one linear
-/// pass, supporting O(N) Pratt left-wrapping via checkpoints.
-struct CstBuilder {
+/// Internal event-driven builder that constructs an immutable green CST in one
+/// linear pass, supporting O(N) Pratt left-wrapping via checkpoints.
+priv struct CstBuilder {
   events : Array[ParseEvent]
 }
 
 ///|
-pub fn CstBuilder::CstBuilder() -> CstBuilder {
+fn CstBuilder::CstBuilder() -> CstBuilder {
   { events: [], }
 }
 
 ///|
-pub fn CstBuilder::checkpoint(self : CstBuilder) -> Int32 {
-  self.events.length()
+fn CstBuilder::checkpoint(self : CstBuilder) -> Checkpoint {
+  { index: self.events.length(), }
 }
 
 ///|
-pub fn CstBuilder::start_node(self : CstBuilder, kind : SyntaxKind) -> Int32 {
+fn CstBuilder::start_node(self : CstBuilder, kind : SyntaxKind) -> Int32 {
   let idx = self.events.length()
   self.events.push(StartNode(kind, 0))
   idx
 }
 
 ///|
-pub fn CstBuilder::start_node_at(
+fn CstBuilder::start_node_at(
   self : CstBuilder,
-  checkpoint : Int32,
+  checkpoint : Checkpoint,
   kind : SyntaxKind,
 ) -> Unit {
   let parent_idx = self.events.length()
   self.events.push(StartNode(kind, 0))
-  let mut cur = checkpoint
+  let mut cur = checkpoint.index
   while cur < parent_idx {
     match self.events[cur] {
       StartNode(k, fp) =>
@@ -330,18 +346,18 @@ pub fn CstBuilder::start_node_at(
 }
 
 ///|
-pub fn CstBuilder::token(self : CstBuilder, tok : SyntaxToken) -> Unit {
+fn CstBuilder::token(self : CstBuilder, tok : SyntaxToken) -> Unit {
   self.events.push(AddToken(tok))
 }
 
 ///|
-pub fn CstBuilder::finish_node(self : CstBuilder) -> Unit {
+fn CstBuilder::finish_node(self : CstBuilder) -> Unit {
   self.events.push(FinishNode)
 }
 
 ///|
 /// Materializes the recorded events into an immutable green `SyntaxNode` root.
-pub fn CstBuilder::build(
+fn CstBuilder::build(
   self : CstBuilder,
   fallback_span : SourceSpan,
 ) -> SyntaxNode {

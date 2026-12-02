@@ -277,10 +277,68 @@ pub(all) enum BinaryOp {
 }
 
 ///|
+/// A validated dot-chained reference key (`a.key`, `a.if`, `a.default`).
+/// Accepts any valid Rego identifier character sequence, including keywords.
+#derive(Eq, Compare, Hash, Debug)
+struct DotKey {
+  text : String
+}
+
+///|
+/// Constructs a validated dot-chained reference key.
+pub fn DotKey::DotKey(text : String) -> DotKey raise AstError {
+  if !is_valid_ident_chars(text) {
+    raise InvalidIdent(text~)
+  }
+  { text, }
+}
+
+///|
+/// Returns the raw text of this dot key.
+pub fn DotKey::to_string(self : DotKey) -> String {
+  self.text
+}
+
+///|
+pub impl Show for DotKey with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+/// A paired assignment or unification operator and value term, preventing
+/// mismatched `(Some(op), None)` or `(None, Some(term))` states.
+#derive(Eq, Debug)
+struct AssignedValue {
+  op : AssignOp
+  value : Term
+}
+
+///|
+/// Constructs an assigned value pairing an operator with its term.
+pub fn AssignedValue::AssignedValue(
+  op~ : AssignOp,
+  value~ : Term,
+) -> AssignedValue {
+  { op, value, }
+}
+
+///|
+/// Returns the assignment or unification operator.
+pub fn AssignedValue::op(self : AssignedValue) -> AssignOp {
+  self.op
+}
+
+///|
+/// Returns the assigned value term.
+pub fn AssignedValue::value(self : AssignedValue) -> Term {
+  self.value
+}
+
+///|
 /// One segment of a Rego reference (`a.b` or `a[expr]`).
 #derive(Eq, Debug)
 pub(all) enum RefSegment {
-  Dot(String)
+  Dot(DotKey)
   Bracket(Term)
 }
 
@@ -356,7 +414,7 @@ pub fn PackagePath::to_string(self : PackagePath) -> String {
         if i > 0 {
           buf.write_char('.')
         }
-        buf.write_string(name)
+        buf.write_string(name.to_string())
       }
       Bracket(term) =>
         match term.kind() {
@@ -467,7 +525,7 @@ pub(all) enum ExprKind {
   Assign(Term, Term)
   Unify(Term, Term)
   Not(ExprKind)
-  SomeDecl(ReadOnlyArray[Ident])
+  SomeDecl(first~ : Ident, rest~ : ReadOnlyArray[Ident])
   SomeIn(key~ : Term?, value~ : Term, domain~ : Term)
   Every(key~ : Ident?, value~ : Ident, domain~ : Term, body~ : RuleBody)
 }
@@ -540,38 +598,35 @@ pub fn RuleBody::span(self : RuleBody) -> @syntax.SourceSpan {
 /// One `else` branch attached to a rule.
 #derive(Eq, Debug)
 struct ElseBranch {
-  assign_op : AssignOp?
-  value : Term?
+  assigned : AssignedValue?
   body : RuleBody?
   span : @syntax.SourceSpan
 }
 
 ///|
+/// Constructs an `else` branch.
 pub fn ElseBranch::ElseBranch(
-  assign_op~ : AssignOp?,
-  value~ : Term?,
+  assigned~ : AssignedValue?,
   body~ : RuleBody?,
   span~ : @syntax.SourceSpan,
 ) -> ElseBranch {
-  { assign_op, value, body, span, }
+  { assigned, body, span, }
 }
 
 ///|
-pub fn ElseBranch::assign_op(self : ElseBranch) -> AssignOp? {
-  self.assign_op
+/// Returns the optional assigned value of this `else` branch.
+pub fn ElseBranch::assigned(self : ElseBranch) -> AssignedValue? {
+  self.assigned
 }
 
 ///|
-pub fn ElseBranch::value(self : ElseBranch) -> Term? {
-  self.value
-}
-
-///|
+/// Returns the optional body of this `else` branch.
 pub fn ElseBranch::body(self : ElseBranch) -> RuleBody? {
   self.body
 }
 
 ///|
+/// Returns the UTF-16 span of this `else` branch.
 pub fn ElseBranch::span(self : ElseBranch) -> @syntax.SourceSpan {
   self.span
 }
@@ -580,25 +635,18 @@ pub fn ElseBranch::span(self : ElseBranch) -> @syntax.SourceSpan {
 /// The algebraic classification of a strict Rego v1 rule head.
 #derive(Eq, Debug)
 pub(all) enum RuleHead {
-  Complete(ref_head~ : Ref, assign_op~ : AssignOp?, value~ : Term?)
+  Complete(ref_head~ : Ref, assigned~ : AssignedValue?)
   PartialSet(ref_head~ : Ref, key~ : Term)
-  PartialObject(
-    ref_head~ : Ref,
-    key~ : Term,
-    assign_op~ : AssignOp,
-    value~ : Term,
-  )
+  PartialObject(ref_head~ : Ref, key~ : Term, assigned~ : AssignedValue)
   Function(
     ref_head~ : Ref,
     args~ : ReadOnlyArray[Term],
-    assign_op~ : AssignOp?,
-    value~ : Term?,
+    assigned~ : AssignedValue?,
   )
   Default(
     ref_head~ : Ref,
     args~ : ReadOnlyArray[Term],
-    assign_op~ : AssignOp,
-    value~ : Term,
+    assigned~ : AssignedValue,
   )
 }
 

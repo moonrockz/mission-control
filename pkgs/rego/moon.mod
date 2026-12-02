@@ -14,4 +14,4 @@ license = "Apache-2.0"
 
 keywords = [ "rego", "opa", "policy", "parser", "cst", "ast" ]
 
-readme = "README.md"
+readme = "README.mbt.md"

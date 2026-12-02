@@ -25,7 +25,10 @@ test "parse a Rego v1 module with METADATA and template strings" {
   let mod = @rego.parse_module(src)
   assert_eq(mod.package_path().to_string(), "okf.decisions")
   assert_eq(mod.rules().length(), 1)
-  assert_eq(mod.rules()[0].annotations()[0].title(), Some("Decision needs owner"))
+  assert_eq(
+    mod.rules()[0].annotations()[0].title(),
+    Some("Decision needs owner"),
+  )
 }
 ```
 

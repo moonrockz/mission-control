@@ -47,6 +47,17 @@ test "Ident and NumberLiteral smart constructors enforce boundaries" {
     _ => fail("unexpected error")
   }
   assert_true(empty_pkg)
+
+  let dk = @ast.DotKey("if")
+  assert_eq(dk.to_string(), "if")
+  let mut bad_dk = false
+  try {
+    let _ = @ast.DotKey("bad key")
+  } catch {
+    @ast.InvalidIdent(text="bad key") => bad_dk = true
+    _ => fail("unexpected error")
+  }
+  assert_true(bad_dk)
 }
 
 ///|
@@ -126,28 +137,28 @@ test "decodes template string escapes and raw template strings accurately" {
   let mod = @ast.lower_module(@syntax.parse_module_cst(src))
   assert_eq(mod.rules().length(), 3)
 
-  guard mod.rules()[0].head() is @ast.Complete(value=Some(v0), ..) else {
+  guard mod.rules()[0].head() is @ast.Complete(assigned=Some(av0), ..) else {
     fail("expected rule a")
   }
-  guard v0.kind() is @ast.TemplateString(raw=false, parts=p0) else {
+  guard av0.value().kind() is @ast.TemplateString(raw=false, parts=p0) else {
     fail("expected template a")
   }
   assert_eq(p0.length(), 1)
   assert_eq(p0[0], @ast.Literal("{42}"))
 
-  guard mod.rules()[1].head() is @ast.Complete(value=Some(v1), ..) else {
+  guard mod.rules()[1].head() is @ast.Complete(assigned=Some(av1), ..) else {
     fail("expected rule b")
   }
-  guard v1.kind() is @ast.TemplateString(raw=false, parts=p1) else {
+  guard av1.value().kind() is @ast.TemplateString(raw=false, parts=p1) else {
     fail("expected template b")
   }
   assert_eq(p1.length(), 2)
   assert_eq(p1[0], @ast.Literal("{"))
 
-  guard mod.rules()[2].head() is @ast.Complete(value=Some(v2), ..) else {
+  guard mod.rules()[2].head() is @ast.Complete(assigned=Some(av2), ..) else {
     fail("expected rule c")
   }
-  guard v2.kind() is @ast.TemplateString(raw=true, parts=p2) else {
+  guard av2.value().kind() is @ast.TemplateString(raw=true, parts=p2) else {
     fail("expected raw template c")
   }
   assert_eq(p2.length(), 2)

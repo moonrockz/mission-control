@@ -27,15 +27,6 @@ pub(all) suberror TokenError {
 }
 
 // Types and methods
-type CstBuilder
-pub fn CstBuilder::CstBuilder() -> Self
-pub fn CstBuilder::build(Self, SourceSpan) -> SyntaxNode
-pub fn CstBuilder::checkpoint(Self) -> Int32
-pub fn CstBuilder::finish_node(Self) -> Unit
-pub fn CstBuilder::start_node(Self, SyntaxKind) -> Int32
-pub fn CstBuilder::start_node_at(Self, Int32, SyntaxKind) -> Unit
-pub fn CstBuilder::token(Self, SyntaxToken) -> Unit
-
 #derive(Eq, Hash, @debug.Debug)
 type LexDiagnostic
 pub fn LexDiagnostic::LexDiagnostic(kind~ : LexErrorKind, span~ : SourceSpan, message~ : String) -> Self
