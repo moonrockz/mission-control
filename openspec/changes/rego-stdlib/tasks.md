@@ -17,8 +17,8 @@
 
 ## 4. Pure time, deterministic randomness, UUIDs, template rendering and AST reflection (`pkgs/rego/builtins`)
 
-- [ ] 4.1 Implement pure `time.now_ns`, `time.parse_ns`, `time.parse_rfc3339_ns`, `time.parse_duration_ns`, `time.date`, `time.clock`, `time.weekday`, `time.add_date`, `time.diff`, and `time.format` over exact `BigInt` Unix nanoseconds, proleptic Gregorian calendar arithmetic, Go reference-time layout formatting/parsing, and fixed-offset/UTC/named-zone handling matching OPA `v1.23.0`; verify unit tests cover leap years, negative timestamps, duration units, and calendar normalization on all four targets.
-- [ ] 4.2 Implement deterministic `rand.intn`, `uuid.parse`, `uuid.rfc4122` (pure keyed derivation from `RandomSeed` with per-evaluation memoization), `strings.render_template` (Go `text/template` subset used by OPA), and `rego.parse_module` (delegating to `pkgs/rego/syntax` and `pkgs/rego/ast` to produce OPA's JSON AST representation); verify unit tests pass on all four targets.
+- [x] 4.1 Implement pure `time.now_ns`, `time.parse_ns`, `time.parse_rfc3339_ns`, `time.parse_duration_ns`, `time.date`, `time.clock`, `time.weekday`, `time.add_date`, `time.diff`, and `time.format` over exact `BigInt` Unix nanoseconds, proleptic Gregorian calendar arithmetic, Go reference-time layout formatting/parsing, and fixed-offset/UTC/named-zone handling matching OPA `v1.23.0`; verify unit tests cover leap years, negative timestamps, duration units, and calendar normalization on all four targets.
+- [x] 4.2 Implement deterministic `rand.intn`, `uuid.parse`, `uuid.rfc4122` (pure keyed derivation from `RandomSeed` with per-evaluation memoization), `strings.render_template` (Go `text/template` subset used by OPA), and `rego.parse_module` (delegating to `pkgs/rego/syntax` and `pkgs/rego/ast` to produce OPA's JSON AST representation); verify unit tests pass on all four targets.
 
 ## 5. Pure Rego `test_*` unit test runner (`pkgs/rego/testing`) and root facade (`pkgs/rego`)
 

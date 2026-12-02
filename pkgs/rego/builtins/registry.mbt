@@ -544,13 +544,6 @@ fn register_tier2_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
   register_semver_units_builtins(list)
   register_regex_builtins(list)
   register_glob_builtins(list)
-  add_fn(list, "time.now_ns", 0, fn(_, ctx) {
-    Ok(
-      Some(
-        @value.Value::Number(
-          @value.Decimal::from_bigint(ctx.clock().now().to_bigint()),
-        ),
-      ),
-    )
-  })
+  register_time_builtins(list)
+  register_rand_uuid_template_ast_builtins(list)
 }

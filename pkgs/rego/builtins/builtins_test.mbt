@@ -476,3 +476,113 @@ test "Tier-2 linear-time RE2 regex and glob built-ins" {
     Some(@value.Value::String("\\*.github.com")),
   )
 }
+
+///|
+test "Tier-2 time, rand, uuid, render_template and rego.parse_module built-ins" {
+  let reg = @builtins.BuiltinRegistry::standard()
+  let ctx = @builtins.BuiltinContext::empty()
+    .with_clock(@builtins.Clock::from_unix_nanos(1700000000000000000L))
+    .with_random_seed(@builtins.RandomSeed::from_u64(42UL))
+  let call = fn(
+    name : String,
+    args : Array[@value.Value],
+  ) -> @value.Value? raise {
+    guard reg.lookup(name) is Some(entry) else {
+      fail("missing builtin \{name}")
+    }
+    entry.call(args, ctx)
+  }
+
+  // Time
+  assert_eq(
+    call("time.parse_rfc3339_ns", [
+      @value.Value::String("2017-06-02T19:00:00-07:00"),
+    ]),
+    Some(@value.Value::Number(@value.Decimal("1496455200000000000"))),
+  )
+  assert_eq(
+    call("time.parse_duration_ns", [@value.Value::String("1d2h")]),
+    Some(@value.Value::Number(@value.Decimal("93600000000000"))),
+  )
+  let jan31 = @value.Value::Number(@value.Decimal("1706702400000000000")) // 2024-01-31T12:00:00Z
+  guard call("time.add_date", [
+      jan31,
+      @value.Value::int(0),
+      @value.Value::int(1),
+      @value.Value::int(0),
+    ])
+    is Some(added) else {
+    fail("add_date failed")
+  }
+  assert_eq(
+    call("time.date", [added]),
+    Some(
+      @value.Value::array([
+        @value.Value::int(2024),
+        @value.Value::int(3),
+        @value.Value::int(2),
+      ]),
+    ),
+  )
+  assert_eq(
+    call("time.weekday", [@value.Value::int(0)]),
+    Some(@value.Value::String("Thursday")),
+  )
+  assert_eq(
+    call("time.format", [
+      @value.Value::array([
+        @value.Value::Number(@value.Decimal("1670006453141828752")),
+        @value.Value::String("Asia/Kolkata"),
+        @value.Value::String("RFC1123Z"),
+      ]),
+    ]),
+    Some(@value.Value::String("Sat, 03 Dec 2022 00:10:53 +0530")),
+  )
+
+  // Deterministic rand.intn and uuid.rfc4122 + uuid.parse
+  let r1 = call("rand.intn", [@value.Value::String("k"), @value.Value::int(100)])
+  let r2 = call("rand.intn", [@value.Value::String("k"), @value.Value::int(100)])
+  assert_eq(r1, r2)
+  let u1 = call("uuid.rfc4122", [@value.Value::String("k")])
+  let u2 = call("uuid.rfc4122", [@value.Value::String("k")])
+  assert_eq(u1, u2)
+  guard u1 is Some(u_str) else { fail("expected uuid") }
+  assert_eq(
+    call("uuid.parse", [u_str]),
+    Some(
+      @value.Value::string_object([
+        ("variant", @value.Value::String("RFC4122")),
+        ("version", @value.Value::int(4)),
+      ]),
+    ),
+  )
+
+  // strings.render_template
+  assert_eq(
+    call("strings.render_template", [
+      @value.Value::String(
+        "{{range $i, $name := .names}}{{if $i}},{{end}}hello {{$name}}{{end}}",
+      ),
+      @value.Value::string_object([
+        (
+          "names",
+          @value.Value::array([
+            @value.Value::String("ada"),
+            @value.Value::String("linus"),
+          ]),
+        ),
+      ]),
+    ]),
+    Some(@value.Value::String("hello ada,hello linus")),
+  )
+
+  // rego.parse_module
+  guard call("rego.parse_module", [
+      @value.Value::String("x.rego"),
+      @value.Value::String("package foo.bar\np := 1\n"),
+    ])
+    is Some(Object(mod_obj)) else {
+    fail("expected parsed module object")
+  }
+  assert_true(mod_obj.get_string("package") is Some(_))
+}
