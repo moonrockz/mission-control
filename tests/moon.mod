@@ -6,6 +6,7 @@ import {
   "moonbit-community/cmark@0.4.17",
   "moonbitlang/async@0.22.10",
   "moonrockz/mission-control-contracts@0.2.0",
+  "moonrockz/mission-control-cli@0.2.0",
   "moonrockz/mdc@0.2.0",
   "moonrockz/ears@0.2.0",
   "moonrockz/okf@0.2.0",

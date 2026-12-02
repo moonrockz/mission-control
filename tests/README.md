@@ -111,3 +111,19 @@ mise exec -- moon test tests/okf-acceptance tests/okf-openspec-acceptance --targ
 mise exec -- moon test tests/okf-laws --target wasm-gc
 mise run test:browser
 ```
+
+## CLI laws
+
+`cli-laws/` checks the JSONL record contract of `mission-control-cli/output`:
+
+- A record version reads itself.
+- Compatibility is symmetric, and two versions are compatible only on the same
+  compatibility line (the same major part, and before 1.0.0 the same minor part).
+- Before 1.0.0, a patch change is compatible and a minor change is not.
+- Every written line is one line of text and reads back as the same line, for
+  each record type, with texts that JSON must escape.
+
+```shell
+mise exec -- moon test tests/cli-laws --target js
+mise exec -- moon test tests/cli-laws --target native
+```
