@@ -291,3 +291,14 @@ pub extend KbSettings with Eq::{not_equal, equal}
 
 ///|
 pub extend KbSettings with @debug.Debug::{to_repr}
+
+///|
+/// The store path of a rule pack that a bundle layer names: the path is
+/// relative to the bundle root and must stay inside the bundle.
+pub fn bundle_pack_path(
+  bundle : @okf.Bundle,
+  text : String,
+) -> @okf.StorePath raise @okf.PathError {
+  let relative = if text.has_prefix("/") { text } else { "/" + text }
+  bundle.store_path_of(@okf.BundlePath::BundlePath(relative))
+}

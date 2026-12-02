@@ -12,6 +12,8 @@ import {
 // Values
 pub let bundle_key : String
 
+pub fn bundle_pack_path(@okf.Bundle, String) -> @okf.StorePath raise @okf.PathError
+
 pub fn config_builder(String, env_vars? : Map[String, String], platform? : @moon-lander-config.Platform) -> @moon-lander-config.ConfigBuilder
 
 pub async fn load_config(&@provider.DocumentStore, @moon-lander-config.ConfigBuilder) -> @moon-lander-config.Config raise @moon-lander-config.ConfigError

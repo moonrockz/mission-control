@@ -154,3 +154,27 @@ async test "the configuration search reads from a document store" {
   assert_eq(problems, [])
   assert_eq(settings.uses.length(), 2)
 }
+
+///|
+test "bundle pack paths resolve from the bundle root and stay inside it" {
+  let knowledge = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("docs/design/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ]),
+  )
+  let bundle = knowledge.bundles()[0]
+  inspect(
+    @settings.bundle_pack_path(bundle, ".rules/decisions.yaml"),
+    content="docs/design/.rules/decisions.yaml",
+  )
+  inspect(
+    @settings.bundle_pack_path(bundle, "./rules/../rules/x.yaml"),
+    content="docs/design/rules/x.yaml",
+  )
+  let escaped = try @settings.bundle_pack_path(bundle, "../other.yaml") catch {
+    _ => true
+  } noraise {
+    _ => false
+  }
+  assert_true(escaped)
+}
