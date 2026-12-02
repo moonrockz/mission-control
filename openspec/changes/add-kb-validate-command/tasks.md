@@ -48,7 +48,7 @@ Beads: `moonbase-3ok.5`
 
 Beads: `moonbase-3ok.6`
 
-- [ ] 6.1 Add `LayerOrigin`, `Layer` and `RulePlan::merge` to `moonrockz/okf/packs`, with replacement, overridable rules, `rule-override-refused` and `rule-disabled`, and the protection of the two policy rules; verify with unit tests for each row of the layer table in the design (spec: okf/rule-packs, cli/configuration; design: PACK-3).
+- [x] 6.1 Add `LayerOrigin`, `Layer` and `RulePlan::merge` to `moonrockz/okf/packs`, with replacement, overridable rules, `rule-override-refused` and `rule-disabled`, and the protection of the two policy rules; verify with unit tests for each row of the layer table in the design (spec: okf/rule-packs, cli/configuration; design: PACK-3).
 - [ ] 6.2 Add laws in `tests/okf-laws/`: without overridable rules, no effective severity is lower than the policy root severity; a rule of the policy root stays active or is replaced; merge is deterministic; an empty layer changes nothing; verify with `moon test -p moonrockz/mission-control-tests/okf-laws`.
 - [ ] 6.3 Add Gherkin scenarios in `tests/okf-acceptance/features/rule-layers.feature`; verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance`.
 

@@ -774,6 +774,7 @@ pub struct Issue {
   hint : String?
 }
 pub fn Issue::at(Bundle, Document, String, line? : Int32, hint? : String) -> Self
+pub fn Issue::config(String, hint? : String) -> Self
 pub fn Issue::equal(Self, Self) -> Bool
 pub fn Issue::in_bundle(DocKey, String, line? : Int32, hint? : String) -> Self
 pub fn Issue::not_equal(Self, Self) -> Bool
@@ -1244,7 +1245,9 @@ pub fn Resolution::to_repr(Self) -> @debug.Repr
 type Rule
 pub fn Rule::Rule(RuleName, Severity, (ValidationContext) -> Array[Issue]) -> Self
 pub fn Rule::name(Self) -> RuleName
+pub fn Rule::run(Self, ValidationContext) -> Array[Issue]
 pub fn Rule::severity(Self) -> Severity
+pub fn Rule::with_severity(Self, Severity) -> Self
 
 #derive(Eq, Hash, @debug.Debug)
 type RuleName

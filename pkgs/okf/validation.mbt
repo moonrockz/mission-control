@@ -122,6 +122,12 @@ pub fn Issue::stray(
 }
 
 ///|
+/// An issue about the validation config.
+pub fn Issue::config(message : String, hint? : String) -> Issue {
+  { subject: ConfigSubject, line: None, message, hint, }
+}
+
+///|
 /// An issue about a rule pack, by the path that the caller gave for it.
 pub fn Issue::pack(
   path : String,
@@ -168,6 +174,18 @@ pub fn Rule::name(self : Rule) -> RuleName {
 ///|
 pub fn Rule::severity(self : Rule) -> Severity {
   self.severity
+}
+
+///|
+/// The same check with another default severity.
+pub fn Rule::with_severity(self : Rule, severity : Severity) -> Rule {
+  { ..self, severity, }
+}
+
+///|
+/// Runs the check of the rule and returns its issues.
+pub fn Rule::run(self : Rule, context : ValidationContext) -> Array[Issue] {
+  (self.check)(context)
 }
 
 ///|
