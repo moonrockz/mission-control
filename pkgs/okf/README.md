@@ -44,6 +44,26 @@ knowledge.facet(Type)                          // or Tags, Bundles, Field(@okf.F
 @okf.search_knowledge(knowledge, @okf.SearchRequest("revenue", limit=@okf.SearchLimit(10)))
 ```
 
+### Related documents
+
+`Graph::related(start, depth, direction)` gives the start documents and the
+documents that the graph connects to them within `depth` link steps
+(`RelatedDepth(n)` refuses a number below 1 with `DepthError`). The direction is
+`Outgoing` (what a document relies on), `Incoming` (what relies on it) or
+`Both`. The walk follows links into other loaded bundles and skips file, URI,
+fragment and broken targets. It adds `index.md` and `log.md` documents but does
+not follow their links, unless they are start documents, because they link to
+most of a bundle. The result is sorted and has no duplicates.
+
+```moonbit
+let orders : @okf.DocKey = { bundle: bundle.label(), path: @okf.BundlePath("/tables/orders.md") }
+graph.related([orders], @okf.RelatedDepth::one(), Both)
+// A deleted or renamed document has no backlinks. Find the documents that
+// still link to its path, or start the walk from them:
+graph.broken_links_to(@okf.StorePath("kb/tables/returns.md"))
+graph.related([], @okf.RelatedDepth(2), Incoming, missing=[@okf.StorePath("kb/tables/returns.md")])
+```
+
 ### Domain types
 
 Values with rules are types with smart constructors, so a value that breaks a
@@ -104,7 +124,14 @@ let report = @okf.validate(
 )
 report.findings()      // sorted by severity, subject, line and rule
 report.fails(strict=true)
+report.restrict([orders]) // the findings for these documents, and every finding that is not about a document
 ```
+
+`Report::restrict` keeps the findings about the given documents and every
+finding whose subject is the config, a rule pack, a profile or a stray file.
+Its counts and `fails` use the kept findings only. A rule reports an issue about
+a rule pack with `Issue::pack(path, message, line?)`; its subject is
+`PackSubject(path)`, which sorts after the config and before profiles.
 
 A config that names a rule that no active rule set defines gives a
 `validation-config-unknown-rule` warning, and a profile whose definitions break
