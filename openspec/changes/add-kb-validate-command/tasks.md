@@ -21,7 +21,7 @@ Beads: `moonbase-3ok.2`
 
 Beads: `moonbase-3ok.3`
 
-- [ ] 3.1 Add the `apps/cli/output` package with `RecordVersion` (wrapping `@contracts.Version`), its compatibility function, `Record`, `Line` with its own `ToJson` and `FromJson`, the reserved keys and `LineError`; verify with unit tests for each `LineError` case and for the key order `v` then the record key (spec: cli/jsonl-output; design: OUT-1).
+- [x] 3.1 Add the `apps/cli/output` package with `RecordVersion` (wrapping `@contracts.Version`), its compatibility function, `Record`, `Line` with its own `ToJson` and `FromJson`, the reserved keys and `LineError`; verify with unit tests for each `LineError` case and for the key order `v` then the record key (spec: cli/jsonl-output; design: OUT-1).
 - [ ] 3.2 Add property laws in `tests/cli-laws/` for the compatibility rule (reflexive, same compatibility line accepted, different line refused, 0.x minor change refused) and for the round trip `Line` to JSON and back, with explicit seeds, case counts and validity-preserving shrinkers; add `tests/cli-laws` to the tests module; verify with `moon test -p moonrockz/mission-control-tests/cli-laws`.
 - [ ] 3.3 Add the JSON Schemas `apps/cli/schemas/<type>/0.1.json` for the seven record types with `x-since` on each field, and a test that encodes a sample of each record type and checks it against its schema; verify with `moon test -p moonrockz/mission-control-cli/output`.
 
