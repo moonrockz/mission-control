@@ -3,7 +3,7 @@
 ## 1. Module scaffold and OPA v1.23.0 oracle setup
 
 - [x] 1.1 Create `pkgs/rego` (`moonrockz/rego`, version matching root `moon.mod`) with `syntax/`, `ast/` and root packages, add `"./pkgs/rego"` to `moon.work` (keeping it out of `publish_list`), and verify `mise run validate` and `moon check --deny-warn` pass on all four targets (`wasm`, `wasm-gc`, `js`, `native`).
-- [ ] 1.2 Pin `opa` `1.23.0` in `.config/mise/config.toml` and write `scripts/rego-oracle.mbtx` (with its mise task) to check grammar snippets against `opa parse --rego-version 1` and sync/verify the vendored corpus; verify `mise exec -- opa version` prints `1.23.0` and `moonx scripts/test-scripts.mbtx` passes.
+- [x] 1.2 Pin `opa` `1.23.0` in `.config/mise/config.toml` and write `scripts/rego-oracle.mbtx` (with its mise task) to check grammar snippets against `opa parse --rego-version 1` and sync/verify the vendored corpus; verify `mise exec -- opa version` prints `1.23.0` and `moonx scripts/test-scripts.mbtx` passes.
 - [ ] 1.3 Vendor OPA `v1.23.0`'s `v1/test/cases/testdata/v1/` YAML corpus under `tests/rego-fixtures/opa-v1/` with `tests/rego-fixtures/README.md` naming the upstream tag, commit SHA, Apache-2.0 license and the `logic_operators/` v2-preview exclusion manifest, plus oracle-verified negative Rego v1 parse fixtures under `tests/rego-fixtures/negative/`; verify every negative fixture fails under `opa parse --rego-version 1`.
 
 ## 2. UTF-16 spans and strict Rego v1 lexer

@@ -21,6 +21,9 @@ zig = "0.17.0"
 # Changelog generator for the release notes
 "aqua:orhun/git-cliff" = "2.14.2"
 
+# OPA CLI pinned as the Rego v1 compatibility oracle for specs and fixtures
+"aqua:open-policy-agent/opa" = "1.23.0"
+
 # Spec-driven change proposals under openspec/; needs Node.js 20.19 or later
 "npm:@fission-ai/openspec" = "1.14.3"
 
@@ -250,3 +253,7 @@ run = "moon run -q apps/tools -- openspec check --bundle ."
 [tasks."openspec:setup"]
 description = "Check the html-design snapshot and regenerate core agent skills"
 run = "moon run -q apps/tools -- openspec setup ."
+
+[tasks."rego:oracle"]
+description = "Query the pinned OPA v1.23.0 oracle (args: version | parse <file> | verify-negative [dir] | verify-corpus [dir])"
+run = "moonx scripts/rego-oracle.mbtx"

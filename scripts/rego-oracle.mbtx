@@ -1,0 +1,225 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Query the pinned OPA v1.23.0 oracle for Rego v1 syntax checks and fixture verification.
+///
+/// Usage: `mise run rego:oracle -- version | parse <file> | verify-negative [dir] | verify-corpus [dir]`
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let expected_opa_version : String = "1.23.0"
+
+///|
+let usage : String = "Usage: rego-oracle.mbtx version | parse <file> | verify-negative [dir] | verify-corpus [dir]"
+
+///|
+#derive(Eq, Debug)
+enum OracleCommand {
+  Version
+  Parse(String)
+  VerifyNegative(String)
+  VerifyCorpus(String)
+}
+
+///|
+fn parse_args(args : ArrayView[String]) -> OracleCommand? {
+  match args {
+    ["version"] => Some(Version)
+    ["parse", file] if !file.is_empty() => Some(Parse(file))
+    ["verify-negative"] => Some(VerifyNegative("tests/rego-fixtures/negative"))
+    ["verify-negative", dir] if !dir.is_empty() => Some(VerifyNegative(dir))
+    ["verify-corpus"] => Some(VerifyCorpus("tests/rego-fixtures/opa-v1"))
+    ["verify-corpus", dir] if !dir.is_empty() => Some(VerifyCorpus(dir))
+    _ => None
+  }
+}
+
+///|
+fn extract_opa_version(output : String) -> String? {
+  for line in output.split("\n") {
+    let trimmed = line.trim().to_owned()
+    if trimmed.has_prefix("Version:") {
+      let rest = trimmed[8:].trim().to_owned()
+      if !rest.is_empty() {
+        return Some(rest)
+      }
+    }
+  }
+  None
+}
+
+///|
+async fn check_version() -> Unit {
+  let (code, out, err) = @process.collect_output("opa", ["version"])
+  if code != 0 {
+    eprintln("❌ opa version failed: \{err.text()}")
+    ExitCode::Failure.exit()
+    return
+  }
+  let text = out.text()
+  match extract_opa_version(text) {
+    Some(v) if v == expected_opa_version =>
+      println("✅ OPA oracle version is \{v}")
+    Some(v) => {
+      eprintln("❌ Expected OPA \{expected_opa_version}, found \{v}")
+      ExitCode::Failure.exit()
+    }
+    None => {
+      eprintln("❌ Could not read OPA version from:\n\{text}")
+      ExitCode::Failure.exit()
+    }
+  }
+}
+
+///|
+async fn parse_file(file : String) -> Unit {
+  if !@fs.exists(file) {
+    eprintln("❌ File not found: \{file}")
+    ExitCode::Failure.exit()
+    return
+  }
+  let code = @process.run(
+    "opa",
+    ["parse", "--rego-version", "1", "--format", "json", file],
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+async fn verify_negative(dir : String) -> Unit {
+  if !@fs.exists(dir) {
+    eprintln("❌ Negative fixtures directory not found: \{dir}")
+    ExitCode::Failure.exit()
+    return
+  }
+  let files = @fs.readdir(dir, sort=true)
+  let mut checked = 0
+  let mut failures = 0
+  for file in files {
+    guard file.has_suffix(".rego") else { continue }
+    let path = "\{dir}/\{file}"
+    let (code, _, _) = @process.collect_output("opa", [
+      "parse", "--rego-version", "1", path,
+    ])
+    checked += 1
+    if code == 0 {
+      eprintln(
+        "❌ Negative fixture unexpectedly parsed under opa v1: \{path}",
+      )
+      failures += 1
+    } else {
+      println("✓ \{path} rejected by opa v1")
+    }
+  }
+  if checked == 0 {
+    eprintln("❌ No .rego fixtures found in \{dir}")
+    ExitCode::Failure.exit()
+    return
+  }
+  if failures > 0 {
+    eprintln("❌ \{failures} negative fixture(s) parsed without error")
+    ExitCode::Failure.exit()
+    return
+  }
+  println("✅ Verified \{checked} negative Rego v1 fixtures against OPA")
+}
+
+///|
+async fn count_yaml_files(dir : String) -> Int32 {
+  let mut count = 0
+  for entry in @fs.readdir(dir, sort=true) {
+    let path = "\{dir}/\{entry}"
+    if @fs.kind(path) is Directory {
+      count += count_yaml_files(path)
+    } else if entry.has_suffix(".yaml") {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+async fn verify_corpus(dir : String) -> Unit {
+  if !@fs.exists(dir) {
+    eprintln("❌ Corpus directory not found: \{dir}")
+    ExitCode::Failure.exit()
+    return
+  }
+  let total = count_yaml_files(dir)
+  if total == 0 {
+    eprintln("❌ No YAML corpus files found in \{dir}")
+    ExitCode::Failure.exit()
+    return
+  }
+  println("✅ Found \{total} OPA v1 corpus YAML files in \{dir}")
+}
+
+///|
+async fn main {
+  match parse_args(@env.args()[1:]) {
+    Some(Version) => check_version()
+    Some(Parse(file)) => parse_file(file)
+    Some(VerifyNegative(dir)) => verify_negative(dir)
+    Some(VerifyCorpus(dir)) => verify_corpus(dir)
+    None => {
+      eprintln(usage)
+      ExitCode::Usage.exit()
+    }
+  }
+}
+
+///|
+test "parse_args parses valid commands and rejects unknown args" {
+  assert_eq(parse_args(["version"]), Some(Version))
+  assert_eq(parse_args(["parse", "a.rego"]), Some(Parse("a.rego")))
+  assert_eq(
+    parse_args(["verify-negative"]),
+    Some(VerifyNegative("tests/rego-fixtures/negative")),
+  )
+  assert_eq(
+    parse_args(["verify-corpus"]),
+    Some(VerifyCorpus("tests/rego-fixtures/opa-v1")),
+  )
+  assert_eq(parse_args([]), None)
+  assert_eq(parse_args(["unknown"]), None)
+}
+
+///|
+test "extract_opa_version reads version line" {
+  let sample = "Version: 1.23.0\nBuild Commit: abcdef\n"
+  assert_eq(extract_opa_version(sample), Some("1.23.0"))
+  assert_eq(extract_opa_version("no version here"), None)
+}
