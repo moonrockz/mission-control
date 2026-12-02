@@ -60,7 +60,7 @@ Beads: `moonbase-3ok.7`
 - [x] 7.2 Load configuration with moon-lander conventions for `mission-control`, answer its file requests with the OKF file store, decode the `kb` section into `KbSettings`, and report unknown keys as findings; verify with unit tests on an in-memory file tree for each project location and the local override (spec: cli/configuration; design: CFG-1).
 - [x] 7.3 Read the `x-mission-control` key of the root `index.md` as the bundle layer, with pack paths from the bundle root; verify with unit tests (design: CFG-2).
 - [x] 7.4 Add `mission-control config show` with text and `setting` records; verify with a test that checks the origin of a setting.
-- [ ] 7.5 Document the configuration files, the `kb` keys and the bundle key in `apps/cli/README.md`; verify that each example in it parses in a unit test.
+- [x] 7.5 Document the configuration files, the `kb` keys and the bundle key in `apps/cli/settings/README.mbt.md` (linked from `apps/cli/README.md`); verify that each example in it runs as a checked test.
 
 ## 8. The kb validate command
 
