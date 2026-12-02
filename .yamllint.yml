@@ -10,6 +10,7 @@ ignore:
   - .dev/  # gitignored scratch area
   - .superpowers/  # gitignored agent notes
   - .beads/  # bd rewrites config.yaml with its own indentation
+  - tests/rego-fixtures/opa-v1/  # vendored upstream OPA v1.23.0 compliance corpus
 
 rules:
   line-length:
