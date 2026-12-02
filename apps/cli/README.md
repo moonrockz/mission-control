@@ -14,6 +14,24 @@ Commands are a noun and a verb, such as `mission-control kb validate`.
 on each line of standard output; see [the record schemas](schemas/README.md).
 Messages for people go to standard error.
 
+## Validate knowledge bundles
+
+```shell
+mission-control kb validate docs                       # every bundle under docs
+mission-control kb validate docs/decisions/0001.md     # one document
+mission-control kb validate 0001.md --related          # and its linked documents
+mission-control kb validate docs --use openspec --use rules/decisions.yaml
+mission-control kb validate docs --format jsonl | jq -c 'select(.finding)'
+```
+
+`kb validate` takes directories and Markdown files as targets, or JSONL records
+and paths on standard input with `--stdin`. `--select KEY=VALUE` keeps the
+documents that match (`type`, `status`, `tag`, `bundle` or a frontmatter key).
+`--related[=DEPTH]` and `--direction both|out|in` add linked documents.
+`--use NAME|PATH` turns on a built-in profile or a rule pack, `--severity
+RULE=LEVEL` and `--skip RULE` change rules, and `--strict` makes warnings fail.
+See [Validate knowledge bundles](../../docs/guides/validate-knowledge.md).
+
 The command reads its settings from YAML configuration files, such as
 `.config/mission-control/config.yaml` in a repository, and from the root
 `index.md` of each bundle. See [Configuration](settings/README.mbt.md).
