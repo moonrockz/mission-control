@@ -87,6 +87,22 @@ pub type EvalResult = @vm.EvalResult
 pub type BindingSet = @vm.BindingSet
 
 ///|
+/// Re-exported pure Rego test discovery filter.
+pub type TestFilter = @testing.TestFilter
+
+///|
+/// Re-exported outcome status of one Rego test rule.
+pub type TestStatus = @testing.TestStatus
+
+///|
+/// Re-exported immutable single Rego test case result.
+pub type TestCaseResult = @testing.TestCaseResult
+
+///|
+/// Re-exported immutable Rego test suite report.
+pub type TestReport = @testing.TestReport
+
+///|
 /// Combined error raised by convenience end-to-end source compilation and
 /// evaluation helpers.
 #derive(Eq, Debug)
@@ -234,4 +250,16 @@ pub fn eval_rule(
   options~ : @vm.EngineOptions = @vm.EngineOptions::default(),
 ) -> @value.Value? raise @vm.EvalError {
   @vm.eval_rule(policy, path, input~, data~, options~)
+}
+
+///|
+/// Discovers and runs `test_*` and `todo_test_*` rules in `policy` with zero
+/// I/O, giving each test its own isolated `StepBudget`.
+pub fn run_tests(
+  policy : @compile.CompiledPolicy,
+  data~ : @value.Value = @value.Value::Object(@value.RegoObject::empty()),
+  options~ : @vm.EngineOptions = @vm.EngineOptions::default(),
+  filter~ : @testing.TestFilter = @testing.TestFilter::all(),
+) -> @testing.TestReport {
+  @testing.run_tests(policy, data~, options~, filter~)
 }

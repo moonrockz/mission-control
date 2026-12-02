@@ -5,6 +5,7 @@ import {
   "moonrockz/rego/builtins",
   "moonrockz/rego/compile",
   "moonrockz/rego/vm",
+  "moonrockz/rego/testing",
 }
 
 import {

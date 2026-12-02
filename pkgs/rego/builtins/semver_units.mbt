@@ -160,7 +160,7 @@ fn SemVer::compare(self : SemVer, other : SemVer) -> Int32 {
       (Numeric(x), Numeric(y)) => x.compare(y)
       (Numeric(_), AlphaNum(_)) => -1
       (AlphaNum(_), Numeric(_)) => 1
-      (AlphaNum(x), AlphaNum(y)) => x.compare(y)
+      (AlphaNum(x), AlphaNum(y)) => x.lexical_compare(y)
     }
     if cmp != 0 {
       return if cmp < 0 { -1 } else { 1 }

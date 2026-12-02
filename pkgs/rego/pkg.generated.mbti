@@ -7,6 +7,7 @@ import {
   "moonrockz/rego/builtins",
   "moonrockz/rego/compile",
   "moonrockz/rego/syntax",
+  "moonrockz/rego/testing",
   "moonrockz/rego/value",
   "moonrockz/rego/vm",
 }
@@ -33,6 +34,8 @@ pub fn parse_module_cst(String) -> @syntax.ParseResult
 pub fn parse_query(String) -> @ast.Query raise @ast.LowerError
 
 pub fn parse_query_cst(String) -> @syntax.ParseResult
+
+pub fn run_tests(@compile.CompiledPolicy, data? : @value.Value, options? : @vm.EngineOptions, filter? : @testing.TestFilter) -> @testing.TestReport
 
 pub fn standard_builtins() -> @builtins.BuiltinRegistry
 
@@ -91,6 +94,14 @@ pub using @value {type RegoObject}
 pub using @value {type RegoSet}
 
 pub using @vm {type StepBudget}
+
+pub using @testing {type TestCaseResult}
+
+pub using @testing {type TestFilter}
+
+pub using @testing {type TestReport}
+
+pub using @testing {type TestStatus}
 
 pub using @builtins {type UnixNanos}
 

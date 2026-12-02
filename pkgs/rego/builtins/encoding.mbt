@@ -965,7 +965,7 @@ fn register_encoding_uri_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
           }
           pairs.push((k, vals))
         }
-        pairs.sort_by((a, b) => a.0.compare(b.0))
+        pairs.sort_by((a, b) => a.0.lexical_compare(b.0))
         let buf = StringBuilder()
         let mut first = true
         for p in pairs {

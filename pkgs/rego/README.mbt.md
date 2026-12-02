@@ -1,6 +1,6 @@
 # moonrockz/rego
 
-Pure MoonBit Open Policy Agent (OPA) Rego v1 policy engine: lexer, lossless error-recovering CST, immutable `SyntaxCursor`, `# METADATA` annotation parser, smart-constructed AST, exact arbitrary-precision `Value` model, extensible `BuiltinRegistry` with Tier-1 pure built-ins, HIR compiler with dependency scheduler and cycle/safety checks, and an explicit-stack Plan VM with deterministic `StepBudget` limits. Zero I/O; builds and tests on `wasm`, `wasm-gc`, `js` and `native`.
+Pure MoonBit Open Policy Agent (OPA) Rego v1 policy engine: lexer, lossless error-recovering CST, immutable `SyntaxCursor`, `# METADATA` annotation parser, smart-constructed AST, exact arbitrary-precision `Value` model, extensible `BuiltinRegistry` with Tier-1 and Tier-2 pure standard library built-ins (`regex.*`, `glob.*`, `semver.*`, `units.*`, `time.*`, `base64.*`, `base64url.*`, `hex.*`, `urlquery.*`, `uri.*`, `uuid.*`, `rand.intn`, `strings.render_template`, `rego.parse_module`), HIR compiler with dependency scheduler and cycle/safety checks, explicit-stack Plan VM with deterministic `StepBudget`, `Clock` and `RandomSeed` injection, and a pure `run_tests` unit test runner. Zero I/O; builds and tests on `wasm`, `wasm-gc`, `js` and `native`.
 
 ## Compile and evaluate a Rego v1 policy
 
@@ -63,6 +63,37 @@ test "register a custom built-in and evaluate with StepBudget" {
     .with_step_budget(@rego.step_budget(1_000))
   let ans = @rego.eval_rule(policy, ["demo", "ans"], options=opts)
   assert_eq(ans, Some(@value.Value::int(42)))
+}
+```
+
+## Run pure Rego `test_*` suites with Tier-2 built-ins and injected `Clock`
+
+```mbt check
+///|
+test "run pure Rego policy tests with Tier-2 built-ins and deterministic Clock" {
+  let src =
+    #|package okf.checks_test
+    #|
+    #|test_tier2_helpers if {
+    #|  semver.compare("1.10.0", "1.2.0") > 0
+    #|  regex.match(`^ADR-[0-9]{4}$`, "ADR-0042")
+    #|  glob.match("docs/**/*.{md,yaml}", ["/"], "docs/adr/0042.md")
+    #|  units.parse_bytes("2KiB") == 2048
+    #|  time.now_ns() == 1700000000000000000
+    #|}
+    #|
+    #|todo_test_future_rule if {
+    #|  false
+    #|}
+    #|
+  let policy = @rego.compile_sources([src])
+  let opts = @rego.default_options().with_clock(
+    @builtins.Clock::from_unix_nanos(1700000000000000000L),
+  )
+  let report = @rego.run_tests(policy, options=opts)
+  assert_true(report.all_passed())
+  assert_eq(report.passed_count(), 1)
+  assert_eq(report.skipped_count(), 1)
 }
 ```
 

@@ -22,8 +22,8 @@
 
 ## 5. Pure Rego `test_*` unit test runner (`pkgs/rego/testing`) and root facade (`pkgs/rego`)
 
-- [ ] 5.1 Create `pkgs/rego/testing` with immutable `TestFilter`, `TestStatus` (`Pass`, `Fail`, `Skip`, `Error`), `TestCaseResult`, `TestReport`, and pure `run_tests(policy, data, options, filter)` discovering `test_*` and `todo_test_*` rules in deterministic sorted order and running each test under an isolated `StepBudget`; verify unit tests cover passing, failing, skipped, budgeted, filtered, and `with`-mocked Rego tests on all four targets.
-- [ ] 5.2 Re-export `Clock`, `UnixNanos`, `RandomSeed`, `BuiltinRegistry::standard`, `TestFilter`, `TestStatus`, `TestCaseResult`, `TestReport`, and `run_tests` from `pkgs/rego`, add executable `mbt check` examples to `pkgs/rego/README.mbt.md`, and verify `moon info`, `moon test`, and `moon check --deny-warn` pass on all four targets.
+- [x] 5.1 Create `pkgs/rego/testing` with immutable `TestFilter`, `TestStatus` (`Pass`, `Fail`, `Skip`, `Error`), `TestCaseResult`, `TestReport`, and pure `run_tests(policy, data, options, filter)` discovering `test_*` and `todo_test_*` rules in deterministic sorted order and running each test under an isolated `StepBudget`; verify unit tests cover passing, failing, skipped, budgeted, filtered, and `with`-mocked Rego tests on all four targets.
+- [x] 5.2 Re-export `Clock`, `UnixNanos`, `RandomSeed`, `BuiltinRegistry::standard`, `TestFilter`, `TestStatus`, `TestCaseResult`, `TestReport`, and `run_tests` from `pkgs/rego`, add executable `mbt check` examples to `pkgs/rego/README.mbt.md`, and verify `moon info`, `moon test`, and `moon check --deny-warn` pass on all four targets.
 
 ## 6. OPA `v1.23.0` Tier-2 compliance, four-target property laws and verification
 
