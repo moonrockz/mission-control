@@ -109,7 +109,7 @@ async fn parse_file(file : String) -> Unit {
   }
   let code = @process.run(
     "opa",
-    ["parse", "--rego-version", "1", "--format", "json", file],
+    ["parse", "--compatible", "v1", "--format", "json", file],
     stdout=@stdio.stdout,
     stderr=@stdio.stderr,
   )
@@ -132,7 +132,7 @@ async fn verify_negative(dir : String) -> Unit {
     guard file.has_suffix(".rego") else { continue }
     let path = "\{dir}/\{file}"
     let (code, _, _) = @process.collect_output("opa", [
-      "parse", "--rego-version", "1", path,
+      "parse", "--compatible", "v1", path,
     ])
     checked += 1
     if code == 0 {

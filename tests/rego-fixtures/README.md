@@ -20,4 +20,4 @@ All other directories in `opa-v1/` are parsed in full by `tests/rego-acceptance`
 
 ## Negative Syntax Fixtures (`negative/`)
 
-Each `.rego` file under `negative/` is verified to fail under `opa parse --rego-version 1` via `mise run rego:oracle -- verify-negative`.
+Each `.rego` file under `negative/` is verified to fail under `opa parse --compatible v1` via `mise run rego:oracle -- verify-negative`.

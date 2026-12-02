@@ -97,7 +97,7 @@ The parser SHALL parse Rego v1 modules containing a `package` declaration, zero 
 - **THEN** the AST represents a `Default` rule with value `false` and a `Function` rule with two parameters and return value `z`
 
 ### Requirement: Strict v1 syntax rejection
-The parser SHALL reject Rego v0 rule bodies that omit `if`, Rego v0 partial set rules that omit `contains`, and reserved v1 keywords (`if`, `in`, `contains`, `every`) used as unquoted variable names. The parser SHALL allow keywords as dot-chained reference keys after `.`.
+The parser SHALL reject Rego v0 rule bodies that omit `if`, Rego v0 partial set rules that omit `contains`, and reserved v1 keywords (`if`, `in`, `every`) used as unquoted variable names. The parser SHALL allow `contains` as a contextual keyword/identifier and SHALL allow keywords as dot-chained reference keys after `.`.
 
 #### Scenario: Rule body without if is rejected
 - **WHEN** the caller parses `package test\nallow { input.admin }\n`
@@ -182,7 +182,7 @@ The test suite SHALL vendor a pinned snapshot of OPA `v1.23.0`'s v1 compliance c
 - **THEN** every module and query parses with zero diagnostics, lowers to an AST without error, and satisfies `cst.to_source() == original`
 
 #### Scenario: Oracle-verified negative syntax fixtures
-- **WHEN** the acceptance suite parses each negative fixture confirmed to fail under `opa parse --rego-version 1`
+- **WHEN** the acceptance suite parses each negative fixture confirmed to fail under `opa parse --compatible v1`
 - **THEN** the parser reports at least one syntax diagnostic and still satisfies `cst.to_source() == original`
 
 ### Requirement: Pure multi-target library
