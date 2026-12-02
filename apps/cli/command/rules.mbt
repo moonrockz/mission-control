@@ -177,7 +177,22 @@ async fn read_pack(host : Host, path : String) -> @packs.PackLoad {
 }
 
 ///|
-/// `kb rules check`: each problem of each pack as a `rule-pack-invalid` finding.
+async fn read_rego_policy(host : Host, path : String) -> @packs.RegoPolicyLoad {
+  let origin = @packs.PackOrigin(display_path(host.working_dir, path)) catch {
+    _ => panic()
+  }
+  let text = Ok(host.store.read_text(@okf.StorePath::StorePath(path))) catch {
+    e => Err(@debug.to_string(e))
+  }
+  match text {
+    Ok(t) => @packs.RegoPolicyLoad::read(origin, t)
+    Err(why) => Invalid(origin, PackError(line=1, problem=Unreadable(why)))
+  }
+}
+
+///|
+/// `kb rules check`: each problem of each pack or `.rego` policy as a
+/// `rule-pack-invalid` finding.
 async fn rules_check(
   host : Host,
   paths : ReadOnlyArray[String],
@@ -187,22 +202,30 @@ async fn rules_check(
   let packs = pack_paths(host, paths) catch { stop => return out.stop(stop) }
   let mut problems = 0
   for path in packs {
-    match read_pack(host, path) {
-      Loaded(_) => ()
-      Invalid(origin, PackError(line~, problem~)) => {
-        problems += 1
-        out.record(
-          Finding({
-            severity: Error,
-            rule: @packs.rule_pack_invalid(),
-            subject: Pack(origin.to_string()),
-            line: Some(line),
-            message: problem.message(),
-            hint: None,
-          }),
-          "\{origin.to_string()}:\{line}: error rule-pack-invalid: \{problem.message()}",
-        )
+    let err_opt : (@packs.PackOrigin, @packs.PackError)? = if is_rego_path(path) {
+      match read_rego_policy(host, path) {
+        Loaded(_) => None
+        Invalid(origin, err) => Some((origin, err))
       }
+    } else {
+      match read_pack(host, path) {
+        Loaded(_) => None
+        Invalid(origin, err) => Some((origin, err))
+      }
+    }
+    if err_opt is Some((origin, PackError(line~, problem~))) {
+      problems += 1
+      out.record(
+        Finding({
+          severity: Error,
+          rule: @packs.rule_pack_invalid(),
+          subject: Pack(origin.to_string()),
+          line: Some(line),
+          message: problem.message(),
+          hint: None,
+        }),
+        "\{origin.to_string()}:\{line}: error rule-pack-invalid: \{problem.message()}",
+      )
     }
   }
   out.message("\{packs.length()} rule packs checked, \{problems} with problems")
@@ -241,7 +264,21 @@ fn expected_text(e : @packs.ExpectedFinding) -> String {
 }
 
 ///|
-/// `kb rules test`: runs each test case of each pack on its fixture.
+fn companion_rego_path(path : String) -> String? {
+  if path.has_suffix("_test.rego") {
+    let stem = path.unsafe_substring(start=0, end=path.length() - 10)
+    Some("\{stem}.rego")
+  } else if path.has_suffix(".rego") {
+    let stem = path.unsafe_substring(start=0, end=path.length() - 5)
+    Some("\{stem}_test.rego")
+  } else {
+    None
+  }
+}
+
+///|
+/// `kb rules test`: runs each fixture test case of each YAML pack and each
+/// Rego `test_*` / `todo_test_*` rule of each `.rego` policy file.
 async fn rules_test(
   host : Host,
   paths : ReadOnlyArray[String],
@@ -252,6 +289,63 @@ async fn rules_test(
   let mut cases = 0
   let packs = pack_paths(host, paths) catch { stop => return out.stop(stop) }
   for path in packs {
+    if is_rego_path(path) {
+      let display = display_path(host.working_dir, path)
+      let main_res = Ok(host.store.read_text(@okf.StorePath::StorePath(path))) catch {
+        e => Err(@debug.to_string(e))
+      }
+      let main_src = match main_res {
+        Ok(s) => s
+        Err(why) => {
+          failed += 1
+          out.message("\{display}:1: cannot read Rego file: \{why}")
+          continue
+        }
+      }
+      let sources : Array[String] = [main_src]
+      if companion_rego_path(path) is Some(sib) {
+        let sib_res = Ok(host.store.read_text(@okf.StorePath::StorePath(sib))) catch {
+          _ => Err(())
+        }
+        if sib_res is Ok(sib_src) {
+          sources.push(sib_src)
+        }
+      }
+      let compiled = @rego.compile_sources(sources) catch {
+        err => {
+          failed += 1
+          out.message("\{display}:1: \{err}")
+          continue
+        }
+      }
+      let opts = @vm.EngineOptions::default().with_clock(
+        @builtins.Clock::from_unix_nanos(host.clock.now().millis() * 1_000_000L),
+      )
+      let report = @rego.run_tests(compiled, options=opts)
+      for tc in report.results() {
+        cases += 1
+        let (status_label, err_opt) : (String, String?) = match tc.status() {
+          Pass => ("pass", None)
+          Skip => ("skip", None)
+          Fail => ("fail", Some("test rule evaluated to false or undefined"))
+          Error(err) => ("fail", Some("\{err}"))
+        }
+        let record : @output.TestRecord = {
+          pack: display,
+          fixture: tc.qualified_name(),
+          missing: ReadOnlyArray::from_array([]),
+          unexpected: ReadOnlyArray::from_array([]),
+          error: err_opt,
+        }
+        let lines = ["\{status_label} \{display} \{tc.qualified_name()}"]
+        if err_opt is Some(msg) {
+          failed += 1
+          lines.push("  error: \{msg}")
+        }
+        out.record(Test(record), lines.join("\n"))
+      }
+      continue
+    }
     let pack = match read_pack(host, path) {
       Loaded(pack) => pack
       Invalid(origin, PackError(line~, problem~)) => {

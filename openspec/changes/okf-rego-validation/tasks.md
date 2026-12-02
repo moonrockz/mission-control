@@ -17,8 +17,8 @@
 
 ## 4. CLI integration for `.rego` rule sources and `kb rules` commands (`apps/cli`)
 
-- [ ] 4.1 Extend `apps/cli/command/validate.mbt` to load `.rego` files from `--use`, `kb.use`, and bundle `x-mission-control.use` as `RuleSource::RegoSource` (exit code 2 on missing `--use` file; `rule-pack-invalid` on invalid config/bundle `.rego` file); verify unit tests in `apps/cli/command/validate_test.mbt` pass on all four targets.
-- [ ] 4.2 Extend `apps/cli/command/rules.mbt` so `kb rules list`, `kb rules show`, `kb rules check` (reporting `.rego` parse/compile/metadata diagnostics with line numbers), and `kb rules test` (running both YAML `rego:` fixtures and standalone `.rego` + adjacent `*_test.rego` suites via `@rego.run_tests`) work in text and JSONL; verify unit tests in `apps/cli/command/rules_test.mbt` pass on all four targets.
+- [x] 4.1 Extend `apps/cli/command/validate.mbt` to load `.rego` files from `--use`, `kb.use`, and bundle `x-mission-control.use` as `RuleSource::RegoSource` (exit code 2 on missing `--use` file; `rule-pack-invalid` on invalid config/bundle `.rego` file); verify unit tests in `apps/cli/command/validate_test.mbt` pass on all four targets.
+- [x] 4.2 Extend `apps/cli/command/rules.mbt` so `kb rules list`, `kb rules show`, `kb rules check` (reporting `.rego` parse/compile/metadata diagnostics with line numbers), and `kb rules test` (running both YAML `rego:` fixtures and standalone `.rego` + adjacent `*_test.rego` suites via `@rego.run_tests`) work in text and JSONL; verify unit tests in `apps/cli/command/rules_test.mbt` pass on all four targets.
 
 ## 5. Acceptance scenarios, property laws and end-to-end verification (`tests/`)
 

@@ -241,9 +241,14 @@ fn openspec_profile(
 }
 
 ///|
-/// Reads a rule source. A pack that cannot be read is a usage problem on the
-/// command line, and a `rule-pack-invalid` finding in a configuration file or
-/// a bundle.
+fn is_rego_path(path : String) -> Bool {
+  path.has_suffix(".rego")
+}
+
+///|
+/// Reads a rule source. A pack or `.rego` policy that cannot be read is a usage
+/// problem on the command line, and a `rule-pack-invalid` finding in a
+/// configuration file or a bundle.
 async fn rule_source(
   host : Host,
   source : @request.RuleSourceRef,
@@ -261,18 +266,34 @@ async fn rule_source(
       let read = Ok(host.store.read_text(@okf.StorePath::StorePath(path))) catch {
         e => Err(@debug.to_string(e))
       }
-      match read {
-        Ok(text) => PackSource(@packs.PackLoad::read(origin, text))
-        Err(why) =>
-          if strict_file {
-            raise Stop(
-              "'\{text}' is not a built-in profile and not a rule pack file",
-            )
-          } else {
-            PackSource(
-              Invalid(origin, PackError(line=1, problem=Unreadable(why))),
-            )
-          }
+      if is_rego_path(path) {
+        match read {
+          Ok(src) => RegoSource(@packs.RegoPolicyLoad::read(origin, src))
+          Err(why) =>
+            if strict_file {
+              raise Stop(
+                "'\{text}' is not a built-in profile and not a rule pack or Rego policy file",
+              )
+            } else {
+              RegoSource(
+                Invalid(origin, PackError(line=1, problem=Unreadable(why))),
+              )
+            }
+        }
+      } else {
+        match read {
+          Ok(text) => PackSource(@packs.PackLoad::read(origin, text))
+          Err(why) =>
+            if strict_file {
+              raise Stop(
+                "'\{text}' is not a built-in profile and not a rule pack file",
+              )
+            } else {
+              PackSource(
+                Invalid(origin, PackError(line=1, problem=Unreadable(why))),
+              )
+            }
+        }
       }
     }
   }
