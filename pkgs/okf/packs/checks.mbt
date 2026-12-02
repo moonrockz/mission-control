@@ -110,13 +110,21 @@ fn run_check(
         }
       }
     Unique(key) => {
-      // Each value, without letter case, and the documents that have it.
+      // Each value, without letter case, and the documents that have it. A
+      // document is in a group one time, whatever its own list repeats.
       let groups : Map[String, Array[(@okf.Bundle, @okf.Document)]] = Map([])
+      let same = (
+        a : (@okf.Bundle, @okf.Document),
+        b : (@okf.Bundle, @okf.Document),
+      ) => a.0.label() == b.0.label() && a.1.path() == b.1.path()
       for pair in docs {
         for value in pair.1.metadata().texts(key.to_string()) {
           let v = value.to_lower()
           match groups.get(v) {
-            Some(list) => list.push(pair)
+            Some(list) =>
+              if !list.iter().any(p => same(p, pair)) {
+                list.push(pair)
+              }
             None => groups[v] = [pair]
           }
         }
@@ -127,10 +135,14 @@ fn run_check(
           let (bundle, doc) = pair
           let others = group
             .iter()
-            .filter(p => {
-              p.1.path() != doc.path() || p.0.label() != bundle.label()
+            .filter(p => !same(p, pair))
+            .map(p => {
+              if p.0.label() == bundle.label() {
+                p.1.path().to_string()
+              } else {
+                "\{p.0.label()}:\{p.1.path()}"
+              }
             })
-            .map(p => p.1.path().to_string())
             .collect()
           out.push(
             @okf.Issue::at(
@@ -165,6 +177,18 @@ fn run_check(
 /// The pack rule as an okf rule with its default severity.
 pub fn PackRule::to_rule(self : PackRule) -> @okf.Rule {
   @okf.Rule::Rule(self.name, self.severity, ctx => run_check(ctx, self))
+}
+
+///|
+/// The rule limited to the documents of one bundle: the rule of a bundle
+/// layer selects only from its own bundle.
+pub fn PackRule::in_bundle(
+  self : PackRule,
+  label : @okf.BundleLabel,
+) -> PackRule {
+  let filters = self.selector.filters.iter().collect()
+  filters.push(@okf.Filter::InBundle(label))
+  { ..self, selector: { filters: ReadOnlyArray::from_array(filters), }, }
 }
 
 ///|

@@ -150,3 +150,57 @@ test "a pack vocabulary key is known" {
   assert_true(unknown([]))
   assert_false(unknown([pack.profile()]))
 }
+
+///|
+test "a value repeated in one document is not a duplicate" {
+  let found = pack_findings(
+    one_rule("    select: { type: Decision }\n    unique: tags\n"),
+    [
+      ("a.md", decision("tags: [Auth, auth]\n")),
+      ("b.md", decision("tags: [other]\n")),
+    ],
+  )
+  assert_eq(found, [])
+}
+
+///|
+test "a bundle layer rule selects only from its bundle" {
+  let k = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("design/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      ("design/a.md", decision("title: X\n")),
+      ("ops/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      ("ops/b.md", decision("title: X\n")),
+    ]),
+  )
+  let pack = @packs.PackLoad::read(
+    origin(),
+    one_rule("    select: { type: Decision }\n    unique: title\n"),
+  )
+  let design = @okf.BundleLabel("design")
+  let plan = @packs.RulePlan::merge([], @packs.PolicyLayer(), [
+    @packs.Layer::bundle(design, sources=[PackSource(pack)]),
+  ])
+  let report = @okf.validate(
+    k,
+    plan.rule_sets(),
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    profiles=plan.profiles(),
+  )
+  assert_eq(report.of_rule(@okf.RuleName("r")).length(), 0)
+  // The same pack in the configuration sees both bundles.
+  let root = @packs.RulePlan::merge(
+    [],
+    @packs.PolicyLayer(sources=[PackSource(pack)]),
+    [],
+  )
+  let both = @okf.validate(
+    k,
+    root.rule_sets(),
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    profiles=root.profiles(),
+  )
+  let messages = both.of_rule(@okf.RuleName("r")).map(f => f.message)
+  assert_eq(messages.length(), 2)
+  assert_true(messages[0].contains("ops:/b.md"))
+}

@@ -93,6 +93,7 @@ pub fn PackProblem::message(Self) -> String
 type PackRule
 pub fn PackRule::check(Self) -> Check
 pub fn PackRule::description(Self) -> String?
+pub fn PackRule::in_bundle(Self, @okf.BundleLabel) -> Self
 pub fn PackRule::line(Self) -> Int32
 pub fn PackRule::name(Self) -> @okf.RuleName
 pub fn PackRule::overridable(Self) -> Bool

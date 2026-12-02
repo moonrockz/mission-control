@@ -382,6 +382,11 @@ fn Merge::add_sources(
       PackSource(Loaded(pack)) => {
         self.profiles.push(({ inner: pack.profile(), } : DefinitionsOnly))
         for rule in pack.rules {
+          // A bundle layer's rules select only from that bundle.
+          let rule = match layer {
+            BundleLayer(label) => rule.in_bundle(label)
+            PolicyRoot | CommandLine => rule
+          }
           self.add(
             rule.to_rule(),
             layer,
