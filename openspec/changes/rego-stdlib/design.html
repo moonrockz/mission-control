@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rego-stdlib: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; --accent: #0f766e; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; --accent: #2dd4bf; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; display: block; margin: 1rem auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>rego-stdlib: design</h1>
+<p class="meta">OpenSpec change | 2026-12-02 | Phase 3 of 4 (`moonrockz/rego`)</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>Phases 1 (<code>rego-syntax</code>) and 2 (<code>rego-engine</code>) shipped the pure 4-target Rego v1 parser, AST, exact <code>Value</code> model, Tier-1 <code>BuiltinRegistry</code>, HIR compiler, and explicit-stack Plan VM in <code>pkgs/rego</code>, passing 1,501/1,501 active Tier-1 OPA <code>v1.23.0</code> evaluation cases. Twenty-three pure built-in suites (403 cases) and 15 Tier-1 cases referencing <code>time.now_ns</code>, <code>base64.decode</code>, and <code>units.parse_bytes</code> remain explicitly deferred in <code>tests/rego-acceptance/eval_corpus_wbtest.mbt</code>. See <a href="proposal.md">proposal.md</a> for motivation and <a href="specs/rego/stdlib/spec.md">specs/rego/stdlib/spec.md</a> for normative requirements.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong></p>
+<ul>
+<li>Deliver every Tier-2 pure OPA <code>v1.23.0</code> built-in across <code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, and <code>native</code> with zero external dependencies and zero I/O.</li>
+<li>Keep all non-deterministic concepts (<code>time.now_ns</code>, <code>rand.intn</code>, <code>uuid.rfc4122</code>) 100% pure and deterministic via explicit injected <code>Clock</code> and <code>RandomSeed</code> domain types.</li>
+<li>Guarantee ReDoS-free linear-time regex evaluation using a pure PikeVM/Thompson NFA engine.</li>
+<li>Provide an ergonomic, zero-I/O Rego <code>test_*</code> unit test runner (<code>pkgs/rego/testing</code>) re-exported from <code>moonrockz/rego</code>.</li>
+<li>Bring active OPA <code>v1.23.0</code> compliance from 1,501 cases to 1,919 cases (all Tier-1 + Tier-2 pure suites passing 100%).</li>
+</ul>
+<p><strong>Non-goals:</strong> Host I/O, network, crypto, JWT, GraphQL, JSON Schema, AWS providers, or OKF/CLI integration (Phase 4).</p>
+
+<h2 id="decisions">Decisions</h2>
+
+<svg viewBox="0 0 820 270" role="img" aria-label="Package dependency graph for moonrockz/rego with Tier-2 stdlib and test runner">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g stroke="currentColor" stroke-width="1.5" fill="none">
+    <rect x="20" y="25" width="120" height="44" rx="6" fill="var(--panel)" />
+    <rect x="175" y="25" width="120" height="44" rx="6" fill="var(--panel)" />
+    <rect x="330" y="25" width="140" height="44" rx="6" fill="var(--panel)" />
+    <rect x="175" y="115" width="150" height="54" rx="6" fill="var(--panel)" stroke="var(--accent)" stroke-width="2" />
+    <rect x="370" y="115" width="140" height="54" rx="6" fill="var(--panel)" />
+    <rect x="550" y="115" width="120" height="54" rx="6" fill="var(--panel)" />
+    <rect x="370" y="205" width="155" height="48" rx="6" fill="var(--panel)" stroke="var(--accent)" stroke-width="2" />
+    <rect x="575" y="205" width="170" height="48" rx="6" fill="var(--panel)" stroke="var(--accent)" stroke-width="2" />
+
+    <line x1="140" y1="47" x2="173" y2="47" marker-end="url(#arrow)" />
+    <line x1="235" y1="69" x2="235" y2="113" marker-end="url(#arrow)" />
+    <line x1="390" y1="69" x2="290" y2="113" marker-end="url(#arrow)" />
+    <line x1="325" y1="142" x2="368" y2="142" marker-end="url(#arrow)" />
+    <line x1="510" y1="142" x2="548" y2="142" marker-end="url(#arrow)" />
+    <line x1="610" y1="169" x2="495" y2="205" marker-end="url(#arrow)" />
+    <line x1="630" y1="169" x2="655" y2="203" marker-end="url(#arrow)" />
+    <line x1="525" y1="229" x2="573" y2="229" marker-end="url(#arrow)" />
+  </g>
+  <g font-family="ui-monospace, monospace" font-size="12" fill="currentColor" text-anchor="middle">
+    <text x="80" y="51">rego/syntax</text>
+    <text x="235" y="51">rego/ast</text>
+    <text x="400" y="51">rego/value</text>
+    <text x="250" y="138">rego/builtins</text>
+    <text x="250" y="156" font-size="10">Tier-1 + Tier-2 + RE2</text>
+    <text x="440" y="146">rego/compile</text>
+    <text x="610" y="146">rego/vm</text>
+    <text x="447" y="233">rego/testing</text>
+    <text x="660" y="233">rego (root facade)</text>
+  </g>
+</svg>
+
+<h3 id="reg-1">REG-1. Registry layering: <code>tier1()</code> vs <code>standard()</code></h3>
+<p><code>BuiltinRegistry::tier1()</code> stays immutable and unchanged for callers that want the minimal Tier-1 profile. A new <code>BuiltinRegistry::standard()</code> registers Tier-1 plus all Tier-2 pure built-ins (encodings, URIs, semver, units, regex, glob, time, rand, uuid, <code>strings.render_template</code>, and <code>rego.parse_module</code>). <code>EngineOptions::default()</code> and <code>@rego.compile</code> default to <code>BuiltinRegistry::standard()</code>. Adding <code>moonrockz/rego/ast</code> and <code>moonrockz/rego/syntax</code> as imports of <code>pkgs/rego/builtins</code> stays strictly acyclic (<code>syntax -&gt; ast -&gt; builtins -&gt; compile -&gt; vm -&gt; testing -&gt; rego</code>) and lets <code>rego.parse_module</code> live directly inside <code>standard()</code> without circular dependencies.</p>
+
+<h3 id="ctx-1">CTX-1. Pure <code>Clock</code> and <code>RandomSeed</code> injection with per-evaluation memoization</h3>
+<p>To keep <code>moonrockz/rego</code> 100% pure across all four targets (zero wall-clock or OS entropy reads), <code>pkgs/rego/builtins</code> introduces two immutable domain types:</p>
+<ul>
+<li><code>Clock</code> (wrapping <code>unix_nanos : Int64</code>, constructed via <code>Clock::from_unix_nanos(Int64)</code> and <code>Clock::epoch()</code>): supplies the exact value returned by <code>time.now_ns()</code>.</li>
+<li><code>RandomSeed</code> (wrapping <code>seed : UInt64</code>, constructed via <code>RandomSeed::RandomSeed(UInt64)</code> and <code>RandomSeed::default()</code>): supplies deterministic SplitMix64/FNV-keyed derivation for <code>rand.intn(str, n)</code> and <code>uuid.rfc4122(k)</code>.</li>
+</ul>
+<p>Because OPA specifies that repeated calls to <code>rand.intn(str, n)</code> or <code>uuid.rfc4122(k)</code> with the same arguments inside one evaluation return identical outputs, deriving the output purely from <code>(seed, builtin_name, args)</code> via a pure keyed hash gives both OPA's memoization invariant AND cross-target reproducibility with zero mutable state!</p>
+
+<h3 id="re2-1">RE2-1. Pure MoonBit linear-time PikeVM NFA for <code>regex.*</code> and <code>glob.*</code></h3>
+<p>Backtracking regex engines can blow up exponentially on adversarial inputs and behave inconsistently across host runtimes. We implement a compact, pure MoonBit RE2-compatible parser + Thompson/PikeVM NFA engine in <code>pkgs/rego/builtins/regex.mbt</code>:</p>
+<ul>
+<li>Supports RE2 syntax used across OPA compliance tests: literals, <code>.</code>, anchors (<code>^</code>, <code>$</code>, <code>\A</code>, <code>\z</code>, <code>\b</code>, <code>\B</code>), quantifiers (<code>*</code>, <code>+</code>, <code>?</code>, <code>{m,n}</code>, greedy and lazy <code>*?</code>), character classes (<code>[a-z]</code>, <code>[^...]</code>, <code>\d</code>, <code>\w</code>, <code>\s</code>, POSIX <code>[:alpha:]</code>, Unicode categories <code>\p{L}</code>/<code>\p{N}</code>), alternation <code>|</code>, capturing and non-capturing groups <code>(...)</code> / <code>(?:...)</code>, and inline flags <code>(?i)</code>, <code>(?m)</code>, <code>(?s)</code>, <code>(?U)</code>.</li>
+<li>Supports leftmost-first capture tracking (PikeVM) so <code>regex.find_n</code>, <code>regex.find_all_string_submatch_n</code>, <code>regex.replace</code> (with <code>$1</code>/<code>${1}</code> expansion), <code>regex.split</code>, <code>regex.template_match</code>, and <code>regex.globs_match</code> match Go RE2 semantics in O(N * M) worst-case time.</li>
+<li><code>glob.match(pattern, delimiters, match)</code> compiles OPA/gobwas glob syntax (<code>*</code>, <code>**</code>, <code>?</code>, <code>[a-z]</code>, <code>[!a-z]</code>, <code>{a,b}</code>, <code>\</code> escapes, custom delimiter arrays) directly into our regex AST/NFA, ensuring <code>glob.match</code> and <code>regex.globs_match</code> share one battle-tested linear-time matcher.</li>
+</ul>
+
+<h3 id="time-1">TIME-1. Pure Go-compatible calendar, duration, and timezone handling</h3>
+<p><code>pkgs/rego/builtins/time.mbt</code> implements pure proleptic Gregorian calendar math using exact <code>BigInt</code> nanoseconds (supporting OPA's &gt;64-bit nanosecond range for far-future/past dates and large diffs):</p>
+<ul>
+<li><code>time.parse_rfc3339_ns</code>, <code>time.parse_ns(layout, value)</code> (Go reference layout <code>2006-01-02T15:04:05.999999999Z07:00</code> tokens), <code>time.format</code>, <code>time.parse_duration_ns</code> (<code>ns</code>, <code>us</code>/<code>µs</code>/<code>μs</code>, <code>ms</code>, <code>s</code>, <code>m</code>, <code>h</code>, negative &amp; fractional), <code>time.date</code>, <code>time.clock</code>, <code>time.weekday</code>, <code>time.add_date</code>, and <code>time.diff</code>.</li>
+<li>Timezone parameter accepts <code>"UTC"</code>, <code>""</code>, <code>"Local"</code> (treated as UTC in pure mode unless a fixed offset is given), fixed offsets (<code>+02:00</code>, <code>-05:30</code>), and an embedded table of standard IANA zones used in OPA's time suite (e.g. <code>America/New_York</code>, <code>America/Los_Angeles</code>, <code>Europe/Berlin</code>, <code>Asia/Tokyo</code>, <code>Etc/UTC</code>) with exact DST rules.</li>
+</ul>
+
+<h3 id="units-1">UNITS-1. Exact <code>units.parse</code>, <code>units.parse_bytes</code>, <code>semver.*</code>, <code>uri.*</code>, and <code>strings.render_template</code></h3>
+<ul>
+<li><strong>Units</strong>: Exact <code>Decimal</code> parsing of SI decimal (<code>K</code>/<code>M</code>/<code>G</code>/<code>T</code>/<code>P</code>/<code>E</code>, <code>m</code>/<code>u</code>/<code>n</code>) and IEC binary (<code>Ki</code>/<code>Mi</code>/<code>Gi</code>/<code>Ti</code>/<code>Pi</code>/<code>Ei</code>) prefixes, matching OPA's exact rounding/rejection cases across all 154 unit fixtures.</li>
+<li><strong>Semver</strong>: Strict SemVer 2.0.0 smart parser (`SemVer` internal domain struct with `major`, `minor`, `patch`, `prerelease`, `build`) enforcing no leading zeros, numeric vs alphanumeric prerelease ordering, and build-metadata equality.</li>
+<li><strong>URI &amp; URL query</strong>: Strict RFC 3986 URI parser for <code>uri.parse</code> / <code>uri.is_valid</code> and RFC 3986 / <code>application/x-www-form-urlencoded</code> codecs for <code>urlquery.*</code>.</li>
+<li><strong>Template rendering</strong>: Pure subset of Go <code>text/template</code> (<code>{{.field}}</code>, <code>{{range}}</code>, <code>{{if}}</code>/<code>{{else}}</code>, <code>{{with}}</code>, whitespace trim <code>{{- ... -}}</code>) covering OPA's <code>strings.render_template</code> suite.</li>
+<li><strong>AST reflection</strong>: <code>rego.parse_module(filename, rego_source)</code> parses via <code>@syntax.parse_module_cst</code> + <code>@ast.lower_module</code> and serializes the module into OPA's JSON AST representation (`package`, `imports`, `rules`).</li>
+</ul>
+
+<h3 id="test-1">TEST-1. Pure Rego <code>test_*</code> runner in <code>pkgs/rego/testing</code></h3>
+<p>A dedicated subpackage <code>pkgs/rego/testing</code> (re-exported from <code>pkgs/rego</code>) walks <code>CompiledPolicy::rule_paths()</code> to discover every rule whose final segment starts with <code>test_</code> or <code>todo_test_</code>:</p>
+<ul>
+<li>Domain types: <code>TestOutcome</code> (<code>Pass</code>, <code>Fail</code>, <code>Skip</code>, <code>Error(@vm.EvalError)</code>), opaque <code>TestCaseResult</code> (<code>package_path</code>, <code>rule_name</code>, <code>qualified_name</code>, <code>outcome</code>), opaque <code>TestFilter</code>, and immutable <code>TestReport</code> (<code>results()</code>, <code>passed_count()</code>, <code>failed_count()</code>, <code>skipped_count()</code>, <code>error_count()</code>, <code>all_passed()</code>).</li>
+<li>A <code>test_*</code> rule passes iff evaluating it under a fresh <code>StepBudget</code> yields defined truthy (not <code>Bool(false)</code> and not undefined); <code>todo_test_*</code> rules are recorded as <code>Skip</code> without execution; <code>EvalError</code> (such as <code>BudgetExceeded</code> or <code>Conflict</code>) is captured as <code>Error(err)</code> rather than aborting remaining tests.</li>
+</ul>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Go RE2 edge cases in <code>regex.*</code> (Unicode classes, inline flags, lazy quantifiers, empty-match advancement)</td><td>Verify against all 47 OPA <code>v1.23.0</code> regex fixture cases and add QuickCheck laws for linear-time execution and round-trip invariants.</td></tr>
+<tr><td>IANA timezone DST rules in <code>time.*</code> without reading host tzdata files</td><td>Audit every timezone referenced in the 53 OPA <code>time</code> fixtures and encode exact pure UTC/fixed-offset + DST transition rules for those zones, failing cleanly on unknown zone names.</td></tr>
+<tr><td><code>rego.parse_module</code> JSON AST fidelity vs OPA's internal JSON schema</td><td>Inspect the 2 OPA <code>regoparsemodule</code> fixtures directly and verify exact field names (`package`, `rules`, `head`, `body`, `terms`, `type`, `value`).</td></tr>
+<tr><td>Code size in <code>pkgs/rego/builtins</code></td><td>Split Tier-2 implementations cleanly into focused files (<code>encoding.mbt</code>, <code>semver_units.mbt</code>, <code>regex.mbt</code>, <code>glob.mbt</code>, <code>time.mbt</code>, <code>template_ast.mbt</code>) inside <code>pkgs/rego/builtins</code>.</td></tr>
+</tbody>
+</table>
+
+<h2 id="open-questions">Open questions</h2>
+<p>None — every Tier-2 built-in contract is anchored directly by the vendored OPA <code>v1.23.0</code> compliance fixtures and the live pinned <code>opa</code> v1.23.0 oracle.</p>
+
+</main>
+</body>
+</html>
