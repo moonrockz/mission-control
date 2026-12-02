@@ -588,6 +588,7 @@ pub(all) enum FindingSubject {
   Stray(StorePath)
   ProfileSubject(String)
   ConfigSubject
+  PackSubject(String)
 }
 pub fn FindingSubject::bundle(Self) -> BundleLabel?
 pub fn FindingSubject::equal(Self, Self) -> Bool
@@ -776,6 +777,7 @@ pub fn Issue::at(Bundle, Document, String, line? : Int32, hint? : String) -> Sel
 pub fn Issue::equal(Self, Self) -> Bool
 pub fn Issue::in_bundle(DocKey, String, line? : Int32, hint? : String) -> Self
 pub fn Issue::not_equal(Self, Self) -> Bool
+pub fn Issue::pack(String, String, line? : Int32, hint? : String) -> Self
 pub fn Issue::stray(StorePath, String, hint? : String) -> Self
 pub fn Issue::to_repr(Self) -> @debug.Repr
 
@@ -1226,6 +1228,7 @@ pub fn Report::count(Self, Severity) -> Int32
 pub fn Report::fails(Self, strict? : Bool) -> Bool
 pub fn Report::findings(Self) -> ReadOnlyArray[Finding]
 pub fn Report::of_rule(Self, RuleName) -> Array[Finding]
+pub fn Report::restrict(Self, ArrayView[DocKey]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Resolution {

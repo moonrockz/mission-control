@@ -140,3 +140,78 @@ test "broken links by target path find the documents that link to a deleted file
     [],
   )
 }
+
+///|
+test "a restricted report keeps the target documents and the non-document findings" {
+  let k = related_bundle([
+    ("a.md", "---\ntype: Note\n---\nSee [gone](/gone.md).\n"),
+    ("b.md", "---\ntype: Note\ntitle: B\n---\n"),
+  ])
+  let label = k.bundles()[0].label()
+  let unknown = @okf.RuleName("no-such-rule")
+  let report = @okf.validate(
+    k,
+    [@okf.advisory()],
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    config=@okf.ValidationConfig(disabled=[unknown]),
+  )
+  let a : @okf.DocKey = { bundle: label, path: @okf.BundlePath("/a.md"), }
+  let b : @okf.DocKey = { bundle: label, path: @okf.BundlePath("/b.md"), }
+  let has = (r : @okf.Report, rule : String, path : String?) => {
+    r
+    .findings()
+    .iter()
+    .any(f => f.rule.to_string() == rule && f.subject.path_text() == path)
+  }
+  assert_true(has(report, "link-broken", Some("/a.md")))
+  assert_true(has(report, "validation-config-unknown-rule", None))
+  let only_b = report.restrict([b])
+  assert_false(has(only_b, "link-broken", Some("/a.md")))
+  assert_true(has(only_b, "validation-config-unknown-rule", None))
+  assert_true(
+    only_b
+    .findings()
+    .iter()
+    .all(f => {
+      f.subject.bundle() is None || f.subject.path_text() == Some("/b.md")
+    }),
+  )
+  // Counts and the fail result use the kept findings only.
+  assert_eq(only_b.count(Error), 0)
+  assert_true(report.restrict([a]).count(Warning) >= 1)
+}
+
+///|
+test "pack findings sort after the config and before documents" {
+  let issue = @okf.Issue::pack("rules/decisions.yaml", "bad", line=3)
+  assert_eq(issue.subject.path_text(), Some("rules/decisions.yaml"))
+  let k = related_bundle([("a.md", "---\ntype: Note\n---\n")])
+  let label = k.bundles()[0].label()
+  let a_path = @okf.BundlePath("/a.md")
+  let rule = @okf.Rule::Rule(@okf.RuleName("pack-check"), Error, _ => {
+    [
+      @okf.Issue::in_bundle({ bundle: label, path: a_path, }, "document"),
+      @okf.Issue::pack("rules/decisions.yaml", "pack", line=3),
+    ]
+  })
+  let report = @okf.validate(
+    k,
+    [@okf.RuleSet("test", [rule])],
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    config=@okf.ValidationConfig(
+      overrides=[(@okf.RuleName("validation-config-unknown-rule"), Error)],
+      disabled=[@okf.RuleName("no-such-rule")],
+    ),
+  )
+  let errors = report
+    .findings()
+    .iter()
+    .filter(f => f.severity is Error)
+    .map(f => f.subject)
+    .collect()
+  assert_eq(errors, [
+    ConfigSubject,
+    PackSubject("rules/decisions.yaml"),
+    InBundle(label, @okf.BundlePath("/a.md")),
+  ])
+}

@@ -29,6 +29,9 @@ pub(all) enum FindingSubject {
   ProfileSubject(String)
   /// The validation config.
   ConfigSubject
+  /// A rule pack, by the path that the caller gave for it. The path is display
+  /// text: it can be relative and can point outside a store.
+  PackSubject(String)
 }
 
 ///|
@@ -47,6 +50,7 @@ pub fn FindingSubject::path_text(self : FindingSubject) -> String? {
   match self {
     InBundle(_, path) => Some(path.to_string())
     Stray(path) => Some(path.to_string())
+    PackSubject(path) => Some(path)
     ProfileSubject(_) | ConfigSubject => None
   }
 }
@@ -55,9 +59,10 @@ pub fn FindingSubject::path_text(self : FindingSubject) -> String? {
 fn FindingSubject::sort_key(self : FindingSubject) -> (Int32, String, String) {
   match self {
     ConfigSubject => (0, "", "")
-    ProfileSubject(name) => (1, name, "")
-    InBundle(label, path) => (2, label.to_string(), path.to_string())
-    Stray(path) => (3, "", path.to_string())
+    PackSubject(path) => (1, "", path)
+    ProfileSubject(name) => (2, name, "")
+    InBundle(label, path) => (3, label.to_string(), path.to_string())
+    Stray(path) => (4, "", path.to_string())
   }
 }
 
@@ -114,6 +119,17 @@ pub fn Issue::stray(
   hint? : String,
 ) -> Issue {
   { subject: Stray(path), line: None, message, hint, }
+}
+
+///|
+/// An issue about a rule pack, by the path that the caller gave for it.
+pub fn Issue::pack(
+  path : String,
+  message : String,
+  line? : Int32,
+  hint? : String,
+) -> Issue {
+  { subject: PackSubject(path), line, message, hint, }
 }
 
 ///|
@@ -287,6 +303,28 @@ pub fn Report::count(self : Report, severity : Severity) -> Int32 {
 /// True when the result fails: any error, or any warning in strict mode.
 pub fn Report::fails(self : Report, strict~ : Bool = false) -> Bool {
   self.count(Error) > 0 || (strict && self.count(Warning) > 0)
+}
+
+///|
+/// The report for a set of documents: the findings about those documents and
+/// every finding whose subject is not a document of a bundle (the config, a
+/// rule pack, a profile or a stray file). Counts and `fails` use the kept
+/// findings only.
+pub fn Report::restrict(self : Report, documents : ArrayView[DocKey]) -> Report {
+  let keep : Map[DocKey, Unit] = Map([])
+  for key in documents {
+    keep[key] = ()
+  }
+  let findings = self.findings
+    .iter()
+    .filter(f => {
+      match f.subject {
+        InBundle(bundle, path) => keep.contains({ bundle, path, })
+        _ => true
+      }
+    })
+    .collect()
+  { findings: ReadOnlyArray::from_array(findings), }
 }
 
 ///|
