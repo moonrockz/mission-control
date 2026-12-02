@@ -4,6 +4,7 @@ package "moonrockz/okf/packs"
 import {
   "moonbitlang/core/debug",
   "moonrockz/okf",
+  "moonrockz/rego/compile",
   "moonrockz/rego/value",
   "moonrockz/rego/vm",
 }
@@ -143,6 +144,36 @@ pub impl Eq for RegoCheck
 pub impl @debug.Debug for RegoCheck
 
 #derive(Eq, @debug.Debug)
+type RegoExportedRule
+pub fn RegoExportedRule::budget(Self) -> @vm.StepBudget
+pub fn RegoExportedRule::description(Self) -> String?
+pub fn RegoExportedRule::line(Self) -> Int32
+pub fn RegoExportedRule::name(Self) -> @okf.RuleName
+pub fn RegoExportedRule::overridable(Self) -> Bool
+pub fn RegoExportedRule::replaces(Self) -> @okf.RuleName?
+pub fn RegoExportedRule::severity(Self) -> @okf.Severity
+
+type RegoPolicy
+pub fn RegoPolicy::RegoPolicy(PackOrigin, String) -> Self raise PackError
+pub fn RegoPolicy::compiled(Self) -> @compile.CompiledPolicy
+pub fn RegoPolicy::origin(Self) -> PackOrigin
+pub fn RegoPolicy::package_name(Self) -> String
+pub fn RegoPolicy::profile(Self) -> &@okf.Profile
+pub fn RegoPolicy::rule_to_okf(Self, RegoExportedRule, bundle_scope? : @okf.BundleLabel) -> @okf.Rule
+pub fn RegoPolicy::rules(Self) -> ReadOnlyArray[RegoExportedRule]
+pub fn RegoPolicy::source(Self) -> String
+pub fn RegoPolicy::vocabulary(Self) -> ReadOnlyArray[@okf.KeyDefinition]
+pub impl Eq for RegoPolicy
+pub impl @debug.Debug for RegoPolicy
+
+pub(all) enum RegoPolicyLoad {
+  Loaded(RegoPolicy)
+  Invalid(PackOrigin, PackError)
+}
+pub fn RegoPolicyLoad::profile(Self) -> &@okf.Profile
+pub fn RegoPolicyLoad::read(PackOrigin, String) -> Self
+
+#derive(Eq, @debug.Debug)
 type RulePack
 pub fn RulePack::RulePack(PackOrigin, String) -> Self raise PackError
 pub fn RulePack::description(Self) -> String?
@@ -165,6 +196,7 @@ pub fn RulePlan::rules(Self) -> ReadOnlyArray[PlannedRule]
 pub(all) enum RuleSource {
   ProfileSource(&@okf.Profile)
   PackSource(PackLoad)
+  RegoSource(RegoPolicyLoad)
 }
 
 #derive(Eq, @debug.Debug)

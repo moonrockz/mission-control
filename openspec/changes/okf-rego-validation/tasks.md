@@ -12,8 +12,8 @@
 
 ## 3. Standalone `.rego` `RuleSource` via `# METADATA` and layer merge (`pkgs/okf/packs`)
 
-- [ ] 3.1 Implement opaque immutable `RegoPolicy`, `RegoExportedRule`, and `RegoPolicyLoad` in `pkgs/okf/packs/rego_policy.mbt`, discovering rules from rule-scope `# METADATA` (`custom.okf.rule`, `severity`, `overridable`, `replaces`, `budget`, `title`/`description`) and vocabulary from package-scope `custom.okf.vocabulary`; verify unit tests cover valid policies, duplicate rule names, invalid severities, and policies with zero exported rules on all four targets.
-- [ ] 3.2 Add `RuleSource::RegoSource(RegoPolicyLoad)` and integrate it into `RulePlan::merge` (stricter-only severity/disable enforcement, `replaces`, `overridable`, bundle scoping, and invalid-policy `rule-pack-invalid` isolation); verify unit tests and `moon info` pass on all four targets.
+- [x] 3.1 Implement opaque immutable `RegoPolicy`, `RegoExportedRule`, and `RegoPolicyLoad` in `pkgs/okf/packs/rego_policy.mbt`, discovering rules from rule-scope `# METADATA` (`custom.okf.rule`, `severity`, `overridable`, `replaces`, `budget`, `title`/`description`) and vocabulary from package-scope `custom.okf.vocabulary`; verify unit tests cover valid policies, duplicate rule names, invalid severities, and policies with zero exported rules on all four targets.
+- [x] 3.2 Add `RuleSource::RegoSource(RegoPolicyLoad)` and integrate it into `RulePlan::merge` (stricter-only severity/disable enforcement, `replaces`, `overridable`, bundle scoping, and invalid-policy `rule-pack-invalid` isolation); verify unit tests and `moon info` pass on all four targets.
 
 ## 4. CLI integration for `.rego` rule sources and `kb rules` commands (`apps/cli`)
 
