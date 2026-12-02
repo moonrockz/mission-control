@@ -2,8 +2,8 @@
 
 ## 1. Exact arbitrary-precision Value model (`pkgs/rego/value`)
 
-- [ ] 1.1 Create `pkgs/rego/value` with smart-constructed `Decimal` (`BigInt` normalized coefficient and scale, exact `+`/`-`/`*`/`/`/`%`, exact `1 == 1.0 == 1e0` normalization) and verify arithmetic, precision (`0.1 + 0.2 == 0.3`, >53-bit integers) and error boundaries in unit tests on all four targets (`wasm`, `wasm-gc`, `js`, `native`).
-- [ ] 1.2 Implement immutable `Value` (`Null`, `Bool`, `Number`, `String`, `Array`, `Object` with arbitrary keys, `Set`), OPA `v1.23.0` total deterministic ordering (`Null < Bool < Number < String < Array < Object < Set`), hashing, OPA template string formatting, and JSON/YAML codecs; verify unit tests cover mixed-type sorting, set deduplication and JSON/YAML round-trips on all four targets.
+- [x] 1.1 Create `pkgs/rego/value` with smart-constructed `Decimal` (`BigInt` normalized coefficient and scale, exact `+`/`-`/`*`/`/`/`%`, exact `1 == 1.0 == 1e0` normalization) and verify arithmetic, precision (`0.1 + 0.2 == 0.3`, >53-bit integers) and error boundaries in unit tests on all four targets (`wasm`, `wasm-gc`, `js`, `native`).
+- [x] 1.2 Implement immutable `Value` (`Null`, `Bool`, `Number`, `String`, `Array`, `Object` with arbitrary keys, `Set`), OPA `v1.23.0` total deterministic ordering (`Null < Bool < Number < String < Array < Object < Set`), hashing, OPA template string formatting, and JSON/YAML codecs; verify unit tests cover mixed-type sorting, set deduplication and JSON/YAML round-trips on all four targets.
 
 ## 2. Built-in registry and Tier-1 pure built-ins (`pkgs/rego/builtins`)
 

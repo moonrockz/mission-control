@@ -1,0 +1,122 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/value"
+
+import {
+  "moonbit-community/yaml",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DecimalError {
+  InvalidDecimal(text~ : String)
+  DivisionByZero
+  NonIntegerModulo
+  NonFiniteFloat
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ValueError {
+  InvalidNumber(DecimalError)
+  InvalidJson(message~ : String)
+  InvalidYaml(message~ : String)
+  MultipleYamlDocuments(count~ : Int32)
+}
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+type Decimal
+pub fn Decimal::Decimal(String) -> Self raise DecimalError
+pub fn Decimal::abs(Self) -> Self
+pub fn Decimal::add(Self, Self) -> Self
+pub fn Decimal::ceil(Self) -> Self
+pub fn Decimal::compare(Self, Self) -> Int32
+pub fn Decimal::div(Self, Self) -> Self raise DecimalError
+pub fn Decimal::floor(Self) -> Self
+pub fn Decimal::from_bigint(@bigint.BigInt) -> Self
+pub fn Decimal::from_double(Double) -> Self raise DecimalError
+pub fn Decimal::from_int(Int32) -> Self
+pub fn Decimal::from_int64(Int64) -> Self
+pub fn Decimal::is_integer(Self) -> Bool
+pub fn Decimal::is_negative(Self) -> Bool
+pub fn Decimal::is_zero(Self) -> Bool
+pub fn Decimal::mul(Self, Self) -> Self
+pub fn Decimal::neg(Self) -> Self
+pub fn Decimal::one() -> Self
+pub fn Decimal::rem(Self, Self) -> Self raise DecimalError
+pub fn Decimal::round(Self) -> Self
+pub fn Decimal::sub(Self, Self) -> Self
+pub fn Decimal::to_bigint(Self) -> @bigint.BigInt?
+pub fn Decimal::to_double(Self) -> Double
+pub fn Decimal::to_int(Self) -> Int32?
+pub fn Decimal::to_int64(Self) -> Int64?
+pub fn Decimal::to_string(Self) -> String
+pub fn Decimal::zero() -> Self
+pub impl Compare for Decimal
+pub impl Show for Decimal
+
+#derive(Eq, Hash, @debug.Debug)
+type RegoObject
+pub fn RegoObject::compare(Self, Self) -> Int32
+pub fn RegoObject::empty() -> Self
+pub fn RegoObject::entries(Self) -> ReadOnlyArray[(Value, Value)]
+pub fn RegoObject::from_strings(ArrayView[(String, Value)]) -> Self
+pub fn RegoObject::get(Self, Value) -> Value?
+pub fn RegoObject::get_string(Self, String) -> Value?
+pub fn RegoObject::insert(Self, Value, Value) -> Self
+pub fn RegoObject::is_empty(Self) -> Bool
+pub fn RegoObject::length(Self) -> Int32
+pub fn RegoObject::of(ArrayView[(Value, Value)]) -> Self
+pub fn RegoObject::remove(Self, Value) -> Self
+pub impl Compare for RegoObject
+
+#derive(Eq, Hash, @debug.Debug)
+type RegoSet
+pub fn RegoSet::compare(Self, Self) -> Int32
+pub fn RegoSet::contains(Self, Value) -> Bool
+pub fn RegoSet::diff(Self, Self) -> Self
+pub fn RegoSet::empty() -> Self
+pub fn RegoSet::insert(Self, Value) -> Self
+pub fn RegoSet::intersection(Self, Self) -> Self
+pub fn RegoSet::is_empty(Self) -> Bool
+pub fn RegoSet::items(Self) -> ReadOnlyArray[Value]
+pub fn RegoSet::length(Self) -> Int32
+pub fn RegoSet::of(ArrayView[Value]) -> Self
+pub fn RegoSet::union(Self, Self) -> Self
+pub impl Compare for RegoSet
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Value {
+  Null
+  Bool(Bool)
+  Number(Decimal)
+  String(String)
+  Array(ReadOnlyArray[Value])
+  Object(RegoObject)
+  Set(RegoSet)
+}
+pub fn Value::array(ArrayView[Self]) -> Self
+pub fn Value::compare(Self, Self) -> Int32
+pub fn Value::format_rego(Self) -> String
+pub fn Value::format_template(Self) -> String
+pub fn Value::from_json(@json.Json) -> Self raise ValueError
+pub fn Value::from_json_string(String) -> Self raise ValueError
+pub fn Value::from_yaml(@yaml.Yaml) -> Self raise ValueError
+pub fn Value::from_yaml_string(String) -> Self raise ValueError
+pub fn Value::int(Int32) -> Self
+pub fn Value::object(ArrayView[(Self, Self)]) -> Self
+pub fn Value::set(ArrayView[Self]) -> Self
+pub fn Value::string_object(ArrayView[(String, Self)]) -> Self
+pub fn Value::to_json_string(Self) -> String
+pub fn Value::to_yaml_string(Self) -> String
+pub fn Value::type_name(Self) -> String
+pub impl Compare for Value
+pub impl Show for Value
+
+// Type aliases
+
+// Traits
