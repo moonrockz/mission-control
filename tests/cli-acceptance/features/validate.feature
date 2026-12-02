@@ -125,6 +125,32 @@ Feature: kb validate
     Then the findings include "warn decision-needs-context /decisions/0001.md"
     And the findings include "warn decision-needs-context /decisions/0002.md"
 
+  Scenario: Standalone Rego policy
+    Given the file "rules/decisions.rego":
+      """
+      package okf.decisions
+
+      # METADATA
+      # custom:
+      #   okf:
+      #     rule: decision-needs-tag
+      #     severity: error
+      deny_tag contains {"path": doc.path, "message": "decision needs at least one tag"} if {
+        some doc in input.documents
+        doc.type == "Decision"
+        count(doc.tags) == 0
+      }
+      """
+    When I run "mission-control kb validate docs --use rules/decisions.rego --format jsonl"
+    Then the findings include "error decision-needs-tag /decisions/0001.md"
+    And the findings do not include "error decision-needs-tag /decisions/0002.md"
+    And the exit code is 1
+
+  Scenario: A Rego rule source that does not exist
+    When I run "mission-control kb validate docs --use rules/none.rego"
+    Then the exit code is 2
+    And standard error mentions "rules/none.rego"
+
   Scenario: A rule source that does not exist
     When I run "mission-control kb validate docs --use rules/none.yaml"
     Then the exit code is 2

@@ -107,6 +107,80 @@ Feature: kb rules and kb profiles
     Then the exit code is 0
     And standard output has the line "pass rules/decisions.yaml fixtures/a"
 
+  Scenario: Valid Rego policy
+    Given the file "rules/decisions.rego":
+      """
+      package okf.decisions
+
+      # METADATA
+      # custom:
+      #   okf:
+      #     rule: decision-needs-owner
+      #     severity: error
+      deny contains {"path": doc.path, "message": "missing owner"} if {
+        some doc in input.documents
+        doc.type == "Decision"
+        not doc.fields.owner
+      }
+      """
+    When I run "mission-control kb rules check rules/decisions.rego"
+    Then the exit code is 0
+    And standard output is empty
+
+  Scenario: Invalid Rego policy
+    Given the file "rules/bad.rego":
+      """
+      package okf.bad
+
+      # METADATA
+      # custom:
+      #   okf:
+      #     rule: Bad_Name
+      #     severity: error
+      deny contains "x" if { true }
+      """
+    When I run "mission-control kb rules check rules/bad.rego --format jsonl"
+    Then the findings are "error rule-pack-invalid rules/bad.rego"
+    And the exit code is 1
+
+  Scenario: Standalone Rego policy tests
+    Given the file "rules/decisions.rego":
+      """
+      package okf.decisions
+
+      # METADATA
+      # custom:
+      #   okf:
+      #     rule: decision-needs-owner
+      #     severity: error
+      deny contains {"path": doc.path, "message": "missing owner"} if {
+        some doc in input.documents
+        doc.type == "Decision"
+        not doc.fields.owner
+      }
+      """
+    And the file "rules/decisions_test.rego":
+      """
+      package okf.decisions_test
+
+      import data.okf.decisions
+
+      test_missing_owner_reported if {
+        results := decisions.deny with input as {
+          "documents": [{"path": "/a.md", "type": "Decision", "fields": {}}],
+        }
+        count(results) == 1
+      }
+
+      todo_test_pending_case if {
+        false
+      }
+      """
+    When I run "mission-control kb rules test rules/decisions.rego"
+    Then the exit code is 0
+    And standard output has the line "pass rules/decisions.rego data.okf.decisions_test.test_missing_owner_reported"
+    And standard output has the line "skip rules/decisions.rego data.okf.decisions_test.todo_test_pending_case"
+
   Scenario: Unexpected finding
     Given the file "rules/fixtures/a/b.md":
       """

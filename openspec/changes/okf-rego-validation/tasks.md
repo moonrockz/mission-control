@@ -22,8 +22,8 @@
 
 ## 5. Acceptance scenarios, property laws and end-to-end verification (`tests/`)
 
-- [ ] 5.1 Add Gherkin acceptance scenarios in `tests/okf-acceptance/` (embedded YAML `rego:` checks, standalone `.rego` `# METADATA` policies, stricter-only layer merge, `replaces`, and `StepBudget` containment) and `tests/cli-acceptance/` (`kb validate --use *.rego`, `kb rules check *.rego`, `kb rules test *.rego`); verify `moon test tests/okf-acceptance tests/cli-acceptance` passes on `js` and `native`.
-- [ ] 5.2 Add 4-target QuickCheck laws in `tests/okf-laws/` verifying deterministic `RulePlan::merge` with `RuleSource::RegoSource` (stricter-only invariants and replay determinism); update `tests/README.md` and run `mise run check`, `moonx scripts/test-scripts.mbtx`, and `openspec validate --all --strict` to confirm every check passes.
+- [x] 5.1 Add Gherkin acceptance scenarios in `tests/okf-acceptance/` (embedded YAML `rego:` checks, standalone `.rego` `# METADATA` policies, stricter-only layer merge, `replaces`, and `StepBudget` containment) and `tests/cli-acceptance/` (`kb validate --use *.rego`, `kb rules check *.rego`, `kb rules test *.rego`); verify `moon test tests/okf-acceptance tests/cli-acceptance` passes on `js` and `native`.
+- [x] 5.2 Add 4-target QuickCheck laws in `tests/okf-laws/` verifying deterministic `RulePlan::merge` with `RuleSource::RegoSource` (stricter-only invariants and replay determinism); update `tests/README.md` and run `mise run check`, `moonx scripts/test-scripts.mbtx`, and `openspec validate --all --strict` to confirm every check passes.
 
 ## Workflow follow-up
 

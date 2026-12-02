@@ -18,6 +18,9 @@ async test "OKF acceptance scenarios" {
       @moonspec.FeatureSource::File(
         "okf-acceptance/features/rule-layers.feature",
       ),
+      @moonspec.FeatureSource::File(
+        "okf-acceptance/features/rego-rules.feature",
+      ),
     ]),
   )
 }

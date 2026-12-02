@@ -81,8 +81,11 @@ mise exec -- moon test tests/ears-laws --target wasm-gc
 ## OKF tests
 
 `okf-acceptance/features/` holds the Gherkin scenarios for OKF documents,
-relationships, indexes and queries, validation and editing. The suite also
-holds two golden checks and the morphir reference profile:
+relationships, indexes and queries, validation, editing, rule packs, rule
+layers, and Rego validation rules (embedded YAML `rego:` checks, standalone
+`.rego` `# METADATA` policies, stricter-only layer merge, `replaces`, and
+`StepBudget` containment). The suite also holds two golden checks and the
+morphir reference profile:
 
 - `golden_wbtest.mbt` compares discovery, broken links and description drift
   with the morphir CLI output recorded in `okf-fixtures/morphir/golden/`.
@@ -91,15 +94,16 @@ holds two golden checks and the morphir reference profile:
   `morphir kb decision list` exactly, and checks the Intent register
   transitions.
 
-`okf-laws/` runs thirteen properties on all four targets: frontmatter keys and
+`okf-laws/` runs twenty-one properties on all four targets: frontmatter keys and
 scalar text survive loading, Concept IDs convert both ways, each resolved link
 has one matching backlink, a key edit changes only its line and repeats as a
 no-op, a generated index lists every concept, supersession checks match a
 model, an OpenSpec import and export keeps every file, and a related-documents
 walk contains its start, grows with depth, keeps each direction inside both
-directions, and gives sorted, unique, loaded documents. A rule layer merge without overridable rules never lowers
-a policy root severity or turns off a policy root rule, gives the same plan for
-the same layers, and does not change for an empty layer.
+directions, and gives sorted, unique, loaded documents. A rule layer merge (for
+both YAML rule packs and standalone `.rego` policies) without overridable rules
+never lowers a policy root severity or turns off a policy root rule, gives the
+same plan for the same layers, and does not change for an empty layer.
 
 `okf-openspec-acceptance/` loads this repository's own `openspec/` tree with
 the OpenSpec profile, checks it, and round-trips it through a native bundle.
@@ -119,7 +123,8 @@ mise run test:browser
 ## CLI acceptance tests
 
 `cli-acceptance/features/` holds the Gherkin scenarios of `mission-control kb
-validate`, the configuration and the JSONL output. They run the command core of
+validate`, `mission-control kb rules` (including standalone `.rego` policies,
+`check`, and `test`), the configuration and the JSONL output. They run the command core of
 `mission-control-cli/command` against an in-memory file system, with `/w` as the
 working directory. Moonspec runs steps synchronously and the command core is
 async, so the test runs the scenarios two times: the first pass records each

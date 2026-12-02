@@ -100,6 +100,17 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       PackSource(@packs.PackLoad::read(@packs.PackOrigin(path), doc.content)),
     )
   })
+  setup.given3("the {string} layer uses the Rego policy {string}:", (
+    layer : String,
+    path : String,
+    doc : @moonspec.DocString,
+  ) => {
+    world.layers.layer(layer).sources.push(
+      RegoSource(
+        @packs.RegoPolicyLoad::read(@packs.PackOrigin(path), doc.content),
+      ),
+    )
+  })
   setup.given3("the {string} layer sets {string} to {string}", (
     layer : String,
     rule : String,
@@ -172,6 +183,16 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       .of_rule(@okf.RuleName(rule))
       .map(f => f.message)
     @expect.expect(messages).to_equal([message])
+  })
+  setup.then2("the rule {string} reports a finding mentioning {string}", (
+    rule : String,
+    fragment : String,
+  ) => {
+    let matched = world
+      .validated()
+      .of_rule(@okf.RuleName(rule))
+      .any(f => f.message.contains(fragment))
+    @expect.expect(matched).to_equal(true)
   })
   setup.then2("the rule {string} replaces {string}", (
     rule : String,
