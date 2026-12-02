@@ -271,7 +271,7 @@ fn changelog_section(changelog : String, version : Version) -> String? {
 /// The GitHub release notes: the install lines, then the changelog section.
 fn release_notes(version : Version, section : String) -> String {
   let install = "**Install:**\n\n- `mise use github:\{module_name}@\{version}`\n- `moon add moonrockz/mission-control-contracts@\{version}`\n- `moonx moonrockz/mission-control-cli@\{version} --help`"
-  let wasm = "- `mission-control.wasm` needs a host that supplies the `__moonbit_fs_unstable` imports and `wasi_snapshot_preview1.fd_write`. `wasmtime` alone fails with `unknown import: __moonbit_fs_unstable::…`.\n- `mission-control-gc.wasm` needs a host with WebAssembly GC that supplies the `__moonbit_fs_unstable` imports and `spectest.print_char`. `wasmtime` alone fails with `unknown import: __moonbit_fs_unstable::…`."
+  let wasm = "- `mission-control.wasm` needs a host that supplies the `__moonbit_fs_unstable` imports and `wasi_snapshot_preview1.fd_write`. `wasmtime` alone fails with `unknown import: __moonbit_fs_unstable::…`."
   tidy_changelog(install + "\n\n**Wasm files:**\n\n" + wasm + "\n\n" + section)
 }
 
@@ -294,7 +294,7 @@ let publish_list : Array[(String, String)] = [
 let release_assets : Array[String] = [
   "mission-control-linux-x64.tar.gz", "mission-control-linux-arm64.tar.gz", "mission-control-darwin-arm64.tar.gz",
   "mission-control-darwin-x64.tar.gz", "mission-control-windows-x64.zip", "mission-control.wasm",
-  "mission-control-gc.wasm", "checksums.txt",
+  "checksums.txt",
 ]
 
 ///|
@@ -1994,7 +1994,7 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
       }
       @expect.expect(found).to_equal(true)
     }
-    @expect.expect(release_assets.length()).to_equal(8)
+    @expect.expect(release_assets.length()).to_equal(7)
   })
   setup.given1("the changelog has the section: {string}", fn(answer : String) {
     self.has_section = yes(answer)

@@ -199,7 +199,6 @@ Feature: Release tooling
       **Wasm files:**
 
       - `mission-control.wasm` needs a host that supplies the `__moonbit_fs_unstable` imports and `wasi_snapshot_preview1.fd_write`. `wasmtime` alone fails with `unknown import: __moonbit_fs_unstable::…`.
-      - `mission-control-gc.wasm` needs a host with WebAssembly GC that supplies the `__moonbit_fs_unstable` imports and `spectest.print_char`. `wasmtime` alone fails with `unknown import: __moonbit_fs_unstable::…`.
 
       Highlights of 0.3.0.
 
@@ -579,10 +578,10 @@ Feature: Release tooling
 
     Examples:
       | draft | assets                                                                                                                                       | plan                             |
-      | no    | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm mission-control-gc.wasm checksums.txt | skip: v0.0.1 is already released |
-      | no    | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm mission-control-gc.wasm | release 0.0.1                    |
+      | no    | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt | skip: v0.0.1 is already released |
+      | no    | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm | release 0.0.1                    |
       | no    |                                                                                                                                              | release 0.0.1                    |
-      | yes   | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm mission-control-gc.wasm checksums.txt | release 0.0.1                    |
+      | yes   | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt | release 0.0.1                    |
 
   Scenario: The expected assets are the files that dist.mbtx writes
     Then the expected assets are the names that dist.mbtx writes
