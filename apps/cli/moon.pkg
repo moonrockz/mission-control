@@ -15,6 +15,12 @@ import {
   "moonrockz/mission-control-contracts" @contracts,
 } for "wbtest"
 
+// MoonBit 0.10.22 requires `moonbitlang/async` for `async fn main` ([4037]),
+// yet reports it as `unused_package` ([0029]) when nothing references `@async` directly.
+// Remove this override once the compiler credits `async fn main` or the package moves to `moonbitlang/core/async`.
+
+warnings = "-unused_package"
+
 // The executable reads bundles and configuration files through the OKF file
 // store (`moonrockz/okf/fs`), which supports native and wasm only. The shipped
 // forms are the native release binaries and `moonx` (wasm). The pure command
