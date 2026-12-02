@@ -12,8 +12,8 @@
 
 ## 3. Pure linear-time RE2 regex engine and glob matcher (`pkgs/rego/builtins`)
 
-- [ ] 3.1 Implement a pure linear-time PikeVM/Thompson NFA regular expression engine supporting the RE2 syntax subset used by OPA `v1.23.0` (character classes, POSIX classes, Unicode categories, inline flags `(?imsU)`, non-greedy quantifiers, capture groups, anchors, word boundaries, escape sequences) and wire `regex.is_valid`, `regex.match`, `regex.find_n`, `regex.find_all_string_submatch_n`, `regex.replace`, `regex.split`, `regex.template_match`, and `regex.globs_match`; verify unit tests cover captures, replacement `$1`/`${name}` expansion, invalid syntax, and linear-time adversarial patterns (`a?^n a^n`) on all four targets.
-- [ ] 3.2 Implement pure `glob.match` and `glob.quote_meta` matching OPA `v1.23.0` (`gobwas/glob` semantics: custom delimiter lists, single-segment `*`, recursive `**`, `?`, character classes `[...]`/`[!...]`, `{a,b}` nested alternatives, and metacharacter escaping); verify unit tests pass on all four targets.
+- [x] 3.1 Implement a pure linear-time PikeVM/Thompson NFA regular expression engine supporting the RE2 syntax subset used by OPA `v1.23.0` (character classes, POSIX classes, Unicode categories, inline flags `(?imsU)`, non-greedy quantifiers, capture groups, anchors, word boundaries, escape sequences) and wire `regex.is_valid`, `regex.match`, `regex.find_n`, `regex.find_all_string_submatch_n`, `regex.replace`, `regex.split`, `regex.template_match`, and `regex.globs_match`; verify unit tests cover captures, replacement `$1`/`${name}` expansion, invalid syntax, and linear-time adversarial patterns (`a?^n a^n`) on all four targets.
+- [x] 3.2 Implement pure `glob.match` and `glob.quote_meta` matching OPA `v1.23.0` (`gobwas/glob` semantics: custom delimiter lists, single-segment `*`, recursive `**`, `?`, character classes `[...]`/`[!...]`, `{a,b}` nested alternatives, and metacharacter escaping); verify unit tests pass on all four targets.
 
 ## 4. Pure time, deterministic randomness, UUIDs, template rendering and AST reflection (`pkgs/rego/builtins`)
 

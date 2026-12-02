@@ -319,3 +319,160 @@ test "Tier-2 encodings, URIs, semver and units built-ins" {
     Some(@value.Value::int(1126)),
   )
 }
+
+///|
+test "Tier-2 linear-time RE2 regex and glob built-ins" {
+  let reg = @builtins.BuiltinRegistry::standard()
+  let ctx = @builtins.BuiltinContext::empty()
+  let call = fn(
+    name : String,
+    args : Array[@value.Value],
+  ) -> @value.Value? raise {
+    guard reg.lookup(name) is Some(entry) else {
+      fail("missing builtin \{name}")
+    }
+    entry.call(args, ctx)
+  }
+
+  assert_eq(
+    call("regex.is_valid", [@value.Value::String("^[a-z]+$")]),
+    Some(@value.Value::Bool(true)),
+  )
+  assert_eq(
+    call("regex.is_valid", [@value.Value::String("[unclosed")]),
+    Some(@value.Value::Bool(false)),
+  )
+  assert_eq(
+    call("regex.match", [
+      @value.Value::String("^ADR-[0-9]{4}$"),
+      @value.Value::String("ADR-0042"),
+    ]),
+    Some(@value.Value::Bool(true)),
+  )
+  assert_eq(
+    call("regex.find_n", [
+      @value.Value::String("a."),
+      @value.Value::String("paranormal"),
+      @value.Value::int(2),
+    ]),
+    Some(
+      @value.Value::array([
+        @value.Value::String("ar"),
+        @value.Value::String("an"),
+      ]),
+    ),
+  )
+  assert_eq(
+    call("regex.find_all_string_submatch_n", [
+      @value.Value::String("([a-z]+)=([0-9]+)"),
+      @value.Value::String("a=1 b=2"),
+      @value.Value::int(-1),
+    ]),
+    Some(
+      @value.Value::array([
+        @value.Value::array([
+          @value.Value::String("a=1"),
+          @value.Value::String("a"),
+          @value.Value::String("1"),
+        ]),
+        @value.Value::array([
+          @value.Value::String("b=2"),
+          @value.Value::String("b"),
+          @value.Value::String("2"),
+        ]),
+      ]),
+    ),
+  )
+  assert_eq(
+    call("regex.replace", [
+      @value.Value::String("foo"),
+      @value.Value::String("(foo)"),
+      @value.Value::String("$1$1"),
+    ]),
+    Some(@value.Value::String("foofoo")),
+  )
+  assert_eq(
+    call("regex.split", [
+      @value.Value::String("a"),
+      @value.Value::String("banana"),
+    ]),
+    Some(
+      @value.Value::array([
+        @value.Value::String("b"),
+        @value.Value::String("n"),
+        @value.Value::String("n"),
+        @value.Value::String(""),
+      ]),
+    ),
+  )
+  assert_eq(
+    call("regex.template_match", [
+      @value.Value::String("urn:foo:{.*}"),
+      @value.Value::String("urn:foo:bar:baz"),
+      @value.Value::String("{"),
+      @value.Value::String("}"),
+    ]),
+    Some(@value.Value::Bool(true)),
+  )
+  assert_eq(
+    call("regex.globs_match", [
+      @value.Value::String("a.a.[0-9]+z"),
+      @value.Value::String(".b.b2359825792*594823z"),
+    ]),
+    Some(@value.Value::Bool(true)),
+  )
+  assert_eq(
+    call("regex.globs_match", [
+      @value.Value::String("[a-z]+"),
+      @value.Value::String("[0-9]*"),
+    ]),
+    Some(@value.Value::Bool(false)),
+  )
+  // Linear-time ReDoS safety: (a?)^28 a^28 on "a"^28 finishes instantaneously.
+  let pat_buf = StringBuilder()
+  let txt_buf = StringBuilder()
+  for _ in 0..<28 {
+    pat_buf.write_string("a?")
+    txt_buf.write_char('a')
+  }
+  for _ in 0..<28 {
+    pat_buf.write_char('a')
+  }
+  assert_eq(
+    call("regex.match", [
+      @value.Value::String(pat_buf.to_string()),
+      @value.Value::String(txt_buf.to_string()),
+    ]),
+    Some(@value.Value::Bool(true)),
+  )
+
+  // Glob built-ins
+  assert_eq(
+    call("glob.match", [
+      @value.Value::String("docs/**/*.{md,yaml}"),
+      @value.Value::array([@value.Value::String("/")]),
+      @value.Value::String("docs/adr/001.md"),
+    ]),
+    Some(@value.Value::Bool(true)),
+  )
+  assert_eq(
+    call("glob.match", [
+      @value.Value::String("*"),
+      @value.Value::array([]),
+      @value.Value::String("foo.bar"),
+    ]),
+    Some(@value.Value::Bool(false)),
+  )
+  assert_eq(
+    call("glob.match", [
+      @value.Value::String("*"),
+      @value.Value::Null,
+      @value.Value::String("foo.bar"),
+    ]),
+    Some(@value.Value::Bool(true)),
+  )
+  assert_eq(
+    call("glob.quote_meta", [@value.Value::String("*.github.com")]),
+    Some(@value.Value::String("\\*.github.com")),
+  )
+}
