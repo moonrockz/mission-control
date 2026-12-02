@@ -35,9 +35,20 @@ fn has_value(doc : @okf.Document, key : @okf.FieldKey) -> Bool {
 }
 
 ///|
+fn selector_bundle_scope(selector : Selector) -> @okf.BundleLabel? {
+  for f in selector.filters {
+    if f is @okf.Filter::InBundle(label) {
+      return Some(label)
+    }
+  }
+  None
+}
+
+///|
 fn run_check(
   ctx : @okf.ValidationContext,
   rule : PackRule,
+  origin_path~ : String = "rule-pack",
 ) -> Array[@okf.Issue] {
   let out = []
   let docs = selected(ctx, rule.selector)
@@ -169,6 +180,39 @@ fn run_check(
           )
         }
       }
+    Rego(rc) => {
+      let bundle_scope = selector_bundle_scope(rule.selector)
+      let (documents, bundles, links) = project_knowledge(ctx, bundle_scope?)
+      let default_msg = rule.description.unwrap_or(
+        "rego rule `\{rule.name}` failed",
+      )
+      for pair in docs {
+        let (bundle, doc) = pair
+        let input = embedded_rego_input(
+          bundle,
+          doc,
+          ctx.graph,
+          documents,
+          bundles,
+          links,
+        )
+        let issues = eval_rego_rule_issues(
+          ctx,
+          rc.policy,
+          rc.rule_path[:],
+          input,
+          rc.budget,
+          origin_path,
+          rule.name.to_string(),
+          Some((bundle, doc)),
+          default_msg,
+          bundle_scope?,
+        )
+        for issue in issues {
+          out.push(issue)
+        }
+      }
+    }
   }
   out
 }
@@ -177,6 +221,17 @@ fn run_check(
 /// The pack rule as an okf rule with its default severity.
 pub fn PackRule::to_rule(self : PackRule) -> @okf.Rule {
   @okf.Rule::Rule(self.name, self.severity, ctx => run_check(ctx, self))
+}
+
+///|
+fn PackRule::to_rule_with_origin(
+  self : PackRule,
+  origin : PackOrigin,
+) -> @okf.Rule {
+  let path = origin.to_string()
+  @okf.Rule::Rule(self.name, self.severity, ctx => {
+    run_check(ctx, self, origin_path=path)
+  })
 }
 
 ///|
@@ -209,10 +264,11 @@ impl @okf.Profile for PackProfile with fn vocabulary(self) {
 
 ///|
 impl @okf.Profile for PackProfile with fn rule_sets(self) {
+  let origin = self.pack.origin
   [
     @okf.RuleSet(
       self.pack.name,
-      self.pack.rules.iter().map(r => r.to_rule()).collect(),
+      self.pack.rules.iter().map(r => r.to_rule_with_origin(origin)).collect(),
     ),
   ]
 }

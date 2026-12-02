@@ -36,6 +36,8 @@ pub(all) enum PackProblem {
   InvalidRange(String)
   /// A bundle path that is not valid.
   InvalidBundlePath(String)
+  /// A Rego check or policy is not valid: the rule or policy name and the diagnostic.
+  InvalidRego(String, String)
   /// The pack file cannot be read. The text says why.
   Unreadable(String)
 }
@@ -56,7 +58,7 @@ pub fn PackProblem::message(self : PackProblem) -> String {
     InvalidFieldKey(key) => "`\{key}` is not a frontmatter key"
     InvalidSelectorValue(key, value) => "`\{value}` is not a valid `\{key}`"
     NoCheck(name) =>
-      "the rule `\{name}` has no check (require, one-of, links, unique or section)"
+      "the rule `\{name}` has no check (require, one-of, links, unique, section or rego)"
     SeveralChecks(name, keys) =>
       "the rule `\{name}` has more than one check: \{keys.join(", ")}"
     IncompleteOneOf(name) =>
@@ -65,6 +67,7 @@ pub fn PackProblem::message(self : PackProblem) -> String {
       "`\{key}` must be a whole number from 0, not `\{value}`"
     InvalidRange(name) => "the rule `\{name}` has `min` greater than `max`"
     InvalidBundlePath(text) => "`\{text}` is not a bundle path"
+    InvalidRego(name, detail) => "rego rule `\{name}` is not valid: \{detail}"
     Unreadable(why) => "the pack file cannot be read: \{why}"
   }
 }
@@ -122,6 +125,99 @@ pub fn Selector::matches(
 }
 
 ///|
+/// A validated, pre-compiled inline Rego v1 check embedded in a YAML rule pack.
+struct RegoCheck {
+  source : String
+  rule_name : String
+  rule_path : ReadOnlyArray[String]
+  budget : @vm.StepBudget
+  policy : @compile.CompiledPolicy
+}
+
+///|
+pub impl Eq for RegoCheck with fn equal(self, other) {
+  self.source == other.source &&
+  self.rule_name == other.rule_name &&
+  self.budget == other.budget
+}
+
+///|
+pub impl @debug.Debug for RegoCheck with fn to_repr(self) {
+  @debug.Repr::ctor("RegoCheck", [
+    (Some("rule_name"), @debug.Repr(self.rule_name)),
+    (Some("budget"), @debug.Repr(self.budget)),
+  ])
+}
+
+///|
+/// Returns the Rego v1 source text of this embedded check.
+pub fn RegoCheck::source(self : RegoCheck) -> String {
+  self.source
+}
+
+///|
+/// Returns the target Rego rule name evaluated for each selected document.
+pub fn RegoCheck::rule_name(self : RegoCheck) -> String {
+  self.rule_name
+}
+
+///|
+/// Returns the validated positive step budget for this Rego check.
+pub fn RegoCheck::budget(self : RegoCheck) -> @vm.StepBudget {
+  self.budget
+}
+
+///|
+fn compile_rego_check(
+  pack_rule_name : String,
+  line : Int32,
+  source : String,
+  target_rule : String,
+  budget : @vm.StepBudget,
+) -> RegoCheck raise PackError {
+  let mod = @rego.parse_module(source) catch {
+    err => raise problem_at(line, InvalidRego(pack_rule_name, "\{err}"))
+  }
+  guard module_package_segments(mod) is Some(pkg_segs) else {
+    raise problem_at(
+      line,
+      InvalidRego(pack_rule_name, "package path must use static segments"),
+    )
+  }
+  let policy = @rego.compile([mod]) catch {
+    err => raise problem_at(line, InvalidRego(pack_rule_name, "\{err}"))
+  }
+  let rule_path : Array[String] = pkg_segs
+  rule_path.push(target_rule)
+  match policy.lookup_node(rule_path[:]) {
+    None =>
+      raise problem_at(
+        line,
+        InvalidRego(
+          pack_rule_name,
+          "target rule `\{target_rule}` is not defined in package `\{mod.package_path().to_string()}`",
+        ),
+      )
+    Some(Function(..)) =>
+      raise problem_at(
+        line,
+        InvalidRego(
+          pack_rule_name,
+          "target rule `\{target_rule}` must be a rule, not a parameterized function",
+        ),
+      )
+    Some(_) => ()
+  }
+  {
+    source,
+    rule_name: target_rule,
+    rule_path: ReadOnlyArray::from_array(rule_path),
+    budget,
+    policy,
+  }
+}
+
+///|
 /// The check of a pack rule. Each rule has exactly one.
 #derive(Eq, Debug)
 pub enum Check {
@@ -136,6 +232,8 @@ pub enum Check {
   Unique(@okf.FieldKey)
   /// The document has a heading with this text.
   Section(String)
+  /// A compiled inline Rego v1 policy check evaluated for each selected document.
+  Rego(RegoCheck)
 }
 
 ///|
@@ -466,12 +564,12 @@ fn selector(node : Node, key : String) -> Selector raise PackError {
 ///|
 let rule_keys : Array[String] = [
   "name", "description", "severity", "select", "overridable", "replaces", "require",
-  "field", "one-of", "links", "unique", "section",
+  "field", "one-of", "links", "unique", "section", "rego",
 ]
 
 ///|
 let check_keys : Array[String] = [
-  "require", "one-of", "links", "unique", "section",
+  "require", "one-of", "links", "unique", "section", "rego",
 ]
 
 ///|
@@ -539,6 +637,38 @@ fn check(
     }
     ["unique"] => Unique(field_key(require(entries, "unique", line), "unique"))
     ["section"] => Section(text(require(entries, "section", line), "section"))
+    ["rego"] => {
+      let node = require(entries, "rego", line)
+      let (source, target_rule, budget) : (String, String, @vm.StepBudget) = match
+        node {
+        Scalar(_) => (text(node, "rego"), "deny", @vm.StepBudget::default())
+        Mapping(_) => {
+          let spec = mapping(node, "rego")
+          only_keys(spec, ["module", "rule", "budget"])
+          let src = text(require(spec, "module", node.line()), "module")
+          let r_name = match get(spec, "rule") {
+            Some(rn) => text(rn, "rule")
+            None => "deny"
+          }
+          let b = match get(spec, "budget") {
+            Some(bn) => {
+              let raw_n = count(bn, "budget")
+              @vm.StepBudget(raw_n) catch {
+                err => raise problem_at(bn.line(), InvalidRego(name, "\{err}"))
+              }
+            }
+            None => @vm.StepBudget::default()
+          }
+          (src, r_name, b)
+        }
+        _ =>
+          raise problem_at(
+            node.line(),
+            WrongShape("rego", "a Rego source string or a mapping"),
+          )
+      }
+      Rego(compile_rego_check(name, node.line(), source, target_rule, budget))
+    }
     _ => raise problem_at(line, NoCheck(name))
   }
 }

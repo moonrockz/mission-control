@@ -2,13 +2,13 @@
 
 ## 1. Wire `moonrockz/rego` into `moonrockz/okf` and project `ValidationContext` (`pkgs/okf/packs`)
 
-- [ ] 1.1 Add `"moonrockz/rego@0.3.0"` to `pkgs/okf/moon.mod` and import `moonrockz/rego` packages in `pkgs/okf/packs/moon.pkg`; verify `mise run validate:versions` and `moon check --deny-warn` pass on all four targets (`wasm`, `wasm-gc`, `js`, `native`).
-- [ ] 1.2 Implement pure deterministic `ValidationContext`-to-Rego `input` projection (`documents`, `bundles`, `links`, plus per-document `document`/`bundle`), `Instant`-to-`@rego.Clock` conversion, and shared Rego finding-to-`@okf.Issue` decoding with `EvalError` containment in `pkgs/okf/packs/rego_input.mbt`; verify unit tests cover metadata, headings, links, bundle scoping, `time.now_ns()`, and `BudgetExceeded` containment on all four targets.
+- [x] 1.1 Add `"moonrockz/rego@0.3.0"` to `pkgs/okf/moon.mod` and import `moonrockz/rego` packages in `pkgs/okf/packs/moon.pkg`; verify `mise run validate:versions` and `moon check --deny-warn` pass on all four targets (`wasm`, `wasm-gc`, `js`, `native`).
+- [x] 1.2 Implement pure deterministic `ValidationContext`-to-Rego `input` projection (`documents`, `bundles`, `links`, plus per-document `document`/`bundle`), `Instant`-to-`@rego.Clock` conversion, and shared Rego finding-to-`@okf.Issue` decoding with `EvalError` containment in `pkgs/okf/packs/rego_input.mbt`; verify unit tests cover metadata, headings, links, bundle scoping, `time.now_ns()`, and `BudgetExceeded` containment on all four targets.
 
 ## 2. Embedded YAML `rego:` check in `RulePack` (`pkgs/okf/packs`)
 
-- [ ] 2.1 Add opaque immutable `RegoCheck`, `Check::Rego(RegoCheck)`, and `PackProblem::InvalidRego` to `pkgs/okf/packs`, parsing both inline string shorthand (`rego: | ...`) and structured mapping form (`rego: { module, rule?, budget? }`) with compile-time validation inside `RulePack::RulePack`; verify unit tests cover valid checks, string/object/boolean findings, syntax/compile/missing-rule/bad-budget errors, and `SeveralChecks` rejection on all four targets.
-- [ ] 2.2 Update `pkgs/okf/packs/README.mbt.md` with an executable `mbt check` example for an embedded YAML `rego:` check and verify `moon test pkgs/okf/packs` passes on all four targets.
+- [x] 2.1 Add opaque immutable `RegoCheck`, `Check::Rego(RegoCheck)`, and `PackProblem::InvalidRego` to `pkgs/okf/packs`, parsing both inline string shorthand (`rego: | ...`) and structured mapping form (`rego: { module, rule?, budget? }`) with compile-time validation inside `RulePack::RulePack`; verify unit tests cover valid checks, string/object/boolean findings, syntax/compile/missing-rule/bad-budget errors, and `SeveralChecks` rejection on all four targets.
+- [x] 2.2 Update `pkgs/okf/packs/README.mbt.md` with an executable `mbt check` example for an embedded YAML `rego:` check and verify `moon test pkgs/okf/packs` passes on all four targets.
 
 ## 3. Standalone `.rego` `RuleSource` via `# METADATA` and layer merge (`pkgs/okf/packs`)
 

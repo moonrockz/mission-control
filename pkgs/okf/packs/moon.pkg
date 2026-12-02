@@ -1,5 +1,11 @@
 import {
   "moonrockz/okf",
+  "moonrockz/rego",
+  "moonrockz/rego/ast",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/compile",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
   "moonbit-community/yaml",
   "moonbitlang/core/debug",
 }

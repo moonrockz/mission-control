@@ -5,6 +5,7 @@ version = "0.3.0"
 import {
   "moonrockz/mdc@0.3.0",
   "moonrockz/ears@0.3.0",
+  "moonrockz/rego@0.3.0",
   "moonbit-community/cmark@0.4.17",
   "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",

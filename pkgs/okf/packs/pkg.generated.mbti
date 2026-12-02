@@ -4,9 +4,13 @@ package "moonrockz/okf/packs"
 import {
   "moonbitlang/core/debug",
   "moonrockz/okf",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
 }
 
 // Values
+pub fn rego_input_of_context(@okf.ValidationContext, bundle_scope? : @okf.BundleLabel) -> @value.Value
+
 pub fn rule_disabled() -> @okf.RuleName
 
 pub fn rule_override_refused() -> @okf.RuleName
@@ -29,6 +33,7 @@ pub enum Check {
   Links(to~ : Selector, min~ : Int32, max~ : Int32?)
   Unique(@okf.FieldKey)
   Section(String)
+  Rego(RegoCheck)
 }
 
 #derive(Eq, @debug.Debug)
@@ -85,6 +90,7 @@ pub(all) enum PackProblem {
   InvalidCount(String, String)
   InvalidRange(String)
   InvalidBundlePath(String)
+  InvalidRego(String, String)
   Unreadable(String)
 }
 pub fn PackProblem::message(Self) -> String
@@ -128,6 +134,13 @@ pub fn PlannedRule::to_repr(Self) -> @debug.Repr
 
 type PolicyLayer
 pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName]) -> Self
+
+type RegoCheck
+pub fn RegoCheck::budget(Self) -> @vm.StepBudget
+pub fn RegoCheck::rule_name(Self) -> String
+pub fn RegoCheck::source(Self) -> String
+pub impl Eq for RegoCheck
+pub impl @debug.Debug for RegoCheck
 
 #derive(Eq, @debug.Debug)
 type RulePack
