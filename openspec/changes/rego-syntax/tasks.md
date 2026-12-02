@@ -13,8 +13,8 @@
 
 ## 3. Lossless green CST and SyntaxCursor
 
-- [ ] 3.1 Implement immutable `SyntaxKind`, `SyntaxElement`, `SyntaxNode` (with `to_source()`), `SyntaxDiagnostic`, `ParseResult`, and the event-driven CST tree builder in `pkgs/rego/syntax`; verify unit tests confirm immutability and exact `to_source()` reconstruction.
-- [ ] 3.2 Implement immutable `SyntaxCursor` (`parent`, `first_child`, `last_child`, `next_sibling`, `prev_sibling`, `node`, `span`, ancestor path) in `pkgs/rego/syntax`; verify cursor navigation and immutability in unit tests on all four targets.
+- [x] 3.1 Implement immutable `SyntaxKind`, `SyntaxElement`, `SyntaxNode` (with `to_source()`), `SyntaxDiagnostic`, `ParseResult`, and the event-driven CST tree builder in `pkgs/rego/syntax`; verify unit tests confirm immutability and exact `to_source()` reconstruction.
+- [x] 3.2 Implement immutable `SyntaxCursor` (`parent`, `first_child`, `last_child`, `next_sibling`, `prev_sibling`, `node`, `span`, ancestor path) in `pkgs/rego/syntax`; verify cursor navigation and immutability in unit tests on all four targets.
 
 ## 4. Recursive descent + Pratt Rego v1 parser and recovery
 
