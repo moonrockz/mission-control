@@ -178,7 +178,7 @@ The library SHALL construct AST domain values (`Ident`, `PackagePath`, `Annotati
 The test suite SHALL vendor a pinned snapshot of OPA `v1.23.0`'s v1 compliance corpus under `tests/rego-fixtures/opa-v1/`. Every strict Rego v1 module and query in that corpus SHALL parse without syntax errors and SHALL round-trip verbatim through `cst.to_source()`, while oracle-verified negative syntax fixtures SHALL fail parsing with diagnostics.
 
 #### Scenario: Vendored OPA v1.23.0 positive corpus
-- **WHEN** the acceptance suite parses every Rego v1 module and query in `tests/rego-fixtures/opa-v1/` (excluding explicitly manifested Rego v2 preview cases in `logic_operators/`)
+- **WHEN** the acceptance suite parses every Rego v1 module and query in `tests/rego-fixtures/opa-v1/` (excluding explicitly manifested Rego v2 preview fixtures in `logic_operators/` and `negation/test-not-body*.yaml`)
 - **THEN** every module and query parses with zero diagnostics, lowers to an AST without error, and satisfies `cst.to_source() == original`
 
 #### Scenario: Oracle-verified negative syntax fixtures

@@ -1,0 +1,14 @@
+// Acceptance tests load Gherkin features and vendored OPA v1.23.0 YAML fixtures
+// from disk via moonbitlang/x/fs, which supports js and native targets.
+import {
+  "moonbitlang/async",
+  "moonbitlang/x/fs",
+  "moonbit-community/yaml",
+  "moonrockz/rego",
+  "moonrockz/rego/syntax",
+  "moonrockz/rego/ast",
+  "moonrockz/moonspec/async" @moonspec,
+  "moonrockz/expect",
+} for "wbtest"
+
+supported_targets = "js+native"

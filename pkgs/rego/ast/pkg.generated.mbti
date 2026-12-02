@@ -36,6 +36,7 @@ pub(all) suberror LowerError {
   AnnotationFailure(AnnotationError)
   InvalidTree(span~ : @syntax.SourceSpan, message~ : String)
 }
+pub impl Show for LowerError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -225,7 +226,7 @@ pub fn SchemaAnnotation::schema(Self) -> String?
 #derive(Eq, @debug.Debug)
 pub(all) enum TemplatePart {
   Literal(String)
-  Expr(Term)
+  Expr(Expr)
 }
 
 #derive(Eq, @debug.Debug)

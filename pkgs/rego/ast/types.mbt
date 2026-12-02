@@ -25,6 +25,33 @@ pub(all) suberror LowerError {
 }
 
 ///|
+pub impl Show for LowerError with fn output(self, logger) {
+  match self {
+    SyntaxErrors(diags) =>
+      if diags.is_empty() {
+        logger.write_string("syntax errors")
+      } else {
+        logger.write_string("syntax error: \{diags[0]}")
+      }
+    AnnotationFailure(err) =>
+      match err {
+        InvalidYaml(span~, message~) =>
+          logger.write_string("invalid METADATA YAML at \{span}: \{message}")
+        NotAMapping(span~) =>
+          logger.write_string("METADATA at \{span} is not a YAML mapping")
+        InvalidScope(span~, value~) =>
+          logger.write_string("invalid METADATA scope `\{value}` at \{span}")
+        InvalidFieldShape(span~, field~, message~) =>
+          logger.write_string(
+            "invalid METADATA field `\{field}` at \{span}: \{message}",
+          )
+      }
+    InvalidTree(span~, message~) =>
+      logger.write_string("invalid CST at \{span}: \{message}")
+  }
+}
+
+///|
 fn is_reserved_v1_var(text : String) -> Bool {
   match text {
     "package"
@@ -123,29 +150,8 @@ fn is_valid_number_text(text : String) -> Bool {
   }
   let mut i = 0
   let c0 = text.code_unit_at(0).to_int()
-  if c0 < 0x30 || c0 > 0x39 {
-    return false
-  }
-  if c0 == 0x30 {
+  if c0 == 0x2E {
     i = 1
-    if i < len {
-      let c1 = text.code_unit_at(1).to_int()
-      if c1 >= 0x30 && c1 <= 0x39 {
-        return false // leading zero
-      }
-    }
-  } else {
-    while i < len {
-      let c = text.code_unit_at(i).to_int()
-      if c >= 0x30 && c <= 0x39 {
-        i += 1
-      } else {
-        break
-      }
-    }
-  }
-  if i < len && text.code_unit_at(i).to_int() == 0x2E {
-    i += 1
     let frac_start = i
     while i < len {
       let c = text.code_unit_at(i).to_int()
@@ -157,6 +163,43 @@ fn is_valid_number_text(text : String) -> Bool {
     }
     if i == frac_start {
       return false
+    }
+  } else {
+    if c0 < 0x30 || c0 > 0x39 {
+      return false
+    }
+    if c0 == 0x30 {
+      i = 1
+      if i < len {
+        let c1 = text.code_unit_at(1).to_int()
+        if c1 >= 0x30 && c1 <= 0x39 {
+          return false // leading zero
+        }
+      }
+    } else {
+      while i < len {
+        let c = text.code_unit_at(i).to_int()
+        if c >= 0x30 && c <= 0x39 {
+          i += 1
+        } else {
+          break
+        }
+      }
+    }
+    if i < len && text.code_unit_at(i).to_int() == 0x2E {
+      i += 1
+      let frac_start = i
+      while i < len {
+        let c = text.code_unit_at(i).to_int()
+        if c >= 0x30 && c <= 0x39 {
+          i += 1
+        } else {
+          break
+        }
+      }
+      if i == frac_start {
+        return false
+      }
     }
   }
   if i < len {
@@ -334,7 +377,7 @@ pub fn PackagePath::to_string(self : PackagePath) -> String {
 #derive(Eq, Debug)
 pub(all) enum TemplatePart {
   Literal(String)
-  Expr(Term)
+  Expr(Expr)
 }
 
 ///|

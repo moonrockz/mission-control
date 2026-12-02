@@ -29,9 +29,9 @@
 
 ## 6. OPA v1.23.0 corpus conformance, acceptance suite and property laws
 
-- [ ] 6.1 Create `tests/rego-acceptance/` (`supported_targets = "js+native"`) with Moonspec Gherkin scenarios covering strict Rego v1 modules, template strings, `# METADATA` annotations, standalone queries, strict v1 rejections, CST error recovery, and full corpus conformance parsing every strict v1 module and query in `tests/rego-fixtures/opa-v1/` (checking zero diagnostics, AST lowering, and `cst.to_source() == original`) plus all negative fixtures; verify `moon test tests/rego-acceptance` passes on `js` and `native`.
-- [ ] 6.2 Create `tests/rego-laws/` (all four targets) with QuickCheck property tests (explicit seeds, case counts, size limits and validity-preserving shrinkers) verifying lossless CST round-trip, token span contiguity and containment, cursor navigation round-trip, and deterministic parsing/lowering; verify `moon test tests/rego-laws` passes on `wasm`, `wasm-gc`, `js` and `native`.
-- [ ] 6.3 Update `tests/README.md` to document `rego-acceptance`, `rego-laws` and `rego-fixtures`, and run `mise run check` and `openspec validate --all --strict` to confirm every workspace target, lint, format, script test and spec check passes cleanly.
+- [x] 6.1 Create `tests/rego-acceptance/` (`supported_targets = "js+native"`) with Moonspec Gherkin scenarios covering strict Rego v1 modules, template strings, `# METADATA` annotations, standalone queries, strict v1 rejections, CST error recovery, and full corpus conformance parsing every strict v1 module and query in `tests/rego-fixtures/opa-v1/` (checking zero diagnostics, AST lowering, and `cst.to_source() == original`) plus all negative fixtures; verify `moon test tests/rego-acceptance` passes on `js` and `native`.
+- [x] 6.2 Create `tests/rego-laws/` (all four targets) with QuickCheck property tests (explicit seeds, case counts, size limits and validity-preserving shrinkers) verifying lossless CST round-trip, token span contiguity and containment, cursor navigation round-trip, and deterministic parsing/lowering; verify `moon test tests/rego-laws` passes on `wasm`, `wasm-gc`, `js` and `native`.
+- [x] 6.3 Update `tests/README.md` to document `rego-acceptance`, `rego-laws` and `rego-fixtures`, and run `mise run check` and `openspec validate --all --strict` to confirm every workspace target, lint, format, script test and spec check passes cleanly.
 
 ## Workflow follow-up
 

@@ -12,11 +12,12 @@ This directory holds reference fixtures for `moonrockz/rego` syntax and engine c
 
 ### Strict Rego v1 Exclusion Manifest
 
-Only one upstream directory is excluded from strict Rego v1 conformance:
+Upstream files that intentionally test Rego v2 preview syntax (`import rego.v2` or `import future.keywords.{and,or,not}`) are excluded from strict Rego v1 conformance:
 
-- `logic_operators/` — tests Rego v2 preview logical operators (`and` / `or` via `import rego.v2` or `import future.keywords.and` / `or`), which are outside strict Rego v1.
+- `logic_operators/` — tests Rego v2 preview logical operators (`and` / `or`).
+- `negation/test-not-body.yaml` and `negation/test-not-body-rego-v2.yaml` — test Rego v2 preview negated braced bodies (`not { ... }`).
 
-All other directories in `opa-v1/` are parsed in full by `tests/rego-acceptance`.
+All other directories and files in `opa-v1/` (1,185 YAML files) are parsed in full by `tests/rego-acceptance`.
 
 ## Negative Syntax Fixtures (`negative/`)
 

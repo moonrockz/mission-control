@@ -405,38 +405,45 @@ fn Lexer::lex_number(self : Lexer) -> Unit {
   let start_pos = self.cur_pos()
   let mut bad = false
   let first = self.bump()
-  if first == 0x30 && is_ascii_digit(self.peek()) {
-    bad = true
+  if first == 0x2E {
+    // Leading-dot fraction literal (e.g. `.0`, `.5`, `.1e-2`)
     while is_ascii_digit(self.peek()) {
       let _ = self.bump()
     }
-    self.diag(
-      LeadingZeroNumber,
-      start_offset,
-      start_pos,
-      "expected number without leading zero",
-    )
   } else {
-    while is_ascii_digit(self.peek()) {
-      let _ = self.bump()
-    }
-  }
-  // Fractional part
-  if self.peek() == 0x2E {
-    if is_ascii_digit(self.peek_at(1)) {
-      let _ = self.bump() // '.'
+    if first == 0x30 && is_ascii_digit(self.peek()) {
+      bad = true
       while is_ascii_digit(self.peek()) {
         let _ = self.bump()
       }
-    } else if !is_ident_start(self.peek_at(1)) {
-      let _ = self.bump() // '.'
-      bad = true
       self.diag(
-        InvalidNumber,
+        LeadingZeroNumber,
         start_offset,
         start_pos,
-        "expected digit after decimal point",
+        "expected number without leading zero",
       )
+    } else {
+      while is_ascii_digit(self.peek()) {
+        let _ = self.bump()
+      }
+    }
+    // Fractional part
+    if self.peek() == 0x2E {
+      if is_ascii_digit(self.peek_at(1)) {
+        let _ = self.bump() // '.'
+        while is_ascii_digit(self.peek()) {
+          let _ = self.bump()
+        }
+      } else if !is_ident_start(self.peek_at(1)) {
+        let _ = self.bump() // '.'
+        bad = true
+        self.diag(
+          InvalidNumber,
+          start_offset,
+          start_pos,
+          "expected digit after decimal point",
+        )
+      }
     }
   }
   // Exponent part
@@ -496,7 +503,7 @@ fn Lexer::lex_normal(self : Lexer) -> Unit {
     self.emit(keyword_or_ident(text), start_offset, start_pos)
     return
   }
-  if is_ascii_digit(c) {
+  if is_ascii_digit(c) || (c == 0x2E && is_ascii_digit(self.peek_at(1))) {
     self.lex_number()
     return
   }

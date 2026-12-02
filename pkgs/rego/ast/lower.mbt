@@ -398,7 +398,7 @@ fn lower_term(node : @syntax.SyntaxNode) -> Term raise LowerError {
                 message="empty template expression",
               )
             }
-            parts.push(Expr(lower_term(expr_kids[0])))
+            parts.push(Expr(lower_expr(expr_kids[0])))
           }
           _ => ()
         }

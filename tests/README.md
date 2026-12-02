@@ -149,3 +149,27 @@ mise exec -- moon test tests/cli-acceptance --target native
 mise exec -- moon test tests/cli-laws --target js
 mise exec -- moon test tests/cli-laws --target native
 ```
+
+## Rego syntax tests
+
+`rego-acceptance/features/rego_syntax.feature` holds the Gherkin scenarios for
+strict Rego v1 modules, `# METADATA` annotations, template strings, standalone
+queries, strict v1 rejections, and lossless CST recovery. `corpus_wbtest.mbt`
+parses every strict Rego v1 module and query in the vendored OPA `v1.23.0`
+compliance corpus (`rego-fixtures/opa-v1/`, excluding the manifested Rego v2
+preview files listed in `rego-fixtures/README.md`), checks lossless CST
+round-trip (`cst.to_source() == original`) and AST lowering, and verifies the
+oracle-confirmed negative syntax fixtures under `rego-fixtures/negative/`.
+
+`rego-laws/` runs four QuickCheck properties on all four targets (`wasm`,
+`wasm-gc`, `js` and `native`): lossless CST round-trip and deterministic AST
+lowering for generated Rego v1 modules, contiguous and ancestor-contained UTF-16
+token spans, `SyntaxCursor` navigation round-trips and saved-cursor
+immutability, and lossless CST round-trip for standalone and malformed queries.
+
+```shell
+mise exec -- moon test tests/rego-acceptance --target js
+mise exec -- moon test tests/rego-acceptance --target native
+mise exec -- moon test tests/rego-laws --target wasm
+mise exec -- moon test tests/rego-laws --target wasm-gc
+```

@@ -204,22 +204,22 @@ fn Parser::expect(
 
 ///|
 /// Wraps unexpected tokens in an `Error` node until a synchronization point.
-fn Parser::recover_to_stmt_end(self : Parser) -> Unit {
+/// Guarantees at least one token is consumed unless positioned at `stop_at` or `Eof`.
+fn Parser::recover_to_stmt_end(self : Parser, stop_at : TokenKind) -> Unit {
   let _ = self.builder.start_node(Error)
   let mut advanced = false
   while !self.at_end() {
-    match self.tokens[self.pos].kind() {
-      Newline | Semicolon | RBrace | RBrack | RParen | Eof => break
-      _ => {
-        self.bump_raw()
-        advanced = true
-      }
+    let k = self.tokens[self.pos].kind()
+    if k == stop_at || k is Newline || k is Semicolon || k is Eof {
+      break
     }
+    self.bump_raw()
+    advanced = true
   }
   if !advanced && !self.at_end() {
-    match self.tokens[self.pos].kind() {
-      RBrace | RBrack | RParen | Eof => ()
-      _ => self.bump_raw()
+    let k = self.tokens[self.pos].kind()
+    if k != stop_at && k != Eof {
+      self.bump_raw()
     }
   }
   self.builder.finish_node()
@@ -319,14 +319,14 @@ pub fn parse_query_cst(source : String) -> ParseResult {
         UnexpectedPackageInQuery,
         "`package` declaration is not allowed in a standalone query",
       )
-      p.recover_to_stmt_end()
+      p.recover_to_stmt_end(Eof)
       continue
     }
     let before = p.pos
     p.parse_expr()
     if p.pos == before {
       p.error_at_peek(InvalidExpression, "expected expression in query")
-      p.recover_to_stmt_end()
+      p.recover_to_stmt_end(Eof)
     }
     p.eat_inline_trivia()
     if p.peek_kind() is Semicolon && !p.has_newline_ahead() {
@@ -516,7 +516,7 @@ fn Parser::parse_rule_args(self : Parser) -> Unit {
     let before = self.pos
     if !self.parse_infix_term(false, true) {
       self.error_at_peek(InvalidExpression, "expected function parameter")
-      self.recover_to_stmt_end()
+      self.recover_to_stmt_end(RParen)
       break
     }
     self.eat_all_trivia()
@@ -631,9 +631,40 @@ fn Parser::parse_rule(self : Parser) -> Unit {
 }
 
 ///|
+/// Lookahead helper: checks whether an upcoming `{` begins a brace collection
+/// or comprehension (e.g. `if {x: i | ...}`, `if {}`, `if {1, 2}`) rather than
+/// a statement body `{ expr; ... }`.
+fn Parser::lbrace_is_collection_or_comprehension(self : Parser) -> Bool {
+  let mut idx = self.next_non_trivia_idx(self.pos)
+  guard idx < self.tokens.length() && self.tokens[idx].kind() is LBrace else {
+    return false
+  }
+  idx += 1
+  let mut depth = 0
+  while idx < self.tokens.length() {
+    match self.tokens[idx].kind() {
+      LParen | LBrack | LBrace | TemplateExprStart => depth += 1
+      RParen | RBrack | TemplateExprEnd =>
+        if depth == 0 {
+          return false
+        } else {
+          depth -= 1
+        }
+      RBrace => if depth == 0 { return false } else { depth -= 1 }
+      Colon | Or | Comma if depth == 0 => return true
+      Assign | Unify | Semicolon | Newline | If | Some | Every | Not | Eof if depth ==
+        0 => return false
+      _ => ()
+    }
+    idx += 1
+  }
+  false
+}
+
+///|
 /// Parses either a braced `{ ... }` body or a single-expression `if <expr>` body.
 fn Parser::parse_if_body(self : Parser) -> Unit {
-  if self.peek_kind() is LBrace {
+  if self.peek_kind() is LBrace && !self.lbrace_is_collection_or_comprehension() {
     self.parse_rule_body()
   } else {
     let _ = self.builder.start_node(RuleBody)
@@ -716,7 +747,7 @@ fn Parser::parse_body_stmts(self : Parser, closing : TokenKind) -> Unit {
     self.parse_expr()
     if self.pos == before {
       self.error_at_peek(InvalidExpression, "expected expression in body")
-      self.recover_to_stmt_end()
+      self.recover_to_stmt_end(closing)
     }
     self.eat_inline_trivia()
     if !self.has_newline_ahead() && self.peek_kind() is Semicolon {
@@ -771,9 +802,8 @@ fn Parser::parse_expr(self : Parser) -> Unit {
       }
     }
   }
-  // Trailing `with <ref> as <term>` modifiers (on the same line)
+  // Trailing `with <ref> as <term>` modifiers (allowed across newlines in OPA v1)
   while !self.at_end() &&
-        !self.has_newline_ahead() &&
         self.peek_kind() is With &&
         !self.is_keyword_ref_start() {
     self.parse_with_modifier()
@@ -948,7 +978,7 @@ fn Parser::parse_every_expr(self : Parser) -> Unit {
 ///|
 fn Parser::parse_with_modifier(self : Parser) -> Unit {
   let _ = self.builder.start_node(WithModifier)
-  self.eat_inline_trivia()
+  self.eat_all_trivia()
   self.bump_raw() // 'with'
   self.eat_all_trivia()
   let _ = self.parse_path_ref()
@@ -1283,7 +1313,7 @@ fn Parser::parse_arg_list(self : Parser) -> Unit {
     let before = self.pos
     if !self.parse_infix_term(false, true) {
       self.error_at_peek(InvalidExpression, "expected call argument")
-      self.recover_to_stmt_end()
+      self.recover_to_stmt_end(RParen)
       break
     }
     self.eat_all_trivia()
@@ -1346,7 +1376,7 @@ fn Parser::parse_primary_term(self : Parser) -> Bool {
       let _ = self.builder.start_node(ParenTerm)
       self.bump_raw() // '('
       self.eat_all_trivia()
-      if !self.parse_infix_term(false, true) {
+      if !self.parse_infix_term(true, true) {
         self.error_at_peek(
           InvalidExpression,
           "expected expression inside parentheses",
@@ -1414,7 +1444,9 @@ fn Parser::parse_template_string(self : Parser) -> Unit {
         self.bump_raw() // '{'
         self.eat_all_trivia()
         if self.peek_kind() != TemplateExprEnd && !self.at_end() {
-          if !self.parse_infix_term(false, true) {
+          let before = self.pos
+          self.parse_expr()
+          if self.pos == before {
             self.error_at_peek(
               InvalidExpression,
               "expected expression inside template string `{...}`",
@@ -1458,7 +1490,7 @@ fn Parser::parse_array_or_comprehension(self : Parser) -> Unit {
   // Parse first term with union `|` disabled so `[x | body]` is unambiguous.
   if !self.parse_infix_term(false, false) {
     self.error_at_peek(InvalidExpression, "expected term in array")
-    self.recover_to_stmt_end()
+    self.recover_to_stmt_end(RBrack)
     let _ = self.eat(RBrack)
     self.builder.finish_node()
     return
@@ -1487,7 +1519,7 @@ fn Parser::parse_array_or_comprehension(self : Parser) -> Unit {
     let before = self.pos
     if !self.parse_infix_term(false, true) {
       self.error_at_peek(InvalidExpression, "expected array element")
-      self.recover_to_stmt_end()
+      self.recover_to_stmt_end(RBrack)
       break
     }
     self.eat_all_trivia()
@@ -1533,7 +1565,7 @@ fn Parser::parse_brace_collection_or_comprehension(self : Parser) -> Unit {
   // Parse first term with union `|` disabled so `{x | body}` is unambiguous.
   if !self.parse_infix_term(false, false) {
     self.error_at_peek(InvalidExpression, "expected term in `{...}`")
-    self.recover_to_stmt_end()
+    self.recover_to_stmt_end(RBrace)
     let _ = self.eat(RBrace)
     self.builder.finish_node()
     return
@@ -1573,7 +1605,7 @@ fn Parser::parse_brace_collection_or_comprehension(self : Parser) -> Unit {
       if !self.parse_infix_term(false, true) {
         self.error_at_peek(InvalidExpression, "expected object key")
         self.builder.finish_node()
-        self.recover_to_stmt_end()
+        self.recover_to_stmt_end(RBrace)
         break
       }
       let _ = self.expect(Colon, ExpectedToken, "expected `:` after object key")
@@ -1620,7 +1652,7 @@ fn Parser::parse_brace_collection_or_comprehension(self : Parser) -> Unit {
     let before = self.pos
     if !self.parse_infix_term(false, true) {
       self.error_at_peek(InvalidExpression, "expected set element")
-      self.recover_to_stmt_end()
+      self.recover_to_stmt_end(RBrace)
       break
     }
     self.eat_all_trivia()
