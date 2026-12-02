@@ -30,16 +30,48 @@ pub(all) struct FindingRecord {
 }
 
 ///|
+/// Raised when a number is not a count.
+#derive(Eq, Debug)
+pub(all) suberror CountError {
+  /// The number is less than 0.
+  NegativeCount(Int32)
+}
+
+///|
+/// A number of things: 0 or more.
+#derive(Eq, Compare, Debug)
+struct Count {
+  value : Int32
+}
+
+///|
+pub fn Count::Count(value : Int32) -> Count raise CountError {
+  guard value >= 0 else { raise NegativeCount(value) }
+  { value, }
+}
+
+///|
+/// The length of an array, which is a count by construction.
+pub fn[T] Count::of_length(items : ArrayView[T]) -> Count {
+  { value: items.length(), }
+}
+
+///|
+pub fn Count::to_int(self : Count) -> Int32 {
+  self.value
+}
+
+///|
 /// The counts and the result of one validation run.
 #derive(Eq, Debug)
 pub(all) struct SummaryRecord {
-  errors : Int32
-  warnings : Int32
-  info : Int32
+  errors : Count
+  warnings : Count
+  info : Count
   /// True when the run fails for its strictness.
   fails : Bool
   /// The number of documents in the target set.
-  checked : Int32
+  checked : Count
 }
 
 ///|
@@ -320,3 +352,18 @@ pub extend Line with Eq::{not_equal, equal}
 
 ///|
 pub extend Line with @debug.Debug::{to_repr}
+
+///|
+pub extend CountError with Eq::{not_equal, equal}
+
+///|
+pub extend CountError with @debug.Debug::{to_repr}
+
+///|
+pub extend Count with Eq::{not_equal, equal}
+
+///|
+pub extend Count with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+
+///|
+pub extend Count with @debug.Debug::{to_repr}

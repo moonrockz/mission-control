@@ -7,6 +7,9 @@ priv enum TargetRef {
   FileTarget(String)
   /// A document that a JSONL record names, by bundle label and path.
   DocTarget(@okf.BundleLabel, @okf.BundlePath)
+  /// A record's document after its label is resolved: its store path text.
+  /// Labels can differ between runs, so the command matches the store path.
+  StoreDoc(String)
 }
 
 ///|
@@ -81,7 +84,8 @@ async fn roots_of(
   targets : Array[TargetRef],
   scan_root : String,
   openspec~ : Bool,
-) -> Array[String] raise Stop {
+) -> (Array[String], Array[TargetRef]) raise Stop {
+  let resolved : Array[TargetRef] = []
   // An OpenSpec tree is a bundle when the OpenSpec profile is active.
   let fallback = async fn(dir : String) -> String? noraise {
     match enclosing_root(host.store, dir) {
@@ -130,7 +134,7 @@ async fn roots_of(
               "no OKF bundle holds '\{display_path(host.working_dir, file)}'",
             )
         }
-      DocTarget(label, _) => {
+      DocTarget(label, path) => {
         // A label is the root relative to the working directory, or to the
         // file system root when the run that wrote it had a bundle outside the
         // working directory.
@@ -141,19 +145,26 @@ async fn roots_of(
           store_text("/" + scan_root, text)
         }
         let far = store_text("/", text)
-        if text != "." &&
+        let root = if text != "." &&
           !is_bundle_root(host.store, near) &&
           !is_openspec_root(host.store, near) &&
           (is_bundle_root(host.store, far) || is_openspec_root(host.store, far)) {
-          add(far)
+          far
         } else {
-          add(near)
+          near
         }
+        add(root)
+        // A bundle path starts with `/`; it is relative to the bundle root.
+        let relative = path.to_string().trim_start(chars="/").to_owned()
+        resolved.push(StoreDoc(store_text("/" + root, relative)))
+        continue
       }
+      StoreDoc(_) => ()
     }
+    resolved.push(target)
   }
   // A root inside another root is part of the outer bundle.
-  roots.filter(r => !roots.iter().any(o => o != r && within(r, o)))
+  (roots.filter(r => !roots.iter().any(o => o != r && within(r, o))), resolved)
 }
 
 ///|
@@ -376,7 +387,12 @@ async fn load_inputs(
     .iter()
     .any(u => u is Builtin(OpenSpec)) ||
     request.rules.uses.iter().any(u => u is Builtin(OpenSpec))
-  let roots = roots_of(host, targets, scan_root, openspec=uses_openspec)
+  let (roots, targets) = roots_of(
+    host,
+    targets,
+    scan_root,
+    openspec=uses_openspec,
+  )
   let set = load_roots(host, roots)
   // Labels are relative to the working directory when every bundle is below it.
   let under = if roots.iter().all(r => within(r, scan_root)) {
@@ -384,7 +400,7 @@ async fn load_inputs(
   } else {
     ""
   }
-  let profiles = if uses_openspec { [openspec_profile(set, roots)] } else { [] }
+  let openspec = openspec_profile(set, roots)
   let bundles = []
   for root in roots {
     let relative = if root == under {
@@ -401,7 +417,19 @@ async fn load_inputs(
         )
     }
     let dir = store_dir(root) catch { _ => @okf.StoreDir::root() }
-    bundles.push(@okf.load_bundle(set, root=dir, label~, profiles~))
+    // A profile changes how documents load (derived metadata, assets), so a
+    // bundle that turns one on in its own settings loads with it.
+    let plain = @okf.load_bundle(set, root=dir, label~)
+    let own_openspec = @settings.KbSettings::of_bundle(plain).0.uses
+      .iter()
+      .any(u => u is Builtin(OpenSpec))
+    bundles.push(
+      if uses_openspec || own_openspec {
+        @okf.load_bundle(set, root=dir, label~, profiles=[openspec])
+      } else {
+        plain
+      },
+    )
   }
   let knowledge = @okf.Knowledge(bundles)
   {
@@ -435,6 +463,20 @@ fn target_keys(loaded : Loaded) -> (Array[@okf.DocKey], Array[@okf.StorePath]) {
             add(@okf.DocKey::of(pair.0, pair.1))
           }
         }
+      StoreDoc(file) => {
+        let found = loaded.knowledge
+          .documents()
+          .iter()
+          .find_first(pair => pair.1.store_path().to_string() == file)
+        match found {
+          Some(pair) => add(@okf.DocKey::of(pair.0, pair.1))
+          None =>
+            match (Some(@okf.StorePath::StorePath(file)) catch { _ => None }) {
+              Some(path) => missing.push(path)
+              None => ()
+            }
+        }
+      }
       DocTarget(label, path) =>
         match loaded.knowledge.document({ bundle: label, path, }) {
           Some(_) => add({ bundle: label, path, })
@@ -623,14 +665,20 @@ async fn kb_validate(
       finding_text(knowledge, host.working_dir, f),
     )
   }
-  let errors = report.count(Error)
-  let warnings = report.count(Warning)
-  let info = report.count(Info)
+  let count = (severity : @okf.Severity) => {
+    @output.Count::of_length(
+      report.findings().iter().filter(f => f.severity == severity).collect(),
+    )
+  }
+  let errors = count(Error)
+  let warnings = count(Warning)
+  let info = count(Info)
+  let checked = @output.Count::of_length(target_set)
   let fails = report.fails(strict=request.strict)
   let result = if fails { "fails" } else { "passes" }
   out.record(
-    Summary({ errors, warnings, info, fails, checked: target_set.length(), }),
-    "\{errors} errors, \{warnings} warnings, \{info} info in \{target_set.length()} documents: the check \{result}",
+    Summary({ errors, warnings, info, fails, checked, }),
+    "\{errors.to_int()} errors, \{warnings.to_int()} warnings, \{info.to_int()} info in \{checked.to_int()} documents: the check \{result}",
   )
   out.done(if fails { ExitCode::failure() } else { ExitCode::success() })
 }

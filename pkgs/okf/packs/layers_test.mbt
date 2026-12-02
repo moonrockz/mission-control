@@ -260,3 +260,18 @@ test "validation runs the plan with its findings" {
   // A pack rule runs one time: the profile gives no rules of its own.
   assert_eq(report.of_rule(name("decision-needs-owner")).length(), 1)
 }
+
+///|
+test "a pack below the policy root cannot mark its own rule overridable" {
+  let own = pack_source(
+    ".rules/own.yaml", "pack: own\nrules:\n  - name: bundle-rule\n    overridable: true\n    section: A\n",
+  )
+  let plan = @packs.RulePlan::merge([], @packs.PolicyLayer(), [
+    @packs.Layer::bundle(design(), sources=[own]),
+    @packs.Layer::command_line(disabled=[name("bundle-rule")]),
+  ])
+  guard plan.rule(name("bundle-rule")) is Some(rule) else { fail("rule") }
+  assert_false(rule.overridable)
+  assert_true(rule.active())
+  assert_eq(messages(plan, @packs.rule_override_refused()).length(), 1)
+}

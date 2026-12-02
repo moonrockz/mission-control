@@ -63,11 +63,11 @@ pub fn Record::payload(self : Record) -> Json {
       put_some(fields, "hint", f.hint.map(Json::string))
     }
     Summary(s) => {
-      fields["errors"] = int_json(s.errors)
-      fields["warnings"] = int_json(s.warnings)
-      fields["info"] = int_json(s.info)
+      fields["errors"] = int_json(s.errors.to_int())
+      fields["warnings"] = int_json(s.warnings.to_int())
+      fields["info"] = int_json(s.info.to_int())
       fields["fails"] = Json::boolean(s.fails)
-      fields["checked"] = int_json(s.checked)
+      fields["checked"] = int_json(s.checked.to_int())
     }
     Rule(r) => {
       fields["name"] = Json::string(r.name.to_string())

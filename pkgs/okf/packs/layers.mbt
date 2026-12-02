@@ -392,7 +392,9 @@ fn Merge::add_sources(
             layer,
             pack.origin.to_string(),
             description=rule.description,
-            overridable=rule.overridable,
+            // Only the policy root grants overridability; a pack of a lower
+            // layer cannot mark its own rule overridable.
+            overridable=layer is PolicyRoot && rule.overridable,
             replaces=rule.replaces,
             pack=Some(pack.origin.to_string()),
           )

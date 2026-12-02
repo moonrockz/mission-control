@@ -20,7 +20,7 @@ rules:
     severity: error              # error, warn or info; the default is warn
     select: { type: Decision }   # type, status, tag, bundle, or any frontmatter key
     require: { fields: [owner] } # the check (exactly one, see below)
-    overridable: false           # a bundle or a flag can lower or turn it off
+    overridable: false           # in a configuration pack: bundles and flags may lower or turn it off
     replaces: other-rule         # turns off that rule in the layers below
 tests:
   - fixture: fixtures/missing-owner   # relative to the pack file

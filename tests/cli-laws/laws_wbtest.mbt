@@ -257,11 +257,11 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       })
     1 =>
       Summary({
-        errors: self.pick(1, 50),
-        warnings: self.pick(2, 50),
-        info: self.pick(3, 50),
+        errors: @output.Count::of_length(Array::make(self.pick(1, 50), 0)),
+        warnings: @output.Count::of_length(Array::make(self.pick(2, 50), 0)),
+        info: @output.Count::of_length(Array::make(self.pick(3, 50), 0)),
         fails: self.pick(4, 2) == 0,
-        checked: self.pick(5, 500),
+        checked: @output.Count::of_length(Array::make(self.pick(5, 500), 0)),
       })
     2 =>
       Rule({

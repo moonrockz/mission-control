@@ -45,7 +45,13 @@ test "a line writes v first, then the record key" {
     ),
   )
   let summary = @output.Line::Line(
-    Summary({ errors: 1, warnings: 0, info: 2, fails: true, checked: 4, }),
+    Summary({
+      errors: count(1),
+      warnings: count(0),
+      info: count(2),
+      fails: true,
+      checked: count(4),
+    }),
   )
   inspect(
     summary.to_text(),
@@ -184,4 +190,28 @@ test "test records pass only without missing and unexpected findings" {
   let line = @output.Line::Line(Test(failing))
   assert_true(line.to_text().contains("\"passed\":false"))
   assert_eq(@output.Line::parse(line.to_text()), line)
+}
+
+///|
+fn count(n : Int32) -> @output.Count {
+  @output.Count::Count(n) catch {
+    _ => panic()
+  }
+}
+
+///|
+test "a count is 0 or more" {
+  assert_eq(count(0).to_int(), 0)
+  let refused = try @output.Count::Count(-1) catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+  assert_eq(refused, Some(NegativeCount(-1)))
+  assert_eq(
+    refusal(
+      "{\"v\":\"0.1.0\",\"summary\":{\"errors\":-1,\"warnings\":0,\"info\":0,\"fails\":true,\"checked\":1}}",
+    ),
+    Some(InvalidField(SummaryType, "errors", "is less than 0")),
+  )
 }

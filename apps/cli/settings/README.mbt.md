@@ -28,8 +28,8 @@ kb:
 
 The configuration is the policy root. A bundle and the command line can add
 rules, raise a severity and replace a rule. They can lower a severity or turn
-off a rule only when the configuration lists it in `overridable` (or its pack
-marks it `overridable: true`). The OKF conformance and advisory rules are always
+off a rule only when the configuration lists it in `overridable` (or a pack of the
+configuration marks it `overridable: true`; the flag counts only there). The OKF conformance and advisory rules are always
 overridable. A key that is not a setting, or a value that breaks its rule, is
 reported with its file, and the command goes on.
 

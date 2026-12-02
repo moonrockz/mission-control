@@ -15,6 +15,14 @@ pub let reserved_keys : ReadOnlyArray[String]
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror CountError {
+  NegativeCount(Int32)
+}
+pub fn CountError::equal(Self, Self) -> Bool
+pub fn CountError::not_equal(Self, Self) -> Bool
+pub fn CountError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror LineError {
   NotJson(String)
   NotObject
@@ -39,6 +47,20 @@ pub(all) enum Compatibility {
 pub fn Compatibility::equal(Self, Self) -> Bool
 pub fn Compatibility::not_equal(Self, Self) -> Bool
 pub fn Compatibility::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, @debug.Debug)
+type Count
+pub fn Count::Count(Int32) -> Self raise CountError
+pub fn Count::compare(Self, Self) -> Int32
+pub fn Count::equal(Self, Self) -> Bool
+pub fn Count::not_equal(Self, Self) -> Bool
+pub fn[T] Count::of_length(ArrayView[T]) -> Self
+pub fn Count::op_ge(Self, Self) -> Bool
+pub fn Count::op_gt(Self, Self) -> Bool
+pub fn Count::op_le(Self, Self) -> Bool
+pub fn Count::op_lt(Self, Self) -> Bool
+pub fn Count::to_int(Self) -> Int32
+pub fn Count::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ErrorRecord {
@@ -186,11 +208,11 @@ pub fn Subject::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SummaryRecord {
-  errors : Int32
-  warnings : Int32
-  info : Int32
+  errors : Count
+  warnings : Count
+  info : Count
   fails : Bool
-  checked : Int32
+  checked : Count
 }
 pub fn SummaryRecord::equal(Self, Self) -> Bool
 pub fn SummaryRecord::not_equal(Self, Self) -> Bool

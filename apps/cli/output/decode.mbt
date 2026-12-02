@@ -103,6 +103,14 @@ fn Fields::int(self : Fields, key : String) -> Int32 raise LineError {
 }
 
 ///|
+fn Fields::count(self : Fields, key : String) -> Count raise LineError {
+  let n = self.int(key)
+  Count::Count(n) catch {
+    _ => raise self.fail(key, "is less than 0")
+  }
+}
+
+///|
 fn Fields::int_opt(self : Fields, key : String) -> Int32? raise LineError {
   match self.fields.get(key) {
     None | Some(Null) => None
@@ -249,11 +257,11 @@ fn decode_record(
       })
     SummaryType =>
       Summary({
-        errors: f.int("errors"),
-        warnings: f.int("warnings"),
-        info: f.int("info"),
+        errors: f.count("errors"),
+        warnings: f.count("warnings"),
+        info: f.count("info"),
         fails: f.bool("fails"),
-        checked: f.int("checked"),
+        checked: f.count("checked"),
       })
     RuleType =>
       Rule({

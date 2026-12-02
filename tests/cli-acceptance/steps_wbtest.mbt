@@ -68,9 +68,9 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
       guard records_of(o).last() is Some(Summary(s)) else {
         fail("the last record is not a summary")
       }
-      @expect.expect((s.errors, s.warnings, s.checked, s.fails)).to_equal(
-        (errors, warnings, checked, result == "fails"),
-      )
+      @expect.expect(
+        (s.errors.to_int(), s.warnings.to_int(), s.checked.to_int(), s.fails),
+      ).to_equal((errors, warnings, checked, result == "fails"))
     },
   )
   setup.then1("standard error mentions {string}", (text : String) => {

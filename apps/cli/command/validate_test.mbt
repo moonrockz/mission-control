@@ -76,14 +76,17 @@ async test "a directory: every document, and the summary is last" {
   let outcome = validate(["docs"])
   assert_eq(findings(outcome), ["link-broken /decisions/0001.md"])
   let s = summary(outcome)
-  assert_eq((s.errors, s.warnings, s.fails, s.checked), (0, 1, false, 3))
+  assert_eq(
+    (s.errors.to_int(), s.warnings.to_int(), s.fails, s.checked.to_int()),
+    (0, 1, false, 3),
+  )
   assert_eq(outcome.exit.to_int(), 0)
 }
 
 ///|
 async test "no target is the working directory" {
   let outcome = validate([])
-  assert_eq(summary(outcome).checked, 3)
+  assert_eq(summary(outcome).checked.to_int(), 3)
 }
 
 ///|
@@ -101,7 +104,7 @@ async test "a v0.2 concept without a type is an error" {
 async test "a file: only its findings, and a broken link it holds" {
   let one = validate(["docs/decisions/0001.md"])
   assert_eq(findings(one), ["link-broken /decisions/0001.md"])
-  assert_eq(summary(one).checked, 1)
+  assert_eq(summary(one).checked.to_int(), 1)
   let two = validate(["docs/decisions/0002.md"])
   assert_eq(findings(two), [])
 }
@@ -116,7 +119,7 @@ async test "a target that does not exist is a usage error" {
 ///|
 async test "select keeps the documents that match every filter" {
   let outcome = validate(["docs", "--select", "tag=platform"])
-  assert_eq(summary(outcome).checked, 1)
+  assert_eq(summary(outcome).checked.to_int(), 1)
   assert_eq(findings(outcome), [])
 }
 
@@ -124,12 +127,12 @@ async test "select keeps the documents that match every filter" {
 async test "related documents in both directions" {
   // 0002 is linked from 0001 and from the index.
   let outcome = validate(["docs/decisions/0002.md", "--related"])
-  assert_eq(summary(outcome).checked, 3)
+  assert_eq(summary(outcome).checked.to_int(), 3)
   assert_eq(findings(outcome), ["link-broken /decisions/0001.md"])
   let out = validate([
     "docs/decisions/0002.md", "--related", "--direction", "out",
   ])
-  assert_eq(summary(out).checked, 1)
+  assert_eq(summary(out).checked.to_int(), 1)
 }
 
 ///|
@@ -137,7 +140,7 @@ async test "standard input: finding records name their documents" {
   let first = validate(["docs"])
   let piped = stdout(first).filter(l => l.contains("\"finding\"")).join("\n")
   let outcome = validate(["--stdin"], stdin=piped)
-  assert_eq(summary(outcome).checked, 1)
+  assert_eq(summary(outcome).checked.to_int(), 1)
   assert_eq(findings(outcome), ["link-broken /decisions/0001.md"])
   let bad = validate(["--stdin"], stdin="{\"v\":\"0.1.0\",\"summary\":{}}\n")
   assert_eq(bad.exit.to_int(), 2)
@@ -229,7 +232,7 @@ async test "an OpenSpec tree is a bundle when the OpenSpec profile is active" {
   assert_true(stderr(without)[0].contains("no OKF bundle"))
   let with_profile = validate(["openspec", "--use", "openspec"], files~)
   assert_eq(with_profile.exit.to_int(), 0)
-  assert_true(summary(with_profile).checked >= 1)
+  assert_true(summary(with_profile).checked.to_int() >= 1)
 }
 
 ///|
@@ -262,4 +265,44 @@ async test "a record label from a run outside the working directory resolves" {
   let again = validate(["--stdin"], files~, stdin=piped)
   assert_eq(again.exit.to_int(), 0)
   assert_true(findings(again).contains("link-broken /a.md"))
+}
+
+///|
+async test "a piped label still finds its document when this run names the bundle differently" {
+  let files = decisions +
+    [
+      ("srv/kb/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      ("srv/kb/a.md", "---\ntype: Note\n---\n"),
+    ]
+  // With a bundle outside /w, the first run labels the docs bundle `w/docs`.
+  let first = validate(["docs", "/srv/kb"], files~)
+  let piped = stdout(first)
+    .filter(l => {
+      l.contains("\"finding\"") && l.contains("\"bundle\":\"w/docs\"")
+    })
+    .join("\n")
+  assert_true(piped.length() > 0)
+  // The second run loads only /w/docs and labels it `docs`.
+  let again = validate(["--stdin"], files~, stdin=piped)
+  assert_eq(summary(again).checked.to_int(), 1)
+  assert_eq(findings(again), ["link-broken /decisions/0001.md"])
+}
+
+///|
+async test "a bundle that turns on the OpenSpec profile loads with it" {
+  let files = [
+    (
+      "w/kb/index.md", "---\nokf_version: \"0.3\"\nx-mission-control:\n  use: [openspec]\n---\n",
+    ),
+    (
+      "w/kb/specs/demo/spec.md", "# demo Specification\n\n## Purpose\nShow the demo.\n\n## Requirements\n\n### Requirement: Demo\nThe demo works well.\n\n#### Scenario: Works\n- **WHEN** a user runs it\n- **THEN** it works\n",
+    ),
+  ]
+  let outcome = validate(["kb"], files~)
+  assert_true(
+    findings(outcome)
+    .iter()
+    .any(f => f.has_prefix("openspec-requirement-not-ears")),
+    msg=findings(outcome).join("; "),
+  )
 }
