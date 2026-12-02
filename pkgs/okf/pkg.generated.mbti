@@ -83,6 +83,14 @@ pub fn validate(Knowledge, ArrayView[RuleSet], &Clock, config? : ValidationConfi
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror DepthError {
+  InvalidDepth(Int32)
+}
+pub fn DepthError::equal(Self, Self) -> Bool
+pub fn DepthError::not_equal(Self, Self) -> Bool
+pub fn DepthError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror DocRefError {
   NotADocRef(String)
   BadLabel(text~ : String, error~ : ValueError)
@@ -580,6 +588,7 @@ pub(all) enum FindingSubject {
   Stray(StorePath)
   ProfileSubject(String)
   ConfigSubject
+  PackSubject(String)
 }
 pub fn FindingSubject::bundle(Self) -> BundleLabel?
 pub fn FindingSubject::equal(Self, Self) -> Bool
@@ -624,11 +633,13 @@ pub fn GitHubSource::to_repr(Self) -> @debug.Repr
 type Graph
 pub fn Graph::backlinks(Self, DocKey) -> Array[Edge]
 pub fn Graph::broken(Self) -> Array[Edge]
+pub fn Graph::broken_links_to(Self, StorePath) -> Array[DocKey]
 pub fn Graph::build(Knowledge, resolver? : &LinkResolver, profiles? : ArrayView[&Profile]) -> Self
 pub fn Graph::edges(Self) -> ReadOnlyArray[Edge]
 pub fn Graph::linked_from(Self, DocKey) -> Array[DocKey]
 pub fn Graph::orphans(Self, Knowledge, count_index_links? : Bool) -> Array[DocKey]
 pub fn Graph::outbound(Self, DocKey) -> Array[Edge]
+pub fn Graph::related(Self, ArrayView[DocKey], RelatedDepth, LinkDirection, missing? : ArrayView[StorePath]) -> Array[DocKey]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Header {
@@ -763,9 +774,11 @@ pub struct Issue {
   hint : String?
 }
 pub fn Issue::at(Bundle, Document, String, line? : Int32, hint? : String) -> Self
+pub fn Issue::config(String, hint? : String) -> Self
 pub fn Issue::equal(Self, Self) -> Bool
 pub fn Issue::in_bundle(DocKey, String, line? : Int32, hint? : String) -> Self
 pub fn Issue::not_equal(Self, Self) -> Bool
+pub fn Issue::pack(String, String, line? : Int32, hint? : String) -> Self
 pub fn Issue::stray(StorePath, String, hint? : String) -> Self
 pub fn Issue::to_repr(Self) -> @debug.Repr
 
@@ -847,6 +860,16 @@ pub(all) enum LinkBase {
 pub fn LinkBase::equal(Self, Self) -> Bool
 pub fn LinkBase::not_equal(Self, Self) -> Bool
 pub fn LinkBase::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LinkDirection {
+  Outgoing
+  Incoming
+  Both
+}
+pub fn LinkDirection::equal(Self, Self) -> Bool
+pub fn LinkDirection::not_equal(Self, Self) -> Bool
+pub fn LinkDirection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LinkKind {
@@ -1187,11 +1210,27 @@ pub fn RegisterName::to_repr(Self) -> @debug.Repr
 pub fn RegisterName::to_string(Self) -> String
 pub impl Show for RegisterName
 
+#derive(Compare, Eq, @debug.Debug)
+type RelatedDepth
+pub fn RelatedDepth::RelatedDepth(Int32) -> Self raise DepthError
+pub fn RelatedDepth::compare(Self, Self) -> Int32
+pub fn RelatedDepth::equal(Self, Self) -> Bool
+pub fn RelatedDepth::not_equal(Self, Self) -> Bool
+pub fn RelatedDepth::one() -> Self
+pub fn RelatedDepth::op_ge(Self, Self) -> Bool
+pub fn RelatedDepth::op_gt(Self, Self) -> Bool
+pub fn RelatedDepth::op_le(Self, Self) -> Bool
+pub fn RelatedDepth::op_lt(Self, Self) -> Bool
+pub fn RelatedDepth::steps(Self) -> Int32
+pub fn RelatedDepth::to_repr(Self) -> @debug.Repr
+
 type Report
 pub fn Report::count(Self, Severity) -> Int32
 pub fn Report::fails(Self, strict? : Bool) -> Bool
 pub fn Report::findings(Self) -> ReadOnlyArray[Finding]
+pub fn Report::merge(ArrayView[Self]) -> Self
 pub fn Report::of_rule(Self, RuleName) -> Array[Finding]
+pub fn Report::restrict(Self, ArrayView[DocKey]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Resolution {
@@ -1207,7 +1246,9 @@ pub fn Resolution::to_repr(Self) -> @debug.Repr
 type Rule
 pub fn Rule::Rule(RuleName, Severity, (ValidationContext) -> Array[Issue]) -> Self
 pub fn Rule::name(Self) -> RuleName
+pub fn Rule::run(Self, ValidationContext) -> Array[Issue]
 pub fn Rule::severity(Self) -> Severity
+pub fn Rule::with_severity(Self, Severity) -> Self
 
 #derive(Eq, Hash, @debug.Debug)
 type RuleName

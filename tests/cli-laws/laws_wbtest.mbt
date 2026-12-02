@@ -1,0 +1,337 @@
+///|
+/// A record version from three small parts. Every case is a valid version,
+/// and shrinking keeps it valid.
+#derive(Debug)
+priv struct VersionCase {
+  major : UInt32
+  minor : UInt32
+  patch : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for VersionCase with fn arbitrary(size, state) {
+  let (major, minor, patch) : (UInt32, UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  // Small parts make equal major and minor parts frequent.
+  { major: major % 3, minor: minor % 3, patch: patch % 4, }
+}
+
+///|
+impl @shrink.Shrink for VersionCase with fn shrink(self) {
+  @shrink.Shrink::shrink((self.major, self.minor, self.patch)).map(p => {
+    major: p.0 % 3,
+    minor: p.1 % 3,
+    patch: p.2 % 4,
+  })
+}
+
+///|
+fn VersionCase::text(self : VersionCase) -> String {
+  "\{self.major}.\{self.minor}.\{self.patch}"
+}
+
+///|
+fn VersionCase::version(self : VersionCase) -> @output.RecordVersion {
+  @output.RecordVersion::RecordVersion(self.text()) catch {
+    _ => panic()
+  }
+}
+
+///|
+/// The compatibility line of a version, from the rule in the spec.
+fn VersionCase::line(self : VersionCase) -> (UInt32, UInt32) {
+  if self.major == 0 {
+    (0, self.minor)
+  } else {
+    (self.major, 0)
+  }
+}
+
+///|
+test "law: a version reads itself" {
+  @expect.for_all(
+    (v : VersionCase) => {
+      @expect.expect(v.version().reads(v.version()), label=v.text()).to_equal(
+        Compatible,
+      )
+    },
+    count=300,
+    max_size=20,
+    max_shrinks=100,
+    seed=3001,
+  )
+}
+
+///|
+test "law: compatibility is symmetric and follows the compatibility line" {
+  @expect.for_all(
+    (pair : (VersionCase, VersionCase)) => {
+      let (a, b) = pair
+      let expected : @output.Compatibility = if a.line() == b.line() {
+        Compatible
+      } else {
+        Incompatible
+      }
+      @expect.expect_all(s => {
+        s
+        .expect(
+          a.version().reads(b.version()),
+          label="\{a.text()} reads \{b.text()}",
+        )
+        .to_equal(expected)
+        s
+        .expect(
+          b.version().reads(a.version()),
+          label="\{b.text()} reads \{a.text()}",
+        )
+        .to_equal(expected)
+      })
+    },
+    count=500,
+    max_size=20,
+    max_shrinks=100,
+    seed=3002,
+  )
+}
+
+///|
+test "law: before 1.0.0 a minor change breaks and a patch change does not" {
+  @expect.for_all(
+    (v : VersionCase) => {
+      let zero = { ..v, major: 0, }
+      let next_patch = { ..zero, patch: zero.patch + 1, }
+      let next_minor = { ..zero, minor: zero.minor + 1, }
+      @expect.expect_all(s => {
+        s
+        .expect(zero.version().reads(next_patch.version()), label="patch")
+        .to_equal(Compatible)
+        s
+        .expect(zero.version().reads(next_minor.version()), label="minor")
+        .to_equal(Incompatible)
+      })
+    },
+    count=200,
+    max_size=20,
+    max_shrinks=100,
+    seed=3003,
+  )
+}
+
+///|
+/// Generation choices for one record. Every record it builds is valid by
+/// construction, and shrinking the choices keeps it valid.
+#derive(Debug)
+priv struct RecordCase {
+  choices : ReadOnlyArray[UInt32]
+}
+
+///|
+impl @quickcheck.Arbitrary for RecordCase with fn arbitrary(size, state) {
+  { choices: @quickcheck.Arbitrary::arbitrary(size, state), }
+}
+
+///|
+impl @shrink.Shrink for RecordCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.choices).map(c => { choices: c, })
+}
+
+///|
+fn RecordCase::pick(self : RecordCase, i : Int32, n : Int32) -> Int32 {
+  if self.choices.is_empty() {
+    0
+  } else {
+    (self.choices[i % self.choices.length()] % n.reinterpret_as_uint()).reinterpret_as_int()
+  }
+}
+
+///|
+/// Texts with characters that JSON must escape or that are outside ASCII.
+let texts : Array[String] = [
+  "", "plain", "quote \" and \\ backslash", "line\nbreak\ttab", "ünïcödé 🌙 目標",
+  "control \u{01}", "/slash/",
+]
+
+///|
+let rule_names : Array[String] = [
+  "decision-needs-owner", "link-broken", "rule-pack-invalid",
+]
+
+///|
+let labels : Array[String] = ["design", "specs"]
+
+///|
+let paths : Array[String] = ["/index.md", "/decisions/0001.md", "/café.md"]
+
+///|
+fn RecordCase::text(self : RecordCase, i : Int32) -> String {
+  texts[self.pick(i, texts.length())]
+}
+
+///|
+fn RecordCase::text_opt(self : RecordCase, i : Int32) -> String? {
+  if self.pick(i, 2) == 0 {
+    None
+  } else {
+    Some(self.text(i + 1))
+  }
+}
+
+///|
+fn RecordCase::rule(self : RecordCase, i : Int32) -> @okf.RuleName {
+  @okf.RuleName::RuleName(rule_names[self.pick(i, rule_names.length())]) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn RecordCase::path(self : RecordCase, i : Int32) -> @okf.BundlePath {
+  @okf.BundlePath::BundlePath(paths[self.pick(i, paths.length())]) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn RecordCase::severity(self : RecordCase, i : Int32) -> @okf.Severity {
+  match self.pick(i, 3) {
+    0 => Error
+    1 => Warning
+    _ => Info
+  }
+}
+
+///|
+fn RecordCase::subject(self : RecordCase, i : Int32) -> @output.Subject {
+  match self.pick(i, 5) {
+    0 =>
+      Document(
+        @okf.BundleLabel::BundleLabel(labels[self.pick(i + 1, labels.length())]) catch {
+          _ => panic()
+        },
+        self.path(i + 2),
+      )
+    1 =>
+      Stray(
+        @okf.StorePath::StorePath(paths[self.pick(i + 1, paths.length())]) catch {
+          _ => panic()
+        },
+      )
+    2 => Profile(self.text(i + 1))
+    3 => Pack(self.text(i + 1))
+    _ => Config
+  }
+}
+
+///|
+fn RecordCase::expected(
+  self : RecordCase,
+  i : Int32,
+) -> Array[@output.ExpectedFinding] {
+  let n = self.pick(i, 3)
+  Array::makei(n, j => {
+    rule: self.rule(i + j * 3 + 1),
+    path: self.path(i + j * 3 + 2),
+    line: if self.pick(i + j * 3 + 3, 2) == 0 {
+      None
+    } else {
+      Some(self.pick(i + j, 500) + 1)
+    },
+  })
+}
+
+///|
+fn RecordCase::record(self : RecordCase) -> @output.Record {
+  match self.pick(0, 7) {
+    0 =>
+      Finding({
+        severity: self.severity(1),
+        rule: self.rule(2),
+        subject: self.subject(3),
+        line: if self.pick(6, 2) == 0 {
+          None
+        } else {
+          Some(self.pick(7, 1000) + 1)
+        },
+        message: self.text(8),
+        hint: self.text_opt(9),
+      })
+    1 =>
+      Summary({
+        errors: @output.Count::of_length(Array::make(self.pick(1, 50), 0)),
+        warnings: @output.Count::of_length(Array::make(self.pick(2, 50), 0)),
+        info: @output.Count::of_length(Array::make(self.pick(3, 50), 0)),
+        fails: self.pick(4, 2) == 0,
+        checked: @output.Count::of_length(Array::make(self.pick(5, 500), 0)),
+      })
+    2 =>
+      Rule({
+        name: self.rule(1),
+        severity: self.severity(2),
+        default_severity: self.severity(3),
+        source: self.text(4),
+        layer: self.text(5),
+        overridable: self.pick(6, 2) == 0,
+        replaces: if self.pick(7, 2) == 0 {
+          None
+        } else {
+          Some(self.rule(8))
+        },
+        description: self.text_opt(9),
+      })
+    3 =>
+      Profile({
+        name: self.text(1),
+        description: self.text(2),
+        keys: ReadOnlyArray::from_array(
+          Array::makei(self.pick(3, 3), j => self.text(4 + j)),
+        ),
+        rules: ReadOnlyArray::from_array(
+          Array::makei(self.pick(5, 3), j => self.rule(6 + j)),
+        ),
+      })
+    4 =>
+      Test({
+        pack: self.text(1),
+        fixture: self.text(2),
+        missing: ReadOnlyArray::from_array(self.expected(3)),
+        unexpected: ReadOnlyArray::from_array(self.expected(13)),
+        error: self.text_opt(20),
+      })
+    5 =>
+      Setting({
+        key: self.text(1),
+        value: match self.pick(2, 4) {
+          0 => Json::string(self.text(3))
+          1 => Json::boolean(true)
+          2 => Json::array([Json::string(self.text(4))])
+          _ => Json::null()
+        },
+        origin: self.text(5),
+      })
+    _ => Error({ message: self.text(1), path: self.text_opt(2), })
+  }
+}
+
+///|
+test "law: a written line reads back as the same line" {
+  @expect.for_all(
+    (input : RecordCase) => {
+      let line = @output.Line::Line(input.record())
+      let text = line.to_text()
+      @expect.expect_all(s => {
+        s.expect(text.contains("\n"), label="one line: \{text}").to_equal(false)
+        let read = @output.Line::parse(text) catch {
+          e => {
+            s.expect(Some(e), label="parse \{text}").to_equal(None)
+            return
+          }
+        }
+        s.expect(read, label=text).to_equal(line)
+      })
+    },
+    count=500,
+    max_size=20,
+    max_shrinks=200,
+    seed=3004,
+  )
+}

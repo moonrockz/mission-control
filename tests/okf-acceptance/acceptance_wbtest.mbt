@@ -12,6 +12,12 @@ async test "OKF acceptance scenarios" {
         "okf-acceptance/features/validation.feature",
       ),
       @moonspec.FeatureSource::File("okf-acceptance/features/editing.feature"),
+      @moonspec.FeatureSource::File(
+        "okf-acceptance/features/rule-packs.feature",
+      ),
+      @moonspec.FeatureSource::File(
+        "okf-acceptance/features/rule-layers.feature",
+      ),
     ]),
   )
 }

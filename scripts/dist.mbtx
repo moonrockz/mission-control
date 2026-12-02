@@ -23,7 +23,7 @@ import {
 /// `build` cross-compiles four native binaries with zig and builds the two wasm files. It does not build
 /// windows-x64: a cross-built Windows binary reads its arguments wrongly, because moon picks the `platform`
 /// setting of `core` from the host OS. `build-windows` builds that binary natively and runs on Windows only.
-/// `pack` needs all five binaries. It writes the eight release files to `dist/`: five archives, `mission-control.wasm`, `mission-control-gc.wasm`
+/// `pack` needs all five binaries. It writes the seven release files to `dist/`: five archives, `mission-control.wasm`
 /// and `checksums.txt`. With no argument, the script runs `build` and then `pack`.
 ///
 /// A second argument `tools` selects the tools CLI (`apps/tools`) in place of the main CLI. Its outputs are the
@@ -178,10 +178,10 @@ fn DistTarget::parse(text : String) -> DistTarget? {
 }
 
 ///|
-/// A wasm backend that the release builds.
+/// A wasm backend that the release builds. The CLI ships only `wasm`: its
+/// `async fn main` and file store have no wasm-gc backend.
 enum WasmBackend {
   Wasm
-  WasmGc
 }
 
 ///|
@@ -189,15 +189,11 @@ enum WasmBackend {
 fn WasmBackend::name(self : WasmBackend) -> String {
   match self {
     Wasm => "wasm"
-    WasmGc => "wasm-gc"
   }
 }
 
 ///|
 let wasm_name : String = "mission-control.wasm"
-
-///|
-let wasm_gc_name : String = "mission-control-gc.wasm"
 
 ///|
 let checksums_name : String = "checksums.txt"
@@ -234,12 +230,11 @@ fn binary_name(product : Product, target : DistTarget) -> String {
 }
 
 ///|
-/// The names of the files that the dist directory must hold: eight for the CLI, six for the tools.
+/// The names of the files that the dist directory must hold: seven for the CLI, six for the tools.
 fn expected_outputs(product : Product) -> Array[String] {
   let names = dist_targets.map(t => archive_name(product, t))
   if product.has_wasm() {
     names.push(wasm_name)
-    names.push(wasm_gc_name)
   }
   names.push(checksums_name)
   names
@@ -408,7 +403,7 @@ async fn build(product : Product) -> Unit {
   args.push(product.package_path())
   run_step("Cross-compiling the native binaries", "mise", args)
   if product.has_wasm() {
-    for wasm in [Wasm, WasmGc] {
+    for wasm in [Wasm] {
       run_step("Building \{wasm.name()}", "moon", [
         "build",
         product.package_path(),
@@ -497,7 +492,6 @@ async fn pack(product : Product) -> Unit {
   }
   if product.has_wasm() {
     written.push((wasm_name, read_bytes(wasm_output(product, Wasm))))
-    written.push((wasm_gc_name, read_bytes(wasm_output(product, WasmGc))))
   }
   for file in written {
     @fs.write_file("\{dist_dir}/\{file.0}", file.1)

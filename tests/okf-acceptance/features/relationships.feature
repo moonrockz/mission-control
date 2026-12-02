@@ -133,3 +133,19 @@ Feature: OKF relationships
     And the file "v3/skills/run-on-bq.md" with the text "---\ntype: Playbook\n---\n"
     When the bundle at "v3" is loaded
     Then the backlinks of "/skills/run-on-bq.md" are ""
+
+  Scenario: Related documents in both directions at depth 1
+    When the bundle at "" is loaded
+    Then the documents related to "/tables/customers.md" at depth 1 in direction "both" are "/metrics/revenue.md, /tables/customers.md, /tables/orders.md"
+
+  Scenario: Related documents that a document relies on
+    When the bundle at "" is loaded
+    Then the documents related to "/tables/orders.md" at depth 1 in direction "out" are "/metrics/revenue.md, /tables/customers.md, /tables/orders.md"
+
+  Scenario: Related documents stop at the index
+    When the bundle at "" is loaded
+    Then the documents related to "/tables/customers.md" at depth 2 in direction "in" are "/index.md, /metrics/revenue.md, /tables/customers.md, /tables/orders.md"
+
+  Scenario: Documents that still link to a missing file
+    When the bundle at "" is loaded
+    Then the documents with a broken link to "tables/returns.md" are "/tables/orders.md"

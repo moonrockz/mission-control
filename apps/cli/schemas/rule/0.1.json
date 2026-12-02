@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/rule/0.1.json",
+  "title": "rule record, version 0.1",
+  "description": "One active rule. The object under the key \"rule\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "name",
+    "severity",
+    "default_severity",
+    "source",
+    "layer",
+    "overridable"
+  ],
+  "properties": {
+    "name": {
+      "description": "The rule name, in kebab case.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "severity": {
+      "description": "The effective severity.",
+      "type": "string",
+      "enum": [
+        "error",
+        "warn",
+        "info"
+      ],
+      "x-since": "0.1.0"
+    },
+    "default_severity": {
+      "description": "The severity that the rule source gives.",
+      "type": "string",
+      "enum": [
+        "error",
+        "warn",
+        "info"
+      ],
+      "x-since": "0.1.0"
+    },
+    "source": {
+      "description": "Where the rule comes from, such as advisory, openspec or a pack path.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "layer": {
+      "description": "The layer that set the effective severity.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "overridable": {
+      "description": "True when a bundle or a flag can lower or turn off the rule.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "replaces": {
+      "description": "The rule that this rule replaces.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "description": {
+      "description": "Text for people: what the rule checks.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

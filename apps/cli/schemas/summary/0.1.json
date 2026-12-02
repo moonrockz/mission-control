@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/summary/0.1.json",
+  "title": "summary record, version 0.1",
+  "description": "The counts and the result of one validation run. The object under the key \"summary\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "errors",
+    "warnings",
+    "info",
+    "fails",
+    "checked"
+  ],
+  "properties": {
+    "errors": {
+      "description": "The number of error findings.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "warnings": {
+      "description": "The number of warning findings.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "info": {
+      "description": "The number of information findings.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "fails": {
+      "description": "True when the run fails for its strictness.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "checked": {
+      "description": "The number of documents in the target set.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    }
+  }
+}

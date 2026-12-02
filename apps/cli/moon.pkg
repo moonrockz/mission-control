@@ -1,13 +1,29 @@
 pkgtype(kind: "executable")
 
 import {
-  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-cli/command",
+  "moonrockz/okf",
+  "moonrockz/okf/fs" @okf_fs,
+  "moonrockz/okf/provider",
+  "moonrockz/moon-lander-config" @config,
+  "moonbitlang/async",
+  "moonbitlang/async/stdio",
   "moonbitlang/core/env",
 }
 
-options(
-  targets: {
-    "args_js.mbt": [ "js" ],
-    "args_native.mbt": [ "native", "wasm", "wasm-gc" ],
-  },
-)
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+} for "wbtest"
+
+// MoonBit 0.10.22 requires `moonbitlang/async` for `async fn main` ([4037]),
+// yet reports it as `unused_package` ([0029]) when nothing references `@async` directly.
+// Remove this override once the compiler credits `async fn main` or the package moves to `moonbitlang/core/async`.
+
+warnings = "-unused_package"
+
+// The executable reads bundles and configuration files through the OKF file
+// store (`moonrockz/okf/fs`), which supports native and wasm only. The shipped
+// forms are the native release binaries and `moonx` (wasm). The pure command
+// packages under apps/cli build on all four targets.
+
+supported_targets = "native+wasm"

@@ -3,6 +3,7 @@ import {
   "moonbitlang/x/fs",
   "moonrockz/okf",
   "moonrockz/okf/edit",
+  "moonrockz/okf/packs",
   "moonrockz/moonspec/async" @moonspec,
   "moonrockz/expect",
   "moonbitlang/core/json",

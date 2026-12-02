@@ -1,0 +1,169 @@
+Feature: kb validate
+  kb validate checks bundles, a set of documents or one document. Every rule
+  reads the whole bundle; the targets choose which findings the command reports.
+
+  Background:
+    Given the file "docs/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Design
+      description: Decisions
+      ---
+      * [Use YAML](/decisions/0001.md) - Use YAML
+      * [Use TOML](/decisions/0002.md) - Use TOML
+      """
+    And the file "docs/decisions/0001.md":
+      """
+      ---
+      type: Decision
+      title: Use YAML
+      description: Use YAML
+      ---
+      See [the intent](/intents/0009.md) and [the other](/decisions/0002.md).
+      """
+    And the file "docs/decisions/0002.md":
+      """
+      ---
+      type: Decision
+      title: Use TOML
+      description: Use TOML
+      tags: [platform]
+      ---
+      """
+    And the file "rules/house.yaml":
+      """
+      pack: house
+      rules:
+        - name: decision-needs-context
+          select: { type: Decision }
+          section: Context
+      """
+
+  Scenario: Valid bundle
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings are "warn link-broken /decisions/0001.md"
+    And the summary has 0 errors and 1 warnings for 3 documents, and "passes"
+    And the exit code is 0
+
+  Scenario: No target is the working directory
+    When I run "mission-control kb validate --format jsonl"
+    Then the summary has 0 errors and 1 warnings for 3 documents, and "passes"
+
+  Scenario: Bundle with an error
+    Given the file "old/index.md":
+      """
+      ---
+      okf_version: "0.2"
+      ---
+      """
+    And the file "old/a.md":
+      """
+      ---
+      type: ""
+      ---
+      """
+    When I run "mission-control kb validate old --format jsonl"
+    Then the findings include "error concept-missing-type /a.md"
+    And the exit code is 1
+
+  Scenario: One document
+    When I run "mission-control kb validate docs/decisions/0002.md --format jsonl"
+    Then the findings are ""
+    And the summary has 0 errors and 0 warnings for 1 documents, and "passes"
+
+  Scenario: Broken link found from the target
+    When I run "mission-control kb validate docs/decisions/0001.md --format jsonl"
+    Then the findings are "warn link-broken /decisions/0001.md"
+
+  Scenario: Path that does not exist
+    When I run "mission-control kb validate nothing-here"
+    Then the exit code is 2
+    And standard error mentions "nothing-here"
+
+  Scenario: Filter by type and by tag
+    When I run "mission-control kb validate docs --select type=Decision --select tag=platform --format jsonl"
+    Then the summary has 0 errors and 0 warnings for 1 documents, and "passes"
+
+  Scenario: Findings piped back in
+    Given standard input:
+      """
+      {"v":"0.1.0","finding":{"severity":"warn","rule":"link-broken","subject":"document","bundle":"docs","path":"/decisions/0001.md","message":"m"}}
+      """
+    When I run "mission-control kb validate --stdin --format jsonl"
+    Then the findings are "warn link-broken /decisions/0001.md"
+    And the summary has 0 errors and 1 warnings for 1 documents, and "passes"
+
+  Scenario: Record without a document
+    Given standard input:
+      """
+      {"v":"0.1.0","summary":{"errors":0,"warnings":0,"info":0,"fails":false,"checked":0}}
+      """
+    When I run "mission-control kb validate --stdin"
+    Then the exit code is 2
+    And standard error mentions "line 1"
+
+  Scenario: Default depth and direction
+    When I run "mission-control kb validate docs/decisions/0002.md --related --format jsonl"
+    Then the summary has 0 errors and 1 warnings for 3 documents, and "passes"
+
+  Scenario: Only dependents
+    When I run "mission-control kb validate docs/decisions/0001.md --related --direction in --format jsonl"
+    Then the summary has 0 errors and 1 warnings for 2 documents, and "passes"
+
+  Scenario: Depth zero
+    When I run "mission-control kb validate docs --related=0"
+    Then the exit code is 2
+
+  Scenario: Unknown direction
+    When I run "mission-control kb validate docs --related --direction up"
+    Then the exit code is 2
+    And standard error mentions "up"
+
+  Scenario: Rule pack
+    When I run "mission-control kb validate docs --use rules/house.yaml --format jsonl"
+    Then the findings include "warn decision-needs-context /decisions/0001.md"
+    And the findings include "warn decision-needs-context /decisions/0002.md"
+
+  Scenario: A rule source that does not exist
+    When I run "mission-control kb validate docs --use rules/none.yaml"
+    Then the exit code is 2
+    And standard error mentions "rules/none.yaml"
+
+  Scenario: No rule sources
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings do not include "warn decision-needs-context /decisions/0001.md"
+
+  Scenario: Invalid rule pack with a file target
+    Given the file "rules/bad.yaml":
+      """
+      pack: bad
+      rules:
+        - name: Bad_Name
+          section: Context
+      """
+    When I run "mission-control kb validate docs/decisions/0002.md --use rules/bad.yaml --format jsonl"
+    Then the findings include "error rule-pack-invalid rules/bad.yaml"
+
+  Scenario: Warning only
+    When I run "mission-control kb validate docs"
+    Then the exit code is 0
+
+  Scenario: Warning only in strict mode
+    When I run "mission-control kb validate docs --strict"
+    Then the exit code is 1
+
+  Scenario: Raise a severity
+    When I run "mission-control kb validate docs --severity link-broken=error --format jsonl"
+    Then the findings are "error link-broken /decisions/0001.md"
+    And the exit code is 1
+
+  Scenario: Unknown level
+    When I run "mission-control kb validate docs --severity link-broken=loud"
+    Then the exit code is 2
+    And standard error mentions "loud"
+
+  Scenario: Unknown command
+    When I run "mission-control nope"
+    Then the exit code is 2
+    And standard error mentions "unknown command 'nope'"

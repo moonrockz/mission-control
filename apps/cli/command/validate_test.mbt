@@ -1,0 +1,308 @@
+///|
+let decisions : Array[(String, String)] = [
+  (
+    "w/docs/index.md", "---\nokf_version: \"0.3\"\ntitle: Design\ndescription: Decisions\n---\n* [Use YAML](/decisions/0001.md) - Use YAML\n* [Use TOML](/decisions/0002.md) - Use TOML\n",
+  ),
+  (
+    "w/docs/decisions/0001.md", "---\ntype: Decision\ntitle: Use YAML\ndescription: Use YAML\n---\nSee [the intent](/intents/0009.md) and [two](/decisions/0002.md).\n",
+  ),
+  (
+    "w/docs/decisions/0002.md", "---\ntype: Decision\ntitle: Use TOML\ndescription: Use TOML\ntags: [platform]\n---\n",
+  ),
+]
+
+///|
+let owner_pack : String =
+  #|pack: house
+  #|vocabulary:
+  #|  - key: owner
+  #|rules:
+  #|  - name: decision-needs-owner
+  #|    severity: error
+  #|    select: { type: Decision }
+  #|    require: { fields: [owner] }
+  #|
+
+///|
+/// The records of a JSONL run.
+fn records(outcome : @command.Outcome) -> Array[@output.Record] {
+  stdout(outcome).map(l => {
+    @output.Line::parse(l).record() catch {
+      _ => abort("not a line: \{l}")
+    }
+  })
+}
+
+///|
+fn findings(outcome : @command.Outcome) -> Array[String] {
+  records(outcome).filter_map(r => {
+    match r {
+      Finding(f) => {
+        let place = match f.subject {
+          Document(_, path) => path.to_string()
+          Pack(p) => p
+          Config => "config"
+          _ => "?"
+        }
+        Some("\{f.rule} \{place}")
+      }
+      _ => None
+    }
+  })
+}
+
+///|
+fn summary(outcome : @command.Outcome) -> @output.SummaryRecord {
+  guard records(outcome).last() is Some(Summary(s)) else {
+    abort("the last record is not a summary")
+  }
+  s
+}
+
+///|
+async fn validate(
+  args : Array[String],
+  files~ : Array[(String, String)] = decisions,
+  stdin~ : String = "",
+) -> @command.Outcome {
+  @command.execute(
+    ["kb", "validate", "--format", "jsonl"] + args,
+    host(files~, stdin~),
+  )
+}
+
+///|
+async test "a directory: every document, and the summary is last" {
+  let outcome = validate(["docs"])
+  assert_eq(findings(outcome), ["link-broken /decisions/0001.md"])
+  let s = summary(outcome)
+  assert_eq(
+    (s.errors.to_int(), s.warnings.to_int(), s.fails, s.checked.to_int()),
+    (0, 1, false, 3),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+}
+
+///|
+async test "no target is the working directory" {
+  let outcome = validate([])
+  assert_eq(summary(outcome).checked.to_int(), 3)
+}
+
+///|
+async test "a v0.2 concept without a type is an error" {
+  let files = [
+    ("w/kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
+    ("w/kb/a.md", "---\ntype: \"\"\n---\n"),
+  ]
+  let outcome = validate(["kb"], files~)
+  assert_true(findings(outcome).contains("concept-missing-type /a.md"))
+  assert_eq(outcome.exit.to_int(), 1)
+}
+
+///|
+async test "a file: only its findings, and a broken link it holds" {
+  let one = validate(["docs/decisions/0001.md"])
+  assert_eq(findings(one), ["link-broken /decisions/0001.md"])
+  assert_eq(summary(one).checked.to_int(), 1)
+  let two = validate(["docs/decisions/0002.md"])
+  assert_eq(findings(two), [])
+}
+
+///|
+async test "a target that does not exist is a usage error" {
+  let outcome = validate(["nothing-here"])
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_true(stderr(outcome)[0].contains("nothing-here"))
+}
+
+///|
+async test "select keeps the documents that match every filter" {
+  let outcome = validate(["docs", "--select", "tag=platform"])
+  assert_eq(summary(outcome).checked.to_int(), 1)
+  assert_eq(findings(outcome), [])
+}
+
+///|
+async test "related documents in both directions" {
+  // 0002 is linked from 0001 and from the index.
+  let outcome = validate(["docs/decisions/0002.md", "--related"])
+  assert_eq(summary(outcome).checked.to_int(), 3)
+  assert_eq(findings(outcome), ["link-broken /decisions/0001.md"])
+  let out = validate([
+    "docs/decisions/0002.md", "--related", "--direction", "out",
+  ])
+  assert_eq(summary(out).checked.to_int(), 1)
+}
+
+///|
+async test "standard input: finding records name their documents" {
+  let first = validate(["docs"])
+  let piped = stdout(first).filter(l => l.contains("\"finding\"")).join("\n")
+  let outcome = validate(["--stdin"], stdin=piped)
+  assert_eq(summary(outcome).checked.to_int(), 1)
+  assert_eq(findings(outcome), ["link-broken /decisions/0001.md"])
+  let bad = validate(["--stdin"], stdin="{\"v\":\"0.1.0\",\"summary\":{}}\n")
+  assert_eq(bad.exit.to_int(), 2)
+  assert_true(stderr(bad)[0].contains("line 1"))
+}
+
+///|
+async test "a pack on the command line, and a missing one" {
+  let files = decisions + [("w/rules/house.yaml", owner_pack)]
+  let outcome = validate(["docs", "--use", "rules/house.yaml"], files~)
+  assert_true(
+    findings(outcome).contains("decision-needs-owner /decisions/0001.md"),
+  )
+  assert_eq(outcome.exit.to_int(), 1)
+  let missing = validate(["docs", "--use", "rules/none.yaml"], files~)
+  assert_eq(missing.exit.to_int(), 2)
+  assert_true(stderr(missing)[0].contains("rules/none.yaml"))
+}
+
+///|
+async test "strict mode fails for a warning" {
+  assert_eq(validate(["docs"]).exit.to_int(), 0)
+  assert_eq(validate(["docs", "--strict"]).exit.to_int(), 1)
+}
+
+///|
+async test "configuration packs and the bundle layer policy" {
+  let index = "---\nokf_version: \"0.3\"\ntitle: Design\ndescription: Decisions\nx-mission-control:\n  disable: [decision-needs-owner]\n---\n* [Use YAML](/decisions/0001.md) - Use YAML\n* [Use TOML](/decisions/0002.md) - Use TOML\n"
+  let files = [
+    (
+      "w/.config/mission-control/config.yaml", "kb:\n  use: [./rules/house.yaml]\n",
+    ),
+    ("w/rules/house.yaml", owner_pack),
+    ("w/docs/index.md", index),
+    decisions[1],
+    decisions[2],
+  ]
+  let outcome = validate(["docs/decisions/0001.md"], files~)
+  let found = findings(outcome)
+  // The bundle cannot turn off a rule that the configuration does not mark
+  // as overridable, and the refusal is reported whatever the target set is.
+  assert_true(found.contains("decision-needs-owner /decisions/0001.md"))
+  assert_true(found.contains("rule-override-refused config"))
+  // With the rule marked overridable, the bundle turns it off.
+  let allowed = files.copy()
+  allowed[0] = (
+    "w/.config/mission-control/config.yaml", "kb:\n  use: [./rules/house.yaml]\n  overridable: [decision-needs-owner]\n",
+  )
+  let off = findings(validate(["docs/decisions/0001.md"], files=allowed))
+  assert_false(off.contains("decision-needs-owner /decisions/0001.md"))
+  assert_true(off.contains("rule-disabled config"))
+}
+
+///|
+async test "an unreadable configuration pack is a rule-pack-invalid finding" {
+  let files = decisions +
+    [
+      (
+        "w/mission-control.yaml", "kb:\n  use: [./rules/none.yaml]\n  sevrity: {}\n",
+      ),
+    ]
+  let found = findings(validate(["docs"], files~))
+  assert_true(found.contains("rule-pack-invalid rules/none.yaml"))
+  assert_true(found.contains("config-invalid config"))
+}
+
+///|
+async test "text output: findings and a summary line" {
+  let outcome = @command.execute(
+    ["kb", "validate", "docs"],
+    host(files=decisions),
+  )
+  assert_eq(stdout(outcome), [
+    "docs/decisions/0001.md:6: warn link-broken: the link to `/intents/0009.md` does not resolve",
+    "0 errors, 1 warnings, 0 info in 3 documents: the check passes",
+  ])
+}
+
+///|
+async test "an OpenSpec tree is a bundle when the OpenSpec profile is active" {
+  let files = [
+    ("w/openspec/config.yaml", "schema: spec-driven\n"),
+    (
+      "w/openspec/specs/demo/spec.md", "# demo Specification\n\n## Purpose\nShow the demo.\n\n## Requirements\n\n### Requirement: Demo\nThe demo SHALL work.\n\n#### Scenario: Works\n- **WHEN** a user runs it\n- **THEN** it works\n",
+    ),
+  ]
+  let without = validate(["openspec"], files~)
+  assert_eq(without.exit.to_int(), 2)
+  assert_true(stderr(without)[0].contains("no OKF bundle"))
+  let with_profile = validate(["openspec", "--use", "openspec"], files~)
+  assert_eq(with_profile.exit.to_int(), 0)
+  assert_true(summary(with_profile).checked.to_int() >= 1)
+}
+
+///|
+async test "a bundle inside a bundle belongs to the outer bundle" {
+  let files = [
+    ("w/docs/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("w/docs/sub/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("w/docs/sub/a.md", "---\ntype: Note\n---\nSee [x](/sub/b.md).\n"),
+    ("w/docs/sub/b.md", "---\ntype: Note\n---\n"),
+  ]
+  // The link is written for the outer bundle, so it resolves for every target.
+  for target in ["docs", "docs/sub", "docs/sub/a.md"] {
+    let outcome = validate([target], files~)
+    assert_false(
+      findings(outcome).iter().any(f => f.has_prefix("link-broken")),
+      msg=target,
+    )
+  }
+}
+
+///|
+async test "a record label from a run outside the working directory resolves" {
+  let files = [
+    ("srv/kb/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("srv/kb/a.md", "---\ntype: Note\n---\nSee [x](/gone.md).\n"),
+  ]
+  let first = validate(["/srv/kb"], files~)
+  let piped = stdout(first).filter(l => l.contains("\"finding\"")).join("\n")
+  assert_true(piped.contains("\"bundle\":\"srv/kb\""))
+  let again = validate(["--stdin"], files~, stdin=piped)
+  assert_eq(again.exit.to_int(), 0)
+  assert_true(findings(again).contains("link-broken /a.md"))
+}
+
+///|
+async test "a piped label still finds its document when this run names the bundle differently" {
+  let files = decisions +
+    [
+      ("srv/kb/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      ("srv/kb/a.md", "---\ntype: Note\n---\n"),
+    ]
+  // With a bundle outside /w, the first run labels the docs bundle `w/docs`.
+  let first = validate(["docs", "/srv/kb"], files~)
+  let piped = stdout(first)
+    .filter(l => {
+      l.contains("\"finding\"") && l.contains("\"bundle\":\"w/docs\"")
+    })
+    .join("\n")
+  assert_true(piped.length() > 0)
+  // The second run loads only /w/docs and labels it `docs`.
+  let again = validate(["--stdin"], files~, stdin=piped)
+  assert_eq(summary(again).checked.to_int(), 1)
+  assert_eq(findings(again), ["link-broken /decisions/0001.md"])
+}
+
+///|
+async test "a bundle that turns on the OpenSpec profile loads with it" {
+  let files = [
+    (
+      "w/kb/index.md", "---\nokf_version: \"0.3\"\nx-mission-control:\n  use: [openspec]\n---\n",
+    ),
+    (
+      "w/kb/specs/demo/spec.md", "# demo Specification\n\n## Purpose\nShow the demo.\n\n## Requirements\n\n### Requirement: Demo\nThe demo works well.\n\n#### Scenario: Works\n- **WHEN** a user runs it\n- **THEN** it works\n",
+    ),
+  ]
+  let outcome = validate(["kb"], files~)
+  assert_true(
+    findings(outcome)
+    .iter()
+    .any(f => f.has_prefix("openspec-requirement-not-ears")),
+    msg=findings(outcome).join("; "),
+  )
+}

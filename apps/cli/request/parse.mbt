@@ -1,0 +1,268 @@
+///|
+/// The arguments after the command, read one at a time. `--name=value` and
+/// `--name value` are both accepted.
+priv struct Reader {
+  args : ArrayView[String]
+  mut i : Int32
+}
+
+///|
+/// The next argument, split into an option name and an inline value.
+fn Reader::next(self : Reader) -> (String, String?)? {
+  guard self.args.get(self.i) is Some(arg) else { return None }
+  self.i += 1
+  if arg.has_prefix("--") {
+    match arg.find("=") {
+      Some(at) => Some((arg[:at].to_owned(), Some(arg[at + 1:].to_owned())))
+      None => Some((arg, None))
+    }
+  } else {
+    Some((arg, None))
+  }
+}
+
+///|
+/// The value of an option: inline, or the next argument.
+fn Reader::value(
+  self : Reader,
+  option : String,
+  inline : String?,
+) -> String raise UsageError {
+  match inline {
+    Some(v) => v
+    None =>
+      match self.args.get(self.i) {
+        Some(v) if !v.has_prefix("--") => {
+          self.i += 1
+          v
+        }
+        _ => raise MissingValue(option)
+      }
+  }
+}
+
+///|
+fn parse_format(value : String) -> OutputFormat raise UsageError {
+  match value {
+    "text" => Text
+    "jsonl" => Jsonl
+    _ => raise InvalidValue("--format", value, "use text or jsonl")
+  }
+}
+
+///|
+fn parse_rule_name(
+  option : String,
+  text : String,
+) -> @okf.RuleName raise UsageError {
+  @okf.RuleName::RuleName(text) catch {
+    _ => raise InvalidValue(option, text, "a rule name is kebab case")
+  }
+}
+
+///|
+fn parse_severity(
+  option : String,
+  text : String,
+) -> @okf.Severity raise UsageError {
+  match text {
+    "error" => Error
+    "warn" => Warning
+    "info" => Info
+    _ => raise InvalidValue(option, text, "use error, warn or info")
+  }
+}
+
+///|
+/// `KEY=VALUE`, split at the first `=`.
+fn key_value(
+  option : String,
+  text : String,
+) -> (String, String) raise UsageError {
+  match text.find("=") {
+    Some(at) if at > 0 => (text[:at].to_owned(), text[at + 1:].to_owned())
+    _ => raise InvalidValue(option, text, "use KEY=VALUE")
+  }
+}
+
+///|
+fn parse_depth(text : String) -> @okf.RelatedDepth raise UsageError {
+  let rule = "a depth is a whole number from 1"
+  guard text.length() > 0 &&
+    text.length() <= 9 &&
+    text.iter().all(c => c >= '0' && c <= '9') else {
+    raise InvalidValue("--related", text, rule)
+  }
+  let mut n = 0
+  for c in text {
+    n = n * 10 + (c.to_int() - '0'.to_int())
+  }
+  @okf.RelatedDepth::RelatedDepth(n) catch {
+    _ => raise InvalidValue("--related", text, rule)
+  }
+}
+
+///|
+fn parse_direction(text : String) -> @okf.LinkDirection raise UsageError {
+  match text {
+    "both" => Both
+    "out" => Outgoing
+    "in" => Incoming
+    _ => raise InvalidValue("--direction", text, "use both, out or in")
+  }
+}
+
+///|
+/// The options of `kb validate`, `kb rules list` and `kb rules show`.
+fn parse_validate(
+  args : ArrayView[String],
+  positional_rule~ : Bool = false,
+) -> (@okf.RuleName?, ValidateRequest) raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let paths = []
+  let select = []
+  let uses = []
+  let severities = []
+  let skips = []
+  let mut rule = None
+  let mut stdin = false
+  let mut strict = false
+  let mut format = Text
+  let mut depth = None
+  let mut direction = None
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--strict" => strict = true
+      "--stdin" => stdin = true
+      "--use" => uses.push(RuleSourceRef::parse(r.value(arg, inline)))
+      "--select" => {
+        let (key, value) = key_value(arg, r.value(arg, inline))
+        match @packs.selector_filter(key, value) {
+          Some(filter) => select.push(filter)
+          None =>
+            raise InvalidValue(arg, "\{key}=\{value}", "not a valid filter")
+        }
+      }
+      "--related" =>
+        // The depth is only inline, so that a target after the flag stays a target.
+        depth = Some(
+          match inline {
+            Some(text) => parse_depth(text)
+            None => @okf.RelatedDepth::one()
+          },
+        )
+      "--direction" => direction = Some(parse_direction(r.value(arg, inline)))
+      "--severity" => {
+        let (name, level) = key_value(arg, r.value(arg, inline))
+        severities.push(
+          (parse_rule_name(arg, name), parse_severity(arg, level)),
+        )
+      }
+      "--skip" => skips.push(parse_rule_name(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ =>
+        if positional_rule && rule is None {
+          rule = Some(parse_rule_name("rule", arg))
+        } else {
+          paths.push(TargetPath::TargetPath(arg))
+        }
+    }
+  }
+  if positional_rule && rule is None {
+    raise MissingValue("rule")
+  }
+  let targets = match (stdin, paths) {
+    (true, []) => Stdin
+    (true, [p, ..]) => raise Conflict("--stdin", p.to_string())
+    (false, []) => CurrentDir
+    (false, _) => Paths(ReadOnlyArray::from_array(paths))
+  }
+  let related = match (depth, direction) {
+    (Some(depth), d) => Some({ depth, direction: d.unwrap_or(Both), })
+    (None, Some(_)) => raise Needs("--direction", "--related")
+    (None, None) => None
+  }
+  (
+    rule,
+    {
+      targets,
+      select: ReadOnlyArray::from_array(select),
+      related,
+      rules: {
+        uses: ReadOnlyArray::from_array(uses),
+        severities: ReadOnlyArray::from_array(severities),
+        skips: ReadOnlyArray::from_array(skips),
+      },
+      strict,
+      format,
+    },
+  )
+}
+
+///|
+/// Commands that take paths and `--format` only.
+fn parse_paths(
+  args : ArrayView[String],
+) -> (Array[String], OutputFormat) raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let paths = []
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--format" => format = parse_format(r.value(arg, inline))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ => paths.push(arg)
+    }
+  }
+  (paths, format)
+}
+
+///|
+fn no_paths(args : ArrayView[String]) -> OutputFormat raise UsageError {
+  let (paths, format) = parse_paths(args)
+  if paths is [first, ..] {
+    raise UnexpectedArgument(first)
+  }
+  format
+}
+
+///|
+/// Parses the arguments after a command into its request.
+pub fn Request::parse(
+  command : @contracts.Command,
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  if args.iter().any(a => a == "--help" || a == "-h") {
+    return CommandHelp(command)
+  }
+  match command {
+    Help => Help
+    Version => Version
+    Kb(Validate) => Validate(parse_validate(args).1)
+    Kb(Rules(List)) => RulesList(parse_validate(args).1)
+    Kb(Rules(Show)) =>
+      match parse_validate(args, positional_rule=true) {
+        (Some(rule), request) => RulesShow(rule, request)
+        (None, _) => raise MissingValue("rule")
+      }
+    Kb(Rules(Check)) => {
+      let (paths, format) = parse_paths(args)
+      RulesCheck(ReadOnlyArray::from_array(paths), format)
+    }
+    Kb(Rules(Test)) => {
+      let (paths, format) = parse_paths(args)
+      RulesTest(ReadOnlyArray::from_array(paths), format)
+    }
+    Kb(Profiles(List)) => ProfilesList(no_paths(args))
+    Kb(Profiles(Show)) => {
+      let (names, format) = parse_paths(args)
+      match names {
+        [name] => ProfilesShow(name, format)
+        [] => raise MissingValue("profile")
+        [_, extra, ..] => raise UnexpectedArgument(extra)
+      }
+    }
+    Config(Show) => ConfigShow(no_paths(args))
+  }
+}

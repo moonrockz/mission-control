@@ -84,6 +84,7 @@ fn morphir_path(subject : @okf.FindingSubject) -> String {
       "kb/bundles/" + label.to_string() + path.to_string()
     Stray(path) => "kb/" + path.to_string()
     ProfileSubject(name) => "profile:" + name
+    PackSubject(path) => "pack:" + path
     ConfigSubject => "config"
   }
 }

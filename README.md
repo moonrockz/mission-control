@@ -50,12 +50,11 @@ Each GitHub release has 8 assets. The names have no version, so `releases/latest
 | `mission-control-darwin-x64.tar.gz` | `mission-control` for macOS on Intel |
 | `mission-control-windows-x64.zip` | `mission-control.exe` for Windows x86-64 (built on Windows) |
 | `mission-control.wasm` | The CLI for the MoonBit `wasm` target |
-| `mission-control-gc.wasm` | The CLI for the MoonBit `wasm-gc` target |
-| `checksums.txt` | SHA-256 of the other 7 assets |
+| `checksums.txt` | SHA-256 of the other 6 assets |
 
 The binary is at the root of each archive. Check a download with `sha256sum -c checksums.txt`.
 
-The two wasm files are not WASI programs. They import MoonBit host functions from the module `__moonbit_fs_unstable`. A runtime must provide these functions. `wasmtime` cannot run them alone.
+The wasm file is not a WASI program. It imports MoonBit host functions from the module `__moonbit_fs_unstable`. A runtime must provide these functions. `wasmtime` cannot run it alone. Releases from 0.3.0 have no `mission-control-gc.wasm`: the CLI's async `main` and its file store have no wasm-gc backend.
 
 ## Ecosystem
 

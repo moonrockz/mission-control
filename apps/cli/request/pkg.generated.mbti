@@ -1,0 +1,130 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-cli/request"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts",
+  "moonrockz/okf",
+}
+
+// Values
+pub let builtin_profiles : ReadOnlyArray[BuiltinProfile]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror UsageError {
+  UnknownOption(String)
+  MissingValue(String)
+  InvalidValue(String, String, String)
+  UnexpectedArgument(String)
+  Conflict(String, String)
+  Needs(String, String)
+}
+pub fn UsageError::equal(Self, Self) -> Bool
+pub fn UsageError::message(Self) -> String
+pub fn UsageError::not_equal(Self, Self) -> Bool
+pub fn UsageError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BuiltinProfile {
+  OpenSpec
+}
+pub fn BuiltinProfile::equal(Self, Self) -> Bool
+pub fn BuiltinProfile::name(Self) -> String
+pub fn BuiltinProfile::not_equal(Self, Self) -> Bool
+pub fn BuiltinProfile::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OutputFormat {
+  Text
+  Jsonl
+}
+pub fn OutputFormat::equal(Self, Self) -> Bool
+pub fn OutputFormat::not_equal(Self, Self) -> Bool
+pub fn OutputFormat::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Related {
+  depth : @okf.RelatedDepth
+  direction : @okf.LinkDirection
+}
+pub fn Related::equal(Self, Self) -> Bool
+pub fn Related::not_equal(Self, Self) -> Bool
+pub fn Related::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Request {
+  Help
+  Version
+  CommandHelp(@mission-control-contracts.Command)
+  Validate(ValidateRequest)
+  RulesList(ValidateRequest)
+  RulesShow(@okf.RuleName, ValidateRequest)
+  RulesCheck(ReadOnlyArray[String], OutputFormat)
+  RulesTest(ReadOnlyArray[String], OutputFormat)
+  ProfilesList(OutputFormat)
+  ProfilesShow(String, OutputFormat)
+  ConfigShow(OutputFormat)
+}
+pub fn Request::equal(Self, Self) -> Bool
+pub fn Request::format(Self) -> OutputFormat
+pub fn Request::not_equal(Self, Self) -> Bool
+pub fn Request::parse(@mission-control-contracts.Command, ArrayView[String]) -> Self raise UsageError
+pub fn Request::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RuleOptions {
+  uses : ReadOnlyArray[RuleSourceRef]
+  severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  skips : ReadOnlyArray[@okf.RuleName]
+}
+pub fn RuleOptions::equal(Self, Self) -> Bool
+pub fn RuleOptions::not_equal(Self, Self) -> Bool
+pub fn RuleOptions::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuleSourceRef {
+  Builtin(BuiltinProfile)
+  PackPath(String)
+}
+pub fn RuleSourceRef::equal(Self, Self) -> Bool
+pub fn RuleSourceRef::not_equal(Self, Self) -> Bool
+pub fn RuleSourceRef::parse(String) -> Self raise UsageError
+pub fn RuleSourceRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type TargetPath
+pub fn TargetPath::TargetPath(String) -> Self raise UsageError
+pub fn TargetPath::equal(Self, Self) -> Bool
+pub fn TargetPath::not_equal(Self, Self) -> Bool
+pub fn TargetPath::to_repr(Self) -> @debug.Repr
+pub fn TargetPath::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Targets {
+  CurrentDir
+  Paths(ReadOnlyArray[TargetPath])
+  Stdin
+}
+pub fn Targets::equal(Self, Self) -> Bool
+pub fn Targets::not_equal(Self, Self) -> Bool
+pub fn Targets::to_paths(Self) -> Array[String]
+pub fn Targets::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidateRequest {
+  targets : Targets
+  select : ReadOnlyArray[@okf.Filter]
+  related : Related?
+  rules : RuleOptions
+  strict : Bool
+  format : OutputFormat
+}
+pub fn ValidateRequest::equal(Self, Self) -> Bool
+pub fn ValidateRequest::not_equal(Self, Self) -> Bool
+pub fn ValidateRequest::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

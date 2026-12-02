@@ -1,0 +1,684 @@
+///|
+/// A target after the shell found what is at its path.
+priv enum TargetRef {
+  /// A directory: every document at or below it.
+  DirTarget(String)
+  /// A Markdown file: one document of its bundle.
+  FileTarget(String)
+  /// A document that a JSONL record names, by bundle label and path.
+  DocTarget(@okf.BundleLabel, @okf.BundlePath)
+  /// A record's document after its label is resolved: its store path text.
+  /// Labels can differ between runs, so the command matches the store path.
+  StoreDoc(String)
+}
+
+///|
+/// A problem that stops the command: a usage problem (exit code 2), or a
+/// failure to read what the command needs (exit code 1, and an `error` record).
+priv suberror Stop {
+  Stop(String)
+  Failure(String)
+}
+
+///|
+/// The outcome of a stop, for a command that writes with `out`.
+fn Writer::stop(self : Writer, stop : Stop) -> Outcome {
+  match stop {
+    Stop(message) => usage_outcome(message)
+    Failure(message) => self.fail(message)
+  }
+}
+
+///|
+fn usage_outcome(message : String) -> Outcome {
+  { lines: [Stderr("mission-control: \{message}")], exit: ExitCode::usage(), }
+}
+
+///|
+/// One target path: a directory or a file that exists.
+async fn path_target(host : Host, text : String) -> TargetRef raise Stop {
+  let path = store_text(host.working_dir, text)
+  match entry_at(host.store, path) {
+    Some(Dir) => DirTarget(path)
+    Some(File) => FileTarget(path)
+    None => raise Stop("the target '\{text}' does not exist")
+  }
+}
+
+///|
+/// The targets of standard input: a JSONL record that names a document, or a
+/// path, on each line.
+async fn stdin_targets(host : Host) -> Array[TargetRef] raise Stop {
+  let out = []
+  let text = (host.read_stdin)() catch {
+    e => raise Failure("cannot read standard input: \{@debug.to_string(e)}")
+  }
+  for i, raw in text.split("\n").collect() {
+    let line = raw.trim(chars=" \t\r").to_owned()
+    if line == "" {
+      continue
+    }
+    let n = i + 1
+    if line.has_prefix("{") {
+      let parsed = @output.Line::parse(line) catch {
+        e => raise Stop("standard input line \{n}: \{@debug.to_string(e)}")
+      }
+      match parsed.record().document() {
+        Some((label, path)) => out.push(DocTarget(label, path))
+        None =>
+          raise Stop(
+            "standard input line \{n}: the record names no bundle and path",
+          )
+      }
+    } else {
+      out.push(path_target(host, line))
+    }
+  }
+  out
+}
+
+///|
+/// The bundle roots that hold the targets.
+async fn roots_of(
+  host : Host,
+  targets : Array[TargetRef],
+  scan_root : String,
+  openspec~ : Bool,
+) -> (Array[String], Array[TargetRef]) raise Stop {
+  let resolved : Array[TargetRef] = []
+  // An OpenSpec tree is a bundle when the OpenSpec profile is active.
+  let fallback = async fn(dir : String) -> String? noraise {
+    match enclosing_root(host.store, dir) {
+      Some(root) => Some(root)
+      None =>
+        if openspec {
+          enclosing_openspec_root(host.store, dir)
+        } else {
+          None
+        }
+    }
+  }
+  let roots : Array[String] = []
+  let add = (root : String) => if !roots.contains(root) { roots.push(root) }
+  for target in targets {
+    match target {
+      DirTarget(dir) =>
+        // A directory inside a bundle belongs to the outermost bundle that
+        // holds it; otherwise it holds its own bundles.
+        match enclosing_root(host.store, dir) {
+          Some(root) => add(root)
+          None => {
+            let set = @provider.load_set(host.store, under=store_dir(dir)) catch {
+              e => raise Failure("cannot read '\{dir}': \{@debug.to_string(e)}")
+            }
+            let found = @okf.discover(set).bundles()
+            for bundle in found {
+              add(bundle.root().to_string())
+            }
+            if found.length() == 0 {
+              match fallback(dir) {
+                Some(root) => add(root)
+                None =>
+                  raise Stop(
+                    "no OKF bundle is at or above '\{display_path(host.working_dir, dir)}'",
+                  )
+              }
+            }
+          }
+        }
+      FileTarget(file) =>
+        match fallback(parent_text(file)) {
+          Some(root) => add(root)
+          None =>
+            raise Stop(
+              "no OKF bundle holds '\{display_path(host.working_dir, file)}'",
+            )
+        }
+      DocTarget(label, path) => {
+        // A label is the root relative to the working directory, or to the
+        // file system root when the run that wrote it had a bundle outside the
+        // working directory.
+        let text = label.to_string()
+        let near = if text == "." {
+          scan_root
+        } else {
+          store_text("/" + scan_root, text)
+        }
+        let far = store_text("/", text)
+        let root = if text != "." &&
+          !is_bundle_root(host.store, near) &&
+          !is_openspec_root(host.store, near) &&
+          (is_bundle_root(host.store, far) || is_openspec_root(host.store, far)) {
+          far
+        } else {
+          near
+        }
+        add(root)
+        // A bundle path starts with `/`; it is relative to the bundle root.
+        let relative = path.to_string().trim_start(chars="/").to_owned()
+        resolved.push(StoreDoc(store_text("/" + root, relative)))
+        continue
+      }
+      StoreDoc(_) => ()
+    }
+    resolved.push(target)
+  }
+  // A root inside another root is part of the outer bundle.
+  (roots.filter(r => !roots.iter().any(o => o != r && within(r, o))), resolved)
+}
+
+///|
+/// The files of every root, each one time.
+async fn load_roots(
+  host : Host,
+  roots : Array[String],
+) -> @okf.DocumentSet raise Stop {
+  let entries : Array[@okf.FileEntry] = []
+  let seen : Map[@okf.StorePath, Unit] = Map([])
+  for root in roots {
+    let set = @provider.load_set(host.store, under=store_dir(root), assets=true) catch {
+      e =>
+        raise Failure(
+          "cannot read the bundle at '\{root}': \{@debug.to_string(e)}",
+        )
+    }
+    for entry in set.entries() {
+      if !seen.contains(entry.path) {
+        seen[entry.path] = ()
+        entries.push(entry)
+      }
+    }
+  }
+  @okf.DocumentSet(entries)
+}
+
+///|
+/// The directory that relative pack paths of the configuration start from:
+/// the project root of the file that set `kb.use`.
+fn config_base(config : @config.Config, working_dir : String) -> String {
+  let path = @config.KeyPath::parse("kb.use") catch {
+    _ => return store_text("/", working_dir)
+  }
+  match config.origins(path) {
+    [] => store_text("/", working_dir)
+    list =>
+      match list[list.length() - 1].location {
+        Some(file) => {
+          let dir = parent_text(store_text("/", file))
+          if dir.has_suffix("/.config/mission-control") {
+            parent_text(parent_text(dir))
+          } else if dir.has_suffix(".mission-control") {
+            parent_text(dir)
+          } else {
+            dir
+          }
+        }
+        None => store_text("/", working_dir)
+      }
+  }
+}
+
+///|
+/// The OpenSpec profile, with the EARS lexicon of the first loaded bundle that
+/// has an `ears.yaml`.
+fn openspec_profile(
+  set : @okf.DocumentSet,
+  roots : Array[String],
+) -> &@okf.Profile {
+  for root in roots {
+    let lexicon = if root == "" { "ears.yaml" } else { root + "/ears.yaml" }
+    let path = @okf.StorePath::StorePath(lexicon) catch { _ => continue }
+    if set.contains(path) {
+      return @openspec.OpenSpecProfile::of_tree(
+        set,
+        store_dir(root) catch {
+          _ => @okf.StoreDir::root()
+        },
+      )
+    }
+  }
+  @openspec.OpenSpecProfile::OpenSpecProfile()
+}
+
+///|
+/// Reads a rule source. A pack that cannot be read is a usage problem on the
+/// command line, and a `rule-pack-invalid` finding in a configuration file or
+/// a bundle.
+async fn rule_source(
+  host : Host,
+  source : @request.RuleSourceRef,
+  base : String,
+  openspec : &@okf.Profile,
+  strict_file~ : Bool,
+) -> @packs.RuleSource raise Stop {
+  match source {
+    Builtin(OpenSpec) => ProfileSource(openspec)
+    PackPath(text) => {
+      let path = store_text("/" + base, text)
+      let origin = @packs.PackOrigin(display_path(host.working_dir, path)) catch {
+        _ => raise Stop("the rule pack path is empty")
+      }
+      let read = Ok(host.store.read_text(@okf.StorePath::StorePath(path))) catch {
+        e => Err(@debug.to_string(e))
+      }
+      match read {
+        Ok(text) => PackSource(@packs.PackLoad::read(origin, text))
+        Err(why) =>
+          if strict_file {
+            raise Stop(
+              "'\{text}' is not a built-in profile and not a rule pack file",
+            )
+          } else {
+            PackSource(
+              Invalid(origin, PackError(line=1, problem=Unreadable(why))),
+            )
+          }
+      }
+    }
+  }
+}
+
+///|
+/// The rule that reports configuration and bundle settings that the command
+/// does not use.
+fn config_invalid(problems : Array[@settings.SettingProblem]) -> @okf.RuleSet {
+  let issues = problems.map(p => {
+    let place = match p.origin {
+      Some(o) => "\{o}: "
+      None => ""
+    }
+    @okf.Issue::config(place + p.message)
+  })
+  let name = @okf.RuleName::RuleName("config-invalid") catch { _ => panic() }
+  @okf.RuleSet("config", [@okf.Rule::Rule(name, Warning, _ => issues)])
+}
+
+///|
+/// The conformance rule set for the OKF version of a bundle.
+fn conformance_of(bundle : @okf.Bundle) -> @okf.RuleSet {
+  match bundle.okf_version() {
+    Some(V03) => @okf.okf_v03_conformance()
+    _ => @okf.okf_v02_conformance()
+  }
+}
+
+///|
+/// The subject of a finding as the output names it.
+fn subject_of(subject : @okf.FindingSubject) -> @output.Subject {
+  match subject {
+    InBundle(label, path) => Document(label, path)
+    Stray(path) => Stray(path)
+    ProfileSubject(name) => Profile(name)
+    PackSubject(path) => Pack(path)
+    ConfigSubject => Config
+  }
+}
+
+///|
+fn finding_text(
+  knowledge : @okf.Knowledge,
+  working_dir : String,
+  f : @okf.Finding,
+) -> String {
+  let place = match f.subject {
+    InBundle(label, path) => {
+      let file = match
+        knowledge.bundles().iter().find_first(b => b.label() == label) {
+        Some(b) => display_path(working_dir, b.store_path_of(path).to_string())
+        None => "\{label}:\{path}"
+      }
+      match f.line {
+        Some(line) => "\{file}:\{line}"
+        None => file
+      }
+    }
+    Stray(path) => display_path(working_dir, path.to_string())
+    ProfileSubject(name) => "profile \{name}"
+    PackSubject(path) =>
+      match f.line {
+        Some(line) => "\{path}:\{line}"
+        None => path
+      }
+    ConfigSubject => "configuration"
+  }
+  let hint = match f.hint {
+    Some(h) => " (\{h})"
+    None => ""
+  }
+  "\{place}: \{f.severity.to_string()} \{f.rule}: \{f.message}\{hint}"
+}
+
+///|
+/// The inputs of the rules after the configuration, the targets and the
+/// bundles are read.
+priv struct Loaded {
+  config_settings : @settings.KbSettings
+  config_base : String
+  problems : Array[@settings.SettingProblem]
+  knowledge : @okf.Knowledge
+  set : @okf.DocumentSet
+  roots : Array[String]
+  targets : Array[TargetRef]
+}
+
+///|
+/// Reads the configuration, the targets and their bundles.
+async fn load_inputs(
+  host : Host,
+  request : @request.ValidateRequest,
+) -> Loaded raise Stop {
+  let config = load_config(host) catch {
+    e => raise Failure("cannot read the configuration: \{@debug.to_string(e)}")
+  }
+  let (config_settings, problems) = @settings.KbSettings::of_config(config)
+  let scan_root = store_text("/", host.working_dir)
+  let targets = match request.targets {
+    CurrentDir => [DirTarget(scan_root)]
+    Paths(paths) => {
+      let out = []
+      for p in paths {
+        out.push(path_target(host, p.to_string()))
+      }
+      out
+    }
+    Stdin => stdin_targets(host)
+  }
+  let uses_openspec = config_settings.uses
+    .iter()
+    .any(u => u is Builtin(OpenSpec)) ||
+    request.rules.uses.iter().any(u => u is Builtin(OpenSpec))
+  let (roots, targets) = roots_of(
+    host,
+    targets,
+    scan_root,
+    openspec=uses_openspec,
+  )
+  let set = load_roots(host, roots)
+  // Labels are relative to the working directory when every bundle is below it.
+  let under = if roots.iter().all(r => within(r, scan_root)) {
+    scan_root
+  } else {
+    ""
+  }
+  let openspec = openspec_profile(set, roots)
+  let bundles = []
+  for root in roots {
+    let relative = if root == under {
+      "."
+    } else if under == "" {
+      root
+    } else {
+      root[under.length() + 1:].to_owned()
+    }
+    let label = @okf.BundleLabel::BundleLabel(relative) catch {
+      _ =>
+        raise Stop(
+          "cannot name the bundle at '\{display_path(host.working_dir, root)}'",
+        )
+    }
+    let dir = store_dir(root) catch { _ => @okf.StoreDir::root() }
+    // A profile changes how documents load (derived metadata, assets), so a
+    // bundle that turns one on in its own settings loads with it.
+    let plain = @okf.load_bundle(set, root=dir, label~)
+    let own_openspec = @settings.KbSettings::of_bundle(plain).0.uses
+      .iter()
+      .any(u => u is Builtin(OpenSpec))
+    bundles.push(
+      if uses_openspec || own_openspec {
+        @okf.load_bundle(set, root=dir, label~, profiles=[openspec])
+      } else {
+        plain
+      },
+    )
+  }
+  let knowledge = @okf.Knowledge(bundles)
+  {
+    config_settings,
+    config_base: config_base(config, host.working_dir),
+    problems,
+    knowledge,
+    set,
+    roots,
+    targets,
+  }
+}
+
+///|
+/// The documents that the targets name.
+fn target_keys(loaded : Loaded) -> (Array[@okf.DocKey], Array[@okf.StorePath]) {
+  let keys : Array[@okf.DocKey] = []
+  let missing : Array[@okf.StorePath] = []
+  let add = (key : @okf.DocKey) => if !keys.contains(key) { keys.push(key) }
+  for target in loaded.targets {
+    match target {
+      DirTarget(dir) =>
+        for pair in loaded.knowledge.documents() {
+          if within(pair.1.store_path().to_string(), dir) {
+            add(@okf.DocKey::of(pair.0, pair.1))
+          }
+        }
+      FileTarget(file) =>
+        for pair in loaded.knowledge.documents() {
+          if pair.1.store_path().to_string() == file {
+            add(@okf.DocKey::of(pair.0, pair.1))
+          }
+        }
+      StoreDoc(file) => {
+        let found = loaded.knowledge
+          .documents()
+          .iter()
+          .find_first(pair => pair.1.store_path().to_string() == file)
+        match found {
+          Some(pair) => add(@okf.DocKey::of(pair.0, pair.1))
+          None =>
+            match (Some(@okf.StorePath::StorePath(file)) catch { _ => None }) {
+              Some(path) => missing.push(path)
+              None => ()
+            }
+        }
+      }
+      DocTarget(label, path) =>
+        match loaded.knowledge.document({ bundle: label, path, }) {
+          Some(_) => add({ bundle: label, path, })
+          None =>
+            match
+              loaded.knowledge
+              .bundles()
+              .iter()
+              .find_first(b => b.label() == label) {
+              Some(b) => missing.push(b.store_path_of(path))
+              None => ()
+            }
+        }
+    }
+  }
+  (keys, missing)
+}
+
+///|
+/// The inputs and the rule plans of `kb validate` and of the commands that
+/// show its rules.
+priv struct Prepared {
+  loaded : Loaded
+  /// The bundles that share a plan, and the plan.
+  groups : Array[(Array[@okf.Bundle], @packs.RulePlan)]
+  problems : Array[@settings.SettingProblem]
+}
+
+///|
+async fn prepare(
+  host : Host,
+  request : @request.ValidateRequest,
+) -> Prepared raise Stop {
+  let loaded = load_inputs(host, request)
+  let knowledge = loaded.knowledge
+  let openspec = openspec_profile(loaded.set, loaded.roots)
+  // The policy root and the command-line layer.
+  let root_sources = []
+  for source in loaded.config_settings.uses {
+    root_sources.push(
+      rule_source(host, source, loaded.config_base, openspec, strict_file=false),
+    )
+  }
+  let policy = @packs.PolicyLayer(
+    sources=root_sources,
+    severities=loaded.config_settings.severities,
+    disabled=loaded.config_settings.disabled,
+    overridable=loaded.config_settings.overridable,
+  )
+  let cwd = store_text("/", host.working_dir)
+  let cli_sources = []
+  for source in request.rules.uses {
+    cli_sources.push(rule_source(host, source, cwd, openspec, strict_file=true))
+  }
+  let command_line = @packs.Layer::command_line(
+    sources=cli_sources,
+    severities=request.rules.severities,
+    disabled=request.rules.skips,
+  )
+  // Group the bundles: bundles without their own settings and with the same
+  // OKF version share one plan; a bundle with settings has its own.
+  let problems = loaded.problems.copy()
+  let groups : Array[(Array[@okf.Bundle], @packs.RulePlan)] = []
+  for bundle in knowledge.bundles() {
+    let (own, bundle_problems) = @settings.KbSettings::of_bundle(bundle)
+    problems.append(bundle_problems)
+    let shared = own == @settings.KbSettings::empty()
+    if shared {
+      let same = groups
+        .iter()
+        .find_first(g => {
+          g.0[0].okf_version() == bundle.okf_version() &&
+          @settings.KbSettings::of_bundle(g.0[0]).0 ==
+          @settings.KbSettings::empty()
+        })
+      if same is Some(group) {
+        group.0.push(bundle)
+        continue
+      }
+    }
+    let sources = []
+    for source in own.uses {
+      // A bundle pack path is relative to the bundle root and stays inside it.
+      let source = match source {
+        PackPath(text) =>
+          @request.RuleSourceRef::PackPath(
+            "/" + @settings.bundle_pack_path(bundle, text).to_string(),
+          ) catch {
+            _ => {
+              problems.push({
+                key: @settings.bundle_key + ".use",
+                origin: Some(bundle.label().to_string()),
+                message: "`\{text}` leaves the bundle",
+              })
+              continue
+            }
+          }
+        Builtin(_) => source
+      }
+      let base = bundle.root().to_string()
+      sources.push(rule_source(host, source, base, openspec, strict_file=false))
+    }
+    let layer = @packs.Layer::bundle(
+      bundle.label(),
+      sources~,
+      severities=own.severities,
+      disabled=own.disabled,
+    )
+    let plan = @packs.RulePlan::merge(
+      [conformance_of(bundle), @okf.advisory()],
+      policy,
+      [layer, command_line],
+    )
+    groups.push(([bundle], plan))
+  }
+  { loaded, groups, problems, }
+}
+
+///|
+/// `kb validate`.
+async fn kb_validate(
+  host : Host,
+  request : @request.ValidateRequest,
+) -> Outcome {
+  let out = Writer::new(request.format)
+  let { loaded, groups, problems, } = prepare(host, request) catch {
+    stop => return out.stop(stop)
+  }
+  let knowledge = loaded.knowledge
+  // One validation run for each group, over all the knowledge.
+  let reports = []
+  for group in groups {
+    let (bundles, plan) = group
+    let report = @okf.validate(
+      knowledge,
+      plan.rule_sets() + [config_invalid(problems)],
+      host.clock,
+      config=plan.config(),
+      profiles=plan.profiles(),
+    )
+    let keys = []
+    for b in bundles {
+      for d in b.documents() {
+        keys.push(@okf.DocKey::of(b, d))
+      }
+    }
+    reports.push(report.restrict(keys))
+  }
+  let all = @okf.Report::merge(reports)
+  // The target set: the targets, the select filters, then related documents.
+  let (keys, missing) = target_keys(loaded)
+  let selected = keys.filter(key => {
+    guard knowledge.document(key) is Some(doc) &&
+      knowledge.bundles().iter().find_first(b => b.label() == key.bundle)
+      is Some(b) else {
+      return false
+    }
+    request.select.iter().all(f => f.matches(b, doc))
+  })
+  let target_set = match request.related {
+    None => selected
+    Some(related) => {
+      let profiles = match groups {
+        [] => []
+        [first, ..] => first.1.profiles()
+      }
+      @okf.Graph::build(knowledge, profiles~).related(
+        selected,
+        related.depth,
+        related.direction,
+        missing~,
+      )
+    }
+  }
+  let report = all.restrict(target_set)
+  for f in report.findings() {
+    out.record(
+      Finding({
+        severity: f.severity,
+        rule: f.rule,
+        subject: subject_of(f.subject),
+        line: f.line,
+        message: f.message,
+        hint: f.hint,
+      }),
+      finding_text(knowledge, host.working_dir, f),
+    )
+  }
+  let count = (severity : @okf.Severity) => {
+    @output.Count::of_length(
+      report.findings().iter().filter(f => f.severity == severity).collect(),
+    )
+  }
+  let errors = count(Error)
+  let warnings = count(Warning)
+  let info = count(Info)
+  let checked = @output.Count::of_length(target_set)
+  let fails = report.fails(strict=request.strict)
+  let result = if fails { "fails" } else { "passes" }
+  out.record(
+    Summary({ errors, warnings, info, fails, checked, }),
+    "\{errors.to_int()} errors, \{warnings.to_int()} warnings, \{info.to_int()} info in \{checked.to_int()} documents: the check \{result}",
+  )
+  out.done(if fails { ExitCode::failure() } else { ExitCode::success() })
+}

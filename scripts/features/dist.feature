@@ -89,7 +89,7 @@ Feature: Release outputs
       | windows-x64  | mission-control-tools-windows-x64.zip     | mission-control-tools.exe |
 
   Scenario: The CLI release keeps its eight outputs in dist
-    Then the outputs are "mission-control-linux-x64.tar.gz,mission-control-linux-arm64.tar.gz,mission-control-darwin-arm64.tar.gz,mission-control-darwin-x64.tar.gz,mission-control-windows-x64.zip,mission-control.wasm,mission-control-gc.wasm,checksums.txt"
+    Then the outputs are "mission-control-linux-x64.tar.gz,mission-control-linux-arm64.tar.gz,mission-control-darwin-arm64.tar.gz,mission-control-darwin-x64.tar.gz,mission-control-windows-x64.zip,mission-control.wasm,checksums.txt"
     And the dist directory is "dist"
 
   Scenario: The tools release has five archives and checksums, and no wasm files

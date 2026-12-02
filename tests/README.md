@@ -91,11 +91,15 @@ holds two golden checks and the morphir reference profile:
   `morphir kb decision list` exactly, and checks the Intent register
   transitions.
 
-`okf-laws/` runs seven properties on all four targets: frontmatter keys and
+`okf-laws/` runs thirteen properties on all four targets: frontmatter keys and
 scalar text survive loading, Concept IDs convert both ways, each resolved link
 has one matching backlink, a key edit changes only its line and repeats as a
 no-op, a generated index lists every concept, supersession checks match a
-model, and an OpenSpec import and export keeps every file.
+model, an OpenSpec import and export keeps every file, and a related-documents
+walk contains its start, grows with depth, keeps each direction inside both
+directions, and gives sorted, unique, loaded documents. A rule layer merge without overridable rules never lowers
+a policy root severity or turns off a policy root rule, gives the same plan for
+the same layers, and does not change for an empty layer.
 
 `okf-openspec-acceptance/` loads this repository's own `openspec/` tree with
 the OpenSpec profile, checks it, and round-trips it through a native bundle.
@@ -110,4 +114,38 @@ headless Chromium with Playwright.
 mise exec -- moon test tests/okf-acceptance tests/okf-openspec-acceptance --target js
 mise exec -- moon test tests/okf-laws --target wasm-gc
 mise run test:browser
+```
+
+## CLI acceptance tests
+
+`cli-acceptance/features/` holds the Gherkin scenarios of `mission-control kb
+validate`, the configuration and the JSONL output. They run the command core of
+`mission-control-cli/command` against an in-memory file system, with `/w` as the
+working directory. Moonspec runs steps synchronously and the command core is
+async, so the test runs the scenarios two times: the first pass records each
+`When I run` command with its files and standard input, the test then runs the
+recorded commands, and the second pass checks their outcomes. State stays in
+each scenario's World; only the outcomes are shared between the passes.
+
+```shell
+mise exec -- moon test tests/cli-acceptance --target js
+mise exec -- moon test tests/cli-acceptance --target native
+```
+
+## CLI laws
+
+`cli-laws/` checks the JSONL record contract of `mission-control-cli/output`:
+
+- A record version reads itself.
+- Compatibility is symmetric, and two versions are compatible only on the same
+  compatibility line (the same major part, and before 1.0.0 the same minor part).
+- Before 1.0.0, a patch change is compatible and a minor change is not.
+- Every written line is one line of text and reads back as the same line, for
+  each record type, with texts that JSON must escape.
+- Every written record matches the checked-in schema of its type
+  (`apps/cli/schemas/`), and each schema field has `x-since`.
+
+```shell
+mise exec -- moon test tests/cli-laws --target js
+mise exec -- moon test tests/cli-laws --target native
 ```

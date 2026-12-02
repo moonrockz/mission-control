@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/test/0.1.json",
+  "title": "test record, version 0.1",
+  "description": "The result of one rule pack test case. The object under the key \"test\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "pack",
+    "fixture",
+    "passed",
+    "missing",
+    "unexpected"
+  ],
+  "properties": {
+    "pack": {
+      "description": "The rule pack path.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "fixture": {
+      "description": "The fixture path.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "passed": {
+      "description": "True when the test case ran, no finding is missing and none is unexpected.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "missing": {
+      "description": "Expected findings that the fixture did not give.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule",
+          "path"
+        ],
+        "properties": {
+          "rule": {
+            "description": "The rule name.",
+            "type": "string",
+            "x-since": "0.1.0"
+          },
+          "path": {
+            "description": "The bundle path of the document.",
+            "type": "string",
+            "x-since": "0.1.0"
+          },
+          "line": {
+            "description": "The line in the file.",
+            "type": "integer",
+            "minimum": 1,
+            "x-since": "0.1.0"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "unexpected": {
+      "description": "Findings that the fixture gave and the test case did not expect.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule",
+          "path"
+        ],
+        "properties": {
+          "rule": {
+            "description": "The rule name.",
+            "type": "string",
+            "x-since": "0.1.0"
+          },
+          "path": {
+            "description": "The bundle path of the document.",
+            "type": "string",
+            "x-since": "0.1.0"
+          },
+          "line": {
+            "description": "The line in the file.",
+            "type": "integer",
+            "minimum": 1,
+            "x-since": "0.1.0"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "error": {
+      "description": "Why the test case could not run, such as a fixture that cannot be read. A test case with an error fails.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

@@ -1,21 +1,102 @@
 ///|
-test "command names, aliases and Proton IDs" {
-  inspect(Command::Help.name(), content="help")
-  inspect(Command::Version.name(), content="version")
+fn refusal(path : String) -> CommandError? {
+  try Command::Command(path) catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+test "single commands, aliases and Proton IDs" {
   for text in ["version", "--version", "-V"] {
     assert_eq(Command::Command(text), Command::Version)
   }
   for text in ["help", "--help", "-h"] {
     assert_eq(Command::Command(text), Command::Help)
   }
-  let refused = try Command::Command("nope") catch {
+  assert_eq(refusal("nope"), Some(UnknownCommand("nope")))
+  inspect(Command::Version.path_text(), content="version")
+  inspect(Command::Version.proton_id(), content="mission-control.version")
+  inspect(Command::Help.proton_id(), content="mission-control.help")
+}
+
+///|
+test "every command parses from its own path" {
+  for command in commands {
+    assert_eq(Command::Command(command.path_text()), command)
+  }
+}
+
+///|
+test "noun and verb paths" {
+  let validate = Command::Command("kb validate")
+  assert_eq(validate, Kb(Validate))
+  inspect(validate.path_text(), content="kb validate")
+  inspect(validate.proton_id(), content="mission-control.kb.validate")
+  inspect(
+    Command::Kb(Rules(List)).proton_id(),
+    content="mission-control.kb.rules.list",
+  )
+  assert_eq(Command::Command("config show"), Config(Show))
+  assert_eq(Command::Command("  kb   rules  test "), Kb(Rules(Test)))
+}
+
+///|
+test "unknown verbs name the words that were read" {
+  assert_eq(refusal("kb nope"), Some(UnknownCommand("kb nope")))
+  assert_eq(refusal("kb rules nope"), Some(UnknownCommand("kb rules nope")))
+  assert_eq(
+    refusal("kb profiles nope"),
+    Some(UnknownCommand("kb profiles nope")),
+  )
+  assert_eq(refusal("config nope"), Some(UnknownCommand("config nope")))
+  assert_eq(refusal("version extra"), Some(UnknownCommand("version extra")))
+}
+
+///|
+test "a noun without a verb is a missing verb" {
+  assert_eq(refusal("kb"), Some(MissingVerb(Kb)))
+  assert_eq(refusal("kb rules"), Some(MissingVerb(KbRules)))
+  assert_eq(refusal("kb profiles"), Some(MissingVerb(KbProfiles)))
+  assert_eq(refusal("config"), Some(MissingVerb(Config)))
+}
+
+///|
+test "parse returns the arguments after the command" {
+  let (command, rest) = Command::parse(["kb", "validate", "docs", "--strict"])
+  assert_eq(command, Kb(Validate))
+  assert_eq(rest.iter().collect(), ["docs", "--strict"])
+  let (help, none) = Command::parse([])
+  assert_eq(help, Help)
+  assert_eq(none.length(), 0)
+  // An option is not a verb.
+  let refused = try Command::parse(["kb", "--help"]) catch {
     e => Some(e)
   } noraise {
     _ => None
   }
-  assert_eq(refused, Some(UnknownCommand("nope")))
-  inspect(Command::Version.proton_id(), content="mission-control.version")
-  assert_eq(commands.iter().collect(), [Command::Help, Command::Version])
+  assert_eq(refused, Some(MissingVerb(Kb)))
+}
+
+///|
+test "nouns list their commands in help order" {
+  assert_eq(nouns.iter().collect(), [Noun::Kb, Noun::Config])
+  assert_eq(Noun::Kb.commands().length(), 7)
+  assert_eq(Noun::KbRules.commands(), [
+    Kb(Rules(List)),
+    Kb(Rules(Show)),
+    Kb(Rules(Check)),
+    Kb(Rules(Test)),
+  ])
+  assert_eq(Noun::Config.commands(), [Config(Show)])
+  for command in commands {
+    match command.noun() {
+      Some(noun) => assert_true(noun.commands().contains(command))
+      None => assert_true(command == Help || command == Version)
+    }
+  }
+  inspect(Noun::KbProfiles.path_text(), content="kb profiles")
 }
 
 ///|

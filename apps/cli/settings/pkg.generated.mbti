@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-cli/settings"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-cli/request",
+  "moonrockz/moon-lander-config",
+  "moonrockz/okf",
+  "moonrockz/okf/provider",
+}
+
+// Values
+pub let bundle_key : String
+
+pub fn bundle_pack_path(@okf.Bundle, String) -> @okf.StorePath raise @okf.PathError
+
+pub fn config_builder(String, env_vars? : Map[String, String], platform? : @moon-lander-config.Platform) -> @moon-lander-config.ConfigBuilder
+
+pub async fn load_config(&@provider.DocumentStore, @moon-lander-config.ConfigBuilder) -> @moon-lander-config.Config raise @moon-lander-config.ConfigError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct KbSettings {
+  uses : ReadOnlyArray[@request.RuleSourceRef]
+  severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  disabled : ReadOnlyArray[@okf.RuleName]
+  overridable : ReadOnlyArray[@okf.RuleName]
+}
+pub fn KbSettings::empty() -> Self
+pub fn KbSettings::equal(Self, Self) -> Bool
+pub fn KbSettings::not_equal(Self, Self) -> Bool
+pub fn KbSettings::of_bundle(@okf.Bundle) -> (Self, Array[SettingProblem])
+pub fn KbSettings::of_config(@moon-lander-config.Config) -> (Self, Array[SettingProblem])
+pub fn KbSettings::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SettingProblem {
+  key : String
+  origin : String?
+  message : String
+}
+pub fn SettingProblem::equal(Self, Self) -> Bool
+pub fn SettingProblem::not_equal(Self, Self) -> Bool
+pub fn SettingProblem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettingsScope {
+  ConfigScope
+  BundleScope
+}
+pub fn SettingsScope::equal(Self, Self) -> Bool
+pub fn SettingsScope::not_equal(Self, Self) -> Bool
+pub fn SettingsScope::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

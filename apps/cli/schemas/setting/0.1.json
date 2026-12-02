@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/setting/0.1.json",
+  "title": "setting record, version 0.1",
+  "description": "One setting of the merged configuration. The object under the key \"setting\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "key",
+    "value",
+    "origin"
+  ],
+  "properties": {
+    "key": {
+      "description": "The key path, such as kb.use.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "value": {
+      "description": "The value, as JSON.",
+      "x-since": "0.1.0"
+    },
+    "origin": {
+      "description": "The file or the environment variable that set the value.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

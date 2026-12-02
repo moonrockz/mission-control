@@ -1,0 +1,217 @@
+///|
+fn version(text : String) -> @output.RecordVersion {
+  @output.RecordVersion::RecordVersion(text) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn refusal(text : String) -> @output.LineError? {
+  try @output.Line::parse(text) catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+fn sample_finding() -> @output.Record {
+  Finding({
+    severity: Error,
+    rule: @okf.RuleName::RuleName("decision-needs-owner") catch {
+      _ => panic()
+    },
+    subject: Document(
+      @okf.BundleLabel::BundleLabel("design") catch {
+        _ => panic()
+      },
+      @okf.BundlePath::BundlePath("/decisions/0001.md") catch {
+        _ => panic()
+      },
+    ),
+    line: Some(1),
+    message: "The decision has no owner.",
+    hint: None,
+  })
+}
+
+///|
+test "a line writes v first, then the record key" {
+  let line = @output.Line::Line(sample_finding())
+  inspect(
+    line.to_text(),
+    content=(
+      #|{"v":"0.1.0","finding":{"severity":"error","rule":"decision-needs-owner","subject":"document","bundle":"design","path":"/decisions/0001.md","line":1,"message":"The decision has no owner."}}
+    ),
+  )
+  let summary = @output.Line::Line(
+    Summary({
+      errors: count(1),
+      warnings: count(0),
+      info: count(2),
+      fails: true,
+      checked: count(4),
+    }),
+  )
+  inspect(
+    summary.to_text(),
+    content=(
+      #|{"v":"0.1.0","summary":{"errors":1,"warnings":0,"info":2,"fails":true,"checked":4}}
+    ),
+  )
+}
+
+///|
+test "a written line reads back as the same line" {
+  let line = @output.Line::Line(sample_finding())
+  assert_eq(@output.Line::parse(line.to_text()), line)
+  assert_eq(
+    @output.Line::parse(line.to_text()).record().document() is Some(_),
+    true,
+  )
+}
+
+///|
+test "every record type starts at 0.1.0" {
+  for t in @output.record_types {
+    inspect(t.version(), content="0.1.0")
+    assert_eq(@output.RecordType::of_key(t.key()), Some(t))
+  }
+  assert_true(@output.RecordType::of_key("nope") is None)
+}
+
+///|
+test "no record type uses a reserved key" {
+  for t in @output.record_types {
+    assert_false(@output.reserved_keys.contains(t.key()))
+  }
+}
+
+///|
+test "compatibility: same major part, and before 1.0.0 the same minor part" {
+  let v010 = version("0.1.0")
+  assert_eq(v010.reads(version("0.1.0")), Compatible)
+  assert_eq(v010.reads(version("0.1.3")), Compatible)
+  assert_eq(v010.reads(version("0.2.0")), Incompatible)
+  assert_eq(v010.reads(version("0.0.9")), Incompatible)
+  assert_eq(v010.reads(version("1.0.0")), Incompatible)
+  let v100 = version("1.0.0")
+  assert_eq(v100.reads(version("1.4.2")), Compatible)
+  assert_eq(v100.reads(version("2.0.0")), Incompatible)
+  assert_eq(v100.reads(version("0.9.0")), Incompatible)
+  inspect(v010.line_name(), content="0.1")
+  inspect(version("2.3.4").line_name(), content="2")
+}
+
+///|
+test "a newer patch reads and ignores unknown fields and reserved keys" {
+  let line = @output.Line::parse(
+    (
+      #|{"v":"0.1.3","seq":7,"src":"kb.validate","error":{"message":"m","column":3}}
+    ),
+  )
+  inspect(line.version(), content="0.1.3")
+  assert_eq(line.record(), Error({ message: "m", path: None, }))
+}
+
+///|
+test "line errors" {
+  assert_true(refusal("not json") is Some(NotJson(_)))
+  assert_eq(refusal("[1]"), Some(NotObject))
+  assert_eq(refusal("{\"v\":\"0.1.0\",\"seq\":1}"), Some(NoRecordKey))
+  assert_eq(
+    refusal("{\"v\":\"0.1.0\",\"finding\":{},\"summary\":{}}"),
+    Some(SeveralRecordKeys(["finding", "summary"])),
+  )
+  assert_eq(
+    refusal("{\"v\":\"0.1.0\",\"nope\":{}}"),
+    Some(UnknownRecordType("nope")),
+  )
+  assert_eq(refusal("{\"error\":{\"message\":\"m\"}}"), Some(MissingVersion))
+  assert_eq(
+    refusal("{\"v\":\"1\",\"error\":{\"message\":\"m\"}}"),
+    Some(InvalidVersion("1")),
+  )
+  assert_eq(
+    refusal("{\"v\":\"0.2.0\",\"error\":{\"message\":\"m\"}}"),
+    Some(UnsupportedVersion(ErrorType, version("0.2.0"))),
+  )
+  assert_eq(
+    refusal("{\"v\":\"0.1.0\",\"error\":[]}"),
+    Some(InvalidField(ErrorType, "error", "is not an object")),
+  )
+  assert_eq(
+    refusal("{\"v\":\"0.1.0\",\"error\":{}}"),
+    Some(InvalidField(ErrorType, "message", "is missing")),
+  )
+  assert_eq(
+    refusal(
+      "{\"v\":\"0.1.0\",\"summary\":{\"errors\":1.5,\"warnings\":0,\"info\":0,\"fails\":true,\"checked\":1}}",
+    ),
+    Some(InvalidField(SummaryType, "errors", "is not an integer")),
+  )
+  assert_eq(
+    refusal(
+      "{\"v\":\"0.1.0\",\"finding\":{\"severity\":\"loud\",\"rule\":\"r\",\"subject\":\"config\",\"message\":\"m\"}}",
+    ),
+    Some(
+      InvalidField(FindingType, "severity", "`loud` is not error, warn or info"),
+    ),
+  )
+  assert_eq(
+    refusal(
+      "{\"v\":\"0.1.0\",\"finding\":{\"severity\":\"warn\",\"rule\":\"Bad_Name\",\"subject\":\"config\",\"message\":\"m\"}}",
+    ),
+    Some(InvalidField(FindingType, "rule", "`Bad_Name` is not a rule name")),
+  )
+}
+
+///|
+test "test records pass only without missing and unexpected findings" {
+  let expected : @output.ExpectedFinding = {
+    rule: @okf.RuleName::RuleName("decision-needs-owner") catch {
+      _ => panic()
+    },
+    path: @okf.BundlePath::BundlePath("/d.md") catch {
+      _ => panic()
+    },
+    line: None,
+  }
+  let passing : @output.TestRecord = {
+    pack: "p.yaml",
+    fixture: "f",
+    missing: [],
+    unexpected: [],
+    error: None,
+  }
+  assert_true(passing.passed())
+  let failing = { ..passing, unexpected: [expected], }
+  assert_false(failing.passed())
+  let line = @output.Line::Line(Test(failing))
+  assert_true(line.to_text().contains("\"passed\":false"))
+  assert_eq(@output.Line::parse(line.to_text()), line)
+}
+
+///|
+fn count(n : Int32) -> @output.Count {
+  @output.Count::Count(n) catch {
+    _ => panic()
+  }
+}
+
+///|
+test "a count is 0 or more" {
+  assert_eq(count(0).to_int(), 0)
+  let refused = try @output.Count::Count(-1) catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+  assert_eq(refused, Some(NegativeCount(-1)))
+  assert_eq(
+    refusal(
+      "{\"v\":\"0.1.0\",\"summary\":{\"errors\":-1,\"warnings\":0,\"info\":0,\"fails\":true,\"checked\":1}}",
+    ),
+    Some(InvalidField(SummaryType, "errors", "is less than 0")),
+  )
+}

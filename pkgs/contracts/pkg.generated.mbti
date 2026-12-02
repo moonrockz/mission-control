@@ -8,12 +8,15 @@ import {
 // Values
 pub let commands : ReadOnlyArray[Command]
 
+pub let nouns : ReadOnlyArray[Noun]
+
 pub fn version() -> Version
 
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror CommandError {
   UnknownCommand(String)
+  MissingVerb(Noun)
 }
 pub fn CommandError::equal(Self, Self) -> Bool
 pub fn CommandError::not_equal(Self, Self) -> Bool
@@ -32,14 +35,72 @@ pub fn VersionError::to_repr(Self) -> @debug.Repr
 pub(all) enum Command {
   Help
   Version
+  Kb(KbCommand)
+  Config(ConfigCommand)
 }
 pub fn Command::Command(String) -> Self raise CommandError
 pub fn Command::description(Self) -> String
 pub fn Command::equal(Self, Self) -> Bool
-pub fn Command::name(Self) -> String
 pub fn Command::not_equal(Self, Self) -> Bool
+pub fn Command::noun(Self) -> Noun?
+pub fn Command::parse(ArrayView[String]) -> (Self, ArrayView[String]) raise CommandError
+pub fn Command::path(Self) -> Array[String]
+pub fn Command::path_text(Self) -> String
 pub fn Command::proton_id(Self) -> String
 pub fn Command::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConfigCommand {
+  Show
+}
+pub fn ConfigCommand::equal(Self, Self) -> Bool
+pub fn ConfigCommand::not_equal(Self, Self) -> Bool
+pub fn ConfigCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KbCommand {
+  Validate
+  Rules(RulesCommand)
+  Profiles(ProfilesCommand)
+}
+pub fn KbCommand::equal(Self, Self) -> Bool
+pub fn KbCommand::not_equal(Self, Self) -> Bool
+pub fn KbCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Noun {
+  Kb
+  KbRules
+  KbProfiles
+  Config
+}
+pub fn Noun::commands(Self) -> Array[Command]
+pub fn Noun::description(Self) -> String
+pub fn Noun::equal(Self, Self) -> Bool
+pub fn Noun::not_equal(Self, Self) -> Bool
+pub fn Noun::path(Self) -> Array[String]
+pub fn Noun::path_text(Self) -> String
+pub fn Noun::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProfilesCommand {
+  List
+  Show
+}
+pub fn ProfilesCommand::equal(Self, Self) -> Bool
+pub fn ProfilesCommand::not_equal(Self, Self) -> Bool
+pub fn ProfilesCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RulesCommand {
+  List
+  Show
+  Check
+  Test
+}
+pub fn RulesCommand::equal(Self, Self) -> Bool
+pub fn RulesCommand::not_equal(Self, Self) -> Bool
+pub fn RulesCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type Version

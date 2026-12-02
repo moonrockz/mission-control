@@ -1,0 +1,312 @@
+///|
+/// Raised when a text is not a JSONL line that this command can read.
+#derive(Eq, Debug)
+pub(all) suberror LineError {
+  /// The text is not JSON. The text is the parser message.
+  NotJson(String)
+  /// The JSON value is not an object.
+  NotObject
+  /// The object has only reserved keys.
+  NoRecordKey
+  /// The object has more than one key that is not reserved.
+  SeveralRecordKeys(Array[String])
+  /// The record key names no record type.
+  UnknownRecordType(String)
+  /// The object has no `v` text.
+  MissingVersion
+  /// `v` is not a semantic version.
+  InvalidVersion(String)
+  /// The version is on another compatibility line than the one this command
+  /// reads.
+  UnsupportedVersion(RecordType, RecordVersion)
+  /// A field of the record is missing or breaks its rule: the record type,
+  /// the field and the problem.
+  InvalidField(RecordType, String, String)
+}
+
+///|
+/// Reads one JSONL line into a line value. Reserved keys other than `v` are
+/// ignored, and so are fields that this command does not know.
+pub fn Line::parse(text : String) -> Line raise LineError {
+  let json = @json.parse(text) catch { e => raise NotJson(e.to_string()) }
+  guard json is Object(fields) else { raise NotObject }
+  let keys = fields.keys().filter(k => !reserved_keys.contains(k)).collect()
+  let key = match keys {
+    [] => raise NoRecordKey
+    [key] => key
+    _ => raise SeveralRecordKeys(keys)
+  }
+  guard RecordType::of_key(key) is Some(record_type) else {
+    raise UnknownRecordType(key)
+  }
+  guard fields.get("v") is Some(String(v)) else { raise MissingVersion }
+  let version = RecordVersion::RecordVersion(v) catch {
+    _ => raise InvalidVersion(v)
+  }
+  guard record_type.version().reads(version) is Compatible else {
+    raise UnsupportedVersion(record_type, version)
+  }
+  guard fields.get(key) is Some(Object(payload)) else {
+    raise InvalidField(record_type, key, "is not an object")
+  }
+  { version, record: decode_record(record_type, payload), }
+}
+
+///|
+/// Field readers for one record type. Each raises `InvalidField`.
+priv struct Fields {
+  record_type : RecordType
+  fields : Map[String, Json]
+}
+
+///|
+fn Fields::fail(self : Fields, key : String, problem : String) -> LineError {
+  InvalidField(self.record_type, key, problem)
+}
+
+///|
+fn Fields::text(self : Fields, key : String) -> String raise LineError {
+  match self.fields.get(key) {
+    Some(String(s)) => s
+    Some(_) => raise self.fail(key, "is not a text")
+    None => raise self.fail(key, "is missing")
+  }
+}
+
+///|
+fn Fields::text_opt(self : Fields, key : String) -> String? raise LineError {
+  match self.fields.get(key) {
+    Some(String(s)) => Some(s)
+    None | Some(Null) => None
+    Some(_) => raise self.fail(key, "is not a text")
+  }
+}
+
+///|
+fn Fields::int_of(
+  self : Fields,
+  key : String,
+  json : Json,
+) -> Int32 raise LineError {
+  guard json is Number(d, ..) && d == d.to_int().to_double() else {
+    raise self.fail(key, "is not an integer")
+  }
+  d.to_int()
+}
+
+///|
+fn Fields::int(self : Fields, key : String) -> Int32 raise LineError {
+  match self.fields.get(key) {
+    Some(json) => self.int_of(key, json)
+    None => raise self.fail(key, "is missing")
+  }
+}
+
+///|
+fn Fields::count(self : Fields, key : String) -> Count raise LineError {
+  let n = self.int(key)
+  Count::Count(n) catch {
+    _ => raise self.fail(key, "is less than 0")
+  }
+}
+
+///|
+fn Fields::int_opt(self : Fields, key : String) -> Int32? raise LineError {
+  match self.fields.get(key) {
+    None | Some(Null) => None
+    Some(json) => Some(self.int_of(key, json))
+  }
+}
+
+///|
+fn Fields::bool(self : Fields, key : String) -> Bool raise LineError {
+  match self.fields.get(key) {
+    Some(True) => true
+    Some(False) => false
+    Some(_) => raise self.fail(key, "is not true or false")
+    None => raise self.fail(key, "is missing")
+  }
+}
+
+///|
+fn Fields::array(self : Fields, key : String) -> Array[Json] raise LineError {
+  match self.fields.get(key) {
+    Some(Array(items)) => items
+    Some(_) => raise self.fail(key, "is not an array")
+    None => raise self.fail(key, "is missing")
+  }
+}
+
+///|
+fn Fields::texts(self : Fields, key : String) -> Array[String] raise LineError {
+  self
+  .array(key)
+  .map(item => {
+    guard item is String(s) else {
+      raise self.fail(key, "has an item that is not a text")
+    }
+    s
+  })
+}
+
+///|
+fn Fields::severity(
+  self : Fields,
+  key : String,
+) -> @okf.Severity raise LineError {
+  match self.text(key) {
+    "error" => Error
+    "warn" => Warning
+    "info" => Info
+    other => raise self.fail(key, "`\{other}` is not error, warn or info")
+  }
+}
+
+///|
+fn Fields::rule_name_of(
+  self : Fields,
+  key : String,
+  text : String,
+) -> @okf.RuleName raise LineError {
+  @okf.RuleName::RuleName(text) catch {
+    _ => raise self.fail(key, "`\{text}` is not a rule name")
+  }
+}
+
+///|
+fn Fields::rule_name(
+  self : Fields,
+  key : String,
+) -> @okf.RuleName raise LineError {
+  self.rule_name_of(key, self.text(key))
+}
+
+///|
+fn Fields::bundle_path(
+  self : Fields,
+  key : String,
+) -> @okf.BundlePath raise LineError {
+  let text = self.text(key)
+  @okf.BundlePath::BundlePath(text) catch {
+    _ => raise self.fail(key, "`\{text}` is not a bundle path")
+  }
+}
+
+///|
+fn Fields::subject(self : Fields) -> Subject raise LineError {
+  match self.text("subject") {
+    "document" => {
+      let label = self.text("bundle")
+      Document(
+        @okf.BundleLabel::BundleLabel(label) catch {
+          _ => raise self.fail("bundle", "`\{label}` is not a bundle label")
+        },
+        self.bundle_path("path"),
+      )
+    }
+    "stray" => {
+      let path = self.text("path")
+      Stray(
+        @okf.StorePath::StorePath(path) catch {
+          _ => raise self.fail("path", "`\{path}` is not a store path")
+        },
+      )
+    }
+    "profile" => Profile(self.text("profile"))
+    "pack" => Pack(self.text("pack"))
+    "config" => Config
+    other => raise self.fail("subject", "`\{other}` is not a subject kind")
+  }
+}
+
+///|
+fn Fields::expected(
+  self : Fields,
+  key : String,
+) -> Array[ExpectedFinding] raise LineError {
+  self
+  .array(key)
+  .map(item => {
+    guard item is Object(fields) else {
+      raise self.fail(key, "has an item that is not an object")
+    }
+    let inner = { record_type: self.record_type, fields, }
+    {
+      rule: inner.rule_name("rule"),
+      path: inner.bundle_path("path"),
+      line: inner.int_opt("line"),
+    }
+  })
+}
+
+///|
+fn decode_record(
+  record_type : RecordType,
+  fields : Map[String, Json],
+) -> Record raise LineError {
+  let f : Fields = { record_type, fields, }
+  match record_type {
+    FindingType =>
+      Finding({
+        severity: f.severity("severity"),
+        rule: f.rule_name("rule"),
+        subject: f.subject(),
+        line: f.int_opt("line"),
+        message: f.text("message"),
+        hint: f.text_opt("hint"),
+      })
+    SummaryType =>
+      Summary({
+        errors: f.count("errors"),
+        warnings: f.count("warnings"),
+        info: f.count("info"),
+        fails: f.bool("fails"),
+        checked: f.count("checked"),
+      })
+    RuleType =>
+      Rule({
+        name: f.rule_name("name"),
+        severity: f.severity("severity"),
+        default_severity: f.severity("default_severity"),
+        source: f.text("source"),
+        layer: f.text("layer"),
+        overridable: f.bool("overridable"),
+        replaces: f.text_opt("replaces").map(t => f.rule_name_of("replaces", t)),
+        description: f.text_opt("description"),
+      })
+    ProfileType =>
+      Profile({
+        name: f.text("name"),
+        description: f.text("description"),
+        keys: ReadOnlyArray::from_array(f.texts("keys")),
+        rules: ReadOnlyArray::from_array(
+          f.texts("rules").map(t => f.rule_name_of("rules", t)),
+        ),
+      })
+    TestType =>
+      Test({
+        pack: f.text("pack"),
+        fixture: f.text("fixture"),
+        missing: ReadOnlyArray::from_array(f.expected("missing")),
+        unexpected: ReadOnlyArray::from_array(f.expected("unexpected")),
+        error: f.text_opt("error"),
+      })
+    SettingType =>
+      Setting({
+        key: f.text("key"),
+        value: match fields.get("value") {
+          Some(v) => v
+          None => raise f.fail("value", "is missing")
+        },
+        origin: f.text("origin"),
+      })
+    ErrorType =>
+      Error({ message: f.text("message"), path: f.text_opt("path"), })
+  }
+}
+
+///|
+pub extend LineError with Eq::{not_equal, equal}
+
+///|
+pub extend LineError with @debug.Debug::{to_repr}

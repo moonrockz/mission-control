@@ -1,0 +1,71 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-cli/command"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts",
+  "moonrockz/moon-lander-config",
+  "moonrockz/okf",
+  "moonrockz/okf/provider",
+}
+
+// Values
+pub fn command_usage(@mission-control-contracts.Command) -> String
+
+pub async fn execute(ArrayView[String], Host) -> Outcome
+
+pub fn noun_usage(@mission-control-contracts.Noun) -> String
+
+pub fn usage() -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ExitCodeError {
+  InvalidExitCode(Int32)
+}
+pub fn ExitCodeError::equal(Self, Self) -> Bool
+pub fn ExitCodeError::not_equal(Self, Self) -> Bool
+pub fn ExitCodeError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+type ExitCode
+pub fn ExitCode::ExitCode(Int32) -> Self raise ExitCodeError
+pub fn ExitCode::equal(Self, Self) -> Bool
+pub fn ExitCode::failure() -> Self
+pub fn ExitCode::not_equal(Self, Self) -> Bool
+pub fn ExitCode::success() -> Self
+pub fn ExitCode::to_int(Self) -> Int32
+pub fn ExitCode::to_repr(Self) -> @debug.Repr
+pub fn ExitCode::usage() -> Self
+
+pub(all) struct Host {
+  store : &@provider.DocumentStore
+  working_dir : String
+  env_vars : Map[String, String]
+  platform : @moon-lander-config.Platform?
+  read_stdin : async () -> String
+  clock : &@okf.Clock
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Out {
+  Stdout(String)
+  Stderr(String)
+}
+pub fn Out::equal(Self, Self) -> Bool
+pub fn Out::not_equal(Self, Self) -> Bool
+pub fn Out::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Outcome {
+  lines : Array[Out]
+  exit : ExitCode
+}
+pub fn Outcome::equal(Self, Self) -> Bool
+pub fn Outcome::not_equal(Self, Self) -> Bool
+pub fn Outcome::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

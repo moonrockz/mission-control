@@ -1,0 +1,236 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-cli/output"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts",
+  "moonrockz/okf",
+}
+
+// Values
+pub let record_types : ReadOnlyArray[RecordType]
+
+pub let reserved_keys : ReadOnlyArray[String]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CountError {
+  NegativeCount(Int32)
+}
+pub fn CountError::equal(Self, Self) -> Bool
+pub fn CountError::not_equal(Self, Self) -> Bool
+pub fn CountError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LineError {
+  NotJson(String)
+  NotObject
+  NoRecordKey
+  SeveralRecordKeys(Array[String])
+  UnknownRecordType(String)
+  MissingVersion
+  InvalidVersion(String)
+  UnsupportedVersion(RecordType, RecordVersion)
+  InvalidField(RecordType, String, String)
+}
+pub fn LineError::equal(Self, Self) -> Bool
+pub fn LineError::not_equal(Self, Self) -> Bool
+pub fn LineError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Compatibility {
+  Compatible
+  Incompatible
+}
+pub fn Compatibility::equal(Self, Self) -> Bool
+pub fn Compatibility::not_equal(Self, Self) -> Bool
+pub fn Compatibility::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, @debug.Debug)
+type Count
+pub fn Count::Count(Int32) -> Self raise CountError
+pub fn Count::compare(Self, Self) -> Int32
+pub fn Count::equal(Self, Self) -> Bool
+pub fn Count::not_equal(Self, Self) -> Bool
+pub fn[T] Count::of_length(ArrayView[T]) -> Self
+pub fn Count::op_ge(Self, Self) -> Bool
+pub fn Count::op_gt(Self, Self) -> Bool
+pub fn Count::op_le(Self, Self) -> Bool
+pub fn Count::op_lt(Self, Self) -> Bool
+pub fn Count::to_int(Self) -> Int32
+pub fn Count::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ErrorRecord {
+  message : String
+  path : String?
+}
+pub fn ErrorRecord::equal(Self, Self) -> Bool
+pub fn ErrorRecord::not_equal(Self, Self) -> Bool
+pub fn ErrorRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpectedFinding {
+  rule : @okf.RuleName
+  path : @okf.BundlePath
+  line : Int32?
+}
+pub fn ExpectedFinding::equal(Self, Self) -> Bool
+pub fn ExpectedFinding::not_equal(Self, Self) -> Bool
+pub fn ExpectedFinding::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FindingRecord {
+  severity : @okf.Severity
+  rule : @okf.RuleName
+  subject : Subject
+  line : Int32?
+  message : String
+  hint : String?
+}
+pub fn FindingRecord::equal(Self, Self) -> Bool
+pub fn FindingRecord::not_equal(Self, Self) -> Bool
+pub fn FindingRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type Line
+pub fn Line::Line(Record) -> Self
+pub fn Line::equal(Self, Self) -> Bool
+pub fn Line::not_equal(Self, Self) -> Bool
+pub fn Line::parse(String) -> Self raise LineError
+pub fn Line::record(Self) -> Record
+pub fn Line::to_json(Self) -> @json.Json
+pub fn Line::to_repr(Self) -> @debug.Repr
+pub fn Line::to_text(Self) -> String
+pub fn Line::version(Self) -> RecordVersion
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProfileRecord {
+  name : String
+  description : String
+  keys : ReadOnlyArray[String]
+  rules : ReadOnlyArray[@okf.RuleName]
+}
+pub fn ProfileRecord::equal(Self, Self) -> Bool
+pub fn ProfileRecord::not_equal(Self, Self) -> Bool
+pub fn ProfileRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Record {
+  Finding(FindingRecord)
+  Summary(SummaryRecord)
+  Rule(RuleRecord)
+  Profile(ProfileRecord)
+  Test(TestRecord)
+  Setting(SettingRecord)
+  Error(ErrorRecord)
+}
+pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
+pub fn Record::equal(Self, Self) -> Bool
+pub fn Record::not_equal(Self, Self) -> Bool
+pub fn Record::payload(Self) -> @json.Json
+pub fn Record::record_type(Self) -> RecordType
+pub fn Record::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecordType {
+  FindingType
+  SummaryType
+  RuleType
+  ProfileType
+  TestType
+  SettingType
+  ErrorType
+}
+pub fn RecordType::equal(Self, Self) -> Bool
+pub fn RecordType::key(Self) -> String
+pub fn RecordType::not_equal(Self, Self) -> Bool
+pub fn RecordType::of_key(String) -> Self?
+pub fn RecordType::to_repr(Self) -> @debug.Repr
+pub fn RecordType::version(Self) -> RecordVersion
+
+#derive(Compare, Eq, @debug.Debug)
+type RecordVersion
+pub fn RecordVersion::RecordVersion(String) -> Self raise @mission-control-contracts.VersionError
+pub fn RecordVersion::compare(Self, Self) -> Int32
+pub fn RecordVersion::equal(Self, Self) -> Bool
+pub fn RecordVersion::initial() -> Self
+pub fn RecordVersion::line_name(Self) -> String
+pub fn RecordVersion::not_equal(Self, Self) -> Bool
+pub fn RecordVersion::op_ge(Self, Self) -> Bool
+pub fn RecordVersion::op_gt(Self, Self) -> Bool
+pub fn RecordVersion::op_le(Self, Self) -> Bool
+pub fn RecordVersion::op_lt(Self, Self) -> Bool
+pub fn RecordVersion::output(Self, &Logger) -> Unit
+pub fn RecordVersion::reads(Self, Self) -> Compatibility
+pub fn RecordVersion::to_repr(Self) -> @debug.Repr
+pub fn RecordVersion::to_string(Self) -> String
+pub impl Show for RecordVersion
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RuleRecord {
+  name : @okf.RuleName
+  severity : @okf.Severity
+  default_severity : @okf.Severity
+  source : String
+  layer : String
+  overridable : Bool
+  replaces : @okf.RuleName?
+  description : String?
+}
+pub fn RuleRecord::equal(Self, Self) -> Bool
+pub fn RuleRecord::not_equal(Self, Self) -> Bool
+pub fn RuleRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SettingRecord {
+  key : String
+  value : @json.Json
+  origin : String
+}
+pub fn SettingRecord::equal(Self, Self) -> Bool
+pub fn SettingRecord::not_equal(Self, Self) -> Bool
+pub fn SettingRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Subject {
+  Document(@okf.BundleLabel, @okf.BundlePath)
+  Stray(@okf.StorePath)
+  Profile(String)
+  Pack(String)
+  Config
+}
+pub fn Subject::equal(Self, Self) -> Bool
+pub fn Subject::not_equal(Self, Self) -> Bool
+pub fn Subject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SummaryRecord {
+  errors : Count
+  warnings : Count
+  info : Count
+  fails : Bool
+  checked : Count
+}
+pub fn SummaryRecord::equal(Self, Self) -> Bool
+pub fn SummaryRecord::not_equal(Self, Self) -> Bool
+pub fn SummaryRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TestRecord {
+  pack : String
+  fixture : String
+  missing : ReadOnlyArray[ExpectedFinding]
+  unexpected : ReadOnlyArray[ExpectedFinding]
+  error : String?
+}
+pub fn TestRecord::equal(Self, Self) -> Bool
+pub fn TestRecord::not_equal(Self, Self) -> Bool
+pub fn TestRecord::passed(Self) -> Bool
+pub fn TestRecord::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits
