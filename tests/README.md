@@ -91,11 +91,13 @@ holds two golden checks and the morphir reference profile:
   `morphir kb decision list` exactly, and checks the Intent register
   transitions.
 
-`okf-laws/` runs seven properties on all four targets: frontmatter keys and
+`okf-laws/` runs ten properties on all four targets: frontmatter keys and
 scalar text survive loading, Concept IDs convert both ways, each resolved link
 has one matching backlink, a key edit changes only its line and repeats as a
 no-op, a generated index lists every concept, supersession checks match a
-model, and an OpenSpec import and export keeps every file.
+model, an OpenSpec import and export keeps every file, and a related-documents
+walk contains its start, grows with depth, keeps each direction inside both
+directions, and gives sorted, unique, loaded documents.
 
 `okf-openspec-acceptance/` loads this repository's own `openspec/` tree with
 the OpenSpec profile, checks it, and round-trips it through a native bundle.

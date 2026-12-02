@@ -64,7 +64,7 @@ Beads epic `moonbase-3ok`, with one child issue for each task group (`moonbase-3
 - **Affected published modules:**
   - `moonrockz/mission-control-contracts`: breaking change to the `Command` enum.
   - `moonrockz/mission-control-cli`: new commands, options, configuration loading and output formats.
-  - `moonrockz/okf`: a new rule pack package, graph additions and report restriction. The existing public API does not change.
+  - `moonrockz/okf`: a new rule pack package, graph additions and report restriction. `FindingSubject` gets the new case `PackSubject`, so code that matches every case of it must handle the new case.
   - `moonrockz/mission-control-web` and `moonrockz/mission-control-desktop`: they match on the new command values. Their behavior does not change.
 - **Unchanged published modules:** `moonrockz/mdc`, `moonrockz/ears`, `moonrockz/openspec-ext`, and the separately released `moonrockz/mission-control-tools`.
 - **New dependency:** `moonrockz/moon-lander-config` in `apps/cli`. The CLI also imports the OKF store packages (`moonrockz/okf/fs` and `moonrockz/okf/fs/node`).

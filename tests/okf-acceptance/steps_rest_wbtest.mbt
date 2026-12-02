@@ -59,6 +59,30 @@ fn configure_relationships(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       .find_first(e => e.link.destination == dest)
     @expect.expect(edge.map(e => e.escapes)).to_equal(Some(true))
   })
+  setup.then4(
+    "the documents related to {string} at depth {int} in direction {string} are {string}",
+    (path : String, depth : Int32, direction : String, list : String) => {
+      let direction : @okf.LinkDirection = match direction {
+        "both" => Both
+        "out" => Outgoing
+        "in" => Incoming
+        other => fail("unknown direction \{other}")
+      }
+      let actual = graph_of(world)
+        .related([world.key(path)], @okf.RelatedDepth(depth), direction)
+        .map(k => k.path.to_string())
+      @expect.expect(actual).to_equal(items(list))
+    },
+  )
+  setup.then2("the documents with a broken link to {string} are {string}", (
+    path : String,
+    list : String,
+  ) => {
+    let actual = graph_of(world)
+      .broken_links_to(@okf.StorePath(path))
+      .map(k => k.path.to_string())
+    @expect.expect(actual).to_equal(items(list))
+  })
   setup.then1("the orphans are {string}", (list : String) => {
     let k = world.loaded()
     let actual = graph_of(world).orphans(k).map(key => key.path.to_string())
@@ -280,6 +304,10 @@ fn configure_validation(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
         profiles=world.profiles,
       ),
     )
+  })
+  setup.when1("the report is restricted to {string}", (list : String) => {
+    let keys = items(list).map(path => world.key(path))
+    world.report = Some(world.validated().restrict(keys))
   })
   setup.then0("there are no errors", () => {
     @expect.expect(world.validated().count(Error)).to_equal(0)

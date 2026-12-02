@@ -49,6 +49,15 @@ Feature: OKF validation
     Then the result passes
     And the result fails in strict mode
 
+  Scenario: A report restricted to one document
+    Given the file "tables/customers.md" with the text "---\ntype: \"\"\n---\n"
+    When the knowledge at "" is validated
+    And the report is restricted to "/tables/orders.md"
+    Then the findings are:
+      | severity | rule        | path              |
+      | warning  | link-broken | /tables/orders.md |
+    And the result passes
+
   Scenario: Staleness uses the supplied clock
     Given the file "tables/old.md" with the text "---\ntype: Table\ntitle: Old\ndescription: Old\nstale_after: 2026-01-01T00:00:00Z\n---\n"
     When the knowledge at "" is validated

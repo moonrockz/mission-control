@@ -31,7 +31,7 @@ Beads: `moonbase-3ok.4`
 
 - [x] 4.1 Add the broken-target map to `Graph::build`, `Graph::broken_links_to(path)` and `Graph::related(start, depth, direction)` with `RelatedDepth` and `Direction`, treating index and log documents as leaves; verify with unit tests in `pkgs/okf/` for both directions, depth, cycles, hubs, cross-bundle links and deleted targets (spec: okf/relationships; design: VAL-3).
 - [x] 4.2 Add `Report::restrict(subjects)` and the finding subject `PackSubject` with its sort position; verify with unit tests in `pkgs/okf/` (spec: okf/validation; design: VAL-1).
-- [ ] 4.3 Add Gherkin scenarios to `tests/okf-acceptance/features/relationships.feature` and `validation.feature`, and laws in `tests/okf-laws/` (the result contains the start set, grows with depth, `out` and `in` are subsets of `both`); verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance -p moonrockz/mission-control-tests/okf-laws`.
+- [x] 4.3 Add Gherkin scenarios to `tests/okf-acceptance/features/relationships.feature` and `validation.feature`, and laws in `tests/okf-laws/` (the result contains the start set, grows with depth, `out` and `in` are subsets of `both`); verify with `moon test -p moonrockz/mission-control-tests/okf-acceptance -p moonrockz/mission-control-tests/okf-laws`.
 - [ ] 4.4 Document the new graph and report functions in `pkgs/okf/README.md`; verify that the snippets match `pkgs/okf/pkg.generated.mbti`.
 
 ## 5. Rule pack format in moonrockz/okf/packs
