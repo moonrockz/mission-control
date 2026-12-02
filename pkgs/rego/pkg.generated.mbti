@@ -2,11 +2,30 @@
 package "moonrockz/rego"
 
 import {
+  "moonbitlang/core/debug",
   "moonrockz/rego/ast",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/compile",
   "moonrockz/rego/syntax",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
 }
 
 // Values
+pub fn compile(ArrayView[@ast.Module], builtins? : @builtins.BuiltinRegistry) -> @compile.CompiledPolicy raise @compile.CompileError
+
+pub fn compile_query(@ast.Query, @compile.CompiledPolicy) -> @compile.CompiledQuery raise @compile.CompileError
+
+pub fn compile_sources(ArrayView[String], builtins? : @builtins.BuiltinRegistry) -> @compile.CompiledPolicy raise PolicyError
+
+pub fn default_options() -> @vm.EngineOptions
+
+pub fn eval_query(@compile.CompiledPolicy, @compile.CompiledQuery, input? : @value.Value?, data? : @value.Value, options? : @vm.EngineOptions) -> @vm.EvalResult raise @vm.EvalError
+
+pub fn eval_query_source(@compile.CompiledPolicy, String, input? : @value.Value?, data? : @value.Value, options? : @vm.EngineOptions) -> @vm.EvalResult raise PolicyError
+
+pub fn eval_rule(@compile.CompiledPolicy, ArrayView[String], input? : @value.Value?, data? : @value.Value, options? : @vm.EngineOptions) -> @value.Value? raise @vm.EvalError
+
 pub fn parse_module(String) -> @ast.Module raise @ast.LowerError
 
 pub fn parse_module_cst(String) -> @syntax.ParseResult
@@ -15,10 +34,58 @@ pub fn parse_query(String) -> @ast.Query raise @ast.LowerError
 
 pub fn parse_query_cst(String) -> @syntax.ParseResult
 
+pub fn step_budget(Int32) -> @vm.StepBudget raise @vm.EngineError
+
+pub fn tier1_builtins() -> @builtins.BuiltinRegistry
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PolicyError {
+  Lower(@ast.LowerError)
+  Compile(@compile.CompileError)
+  Eval(@vm.EvalError)
+}
+pub impl Show for PolicyError
 
 // Types and methods
 
 // Type aliases
+pub using @vm {type BindingSet}
+
+pub using @builtins {type BuiltinArity}
+
+pub using @builtins {type BuiltinContext}
+
+pub using @builtins {type BuiltinError}
+
+pub using @builtins {type BuiltinName}
+
+pub using @builtins {type BuiltinRegistry}
+
+pub using @builtins {type BuiltinSignature}
+
+pub using @compile {type CompileError}
+
+pub using @compile {type CompiledPolicy}
+
+pub using @compile {type CompiledQuery}
+
+pub using @value {type Decimal}
+
+pub using @vm {type EngineError}
+
+pub using @vm {type EngineOptions}
+
+pub using @vm {type EvalError}
+
+pub using @vm {type EvalResult}
+
+pub using @value {type RegoObject}
+
+pub using @value {type RegoSet}
+
+pub using @vm {type StepBudget}
+
+pub using @value {type Value}
 
 // Traits

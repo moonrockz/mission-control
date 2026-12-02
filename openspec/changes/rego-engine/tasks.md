@@ -19,9 +19,9 @@
 
 ## 4. Structured Plan VM (`pkgs/rego/vm`) and root facade (`pkgs/rego`)
 
-- [ ] 4.1 Create `pkgs/rego/vm` with smart-constructed `StepBudget` (rejecting non-positive limits via `EngineError::InvalidBudget`), explicit-stack Plan VM dispatch, structural unification (`=`), backtracking `Scan` loops, `Not`, `ElseChain`, comprehensions, template string `<undefined>` rendering, and `EvalError::BudgetExceeded`; verify unit tests cover backtracking, unification and budget termination on all four targets.
-- [ ] 4.2 Implement complete/partial-set/partial-object/function/`default` rule evaluation, `EvalError::Conflict` checks, unified static `data` + virtual document traversal, scoped `with` overrides (for `input`, `data`, rules, functions and built-ins), and per-`with`-scope virtual-document memoization cache; verify unit tests cover conflict detection, `with` isolation and built-in mocking on all four targets.
-- [ ] 4.3 Expose `compile`, `CompiledPolicy`, `EngineOptions`, `StepBudget`, `EvalResult`, `BindingSet`, `CompileError`, `EvalError` and value/registry helpers in `pkgs/rego`, update `pkgs/rego/README.mbt.md` with executable `mbt check` evaluation examples, and verify all unit tests and doctests pass on all four targets.
+- [x] 4.1 Create `pkgs/rego/vm` with smart-constructed `StepBudget` (rejecting non-positive limits via `EngineError::InvalidBudget`), explicit-stack Plan VM dispatch, structural unification (`=`), backtracking `Scan` loops, `Not`, `ElseChain`, comprehensions, template string `<undefined>` rendering, and `EvalError::BudgetExceeded`; verify unit tests cover backtracking, unification and budget termination on all four targets.
+- [x] 4.2 Implement complete/partial-set/partial-object/function/`default` rule evaluation, `EvalError::Conflict` checks, unified static `data` + virtual document traversal, scoped `with` overrides (for `input`, `data`, rules, functions and built-ins), and per-`with`-scope virtual-document memoization cache; verify unit tests cover conflict detection, `with` isolation and built-in mocking on all four targets.
+- [x] 4.3 Expose `compile`, `CompiledPolicy`, `EngineOptions`, `StepBudget`, `EvalResult`, `BindingSet`, `CompileError`, `EvalError` and value/registry helpers in `pkgs/rego`, update `pkgs/rego/README.mbt.md` with executable `mbt check` evaluation examples, and verify all unit tests and doctests pass on all four targets.
 
 ## 5. OPA v1.23.0 evaluation compliance, property laws and publication
 

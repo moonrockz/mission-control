@@ -445,7 +445,34 @@ fn compute_body_outer_deps(
       scan_term_all(wm.value())
     }
     match e.kind() {
-      Term(t) => scan_term_all(t)
+      Term(t) =>
+        if t.kind() is Call(callee~, args~) {
+          let resolved = inner_scope.resolve_callee(callee, e.with_modifiers()) catch {
+            _ =>
+              CalleeBuiltin(name="", arity=@builtins.BuiltinArity::variadic())
+          }
+          let is_rel = match resolved {
+            CalleeWalk => args.length() == 2
+            CalleeBuiltin(arity=Fixed(n), ..) => args.length() == n + 1
+            CalleeUserFunc(arity~, ..) =>
+              arity >= 0 && args.length() == arity + 1
+            _ => false
+          }
+          if is_rel {
+            for i in 0..<(args.length() - 1) {
+              scan_term_all(args[i])
+            }
+            let out_vars : Map[String, @syntax.SourceSpan] = Map([])
+            collect_pattern_vars(args[args.length() - 1], inner_scope, out_vars)
+            for k, _ in out_vars {
+              bound_inside.set(k, ())
+            }
+          } else {
+            scan_term_all(t)
+          }
+        } else {
+          scan_term_all(t)
+        }
       Assign(lhs, rhs) => {
         let pvars : Map[String, @syntax.SourceSpan] = Map([])
         collect_pattern_vars(lhs, inner_scope, pvars)
