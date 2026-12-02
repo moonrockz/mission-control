@@ -32,6 +32,22 @@ documents that match (`type`, `status`, `tag`, `bundle` or a frontmatter key).
 RULE=LEVEL` and `--skip RULE` change rules, and `--strict` makes warnings fail.
 See [Validate knowledge bundles](../../docs/guides/validate-knowledge.md).
 
+## Inspect rules and rule packs
+
+```shell
+mission-control kb rules list docs                     # the active rules, their sources and layers
+mission-control kb rules show decision-needs-owner     # one rule and what the layers did to it
+mission-control kb rules check rules/decisions.yaml    # check that packs parse (none: the configured packs)
+mission-control kb rules test rules/decisions.yaml     # run the test cases of packs on their fixtures
+mission-control kb profiles list                       # the built-in profiles
+mission-control kb profiles show openspec
+```
+
+`kb rules list` and `kb rules show` take the same targets and options as `kb
+validate`, so they show the rules that a run of `kb validate` would use. `kb
+rules check` and `kb rules test` exit with 1 when a pack has a problem or a
+test case fails.
+
 The command reads its settings from YAML configuration files, such as
 `.config/mission-control/config.yaml` in a repository, and from the root
 `index.md` of each bundle. See [Configuration](settings/README.mbt.md).

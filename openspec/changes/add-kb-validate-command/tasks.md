@@ -78,7 +78,7 @@ Beads: `moonbase-3ok.9`
 - [x] 9.1 Implement `kb rules list` and `kb rules show` from the merged `RulePlan`, with text and `rule` records; verify with unit tests for the source, the layer and the replaced rule (spec: cli/kb-rules).
 - [x] 9.2 Implement `kb rules check` and `kb rules test`, with fixtures read through the file store and `test` records; verify with unit tests for a passing, a missing and an unexpected finding.
 - [x] 9.3 Implement `kb profiles list` and `kb profiles show` with `profile` records; verify with a test that lists `openspec`.
-- [ ] 9.4 Add Gherkin features for each requirement of cli/kb-rules to `tests/cli-acceptance/`, and document the commands in `apps/cli/README.md`; verify with `moon test -p moonrockz/mission-control-tests/cli-acceptance`.
+- [x] 9.4 Add Gherkin features for each requirement of cli/kb-rules to `tests/cli-acceptance/`, and document the commands in `apps/cli/README.md`; verify with `moon test -p moonrockz/mission-control-tests/cli-acceptance`.
 
 ## 10. Integration checks
 

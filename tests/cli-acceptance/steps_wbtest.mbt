@@ -79,7 +79,12 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
   })
   setup.then1("standard output has the line {string}", (text : String) => {
     guard world.result() is Some(o) else { return }
-    @expect.expect(stdout_lines(o).contains(text)).to_equal(true)
+    // An output entry can hold several lines.
+    let lines = stdout_lines(o)
+      .iter()
+      .flat_map(entry => entry.split("\n").map(l => l.to_owned()))
+      .collect()
+    @expect.expect(lines.contains(text), label=text).to_equal(true)
   })
   setup.then0("standard output is empty", () => {
     guard world.result() is Some(o) else { return }

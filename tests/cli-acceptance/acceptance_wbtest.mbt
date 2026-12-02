@@ -1,7 +1,7 @@
 ///|
 let features : Array[String] = [
   "cli-acceptance/features/validate.feature", "cli-acceptance/features/configuration.feature",
-  "cli-acceptance/features/jsonl-output.feature",
+  "cli-acceptance/features/jsonl-output.feature", "cli-acceptance/features/rules.feature",
 ]
 
 ///|
