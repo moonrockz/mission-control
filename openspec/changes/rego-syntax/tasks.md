@@ -18,8 +18,8 @@
 
 ## 4. Recursive descent + Pratt Rego v1 parser and recovery
 
-- [ ] 4.1 Implement the Pratt expression and term parser in `pkgs/rego/syntax` matching OPA `v1.23.0` precedence (`:=`/`=`, `in` with list-context `k, v in` guard, relations, `|`, `&`, `+`/`-`, `*`/`/`/`%`, unary `-`), postfix refs (including dot-chained keywords and composite bases), collections, `set()`, comprehensions, template strings, `not`, `some`, `every` and `with` modifiers; verify unit tests cover every precedence level and term form.
-- [ ] 4.2 Implement the module and standalone query parsers (`parse_module_cst`, `parse_query_cst`) covering `package`, `import` (with `as`), complete rules, single-expression `if` bodies, partial set (`contains`), partial object, general ref heads, functions, `default`, `else` chains, strict-v1 rejection diagnostics (missing `if` or `contains`, reserved keywords as variables), and `SyntaxKind::Error` recovery across broken rules; verify unit tests confirm recovery and lossless `to_source()` on both valid and malformed inputs.
+- [x] 4.1 Implement the Pratt expression and term parser in `pkgs/rego/syntax` matching OPA `v1.23.0` precedence (`:=`/`=`, `in` with list-context `k, v in` guard, relations, `|`, `&`, `+`/`-`, `*`/`/`/`%`, unary `-`), postfix refs (including dot-chained keywords and composite bases), collections, `set()`, comprehensions, template strings, `not`, `some`, `every` and `with` modifiers; verify unit tests cover every precedence level and term form.
+- [x] 4.2 Implement the module and standalone query parsers (`parse_module_cst`, `parse_query_cst`) covering `package`, `import` (with `as`), complete rules, single-expression `if` bodies, partial set (`contains`), partial object, general ref heads, functions, `default`, `else` chains, strict-v1 rejection diagnostics (missing `if` or `contains`, reserved keywords as variables), and `SyntaxKind::Error` recovery across broken rules; verify unit tests confirm recovery and lossless `to_source()` on both valid and malformed inputs.
 
 ## 5. Immutable smart-constructed AST and `# METADATA` annotations
 
