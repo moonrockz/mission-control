@@ -4,4 +4,11 @@ import {
   "moonrockz/expect",
   "moonbitlang/core/quickcheck",
   "moonbitlang/core/quickcheck/shrink",
+  "moonbitlang/x/fs",
+  "moonbitlang/core/json",
 } for "wbtest"
+
+// JS and native only: the schema law reads the checked-in schema files with
+// `moonbitlang/x/fs`, which has no wasm file system.
+
+supported_targets = "js+native"

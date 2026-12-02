@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/finding/0.1.json",
+  "title": "finding record, version 0.1",
+  "description": "One validation result. The object under the key \"finding\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "severity",
+    "rule",
+    "subject",
+    "message"
+  ],
+  "properties": {
+    "severity": {
+      "description": "The effective severity.",
+      "type": "string",
+      "enum": [
+        "error",
+        "warn",
+        "info"
+      ],
+      "x-since": "0.1.0"
+    },
+    "rule": {
+      "description": "The rule name, in kebab case.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "subject": {
+      "description": "What the finding is about. Each kind adds its own fields.",
+      "type": "string",
+      "enum": [
+        "document",
+        "stray",
+        "profile",
+        "pack",
+        "config"
+      ],
+      "x-since": "0.1.0"
+    },
+    "bundle": {
+      "description": "The bundle label, for a document subject.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "path": {
+      "description": "The bundle path for a document subject, or the store path for a stray subject.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "profile": {
+      "description": "The profile name, for a profile subject.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "pack": {
+      "description": "The rule pack path, for a pack subject.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "line": {
+      "description": "The line in the file.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "message": {
+      "description": "Text for people.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "hint": {
+      "description": "Text for people: how to fix the finding.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

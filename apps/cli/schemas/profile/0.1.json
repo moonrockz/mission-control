@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/profile/0.1.json",
+  "title": "profile record, version 0.1",
+  "description": "One built-in profile. The object under the key \"profile\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "name",
+    "description",
+    "keys",
+    "rules"
+  ],
+  "properties": {
+    "name": {
+      "description": "The profile name.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "description": {
+      "description": "Text for people.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "keys": {
+      "description": "The frontmatter keys that the profile adds.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-since": "0.1.0"
+    },
+    "rules": {
+      "description": "The rule names of the profile.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}

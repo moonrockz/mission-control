@@ -122,6 +122,8 @@ mise run test:browser
 - Before 1.0.0, a patch change is compatible and a minor change is not.
 - Every written line is one line of text and reads back as the same line, for
   each record type, with texts that JSON must escape.
+- Every written record matches the checked-in schema of its type
+  (`apps/cli/schemas/`), and each schema field has `x-since`.
 
 ```shell
 mise exec -- moon test tests/cli-laws --target js

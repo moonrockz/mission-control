@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/error/0.1.json",
+  "title": "error record, version 0.1",
+  "description": "A failure that stopped a command. The object under the key \"error\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "message"
+  ],
+  "properties": {
+    "message": {
+      "description": "Text for people.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "path": {
+      "description": "The file that caused the failure.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}
