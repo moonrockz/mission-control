@@ -1,0 +1,18 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/request",
+  "moonrockz/mission-control-cli/settings",
+  "moonrockz/okf",
+  "moonrockz/okf/provider",
+  "moonrockz/moon-lander-config" @config,
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-cli/output",
+  "moonrockz/okf",
+  "moonrockz/okf/memory",
+  "moonbitlang/async",
+} for "test"

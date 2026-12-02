@@ -1,0 +1,92 @@
+///|
+/// What a command needs from the world. The shell gives the real file system,
+/// working directory, environment and standard input; tests give an in-memory
+/// store.
+pub(all) struct Host {
+  /// The file system, rooted at its root: the store path `w/a.md` is `/w/a.md`.
+  store : &@provider.DocumentStore
+  /// The absolute working directory, with `/` between names.
+  working_dir : String
+  env_vars : Map[String, String]
+  platform : @config.Platform?
+  /// Reads all of standard input.
+  read_stdin : async () -> String
+  clock : &@okf.Clock
+}
+
+///|
+/// One line of output, to standard output or standard error.
+#derive(Eq, Debug)
+pub(all) enum Out {
+  Stdout(String)
+  Stderr(String)
+}
+
+///|
+/// What a command decided: the lines to write and the exit code.
+#derive(Eq, Debug)
+pub(all) struct Outcome {
+  lines : Array[Out]
+  exit : ExitCode
+}
+
+///|
+/// The output of a command while it runs. Records go to standard output and
+/// messages for people to standard error.
+priv struct Writer {
+  format : @request.OutputFormat
+  lines : Array[Out]
+}
+
+///|
+fn Writer::new(format : @request.OutputFormat) -> Writer {
+  { format, lines: [], }
+}
+
+///|
+/// A record in JSONL mode, or its text form in text mode.
+fn Writer::record(
+  self : Writer,
+  record : @output.Record,
+  text : String,
+) -> Unit {
+  match self.format {
+    Jsonl => self.lines.push(Stdout(@output.Line::Line(record).to_text()))
+    Text => self.lines.push(Stdout(text))
+  }
+}
+
+///|
+fn Writer::message(self : Writer, text : String) -> Unit {
+  self.lines.push(Stderr(text))
+}
+
+///|
+/// A failure after the command started: an `error` record as the last JSONL
+/// line, and a message.
+fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {
+  if self.format is Jsonl {
+    self.lines.push(
+      Stdout(@output.Line::Line(Error({ message, path, })).to_text()),
+    )
+  }
+  self.message("mission-control: \{message}")
+  { lines: self.lines, exit: ExitCode::failure(), }
+}
+
+///|
+fn Writer::done(self : Writer, exit : ExitCode) -> Outcome {
+  { lines: self.lines, exit, }
+}
+
+///|
+pub extend Out with Eq::{not_equal, equal}
+
+///|
+pub extend Out with @debug.Debug::{to_repr}
+
+///|
+pub extend Outcome with Eq::{not_equal, equal}
+
+///|
+pub extend Outcome with @debug.Debug::{to_repr}

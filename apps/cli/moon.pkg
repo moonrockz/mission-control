@@ -1,9 +1,19 @@
 pkgtype(kind: "executable")
 
 import {
-  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-cli/command",
+  "moonrockz/okf",
+  "moonrockz/okf/fs" @okf_fs,
+  "moonrockz/okf/provider",
+  "moonrockz/moon-lander-config" @config,
+  "moonbitlang/async",
+  "moonbitlang/async/stdio",
   "moonbitlang/core/env",
 }
+
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+} for "wbtest"
 
 // The executable reads bundles and configuration files through the OKF file
 // store (`moonrockz/okf/fs`), which supports native and wasm only. The shipped

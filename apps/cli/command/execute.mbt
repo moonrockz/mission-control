@@ -1,0 +1,46 @@
+///|
+/// Runs one invocation. `args` does not include the program name.
+pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
+  let (command, rest) = @contracts.Command::parse(args) catch {
+    UnknownCommand(words) =>
+      return {
+        lines: [
+          Stderr("mission-control: unknown command '\{words}'"),
+          Stderr(usage()),
+        ],
+        exit: ExitCode::usage(),
+      }
+    MissingVerb(noun) =>
+      return { lines: [Stderr(noun_usage(noun))], exit: ExitCode::usage(), }
+  }
+  let request = @request.Request::parse(command, rest) catch {
+    e =>
+      return {
+        lines: [
+          Stderr("mission-control: \{e.message()}"),
+          Stderr(
+            "Run 'mission-control \{command.path_text()} --help' for help.",
+          ),
+        ],
+        exit: ExitCode::usage(),
+      }
+  }
+  match request {
+    Help => { lines: [Stdout(usage())], exit: ExitCode::success(), }
+    Version =>
+      {
+        lines: [Stdout("mission-control " + @contracts.version().to_string())],
+        exit: ExitCode::success(),
+      }
+    ConfigShow(format) => config_show(host, format)
+    _ =>
+      {
+        lines: [
+          Stderr(
+            "mission-control: '\{command.path_text()}' is not available in this version",
+          ),
+        ],
+        exit: ExitCode::failure(),
+      }
+  }
+}
