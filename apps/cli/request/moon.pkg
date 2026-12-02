@@ -1,0 +1,10 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/okf",
+  "moonrockz/okf/packs",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+} for "test"

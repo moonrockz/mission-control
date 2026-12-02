@@ -407,34 +407,55 @@ fn severity(node : Node) -> @okf.Severity raise PackError {
 }
 
 ///|
-/// A selector from a mapping of filter keys: `type`, `status`, `tag` and
-/// `bundle`, and any other key as a frontmatter field.
+/// The filter for one selector entry: `type`, `status`, `tag` and `bundle`
+/// match the concept type, the effective status, a tag and the bundle label;
+/// any other key matches a frontmatter field. `None` when the key or the value
+/// is not valid for its kind. `kb validate --select` and pack selectors share
+/// this rule.
+pub fn selector_filter(key : String, value : String) -> @okf.Filter? {
+  match key {
+    "type" =>
+      Some(@okf.Filter::TypeIs(@okf.ConceptType::ConceptType(value))) catch {
+        _ => None
+      }
+    "status" =>
+      match @okf.Status::parse(value) {
+        Some(s) => Some(StatusIs(s))
+        None => None
+      }
+    "tag" =>
+      if value.trim(chars=" \t").length() == 0 {
+        None
+      } else {
+        Some(HasTag(value))
+      }
+    "bundle" =>
+      Some(@okf.Filter::InBundle(@okf.BundleLabel::BundleLabel(value))) catch {
+        _ => None
+      }
+    _ =>
+      Some(@okf.Filter::FieldIs(@okf.FieldKey::FieldKey(key), value)) catch {
+        _ => None
+      }
+  }
+}
+
+///|
+/// A selector from a mapping of filter keys.
 fn selector(node : Node, key : String) -> Selector raise PackError {
   let filters = []
   for entry in mapping(node, key) {
     let (k, line, value) = entry
     let v = text(value, k)
-    let bad = () => problem_at(line, InvalidSelectorValue(k, v))
-    let filter : @okf.Filter = match k {
-      "type" =>
-        TypeIs(@okf.ConceptType::ConceptType(v) catch { _ => raise bad() })
-      "status" =>
-        match @okf.Status::parse(v) {
-          Some(s) => StatusIs(s)
-          None => raise bad()
+    match selector_filter(k, v) {
+      Some(filter) => filters.push(filter)
+      None =>
+        if ["type", "status", "tag", "bundle"].contains(k) {
+          raise problem_at(line, InvalidSelectorValue(k, v))
+        } else {
+          raise problem_at(line, InvalidFieldKey(k))
         }
-      "tag" => HasTag(v)
-      "bundle" =>
-        InBundle(@okf.BundleLabel::BundleLabel(v) catch { _ => raise bad() })
-      _ =>
-        FieldIs(
-          @okf.FieldKey::FieldKey(k) catch {
-            _ => raise problem_at(line, InvalidFieldKey(k))
-          },
-          v,
-        )
     }
-    filters.push(filter)
   }
   { filters: ReadOnlyArray::from_array(filters), }
 }

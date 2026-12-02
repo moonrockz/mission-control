@@ -1,0 +1,243 @@
+///|
+/// Raised when the arguments are not a valid use of a command. The command
+/// prints the message and exits with the usage exit code 2.
+#derive(Eq, Debug)
+pub(all) suberror UsageError {
+  /// An option that the command does not know.
+  UnknownOption(String)
+  /// An option without its value.
+  MissingValue(String)
+  /// An option value that breaks its rule: the option, the value and the rule.
+  InvalidValue(String, String, String)
+  /// An argument that the command does not take.
+  UnexpectedArgument(String)
+  /// Two options that cannot go together.
+  Conflict(String, String)
+  /// An option that needs another option.
+  Needs(String, String)
+}
+
+///|
+/// The message of a usage error, for people.
+pub fn UsageError::message(self : UsageError) -> String {
+  match self {
+    UnknownOption(o) => "unknown option '\{o}'"
+    MissingValue(o) => "the option '\{o}' needs a value"
+    InvalidValue(o, v, rule) => "'\{v}' is not a valid value of '\{o}': \{rule}"
+    UnexpectedArgument(a) => "unexpected argument '\{a}'"
+    Conflict(a, b) => "'\{a}' and '\{b}' cannot be used together"
+    Needs(a, b) => "'\{a}' needs '\{b}'"
+  }
+}
+
+///|
+/// The output format of a command.
+#derive(Eq, Debug)
+pub(all) enum OutputFormat {
+  Text
+  Jsonl
+}
+
+///|
+/// A path that a user gave as a target. Display text that is not blank; the
+/// shell resolves it.
+#derive(Eq, Debug)
+struct TargetPath {
+  text : String
+}
+
+///|
+pub fn TargetPath::TargetPath(text : String) -> TargetPath raise UsageError {
+  guard text.length() > 0 else {
+    raise InvalidValue("target", text, "a target must not be empty")
+  }
+  { text, }
+}
+
+///|
+pub fn TargetPath::to_string(self : TargetPath) -> String {
+  self.text
+}
+
+///|
+/// The documents that a command starts from.
+#derive(Eq, Debug)
+pub(all) enum Targets {
+  /// No target: the current directory.
+  CurrentDir
+  Paths(ReadOnlyArray[TargetPath])
+  /// One target on each line of standard input.
+  Stdin
+}
+
+///|
+/// The path texts of the targets; empty for the current directory and for
+/// standard input.
+pub fn Targets::to_paths(self : Targets) -> Array[String] {
+  match self {
+    Paths(paths) => paths.iter().map(p => p.to_string()).collect()
+    CurrentDir | Stdin => []
+  }
+}
+
+///|
+/// How far `--related` walks the link graph.
+#derive(Eq, Debug)
+pub(all) struct Related {
+  depth : @okf.RelatedDepth
+  direction : @okf.LinkDirection
+}
+
+///|
+/// A built-in profile that `--use` can name.
+#derive(Eq, Debug)
+pub(all) enum BuiltinProfile {
+  OpenSpec
+}
+
+///|
+/// Every built-in profile.
+pub let builtin_profiles : ReadOnlyArray[BuiltinProfile] = [OpenSpec]
+
+///|
+pub fn BuiltinProfile::name(self : BuiltinProfile) -> String {
+  match self {
+    OpenSpec => "openspec"
+  }
+}
+
+///|
+/// What `--use` names: a built-in profile, or the path of a rule pack. The
+/// shell checks that the pack file exists.
+#derive(Eq, Debug)
+pub(all) enum RuleSourceRef {
+  Builtin(BuiltinProfile)
+  PackPath(String)
+}
+
+///|
+/// A `--use` value: a built-in profile name wins, any other text is a pack
+/// path.
+pub fn RuleSourceRef::parse(text : String) -> RuleSourceRef raise UsageError {
+  guard text.length() > 0 else {
+    raise InvalidValue("--use", text, "give a profile name or a rule pack path")
+  }
+  match builtin_profiles.iter().find_first(p => p.name() == text) {
+    Some(p) => Builtin(p)
+    None => PackPath(text)
+  }
+}
+
+///|
+/// The rule options of the command line: its layer.
+#derive(Eq, Debug)
+pub(all) struct RuleOptions {
+  uses : ReadOnlyArray[RuleSourceRef]
+  severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  skips : ReadOnlyArray[@okf.RuleName]
+}
+
+///|
+/// `kb validate` and the commands that show rules for the same inputs.
+#derive(Eq, Debug)
+pub(all) struct ValidateRequest {
+  targets : Targets
+  select : ReadOnlyArray[@okf.Filter]
+  related : Related?
+  rules : RuleOptions
+  strict : Bool
+  format : OutputFormat
+}
+
+///|
+/// A parsed command line.
+#derive(Eq, Debug)
+pub(all) enum Request {
+  Help
+  Version
+  Validate(ValidateRequest)
+  /// `kb rules list`: the rules for the targets and options of `kb validate`.
+  RulesList(ValidateRequest)
+  RulesShow(@okf.RuleName, ValidateRequest)
+  /// `kb rules check` and `kb rules test`: pack paths, or none for the active
+  /// packs.
+  RulesCheck(ReadOnlyArray[String], OutputFormat)
+  RulesTest(ReadOnlyArray[String], OutputFormat)
+  ProfilesList(OutputFormat)
+  ProfilesShow(BuiltinProfile, OutputFormat)
+  ConfigShow(OutputFormat)
+}
+
+///|
+/// The output format of the request.
+pub fn Request::format(self : Request) -> OutputFormat {
+  match self {
+    Help | Version => Text
+    Validate(r) | RulesList(r) | RulesShow(_, r) => r.format
+    RulesCheck(_, f)
+    | RulesTest(_, f)
+    | ProfilesList(f)
+    | ProfilesShow(_, f)
+    | ConfigShow(f) => f
+  }
+}
+
+///|
+pub extend UsageError with Eq::{not_equal, equal}
+
+///|
+pub extend UsageError with @debug.Debug::{to_repr}
+
+///|
+pub extend OutputFormat with Eq::{not_equal, equal}
+
+///|
+pub extend OutputFormat with @debug.Debug::{to_repr}
+
+///|
+pub extend TargetPath with Eq::{not_equal, equal}
+
+///|
+pub extend TargetPath with @debug.Debug::{to_repr}
+
+///|
+pub extend Targets with Eq::{not_equal, equal}
+
+///|
+pub extend Targets with @debug.Debug::{to_repr}
+
+///|
+pub extend Related with Eq::{not_equal, equal}
+
+///|
+pub extend Related with @debug.Debug::{to_repr}
+
+///|
+pub extend BuiltinProfile with Eq::{not_equal, equal}
+
+///|
+pub extend BuiltinProfile with @debug.Debug::{to_repr}
+
+///|
+pub extend RuleSourceRef with Eq::{not_equal, equal}
+
+///|
+pub extend RuleSourceRef with @debug.Debug::{to_repr}
+
+///|
+pub extend RuleOptions with Eq::{not_equal, equal}
+
+///|
+pub extend RuleOptions with @debug.Debug::{to_repr}
+
+///|
+pub extend ValidateRequest with Eq::{not_equal, equal}
+
+///|
+pub extend ValidateRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend Request with Eq::{not_equal, equal}
+
+///|
+pub extend Request with @debug.Debug::{to_repr}

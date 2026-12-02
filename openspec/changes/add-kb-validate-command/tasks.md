@@ -56,7 +56,7 @@ Beads: `moonbase-3ok.6`
 
 Beads: `moonbase-3ok.7`
 
-- [ ] 7.1 Add the option parser and `ValidateRequest` and the requests of the other commands, with `RelatedDepth`, `Direction`, `RuleSource`, `OutputFormat` and `UsageError`; verify with unit tests for each option, each usage error and the exit code 2 (spec: cli/kb-validate, cli/jsonl-output; design: CMD-2).
+- [x] 7.1 Add the option parser and `ValidateRequest` and the requests of the other commands, with `RelatedDepth`, `Direction`, `RuleSource`, `OutputFormat` and `UsageError`; verify with unit tests for each option, each usage error and the exit code 2 (spec: cli/kb-validate, cli/jsonl-output; design: CMD-2).
 - [ ] 7.2 Load configuration with moon-lander conventions for `mission-control`, answer its file requests with the OKF file store, decode the `kb` section into `KbSettings`, and report unknown keys as findings; verify with unit tests on an in-memory file tree for each project location and the local override (spec: cli/configuration; design: CFG-1).
 - [ ] 7.3 Read the `x-mission-control` key of the root `index.md` as the bundle layer, with pack paths from the bundle root; verify with unit tests (design: CFG-2).
 - [ ] 7.4 Add `mission-control config show` with text and `setting` records; verify with a test that checks the origin of a setting.
