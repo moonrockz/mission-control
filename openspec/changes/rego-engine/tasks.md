@@ -7,9 +7,9 @@
 
 ## 2. Built-in registry and Tier-1 pure built-ins (`pkgs/rego/builtins`)
 
-- [ ] 2.1 Create `pkgs/rego/builtins` with smart-constructed `BuiltinName`, `BuiltinSignature`, immutable `BuiltinRegistry` (`tier1()`, `with_builtin()`), and typed `BuiltinError`; verify custom built-in registration and immutability in unit tests on all four targets.
-- [ ] 2.2 Implement Tier-1 pure built-ins: aggregates (`count`, `sum`, `product`, `min`, `max`, `all`, `any`, `sort`), numbers/arithmetic/bitwise (`numbers.range`, `numbers.range_step`, `abs`, `round`, `ceil`, `floor`, `bits.*`, `to_number`), types (`is_*`, `type_name`), sets (`union`, `intersection`), arrays (`array.*`) and objects (`object.*`); verify unit tests cover valid inputs and soft-undefined type mismatches on all four targets.
-- [ ] 2.3 Implement Tier-1 string, graph, traversal, codec and metadata built-ins (`concat`, `contains`, `startswith`, `endswith`, `lower`, `upper`, `replace`, `replace_n`, `split`, `trim*`, `substring`, `indexof*`, `sprintf`, `format_int`, `strings.*`, `walk`, `graph.reachable`, `graph.reachable_paths`, `json.*`, `yaml.*`, `rego.metadata.rule`, `rego.metadata.chain`); verify unit tests pass on all four targets.
+- [x] 2.1 Create `pkgs/rego/builtins` with smart-constructed `BuiltinName`, `BuiltinSignature`, immutable `BuiltinRegistry` (`tier1()`, `with_builtin()`), and typed `BuiltinError`; verify custom built-in registration and immutability in unit tests on all four targets.
+- [x] 2.2 Implement Tier-1 pure built-ins: aggregates (`count`, `sum`, `product`, `min`, `max`, `all`, `any`, `sort`), numbers/arithmetic/bitwise (`numbers.range`, `numbers.range_step`, `abs`, `round`, `ceil`, `floor`, `bits.*`, `to_number`), types (`is_*`, `type_name`), sets (`union`, `intersection`), arrays (`array.*`) and objects (`object.*`); verify unit tests cover valid inputs and soft-undefined type mismatches on all four targets.
+- [x] 2.3 Implement Tier-1 string, graph, traversal, codec and metadata built-ins (`concat`, `contains`, `startswith`, `endswith`, `lower`, `upper`, `replace`, `replace_n`, `split`, `trim*`, `substring`, `indexof*`, `sprintf`, `format_int`, `strings.*`, `walk`, `graph.reachable`, `graph.reachable_paths`, `json.*`, `yaml.*`, `rego.metadata.rule`, `rego.metadata.chain`); verify unit tests pass on all four targets.
 
 ## 3. Rego v1 compiler, safety checker, scheduler and HIR (`pkgs/rego/compile`)
 

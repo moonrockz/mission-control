@@ -1,0 +1,66 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/builtins"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rego/value",
+}
+
+// Values
+pub fn walk_pairs(@value.Value) -> ReadOnlyArray[@value.Value]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror BuiltinError {
+  InvalidName(text~ : String)
+  InvalidArity(arity~ : Int32)
+  WrongArity(name~ : String, expected~ : Int32, actual~ : Int32)
+  EvalFailure(name~ : String, message~ : String)
+}
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub enum BuiltinArity {
+  Fixed(Int32)
+  Variadic
+}
+pub fn BuiltinArity::accepts(Self, Int32) -> Bool
+pub fn BuiltinArity::fixed(Int32) -> Self raise BuiltinError
+pub fn BuiltinArity::variadic() -> Self
+
+#derive(Eq, @debug.Debug)
+type BuiltinContext
+pub fn BuiltinContext::chain_metadata(Self) -> @value.Value?
+pub fn BuiltinContext::empty() -> Self
+pub fn BuiltinContext::rule_metadata(Self) -> @value.Value?
+pub fn BuiltinContext::with_metadata(rule_metadata~ : @value.Value?, chain_metadata~ : @value.Value?) -> Self
+
+type BuiltinEntry
+pub fn BuiltinEntry::arity(Self) -> BuiltinArity
+pub fn BuiltinEntry::call(Self, ArrayView[@value.Value], BuiltinContext) -> @value.Value? raise BuiltinError
+pub fn BuiltinEntry::name(Self) -> BuiltinName
+pub fn BuiltinEntry::signature(Self) -> BuiltinSignature
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type BuiltinName
+pub fn BuiltinName::BuiltinName(String) -> Self raise BuiltinError
+pub fn BuiltinName::to_string(Self) -> String
+pub impl Show for BuiltinName
+
+type BuiltinRegistry
+pub fn BuiltinRegistry::contains(Self, String) -> Bool
+pub fn BuiltinRegistry::empty() -> Self
+pub fn BuiltinRegistry::get(Self, String) -> BuiltinEntry?
+pub fn BuiltinRegistry::length(Self) -> Int32
+pub fn BuiltinRegistry::tier1() -> Self
+pub fn BuiltinRegistry::with_builtin(Self, BuiltinName, BuiltinArity, (ReadOnlyArray[@value.Value], BuiltinContext) -> Result[@value.Value?, BuiltinError]) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+type BuiltinSignature
+pub fn BuiltinSignature::BuiltinSignature(BuiltinName, BuiltinArity) -> Self
+pub fn BuiltinSignature::arity(Self) -> BuiltinArity
+pub fn BuiltinSignature::name(Self) -> BuiltinName
+
+// Type aliases
+
+// Traits
