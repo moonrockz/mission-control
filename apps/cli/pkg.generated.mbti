@@ -3,9 +3,12 @@ package "moonrockz/mission-control-cli"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts",
 }
 
 // Values
+pub fn noun_usage(@mission-control-contracts.Noun) -> String
+
 pub fn run(Array[String]) -> Run
 
 pub fn usage() -> String
@@ -28,6 +31,8 @@ pub fn ExitCode::usage() -> Self
 pub enum Run {
   Text(String)
   Unknown(String)
+  MissingVerb(String)
+  Pending(@mission-control-contracts.Command)
 }
 pub fn Run::exit_code(Self) -> ExitCode
 

@@ -136,9 +136,9 @@ pub(all) enum KbCommand {
 pub(all) enum ConfigCommand { Show }
 
 /// Parses the leading words of the arguments. Returns the command and the
-/// number of words it used, so the CLI parses the rest as options.
-pub fn Command::Command(words : ArrayView[String]) -&gt; (Command, Int) raise CommandError</code></pre>
-<p><code>Command::path()</code> gives the words (<code>["kb", "validate"]</code>). <code>proton_id()</code> joins them with dots after <code>mission-control.</code>, so <code>Version</code> keeps <code>mission-control.version</code>. <code>commands</code> stays the help list, now as a tree for the help text. A noun without a verb (<code>mission-control kb</code>) parses to the help of that noun.</p>
+/// arguments after it, so the CLI parses the rest as options.
+pub fn Command::parse(args : ArrayView[String]) -&gt; (Command, ArrayView[String]) raise CommandError</code></pre>
+<p><code>Command::path()</code> gives the words (<code>["kb", "validate"]</code>). <code>proton_id()</code> joins them with dots after <code>mission-control.</code>, so <code>Version</code> keeps <code>mission-control.version</code>. <code>commands</code> stays the help list, and a <code>Noun</code> enum (<code>Kb</code>, <code>KbRules</code>, <code>KbProfiles</code>, <code>Config</code>) gives the help line and the commands of each noun. A noun without a verb (<code>mission-control kb</code>) raises <code>MissingVerb(noun)</code>; the CLI prints the usage of that noun and exits with 2. The parser returns the arguments after the command as <code>(Command, ArrayView[String])</code> from <code>Command::parse</code>, because a custom constructor must return the type itself.</p>
 <p><strong>Alternatives:</strong> a command path as a validated string type. That keeps the enum small, but the CLI and the shells would then match on text and lose exhaustive checks. Flat top-level verbs (<code>mission-control validate</code>) were rejected in the exploration, because Mission Control will host other domains.</p>
 
 <h3 id="cmd-2">CMD-2. Parse arguments once into a request</h3>

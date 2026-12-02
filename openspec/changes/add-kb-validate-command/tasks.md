@@ -13,9 +13,9 @@ Beads: `moonbase-3ok.1`
 
 Beads: `moonbase-3ok.2`
 
-- [ ] 2.1 Replace the flat `Command` enum in `pkgs/contracts` with `Command`, `KbCommand`, `RulesCommand`, `ProfilesCommand` and `ConfigCommand`, with a parser for the leading words, `path()`, `proton_id()` and `description()`; verify with unit tests beside the package for each command path, the unknown noun, the unknown verb, a noun without a verb and the unchanged ID `mission-control.version` (spec: contracts/commands; design: CMD-1).
-- [ ] 2.2 Update the help text in `apps/cli` to list the nouns, and update the matches in `apps/web` and `apps/desktop`; verify with `moon test` for the three modules and an updated `the usage lists every command` test.
-- [ ] 2.3 Update `pkgs/contracts/README.md` and `pkg.generated.mbti`, and add the breaking change note for the changelog; verify with `mise run lint`.
+- [x] 2.1 Replace the flat `Command` enum in `pkgs/contracts` with `Command`, `KbCommand`, `RulesCommand`, `ProfilesCommand` and `ConfigCommand`, with a parser for the leading words, `path()`, `proton_id()` and `description()`; verify with unit tests beside the package for each command path, the unknown noun, the unknown verb, a noun without a verb and the unchanged ID `mission-control.version` (spec: contracts/commands; design: CMD-1).
+- [x] 2.2 Update the help text in `apps/cli` to list the nouns, and update the matches in `apps/web` and `apps/desktop`; verify with `moon test` for the three modules and an updated `the usage lists every command` test.
+- [x] 2.3 Update `pkgs/contracts/README.md` and `pkg.generated.mbti`, and add the breaking change note for the changelog; verify with `mise run lint`.
 
 ## 3. JSONL line model and record versions
 

@@ -47,52 +47,86 @@ pub fn ExitCode::to_int(self : ExitCode) -> Int32 {
 ///|
 /// What `run` decided to do with the arguments.
 pub enum Run {
+  /// Text to print on standard output.
   Text(String)
+  /// The words name no command.
   Unknown(String)
+  /// The words name a noun without a verb. The text is the usage of the noun.
+  MissingVerb(String)
+  /// A command that this version cannot run yet.
+  Pending(@contracts.Command)
 }
 
 ///|
 /// The exit code of the result: success for text, a usage error for an
-/// unknown command.
+/// unknown command or a missing verb, and a failure for a pending command.
 pub fn Run::exit_code(self : Run) -> ExitCode {
   match self {
     Text(_) => ExitCode::success()
-    Unknown(_) => ExitCode::usage()
+    Unknown(_) | MissingVerb(_) => ExitCode::usage()
+    Pending(_) => ExitCode::failure()
   }
 }
 
 ///|
+/// Lines of `name    description`, with the descriptions lined up and at
+/// least four spaces between the columns.
+fn table(rows : Array[(String, String)]) -> Array[String] {
+  let width = rows.fold(init=7, (w, row) => {
+    let n = row.0.length()
+    if n > w {
+      n
+    } else {
+      w
+    }
+  })
+  rows.map(row => {
+    let pad = " ".repeat(width + 4 - row.0.length())
+    "  \{row.0}\{pad}\{row.1}"
+  })
+}
+
+///|
+/// The help text: the nouns and the single commands.
 pub fn usage() -> String {
-  let lines = ["Usage: mission-control <command>", "", "Commands:"]
-  // Names and descriptions line up, with at least four spaces between them.
-  let width = @contracts.commands
+  let rows = @contracts.nouns
     .iter()
-    .fold(init=7, (w, c) => {
-      if c.name().length() > w {
-        c.name().length()
-      } else {
-        w
-      }
-    })
+    .map(n => (n.path_text(), n.description()))
+    .collect()
   for command in @contracts.commands {
-    let name = command.name()
-    let pad = " ".repeat(width + 4 - name.length())
-    lines.push("  \{name}\{pad}\{command.description()}")
+    if command.noun() is None {
+      rows.push((command.path_text(), command.description()))
+    }
   }
-  lines.join("\n")
+  (["Usage: mission-control <command>", "", "Commands:"] + table(rows)).join(
+    "\n",
+  )
+}
+
+///|
+/// The help text of one noun: its commands.
+pub fn noun_usage(noun : @contracts.Noun) -> String {
+  let path = noun.path_text()
+  let rows = noun.commands().map(c => (c.path_text(), c.description()))
+  ([
+    "Usage: mission-control \{path} <command>",
+    "",
+    noun.description(),
+    "",
+    "Commands:",
+  ] +
+  table(rows)).join("\n")
 }
 
 ///|
 /// Run one invocation. `args` does not include the program name.
 pub fn run(args : Array[String]) -> Run {
-  let name = match args {
-    [] => "help"
-    [command, ..] => command
-  }
-  try @contracts.Command::Command(name) catch {
-    UnknownCommand(_) => Unknown(name)
+  try @contracts.Command::parse(args) catch {
+    UnknownCommand(words) => Unknown(words)
+    MissingVerb(noun) => MissingVerb(noun_usage(noun))
   } noraise {
-    Help => Text(usage())
-    Version => Text("mission-control " + @contracts.version().to_string())
+    (Help, _) => Text(usage())
+    (Version, _) => Text("mission-control " + @contracts.version().to_string())
+    (command, _) => Pending(command)
   }
 }

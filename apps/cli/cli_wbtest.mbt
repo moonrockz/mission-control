@@ -21,11 +21,38 @@ test "an unknown command is rejected with the usage exit code" {
 }
 
 ///|
-test "the usage lists every command" {
+test "the usage lists the nouns and the single commands" {
   assert_eq(
     usage(),
-    "Usage: mission-control <command>\n\nCommands:\n  help       Print this help\n  version    Print the version",
+    "Usage: mission-control <command>\n\nCommands:\n  kb         Check and inspect knowledge bundles\n  config     Show the configuration\n  help       Print this help\n  version    Print the version",
   )
+}
+
+///|
+test "a noun without a verb prints the usage of the noun" {
+  let result = run(["kb"])
+  guard result is MissingVerb(text) else { panic() }
+  assert_true(text.has_prefix("Usage: mission-control kb <command>"))
+  assert_true(text.contains("  kb validate "))
+  assert_true(text.contains("  kb rules list "))
+  assert_eq(result.exit_code().to_int(), 2)
+  guard run(["kb", "rules"]) is MissingVerb(rules) else { panic() }
+  assert_true(rules.contains("  kb rules test "))
+  assert_false(rules.contains("kb validate"))
+}
+
+///|
+test "an unknown verb names the words" {
+  guard run(["kb", "nope", "--strict"]) is Unknown(words) else { panic() }
+  inspect(words, content="kb nope")
+}
+
+///|
+test "noun commands are pending until they are built" {
+  let result = run(["kb", "validate", "docs"])
+  guard result is Pending(command) else { panic() }
+  inspect(command.path_text(), content="kb validate")
+  assert_eq(result.exit_code().to_int(), 1)
 }
 
 ///|
