@@ -14,6 +14,7 @@ struct OkfWorld {
   mut plan : @edit.EditPlan?
   mut failure : String?
   packs : Array[@packs.PackLoad]
+  layers : LayerDrafts
 }
 
 ///|
@@ -32,6 +33,7 @@ fn OkfWorld::OkfWorld() -> OkfWorld {
     plan: None,
     failure: None,
     packs: [],
+    layers: LayerDrafts::empty(),
   }
 }
 
@@ -164,6 +166,7 @@ impl @moonspec.World for OkfWorld with fn configure(self, setup) {
   configure_validation(self, setup)
   configure_editing(self, setup)
   configure_rule_packs(self, setup)
+  configure_rule_layers(self, setup)
 }
 
 ///|
