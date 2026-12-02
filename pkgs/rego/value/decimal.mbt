@@ -192,7 +192,7 @@ pub fn Decimal::Decimal(text : String) -> Decimal raise DecimalError {
       while i < len {
         let c = text.code_unit_at(i).to_int()
         if c >= 0x30 && c <= 0x39 {
-          if exp_val <= 10000 {
+          if exp_val <= 32768 {
             exp_val = exp_val * 10 + (c - 0x30)
           }
           i += 1
@@ -200,7 +200,7 @@ pub fn Decimal::Decimal(text : String) -> Decimal raise DecimalError {
           break
         }
       }
-      if i == exp_start || exp_val > 10000 {
+      if i == exp_start || exp_val > 32768 {
         raise InvalidDecimal(text~)
       }
       exp += if exp_neg { -exp_val } else { exp_val }
@@ -462,6 +462,14 @@ pub fn Decimal::floor(self : Decimal) -> Decimal {
   if self.exp >= 0 {
     return self
   }
+  let abs_c = if self.coeff < big_zero { -self.coeff } else { self.coeff }
+  if bigint_digit_len(abs_c) < -self.exp {
+    return if self.coeff < big_zero {
+      Decimal::from_int(-1)
+    } else {
+      Decimal::zero()
+    }
+  }
   let scale = pow10(-self.exp)
   let q = self.coeff / scale
   let r = self.coeff % scale
@@ -478,6 +486,10 @@ pub fn Decimal::ceil(self : Decimal) -> Decimal {
   if self.exp >= 0 {
     return self
   }
+  let abs_c = if self.coeff < big_zero { -self.coeff } else { self.coeff }
+  if bigint_digit_len(abs_c) < -self.exp {
+    return if self.coeff > big_zero { Decimal::one() } else { Decimal::zero() }
+  }
   let scale = pow10(-self.exp)
   let q = self.coeff / scale
   let r = self.coeff % scale
@@ -493,6 +505,10 @@ pub fn Decimal::ceil(self : Decimal) -> Decimal {
 pub fn Decimal::round(self : Decimal) -> Decimal {
   if self.exp >= 0 {
     return self
+  }
+  let abs_c = if self.coeff < big_zero { -self.coeff } else { self.coeff }
+  if bigint_digit_len(abs_c) < -self.exp {
+    return Decimal::zero()
   }
   let scale = pow10(-self.exp)
   let q = self.coeff / scale
@@ -514,6 +530,10 @@ pub fn Decimal::round(self : Decimal) -> Decimal {
 pub fn Decimal::trunc(self : Decimal) -> Decimal {
   if self.exp >= 0 {
     return self
+  }
+  let abs_c = if self.coeff < big_zero { -self.coeff } else { self.coeff }
+  if bigint_digit_len(abs_c) < -self.exp {
+    return Decimal::zero()
   }
   let scale = pow10(-self.exp)
   Decimal::from_bigint(self.coeff / scale)

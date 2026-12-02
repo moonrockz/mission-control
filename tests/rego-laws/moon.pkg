@@ -1,5 +1,6 @@
 import {
   "moonrockz/rego",
+  "moonrockz/rego/builtins",
   "moonrockz/rego/syntax",
   "moonrockz/rego/value",
   "moonrockz/rego/vm",

@@ -140,14 +140,10 @@ fn uuid_bytes_to_opa_object(bytes : Array[Int32]) -> @value.Value {
     )
     let time_hi : Int64 = (((bytes[6] & 0x0F) << 8) | bytes[7]).to_int64()
     let time_mid : Int64 = ((bytes[4] << 8) | bytes[5]).to_int64()
-    let time_low : Int64 = if version == 2 {
-      0L
-    } else {
-      (bytes[0].to_int64() << 24) |
+    let time_low : Int64 = (bytes[0].to_int64() << 24) |
       (bytes[1].to_int64() << 16) |
       (bytes[2].to_int64() << 8) |
       bytes[3].to_int64()
-    }
     let ticks_100ns : Int64 = (time_hi << 48) | (time_mid << 32) | time_low
     // Gregorian epoch (1582-10-15) to Unix epoch (1970-01-01) in 100ns ticks.
     let gsec_100ns = @bigint.BigInt::from_int64(122192928000000000L)

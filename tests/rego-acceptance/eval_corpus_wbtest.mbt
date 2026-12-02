@@ -2,22 +2,11 @@
 /// Explicit evaluation compliance manifest partitioning all 128 vendored OPA
 /// `v1.23.0` suites under `tests/rego-fixtures/opa-v1/`:
 ///
-/// 1. `deferred_phase3_suites`: pure built-in suites scheduled for Phase 3
-///    (`rego-stdlib`: regex, glob, semver, time, base64, hex, url/uri, units,
-///    uuid, rand, template rendering, rego.parse_module).
-/// 2. `out_of_core_suites`: host I/O, crypto, JWT, networking, GraphQL,
+/// 1. `out_of_core_suites`: host I/O, crypto, JWT, networking, GraphQL,
 ///    JSON Schema, AWS provider, internal OPA IR planner, and Rego v2 preview
 ///    suites outside `moonrockz/rego` core.
-/// 3. All remaining suites are active Tier-1 suites verified by the Plan VM.
-let deferred_phase3_suites : Array[String] = [
-  "base64builtins", "base64urlbuiltins", "globmatch", "globquotemeta", "globsmatch",
-  "hexbuiltins", "rand", "regexfind", "regexfindallstringsubmatch", "regexisvalid",
-  "regexmatch", "regexmatchtemplate", "regexreplace", "regexsplit", "regoparsemodule",
-  "rendertemplate", "semvercompare", "semverisvalid", "time", "units", "uribuiltins",
-  "urlbuiltins", "uuid",
-]
-
-///|
+/// 2. All remaining 91 suites (Tier-1 + Tier-2 pure standard library) are
+///    active and verified by the Plan VM.
 let out_of_core_suites : Array[String] = [
   "cryptohmacequal", "cryptohmacmd5", "cryptohmacsha1", "cryptohmacsha256", "cryptohmacsha512",
   "cryptomd5", "cryptoparsersaprivatekeys", "cryptosha1", "cryptosha256", "cryptox509parseandverifycertificates",
@@ -31,29 +20,12 @@ let out_of_core_suites : Array[String] = [
 ]
 
 ///|
-/// Individual cases inside active Tier-1 suites that call Phase 3 built-ins
-/// (`time.now_ns`, `base64.decode`, `units.parse_bytes`), host-I/O or runtime
-/// built-ins (`http.send`, `opa.runtime`), or Rego v2 preview syntax
-/// (`import future.keywords.or`).
-let deferred_tier1_case_notes : Array[String] = [
-  // Phase 3 (`rego-stdlib`) built-ins referenced inside Tier-1 language suites:
-  "aggregates/count with invalid utf-8 chars (0xFFFD)", // base64.decode
-   "functionerrors/undefined builtin result", // units.parse_bytes
-   "with: ndb_cache-issue", // time.now_ns
-   "withkeyword/builtin: direct call, arity 0", // time.now_ns
-   "withkeyword/builtin: direct call, arity 0, rule replacement", // time.now_ns
-   "withkeyword/builtin: indirect call, arity 0", // time.now_ns
-   "withkeyword/builtin: indirect call, arity 0, rule queried with and without mock", // time.now_ns
-   "withkeyword/builtin: indirect call, arity 0, query package", // time.now_ns
-   "withkeyword/builtin: indirect call through function", // time.now_ns
-   "withkeyword/builtin: indirect call through function, rule with and without mock", // time.now_ns
-   "withkeyword/builtin: indirect call through function, query package", // time.now_ns
-   "withkeyword/builtin-value: arity-0, captured output", // time.now_ns
-   "withkeyword/builtin-value: arity-0, false", // time.now_ns
-   "withkeyword/builtin-value: arity-0", // time.now_ns
-   "withkeyword/builtin-value: arity-0, var", // time.now_ns
+/// Individual cases inside active suites that call out-of-core host-I/O or
+/// runtime built-ins (`http.send`, `io.jwt.decode_verify`, `opa.runtime`) or
+/// Rego v2 preview syntax (`import future.keywords.or`).
+let out_of_core_case_notes : Array[String] = [
   // Out-of-core host-I/O / OPA runtime built-ins:
-   "withkeyword/builtin: http.send example", // http.send
+  "withkeyword/builtin: http.send example", // http.send
    "withkeyword/builtin: nested, multiple mocks", // http.send, io.jwt.decode_verify
    "withkeyword/builtin-builtin: arity 0", // time.now_ns, opa.runtime
   // Rego v2 preview (`import future.keywords.or`):
@@ -129,7 +101,7 @@ fn eval_input_term(term_src : String) -> @value.Value raise {
 }
 
 ///|
-fn collect_active_tier1_files(out : Array[(String, String)]) -> Unit raise {
+fn collect_active_corpus_files(out : Array[(String, String)]) -> Unit raise {
   let root = "rego-fixtures/opa-v1"
   let suites = @fs.read_dir(root).to_owned()
   suites.sort()
@@ -138,8 +110,7 @@ fn collect_active_tier1_files(out : Array[(String, String)]) -> Unit raise {
     if !@fs.is_dir(dir) {
       continue
     }
-    if deferred_phase3_suites.contains(suite) ||
-      out_of_core_suites.contains(suite) {
+    if out_of_core_suites.contains(suite) {
       continue
     }
     let files = @fs.read_dir(dir).to_owned()
@@ -174,9 +145,15 @@ fn rows_to_binding_objects(
 }
 
 ///|
-test "OPA v1.23.0 active Tier-1 evaluation compliance corpus passes 100%" {
+test "OPA v1.23.0 active Tier-1 and Tier-2 evaluation compliance corpus passes 100%" {
   let files : Array[(String, String)] = []
-  collect_active_tier1_files(files)
+  collect_active_corpus_files(files)
+  let corpus_builtins = @builtins.BuiltinRegistry::standard().with_builtin(
+    @builtins.BuiltinName("test.sleep"),
+    @builtins.BuiltinArity::fixed(1),
+    fn(_, _) { Ok(Some(@value.Value::Null)) },
+  )
+  let corpus_clock = @builtins.Clock::from_unix_nanos(1700000000000000000L)
   let mut total_cases = 0
   let mut passed_cases = 0
   let mut failed_cases = 0
@@ -199,7 +176,7 @@ test "OPA v1.23.0 active Tier-1 evaluation compliance corpus passes 100%" {
           Some(@yaml.Yaml::String(s)) => s
           _ => "unnamed"
         }
-        if deferred_tier1_case_notes.contains(note) {
+        if out_of_core_case_notes.contains(note) {
           continue
         }
         total_cases += 1
@@ -252,12 +229,13 @@ test "OPA v1.23.0 active Tier-1 evaluation compliance corpus passes 100%" {
           Some(@yaml.Yaml::Boolean(b)) => Some(b)
           _ => None
         }
-        let opts = @vm.EngineOptions::default().with_strict_builtin_errors(
-          strict,
-        )
+        let opts = @vm.EngineOptions::default()
+          .with_builtins(corpus_builtins)
+          .with_clock(corpus_clock)
+          .with_strict_builtin_errors(strict)
 
         let outcome : Result[@vm.EvalResult, String] = try {
-          let policy = @rego.compile_sources(mod_srcs)
+          let policy = @rego.compile_sources(mod_srcs, builtins=corpus_builtins)
           let res = @rego.eval_query_source(
             policy,
             query_src,
@@ -354,7 +332,7 @@ test "OPA v1.23.0 active Tier-1 evaluation compliance corpus passes 100%" {
     }
   }
 
-  assert_true(total_cases >= 1500)
+  assert_true(total_cases >= 1915)
   if failed_cases > 0 {
     let summary : Array[String] = []
     let keys : Array[String] = []
@@ -368,7 +346,7 @@ test "OPA v1.23.0 active Tier-1 evaluation compliance corpus passes 100%" {
       }
     }
     fail(
-      "Tier-1 eval: \{passed_cases}/\{total_cases} passed (\{failed_cases} failed)\nSuites: " +
+      "Tier-1+Tier-2 eval: \{passed_cases}/\{total_cases} passed (\{failed_cases} failed)\nSuites: " +
       summary.join(", ") +
       "\nSamples:\n" +
       sample_failures.join("\n"),

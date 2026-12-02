@@ -27,9 +27,9 @@
 
 ## 6. OPA `v1.23.0` Tier-2 compliance, four-target property laws and verification
 
-- [ ] 6.1 Activate all 23 Phase 3 OPA `v1.23.0` suites (403 cases) and the 15 Phase-3-blocked Tier-1 cases in `tests/rego-acceptance/eval_corpus_wbtest.mbt` and add Gherkin scenarios for Tier-2 built-ins and `run_tests` in `tests/rego-acceptance/`; verify `moon test tests/rego-acceptance` passes on `js` and `native`.
-- [ ] 6.2 Add 4-target QuickCheck laws in `tests/rego-laws/` (explicit seeds, counts, and shrinkers) for `base64`/`base64url`/`hex`/`urlquery` round-trips, `semver.compare` total-order transitivity/antisymmetry, deterministic `Clock`/`RandomSeed` replay, and linear-time regex safety; verify `moon test tests/rego-laws` passes on `wasm`, `wasm-gc`, `js`, and `native`.
-- [ ] 6.3 Update `tests/README.md` with the activated Phase 3 coverage and run `mise run check`, `moonx scripts/test-scripts.mbtx`, and `openspec validate --all --strict` to confirm every check passes.
+- [x] 6.1 Activate all 23 Phase 3 OPA `v1.23.0` suites (403 cases) and the 15 Phase-3-blocked Tier-1 cases in `tests/rego-acceptance/eval_corpus_wbtest.mbt` and add Gherkin scenarios for Tier-2 built-ins and `run_tests` in `tests/rego-acceptance/`; verify `moon test tests/rego-acceptance` passes on `js` and `native`.
+- [x] 6.2 Add 4-target QuickCheck laws in `tests/rego-laws/` (explicit seeds, counts, and shrinkers) for `base64`/`base64url`/`hex`/`urlquery` round-trips, `semver.compare` total-order transitivity/antisymmetry, deterministic `Clock`/`RandomSeed` replay, and linear-time regex safety; verify `moon test tests/rego-laws` passes on `wasm`, `wasm-gc`, `js`, and `native`.
+- [x] 6.3 Update `tests/README.md` with the activated Phase 3 coverage and run `mise run check`, `moonx scripts/test-scripts.mbtx`, and `openspec validate --all --strict` to confirm every check passes.
 
 ## Workflow follow-up
 

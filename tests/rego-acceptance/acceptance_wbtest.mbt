@@ -109,13 +109,24 @@ async test "rego syntax acceptance features" {
 struct EngineWorld {
   modules : Array[String]
   mut input_doc : @value.Value?
+  mut clock : @builtins.Clock
+  mut random_seed : @builtins.RandomSeed
   mut last_result : @vm.EvalResult?
   mut last_error_kind : String?
+  mut last_report : @testing.TestReport?
 }
 
 ///|
 fn EngineWorld::EngineWorld() -> EngineWorld {
-  { modules: [], input_doc: None, last_result: None, last_error_kind: None, }
+  {
+    modules: [],
+    input_doc: None,
+    clock: @builtins.Clock::epoch(),
+    random_seed: @builtins.RandomSeed::default(),
+    last_result: None,
+    last_error_kind: None,
+    last_report: None,
+  }
 }
 
 ///|
@@ -126,12 +137,38 @@ impl @moonspec.World for EngineWorld with fn configure(self, setup) {
   setup.given1("the JSON input document:", (doc : @moonspec.DocString) => {
     self.input_doc = Some(@value.Value::from_json_string(doc.content))
   })
+  setup.given2(
+    "the engine clock is set to {string} nanoseconds and random seed {int}",
+    (nanos_str : String, seed : Int32) => {
+      guard @value.Decimal(nanos_str).to_int64() is Some(nanos) else {
+        fail("invalid clock nanos: \{nanos_str}")
+      }
+      self.clock = @builtins.Clock::from_unix_nanos(nanos)
+      self.random_seed = @builtins.RandomSeed::from_u64(seed.to_uint64())
+    },
+  )
   setup.when1("the query {string} is evaluated", (query_src : String) => {
     let policy = @rego.compile_sources(self.modules)
+    let opts = @vm.EngineOptions::default()
+      .with_clock(self.clock)
+      .with_random_seed(self.random_seed)
     self.last_result = Some(
-      @rego.eval_query_source(policy, query_src, input=self.input_doc),
+      @rego.eval_query_source(
+        policy,
+        query_src,
+        input=self.input_doc,
+        options=opts,
+      ),
     )
     self.last_error_kind = None
+  })
+  setup.when1("pure Rego tests are run with filter {string}", (prefix : String) => {
+    let policy = @rego.compile_sources(self.modules)
+    let opts = @vm.EngineOptions::default()
+      .with_clock(self.clock)
+      .with_random_seed(self.random_seed)
+    let filter = @testing.TestFilter::prefix(prefix)
+    self.last_report = Some(@rego.run_tests(policy, options=opts, filter~))
   })
   setup.when1("evaluating the query {string} expecting an evaluation error", (
     query_src : String,
@@ -184,6 +221,18 @@ impl @moonspec.World for EngineWorld with fn configure(self, setup) {
   setup.then1("the evaluation error kind is {string}", (expected : String) => {
     @expect.expect(self.last_error_kind).to_equal(Some(expected))
   })
+  setup.then4(
+    "the test report has {int} passed, {int} failed, {int} skipped and {int} error",
+    (passed : Int32, failed : Int32, skipped : Int32, errored : Int32) => {
+      guard self.last_report is Some(rep) else { fail("no test report") }
+      @expect.expect_all(s => {
+        s.expect(rep.passed_count()).to_equal(passed)
+        s.expect(rep.failed_count()).to_equal(failed)
+        s.expect(rep.skipped_count()).to_equal(skipped)
+        s.expect(rep.error_count()).to_equal(errored)
+      })
+    },
+  )
 }
 
 ///|
@@ -193,6 +242,9 @@ async test "rego engine acceptance features" {
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File(
         "rego-acceptance/features/rego_engine.feature",
+      ),
+      @moonspec.FeatureSource::File(
+        "rego-acceptance/features/rego_stdlib.feature",
       ),
     ]),
   )

@@ -150,7 +150,7 @@ mise exec -- moon test tests/cli-laws --target js
 mise exec -- moon test tests/cli-laws --target native
 ```
 
-## Rego syntax and engine tests
+## Rego syntax, engine and stdlib tests
 
 `rego-acceptance/features/rego_syntax.feature` holds the Gherkin scenarios for
 strict Rego v1 modules, `# METADATA` annotations, template strings, standalone
@@ -158,26 +158,33 @@ queries, strict v1 rejections, and lossless CST recovery.
 `rego-acceptance/features/rego_engine.feature` covers exact decimal arithmetic,
 template string `<undefined>` rendering, reordered unification, backtracking,
 scoped `with` built-in mocking, rule conflict detection, and `StepBudget`
-termination. `corpus_wbtest.mbt` parses every strict Rego v1 module and query
-in the vendored OPA `v1.23.0` compliance corpus (`rego-fixtures/opa-v1/`,
-excluding the manifested Rego v2 preview files listed in
-`rego-fixtures/README.md`), checks lossless CST round-trip
+termination. `rego-acceptance/features/rego_stdlib.feature` covers Tier-2 pure
+built-ins (`base64.*`, `hex.*`, `urlquery.*`, `uri.*`, `semver.*`, `units.*`,
+`regex.*`, `glob.*`, `strings.render_template`, `rego.parse_module`),
+deterministic `Clock` and `RandomSeed` injection (`time.*`, `rand.intn`,
+`uuid.*`), and the pure `run_tests` runner. `corpus_wbtest.mbt` parses every
+strict Rego v1 module and query in the vendored OPA `v1.23.0` compliance corpus
+(`rego-fixtures/opa-v1/`, excluding the manifested Rego v2 preview files listed
+in `rego-fixtures/README.md`), checks lossless CST round-trip
 (`cst.to_source() == original`) and AST lowering, and verifies the
 oracle-confirmed negative syntax fixtures under `rego-fixtures/negative/`.
-`eval_corpus_wbtest.mbt` compiles and evaluates all 1,501 active Tier-1 cases
-in the vendored OPA `v1.23.0` compliance corpus on the Plan VM, checking
-`want_result` and `want_error_code` with an explicit manifest for deferred
-Phase 3 and out-of-core suites.
+`eval_corpus_wbtest.mbt` compiles and evaluates all 1,919 active Tier-1 and
+Tier-2 cases across 91 suites in the vendored OPA `v1.23.0` compliance corpus
+on the Plan VM, checking `want_result` and `want_error_code` with an explicit
+manifest for out-of-core host-I/O/crypto/network suites.
 
-`rego-laws/` runs nine QuickCheck properties on all four targets (`wasm`,
+`rego-laws/` runs thirteen QuickCheck properties on all four targets (`wasm`,
 `wasm-gc`, `js` and `native`): lossless CST round-trip and deterministic AST
 lowering for generated Rego v1 modules, contiguous and ancestor-contained UTF-16
 token spans, `SyntaxCursor` navigation round-trips and saved-cursor
 immutability, lossless CST round-trip for standalone and malformed queries,
 exact `Decimal` arithmetic algebraic and normalization invariants, total `Value`
 ordering (reflexivity, antisymmetry, transitivity), `RegoSet`/`RegoObject`
-insertion-order determinism, lossless JSON round-trips, and guaranteed
-`StepBudget` termination.
+insertion-order determinism, lossless JSON round-trips, guaranteed `StepBudget`
+termination, `base64`/`base64url`/`hex`/`urlquery` round-trips, `semver.compare`
+total ordering and build-metadata invariance, deterministic `Clock`/`RandomSeed`
+replay, and linear-time RE2 regex safety plus `glob.quote_meta` literal
+round-trips.
 
 ```shell
 mise exec -- moon test tests/rego-acceptance --target js
