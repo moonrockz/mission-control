@@ -139,7 +139,7 @@ The check that refuses Windows moves from each command to the `kb` and `config` 
 
 | Risk | Mitigation |
 | --- | --- |
-| A MoonBit server ends when its terminal closes on Linux or macOS. This is tried on Windows only | The first task is a trial on both. If it fails, the CLI starts the server through `setsid` or `nohup`. |
+| A MoonBit server ends when its terminal closes on Linux or macOS | Tried on 2026-12-03 and settled. A process that `spawn_orphan` starts directly continues on Linux and macOS, for native and wasm, after the terminal closes, Ctrl+C, `exit` and a hang-up of the shell. No `setsid` and no `nohup` is necessary. |
 | The UI bundle is different on two machines, and the check fails without a change | The task builds it on Windows and Linux before it adds the check. |
 | A process with the rights of the user reads the secret | Accepted. That process can also read the files of the user. |
 | A `project list` in a script leaves a server in the background | Accepted. The server owns the list. The README says so, and `stop` ends it. |

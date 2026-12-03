@@ -4,7 +4,7 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 
 ## 1. Trial: the server survives its terminal
 
-- [ ] 1.1 Run the background start trial with MoonBit, native and wasm, on Linux and macOS runners in a branch that is not merged. Verify that the server process answers after the shell and the pseudo-terminal of its starter end. Write the result and the start method into `design.md` (risk 1).
+- [x] 1.1 Run the background start trial with MoonBit, native and wasm, on Linux and macOS runners in a branch that is not merged. Verify that the server process answers after the shell and the pseudo-terminal of its starter end. Write the result and the start method into `design.md` (risk 1).
 
 ## 2. App contract (`pkgs/contracts`)
 
@@ -15,7 +15,7 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 
 - [x] 3.1 Create the module `moonrockz/mission-control-server` with the pure package `core`: the instance folders, the ports and the folder paths for Windows, macOS and Linux. Add it to `moon.work`, both publish lists and the documentation. Verify with unit tests on four targets, `mise run validate` and `mise run test:scripts`.
 - [x] 3.2 Add the project list, its file format and the project argument to `core`. Verify with unit tests and with property laws in `tests/launch-laws` for unique folders, stable IDs and file round trips.
-- [ ] 3.3 Add the secret, the links, the sessions and the site check to `core`. Verify with unit tests on each side of the 10 minute limit, for another instance, another host and another origin.
+- [x] 3.3 Add the secret, the links, the sessions and the site check to `core`. Verify with unit tests on each side of the 10 minute limit, for another instance, another host and another origin.
 - [ ] 3.4 Add the server: the files, the lock, the table of operations, the pages, the control requests and the hub. Verify with tests on native and wasm that use a real port and a temporary home.
 - [ ] 3.5 Add the functions that find, start, call and stop a server. Verify with tests for a server that runs, a start that fails, a port in use and a stop.
 
