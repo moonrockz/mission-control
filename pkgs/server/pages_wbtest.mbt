@@ -23,7 +23,7 @@ async test "a link gives a session, keeps the view key and leaves the address" {
     assert_true(nonce.length() >= 43)
     assert_eq(
       answer.header("content-security-policy"),
-      "default-src 'none'; script-src 'nonce-\{nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "default-src 'none'; script-src 'nonce-\{nonce}'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     )
     assert_eq(answer.header("cache-control"), "no-store")
     assert_eq(answer.header("referrer-policy"), "no-referrer")
@@ -97,7 +97,7 @@ async test "the page and its script" {
     assert_eq(page.header("content-type"), "text/html; charset=utf-8")
     assert_eq(
       page.header("content-security-policy"),
-      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:\{running.port.to_int()}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:\{running.port.to_int()}; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     )
     let window = open_session(running, query="surface=desktop").page("GET /")
     assert_true(
@@ -111,6 +111,27 @@ async test "the page and its script" {
     assert_eq(script.header("content-type"), "text/javascript; charset=utf-8")
     assert_eq(script.header("cache-control"), "no-store")
     assert_eq(script.header("x-content-type-options"), "nosniff")
+  })
+}
+
+///|
+async test "each page has an empty icon that its policy permits" {
+  with_server(async fn(_, running) {
+    let browser = open_session(running)
+    let entrance = send(
+      running.port,
+      "GET \{link_of(running, "surface=browser")}",
+    )
+    // Without the icon, a browser asks for `/favicon.ico`, and Firefox writes an error.
+    for page in [browser.page("GET /"), entrance, send(running.port, "GET /")] {
+      assert_true(
+        page.body.contains("<link rel=\"icon\" href=\"data:,\">"),
+        msg=page.body,
+      )
+      assert_true(
+        page.header("content-security-policy").contains("; img-src data:; "),
+      )
+    }
   })
 }
 

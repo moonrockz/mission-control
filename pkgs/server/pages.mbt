@@ -3,6 +3,15 @@
 let html : String = "text/html; charset=utf-8"
 
 ///|
+/// The element of an empty icon. Without it, a browser asks for `/favicon.ico`, and
+/// Firefox writes an error for each page.
+let no_icon : String = "<link rel=\"icon\" href=\"data:,\">"
+
+///|
+/// The rule of a policy that permits `no_icon`.
+let icon_rule : String = "img-src data:"
+
+///|
 /// The title of each page. An instance name has only letters, digits and hyphens,
 /// so it is safe in HTML.
 fn title_of(instance : @app.InstanceName) -> String {
@@ -30,6 +39,7 @@ fn ui_page(
     $|<meta charset="utf-8">
     $|<meta name="viewport" content="width=device-width, initial-scale=1">
     $|<title>\{title_of(instance)}</title>
+    $|\{no_icon}
     $|</head>
     $|<body>
     $|<div id="app"></div>
@@ -45,6 +55,7 @@ fn ui_page(
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "connect-src 'self' ws://127.0.0.1:\{port.to_int()}",
+    icon_rule,
     closed_rules,
   ].join("; ")
   Reply(Success, kind=html, body=@utf8.encode(page), policy~)
@@ -73,6 +84,7 @@ fn entrance_page(
     $|<head>
     $|<meta charset="utf-8">
     $|<title>\{title_of(instance)}</title>
+    $|\{no_icon}
     $|</head>
     $|<body>
     $|<noscript>Mission Control needs JavaScript. Turn it on, and open the link again.</noscript>
@@ -86,6 +98,7 @@ fn entrance_page(
   let policy = [
     "default-src 'none'",
     "script-src 'nonce-\{nonce}'",
+    icon_rule,
     closed_rules,
   ].join("; ")
   Reply(
@@ -106,6 +119,7 @@ fn no_session_page(instance : @app.InstanceName) -> Reply {
     $|<head>
     $|<meta charset="utf-8">
     $|<title>\{title_of(instance)}</title>
+    $|\{no_icon}
     $|</head>
     $|<body>
     $|<h1>Mission Control</h1>
@@ -113,5 +127,6 @@ fn no_session_page(instance : @app.InstanceName) -> Reply {
     $|</body>
     $|</html>
     $|
-  Reply(Forbidden, kind=html, body=@utf8.encode(page))
+  let policy = ["default-src 'none'", icon_rule, closed_rules].join("; ")
+  Reply(Forbidden, kind=html, body=@utf8.encode(page), policy~)
 }
