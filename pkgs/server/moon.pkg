@@ -10,6 +10,7 @@ import {
   "moonbitlang/async/aqueue",
   "moonbitlang/async/cond_var",
   "moonbitlang/async/fs",
+  "moonbitlang/async/http",
   "moonbitlang/async/os_error",
   "moonbitlang/async/signal",
   "moonbitlang/async/socket",
@@ -17,6 +18,7 @@ import {
   // Only this package gives the own address of a connection.
   "moonbitlang/core/async/socket" @core_socket,
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/percent",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
@@ -26,7 +28,6 @@ import {
 import {
   "moonbitlang/async/process",
   "moonbitlang/async/websocket",
-  "moonbitlang/core/encoding/percent",
 } for "wbtest"
 
 // Native and wasm only: the server reads and writes files with

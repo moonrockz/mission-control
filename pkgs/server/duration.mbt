@@ -30,3 +30,9 @@ fn Duration::millis(self : Duration) -> Int32 {
 fn Duration::after(self : Duration, start : Int64) -> Int64 {
   start + self.millis().to_int64()
 }
+
+///|
+/// The time for people, such as `10 seconds` and `0.3 seconds`.
+fn Duration::to_text(self : Duration) -> String {
+  "\{self.millis().to_double() / 1000} seconds"
+}

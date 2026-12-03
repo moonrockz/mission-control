@@ -21,3 +21,9 @@ test "the time to an end is not negative and not too long" {
     assert_eq(Duration::between(now, end).millis(), millis)
   }
 }
+
+///|
+test "a duration as a text" {
+  assert_eq(Duration(10_000).to_text(), "10 seconds")
+  assert_eq(Duration(300).to_text(), "0.3 seconds")
+}

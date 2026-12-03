@@ -2,14 +2,20 @@
 package "moonrockz/mission-control-server"
 
 import {
+  "moonbit-community/proton_contract",
   "moonbitlang/async",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
 }
 
 // Values
+pub async fn find(@core.InstanceFolder) -> RunningServer? noraise
+
+pub async fn find_all(@core.BaseFolder) -> Array[RunningServer] noraise
+
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X]) -> Unit raise ServeError
 
 // Errors
@@ -31,14 +37,29 @@ pub fn ServeError::equal(Self, Self) -> Bool
 pub fn ServeError::not_equal(Self, Self) -> Bool
 pub fn ServeError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror ServerCallError {
+  Refused(String)
+  NotReachable(String)
+  BadReply(String)
+}
+pub fn ServerCallError::equal(Self, Self) -> Bool
+pub fn ServerCallError::not_equal(Self, Self) -> Bool
+pub fn ServerCallError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 pub struct RunningServer {
   // private fields
 }
 pub fn RunningServer::address(Self) -> String
+pub async fn[Req : @json.ToJson, Res : @json.FromJson] RunningServer::call(Self, @proton_contract.Command[Req, Res], Req) -> Res raise ServerCallError
+pub async fn RunningServer::call_json(Self, String, @json.Json) -> @json.Json raise ServerCallError
 pub fn RunningServer::instance(Self) -> @app.InstanceName
+pub async fn RunningServer::link(Self, @app.Surface, @app.ProjectId?) -> String raise ServerCallError
 pub fn RunningServer::port(Self) -> @core.Port
+pub async fn RunningServer::stop(Self) -> Unit raise ServerCallError
 pub fn RunningServer::version(Self) -> @mission-control-contracts.Version
+pub async fn RunningServer::views(Self) -> Int32 raise ServerCallError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ServeOptions {

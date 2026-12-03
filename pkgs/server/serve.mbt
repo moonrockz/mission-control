@@ -138,7 +138,7 @@ async fn serve_instance(
   }
   defer @async.protect_from_cancel(() => remove_record(folder, machine.log))
   let running = {
-    instance: folder.name(),
+    folder,
     version: options.version,
     port: hub.port,
     secret: site.login.secret,
