@@ -108,8 +108,13 @@ async fn RunningServer::look(self : RunningServer) -> Look noraise {
 async fn read_record(
   folder : @core.InstanceFolder,
 ) -> @core.ServerRecord? noraise {
-  Some(@core.ServerRecord::of_text(@fs.read_file(folder.record()).text())) catch {
+  try {
+    let text = retry_in_use(() => @fs.read_file(folder.record()).text())
+    @core.ServerRecord::of_text(text)
+  } catch {
     _ => None
+  } noraise {
+    record => Some(record)
   }
 }
 
@@ -117,7 +122,7 @@ async fn read_record(
 /// True when no server of the instance runs. It takes the lock for a moment. A start
 /// tries the lock for a second, so this does not disturb it.
 async fn lock_is_free(folder : @core.InstanceFolder) -> Bool {
-  let file = @fs.open(folder.lock(), mode=ReadOnly) catch {
+  let file = retry_in_use(() => @fs.open(folder.lock(), mode=ReadOnly)) catch {
     error if is_missing(error) => return true
     error => raise error
   }
@@ -137,10 +142,7 @@ async fn wait_for_lock(
   end : Int64,
 ) -> Bool noraise {
   for ;; {
-    let is_free = lock_is_free(folder) catch {
-      // Windows can refuse the file for a moment.
-      _ => false
-    }
+    let is_free = lock_is_free(folder) catch { _ => false }
     guard !is_free else { return true }
     guard @async.now() < end else { return false }
     @async.sleep(look_delay.millis())

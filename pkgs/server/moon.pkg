@@ -12,6 +12,7 @@ import {
   "moonbitlang/async/fs",
   "moonbitlang/async/http",
   "moonbitlang/async/os_error",
+  "moonbitlang/async/process",
   "moonbitlang/async/signal",
   "moonbitlang/async/socket",
   "moonbitlang/async/stdio",
@@ -26,7 +27,6 @@ import {
 }
 
 import {
-  "moonbitlang/async/process",
   "moonbitlang/async/websocket",
 } for "wbtest"
 

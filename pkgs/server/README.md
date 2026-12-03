@@ -50,6 +50,33 @@ async fn main {
 `Refusal` is the error of a command that the server does not do. Its text is for
 people, such as `/code/notes.txt is not a folder`. Show it as it is.
 
+### Find, start, call and stop a server
+
+```moonbit
+let server = @server.find_or_start(folder, {
+  program: "/usr/local/bin/mission-control",
+  args: ["serve", "--instance", "stable"],
+})
+let added = server.call(@app.add_project, { path: "/code/docs" })
+println(server.link(Browser, Some(added.project.id)))
+```
+
+- `find` gives the server of an instance, and `find_all` gives all servers in the
+  order of their names. A server runs when a process has the lock of the instance and
+  the program on the port of `server.json` says that it is this instance.
+- `find_or_start` starts the server in the background if none runs. `Starter` is the
+  program that calls `serve`. The server has no window and no file of the starter, and
+  it continues when the starter and its terminal end. Its outputs go to `server.log`.
+- When two programs start a server at the same time, one of them starts it and the
+  other one waits. A lock on `server.log` says who starts.
+- `wait_for` waits for a server that another program starts.
+- `StartError` is `PortInUse`, or `Failed` with the reason, the last 20 lines of the log
+  and the path of the log. The error comes at once when the server writes its reason or
+  ends, and after 10 seconds in each other case.
+- `call` does a command of the contract, and `call_json` does a command by its name.
+  `ServerCallError` has texts for people: `Refused`, `NotReachable` and `BadReply`.
+- `stop` returns when the server has ended and its lock is free.
+
 ### Addresses
 
 The server refuses each request with another `Host`, or with the `Origin` of another

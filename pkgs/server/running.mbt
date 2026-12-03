@@ -65,7 +65,7 @@ let call_limit : Duration = Duration(60_000)
 let stop_limit : Duration = Duration(10_000)
 
 ///|
-/// How long a wait for the state of a server is, before the next look at it.
+/// How long a program waits before it looks again at a server, a lock or a record.
 let look_delay : Duration = Duration(50)
 
 ///|
@@ -148,6 +148,8 @@ async fn RunningServer::stop_in(
   limit : Duration,
 ) -> Unit raise ServerCallError {
   let end = limit.after(@async.now())
+  // A server that ended gets no request. Another program can have its port.
+  guard !wait_for_lock(self.folder, 0L) else { return }
   let mut failure = NotReachable(
     "The server did not end in \{limit.to_text()}.",
   )

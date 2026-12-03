@@ -167,8 +167,11 @@ async test "stop returns when the server has ended" {
       running.stop()
       assert_stopped(options, running)
       serving.wait()
-      // A second stop of the same server has nothing to do.
-      running.stop()
+      // A second stop of the same server has nothing to do, and sends no request.
+      with_fake(Some(reply_text(403, "")), fake => {
+        { ..running, port: fake.port, }.stop()
+        assert_eq(fake.requests, [])
+      })
     })
   })
 }
@@ -211,9 +214,8 @@ async test "a stop that ends the connection is accepted" {
           @async.sleep(150)
           lock.close()
         })
-        let start = @async.now()
         server.stop()
-        assert_true(@async.now() - start >= 100L)
+        take_lock(options.folder, Duration(0)).close()
       })
       assert_eq(fake.requests.length(), 1)
       assert_true(

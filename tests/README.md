@@ -7,6 +7,10 @@ Use `tests/<area>-acceptance/` for Moonspec step definitions and Gherkin feature
 Use `tests/<area>-laws/` for generated properties. Keep unit tests and implementation
 regressions beside their production package.
 
+`launch-program/` is not a test. It is the program that the process tests of
+`pkgs/server` build and run as a server and as a program that starts a server. It ends
+after one minute, so a broken test leaves no process.
+
 ## MDC acceptance tests
 
 `mdc-acceptance/features/mdc.feature` covers metadata and Markdown parsing,

@@ -16,7 +16,11 @@ pub async fn find(@core.InstanceFolder) -> RunningServer? noraise
 
 pub async fn find_all(@core.BaseFolder) -> Array[RunningServer] noraise
 
+pub async fn find_or_start(@core.InstanceFolder, Starter) -> RunningServer raise StartError
+
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X]) -> Unit raise ServeError
+
+pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -47,6 +51,15 @@ pub fn ServerCallError::equal(Self, Self) -> Bool
 pub fn ServerCallError::not_equal(Self, Self) -> Bool
 pub fn ServerCallError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror StartError {
+  PortInUse(@core.Port)
+  Failed(reason~ : String, log_tail~ : ReadOnlyArray[String], log~ : String)
+}
+pub fn StartError::equal(Self, Self) -> Bool
+pub fn StartError::not_equal(Self, Self) -> Bool
+pub fn StartError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 pub struct RunningServer {
   // private fields
@@ -70,6 +83,15 @@ pub(all) struct ServeOptions {
 pub fn ServeOptions::equal(Self, Self) -> Bool
 pub fn ServeOptions::not_equal(Self, Self) -> Bool
 pub fn ServeOptions::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Starter {
+  program : String
+  args : ReadOnlyArray[String]
+}
+pub fn Starter::equal(Self, Self) -> Bool
+pub fn Starter::not_equal(Self, Self) -> Bool
+pub fn Starter::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

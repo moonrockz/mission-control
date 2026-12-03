@@ -82,7 +82,7 @@ async fn remove_made(path : String) -> Unit nocancel {
 /// Does an action on files. On Windows it fails for a moment while another
 /// program, such as a virus scanner, has one of the files open. The function then
 /// tries again for a short time.
-async fn retry_in_use(run : async () -> Unit) -> Unit {
+async fn[X] retry_in_use(run : async () -> X) -> X {
   @async.retry(
     FixedDelay(in_use_delay.millis()),
     max_retry=in_use_retries,
