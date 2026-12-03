@@ -121,6 +121,13 @@ priv suberror BindFailure {
 }
 
 ///|
+/// How long a view can be silent before the server ends its connection, in seconds. A
+/// view sends a ping each 15 seconds, but a browser runs the timers of a hidden page
+/// only about one time each minute. The time is more than 2 such minutes. The end of a
+/// view closes its socket, so the server does not wait for this limit then.
+let silent_view_seconds : Int32 = 150
+
+///|
 /// An HTTP server with a hub that listens on `127.0.0.1`.
 priv struct HubServer {
   server : @signalr_server.Server
@@ -155,6 +162,7 @@ async fn HubServer::bind(
   let options = @signalr_server.ServerOptions::new(
     endpoint,
     parallel_calls=@signalr.CountLimit::of(calls_of_a_view),
+    client_timeout=@signalr.TimeLimit::seconds(silent_view_seconds),
     admit=seen => {
       let handlers = get_handlers()
       let request = request_of(seen)

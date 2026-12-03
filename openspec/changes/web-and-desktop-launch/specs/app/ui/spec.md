@@ -87,6 +87,13 @@ WHEN the connection stops, the UI SHALL show `Reconnecting…` and SHALL try to 
 - **WHEN** the server accepts each connection and stops it at once
 - **THEN** the view waits 1, 2 and 5 seconds before its next tries, and then 5 seconds before each try
 
+### Requirement: Hidden view
+WHILE a view is hidden, the server SHALL keep its connection, also when the browser runs the timers of the page only one time each minute.
+
+#### Scenario: Hidden window
+- **WHEN** a user hides the desktop window for 5 minutes
+- **THEN** `mission-control status` shows 1 view during the whole time
+
 ### Requirement: Server started again
 IF the server refuses the session of a view after a restart, THEN the UI SHALL stop its tries and SHALL show how to open Mission Control again. The text SHALL name `mission-control web` in a browser and `mission-control desktop` in a desktop window. WHERE the instance is not `stable`, the command in the text SHALL have `--instance` and the name.
 
