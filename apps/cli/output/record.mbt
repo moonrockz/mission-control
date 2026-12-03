@@ -186,6 +186,34 @@ pub(all) struct ServerStoppedRecord {
 }
 
 ///|
+/// A project of the list of an instance.
+#derive(Eq, Debug)
+pub(all) struct ProjectRecord {
+  id : @app.ProjectId
+  /// The name of the folder. Display text.
+  name : String
+  /// The complete path of the folder, as the server gave it. Display text.
+  path : String
+  folder : @app.FolderState
+  /// The time when the user added the project.
+  added : @app.UnixMillis
+  /// The time when the user opened the project last, if the user opened it.
+  opened : @app.UnixMillis?
+}
+
+///|
+/// A project that the command removed from the list.
+#derive(Eq, Debug)
+pub(all) struct ProjectRemovedRecord {
+  /// The ID that the project had.
+  id : @app.ProjectId
+  /// The name of the folder. Display text.
+  name : String
+  /// The complete path of the folder. Display text.
+  path : String
+}
+
+///|
 /// A failure that stopped a command.
 #derive(Eq, Debug)
 pub(all) struct ErrorRecord {
@@ -208,6 +236,8 @@ pub(all) enum Record {
   WebReady(WebReadyRecord)
   ServerStatus(ServerStatusRecord)
   ServerStopped(ServerStoppedRecord)
+  Project(ProjectRecord)
+  ProjectRemoved(ProjectRemovedRecord)
   Error(ErrorRecord)
 }
 
@@ -224,6 +254,8 @@ pub(all) enum RecordType {
   WebReadyType
   ServerStatusType
   ServerStoppedType
+  ProjectType
+  ProjectRemovedType
   ErrorType
 }
 
@@ -239,6 +271,8 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WebReadyType,
   ServerStatusType,
   ServerStoppedType,
+  ProjectType,
+  ProjectRemovedType,
   ErrorType,
 ]
 
@@ -255,6 +289,8 @@ pub fn RecordType::key(self : RecordType) -> String {
     WebReadyType => "web.ready"
     ServerStatusType => "server.status"
     ServerStoppedType => "server.stopped"
+    ProjectType => "project"
+    ProjectRemovedType => "project.removed"
     ErrorType => "error"
   }
 }
@@ -278,6 +314,8 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WebReadyType
     | ServerStatusType
     | ServerStoppedType
+    | ProjectType
+    | ProjectRemovedType
     | ErrorType => RecordVersion::initial()
   }
 }
@@ -294,6 +332,8 @@ pub fn Record::record_type(self : Record) -> RecordType {
     WebReady(_) => WebReadyType
     ServerStatus(_) => ServerStatusType
     ServerStopped(_) => ServerStoppedType
+    Project(_) => ProjectType
+    ProjectRemoved(_) => ProjectRemovedType
     Error(_) => ErrorType
   }
 }
@@ -401,6 +441,18 @@ pub extend ServerStoppedRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ServerStoppedRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectRemovedRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectRemovedRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with Eq::{not_equal, equal}

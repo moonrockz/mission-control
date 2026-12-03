@@ -268,8 +268,18 @@ fn RecordCase::project(self : RecordCase, i : Int32) -> @app.ProjectId? {
 }
 
 ///|
+/// A time before the year 10000, which is the last one that RFC 3339 can write.
+fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
+  let days = self.pick(i, 2_932_897).to_int64()
+  let millis = self.pick(i + 1, 86_400_000).to_int64()
+  @app.UnixMillis(days * 86_400_000L + millis) catch {
+    _ => panic()
+  }
+}
+
+///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 10) {
+  match self.pick(0, 12) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -355,6 +365,29 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       ServerStopped({
         instance: self.instance(1),
         was_running: self.pick(2, 2) == 0,
+      })
+    9 =>
+      Project({
+        id: self.project(1).unwrap_or(@app.ProjectId(7) catch { _ => panic() }),
+        name: self.text(2),
+        path: self.text(3),
+        folder: if self.pick(4, 2) == 0 {
+          Present
+        } else {
+          Missing
+        },
+        added: self.time(5),
+        opened: if self.pick(7, 2) == 0 {
+          None
+        } else {
+          Some(self.time(8))
+        },
+      })
+    10 =>
+      ProjectRemoved({
+        id: self.project(1).unwrap_or(@app.ProjectId(7) catch { _ => panic() }),
+        name: self.text(2),
+        path: self.text(3),
       })
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }

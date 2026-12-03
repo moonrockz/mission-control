@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/project.removed/0.1.json",
+  "title": "project.removed record, version 0.1",
+  "description": "A project that the command project remove removed from the list. Its files are the same. The object under the key \"project.removed\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "path"
+  ],
+  "properties": {
+    "id": {
+      "description": "The ID that the project had. The list does not use it again.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "name": {
+      "description": "The name of the folder.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "path": {
+      "description": "The complete path of the folder.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

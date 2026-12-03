@@ -14,6 +14,8 @@ pub let record_types : ReadOnlyArray[RecordType]
 
 pub let reserved_keys : ReadOnlyArray[String]
 
+pub fn time_text(@app.UnixMillis) -> String
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror CountError {
@@ -119,6 +121,29 @@ pub fn ProfileRecord::not_equal(Self, Self) -> Bool
 pub fn ProfileRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProjectRecord {
+  id : @app.ProjectId
+  name : String
+  path : String
+  folder : @app.FolderState
+  added : @app.UnixMillis
+  opened : @app.UnixMillis?
+}
+pub fn ProjectRecord::equal(Self, Self) -> Bool
+pub fn ProjectRecord::not_equal(Self, Self) -> Bool
+pub fn ProjectRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProjectRemovedRecord {
+  id : @app.ProjectId
+  name : String
+  path : String
+}
+pub fn ProjectRemovedRecord::equal(Self, Self) -> Bool
+pub fn ProjectRemovedRecord::not_equal(Self, Self) -> Bool
+pub fn ProjectRemovedRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Record {
   Finding(FindingRecord)
   Summary(SummaryRecord)
@@ -129,6 +154,8 @@ pub(all) enum Record {
   WebReady(WebReadyRecord)
   ServerStatus(ServerStatusRecord)
   ServerStopped(ServerStoppedRecord)
+  Project(ProjectRecord)
+  ProjectRemoved(ProjectRemovedRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -149,6 +176,8 @@ pub(all) enum RecordType {
   WebReadyType
   ServerStatusType
   ServerStoppedType
+  ProjectType
+  ProjectRemovedType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool
