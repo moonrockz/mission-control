@@ -97,10 +97,11 @@ skill. Report these as problems:
 
 `.dev/` is a gitignored area for AI-assisted work: specs, plans, brainstorming notes, scratch scripts and their output. Nothing in it is committed.
 
-- Specs: `.dev/docs/superpowers/specs/YYYY-MM-DD-<topic>-design.html`.
-- Plans: `.dev/docs/superpowers/plans/YYYY-MM-DD-<topic>-plan.html`.
+- Specs: `.dev/docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`.
+- Plans: `.dev/docs/superpowers/plans/YYYY-MM-DD-<topic>-plan.md`.
 - Scratch scripts and output: `.dev/scripts/`, `.dev/out/`.
-- Write these documents as standalone HTML, not Markdown: one file with inline CSS that works in light and dark mode, and inline SVG for diagrams.
+- Write these documents in Markdown, not HTML. Use Mermaid or text diagrams.
+- A plan for an OpenSpec change is scratch work that argues from that change. The requirements and `tasks.md` of the change win when they and the plan disagree, and `tasks.md` is the record of progress. Name the OpenSpec task in each task of the plan, and tick it in `tasks.md` when its work is complete and reviewed.
 - Never put a spec or plan under `docs/`, and never `git add` anything under `.dev/`.
 
 ## Requirements and design (OpenSpec)
