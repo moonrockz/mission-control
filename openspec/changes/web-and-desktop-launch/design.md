@@ -45,7 +45,7 @@ flowchart LR
 
 The command finds no running server, so it starts itself again with `serve` as a process without a window. The server takes an exclusive lock on `server.lock`, reads `projects.json`, binds `127.0.0.1:3090`, and writes `server.json`. The command reads that file until a status request succeeds, for a maximum of 10 seconds.
 
-The lock decides who is the server, and the operating system releases it after a crash. A process ID in a file cannot do that. If two commands start two servers, the second process does not get the lock and ends, and both commands find the first one.
+The lock decides who is the server, and the operating system releases it after a crash. A process ID in a file cannot do that. The lock on `server.log` decides who starts a server, so two commands start one process, and both find it. A server that a user starts with `serve` while another one runs does not get `server.lock` and ends.
 
 A server that cannot start writes the reason to `server.json` in place of its address. The command then reports the reason at once, for example the port that another program uses, and does not wait 10 seconds.
 
@@ -57,7 +57,7 @@ Alternatives: a server in the desktop app, as in SeekMoon, ends with the window.
 | --- | --- |
 | `server.lock` | Empty. The server holds the lock. |
 | `server.json` | A format number, and then the port, the version and the secret of the server, or the reason why it did not start |
-| `server.log` | The output of the background process. A new start replaces it. |
+| `server.log` | The output of the background process. A new start replaces it. The command that starts a server holds a lock on it until the server answers or ends. |
 | `projects.json` | A format number, the next ID, and for each project the ID, the path and two times |
 
 A write goes to a new file that then replaces the old one, so a crash leaves a complete file. A stable build and a nightly build never read each other's files, so nightly can change a format. One shared folder with a lock for each channel would make that unsafe.
@@ -114,7 +114,7 @@ Only the stop from the UI sends the event `app_stopping`. After `mission-control
 
 ### UI-4. The bundle is a committed source file
 
-`mise run web:bundle` builds `apps/web` and writes `pkgs/server/ui/bundle.mbt`. A package from mooncakes.io must contain the bundle, and `moonx` installs only packages. `mise run validate` builds the UI again and compares. The bundle is about 400 KB and changes with each change of the UI. A download at the first start needs a network and a second trust decision.
+`mise run web:bundle` builds `apps/web` and writes `pkgs/server/ui/bundle.mbt`. A package from mooncakes.io must contain the bundle, and `moonx` installs only packages. `mise run validate` builds the UI again and compares. `bun build --minify` makes it smaller, from 2.6 MB to about 670 KB, because the MoonBit compiler writes long names. The bundle changes with each change of the UI. A download at the first start needs a network and a second trust decision.
 
 ### DSK-1. The desktop app is a separate module
 
