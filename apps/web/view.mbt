@@ -1,0 +1,828 @@
+// The screen: a sidebar with the projects, the open project, the dialogs and the status
+// bar. The theme is the one of the operating system (design UI-1).
+
+///|
+/// A path in two parts, for a place that is too small for it. The view shortens `head`
+/// first, because the last names tell two projects apart.
+// Only the tests compare the parts and write them as text.
+#warnings("-unused_value")
+#derive(Eq, Debug)
+priv struct PathParts {
+  head : String
+  tail : String
+}
+
+///|
+/// Splits a path before its last two names. A path with less than four parts is
+/// complete in `tail`.
+fn PathParts::of_path(path : String) -> PathParts {
+  // Only a path of Windows starts with no `/`, and there `\` separates the names.
+  let separator = if path.has_prefix("/") { "/" } else { "\\" }
+  let names = path.split(separator).map(name => name.to_owned()).to_array()
+  guard names.length() >= 4 else { { head: "", tail: path, } }
+  let first = names.length() - 2
+  {
+    head: names[:first].join(separator),
+    tail: separator + names[first:].join(separator),
+  }
+}
+
+///|
+/// The text of the status bar for the connection.
+fn connection_text(connection : ConnectionState) -> String {
+  match connection {
+    Connecting => "Connecting…"
+    Connected => "Connected"
+    Reconnecting => "Reconnecting…"
+    // The main area says what happened.
+    Restarted | Stopped => "Not connected"
+  }
+}
+
+///|
+/// The text of the status bar for the kind of the view.
+fn surface_text(surface : @app.Surface) -> String {
+  match surface {
+    Browser => "Browser"
+    Desktop => "Desktop"
+  }
+}
+
+///|
+/// What a view says after it ended. The view shows `command` as code.
+priv struct EndText {
+  title : String
+  before : String
+  command : String
+  after : String
+}
+
+///|
+/// The text of a view that ended, or `None` for a view that is in use.
+fn EndText::of_view(
+  connection : ConnectionState,
+  surface : @app.Surface,
+) -> EndText? {
+  let command = match surface {
+    Browser => "mission-control web"
+    Desktop => "mission-control desktop"
+  }
+  match connection {
+    Restarted =>
+      Some({
+        title: "Session ended",
+        before: "Mission Control restarted. Run ",
+        command,
+        after: " to open it again.",
+      })
+    Stopped =>
+      Some({
+        title: "Mission Control stopped.",
+        before: "Run ",
+        command,
+        after: " to start it again.",
+      })
+    Connecting | Connected | Reconnecting => None
+  }
+}
+
+///|
+/// The colors of the UI over the ones of `rui`. Each color is for both themes, so the
+/// page needs no script to follow the operating system.
+let theme_tokens : String =
+  #|color-scheme:light dark;
+  #|--rui-radius:0.5rem;
+  #|--rui-background:light-dark(oklch(1 0 0),oklch(0.2 0.006 260));
+  #|--rui-foreground:light-dark(oklch(0.24 0.012 260),oklch(0.93 0.004 260));
+  #|--rui-card:var(--rui-background);
+  #|--rui-card-foreground:var(--rui-foreground);
+  #|--rui-popover:light-dark(oklch(1 0 0),oklch(0.245 0.008 260));
+  #|--rui-popover-foreground:var(--rui-foreground);
+  #|--rui-primary:light-dark(oklch(0.48 0.13 255),oklch(0.76 0.1 250));
+  #|--rui-primary-foreground:light-dark(oklch(1 0 0),oklch(0.2 0.03 255));
+  #|--rui-secondary:light-dark(oklch(0.955 0.004 260),oklch(0.29 0.009 260));
+  #|--rui-secondary-foreground:var(--rui-foreground);
+  #|--rui-muted:light-dark(oklch(0.965 0.003 260),oklch(0.27 0.008 260));
+  #|--rui-muted-foreground:light-dark(oklch(0.47 0.014 260),oklch(0.74 0.01 260));
+  #|--rui-accent:light-dark(oklch(0.94 0.006 260),oklch(0.3 0.01 260));
+  #|--rui-accent-foreground:var(--rui-foreground);
+  #|--rui-destructive:light-dark(oklch(0.5 0.18 27),oklch(0.76 0.13 22));
+  #|--rui-destructive-border:var(--rui-destructive);
+  #|--rui-destructive-subtle:light-dark(oklch(0.5 0.18 27 / 0.08),oklch(0.76 0.13 22 / 0.14));
+  #|--rui-destructive-surface:var(--rui-destructive-subtle);
+  #|--rui-destructive-ring:light-dark(oklch(0.5 0.18 27 / 0.2),oklch(0.76 0.13 22 / 0.3));
+  #|--rui-border:light-dark(oklch(0.9 0.005 260),oklch(0.32 0.009 260));
+  #|--rui-input:light-dark(oklch(0.62 0.012 260),oklch(0.58 0.012 260));
+  #|--rui-input-background:light-dark(oklch(1 0 0),oklch(0.2 0.006 260));
+  #|--rui-outline-background:transparent;
+  #|--rui-outline-border:light-dark(oklch(0.82 0.008 260),oklch(0.42 0.011 260));
+  #|--rui-outline-hover-bg:var(--rui-accent);
+  #|--rui-ghost-hover-bg:var(--rui-accent);
+  #|--rui-ring:light-dark(oklch(0.52 0.15 255),oklch(0.74 0.12 250));
+  #|--rui-sidebar:light-dark(oklch(0.972 0.003 260),oklch(0.17 0.006 260));
+  #|--rui-sidebar-foreground:var(--rui-foreground);
+  #|--rui-sidebar-primary:var(--rui-primary);
+  #|--rui-sidebar-primary-foreground:var(--rui-primary-foreground);
+  #|--rui-sidebar-accent:light-dark(oklch(0.925 0.007 260),oklch(0.275 0.01 260));
+  #|--rui-sidebar-accent-foreground:var(--rui-foreground);
+  #|--rui-sidebar-border:var(--rui-border);
+  #|--rui-sidebar-ring:var(--rui-ring);
+  #|--rui-sidebar-width:18rem;
+  #|--rui-sidebar-width-mobile:20rem;
+  #|--rui-font-sans:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+  #|--mc-mono:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;
+  #|--mc-good:light-dark(oklch(0.58 0.14 150),oklch(0.76 0.15 150));
+  #|--mc-wait:light-dark(oklch(0.62 0.14 65),oklch(0.8 0.13 80))
+
+///|
+/// The rules that an inline style cannot have. `rui` has its styles inline and removes
+/// the focus ring of its buttons, so a rule for one of them needs `!important`.
+let page_styles : String =
+  #|:root { color-scheme:light dark; background:light-dark(oklch(1 0 0),oklch(0.2 0.006 260)); }
+  #|body { margin:0; }
+  #|/* The page does not scroll, so it needs no space for a scrollbar behind the sheet. */
+  #|html { scrollbar-gutter:auto !important; }
+  #|.mc-page { height:100vh; height:100dvh; overflow:hidden; }
+  #|.mc-page :focus-visible { outline:2px solid var(--rui-ring) !important; outline-offset:2px; }
+  #|.mc-page .mc-row:focus-visible, .mc-page input:focus-visible { outline-offset:-1px; }
+  #|/* A closed dialog has no content, so it must not fade out. */
+  #|.mc-page dialog, .mc-page dialog::backdrop { transition:none !important; }
+  #|/* The sheet has the focus when it opens, and its edge is no control. */
+  #|.mc-page [data-slot="sidebar"]:focus-visible { outline:none !important; }
+  #|.mc-page button:not(:disabled) { cursor:pointer; }
+  #|.mc-cut { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:pre; }
+  #|.mc-path { display:flex; min-width:0; font-family:var(--mc-mono); font-size:0.75rem; font-weight:400; line-height:1.125rem; color:var(--rui-muted-foreground); }
+  #|.mc-path > :first-child { flex:0 99999 auto; }
+  #|.mc-path > :last-child { flex:0 1 auto; }
+  #|.mc-row { position:relative; }
+  #|.mc-row[aria-current]::before { content:""; position:absolute; inset-block:0.5rem; inset-inline-start:0; width:2px; border-radius:1px; background:var(--rui-primary); }
+  #|.mc-warning { color:var(--rui-destructive); }
+  #|.mc-dot { width:0.5rem; height:0.5rem; flex:none; border-radius:50%; background:var(--rui-muted-foreground); }
+  #|.mc-dot[data-state="good"] { background:var(--mc-good); }
+  #|.mc-dot[data-state="wait"] { background:var(--mc-wait); animation:mc-wait 1.6s ease-in-out infinite; }
+  #|@keyframes mc-wait { 50% { opacity:0.35; } }
+  #|@media (prefers-reduced-motion:reduce) { .mc-page *, .mc-page *::before { animation:none !important; transition:none !important; } }
+  #|.mc-top { display:none; }
+  #|@media (max-width:47.99rem) {
+  #|  .mc-page [data-slot="sidebar-shell"] { display:none; }
+  #|  .mc-top { display:flex; }
+  #|}
+
+///|
+/// The UI. `surface` is the kind of this view. The UI runs the connection.
+pub fn app(
+  connection : Connection,
+  surface~ : @app.Surface,
+) -> @rabbita.Val[@html.Html] {
+  let client = connection.client
+  let (model, emit) = @rabbita.create_state_with_init(
+    init=emit => (Model::Model(surface~), run_connection(connection, emit)),
+    update=(model, msg, emit) => {
+      let (next, command) = update(model, msg, emit, client)
+      // The connection does not know why the server went away.
+      let stopped = next.connection is Stopped && !(model.connection is Stopped)
+      if stopped {
+        let end = @cmd.custom_cmd(_ => (connection.stopped)())
+        (next, @cmd.batch([end, command]))
+      } else {
+        (next, command)
+      }
+    },
+    subscriptions=(_, emit) => {
+      let failed = error => emit(CallFailed(error))
+      @sub.batch([
+        @sub.on_url_changed(
+          @cmd.Emit(url => {
+            let hash = match url.fragment {
+              Some(fragment) => "#\{fragment}"
+              None => ""
+            }
+            emit(HashChanged(project_of_hash(hash)))
+          }),
+        ),
+        @proton_rabbita.subscribe(
+          @app.projects_changed,
+          projects => emit(ProjectsListed(ReadOnlyArray::from_array(projects))),
+          failed,
+          client~,
+        ),
+        @proton_rabbita.subscribe(
+          @app.project_shown,
+          shown => emit(ProjectShown(shown)),
+          failed,
+          client~,
+        ),
+        @proton_rabbita.subscribe(
+          @app.app_stopping,
+          _ => emit(AppStopping),
+          failed,
+          client~,
+        ),
+      ])
+    },
+  )
+  @rui.sidebar_provider_with_input(
+    input=model,
+    style=["flex-direction:column;height:100%;min-height:0"],
+    (scope, model) => screen(scope, model, emit),
+  ).view(screen => {
+    @rui.theme(class="mc-page", style=[theme_tokens], [
+      @html.style_tag(@html.text(page_styles)),
+      screen,
+    ])
+  })
+}
+
+///|
+/// Runs the connection until it ends. An error means that it cannot try at all.
+fn run_connection(connection : Connection, emit : @cmd.Emit[Msg]) -> @cmd.Cmd {
+  @cmd.custom_cmd(scheduler => {
+    let send = msg => scheduler.add(emit(msg))
+    @js_async.Promise::from_async(() => {
+      (connection.run)(state => send(ConnectionChanged(state))) catch {
+        error =>
+          send(ConnectionFailed("Mission Control cannot connect: \{error}"))
+      }
+    })
+    |> ignore
+  })
+}
+
+///|
+fn screen(
+  scope : @rui.SidebarScope,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let body = match EndText::of_view(model.connection, model.surface) {
+    Some(text) => end_view(text)
+    None =>
+      @html.div(style=["display:flex;flex:1;min-width:0;min-height:0"], [
+        project_sidebar(scope, model, emit, mobile=false),
+        project_sidebar(scope, model, emit, mobile=true),
+        main_area(scope, model, emit),
+      ])
+  }
+  @html.fragment([
+    body,
+    status_bar(model),
+    // A dialog must be in the page before a command opens it.
+    add_dialog(model, emit),
+    stop_dialog(model, emit),
+  ])
+}
+
+///|
+/// The sidebar. `mobile` is the sheet that a button opens on a small screen.
+fn project_sidebar(
+  scope : @rui.SidebarScope,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  mobile~ : Bool,
+) -> @html.Html {
+  // The sheet closes before the message, because a dialog opens over the page.
+  let act = (msg : Msg) => {
+    if mobile {
+      @cmd.batch([@rui.sidebar_close_mobile(scope), emit(msg)])
+    } else {
+      emit(msg)
+    }
+  }
+  let offline = !(model.connection is Connected)
+  @rui.sidebar(
+    scope,
+    collapsible=SidebarFixed,
+    mobile~,
+    aria_label="Projects",
+    [
+      @rui.sidebar_header(
+        style=["flex-direction:row;align-items:center;padding:0.75rem 1rem"],
+        [
+          @html.span(
+            style=["font-size:0.875rem;font-weight:600;flex:1"],
+            "Mission Control",
+          ),
+          if mobile {
+            @rui.button(
+              variant=Ghost,
+              size=IconSm,
+              attrs=@html.Attrs::build().aria_label("Close the project list"),
+              on_click=@rui.sidebar_close_mobile(scope),
+              icon("M6 6l12 12M18 6L6 18"),
+            )
+          } else {
+            @html.nothing
+          },
+        ],
+      ),
+      @rui.sidebar_content(
+        @rui.sidebar_group([
+          @rui.sidebar_group_label("Projects"),
+          @rui.sidebar_group_action(
+            disabled=offline,
+            title="Add project…",
+            aria_label="Add project…",
+            style=["width:1.5rem;height:1.5rem;top:0.75rem"],
+            on_click=act(OpenDialog(Dialog::add())),
+            icon("M12 5v14M5 12h14"),
+          ),
+          @rui.sidebar_group_content(
+            @rui.sidebar_menu(
+              style=["gap:0.125rem"],
+              model.projects
+              .unwrap_or([])
+              .iter()
+              .map(project => {
+                project_row(
+                  project,
+                  is_open=model.open == Some(project.id),
+                  on_click=act(ProjectOpened(project.id)),
+                )
+              })
+              .to_array(),
+            ),
+          ),
+        ]),
+      ),
+      @rui.sidebar_footer(
+        @rui.button(
+          variant=Ghost,
+          size=Sm,
+          disabled=offline,
+          style=["justify-content:flex-start"],
+          on_click=act(OpenDialog(ConfirmStop)),
+          [
+            icon("M12 4v8M7.5 6.8a7 7 0 1 0 9 0"),
+            @html.text("Stop Mission Control"),
+          ],
+        ),
+      ),
+    ],
+  )
+}
+
+///|
+fn project_row(
+  project : @app.Project,
+  is_open~ : Bool,
+  on_click~ : @cmd.Cmd,
+) -> @html.Html {
+  let attrs = @html.Attrs::build()
+  if is_open {
+    attrs.aria_current("true") |> ignore
+  }
+  @rui.sidebar_menu_item(
+    @rui.sidebar_menu_button(
+      is_active=is_open,
+      class="mc-row",
+      title=project.path,
+      attrs~,
+      on_click~,
+      style=[
+        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.125rem;height:auto;padding-block:0.375rem;padding-inline:0.625rem",
+      ],
+      [
+        @html.span(style=["display:flex;gap:0.5rem;min-width:0"], [
+          @html.span(
+            class="mc-cut",
+            style=["flex:0 1 auto;font-weight:500"],
+            project.name,
+          ),
+          match project.parent {
+            Some(parent) =>
+              @html.span(
+                class="mc-cut",
+                style=["flex:0 4 auto;color:var(--rui-muted-foreground)"],
+                parent,
+              )
+            None => @html.nothing
+          },
+        ]),
+        short_path(project.path),
+        match project.folder {
+          Missing =>
+            @html.span(
+              class="mc-warning",
+              style=["font-size:0.75rem;line-height:1.125rem;font-weight:400"],
+              folder_not_found,
+            )
+          Present => @html.nothing
+        },
+      ],
+    ),
+  )
+}
+
+///|
+let folder_not_found : String = "Folder not found"
+
+///|
+/// A path in one line. A long path loses characters before its last two names.
+fn short_path(path : String) -> @html.Html {
+  let { head, tail, } = PathParts::of_path(path)
+  @html.span(class="mc-path", [
+    @html.span(class="mc-cut", head),
+    @html.span(class="mc-cut", tail),
+  ])
+}
+
+///|
+fn main_area(
+  scope : @rui.SidebarScope,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  @html.main_(
+    style=[
+      "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:auto",
+    ],
+    [
+      @html.div(
+        class="mc-top",
+        style=[
+          "align-items:center;gap:0.5rem;padding:0.5rem 0.75rem;border-bottom:1px solid var(--rui-border)",
+        ],
+        [
+          @rui.sidebar_trigger(
+            scope,
+            mobile=true,
+            aria_label="Show the project list",
+            icon("M4 7h16M4 12h16M4 17h16"),
+          ),
+          @html.span(
+            style=["font-size:0.875rem;font-weight:600"],
+            "Mission Control",
+          ),
+        ],
+      ),
+      match model.notice {
+        Some(text) => notice(text, emit)
+        None => @html.nothing
+      },
+      main_content(model, emit),
+    ],
+  )
+}
+
+///|
+/// A failure that has no other place.
+fn notice(text : String, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @html.div(
+    style=[
+      "display:flex;align-items:flex-start;gap:0.5rem;margin:1rem 1.5rem 0;padding:0.5rem 0.5rem 0.5rem 0.75rem;border:1px solid var(--rui-destructive-border);border-radius:var(--rui-radius);background:var(--rui-destructive-subtle);font-size:0.875rem;line-height:1.25rem",
+    ],
+    attrs=@html.Attrs::build().role("alert"),
+    [
+      @html.span(
+        style=[
+          "flex:1;min-width:0;padding-block:0.25rem;overflow-wrap:anywhere",
+        ],
+        text,
+      ),
+      @rui.button(
+        variant=Ghost,
+        size=IconSm,
+        attrs=@html.Attrs::build().aria_label("Close the message"),
+        on_click=emit(NoticeDismissed),
+        icon("M6 6l12 12M18 6L6 18"),
+      ),
+    ],
+  )
+}
+
+///|
+fn main_content(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  match (model.open_project(), model.projects) {
+    (Some(project), _) => project_view(project, model, emit)
+    (None, None) =>
+      message_view(
+        if model.connection is Connected {
+          "Reading the projects…"
+        } else {
+          connection_text(model.connection)
+        },
+        "",
+        @html.nothing,
+      )
+    (None, Some(projects)) =>
+      if projects.is_empty() {
+        message_view(
+          "Add a project to start",
+          "A project is a folder on this computer.",
+          @rui.button(
+            disabled=!(model.connection is Connected),
+            on_click=emit(OpenDialog(Dialog::add())),
+            [icon("M12 5v14M5 12h14"), @html.text("Add project…")],
+          ),
+        )
+      } else if model.open is Some(_) {
+        message_view(
+          "This project is not in the list", "Select a different project from the list.",
+          @html.nothing,
+        )
+      } else {
+        message_view("Select a project", "", @html.nothing)
+      }
+  }
+}
+
+///|
+/// A message in the center of the main area, with one action.
+fn message_view(
+  title : String,
+  text : String,
+  action : @html.Html,
+) -> @html.Html {
+  @html.div(
+    style=[
+      "display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:0.5rem;padding:2rem 1.5rem;text-align:center",
+    ],
+    [
+      @html.h1(style=[title_style], title),
+      if text.is_empty() {
+        @html.nothing
+      } else {
+        @html.p(style=[text_style, "max-width:26rem"], text)
+      },
+      @html.div(style=["margin-top:0.5rem"], action),
+    ],
+  )
+}
+
+///|
+let title_style : String = "margin:0;font-size:1.125rem;line-height:1.625rem;font-weight:600;overflow-wrap:anywhere"
+
+///|
+let text_style : String = "margin:0;color:var(--rui-muted-foreground);font-size:0.875rem;line-height:1.375rem;text-wrap:pretty"
+
+///|
+fn project_view(
+  project : @app.Project,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let missing = match project.folder {
+    Missing =>
+      @html.p(
+        class="mc-warning",
+        style=["margin:0;font-size:0.875rem;line-height:1.375rem"],
+        [
+          @html.span(style=["font-weight:600"], folder_not_found),
+          @html.span(
+            ". Put the folder back at this path, or remove the project from the list.",
+          ),
+        ],
+      )
+    Present => @html.nothing
+  }
+  @html.div(
+    style=[
+      "display:flex;flex-direction:column;gap:0.75rem;max-width:48rem;padding:1.5rem",
+    ],
+    [
+      @html.h1(style=[title_style], project.name),
+      @html.p(
+        style=[
+          text_style, "font-family:var(--mc-mono);font-size:0.8125rem;overflow-wrap:anywhere;white-space:pre-wrap",
+        ],
+        project.path,
+      ),
+      missing,
+      @html.div(
+        style=[
+          "display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 0.75rem;margin-top:0.5rem",
+        ],
+        [
+          @rui.button(
+            variant=Outline,
+            size=Sm,
+            disabled=!(model.connection is Connected),
+            on_click=emit(RemoveProject(project.id)),
+            "Remove from list",
+          ),
+          @html.span(
+            style=[text_style, "font-size:0.8125rem"],
+            "The files in the folder do not change.",
+          ),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
+/// The only thing of a view that ended.
+fn end_view(text : EndText) -> @html.Html {
+  @html.main_(
+    style=["display:flex;flex:1;min-height:0;overflow:auto"],
+    @html.div(
+      style=[
+        "display:flex;flex-direction:column;align-items:center;gap:0.5rem;margin:auto;padding:2rem 1.5rem;text-align:center",
+      ],
+      attrs=@html.Attrs::build().role("alert"),
+      [
+        @html.h1(style=[title_style], text.title),
+        @html.p(style=[text_style, "max-width:30rem"], [
+          @html.text(text.before),
+          @html.code(
+            style=[
+              "padding:0.125rem 0.375rem;border-radius:0.25rem;background:var(--rui-muted);color:var(--rui-foreground);font-family:var(--mc-mono);font-size:0.8125rem;white-space:nowrap",
+            ],
+            text.command,
+          ),
+          @html.text(text.after),
+        ]),
+      ],
+    ),
+  )
+}
+
+///|
+fn status_bar(model : Model) -> @html.Html {
+  let state = match model.connection {
+    Connected => "good"
+    Connecting | Reconnecting => "wait"
+    Restarted | Stopped => "end"
+  }
+  let instance = match model.other_instance() {
+    Some(name) =>
+      @html.span(
+        class="mc-cut",
+        style=["font-weight:600;color:var(--rui-foreground)"],
+        title="The name of this instance",
+        name,
+      )
+    None => @html.nothing
+  }
+  let version = match model.info {
+    Some(info) => @html.span("v\{info.version}")
+    None => @html.nothing
+  }
+  @html.footer(
+    style=[
+      "display:flex;flex:none;align-items:center;gap:1rem;min-width:0;height:1.75rem;padding-inline:0.75rem;border-top:1px solid var(--rui-border);background:var(--rui-sidebar);color:var(--rui-muted-foreground);font-size:0.75rem;white-space:nowrap",
+    ],
+    [
+      @html.span(
+        style=["display:flex;align-items:center;gap:0.5rem"],
+        attrs=@html.Attrs::build().role("status").aria_live("polite"),
+        [
+          @html.span(
+            class="mc-dot",
+            attrs=@html.Attrs::build()
+              .aria_hidden("true")
+              .data_set("state", state),
+            @html.nothing,
+          ),
+          @html.span(connection_text(model.connection)),
+        ],
+      ),
+      instance,
+      @html.span(style=["flex:1"], @html.nothing),
+      @html.span(surface_text(model.surface)),
+      version,
+    ],
+  )
+}
+
+///|
+/// The content is in the page only while the dialog is open. Then a new dialog has a
+/// new input, and no text of the last one.
+fn add_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @rui.dialog(
+    id=add_dialog_id,
+    // A click outside must not lose the text.
+    closedby="closerequest",
+    on_close=@cmd.Emit(_ => emit(CloseDialog)),
+    attrs=@html.Attrs::build().aria_labelledby("add-title"),
+    style=["width:min(calc(100% - 2rem),30rem)"],
+    match model.dialog {
+      AddDialog(path~, error~, busy~) =>
+        add_form(path, error, busy, model.connection, emit)
+      _ => @html.nothing
+    },
+  )
+}
+
+///|
+fn add_form(
+  path : String,
+  error : String?,
+  busy : Bool,
+  connection : ConnectionState,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let (note_id, note) = match error {
+    Some(text) =>
+      (
+        "add-path-error",
+        @rui.field_error(
+          id="add-path-error",
+          style=["overflow-wrap:anywhere"],
+          text,
+        ),
+      )
+    None =>
+      (
+        "add-path-help",
+        @rui.field_description(
+          id="add-path-help",
+          "Type the complete path of a folder on this computer.",
+        ),
+      )
+  }
+  let connected = connection is Connected
+  @html.form(on_submit=emit(AddSubmitted), [
+    @rui.dialog_header(@rui.dialog_title(id="add-title", "Add a project")),
+    @rui.field(invalid=error is Some(_), [
+      @rui.field_label(for_="add-path", "Folder path"),
+      @rui.input(
+        id="add-path",
+        value=path,
+        read_only=busy,
+        required=true,
+        invalid=error is Some(_),
+        autofocus=true,
+        auto_complete="off",
+        on_input=@cmd.Emit(text => emit(PathTyped(text))),
+        attrs=@html.Attrs::build()
+          .aria_describedby(note_id)
+          .spellcheck(false)
+          .autocapitalize("off"),
+        style=["font-family:var(--mc-mono)"],
+      ),
+      note,
+    ]),
+    @rui.dialog_footer([
+      @rui.button(variant=Outline, on_click=emit(CloseDialog), "Cancel"),
+      @rui.button(
+        type_="submit",
+        disabled=busy || !connected,
+        // The dialog is over the status bar, so the button has the state.
+        if !connected {
+          connection_text(connection)
+        } else if busy {
+          "Adding…"
+        } else {
+          "Add project"
+        },
+      ),
+    ]),
+  ])
+}
+
+///|
+fn stop_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let content = if model.dialog is ConfirmStop {
+    @html.fragment([
+      @rui.alert_dialog_header([
+        @rui.alert_dialog_title(id="stop-title", "Stop Mission Control?"),
+        @rui.alert_dialog_description(
+          id="stop-text",
+          "This stops Mission Control for each browser page and desktop window. Your projects stay in the list.",
+        ),
+      ]),
+      @rui.alert_dialog_footer([
+        @rui.button(
+          variant=Outline,
+          autofocus=true,
+          on_click=emit(CloseDialog),
+          "Cancel",
+        ),
+        @rui.button(
+          variant=Destructive,
+          disabled=!(model.connection is Connected),
+          on_click=emit(StopConfirmed),
+          "Stop Mission Control",
+        ),
+      ]),
+    ])
+  } else {
+    @html.nothing
+  }
+  @rui.alert_dialog(
+    id=stop_dialog_id,
+    on_close=@cmd.Emit(_ => emit(CloseDialog)),
+    attrs=@html.Attrs::build()
+      .aria_labelledby("stop-title")
+      .aria_describedby("stop-text"),
+    content,
+  )
+}
+
+///|
+/// An icon of 24 by 24 units, as one line. The text near it, or the label of its
+/// button, has the meaning.
+fn icon(line : String) -> @html.Html {
+  @html.span(
+    style=["display:contents"],
+    attrs=@html.Attrs::build().aria_hidden("true"),
+    @svg.svg(
+      width=16,
+      height=16,
+      view_box="0 0 24 24",
+      attrs=@svg.Attrs::build().stroke_linecap("round").stroke_linejoin("round"),
+      [@svg.path(d=line, fill="none", stroke="currentColor", stroke_width=2)],
+    ),
+  )
+}

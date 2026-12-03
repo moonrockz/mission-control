@@ -4,16 +4,24 @@ package "moonrockz/mission-control-web"
 import {
   "moonbit-community/proton_client",
   "moonbit-community/rabbita",
+  "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
   "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
 }
 
 // Values
-pub fn app() -> @rabbita.Val[@html.Html]
+pub fn app(Connection, surface~ : @app.Surface) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
+pub fn hash_of_project(@app.ProjectId?) -> String
+
+pub fn project_of_hash(String) -> @app.ProjectId?
+
 pub fn retry_delay(Int32) -> Int32
+
+pub fn update(Model, Msg, @cmd.Emit[Msg], @proton_client.Client) -> (Model, @cmd.Cmd)
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -47,7 +55,58 @@ pub fn ConnectionState::equal(Self, Self) -> Bool
 pub fn ConnectionState::not_equal(Self, Self) -> Bool
 pub fn ConnectionState::to_repr(Self) -> @debug.Repr
 
-type Msg
+#derive(Eq, @debug.Debug)
+pub(all) enum Dialog {
+  NoDialog
+  AddDialog(path~ : String, error~ : String?, busy~ : Bool)
+  ConfirmStop
+}
+pub fn Dialog::add() -> Self
+pub fn Dialog::equal(Self, Self) -> Bool
+pub fn Dialog::not_equal(Self, Self) -> Bool
+pub fn Dialog::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Model {
+  connection : ConnectionState
+  surface : @app.Surface
+  info : @app.AppInfo?
+  projects : ReadOnlyArray[@app.Project]?
+  open : @app.ProjectId?
+  dialog : Dialog
+  notice : String?
+}
+pub fn Model::Model(surface~ : @app.Surface) -> Self
+pub fn Model::equal(Self, Self) -> Bool
+pub fn Model::is_over(Self) -> Bool
+pub fn Model::not_equal(Self, Self) -> Bool
+pub fn Model::open_project(Self) -> @app.Project?
+pub fn Model::other_instance(Self) -> String?
+pub fn Model::page_title(Self) -> String
+pub fn Model::to_repr(Self) -> @debug.Repr
+
+pub(all) enum Msg {
+  ConnectionChanged(ConnectionState)
+  ConnectionFailed(String)
+  InfoRead(@app.AppInfo)
+  ProjectsListed(ReadOnlyArray[@app.Project])
+  ProjectShown(@app.ShownProject)
+  AppStopping
+  HashChanged(@app.ProjectId?)
+  ProjectOpened(@app.ProjectId)
+  OpenDialog(Dialog)
+  CloseDialog
+  PathTyped(String)
+  AddSubmitted
+  ProjectAdded(path~ : String, @app.Project)
+  AddFailed(path~ : String, @proton_client.ClientFailure)
+  RemoveProject(@app.ProjectId)
+  ProjectRemoved(@app.ProjectId)
+  RemoveFailed(@app.ProjectId, @proton_client.ClientFailure)
+  StopConfirmed
+  CallFailed(@proton_client.ClientFailure)
+  NoticeDismissed
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SessionCheck {
