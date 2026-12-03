@@ -65,9 +65,9 @@ let reply_limit : Duration = Duration(100)
 /// is a file or a pipe.
 ///
 /// With `MISSION_CONTROL_BACKGROUND=1` in the environment, only `SIGTERM` cancels
-/// the program. The system sends no signal to a background server when its terminal
-/// closes. If another signal comes, the system ends the process at once, as in a
-/// crash, and the next start removes the old files.
+/// the program. `find_or_start` starts it so that it ignores the signals of a terminal.
+/// If another signal comes, the system ends the process at once, as in a crash, and the
+/// next start removes the old files.
 pub async fn[X] serve(
   options : ServeOptions,
   ready : async (RunningServer) -> Unit noraise,

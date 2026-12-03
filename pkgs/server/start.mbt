@@ -277,6 +277,12 @@ async fn spawn_server(
   folder : @core.InstanceFolder,
   starter : Starter,
 ) -> Int32 raise StartError {
+  // Without this, `sh` says it, and only in the log.
+  if !(@async.platform is Windows) && starter.program.contains("/") {
+    (@fs.kind(starter.program) |> ignore) catch {
+      error => raise not_startable(folder, starter, error)
+    }
+  }
   let (input, log) = try {
     make_private_folder(folder.path())
     let log = open_log(folder)
@@ -294,9 +300,10 @@ async fn spawn_server(
   } noraise {
     files => files
   }
+  let (program, args) = background_command(starter)
   @process.spawn_orphan(
-    starter.program,
-    starter.args[:],
+    program,
+    args[:],
     extra_env={ "MISSION_CONTROL_BACKGROUND": "1" },
     stdin=input,
     stdout=log,
@@ -304,10 +311,40 @@ async fn spawn_server(
     cwd=folder.path(),
     no_console_window=true,
   ) catch {
-    error =>
-      raise failed(
-        folder,
-        "\{starter.program} does not start: \{reason_of(error)}",
+    error => raise not_startable(folder, starter, error)
+  }
+}
+
+///|
+async fn not_startable(
+  folder : @core.InstanceFolder,
+  starter : Starter,
+  error : Error,
+) -> StartError noraise {
+  failed(folder, "\{starter.program} does not start: \{reason_of(error)}")
+}
+
+///|
+/// The command that runs a starter in the background.
+///
+/// On Linux and macOS, the new process is in the process group of this program. A
+/// terminal that closes, Ctrl+C and Ctrl+Z send a signal to the group, when for example
+/// `ssh -t` or a script ran this program. `sh` ignores these signals and then becomes the
+/// program, with the same process ID. A program inherits the signals that it ignores.
+///
+/// On Windows, the new process has its own console without a window.
+fn background_command(starter : Starter) -> (String, Array[String]) {
+  match @async.platform {
+    Windows => (starter.program, starter.args.iter().collect())
+    Linux | MacOS =>
+      (
+        "/bin/sh",
+        [
+          "-c",
+          "trap '' HUP INT QUIT TSTP; exec \"$0\" \"$@\"",
+          starter.program,
+          ..starter.args,
+        ],
       )
   }
 }

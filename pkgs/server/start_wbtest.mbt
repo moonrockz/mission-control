@@ -168,6 +168,28 @@ async test "a command starts a server, and the next one finds it" {
 }
 
 ///|
+/// The system sends these signals to each process of a group: a terminal that closes,
+/// Ctrl+C, `Ctrl+\` and Ctrl+Z. The server is in the group of the command that started
+/// it, for example when a script runs the command.
+async test "a server in the background continues after the signals of a terminal" {
+  // On Windows the server has its own console.
+  guard !(@async.platform is Windows) else { return }
+  with_processes(async fn(place, started) {
+    let options = place.options()
+    let running = started.server(options, place.starter())
+    let pid = started.processes[0].pid
+    for signal in ["HUP", "INT", "QUIT", "TSTP"] {
+      let code = @process.run("kill", ["-\{signal}", "\{pid}"])
+      assert_eq(code, 0)
+      @async.sleep(200)
+      assert_eq(running.views(), 0)
+    }
+    running.stop()
+    assert_stopped(options, running)
+  })
+}
+
+///|
 async test "starts at the same time give one server" {
   with_processes(async fn(place, started) {
     let options = place.options()
