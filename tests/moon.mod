@@ -8,6 +8,7 @@ import {
   "moonbitlang/async@0.22.10",
   "moonrockz/mission-control-contracts@0.4.0",
   "moonrockz/mission-control-cli@0.4.0",
+  "moonrockz/mission-control-server@0.4.0",
   "moonrockz/mdc@0.4.0",
   "moonrockz/ears@0.4.0",
   "moonrockz/okf@0.4.0",

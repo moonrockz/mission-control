@@ -161,6 +161,24 @@ mise exec -- moon test tests/cli-laws --target js
 mise exec -- moon test tests/cli-laws --target native
 ```
 
+## Launch laws
+
+`launch-laws/` checks the project list of `mission-control-server/core` on all
+four targets. Each property runs 200 sequences of at most 20 add, open and remove
+operations, with the folder paths of Windows, macOS and Linux:
+
+- No two entries are the same folder, also when a path has another form.
+- An ID is for one project only, also after the project is removed.
+- The order of the list is the order of adding.
+- The text of the project file gives the same list again.
+
+```shell
+mise exec -- moon test tests/launch-laws --target wasm
+mise exec -- moon test tests/launch-laws --target wasm-gc
+mise exec -- moon test tests/launch-laws --target js
+mise exec -- moon test tests/launch-laws --target native
+```
+
 ## Rego syntax, engine and stdlib tests
 
 `rego-acceptance/features/rego_syntax.feature` holds the Gherkin scenarios for

@@ -7,6 +7,9 @@ import {
 }
 
 // Values
+pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
+
+pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -26,6 +29,33 @@ pub(all) suberror PortError {
   OutOfRange(Int32)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProjectFileError {
+  Damaged(String)
+  NewerFormat(Int32)
+}
+pub fn ProjectFileError::equal(Self, Self) -> Bool
+pub fn ProjectFileError::not_equal(Self, Self) -> Bool
+pub fn ProjectFileError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProjectRefError {
+  NoMatch(String)
+  Ambiguous(String, ReadOnlyArray[@app.Project])
+  InvalidRef(String)
+}
+pub fn ProjectRefError::equal(Self, Self) -> Bool
+pub fn ProjectRefError::not_equal(Self, Self) -> Bool
+pub fn ProjectRefError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror UnknownProject {
+  UnknownProject(@app.ProjectId)
+}
+pub fn UnknownProject::equal(Self, Self) -> Bool
+pub fn UnknownProject::not_equal(Self, Self) -> Bool
+pub fn UnknownProject::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 type BaseFolder
@@ -35,6 +65,17 @@ pub fn BaseFolder::instances(Self) -> String
 pub fn BaseFolder::not_equal(Self, Self) -> Bool
 pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolderError
 pub fn BaseFolder::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Entry {
+  id : @app.ProjectId
+  folder : FolderPath
+  added : @app.UnixMillis
+  opened : @app.UnixMillis?
+}
+pub fn Entry::equal(Self, Self) -> Bool
+pub fn Entry::not_equal(Self, Self) -> Bool
+pub fn Entry::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type FolderPath
@@ -85,6 +126,32 @@ pub(all) enum PortChoice {
 }
 pub fn PortChoice::for_command(@app.InstanceName) -> Self
 pub fn PortChoice::for_desktop(@app.InstanceName) -> Self
+
+#derive(Eq, @debug.Debug)
+type ProjectList
+pub fn ProjectList::add(Self, FolderPath, @app.UnixMillis) -> (Self, Entry, @app.Addition)
+pub fn ProjectList::describe(Self, (Entry) -> @app.FolderState) -> Array[@app.Project]
+pub fn ProjectList::empty() -> Self
+pub fn ProjectList::entries(Self) -> ReadOnlyArray[Entry]
+pub fn ProjectList::equal(Self, Self) -> Bool
+pub fn ProjectList::not_equal(Self, Self) -> Bool
+pub fn ProjectList::of_file_text(String, Platform) -> Self raise ProjectFileError
+pub fn ProjectList::open(Self, @app.ProjectId, @app.UnixMillis) -> (Self, Entry) raise UnknownProject
+pub fn ProjectList::remove(Self, @app.ProjectId) -> (Self, Entry) raise UnknownProject
+pub fn ProjectList::to_file_text(Self) -> String
+pub fn ProjectList::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectRef {
+  ById(@app.ProjectId)
+  ByPath(FolderPath)
+  ByName(String)
+}
+pub fn ProjectRef::ProjectRef(String, FolderPath) -> Self raise ProjectRefError
+pub fn ProjectRef::equal(Self, Self) -> Bool
+pub fn ProjectRef::find(Self, ArrayView[@app.Project]) -> @app.Project raise ProjectRefError
+pub fn ProjectRef::not_equal(Self, Self) -> Bool
+pub fn ProjectRef::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

@@ -1,4 +1,6 @@
 import {
   "moonrockz/mission-control-contracts/app",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
