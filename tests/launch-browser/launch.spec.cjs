@@ -1,0 +1,261 @@
+// The web UI of a real server, which the real `mission-control` command starts. Each test
+// has its own base folder and the instance `review-42`, which has a free port.
+const { test: base, expect } = require("@playwright/test");
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const cli = process.env.MISSION_CONTROL_TEST_CLI;
+if (!cli) throw new Error("MISSION_CONTROL_TEST_CLI is not set. Run 'mise run test:browser'.");
+
+// A token, a secret, a cookie or a view key.
+const hideSecrets = text => text.replace(/[A-Za-z0-9_-]{43,}/g, "SECRET");
+
+const test = base.extend({
+  // The command, and folders for projects.
+  machine: async ({}, use, testInfo) => {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mc-browser-")));
+    const env = {
+      ...process.env,
+      MISSION_CONTROL_HOME: path.join(root, "base"),
+      MISSION_CONTROL_INSTANCE: "review-42",
+      MISSION_CONTROL_BACKGROUND: "",
+    };
+    const transcript = [];
+    const run = (...args) => {
+      const done = spawnSync(cli, args, { cwd: root, env, windowsHide: true, encoding: "utf8", timeout: 40_000 });
+      transcript.push(hideSecrets(`$ mission-control ${args.join(" ")}\n${done.stdout}${done.stderr}exit ${done.status}`));
+      if (done.status !== 0) throw new Error(transcript.at(-1));
+      return done.stdout.trim();
+    };
+    const instance = path.join(root, "base", "instances", "review-42");
+    const machine = {
+      run,
+      // Makes a folder in the folder of the test.
+      folder: name => {
+        const folder = path.join(root, "code", name);
+        fs.mkdirSync(folder, { recursive: true });
+        return folder;
+      },
+      // Adds folders to the list, and gives a link of the server.
+      link: (...names) => {
+        for (const name of names) run("project", "add", machine.folder(name));
+        return run("web", "--no-open");
+      },
+      // Tells each browser view to open a project, as the desktop app will do.
+      show: async (port, project) => {
+        const { secret } = JSON.parse(fs.readFileSync(path.join(instance, "server.json"), "utf8"));
+        const request = encodeURIComponent(JSON.stringify({ project, surface: "browser" }));
+        const reply = await fetch(
+          `http://127.0.0.1:${port}/control/call?command=show_project&request=${request}`,
+          { method: "POST", headers: { "X-Mission-Control-Secret": secret } },
+        );
+        expect(reply.status).toBe(200);
+      },
+    };
+    try {
+      await use(machine);
+    } finally {
+      try {
+        run("stop");
+      } finally {
+        if (testInfo.status !== testInfo.expectedStatus) {
+          const log = path.join(instance, "server.log");
+          console.log([...transcript, fs.existsSync(log) ? hideSecrets(fs.readFileSync(log, "utf8")) : ""].join("\n"));
+        }
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+      }
+    }
+  },
+  // A page that has no error of its script.
+  page: async ({ page }, use) => {
+    const errors = [];
+    page.on("pageerror", error => errors.push(String(error)));
+    await use(page);
+    expect(errors).toEqual([]);
+  },
+});
+
+const connected = page => expect(page.getByRole("status").getByText("Connected", { exact: true })).toBeVisible();
+const title = (page, name) => expect(page.getByRole("main").getByRole("heading", { name, exact: true })).toBeVisible();
+const row = (page, name) => page.getByRole("complementary", { name: "Projects" }).getByRole("button", { name });
+const palette = page => page.getByRole("combobox");
+const selected = page => page.locator("[role=option][aria-selected=true]");
+const remove = page => page.getByRole("main").getByRole("button", { name: "Remove project from list" });
+
+// Opens the link of a server. The view then has the project of the address.
+async function open(page, link, hash = "") {
+  await page.goto(link);
+  await connected(page);
+  if (hash) await page.evaluate(hash => (location.hash = hash), hash);
+}
+
+// Opens the palette with the shortcut that the page shows.
+async function openPalette(page) {
+  const shortcuts = await page.getByRole("button", { name: /^Find/ }).getAttribute("aria-keyshortcuts");
+  await page.keyboard.press(shortcuts.split(" ")[0].replace(/K$/, "k"));
+  await expect(palette(page)).toBeFocused();
+}
+
+// Presses the button of the mouse on an element, and does not release it.
+async function press(page, element) {
+  const box = await element.boundingBox();
+  await page.mouse.move(box.x + Math.min(box.width / 2, 60), box.y + box.height / 2);
+  await page.mouse.down();
+}
+
+test("a user opens a link, works with projects, and stops and starts the server", async ({ page, machine }) => {
+  const link = machine.run("web", "--no-open");
+  const origin = new URL(link).origin;
+  await open(page, link);
+  expect(page.url()).toBe(`${origin}/`);
+  await expect(page.getByText("Add a project to start")).toBeVisible();
+
+  // Add a project by its path.
+  const docs = machine.folder("a b&c#d%20+é");
+  await page.getByRole("button", { name: "Add project…" }).first().click();
+  await page.getByLabel("Folder path").fill(docs);
+  await page.keyboard.press("Enter");
+  await title(page, "a b&c#d%20+é");
+  await page.reload();
+  await connected(page);
+  await title(page, "a b&c#d%20+é");
+
+  // A project from the terminal. The open project stays.
+  machine.run("project", "add", machine.folder("research"));
+  await expect(row(page, /^research/)).toBeVisible();
+  await title(page, "a b&c#d%20+é");
+
+  // A second view has its own project.
+  const other = await page.context().newPage();
+  await open(other, `${origin}/`, "#/projects/1");
+  await openPalette(page);
+  await page.keyboard.type("resea");
+  await page.keyboard.press("Enter");
+  await title(page, "research");
+  for (const view of [page, other]) {
+    await view.reload();
+    await connected(view);
+  }
+  await title(page, "research");
+  await title(other, "a b&c#d%20+é");
+  await other.close();
+
+  // A stop and a new server.
+  machine.run("stop");
+  await expect(page.getByRole("status").getByText("Reconnecting…")).toBeVisible();
+  // The view finds the new server only on the same port.
+  machine.run("web", "--no-open", "--port", new URL(link).port);
+  await expect(page.getByText("Mission Control restarted. Run mission-control web to open it again.")).toBeVisible({
+    timeout: 25_000,
+  });
+});
+
+test("text and Enter in the palette need no wait", async ({ page, machine }) => {
+  await open(page, machine.link("alpha", "beta", "gamma"), "#/projects/1");
+  await title(page, "alpha");
+  await openPalette(page);
+  // All events are in one task, so the page cannot show the result before Enter.
+  await page.evaluate(() => {
+    const field = document.activeElement;
+    field.value = "gam";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  await title(page, "gamma");
+});
+
+test("a pointer at rest below the palette selects nothing", async ({ page, machine, browserName }) => {
+  await open(page, machine.link("alpha", "beta", "gamma"));
+  await expect(row(page, /^gamma/)).toBeVisible();
+  await page.mouse.move(550, 300);
+  await openPalette(page);
+  await expect(selected(page)).toContainText("alpha");
+  // The pointer is on another entry. Not each headless browser tells the page when an element
+  // moves below the pointer, so the test sends that event also.
+  const under = await page.evaluate(async () => {
+    const entry = document.elementFromPoint(550, 300).closest("[role=option]");
+    entry.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 550, clientY: 300 }));
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return entry.textContent;
+  });
+  expect(under).not.toContain("alpha");
+  await expect(selected(page)).toContainText("alpha");
+  await page.keyboard.type("a");
+  await expect(page.getByRole("option", { name: /^Stop/ })).toHaveCount(0);
+  await expect(selected(page)).toContainText("alpha");
+  const last = page.getByRole("option").last();
+  // Headless WebKit gives each movement of the mouse the length 0, as for a pointer at rest.
+  if (browserName !== "webkit") {
+    const box = await last.boundingBox();
+    await page.mouse.move(box.x + 40, box.y + box.height / 2, { steps: 3 });
+    await expect(last).toHaveAttribute("aria-selected", "true");
+  }
+  await last.click();
+  await expect(page.getByLabel("Folder path")).toBeFocused();
+});
+
+test("the selection stays when the projects change", async ({ page, machine }) => {
+  await open(page, machine.link("alpha", "beta", "gamma"));
+  await expect(row(page, /^gamma/)).toBeVisible();
+  await openPalette(page);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(selected(page)).toContainText("gamma");
+  machine.run("project", "remove", "alpha");
+  await expect(page.getByRole("option", { name: /alpha/ })).toHaveCount(0);
+  await expect(selected(page)).toContainText("gamma");
+  await page.keyboard.press("Enter");
+  await title(page, "gamma");
+});
+
+test("an action of the palette has the project that the user sees", async ({ page, machine }) => {
+  const link = machine.link("alpha", "beta", "gamma");
+  await open(page, link, "#/projects/1");
+  await title(page, "alpha");
+  await openPalette(page);
+  await page.keyboard.type("remove");
+  await expect(selected(page)).toContainText("alpha");
+  await machine.show(new URL(link).port, 2);
+  await expect(selected(page)).toContainText("beta");
+  await page.keyboard.press("Enter");
+  await expect(row(page, /^beta/)).toHaveCount(0);
+  await expect(row(page, /^alpha/)).toBeVisible();
+});
+
+test("a change between the press and the release of the mouse runs no other action", async ({ page, machine }) => {
+  const link = machine.link("alpha", "beta", "gamma");
+  await open(page, link, "#/projects/1");
+  await title(page, "alpha");
+
+  // The button of the main area has another project.
+  await press(page, remove(page));
+  await machine.show(new URL(link).port, 2);
+  await title(page, "beta");
+  await page.mouse.up();
+
+  // The list moved, so another entry of the palette is below the pointer.
+  await openPalette(page);
+  await press(page, page.getByRole("option", { name: /beta/ }).first());
+  machine.run("project", "remove", "alpha");
+  await expect(page.getByRole("option", { name: /alpha/ })).toHaveCount(0);
+  await page.mouse.up();
+  await expect(palette(page)).toBeFocused();
+
+  // A call to the server has an end before this one, so nothing was removed or opened.
+  machine.run("project", "add", machine.folder("delta"));
+  await expect(page.getByRole("option", { name: /delta/ })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#/projects/2");
+  expect(machine.run("project", "list").split("\n").map(line => line.split(/ +/)[1])).toEqual([
+    "beta",
+    "gamma",
+    "delta",
+  ]);
+
+  // With no change between them, a press and a release do the action.
+  await page.keyboard.press("Escape");
+  await press(page, remove(page));
+  await page.mouse.up();
+  await expect(row(page, /^beta/)).toHaveCount(0);
+});

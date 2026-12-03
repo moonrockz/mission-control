@@ -1,6 +1,6 @@
 // The program of the process tests in `pkgs/server/start_wbtest.mbt`. The tests build
 // it and run it as a server, as a program that starts a server, and as a server that
-// does not start.
+// does not start. `tests/launch-acceptance` runs it as a browser.
 
 ///|
 /// How long the program runs. A test stops its processes, and this limit ends a process
@@ -80,6 +80,18 @@ async fn main {
         @stdio.stdout.write("out\n")
         @stdio.stderr.write("err\n")
         @async.sleep(longest_run)
+      }
+      // The browser of a command. It writes the address that it gets, and shows nothing.
+      ["browser", address] => {
+        guard @env.get_env_var("MISSION_CONTROL_TEST_OPENED") is Some(path) else {
+          @env.exit(2)
+        }
+        @fs.write_file(
+          path,
+          "\{address}\n",
+          append=true,
+          create_mode=OpenOrCreate,
+        )
       }
       args => {
         @stdio.stderr.write("wrong arguments: \{@debug.to_string(args)}\n")

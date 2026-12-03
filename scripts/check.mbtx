@@ -8,7 +8,7 @@ import {
 ----
 
 ///|
-/// Run the full local gate: lint, validate, test, build.
+/// Run the full local gate: lint, validate, test, test:launch, build.
 ///
 /// Usage: `mise run check`, or `moonx scripts/check.mbtx`.
 
@@ -45,7 +45,7 @@ async fn main {
     return
   }
   println("🔍 Running all checks...")
-  for task in ["lint", "validate", "test", "build"] {
+  for task in ["lint", "validate", "test", "test:launch", "build"] {
     println("")
     println("=== \{task} ===")
     let code = @process.run(

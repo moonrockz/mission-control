@@ -28,7 +28,8 @@ zig = "0.17.0"
 # Spec-driven change proposals under openspec/; needs Node.js 20.19 or later
 "npm:@fission-ai/openspec" = "1.14.3"
 
-# Browser test runner for the OKF browser store (tests/okf-browser); `mise run test:browser`
+# Browser test runner for the OKF browser store and the UI (tests/okf-browser, tests/launch-browser);
+# `mise run test:browser`
 "npm:@playwright/test" = "1.64.1"
 
 # MoonBit toolchain, pinned. mise cannot resolve "latest" for an http: tool, and a pinned version
@@ -160,8 +161,12 @@ run = "moonx scripts/dist.mbtx pack"
 description = "Run the native tests with zig as the C compiler (the host wrapper of zig-cross)"
 run = "moonx moonrockz/zig-cross@0.4.1 exec host -- moonx scripts/test.mbtx native"
 
+[tasks."test:launch"]
+description = "Run the launch scenarios with the real mission-control command (args: native | wasm; default: both)"
+run = "moonx scripts/test-launch.mbtx"
+
 [tasks."test:browser"]
-description = "Run the OKF browser store checks in headless Chromium, WebKit and Firefox with Playwright (args: --install)"
+description = "Run the OKF browser store checks and the UI checks in headless Chromium, WebKit and Firefox with Playwright (args: --install)"
 run = "moonx scripts/browser.mbtx"
 
 [tasks."test:scripts"]
@@ -169,7 +174,7 @@ description = "Run the tests of the task scripts (scripts/*.mbtx that have a scr
 run = "moonx scripts/test-scripts.mbtx"
 
 [tasks.check]
-description = "Run lint, validate, test and build"
+description = "Run lint, validate, test, test:launch and build"
 run = "moonx scripts/check.mbtx"
 
 [tasks.clean]

@@ -98,7 +98,7 @@ The pre-commit hook checks formatting and runs `moon check`. The pre-push hook r
 Every task is a MoonBit script in `scripts/*.mbtx`, run with `moonx`, so one script works on every platform. Run `mise tasks` for the list.
 
 ```shell
-mise run check                 # lint, validate, test, build
+mise run check                 # lint, validate, test, test:launch, build
 mise run lint                  # yamllint, moon fmt --check, moon check
 mise run format                # moon fmt
 mise run validate              # package structure, versions and the UI bundle

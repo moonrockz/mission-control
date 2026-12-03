@@ -1,0 +1,654 @@
+///|
+fn configure_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  file_steps(world, setup)
+  server_steps(world, setup)
+  command_steps(world, setup)
+  output_steps(world, setup)
+  project_steps(world, setup)
+  access_steps(world, setup)
+}
+
+///|
+/// The items of a list such as `a, b`.
+fn items(text : String) -> Array[String] {
+  if text.is_empty() {
+    []
+  } else {
+    text.split(", ").map(item => item.to_owned()).collect()
+  }
+}
+
+///|
+/// Files, folders and the environment.
+fn file_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.given2("the environment variable {string} is {string}", (
+    name : String,
+    value : String,
+  ) => world.step(place => place.variables[name] = value))
+  setup.given1("the folder {string}", (path : String) => {
+    world.step(place => place.make_folder(path))
+  })
+  setup.given2("the file {string} with the text {string}", (
+    path : String,
+    text : String,
+  ) => {
+    world.step(place => {
+      let real = place.path(path)
+      guard real.rev_split_once(separator) is Some((folder, _)) else {
+        fail("no folder")
+      }
+      @fs.mkdir(folder, recursive=true, allow_exist=true)
+      @fs.write_file(real, text)
+    })
+  })
+  setup.then2("the text of the file {string} is {string}", (
+    path : String,
+    text : String,
+  ) => {
+    world.step(place => {
+      @expect.expect(@fs.read_file(place.path(path)).text()).to_equal(text)
+    })
+  })
+  setup.then1("a folder is at {string}", (path : String) => {
+    world.step(place => assert_true(@fs.kind(place.path(path)) is Directory))
+  })
+  setup.then1("nothing is at {string}", (path : String) => {
+    world.step(place => {
+      @expect.expect(@fs.exists(place.path(path))).to_equal(false)
+    })
+  })
+  setup.then2("the rights of {string} are {string}", (
+    path : String,
+    rights : String,
+  ) => {
+    world.step(place => {
+      // `ls` has the same output on Linux and macOS, and `stat` has not.
+      let (_, out) = @process.collect_stdout("ls", ["-ld", place.path(path)])
+      @expect.expect(out.text()[1:10].to_owned()).to_equal(rights)
+    })
+  })
+  setup.then1("the user can delete the folder {string}", (path : String) => {
+    world.step(place => {
+      let path = place.path(path)
+      @fs.rmdir(path)
+      @expect.expect(@fs.exists(path)).to_equal(false)
+    })
+  })
+  setup.when2("a user moves the folder {string} to {string}", (
+    from : String,
+    to : String,
+  ) => world.step(place => @fs.rename(place.path(from), place.path(to))))
+}
+
+///|
+async fn Place::make_folder(self : Place, path : String) -> Unit {
+  @fs.mkdir(self.path(path), recursive=true, allow_exist=true)
+}
+
+///|
+/// The servers of the base folder of the scenario.
+fn server_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.given1("the instance {string} runs", (name : String) => {
+    world.step(place => {
+      ignore(
+        place.given("mission-control web --no-open --port 0 --instance \{name}"),
+      )
+      if name == default_instance {
+        place.record = place.read_record()
+      }
+    })
+  })
+  setup.given0("the server runs on port PORT", () => {
+    world.step(place => {
+      ignore(place.given("mission-control web --no-open --port PORT"))
+      place.record = place.read_record()
+      @expect.expect(place.server().port().to_int()).to_equal(
+        place.port("PORT"),
+      )
+    })
+  })
+  setup.given1("a server with the version {string} runs", (version : String) => {
+    world.step(place => {
+      let options : @server.ServeOptions = {
+        folder: place.instance(default_instance),
+        port: Free,
+        version: @contracts.Version::Version(version),
+      }
+      let is_ready = Ref(false)
+      place.group.spawn_bg(no_wait=true, () => {
+        @server.serve(options, reads=place.group, _ => is_ready.val = true)
+      })
+      wait_until("the server starts", () => is_ready.val)
+      place.record = place.read_record()
+    })
+  })
+  // A server in the background is the command `serve` with this variable. Here it is a
+  // process of the test, so the test knows which process to end.
+  setup.given0("the server runs in a process that the system can kill", () => {
+    world.step(place => {
+      ignore(
+        place.start("mission-control serve", variables={
+          "MISSION_CONTROL_BACKGROUND": "1",
+        }),
+      )
+      wait_until("the server starts", () => {
+        @server.find(place.instance(default_instance)) is Some(Answers(_))
+      })
+      place.record = place.read_record()
+    })
+  })
+  setup.when0("the operating system kills the server", () => {
+    world.step(place => {
+      guard place.started is Some(started) else { fail("no process") }
+      (@process.hard_cancel().0)(started.process.pid)
+      ignore(started.process.wait())
+      // The server had no time to remove its record. The record has the secret, so an
+      // assertion must not print it.
+      assert_true(place.read_record() == place.record)
+    })
+  })
+  setup.given0("another program listens on port PORT", () => {
+    world.step(place => {
+      let port = place.port("PORT")
+      let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:\{port}"))
+      place.group.add_defer(() => server.close())
+    })
+  })
+  setup.then0("a program can listen on port PORT", () => {
+    world.step(place => {
+      let port = place.port("PORT")
+      @socket.TcpServer(@socket.Addr::parse("127.0.0.1:\{port}")).close()
+    })
+  })
+  // A server on all addresses of the machine also has this one. On Linux and Windows, it
+  // is an address of the machine that is not `127.0.0.1`.
+  setup.then1("no program listens on the port of the server at {string}", (
+    address : String,
+  ) => {
+    world.step(place => {
+      let port = place.server().port().to_int()
+      let connected = @async.with_timeout_opt(3000, () => {
+        @socket.Tcp::connect(@socket.Addr::parse("\{address}:\{port}")).close()
+      }) catch {
+        _ => None
+      }
+      @expect.expect(connected).to_equal(None)
+    })
+  })
+  setup.then1("the instances that run are {string}", (names : String) => {
+    world.step(place => {
+      let found = @server.find_all(place.base()).map(found => {
+        found.server().instance().to_string()
+      })
+      @expect.expect(found).to_equal(items(names))
+    })
+  })
+  setup.then0("the server is the same", () => {
+    world.step(place => {
+      // The record has the secret, so an assertion must not print it.
+      assert_true(place.read_record() == place.record)
+      ignore(place.server().views())
+    })
+  })
+}
+
+///|
+/// The commands of the user.
+fn command_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.when1("a user runs {string}", (line : String) => {
+    world.step(place => ignore(place.run(line)))
+  })
+  setup.when2("a user runs {string} in {string}", (
+    line : String,
+    folder : String,
+  ) => world.step(place => ignore(place.run(line, folder~))))
+  setup.when1("two commands {string} run at the same time", (line : String) => {
+    world.step(place => {
+      ignore(@async.all([() => place.run(line), () => place.run(line)]))
+    })
+  })
+  setup.then0("both commands exit with 0 and have the same address", () => {
+    world.step(place => {
+      guard place.runs is [first, second] else { fail("not two commands") }
+      @expect.expect((first.exit, second.exit)).to_equal((0, 0))
+      @expect.expect(first.link().port).to_equal(second.link().port)
+    })
+  })
+  setup.when1("a user runs {string} in a terminal and the terminal closes", (
+    line : String,
+  ) => world.step(place => place.run_in_terminal(line)))
+  setup.given1("the command {string} runs and prints a link", (line : String) => {
+    world.step(place => {
+      let started = place.start(line)
+      wait_until("a link", () => {
+        lines(started.stdout.to_string()) is [link] &&
+        Link::parse(link) is Some(_)
+      })
+    })
+  })
+  setup.when0("the user stops this command with Ctrl+C", () => {
+    world.step(place => {
+      guard place.started is Some(started) else { fail("no command") }
+      let code = @process.run("kill", ["-INT", "\{started.process.pid}"])
+      @expect.expect(code).to_equal(0)
+    })
+  })
+  setup.then1("this command exits with {int}", (exit : Int32) => {
+    world.step(place => {
+      guard place.started is Some(started) else { fail("no command") }
+      let code = @async.with_timeout(wait_limit, () => started.process.wait())
+      @expect.expect(code).to_equal(exit)
+    })
+  })
+  setup.then0("no browser opens", () => {
+    world.step(place => {
+      // A browser that the command started can need a moment.
+      @async.sleep(200)
+      @expect.expect(@fs.exists(place.opened())).to_equal(false)
+    })
+  })
+  setup.then0("the browser opens the link", () => {
+    world.step(place => {
+      let opened = place.opened()
+      wait_until("the browser opens", () => {
+        @fs.exists(opened) && @fs.read_file(opened).text().has_suffix("\n")
+      })
+      // The link is a secret, so an assertion must not print it.
+      assert_true(
+        lines(@fs.read_file(opened).text()) == lines(place.last().stdout),
+      )
+    })
+  })
+}
+
+///|
+/// Runs a command as the first program of a new terminal, and waits until the terminal
+/// closes. The system then sends SIGHUP to the processes of the terminal.
+async fn Place::run_in_terminal(self : Place, line : String) -> Unit {
+  let (program, args) = self.command(line)
+  let args = match @async.platform {
+    MacOS => ["-q", "/dev/null", program, ..args]
+    _ => {
+      let quote = (text : String) => {
+        "'" + text.replace_all(old="'", new="'\\''") + "'"
+      }
+      let command = [program, ..args].map(quote).join(" ")
+      ["-q", "-e", "-c", command, "/dev/null"]
+    }
+  }
+  // `script` of macOS does not accept each file as its input. It accepts a pipe.
+  let (input, write) = @process.write_to_process()
+  defer write.close()
+  self.transcript.push("$ \{line}   (in a terminal)")
+  let (exit, out) = @async.with_timeout(command_limit, () => {
+    @process.collect_output_merged(
+      "script",
+      args,
+      extra_env=self.variables,
+      stdin=input,
+      cwd=self.root,
+    )
+  })
+  let text = out.text()
+  self.transcript.push(hide_secrets("\{text}exit \{exit}"))
+  @expect.expect(exit).to_equal(0)
+  assert_true(lines(text).iter().any(line => Link::parse(line) is Some(_)))
+  // The server has a moment to end, if it wrongly does.
+  @async.sleep(1000)
+}
+
+///|
+/// What the last command printed.
+fn output_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.then1("the command exits with {int}", (exit : Int32) => {
+    world.step(place => @expect.expect(place.last().exit).to_equal(exit))
+  })
+  setup.then1("standard error has {string}", (text : String) => {
+    world.step(place => {
+      let stderr = place.plain(place.last().stderr)
+      let text = place.fill(text)
+      @expect.expect(stderr.contains(text), label=text).to_equal(true)
+    })
+  })
+  setup.then1("standard output has {string}", (text : String) => {
+    world.step(place => {
+      let stdout = place.plain(place.last().stdout)
+      let text = place.fill(text)
+      @expect.expect(stdout.contains(text), label=text).to_equal(true)
+    })
+  })
+  setup.then1("standard output is the line {string}", (line : String) => {
+    world.step(place => {
+      let stdout = hide_secrets(place.plain(place.last().stdout))
+      @expect.expect(lines(stdout)).to_equal([place.fill(line)])
+    })
+  })
+  setup.then1("the lines of standard output are:", (text : @moonspec.DocString) => {
+    world.step(place => {
+      let stdout = hide_secrets(place.plain(place.last().stdout))
+      @expect.expect(lines(stdout)).to_equal(lines(text.content))
+    })
+  })
+  setup.then0("standard output is empty", () => {
+    world.step(place => {
+      @expect.expect(hide_secrets(place.last().stdout)).to_equal("")
+    })
+  })
+  setup.then0("standard output is one line that has only the link", () => {
+    world.step(place => {
+      guard lines(place.last().stdout) is [line] &&
+        Link::parse(line) is Some(link) else {
+        fail("another output")
+      }
+      @expect.expect(link.port).to_equal(place.server().port().to_int())
+    })
+  })
+  setup.then1(
+    "each line of standard output starts with the instances {string}",
+    (names : String) => {
+      world.step(place => {
+        let found = lines(place.last().stdout).map(line => words(line)[0])
+        @expect.expect(found).to_equal(items(names))
+      })
+    },
+  )
+  setup.then2("the last record is {string} of the instance {string}", (
+    kind : String,
+    name : String,
+  ) => {
+    world.step(place => {
+      let record = place.last().last_record()
+      @expect.expect(record.record_type().key()).to_equal(kind)
+      let instance = match record {
+        WebReady(ready) => ready.instance
+        ServerStopped(stopped) => stopped.instance
+        _ => fail("the record has no instance")
+      }
+      @expect.expect(instance.to_string()).to_equal(name)
+    })
+  })
+  setup.then0("the last record has the version, the address and the link", () => {
+    world.step(place => {
+      guard place.last().last_record() is WebReady(ready) else {
+        fail("another record")
+      }
+      let server = place.server()
+      @expect.expect(ready.version).to_equal(@contracts.version())
+      @expect.expect(ready.address).to_equal(server.address())
+      guard Link::parse(ready.link) is Some(link) else { fail("no link") }
+      @expect.expect(link.port).to_equal(server.port().to_int())
+    })
+  })
+  setup.then0("the last record says that no server ran", () => {
+    world.step(place => {
+      guard place.last().last_record() is ServerStopped(stopped) else {
+        fail("another record")
+      }
+      @expect.expect(stopped.was_running).to_equal(false)
+    })
+  })
+  setup.then2(
+    "the last record is the project {string} with the path {string}",
+    (name : String, path : String) => {
+      world.step(place => {
+        guard place.last().last_record() is Project(project) else {
+          fail("another record")
+        }
+        @expect.expect((project.name, project.path)).to_equal(
+          (name, place.path(path)),
+        )
+      })
+    },
+  )
+  setup.then0(
+    "the last record has the time when the user added it and no time of the last open",
+    () => {
+      world.step(place => {
+        guard place.last().last_record() is Project(project) else {
+          fail("another record")
+        }
+        let age = @env.now().reinterpret_as_int64() - project.added.to_int64()
+        assert_true(age >= 0L && age < 600_000L, msg="\{age} ms")
+        assert_true(project.opened is None)
+      })
+    },
+  )
+  setup.then2(
+    "standard output has {int} lines, and each is a {string} record",
+    (count : Int32, kind : String) => {
+      world.step(place => {
+        let found = place.last().records().map(r => r.record_type().key())
+        @expect.expect(found).to_equal(Array::make(count, kind))
+      })
+    },
+  )
+}
+
+///|
+/// The project list of an instance, as a script reads it.
+async fn Place::projects(
+  self : Place,
+  instance~ : String = default_instance,
+) -> Array[@output.ProjectRecord] {
+  let run = self.given(
+    "mission-control project list --format jsonl --instance \{instance}",
+  )
+  // This command is a check. The next steps look at the command of the scenario.
+  ignore(self.runs.pop())
+  run
+  .records()
+  .map(record => {
+    guard record is Project(project) else { fail("another record") }
+    project
+  })
+}
+
+///|
+/// The projects and the views.
+fn project_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.given1("the project {string}", (path : String) => {
+    world.step(place => {
+      place.make_folder(path)
+      ignore(place.given("mission-control project add \{path}"))
+    })
+  })
+  setup.then1("the project list is {string}", (paths : String) => {
+    world.step(place => {
+      let found = place.projects().map(project => project.path)
+      @expect.expect(found).to_equal(items(paths).map(path => place.path(path)))
+    })
+  })
+  setup.then2("the project list of the instance {string} is {string}", (
+    instance : String,
+    paths : String,
+  ) => {
+    world.step(place => {
+      let found = place.projects(instance~).map(project => project.path)
+      @expect.expect(found).to_equal(items(paths).map(path => place.path(path)))
+    })
+  })
+  setup.then1("the link opens {string}", (path : String) => {
+    world.step(place => {
+      let target = place.last().link().open().target
+      let path = place.path(path)
+      guard place.projects().iter().find_first(project => project.path == path)
+        is Some(project) else {
+        fail("\{path} is not in the list")
+      }
+      @expect.expect(target).to_equal("/#/projects/\{project.id.to_int()}")
+    })
+  })
+  setup.when1("the view {string} connects", (name : String) => {
+    world.step(place => {
+      let link = place.given("mission-control web --no-open").link()
+      place.views[name] = place.connect_view(link.open())
+    })
+  })
+  setup.when2("the view {string} adds the project {string}", (
+    name : String,
+    path : String,
+  ) => {
+    world.step(place => {
+      place.views[name].call(@app.add_project.name(), {
+        "path": Json::string(place.path(path)),
+      })
+    })
+  })
+  setup.then2("the view {string} lists {string}", (name : String, path : String) => {
+    world.step(place => place.views[name].wait_for(place.path(path), Present))
+  })
+  setup.then2("the view {string} lists {string} as missing", (
+    name : String,
+    path : String,
+  ) => {
+    world.step(place => place.views[name].wait_for(place.path(path), Missing))
+  })
+  setup.then1("the view {string} gets no other project to open", (name : String) => {
+    world.step(place => {
+      @async.sleep(200)
+      @expect.expect(place.views[name].shown).to_equal(0)
+    })
+  })
+}
+
+///|
+/// Opens a new link of an instance in a browser.
+async fn Place::open_in(
+  self : Place,
+  browser : String,
+  instance : String,
+) -> Unit {
+  let run = self.given("mission-control web --no-open --instance \{instance}")
+  let sessions = self.browsers.get_or_init(browser, () => Map([]))
+  sessions[instance] = run.link().open()
+}
+
+///|
+/// The session of a browser for the default instance.
+fn Place::session(self : Place, browser : String) -> Session {
+  self.browsers[browser][default_instance]
+}
+
+///|
+/// The headers of a view in a browser.
+fn Place::login(self : Place, browser : String) -> Array[(String, String)] {
+  let session = self.session(browser)
+  [cookie_header(session.cookie), key_header(session.key)]
+}
+
+///|
+/// Sends a request to the default instance.
+async fn Place::request(
+  self : Place,
+  line : String,
+  headers : ArrayView[(String, String)],
+) -> Unit {
+  self.answer = Some(send(self.server().port().to_int(), line, headers))
+}
+
+///|
+/// The sessions of browsers, and the requests of other programs.
+fn access_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.when1("the browser {string} opens the link", (browser : String) => {
+    world.step(place => place.open_in(browser, default_instance))
+  })
+  setup.when1("the browser {string} opens the same link", (browser : String) => {
+    world.step(place => {
+      place.browsers[browser] = Map([
+        (default_instance, place.last().link().open()),
+      ])
+    })
+  })
+  setup.when2("the browser {string} opens the link of the instance {string}", (
+    browser : String,
+    instance : String,
+  ) => world.step(place => place.open_in(browser, instance)))
+  setup.then2("the browser {string} can use the instance {string}", (
+    browser : String,
+    instance : String,
+  ) => {
+    world.step(place => {
+      let sessions = place.browsers[browser]
+      let session = sessions[instance]
+      let cookie = cookie_header(cookies(sessions))
+      let page = send(session.port, "GET /", [cookie])
+      @expect.expect(page.status).to_equal(200)
+      let check = send(session.port, "GET /session", [
+        cookie,
+        key_header(session.key),
+      ])
+      @expect.expect(check.status).to_equal(204)
+    })
+  })
+  setup.then3("the instance {string} refuses the browser {string} with {int}", (
+    instance : String,
+    browser : String,
+    status : Int32,
+  ) => {
+    world.step(place => {
+      let port = place.server(instance~).port().to_int()
+      let sessions = place.browsers[browser]
+      let cookie = cookie_header(cookies(sessions))
+      @expect.expect(send(port, "GET /", [cookie]).status).to_equal(status)
+      for session in sessions.values() {
+        let headers = [cookie, key_header(session.key)]
+        let check = send(port, "GET /session", headers)
+        @expect.expect(check.status).to_equal(status)
+      }
+    })
+  })
+  setup.when1("a program sends {string}", (line : String) => {
+    world.step(place => place.request(line, []))
+  })
+  setup.when2("a program sends {string} with the cookie of {string}", (
+    line : String,
+    browser : String,
+  ) => {
+    world.step(place => {
+      place.request(line, [cookie_header(place.session(browser).cookie)])
+    })
+  })
+  setup.when3(
+    "a program sends {string} with the cookie of {string} and the key of {string}",
+    (line : String, browser : String, other : String) => {
+      world.step(place => {
+        place.request(line, [
+          cookie_header(place.session(browser).cookie),
+          key_header(place.session(other).key),
+        ])
+      })
+    },
+  )
+  setup.when2("a program sends {string} as {string}", (
+    line : String,
+    browser : String,
+  ) => world.step(place => place.request(line, place.login(browser))))
+  setup.when4(
+    "a program sends {string} as {string} with the {string} {string}",
+    (line : String, browser : String, header : String, value : String) => {
+      world.step(place => {
+        let login = place.login(browser)
+        // The same request without this header has success.
+        place.request(line, login)
+        @expect.expect(place.status()).to_equal(200)
+        place.request(line, [..login, (header, place.fill(value))])
+      })
+    },
+  )
+  setup.then1("the status is {int}", (status : Int32) => {
+    world.step(place => @expect.expect(place.status()).to_equal(status))
+  })
+  setup.then1("the page has {string}", (text : String) => {
+    world.step(place => {
+      guard place.answer is Some(answer) else { fail("no request") }
+      @expect.expect(answer.body.contains(text), label=text).to_equal(true)
+    })
+  })
+}
+
+///|
+/// The status of the last reply.
+fn Place::status(self : Place) -> Int32 raise {
+  guard self.answer is Some(answer) else { fail("no request") }
+  answer.status
+}

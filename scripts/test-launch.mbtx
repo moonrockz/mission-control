@@ -1,0 +1,166 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Run the launch scenarios with the real `mission-control` command.
+///
+/// Usage: `mise run test:launch [-- native|wasm]`, or `moonx scripts/test-launch.mbtx`.
+/// With no argument, it tests the native and then the wasm build.
+///
+/// It builds `apps/cli` for release, copies it to `_build/launch-acceptance`, and runs
+/// `tests/launch-acceptance` with it. Each scenario has its own base folder, so a server
+/// of the user on the same machine does not change.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run test:launch [-- native|wasm]"
+
+///|
+/// The folder of the programs that the scenarios run.
+let programs : String = "_build/launch-acceptance"
+
+///|
+/// A form in which the command is released.
+#derive(Eq, Debug)
+enum CliBuild {
+  Native
+  Wasm
+}
+
+///|
+/// The name that `moon --target` takes.
+fn CliBuild::name(self : CliBuild) -> String {
+  match self {
+    Native => "native"
+    Wasm => "wasm"
+  }
+}
+
+///|
+/// The ending of the file that `moon build` makes. A native program has the same one on
+/// each system.
+fn CliBuild::ending(self : CliBuild) -> String {
+  match self {
+    Native => "exe"
+    Wasm => "wasm"
+  }
+}
+
+///|
+/// The builds of the arguments, or the first argument that names no build. No argument
+/// gives each build.
+fn parse_builds(args : ArrayView[String]) -> Result[Array[CliBuild], String] {
+  let all = [CliBuild::Native, Wasm]
+  let out = []
+  for arg in args {
+    match all.iter().find_first(build => build.name() == arg) {
+      Some(build) => out.push(build)
+      None => return Err(arg)
+    }
+  }
+  Ok(if out.is_empty() { all } else { out })
+}
+
+///|
+async fn run_or_exit(
+  args : Array[String],
+  env~ : Map[String, String] = {},
+) -> Unit {
+  let code = @process.run(
+    "moon",
+    args,
+    extra_env=env,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    println("❌ moon \{args.join(" ")} failed")
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+/// Builds a package and copies its program, so that a later build cannot replace the
+/// file while a server runs it. Gives the full path.
+async fn program(
+  package_dir : String,
+  built : String,
+  build : CliBuild,
+) -> String {
+  println("🔨 Building \{package_dir} for \{build.name()}...")
+  run_or_exit(["build", package_dir, "--target", build.name(), "--release"])
+  let name = built.rev_split_once("/").map(parts => parts.1).unwrap_or(built)
+  let file = "\{name}.\{build.ending()}"
+  @fs.mkdir(programs, recursive=true, allow_exist=true)
+  let path = "\{programs}/\{file}"
+  @fs.write_file(
+    path,
+    @fs.read_file(
+      "_build/\{build.name()}/release/build/moonrockz/\{built}/\{file}",
+    ).binary(),
+    permission=0o755,
+  )
+  @fs.realpath(path)
+}
+
+///|
+async fn main {
+  let builds = match parse_builds(@env.args()[1:]) {
+    Ok(builds) => builds
+    Err(arg) => {
+      eprintln("❌ \{arg} is not a build of the command.\n\{usage}")
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let browser = program(
+    "tests/launch-program", "mission-control-tests/launch-program", Native,
+  )
+  for build in builds {
+    let cli = program("apps/cli", "mission-control-cli", build)
+    println("🧪 Running the launch scenarios with the \{build.name()} build...")
+    run_or_exit(
+      ["test", "tests/launch-acceptance", "--target", "native"],
+      env={
+        "MISSION_CONTROL_TEST_CLI": cli,
+        "MISSION_CONTROL_TEST_BROWSER": browser,
+      },
+    )
+  }
+  println("✅ The launch scenarios passed")
+}
+
+///|
+test "a build that is not known is refused" {
+  assert_eq(parse_builds(["wasm", "js"]), Err("js"))
+  assert_eq(parse_builds(["wasm"]), Ok([Wasm]))
+  assert_eq(parse_builds([]), Ok([Native, Wasm]))
+}
