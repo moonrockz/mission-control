@@ -140,6 +140,8 @@ run = "moonx scripts/versions.mbtx check"
 
 [tasks."validate:web-bundle"]
 description = "Verify that pkgs/server/ui/bundle.mbt is the script of apps/web"
+# This task builds the UI. The other checks also start MoonBit programs, so it waits for them.
+wait_for = ["validate:packages", "validate:versions", "openspec:check"]
 run = "moonx scripts/web-bundle.mbtx --check"
 
 [tasks."build:release"]
