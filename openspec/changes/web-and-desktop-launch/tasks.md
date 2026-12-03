@@ -22,8 +22,8 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 ## 4. UI (`apps/web`)
 
 - [x] 4.1 Add the connection: Proton's client over the hub, the reconnect loop and the session check. Verify with unit tests for the delays and the state changes, and with a Node.js test that stops and starts a server.
-- [ ] 4.2 Replace the counter with the project sidebar, the main area, the dialog that adds a project, the status bar and the stop control. Verify with unit tests of the model against a client in memory.
-- [ ] 4.3 Add the action list, the command palette and its shortcuts. Verify with unit tests for the actions of each state and for the search, and with a check that each button uses the action list.
+- [x] 4.2 Replace the counter with the project sidebar, the main area, the dialog that adds a project, the status bar and the stop control. Verify with unit tests of the model against a client in memory.
+- [x] 4.3 Add the action list, the command palette and its shortcuts. Verify with unit tests for the actions of each state and for the search, and with a check that each button uses the action list.
 - [ ] 4.4 Add `mise run web:bundle` and its check in `mise run validate`, and make the release script write the bundle. Verify that the Windows bundle and the Linux bundle are equal, and that `mise run validate` fails after a change to `apps/web` without a new bundle.
 
 ## 5. CLI without the desktop app (`apps/cli`)
