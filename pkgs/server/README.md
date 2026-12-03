@@ -36,6 +36,9 @@ async fn main {
   `reads` is the task group of these reads. It waits for them, and so does the end
   of `main`.
 - `ServeOptions` has the folder of the instance, the port and the version.
+- A port is in use when a program accepts connections to it on `127.0.0.1`, also when
+  that program listens on all addresses. Then `Fixed` raises
+  `NotStarted(PortInUse(port))`, and `Preferred` takes a free port.
 - `AlreadyRunning` says that another server has the lock of the instance.
   `NotStarted` has the reason of a failed start, which is also in `server.json`.
   `Ended` says that the system gave no new connection for a minute.
@@ -62,6 +65,9 @@ site.
 | `POST /control/link?surface=&project=` | secret | `{"url":…}`. `surface` is `browser` or `desktop`. `project` can be absent. |
 | `POST /control/call?command=&request=` | secret | 200 with the reply of the command, or 422 with the text of a refusal. |
 | `POST /control/stop` | secret | 202, and then the server stops. |
+
+The limit of 2048 bytes keeps the stack small: SignalR changes the JSON of a message
+to `HubValue` with a recursion that has no limit for the levels.
 
 The secret is in `server.json`, and goes in the header `X-Mission-Control-Secret`. A
 control request has no body. Each failure has the body `{"error":…}`. After the

@@ -15,9 +15,12 @@ let calls_of_a_view : Int32 = 8
 /// The size of the largest message of a view, in bytes. A view with a larger message
 /// loses its connection. The path of a folder is the only long part of a request.
 ///
-/// SignalR reads the levels of a message with a recursion that has no limit. With
-/// its default size of 32768 bytes, one message can have 16000 levels. Then the stack
-/// overflows, and the process ends. On wasm, 1200 levels are safe.
+/// The limit keeps the stack small. `HubValue::from_json` of SignalR goes into each
+/// level of a message with a recursion that has no limit, and SignalR calls it before
+/// the server sees the message. With 2048 bytes, a message has 1024 levels at most.
+/// With the default size of 32768 bytes it can have 16000, and then the stack
+/// overflows and the process ends. `HubValue::to_json` needs more stack, so the server
+/// first checks the levels of a request with `is_deeper`.
 let largest_message : Int32 = 2048
 
 ///|
@@ -91,12 +94,20 @@ priv struct HubServer {
 ///|
 /// Listens on a port, or on a free port. `handlers` gets the port. The server
 /// handles requests when `run` runs.
+///
+/// A port with a program that accepts connections is in use, also when the system
+/// permits the bind. Windows lets a program listen on `127.0.0.1:3090` while another
+/// one listens on `0.0.0.0:3090` or `[::]:3090`. The server would then take the local
+/// connections of the other program.
 async fn HubServer::bind(
   port : @core.Port?,
   views~ : Views,
   commands~ : Array[String],
   handlers~ : (@core.Port) -> Handlers,
 ) -> HubServer {
+  if port is Some(port) && accepts_connections(port) {
+    raise InUse(port)
+  }
   let problems = @aqueue.Queue(kind=DiscardOldest(8))
   let bound : Ref[Handlers?] = Ref(None)
   // No request comes before `run`, and then the handlers are there.
@@ -156,7 +167,28 @@ async fn HubServer::bind(
 }
 
 ///|
-/// True when a program listens on the port, or when Windows does not give the port
+/// How long a start waits for a program that can have the port. Windows needs 2
+/// seconds to refuse a local connection, and a program that listens accepts at once.
+let connect_limit : Duration = Duration(300)
+
+///|
+/// True when a program accepts a connection to the port of `127.0.0.1`. The old
+/// connections of a server that ended accept nothing.
+async fn accepts_connections(port : @core.Port) -> Bool {
+  let address = @core_socket.Addr::parse("127.0.0.1:\{port.to_int()}")
+  let found = @async.with_timeout_opt(connect_limit.millis(), () => {
+    let tcp = @core_socket.Tcp::connect(address)
+    defer tcp.close()
+    // Linux can connect a socket to itself when it gives it the same port.
+    tcp.local_addr() != address
+  }) catch {
+    _ => None
+  }
+  found is Some(true)
+}
+
+///|
+/// True when a program has the port, or when Windows does not give the port
 /// to programs. The failure of `Server::bind` has only a text, so this function
 /// tries the port again.
 async fn is_port_in_use(port : @core.Port) -> Bool {
@@ -286,7 +318,10 @@ async fn HubServer::run(
 ///|
 /// Ends the connection of each view and closes the port. A call of a view that runs
 /// has the limit to finish.
-async fn HubServer::stop(self : HubServer, limit_millis~ : Int64) -> Unit {
-  let drain_limit = @signalr.TimeLimit::milliseconds(limit_millis.max(1L))
+async fn HubServer::stop(self : HubServer, limit : Duration) -> Unit {
+  // SignalR has no limit of 0.
+  let drain_limit = @signalr.TimeLimit::milliseconds(
+    limit.millis().max(1).to_int64(),
+  )
   self.server.stop(drain_limit~) |> ignore
 }

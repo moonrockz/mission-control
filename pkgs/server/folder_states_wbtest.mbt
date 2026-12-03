@@ -50,7 +50,7 @@ async fn with_limited_folder(
 /// Runs a test with folder states that have a short limit, and with three
 /// folders: `a`, `b` and `c`.
 async fn with_states(
-  limit : Int32,
+  limit : Duration,
   run : async (FolderStates, Checks, Array[@core.FolderPath]) -> Unit,
 ) -> Unit {
   with_limited_folder("mc-states-", async fn(folder) {
@@ -65,7 +65,7 @@ async fn with_states(
       let states = FolderStates(
         group,
         check=folder => checks.check(folder),
-        limit_millis=limit,
+        limit~,
       )
       run(states, checks, folders)
     })
@@ -74,7 +74,7 @@ async fn with_states(
 
 ///|
 async test "the states of many folders are read at the same time" {
-  with_states(2000, async fn(states, checks, folders) {
+  with_states(Duration(2000), async fn(states, checks, folders) {
     for folder in folders {
       assert_false(states.is_known(folder))
       checks.held.insert(folder.to_string())
@@ -97,7 +97,7 @@ async test "the states of many folders are read at the same time" {
 
 ///|
 async test "a folder that does not answer in the limit is missing" {
-  with_states(200, async fn(states, checks, folders) {
+  with_states(Duration(200), async fn(states, checks, folders) {
     checks.held.insert(folders[1].to_string())
     let start = @async.now()
     states.refresh(folders)
@@ -113,7 +113,7 @@ async test "a folder that does not answer in the limit is missing" {
 
 ///|
 async test "each folder has one read, and a late read does not make a call wait again" {
-  with_states(2000, async fn(states, checks, folders) {
+  with_states(Duration(2000), async fn(states, checks, folders) {
     let held = folders[0]
     checks.held.insert(held.to_string())
     @async.with_task_group(group => {
@@ -147,7 +147,7 @@ async test "each folder has one read, and a late read does not make a call wait 
 
 ///|
 async test "a cancelled call leaves the read for the next call" {
-  with_states(2000, async fn(states, checks, folders) {
+  with_states(Duration(2000), async fn(states, checks, folders) {
     let held = folders[0]
     checks.held.insert(held.to_string())
     let done = @async.with_timeout_opt(30, () => states.refresh([held]))
@@ -165,7 +165,7 @@ async test "a cancelled call leaves the read for the next call" {
 
 ///|
 async test "a folder that a call checked is present without a read" {
-  with_states(200, (states, checks, folders) => {
+  with_states(Duration(200), (states, checks, folders) => {
     states.record_present(folders[0])
     assert_true(states.is_known(folders[0]))
     assert_eq(states.state_of(folders[0]), Present)
@@ -175,7 +175,7 @@ async test "a folder that a call checked is present without a read" {
 
 ///|
 async test "a read that ends while a call starts to wait is not missed" {
-  with_states(2000, async fn(_, _, folders) {
+  with_states(Duration(2000), async fn(_, _, folders) {
     // One of these numbers ends the read between two steps of the call.
     for pauses in 0..<10 {
       @async.with_task_group(async fn(group) {
@@ -185,7 +185,7 @@ async test "a read that ends while a call starts to wait is not missed" {
           }
           Present
         }
-        let states = FolderStates(group, check~, limit_millis=2000)
+        let states = FolderStates(group, check~, limit=Duration(2000))
         let start = @async.now()
         states.refresh(folders[:1])
         let time = @async.now() - start
@@ -212,7 +212,7 @@ async test "an old read does not replace a newer state" {
       Missing
     }
     @async.with_task_group(async fn(group) {
-      let states = FolderStates(group, check~, limit_millis=100)
+      let states = FolderStates(group, check~, limit=Duration(100))
       // The read starts, and then a call finds the folder.
       group.spawn_bg(() => states.refresh([item]))
       while started.val == 0 {
@@ -256,7 +256,7 @@ async test "an old read does not end the read that follows it" {
       }
     }
     @async.with_task_group(async fn(group) {
-      let states = FolderStates(group, check~, limit_millis=2000)
+      let states = FolderStates(group, check~, limit=Duration(2000))
       group.spawn_bg(() => states.refresh([item]))
       while started.val < 1 {
         @async.sleep(1)

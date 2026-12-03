@@ -28,20 +28,20 @@ priv struct Machine {
   now : () -> @app.UnixMillis
   /// Writes a line of the log.
   log : async (String) -> Unit noraise
-  /// How long a start waits for the lock of the instance, in milliseconds.
-  lock_limit : Int32
-  /// How long a stop waits for the open calls, in milliseconds.
-  drain_limit : Int32
+  /// How long a start waits for the lock of the instance.
+  lock_limit : Duration
+  /// How long a stop waits for the open calls.
+  drain_limit : Duration
 }
 
 ///|
 /// How long a start waits before it tries the lock again.
-let lock_delay_millis : Int32 = 50
+let lock_delay : Duration = Duration(50)
 
 ///|
 /// How long a stop waits for the last replies to control requests. The HTTP server
 /// does not say when a reply went out, and its end cuts a reply that did not.
-let reply_millis : Int32 = 100
+let reply_limit : Duration = Duration(100)
 
 ///|
 /// Runs the server of an instance, and returns after its stop. A view, a control
@@ -58,10 +58,15 @@ let reply_millis : Int32 = 100
 ///
 /// ```mbt nocheck
 /// @async.with_task_group(reads => {
-///   serve(options, reads~, running => println(running.address()))
+///   serve(options, reads~, running => {
+///     @stdio.stdout.write("\{running.address()}\n") catch { _ => () }
+///   })
 ///   @env.exit(0)
 /// })
 /// ```
+///
+/// Do not use `println` in `ready`. A native program keeps its text while the output
+/// is a file or a pipe.
 ///
 /// With `MISSION_CONTROL_BACKGROUND=1` in the environment, only `SIGTERM` cancels
 /// the program. The system sends no signal to a background server when its terminal
@@ -83,8 +88,8 @@ pub async fn[X] serve(
       }
     },
     log: write_log,
-    lock_limit: 1000,
-    drain_limit: 5000,
+    lock_limit: Duration(1000),
+    drain_limit: Duration(5000),
   }
   serve_with(options, machine, ready)
 }
@@ -191,10 +196,7 @@ async fn remove_record(
 ///|
 /// Takes the lock of an instance. The system releases it when the file closes, and
 /// also after a crash. A server that stops needs a moment, so a start waits for it.
-async fn take_lock(
-  folder : @core.InstanceFolder,
-  limit_millis : Int32,
-) -> @fs.File {
+async fn take_lock(folder : @core.InstanceFolder, limit : Duration) -> @fs.File {
   let file = @fs.open(
     folder.lock(),
     mode=ReadWrite,
@@ -202,11 +204,11 @@ async fn take_lock(
     permission=private_file_mode,
   )
   errdefer file.close()
-  for left = limit_millis / lock_delay_millis
+  for left = limit.millis() / lock_delay.millis()
       !file.try_lock(Exclusive)
       left = left - 1 {
     guard left > 0 else { raise AlreadyRunning }
-    @async.sleep(lock_delay_millis)
+    @async.sleep(lock_delay.millis())
   }
   file
 }
@@ -251,7 +253,7 @@ async fn open_server(
       made.handlers()
     })
   })
-  errdefer @async.protect_from_cancel(() => hub.stop(limit_millis=0L))
+  errdefer @async.protect_from_cancel(() => hub.stop(Duration(0)))
   let record : @core.ServerRecord = Running(
     port=hub.port,
     version=options.version,
@@ -305,7 +307,7 @@ async fn read_projects(folder : @core.InstanceFolder) -> @core.ProjectList {
 async fn run_until_stop(
   site : Site,
   hub : HubServer,
-  drain_limit : Int32,
+  drain_limit : Duration,
 ) -> Unit {
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
@@ -319,10 +321,10 @@ async fn run_until_stop(
     if failure.val is Some(error) {
       raise Ended(reason_of(error))
     }
-    let end = @async.now() + drain_limit.to_int64()
-    site.finish_calls(limit_millis=drain_limit)
-    @async.sleep(reply_millis)
-    hub.stop(limit_millis=end - @async.now())
+    let end = drain_limit.after(@async.now())
+    site.finish_calls(drain_limit)
+    @async.sleep(reply_limit.millis())
+    hub.stop(Duration::between(@async.now(), end))
   })
 }
 

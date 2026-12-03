@@ -27,7 +27,7 @@ fn millis(value : Int64) -> @app.UnixMillis raise {
 /// has a short limit for the state of a folder.
 async fn with_case(
   run : async (Case) -> Unit,
-  limit_millis~ : Int32 = 200,
+  limit~ : Duration = Duration(200),
 ) -> Unit {
   with_limited_folder("mc-app-", async fn(folder) {
     let platform = test_platform()
@@ -45,11 +45,7 @@ async fn with_case(
         instance,
         @contracts.Version::Version("1.2.3"),
         @core.ProjectList::empty(),
-        states=FolderStates(
-          group,
-          check=folder => checks.check(folder),
-          limit_millis~,
-        ),
+        states=FolderStates(group, check=folder => checks.check(folder), limit~),
         publish=(name, payload) => events.push((name, payload)),
         stop=() => stops.val += 1,
         now=() => {
@@ -509,7 +505,7 @@ async test "a folder that the call checked is present, also while a read is late
 
 ///|
 async test "events have the order of the changes when a call waits for a folder" {
-  with_case(limit_millis=2000, async fn(case) {
+  with_case(limit=Duration(2000), async fn(case) {
     let held = case.make("held")
     let docs = case.add(case.make("docs")).project.id
     case.add(held) |> ignore

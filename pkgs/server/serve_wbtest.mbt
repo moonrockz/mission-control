@@ -48,7 +48,7 @@ async test "a start waits for the server that ends" {
   with_place(async fn(place) {
     let options = place.options()
     make_private_folder(options.folder.path())
-    let lock = take_lock(options.folder, 0)
+    let lock = take_lock(options.folder, Duration(0))
     @async.with_task_group(group => {
       group.spawn_bg(() => {
         @async.sleep(60)
@@ -56,7 +56,7 @@ async test "a start waits for the server that ends" {
       })
       let place = {
         ..place,
-        machine: { ..place.machine, lock_limit: 10_000, },
+        machine: { ..place.machine, lock_limit: Duration(10_000), },
       }
       place.serve(options, (running, _) => {
         assert_eq(control(running, "GET /control/status").status, 200)
@@ -82,6 +82,59 @@ async test "a port in use" {
       assert_true(running.port != port)
       assert_eq(control(running, "GET /control/status").status, 200)
     })
+  })
+}
+
+///|
+async test "a port that another program has on all addresses" {
+  with_place(async fn(place) {
+    // `[::]` also gets the connections to 127.0.0.1, as in Node.js.
+    for address in ["0.0.0.0:0", "[::]:0"] {
+      let other = @socket.TcpServer(
+        @socket.Addr::parse(address),
+        dual_stack=true,
+      )
+      defer other.close()
+      let port = @core.Port::Port(other.addr.port())
+      assert_eq(
+        place.start_failure(place.options(port=Fixed(port))),
+        NotStarted(PortInUse(port)),
+        msg=address,
+      )
+      place.serve(place.options(port=Preferred(port)), (running, _) => {
+        assert_true(running.port != port, msg=address)
+      })
+    }
+  })
+}
+
+///|
+async test "a restart gets its port while old connections are open" {
+  with_place(async fn(place) {
+    let free = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+    let port = @core.Port::Port(free.addr.port())
+    free.close()
+    let choices : Array[@core.PortChoice] = [Fixed(port), Preferred(port)]
+    let old : Array[@socket.Tcp] = []
+    defer (for tcp in old {
+      tcp.close()
+    })
+    for choice in choices {
+      for _ in 0..<2 {
+        place.serve(place.options(port=choice), (running, serving) => {
+          assert_eq(running.port, port)
+          // The client does not close its side.
+          for _ in 0..<3 {
+            let tcp = connect_to(port)
+            old.push(tcp)
+            tcp.write(request_text(port, "GET /", []))
+            assert_eq(read_answer(tcp).status, 403)
+          }
+          assert_eq(control(running, "POST /control/stop").status, 202)
+          serving.wait()
+        })
+      }
+    }
   })
 }
 
@@ -194,7 +247,7 @@ async fn assert_stopped(
   running : RunningServer,
 ) -> Unit {
   assert_false(@fs.exists(options.folder.record()))
-  take_lock(options.folder, 0).close()
+  take_lock(options.folder, Duration(0)).close()
   let address = "127.0.0.1:\{running.port.to_int()}"
   @socket.TcpServer(@socket.Addr::parse(address), reuse_addr=true).close()
 }
@@ -332,7 +385,7 @@ async test "a stop lets an open call finish and accepts no new call" {
           assert_eq(control(running, "GET /control/status").status, 503)
           assert_eq(send(running.port, "GET /").status, 503)
           // The end of the server waits for the calls, not only for the replies.
-          @async.sleep(reply_millis * 3)
+          @async.sleep(reply_limit.millis() * 3)
           let add : Json = { "path": docs }
           assert_eq(control_call(running, "add_project", add).status, 503)
           assert_eq(
@@ -361,7 +414,7 @@ async test "a stop lets an open call finish and accepts no new call" {
 
 ///|
 async test "a stop does not wait for a folder that does not answer" {
-  with_place(drain_limit=200, async fn(place) {
+  with_place(drain_limit=Duration(200), async fn(place) {
     let options = place.options()
     let docs = place.make("docs")
     let late = place.make("late")

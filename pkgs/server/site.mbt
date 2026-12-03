@@ -59,8 +59,8 @@ async fn Site::call(self : Site, name : String, request : Json) -> Json {
 
 ///|
 /// Waits until no call runs, for a limited time.
-async fn Site::finish_calls(self : Site, limit_millis~ : Int32) -> Unit {
-  @async.with_timeout_opt(limit_millis, () => {
+async fn Site::finish_calls(self : Site, limit : Duration) -> Unit {
+  @async.with_timeout_opt(limit.millis(), () => {
     while self.calls > 0 {
       self.idle.wait()
     }

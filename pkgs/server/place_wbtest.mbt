@@ -29,7 +29,7 @@ async fn slow(
 /// Runs a test with an empty home folder.
 async fn with_place(
   run : async (Place) -> Unit,
-  drain_limit~ : Int32 = 5000,
+  drain_limit~ : Duration = Duration(5000),
 ) -> Unit {
   with_limited_folder("mc-serve-", async fn(folder) {
     @async.with_task_group(async fn(group) {
@@ -58,7 +58,7 @@ async fn with_place(
               ignore(slow(searches, path))
               canonical_folder(text)
             },
-            limit_millis=100,
+            limit=Duration(100),
           ),
           now: () => {
             @app.UnixMillis::UnixMillis(clock.val) catch {
@@ -66,7 +66,7 @@ async fn with_place(
             }
           },
           log: text => logs.push(text),
-          lock_limit: 100,
+          lock_limit: Duration(100),
           drain_limit,
         },
       })

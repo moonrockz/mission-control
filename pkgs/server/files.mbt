@@ -9,7 +9,7 @@ let private_folder_mode : Int32 = 0o700
 
 ///|
 /// How long a write waits before it tries again when a file is in use.
-let in_use_delay_millis : Int32 = 25
+let in_use_delay : Duration = Duration(25)
 
 ///|
 /// How many times a write tries again. The wait is 1 second in total.
@@ -84,7 +84,7 @@ async fn remove_made(path : String) -> Unit nocancel {
 /// tries again for a short time.
 async fn retry_in_use(run : async () -> Unit) -> Unit {
   @async.retry(
-    FixedDelay(in_use_delay_millis),
+    FixedDelay(in_use_delay.millis()),
     max_retry=in_use_retries,
     fatal_error=error => !is_in_use(error),
     run,

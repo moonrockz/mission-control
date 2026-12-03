@@ -1,7 +1,7 @@
 ///|
 /// How long a call waits for the states of folders. A folder on a network share
 /// that is off answers after 40 seconds or more on Windows.
-let state_limit_millis : Int32 = 1000
+let state_limit : Duration = Duration(1000)
 
 ///|
 /// A read of the state of one folder that started.
@@ -32,7 +32,7 @@ priv struct FolderStates {
   spawn : (async () -> Unit) -> Unit
   check : async (@core.FolderPath) -> @app.FolderState noraise
   find : async (String) -> @core.FolderPath raise Refusal
-  limit_millis : Int32
+  limit : Duration
   /// The keys of both maps are the texts of the paths.
   known : Map[String, @app.FolderState]
   /// The current read of each folder.
@@ -46,13 +46,13 @@ fn[X] FolderStates::FolderStates(
   group : @async.TaskGroup[X],
   check~ : async (@core.FolderPath) -> @app.FolderState noraise = folder_state,
   find~ : async (String) -> @core.FolderPath raise Refusal = canonical_folder,
-  limit_millis~ : Int32 = state_limit_millis,
+  limit~ : Duration = state_limit,
 ) -> FolderStates {
   {
     spawn: run => group.spawn_bg(run, no_wait=true),
     check,
     find,
-    limit_millis,
+    limit,
     known: Map([]),
     reads: Map([]),
   }
@@ -111,9 +111,9 @@ async fn FolderStates::refresh(
   let reads = folders.map(folder => (folder.to_string(), self.read(folder)))
   // The limit around the loop is for a clock that goes back during the wait.
   try
-    @async.with_timeout_opt(self.limit_millis, () => {
+    @async.with_timeout_opt(self.limit.millis(), () => {
       for item in reads {
-        item.1.wait(self.limit_millis)
+        item.1.wait(self.limit)
       }
     })
     |> ignore
@@ -130,10 +130,10 @@ async fn FolderStates::refresh(
 
 ///|
 /// Waits until the read ends or is as old as the limit.
-async fn StateRead::wait(self : StateRead, limit_millis : Int32) -> Unit {
-  let left = self.started + limit_millis.to_int64() - @async.now()
-  guard left > 0L else { return }
-  @async.with_timeout_opt(left.min(limit_millis.to_int64()).to_int(), () => {
+async fn StateRead::wait(self : StateRead, limit : Duration) -> Unit {
+  let left = Duration::between(@async.now(), limit.after(self.started)).millis()
+  guard left > 0 else { return }
+  @async.with_timeout_opt(left.min(limit.millis()), () => {
     // The check is here, because the read can end before this task starts.
     if !self.ended {
       self.end.wait()

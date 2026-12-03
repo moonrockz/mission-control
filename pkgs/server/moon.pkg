@@ -14,6 +14,8 @@ import {
   "moonbitlang/async/signal",
   "moonbitlang/async/socket",
   "moonbitlang/async/stdio",
+  // Only this package gives the own address of a connection.
+  "moonbitlang/core/async/socket" @core_socket,
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
