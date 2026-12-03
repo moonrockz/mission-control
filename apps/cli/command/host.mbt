@@ -12,6 +12,11 @@ pub(all) struct Host {
   /// Reads all of standard input.
   read_stdin : async () -> String
   clock : &@okf.Clock
+  /// The servers of Mission Control and the browser.
+  launcher : &Launcher
+  /// Writes a line at once, while a command runs. The lines of the outcome come after
+  /// it.
+  write : async (Out) -> Unit noraise
 }
 
 ///|

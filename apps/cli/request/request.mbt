@@ -169,6 +169,10 @@ pub(all) enum Request {
   /// The name as the user gave it; the command looks it up.
   ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
+  Web(WebRequest)
+  Status(InstanceRequest)
+  Stop(InstanceRequest)
+  Serve(ServeRequest)
 }
 
 ///|
@@ -182,6 +186,9 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | ProfilesList(f)
     | ProfilesShow(_, f)
     | ConfigShow(f) => f
+    Web(r) => r.format
+    Status(r) | Stop(r) => r.format
+    Serve(r) => r.format
   }
 }
 

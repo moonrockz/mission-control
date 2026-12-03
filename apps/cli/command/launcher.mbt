@@ -1,0 +1,145 @@
+///|
+/// A server that answers, as a command sees it.
+#derive(Eq, Debug)
+pub(all) struct ServerInfo {
+  instance : @app.InstanceName
+  /// The version of the server. It can be another version than this program has.
+  version : @contracts.Version
+  port : @core.Port
+}
+
+///|
+/// An instance that `status` finds.
+#derive(Eq, Debug)
+pub(all) enum FoundInstance {
+  /// The server answers, and this number of views is connected.
+  Running(ServerInfo, views~ : @output.Count)
+  /// The server runs, but this program cannot use it. The reason is a sentence for
+  /// people, and it names the instance.
+  NoAnswer(reason~ : String)
+}
+
+///|
+/// The log of a server that did not start.
+#derive(Eq, Debug)
+pub(all) struct ServerLog {
+  /// The path of the log. Text for people.
+  path : String
+  /// The last lines, without their line ends.
+  last_lines : ReadOnlyArray[String]
+}
+
+///|
+/// The reason why a launcher did not do its work. Each text is a sentence for people.
+#derive(Eq, Debug)
+pub(all) suberror LaunchFailure {
+  /// Another program uses the port.
+  PortInUse(@core.Port)
+  /// The server ended during its start, or it did not answer in time. There is no log
+  /// when the server runs in the foreground.
+  NotStarted(reason~ : String, log~ : ServerLog?)
+  /// The server does not do the command.
+  Refused(String)
+  /// A server runs, but it did not answer, or this version does not know its answer.
+  NotReachable(String)
+  /// The server that runs now, so `serve` cannot run another one.
+  AlreadyRunning(ServerInfo)
+  /// A server that ran in the foreground ended, and nobody stopped it.
+  Ended(String)
+  /// The wasm command finds no program that can run a server in the background.
+  NoRuntime(String)
+  /// The environment gives no folder for the files of the instances.
+  NoBaseFolder(@core.BaseFolderError)
+  /// The folder of all instances cannot be read.
+  NotReadable(path~ : String, reason~ : String)
+}
+
+///|
+/// What a launcher did with a link for the browser.
+#derive(Eq, Debug)
+pub(all) enum BrowserOutcome {
+  Opened
+  /// No browser can open here. The text completes "this is", such as `an SSH session`.
+  Skipped(String)
+  /// The start of the browser failed. The text is the reason, without a period.
+  NotOpened(String)
+}
+
+///|
+/// What `stop` found.
+#derive(Eq, Debug)
+pub(all) enum StopOutcome {
+  /// A server ran, and it has ended.
+  WasStopped
+  WasNotRunning
+}
+
+///|
+/// The servers and the browser of the machine. The shell gives the real ones, and tests
+/// give a launcher in memory.
+pub(open) trait Launcher {
+  /// Finds the server of an instance, or starts one in the background, and waits until
+  /// it answers. The port is only for a new server. The launcher calls `late` one time
+  /// when this needs more than a second and a person looks at the terminal.
+  async fn start(
+    Self,
+    @app.InstanceName,
+    @core.PortChoice,
+    late~ : async () -> Unit noraise,
+  ) -> ServerInfo raise LaunchFailure
+  /// Finds one instance or all instances that run, in the order of their names.
+  async fn running(Self, @app.InstanceName?) -> Array[FoundInstance] raise LaunchFailure
+  /// Makes a link that opens the UI. It gives access to the server, so a command writes
+  /// it for the user only, and never to a log.
+  async fn link(Self, ServerInfo, @app.Surface, @app.ProjectId?) -> String raise LaunchFailure
+  /// Does a command of the server, such as `add_project`.
+  async fn call(Self, ServerInfo, String, Json) -> Json raise LaunchFailure
+  /// Stops the server of an instance, and waits for its end.
+  async fn stop(Self, @app.InstanceName) -> StopOutcome raise LaunchFailure
+  /// Runs the server in this process until somebody stops it. `ready` runs when the
+  /// server answers.
+  async fn serve(
+    Self,
+    @app.InstanceName,
+    @core.PortChoice,
+    ready~ : async (ServerInfo) -> Unit noraise,
+  ) -> Unit raise LaunchFailure
+  /// Opens a link in the browser of the user.
+  async fn open_browser(Self, String) -> BrowserOutcome noraise
+}
+
+///|
+pub extend ServerInfo with Eq::{not_equal, equal}
+
+///|
+pub extend ServerInfo with @debug.Debug::{to_repr}
+
+///|
+pub extend FoundInstance with Eq::{not_equal, equal}
+
+///|
+pub extend FoundInstance with @debug.Debug::{to_repr}
+
+///|
+pub extend ServerLog with Eq::{not_equal, equal}
+
+///|
+pub extend ServerLog with @debug.Debug::{to_repr}
+
+///|
+pub extend LaunchFailure with Eq::{not_equal, equal}
+
+///|
+pub extend LaunchFailure with @debug.Debug::{to_repr}
+
+///|
+pub extend BrowserOutcome with Eq::{not_equal, equal}
+
+///|
+pub extend BrowserOutcome with @debug.Debug::{to_repr}
+
+///|
+pub extend StopOutcome with Eq::{not_equal, equal}
+
+///|
+pub extend StopOutcome with @debug.Debug::{to_repr}

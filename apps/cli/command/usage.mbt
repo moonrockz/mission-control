@@ -73,6 +73,10 @@ fn options_of(
     ("--strict", "Fail for warnings too"),
     format,
   ]
+  let instance = (
+    "--instance NAME", "Use this instance, not the one of MISSION_CONTROL_INSTANCE",
+  )
+  let port = ("--port PORT", "Start the server on this port (0 is a free port)")
   match command {
     Kb(Validate) => ("[TARGET...]", validate)
     Kb(Rules(List)) => ("[TARGET...]", validate)
@@ -80,6 +84,19 @@ fn options_of(
     Kb(Rules(Check)) | Kb(Rules(Test)) => ("[PACK...]", [format])
     Kb(Profiles(Show)) => ("NAME", [format])
     Kb(Profiles(List)) | Config(Show) => ("", [format])
+    Web =>
+      (
+        "[FOLDER]",
+        [
+          instance,
+          port,
+          ("--no-open", "Print the link and do not open the browser"),
+          format,
+        ],
+      )
+    Status => ("", [("--instance NAME", "Show this instance only"), format])
+    Stop => ("", [instance, format])
+    Serve => ("", [instance, port, format])
     Help | Version => ("", [])
   }
 }

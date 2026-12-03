@@ -14,6 +14,28 @@ Commands are a noun and a verb, such as `mission-control kb validate`.
 on each line of standard output; see [the record schemas](schemas/README.md).
 Messages for people go to standard error.
 
+## Open Mission Control
+
+```shell
+mission-control web                  # start the server if it does not run, and open the browser
+mission-control web .                # add the current folder as a project and open it
+mission-control web --no-open        # only print the link, alone on standard output
+mission-control status               # the instances that run
+mission-control stop
+mission-control serve                # run the server in this terminal, until Ctrl+C
+```
+
+The server continues in the background when the command and the terminal end. A
+link gives access to the server for 10 minutes, so keep it secret. In an SSH
+session no browser opens.
+
+`--port PORT` starts the server on another port, and `--port 0` on a free one.
+`--instance NAME` or `MISSION_CONTROL_INSTANCE` selects a separate copy with its
+own server and projects. `MISSION_CONTROL_HOME` is the folder of all instances.
+
+The wasm build starts its server with `moonrun` or `moonx` from the `PATH`. Without
+them, `mission-control serve` still works.
+
 ## Validate knowledge bundles
 
 ```shell
@@ -55,8 +77,8 @@ The command reads its settings from YAML configuration files, such as
 The command exits with 0 for success, 1 for a failure and 2 for a usage error,
 such as an unknown command. `--help` after any command prints its options.
 
-On Windows, `help` and `version` work, and the `kb` and `config` commands stop
-with a message: they read paths with `/` between names only.
+On Windows, the `kb` and `config` commands stop with a message: they read paths
+with `/` between names only. All other commands work.
 
 Install a native binary from a GitHub release:
 

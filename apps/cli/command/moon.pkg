@@ -1,5 +1,6 @@
 import {
   "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/output",
   "moonrockz/mission-control-cli/request",
   "moonrockz/mission-control-cli/settings",
@@ -11,13 +12,19 @@ import {
   "moonrockz/rego/builtins",
   "moonrockz/rego/vm",
   "moonrockz/moon-lander-config" @config,
+  "moonrockz/mission-control-server/core",
+  "moonbit-community/proton_contract",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 import {
   "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/output",
   "moonrockz/okf",
   "moonrockz/okf/memory",
+  "moonrockz/mission-control-server/core",
+  "moonrockz/moon-lander-config" @config,
   "moonbitlang/async",
 } for "test"

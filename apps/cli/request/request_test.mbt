@@ -183,3 +183,98 @@ test "--help after a command asks for the usage of the command" {
     CommandHelp(Config(Show)),
   )
 }
+
+///|
+fn web(args : Array[String]) -> @request.WebRequest raise {
+  guard @request.Request::parse(Web, args) is Web(r) else { fail("not web") }
+  r
+}
+
+///|
+test "web needs no argument and opens the browser" {
+  let r = web([])
+  assert_eq(r, {
+    folder: None,
+    instance: None,
+    port: None,
+    browser: OpenBrowser,
+    format: Text,
+  })
+}
+
+///|
+test "web takes a folder, an instance, a port and a browser option" {
+  let r = web([
+    "C:\\code\\docs", "--instance", "review-42", "--port=4000", "--no-open", "--format",
+    "jsonl",
+  ])
+  assert_eq(r.folder.map(f => f.to_string()), Some("C:\\code\\docs"))
+  assert_eq(r.instance.map(n => n.to_string()), Some("review-42"))
+  assert_eq(r.port, Some(OnPort(@core.Port(4000))))
+  assert_eq(r.browser, NoBrowser)
+  assert_eq(r.format, Jsonl)
+}
+
+///|
+test "port 0 is a free port, and each other number is a port from 1 to 65535" {
+  assert_eq(web(["--port", "0"]).port, Some(AnyPort))
+  assert_eq(web(["--port", "1"]).port, Some(OnPort(@core.Port(1))))
+  assert_eq(web(["--port", "65535"]).port, Some(OnPort(@core.Port(65535))))
+  for text in ["65536", "70000", "99999999999999999999", "-1", "x", "4.0", ""] {
+    guard refusal(Web, ["--port", text])
+      is Some(InvalidValue("--port", value, _) as error) else {
+      fail("no refusal of \{text}")
+    }
+    assert_eq(value, text)
+    assert_true(error.message().contains("'\{text}'"))
+  }
+}
+
+///|
+test "an instance name breaks its rule" {
+  for command in ([Web, Status, Stop, Serve] : Array[@contracts.Command]) {
+    for name in ["../x", "Stable", "a".repeat(33), ""] {
+      guard refusal(command, ["--instance", name])
+        is Some(InvalidValue("--instance", value, _)) else {
+        fail("no refusal of \{name}")
+      }
+      assert_eq(value, name)
+    }
+  }
+}
+
+///|
+test "status, stop and serve take the instance and the format" {
+  let args = ["--instance", "nightly", "--format", "jsonl"]
+  let nightly = Some(@app.InstanceName::InstanceName("nightly"))
+  assert_eq(
+    @request.Request::parse(Status, args),
+    Status({ instance: nightly, format: Jsonl, }),
+  )
+  assert_eq(
+    @request.Request::parse(Stop, args),
+    Stop({ instance: nightly, format: Jsonl, }),
+  )
+  assert_eq(
+    @request.Request::parse(Serve, [..args, "--port", "0"]),
+    Serve({ instance: nightly, port: Some(AnyPort), format: Jsonl, }),
+  )
+}
+
+///|
+test "each launch command refuses what it does not know" {
+  let cases : Array[(@contracts.Command, Array[String], @request.UsageError)] = [
+    (Web, ["a", "b"], UnexpectedArgument("b")),
+    (Web, ["--browser"], UnknownOption("--browser")),
+    (Web, ["--no-open=x"], UnexpectedArgument("--no-open=x")),
+    (Web, ["--port"], MissingValue("--port")),
+    (Status, ["a"], UnexpectedArgument("a")),
+    (Status, ["--port", "1"], UnknownOption("--port")),
+    (Stop, ["--no-open"], UnknownOption("--no-open")),
+    (Serve, ["a"], UnexpectedArgument("a")),
+    (Serve, ["--no-open"], UnknownOption("--no-open")),
+  ]
+  for item in cases {
+    assert_eq(refusal(item.0, item.1), Some(item.2))
+  }
+}

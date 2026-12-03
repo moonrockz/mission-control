@@ -8,6 +8,14 @@ pub(all) enum Command {
   Version
   Kb(KbCommand)
   Config(ConfigCommand)
+  /// Opens Mission Control in the browser.
+  Web
+  /// Shows the instances that run.
+  Status
+  /// Stops the server of an instance.
+  Stop
+  /// Runs the server of an instance in the foreground.
+  Serve
 }
 
 ///|
@@ -76,6 +84,10 @@ pub let commands : ReadOnlyArray[Command] = [
   Kb(Profiles(List)),
   Kb(Profiles(Show)),
   Config(Show),
+  Web,
+  Status,
+  Stop,
+  Serve,
   Help,
   Version,
 ]
@@ -120,6 +132,10 @@ pub fn Command::parse(
     None => (Help, args)
     Some("help" | "--help" | "-h") => (Help, args[1:])
     Some("version" | "--version" | "-V") => (Version, args[1:])
+    Some("web") => (Web, args[1:])
+    Some("status") => (Status, args[1:])
+    Some("stop") => (Stop, args[1:])
+    Some("serve") => (Serve, args[1:])
     Some("kb") =>
       match verb(1) {
         None => raise MissingVerb(Kb)
@@ -180,6 +196,10 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Config(Show) => ["config", "show"]
+    Web => ["web"]
+    Status => ["status"]
+    Stop => ["stop"]
+    Serve => ["serve"]
   }
 }
 
@@ -190,10 +210,10 @@ pub fn Command::path_text(self : Command) -> String {
 }
 
 ///|
-/// The noun that the command belongs to. `help` and `version` have none.
+/// The noun that the command belongs to. A single word, such as `web`, has none.
 pub fn Command::noun(self : Command) -> Noun? {
   match self {
-    Help | Version => None
+    Help | Version | Web | Status | Stop | Serve => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
     Kb(Profiles(_)) => Some(KbProfiles)
@@ -223,6 +243,10 @@ pub fn Command::description(self : Command) -> String {
     Kb(Profiles(Show)) => "Show the keys and rules of one profile"
     Config(Show) =>
       "Show the merged configuration and where each value comes from"
+    Web => "Open Mission Control in the browser"
+    Status => "Show the instances of Mission Control that run"
+    Stop => "Stop Mission Control"
+    Serve => "Run the server of Mission Control in this terminal"
   }
 }
 

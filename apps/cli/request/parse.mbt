@@ -264,5 +264,9 @@ pub fn Request::parse(
       }
     }
     Config(Show) => ConfigShow(no_paths(args))
+    Web => Web(parse_web(args))
+    Status => Status(parse_instance_only(args))
+    Stop => Stop(parse_instance_only(args))
+    Serve => Serve(parse_serve(args))
   }
 }

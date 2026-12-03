@@ -14,20 +14,12 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       return { lines: [Stderr(noun_usage(noun))], exit: ExitCode::usage(), }
   }
   let request = @request.Request::parse(command, rest) catch {
-    e =>
-      return {
-        lines: [
-          Stderr("mission-control: \{e.message()}"),
-          Stderr(
-            "Run 'mission-control \{command.path_text()} --help' for help.",
-          ),
-        ],
-        exit: ExitCode::usage(),
-      }
+    e => return usage_failure(command, e)
   }
   // The kb and config commands read paths with `/` between names only.
   if host.platform is Some(Windows) &&
-    !(request is (Help | Version | CommandHelp(_))) {
+    command is (Kb(_) | Config(_)) &&
+    !(request is CommandHelp(_)) {
     return {
       lines: [
         Stderr(
@@ -54,5 +46,26 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
     RulesTest(paths, format) => rules_test(host, paths, format)
     ProfilesList(format) => profiles_list(format)
     ProfilesShow(name, format) => profiles_show(name, format)
+    // These commands find a wrong value of a variable, and a folder that is not a path
+    // on the platform.
+    Web(r) => web(host, r) catch { e => usage_failure(command, e) }
+    Stop(r) => stop(host, r) catch { e => usage_failure(command, e) }
+    Serve(r) => serve(host, r) catch { e => usage_failure(command, e) }
+    Status(r) => status(host, r)
+  }
+}
+
+///|
+/// The end of a command that the user did not use correctly.
+fn usage_failure(
+  command : @contracts.Command,
+  error : @request.UsageError,
+) -> Outcome {
+  {
+    lines: [
+      Stderr("mission-control: \{error.message()}"),
+      Stderr("Run 'mission-control \{command.path_text()} --help' for help."),
+    ],
+    exit: ExitCode::usage(),
   }
 }

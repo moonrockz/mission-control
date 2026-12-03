@@ -43,6 +43,35 @@ test "noun and verb paths" {
 }
 
 ///|
+test "the launch commands are single words" {
+  let launch : Array[Command] = [Web, Status, Stop, Serve]
+  assert_eq(launch.map(command => command.path_text()), [
+    "web", "status", "stop", "serve",
+  ])
+  for command in launch {
+    assert_true(commands.contains(command))
+    assert_true(command.noun() is None)
+  }
+  inspect(Command::Web.proton_id(), content="mission-control.web")
+  let (command, rest) = Command::parse(["web", "docs", "--no-open"])
+  assert_eq(command, Web)
+  assert_eq(rest.iter().collect(), ["docs", "--no-open"])
+  assert_eq(refusal("web docs"), Some(UnknownCommand("web docs")))
+}
+
+///|
+test "the commands without a noun end the help" {
+  assert_eq(
+    commands
+    .iter()
+    .filter(command => command.noun() is None)
+    .map(command => command.path_text())
+    .collect(),
+    ["web", "status", "stop", "serve", "help", "version"],
+  )
+}
+
+///|
 test "unknown verbs name the words that were read" {
   assert_eq(refusal("kb nope"), Some(UnknownCommand("kb nope")))
   assert_eq(refusal("kb rules nope"), Some(UnknownCommand("kb rules nope")))
@@ -93,7 +122,7 @@ test "nouns list their commands in help order" {
   for command in commands {
     match command.noun() {
       Some(noun) => assert_true(noun.commands().contains(command))
-      None => assert_true(command == Help || command == Version)
+      None => assert_eq(command.path().length(), 1)
     }
   }
   inspect(Noun::KbProfiles.path_text(), content="kb profiles")
