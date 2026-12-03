@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-contracts"
 
-version = "0.3.0"
+version = "0.4.0"
 
 description = "Shared Mission Control commands for the CLI, the web UI and the desktop shell"
 

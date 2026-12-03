@@ -6,6 +6,16 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.4.0] - 2026-12-03
+
+<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+
+### 🚀 Features
+
+- *(rego)* Add pure OPA Rego v1 engine and OKF Rego validation ([#42](https://github.com/moonrockz/mission-control/pull/42)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.3.0...v0.4.0
+
 ## [0.3.0] - 2026-12-02
 
 This release adds the first application commands to `mission-control`.

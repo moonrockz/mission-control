@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-web"
 
-version = "0.3.0"
+version = "0.4.0"
 
 description = "Mission Control web UI, written with Rabbita"
 
@@ -17,6 +17,6 @@ supported_targets = "js"
 keywords = [ "mission-control", "rabbita", "web", "ui" ]
 
 import {
-  "moonrockz/mission-control-contracts@0.3.0",
+  "moonrockz/mission-control-contracts@0.4.0",
   "moonbit-community/rabbita@0.17.0",
 }
