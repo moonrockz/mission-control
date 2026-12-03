@@ -233,10 +233,11 @@ pub fn ServerRecord::to_text(Self) -> String
 
 #derive(Eq, @debug.Debug)
 type Sessions
-pub fn Sessions::add(Self, Secret, @app.Surface) -> Self
+pub fn Sessions::add(Self, cookie~ : Secret, key~ : Secret, @app.Surface) -> Self
 pub fn Sessions::empty() -> Self
 pub fn Sessions::equal(Self, Self) -> Bool
 pub fn Sessions::find(Self, CookieName, String?) -> @app.Surface?
+pub fn Sessions::find_view(Self, CookieName, cookie_header~ : String?, key~ : String?) -> @app.Surface?
 pub fn Sessions::not_equal(Self, Self) -> Bool
 pub fn Sessions::to_repr(Self) -> @debug.Repr
 

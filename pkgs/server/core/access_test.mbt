@@ -108,7 +108,10 @@ test "debug text never shows a secret" {
     @core.Links::empty().issue(secret, browser_grant, time_of(0L)),
     secret,
   )
-  assert_hides(@core.Sessions::empty().add(secret, Browser), secret)
+  let other = secret_of(b'\x08')
+  let sessions = @core.Sessions::empty().add(cookie=secret, key=other, Browser)
+  assert_hides(sessions, secret)
+  assert_hides(sessions, other)
   assert_hides(
     @core.ServerRecord::Running(
       port=port_of(3090),
@@ -216,8 +219,8 @@ test "the session cookie" {
 ///|
 test "a cookie header with three cookies finds the session" {
   let sessions = @core.Sessions::empty()
-    .add(secret_of(b'\x01'), Browser)
-    .add(secret_of(b'\x02'), Desktop)
+    .add(cookie=secret_of(b'\x01'), key=secret_of(b'\x11'), Browser)
+    .add(cookie=secret_of(b'\x02'), key=secret_of(b'\x12'), Desktop)
   let one = secret_of(b'\x01').to_text()
   let two = secret_of(b'\x02').to_text()
   let stable = cookie_of("stable", 3090)
@@ -242,8 +245,8 @@ test "a cookie header with three cookies finds the session" {
 ///|
 test "the first valid cookie of the same name wins" {
   let sessions = @core.Sessions::empty()
-    .add(secret_of(b'\x01'), Browser)
-    .add(secret_of(b'\x02'), Desktop)
+    .add(cookie=secret_of(b'\x01'), key=secret_of(b'\x11'), Browser)
+    .add(cookie=secret_of(b'\x02'), key=secret_of(b'\x12'), Desktop)
   let one = secret_of(b'\x01').to_text()
   let two = secret_of(b'\x02').to_text()
   let stable = cookie_of("stable", 3090)
@@ -260,7 +263,11 @@ test "the first valid cookie of the same name wins" {
 ///|
 test "the cookie of another instance or port gives no session" {
   let token = secret_of(b'\x01')
-  let sessions = @core.Sessions::empty().add(token, Browser)
+  let sessions = @core.Sessions::empty().add(
+    cookie=token,
+    key=secret_of(b'\x11'),
+    Browser,
+  )
   let stable = cookie_of("stable", 3090)
   for
     name in [
@@ -277,7 +284,7 @@ test "the cookie of another instance or port gives no session" {
   assert_eq(sessions.find(stable, Some(header)), Some(Browser))
   assert_eq(
     @core.Sessions::empty()
-    .add(nightly_token, Browser)
+    .add(cookie=nightly_token, key=secret_of(b'\x12'), Browser)
     .find(nightly, Some(header)),
     Some(Browser),
   )
@@ -288,7 +295,11 @@ test "the cookie of another instance or port gives no session" {
 test "a cookie header without a valid session" {
   let token = secret_of(b'\x01')
   let text = token.to_text()
-  let sessions = @core.Sessions::empty().add(token, Browser)
+  let sessions = @core.Sessions::empty().add(
+    cookie=token,
+    key=secret_of(b'\x11'),
+    Browser,
+  )
   let stable = cookie_of("stable", 3090)
   assert_eq(sessions.find(stable, None), None)
   for
@@ -312,8 +323,109 @@ test "a cookie header without a valid session" {
   }
   // `add` gives a new value.
   let before = @core.Sessions::empty()
-  ignore(before.add(token, Browser))
+  ignore(before.add(cookie=token, key=secret_of(b'\x11'), Browser))
   assert_eq(before.find(stable, Some("mc_stable_3090=\{text}")), None)
+}
+
+///|
+/// Two sessions of the server `stable` on port 3090. The browser has the cookie
+/// 01 and the key 11, and the desktop view has the cookie 02 and the key 12.
+fn two_views() -> @core.Sessions {
+  @core.Sessions::empty()
+  .add(cookie=secret_of(b'\x01'), key=secret_of(b'\x11'), Browser)
+  .add(cookie=secret_of(b'\x02'), key=secret_of(b'\x12'), Desktop)
+}
+
+///|
+/// The view that `two_views` finds for cookies with these bytes and a key.
+fn view_of(cookies : Array[Byte], key : Byte?) -> @app.Surface? raise {
+  let header = cookies
+    .map(byte => "mc_stable_3090=\{secret_of(byte).to_text()}")
+    .join("; ")
+  two_views().find_view(
+    cookie_of("stable", 3090),
+    cookie_header=Some(header),
+    key=key.map(byte => secret_of(byte).to_text()),
+  )
+}
+
+///|
+test "a view has the cookie and the key of one session" {
+  assert_eq(view_of([b'\x01'], Some(b'\x11')), Some(Browser))
+  assert_eq(view_of([b'\x02'], Some(b'\x12')), Some(Desktop))
+}
+
+///|
+test "a cookie without its key gives no view" {
+  assert_eq(view_of([b'\x01'], None), None)
+  // The key of no session.
+  assert_eq(view_of([b'\x01'], Some(b'\x13')), None)
+  let cookie_header = Some("mc_stable_3090=\{secret_of(b'\x01').to_text()}")
+  let key = secret_of(b'\x11').to_text()
+  let stable = cookie_of("stable", 3090)
+  for text in ["", key + "=", key + "A", " " + key, "\{key},\{key}"] {
+    assert_eq(
+      two_views().find_view(stable, cookie_header~, key=Some(text)),
+      None,
+      msg=text,
+    )
+  }
+  // The cookie is sufficient for the static page.
+  assert_eq(two_views().find(stable, cookie_header), Some(Browser))
+}
+
+///|
+test "a key without its cookie gives no view" {
+  let stable = cookie_of("stable", 3090)
+  let cookie = secret_of(b'\x01').to_text()
+  let key = Some(secret_of(b'\x11').to_text())
+  for
+    cookie_header in [
+      None,
+      Some(""),
+      Some("mc_stable_3090="),
+      // The cookie of no session, and the cookie of another server.
+      Some("mc_stable_3090=\{secret_of(b'\x03').to_text()}"),
+      Some("mc_nightly_3092=\{cookie}"),
+    ] {
+    assert_eq(
+      two_views().find_view(stable, cookie_header~, key~),
+      None,
+      msg=@debug.to_string(cookie_header),
+    )
+  }
+}
+
+///|
+test "the cookie and the key of two sessions give no view" {
+  assert_eq(view_of([b'\x01'], Some(b'\x12')), None)
+  assert_eq(view_of([b'\x02'], Some(b'\x11')), None)
+}
+
+///|
+test "each cookie of the name is tried with the key" {
+  // One cookie is of no session.
+  assert_eq(view_of([b'\x03', b'\x01'], Some(b'\x11')), Some(Browser))
+  assert_eq(view_of([b'\x01', b'\x03'], Some(b'\x11')), Some(Browser))
+  // Both cookies are valid, and the key selects the session.
+  assert_eq(view_of([b'\x01', b'\x02'], Some(b'\x12')), Some(Desktop))
+  assert_eq(view_of([b'\x02', b'\x01'], Some(b'\x12')), Some(Desktop))
+  assert_eq(view_of([b'\x01', b'\x02'], Some(b'\x13')), None)
+}
+
+///|
+test "a cookie is not a key and a key is not a cookie" {
+  assert_eq(view_of([b'\x01'], Some(b'\x01')), None)
+  assert_eq(view_of([b'\x11'], Some(b'\x11')), None)
+  assert_eq(view_of([b'\x11'], Some(b'\x01')), None)
+  // A key does not open the static page.
+  assert_eq(
+    two_views().find(
+      cookie_of("stable", 3090),
+      Some("mc_stable_3090=\{secret_of(b'\x11').to_text()}"),
+    ),
+    None,
+  )
 }
 
 ///|

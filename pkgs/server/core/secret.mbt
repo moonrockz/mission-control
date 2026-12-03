@@ -8,7 +8,7 @@ pub(all) suberror SecretError {
 
 ///|
 /// A random text that gives access: the secret of the server, the token of a
-/// link or the token of a session.
+/// link, or the cookie value or the view key of a session.
 ///
 /// A secret has no `Show` and no JSON form, and its debug text is always
 /// `<secret>`, so a log or a failed test does not show it. Only `to_text` gives
