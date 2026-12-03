@@ -155,8 +155,8 @@ pub(all) struct WebReadyRecord {
   instance : @app.InstanceName
   /// The version of the server.
   version : @contracts.Version
-  /// The address of the server, such as `http://127.0.0.1:3090`. Text for a browser.
-  address : String
+  /// The address of the server, such as `http://127.0.0.1:3090`.
+  address : @core.ServerAddress
   /// The link that opens the UI for 10 minutes. It gives access to the server. Text for
   /// a browser.
   link : String
@@ -171,8 +171,8 @@ pub(all) struct DesktopStartedRecord {
   instance : @app.InstanceName
   /// The version of the server.
   version : @contracts.Version
-  /// The address of the server, such as `http://127.0.0.1:3093`. Text for a browser.
-  address : String
+  /// The address of the server, such as `http://127.0.0.1:3093`.
+  address : @core.ServerAddress
   /// The project of the folder that the user gave.
   project : @app.ProjectId?
 }
@@ -183,8 +183,8 @@ pub(all) struct DesktopStartedRecord {
 pub(all) struct ServerStatusRecord {
   instance : @app.InstanceName
   version : @contracts.Version
-  /// The address of the server. Text for a browser.
-  address : String
+  /// The address of the server.
+  address : @core.ServerAddress
   /// The number of views that are connected.
   views : Count
 }

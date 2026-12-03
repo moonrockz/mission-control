@@ -283,7 +283,7 @@ async fn desktop(
   }
   let address = server.port.address()
   writer.message(
-    "Mission Control \{server.version.to_string()} is running at \{address}.",
+    "Mission Control \{server.version.to_string()} is running at \{address.to_string()}.",
   )
   writer.record(
     DesktopStarted({
@@ -337,7 +337,7 @@ async fn status(host : Host, request : @request.InstanceRequest) -> Outcome {
             [
               server.instance.to_string(),
               server.version.to_string(),
-              server.port.address(),
+              server.port.address().to_string(),
               if count == 1 {
                 "1 view"
               } else {
@@ -428,7 +428,7 @@ async fn serve(
     if is_background {
       (host.write)(
         Stderr(
-          "Mission Control \{version} is running at \{server.port.address()}.",
+          "Mission Control \{version} is running at \{server.port.address().to_string()}.",
         ),
       )
       return
@@ -465,7 +465,7 @@ fn failure_text(failure : LaunchFailure) -> String {
     NotStarted(reason~, ..) => "the server did not start. \{reason}"
     Refused(text) | NotReachable(text) | NoRuntime(text) => text
     AlreadyRunning(server) =>
-      "the instance \{server.instance.to_string()} already runs at \{server.port.address()}"
+      "the instance \{server.instance.to_string()} already runs at \{server.port.address().to_string()}"
     Ended(reason) => "the server ended. \{reason}"
     NoBaseFolder(MissingVariable(variable)) =>
       "the environment variable \{variable} is not set"

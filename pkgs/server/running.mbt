@@ -42,7 +42,7 @@ pub fn RunningServer::port(self : RunningServer) -> @core.Port {
 ///|
 /// The address of the server, such as `http://127.0.0.1:3090`.
 pub fn RunningServer::address(self : RunningServer) -> String {
-  self.port.address()
+  self.port.address().to_string()
 }
 
 ///|

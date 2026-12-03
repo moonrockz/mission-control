@@ -425,7 +425,7 @@ fn output_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       }
       let server = place.server()
       @expect.expect(ready.version).to_equal(@contracts.version())
-      @expect.expect(ready.address).to_equal(server.address())
+      @expect.expect(ready.address.to_string()).to_equal(server.address())
       guard Link::parse(ready.link) is Some(link) else { fail("no link") }
       @expect.expect(link.port).to_equal(server.port().to_int())
     })

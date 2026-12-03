@@ -469,5 +469,30 @@ test "windows clean forms" {
 
 ///|
 test "the address of a port is an address of this machine only" {
-  inspect(@core.Port(3090).address(), content="http://127.0.0.1:3090")
+  inspect(
+    @core.Port(3090).address().to_string(),
+    content="http://127.0.0.1:3090",
+  )
+}
+
+///|
+test "the text of a server address has one form" {
+  for port in [1, 3090, 65535] {
+    let address = @core.Port(port).address()
+    assert_eq(@core.ServerAddress(address.to_string()), address)
+  }
+  for
+    text in [
+      "", "http://127.0.0.1", "http://127.0.0.1:", "http://127.0.0.1:0", "http://127.0.0.1:65536",
+      "http://127.0.0.1:03090", "http://127.0.0.1:+3090", "http://127.0.0.1:3090/",
+      "http://127.0.0.1:99999999999", "https://127.0.0.1:3090", "http://localhost:3090",
+      "http://example.com:3090", " http://127.0.0.1:3090",
+    ] {
+    let refused = try @core.ServerAddress(text) catch {
+      NotServerAddress(named) => named
+    } noraise {
+      _ => fail("`\{text}` is an address")
+    }
+    assert_eq(refused, text)
+  }
 }

@@ -256,6 +256,14 @@ fn Fields::version(self : Fields) -> @contracts.Version raise LineError {
 }
 
 ///|
+fn Fields::address(self : Fields) -> @core.ServerAddress raise LineError {
+  let text = self.text("address")
+  @core.ServerAddress(text) catch {
+    _ => raise self.fail("address", "`\{text}` is not the address of a server")
+  }
+}
+
+///|
 fn Fields::project_id(
   self : Fields,
   key : String,
@@ -356,7 +364,7 @@ fn decode_record(
       WebReady({
         instance: f.instance(),
         version: f.version(),
-        address: f.text("address"),
+        address: f.address(),
         link: f.text("link"),
         project: f.int_opt("project").map(id => f.project_id("project", id)),
       })
@@ -364,14 +372,14 @@ fn decode_record(
       DesktopStarted({
         instance: f.instance(),
         version: f.version(),
-        address: f.text("address"),
+        address: f.address(),
         project: f.int_opt("project").map(id => f.project_id("project", id)),
       })
     ServerStatusType =>
       ServerStatus({
         instance: f.instance(),
         version: f.version(),
-        address: f.text("address"),
+        address: f.address(),
         views: f.count("views"),
       })
     ServerStoppedType =>

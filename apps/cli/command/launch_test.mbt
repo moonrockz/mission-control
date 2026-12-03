@@ -82,7 +82,7 @@ impl @command.Launcher for FakeLauncher with fn link(
   guard surface is Browser else { raise NotReachable("not a browser link") }
   let project = project.map(id => " \{id.to_int()}").unwrap_or("")
   self.check("link\{project}")
-  "\{server.port.address()}/?access_token=secret"
+  "\{server.port.address().to_string()}/?access_token=secret"
 }
 
 ///|
@@ -539,7 +539,7 @@ async test "web writes one record" {
   assert_eq(ready, {
     instance: channel,
     version: @contracts.version(),
-    address: "http://127.0.0.1:3090",
+    address: @core.Port(3090).address(),
     link,
     project: Some(@app.ProjectId(7)),
   })
@@ -613,7 +613,7 @@ async test "desktop writes one record" {
     assert_eq(started, {
       instance: channel,
       version: @contracts.version(),
-      address: "http://127.0.0.1:3090",
+      address: @core.Port(3090).address(),
       project,
     })
     assert_eq(outcome.exit.to_int(), 0)
@@ -731,7 +731,7 @@ async test "status shows each instance that runs" {
   }
   assert_eq(first.instance.to_string(), "nightly")
   assert_eq(second.views.to_int(), 0)
-  assert_eq(second.address, "http://127.0.0.1:3090")
+  assert_eq(second.address.to_string(), "http://127.0.0.1:3090")
 }
 
 ///|

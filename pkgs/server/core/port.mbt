@@ -26,10 +26,48 @@ pub fn Port::to_int(self : Port) -> Int32 {
 }
 
 ///|
-/// The address of a server on this port of the machine, such as
-/// `http://127.0.0.1:3090`. It is also the origin of the UI.
-pub fn Port::address(self : Port) -> String {
-  "http://127.0.0.1:\{self.value}"
+/// The address of a server on this port of the machine. It is also the origin of the UI.
+pub fn Port::address(self : Port) -> ServerAddress {
+  { port: self, }
+}
+
+///|
+/// Raised when a text is not the address of a server. It has the text.
+#derive(Eq, Debug)
+pub(all) suberror AddressError {
+  NotServerAddress(String)
+}
+
+///|
+/// The address of a server of this machine, such as `http://127.0.0.1:3090`.
+#derive(Eq, Debug)
+struct ServerAddress {
+  port : Port
+}
+
+///|
+/// The part of an address before the port.
+let address_start : String = "http://127.0.0.1:"
+
+///|
+/// Reads an address in the one form that `to_string` writes.
+pub fn ServerAddress::ServerAddress(
+  text : String,
+) -> ServerAddress raise AddressError {
+  guard text.strip_prefix(address_start) is Some(digits) else {
+    raise NotServerAddress(text)
+  }
+  let address = Port(@string.parse_int(digits)).address() catch {
+    _ => raise NotServerAddress(text)
+  }
+  // A number has more than one text, such as `3090` and `03090`.
+  guard address.to_string() == text else { raise NotServerAddress(text) }
+  address
+}
+
+///|
+pub fn ServerAddress::to_string(self : ServerAddress) -> String {
+  "\{address_start}\{self.port.value}"
 }
 
 ///|

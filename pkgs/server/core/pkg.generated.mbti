@@ -24,6 +24,11 @@ pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror AddressError {
+  NotServerAddress(String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror BaseFolderError {
   MissingVariable(String)
   NotAbsolute(variable~ : String, value~ : String)
@@ -167,7 +172,7 @@ pub(all) enum Platform {
 #derive(Eq, @debug.Debug)
 type Port
 pub fn Port::Port(Int32) -> Self raise PortError
-pub fn Port::address(Self) -> String
+pub fn Port::address(Self) -> ServerAddress
 pub fn Port::equal(Self, Self) -> Bool
 pub fn Port::not_equal(Self, Self) -> Bool
 pub fn Port::to_int(Self) -> Int32
@@ -227,6 +232,11 @@ pub fn Secret::to_repr(Self) -> @debug.Repr
 pub fn Secret::to_text(Self) -> String
 pub impl Eq for Secret
 pub impl @debug.Debug for Secret
+
+#derive(Eq, @debug.Debug)
+type ServerAddress
+pub fn ServerAddress::ServerAddress(String) -> Self raise AddressError
+pub fn ServerAddress::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ServerRecord {

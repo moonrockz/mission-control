@@ -74,7 +74,8 @@ extern void gtk_widget_destroy(GtkWidget *widget);
 
 enum { MESSAGE_ERROR = 3, BUTTONS_CLOSE = 2 };
 
-/* Both texts are UTF-8 with a zero at the end. Without a display there is no box. */
+/* Both texts are UTF-8. The MoonBit runtime puts a zero after the bytes of each `Bytes`, so
+   GTK can read them as C strings. Without a display there is no box. */
 MOONBIT_FFI_EXPORT void mission_control_show_failure(moonbit_bytes_t title,
                                                      moonbit_bytes_t text) {
   if (!gtk_init_check(NULL, NULL)) {

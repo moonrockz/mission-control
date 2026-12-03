@@ -6,6 +6,7 @@ import {
   "moonbitlang/core/json",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
   "moonrockz/okf",
 }
 
@@ -69,7 +70,7 @@ pub fn Count::to_repr(Self) -> @debug.Repr
 pub(all) struct DesktopStartedRecord {
   instance : @app.InstanceName
   version : @mission-control-contracts.Version
-  address : String
+  address : @core.ServerAddress
   project : @app.ProjectId?
 }
 pub fn DesktopStartedRecord::equal(Self, Self) -> Bool
@@ -237,7 +238,7 @@ pub fn RuleRecord::to_repr(Self) -> @debug.Repr
 pub(all) struct ServerStatusRecord {
   instance : @app.InstanceName
   version : @mission-control-contracts.Version
-  address : String
+  address : @core.ServerAddress
   views : Count
 }
 pub fn ServerStatusRecord::equal(Self, Self) -> Bool
@@ -304,7 +305,7 @@ pub fn TestRecord::to_repr(Self) -> @debug.Repr
 pub(all) struct WebReadyRecord {
   instance : @app.InstanceName
   version : @mission-control-contracts.Version
-  address : String
+  address : @core.ServerAddress
   link : String
   project : @app.ProjectId?
 }
