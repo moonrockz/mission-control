@@ -74,10 +74,20 @@ test "empty variables count as not set" {
 }
 
 ///|
-test "relative XDG_DATA_HOME is refused" {
+test "relative XDG_DATA_HOME is ignored" {
   assert_eq(
-    base_error(Linux, [("HOME", "/h"), ("XDG_DATA_HOME", "data")]),
-    Some(NotAbsolute(variable="XDG_DATA_HOME", value="data")),
+    base_text(Linux, [("HOME", "/h"), ("XDG_DATA_HOME", "data")]),
+    "/h/.local/share/moonrockz/mission-control/instances",
+  )
+  // Without a usable HOME, the relative value does not help.
+  assert_eq(
+    base_error(Linux, [("XDG_DATA_HOME", "data")]),
+    Some(MissingVariable("HOME")),
+  )
+  // MISSION_CONTROL_HOME stays strict.
+  assert_eq(
+    base_error(Linux, [("MISSION_CONTROL_HOME", "data"), ("HOME", "/h")]),
+    Some(NotAbsolute(variable="MISSION_CONTROL_HOME", value="data")),
   )
 }
 
@@ -375,4 +385,42 @@ fn resolve_error(
   } catch {
     e => Some(e)
   }
+}
+
+///|
+/// Texts that start with two separators and have no valid root.
+let malformed_roots : Array[String] = [
+  "\\\\server", "\\\\", "\\\\?\\Volume{x}\\a", "\\\\?\\C:", "\\\\?\\a", "\\\\?\\",
+  "\\\\.\\C:\\a", "\\\\\\server\\share\\a", "//server", "\\\\?\\UNC\\server",
+]
+
+///|
+test "malformed roots are refused by the constructor and by resolve" {
+  let base = win("D:\\Code\\Docs")
+  for text in malformed_roots {
+    assert_eq(path_error(text, Windows), Some(RelativePath(text)))
+    assert_eq(resolve_error(text, base), Some(RelativePath(text)))
+  }
+}
+
+///|
+test "contains at roots" {
+  assert_true(win("C:\\").contains(win("c:\\code")))
+  assert_true(win("c:\\").contains(win("C:\\")))
+  assert_false(win("C:\\").contains(win("D:\\code")))
+  let share = win("\\\\server\\share")
+  assert_true(share.contains(win("\\\\SERVER\\share\\a")))
+  assert_true(share.contains(share))
+  assert_false(share.contains(win("\\\\server\\other\\a")))
+  assert_false(share.contains(win("C:\\a")))
+}
+
+///|
+test "windows clean forms" {
+  assert_eq(win("C:\\..\\a").to_string(), "C:\\a")
+  assert_eq(win("C:\\\\a//b\\\\\\c").to_string(), "C:\\a\\b\\c")
+  assert_eq(win("\\\\?\\C:\\").to_string(), "C:\\")
+  assert_eq(win("\\\\?\\C:\\").name(), "C:\\")
+  assert_eq(win("\\\\server\\share\\a\\").to_string(), "\\\\server\\share\\a")
+  assert_eq(win("\\\\server\\share\\").to_string(), "\\\\server\\share")
 }

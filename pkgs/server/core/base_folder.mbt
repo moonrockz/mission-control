@@ -36,6 +36,15 @@ fn absolute_from(
 }
 
 ///|
+fn is_absolute(value : String, platform : Platform) -> Bool {
+  try FolderPath::FolderPath(value, platform) catch {
+    _ => return false
+  } noraise {
+    _ => true
+  }
+}
+
+///|
 fn required(
   env : Map[String, String],
   variable : String,
@@ -52,7 +61,9 @@ fn required(
 ///
 /// `MISSION_CONTROL_HOME` wins over all other variables. Then Windows uses
 /// `LOCALAPPDATA`, macOS uses `HOME`, and Linux uses `XDG_DATA_HOME` or
-/// `HOME`. A variable with an empty value counts as not set.
+/// `HOME`. A variable with an empty value counts as not set. A relative
+/// `XDG_DATA_HOME` is ignored, as the XDG standard says. Another variable with a
+/// path that is not absolute raises `NotAbsolute`.
 pub fn BaseFolder::of_env(
   platform : Platform,
   env : Map[String, String],
@@ -72,9 +83,10 @@ pub fn BaseFolder::of_env(
           )
         Linux =>
           match lookup(env, "XDG_DATA_HOME") {
-            Some(value) =>
+            // A relative value is ignored, as the XDG standard says.
+            Some(value) if is_absolute(value, platform) =>
               absolute_from(platform, "XDG_DATA_HOME", value).join(tail)
-            None =>
+            _ =>
               absolute_from(platform, "HOME", required(env, "HOME")).join(
                 [".local", "share"] + tail,
               )

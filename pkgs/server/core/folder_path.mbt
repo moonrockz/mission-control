@@ -15,7 +15,10 @@ pub(all) suberror FolderPathError {
   EmptyPath
   /// The text is not an absolute path on the platform. On Windows this
   /// includes a path with a drive and no root (`C:a`), a path with a root and
-  /// no drive (`\a`), and a `\\server` path without a share.
+  /// no drive (`\a`, for the constructor only), and a text with a malformed
+  /// root: `\\server` without a share, a `\\?\` path that is not a drive or
+  /// UNC path, a device path (`\\.\C:\a`) and a text with three leading
+  /// separators.
   RelativePath(String)
 }
 
@@ -68,6 +71,9 @@ priv enum Rooted {
   Absolute(root~ : String, rest~ : Array[Char])
   /// Windows only: a separator and no drive. The base gives the drive.
   RootOnly(rest~ : Array[Char])
+  /// Windows only: the text starts with two separators and has no valid root,
+  /// such as `\\server`, `\\.\C:\a` or `\\?\Volume{x}\a`.
+  Malformed
   Relative
 }
 
@@ -86,29 +92,32 @@ fn starts_with_unc(chars : ArrayView[Char]) -> Bool {
 }
 
 ///|
-/// A root of the form `\\server\share`, from the text after `\\`.
+/// A root of the form `\\server\share`, from the text after the two separators.
+/// One scan finds the root and the rest. A text with no server or no share is
+/// `Malformed`.
 fn unc_root(chars : ArrayView[Char]) -> Rooted {
-  let names = split_names(chars.iter(), Windows)
-  guard names.length() >= 2 else { return Relative }
-  // The names after the share are read again from the text, so that this
-  // function only decides the root. The rest keeps its separators.
-  let mut seen = 0
+  let names : Array[String] = []
+  let current = StringBuilder()
   let mut index = 0
-  let mut in_name = false
   while index < chars.length() {
-    if is_separator(chars[index], Windows) {
-      if in_name {
-        in_name = false
-        seen += 1
-        if seen == 2 {
-          break
-        }
+    let c = chars[index]
+    if is_separator(c, Windows) {
+      if !current.is_empty() {
+        names.push(current.to_string())
+        current.reset()
+      }
+      if names.length() == 2 {
+        break
       }
     } else {
-      in_name = true
+      current.write_char(c)
     }
     index += 1
   }
+  if !current.is_empty() {
+    names.push(current.to_string())
+  }
+  guard names.length() == 2 else { return Malformed }
   Absolute(
     root="\\\\\{names[0]}\\\{names[1]}",
     rest=chars[index:].iter().collect(),
@@ -145,9 +154,18 @@ fn classify_windows(chars : ArrayView[Char]) -> Rooted {
     } else {
       match classify_windows(inner) {
         Absolute(root~, rest~) if root.length() == 3 => Absolute(root~, rest~)
-        _ => Relative
+        _ => Malformed
       }
     }
+  } else if n >= 4 &&
+    sep(chars[0]) &&
+    sep(chars[1]) &&
+    chars[2] == '.' &&
+    sep(chars[3]) {
+    // A device path.
+    Malformed
+  } else if n >= 3 && sep(chars[0]) && sep(chars[1]) && sep(chars[2]) {
+    Malformed
   } else if n >= 2 && sep(chars[0]) && sep(chars[1]) {
     unc_root(chars[2:])
   } else if n >= 1 && sep(chars[0]) {
@@ -191,7 +209,7 @@ pub fn FolderPath::FolderPath(
         root,
         names: fold_names([], split_names(rest.iter(), platform)),
       }
-    RootOnly(..) | Relative => raise RelativePath(text)
+    RootOnly(..) | Malformed | Relative => raise RelativePath(text)
   }
 }
 
@@ -212,6 +230,7 @@ pub fn FolderPath::resolve(
         root,
         names: fold_names([], split_names(rest.iter(), platform)),
       }
+    Malformed => raise RelativePath(text)
     RootOnly(rest~) =>
       {
         platform,

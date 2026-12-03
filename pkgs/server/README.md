@@ -18,7 +18,8 @@ and `native`. The caller reads the environment and gives it to the package as a
 - `BaseFolder::of_env(platform, env)` finds the base folder. `MISSION_CONTROL_HOME`
   wins over all other variables. Then Windows uses `LOCALAPPDATA`, macOS uses
   `HOME`, and Linux uses `XDG_DATA_HOME` or `HOME`. A variable with an empty
-  value counts as not set. A variable that holds a path that is not absolute
+  value counts as not set. A relative `XDG_DATA_HOME` is ignored. Another
+  variable that holds a path that is not absolute
   raises `NotAbsolute`. A missing variable raises `MissingVariable`.
 - `BaseFolder::instance(name)` gives the `InstanceFolder`. Its files are
   `server.lock`, `server.json`, `server.log` and `projects.json`.
