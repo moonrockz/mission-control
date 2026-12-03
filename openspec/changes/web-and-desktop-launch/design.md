@@ -102,7 +102,7 @@ The window uses the bridge for one command, the folder dialog. Because the origi
 
 ### UI-2. One list of actions for the buttons and the palette
 
-The UI has one function that gives the actions for the current model: open each project, add, remove, and stop. A button and a palette entry for the same action send the same message. The palette uses the `command_dialog` of `rui`, which has the focus, the keys and the groups. We give it our own filter, because its filter finds only one connected text, and `project add` must find `Add project…`.
+The UI has one function that gives the actions for the current model: open each project, add, remove, and stop. A button and a palette entry for the same action send the same message. The palette has its own list in a `dialog` of `rui`, and the selected action is in the model. The `command_dialog` of `rui` keeps the selection inside, so a change of the projects or of the connection can move it, and Enter then runs an action that the user did not select. Its filter also finds only one connected text, and `project add` must find `Add project…`.
 
 Ctrl+K is the shortcut that the UI shows. VS Code's Ctrl+Shift+P also works, but Firefox keeps it for a private window. A second mode with a `>` prefix, as in VS Code, has no use while the list is short.
 
