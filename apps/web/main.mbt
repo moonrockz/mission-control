@@ -12,6 +12,15 @@ fn surface_of_mark(mark : String) -> @app.Surface {
 }
 
 ///|
+/// The instance from the attribute `data-instance` of the page. The server always sets
+/// it.
+fn instance_of_mark(mark : String) -> @app.InstanceName {
+  @app.InstanceName(mark) catch {
+    _ => @app.InstanceName::of_channel(Stable)
+  }
+}
+
+///|
 /// The connection of the page. `origin` is the origin of the server, for example
 /// `http://127.0.0.1:3090`. A text that is not a view key is as no key: only a new page
 /// from the server helps.
@@ -34,6 +43,11 @@ extern "js" fn surface_mark() -> String =
   #| () => document.documentElement.dataset.surface ?? ""
 
 ///|
+/// The attribute `data-instance` of the page, or an empty text.
+extern "js" fn instance_mark() -> String =
+  #| () => document.documentElement.dataset.instance ?? ""
+
+///|
 /// The view key that the first page of the server kept, or an empty text. A browser
 /// that blocks the storage throws.
 extern "js" fn stored_key() -> String =
@@ -51,5 +65,8 @@ extern "js" fn is_mac() -> Bool =
 fn main {
   let connection = page_connection(page_origin(), stored_key())
   let surface = surface_of_mark(surface_mark())
-  @rabbita.new(() => app(connection, surface~, mac=is_mac())).mount("app")
+  let instance = instance_of_mark(instance_mark())
+  @rabbita.new(() => app(connection, surface~, instance~, mac=is_mac())).mount(
+    "app",
+  )
 }

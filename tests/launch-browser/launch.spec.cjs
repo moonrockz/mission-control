@@ -149,10 +149,19 @@ test("a user opens a link, works with projects, and stops and starts the server"
   machine.run("stop");
   await expect(page.getByRole("status").getByText("Reconnecting…")).toBeVisible();
   // The view finds the new server only on the same port.
-  machine.run("web", "--no-open", "--port", new URL(link).port);
-  await expect(page.getByText("Mission Control restarted. Run mission-control web to open it again.")).toBeVisible({
-    timeout: 25_000,
-  });
+  const next = machine.run("web", "--no-open", "--port", new URL(link).port);
+  const restarted = "Mission Control restarted. Run mission-control web --instance review-42 to open it again.";
+  await expect(page.getByText(restarted)).toBeVisible({ timeout: 25_000 });
+
+  // The page of a browser without a session.
+  await page.reload();
+  await expect(page.getByText("run mission-control web --instance review-42 in a terminal")).toBeVisible();
+
+  // A view without its key never connects, so only the page can name the instance.
+  await open(page, next);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByText(restarted)).toBeVisible();
 });
 
 test("text and Enter in the palette need no wait", async ({ page, machine }) => {

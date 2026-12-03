@@ -41,29 +41,42 @@ test "the status bar names the kind of the view" {
 
 ///|
 test "a view that ended says how to open Mission Control again" {
-  let text = fn(connection, surface) {
-    EndText::of_view(connection, surface).map(text => {
+  let stable = @app.InstanceName("stable")
+  let other = @app.InstanceName("review-42")
+  let text = fn(connection, surface, instance) {
+    EndText::of_view(connection, surface, instance).map(text => {
       text.before + text.command + text.after
     })
   }
   assert_eq(
-    text(Restarted, Browser),
+    text(Restarted, Browser, stable),
     Some("Mission Control restarted. Run mission-control web to open it again."),
   )
   assert_eq(
-    text(Restarted, Desktop),
+    text(Restarted, Desktop, stable),
     Some(
       "Mission Control restarted. Run mission-control desktop to open it again.",
     ),
   )
-  let stopped = EndText::of_view(Stopped, Browser).unwrap()
+  // A view that never connected has the instance from its page.
+  assert_eq(
+    text(Restarted, Browser, other),
+    Some(
+      "Mission Control restarted. Run mission-control web --instance review-42 to open it again.",
+    ),
+  )
+  assert_eq(
+    text(Stopped, Desktop, other),
+    Some("Run mission-control desktop --instance review-42 to start it again."),
+  )
+  let stopped = EndText::of_view(Stopped, Browser, stable).unwrap()
   assert_eq(stopped.title, "Mission Control stopped.")
   assert_eq(
     stopped.before + stopped.command + stopped.after,
     "Run mission-control web to start it again.",
   )
   for connection in [Connecting, Connected, Reconnecting] {
-    assert_eq(text(connection, Browser), None)
+    assert_eq(text(connection, Browser, stable), None)
   }
 }
 

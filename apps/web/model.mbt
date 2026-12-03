@@ -94,6 +94,8 @@ fn Dialog::element(self : Dialog) -> DialogElement? {
 pub struct Model {
   connection : ConnectionState
   surface : @app.Surface
+  /// The instance whose server gave the page.
+  instance : @app.InstanceName
   /// What the server tells about itself, after the first connection.
   info : @app.AppInfo?
   /// The list of the server, or `None` before the first one. It stays while the
@@ -115,10 +117,14 @@ pub extend Model with @debug.Debug::{to_repr}
 
 ///|
 /// The state of a view before its first connection.
-pub fn Model::Model(surface~ : @app.Surface) -> Model {
+pub fn Model::Model(
+  surface~ : @app.Surface,
+  instance~ : @app.InstanceName,
+) -> Model {
   {
     connection: Connecting,
     surface,
+    instance,
     info: None,
     projects: None,
     open: None,
@@ -144,18 +150,8 @@ pub fn Model::open_project(self : Model) -> @app.Project? {
 ///|
 /// The name of the instance, if it is not `stable`.
 pub fn Model::other_instance(self : Model) -> String? {
-  guard self.info is Some({ instance, .. }) else { None }
-  guard instance != @app.InstanceName::of_channel(Stable) else { None }
-  Some(instance.to_string())
-}
-
-///|
-/// The title of the page.
-pub fn Model::page_title(self : Model) -> String {
-  match self.other_instance() {
-    Some(name) => "Mission Control (\{name})"
-    None => "Mission Control"
-  }
+  guard self.instance != @app.InstanceName::of_channel(Stable) else { None }
+  Some(self.instance.to_string())
 }
 
 ///|
@@ -269,7 +265,6 @@ priv enum Effect {
   PushHash(@app.ProjectId?)
   /// Sets the address. The browser cannot go back to the old one.
   ReplaceHash(@app.ProjectId?)
-  SetTitle(String)
   /// Puts the focus in the field for the path of a new project.
   FocusPath
   /// Puts the focus in the title of the main area, if the control that had it is gone.
@@ -503,10 +498,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let (model, effects) = model.end(Stopped)
       (model, [EndConnection, ..effects])
     }
-    InfoRead(info) => {
-      let model = { ..model, info: Some(info), }
-      (model, [SetTitle(model.page_title())])
-    }
+    InfoRead(info) => ({ ..model, info: Some(info), }, [])
     ProjectsListed(projects) => {
       let next = { ..model, projects: Some(projects), }
       (next, if model.loses_control(next) { [KeepFocus] } else { [] })
@@ -643,17 +635,12 @@ fn Effect::command(
       @cmd.custom_cmd(_ => show_element(id.element()), kind=@cmd.after_render)
     PushHash(project) => @nav.push_url(hash_of_project(project))
     ReplaceHash(project) => @nav.replace_url(hash_of_project(project))
-    SetTitle(title) => @cmd.custom_cmd(_ => set_title(title))
     FocusPath =>
       @cmd.custom_cmd(_ => focus_element(add_path_id), kind=@cmd.after_render)
     KeepFocus => keep_focus()
     EndConnection => @cmd.custom_cmd(_ => (connection.stopped)())
   }
 }
-
-///|
-extern "js" fn set_title(title : String) -> Unit =
-  #| (title) => { document.title = title; }
 
 ///|
 extern "js" fn focus_element(id : String) -> Unit =

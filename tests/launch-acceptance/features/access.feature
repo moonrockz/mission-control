@@ -40,7 +40,7 @@ Feature: Access
   Scenario: Address without a link
     When a program sends "GET /"
     Then the status is 403
-    And the page has "mission-control web"
+    And the page has "mission-control web --instance review-42"
 
   Scenario: Web page of another site
     When the browser "first" opens the link

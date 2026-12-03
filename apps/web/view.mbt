@@ -62,11 +62,9 @@ priv struct EndText {
 fn EndText::of_view(
   connection : ConnectionState,
   surface : @app.Surface,
+  instance : @app.InstanceName,
 ) -> EndText? {
-  let command = match surface {
-    Browser => "mission-control web"
-    Desktop => "mission-control desktop"
-  }
+  let command = surface.open_command(instance)
   match connection {
     Restarted =>
       Some({
@@ -190,18 +188,21 @@ let page_styles : String =
   #|}
 
 ///|
-/// The UI. `surface` is the kind of this view. `mac` is true on macOS, which has other
+/// The UI. `surface` is the kind of this view, and `instance` gave its page. `mac` is true on macOS, which has other
 /// shortcuts. The UI runs the connection.
 pub fn app(
   connection : Connection,
   surface~ : @app.Surface,
+  instance~ : @app.InstanceName,
   mac~ : Bool,
 ) -> @rabbita.Val[@html.Html] {
   let client = connection.client
   // `rui` gives the command that closes the sheet only to the view of the sidebar.
   let close_sheet = Ref(@cmd.none)
   let (model, emit) = @rabbita.create_state_with_init(
-    init=emit => (Model::Model(surface~), run_connection(connection, emit)),
+    init=emit => {
+      (Model::Model(surface~, instance~), run_connection(connection, emit))
+    },
     update=(model, msg, emit) => update(model, msg, emit, connection),
     subscriptions=(model, emit) => {
       let failed = error => emit(CallFailed(error))
@@ -299,7 +300,8 @@ fn screen(
   emit : @cmd.Emit[Msg],
   mac~ : Bool,
 ) -> @html.Html {
-  let body = match EndText::of_view(model.connection, model.surface) {
+  let body = match
+    EndText::of_view(model.connection, model.surface, model.instance) {
     Some(text) => end_view(text)
     None =>
       @html.div(style=["display:flex;flex:1;min-width:0;min-height:0"], [

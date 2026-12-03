@@ -9,6 +9,21 @@ pub(all) enum Surface {
 }
 
 ///|
+/// The command that opens a view of this kind. It names the instance, if that is not
+/// `stable`.
+pub fn Surface::open_command(self : Surface, instance : InstanceName) -> String {
+  let command = match self {
+    Browser => "mission-control web"
+    Desktop => "mission-control desktop"
+  }
+  if instance == InstanceName::of_channel(Stable) {
+    command
+  } else {
+    "\{command} --instance \{instance.to_string()}"
+  }
+}
+
+///|
 fn Surface::json_name(self : Surface) -> String {
   match self {
     Browser => "browser"

@@ -13,7 +13,7 @@ let icon_rule : String = "img-src data:"
 
 ///|
 /// The title of each page. An instance name has only letters, digits and hyphens,
-/// so it is safe in HTML.
+/// so it is safe in HTML and in an attribute.
 fn title_of(instance : @app.InstanceName) -> String {
   match instance.to_string() {
     "stable" => "Mission Control"
@@ -22,7 +22,8 @@ fn title_of(instance : @app.InstanceName) -> String {
 }
 
 ///|
-/// The page of the UI. It has no data of the user.
+/// The page of the UI. It has no data of the user. The name of the instance is there
+/// for a view that cannot connect.
 fn ui_page(
   instance : @app.InstanceName,
   port : @core.Port,
@@ -34,7 +35,7 @@ fn ui_page(
   }
   let page =
     $|<!doctype html>
-    $|<html lang="en"\{attribute}>
+    $|<html lang="en" data-instance="\{instance.to_string()}"\{attribute}>
     $|<head>
     $|<meta charset="utf-8">
     $|<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -113,6 +114,7 @@ fn entrance_page(
 ///|
 /// The page for a browser with no session, and for a link that does not work.
 fn no_session_page(instance : @app.InstanceName) -> Reply {
+  let command = @app.Surface::Browser.open_command(instance)
   let page =
     $|<!doctype html>
     $|<html lang="en">
@@ -123,7 +125,7 @@ fn no_session_page(instance : @app.InstanceName) -> Reply {
     $|</head>
     $|<body>
     $|<h1>Mission Control</h1>
-    $|<p>This browser has no session, or the link is too old. To get a new link, run <code>mission-control web</code> in a terminal.</p>
+    $|<p>This browser has no session, or the link is too old. To get a new link, run <code>\{command}</code> in a terminal.</p>
     $|</body>
     $|</html>
     $|

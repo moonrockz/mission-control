@@ -34,8 +34,11 @@ priv struct TestView {
 }
 
 ///|
-fn TestView::TestView(surface~ : @app.Surface = Browser) -> TestView {
-  { app: { calls: [], }, model: Model::Model(surface~), page: [], }
+fn TestView::TestView(
+  surface~ : @app.Surface = Browser,
+  instance~ : @app.InstanceName = @app.InstanceName::of_channel(Stable),
+) -> TestView {
+  { app: { calls: [], }, model: Model::Model(surface~, instance~), page: [], }
 }
 
 ///|
@@ -171,17 +174,10 @@ test "a view reads the instance and the projects after each connection" {
 }
 
 ///|
-test "the title of the page has the name of the instance, if it is not stable" {
-  let view = TestView()
-  view.send(InfoRead(info()))
-  view.send(InfoRead(info(instance="nightly")))
-  assert_eq(view.take_page(), [
-    SetTitle("Mission Control"),
-    SetTitle("Mission Control (nightly)"),
-  ])
-  assert_eq(view.model.other_instance(), Some("nightly"))
-  view.send(InfoRead(info()))
-  assert_eq(view.model.other_instance(), None)
+test "a view has the name of its instance before it connects, if it is not stable" {
+  let nightly = TestView(instance=@app.InstanceName("nightly"))
+  assert_eq(nightly.model.other_instance(), Some("nightly"))
+  assert_eq(TestView().model.other_instance(), None)
 }
 
 ///|
@@ -222,7 +218,7 @@ test "the address of the page opens a project" {
   assert_true(view.model.open is None)
   view.send(HashChanged(Some(id(2))))
   assert_eq(view.waiting(), ["app:open_project"])
-  assert_eq(view.take_page(), [SetTitle("Mission Control"), KeepFocus])
+  assert_eq(view.take_page(), [KeepFocus])
 }
 
 ///|

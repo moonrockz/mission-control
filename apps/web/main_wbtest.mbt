@@ -9,6 +9,16 @@ test "the server marks the page of a desktop window" {
 }
 
 ///|
+test "the server names the instance in the page" {
+  assert_eq(["nightly", "stable", "", "No name"].map(instance_of_mark), [
+    @app.InstanceName("nightly"),
+    @app.InstanceName("stable"),
+    @app.InstanceName("stable"),
+    @app.InstanceName("stable"),
+  ])
+}
+
+///|
 /// The states of the connection of a page whose server does not answer.
 async fn first_states(key : String) -> Array[ConnectionState] {
   let connection = page_connection("http://127.0.0.1:1", key)

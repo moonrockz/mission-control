@@ -24,6 +24,7 @@ Commit the file with the change. `mise run validate` makes the script again and 
 The server of Mission Control gives the page. The script needs:
 
 - an element with the ID `app`, where it mounts;
+- the name of the instance in `data-instance` on the `html` element. A view that cannot connect needs it for the command that opens Mission Control again;
 - `data-surface="desktop"` on the `html` element in a window of the desktop app, and no such attribute in a browser;
 - the view key in `localStorage`, under `mission-control-view-key`. Without a valid key the page says how to open Mission Control again;
 - `/hub` and `/session` on the origin of the page.
@@ -36,7 +37,7 @@ The theme is the one of the operating system. The address of the page has the op
 - `model.mbt` has the state and its rules. `step` is pure: it gives the next state and the effects. `update` makes Rabbita commands of the effects.
 - `actions.mbt` has the operations of the user: open a project, add, remove and stop. `actions(model)` gives the ones of a view, and `finds` is the search for them.
 - `palette.mbt` has the command palette and its shortcuts.
-- `view.mbt` has the screen, the colors and the subscriptions. `app(connection, surface~, mac~)` is the UI.
+- `view.mbt` has the screen, the colors and the subscriptions. `app(connection, surface~, instance~, mac~)` is the UI.
 - `connection.mbt` has the connection to the server.
 
 A control and an entry of the palette for the same operation send the same message, `ActionChosen(action)`. `Action::enabled` says if the operation is possible now. The controls show it, and `step` ignores an operation that is not possible. To add an operation, add a case to `Action`.

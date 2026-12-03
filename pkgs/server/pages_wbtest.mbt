@@ -87,7 +87,11 @@ async test "the page and its script" {
     let browser = open_session(running)
     let page = browser.page("GET /")
     assert_eq(page.status, 200)
-    assert_true(page.body.has_prefix("<!doctype html>\n<html lang=\"en\">\n"))
+    assert_true(
+      page.body.has_prefix(
+        "<!doctype html>\n<html lang=\"en\" data-instance=\"dev\">\n",
+      ),
+    )
     assert_true(page.body.contains("<title>Mission Control (dev)</title>"))
     assert_true(page.body.contains("<div id=\"app\"></div>"))
     assert_true(page.body.contains("<script src=\"/app.js\"></script>"))
@@ -101,7 +105,9 @@ async test "the page and its script" {
     )
     let window = open_session(running, query="surface=desktop").page("GET /")
     assert_true(
-      window.body.contains("<html lang=\"en\" data-surface=\"desktop\">"),
+      window.body.contains(
+        "<html lang=\"en\" data-instance=\"dev\" data-surface=\"desktop\">",
+      ),
     )
     // A query that is not a link does not change the page.
     assert_eq(browser.page("GET /?x=1").body, page.body)
@@ -136,16 +142,21 @@ async test "each page has an empty icon that its policy permits" {
 }
 
 ///|
-async test "the title has the name of each instance that is not stable" {
+async test "the pages name the instance" {
   with_place(async fn(place) {
     for
       item in [
-        ("stable", "Mission Control"),
-        ("nightly", "Mission Control (nightly)"),
+        ("stable", "Mission Control", "mission-control web"),
+        (
+          "nightly", "Mission Control (nightly)", "mission-control web --instance nightly",
+        ),
       ] {
       place.serve(place.options(instance=item.0), (running, _) => {
         let page = open_session(running).page("GET /")
         assert_eq(between(page.body, "<title>", "</title>"), item.1)
+        assert_eq(between(page.body, "data-instance=\"", "\""), item.0)
+        let refused = send(running.port, "GET /")
+        assert_eq(between(refused.body, "<code>", "</code>"), item.2)
       })
     }
   })

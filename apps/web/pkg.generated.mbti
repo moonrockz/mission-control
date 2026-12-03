@@ -13,7 +13,7 @@ import {
 // Values
 pub fn actions(Model) -> ReadOnlyArray[Action]
 
-pub fn app(Connection, surface~ : @app.Surface, mac~ : Bool) -> @rabbita.Val[@html.Html]
+pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, mac~ : Bool) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
@@ -142,19 +142,19 @@ pub fn Direction::to_repr(Self) -> @debug.Repr
 pub struct Model {
   connection : ConnectionState
   surface : @app.Surface
+  instance : @app.InstanceName
   info : @app.AppInfo?
   projects : ReadOnlyArray[@app.Project]?
   open : @app.ProjectId?
   dialog : Dialog
   notice : String?
 }
-pub fn Model::Model(surface~ : @app.Surface) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName) -> Self
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::is_over(Self) -> Bool
 pub fn Model::not_equal(Self, Self) -> Bool
 pub fn Model::open_project(Self) -> @app.Project?
 pub fn Model::other_instance(Self) -> String?
-pub fn Model::page_title(Self) -> String
 pub fn Model::to_repr(Self) -> @debug.Repr
 
 pub(all) enum Msg {

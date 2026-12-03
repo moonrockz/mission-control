@@ -113,6 +113,28 @@ test "instance names that are always valid" {
 }
 
 ///|
+test "the command that opens a view names each instance that is not stable" {
+  let stable = @app.InstanceName("stable")
+  let other = @app.InstanceName("review-42")
+  inspect(
+    @app.Surface::Browser.open_command(stable),
+    content="mission-control web",
+  )
+  inspect(
+    @app.Surface::Desktop.open_command(stable),
+    content="mission-control desktop",
+  )
+  inspect(
+    @app.Surface::Browser.open_command(other),
+    content="mission-control web --instance review-42",
+  )
+  inspect(
+    @app.Surface::Desktop.open_command(other),
+    content="mission-control desktop --instance review-42",
+  )
+}
+
+///|
 test "project IDs start at 1" {
   assert_eq(@app.ProjectId::ProjectId(1).to_int(), 1)
   assert_eq(@app.ProjectId::ProjectId(2147483647).to_int(), 2147483647)

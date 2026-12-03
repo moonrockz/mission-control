@@ -221,6 +221,7 @@ pub(all) enum Surface {
 pub fn Surface::equal(Self, Self) -> Bool
 pub fn Surface::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Surface::not_equal(Self, Self) -> Bool
+pub fn Surface::open_command(Self, InstanceName) -> String
 pub fn Surface::to_json(Self) -> @json.Json
 pub fn Surface::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Surface
