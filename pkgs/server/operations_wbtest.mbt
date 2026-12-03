@@ -23,11 +23,15 @@ fn millis(value : Int64) -> @app.UnixMillis raise {
 }
 
 ///|
-/// Runs a test with a new app. Its clock gives 1000, 1001, 1002 and so on. It
-/// has a short limit for the state of a folder.
+/// Runs a test with a new app. Its clock gives 1000, 1001, 1002 and so on.
+///
+/// The limit for the state of a folder is long. `moonbitlang/async` measures time with
+/// the clock of the system, so with a short limit a step of that clock, or a pause of the
+/// machine, makes a folder `Missing` that is there. Only a test with a held folder has a
+/// short limit.
 async fn with_case(
   run : async (Case) -> Unit,
-  limit~ : Duration = Duration(200),
+  limit~ : Duration = Duration(60_000),
 ) -> Unit {
   with_limited_folder("mc-app-", async fn(folder) {
     let platform = test_platform()
@@ -445,7 +449,7 @@ fn Case::projects_in(self : Case, index : Int32) -> Array[@app.Project] raise {
 
 ///|
 async test "a folder that does not answer stops no project command" {
-  with_case(async fn(case) {
+  with_case(limit=Duration(200), async fn(case) {
     let docs = case.make("docs")
     let held = case.make("held")
     for path in [docs, held] {
@@ -472,7 +476,7 @@ async test "a folder that does not answer stops no project command" {
 
 ///|
 async test "many calls start one read of a folder that does not answer" {
-  with_case(async fn(case) {
+  with_case(limit=Duration(200), async fn(case) {
     let held = case.make("held")
     case.add(held) |> ignore
     case.checks.started.clear()
@@ -492,7 +496,7 @@ async test "many calls start one read of a folder that does not answer" {
 
 ///|
 async test "a folder that the call checked is present, also while a read is late" {
-  with_case(async fn(case) {
+  with_case(limit=Duration(200), async fn(case) {
     let held = case.make("held")
     case.add(held) |> ignore
     case.checks.held.insert(held)
