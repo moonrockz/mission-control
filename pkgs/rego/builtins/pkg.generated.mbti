@@ -17,6 +17,7 @@ pub(all) suberror BuiltinError {
   InvalidArity(arity~ : Int32)
   WrongArity(name~ : String, expected~ : Int32, actual~ : Int32)
   EvalFailure(name~ : String, message~ : String)
+  BudgetExceeded(limit~ : Int32)
 }
 pub impl Show for BuiltinError
 
@@ -36,10 +37,12 @@ pub fn BuiltinContext::chain_metadata(Self) -> @value.Value?
 pub fn BuiltinContext::clock(Self) -> Clock
 pub fn BuiltinContext::empty() -> Self
 pub fn BuiltinContext::random_seed(Self) -> RandomSeed
+pub fn BuiltinContext::remaining_steps(Self) -> Int32?
 pub fn BuiltinContext::rule_metadata(Self) -> @value.Value?
 pub fn BuiltinContext::with_clock(Self, Clock) -> Self
 pub fn BuiltinContext::with_metadata(rule_metadata~ : @value.Value?, chain_metadata~ : @value.Value?) -> Self
 pub fn BuiltinContext::with_random_seed(Self, RandomSeed) -> Self
+pub fn BuiltinContext::with_remaining_steps(Self, Int32) -> Self
 
 type BuiltinEntry
 pub fn BuiltinEntry::arity(Self) -> BuiltinArity

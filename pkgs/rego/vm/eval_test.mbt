@@ -294,3 +294,47 @@ test "EngineOptions injects deterministic Clock and RandomSeed into VM evaluatio
   assert_eq(res1.first_value(), expected)
   assert_eq(res2.first_value(), expected)
 }
+
+///|
+test "numbers.range and numbers.range_step honor StepBudget without huge allocation" {
+  let opts = @vm.EngineOptions::default().with_step_budget(@vm.StepBudget(50))
+  let huge_range : Result[@vm.EvalResult, @vm.EvalError] = Ok(
+    eval_policy_query(
+      [],
+      "x := numbers.range(0, 100000000000000000000)",
+      options=opts,
+    ),
+  ) catch {
+    @vm.BudgetExceeded(limit~) => Err(@vm.BudgetExceeded(limit~))
+    err => raise err
+  }
+  assert_eq(huge_range, Err(@vm.BudgetExceeded(limit=50)))
+
+  let huge_step : Result[@vm.EvalResult, @vm.EvalError] = Ok(
+    eval_policy_query(
+      [],
+      "x := numbers.range_step(0, 100000000000000000000, 1)",
+      options=opts,
+    ),
+  ) catch {
+    @vm.BudgetExceeded(limit~) => Err(@vm.BudgetExceeded(limit~))
+    err => raise err
+  }
+  assert_eq(huge_step, Err(@vm.BudgetExceeded(limit=50)))
+
+  let small_ok = eval_policy_query(
+    [],
+    "numbers.range_step(0, 10, 5)",
+    options=opts,
+  )
+  assert_eq(
+    small_ok.first_value(),
+    Some(
+      @value.Value::array([
+        @value.Value::int(0),
+        @value.Value::int(5),
+        @value.Value::int(10),
+      ]),
+    ),
+  )
+}

@@ -194,6 +194,17 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       .any(f => f.message.contains(fragment))
     @expect.expect(matched).to_equal(true)
   })
+  setup.then3(
+    "the rule {string} reports an {string} finding mentioning {string}",
+    (rule : String, severity : String, fragment : String) => {
+      let want_sev = severity_named(severity)
+      let matched = world
+        .validated()
+        .of_rule(@okf.RuleName(rule))
+        .any(f => f.severity == want_sev && f.message.contains(fragment))
+      @expect.expect(matched).to_equal(true)
+    },
+  )
   setup.then2("the rule {string} replaces {string}", (
     rule : String,
     old : String,

@@ -427,6 +427,7 @@ fn eval_rego_rule_issues(
         @okf.Issue::pack(
           origin_path,
           "rego rule `\{rule_label}` failed during evaluation: \{err}",
+          severity=Error,
         ),
       )
       return out

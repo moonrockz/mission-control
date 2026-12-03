@@ -79,13 +79,16 @@ pub struct Finding {
 }
 
 ///|
-/// What a rule reports. Validation adds the rule name and the severity.
+/// What a rule reports. Validation adds the rule name and the severity unless
+/// the issue sets an explicit severity override (for example, an `Error`
+/// diagnostic when evaluating a rule fails at runtime).
 #derive(Eq, Debug)
 pub struct Issue {
   subject : FindingSubject
   line : Int32?
   message : String
   hint : String?
+  severity : Severity?
 }
 
 ///|
@@ -97,7 +100,13 @@ pub fn Issue::at(
   line? : Int32,
   hint? : String,
 ) -> Issue {
-  { subject: InBundle(bundle.label(), doc.path()), line, message, hint, }
+  {
+    subject: InBundle(bundle.label(), doc.path()),
+    line,
+    message,
+    hint,
+    severity: None,
+  }
 }
 
 ///|
@@ -108,7 +117,13 @@ pub fn Issue::in_bundle(
   line? : Int32,
   hint? : String,
 ) -> Issue {
-  { subject: InBundle(key.bundle, key.path), line, message, hint, }
+  {
+    subject: InBundle(key.bundle, key.path),
+    line,
+    message,
+    hint,
+    severity: None,
+  }
 }
 
 ///|
@@ -118,24 +133,27 @@ pub fn Issue::stray(
   message : String,
   hint? : String,
 ) -> Issue {
-  { subject: Stray(path), line: None, message, hint, }
+  { subject: Stray(path), line: None, message, hint, severity: None, }
 }
 
 ///|
 /// An issue about the validation config.
 pub fn Issue::config(message : String, hint? : String) -> Issue {
-  { subject: ConfigSubject, line: None, message, hint, }
+  { subject: ConfigSubject, line: None, message, hint, severity: None, }
 }
 
 ///|
 /// An issue about a rule pack, by the path that the caller gave for it.
+/// Optional `severity` overrides the rule's configured severity (for example,
+/// reporting a runtime evaluation failure at `Error` severity).
 pub fn Issue::pack(
   path : String,
   message : String,
   line? : Int32,
   hint? : String,
+  severity? : Severity,
 ) -> Issue {
-  { subject: PackSubject(path), line, message, hint, }
+  { subject: PackSubject(path), line, message, hint, severity, }
 }
 
 ///|
@@ -454,7 +472,7 @@ pub fn validate(
       }
       for issue in (rule.check)(context) {
         findings.push({
-          severity,
+          severity: issue.severity.unwrap_or(severity),
           rule: rule.name,
           subject: issue.subject,
           line: issue.line,

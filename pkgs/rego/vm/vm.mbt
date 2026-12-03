@@ -14,6 +14,27 @@ fn StepCounter::tick(self : StepCounter) -> Unit raise EvalError {
 }
 
 ///|
+fn StepCounter::remaining(self : StepCounter) -> Int32 {
+  if self.steps >= self.limit {
+    0
+  } else {
+    self.limit - self.steps
+  }
+}
+
+///|
+fn StepCounter::charge(self : StepCounter, n : Int32) -> Unit raise EvalError {
+  if n <= 0 {
+    return
+  }
+  if n > self.limit - self.steps {
+    self.steps = self.limit + 1
+    raise BudgetExceeded(limit=self.limit)
+  }
+  self.steps += n
+}
+
+///|
 /// Replacement value stored in a `WithScope` overlay.
 priv enum OverlayValue {
   OverlayVal(@value.Value)
@@ -1156,7 +1177,10 @@ fn VmState::eval_builtin(
     }
   }
   guard self.policy.builtins().get(name) is Some(entry) else { return None }
-  let res = entry.call(args, meta) catch {
+  let call_meta = meta.with_remaining_steps(self.counter.remaining())
+  let res = entry.call(args, call_meta) catch {
+    @builtins.BudgetExceeded(..) =>
+      raise BudgetExceeded(limit=self.counter.limit)
     @builtins.EvalFailure(name=bn, message~) =>
       if self.options.strict_builtin_errors {
         raise BuiltinFailure(name=bn, message~)
@@ -1165,6 +1189,11 @@ fn VmState::eval_builtin(
       }
     @builtins.WrongArity(..) => return None
     _ => return None
+  }
+  let name_text = name.to_string()
+  if (name_text == "numbers.range" || name_text == "numbers.range_step") &&
+    res is Some(@value.Array(items)) {
+    self.counter.charge(items.length())
   }
   res
 }

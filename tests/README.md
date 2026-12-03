@@ -173,10 +173,10 @@ strict Rego v1 module and query in the vendored OPA `v1.23.0` compliance corpus
 in `rego-fixtures/README.md`), checks lossless CST round-trip
 (`cst.to_source() == original`) and AST lowering, and verifies the
 oracle-confirmed negative syntax fixtures under `rego-fixtures/negative/`.
-`eval_corpus_wbtest.mbt` compiles and evaluates all 1,919 active Tier-1 and
-Tier-2 cases across 91 suites in the vendored OPA `v1.23.0` compliance corpus
-on the Plan VM, checking `want_result` and `want_error_code` with an explicit
-manifest for out-of-core host-I/O/crypto/network suites.
+`eval_corpus_wbtest.mbt` compiles and evaluates all 1,917 active Tier-1 and
+Tier-2 cases across 90 suites in the vendored OPA `v1.23.0` compliance corpus
+on the Plan VM, checking `want_result` and structured `want_error_code` with an
+explicit manifest for out-of-core host-I/O/crypto/network suites.
 
 `rego-laws/` runs thirteen QuickCheck properties on all four targets (`wasm`,
 `wasm-gc`, `js` and `native`): lossless CST round-trip and deterministic AST

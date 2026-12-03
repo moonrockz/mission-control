@@ -300,13 +300,22 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
       _ => Err(eval_err("to_number", "unsupported operand type"))
     }
   })
-  add_fn(list, "numbers.range", 2, (args, _) => {
+  add_fn(list, "numbers.range", 2, (args, ctx) => {
     match (args[0], args[1]) {
       (Number(a), Number(b)) => {
         guard (a.to_bigint(), b.to_bigint()) is (Some(lo), Some(hi)) else {
           return Err(eval_err("numbers.range", "operands must be integers"))
         }
         let one = @bigint.BigInt::from_int(1)
+        let span = if lo <= hi { hi - lo } else { lo - hi }
+        let count = span + one
+        let max_len = match ctx.remaining_steps() {
+          Some(rem) => if rem < 0 { 0 } else { rem }
+          None => 100_000
+        }
+        if count > @bigint.BigInt::from_int(max_len) {
+          return Err(BudgetExceeded(limit=max_len))
+        }
         let out : Array[@value.Value] = []
         if lo <= hi {
           let mut cur = lo
@@ -326,7 +335,7 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
       _ => Err(eval_err("numbers.range", "operands must be integers"))
     }
   })
-  add_fn(list, "numbers.range_step", 3, (args, _) => {
+  add_fn(list, "numbers.range_step", 3, (args, ctx) => {
     match (args[0], args[1], args[2]) {
       (Number(a), Number(b), Number(s)) => {
         guard (a.to_bigint(), b.to_bigint(), s.to_bigint())
@@ -338,6 +347,16 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
         let zero = @bigint.BigInt::from_int(0)
         if step <= zero {
           return Err(eval_err("numbers.range_step", "step must be positive"))
+        }
+        let one = @bigint.BigInt::from_int(1)
+        let span = if lo <= hi { hi - lo } else { lo - hi }
+        let count = span / step + one
+        let max_len = match ctx.remaining_steps() {
+          Some(rem) => if rem < 0 { 0 } else { rem }
+          None => 100_000
+        }
+        if count > @bigint.BigInt::from_int(max_len) {
+          return Err(BudgetExceeded(limit=max_len))
         }
         let out : Array[@value.Value] = []
         if lo <= hi {

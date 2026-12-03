@@ -201,5 +201,5 @@ Feature: Rego validation rules
       }
       """
     When the knowledge at "/docs" is validated with the rule layers
-    Then the rule "runaway-check" reports a finding mentioning "budget"
+    Then the rule "runaway-check" reports an "error" finding mentioning "budget"
     And the rule "healthy-check" reports "still runs"

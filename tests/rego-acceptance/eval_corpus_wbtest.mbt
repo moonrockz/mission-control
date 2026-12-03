@@ -2,21 +2,21 @@
 /// Explicit evaluation compliance manifest partitioning all 128 vendored OPA
 /// `v1.23.0` suites under `tests/rego-fixtures/opa-v1/`:
 ///
-/// 1. `out_of_core_suites`: host I/O, crypto, JWT, networking, GraphQL,
-///    JSON Schema, AWS provider, internal OPA IR planner, and Rego v2 preview
-///    suites outside `moonrockz/rego` core.
-/// 2. All remaining 91 suites (Tier-1 + Tier-2 pure standard library) are
+/// 1. `out_of_core_suites`: host I/O (`http.send`), crypto, JWT, networking,
+///    GraphQL, JSON Schema, AWS provider, internal OPA IR planner, and Rego v2
+///    preview suites outside `moonrockz/rego` core.
+/// 2. All remaining 90 suites (Tier-1 + Tier-2 pure standard library) are
 ///    active and verified by the Plan VM.
 let out_of_core_suites : Array[String] = [
   "cryptohmacequal", "cryptohmacmd5", "cryptohmacsha1", "cryptohmacsha256", "cryptohmacsha512",
   "cryptomd5", "cryptoparsersaprivatekeys", "cryptosha1", "cryptosha256", "cryptox509parseandverifycertificates",
   "cryptox509parsecertificaterequest", "cryptox509parsecertificates", "cryptox509parsekeypair",
-  "cryptox509parsersaprivatekey", "graphql", "jsonschema", "jwtbuiltins", "jwtdecodeverify",
-  "jwtencodesign", "jwtencodesignheadererrors", "jwtencodesignpayloaderrors", "jwtencodesignraw",
-  "jwtverifyeddsa", "jwtverifyhs256", "jwtverifyhs384", "jwtverifyhs512", "jwtverifyrsa",
-  "logic_operators", "netcidrcontains", "netcidrcontainsmatches", "netcidrexpand",
-  "netcidrintersects", "netcidrisvalid", "netcidrmerge", "netlookupipaddr", "planner-ir",
-  "providers-aws",
+  "cryptox509parsersaprivatekey", "graphql", "invalidkeyerror", "jsonschema", "jwtbuiltins",
+  "jwtdecodeverify", "jwtencodesign", "jwtencodesignheadererrors", "jwtencodesignpayloaderrors",
+  "jwtencodesignraw", "jwtverifyeddsa", "jwtverifyhs256", "jwtverifyhs384", "jwtverifyhs512",
+  "jwtverifyrsa", "logic_operators", "netcidrcontains", "netcidrcontainsmatches",
+  "netcidrexpand", "netcidrintersects", "netcidrisvalid", "netcidrmerge", "netlookupipaddr",
+  "planner-ir", "providers-aws",
 ]
 
 ///|
@@ -145,6 +145,41 @@ fn rows_to_binding_objects(
 }
 
 ///|
+
+///|
+priv enum CorpusErrorKind {
+  ParseOrLower(String)
+  Compile(String)
+  EvalConflict(String)
+  EvalBuiltin(String)
+  BudgetExceeded(Int32)
+}
+
+///|
+fn CorpusErrorKind::describe(self : CorpusErrorKind) -> String {
+  match self {
+    ParseOrLower(msg) => "lower: \{msg}"
+    Compile(msg) => "compile: \{msg}"
+    EvalConflict(msg) => "eval_conflict_error: \{msg}"
+    EvalBuiltin(msg) => "eval_builtin_error: \{msg}"
+    BudgetExceeded(limit) => "budget_exceeded: \{limit}"
+  }
+}
+
+///|
+fn CorpusErrorKind::matches_want_code(
+  self : CorpusErrorKind,
+  want_code : String,
+) -> Bool {
+  match (want_code, self) {
+    ("eval_conflict_error", EvalConflict(_)) => true
+    ("eval_builtin_error", EvalBuiltin(_)) => true
+    ("eval_type_error", EvalBuiltin(_)) => true
+    _ => false
+  }
+}
+
+///|
 test "OPA v1.23.0 active Tier-1 and Tier-2 evaluation compliance corpus passes 100%" {
   let files : Array[(String, String)] = []
   collect_active_corpus_files(files)
@@ -234,7 +269,7 @@ test "OPA v1.23.0 active Tier-1 and Tier-2 evaluation compliance corpus passes 1
           .with_clock(corpus_clock)
           .with_strict_builtin_errors(strict)
 
-        let outcome : Result[@vm.EvalResult, String] = try {
+        let outcome : Result[@vm.EvalResult, CorpusErrorKind] = try {
           let policy = @rego.compile_sources(mod_srcs, builtins=corpus_builtins)
           let res = @rego.eval_query_source(
             policy,
@@ -245,14 +280,13 @@ test "OPA v1.23.0 active Tier-1 and Tier-2 evaluation compliance corpus passes 1
           )
           Ok(res)
         } catch {
-          @rego.Lower(e) => Err("lower: \{e}")
-          @rego.Compile(e) => Err("compile: \{e}")
+          @rego.Lower(e) => Err(ParseOrLower("\{e}"))
+          @rego.Compile(e) => Err(Compile("\{e}"))
           @rego.Eval(@vm.Conflict(path~, message~)) =>
-            Err("eval_conflict_error: \{path}: \{message}")
+            Err(EvalConflict("\{path}: \{message}"))
           @rego.Eval(@vm.BuiltinFailure(name~, message~)) =>
-            Err("eval_builtin_error: \{name}: \{message}")
-          @rego.Eval(@vm.BudgetExceeded(limit~)) =>
-            Err("budget_exceeded: \{limit}")
+            Err(EvalBuiltin("\{name}: \{message}"))
+          @rego.Eval(@vm.BudgetExceeded(limit~)) => Err(BudgetExceeded(limit))
         }
 
         let mut ok = true
@@ -264,18 +298,17 @@ test "OPA v1.23.0 active Tier-1 and Tier-2 evaluation compliance corpus passes 1
                 ok = false
                 reason = "expected error `\{code}`, got Ok"
               }
-              Err(msg) =>
-                if code == "eval_conflict_error" &&
-                  !msg.has_prefix("eval_conflict_error") {
+              Err(err_kind) =>
+                if !err_kind.matches_want_code(code) {
                   ok = false
-                  reason = "expected eval_conflict_error, got \{msg}"
+                  reason = "expected `\{code}`, got \{err_kind.describe()}"
                 }
             }
           None =>
             match outcome {
-              Err(msg) => {
+              Err(err_kind) => {
                 ok = false
-                reason = "unexpected error: \{msg}"
+                reason = "unexpected error: \{err_kind.describe()}"
               }
               Ok(res) =>
                 match c.get("want_result") {

@@ -11,6 +11,8 @@ pub(all) suberror BuiltinError {
   /// Built-in raised a hard error (for example division by zero in strict mode
   /// or invalid format string).
   EvalFailure(name~ : String, message~ : String)
+  /// Built-in work exceeded the remaining VM step budget.
+  BudgetExceeded(limit~ : Int32)
 }
 
 ///|
@@ -25,6 +27,8 @@ pub impl Show for BuiltinError with fn output(self, logger) {
       )
     EvalFailure(name~, message~) =>
       logger.write_string("built-in `\{name}` failed: \{message}")
+    BudgetExceeded(limit~) =>
+      logger.write_string("built-in exceeded remaining step budget of \{limit}")
   }
 }
 
@@ -272,6 +276,7 @@ struct BuiltinContext {
   chain_metadata : @value.Value?
   clock : Clock
   random_seed : RandomSeed
+  remaining_steps : Int32?
 }
 
 ///|
@@ -283,6 +288,7 @@ pub fn BuiltinContext::empty() -> BuiltinContext {
     chain_metadata: None,
     clock: Clock::epoch(),
     random_seed: RandomSeed::default(),
+    remaining_steps: None,
   }
 }
 
@@ -297,6 +303,7 @@ pub fn BuiltinContext::with_metadata(
     chain_metadata,
     clock: Clock::epoch(),
     random_seed: RandomSeed::default(),
+    remaining_steps: None,
   }
 }
 
@@ -316,6 +323,16 @@ pub fn BuiltinContext::with_random_seed(
   random_seed : RandomSeed,
 ) -> BuiltinContext {
   { ..self, random_seed, }
+}
+
+///|
+/// Returns a copy of this context carrying the remaining VM step budget for
+/// allocation-heavy built-ins such as `numbers.range`.
+pub fn BuiltinContext::with_remaining_steps(
+  self : BuiltinContext,
+  remaining_steps : Int32,
+) -> BuiltinContext {
+  { ..self, remaining_steps: Some(remaining_steps), }
 }
 
 ///|
@@ -340,6 +357,12 @@ pub fn BuiltinContext::clock(self : BuiltinContext) -> Clock {
 /// Returns the explicit injected `RandomSeed` for `rand.intn` and `uuid.rfc4122`.
 pub fn BuiltinContext::random_seed(self : BuiltinContext) -> RandomSeed {
   self.random_seed
+}
+
+///|
+/// Returns the remaining VM step budget available to this built-in call, if set.
+pub fn BuiltinContext::remaining_steps(self : BuiltinContext) -> Int32? {
+  self.remaining_steps
 }
 
 ///|
