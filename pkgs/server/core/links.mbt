@@ -34,6 +34,10 @@ fn Link::is_live(self : Link, now : @app.UnixMillis) -> Bool {
 /// clock went back, it also works while the time is less than 10 minutes before
 /// its issue, and not at an earlier time. A clock that goes back by a day then
 /// does not make the link work for a day.
+///
+/// A link that stopped can work again if the clock of the machine goes back to a
+/// time near its issue. This ends at the next `issue`, which removes the links
+/// that do not work at that time.
 #derive(Eq, Debug)
 struct Links {
   links : Array[Link]

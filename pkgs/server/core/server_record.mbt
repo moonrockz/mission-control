@@ -41,8 +41,9 @@ pub(all) enum RecordDamage {
 pub(all) suberror ServerRecordError {
   /// The text is not a record of format 1.
   Damaged(RecordDamage)
-  /// A newer version wrote the record, with this format number.
-  NewerFormat(Int64)
+  /// The record has a format that is newer than this version knows. A format
+  /// above 2147483647 has the value 2147483647 here.
+  NewerFormat(Int32)
 }
 
 ///|
@@ -131,13 +132,10 @@ pub fn ServerRecord::of_text(
 ) -> ServerRecord raise ServerRecordError {
   let json = @json.parse(text) catch { _ => raise Damaged(NotJson) }
   guard json is Object(fields) else { raise Damaged(NotObject) }
-  let format : Double = record_field(fields, "format")
-  guard format >= record_format.to_double() && format == format.floor() else {
-    raise Damaged(BadField("format"))
+  let { format, } : SavedFormat = @json.from_json(json) catch {
+    _ => raise Damaged(BadField("format"))
   }
-  guard format == record_format.to_double() else {
-    raise NewerFormat(format.to_int64())
-  }
+  guard format <= record_format else { raise NewerFormat(format) }
   let state : String = record_field(fields, "state")
   match state {
     "running" => {

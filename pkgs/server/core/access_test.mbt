@@ -154,6 +154,22 @@ test "a clock that went back does not make a link work without a limit" {
 }
 
 ///|
+test "a stopped link can work again until the next issue" {
+  let text = secret_of(b'\x01').to_text()
+  let links = @core.Links::empty().issue(
+    secret_of(b'\x01'),
+    browser_grant,
+    time_of(0L),
+  )
+  let stopped = time_of(600_000L)
+  let back = time_of(599_999L)
+  assert_eq(links.redeem(text, stopped), None)
+  assert_eq(links.redeem(text, back), Some(browser_grant))
+  let next = links.issue(secret_of(b'\x02'), browser_grant, stopped)
+  assert_eq(next.redeem(text, back), None)
+}
+
+///|
 test "each link has its own token and grant" {
   let now = time_of(0L)
   let desktop_grant : @core.Grant = { surface: Desktop, project: None, }
@@ -560,6 +576,28 @@ test "the text of each server record" {
 }
 
 ///|
+test "a secret with the characters of base64url makes the round trip" {
+  for
+    item in [
+      (
+        Bytes::makei(33, i => [b'\xFB', b'\xEF', b'\xBE'][i % 3]),
+        "-".repeat(44),
+      ),
+      (Bytes::make(32, b'\xFF'), "_".repeat(42) + "8"),
+    ] {
+    let (bytes, text) = item
+    assert_record(
+      Running(
+        port=port_of(3090),
+        version=@contracts.Version::Version("0.5.0"),
+        secret=@core.Secret::of_bytes(bytes),
+      ),
+      "{\"format\":1,\"state\":\"running\",\"port\":3090,\"version\":\"0.5.0\",\"secret\":\"\{text}\"}",
+    )
+  }
+}
+
+///|
 test "a record of format 1 can have unknown fields" {
   assert_eq(
     @core.ServerRecord::of_text(
@@ -573,12 +611,31 @@ test "a record of format 1 can have unknown fields" {
 test "a record of a newer format" {
   for
     item in [
-      ("{\"format\":2}", 2L),
-      ("{\"format\":2,\"state\":\"paused\",\"port\":\"x\"}", 2L),
-      ("{\"format\":4294967296}", 4294967296L),
+      ("{\"format\":2}", 2),
+      ("{\"format\":2,\"state\":\"paused\",\"port\":\"x\"}", 2),
+      ("{\"format\":2147483646}", 2147483646),
     ] {
     let (text, format) = item
     assert_eq(record_error(text), Some(NewerFormat(format)), msg=text)
+  }
+}
+
+///|
+test "a record format that is too large for the error is newer" {
+  for
+    format in [
+      "2147483647",
+      "2147483648",
+      "4294967296",
+      "1e300",
+      "1e400",
+      "9".repeat(400),
+    ] {
+    assert_eq(
+      record_error("{\"format\":\{format}}"),
+      Some(NewerFormat(2147483647)),
+      msg=format,
+    )
   }
 }
 
@@ -598,7 +655,15 @@ test "a damaged record" {
       ("{\"format\":0}", "format"),
       ("{\"format\":-1}", "format"),
       ("{\"format\":1.5}", "format"),
+      ("{\"format\":2147483648.5}", "format"),
+      ("{\"format\":-1e400}", "format"),
       ("{\"format\":\"2\"}", "format"),
+      // The JSON decoder of `Double` reads these texts as numbers.
+      ("{\"format\":\"Infinity\"}", "format"),
+      ("{\"format\":\"-Infinity\"}", "format"),
+      ("{\"format\":\"NaN\"}", "format"),
+      ("{\"format\":true}", "format"),
+      ("{\"format\":[2]}", "format"),
       ("{\"format\":null}", "format"),
       ("{\"format\":1}", "state"),
       ("{\"format\":1,\"state\":\"paused\"}", "state"),

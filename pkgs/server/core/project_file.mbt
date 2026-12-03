@@ -58,9 +58,6 @@ pub fn ProjectList::of_file_text(
     error => raise Damaged("the text is not JSON: \{error}")
   }
   let { format, } : SavedFormat = project_file_part(json)
-  guard format >= 1 else {
-    raise Damaged("/format: the format \{format} is less than 1")
-  }
   guard format <= project_file_format else { raise NewerFormat(format) }
   let { next, projects, } : SavedList = project_file_part(json)
   let entries : Array[Entry] = []
@@ -96,25 +93,6 @@ fn[T : @json.FromJson] project_file_part(
         "" => raise Damaged(message)
         place => raise Damaged("\{place}: \{message}")
       }
-  }
-}
-
-///|
-/// The only field that each format has.
-priv struct SavedFormat {
-  format : Int32
-}
-
-///|
-impl @json.FromJson for SavedFormat with fn from_json(json, path) {
-  // A format that `Int32` cannot hold is newer too, and not damaged.
-  if json is Object(fields) &&
-    fields.get("format") is Some(Number(number, ..)) &&
-    number > project_largest_int.to_double() &&
-    number == number.floor() {
-    { format: project_largest_int, }
-  } else {
-    { format: project_file_field(json, path, "format"), }
   }
 }
 
