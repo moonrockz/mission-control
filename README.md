@@ -42,7 +42,7 @@ Open the web UI with the current folder as a project:
 mission-control web .
 ```
 
-`mission-control desktop .` opens the same page in its own window. This needs the desktop app, which has no download yet: `mise run desktop:install` builds and installs it. It was tried by hand on Windows only. See [Desktop window](docs/guides/desktop.md).
+`mission-control desktop . --instance dev` opens the same page in its own window. This needs the desktop app, which has no download yet: `mise run desktop:install` builds it and installs it for the instance `dev`. It was tried by hand on Windows only. See [Desktop window](docs/guides/desktop.md).
 
 A server then runs in the background until `mission-control stop`. A `project` command, such as `mission-control project list`, also starts it. The guide [Web UI and projects](docs/guides/web-ui.md) has the commands, the instances, the ports and the files.
 
