@@ -6,6 +6,8 @@ Let only the user of the machine open and control Mission Control, because each 
 
 The CLI or the desktop app reads the secret of the server from a private file and asks the server for a link. The first request with that link makes a session, and each later request of the view uses the session.
 
+A session has a cookie and a view key. A browser sends a cookie of `127.0.0.1` to each port of the machine, so another local server can read it. The browser keeps the view key for one origin, and an origin includes the port.
+
 ## ADDED Requirements
 
 ### Requirement: Server secret
@@ -27,7 +29,7 @@ WHEN the CLI or the desktop app asks for a link with the secret, the server SHAL
 - **THEN** the server gives no session and shows the page that says how to get a new link
 
 ### Requirement: Session
-WHEN a view opens a valid link, the server SHALL give a session cookie with the attributes `HttpOnly` and `SameSite=Strict`, and SHALL redirect to an address without the token. The name of the cookie SHALL contain the instance name and the port. The session SHALL be valid until the server ends.
+WHEN a view opens a valid link, the server SHALL give a session cookie with the attributes `HttpOnly` and `SameSite=Strict`, and SHALL send the view to an address without the token. The name of the cookie SHALL contain the instance name and the port. The session SHALL be valid until the server ends.
 
 #### Scenario: Token leaves the address bar
 - **WHEN** a browser opens a valid link
@@ -37,8 +39,26 @@ WHEN a view opens a valid link, the server SHALL give a session cookie with the 
 - **WHEN** one browser opens links of the instances `stable` and `nightly`
 - **THEN** both sessions stay valid
 
+### Requirement: View key
+WHEN a view opens a valid link, the server SHALL also give the view a random key of its session, and the view SHALL keep the key in the storage of its origin. The server SHALL NOT put the key in a cookie or in an address that the browser shows.
+
+#### Scenario: Reload
+- **WHEN** a user reloads a page with a session
+- **THEN** the view connects to the hub with the key that it kept
+
+### Requirement: Hub access
+IF a request for the hub or for the state of the session does not have the cookie and the view key of one session, THEN the server SHALL refuse it with the status 403.
+
+#### Scenario: Another local server reads the cookie
+- **WHEN** a program on another port of the machine gets the session cookie from the browser and sends it to the hub
+- **THEN** the server refuses the request with the status 403
+
+#### Scenario: Keys of two sessions
+- **WHEN** a request for the hub has the cookie of one session and the view key of another session
+- **THEN** the server refuses the request with the status 403
+
 ### Requirement: Requests without a session
-IF a request for the UI or the hub has no valid session, THEN the server SHALL refuse it with the status 403. WHERE the request is for a page, the server SHALL tell the user to run `mission-control web`.
+IF a request for the UI has no valid session cookie, THEN the server SHALL refuse it with the status 403. WHERE the request is for a page, the server SHALL tell the user to run `mission-control web`.
 
 #### Scenario: Address without a link
 - **WHEN** a user opens `http://127.0.0.1:3090/` in a browser without a session

@@ -80,9 +80,11 @@ The request is a query value because the fallback handler has no body. A path fi
 
 ### ACC-1. A secret for programs, a link for views
 
-The CLI reads the secret from `server.json` and sends it in the header `X-Mission-Control-Secret` of each control request. It asks for a link and gets `http://127.0.0.1:3090/?access_token=…`. The browser opens it. The server checks the token, makes a session, sets the cookie `mc_stable_3090`, and redirects to `/#/projects/1`.
+The CLI reads the secret from `server.json` and sends it in the header `X-Mission-Control-Secret` of each control request. It asks for a link and gets `http://127.0.0.1:3090/?access_token=…`. The browser opens it. The server checks the token, makes a session, and gives a small page with the cookie `mc_stable_3090`. The script of that page puts the view key in `localStorage` and replaces the address with `/#/projects/1`.
 
 The server runs for days, so a link works for 10 minutes only. A token for one use is stricter, but then the link in the terminal does not open a second browser. Cookies do not depend on the port, so the port and the instance are in the name of the cookie.
+
+For the same reason, a cookie is not enough. If Ana opens a dev server on `127.0.0.1:5173`, the browser sends `mc_stable_3090` to it, and a program in a container could use it to control Mission Control. The storage of an origin includes the port, so the hub and `/session` need the cookie and the view key. The UI sends the key as the access token of the hub. With the cookie only, a program gets the static page of the UI and no data. The cookie stays, because a browser cannot add a key to the request for a page, and because a script cannot read an `HttpOnly` cookie. A key without a cookie would put all of the access in a value that a script can read.
 
 Each request must have the `Host` `127.0.0.1:<port>`, which stops a name that points to the local machine. An `Origin` must be the origin of the server, which stops a WebSocket from another site, because browsers have no CORS check for a WebSocket.
 
