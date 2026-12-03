@@ -3,6 +3,7 @@ package "moonrockz/mission-control-desktop"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
 }
@@ -67,6 +68,20 @@ pub fn DesktopOption::equal(Self, Self) -> Bool
 pub fn DesktopOption::not_equal(Self, Self) -> Bool
 pub fn DesktopOption::text(Self) -> String
 pub fn DesktopOption::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type InstallPlace
+pub fn InstallPlace::InstallPlace(@app.InstanceName, @core.BaseFolder, @core.Platform) -> Self
+pub fn InstallPlace::equal(Self, Self) -> Bool
+pub fn InstallPlace::folder(Self) -> @core.FolderPath
+pub fn InstallPlace::instance(Self) -> @app.InstanceName
+pub fn InstallPlace::instance_file(Self) -> @core.FolderPath
+pub fn InstallPlace::not_equal(Self, Self) -> Bool
+pub fn InstallPlace::parse(ArrayView[String], @core.BaseFolder, @core.Platform) -> Self raise ArgumentError
+pub fn InstallPlace::program(Self) -> @core.FolderPath
+pub fn InstallPlace::to_json(Self) -> @json.Json
+pub fn InstallPlace::to_repr(Self) -> @debug.Repr
+pub impl @json.ToJson for InstallPlace
 
 // Type aliases
 

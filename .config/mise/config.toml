@@ -80,6 +80,10 @@ run = "moonx scripts/build.mbtx native --release"
 description = "Cross-compile native binaries with zig (args: build targets, then -- and package paths)"
 run = "moonx moonrockz/zig-cross@0.4.1 build"
 
+[tasks."desktop:install"]
+description = "Build the desktop app and install it for the instance dev, or for another one (args: --instance NAME)"
+run = "moonx scripts/desktop-install.mbtx"
+
 [tasks."web:bundle"]
 description = "Build the web UI and write its script into the server package (pkgs/server/ui/bundle.mbt)"
 run = "moonx scripts/web-bundle.mbtx"
