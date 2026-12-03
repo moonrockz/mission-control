@@ -108,13 +108,18 @@ async fn find_program(
       Windows => "\{folder}\\\{name}.exe"
       MacOs | Linux => "\{folder}/\{name}"
     }
-    let is_program = (@fs.kind(path) catch { _ => continue }) is Regular &&
-      (platform is Windows || (@fs.can_execute(path) catch { _ => false }))
-    if is_program {
+    if is_program(path, platform) {
       return Some(path)
     }
   }
   None
+}
+
+///|
+/// True for a file that the system can start.
+async fn is_program(path : String, platform : @core.Platform) -> Bool noraise {
+  (@fs.kind(path) catch { _ => return false }) is Regular &&
+  (platform is Windows || (@fs.can_execute(path) catch { _ => false }))
 }
 
 ///|

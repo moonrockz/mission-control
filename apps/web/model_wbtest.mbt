@@ -54,6 +54,8 @@ fn TestView::send(self : TestView, msg : Msg) -> Unit {
   for effect in effects {
     match effect {
       Call(call) => call.start(self.app.client(), msg => self.send(msg))
+      // The desktop app is also in memory, and the routes have different names.
+      ChooseFolder => ask_folder(self.app.client(), msg => self.send(msg))
       effect => self.page.push(effect)
     }
   }
@@ -404,6 +406,83 @@ test "a lost connection keeps the text of the path" {
   }
   assert_eq(path, "/code/new")
   assert_true(error.contains("the connection to Mission Control ended"))
+}
+
+///|
+/// A desktop view that shows the dialog with this text of the user and waits for the
+/// folder dialog of the system.
+fn browsing_view(text : String) -> TestView raise {
+  let view = connected_view(surface=Desktop)
+  view.send(ActionChosen(AddProject))
+  view.send(PathTyped(text))
+  view.take_page() |> ignore
+  view.send(BrowseChosen)
+  assert_eq(view.waiting(), ["app:choose_folder"])
+  assert_eq(view.model.dialog, AddDialog(path=text, state=Browsing))
+  view
+}
+
+///|
+test "a folder that the user selects in a window is the path" {
+  let view = browsing_view("/old")
+  // The user cannot open a second folder dialog, change the text or send it.
+  view.send(BrowseChosen)
+  view.send(PathTyped("/other"))
+  view.send(AddSubmitted)
+  assert_eq(view.waiting(), ["app:choose_folder"])
+  let chosen : @app.ChosenFolder = { path: Some("/code/docs"), }
+  view.reply("choose_folder", chosen)
+  assert_eq(view.model.dialog, AddDialog(path="/code/docs", state=Typing))
+  assert_eq(view.take_page(), [FocusPath])
+  // The user decides when the server gets the path.
+  assert_eq(view.waiting(), [])
+  view.send(AddSubmitted)
+  assert_eq(view.waiting(), ["app:add_project"])
+}
+
+///|
+test "a folder dialog that the user cancels keeps the text" {
+  let view = browsing_view("/code/rese")
+  let cancelled : @app.ChosenFolder = { path: None, }
+  view.reply("choose_folder", cancelled)
+  assert_eq(view.model.dialog, AddDialog(path="/code/rese", state=Typing))
+  assert_eq(view.take_page(), [FocusPath])
+}
+
+///|
+test "a folder dialog that does not open gives the reason and keeps the text" {
+  let view = browsing_view("/code/rese")
+  view.refuse("choose_folder", "The window is closed.")
+  assert_eq(
+    view.model.dialog,
+    AddDialog(path="/code/rese", state=Refused("The window is closed.")),
+  )
+  assert_eq(view.take_page(), [FocusPath])
+  // The user can try it again.
+  view.send(BrowseChosen)
+  assert_eq(view.waiting(), ["app:choose_folder"])
+}
+
+///|
+test "a folder for a closed dialog changes nothing" {
+  let view = browsing_view("")
+  view.send(CloseDialog)
+  view.send(ActionChosen(AddProject))
+  view.send(PathTyped("/new"))
+  view.take_page() |> ignore
+  let chosen : @app.ChosenFolder = { path: Some("/code/docs"), }
+  view.reply("choose_folder", chosen)
+  assert_eq(view.model.dialog, AddDialog(path="/new", state=Typing))
+  assert_eq(view.take_page(), [])
+}
+
+///|
+test "a browser view does not ask for a folder dialog" {
+  let view = connected_view(surface=Browser)
+  view.send(ActionChosen(AddProject))
+  view.send(BrowseChosen)
+  assert_eq(view.waiting(), [])
+  assert_eq(view.model.dialog, Dialog::add())
 }
 
 ///|

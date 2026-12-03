@@ -124,14 +124,20 @@ pub fn Record::payload(self : Record) -> Json {
     WebReady(w) => {
       fields["instance"] = w.instance.to_json()
       fields["version"] = w.version.to_json()
-      fields["address"] = Json::string(w.address)
+      fields["address"] = Json::string(w.address.to_string())
       fields["link"] = Json::string(w.link)
       put_some(fields, "project", w.project.map(id => id.to_json()))
+    }
+    DesktopStarted(d) => {
+      fields["instance"] = d.instance.to_json()
+      fields["version"] = d.version.to_json()
+      fields["address"] = Json::string(d.address.to_string())
+      put_some(fields, "project", d.project.map(id => id.to_json()))
     }
     ServerStatus(s) => {
       fields["instance"] = s.instance.to_json()
       fields["version"] = s.version.to_json()
-      fields["address"] = Json::string(s.address)
+      fields["address"] = Json::string(s.address.to_string())
       fields["views"] = int_json(s.views.to_int())
     }
     ServerStopped(s) => {

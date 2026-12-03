@@ -42,6 +42,8 @@ pub(all) suberror LaunchFailure {
   NoRuntime(String)
   NoBaseFolder(@core.BaseFolderError)
   NotReadable(path~ : String, reason~ : String)
+  DesktopMissing(asked~ : String?)
+  DesktopNotStarted(path~ : String, reason~ : String)
 }
 pub fn LaunchFailure::equal(Self, Self) -> Bool
 pub fn LaunchFailure::not_equal(Self, Self) -> Bool
@@ -141,6 +143,7 @@ pub fn StopOutcome::to_repr(Self) -> @debug.Repr
 // Traits
 pub(open) trait Launcher {
   async fn start(Self, @app.InstanceName, @core.PortChoice, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure
+  async fn start_desktop(Self, @app.InstanceName, folder~ : @core.FolderPath?, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure
   async fn running(Self, @app.InstanceName?) -> Array[FoundInstance] raise LaunchFailure
   async fn link(Self, ServerInfo, @app.Surface, @app.ProjectId?) -> String raise LaunchFailure
   async fn call(Self, ServerInfo, String, @json.Json) -> @json.Json raise LaunchFailure

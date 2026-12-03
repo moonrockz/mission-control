@@ -1,0 +1,32 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-desktop" @desktop,
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonbit-community/proton",
+  "moonbit-community/proton/command",
+  "moonbit-community/proton_contract",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/os_error",
+  "moonbitlang/async/stdio",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+// Proton has a native window, so it supports native only.
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+options(
+  "native-stub": [
+    "windows_subsystem.c",
+    "message_box.c",
+    "window_icon.c",
+    "linux_window.c",
+    "working_folder.c",
+  ],
+)

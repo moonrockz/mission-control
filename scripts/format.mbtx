@@ -8,7 +8,8 @@ import {
 ----
 
 ///|
-/// Format all MoonBit code in the workspace.
+/// Format all MoonBit code in the workspace and in the desktop app (`apps/desktop-host`), which has its own
+/// `moon.work`.
 ///
 /// Usage: `mise run format`, or `moonx scripts/format.mbtx`.
 
@@ -38,6 +39,10 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 let usage : String = "Usage: mise run format"
 
 ///|
+/// The folders with a `moon.work`.
+let workspaces : Array[String] = [".", "apps/desktop-host"]
+
+///|
 async fn main {
   guard @env.args().length() <= 1 else {
     eprintln(usage)
@@ -45,14 +50,17 @@ async fn main {
     return
   }
   println("🎨 Formatting MoonBit code...")
-  let code = @process.run(
-    "moon",
-    ["fmt"],
-    stdout=@stdio.stdout,
-    stderr=@stdio.stderr,
-  )
-  if code != 0 {
-    ExitCode::Failure.exit()
+  for workspace in workspaces {
+    let code = @process.run(
+      "moon",
+      ["fmt"],
+      cwd=workspace,
+      stdout=@stdio.stdout,
+      stderr=@stdio.stderr,
+    )
+    if code != 0 {
+      ExitCode::Failure.exit()
+    }
   }
   println("✅ Formatting complete")
 }

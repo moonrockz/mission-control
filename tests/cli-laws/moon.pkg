@@ -2,6 +2,7 @@ import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-server/core",
   "moonrockz/okf",
   "moonrockz/expect",
   "moonbitlang/core/quickcheck",

@@ -62,13 +62,35 @@ test "a line writes v first, then the record key" {
 }
 
 ///|
+fn address() -> @core.ServerAddress {
+  @core.ServerAddress("http://127.0.0.1:3093") catch {
+    _ => panic()
+  }
+}
+
+///|
+test "a record refuses an address that no server has" {
+  for
+    record in [
+      "{\"v\":\"0.1.0\",\"web.ready\":{\"instance\":\"dev\",\"version\":\"0.5.0\",\"address\":\"\",\"link\":\"x\"}}",
+      "{\"v\":\"0.1.0\",\"desktop.started\":{\"instance\":\"dev\",\"version\":\"0.5.0\",\"address\":\"http://example.com\"}}",
+      "{\"v\":\"0.1.0\",\"server.status\":{\"instance\":\"dev\",\"version\":\"0.5.0\",\"address\":\"127.0.0.1:3093\",\"views\":2}}",
+    ] {
+    guard refusal(record) is Some(InvalidField(_, "address", problem)) else {
+      fail("no refusal of the address: \{record}")
+    }
+    assert_true(problem.has_suffix("is not the address of a server"))
+  }
+}
+
+///|
 fn ready(project? : @app.ProjectId) -> @output.Record {
   WebReady({
     instance: @app.InstanceName::dev(),
     version: @contracts.Version::Version("0.5.0") catch {
       _ => panic()
     },
-    address: "http://127.0.0.1:3093",
+    address: address(),
     link: "http://127.0.0.1:3093/?access_token=x",
     project,
   })
@@ -93,10 +115,36 @@ test "the lines of the launch commands" {
   )
   inspect(
     text(
+      DesktopStarted({
+        instance: dev,
+        version,
+        address: address(),
+        project: Some(@app.ProjectId(3)),
+      }),
+    ),
+    content=(
+      #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","project":3}}
+    ),
+  )
+  inspect(
+    text(
+      DesktopStarted({
+        instance: dev,
+        version,
+        address: address(),
+        project: None,
+      }),
+    ),
+    content=(
+      #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093"}}
+    ),
+  )
+  inspect(
+    text(
       ServerStatus({
         instance: dev,
         version,
-        address: "http://127.0.0.1:3093",
+        address: address(),
         views: count(2),
       }),
     ),
@@ -124,19 +172,31 @@ test "a launch line with a value that breaks a rule is refused" {
       ),
       (
         (
-          #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5","address":"a","views":0}}
+          #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5","address":"http://127.0.0.1:3093","views":0}}
         ),
         "version",
       ),
       (
         (
-          #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5.0","address":"a","views":-1}}
+          #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","views":-1}}
         ),
         "views",
       ),
       (
         (
-          #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"a","link":"b","project":0}}
+          #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","link":"b","project":0}}
+        ),
+        "project",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","desktop.started":{"instance":"Dev","version":"0.5.0","address":"http://127.0.0.1:3093"}}
+        ),
+        "instance",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","project":0}}
         ),
         "project",
       ),

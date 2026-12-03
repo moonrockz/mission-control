@@ -81,6 +81,7 @@ pub fn ActionId::to_repr(Self) -> @debug.Repr
 pub(all) enum AddState {
   Typing
   Refused(String)
+  Browsing
   Sending
 }
 pub fn AddState::equal(Self, Self) -> Bool
@@ -177,6 +178,9 @@ pub(all) enum Msg {
   CloseDialog
   DialogClosed(DialogElement)
   PathTyped(String)
+  BrowseChosen
+  FolderChosen(@app.ChosenFolder)
+  BrowseFailed(@proton_client.ClientFailure)
   AddSubmitted
   ProjectAdded(path~ : String, @app.Project)
   AddFailed(path~ : String, @proton_client.ClientFailure)

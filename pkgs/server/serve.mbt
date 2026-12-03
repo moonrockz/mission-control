@@ -239,6 +239,7 @@ async fn open_server(
     projects,
     states=machine.states,
     publish=(name, payload) => views.publish(name, payload),
+    has_view=surface => views.has(surface),
     stop=() => stop.request(),
     now=machine.now,
   )

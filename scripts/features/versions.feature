@@ -282,3 +282,38 @@ Feature: One version across the workspace
       """
       let tools_version : String = "0.2.0"|"version": "0.2.0"
       """
+
+  Scenario: The desktop app has the version, but it is not a member of the workspace
+    Given the text:
+      """
+      members = [
+        ".",
+        "./pkgs/contracts",
+      ]
+      """
+    Then the module folders are ".,pkgs/contracts,apps/desktop-host"
+
+  Scenario: An old version of the desktop app is a mismatch
+    Given a file "pkgs/server/moon.mod" with the text:
+      """
+      name = "moonrockz/mission-control-server"
+
+      version = "0.5.0"
+      """
+    And a file "apps/desktop-host/moon.mod" with the text:
+      """
+      name = "moonrockz/mission-control-desktop-host"
+
+      version = "0.4.0"
+
+      import {
+        "moonrockz/mission-control-server@0.4.0",
+        "moonbit-community/proton@0.11.1",
+      }
+      """
+    And a file "apps/desktop-host/proton.project.json" with the text:
+      """
+      { "package": { "product_name": "Mission Control Desktop", "version": "0.4.0" } }
+      """
+    When I look for versions other than "0.5.0"
+    Then the mismatches are "apps/desktop-host/moon.mod: found 0.4.0, expected 0.5.0|apps/desktop-host/moon.mod: found 0.4.0, expected 0.5.0|apps/desktop-host/proton.project.json: found 0.4.0, expected 0.5.0"

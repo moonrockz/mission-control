@@ -29,6 +29,16 @@ pub(all) struct WebRequest {
 }
 
 ///|
+/// `desktop`: opens the UI in a window of the desktop app.
+#derive(Eq, Debug)
+pub(all) struct DesktopRequest {
+  /// The folder to add and to open.
+  folder : TargetPath?
+  instance : @app.InstanceName?
+  format : OutputFormat
+}
+
+///|
 /// `serve`: runs the server in the foreground.
 #derive(Eq, Debug)
 pub(all) struct ServeRequest {
@@ -81,7 +91,8 @@ fn parse_port(option : String, text : String) -> PortOption raise UsageError {
 priv enum LaunchOptions {
   InstanceOnly
   WithPort
-  /// Also a folder and `--no-open`.
+  WithFolder
+  /// A port, a folder and `--no-open`.
   WithView
 }
 
@@ -111,7 +122,8 @@ fn parse_launch(
         browser = NoBrowser
       }
       _ if arg.has_prefix("-") => raise UnknownOption(arg)
-      _ if known is WithView && folder is None => folder = Some(TargetPath(arg))
+      _ if known is (WithFolder | WithView) && folder is None =>
+        folder = Some(TargetPath(arg))
       _ => raise UnexpectedArgument(arg)
     }
   }
@@ -121,6 +133,12 @@ fn parse_launch(
 ///|
 fn parse_web(args : ArrayView[String]) -> WebRequest raise UsageError {
   parse_launch(args, WithView)
+}
+
+///|
+fn parse_desktop(args : ArrayView[String]) -> DesktopRequest raise UsageError {
+  let { folder, instance, format, .. } = parse_launch(args, WithFolder)
+  { folder, instance, format, }
 }
 
 ///|
@@ -154,6 +172,12 @@ pub extend WebRequest with Eq::{not_equal, equal}
 
 ///|
 pub extend WebRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend DesktopRequest with Eq::{not_equal, equal}
+
+///|
+pub extend DesktopRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend ServeRequest with Eq::{not_equal, equal}

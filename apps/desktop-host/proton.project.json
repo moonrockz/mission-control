@@ -1,0 +1,14 @@
+{
+  "identifier": "dev.moonrockz.mission-control",
+  "backend": { "path": ".", "package": "." },
+  "package": {
+    "product_name": "Mission Control Desktop",
+    "version": "0.4.0",
+    "formats": ["app"],
+    "icons": [
+      "../../docs/assets/brand/icons/mission-control.ico",
+      "../../docs/assets/brand/icons/mission-control.icns"
+    ],
+    "output": "dist"
+  }
+}

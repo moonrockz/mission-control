@@ -30,6 +30,50 @@ async test "a view calls the commands, and each view gets the events" {
 }
 
 ///|
+/// Checks that a view got no event: the next message is the reply to a call.
+async fn assert_no_event(view : View) -> Unit {
+  assert_true(view.call("app:app_info", {}) is Ok(_))
+}
+
+///|
+async test "a window that connects later shows the project that a start asked for" {
+  with_server(async fn(place, running) {
+    for name in ["docs", "notes"] {
+      let path = Json::string(place.make(name))
+      ignore(control_call(running, "add_project", { "path": path }))
+    }
+    let show = async fn(project : Int32) -> Json {
+      let shown : Json = {
+        "project": ToJson::to_json(project),
+        "surface": "desktop",
+      }
+      assert_eq(control_call(running, "show_project", shown).status, 200)
+      shown
+    }
+    let window = open_session(running, query="surface=desktop&project=1")
+    let shown = show(2)
+    // A browser does not take the project.
+    open_session(running).with_view(assert_no_event)
+    window.with_view(view => {
+      assert_eq(view.event(), ("app:project_shown", shown))
+      // A later window does not get it again.
+      open_session(running, query="surface=desktop").with_view(assert_no_event)
+      // With a window, nothing waits.
+      let shown = show(1)
+      assert_eq(view.event(), ("app:project_shown", shown))
+      open_session(running, query="surface=desktop").with_view(assert_no_event)
+    })
+    // The connection of the window ended, and it comes back. The server can need a
+    // moment to see the end.
+    assert_views(running, 0)
+    let shown = show(2)
+    window.with_view(view => {
+      assert_eq(view.event(), ("app:project_shown", shown))
+    })
+  })
+}
+
+///|
 async test "the hub gives the text of a refusal and of a wrong request" {
   with_server(async fn(place, running) {
     open_session(running).with_view(view => {

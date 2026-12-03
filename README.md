@@ -1,6 +1,6 @@
 # Mission Control
 
-A MoonBit monorepo for Mission Control: shared contracts, a command-line application, a web UI and a Proton desktop shell.
+A MoonBit monorepo for Mission Control: shared contracts, a command-line application, a web UI and a Proton desktop app.
 
 ## Packages
 
@@ -15,10 +15,11 @@ A MoonBit monorepo for Mission Control: shared contracts, a command-line applica
 | `apps/tools` | `moonrockz/mission-control-tools` | The `mission-control-tools` command for consumer repositories, released separately as `tools-vX.Y.Z` |
 | `apps/cli` | `moonrockz/mission-control-cli` | The `mission-control` command |
 | `apps/web` | `moonrockz/mission-control-web` | Web UI written with [Rabbita](https://github.com/moonbit-community/rabbita). The server contains its script |
-| `apps/desktop` | `moonrockz/mission-control-desktop` | Desktop shell: Proton command descriptors and the HTML document the window loads |
+| `apps/desktop` | `moonrockz/mission-control-desktop` | The rules of the desktop app: its arguments, the file that names its instance and its identifier |
+| `apps/desktop-host` | `moonrockz/mission-control-desktop-host` | The desktop app: a [Proton](https://github.com/moonbit-community/proton) window on the server. It is not published |
 | `tests` | `moonrockz/mission-control-tests` | Unpublished acceptance suites and property laws |
 
-The workspace members are listed in `moon.work`.
+The workspace members are listed in `moon.work`. `apps/desktop-host` is not a member and has its own `moon.work`, because a member with Proton makes each build need the CEF SDK.
 
 ## Install
 
@@ -40,6 +41,8 @@ Open the web UI with the current folder as a project:
 ```shell
 mission-control web .
 ```
+
+`mission-control desktop . --instance dev` opens the same page in its own window. This needs the desktop app, which has no download yet: `mise run desktop:install` builds it and installs it for the instance `dev`. The task installs it on Windows and macOS. See [Desktop window](docs/guides/desktop.md).
 
 A server then runs in the background until `mission-control stop`. A `project` command, such as `mission-control project list`, also starts it. The guide [Web UI and projects](docs/guides/web-ui.md) has the commands, the instances, the ports and the files.
 
@@ -70,7 +73,7 @@ The wasm file is not a WASI program. It imports MoonBit host functions from the 
 Mission Control builds on packages from these orgs:
 
 - **moonbitlang.** The toolchain, `moonbitlang/core` and `moonbitlang/x`.
-- **moonbit-community.** [Rabbita](https://github.com/moonbit-community/rabbita) `0.17.2` and [rui](https://github.com/moonbit-community/rui) `0.5.3` for the web UI. [Proton](https://github.com/moonbit-community/proton) `proton_contract` `0.11.1` for the commands between the server and its views. The Proton window runtime (`moonbit-community/proton`) links CEF. It is not a dependency yet. See [apps/desktop/README.md](apps/desktop/README.md).
+- **moonbit-community.** [Rabbita](https://github.com/moonbit-community/rabbita) `0.17.2` and [rui](https://github.com/moonbit-community/rui) `0.5.3` for the web UI. [Proton](https://github.com/moonbit-community/proton) `proton_contract` `0.11.1` for the commands between the server and its views. Only `apps/desktop-host` uses `proton` `0.11.1`, which links CEF. See [apps/desktop-host/README.md](apps/desktop-host/README.md).
 - **moonrockz.** `signalr` `0.15.0` connects the web UI to the server. `zig-cross` `0.4.1` cross-builds the release binaries. `moonspec` and `expect` test the task scripts.
 - **moonstack.** No package from moonstack is pinned. Add one when its release matches the MoonBit version in `.config/mise/config.toml`.
 
@@ -111,6 +114,7 @@ mise run lint                  # yamllint, moon fmt --check, moon check
 mise run format                # moon fmt
 mise run validate              # package structure, versions and the UI bundle
 mise run web:bundle            # put the web UI in the server package
+mise run desktop:install       # build the desktop app and install it for the instance dev
 mise run test                  # all targets
 mise run build                 # all targets
 mise run build:native          # native release build
@@ -130,7 +134,8 @@ mission-control/
 ├── .github/workflows/release.yml # plan, validate, build, smoke, publish, release
 ├── apps/cli/                  # mission-control command (moonrockz/mission-control-cli)
 ├── apps/web/                  # Rabbita UI (moonrockz/mission-control-web)
-├── apps/desktop/              # Proton shell (moonrockz/mission-control-desktop)
+├── apps/desktop/              # rules of the desktop app (moonrockz/mission-control-desktop)
+├── apps/desktop-host/         # desktop app with Proton, with its own moon.work
 ├── pkgs/contracts/            # shared commands (moonrockz/mission-control-contracts)
 ├── pkgs/server/               # server and its rules (moonrockz/mission-control-server)
 ├── pkgs/mdc/                  # Markdown with frontmatter (moonrockz/mdc)

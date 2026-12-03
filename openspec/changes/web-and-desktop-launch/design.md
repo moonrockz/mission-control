@@ -122,7 +122,7 @@ Only the stop from the UI sends the event `app_stopping`. After `mission-control
 
 `apps/desktop-host` has its own `moon.work`, because a workspace member with Proton makes each build need CEF. It contains the server package and starts its own executable with `serve`, so it works without the CLI. Its rules, such as the arguments and the file that names its instance, are in the published module `apps/desktop`, which CI tests on each target.
 
-The Proton identifier is `dev.moonrockz.mission-control.<instance>`. Proton uses it for the rule of one app and for the browser data, so instances are separate there also. When a second app starts, it first asks the server to show the project in the open window, and then Proton ends it and raises the first window.
+The Proton identifier is `dev.moonrockz.mission-control.<instance>`. Proton uses it for the rule of one app and for the browser data, so instances are separate there also. When a second app starts, it first asks the server to show the project in the open window, and then Proton ends it and raises the first window. If no desktop view is connected at that time, the server keeps the project for 1 minute and gives it to the first desktop view that connects. A start during the end of an earlier app tries again for 15 seconds, because Proton refuses it until that app is gone.
 
 ### CLI-1. The command package stays pure
 

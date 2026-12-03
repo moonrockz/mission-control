@@ -64,6 +64,79 @@ Feature: Launch commands
     Then standard output is one line that has only the link
     And standard error has "Mission Control VERSION is running."
 
+  Scenario: Start the window
+    Given the desktop app is in "/base/desktop/review-42"
+    When a user runs "mission-control desktop"
+    Then the command exits with 0
+    And the app in "/base/desktop/review-42" gets the arguments "--instance review-42"
+    And the instances that run are "review-42"
+    And standard output is the line "Started the desktop app."
+    And standard error has "Mission Control VERSION is running at http://127.0.0.1:SERVER_PORT."
+
+  Scenario: Window with a server that runs
+    Given the desktop app is in "/base/desktop/review-42"
+    And the instance "review-42" runs
+    When a user runs "mission-control desktop"
+    Then the command exits with 0
+    And the app in "/base/desktop/review-42" gets the arguments "--instance review-42"
+    And the server is the same
+
+  Scenario: Window for the current folder
+    Given the desktop app is in "/base/desktop/review-42"
+    And the folder "/code/my docs"
+    When a user runs "mission-control desktop ." in "/code/my docs"
+    Then the command exits with 0
+    And the app in "/base/desktop/review-42" gets the arguments "--instance review-42 --folder '/code/my docs'"
+    And the project list is "/code/my docs"
+
+  Scenario: Window for a folder that does not exist
+    Given the desktop app is in "/base/desktop/review-42"
+    When a user runs "mission-control desktop /code/nope"
+    Then the command exits with 1
+    And standard error has "/code/nope does not exist"
+    And no desktop app starts
+    And the instances that run are ""
+
+  Scenario: App for the instance
+    Given the desktop app is in "/base/desktop/dev"
+    And the desktop app is in "/base/desktop/stable"
+    When a user runs "mission-control desktop --instance dev"
+    Then the command exits with 0
+    And the app in "/base/desktop/dev" gets the arguments "--instance dev"
+    And the instances that run are "dev"
+
+  Scenario: App for the channel
+    Given the desktop app is in "/base/desktop/stable"
+    When a user runs "mission-control desktop --instance dev"
+    Then the command exits with 0
+    And the app in "/base/desktop/stable" gets the arguments "--instance dev"
+    And the instances that run are "dev"
+
+  Scenario: App of the environment variable
+    Given the desktop app is in "/base/desktop/review-42"
+    And the desktop app is in "/other app"
+    And the variable MISSION_CONTROL_DESKTOP names the app in "/other app"
+    When a user runs "mission-control desktop"
+    Then the command exits with 0
+    And the app in "/other app" gets the arguments "--instance review-42"
+
+  Scenario: Not installed
+    When a user runs "mission-control desktop"
+    Then the command exits with 1
+    And standard output is empty
+    And standard error has "the desktop app is not installed"
+    And standard error has "mission-control web"
+    And the instances that run are ""
+
+  Scenario: The server of the window does not answer
+    Given the desktop app is in "/base/desktop/review-42"
+    And the desktop app does not start the server
+    When a user runs "mission-control desktop"
+    Then the command exits with 1
+    And standard error has "The server did not answer in 10 seconds."
+    And standard error has "The last lines of /base/instances/review-42/server.log:"
+    And standard error has "no window"
+
   Scenario: Two instances
     Given the instance "stable" runs
     And the instance "nightly" runs
@@ -114,6 +187,12 @@ Feature: Launch commands
     When a user runs "mission-control web --no-open --format jsonl"
     Then the last record is "web.ready" of the instance "review-42"
     And the last record has the version, the address and the link
+
+  Scenario: Window is started
+    Given the desktop app is in "/base/desktop/review-42"
+    When a user runs "mission-control desktop --format jsonl"
+    Then the last record is "desktop.started" of the instance "review-42"
+    And standard output has 1 lines, and each is a "desktop.started" record
 
   Scenario: Nothing to stop
     When a user runs "mission-control stop --format jsonl"

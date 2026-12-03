@@ -38,11 +38,13 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 
 ## 6. Desktop app (`apps/desktop`, `apps/desktop-host`)
 
-- [ ] 6.1 Add the arguments, the instance file and the application identifier to `apps/desktop`. Verify with unit tests on four targets.
-- [ ] 6.2 Add `apps/desktop-host` with the window, the server start, the single window rule and the folder dialog. Add it to the version script, the format check and a CI type check, with one named exception in `validate-packages`. Verify with `mise run validate`, `mise run lint` and the CI job.
-- [ ] 6.3 Add the `Browse…` control to the UI and write the bundle again. Verify with a unit test for each kind of view.
-- [ ] 6.4 Add `mise run desktop:install` and `mission-control desktop`. Verify with unit tests for the search order and for an app that is missing.
-- [ ] 6.5 Check the app by hand on Windows: a double-click shows no console window, a second start raises the window and opens the folder, the server continues after the window closes, and a browser stays connected while the window moves. Record the results in the pull request.
+- [x] 6.1 Add the arguments, the instance file and the application identifier to `apps/desktop`. Verify with unit tests on four targets.
+- [x] 6.2 Add `apps/desktop-host` with the window, the server start, the single window rule and the folder dialog. Add it to the version script, the format check and a CI type check, with one named exception in `validate-packages`. Verify with `mise run validate`, `mise run lint` and the CI job.
+- [x] 6.3 Add the `Browse…` control to the UI and write the bundle again. Verify with a unit test for each kind of view.
+- [x] 6.4 Add `mise run desktop:install` and `mission-control desktop`. Verify with unit tests for the search order and for an app that is missing.
+- [x] 6.5 Check the app by hand on Windows: a double-click shows no console window, a second start raises the window and opens the folder, the server continues after the window closes, and a browser stays connected while the window moves. Record the results in the pull request.
+- [x] 6.6 Give the pages and the desktop app the Mission Control icon. Verify with a unit test for each page, and with a look at the window of the installed app on Windows.
+- [x] 6.7 Try the app by hand on macOS and Linux, and fix what does not work: the connection of a hidden window, the keyboard on Linux, and the icon of each system. Record the results in the pull request.
 
 ## Workflow follow-up
 

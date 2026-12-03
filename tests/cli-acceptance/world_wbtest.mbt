@@ -74,6 +74,17 @@ impl @command.Launcher for NoLauncher with fn start(_, _, _, late~) {
 }
 
 ///|
+impl @command.Launcher for NoLauncher with fn start_desktop(
+  _,
+  _,
+  folder~,
+  late~,
+) {
+  ignore((folder, late))
+  raise no_launcher
+}
+
+///|
 impl @command.Launcher for NoLauncher with fn running(_, _) {
   raise no_launcher
 }

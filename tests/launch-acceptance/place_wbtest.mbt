@@ -4,6 +4,7 @@ priv struct Programs {
   /// The command that the scenarios test, with its first arguments.
   command : ReadOnlyArray[String]
   /// The program that the command uses as a browser. It writes the address that it gets.
+  /// A copy of it is a desktop app without a window.
   browser : String
 }
 
@@ -125,6 +126,9 @@ async fn with_place(
         "MISSION_CONTROL_BACKGROUND": "",
         "BROWSER": programs.browser + " browser",
         "MISSION_CONTROL_TEST_OPENED": root + separator + "opened.txt",
+        // The user can have a real desktop app.
+        "MISSION_CONTROL_DESKTOP": "",
+        "MISSION_CONTROL_TEST_APPS": root + separator + "apps.txt",
         // The suite can run in an SSH session, and an empty value is no session.
         "SSH_CONNECTION": "",
         "SSH_TTY": "",
@@ -382,6 +386,40 @@ async fn Place::check_port(self : Place, args : ArrayView[String]) -> Unit {
 /// The file in which the browser writes the addresses that it gets.
 fn Place::opened(self : Place) -> String {
   self.variables["MISSION_CONTROL_TEST_OPENED"]
+}
+
+///|
+/// The program of a desktop app in a folder of the scenario.
+fn Place::app(self : Place, folder : String) -> String raise {
+  let folder = @core.FolderPath(self.path(folder), platform())
+  @core.desktop_program(folder).to_string()
+}
+
+///|
+/// Puts the desktop app of the scenarios in a folder, as an installed one.
+async fn Place::install_app(self : Place, folder : String) -> Unit {
+  let program = self.app(folder)
+  guard program.rev_split_once(separator) is Some((parent, _)) else {
+    fail("no folder")
+  }
+  @fs.mkdir(parent, recursive=true, allow_exist=true)
+  @fs.write_file(
+    program,
+    @fs.read_file(self.programs.browser).binary(),
+    create_mode=CreateNew,
+    permission=0o700,
+  )
+}
+
+///|
+/// The paths and the arguments of the desktop apps that started.
+async fn Place::started_apps(self : Place) -> Array[String] {
+  let path = self.variables["MISSION_CONTROL_TEST_APPS"]
+  if @fs.exists(path) {
+    lines(@fs.read_file(path).text())
+  } else {
+    []
+  }
 }
 
 ///|

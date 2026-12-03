@@ -232,7 +232,8 @@ test "port 0 is a free port, and each other number is a port from 1 to 65535" {
 
 ///|
 test "an instance name breaks its rule" {
-  for command in ([Web, Status, Stop, Serve] : Array[@contracts.Command]) {
+  for
+    command in ([Web, Desktop, Status, Stop, Serve] : Array[@contracts.Command]) {
     for name in ["../x", "Stable", "a".repeat(33), ""] {
       guard refusal(command, ["--instance", name])
         is Some(InvalidValue("--instance", value, _)) else {
@@ -241,6 +242,26 @@ test "an instance name breaks its rule" {
       assert_eq(value, name)
     }
   }
+}
+
+///|
+test "desktop takes a folder, an instance and the format" {
+  assert_eq(
+    @request.Request::parse(Desktop, []),
+    Desktop({ folder: None, instance: None, format: Text, }),
+  )
+  let request = @request.Request::parse(Desktop, [
+    "--instance", "review-42", "C:\\code\\docs", "--format=jsonl",
+  ])
+  assert_eq(
+    request,
+    Desktop({
+      folder: Some(@request.TargetPath("C:\\code\\docs")),
+      instance: Some(@app.InstanceName("review-42")),
+      format: Jsonl,
+    }),
+  )
+  assert_eq(request.format(), Jsonl)
 }
 
 ///|
@@ -268,6 +289,9 @@ test "each launch command refuses what it does not know" {
     (Web, ["--browser"], UnknownOption("--browser")),
     (Web, ["--no-open=x"], UnexpectedArgument("--no-open=x")),
     (Web, ["--port"], MissingValue("--port")),
+    (Desktop, ["a", "b"], UnexpectedArgument("b")),
+    (Desktop, ["--port", "1"], UnknownOption("--port")),
+    (Desktop, ["--no-open"], UnknownOption("--no-open")),
     (Status, ["a"], UnexpectedArgument("a")),
     (Status, ["--port", "1"], UnknownOption("--port")),
     (Stop, ["--no-open"], UnknownOption("--no-open")),

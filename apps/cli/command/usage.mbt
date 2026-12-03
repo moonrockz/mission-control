@@ -98,6 +98,7 @@ fn options_of(
           format,
         ],
       )
+    Desktop => ("[FOLDER]", [instance, format])
     Status => ("", [("--instance NAME", "Show this instance only"), format])
     Stop => ("", [instance, format])
     Serve => ("", [instance, port, format])

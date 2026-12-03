@@ -80,8 +80,12 @@ run = "moonx scripts/build.mbtx native --release"
 description = "Cross-compile native binaries with zig (args: build targets, then -- and package paths)"
 run = "moonx moonrockz/zig-cross@0.4.1 build"
 
+[tasks."desktop:install"]
+description = "Build the desktop app and install it for the instance dev, or for another one (args: --instance NAME)"
+run = "moonx scripts/desktop-install.mbtx"
+
 [tasks."web:bundle"]
-description = "Build the web UI and write its script into the server package (pkgs/server/ui/bundle.mbt)"
+description = "Write the script and the icon of the web UI into the server package (pkgs/server/ui)"
 run = "moonx scripts/web-bundle.mbtx"
 
 [tasks."build:site"]
@@ -140,7 +144,7 @@ description = "Verify that every module and version string has the version of th
 run = "moonx scripts/versions.mbtx check"
 
 [tasks."validate:web-bundle"]
-description = "Verify that pkgs/server/ui/bundle.mbt is the script of apps/web"
+description = "Verify that pkgs/server/ui has the script of apps/web and the icon"
 # This task builds the UI. The other checks also start MoonBit programs, so it waits for them.
 wait_for = ["validate:packages", "validate:versions", "openspec:check"]
 run = "moonx scripts/web-bundle.mbtx --check"

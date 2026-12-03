@@ -169,6 +169,12 @@ fn RecordCase::text(self : RecordCase, i : Int32) -> String {
 }
 
 ///|
+fn RecordCase::address(self : RecordCase, i : Int32) -> @core.ServerAddress {
+  let port = @core.Port(1 + self.pick(i, 65535)) catch { _ => panic() }
+  port.address()
+}
+
+///|
 fn RecordCase::text_opt(self : RecordCase, i : Int32) -> String? {
   if self.pick(i, 2) == 0 {
     None
@@ -279,7 +285,7 @@ fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 12) {
+  match self.pick(0, 13) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -350,7 +356,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       WebReady({
         instance: self.instance(1),
         version: self.server_version(2),
-        address: self.text(5),
+        address: self.address(5),
         link: self.text(6),
         project: self.project(7),
       })
@@ -358,7 +364,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       ServerStatus({
         instance: self.instance(1),
         version: self.server_version(2),
-        address: self.text(5),
+        address: self.address(5),
         views: @output.Count::of_length(Array::make(self.pick(6, 50), 0)),
       })
     8 =>
@@ -388,6 +394,13 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         id: self.project(1).unwrap_or(@app.ProjectId(7) catch { _ => panic() }),
         name: self.text(2),
         path: self.text(3),
+      })
+    11 =>
+      DesktopStarted({
+        instance: self.instance(1),
+        version: self.server_version(2),
+        address: self.address(5),
+        project: self.project(6),
       })
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }

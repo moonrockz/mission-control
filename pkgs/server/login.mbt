@@ -85,6 +85,12 @@ fn Login::is_view(self : Login, request : Request, key : String?) -> Bool {
 }
 
 ///|
+/// The kind of the view with this key. `is_view` accepted its request before.
+fn Login::surface_of(self : Login, key : String) -> @app.Surface? {
+  self.sessions.surface_of(key)
+}
+
+///|
 /// The view key in the header `Authorization: Bearer`. A header with another
 /// scheme gives the empty text, which is no key.
 fn header_key(request : Request) -> String? {
@@ -116,7 +122,7 @@ fn Login::issue(
 ) -> String raise NoRandomBytes {
   let token = new_secret()
   self.links = self.links.issue(token, grant, (self.now)())
-  "\{self.port.address()}/?access_token=\{token.to_text()}"
+  "\{self.port.address().to_string()}/?access_token=\{token.to_text()}"
 }
 
 ///|

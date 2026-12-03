@@ -50,6 +50,16 @@ pub fn BuiltinProfile::not_equal(Self, Self) -> Bool
 pub fn BuiltinProfile::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DesktopRequest {
+  folder : TargetPath?
+  instance : @app.InstanceName?
+  format : OutputFormat
+}
+pub fn DesktopRequest::equal(Self, Self) -> Bool
+pub fn DesktopRequest::not_equal(Self, Self) -> Bool
+pub fn DesktopRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct InstanceRequest {
   instance : @app.InstanceName?
   format : OutputFormat
@@ -103,6 +113,7 @@ pub(all) enum Request {
   ProjectList(InstanceRequest)
   ProjectShow(String?, InstanceRequest)
   Web(WebRequest)
+  Desktop(DesktopRequest)
   Status(InstanceRequest)
   Stop(InstanceRequest)
   Serve(ServeRequest)

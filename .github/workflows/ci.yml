@@ -237,6 +237,44 @@ jobs:
         if: ${{ !cancelled() }}
         run: moonx scripts/test-launch.mbtx wasm
 
+  # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
+  # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
+  # prebuild of Proton needs no CEF SDK. Each system has its own part of message_box.c.
+  check-desktop:
+    name: Check desktop app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [lint]
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install the pinned MoonBit toolchain
+        uses: hustcer/setup-moonbit@v1
+        with:
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
+
+      - name: Update the registry
+        run: moon update
+
+      # Each runner has clang. The header moonbit.h comes with the toolchain.
+      - name: Check the syntax of the C files
+        working-directory: apps/desktop-host
+        shell: bash
+        run: |
+          include="$(dirname "$(command -v moon)")/../include"
+          clang -fsyntax-only -Wall -Wextra -Werror -I "$include" ./*.c
+
+      - name: Check the types of the desktop app
+        working-directory: apps/desktop-host
+        env:
+          PROTON_CEF_SETUP_BOOTSTRAP: '1'
+        run: moon check --deny-warn --target native
   # The docs site. It runs on each pull request with no path filter, because a path-filtered
   # required check stays pending on other pull requests. It builds the site and does not deploy it.
   site:
@@ -264,6 +302,7 @@ jobs:
       - test-scripts
       - test-browser
       - test-launch
+      - check-desktop
       - site
     steps:
       - name: Check that every job passed or was skipped

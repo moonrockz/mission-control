@@ -180,6 +180,7 @@ pub(all) enum Request {
   /// No project is the project of the current folder.
   ProjectShow(String?, InstanceRequest)
   Web(WebRequest)
+  Desktop(DesktopRequest)
   Status(InstanceRequest)
   Stop(InstanceRequest)
   Serve(ServeRequest)
@@ -197,6 +198,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | ProfilesShow(_, f)
     | ConfigShow(f) => f
     Web(r) => r.format
+    Desktop(r) => r.format
     ProjectAdd(_, r)
     | ProjectRemove(_, r)
     | ProjectList(r)

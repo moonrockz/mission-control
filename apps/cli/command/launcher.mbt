@@ -52,6 +52,11 @@ pub(all) suberror LaunchFailure {
   NoBaseFolder(@core.BaseFolderError)
   /// The folder of all instances cannot be read.
   NotReadable(path~ : String, reason~ : String)
+  /// No desktop app is installed. `asked` is the value of `MISSION_CONTROL_DESKTOP`, when
+  /// it has one and no app is there. It is the text of the user, for the message only.
+  DesktopMissing(asked~ : String?)
+  /// The system did not start the desktop app. The reason has no period.
+  DesktopNotStarted(path~ : String, reason~ : String)
 }
 
 ///|
@@ -75,7 +80,7 @@ pub(all) enum StopOutcome {
 }
 
 ///|
-/// The servers and the browser of the machine. The shell gives the real ones, and tests
+/// The servers, the browser and the desktop app of the machine. The shell gives the real ones, and tests
 /// give a launcher in memory.
 pub(open) trait Launcher {
   /// Finds the server of an instance, or starts one in the background, and waits until
@@ -85,6 +90,16 @@ pub(open) trait Launcher {
     Self,
     @app.InstanceName,
     @core.PortChoice,
+    late~ : async () -> Unit noraise,
+  ) -> ServerInfo raise LaunchFailure
+  /// Starts the desktop app of an instance, with a folder that the app opens, and waits
+  /// until the server answers. It does not wait for the window. The app starts the server
+  /// when none runs. A folder that does not exist is `Refused`, and no app starts then.
+  /// The launcher calls `late` as `start` does.
+  async fn start_desktop(
+    Self,
+    @app.InstanceName,
+    folder~ : @core.FolderPath?,
     late~ : async () -> Unit noraise,
   ) -> ServerInfo raise LaunchFailure
   /// Finds one instance or all instances that run, in the order of their names.

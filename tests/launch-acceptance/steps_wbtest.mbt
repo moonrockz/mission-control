@@ -3,6 +3,7 @@ fn configure_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   file_steps(world, setup)
   server_steps(world, setup)
   command_steps(world, setup)
+  desktop_steps(world, setup)
   output_steps(world, setup)
   project_steps(world, setup)
   access_steps(world, setup)
@@ -269,6 +270,48 @@ fn command_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
 }
 
 ///|
+/// The desktop app. It shows no window here.
+fn desktop_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.given1("the desktop app is in {string}", (folder : String) => {
+    world.step(place => place.install_app(folder))
+  })
+  setup.given1(
+    "the variable MISSION_CONTROL_DESKTOP names the app in {string}",
+    (folder : String) => {
+      world.step(place => {
+        place.variables["MISSION_CONTROL_DESKTOP"] = place.app(folder)
+      })
+    },
+  )
+  setup.given0("the desktop app does not start the server", () => {
+    world.step(place => place.variables["MISSION_CONTROL_TEST_APP_FAILS"] = "1")
+  })
+  // The command starts the app, and the app writes its line before it starts the server.
+  // So the line is there when the command has success.
+  setup.then2("the app in {string} gets the arguments {string}", (
+    folder : String,
+    args : String,
+  ) => {
+    world.step(place => {
+      // A text of a scenario is in double quotes, so a path with spaces is in single ones.
+      let args = words(args.replace_all(old="'", new="\"")).map(arg => {
+        place.path(arg)
+      })
+      let line = [place.app(folder), ..args].join(" ")
+      wait_until("the app starts", () => !place.started_apps().is_empty())
+      @expect.expect(place.started_apps()).to_equal([line])
+    })
+  })
+  setup.then0("no desktop app starts", () => {
+    world.step(place => {
+      // An app that the command started can need a moment.
+      @async.sleep(200)
+      @expect.expect(place.started_apps()).to_equal([])
+    })
+  })
+}
+
+///|
 /// Runs a command as the first program of a new terminal, and waits until the terminal
 /// closes. The system then sends SIGHUP to the processes of the terminal.
 async fn Place::run_in_terminal(self : Place, line : String) -> Unit {
@@ -368,6 +411,7 @@ fn output_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       @expect.expect(record.record_type().key()).to_equal(kind)
       let instance = match record {
         WebReady(ready) => ready.instance
+        DesktopStarted(started) => started.instance
         ServerStopped(stopped) => stopped.instance
         _ => fail("the record has no instance")
       }
@@ -381,7 +425,7 @@ fn output_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       }
       let server = place.server()
       @expect.expect(ready.version).to_equal(@contracts.version())
-      @expect.expect(ready.address).to_equal(server.address())
+      @expect.expect(ready.address.to_string()).to_equal(server.address())
       guard Link::parse(ready.link) is Some(link) else { fail("no link") }
       @expect.expect(link.port).to_equal(server.port().to_int())
     })

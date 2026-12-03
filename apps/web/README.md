@@ -55,6 +55,8 @@ The palette is a combobox with a list. The focus stays in the search field, and 
 
 `connection.mbt` gives the UI a Proton client over the SignalR hub of the server, and the loop that connects again. No other file of the UI names SignalR.
 
+The button `Browse…` of the dialog that adds a project is only in a window of the desktop app. It calls `app.choose_folder` with `@proton_client.desktop`, which is the bridge of the window and not the server.
+
 - `Connection::to_hub(url, key, session)` makes the connection. `check_session(url, key)` is the request for the session.
 - `ViewKey(text)` parses the key that the server gave the view. Each request sends it. A page with no key uses `Connection::without_key()`, whose state is `Restarted` from the start.
 - `client` calls the server and gets its events. A subscription continues on each new connection.

@@ -1,5 +1,5 @@
 ///|
-/// The servers and the browser of this machine.
+/// The servers, the browser and the desktop app of this machine.
 priv struct MachineLauncher {
   env_vars : Map[String, String]
   platform : @core.Platform
@@ -86,6 +86,15 @@ async fn MachineLauncher::starter(
 }
 
 ///|
+fn wait_failure(error : @server.StartError) -> @command.LaunchFailure {
+  match error {
+    PortInUse(port) => PortInUse(port)
+    Failed(reason~, log_tail~, log~) =>
+      NotStarted(reason~, log=Some({ path: log, last_lines: log_tail, }))
+  }
+}
+
+///|
 /// Finds or starts a server. Without a program that can run it, a server that runs is
 /// still good.
 async fn find_or_start(
@@ -95,12 +104,7 @@ async fn find_or_start(
   match starter {
     Some(starter) =>
       @server.find_or_start(folder, starter) catch {
-        PortInUse(port) => raise PortInUse(port)
-        Failed(reason~, log_tail~, log~) =>
-          raise NotStarted(
-            reason~,
-            log=Some({ path: log, last_lines: log_tail, }),
-          )
+        error => raise wait_failure(error)
       }
     None =>
       match @server.find(folder) {
@@ -125,19 +129,101 @@ impl @command.Launcher for MachineLauncher with fn start(
 ) {
   let folder = self.base().instance(name)
   let starter = self.starter(name, choice)
+  self.remember(with_late_line(late, () => find_or_start(folder, starter)))
+}
+
+///|
+/// Waits for a server. A person who looks at the terminal gets the late line when the
+/// wait needs more than a second.
+async fn with_late_line(
+  late : async () -> Unit noraise,
+  wait : async () -> @server.RunningServer raise @command.LaunchFailure,
+) -> @server.RunningServer raise @command.LaunchFailure {
   let is_terminal = stderr_is_terminal()
-  let server = @async.with_task_group(group => {
+  @async.with_task_group(group => {
     if is_terminal {
       group.spawn_bg(no_wait=true, () => {
         @async.sleep(late_limit)
         late()
       })
     }
-    find_or_start(folder, starter)
+    wait()
   }) catch {
     error => raise launch_failure(error)
   }
-  self.remember(server)
+}
+
+///|
+impl @command.Launcher for MachineLauncher with fn start_desktop(
+  self,
+  name,
+  folder~,
+  late~,
+) {
+  let base = self.base()
+  let folder = match folder {
+    Some(folder) =>
+      Some(@server.existing_folder(folder)) catch {
+        Refusal(text) => raise Refused(text)
+      }
+    None => None
+  }
+  let programs = @core.desktop_candidates(
+    base,
+    name,
+    @contracts.Channel::current(),
+    self.env_vars,
+  )
+  guard first_program(programs, self.platform) is Some(program) else {
+    raise DesktopMissing(
+      asked=match self.env_vars.get(@core.desktop_variable) {
+        Some("") | None => None
+        asked => asked
+      },
+    )
+  }
+  // The reason of an older failure is one of another start.
+  let since = @app.UnixMillis(@env.now().reinterpret_as_int64()) catch {
+    _ => raise NotStarted(reason="The clock is before 1970.", log=None)
+  }
+  launch_desktop(program, OpenWindow(instance=Some(name), folder~))
+  self.remember(
+    with_late_line(late, () => {
+      @server.wait_for(base.instance(name), since~) catch {
+        error => raise wait_failure(error)
+      }
+    }),
+  )
+}
+
+///|
+/// The first program that is there.
+async fn first_program(
+  programs : ReadOnlyArray[@core.FolderPath],
+  platform : @core.Platform,
+) -> String? noraise {
+  for program in programs {
+    let path = program.to_string()
+    if is_program(path, platform) {
+      return Some(path)
+    }
+  }
+  None
+}
+
+///|
+/// Starts the desktop app. It continues when this program and its terminal end. It has
+/// the working directory of the user, because it opens the nearest project of that
+/// folder when the user gives no folder.
+async fn launch_desktop(
+  program : String,
+  command : @desktop.DesktopCommand,
+) -> Unit raise @command.LaunchFailure {
+  let starter : @server.Starter = { program, args: command.to_arguments(), }
+  let (file, args) = starter.background_command()
+  (spawn_silent(file, args[:], None) |> ignore) catch {
+    error => raise DesktopNotStarted(path=program, reason="\{error}")
+  }
 }
 
 ///|

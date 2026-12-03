@@ -35,6 +35,9 @@ Press Ctrl+K (Cmd+K on macOS) in the page to find a project or a command.
 Press Ctrl+B (Cmd+B on macOS) to hide or show the primary sidebar, which has the
 projects. The browser keeps your choice for the next page.
 
+`mission-control desktop` opens the same page in its own window. You must build the
+app first. See [Desktop window](desktop.md).
+
 ## Add a project
 
 Add a folder from a terminal or from the page. The list is the same, and each
@@ -46,8 +49,9 @@ open page shows a change at once.
 | **Add project…** in the page | a complete path only, such as `/home/ana/docs` or `C:\code\docs` |
 
 You must type or paste the path in the page. A browser does not give a page the
-path of a folder that you pick, so the dialog has no button for this. On Windows,
-you can paste the result of **Copy as path** with its quotation marks.
+path of a folder that you pick, so the dialog has no button for this. Only the
+[desktop window](desktop.md) has one. On Windows, you can paste the result of
+**Copy as path** with its quotation marks.
 
 ## Use projects from a terminal
 
@@ -114,7 +118,8 @@ letter. `status` shows all instances, unless you give `--instance`.
 
 If another program uses the port, the command says so and stops. Then select
 another port with `--port 4000`, or a free one with `--port 0`. Only `web` and
-`serve` have this option.
+`serve` have this option. The server of the
+desktop app takes a free port itself when another program uses the fixed one.
 
 ### Files
 
@@ -133,6 +138,9 @@ your user can read them.
 | `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
 | `server.log` | the output of the last start in the background |
 | `server.lock` | nothing. The server locks it, so an instance has one server only. |
+
+The desktop app of an instance is in `desktop/<name>` below the base folder, if you
+[installed one](desktop.md).
 
 ### Use another base folder
 

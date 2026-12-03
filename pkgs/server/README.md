@@ -83,6 +83,11 @@ println(server.link(Browser, Some(added.project.id)))
 - When two programs start a server at the same time, one of them starts it and the
   other one waits. A lock on `server.log` says who starts.
 - `wait_for` waits for a server that another program starts.
+- `Starter::background_command` gives the command for another program that continues when
+  the terminal ends, such as the desktop app. On Linux and macOS that program ignores the
+  signals of the terminal.
+- `existing_folder` gives the real path of a folder, or the `Refusal` that `add_project`
+  has for it. Call it before you start another program with the folder.
 - `StartError` is `PortInUse`, or `Failed` with the reason, the last 20 lines of the log
   and the path of the log. The error comes at once when the server writes its reason or
   ends, and when a server of a newer version runs. In each other case it comes after
@@ -133,6 +138,11 @@ random bytes, and gives them to the package.
   raises `NotAbsolute`. A missing variable raises `MissingVariable`.
 - `BaseFolder::instance(name)` gives the `InstanceFolder`. Its files are
   `server.lock`, `server.json`, `server.log` and `projects.json`.
+- `BaseFolder::desktop(name)` gives the folder of the desktop app that is installed for an
+  instance, and `desktop_program(folder)` gives the path of its program.
+  `desktop_candidates(base, name, channel, env)` gives the programs that can be the app of
+  an instance, in the order of the search: the variable `MISSION_CONTROL_DESKTOP`, the
+  instance and the channel. It ignores a variable with a path that is not absolute.
 - `Port::Port(value)` accepts 1 to 65535. `PortChoice::for_command(name)` gives
   the fixed port of `stable` (3090), `insiders` (3091), `nightly` (3092) and
   `dev` (3093), and `Free` for each other name. `PortChoice::for_desktop(name)`

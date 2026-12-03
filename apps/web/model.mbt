@@ -2,12 +2,16 @@
 // effects. `update` makes a Rabbita command of each effect.
 
 ///|
-/// The path of a new project: the user types it, the server refused it with a text for
-/// the user, or the server has it and did not answer.
+/// The path of a new project.
 #derive(Eq, Debug)
 pub(all) enum AddState {
+  /// The user types it.
   Typing
+  /// The server refused it, or the folder dialog did not open. The text is for the user.
   Refused(String)
+  /// The folder dialog of the system is open. Only a desktop window has one.
+  Browsing
+  /// The server has it and did not answer.
   Sending
 }
 
@@ -300,6 +304,12 @@ pub(all) enum Msg {
   DialogClosed(DialogElement)
   /// The user changed the text of the path.
   PathTyped(String)
+  /// The user asks for the folder dialog of the system.
+  BrowseChosen
+  /// The folder dialog of the system closed.
+  FolderChosen(@app.ChosenFolder)
+  /// The folder dialog of the system did not open.
+  BrowseFailed(@proton_client.ClientFailure)
   /// The user sends the path to the server.
   AddSubmitted
   /// The server has the project of this path.
@@ -336,6 +346,8 @@ priv enum ServerCall {
 #derive(Eq, Debug)
 priv enum Effect {
   Call(ServerCall)
+  /// Opens the folder dialog of the system, with the desktop app and not the server.
+  ChooseFolder
   ShowDialog(DialogElement)
   HideDialog(DialogElement)
   /// Scrolls the list of the palette, so that the user sees the action.
@@ -411,6 +423,21 @@ fn ServerCall::start(
         failed,
       )
   }
+}
+
+///|
+/// Asks the desktop app for a folder, and gives its answer as a message.
+fn ask_folder(
+  desktop_app : @proton_client.Client,
+  send : (Msg) -> Unit,
+) -> Unit {
+  // The view never takes the call back, because the user closes the folder dialog.
+  let _ = desktop_app.invoke_with_callbacks(
+    @app.choose_folder,
+    @proton_contract.EmptyRequest::{ },
+    chosen => send(FolderChosen(chosen)),
+    error => send(BrowseFailed(error)),
+  )
 }
 
 ///|
@@ -634,6 +661,32 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           ({ ..model, dialog: AddDialog(path~, state=Typing), }, [])
         _ => (model, [])
       }
+    BrowseChosen =>
+      match model.dialog {
+        AddDialog(path~, state=Typing | Refused(_)) if model.surface is Desktop =>
+          (
+            { ..model, dialog: AddDialog(path~, state=Browsing), },
+            [ChooseFolder],
+          )
+        _ => (model, [])
+      }
+    FolderChosen({ path: chosen, }) =>
+      match model.dialog {
+        AddDialog(path~, state=Browsing) => {
+          let path = chosen.unwrap_or(path)
+          ({ ..model, dialog: AddDialog(path~, state=Typing), }, [FocusPath])
+        }
+        // The user closed the dialog before the answer.
+        _ => (model, [])
+      }
+    BrowseFailed(failure) =>
+      match model.dialog {
+        AddDialog(path~, state=Browsing) => {
+          let state = Refused(failure_text(failure))
+          ({ ..model, dialog: AddDialog(path~, state~), }, [FocusPath])
+        }
+        _ => (model, [])
+      }
     AddSubmitted =>
       match model.dialog {
         AddDialog(path~, state=Typing | Refused(_)) if AddProject.enabled(model) &&
@@ -721,6 +774,10 @@ fn Effect::command(
     Call(call) =>
       @cmd.custom_cmd(scheduler => {
         call.start(connection.client, msg => scheduler.add(emit(msg)))
+      })
+    ChooseFolder =>
+      @cmd.custom_cmd(scheduler => {
+        ask_folder(@proton_client.desktop, msg => scheduler.add(emit(msg)))
       })
     ShowDialog(element) => @dialog.show(element.id())
     HideDialog(element) => @dialog.close(element.id())

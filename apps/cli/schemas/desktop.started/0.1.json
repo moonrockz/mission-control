@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/desktop.started/0.1.json",
+  "title": "desktop.started record, version 0.1",
+  "description": "A desktop app that the command desktop started. The object under the key \"desktop.started\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "instance",
+    "version",
+    "address"
+  ],
+  "properties": {
+    "instance": {
+      "description": "The name of the instance, such as stable.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "version": {
+      "description": "The version of the server.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "address": {
+      "description": "The address of the server, such as http://127.0.0.1:3090.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "project": {
+      "description": "The ID of the project of the folder that the user gave.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    }
+  }
+}

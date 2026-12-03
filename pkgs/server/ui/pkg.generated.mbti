@@ -4,6 +4,8 @@ package "moonrockz/mission-control-server/ui"
 // Values
 pub let app_js : String
 
+pub let icon_url : String
+
 // Errors
 
 // Types and methods

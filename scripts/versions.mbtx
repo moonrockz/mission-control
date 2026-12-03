@@ -12,7 +12,7 @@ import {
 ///|
 /// Check or set one version across the workspace.
 ///
-/// All modules in `moon.work` share one version. The root `moon.mod` is the source of truth. The tools CLI
+/// All modules in `moon.work` and the desktop app (`apps/desktop-host`) share one version. The root `moon.mod` is the source of truth. The tools CLI
 /// (`apps/tools`) is the one exception: it has its own version family, with `apps/tools/moon.mod` as the
 /// source of truth, because it is released separately under `tools-vX.Y.Z` tags. Its imports of other
 /// workspace modules still follow the workspace version.
@@ -56,6 +56,11 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 let usage : String = "Usage: versions.mbtx check [X.Y.Z] | set X.Y.Z | minor | check-tools [X.Y.Z] | set-tools X.Y.Z"
 
 ///|
+/// The module of the desktop app. It has its own `moon.work`, because a member with Proton
+/// makes each build need the CEF SDK. Its version is the workspace version.
+let desktop_host : String = "apps/desktop-host"
+
+///|
 /// The source files that hold a version string, with the text that comes right before the version.
 /// The text ends with the opening quote. Only a string with this text before it counts, so another
 /// version-like string in the same file (for example a specification version) is not touched.
@@ -63,9 +68,7 @@ let version_files : Array[(String, String)] = [
   ("pkgs/contracts/contract.mbt", "let current_version : String = \""),
   ("apps/cli/cli_wbtest.mbt", "inspect(@contracts.version(), content=\""),
   ("pkgs/contracts/contract_wbtest.mbt", "inspect(version(), content=\""),
-  (
-    "apps/desktop/shell_wbtest.mbt", "inspect(version_reply().version, content=\"",
-  ),
+  ("\{desktop_host}/proton.project.json", "\"version\": \""),
 ]
 
 ///|
@@ -431,6 +434,13 @@ fn members(work : String) -> Array[String] {
 }
 
 ///|
+/// The directories of the modules that share the workspace version: the members in
+/// `moon.work`, and the desktop app.
+fn module_dirs(work : String) -> Array[String] {
+  [..members(work), desktop_host]
+}
+
+///|
 fn mod_path(dir : String) -> String {
   if dir == "." {
     "moon.mod"
@@ -448,7 +458,7 @@ async fn read_text(path : String) -> String {
 /// Every file that holds the version, as `(path, text)`.
 async fn workspace_files() -> Array[(String, String)] {
   let files = []
-  for dir in members(read_text("moon.work")) {
+  for dir in module_dirs(read_text("moon.work")) {
     let path = mod_path(dir)
     files.push((path, read_text(path)))
   }
@@ -652,6 +662,9 @@ impl @moonspec.World for VersionsWorld with fn configure(self, setup) {
   })
   setup.then0("there is no module version", fn() raise {
     @expect.expect(mod_version(self.text) is None).to_equal(true)
+  })
+  setup.then1("the module folders are {string}", fn(expected : String) raise {
+    @expect.expect(module_dirs(self.text).join(",")).to_equal(expected)
   })
   setup.when1("I set the module version to {string}", fn(version : String) {
     self.result = set_mod_version(self.text, version).unwrap_or("none")

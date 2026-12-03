@@ -2,22 +2,86 @@
 package "moonrockz/mission-control-desktop"
 
 import {
-  "moonbit-community/proton_contract",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
 }
 
 // Values
-pub fn document() -> String
+pub fn app_identifier(@app.InstanceName) -> String
 
-pub fn version_command() -> @proton_contract.Command[@proton_contract.EmptyRequest, VersionReply]
+pub fn asked_instance(@app.InstanceName?, Map[String, String]) -> @app.InstanceName? raise InstanceError
 
-pub fn version_reply() -> VersionReply
+pub fn installed_instance(String) -> @app.InstanceName raise @app.InstanceNameError
+
+pub let installed_instance_file : String
+
+pub fn installed_instance_path(@core.FolderPath, @core.Platform) -> @core.FolderPath
+
+pub fn window_title(@app.InstanceName) -> String
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ArgumentError {
+  UnknownArgument(String)
+  MissingValue(DesktopOption)
+  RepeatedOption(DesktopOption)
+  MissingInstance
+  WrongInstance(@app.InstanceNameError)
+  WrongFolder(@core.FolderPathError)
+}
+pub fn ArgumentError::equal(Self, Self) -> Bool
+pub fn ArgumentError::message(Self) -> String
+pub fn ArgumentError::not_equal(Self, Self) -> Bool
+pub fn ArgumentError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InstanceError {
+  InVariable(@app.InstanceNameError)
+  InFile(path~ : @core.FolderPath, @app.InstanceNameError)
+  FileNotReadable(path~ : @core.FolderPath, reason~ : String)
+}
+pub fn InstanceError::equal(Self, Self) -> Bool
+pub fn InstanceError::message(Self) -> String
+pub fn InstanceError::not_equal(Self, Self) -> Bool
+pub fn InstanceError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-pub struct VersionReply {
-  version : String
+#derive(Eq, @debug.Debug)
+pub(all) enum DesktopCommand {
+  OpenWindow(instance~ : @app.InstanceName?, folder~ : @core.FolderPath?)
+  Serve(@app.InstanceName)
 }
+pub fn DesktopCommand::equal(Self, Self) -> Bool
+pub fn DesktopCommand::not_equal(Self, Self) -> Bool
+pub fn DesktopCommand::parse(ArrayView[String], @core.Platform) -> Self raise ArgumentError
+pub fn DesktopCommand::to_arguments(Self) -> ReadOnlyArray[String]
+pub fn DesktopCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DesktopOption {
+  Instance
+  Folder
+}
+pub fn DesktopOption::equal(Self, Self) -> Bool
+pub fn DesktopOption::not_equal(Self, Self) -> Bool
+pub fn DesktopOption::text(Self) -> String
+pub fn DesktopOption::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type InstallPlace
+pub fn InstallPlace::InstallPlace(@app.InstanceName, @core.BaseFolder, @core.Platform) -> Self
+pub fn InstallPlace::equal(Self, Self) -> Bool
+pub fn InstallPlace::folder(Self) -> @core.FolderPath
+pub fn InstallPlace::instance(Self) -> @app.InstanceName
+pub fn InstallPlace::instance_file(Self) -> @core.FolderPath
+pub fn InstallPlace::not_equal(Self, Self) -> Bool
+pub fn InstallPlace::parse(ArrayView[String], @core.BaseFolder, @core.Platform) -> Self raise ArgumentError
+pub fn InstallPlace::program(Self) -> @core.FolderPath
+pub fn InstallPlace::to_json(Self) -> @json.Json
+pub fn InstallPlace::to_repr(Self) -> @debug.Repr
+pub impl @json.ToJson for InstallPlace
 
 // Type aliases
 

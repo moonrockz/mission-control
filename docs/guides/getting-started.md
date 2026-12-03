@@ -25,7 +25,8 @@ moonx moonrockz/mission-control-cli@latest version
 ```
 
 To open the web UI, run `mission-control web`. See
-[Web UI and projects](web-ui.md).
+[Web UI and projects](web-ui.md). To use a window and not the browser, see
+[Desktop window](desktop.md).
 
 ## Add libraries to a MoonBit project
 

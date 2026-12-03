@@ -136,9 +136,13 @@ async fn Host::start(
   selection : Selection,
   choice : @core.PortChoice,
 ) -> ServerInfo raise LaunchFailure {
-  self.launcher.start(selection.name, choice, late=() => {
-    (self.write)(Stderr("Starting Mission Control..."))
-  })
+  self.launcher.start(selection.name, choice, late=() => self.starts())
+}
+
+///|
+/// Tells a person who waits that the start needs some time.
+async fn Host::starts(self : Host) -> Unit noraise {
+  (self.write)(Stderr("Starting Mission Control..."))
 }
 
 ///|
@@ -249,6 +253,54 @@ async fn web(
 }
 
 ///|
+/// `desktop`: opens a window of the desktop app, which starts the server when none runs.
+///
+/// The app adds the folder to the project list also, which changes nothing then. The
+/// command adds it too, so that the list has it when the command ends.
+async fn desktop(
+  host : Host,
+  request : @request.DesktopRequest,
+) -> Outcome raise @request.UsageError {
+  let selection = Selection::of(request.instance, host.env_vars)
+  let folder = request.folder.map(target => host.folder(target))
+  let writer = Writer::new(request.format)
+  let (server, project) = try {
+    let server = host.launcher.start_desktop(selection.name, folder~, late=() => {
+      host.starts()
+    })
+    let project = match folder {
+      Some(folder) => {
+        let request = @app.AddProject::{ path: folder.to_string(), }
+        Some(host.call(server, @app.add_project, request).project.id)
+      }
+      None => None
+    }
+    (server, project)
+  } catch {
+    failure => return writer.launch_failure(failure, option=selection.option)
+  } noraise {
+    result => result
+  }
+  let address = server.port.address()
+  writer.message(
+    "Mission Control \{server.version.to_string()} is running at \{address.to_string()}.",
+  )
+  writer.record(
+    DesktopStarted({
+      instance: server.instance,
+      version: server.version,
+      address,
+      project,
+    }),
+    "Started the desktop app.",
+  )
+  writer.message(
+    "It continues when you close the window. To stop it: mission-control stop\{selection.option}",
+  )
+  writer.done(ExitCode::success())
+}
+
+///|
 /// The text for a server that has another port than the user asked for.
 fn other_port(
   server : ServerInfo,
@@ -285,7 +337,7 @@ async fn status(host : Host, request : @request.InstanceRequest) -> Outcome {
             [
               server.instance.to_string(),
               server.version.to_string(),
-              server.port.address(),
+              server.port.address().to_string(),
               if count == 1 {
                 "1 view"
               } else {
@@ -376,7 +428,7 @@ async fn serve(
     if is_background {
       (host.write)(
         Stderr(
-          "Mission Control \{version} is running at \{server.port.address()}.",
+          "Mission Control \{version} is running at \{server.port.address().to_string()}.",
         ),
       )
       return
@@ -413,13 +465,16 @@ fn failure_text(failure : LaunchFailure) -> String {
     NotStarted(reason~, ..) => "the server did not start. \{reason}"
     Refused(text) | NotReachable(text) | NoRuntime(text) => text
     AlreadyRunning(server) =>
-      "the instance \{server.instance.to_string()} already runs at \{server.port.address()}"
+      "the instance \{server.instance.to_string()} already runs at \{server.port.address().to_string()}"
     Ended(reason) => "the server ended. \{reason}"
     NoBaseFolder(MissingVariable(variable)) =>
       "the environment variable \{variable} is not set"
     NoBaseFolder(NotAbsolute(variable~, value~)) =>
       "the environment variable \{variable} has the value '\{value}', which is not an absolute path"
     NotReadable(path~, reason~) => "\{path} cannot be read: \{reason}"
+    DesktopMissing(..) => "the desktop app is not installed"
+    DesktopNotStarted(path~, reason~) =>
+      "the desktop app \{path} did not start: \{reason}"
   }
 }
 
@@ -442,6 +497,18 @@ fn Writer::launch_failure(
       self.fail(
         "\{text} To run the server in this terminal: mission-control serve\{option}",
       )
+    DesktopMissing(asked~) => {
+      self.fail(text) |> ignore
+      if asked is Some(value) {
+        self.message(
+          "\{@core.desktop_variable} has the value '\{value}', and no app is there. It must be a complete path.",
+        )
+      }
+      self.message(
+        "Use the same UI in your browser: mission-control web\{option}",
+      )
+      self.done(ExitCode::failure())
+    }
     NotStarted(log=Some(log), ..) => {
       self.fail(text, path=log.path) |> ignore
       if log.last_lines.is_empty() {

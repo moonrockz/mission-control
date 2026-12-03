@@ -23,6 +23,8 @@ priv struct App {
   version : @contracts.Version
   /// Sends an event to each view. The name is the name in the contract.
   publish : (String, Json) -> Unit
+  /// Whether a view of this kind is connected.
+  has_view : (@app.Surface) -> Bool
   /// Asks for the stop of the server. It returns before the server stops.
   stop : () -> Unit
   now : () -> @app.UnixMillis
@@ -35,6 +37,9 @@ priv struct App {
   /// `App::save` sends an event: a call reads the folders that are not known
   /// before it takes the lock, and `add_project` records the new folder.
   states : FolderStates
+  /// The project that the next window must show. `show_project` sets it, and
+  /// `App::greeting` takes it.
+  mut waiting : @core.WaitingProject
   /// True after the first `stop_app`.
   mut stopping : Bool
 }
@@ -49,6 +54,7 @@ fn App::App(
   projects : @core.ProjectList,
   states~ : FolderStates,
   publish~ : (String, Json) -> Unit,
+  has_view~ : (@app.Surface) -> Bool,
   stop~ : () -> Unit,
   now~ : () -> @app.UnixMillis,
 ) -> App {
@@ -56,11 +62,13 @@ fn App::App(
     folder,
     version,
     publish,
+    has_view,
     stop,
     now,
     lock: @async.Mutex(),
     projects,
     states,
+    waiting: @core.WaitingProject::none(),
     stopping: false,
   }
 }
@@ -198,15 +206,32 @@ async fn App::remove_project(
 }
 
 ///|
-/// It changes nothing, so it does not need the lock.
+/// It does not change the list, so it does not need the lock.
+///
+/// A start of the desktop app can call this before the page of the window is connected,
+/// and the event then comes to no window. So the project waits for the window. A page in
+/// a browser needs no such step, because it opens with a link of its own.
 async fn App::show_project(
   self : App,
   shown : @app.ShownProject,
 ) -> @app.Project raise Refusal {
   self.states.refresh([self.folder_of(shown.project)])
   let project = project_of(self.describe(self.projects), shown.project)
+  if shown.surface is Desktop && !(self.has_view)(Desktop) {
+    self.waiting = WaitingProject(shown.project, (self.now)())
+  }
   (self.publish)(@app.project_shown.name(), shown.to_json())
   project
+}
+
+///|
+/// The event `project_shown` for a view that connects now, if a project waits for it.
+/// Only the first window gets it.
+fn App::greeting(self : App, surface : @app.Surface) -> @app.ShownProject? {
+  guard surface is Desktop else { return None }
+  let (project, waiting) = self.waiting.take((self.now)())
+  self.waiting = waiting
+  project.map(project => { project, surface, })
 }
 
 ///|
