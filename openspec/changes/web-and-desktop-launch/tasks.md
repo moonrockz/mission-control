@@ -16,20 +16,20 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 - [x] 3.1 Create the module `moonrockz/mission-control-server` with the pure package `core`: the instance folders, the ports and the folder paths for Windows, macOS and Linux. Add it to `moon.work`, both publish lists and the documentation. Verify with unit tests on four targets, `mise run validate` and `mise run test:scripts`.
 - [x] 3.2 Add the project list, its file format and the project argument to `core`. Verify with unit tests and with property laws in `tests/launch-laws` for unique folders, stable IDs and file round trips.
 - [x] 3.3 Add the secret, the links, the sessions and the site check to `core`. Verify with unit tests on each side of the 10 minute limit, for another instance, another host and another origin.
-- [ ] 3.4 Add the server: the files, the lock, the table of operations, the pages, the control requests and the hub. Verify with tests on native and wasm that use a real port and a temporary home.
-- [ ] 3.5 Add the functions that find, start, call and stop a server. Verify with tests for a server that runs, a start that fails, a port in use and a stop.
+- [x] 3.4 Add the server: the files, the lock, the table of operations, the pages, the control requests and the hub. Verify with tests on native and wasm that use a real port and a temporary home.
+- [x] 3.5 Add the functions that find, start, call and stop a server. Verify with tests for a server that runs, a start that fails, a port in use and a stop.
 
 ## 4. UI (`apps/web`)
 
 - [x] 4.1 Add the connection: Proton's client over the hub, the reconnect loop and the session check. Verify with unit tests for the delays and the state changes, and with a Node.js test that stops and starts a server.
 - [x] 4.2 Replace the counter with the project sidebar, the main area, the dialog that adds a project, the status bar and the stop control. Verify with unit tests of the model against a client in memory.
 - [x] 4.3 Add the action list, the command palette and its shortcuts. Verify with unit tests for the actions of each state and for the search, and with a check that each button uses the action list.
-- [ ] 4.4 Add `mise run web:bundle` and its check in `mise run validate`, and make the release script write the bundle. Verify that the Windows bundle and the Linux bundle are equal, and that `mise run validate` fails after a change to `apps/web` without a new bundle.
+- [x] 4.4 Add `mise run web:bundle` and its check in `mise run validate`, and make the release script write the bundle. Verify that the Windows bundle and the Linux bundle are equal, and that `mise run validate` fails after a change to `apps/web` without a new bundle.
 
 ## 5. CLI without the desktop app (`apps/cli`)
 
-- [ ] 5.1 Add `web`, `status`, `stop` and `serve`, with the record types, the schemas and the help. Keep the Windows check for `kb` and `config` only. Verify with unit tests against a launcher in memory on four targets, and run `mission-control web` by hand on Windows.
-- [ ] 5.2 Add `project add`, `project remove`, `project list` and `project show`, with the record types `project` and `project.removed`. Verify with unit tests for an ID, a path, a name, an ambiguous name and no match.
+- [x] 5.1 Add `web`, `status`, `stop` and `serve`, with the record types, the schemas and the help. Keep the Windows check for `kb` and `config` only. Verify with unit tests against a launcher in memory on four targets, and run `mission-control web` by hand on Windows.
+- [x] 5.2 Add `project add`, `project remove`, `project list` and `project show`, with the record types `project` and `project.removed`. Verify with unit tests for an ID, a path, a name, an ambiguous name and no match.
 - [ ] 5.3 Add `tests/launch-acceptance` with the scenarios of `app/instances`, `app/server`, `app/access`, `app/projects`, `cli/launch` and `cli/project`, and `mise run test:launch`. Verify that it passes with the native CLI and the wasm CLI.
 - [ ] 5.4 Add CI jobs that run `mise run test:launch` on Linux, Windows and macOS, and add them to `ci-ok`. Verify that all three jobs pass on the pull request.
 - [ ] 5.5 Add a browser test that opens a link, adds a project, uses the palette, and sees `Reconnecting…` after a stop. Verify with `mise run test:browser`.
