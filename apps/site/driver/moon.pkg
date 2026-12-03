@@ -6,7 +6,7 @@ import {
   "moonbitlang/core/env",
 }
 
-// MoonBit 0.10.22 requires `moonbitlang/async` for `async fn main` ([4037]),
+// MoonBit 1.0.0-rc1 requires `moonbitlang/async` for `async fn main` ([4037]),
 // yet reports it as `unused_package` ([0029]) when nothing references `@async` directly.
 // Remove this override once the compiler credits `async fn main` or the package moves to `moonbitlang/core/async`.
 

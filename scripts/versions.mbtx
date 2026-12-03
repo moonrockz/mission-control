@@ -765,7 +765,8 @@ async fn copy_tree(from : String, to : String) -> Unit {
 ///|
 /// The release procedure runs `set-tools` and then the tests. This test does both in a copy of the
 /// workspace members that the tools CLI needs, so every version-dependent assertion of the tools
-/// tests must follow the version that `set-tools` writes.
+/// tests must follow the version that `set-tools` writes. The major version stays below 2, because
+/// MoonBit 1.0 requires a `/vN` suffix on the module name from major version 2.
 async test "set-tools to a new version keeps the tools tests green" {
   let repo = ".."
   let copy = @fs.tmpdir(prefix="tools-bump")
@@ -782,9 +783,9 @@ async test "set-tools to a new version keeps the tools tests green" {
     "\{copy}/moon.work",
     "members = [\n  \"./pkgs/contracts\",\n  \"./apps/openspec-ext\",\n  \"./apps/tools\",\n]\n",
   )
-  let bumped = Version::{ major: 9, minor: 8, patch: 7, }
+  let bumped = Version::{ major: 0, minor: 98, patch: 7, }
   set_tools(bumped, root=copy)
-  @expect.expect(tools_mismatches(tools_files(root=copy), "9.8.7")).to_equal([])
+  @expect.expect(tools_mismatches(tools_files(root=copy), "0.98.7")).to_equal([])
   let (code, out, err) = @process.collect_output(
     "moon",
     ["test", "apps/tools", "--target", "wasm"],
@@ -792,7 +793,7 @@ async test "set-tools to a new version keeps the tools tests green" {
   )
   if code != 0 {
     fail(
-      "the tools tests fail after set-tools 9.8.7:\n\{out.text()}\n\{err.text()}",
+      "the tools tests fail after set-tools 0.98.7:\n\{out.text()}\n\{err.text()}",
     )
   }
 }
