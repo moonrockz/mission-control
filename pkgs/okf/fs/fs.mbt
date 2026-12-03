@@ -65,24 +65,27 @@ fn parent_of(path : String) -> String? {
 }
 
 ///|
+/// The real path of `full`, the host path of `at`.
+async fn FsStore::real_path(
+  self : FsStore,
+  at : @provider.StoreLocation,
+  full : String,
+) -> RealPath raise @provider.StoreError {
+  let real = @fs.realpath(full) catch { e => raise self.failed(at, e) }
+  RealPath(real)
+}
+
+///|
 /// The real path of the root.
 async fn FsStore::real_root(
   self : FsStore,
-) -> String raise @provider.StoreError {
+) -> RealPath raise @provider.StoreError {
   let at = @provider.StoreLocation::DirectoryAt(@okf.StoreDir::root())
   let root = self.root.to_string()
   if !self.exists(at, root) {
     raise NotFound(at)
   }
-  @fs.realpath(root) catch {
-    e => raise self.failed(at, e)
-  }
-}
-
-///|
-fn is_inside(real : String, root : String) -> Bool {
-  real == root ||
-  real.has_prefix(if root.has_suffix("/") { root } else { root + "/" })
+  self.real_path(at, root)
 }
 
 ///|
@@ -97,8 +100,7 @@ async fn FsStore::confine(
   let mut current = full
   while true {
     if self.exists(at, current) {
-      let real = @fs.realpath(current) catch { e => raise self.failed(at, e) }
-      if !is_inside(real, root) {
+      if !self.real_path(at, current).is_inside(root) {
         raise PermissionDenied(at)
       }
       return
@@ -135,10 +137,7 @@ pub impl @provider.DocumentStore for FsStore with fn list(self, dir) {
       SymLink => {
         // A symlink is listed only when it resolves inside the root.
         guard self.exists(child_at, child) else { continue }
-        let real = @fs.realpath(child) catch {
-          e => raise self.failed(child_at, e)
-        }
-        guard is_inside(real, root) else { continue }
+        guard self.real_path(child_at, child).is_inside(root) else { continue }
         @fs.kind(child) catch {
           e => raise self.failed(child_at, e)
         }

@@ -68,15 +68,16 @@ pub(all) suberror RootError {
 }
 
 ///|
-/// Checks a store root. A trailing `/` is removed, except from `/` itself.
+/// Checks a store root. A trailing `/` is removed, except from `/` itself and
+/// from a Windows drive, because `C:` is not the root of the drive `C:/`.
 pub fn StoreRoot::StoreRoot(text : String) -> StoreRoot raise RootError {
   if text.trim(chars=" \t").length() == 0 {
     raise BlankRoot(text)
   }
-  let text = if text.length() > 1 && text.has_suffix("/") {
-    text[:text.length() - 1].to_owned()
-  } else {
-    text
+  let text = match text {
+    "/" | ['A'..<='Z' | 'a'..<='z', ':', '/'] => text
+    [.. rest, '/'] => rest.to_owned()
+    _ => text
   }
   { text, }
 }
@@ -107,21 +108,69 @@ pub fn StoreRoot::join(
 }
 
 ///|
+/// The separators of a path in a message.
+let separators : String = "/\\"
+
+///|
+/// True when the code unit at `i` of `text` is one of `chars`.
+fn is_one_of(text : String, i : Int32, chars : String) -> Bool {
+  chars.iter().any(c => c.to_int() == text[i].to_int())
+}
+
+///|
+/// The index after the run of `/` and `\` that starts at `i`.
+fn after_separators(text : String, i : Int32) -> Int32 {
+  let mut i = i
+  while i < text.length() && is_one_of(text, i, separators) {
+    i += 1
+  }
+  i
+}
+
+///|
+/// The index after `root` when `message` has it at `start`. A run of separators
+/// in the root matches each run of separators in the message: Windows can give
+/// `C:/kb` back as `C:\kb`, and an escaped message has `C:\\kb`.
+fn after_root(message : String, start : Int32, root : String) -> Int32? {
+  // Compare code units, so that no slice splits a surrogate pair.
+  let mut i = start
+  let mut r = 0
+  while r < root.length() {
+    if i >= message.length() {
+      return None
+    }
+    let root_next = after_separators(root, r)
+    let next = after_separators(message, i)
+    if root_next > r && next > i {
+      r = root_next
+      i = next
+    } else if root[r] == message[i] {
+      r += 1
+      i += 1
+    } else {
+      return None
+    }
+  }
+  Some(i)
+}
+
+///|
 /// `message` with each host path under the root made relative to it, so that
 /// it names no host path: `<root>/a.md` becomes `a.md`, and the root alone
 /// becomes `.`. The root text counts only where a path starts (at the start
 /// of the message, or after a space, a quote or `(`) and where it ends (at
-/// `/`, at the end of the message, or before a space, a quote, `)`, `,` or
-/// `:`). Other text that contains the root text does not change.
+/// a separator, at the end of the message, or before a space, a quote, `)`, `,`
+/// or `:`). Other text that contains the root text does not change.
+///
+/// `/` and `\` are both separators here, one or more at a time, because a host
+/// or an error text can change them. This is safe for a message. It is not a
+/// check that a path is inside the root.
 pub fn StoreRoot::relative_message(
   self : StoreRoot,
   message : String,
 ) -> String {
-  let base = if self.text.has_suffix("/") {
-    self.text[:self.text.length() - 1].to_owned()
-  } else {
-    self.text
-  }
+  // Empty for the root `/`.
+  let base = self.text.trim_end(chars=separators).to_owned()
   let starts = " \t\n'\"`("
   let ends = " \t\n'\"`),:"
   let out = StringBuilder()
@@ -130,21 +179,24 @@ pub fn StoreRoot::relative_message(
   let mut copied = 0
   let mut i = 0
   while i < n {
-    // Compare code units, so that no slice splits a surrogate pair.
-    let at_start = i == 0 ||
-      starts.iter().any(c => c.to_int() == message[i - 1].to_int())
-    if at_start && message[i:].has_prefix(base + "/") {
-      out.write_view(message[copied:i])
-      i += base.length() + 1
-      copied = i
-      continue
-    }
-    if at_start && base.length() > 0 && message[i:].has_prefix(base) {
-      let j = i + base.length()
-      if j == n || ends.iter().any(c => c.to_int() == message[j].to_int()) {
+    let at_start = i == 0 || is_one_of(message, i - 1, starts)
+    if at_start && after_root(message, i, base) is Some(end) {
+      let name = after_separators(message, end)
+      let is_end = name == n || is_one_of(message, name, ends)
+      // An escaped quote also starts with `\`, so the root `/` needs a `/`.
+      let is_below = name > end &&
+        !is_end &&
+        (base.length() > 0 || is_one_of(message, end, "/"))
+      if is_below {
+        out.write_view(message[copied:i])
+        i = name
+        copied = i
+        continue
+      }
+      if base.length() > 0 && is_end {
         out.write_view(message[copied:i])
         out.write_string(".")
-        i = j
+        i = end
         copied = i
         continue
       }
