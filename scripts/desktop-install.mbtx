@@ -19,14 +19,17 @@ import {
 /// `desktop/<instance>` below the base folder of Mission Control. `mission-control desktop` finds it there. The
 /// default is the instance `dev`, so the app of a release does not change.
 ///
-/// The task makes the new app in the folder `desktop/<instance>.new`, and only then replaces the old one. When a
-/// step fails, the old app stays. It changes nothing outside these folders:
+/// The task makes the new app in its own folder, and only then replaces the old one. When a step fails, the old
+/// app stays. It changes nothing outside these folders and this file:
 ///
 /// - `desktop/<instance>`: the app.
-/// - `desktop/<instance>.new`: the new app before it replaces the old one.
+/// - `desktop/<instance>.new-<number>`: the new app before it replaces the old one. Each run has another number,
+///   because the build of a run that was killed can continue. The next run removes what is left.
 /// - `desktop/<instance>.old`: the old app until the new one is in its place.
+/// - `desktop/<instance>.lock`: an empty file. A run locks it, so a second run for the same instance stops. The
+///   file stays after the run.
 ///
-/// The name of an instance has no period, so the last two are never the app of an instance. The package
+/// The name of an instance has no period, so the last three are never the app of an instance. The package
 /// `apps/desktop-host/place` gives the paths, because a script cannot import a module of the workspace.
 ///
 /// It does not support Linux, because Proton makes only an AppImage there.
@@ -155,15 +158,27 @@ fn Place::desktop_folder(self : Place) -> String {
 }
 
 ///|
-/// The folder of the new app before it replaces the old one.
-fn Place::new_folder(self : Place) -> String {
-  "\{self.folder}.new"
+/// The start of the name of each folder with a new app.
+fn Place::new_prefix(self : Place) -> String {
+  "\{self.instance}.new-"
+}
+
+///|
+/// The folder of the new app of one run, before it replaces the old one.
+fn Place::new_folder(self : Place, run : Int64) -> String {
+  self.join(self.desktop_folder(), "\{self.new_prefix()}\{run}")
 }
 
 ///|
 /// The folder of the old app until the new one is in its place.
 fn Place::old_folder(self : Place) -> String {
   "\{self.folder}.old"
+}
+
+///|
+/// The file that a run locks.
+fn Place::lock_file(self : Place) -> String {
+  "\{self.folder}.lock"
 }
 
 ///|
@@ -175,11 +190,11 @@ fn Place::in_folder(self : Place, other : String, path : String) -> String {
 ///|
 /// The folder that has the app and nothing else, after Proton made the package in `new_folder`. On macOS the app
 /// is the bundle `NAME.app`, so this is the output folder itself.
-fn Place::built_folder(self : Place) -> String {
+fn Place::built_folder(self : Place, new_folder : String) -> String {
   if @async.platform is MacOS {
-    self.new_folder()
+    new_folder
   } else {
-    self.join(self.new_folder(), package_name)
+    self.join(new_folder, package_name)
   }
 }
 
@@ -259,6 +274,15 @@ async fn remove(path : String) -> Unit raise InstallError {
 }
 
 ///|
+/// Removes a folder that does no damage when it stays.
+async fn remove_or_warn(path : String) -> Unit {
+  remove(path) catch {
+    InstallError(text) =>
+      println("⚠️  \{text} The next run tries it again.")
+  }
+}
+
+///|
 async fn move_folder(from : String, to : String) -> Unit raise InstallError {
   retry("The move of \{from} to \{to}", () => {
     @fs.rename(from, to, replace=false)
@@ -266,8 +290,21 @@ async fn move_folder(from : String, to : String) -> Unit raise InstallError {
 }
 
 ///|
-/// Makes the folder of the apps, and clears what an installation left that did not end.
-async fn Place::prepare(self : Place) -> Unit {
+/// Raises an error when a path has something else than a file or a folder of this task. A link could lead the
+/// task to another folder.
+async fn check_kind(path : String, kind : @fs.FileKind, what : String) -> Unit {
+  guard kind_of(path) is Some(found) else { return }
+  guard found == kind else {
+    raise InstallError(
+      "\{path} is not a \{what}. Remove it, and run the task again.",
+    )
+  }
+}
+
+///|
+/// Makes the folder of the apps, and takes the right to change the app of this instance. The system gives it back
+/// when the file closes or the process ends, also after a crash.
+async fn Place::lock(self : Place) -> @fs.File {
   @fs.mkdir(
     self.desktop_folder(),
     permission=0o700,
@@ -277,25 +314,66 @@ async fn Place::prepare(self : Place) -> Unit {
     error =>
       raise InstallError("\{self.desktop_folder()} cannot be made: \{error}")
   }
-  // A link could lead the task to another folder.
-  for
-    path in [
-      self.desktop_folder(),
-      self.folder,
-      self.new_folder(),
-      self.old_folder(),
-    ] {
-    guard kind_of(path) is (None | Some(Directory)) else {
-      raise InstallError(
-        "\{path} is not a folder. Remove it, and run the task again.",
-      )
-    }
+  check_kind(self.desktop_folder(), Directory, "folder")
+  let path = self.lock_file()
+  check_kind(path, Regular, "file")
+  let file = @fs.open(
+    path,
+    mode=ReadWrite,
+    create_mode=OpenOrCreate,
+    permission=0o600,
+  ) catch {
+    error => raise InstallError("\{path} cannot be opened: \{error}")
+  }
+  errdefer file.close()
+  guard file.try_lock(Exclusive) else {
+    raise InstallError(
+      "Another run of this task installs the app of the instance \{self.instance} now. Wait for its end, and then run the task again.",
+    )
+  }
+  file
+}
+
+///|
+/// Installs the app that `build` makes. `build` gets the new folder of this run, which does not exist, and gives
+/// the folder in it that has the app and nothing else. `sign` signs the app after the last change of its files.
+/// One run at a time does this for an instance.
+async fn Place::install(
+  self : Place,
+  build~ : async (String) -> String,
+  sign~ : async (String) -> Unit,
+) -> Unit {
+  let lock = self.lock()
+  defer lock.close()
+  let new_folder = self.prepare()
+  self.check_stopped()
+  self.finish(new_folder, build(new_folder), sign~)
+}
+
+///|
+/// Clears what an installation left that did not end, and gives the new folder of this run. The folder does not
+/// exist, and no earlier run used its name.
+async fn Place::prepare(self : Place) -> String {
+  for path in [self.folder, self.old_folder()] {
+    check_kind(path, Directory, "folder")
   }
   if kind_of(self.folder) is None && kind_of(self.old_folder()) is Some(_) {
     move_folder(self.old_folder(), self.folder)
   }
   remove(self.old_folder())
-  remove(self.new_folder())
+  let left = @fs.readdir(self.desktop_folder())
+    .filter(name => name.has_prefix(self.new_prefix()))
+    .map(name => self.join(self.desktop_folder(), name))
+  for path in left {
+    remove_or_warn(path)
+  }
+  for run = @env.now().reinterpret_as_int64() {
+    let folder = self.new_folder(run)
+    if !left.contains(folder) && kind_of(folder) is None {
+      break folder
+    }
+    continue run + 1L
+  }
 }
 
 ///|
@@ -315,9 +393,15 @@ async fn Place::check_stopped(self : Place) -> Unit {
         _ => false
       }
     MacOS => {
-      let (_, out) = @process.collect_stdout("/bin/ps", ["-A", "-o", "comm="])
+      // `-ww` gives complete lines. A path that `ps` cut would not match.
+      let (code, out) = @process.collect_stdout("/bin/ps", [
+        "-A", "-ww", "-o", "comm=",
+      ])
+      guard code == 0 else {
+        raise InstallError("/bin/ps failed with exit code \{code}.")
+      }
       self.runs_in(
-        out.text().split("\n").map(line => line.to_owned()).collect(),
+        out.text().split("\n").map(line => line.trim_end().to_owned()).collect(),
       )
     }
     // The task does not support Linux.
@@ -325,15 +409,26 @@ async fn Place::check_stopped(self : Place) -> Unit {
   }
   if runs {
     raise InstallError(
-      "The desktop app of the instance \{self.instance} runs. Close its window, run 'mission-control stop --instance \{self.instance}', and then run the task again.",
+      "The desktop app in \{self.folder} runs. Close its windows and stop its servers. 'mission-control status' shows the instances that run, because the app can also serve an instance with another name. 'mission-control stop --instance NAME' stops one. Then run the task again.",
     )
   }
 }
 
 ///|
-/// True when the app is in a list with the programs that run.
-fn Place::runs_in(self : Place, programs : Array[String]) -> Bool {
-  programs.any(program => program.trim().to_owned() == self.program)
+/// True when the app is in a list with the programs that run. The app starts its server with its real path, and
+/// the base folder can have a link in its path. So the function compares the real paths.
+async fn Place::runs_in(self : Place, programs : Array[String]) -> Bool {
+  // Without the file, only the text can match.
+  let real = @fs.realpath(self.program) catch { _ => self.program }
+  for program in programs {
+    if program == self.program || program == real {
+      return true
+    }
+    if is_absolute(program) && (@fs.realpath(program) catch { _ => "" }) == real {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -341,6 +436,7 @@ fn Place::runs_in(self : Place, programs : Array[String]) -> Bool {
 /// after the last change of its files.
 async fn Place::finish(
   self : Place,
+  new_folder : String,
   built : String,
   sign~ : async (String) -> Unit,
 ) -> Unit {
@@ -352,7 +448,7 @@ async fn Place::finish(
   @fs.remove(package_file) catch {
     error => raise InstallError("\{package_file} cannot be removed: \{error}")
   }
-  remove(self.join(self.new_folder(), ".proton-package.lock"))
+  remove(self.join(new_folder, ".proton-package.lock"))
   let instance_file = self.in_folder(built, self.instance_file)
   @fs.write_file(instance_file, "\{self.instance}\n", create_mode=CreateNew) catch {
     error => raise InstallError("\{instance_file} cannot be made: \{error}")
@@ -361,6 +457,21 @@ async fn Place::finish(
   // The build needs some minutes, so the user can have started the app.
   self.check_stopped()
   self.swap(built)
+  // The new app is in its place.
+  remove_or_warn(self.old_folder())
+  remove_or_warn(new_folder)
+}
+
+///|
+/// Says where the old app is after it did not come back. There is no text when it is not in its folder.
+async fn Place::old_app_text(self : Place) -> String {
+  guard kind_of(self.old_folder()) is Some(Directory) else { return "" }
+  if kind_of(self.folder) is None {
+    // `prepare` puts it back.
+    " The old app is in \{self.old_folder()}. Move it to \{self.folder}, or run the task again."
+  } else {
+    " The old app is in \{self.old_folder()}."
+  }
 }
 
 ///|
@@ -377,21 +488,13 @@ async fn Place::swap(self : Place, built : String) -> Unit {
         if has_app {
           move_folder(self.old_folder(), self.folder) catch {
             InstallError(other) =>
-              raise InstallError(
-                "\{text} The old app is in \{self.old_folder()}, and the next run of the task puts it back. \{other}",
-              )
+              raise InstallError("\{text} \{other}\{self.old_app_text()}")
           }
         }
         raise InstallError(text)
       }
     }
   })
-  for path in [self.old_folder(), self.new_folder()] {
-    remove(path) catch {
-      // The new app is in its place. The next run removes the folder.
-      InstallError(text) => println("⚠️  \{text}")
-    }
-  }
 }
 
 ///|
@@ -493,18 +596,19 @@ async fn install_app(place : Place, moonx : String) -> Unit {
     raise InstallError("\{module_file} has no version of Proton.")
   }
   let proton = "moonbit-community/proton_cli@\{version}"
-  place.prepare()
-  place.check_stopped()
   // An empty value, because the caller can have the variable for a type check, and then a build has no CEF.
   let env = { "PROTON_CEF_SETUP_BOOTSTRAP": "", "PROTON_NO_UPDATE_CHECK": "1" }
-  println("🔨 Building the desktop app for the instance \{place.instance}...")
-  run(moonx, [proton, "setup"], env~)
-  run(
-    moonx,
-    [proton, "package", "--release", "--output", place.new_folder()],
-    env~,
+  place.install(
+    build=async fn(new_folder) {
+      println(
+        "🔨 Building the desktop app for the instance \{place.instance}...",
+      )
+      run(moonx, [proton, "setup"], env~)
+      run(moonx, [proton, "package", "--release", "--output", new_folder], env~)
+      place.built_folder(new_folder)
+    },
+    sign=built => sign_bundle(place, built),
   )
-  place.finish(place.built_folder(), sign=built => sign_bundle(place, built))
 }
 
 ///|
@@ -584,8 +688,8 @@ test "a place has its folder and its files below the folder of the desktop apps"
     ),
   )
   @expect.expect(windows.desktop_folder()).to_equal("C:\\mc\\desktop")
-  @expect.expect(windows.new_folder()).to_equal(
-    "C:\\mc\\desktop\\desk-trial.new",
+  @expect.expect(windows.new_folder(7L)).to_equal(
+    "C:\\mc\\desktop\\desk-trial.new-7",
   )
   @expect.expect(windows.old_folder()).to_equal(
     "C:\\mc\\desktop\\desk-trial.old",
@@ -598,7 +702,7 @@ test "a place has its folder and its files below the folder of the desktop apps"
       instance_file="/mc/desktop/dev/name.txt",
     ),
   )
-  @expect.expect(mac.new_folder()).to_equal("/mc/desktop/dev.new")
+  @expect.expect(mac.new_folder(7L)).to_equal("/mc/desktop/dev.new-7")
   @expect.expect(mac.in_folder("/x", mac.program)).to_equal(
     "/x/A B.app/Contents/MacOS/app",
   )
@@ -648,25 +752,30 @@ test "the version of Proton comes from the module of the app" {
 }
 
 ///|
-/// Runs a test with the place of the instance `desk-test` in an empty base folder.
-async fn with_place(run : async (Place, String) -> Unit) -> Unit {
-  let base = @fs.realpath(@fs.tmpdir(prefix="mc-install-"))
-  defer @async.protect_from_cancel(() => @fs.rmdir(base, recursive=true))
-  let folder = [base, "desktop", "desk-test"].join(separator)
+/// The place of an instance in a base folder.
+fn place_in(base : String, instance : String) -> Place raise InstallError {
+  let folder = [base, "desktop", instance].join(separator)
   let program = if @async.platform is MacOS {
     [folder, "Test.app", "Contents", "MacOS", "app"].join(separator)
   } else {
     [folder, "app.exe"].join(separator)
   }
-  let place = Place::parse(
+  Place::parse(
     place_json(
-      "desk-test",
+      instance,
       folder,
       program~,
       instance_file=[folder, "name.txt"].join(separator),
     ),
   )
-  run(place, base)
+}
+
+///|
+/// Runs a test with the place of the instance `desk-test` in an empty base folder.
+async fn with_place(run : async (Place, String) -> Unit) -> Unit {
+  let base = @fs.realpath(@fs.tmpdir(prefix="mc-install-"))
+  defer @async.protect_from_cancel(() => remove(base))
+  run(place_in(base, "desk-test"), base)
 }
 
 ///|
@@ -677,9 +786,13 @@ async fn write(path : String, text : String) -> Unit {
 }
 
 ///|
-/// Makes an app as Proton does it. The text of its program is `version`.
-async fn build_app(place : Place, version : String) -> String {
-  let built = place.built_folder()
+/// Makes an app in a new folder as Proton does it. The text of its program is `version`.
+async fn build_app(
+  place : Place,
+  new_folder : String,
+  version : String,
+) -> String {
+  let built = place.built_folder(new_folder)
   write(place.in_folder(built, place.program), version)
   write(place.in_folder(built, place.package_file()), "{}")
   built
@@ -688,9 +801,7 @@ async fn build_app(place : Place, version : String) -> String {
 ///|
 /// Installs an app without the build of Proton. No signature is necessary here.
 async fn install(place : Place, version : String) -> Unit {
-  place.prepare()
-  let built = build_app(place, version)
-  place.finish(built, sign=_ => ())
+  place.install(build=folder => build_app(place, folder, version), sign=_ => ())
 }
 
 ///|
@@ -713,7 +824,9 @@ async fn error_of(action : async () -> Unit) -> String? {
 async test "the first installation makes the folder of the app" {
   with_place(async fn(place, _) {
     install(place, "1")
-    @expect.expect(names(place.desktop_folder())).to_equal(["desk-test"])
+    @expect.expect(names(place.desktop_folder())).to_equal([
+      "desk-test", "desk-test.lock",
+    ])
     @expect.expect(@fs.read_file(place.program).text()).to_equal("1")
     @expect.expect(@fs.read_file(place.instance_file).text()).to_equal(
       "desk-test\n",
@@ -733,7 +846,7 @@ async test "a new app replaces each file of the old one, and no other app" {
     install(place, "2")
     // A shorter text comes first.
     @expect.expect(names(place.desktop_folder())).to_equal([
-      "stable", "desk-test",
+      "stable", "desk-test", "desk-test.lock",
     ])
     @expect.expect(@fs.read_file(place.program).text()).to_equal("2")
     @expect.expect(@fs.exists(left)).to_equal(false)
@@ -746,25 +859,26 @@ async test "the old app stays when a step fails" {
   with_place(async fn(place, _) {
     install(place, "1")
     // The package has no program.
-    place.prepare()
-    let built = build_app(place, "2")
+    let new_folder = place.prepare()
+    let built = build_app(place, new_folder, "2")
     @fs.remove(place.in_folder(built, place.program))
-    let error = error_of(() => place.finish(built, sign=_ => ()))
+    let error = error_of(() => place.finish(new_folder, built, sign=_ => ()))
     guard error is Some(text) && text.contains("has no program") else {
       fail("another error: \{error.unwrap_or("none")}")
     }
     @expect.expect(@fs.read_file(place.program).text()).to_equal("1")
     // The signature fails.
-    place.prepare()
-    let built = build_app(place, "3")
+    let new_folder = place.prepare()
+    let built = build_app(place, new_folder, "3")
     let error = error_of(() => {
-      place.finish(built, sign=_ => raise InstallError("no signature"))
+      place.finish(new_folder, built, sign=_ => {
+        raise InstallError("no signature")
+      })
     })
     @expect.expect(error).to_equal(Some("no signature"))
     @expect.expect(@fs.read_file(place.program).text()).to_equal("1")
     // The new app is gone, so the last step cannot work.
-    place.prepare()
-    let missing = [place.new_folder(), "missing"].join(separator)
+    let missing = place.prepare()
     guard error_of(() => place.swap(missing)) is Some(_) else {
       fail("no error")
     }
@@ -773,7 +887,96 @@ async test "the old app stays when a step fails" {
     // The next installation works.
     install(place, "4")
     @expect.expect(@fs.read_file(place.program).text()).to_equal("4")
-    @expect.expect(names(place.desktop_folder())).to_equal(["desk-test"])
+    @expect.expect(names(place.desktop_folder())).to_equal([
+      "desk-test", "desk-test.lock",
+    ])
+  })
+}
+
+///|
+async test "a second run for the same instance stops and changes nothing" {
+  with_place(async fn(place, base) {
+    install(place, "1")
+    // The same folder with another path.
+    let linked = [base, "linked"].join(separator)
+    @fs.symlink(target=base, linked)
+    place.install(
+      build=async fn(folder) {
+        let built = build_app(place, folder, "2")
+        for other in [place, place_in(linked, "desk-test")] {
+          @expect.expect(error_of(() => install(other, "3"))).to_equal(
+            Some(
+              "Another run of this task installs the app of the instance desk-test now. Wait for its end, and then run the task again.",
+            ),
+          )
+        }
+        @expect.expect(@fs.exists(place.in_folder(built, place.package_file()))).to_equal(
+          true,
+        )
+        @expect.expect(@fs.read_file(place.program).text()).to_equal("1")
+        let program = place.in_folder(built, place.program)
+        @expect.expect(@fs.read_file(program).text()).to_equal("2")
+        // Another instance has its own lock.
+        install(place_in(base, "desk-other"), "other")
+        built
+      },
+      sign=_ => (),
+    )
+    @expect.expect(@fs.read_file(place.program).text()).to_equal("2")
+    // A run that failed has no lock.
+    guard error_of(() => {
+        place.install(build=_ => raise InstallError("no build"), sign=_ => ())
+      })
+      is Some("no build") else {
+      fail("no error")
+    }
+    install(place, "4")
+    @expect.expect(@fs.read_file(place.program).text()).to_equal("4")
+  })
+}
+
+///|
+async test "the build of a run that was killed does not change the app of the next run" {
+  with_place(async fn(place, _) {
+    install(place, "1")
+    // The system releases the lock of a killed run, but the program that packages can continue.
+    let killed = place.prepare()
+    ignore(build_app(place, killed, "2"))
+    place.install(
+      build=async fn(folder) {
+        assert_true(folder != killed)
+        let built = build_app(place, folder, "3")
+        // The other program still writes.
+        write([killed, "late.txt"].join(separator), "late")
+        built
+      },
+      sign=_ => (),
+    )
+    @expect.expect(@fs.read_file(place.program).text()).to_equal("3")
+    @expect.expect(@fs.exists([place.folder, "late.txt"].join(separator))).to_equal(
+      false,
+    )
+    // The next run removes what is left.
+    install(place, "4")
+    @expect.expect(names(place.desktop_folder())).to_equal([
+      "desk-test", "desk-test.lock",
+    ])
+  })
+}
+
+///|
+async test "a failure names the folder of the old app only when the old app is there" {
+  with_place(async fn(place, _) {
+    @expect.expect(place.old_app_text()).to_equal("")
+    write([place.old_folder(), "app.exe"].join(separator), "1")
+    @expect.expect(place.old_app_text()).to_equal(
+      " The old app is in \{place.old_folder()}. Move it to \{place.folder}, or run the task again.",
+    )
+    // The next run would remove the old one.
+    write(place.program, "2")
+    @expect.expect(place.old_app_text()).to_equal(
+      " The old app is in \{place.old_folder()}.",
+    )
   })
 }
 
@@ -782,14 +985,16 @@ async test "an installation that ended between its last steps loses no app" {
   with_place(async fn(place, _) {
     install(place, "1")
     @fs.rename(place.folder, place.old_folder())
-    place.prepare()
+    ignore(place.prepare())
     @expect.expect(@fs.read_file(place.program).text()).to_equal("1")
     @expect.expect(@fs.exists(place.old_folder())).to_equal(false)
     // The new app was in its place already.
     write([place.old_folder(), "app.exe"].join(separator), "0")
-    write([place.new_folder(), "app.exe"].join(separator), "0")
-    place.prepare()
-    @expect.expect(names(place.desktop_folder())).to_equal(["desk-test"])
+    write([place.new_folder(7L), "app.exe"].join(separator), "0")
+    ignore(place.prepare())
+    @expect.expect(names(place.desktop_folder())).to_equal([
+      "desk-test", "desk-test.lock",
+    ])
     @expect.expect(@fs.read_file(place.program).text()).to_equal("1")
   })
 }
@@ -801,62 +1006,107 @@ async test "the task follows no link" {
     let file = [outside, "file.txt"].join(separator)
     write(file, "mine")
     @fs.mkdir(place.desktop_folder())
-    for path in [place.folder, place.new_folder(), place.old_folder()] {
+    let cases = [
+      (place.lock_file(), "file"),
+      (place.folder, "folder"),
+      (place.old_folder(), "folder"),
+    ]
+    for item in cases {
+      let (path, what) = item
+      remove_tree(path)
       // On Windows this is a junction.
       @fs.symlink(target=outside, path)
-      @expect.expect(error_of(() => place.prepare())).to_equal(
-        Some("\{path} is not a folder. Remove it, and run the task again."),
+      @expect.expect(error_of(() => install(place, "1"))).to_equal(
+        Some("\{path} is not a \{what}. Remove it, and run the task again."),
       )
       remove_tree(path)
       @expect.expect(@fs.read_file(file).text()).to_equal("mine")
     }
-    // A link in the old app.
+    // A link in the old app, and one with the name of a new folder.
     install(place, "1")
+    @fs.symlink(target=outside, place.new_folder(7L))
     @fs.symlink(target=outside, [place.folder, "link"].join(separator))
     install(place, "2")
     @expect.expect(@fs.read_file(file).text()).to_equal("mine")
     // The folder of all apps.
     remove_tree(place.desktop_folder())
     @fs.symlink(target=outside, place.desktop_folder())
-    guard error_of(() => place.prepare()) is Some(_) else { fail("no error") }
+    guard error_of(() => install(place, "1")) is Some(_) else {
+      fail("no error")
+    }
     @expect.expect(names(outside)).to_equal(["file.txt"])
   })
 }
 
 ///|
+async test "a program in a list is the app also with the path of a link" {
+  with_place(async fn(_, base) {
+    let real_base = [base, "real"].join(separator)
+    let linked_base = [base, "linked"].join(separator)
+    @fs.mkdir(real_base)
+    @fs.symlink(target=real_base, linked_base)
+    let real = place_in(real_base, "desk-test")
+    let linked = place_in(linked_base, "desk-test")
+    let other = place_in(base, "desk-test")
+    install(linked, "1")
+    install(other, "1")
+    for place in [real, linked] {
+      for program in [real.program, linked.program] {
+        @expect.expect(
+          place.runs_in(["/bin/zsh", "", program]),
+          label="\{place.program} and \{program}",
+        ).to_equal(true)
+      }
+      for program in [other.program, real.program + "2", "app.exe", "app"] {
+        @expect.expect(place.runs_in([program]), label=program).to_equal(false)
+      }
+    }
+  })
+}
+
+///|
 async test "an app that runs stays, and the task says how to end it" {
-  with_place(async fn(place, _) {
-    install(place, "1")
-    @expect.expect(error_of(() => place.check_stopped())).to_equal(None)
-    @expect.expect(place.runs_in(["/bin/zsh", "", place.program])).to_equal(
-      true,
-    )
-    @expect.expect(place.runs_in([place.program + "2"])).to_equal(false)
+  with_place(async fn(_, base) {
+    let real_base = [base, "real"].join(separator)
+    let linked_base = [base, "linked"].join(separator)
+    @fs.mkdir(real_base)
+    @fs.symlink(target=real_base, linked_base)
+    let real = place_in(real_base, "desk-test")
+    let linked = place_in(linked_base, "desk-test")
+    @expect.expect(error_of(() => linked.check_stopped())).to_equal(None)
+    install(linked, "1")
+    @expect.expect(error_of(() => linked.check_stopped())).to_equal(None)
     guard @async.platform is Windows else { return }
     // A program that runs. `ping` waits for 30 seconds, and the test ends it.
     let system = @env.get_env_var("SystemRoot").unwrap_or("C:\\Windows")
     @fs.write_file(
-      place.program,
+      real.program,
       @fs.read_file("\{system}\\System32\\ping.exe").binary(),
       create_mode=CreateOrTruncate,
     )
     @async.with_task_group(group => {
       let process = @process.spawn(
         group,
-        place.program,
+        real.program,
         ["-n", "30", "127.0.0.1"],
         stdout=@process.redirect_to_file("NUL"),
         no_console_window=true,
         cancel_handler=@process.hard_cancel(),
         no_wait=true,
       )
-      let error = error_of(() => place.check_stopped())
+      let errors = []
+      for place in [real, linked] {
+        errors.push((place.folder, error_of(() => place.check_stopped())))
+      }
       (@process.hard_cancel().0)(process.pid)
       ignore(process.wait())
-      guard error is Some(text) else { fail("no error") }
-      @expect.expect(text).to_equal(
-        "The desktop app of the instance desk-test runs. Close its window, run 'mission-control stop --instance desk-test', and then run the task again.",
-      )
+      for item in errors {
+        @expect.expect(item.1).to_equal(
+          Some(
+            "The desktop app in \{item.0} runs. Close its windows and stop its servers. 'mission-control status' shows the instances that run, because the app can also serve an instance with another name. 'mission-control stop --instance NAME' stops one. Then run the task again.",
+          ),
+        )
+      }
     })
   })
 }

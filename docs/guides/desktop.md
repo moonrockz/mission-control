@@ -28,8 +28,10 @@ mise run desktop:install -- --instance review-42   # for another instance
 The first run downloads the CEF browser engine into `~/.proton`. The task puts the
 app in `desktop/<instance>` below the
 [base folder](web-ui.md#files). It replaces an app that is there, and keeps it when
-a step fails. If that app runs, the task stops with exit code 1. Close the window,
-run `mission-control stop --instance dev`, and run the task again.
+a step fails. If that app runs, the task stops with exit code 1. Close its windows and
+stop its servers, and run the task again. `mission-control status` shows the instances
+that run. A second run for the same instance at the same time also stops with exit
+code 1.
 
 ## Open the window
 
