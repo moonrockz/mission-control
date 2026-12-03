@@ -9,7 +9,8 @@
 # Node.js runs the js target in `moon test --target js` and `moon run --target js`.
 node = "24.14.1"
 
-# Bun installs site dependencies and runs Shiki highlighting and islands size checks (apps/site/).
+# Bun installs site dependencies and runs Shiki highlighting and islands size checks (apps/site/). It also
+# makes the script of the web UI small, so a new version needs a new `mise run web:bundle`.
 bun = "1.4.5"
 
 # Git hooks manager; the hooks are in lefthook.yml
@@ -27,7 +28,8 @@ zig = "0.17.0"
 # Spec-driven change proposals under openspec/; needs Node.js 20.19 or later
 "npm:@fission-ai/openspec" = "1.14.3"
 
-# Browser test runner for the OKF browser store (tests/okf-browser); `mise run test:browser`
+# Browser test runner for the OKF browser store and the UI (tests/okf-browser, tests/launch-browser);
+# `mise run test:browser`
 "npm:@playwright/test" = "1.64.1"
 
 # MoonBit toolchain, pinned. mise cannot resolve "latest" for an http: tool, and a pinned version
@@ -78,6 +80,10 @@ run = "moonx scripts/build.mbtx native --release"
 description = "Cross-compile native binaries with zig (args: build targets, then -- and package paths)"
 run = "moonx moonrockz/zig-cross@0.4.1 build"
 
+[tasks."web:bundle"]
+description = "Build the web UI and write its script into the server package (pkgs/server/ui/bundle.mbt)"
+run = "moonx scripts/web-bundle.mbtx"
+
 [tasks."build:site"]
 description = "Build the docs site into _site/ (args: --main, --tree next|<minor>)"
 run = "moonx scripts/site.mbtx build"
@@ -123,7 +129,7 @@ run = "moonx scripts/lint-yaml.mbtx"
 
 [tasks.validate]
 description = "Run all validation checks"
-depends = ["validate:packages", "validate:versions", "openspec:check"]
+depends = ["validate:packages", "validate:versions", "validate:web-bundle", "openspec:check"]
 
 [tasks."validate:packages"]
 description = "Verify the workspace package structure against moon.work"
@@ -132,6 +138,12 @@ run = "moonx scripts/validate-packages.mbtx"
 [tasks."validate:versions"]
 description = "Verify that every module and version string has the version of the root moon.mod"
 run = "moonx scripts/versions.mbtx check"
+
+[tasks."validate:web-bundle"]
+description = "Verify that pkgs/server/ui/bundle.mbt is the script of apps/web"
+# This task builds the UI. The other checks also start MoonBit programs, so it waits for them.
+wait_for = ["validate:packages", "validate:versions", "openspec:check"]
+run = "moonx scripts/web-bundle.mbtx --check"
 
 [tasks."build:release"]
 description = "Build the release outputs (4 cross-built native binaries, 2 wasm files) and pack them into dist/. Pack needs the windows-x64 binary from build:windows"
@@ -147,10 +159,14 @@ run = "moonx scripts/dist.mbtx pack"
 
 [tasks."test:native-zig"]
 description = "Run the native tests with zig as the C compiler (the host wrapper of zig-cross)"
-run = "moonx moonrockz/zig-cross@0.4.1 exec host -- moonx scripts/test.mbtx native"
+run = "moonx moonrockz/zig-cross@0.4.1 exec host -- moonx scripts/test-native-zig.mbtx"
+
+[tasks."test:launch"]
+description = "Run the launch scenarios with the real mission-control command (args: native | wasm; default: both)"
+run = "moonx scripts/test-launch.mbtx"
 
 [tasks."test:browser"]
-description = "Run the OKF browser store checks in headless Chromium, WebKit and Firefox with Playwright (args: --install)"
+description = "Run the OKF browser store checks and the UI checks in headless Chromium, WebKit and Firefox with Playwright (args: --install)"
 run = "moonx scripts/browser.mbtx"
 
 [tasks."test:scripts"]
@@ -158,7 +174,7 @@ description = "Run the tests of the task scripts (scripts/*.mbtx that have a scr
 run = "moonx scripts/test-scripts.mbtx"
 
 [tasks.check]
-description = "Run lint, validate, test and build"
+description = "Run lint, validate, test, test:launch and build"
 run = "moonx scripts/check.mbtx"
 
 [tasks.clean]
@@ -245,16 +261,16 @@ description = "Check that the tools version, its tools-v tag and its GitHub rele
 run = "moonx scripts/release-tools.mbtx status"
 
 [tasks."openspec:install"]
-description = "Install the shared html-design extension in this repository"
-run = "moon run -q apps/tools -- openspec install ."
+description = "Install the shared html-design extension in its test fixture"
+run = "moon run -q apps/tools -- openspec install tests/openspec-ext-fixtures"
 
 [tasks."openspec:check"]
-description = "Check the shared OpenSpec bundle and ownership lock against the tools CLI in this checkout"
-run = "moon run -q apps/tools -- openspec check --bundle ."
+description = "Check the html-design fixture and its ownership lock against the tools CLI in this checkout"
+run = "moon run -q apps/tools -- openspec check --bundle tests/openspec-ext-fixtures"
 
 [tasks."openspec:setup"]
-description = "Check the html-design snapshot and regenerate core agent skills"
-run = "moon run -q apps/tools -- openspec setup ."
+description = "Check the mission-control OpenSpec schema and regenerate the core agent skills"
+run = "moonx scripts/openspec-setup.mbtx"
 
 [tasks."rego:oracle"]
 description = "Query the pinned OPA v1.23.0 oracle (args: version | parse <file> | verify-negative [dir] | verify-corpus [dir])"

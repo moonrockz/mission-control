@@ -8,6 +8,15 @@ pub(all) enum Command {
   Version
   Kb(KbCommand)
   Config(ConfigCommand)
+  Project(ProjectCommand)
+  /// Opens Mission Control in the browser.
+  Web
+  /// Shows the instances that run.
+  Status
+  /// Stops the server of an instance.
+  Stop
+  /// Runs the server of an instance in the foreground.
+  Serve
 }
 
 ///|
@@ -45,6 +54,17 @@ pub(all) enum ConfigCommand {
 }
 
 ///|
+/// A verb of the `project` noun, which changes and shows the project list of an
+/// instance.
+#derive(Eq, Debug)
+pub(all) enum ProjectCommand {
+  Add
+  Remove
+  List
+  Show
+}
+
+///|
 /// A noun that groups commands. The help text lists each noun once.
 #derive(Eq, Debug)
 pub(all) enum Noun {
@@ -52,6 +72,7 @@ pub(all) enum Noun {
   KbRules
   KbProfiles
   Config
+  Project
 }
 
 ///|
@@ -76,13 +97,21 @@ pub let commands : ReadOnlyArray[Command] = [
   Kb(Profiles(List)),
   Kb(Profiles(Show)),
   Config(Show),
+  Project(Add),
+  Project(Remove),
+  Project(List),
+  Project(Show),
+  Web,
+  Status,
+  Stop,
+  Serve,
   Help,
   Version,
 ]
 
 ///|
 /// The nouns at the top of the command tree, in help order.
-pub let nouns : ReadOnlyArray[Noun] = [Kb, Config]
+pub let nouns : ReadOnlyArray[Noun] = [Kb, Config, Project]
 
 ///|
 /// Reads a command path, such as `kb validate` or `version`. Words are
@@ -120,6 +149,10 @@ pub fn Command::parse(
     None => (Help, args)
     Some("help" | "--help" | "-h") => (Help, args[1:])
     Some("version" | "--version" | "-V") => (Version, args[1:])
+    Some("web") => (Web, args[1:])
+    Some("status") => (Status, args[1:])
+    Some("stop") => (Stop, args[1:])
+    Some("serve") => (Serve, args[1:])
     Some("kb") =>
       match verb(1) {
         None => raise MissingVerb(Kb)
@@ -146,6 +179,15 @@ pub fn Command::parse(
       match verb(1) {
         None => raise MissingVerb(Config)
         Some("show") => (Config(Show), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("project") =>
+      match verb(1) {
+        None => raise MissingVerb(Project)
+        Some("add") => (Project(Add), args[2:])
+        Some("remove") => (Project(Remove), args[2:])
+        Some("list") => (Project(List), args[2:])
+        Some("show") => (Project(Show), args[2:])
         Some(_) => raise unknown(2)
       }
     Some(_) => raise unknown(1)
@@ -180,6 +222,20 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Config(Show) => ["config", "show"]
+    Project(verb) =>
+      [
+        "project",
+        match verb {
+          Add => "add"
+          Remove => "remove"
+          List => "list"
+          Show => "show"
+        },
+      ]
+    Web => ["web"]
+    Status => ["status"]
+    Stop => ["stop"]
+    Serve => ["serve"]
   }
 }
 
@@ -190,14 +246,15 @@ pub fn Command::path_text(self : Command) -> String {
 }
 
 ///|
-/// The noun that the command belongs to. `help` and `version` have none.
+/// The noun that the command belongs to. A single word, such as `web`, has none.
 pub fn Command::noun(self : Command) -> Noun? {
   match self {
-    Help | Version => None
+    Help | Version | Web | Status | Stop | Serve => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
     Kb(Profiles(_)) => Some(KbProfiles)
     Config(_) => Some(Config)
+    Project(_) => Some(Project)
   }
 }
 
@@ -223,6 +280,14 @@ pub fn Command::description(self : Command) -> String {
     Kb(Profiles(Show)) => "Show the keys and rules of one profile"
     Config(Show) =>
       "Show the merged configuration and where each value comes from"
+    Project(Add) => "Add a folder to the project list"
+    Project(Remove) => "Remove a project from the list and keep its files"
+    Project(List) => "List the projects"
+    Project(Show) => "Show the details of one project"
+    Web => "Open Mission Control in the browser"
+    Status => "Show the instances of Mission Control that run"
+    Stop => "Stop Mission Control"
+    Serve => "Run the server of Mission Control in this terminal"
   }
 }
 
@@ -234,6 +299,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     KbRules => ["kb", "rules"]
     KbProfiles => ["kb", "profiles"]
     Config => ["config"]
+    Project => ["project"]
   }
 }
 
@@ -251,6 +317,7 @@ pub fn Noun::description(self : Noun) -> String {
     KbRules => "List, show, check and test rules"
     KbProfiles => "List and show profiles"
     Config => "Show the configuration"
+    Project => "Add, remove, list and show projects"
   }
 }
 
@@ -337,6 +404,21 @@ pub impl Show for Version with fn output(self, logger) {
 }
 
 ///|
+/// The JSON form of a version is its text, such as `"0.0.2"`.
+pub impl ToJson for Version with fn to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
+pub impl @json.FromJson for Version with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  Version::Version(text) catch {
+    InvalidVersion(text) =>
+      raise path.error("\"\{text}\" is not a version such as 1.2.3")
+  }
+}
+
+///|
 /// The version text of this module. `scripts/versions.mbtx` sets it to the
 /// workspace version.
 let current_version : String = "0.4.0"
@@ -354,6 +436,49 @@ pub fn Version::current() -> Version {
 /// The version of this module. It matches the workspace version.
 pub fn version() -> Version {
   Version::current()
+}
+
+///|
+/// How a build is published.
+#derive(Eq, Debug)
+pub(all) enum Channel {
+  Stable
+  Insiders
+  Nightly
+}
+
+///|
+/// The name of the channel: `stable`, `insiders` or `nightly`.
+pub fn Channel::name(self : Channel) -> String {
+  match self {
+    Stable => "stable"
+    Insiders => "insiders"
+    Nightly => "nightly"
+  }
+}
+
+///|
+/// The channel of this build. A build from the repository is `Stable`.
+pub fn Channel::current() -> Channel {
+  Stable
+}
+
+///|
+/// The JSON form of a channel is its name.
+pub impl ToJson for Channel with fn to_json(self) {
+  Json::string(self.name())
+}
+
+///|
+pub impl @json.FromJson for Channel with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  match text {
+    "stable" => Stable
+    "insiders" => Insiders
+    "nightly" => Nightly
+    _ =>
+      raise path.error("\"\{text}\" is not one of: stable, insiders, nightly")
+  }
 }
 
 ///|
@@ -387,6 +512,12 @@ pub extend ConfigCommand with Eq::{not_equal, equal}
 pub extend ConfigCommand with @debug.Debug::{to_repr}
 
 ///|
+pub extend ProjectCommand with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectCommand with @debug.Debug::{to_repr}
+
+///|
 pub extend Noun with Eq::{not_equal, equal}
 
 ///|
@@ -418,3 +549,21 @@ pub extend Version with @debug.Debug::{to_repr}
 
 ///|
 pub extend Version with Show::{output}
+
+///|
+pub extend Version with ToJson::{to_json}
+
+///|
+pub extend Version with @json.FromJson::{from_json}
+
+///|
+pub extend Channel with Eq::{not_equal, equal}
+
+///|
+pub extend Channel with @debug.Debug::{to_repr}
+
+///|
+pub extend Channel with ToJson::{to_json}
+
+///|
+pub extend Channel with @json.FromJson::{from_json}

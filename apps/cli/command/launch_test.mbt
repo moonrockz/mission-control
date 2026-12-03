@@ -1,0 +1,754 @@
+///|
+/// A launcher in memory. It records its calls, and each test gives its answers.
+priv struct FakeLauncher {
+  calls : Array[String]
+  /// The server that runs, or that `start` starts.
+  server : @command.ServerInfo
+  found : Array[@command.FoundInstance]
+  failure : @command.LaunchFailure?
+  /// Only a command of the server fails.
+  refusal : String?
+  projects : Array[@app.Project]
+  browser : @command.BrowserOutcome
+  stopped : @command.StopOutcome
+  is_late : Bool
+  /// What the command wrote while the server ran.
+  written : Array[@command.Out]
+  mut written_in_serve : Int32
+}
+
+///|
+fn FakeLauncher::check(
+  self : FakeLauncher,
+  call : String,
+) -> Unit raise @command.LaunchFailure {
+  self.calls.push(call)
+  if self.failure is Some(failure) {
+    raise failure
+  }
+}
+
+///|
+fn choice_text(choice : @core.PortChoice) -> String {
+  match choice {
+    Fixed(port) => "fixed \{port.to_int()}"
+    Preferred(port) => "preferred \{port.to_int()}"
+    Free => "free"
+  }
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn start(self, name, choice, late~) {
+  self.check("start \{name.to_string()} \{choice_text(choice)}")
+  if self.is_late {
+    late()
+  }
+  { ..self.server, instance: name, }
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn running(self, name) {
+  self.check("running \{name.map(n => n.to_string()).unwrap_or("*")}")
+  self.found.filter(found => {
+    match (name, found) {
+      (Some(name), Running(server, ..)) => server.instance == name
+      _ => true
+    }
+  })
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn link(
+  self,
+  server,
+  surface,
+  project,
+) {
+  guard surface is Browser else { raise NotReachable("not a browser link") }
+  let project = project.map(id => " \{id.to_int()}").unwrap_or("")
+  self.check("link\{project}")
+  "\{server.port.address()}/?access_token=secret"
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
+  self.check("\{name} \{request.stringify()}")
+  if self.refusal is Some(text) {
+    raise Refused(text)
+  }
+  match (name, request) {
+    ("list_projects", _) => ToJson::to_json(self.projects)
+    ("add_project", { "path": String(path), .. }) =>
+      match self.projects.iter().find_first(project => project.path == path) {
+        Some(project) =>
+          { "project": project.to_json(), "addition": "already_listed" }
+        None => { "project": project(7, path).to_json(), "addition": "new" }
+      }
+    ("remove_project", Number(id, ..)) =>
+      match
+        self.projects
+        .iter()
+        .find_first(project => project.id.to_int() == id.to_int()) {
+        Some(project) => project.to_json()
+        None => raise Refused("No project has the ID \{id.to_int()}.")
+      }
+    ("open_project", Number(id, ..)) => project(id.to_int(), "/p").to_json()
+    _ => raise Refused("unknown call")
+  }
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn stop(self, name) {
+  self.check("stop \{name.to_string()}")
+  self.stopped
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn serve(
+  self,
+  name,
+  choice,
+  ready~,
+) {
+  self.check("serve \{name.to_string()} \{choice_text(choice)}")
+  ready({ ..self.server, instance: name, })
+  self.written_in_serve = self.written.length()
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn open_browser(self, link) {
+  self.calls.push("open \{link}")
+  self.browser
+}
+
+///|
+fn project(
+  id : Int32,
+  path : String,
+  parent? : String,
+  folder~ : @app.FolderState = Present,
+  added~ : Int64 = 1L,
+  opened? : Int64,
+) -> @app.Project {
+  let time = millis => @app.UnixMillis(millis) catch { _ => panic() }
+  {
+    id: @app.ProjectId(id) catch {
+      _ => panic()
+    },
+    name: path
+    .split(if path.contains("\\") { "\\" } else { "/" })
+    .last()
+    .unwrap()
+    .to_owned(),
+    parent,
+    path,
+    folder,
+    added: time(added),
+    opened: opened.map(time),
+  }
+}
+
+///|
+fn info(
+  name~ : String = "stable",
+  port~ : Int32 = 3090,
+  version~ : String = @contracts.version().to_string(),
+) -> @command.ServerInfo {
+  {
+    instance: @app.InstanceName::InstanceName(name),
+    version: @contracts.Version::Version(version),
+    port: @core.Port(port),
+  } catch {
+    _ => panic()
+  }
+}
+
+///|
+fn launcher(
+  server~ : @command.ServerInfo = info(),
+  found~ : Array[@command.FoundInstance] = [],
+  failure? : @command.LaunchFailure,
+  refusal? : String,
+  projects~ : Array[@app.Project] = [],
+  browser~ : @command.BrowserOutcome = Opened,
+  stopped~ : @command.StopOutcome = WasStopped,
+  is_late~ : Bool = false,
+) -> FakeLauncher {
+  {
+    calls: [],
+    server,
+    found,
+    failure,
+    refusal,
+    projects,
+    browser,
+    stopped,
+    is_late,
+    written: [],
+    written_in_serve: 0,
+  }
+}
+
+///|
+fn FakeLauncher::host(
+  self : FakeLauncher,
+  working_dir~ : String = "/w",
+  env_vars~ : Map[String, String] = Map([]),
+  platform~ : @config.Platform = Linux,
+) -> @command.Host {
+  let host = host()
+  {
+    ..host,
+    working_dir,
+    env_vars,
+    platform: Some(platform),
+    launcher: self,
+    write: fn(line) noraise { self.written.push(line) },
+  }
+}
+
+///|
+/// The version of this program, as each command prints it.
+let own : String = @contracts.version().to_string()
+
+///|
+/// The name and the port of the instance of this build.
+let channel : @app.InstanceName = @app.InstanceName::of_channel(
+  @contracts.Channel::current(),
+)
+
+///|
+let link : String = "http://127.0.0.1:3090/?access_token=secret"
+
+///|
+async test "web prints the link alone on standard output and opens it" {
+  let fake = launcher()
+  let outcome = @command.execute(["web"], fake.host())
+  assert_eq(stdout(outcome), [link])
+  assert_eq(stderr(outcome), [
+    "Mission Control \{own} is running.",
+    "Opened your browser. To stop Mission Control: mission-control stop",
+  ])
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(fake.calls, [
+    "start \{channel.to_string()} \{choice_text(@core.PortChoice::for_command(channel))}",
+    "list_projects {}",
+    "link",
+    "open \{link}",
+  ])
+}
+
+///|
+async test "web with a folder adds it and opens it" {
+  for
+    item in [
+      (".", "/code/docs"),
+      ("../notes", "/code/notes"),
+      ("/abs/x/", "/abs/x"),
+    ] {
+    let (folder, path) = item
+    let fake = launcher()
+    let outcome = @command.execute(
+      ["web", folder],
+      fake.host(working_dir="/code/docs"),
+    )
+    assert_eq(stdout(outcome), [link])
+    assert_eq(fake.calls[1:].to_owned(), [
+      "add_project {\"path\":\"\{path}\"}",
+      "open_project 7",
+      "link 7",
+      "open \{link}",
+    ])
+  }
+}
+
+///|
+async test "web opens the project of the current folder or the last one" {
+  let projects = [
+    project(1, "/code"),
+    project(2, "/code/docs"),
+    project(3, "/other", opened=5L),
+    project(4, "/older", opened=4L),
+  ]
+  for item in [("/code/docs/a", 2), ("/code/x", 1), ("/elsewhere", 3), ("", 3)] {
+    let (working_dir, id) = item
+    let fake = launcher(projects~)
+    let outcome = @command.execute(["web"], fake.host(working_dir~))
+    assert_eq(outcome.exit.to_int(), 0)
+    assert_eq(fake.calls[1:].to_owned(), [
+      "list_projects {}",
+      "open_project \{id}",
+      "link \{id}",
+      "open \{link}",
+    ])
+  }
+}
+
+///|
+async test "web names a folder that the server refuses" {
+  let fake = launcher(refusal="/code/nope does not exist")
+  let outcome = @command.execute(["web", "/code/nope"], fake.host())
+  assert_eq(stdout(outcome), [])
+  assert_eq(stderr(outcome), ["mission-control: /code/nope does not exist"])
+  assert_eq(outcome.exit.to_int(), 1)
+}
+
+///|
+async test "a folder that is no path is a usage error" {
+  let fake = launcher()
+  let outcome = @command.execute(
+    ["web", "C:docs"],
+    fake.host(working_dir="C:\\code", platform=Windows),
+  )
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_true(stderr(outcome)[0].contains("'C:docs'"))
+  assert_eq(fake.calls, [])
+}
+
+///|
+async test "web can open no browser" {
+  let stop = "To stop Mission Control: mission-control stop"
+  let cases : Array[(Array[String], @command.BrowserOutcome, Array[String])] = [
+    (["web", "--no-open"], Opened, [stop]),
+    (
+      ["web"],
+      Skipped("an SSH session"),
+      ["No browser opened, because this is an SSH session.", stop],
+    ),
+    (
+      ["web"],
+      NotOpened("xdg-open ended with 3"),
+      [
+        "The browser did not open: xdg-open ended with 3. Open the link in a browser.",
+        stop,
+      ],
+    ),
+  ]
+  for item in cases {
+    let (args, browser, lines) = item
+    let fake = launcher(browser~)
+    let outcome = @command.execute(args, fake.host())
+    assert_eq(stdout(outcome), [link])
+    assert_eq(stderr(outcome)[1:].to_owned(), lines)
+    assert_eq(outcome.exit.to_int(), 0)
+    assert_eq(
+      fake.calls.iter().any(call => call.has_prefix("open ")),
+      !args.contains("--no-open"),
+    )
+  }
+}
+
+///|
+async test "the port option is for a new server" {
+  let fake = launcher()
+  let outcome = @command.execute(["web", "--port", "4000"], fake.host())
+  assert_eq(outcome.exit.to_int(), 1)
+  assert_eq(stdout(outcome), [])
+  let text = stderr(outcome).join("\n")
+  assert_true(text.contains("3090") && text.contains("4000"))
+  assert_eq(fake.calls, ["start \{channel.to_string()} fixed 4000"])
+  let same = launcher()
+  let outcome = @command.execute(["web", "--port", "3090"], same.host())
+  assert_eq(outcome.exit.to_int(), 0)
+  let free = launcher()
+  let outcome = @command.execute(["web", "--port", "0"], free.host())
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(free.calls[0], "start \{channel.to_string()} free")
+}
+
+///|
+async test "a wrong value of an option names the value and starts nothing" {
+  for item in [("--port", "70000"), ("--port", "x"), ("--instance", "../x")] {
+    let fake = launcher()
+    let outcome = @command.execute(["web", item.0, item.1], fake.host())
+    assert_eq(outcome.exit.to_int(), 2)
+    assert_true(stderr(outcome)[0].contains("'\{item.1}'"))
+    assert_eq(fake.calls, [])
+  }
+}
+
+///|
+async test "the option wins over the variable, and the variable over the channel" {
+  let nightly = Map([("MISSION_CONTROL_INSTANCE", "nightly")])
+  let wrong = Map([("MISSION_CONTROL_INSTANCE", "../x")])
+  let empty = Map([("MISSION_CONTROL_INSTANCE", "")])
+  for
+    item in [
+      (nightly, ["stop"], "stop nightly"),
+      (nightly, ["stop", "--instance", "insiders"], "stop insiders"),
+      (wrong, ["stop", "--instance", "insiders"], "stop insiders"),
+      (empty, ["stop"], "stop \{channel.to_string()}"),
+    ] {
+    let (env_vars, args, call) = item
+    let fake = launcher()
+    let outcome = @command.execute(args, fake.host(env_vars~))
+    assert_eq(outcome.exit.to_int(), 0)
+    assert_eq(fake.calls, [call])
+  }
+  for command in ["web", "stop", "serve"] {
+    let fake = launcher()
+    let outcome = @command.execute([command], fake.host(env_vars=wrong))
+    assert_eq(outcome.exit.to_int(), 2)
+    assert_true(stderr(outcome)[0].contains("MISSION_CONTROL_INSTANCE"))
+    assert_true(stderr(outcome)[0].contains("'../x'"))
+    assert_eq(fake.calls, [])
+  }
+}
+
+///|
+async test "a command for another instance has the instance in its hints" {
+  let fake = launcher()
+  let outcome = @command.execute(
+    ["web", "--instance", "review-42"],
+    fake.host(),
+  )
+  assert_eq(
+    stderr(outcome)[1],
+    "Opened your browser. To stop Mission Control: mission-control stop --instance review-42",
+  )
+  // The variable is also there for the next command.
+  let env_vars = Map([("MISSION_CONTROL_INSTANCE", "review-42")])
+  let outcome = @command.execute(["web"], launcher().host(env_vars~))
+  assert_eq(
+    stderr(outcome)[1],
+    "Opened your browser. To stop Mission Control: mission-control stop",
+  )
+}
+
+///|
+async test "web uses a server of another version and says both versions" {
+  let fake = launcher(server=info(version="0.0.9"))
+  let outcome = @command.execute(["web"], fake.host())
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(stdout(outcome), [link])
+  assert_eq(
+    stderr(outcome)[0],
+    "0.0.9 is running. To use \{own}: mission-control stop, then mission-control web.",
+  )
+}
+
+///|
+async test "web says that it starts when this needs time" {
+  let fake = launcher(is_late=true)
+  @command.execute(["web"], fake.host()) |> ignore
+  assert_eq(fake.written, [Stderr("Starting Mission Control...")])
+}
+
+///|
+async test "each failure of a start has its text and exit code 1" {
+  let reason = "The server ended during its start."
+  let cases : Array[(@command.LaunchFailure, Array[String])] = [
+    (
+      PortInUse(@core.Port(3090)),
+      [
+        "mission-control: another program uses port 3090. To use a free port: mission-control web --port 0",
+      ],
+    ),
+    (
+      NotStarted(
+        reason~,
+        log=Some({ path: "/i/server.log", last_lines: ["one", "two"], }),
+      ),
+      [
+        "mission-control: the server did not start. \{reason}",
+        "The last lines of /i/server.log:",
+        "  one",
+        "  two",
+      ],
+    ),
+    (
+      NotStarted(reason~, log=Some({ path: "/i/server.log", last_lines: [], })),
+      [
+        "mission-control: the server did not start. \{reason}",
+        "/i/server.log has no lines.",
+      ],
+    ),
+    (
+      NotReachable("The server did not answer."),
+      ["mission-control: The server did not answer."],
+    ),
+    (
+      NoRuntime("moonrun and moonx are not on the PATH."),
+      [
+        "mission-control: moonrun and moonx are not on the PATH. To run the server in this terminal: mission-control serve",
+      ],
+    ),
+    (
+      NoBaseFolder(MissingVariable("HOME")),
+      ["mission-control: the environment variable HOME is not set"],
+    ),
+    (
+      NoBaseFolder(NotAbsolute(variable="MISSION_CONTROL_HOME", value="a/b")),
+      [
+        "mission-control: the environment variable MISSION_CONTROL_HOME has the value 'a/b', which is not an absolute path",
+      ],
+    ),
+  ]
+  for item in cases {
+    let (failure, lines) = item
+    let outcome = @command.execute(["web"], launcher(failure~).host())
+    assert_eq(stdout(outcome), [])
+    assert_eq(stderr(outcome), lines)
+    assert_eq(outcome.exit.to_int(), 1)
+    let jsonl = @command.execute(
+      ["web", "--format", "jsonl"],
+      launcher(failure~).host(),
+    )
+    assert_eq(stderr(jsonl), lines)
+    guard stdout(jsonl) is [line] &&
+      @output.Line::parse(line).record() is Error(error) else {
+      fail("no error record")
+    }
+    assert_eq("mission-control: \{error.message}", lines[0])
+    assert_eq(
+      error.path,
+      match failure {
+        NotStarted(log=Some(log), ..) => Some(log.path)
+        _ => None
+      },
+    )
+  }
+}
+
+///|
+async test "web writes one record" {
+  let fake = launcher()
+  let outcome = @command.execute(
+    ["web", "/code/docs", "--no-open", "--format", "jsonl"],
+    fake.host(),
+  )
+  guard stdout(outcome) is [line] &&
+    @output.Line::parse(line).record() is WebReady(ready) else {
+    fail("no web.ready record")
+  }
+  assert_eq(ready, {
+    instance: channel,
+    version: @contracts.version(),
+    address: "http://127.0.0.1:3090",
+    link,
+    project: Some(@app.ProjectId(7)),
+  })
+}
+
+///|
+async test "status shows each instance that runs" {
+  let found : Array[@command.FoundInstance] = [
+    Running(
+      info(name="nightly", port=3092, version="0.6.0"),
+      views=@output.Count(1),
+    ),
+    Running(info(version="0.5.10"), views=@output.Count(0)),
+  ]
+  let all = launcher(found~)
+  let outcome = @command.execute(["status"], all.host())
+  assert_eq(all.calls, ["running *"])
+  assert_eq(stdout(outcome), [
+    "nightly  0.6.0   http://127.0.0.1:3092  1 view", "stable   0.5.10  http://127.0.0.1:3090  0 views",
+  ])
+  assert_eq(outcome.exit.to_int(), 0)
+  let one = launcher(found~)
+  let outcome = @command.execute(
+    ["status", "--instance", "nightly"],
+    one.host(),
+  )
+  assert_eq(one.calls, ["running nightly"])
+  assert_eq(stdout(outcome), ["nightly  0.6.0  http://127.0.0.1:3092  1 view"])
+  let outcome = @command.execute(
+    ["status", "--format", "jsonl"],
+    launcher(found~).host(),
+  )
+  let records = stdout(outcome).map(line => @output.Line::parse(line).record())
+  guard records is [ServerStatus(first), ServerStatus(second)] else {
+    fail("no server.status records")
+  }
+  assert_eq(first.instance.to_string(), "nightly")
+  assert_eq(second.views.to_int(), 0)
+  assert_eq(second.address, "http://127.0.0.1:3090")
+}
+
+///|
+/// The variable selects the instance that a command uses. `status` shows all of them.
+async test "status without the option shows all instances" {
+  let fake = launcher()
+  let env_vars = Map([("MISSION_CONTROL_INSTANCE", "nightly")])
+  @command.execute(["status"], fake.host(env_vars~)) |> ignore
+  assert_eq(fake.calls, ["running *"])
+}
+
+///|
+async test "status says that nothing runs" {
+  for args in [["status"], ["status", "--format", "jsonl"]] {
+    let outcome = @command.execute(args, launcher().host())
+    assert_eq(stdout(outcome), [])
+    assert_eq(stderr(outcome), ["Mission Control is not running."])
+    assert_eq(outcome.exit.to_int(), 0)
+  }
+}
+
+///|
+async test "status fails for a server that it cannot use, and shows the other ones" {
+  let found : Array[@command.FoundInstance] = [
+    NoAnswer(reason="The server of dev does not answer."),
+    Running(info(), views=@output.Count(2)),
+  ]
+  let outcome = @command.execute(["status"], launcher(found~).host())
+  assert_eq(stdout(outcome), ["stable  \{own}  http://127.0.0.1:3090  2 views"])
+  assert_eq(stderr(outcome), [
+    "mission-control: The server of dev does not answer.",
+  ])
+  assert_eq(outcome.exit.to_int(), 1)
+  let outcome = @command.execute(
+    ["status", "--format", "jsonl"],
+    launcher(found~).host(),
+  )
+  guard stdout(outcome).map(line => @output.Line::parse(line).record())
+    is [ServerStatus(_), Error(_)] else {
+    fail("the error is not the last record")
+  }
+}
+
+///|
+async test "stop says what it did" {
+  for
+    item in [
+      (@command.StopOutcome::WasStopped, "Mission Control stopped."),
+      (WasNotRunning, "Mission Control is not running."),
+    ] {
+    let (stopped, text) = item
+    let outcome = @command.execute(["stop"], launcher(stopped~).host())
+    assert_eq(outcome.lines, [Stdout(text)])
+    assert_eq(outcome.exit.to_int(), 0)
+    let outcome = @command.execute(
+      ["stop", "--format", "jsonl"],
+      launcher(stopped~).host(),
+    )
+    guard stdout(outcome) is [line] &&
+      @output.Line::parse(line).record() is ServerStopped(record) else {
+      fail("no server.stopped record")
+    }
+    assert_eq(record, { instance: channel, was_running: stopped is WasStopped, })
+    assert_eq(outcome.exit.to_int(), 0)
+  }
+}
+
+///|
+async test "stop fails for a server that it cannot use" {
+  let failure = @command.LaunchFailure::NotReachable("It does not answer.")
+  let outcome = @command.execute(["stop"], launcher(failure~).host())
+  assert_eq(outcome.lines, [Stderr("mission-control: It does not answer.")])
+  assert_eq(outcome.exit.to_int(), 1)
+}
+
+///|
+async test "serve writes the link while the server runs" {
+  let fake = launcher(projects=[project(2, "/w")])
+  let outcome = @command.execute(["serve", "--port", "0"], fake.host())
+  assert_eq(fake.written, [
+    Stderr("Mission Control \{own} is running. To stop it, press Ctrl+C."),
+    Stdout(link),
+  ])
+  assert_eq(fake.written_in_serve, 2)
+  // After Ctrl+C the process can write nothing more.
+  assert_eq(outcome, { lines: [], exit: @command.ExitCode::success(), })
+  assert_eq(fake.calls, [
+    "serve \{channel.to_string()} free",
+    "list_projects {}",
+    "open_project 2",
+    "link 2",
+  ])
+  let fake = launcher()
+  @command.execute(["serve", "--format", "jsonl"], fake.host()) |> ignore
+  guard fake.written is [_, Stdout(line)] &&
+    @output.Line::parse(line).record() is WebReady(_) else {
+    fail("no web.ready record")
+  }
+}
+
+///|
+async test "serve in the background makes no link" {
+  let fake = launcher()
+  let env_vars = Map([("MISSION_CONTROL_BACKGROUND", "1")])
+  @command.execute(["serve"], fake.host(env_vars~)) |> ignore
+  assert_eq(fake.written, [
+    Stderr("Mission Control \{own} is running at http://127.0.0.1:3090."),
+  ])
+  assert_eq(fake.calls.length(), 1)
+}
+
+///|
+async test "serve continues when it cannot make a link" {
+  let fake = launcher(refusal="The list is not saved")
+  let outcome = @command.execute(["serve"], fake.host())
+  assert_eq(fake.written[1:].to_owned(), [
+    Stderr("mission-control: The list is not saved"),
+  ])
+  assert_eq(outcome.exit.to_int(), 0)
+}
+
+///|
+async test "serve says that the instance already runs" {
+  let failure = @command.LaunchFailure::AlreadyRunning(info())
+  let outcome = @command.execute(["serve"], launcher(failure~).host())
+  assert_eq(stderr(outcome), [
+    "mission-control: the instance stable already runs at http://127.0.0.1:3090",
+  ])
+  assert_eq(outcome.exit.to_int(), 1)
+  let failure = @command.LaunchFailure::PortInUse(@core.Port(3090))
+  let outcome = @command.execute(["serve"], launcher(failure~).host())
+  assert_eq(stderr(outcome), [
+    "mission-control: another program uses port 3090. To use a free port: mission-control serve --port 0",
+  ])
+  let failure = @command.LaunchFailure::Ended("No connections.")
+  let outcome = @command.execute(["serve"], launcher(failure~).host())
+  assert_eq(stderr(outcome), [
+    "mission-control: the server ended. No connections.",
+  ])
+  assert_eq(outcome.exit.to_int(), 1)
+}
+
+///|
+async test "only the launch commands run on Windows" {
+  let cases = [["web"], ["status"], ["stop"], ["serve"]]
+  for args in cases {
+    let fake = launcher()
+    let outcome = @command.execute(
+      args,
+      fake.host(platform=Windows, working_dir="C:\\code"),
+    )
+    assert_eq(outcome.exit.to_int(), 0)
+  }
+  let fake = launcher()
+  @command.execute(
+    ["web", "docs"],
+    fake.host(platform=Windows, working_dir="C:\\code"),
+  )
+  |> ignore
+  assert_eq(fake.calls[1], "add_project {\"path\":\"C:\\\\code\\\\docs\"}")
+  let outcome = @command.execute(
+    ["kb", "validate"],
+    launcher().host(platform=Windows),
+  )
+  assert_eq(stderr(outcome), [
+    "mission-control: 'kb validate' does not support Windows yet",
+  ])
+}
+
+///|
+async test "the help of each launch command lists its options" {
+  for
+    item in [
+      ("web", ["[FOLDER]", "--instance", "--port", "--no-open", "--format"]),
+      ("status", ["--instance", "--format"]),
+      ("stop", ["--instance", "--format"]),
+      ("serve", ["--instance", "--port", "--format"]),
+    ] {
+    let (command, words) = item
+    let fake = launcher()
+    let outcome = @command.execute([command, "--help"], fake.host())
+    let text = stdout(outcome).join("\n")
+    for word in words {
+      assert_true(text.contains(word))
+    }
+    assert_eq(fake.calls, [])
+  }
+}

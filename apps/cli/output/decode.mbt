@@ -240,6 +240,58 @@ fn Fields::expected(
 }
 
 ///|
+fn Fields::instance(self : Fields) -> @app.InstanceName raise LineError {
+  let text = self.text("instance")
+  @app.InstanceName(text) catch {
+    _ => raise self.fail("instance", "`\{text}` is not an instance name")
+  }
+}
+
+///|
+fn Fields::version(self : Fields) -> @contracts.Version raise LineError {
+  let text = self.text("version")
+  @contracts.Version(text) catch {
+    _ => raise self.fail("version", "`\{text}` is not a version")
+  }
+}
+
+///|
+fn Fields::project_id(
+  self : Fields,
+  key : String,
+  id : Int32,
+) -> @app.ProjectId raise LineError {
+  @app.ProjectId(id) catch {
+    _ => raise self.fail(key, "is less than 1")
+  }
+}
+
+///|
+fn Fields::folder_state(
+  self : Fields,
+  key : String,
+) -> @app.FolderState raise LineError {
+  let text = self.text(key)
+  @json.from_json(Json::string(text)) catch {
+    _ => raise self.fail(key, "`\{text}` is not present or missing")
+  }
+}
+
+///|
+fn Fields::time_of(
+  self : Fields,
+  key : String,
+  text : String,
+) -> @app.UnixMillis raise LineError {
+  guard @okf.Instant::parse(text) is Some(instant) else {
+    raise self.fail(key, "`\{text}` is not an RFC 3339 time")
+  }
+  @app.UnixMillis(instant.millis()) catch {
+    _ => raise self.fail(key, "`\{text}` is before 1970")
+  }
+}
+
+///|
 fn decode_record(
   record_type : RecordType,
   fields : Map[String, Json],
@@ -299,6 +351,41 @@ fn decode_record(
           None => raise f.fail("value", "is missing")
         },
         origin: f.text("origin"),
+      })
+    WebReadyType =>
+      WebReady({
+        instance: f.instance(),
+        version: f.version(),
+        address: f.text("address"),
+        link: f.text("link"),
+        project: f.int_opt("project").map(id => f.project_id("project", id)),
+      })
+    ServerStatusType =>
+      ServerStatus({
+        instance: f.instance(),
+        version: f.version(),
+        address: f.text("address"),
+        views: f.count("views"),
+      })
+    ServerStoppedType =>
+      ServerStopped({
+        instance: f.instance(),
+        was_running: f.bool("was_running"),
+      })
+    ProjectType =>
+      Project({
+        id: f.project_id("id", f.int("id")),
+        name: f.text("name"),
+        path: f.text("path"),
+        folder: f.folder_state("folder"),
+        added: f.time_of("added", f.text("added")),
+        opened: f.text_opt("opened").map(t => f.time_of("opened", t)),
+      })
+    ProjectRemovedType =>
+      ProjectRemoved({
+        id: f.project_id("id", f.int("id")),
+        name: f.text("name"),
+        path: f.text("path"),
       })
     ErrorType =>
       Error({ message: f.text("message"), path: f.text_opt("path"), })

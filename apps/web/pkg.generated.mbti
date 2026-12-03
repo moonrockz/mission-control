@@ -2,17 +2,204 @@
 package "moonrockz/mission-control-web"
 
 import {
+  "moonbit-community/proton_client",
   "moonbit-community/rabbita",
+  "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
 }
 
 // Values
-pub fn app() -> @rabbita.Val[@html.Html]
+pub fn actions(Model) -> ReadOnlyArray[Action]
+
+pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, mac~ : Bool) -> @rabbita.Val[@html.Html]
+
+pub async fn check_session(String, ViewKey) -> SessionCheck
+
+pub fn finds(String, String, Array[String]) -> Bool
+
+pub fn hash_of_project(@app.ProjectId?) -> String
+
+pub fn opens_palette(key~ : String, code~ : String, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, composing~ : Bool, mac~ : Bool) -> Bool
+
+pub fn project_of_hash(String) -> @app.ProjectId?
+
+pub fn retry_delay(Int32) -> Int32
+
+pub fn update(Model, Msg, @cmd.Emit[Msg], Connection) -> (Model, @cmd.Cmd)
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ViewKeyError {
+  Empty
+  NotUrlSafe
+  TooLong
+}
+pub fn ViewKeyError::equal(Self, Self) -> Bool
+pub fn ViewKeyError::not_equal(Self, Self) -> Bool
+pub fn ViewKeyError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-type Msg
+#derive(Eq, @debug.Debug)
+pub(all) enum Action {
+  OpenProject(@app.Project)
+  AddProject
+  RemoveProject(@app.Project)
+  StopApp
+}
+pub fn Action::enabled(Self, Model) -> Bool
+pub fn Action::equal(Self, Self) -> Bool
+pub fn Action::group(Self) -> ActionGroup
+pub fn Action::id(Self) -> ActionId
+pub fn Action::not_equal(Self, Self) -> Bool
+pub fn Action::search_words(Self) -> Array[String]
+pub fn Action::title(Self) -> String
+pub fn Action::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ActionGroup {
+  Projects
+  Commands
+}
+pub fn ActionGroup::equal(Self, Self) -> Bool
+pub fn ActionGroup::not_equal(Self, Self) -> Bool
+pub fn ActionGroup::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ActionId {
+  OpenId(@app.ProjectId)
+  AddId
+  RemoveId(@app.ProjectId)
+  StopId
+}
+pub fn ActionId::equal(Self, Self) -> Bool
+pub fn ActionId::not_equal(Self, Self) -> Bool
+pub fn ActionId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AddState {
+  Typing
+  Refused(String)
+  Sending
+}
+pub fn AddState::equal(Self, Self) -> Bool
+pub fn AddState::not_equal(Self, Self) -> Bool
+pub fn AddState::to_repr(Self) -> @debug.Repr
+
+pub struct Connection {
+  client : @proton_client.Client
+  run : async ((ConnectionState) -> Unit) -> Unit
+  stopped : () -> Unit
+}
+pub fn Connection::to_hub(String, ViewKey, async () -> SessionCheck) -> Self
+pub fn Connection::without_key() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConnectionState {
+  Connecting
+  Connected
+  Reconnecting
+  Restarted
+  Stopped
+}
+pub fn ConnectionState::equal(Self, Self) -> Bool
+pub fn ConnectionState::not_equal(Self, Self) -> Bool
+pub fn ConnectionState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Dialog {
+  NoDialog
+  AddDialog(path~ : String, state~ : AddState)
+  ConfirmStop
+  Palette(query~ : String, selected~ : ActionId?)
+}
+pub fn Dialog::add() -> Self
+pub fn Dialog::equal(Self, Self) -> Bool
+pub fn Dialog::not_equal(Self, Self) -> Bool
+pub fn Dialog::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DialogElement {
+  AddElement
+  StopElement
+  PaletteElement
+}
+pub fn DialogElement::equal(Self, Self) -> Bool
+pub fn DialogElement::not_equal(Self, Self) -> Bool
+pub fn DialogElement::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Direction {
+  Up
+  Down
+}
+pub fn Direction::equal(Self, Self) -> Bool
+pub fn Direction::not_equal(Self, Self) -> Bool
+pub fn Direction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Model {
+  connection : ConnectionState
+  surface : @app.Surface
+  instance : @app.InstanceName
+  info : @app.AppInfo?
+  projects : ReadOnlyArray[@app.Project]?
+  open : @app.ProjectId?
+  dialog : Dialog
+  notice : String?
+}
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName) -> Self
+pub fn Model::equal(Self, Self) -> Bool
+pub fn Model::is_over(Self) -> Bool
+pub fn Model::not_equal(Self, Self) -> Bool
+pub fn Model::open_project(Self) -> @app.Project?
+pub fn Model::other_instance(Self) -> String?
+pub fn Model::to_repr(Self) -> @debug.Repr
+
+pub(all) enum Msg {
+  ConnectionChanged(ConnectionState)
+  ConnectionFailed(String)
+  InfoRead(@app.AppInfo)
+  ProjectsListed(ReadOnlyArray[@app.Project])
+  ProjectShown(@app.ShownProject)
+  AppStopping
+  HashChanged(@app.ProjectId?)
+  ActionChosen(Action)
+  PaletteOpened
+  PaletteTyped(String)
+  PaletteMoved(Direction)
+  PalettePointed(ActionId)
+  PaletteEntered(seen~ : ReadOnlyArray[Action])
+  CloseDialog
+  DialogClosed(DialogElement)
+  PathTyped(String)
+  AddSubmitted
+  ProjectAdded(path~ : String, @app.Project)
+  AddFailed(path~ : String, @proton_client.ClientFailure)
+  ProjectRemoved(@app.ProjectId)
+  RemoveFailed(@app.ProjectId, @proton_client.ClientFailure)
+  StopConfirmed
+  CallFailed(@proton_client.ClientFailure)
+  NoticeDismissed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionCheck {
+  Valid
+  Invalid
+  NoAnswer
+}
+pub fn SessionCheck::equal(Self, Self) -> Bool
+pub fn SessionCheck::not_equal(Self, Self) -> Bool
+pub fn SessionCheck::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type ViewKey
+pub fn ViewKey::ViewKey(String) -> Self raise ViewKeyError
+pub fn ViewKey::equal(Self, Self) -> Bool
+pub fn ViewKey::not_equal(Self, Self) -> Bool
+pub fn ViewKey::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

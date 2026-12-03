@@ -8,11 +8,42 @@ mission-control help
 mission-control config show
 ```
 
-Commands are a noun and a verb, such as `mission-control kb validate`.
+Most commands are a noun and a verb, such as `mission-control kb validate`.
 `mission-control kb` lists the commands of the `kb` noun. Every command accepts
 `--format text` (the default) or `--format jsonl`, which writes one JSON record
 on each line of standard output; see [the record schemas](schemas/README.md).
 Messages for people go to standard error.
+
+## Open Mission Control
+
+```shell
+mission-control web                  # start the server if it does not run, and open the browser
+mission-control web .                # add the current folder as a project and open it
+mission-control web --no-open        # only print the link, alone on standard output
+mission-control status               # the instances that run
+mission-control stop
+mission-control serve                # run the server in this terminal, until Ctrl+C
+```
+
+The server continues in the background when the command and the terminal end.
+
+The wasm build starts its server with `moonrun` or `moonx` from the `PATH`. Without
+them, `mission-control serve` still works.
+
+## Change the project list
+
+```shell
+mission-control project add ../docs    # a complete path or a relative path
+mission-control project list
+mission-control project show docs      # an ID, a path or a name; none: the current folder
+mission-control project remove docs    # keeps the files
+```
+
+Each of these commands, also `list`, starts the server if it does not run.
+`mission-control stop` ends it.
+
+[Web UI and projects](../../docs/guides/web-ui.md) describes links, the arguments of
+the project commands, instances, ports and files.
 
 ## Validate knowledge bundles
 
@@ -55,8 +86,8 @@ The command reads its settings from YAML configuration files, such as
 The command exits with 0 for success, 1 for a failure and 2 for a usage error,
 such as an unknown command. `--help` after any command prints its options.
 
-On Windows, `help` and `version` work, and the `kb` and `config` commands stop
-with a message: they read paths with `/` between names only.
+On Windows, the `kb` and `config` commands stop with a message: they read paths
+with `/` between names only. All other commands work.
 
 Install a native binary from a GitHub release:
 

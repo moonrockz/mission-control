@@ -7,7 +7,7 @@ description: Review a Mission Control diff, branch or pull request against the r
 
 Use this skill to review a change to Mission Control, a MoonBit monorepo of
 libraries (`moonrockz/mdc`, `moonrockz/ears`, `moonrockz/okf`), shared contracts,
-a CLI, a web UI and a desktop shell. The review does not edit files. It reports
+a server, a CLI, a web UI and a desktop shell. The review does not edit files. It reports
 findings that the author can act on.
 
 This file is the one checklist for every agent tool. The tool wrappers in
@@ -63,7 +63,8 @@ text of an EARS requirement, can stay a `String`.
 
 - I/O outside the boundary code. The boundary code is the task scripts in
   `scripts/`, the apps in `apps/`, the OKF store packages (`moonrockz/okf/fs`,
-  `fs/node`, `fs/browser` and later stores), and tests. Library cores stay pure.
+  `fs/node`, `fs/browser` and later stores), `pkgs/server` without its package
+  `core`, and tests. Library cores stay pure.
 - Domain functions that read hidden state, such as the process environment, the
   clock or the working directory, in place of explicit inputs or providers.
 - Public values that can change after construction, or a mutable map or array that

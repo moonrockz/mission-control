@@ -37,11 +37,13 @@ on:
       - scripts/publish.mbtx
       - scripts/dist.mbtx
       - scripts/versions.mbtx
+      - scripts/web-bundle.mbtx
       - scripts/credentials.mbtx
       - apps/cli/**
       - apps/web/**
       - apps/desktop/**
       - pkgs/contracts/**
+      - pkgs/server/**
       - pkgs/mdc/**
       - pkgs/ears/**
       - pkgs/okf/**

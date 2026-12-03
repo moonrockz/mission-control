@@ -23,7 +23,9 @@ Write task and automation scripts in MoonBit, as standalone `.mbtx` scripts, not
 
 ## Pre-push checks
 
-`mise run lint` and `mise run validate` must pass before a push. `mise run test:browser` runs the OKF browser store checks in headless Chromium, WebKit and Firefox (`-- --install` installs the three browsers first). The git hooks are managed by [lefthook](https://lefthook.dev/) and defined in `lefthook.yml`. Install them once with `mise run hooks:install`. The pre-commit hook runs `moon fmt --check` and `moon check --deny-warn`. The pre-push hook runs lint, validate and test. `mise run check` runs lint, validate, test and build, which is what CI runs.
+`mise run lint` and `mise run validate` must pass before a push. `mise run test:browser` runs the OKF browser store checks and the checks of the web UI in headless Chromium, WebKit and Firefox (`-- --install` installs the three browsers first). `mise run test:launch` runs the launch scenarios with the real `mission-control` command, native and wasm; `mise run test` does not run them. The git hooks are managed by [lefthook](https://lefthook.dev/) and defined in `lefthook.yml`. Install them once with `mise run hooks:install`. The pre-commit hook runs `moon fmt --check` and `moon check --deny-warn`. The pre-push hook runs lint, validate and test. `mise run check` runs lint, validate, test, test:launch and build, which is what CI runs.
+
+`pkgs/server/ui/bundle.mbt` is the minified script of `apps/web`. `mise run web:bundle` makes it. Run it after each change of `apps/web`, of a package that it uses, or of the MoonBit or Bun version, and commit the file with the change. `mise run validate` fails when the file is old. A comment can also change the script, because it has the line numbers of some calls. Do not edit the file, and do not merge it by hand: run the task again.
 
 ## Working rules
 
@@ -85,8 +87,8 @@ skill. Report these as problems:
 
 - A raw primitive for a domain value that has rules, a check that repeats rules after
   a parse, or a public way to make a value that breaks its rules (Domain types).
-- I/O outside the boundary code (task scripts, apps, the OKF store packages and
-  tests), or mutable public state.
+- I/O outside the boundary code (task scripts, apps, the OKF store packages,
+  `pkgs/server` without its package `core`, and tests), or mutable public state.
 - Behavior, a public API or a requirement that changes without an OpenSpec change,
   or code that disagrees with the spec, the design or the ticked tasks.
 - Library code that does not build and test on `wasm`, `wasm-gc`, `js` and `native`
@@ -97,10 +99,11 @@ skill. Report these as problems:
 
 `.dev/` is a gitignored area for AI-assisted work: specs, plans, brainstorming notes, scratch scripts and their output. Nothing in it is committed.
 
-- Specs: `.dev/docs/superpowers/specs/YYYY-MM-DD-<topic>-design.html`.
-- Plans: `.dev/docs/superpowers/plans/YYYY-MM-DD-<topic>-plan.html`.
+- Specs: `.dev/docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`.
+- Plans: `.dev/docs/superpowers/plans/YYYY-MM-DD-<topic>-plan.md`.
 - Scratch scripts and output: `.dev/scripts/`, `.dev/out/`.
-- Write these documents as standalone HTML, not Markdown: one file with inline CSS that works in light and dark mode, and inline SVG for diagrams.
+- Write these documents in Markdown, not HTML. Use Mermaid or text diagrams.
+- A plan for an OpenSpec change is scratch work that argues from that change. The requirements and `tasks.md` of the change win when they and the plan disagree, and `tasks.md` is the record of progress. Name the OpenSpec task in each task of the plan, and tick it in `tasks.md` when its work is complete and reviewed.
 - Never put a spec or plan under `docs/`, and never `git add` anything under `.dev/`.
 
 ## Requirements and design (OpenSpec)
@@ -120,42 +123,46 @@ skill. Report these as problems:
   | Muse | `.agents/skills/` | the `openspec-propose` skill |
 
 - The Copilot coding agent runs `.github/workflows/copilot-setup-steps.yml`, which installs the pinned toolchain with the shared setup action.
+- `mise run openspec:setup` checks the schema and regenerates the core agent skills with isolated global preferences.
 - Do not edit the generated skill files. To upgrade OpenSpec, change its version in `.config/mise/config.toml` and run `mise install`. Then run `openspec update`, which regenerates the files for every agent.
 - Run `openspec validate --all --strict` before you push a change to `openspec/`.
 - Write each requirement sentence in EARS form, such as `WHEN <trigger>, the <system> SHALL <response>`. The OKF OpenSpec profile checks this (`openspec-requirement-not-ears`) in `tests/okf-openspec-acceptance`. When a requirement names its subject without a determiner, such as `Text comparison SHALL ...`, add the system noun to `openspec/ears.yaml`.
+- Write designs in Markdown, as `design.md`. The schema is `mission-control`, in `openspec/schemas/mission-control/`. It has the guidance of the shared `html-design` schema, but its design is Markdown. When you change guidance that fits both, change both. Some archived changes have a `design.html` from the earlier `html-design` schema. Keep those files as they are.
 
 ## Shared OpenSpec extension
 
+Other repositories use this extension. Mission Control does not use it for its own changes.
+
 - `apps/openspec-ext` owns the portable html-design schema and templates. Edit `bundle.mbt`, then run
-  `mise run openspec:install`; do not edit managed files under `openspec/schemas/html-design/`.
-- `mise run openspec:check` verifies the extension lock and snapshot. `mise run openspec:setup`
-  regenerates skills with isolated global preferences. Both run `apps/tools` from source. See
-  `apps/openspec-ext/README.md`.
+  `mise run openspec:install`, which updates the installed copy in `tests/openspec-ext-fixtures/`. Do not edit the
+  managed files there.
+- `mise run openspec:check` verifies the lock and the files of that copy. Both tasks run `apps/tools` from
+  source. See `apps/openspec-ext/README.md`.
 - `apps/tools` (`moonrockz/mission-control-tools`) is the `mission-control-tools` command that consumers pin
   with mise. Its migration guide for consumers is `apps/tools/README.md`.
-- New designs are standalone `design.html` with inline CSS. Existing spec-driven changes keep `design.md`.
 - Repository tracking policy belongs in this file and project config, not the shared bundle.
 
 ## Product layout
 
 - `pkgs/contracts` (`moonrockz/mission-control-contracts`) holds the commands the CLI, the web UI and the desktop shell share. `version()` gives the workspace version as a `Version` value.
+- `pkgs/server` (`moonrockz/mission-control-server`) is the server process, with the functions that find, start, call and stop it. The root package is boundary code and builds on `native` and `wasm`. Its pure package `core` has no I/O and builds on four targets: it has the rules for instance folders, ports, folder paths, the project list and the login. The ports are 3090 (`stable`), 3091 (`insiders`), 3092 (`nightly`) and 3093 (`dev`); each other instance gets a free port. A build from the repository uses `stable`, which can be the server of the user. For a trial, set `MISSION_CONTROL_HOME` to a temporary folder, use `--port 0` and `--no-open`, and stop the server after it. See `docs/guides/web-ui.md`.
 - `pkgs/mdc` (`moonrockz/mdc`) adds YAML frontmatter to cmark documents and exposes immutable cursors, visitors, folds and bottom-up reduction for downstream format modules such as OKF.
 - `pkgs/ears` (`moonrockz/ears`) parses immutable EARS requirements and extracts specifications from plain text, Markdown and existing MDC documents, retaining diagnostics and source origins.
 - `pkgs/okf` (`moonrockz/okf`) reads, queries, validates and edits OKF v0.3 bundles (with v0.2 compatibility) on top of `moonrockz/mdc`. The core is pure and synchronous; storage, index and search providers are async traits in `moonrockz/okf/provider`, with in-memory, file system (`fs`, native and wasm), Node.js (`fs/node`), browser (`fs/browser`) and IndexedDB (`idb`) stores. Producer conventions go in profiles; `moonrockz/okf/openspec` is the shipped OpenSpec profile. The morphir profile exists only in `tests/okf-acceptance`.
 - `tests` (`moonrockz/mission-control-tests`) contains acceptance suites and property laws. It is a workspace member and is excluded from both publish lists.
-- `apps/cli` (`moonrockz/mission-control-cli`) is the `mission-control` command. `preferred_target` is `wasm`, so `moonx` runs it.
-- `apps/web` (`moonrockz/mission-control-web`) is the Rabbita page. It is JavaScript only and mounts into the element `app`.
+- `apps/cli` (`moonrockz/mission-control-cli`) is the `mission-control` command. `preferred_target` is `wasm`, so `moonx` runs it. Its packages `command`, `request` and `output` are pure: `command` gets the server through the trait `Launcher`.
+- `apps/web` (`moonrockz/mission-control-web`) is the Rabbita page. It is JavaScript only and mounts into the element `app`. The server has its script in `pkgs/server/ui/bundle.mbt` (`mise run web:bundle`).
 - `apps/desktop` (`moonrockz/mission-control-desktop`) defines the Proton command `mission-control.version` and the HTML document. It imports `moonbit-community/proton_contract`. It does not import `moonbit-community/proton`, because that link needs the CEF SDK.
 
 `apps/web` sets `supported_targets = "js"` in `moon.mod` and in `moon.pkg`. `scripts/test.mbtx` reads the `moon.pkg` line and skips the package on other targets.
 
 ## Release process
 
-Mission Control publishes to mooncakes.io and GitHub Releases, and records every release in `CHANGELOG.md`. The published modules are `moonrockz/mission-control-contracts`, `moonrockz/mdc`, `moonrockz/ears`, `moonrockz/okf`, `moonrockz/mission-control-cli`, `moonrockz/mission-control-web` and `moonrockz/mission-control-desktop`. The next release also includes `moonrockz/openspec-ext`.
+Mission Control publishes to mooncakes.io and GitHub Releases, and records every release in `CHANGELOG.md`. The published modules are `moonrockz/mission-control-contracts`, `moonrockz/mission-control-server`, `moonrockz/mdc`, `moonrockz/ears`, `moonrockz/okf`, `moonrockz/mission-control-cli`, `moonrockz/mission-control-web` and `moonrockz/mission-control-desktop`. The next release also includes `moonrockz/openspec-ext`.
 
 - `mise run release:status` checks that main, the tags, the GitHub release and mooncakes.io agree. Each problem it prints names the command that fixes it.
 - All modules except `apps/tools` share one version. The root `moon.mod` is the source of truth. `mise run validate:versions` fails when a module, a sibling import or the contract version text (`current_version` in `pkgs/contracts`) has another version. `moonx scripts/versions.mbtx set X.Y.Z` rewrites them. The first release is `0.0.1`.
-- To release, run `mise run release:prepare [X.Y.Z]` on a clean working tree. It computes the next version with git-cliff (`cliff.toml`), sets the version everywhere, prepends the section to `CHANGELOG.md`, commits `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft pull request. `--local` stops before the push.
+- To release, run `mise run release:prepare [X.Y.Z]` on a clean working tree. It computes the next version with git-cliff (`cliff.toml`), sets the version everywhere, writes the UI bundle, prepends the section to `CHANGELOG.md`, commits `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft pull request. `--local` stops before the push.
 - Replace the highlights comment in `CHANGELOG.md` with a few sentences. Push, then run `mise run release:refresh`. Then merge. Do not bump the version in another pull request.
 - The merge changes `moon.mod` on main, so the Release workflow (`.github/workflows/release.yml`) runs. The jobs are `plan`, `validate`, `build-windows`, `build`, `smoke`, `publish` and `release`.
 - `build` cross-compiles four native binaries with `moonx moonrockz/zig-cross@0.4.1`. Windows is built on a Windows runner. A cross-built Windows binary reads its arguments wrongly.

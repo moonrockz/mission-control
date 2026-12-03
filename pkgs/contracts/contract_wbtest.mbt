@@ -43,6 +43,56 @@ test "noun and verb paths" {
 }
 
 ///|
+test "the launch commands are single words" {
+  let launch : Array[Command] = [Web, Status, Stop, Serve]
+  assert_eq(launch.map(command => command.path_text()), [
+    "web", "status", "stop", "serve",
+  ])
+  for command in launch {
+    assert_true(commands.contains(command))
+    assert_true(command.noun() is None)
+  }
+  inspect(Command::Web.proton_id(), content="mission-control.web")
+  let (command, rest) = Command::parse(["web", "docs", "--no-open"])
+  assert_eq(command, Web)
+  assert_eq(rest.iter().collect(), ["docs", "--no-open"])
+  assert_eq(refusal("web docs"), Some(UnknownCommand("web docs")))
+}
+
+///|
+test "project is a noun with four verbs" {
+  let verbs : Array[Command] = [
+    Project(Add),
+    Project(Remove),
+    Project(List),
+    Project(Show),
+  ]
+  assert_eq(Noun::Project.commands(), verbs)
+  assert_eq(verbs.map(command => command.path_text()), [
+    "project add", "project remove", "project list", "project show",
+  ])
+  inspect(
+    Command::Command("project add").proton_id(),
+    content="mission-control.project.add",
+  )
+  let (command, rest) = Command::parse(["project", "show", "docs"])
+  assert_eq(command, Project(Show))
+  assert_eq(rest.iter().collect(), ["docs"])
+}
+
+///|
+test "the commands without a noun end the help" {
+  assert_eq(
+    commands
+    .iter()
+    .filter(command => command.noun() is None)
+    .map(command => command.path_text())
+    .collect(),
+    ["web", "status", "stop", "serve", "help", "version"],
+  )
+}
+
+///|
 test "unknown verbs name the words that were read" {
   assert_eq(refusal("kb nope"), Some(UnknownCommand("kb nope")))
   assert_eq(refusal("kb rules nope"), Some(UnknownCommand("kb rules nope")))
@@ -51,6 +101,7 @@ test "unknown verbs name the words that were read" {
     Some(UnknownCommand("kb profiles nope")),
   )
   assert_eq(refusal("config nope"), Some(UnknownCommand("config nope")))
+  assert_eq(refusal("project nope"), Some(UnknownCommand("project nope")))
   assert_eq(refusal("version extra"), Some(UnknownCommand("version extra")))
 }
 
@@ -60,6 +111,7 @@ test "a noun without a verb is a missing verb" {
   assert_eq(refusal("kb rules"), Some(MissingVerb(KbRules)))
   assert_eq(refusal("kb profiles"), Some(MissingVerb(KbProfiles)))
   assert_eq(refusal("config"), Some(MissingVerb(Config)))
+  assert_eq(refusal("project"), Some(MissingVerb(Project)))
 }
 
 ///|
@@ -81,7 +133,7 @@ test "parse returns the arguments after the command" {
 
 ///|
 test "nouns list their commands in help order" {
-  assert_eq(nouns.iter().collect(), [Noun::Kb, Noun::Config])
+  assert_eq(nouns.iter().collect(), [Noun::Kb, Noun::Config, Noun::Project])
   assert_eq(Noun::Kb.commands().length(), 7)
   assert_eq(Noun::KbRules.commands(), [
     Kb(Rules(List)),
@@ -93,7 +145,7 @@ test "nouns list their commands in help order" {
   for command in commands {
     match command.noun() {
       Some(noun) => assert_true(noun.commands().contains(command))
-      None => assert_true(command == Help || command == Version)
+      None => assert_eq(command.path().length(), 1)
     }
   }
   inspect(Noun::KbProfiles.path_text(), content="kb profiles")
@@ -121,5 +173,52 @@ test "versions: three parts without leading zeros" {
       _ => None
     }
     assert_eq(refused, Some(InvalidVersion(text)), msg=text)
+  }
+}
+
+///|
+test "the channel of a build from the repository is stable" {
+  assert_eq(Channel::current(), Stable)
+}
+
+///|
+test "channel names and their JSON" {
+  for
+    item in [
+      (Channel::Stable, "stable"),
+      (Insiders, "insiders"),
+      (Nightly, "nightly"),
+    ] {
+    let (channel, name) = item
+    assert_eq(channel.name(), name)
+    assert_eq(channel.to_json(), Json::string(name))
+    let read : Channel = @json.from_json(Json::string(name))
+    assert_eq(read, channel)
+  }
+  let refused = try {
+    let _ : Channel = @json.from_json(Json::string("Stable"))
+  } catch {
+    _ => true
+  } noraise {
+    _ => false
+  }
+  assert_true(refused)
+}
+
+///|
+test "the JSON of a version is its text" {
+  let version = Version::Version("1.20.3")
+  assert_eq(version.to_json(), Json::string("1.20.3"))
+  let read : Version = @json.from_json(Json::string("1.20.3"))
+  assert_eq(read, version)
+  for json in [Json::string("1.2"), Json::number(1)] {
+    let refused = try {
+      let _ : Version = @json.from_json(json)
+    } catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    assert_true(refused, msg=json.stringify())
   }
 }

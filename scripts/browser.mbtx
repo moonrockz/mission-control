@@ -9,12 +9,17 @@ import {
 ----
 
 ///|
-/// Run the browser store checks in headless Chromium, WebKit and Firefox with Playwright.
+/// Run the browser checks in headless Chromium, WebKit and Firefox with Playwright.
 ///
-/// Usage: `mise run test:browser [-- --install]`. It builds `tests/okf-browser`
-/// for js, copies the page to `_build/okf-browser/site`, and runs
-/// `tests/okf-browser/opfs.spec.cjs`. `--install` first installs the three
-/// browsers and their system libraries with the Playwright CLI that mise pins.
+/// Usage: `mise run test:browser [-- --install]`. It runs two suites:
+///
+/// - The browser store checks. It builds `tests/okf-browser` for js, copies the page to
+///   `_build/okf-browser/site`, and runs `tests/okf-browser/opfs.spec.cjs`.
+/// - The checks of the web UI. It builds the native `mission-control` command and runs
+///   `tests/launch-browser/launch.spec.cjs` with it.
+///
+/// `--install` first installs the three browsers and their system libraries with the
+/// Playwright CLI that mise pins.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -48,19 +53,31 @@ let site : String = "_build/okf-browser/site"
 let built : String = "_build/js/debug/build/moonrockz/mission-control-tests/okf-browser/okf-browser.js"
 
 ///|
-async fn run_or_exit(
+/// The native command. The file has this ending on each system.
+let cli : String = "_build/native/release/build/moonrockz/mission-control-cli/mission-control-cli.exe"
+
+///|
+async fn run(
   command : String,
   args : Array[String],
   env~ : Map[String, String] = {},
-) -> Unit {
-  let code = @process.run(
+) -> Int {
+  @process.run(
     command,
     args,
     extra_env=env,
     stdout=@stdio.stdout,
     stderr=@stdio.stderr,
   )
-  if code != 0 {
+}
+
+///|
+async fn run_or_exit(
+  command : String,
+  args : Array[String],
+  env~ : Map[String, String] = {},
+) -> Unit {
+  if run(command, args, env~) != 0 {
     println("❌ \{command} \{args.join(" ")} failed")
     ExitCode::Failure.exit()
   }
@@ -90,6 +107,8 @@ async fn main {
     @fs.read_file("tests/okf-browser/index.html").binary(),
     create_mode=CreateOrTruncate,
   )
+  println("🔨 Building the mission-control command...")
+  run_or_exit("moon", ["build", "apps/cli", "--target", "native", "--release"])
   // `require("@playwright/test")` resolves through NODE_PATH to the package that mise installs.
   let (_, out) = @process.collect_stdout("mise", [
     "where", "npm:@playwright/test",
@@ -98,6 +117,7 @@ async fn main {
   let env : Map[String, String] = {
     "NODE_PATH": package_dir + "/lib/node_modules",
     "OKF_BROWSER_DIR": @fs.realpath(site),
+    "MISSION_CONTROL_TEST_CLI": @fs.realpath(cli),
   }
   if install {
     println("📦 Installing Chromium, WebKit and Firefox...")
@@ -107,11 +127,18 @@ async fn main {
       env~,
     )
   }
-  println("🧪 Running the browser checks...")
-  run_or_exit(
-    "playwright",
-    ["test", "-c", "tests/okf-browser/playwright.config.cjs"],
-    env~,
-  )
+  // A failure of one suite does not hide the result of the other one.
+  let failed = []
+  for suite in ["tests/okf-browser", "tests/launch-browser"] {
+    println("🧪 Running \{suite}...")
+    if run("playwright", ["test", "-c", "\{suite}/playwright.config.cjs"], env~) !=
+      0 {
+      failed.push(suite)
+    }
+  }
+  if !failed.is_empty() {
+    println("❌ \{failed.join(" and ")} failed")
+    ExitCode::Failure.exit()
+  }
   println("✅ The browser checks passed")
 }

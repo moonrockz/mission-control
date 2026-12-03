@@ -1,0 +1,155 @@
+///|
+test "a long path keeps its last two names" {
+  let rows = [
+    ("/home/ada/code/alpha/research", "/home/ada/code", "/alpha/research"),
+    ("C:\\Users\\ada\\beta\\research", "C:\\Users\\ada", "\\beta\\research"),
+    ("\\\\server\\share\\docs\\plans", "\\\\server\\share", "\\docs\\plans"),
+    // A short path is complete in one part.
+    ("/code/research", "", "/code/research"),
+    ("C:\\research", "", "C:\\research"),
+    ("C:\\code\\research", "", "C:\\code\\research"),
+    ("/", "", "/"),
+    ("C:\\", "", "C:\\"),
+    ("research", "", "research"),
+    // On Linux a name can have a backslash.
+    ("/home/ada/a\\b/research", "/home/ada", "/a\\b/research"),
+  ]
+  for row in rows {
+    let (path, head, tail) = row
+    assert_eq(PathParts::of_path(path), { head, tail, })
+  }
+}
+
+///|
+test "the status bar has a text for each state of the connection" {
+  assert_eq(
+    [Connecting, Connected, Reconnecting, Restarted, Stopped].map(
+      connection_text,
+    ),
+    [
+      "Connecting…", "Connected", "Reconnecting…", "Not connected", "Not connected",
+    ],
+  )
+}
+
+///|
+test "the status bar names the kind of the view" {
+  assert_eq([@app.Surface::Browser, Desktop].map(surface_text), [
+    "Browser", "Desktop",
+  ])
+}
+
+///|
+test "a view that ended says how to open Mission Control again" {
+  let stable = @app.InstanceName("stable")
+  let other = @app.InstanceName("review-42")
+  let text = fn(connection, surface, instance) {
+    EndText::of_view(connection, surface, instance).map(text => {
+      text.before + text.command + text.after
+    })
+  }
+  assert_eq(
+    text(Restarted, Browser, stable),
+    Some("Mission Control restarted. Run mission-control web to open it again."),
+  )
+  assert_eq(
+    text(Restarted, Desktop, stable),
+    Some(
+      "Mission Control restarted. Run mission-control desktop to open it again.",
+    ),
+  )
+  // A view that never connected has the instance from its page.
+  assert_eq(
+    text(Restarted, Browser, other),
+    Some(
+      "Mission Control restarted. Run mission-control web --instance review-42 to open it again.",
+    ),
+  )
+  assert_eq(
+    text(Stopped, Desktop, other),
+    Some("Run mission-control desktop --instance review-42 to start it again."),
+  )
+  let stopped = EndText::of_view(Stopped, Browser, stable).unwrap()
+  assert_eq(stopped.title, "Mission Control stopped.")
+  assert_eq(
+    stopped.before + stopped.command + stopped.after,
+    "Run mission-control web to start it again.",
+  )
+  for connection in [Connecting, Connected, Reconnecting] {
+    assert_eq(text(connection, Browser, stable), None)
+  }
+}
+
+///|
+/// The actions that the controls in a part of the page send, in the order of the
+/// controls. A control that sends a different message gives `None`.
+fn sent_actions(part : (@cmd.Emit[Msg]) -> Unit) -> Array[Action?] {
+  let sent : Array[Action?] = []
+  // The view makes the command of a control when it makes the control.
+  part(
+    @cmd.Emit(msg => {
+      sent.push(if msg is ActionChosen(action) { Some(action) } else { None })
+      @cmd.none
+    }),
+  )
+  sent
+}
+
+///|
+/// The views with each group of controls: no project, no open project, an open project,
+/// and an open project with no connection.
+fn views_with_controls() -> Array[Model] raise {
+  let empty = TestView()
+  empty.send(ConnectionChanged(Connected))
+  empty.send(ProjectsListed([]))
+  let closed = connected_view()
+  let open = connected_view()
+  open.send(HashChanged(Some(id(2))))
+  let offline = connected_view()
+  offline.send(HashChanged(Some(id(2))))
+  offline.send(ConnectionChanged(Reconnecting))
+  [empty, closed, open, offline].map(view => view.model)
+}
+
+///|
+test "each button uses the action list" {
+  for model in views_with_controls() {
+    let actions = actions(model)
+    let projects = actions.iter().filter(action => action.group() == Projects)
+    let sidebar : Array[Action?] = [
+      // This button opens the palette, and it is the only one with no action.
+      None,
+      Some(AddProject),
+      ..projects.map(action => Some(action)),
+      Some(StopApp),
+    ]
+    for close_sheet in [None, Some(@cmd.none)] {
+      let sent = sent_actions(emit => {
+        sidebar_parts(model, emit, mac=false, close_sheet~) |> ignore
+      })
+      assert_eq(sent, sidebar)
+    }
+    let main : Array[Action?] = match (model.open_project(), model.projects) {
+      (Some(project), _) => [Some(RemoveProject(project))]
+      (None, Some([])) => [Some(AddProject)]
+      _ => []
+    }
+    assert_eq(sent_actions(emit => main_content(model, emit) |> ignore), main)
+    // Each action has a button, and each button has an action of the list.
+    let buttons = [..sidebar, ..main].filter_map(action => action)
+    assert_true(actions.iter().all(action => buttons.contains(action)))
+    assert_true(buttons.iter().all(action => actions.contains(action)))
+  }
+}
+
+///|
+test "each entry of the palette uses the action list" {
+  for model in views_with_controls() {
+    assert_eq(sent_actions(emit => palette(model, emit) |> ignore), [])
+    let (open, _) = step(model, PaletteOpened)
+    assert_eq(
+      sent_actions(emit => palette(open, emit) |> ignore),
+      actions(model).iter().map(action => Some(action)).to_array(),
+    )
+  }
+}

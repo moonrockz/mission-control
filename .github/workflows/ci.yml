@@ -193,8 +193,49 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-3-engines-${{ runner.os }}-${{ hashFiles('.config/mise/config.toml') }}
 
-      - name: Run the OKF browser store checks in Chromium, WebKit and Firefox
+      - name: Run the OKF browser store checks and the UI checks in Chromium, WebKit and Firefox
         run: mise run test:browser -- --install
+
+  # The launch scenarios with the real command. The servers, the background processes and the
+  # file access are different on each system. A failed scenario prints the log of its server
+  # with the tokens hidden, so the job uploads nothing.
+  test-launch:
+    name: Test launch (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [lint]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install mise and the pinned toolchain
+        if: runner.os != 'Windows'
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The setup action is for Linux and macOS. The scenarios need only MoonBit.
+      - name: Install the pinned MoonBit toolchain
+        if: runner.os == 'Windows'
+        uses: hustcer/setup-moonbit@v1
+        with:
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
+
+      - name: Update the registry
+        if: runner.os == 'Windows'
+        run: moon update
+
+      - name: Run the launch scenarios with the native build
+        run: moonx scripts/test-launch.mbtx native
+
+      - name: Run the launch scenarios with the wasm build
+        if: ${{ !cancelled() }}
+        run: moonx scripts/test-launch.mbtx wasm
 
   # The docs site. It runs on each pull request with no path filter, because a path-filtered
   # required check stays pending on other pull requests. It builds the site and does not deploy it.
@@ -213,7 +254,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [lint, build, build-windows, test, cross-build, test-native-zig, test-scripts, test-browser, site]
+    needs:
+      - lint
+      - build
+      - build-windows
+      - test
+      - cross-build
+      - test-native-zig
+      - test-scripts
+      - test-browser
+      - test-launch
+      - site
     steps:
       - name: Check that every job passed or was skipped
         env:

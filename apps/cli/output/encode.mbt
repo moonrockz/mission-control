@@ -50,6 +50,19 @@ fn expected_json(e : ExpectedFinding) -> Json {
 }
 
 ///|
+/// A time as RFC 3339 text in UTC, such as `2026-12-03T10:11:12.345Z`.
+pub fn time_text(time : @app.UnixMillis) -> String {
+  let millis = time.to_int64()
+  let in_day = (millis % 86400000L).to_int()
+  let pad = (n : Int32, width : Int32) => n.to_string().pad_start(width, '0')
+  let date = @okf.Instant::of_millis(millis).date_text()
+  let hour = pad(in_day / 3600000, 2)
+  let minute = pad(in_day / 60000 % 60, 2)
+  let second = pad(in_day / 1000 % 60, 2)
+  "\{date}T\{hour}:\{minute}:\{second}.\{pad(in_day % 1000, 3)}Z"
+}
+
+///|
 /// The fields of the record, as the object under its key.
 pub fn Record::payload(self : Record) -> Json {
   let fields : Map[String, Json] = Map([])
@@ -107,6 +120,40 @@ pub fn Record::payload(self : Record) -> Json {
       fields["key"] = Json::string(s.key)
       fields["value"] = s.value
       fields["origin"] = Json::string(s.origin)
+    }
+    WebReady(w) => {
+      fields["instance"] = w.instance.to_json()
+      fields["version"] = w.version.to_json()
+      fields["address"] = Json::string(w.address)
+      fields["link"] = Json::string(w.link)
+      put_some(fields, "project", w.project.map(id => id.to_json()))
+    }
+    ServerStatus(s) => {
+      fields["instance"] = s.instance.to_json()
+      fields["version"] = s.version.to_json()
+      fields["address"] = Json::string(s.address)
+      fields["views"] = int_json(s.views.to_int())
+    }
+    ServerStopped(s) => {
+      fields["instance"] = s.instance.to_json()
+      fields["was_running"] = Json::boolean(s.was_running)
+    }
+    Project(p) => {
+      fields["id"] = p.id.to_json()
+      fields["name"] = Json::string(p.name)
+      fields["path"] = Json::string(p.path)
+      fields["folder"] = p.folder.to_json()
+      fields["added"] = Json::string(time_text(p.added))
+      put_some(
+        fields,
+        "opened",
+        p.opened.map(time => Json::string(time_text(time))),
+      )
+    }
+    ProjectRemoved(p) => {
+      fields["id"] = p.id.to_json()
+      fields["name"] = Json::string(p.name)
+      fields["path"] = Json::string(p.path)
     }
     Error(e) => {
       fields["message"] = Json::string(e.message)

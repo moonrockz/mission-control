@@ -1,0 +1,26 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/expect",
+  "moonrockz/moonspec/async" @moonspec,
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/async/semaphore",
+  "moonbitlang/async/socket",
+  "moonbitlang/async/websocket",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+} for "wbtest"
+
+// Native only: the scenarios start processes and connect to the hub, and Moonspec reads
+// the feature files from disk. The command that they test is the native or the wasm
+// build. `mise run test:launch` builds it and runs this package, so `mise run test` does
+// not.
+
+supported_targets = "native"

@@ -1,0 +1,267 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/core"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// Values
+pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
+
+pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
+
+pub fn set_cookie(CookieName, Secret) -> String
+
+pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror BaseFolderError {
+  MissingVariable(String)
+  NotAbsolute(variable~ : String, value~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror FolderPathError {
+  EmptyPath
+  RelativePath(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PortError {
+  OutOfRange(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProjectFileError {
+  Damaged(String)
+  NewerFormat(Int32)
+}
+pub fn ProjectFileError::equal(Self, Self) -> Bool
+pub fn ProjectFileError::not_equal(Self, Self) -> Bool
+pub fn ProjectFileError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProjectRefError {
+  NoMatch(String)
+  Ambiguous(String, ReadOnlyArray[@app.Project])
+  InvalidRef(String)
+}
+pub fn ProjectRefError::equal(Self, Self) -> Bool
+pub fn ProjectRefError::not_equal(Self, Self) -> Bool
+pub fn ProjectRefError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SecretError {
+  TooShort(Int32)
+}
+pub fn SecretError::equal(Self, Self) -> Bool
+pub fn SecretError::not_equal(Self, Self) -> Bool
+pub fn SecretError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ServerRecordError {
+  Damaged(RecordDamage)
+  NewerFormat(Int32)
+}
+pub fn ServerRecordError::equal(Self, Self) -> Bool
+pub fn ServerRecordError::not_equal(Self, Self) -> Bool
+pub fn ServerRecordError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror UnknownProject {
+  UnknownProject(@app.ProjectId)
+}
+pub fn UnknownProject::equal(Self, Self) -> Bool
+pub fn UnknownProject::not_equal(Self, Self) -> Bool
+pub fn UnknownProject::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+type BaseFolder
+pub fn BaseFolder::equal(Self, Self) -> Bool
+pub fn BaseFolder::instance(Self, @app.InstanceName) -> InstanceFolder
+pub fn BaseFolder::instances(Self) -> String
+pub fn BaseFolder::not_equal(Self, Self) -> Bool
+pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolderError
+pub fn BaseFolder::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type CookieName
+pub fn CookieName::CookieName(@app.InstanceName, Port) -> Self
+pub fn CookieName::equal(Self, Self) -> Bool
+pub fn CookieName::not_equal(Self, Self) -> Bool
+pub fn CookieName::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Entry {
+  id : @app.ProjectId
+  folder : FolderPath
+  added : @app.UnixMillis
+  opened : @app.UnixMillis?
+}
+pub fn Entry::equal(Self, Self) -> Bool
+pub fn Entry::not_equal(Self, Self) -> Bool
+pub fn Entry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type FolderPath
+pub fn FolderPath::FolderPath(String, Platform) -> Self raise FolderPathError
+pub fn FolderPath::contains(Self, Self) -> Bool
+pub fn FolderPath::equal(Self, Self) -> Bool
+pub fn FolderPath::name(Self) -> String
+pub fn FolderPath::not_equal(Self, Self) -> Bool
+pub fn FolderPath::parent_name(Self) -> String?
+pub fn FolderPath::resolve(String, Self) -> Self raise FolderPathError
+pub fn FolderPath::same_folder(Self, Self) -> Bool
+pub fn FolderPath::to_repr(Self) -> @debug.Repr
+pub fn FolderPath::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Grant {
+  surface : @app.Surface
+  project : @app.ProjectId?
+}
+pub fn Grant::equal(Self, Self) -> Bool
+pub fn Grant::not_equal(Self, Self) -> Bool
+pub fn Grant::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type InstanceFolder
+pub fn InstanceFolder::equal(Self, Self) -> Bool
+pub fn InstanceFolder::lock(Self) -> String
+pub fn InstanceFolder::log(Self) -> String
+pub fn InstanceFolder::name(Self) -> @app.InstanceName
+pub fn InstanceFolder::not_equal(Self, Self) -> Bool
+pub fn InstanceFolder::path(Self) -> String
+pub fn InstanceFolder::platform(Self) -> Platform
+pub fn InstanceFolder::projects(Self) -> String
+pub fn InstanceFolder::record(Self) -> String
+pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type Links
+pub fn Links::empty() -> Self
+pub fn Links::equal(Self, Self) -> Bool
+pub fn Links::issue(Self, Secret, Grant, @app.UnixMillis) -> Self
+pub fn Links::not_equal(Self, Self) -> Bool
+pub fn Links::redeem(Self, String, @app.UnixMillis) -> Grant?
+pub fn Links::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Platform {
+  Windows
+  MacOs
+  Linux
+}
+
+#derive(Eq, @debug.Debug)
+type Port
+pub fn Port::Port(Int32) -> Self raise PortError
+pub fn Port::address(Self) -> String
+pub fn Port::equal(Self, Self) -> Bool
+pub fn Port::not_equal(Self, Self) -> Bool
+pub fn Port::to_int(Self) -> Int32
+pub fn Port::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PortChoice {
+  Fixed(Port)
+  Preferred(Port)
+  Free
+}
+pub fn PortChoice::for_command(@app.InstanceName) -> Self
+pub fn PortChoice::for_desktop(@app.InstanceName) -> Self
+
+#derive(Eq, @debug.Debug)
+type ProjectList
+pub fn ProjectList::add(Self, FolderPath, @app.UnixMillis) -> (Self, Entry, @app.Addition)
+pub fn ProjectList::describe(Self, (Entry) -> @app.FolderState) -> Array[@app.Project]
+pub fn ProjectList::empty() -> Self
+pub fn ProjectList::entries(Self) -> ReadOnlyArray[Entry]
+pub fn ProjectList::equal(Self, Self) -> Bool
+pub fn ProjectList::not_equal(Self, Self) -> Bool
+pub fn ProjectList::of_file_text(String, Platform) -> Self raise ProjectFileError
+pub fn ProjectList::open(Self, @app.ProjectId, @app.UnixMillis) -> (Self, Entry) raise UnknownProject
+pub fn ProjectList::remove(Self, @app.ProjectId) -> (Self, Entry) raise UnknownProject
+pub fn ProjectList::to_file_text(Self) -> String
+pub fn ProjectList::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectRef {
+  ById(@app.ProjectId)
+  ByPath(FolderPath)
+  ByName(String)
+}
+pub fn ProjectRef::ProjectRef(String, FolderPath) -> Self raise ProjectRefError
+pub fn ProjectRef::equal(Self, Self) -> Bool
+pub fn ProjectRef::find(Self, ArrayView[@app.Project]) -> @app.Project raise ProjectRefError
+pub fn ProjectRef::not_equal(Self, Self) -> Bool
+pub fn ProjectRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecordDamage {
+  NotJson
+  NotObject
+  BadField(String)
+}
+pub fn RecordDamage::equal(Self, Self) -> Bool
+pub fn RecordDamage::not_equal(Self, Self) -> Bool
+pub fn RecordDamage::to_repr(Self) -> @debug.Repr
+
+type Secret
+pub fn Secret::equal(Self, Self) -> Bool
+pub fn Secret::matches(Self, String) -> Bool
+pub fn Secret::not_equal(Self, Self) -> Bool
+pub fn Secret::of_bytes(Bytes) -> Self raise SecretError
+pub fn Secret::to_repr(Self) -> @debug.Repr
+pub fn Secret::to_text(Self) -> String
+pub impl Eq for Secret
+pub impl @debug.Debug for Secret
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ServerRecord {
+  Running(port~ : Port, version~ : @mission-control-contracts.Version, secret~ : Secret)
+  Failed(at~ : @app.UnixMillis, failure~ : StartFailure)
+}
+pub fn ServerRecord::equal(Self, Self) -> Bool
+pub fn ServerRecord::not_equal(Self, Self) -> Bool
+pub fn ServerRecord::of_text(String) -> Self raise ServerRecordError
+pub fn ServerRecord::to_repr(Self) -> @debug.Repr
+pub fn ServerRecord::to_text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type Sessions
+pub fn Sessions::add(Self, cookie~ : Secret, key~ : Secret, @app.Surface) -> Self
+pub fn Sessions::empty() -> Self
+pub fn Sessions::equal(Self, Self) -> Bool
+pub fn Sessions::find(Self, CookieName, String?) -> @app.Surface?
+pub fn Sessions::find_view(Self, CookieName, cookie_header~ : String?, key~ : String?) -> @app.Surface?
+pub fn Sessions::not_equal(Self, Self) -> Bool
+pub fn Sessions::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SiteDecision {
+  SameSite
+  OtherHost
+  OtherOrigin
+}
+pub fn SiteDecision::equal(Self, Self) -> Bool
+pub fn SiteDecision::not_equal(Self, Self) -> Bool
+pub fn SiteDecision::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StartFailure {
+  PortInUse(Port)
+  BadProjectFile(path~ : String, message~ : String)
+  Other(String)
+}
+pub fn StartFailure::equal(Self, Self) -> Bool
+pub fn StartFailure::not_equal(Self, Self) -> Bool
+pub fn StartFailure::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

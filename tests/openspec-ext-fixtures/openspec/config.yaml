@@ -1,0 +1,5 @@
+schema: html-design
+githubCopilot:
+  cloudAgent: false
+context: |
+  This repository is a test fixture of moonrockz/openspec-ext.

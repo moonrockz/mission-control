@@ -1,9 +1,33 @@
 pkgtype(kind: "executable")
 
 import {
-  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonbit-community/proton_client",
+  "moonbit-community/proton_contract",
+  "moonbit-community/proton_rabbita",
   "moonbit-community/rabbita",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/dialog",
+  "moonbit-community/rabbita/dom",
   "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/nav",
+  "moonbit-community/rabbita/sub",
+  "moonbit-community/rabbita/svg",
+  "moonbit-community/rui",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/string",
+  "moonrockz/signalr",
+  "moonrockz/signalr/client",
 }
+
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/debug",
+} for "wbtest"
 
 supported_targets = "js"

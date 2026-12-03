@@ -7,13 +7,14 @@ A MoonBit monorepo for Mission Control: shared contracts, a command-line applica
 | Path | Module | Purpose |
 |------|--------|---------|
 | `pkgs/contracts` | `moonrockz/mission-control-contracts` | Commands shared by the CLI, the web UI and the desktop shell |
+| `pkgs/server` | `moonrockz/mission-control-server` | The Mission Control server, the functions that find, start and stop it, and the rules for instances, projects and the login |
 | `pkgs/mdc` | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors, visitors, folds and reduction |
 | `pkgs/ears` | `moonrockz/ears` | Typed EARS requirements, plain-text parsing and Markdown/MDC extraction |
 | `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles: model, links, indexes, queries, validation, edits, stores and profiles |
 | `apps/openspec-ext` | `moonrockz/openspec-ext` | Shared OpenSpec schemas, safe installation, drift checks and agent setup |
 | `apps/tools` | `moonrockz/mission-control-tools` | The `mission-control-tools` command for consumer repositories, released separately as `tools-vX.Y.Z` |
 | `apps/cli` | `moonrockz/mission-control-cli` | The `mission-control` command |
-| `apps/web` | `moonrockz/mission-control-web` | Web UI written with [Rabbita](https://github.com/moonbit-community/rabbita) |
+| `apps/web` | `moonrockz/mission-control-web` | Web UI written with [Rabbita](https://github.com/moonbit-community/rabbita). The server contains its script |
 | `apps/desktop` | `moonrockz/mission-control-desktop` | Desktop shell: Proton command descriptors and the HTML document the window loads |
 | `tests` | `moonrockz/mission-control-tests` | Unpublished acceptance suites and property laws |
 
@@ -33,6 +34,14 @@ Run the CLI module from mooncakes.io without a native binary:
 ```shell
 moonx moonrockz/mission-control-cli@latest version
 ```
+
+Open the web UI with the current folder as a project:
+
+```shell
+mission-control web .
+```
+
+A server then runs in the background until `mission-control stop`. A `project` command, such as `mission-control project list`, also starts it. The guide [Web UI and projects](docs/guides/web-ui.md) has the commands, the instances, the ports and the files.
 
 Use the contracts in a MoonBit project:
 
@@ -61,8 +70,8 @@ The wasm file is not a WASI program. It imports MoonBit host functions from the 
 Mission Control builds on packages from these orgs:
 
 - **moonbitlang.** The toolchain, `moonbitlang/core` and `moonbitlang/x`.
-- **moonbit-community.** [Rabbita](https://github.com/moonbit-community/rabbita) `0.17.0` for the web UI. [Proton](https://github.com/moonbit-community/proton) `proton_contract` `0.10.1` for the desktop command descriptors. The Proton window runtime (`moonbit-community/proton`) links CEF. It is not a dependency yet. See [apps/desktop/README.md](apps/desktop/README.md).
-- **moonrockz.** `zig-cross` `0.4.1` cross-builds the release binaries. `moonspec` and `expect` test the task scripts.
+- **moonbit-community.** [Rabbita](https://github.com/moonbit-community/rabbita) `0.17.2` and [rui](https://github.com/moonbit-community/rui) `0.5.3` for the web UI. [Proton](https://github.com/moonbit-community/proton) `proton_contract` `0.11.1` for the commands between the server and its views. The Proton window runtime (`moonbit-community/proton`) links CEF. It is not a dependency yet. See [apps/desktop/README.md](apps/desktop/README.md).
+- **moonrockz.** `signalr` `0.15.0` connects the web UI to the server. `zig-cross` `0.4.1` cross-builds the release binaries. `moonspec` and `expect` test the task scripts.
 - **moonstack.** No package from moonstack is pinned. Add one when its release matches the MoonBit version in `.config/mise/config.toml`.
 
 ## Prerequisites
@@ -97,10 +106,11 @@ The pre-commit hook checks formatting and runs `moon check`. The pre-push hook r
 Every task is a MoonBit script in `scripts/*.mbtx`, run with `moonx`, so one script works on every platform. Run `mise tasks` for the list.
 
 ```shell
-mise run check                 # lint, validate, test, build
+mise run check                 # lint, validate, test, test:launch, build
 mise run lint                  # yamllint, moon fmt --check, moon check
 mise run format                # moon fmt
-mise run validate              # package structure and versions
+mise run validate              # package structure, versions and the UI bundle
+mise run web:bundle            # put the web UI in the server package
 mise run test                  # all targets
 mise run build                 # all targets
 mise run build:native          # native release build
@@ -122,6 +132,7 @@ mission-control/
 ├── apps/web/                  # Rabbita UI (moonrockz/mission-control-web)
 ├── apps/desktop/              # Proton shell (moonrockz/mission-control-desktop)
 ├── pkgs/contracts/            # shared commands (moonrockz/mission-control-contracts)
+├── pkgs/server/               # server and its rules (moonrockz/mission-control-server)
 ├── pkgs/mdc/                  # Markdown with frontmatter (moonrockz/mdc)
 ├── pkgs/ears/                 # EARS specifications (moonrockz/ears)
 ├── pkgs/okf/                  # Open Knowledge Format (moonrockz/okf)
@@ -135,9 +146,12 @@ mission-control/
 ## Shared OpenSpec setup
 
 [OpenSpec extensions](apps/openspec-ext/README.md) owns the portable `html-design`
-bundle. Run `mise run openspec:check` to check the repository snapshot,
-`mise run openspec:install` to update it, and `mise run openspec:setup` to
-regenerate the core agent skills. These tasks run the tools CLI from source.
+bundle for other repositories. Mission Control writes its own designs in Markdown with the
+`mission-control` schema in `openspec/schemas/`. `mise run openspec:setup` checks that schema and
+regenerates the core agent skills.
+
+An installed copy of the bundle is in `tests/openspec-ext-fixtures/`. Run `mise run openspec:check` to
+check it and `mise run openspec:install` to update it. These two tasks run the tools CLI from source.
 
 Other repositories pin the released `mission-control-tools` binary with mise. The install entry, the
 commands and the migration from `scripts/openspec-ext.mbtx` are in
@@ -147,7 +161,7 @@ commands and the migration from `scripts/openspec-ext.mbtx` are in
 
 All modules except the tools CLI (`apps/tools`, see its README) share one version. The root `moon.mod` is the source of truth. `mise run validate:versions` fails when a module, a sibling import or the contract version text (`current_version` in `pkgs/contracts`) has another version.
 
-`mise run release:prepare [X.Y.Z]` computes the next version with git-cliff, sets the version, prepends a section to `CHANGELOG.md`, commits `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft pull request. `--local` stops before the push. Replace the highlights comment, push, then run `mise run release:refresh`. Merge that pull request. The Release workflow publishes the modules to mooncakes.io and creates the GitHub release. A pull request run and a manual run with `dry_run` do not publish.
+`mise run release:prepare [X.Y.Z]` computes the next version with git-cliff, sets the version, writes the UI bundle, prepends a section to `CHANGELOG.md`, commits `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft pull request. `--local` stops before the push. Replace the highlights comment, push, then run `mise run release:refresh`. Merge that pull request. The Release workflow publishes the modules to mooncakes.io and creates the GitHub release. A pull request run and a manual run with `dry_run` do not publish.
 
 The first push of this repository does not run the release plan. `CHANGELOG.md` has no section until `release:prepare` writes one.
 

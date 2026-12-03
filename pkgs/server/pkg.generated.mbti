@@ -1,0 +1,112 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server"
+
+import {
+  "moonbit-community/proton_contract",
+  "moonbitlang/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
+}
+
+// Values
+pub async fn find(@core.InstanceFolder) -> FoundServer? noraise
+
+pub async fn find_all(@core.BaseFolder) -> Array[FoundServer] raise FindError
+
+pub async fn find_or_start(@core.InstanceFolder, Starter) -> RunningServer raise StartError
+
+pub async fn[X] real_folder(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath noraise
+
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X]) -> Unit raise ServeError
+
+pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror FindError {
+  NotReadable(path~ : String, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror Refusal {
+  Refusal(String)
+}
+pub fn Refusal::equal(Self, Self) -> Bool
+pub fn Refusal::not_equal(Self, Self) -> Bool
+pub fn Refusal::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ServeError {
+  AlreadyRunning
+  NotStarted(@core.StartFailure)
+  Ended(String)
+}
+pub fn ServeError::equal(Self, Self) -> Bool
+pub fn ServeError::not_equal(Self, Self) -> Bool
+pub fn ServeError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ServerCallError {
+  Refused(String)
+  NotReachable(String)
+  BadReply(String)
+}
+pub fn ServerCallError::equal(Self, Self) -> Bool
+pub fn ServerCallError::not_equal(Self, Self) -> Bool
+pub fn ServerCallError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror StartError {
+  PortInUse(@core.Port)
+  Failed(reason~ : String, log_tail~ : ReadOnlyArray[String], log~ : String)
+}
+pub fn StartError::equal(Self, Self) -> Bool
+pub fn StartError::not_equal(Self, Self) -> Bool
+pub fn StartError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+pub(all) enum FoundServer {
+  Answers(RunningServer)
+  Silent(@app.InstanceName)
+  NewerFormat(@app.InstanceName, Int32)
+}
+pub fn FoundServer::server(Self) -> RunningServer raise ServerCallError
+
+pub struct RunningServer {
+  // private fields
+}
+pub fn RunningServer::address(Self) -> String
+pub async fn[Req : @json.ToJson, Res : @json.FromJson] RunningServer::call(Self, @proton_contract.Command[Req, Res], Req) -> Res raise ServerCallError
+pub async fn RunningServer::call_json(Self, String, @json.Json) -> @json.Json raise ServerCallError
+pub fn RunningServer::instance(Self) -> @app.InstanceName
+pub async fn RunningServer::link(Self, @app.Surface, @app.ProjectId?) -> String raise ServerCallError
+pub fn RunningServer::port(Self) -> @core.Port
+pub async fn RunningServer::stop(Self) -> Unit raise ServerCallError
+pub fn RunningServer::version(Self) -> @mission-control-contracts.Version
+pub async fn RunningServer::views(Self) -> Int32 raise ServerCallError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ServeOptions {
+  folder : @core.InstanceFolder
+  port : @core.PortChoice
+  version : @mission-control-contracts.Version
+}
+pub fn ServeOptions::equal(Self, Self) -> Bool
+pub fn ServeOptions::not_equal(Self, Self) -> Bool
+pub fn ServeOptions::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Starter {
+  program : String
+  args : ReadOnlyArray[String]
+}
+pub fn Starter::equal(Self, Self) -> Bool
+pub fn Starter::not_equal(Self, Self) -> Bool
+pub fn Starter::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

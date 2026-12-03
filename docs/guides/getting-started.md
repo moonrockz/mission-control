@@ -24,6 +24,9 @@ You can also run the CLI module directly from mooncakes.io with `moonx`:
 moonx moonrockz/mission-control-cli@latest version
 ```
 
+To open the web UI, run `mission-control web`. See
+[Web UI and projects](web-ui.md).
+
 ## Add libraries to a MoonBit project
 
 Add only the modules that your project needs:
@@ -33,6 +36,7 @@ moon add moonrockz/okf
 moon add moonrockz/ears
 moon add moonrockz/mdc
 moon add moonrockz/mission-control-contracts
+moon add moonrockz/mission-control-server
 ```
 
 | Module | Purpose | Guide |
@@ -41,6 +45,7 @@ moon add moonrockz/mission-control-contracts
 | `moonrockz/ears` | Parse EARS requirements and extract specifications | [EARS guide](../../pkgs/ears/README.md) |
 | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors and folds | [MDC guide](../../pkgs/mdc/README.md) |
 | `moonrockz/mission-control-contracts` | Shared CLI, web and desktop command contracts | [Contracts guide](../../pkgs/contracts/README.md) |
+| `moonrockz/mission-control-server` | The Mission Control server, and the functions that find, start and stop it | [Server guide](../../pkgs/server/README.md) |
 | `moonrockz/openspec-ext` | Shared `html-design` OpenSpec schema and setup | [OKF and OpenSpec](okf-and-openspec.md) |
 
 ## Develop in the workspace
@@ -58,7 +63,7 @@ mise run hooks:install
 Run the standard verification tasks from the repository root:
 
 ```shell
-mise run check         # lint, validate, test and build
+mise run check         # lint, validate, test, test:launch and build
 mise run test          # run tests across wasm, wasm-gc, js and native
 mise run test:scripts  # run MoonBit task script tests
 mise run build:site    # build this documentation site into _site/

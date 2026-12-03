@@ -1,0 +1,36 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-server/ui",
+  "moonbit-community/proton_contract",
+  "moonrockz/signalr",
+  "moonrockz/signalr/server" @signalr_server,
+  "moonbitlang/async",
+  "moonbitlang/async/aqueue",
+  "moonbitlang/async/cond_var",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/http",
+  "moonbitlang/async/os_error",
+  "moonbitlang/async/process",
+  "moonbitlang/async/signal",
+  "moonbitlang/async/socket",
+  "moonbitlang/async/stdio",
+  // Only this package gives the own address of a connection.
+  "moonbitlang/core/async/socket" @core_socket,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/percent",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+
+import {
+  "moonbitlang/async/websocket",
+} for "wbtest"
+
+// Native and wasm only: the server reads and writes files with
+// `moonbitlang/async/fs`, which has no js or wasm-gc backend.
+
+supported_targets = "native+wasm"

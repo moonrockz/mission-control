@@ -7,6 +7,11 @@ Use `tests/<area>-acceptance/` for Moonspec step definitions and Gherkin feature
 Use `tests/<area>-laws/` for generated properties. Keep unit tests and implementation
 regressions beside their production package.
 
+`launch-program/` is not a test. It is the program that the process tests of
+`pkgs/server` build and run as a server and as a program that starts a server. It ends
+after one minute, so a broken test leaves no process. The launch scenarios use it as the
+browser: it writes the address that it gets to a file.
+
 ## MDC acceptance tests
 
 `mdc-acceptance/features/mdc.feature` covers metadata and Markdown parsing,
@@ -110,7 +115,7 @@ the OpenSpec profile, checks it, and round-trips it through a native bundle.
 
 `okf-browser/` is a page that runs the store conformance checks against the
 origin private file system. `mise run test:browser` builds it and runs it in
-headless Chromium with Playwright.
+headless Chromium, WebKit and Firefox with Playwright.
 
 `okf-fixtures/README.md` names the source and the commit of each fixture.
 
@@ -119,6 +124,12 @@ mise exec -- moon test tests/okf-acceptance tests/okf-openspec-acceptance --targ
 mise exec -- moon test tests/okf-laws --target wasm-gc
 mise run test:browser
 ```
+
+## OpenSpec extension fixture
+
+`openspec-ext-fixtures/` is a small consumer repository with an installed copy of
+the `html-design` bundle. `mise run openspec:check` compares it with the bundle in
+this checkout, and `mise run openspec:install` updates it.
 
 ## CLI acceptance tests
 
@@ -153,6 +164,58 @@ mise exec -- moon test tests/cli-acceptance --target native
 ```shell
 mise exec -- moon test tests/cli-laws --target js
 mise exec -- moon test tests/cli-laws --target native
+```
+
+## Launch acceptance tests
+
+`launch-acceptance/features/` holds the Gherkin scenarios of `mission-control web`,
+`status`, `stop`, `serve` and `project`. They start the real command and real servers, so
+`mise run test` does not run them. `mise run test:launch` builds the command and runs the
+scenarios with the native and then the wasm build:
+
+```shell
+mise run test:launch
+mise run test:launch -- native
+```
+
+Each scenario has its own temporary folder, which is `/` in the texts of the scenario, and
+its own base folder in it (`MISSION_CONTROL_HOME`). It uses the instance `review-42`, which
+has a free port, so a Mission Control of the user on the same machine does not change. A
+scenario that names an instance with a fixed port must also give `--port`.
+
+Moonspec runs steps synchronously and the scenarios are asynchronous, so the test runs them
+two times, as the CLI acceptance tests do. The first pass records the steps, the test then
+runs four scenarios at a time, and the second pass gives each step its result. Each scenario
+stops the servers that it started and removes its folder. A scenario that fails prints its
+commands, their output and the log of the server. It shows each token, secret, cookie and
+view key as `SECRET`. The tags `@windows` and `@unix` are for a scenario that only those
+systems can show.
+
+## Launch browser tests
+
+`launch-browser/launch.spec.cjs` uses the web UI of a real server in headless Chromium,
+WebKit and Firefox: a link, the project list, two views, the command palette, a stop and a
+new server. `mise run test:browser` builds the native command and runs it, after the OKF
+store checks. The tests make no trace and no picture, because these can have a link that
+gives access to a server.
+
+## Launch laws
+
+`launch-laws/` checks the project list of `mission-control-server/core` on all
+four targets. Each property runs 200 sequences of at most 20 add, open and remove
+operations, with the folder paths of Windows, macOS and Linux:
+
+- Each added folder has exactly one entry. The test data gives each path the number
+  of its folder, so the law does not use the comparison that it tests.
+- An ID is for one project only, also after the project is removed.
+- The order of the list is the order of adding.
+- The text of the project file gives the same list again.
+
+```shell
+mise exec -- moon test tests/launch-laws --target wasm
+mise exec -- moon test tests/launch-laws --target wasm-gc
+mise exec -- moon test tests/launch-laws --target js
+mise exec -- moon test tests/launch-laws --target native
 ```
 
 ## Rego syntax, engine and stdlib tests

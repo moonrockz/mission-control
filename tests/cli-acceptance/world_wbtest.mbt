@@ -58,6 +58,53 @@ fn CliWorld::result(self : CliWorld) -> @command.Outcome? raise {
 }
 
 ///|
+/// The launcher of commands that start no server.
+struct NoLauncher {}
+
+///|
+/// The reason of each call of `NoLauncher`.
+let no_launcher : @command.LaunchFailure = NotReachable(
+  "This suite has no server.",
+)
+
+///|
+impl @command.Launcher for NoLauncher with fn start(_, _, _, late~) {
+  ignore(late)
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for NoLauncher with fn running(_, _) {
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for NoLauncher with fn link(_, _, _, _) {
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for NoLauncher with fn call(_, _, _, _) {
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for NoLauncher with fn stop(_, _) {
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for NoLauncher with fn serve(_, _, _, ready~) {
+  ignore(ready)
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for NoLauncher with fn open_browser(_, _) {
+  NotOpened("this suite has no browser")
+}
+
+///|
 /// A host over an in-memory file system, working in `/w`.
 fn host_of(inputs : Inputs) -> @command.Host {
   let store = @memory.MemoryStore()
@@ -72,6 +119,9 @@ fn host_of(inputs : Inputs) -> @command.Host {
     platform: Some(Linux),
     read_stdin: fn() { stdin },
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    launcher: NoLauncher::{ },
+    real_folder: fn(folder) noraise { folder },
+    write: fn(_) noraise {  },
   }
 }
 

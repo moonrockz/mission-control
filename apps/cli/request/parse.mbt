@@ -264,5 +264,13 @@ pub fn Request::parse(
       }
     }
     Config(Show) => ConfigShow(no_paths(args))
+    Project(Add) => parse_project_add(args)
+    Project(Remove) => parse_project_remove(args)
+    Project(List) => ProjectList(parse_instance_only(args))
+    Project(Show) => parse_project_show(args)
+    Web => Web(parse_web(args))
+    Status => Status(parse_instance_only(args))
+    Stop => Stop(parse_instance_only(args))
+    Serve => Serve(parse_serve(args))
   }
 }

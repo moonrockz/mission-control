@@ -1,5 +1,7 @@
 import {
   "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
   "moonrockz/okf",
   "moonrockz/okf/packs",
   "moonbitlang/core/debug",
@@ -7,4 +9,6 @@ import {
 
 import {
   "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
 } for "test"

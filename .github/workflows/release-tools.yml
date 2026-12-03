@@ -262,8 +262,8 @@ jobs:
           if [ "$out" != "mission-control-tools $EXPECTED" ]; then
             echo "::error::mission-control-tools version did not print $EXPECTED"; exit 1
           fi
-          "$bin" openspec check --bundle .
-          "$bin" openspec check --json .
+          "$bin" openspec check --bundle tests/openspec-ext-fixtures
+          "$bin" openspec check --json tests/openspec-ext-fixtures
 
   release:
     name: GitHub release

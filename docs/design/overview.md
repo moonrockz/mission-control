@@ -13,6 +13,7 @@ and pass typed values through pure core modules.
 
 ```layers
 Applications | CLI, Rabbita web UI, Proton desktop shell and tools CLI
+Server | Server process with the web UI, on a pure core of rules
 Profiles and extensions | okf/openspec profile and openspec-ext schema bundle
 Knowledge and specification core | okf, ears and mdc pure libraries
 Shared contracts | Typed commands and workspace Version values
@@ -23,6 +24,7 @@ Shared contracts | Typed commands and workspace Version values
 ```mermaid
 flowchart TB
   Contracts[pkgs/contracts]
+  Server[pkgs/server]
   MDC[pkgs/mdc]
   EARS[pkgs/ears]
   OKF[pkgs/okf]
@@ -35,6 +37,8 @@ flowchart TB
   MDC --> EARS
   MDC --> OKF
   EARS --> OKF
+  Contracts --> Server
+  Server --> CLI
   Contracts --> CLI
   Contracts --> Web
   Contracts --> Desktop
@@ -52,7 +56,8 @@ flowchart TB
    states unrepresentable.
 2. **Pure domain code.** Core modules under `pkgs/` perform no filesystem,
    process or network I/O. Storage and index providers live behind async traits
-   in `moonrockz/okf/provider`.
+   in `moonrockz/okf/provider`. `pkgs/server` is a shell: it does I/O, and its
+   rules are in the pure package `core`.
 3. **Portable across four targets.** Every library builds and tests on `wasm`,
    `wasm-gc`, `js` and `native`. Target restrictions (such as `apps/web` on
    `js`, or native site tooling) are declared explicitly in `moon.pkg` with a

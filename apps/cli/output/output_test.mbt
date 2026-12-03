@@ -62,6 +62,203 @@ test "a line writes v first, then the record key" {
 }
 
 ///|
+fn ready(project? : @app.ProjectId) -> @output.Record {
+  WebReady({
+    instance: @app.InstanceName::dev(),
+    version: @contracts.Version::Version("0.5.0") catch {
+      _ => panic()
+    },
+    address: "http://127.0.0.1:3093",
+    link: "http://127.0.0.1:3093/?access_token=x",
+    project,
+  })
+}
+
+///|
+test "the lines of the launch commands" {
+  let dev = @app.InstanceName::dev()
+  let version = @contracts.Version::Version("0.5.0")
+  let text = record => @output.Line(record).to_text()
+  inspect(
+    text(ready(project=@app.ProjectId(3))),
+    content=(
+      #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","link":"http://127.0.0.1:3093/?access_token=x","project":3}}
+    ),
+  )
+  inspect(
+    text(ready()),
+    content=(
+      #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","link":"http://127.0.0.1:3093/?access_token=x"}}
+    ),
+  )
+  inspect(
+    text(
+      ServerStatus({
+        instance: dev,
+        version,
+        address: "http://127.0.0.1:3093",
+        views: count(2),
+      }),
+    ),
+    content=(
+      #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","views":2}}
+    ),
+  )
+  inspect(
+    text(ServerStopped({ instance: dev, was_running: false, })),
+    content=(
+      #|{"v":"0.1.0","server.stopped":{"instance":"dev","was_running":false}}
+    ),
+  )
+}
+
+///|
+test "a launch line with a value that breaks a rule is refused" {
+  for
+    item in [
+      (
+        (
+          #|{"v":"0.1.0","server.stopped":{"instance":"../x","was_running":true}}
+        ),
+        "instance",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5","address":"a","views":0}}
+        ),
+        "version",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5.0","address":"a","views":-1}}
+        ),
+        "views",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"a","link":"b","project":0}}
+        ),
+        "project",
+      ),
+    ] {
+    let (text, field) = item
+    guard refusal(text) is Some(InvalidField(_, name, _)) else {
+      fail("no refusal: \{text}")
+    }
+    assert_eq(name, field)
+  }
+}
+
+///|
+fn project_record(opened? : Int64) -> @output.Record {
+  let time = millis => @app.UnixMillis(millis) catch { _ => panic() }
+  Project({
+    id: @app.ProjectId(3) catch {
+      _ => panic()
+    },
+    name: "docs",
+    path: "C:\\work\\docs",
+    folder: if opened is None {
+      Missing
+    } else {
+      Present
+    },
+    added: time(1764756672345L),
+    opened: opened.map(time),
+  })
+}
+
+///|
+test "the lines of the project commands" {
+  let text = record => @output.Line(record).to_text()
+  inspect(
+    text(project_record(opened=1764756673000L)),
+    content=(
+      #|{"v":"0.1.0","project":{"id":3,"name":"docs","path":"C:\\work\\docs","folder":"present","added":"2025-12-03T10:11:12.345Z","opened":"2025-12-03T10:11:13.000Z"}}
+    ),
+  )
+  inspect(
+    text(project_record()),
+    content=(
+      #|{"v":"0.1.0","project":{"id":3,"name":"docs","path":"C:\\work\\docs","folder":"missing","added":"2025-12-03T10:11:12.345Z"}}
+    ),
+  )
+  inspect(
+    text(
+      ProjectRemoved({
+        id: @app.ProjectId(3),
+        name: "docs",
+        path: "/work/docs",
+      }),
+    ),
+    content=(
+      #|{"v":"0.1.0","project.removed":{"id":3,"name":"docs","path":"/work/docs"}}
+    ),
+  )
+}
+
+///|
+test "a project line with a value that breaks a rule is refused" {
+  for
+    item in [
+      (
+        (
+          #|{"v":"0.1.0","project":{"id":0,"name":"a","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z"}}
+        ),
+        "id",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","project":{"id":1,"name":"a","path":"/a","folder":"gone","added":"2025-12-03T10:11:12Z"}}
+        ),
+        "folder",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","project":{"id":1,"name":"a","path":"/a","folder":"present"}}
+        ),
+        "added",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","project":{"id":1,"name":"a","path":"/a","folder":"present","added":"1969-12-31T23:59:59Z"}}
+        ),
+        "added",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","project":{"id":1,"name":"a","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z","opened":"now"}}
+        ),
+        "opened",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","project.removed":{"id":-1,"name":"a","path":"/a"}}
+        ),
+        "id",
+      ),
+    ] {
+    let (text, field) = item
+    guard refusal(text) is Some(InvalidField(_, name, _)) else {
+      fail("no refusal: \{text}")
+    }
+    assert_eq(name, field)
+  }
+}
+
+///|
+test "the text of a time is RFC 3339 in UTC" {
+  for
+    item in [
+      (0L, "1970-01-01T00:00:00.000Z"),
+      (951827696007L, "2000-02-29T12:34:56.007Z"),
+      (4102444799999L, "2099-12-31T23:59:59.999Z"),
+    ] {
+    assert_eq(@output.time_text(@app.UnixMillis(item.0)), item.1)
+  }
+}
+
+///|
 test "a written line reads back as the same line" {
   let line = @output.Line::Line(sample_finding())
   assert_eq(@output.Line::parse(line.to_text()), line)

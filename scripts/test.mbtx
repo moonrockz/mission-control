@@ -17,6 +17,9 @@ import {
 /// `moon test <path>` tests only the package at exactly that path, not its
 /// sub-packages, so packages are discovered from `moon.work` recursively.
 /// Packages declare target restrictions in their `moon.pkg`.
+///
+/// It does not run `tests/launch-acceptance`. `mise run test:launch` builds the programs
+/// that this package needs, and runs it.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -125,8 +128,13 @@ fn supports(config : String, target : Backend) -> Bool {
 }
 
 ///|
+/// The packages that another task runs.
+let other_tasks : Array[String] = ["tests/launch-acceptance"]
+
+///|
 /// Find each package once, including newly added and internal packages.
 async fn packages(dir : String, target : Backend, out : Array[String]) -> Unit {
+  guard !other_tasks.contains(dir) else { return }
   let manifest = "\{dir}/moon.pkg"
   if @fs.exists(manifest) && supports(@fs.read_file(manifest).text(), target) {
     out.push(dir)
@@ -196,6 +204,16 @@ test "package target restrictions preserve native and wasm only" {
   assert_true(supports("supported_targets = \"native+wasm\"", Wasm))
   assert_false(supports("supported_targets = \"native+wasm\"", WasmGc))
   assert_true(supports("", Js))
+}
+
+///|
+async test "each package that another task runs exists, and is not in the list" {
+  for dir in other_tasks {
+    assert_true(@fs.exists("../\{dir}/moon.pkg"))
+    let out = []
+    packages(dir, Native, out)
+    assert_eq(out, [])
+  }
 }
 
 ///|

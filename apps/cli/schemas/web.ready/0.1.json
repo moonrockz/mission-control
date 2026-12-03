@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/web.ready/0.1.json",
+  "title": "web.ready record, version 0.1",
+  "description": "A server that is ready for the browser. The object under the key \"web.ready\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "instance",
+    "version",
+    "address",
+    "link"
+  ],
+  "properties": {
+    "instance": {
+      "description": "The name of the instance, such as stable.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "version": {
+      "description": "The version of the server.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "address": {
+      "description": "The address of the server, such as http://127.0.0.1:3090.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "link": {
+      "description": "The link that opens the UI for 10 minutes. It gives access to the server.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "project": {
+      "description": "The ID of the project that the link opens.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    }
+  }
+}

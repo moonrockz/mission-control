@@ -3,7 +3,11 @@ package "moonrockz/mission-control-cli/command"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-cli/output",
   "moonrockz/mission-control-contracts",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
   "moonrockz/moon-lander-config",
   "moonrockz/okf",
   "moonrockz/okf/provider",
@@ -27,7 +31,33 @@ pub fn ExitCodeError::equal(Self, Self) -> Bool
 pub fn ExitCodeError::not_equal(Self, Self) -> Bool
 pub fn ExitCodeError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror LaunchFailure {
+  PortInUse(@core.Port)
+  NotStarted(reason~ : String, log~ : ServerLog?)
+  Refused(String)
+  NotReachable(String)
+  AlreadyRunning(ServerInfo)
+  Ended(String)
+  NoRuntime(String)
+  NoBaseFolder(@core.BaseFolderError)
+  NotReadable(path~ : String, reason~ : String)
+}
+pub fn LaunchFailure::equal(Self, Self) -> Bool
+pub fn LaunchFailure::not_equal(Self, Self) -> Bool
+pub fn LaunchFailure::to_repr(Self) -> @debug.Repr
+
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BrowserOutcome {
+  Opened
+  Skipped(String)
+  NotOpened(String)
+}
+pub fn BrowserOutcome::equal(Self, Self) -> Bool
+pub fn BrowserOutcome::not_equal(Self, Self) -> Bool
+pub fn BrowserOutcome::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 type ExitCode
 pub fn ExitCode::ExitCode(Int32) -> Self raise ExitCodeError
@@ -39,6 +69,15 @@ pub fn ExitCode::to_int(Self) -> Int32
 pub fn ExitCode::to_repr(Self) -> @debug.Repr
 pub fn ExitCode::usage() -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) enum FoundInstance {
+  Running(ServerInfo, views~ : @output.Count)
+  NoAnswer(reason~ : String)
+}
+pub fn FoundInstance::equal(Self, Self) -> Bool
+pub fn FoundInstance::not_equal(Self, Self) -> Bool
+pub fn FoundInstance::to_repr(Self) -> @debug.Repr
+
 pub(all) struct Host {
   store : &@provider.DocumentStore
   working_dir : String
@@ -46,6 +85,9 @@ pub(all) struct Host {
   platform : @moon-lander-config.Platform?
   read_stdin : async () -> String
   clock : &@okf.Clock
+  launcher : &Launcher
+  real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
+  write : async (Out) -> Unit noraise
 }
 
 #derive(Eq, @debug.Debug)
@@ -66,6 +108,43 @@ pub fn Outcome::equal(Self, Self) -> Bool
 pub fn Outcome::not_equal(Self, Self) -> Bool
 pub fn Outcome::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ServerInfo {
+  instance : @app.InstanceName
+  version : @mission-control-contracts.Version
+  port : @core.Port
+}
+pub fn ServerInfo::equal(Self, Self) -> Bool
+pub fn ServerInfo::not_equal(Self, Self) -> Bool
+pub fn ServerInfo::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ServerLog {
+  path : String
+  last_lines : ReadOnlyArray[String]
+}
+pub fn ServerLog::equal(Self, Self) -> Bool
+pub fn ServerLog::not_equal(Self, Self) -> Bool
+pub fn ServerLog::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StopOutcome {
+  WasStopped
+  WasNotRunning
+}
+pub fn StopOutcome::equal(Self, Self) -> Bool
+pub fn StopOutcome::not_equal(Self, Self) -> Bool
+pub fn StopOutcome::to_repr(Self) -> @debug.Repr
+
 // Type aliases
 
 // Traits
+pub(open) trait Launcher {
+  async fn start(Self, @app.InstanceName, @core.PortChoice, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure
+  async fn running(Self, @app.InstanceName?) -> Array[FoundInstance] raise LaunchFailure
+  async fn link(Self, ServerInfo, @app.Surface, @app.ProjectId?) -> String raise LaunchFailure
+  async fn call(Self, ServerInfo, String, @json.Json) -> @json.Json raise LaunchFailure
+  async fn stop(Self, @app.InstanceName) -> StopOutcome raise LaunchFailure
+  async fn serve(Self, @app.InstanceName, @core.PortChoice, ready~ : async (ServerInfo) -> Unit noraise) -> Unit raise LaunchFailure
+  async fn open_browser(Self, String) -> BrowserOutcome noraise
+}

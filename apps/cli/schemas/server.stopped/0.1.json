@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/server.stopped/0.1.json",
+  "title": "server.stopped record, version 0.1",
+  "description": "An instance that does not run after the command stop. The object under the key \"server.stopped\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "instance",
+    "was_running"
+  ],
+  "properties": {
+    "instance": {
+      "description": "The name of the instance, such as stable.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "was_running": {
+      "description": "False when no server ran before the command.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    }
+  }
+}

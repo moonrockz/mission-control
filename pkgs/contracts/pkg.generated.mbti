@@ -3,6 +3,7 @@ package "moonrockz/mission-control-contracts"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -32,11 +33,32 @@ pub fn VersionError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum Channel {
+  Stable
+  Insiders
+  Nightly
+}
+pub fn Channel::current() -> Self
+pub fn Channel::equal(Self, Self) -> Bool
+pub fn Channel::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Channel::name(Self) -> String
+pub fn Channel::not_equal(Self, Self) -> Bool
+pub fn Channel::to_json(Self) -> @json.Json
+pub fn Channel::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Channel
+pub impl @json.ToJson for Channel
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Command {
   Help
   Version
   Kb(KbCommand)
   Config(ConfigCommand)
+  Project(ProjectCommand)
+  Web
+  Status
+  Stop
+  Serve
 }
 pub fn Command::Command(String) -> Self raise CommandError
 pub fn Command::description(Self) -> String
@@ -73,6 +95,7 @@ pub(all) enum Noun {
   KbRules
   KbProfiles
   Config
+  Project
 }
 pub fn Noun::commands(Self) -> Array[Command]
 pub fn Noun::description(Self) -> String
@@ -92,6 +115,17 @@ pub fn ProfilesCommand::not_equal(Self, Self) -> Bool
 pub fn ProfilesCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProjectCommand {
+  Add
+  Remove
+  List
+  Show
+}
+pub fn ProjectCommand::equal(Self, Self) -> Bool
+pub fn ProjectCommand::not_equal(Self, Self) -> Bool
+pub fn ProjectCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RulesCommand {
   List
   Show
@@ -108,6 +142,7 @@ pub fn Version::Version(String) -> Self raise VersionError
 pub fn Version::compare(Self, Self) -> Int32
 pub fn Version::current() -> Self
 pub fn Version::equal(Self, Self) -> Bool
+pub fn Version::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Version::hash(Self) -> Int32
 pub fn Version::hash_combine(Self, Hasher) -> Unit
 pub fn Version::major(Self) -> Int32
@@ -119,9 +154,12 @@ pub fn Version::op_le(Self, Self) -> Bool
 pub fn Version::op_lt(Self, Self) -> Bool
 pub fn Version::output(Self, &Logger) -> Unit
 pub fn Version::patch(Self) -> Int32
+pub fn Version::to_json(Self) -> @json.Json
 pub fn Version::to_repr(Self) -> @debug.Repr
 pub fn Version::to_string(Self) -> String
 pub impl Show for Version
+pub impl @json.FromJson for Version
+pub impl @json.ToJson for Version
 
 // Type aliases
 

@@ -193,13 +193,14 @@ The source is `apps/tools` (this module) and `apps/openspec-ext` (the bundle and
 Mission Control checkout:
 
 ```shell
-mise run openspec:check                    # moon run apps/tools -- openspec check --bundle .
+mise run openspec:check                    # checks the installed copy in tests/openspec-ext-fixtures
 moon test apps/tools apps/openspec-ext tests/openspec-ext-acceptance --target native
 ```
 
 The version is in `apps/tools/moon.mod`. It is not the workspace version. `mise run validate:versions`
 checks both families. `moonx scripts/versions.mbtx set-tools X.Y.Z` changes the tools family only: the
-module, the version text in `version.mbt` and its test, and the Mission Control extension lock.
+module, the version text in `version.mbt` and its test, and the extension lock in
+`tests/openspec-ext-fixtures/`.
 
 To release:
 

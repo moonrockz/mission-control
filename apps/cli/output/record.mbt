@@ -149,6 +149,71 @@ pub(all) struct SettingRecord {
 }
 
 ///|
+/// A server that is ready for the browser.
+#derive(Eq, Debug)
+pub(all) struct WebReadyRecord {
+  instance : @app.InstanceName
+  /// The version of the server.
+  version : @contracts.Version
+  /// The address of the server, such as `http://127.0.0.1:3090`. Text for a browser.
+  address : String
+  /// The link that opens the UI for 10 minutes. It gives access to the server. Text for
+  /// a browser.
+  link : String
+  /// The project that the link opens, when there is one.
+  project : @app.ProjectId?
+}
+
+///|
+/// An instance that runs.
+#derive(Eq, Debug)
+pub(all) struct ServerStatusRecord {
+  instance : @app.InstanceName
+  version : @contracts.Version
+  /// The address of the server. Text for a browser.
+  address : String
+  /// The number of views that are connected.
+  views : Count
+}
+
+///|
+/// An instance that does not run after `stop`.
+#derive(Eq, Debug)
+pub(all) struct ServerStoppedRecord {
+  instance : @app.InstanceName
+  /// False when no server ran before the command.
+  was_running : Bool
+}
+
+///|
+/// A project of the list of an instance.
+#derive(Eq, Debug)
+pub(all) struct ProjectRecord {
+  id : @app.ProjectId
+  /// The name of the folder. Display text.
+  name : String
+  /// The complete path of the folder, as the server gave it. Display text.
+  path : String
+  folder : @app.FolderState
+  /// The time when the user added the project.
+  added : @app.UnixMillis
+  /// The time when the user opened the project last, if the user opened it.
+  opened : @app.UnixMillis?
+}
+
+///|
+/// A project that the command removed from the list.
+#derive(Eq, Debug)
+pub(all) struct ProjectRemovedRecord {
+  /// The ID that the project had.
+  id : @app.ProjectId
+  /// The name of the folder. Display text.
+  name : String
+  /// The complete path of the folder. Display text.
+  path : String
+}
+
+///|
 /// A failure that stopped a command.
 #derive(Eq, Debug)
 pub(all) struct ErrorRecord {
@@ -168,6 +233,11 @@ pub(all) enum Record {
   Profile(ProfileRecord)
   Test(TestRecord)
   Setting(SettingRecord)
+  WebReady(WebReadyRecord)
+  ServerStatus(ServerStatusRecord)
+  ServerStopped(ServerStoppedRecord)
+  Project(ProjectRecord)
+  ProjectRemoved(ProjectRemovedRecord)
   Error(ErrorRecord)
 }
 
@@ -181,6 +251,11 @@ pub(all) enum RecordType {
   ProfileType
   TestType
   SettingType
+  WebReadyType
+  ServerStatusType
+  ServerStoppedType
+  ProjectType
+  ProjectRemovedType
   ErrorType
 }
 
@@ -193,6 +268,11 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   ProfileType,
   TestType,
   SettingType,
+  WebReadyType,
+  ServerStatusType,
+  ServerStoppedType,
+  ProjectType,
+  ProjectRemovedType,
   ErrorType,
 ]
 
@@ -206,6 +286,11 @@ pub fn RecordType::key(self : RecordType) -> String {
     ProfileType => "profile"
     TestType => "test"
     SettingType => "setting"
+    WebReadyType => "web.ready"
+    ServerStatusType => "server.status"
+    ServerStoppedType => "server.stopped"
+    ProjectType => "project"
+    ProjectRemovedType => "project.removed"
     ErrorType => "error"
   }
 }
@@ -226,6 +311,11 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ProfileType
     | TestType
     | SettingType
+    | WebReadyType
+    | ServerStatusType
+    | ServerStoppedType
+    | ProjectType
+    | ProjectRemovedType
     | ErrorType => RecordVersion::initial()
   }
 }
@@ -239,6 +329,11 @@ pub fn Record::record_type(self : Record) -> RecordType {
     Profile(_) => ProfileType
     Test(_) => TestType
     Setting(_) => SettingType
+    WebReady(_) => WebReadyType
+    ServerStatus(_) => ServerStatusType
+    ServerStopped(_) => ServerStoppedType
+    Project(_) => ProjectType
+    ProjectRemoved(_) => ProjectRemovedType
     Error(_) => ErrorType
   }
 }
@@ -328,6 +423,36 @@ pub extend SettingRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend SettingRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WebReadyRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WebReadyRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend ServerStatusRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ServerStatusRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend ServerStoppedRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ServerStoppedRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectRemovedRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectRemovedRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with Eq::{not_equal, equal}

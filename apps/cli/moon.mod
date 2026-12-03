@@ -16,8 +16,11 @@ keywords = [ "mission-control", "command-line", "moonx" ]
 
 import {
   "moonrockz/mission-control-contracts@0.4.0",
+  "moonrockz/mission-control-server@0.4.0",
   "moonrockz/okf@0.4.0",
   "moonrockz/rego@0.4.0",
   "moonrockz/moon-lander-config@0.11.0",
   "moonbitlang/async@0.22.10",
+  "moonbit-community/proton_contract@0.11.1",
+  "bobzhang/open_in_browser@0.1.3",
 }

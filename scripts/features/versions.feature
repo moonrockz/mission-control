@@ -189,7 +189,7 @@ Feature: One version across the workspace
     Then the version type is the one in release.mbtx
 
   Scenario: Tools version changes keep the extension ownership lock in step
-    Given a file "openspec/extensions.lock.json" with the text:
+    Given a file "tests/openspec-ext-fixtures/openspec/extensions.lock.json" with the text:
       """
       {"version": "0.1.0", "files": {"schema.yaml": "12345"}}
       """
@@ -250,7 +250,7 @@ Feature: One version across the workspace
       """
       let tools_version : String = "0.1.0"
       """
-    And a file "openspec/extensions.lock.json" with the text:
+    And a file "tests/openspec-ext-fixtures/openspec/extensions.lock.json" with the text:
       """
       {
         "format": 2,
@@ -273,7 +273,7 @@ Feature: One version across the workspace
       """
       let tools_version : String = "0.1.0"
       """
-    And a file "openspec/extensions.lock.json" with the text:
+    And a file "tests/openspec-ext-fixtures/openspec/extensions.lock.json" with the text:
       """
       "version": "0.1.0"
       """

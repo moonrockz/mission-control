@@ -1,0 +1,194 @@
+# moonrockz/mission-control-server
+
+The Mission Control server. Each running copy of Mission Control is an
+instance. This module holds the rules that every part of Mission Control
+shares: where an instance keeps its files, which port it uses, which projects it
+lists, who can use its server, and how another program finds the server. The commands
+for users are in [Web UI and projects](../../docs/guides/web-ui.md).
+
+```shell
+moon add moonrockz/mission-control-server
+```
+
+## `moonrockz/mission-control-server`
+
+The root package is the server process. It gives the UI to a browser or a desktop
+window, and does the commands of `moonrockz/mission-control-contracts/app`. It
+listens on `127.0.0.1` only. The package builds on `native` and `wasm` only, because
+it uses `moonbitlang/async/fs`.
+
+### Run a server
+
+```moonbit
+async fn main {
+  @async.with_task_group(reads => {
+    @server.serve(options, reads~, running => {
+      @stdio.stdout.write("\{running.address()}\n") catch { _ => () }
+    })
+    @env.exit(0)
+  })
+}
+```
+
+- `serve` returns after a stop. A view, a control request or a cancellation, such
+  as Ctrl+C, stops the server. The open calls have 5 seconds to finish.
+- End the process with `@env.exit` when `serve` returns or raises. A read of a
+  network share that is off can continue for 40 seconds, and nothing can cancel it.
+  `reads` is the task group of these reads. It waits for them, and so does the end
+  of `main`.
+- `ServeOptions` has the folder of the instance, the port and the version.
+- A port is in use when a program accepts connections to it on `127.0.0.1`, also when
+  that program listens on all addresses. Then `Fixed` raises
+  `NotStarted(PortInUse(port))`, and `Preferred` takes a free port.
+- `AlreadyRunning` says that another server has the lock of the instance.
+  `NotStarted` has the reason of a failed start, which is also in `server.json`.
+  `Ended` says that the system gave no new connection for a minute.
+- The server writes its log to the standard error. The log never has a request,
+  because an address can have a secret.
+- With `MISSION_CONTROL_BACKGROUND=1` in the environment, only `SIGTERM` cancels
+  the program.
+
+`Refusal` is the error of a command that the server does not do. Its text is for
+people, such as `/code/notes.txt is not a folder`. Show it as it is.
+
+### Find, start, call and stop a server
+
+```moonbit
+let server = @server.find_or_start(folder, {
+  program: "/usr/local/bin/mission-control",
+  args: ["serve", "--instance", "stable"],
+})
+let added = server.call(@app.add_project, { path: "/code/docs" })
+println(server.link(Browser, Some(added.project.id)))
+```
+
+- `find` gives the server of an instance, and `find_all` gives all servers in the
+  order of their names. A server runs when a process has the lock of the instance.
+  `None` says that no server runs. `FoundServer` says what the server does:
+
+  | Case | The server |
+  | --- | --- |
+  | `Answers(server)` | The program on the port of `server.json` says that it is this instance. |
+  | `Silent(name)` | It does not answer for 1 to 2 seconds, or it does not end in 10 seconds after a stop. |
+  | `NewerFormat(name, format)` | It is from a newer version, and this version cannot read its `server.json`. |
+
+- `FoundServer::server` gives the server, or `NotReachable` with a text for the other
+  two cases.
+- `find_all` raises `FindError` when it cannot read the folder of the instances. A
+  folder that does not exist has no servers.
+- `find_or_start` starts the server in the background if none runs. `Starter` has the
+  full path of the program that calls `serve`. The server has no window and no file of
+  the starter, and it continues when the starter and its terminal end. Its outputs go to
+  `server.log`.
+- When two programs start a server at the same time, one of them starts it and the
+  other one waits. A lock on `server.log` says who starts.
+- `wait_for` waits for a server that another program starts.
+- `StartError` is `PortInUse`, or `Failed` with the reason, the last 20 lines of the log
+  and the path of the log. The error comes at once when the server writes its reason or
+  ends, and when a server of a newer version runs. In each other case it comes after
+  10 seconds.
+- `call` does a command of the contract, and `call_json` does a command by its name.
+  `ServerCallError` has texts for people: `Refused`, `NotReachable` and `BadReply`.
+- `stop` returns when the server has ended. Another program can start a new server of
+  the instance at once, and `stop` does not wait for that one.
+
+### Addresses
+
+The server refuses each request with another `Host`, or with the `Origin` of another
+site.
+
+| Request | Login | Reply |
+| --- | --- | --- |
+| `GET /?access_token=<token>` | the token of a link | A page that keeps the cookie and the view key, and then shows the UI. |
+| `GET /`, `GET /app.js` | cookie | The page of the UI and its script. |
+| `GET /session` | cookie, and view key in `Authorization: Bearer` | 204, or 403 when the session does not exist. |
+| `/hub`, `/hub/negotiate` | cookie, and view key in `Authorization: Bearer` or `access_token` | The SignalR hub, with the commands and the events. A message has 32768 bytes and 64 levels of JSON at most. |
+| `GET /control/status` | secret | `{"app":"mission-control","instance":…,"version":…,"views":…}` |
+| `POST /control/link?surface=&project=` | secret | `{"url":…}`. `surface` is `browser` or `desktop`. `project` can be absent. |
+| `POST /control/call?command=&request=` | secret | 200 with the reply of the command, or 422 with the text of a refusal. |
+| `POST /control/stop` | secret | 202, and then the server stops. |
+
+These are the default limits of SignalR. A view with a larger or deeper message loses
+its connection, and the other views keep theirs. The request of a command can have 16
+levels. With more, the view gets an error and keeps its connection.
+
+The secret is in `server.json`, and goes in the header `X-Mission-Control-Secret`. A
+control request has no body. Each failure has the body `{"error":…}`. After the
+stop starts, a page and a control request get 503, except `POST /control/stop`, and a
+view gets a refusal for each new call except `stop_app`.
+
+## `moonrockz/mission-control-server/core`
+
+This package is pure. It does no I/O, and it builds on `wasm`, `wasm-gc`, `js`
+and `native`. The caller reads the environment, the clock, the files and the
+random bytes, and gives them to the package.
+
+### Folders and ports
+
+- `BaseFolder::of_env(platform, env)` finds the base folder. `MISSION_CONTROL_HOME`
+  wins over all other variables. Then Windows uses `LOCALAPPDATA`, macOS uses
+  `HOME`, and Linux uses `XDG_DATA_HOME` or `HOME`. A variable with an empty
+  value counts as not set. A relative `XDG_DATA_HOME` is ignored. Another
+  variable that holds a path that is not absolute
+  raises `NotAbsolute`. A missing variable raises `MissingVariable`.
+- `BaseFolder::instance(name)` gives the `InstanceFolder`. Its files are
+  `server.lock`, `server.json`, `server.log` and `projects.json`.
+- `Port::Port(value)` accepts 1 to 65535. `PortChoice::for_command(name)` gives
+  the fixed port of `stable` (3090), `insiders` (3091), `nightly` (3092) and
+  `dev` (3093), and `Free` for each other name. `PortChoice::for_desktop(name)`
+  gives `Preferred` in place of `Fixed`.
+- `FolderPath::FolderPath(text, platform)` parses an absolute path and removes
+  `.`, `..` and repeated or trailing separators. On Windows it reads drive paths
+  (`C:\a`, `C:/a`), `\\?\` paths and UNC paths, and writes the drive letter in
+  upper case. One pair of double quotes around a Windows path is permitted,
+  because "Copy as path" gives it. `FolderPath::resolve(text, base)` reads a relative path from a
+  base folder. `same_folder` and `contains` compare paths. Windows ignores the
+  case of letters. Linux and macOS compare the exact text.
+
+### Project list
+
+- `ProjectList` holds the folders that the user added, in that order. A folder is
+  in the list one time. `add`, `open` and `remove` give a new list and do not
+  change the old one. The list does not use the ID of a removed project again.
+- `describe` gives the projects for the UI. A project shows the name of its parent
+  folder while another project has the same name.
+- `ProjectRef::ProjectRef(text, current)` reads what a person types: an ID
+  (`3`), a path (`./docs`) or a name (`docs`). `find` gives the one project that
+  matches, or raises `NoMatch` or `Ambiguous`.
+- `nearest_project` gives the deepest project that contains a folder.
+  `last_opened` gives the project that the user opened last.
+- `to_file_text` and `of_file_text` write and read `projects.json`. A file that
+  this version cannot read raises `Damaged` or `NewerFormat`.
+
+### Login rules
+
+- `Secret::of_bytes(bytes)` makes a secret from 32 random bytes or more. Its debug
+  text is always `<secret>`. Only `to_text` gives the text.
+- `Links` holds the links that the server gave. A link works for 10 minutes, and
+  it can work more than one time. `redeem` gives the kind of view and the project
+  of the link.
+- `Sessions` holds two secrets for each session: a cookie value and a view key. A
+  browser sends the cookie to each port of the machine, so another local server
+  can read it. The browser keeps the view key for the origin of the server only.
+- `Sessions::find` needs only the cookie. Use it for the static page and its
+  script, and for nothing else. `Sessions::find_view` needs the cookie and the
+  view key of one session. Use it for the hub and for the session check.
+- `CookieName` contains the instance name and the port, such as `mc_stable_3090`.
+  `set_cookie` gives the header value for the cookie. Do not put the view key in
+  a cookie.
+- `site_decision(port, host~, origin~)` checks the `Host` and the `Origin` of a
+  request. The host must be `127.0.0.1:<port>`. The origin must be absent or
+  `http://127.0.0.1:<port>`.
+
+### Server record
+
+- `ServerRecord` is the content of `server.json`. `Running` has the port, the
+  version and the secret of the server. `Failed` has the time and the reason why
+  the server did not start.
+- `to_text` and `of_text` write and read the file. The text of `Running` contains
+  the secret, so write it only to the private file of the instance.
+- `of_text` raises `Damaged` or `NewerFormat`. These errors never contain a text
+  from the file, because that text can be the secret.
+- `server.json` and `projects.json` have the same rule for the format number. It
+  is a JSON number, and a whole number of 1 or more. A number above 1 raises
+  `NewerFormat`. A number above 2147483647 has the value 2147483647 in the error.
