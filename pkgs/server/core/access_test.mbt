@@ -372,6 +372,22 @@ test "a view has the cookie and the key of one session" {
 }
 
 ///|
+test "the kind of view of a key" {
+  for
+    row in [
+      (b'\x11', Some(@app.Surface::Browser)),
+      (b'\x12', Some(Desktop)),
+      (b'\x13', None),
+      // A cookie is not a key.
+      (b'\x01', None),
+    ] {
+    let (byte, surface) = row
+    assert_eq(two_views().surface_of(secret_of(byte).to_text()), surface)
+  }
+  assert_eq(two_views().surface_of(""), None)
+}
+
+///|
 test "a cookie without its key gives no view" {
   assert_eq(view_of([b'\x01'], None), None)
   // The key of no session.

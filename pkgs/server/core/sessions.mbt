@@ -132,6 +132,22 @@ pub fn Sessions::find_view(
 }
 
 ///|
+/// The kind of view of the session with this view key, or `None` if no session has it.
+///
+/// This is not a login. Use it only for a request that `find_view` accepted, when the
+/// cookie is not there any more.
+pub fn Sessions::surface_of(self : Sessions, key : String) -> @app.Surface? {
+  let mut found = None
+  // As in `find`, the loop compares each session.
+  for session in self.sessions {
+    if session.key.matches(key) {
+      found = Some(session.surface)
+    }
+  }
+  found
+}
+
+///|
 /// The value of the `Set-Cookie` header for a new session. It has the cookie
 /// value of the session, and never the view key.
 ///

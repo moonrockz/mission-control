@@ -12,6 +12,8 @@ priv struct Case {
   file : String
   /// The events that the app published.
   events : Array[(String, Json)]
+  /// The kinds of the views that are connected.
+  views : Array[@app.Surface]
   stops : Ref[Int32]
   /// The folder checks of the app.
   checks : Checks
@@ -41,6 +43,7 @@ async fn with_case(
     )
     make_private_folder(instance.path())
     let events : Array[(String, Json)] = []
+    let views : Array[@app.Surface] = []
     let stops = Ref(0)
     let mut time = 999L
     let checks = Checks()
@@ -51,6 +54,7 @@ async fn with_case(
         @core.ProjectList::empty(),
         states=FolderStates(group, check=folder => checks.check(folder), limit~),
         publish=(name, payload) => events.push((name, payload)),
+        has_view=surface => views.contains(surface),
         stop=() => stops.val += 1,
         now=() => {
           time += 1L
@@ -59,7 +63,15 @@ async fn with_case(
           }
         },
       )
-      run({ app, folder, file: instance.projects(), events, stops, checks, })
+      run({
+        app,
+        folder,
+        file: instance.projects(),
+        events,
+        views,
+        stops,
+        checks,
+      })
     })
   })
 }
@@ -227,6 +239,33 @@ async test "show_project gives the project and publishes it for the surface" {
     let shown : @app.ShownProject = { project: project.id, surface: Desktop, }
     assert_eq(case.call(@app.show_project, shown), project)
     assert_eq(case.events, [("project_shown", shown.to_json())])
+  })
+}
+
+///|
+async test "a project waits only for a window, and only when none is connected" {
+  with_case(async fn(case) {
+    let show = async fn(project : @app.Project, surface : @app.Surface) {
+      ignore(case.call(@app.show_project, { project: project.id, surface, }))
+    }
+    let docs = case.add(case.make("docs")).project
+    let notes = case.add(case.make("notes")).project
+    // A view of a browser opens with its own link.
+    show(docs, Browser)
+    assert_eq(case.app.greeting(Desktop), None)
+    case.views.push(Browser)
+    show(docs, Desktop)
+    // The last call wins.
+    show(notes, Desktop)
+    assert_eq(case.app.greeting(Browser), None)
+    assert_eq(
+      case.app.greeting(Desktop),
+      Some({ project: notes.id, surface: Desktop, }),
+    )
+    assert_eq(case.app.greeting(Desktop), None)
+    case.views.push(Desktop)
+    show(docs, Desktop)
+    assert_eq(case.app.greeting(Desktop), None)
   })
 }
 
@@ -571,6 +610,7 @@ async test "the first event has the state of each folder in a saved list" {
         case.saved(),
         states=FolderStates(group, check=folder_state),
         publish=(name, payload) => events.push((name, payload)),
+        has_view=_ => false,
         stop=() => (),
         now=case.app.now,
       )
@@ -600,6 +640,7 @@ async test "no folder state is read while a call changes the list" {
           folder_state(folder)
         }),
         publish=(_, _) => (),
+        has_view=_ => false,
         stop=() => (),
         now=case.app.now,
       )

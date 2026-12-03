@@ -74,6 +74,12 @@ fn Site::handlers(self : Site) -> Handlers {
   {
     is_same_site: request => self.login.is_same_site(request),
     is_view: request => self.login.is_view(request, hub_key(request)),
+    surface_of: key => self.login.surface_of(key),
+    greeting: surface => {
+      self.app
+      .greeting(surface)
+      .map(shown => (@app.project_shown.name(), shown.to_json()))
+    },
     answer: request => self.answer(request),
     call: (name, request) => self.call(name, request),
   }

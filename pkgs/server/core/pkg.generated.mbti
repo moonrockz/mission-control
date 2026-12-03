@@ -240,6 +240,7 @@ pub fn Sessions::equal(Self, Self) -> Bool
 pub fn Sessions::find(Self, CookieName, String?) -> @app.Surface?
 pub fn Sessions::find_view(Self, CookieName, cookie_header~ : String?, key~ : String?) -> @app.Surface?
 pub fn Sessions::not_equal(Self, Self) -> Bool
+pub fn Sessions::surface_of(Self, String) -> @app.Surface?
 pub fn Sessions::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -261,6 +262,15 @@ pub(all) enum StartFailure {
 pub fn StartFailure::equal(Self, Self) -> Bool
 pub fn StartFailure::not_equal(Self, Self) -> Bool
 pub fn StartFailure::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type WaitingProject
+pub fn WaitingProject::WaitingProject(@app.ProjectId, @app.UnixMillis) -> Self
+pub fn WaitingProject::equal(Self, Self) -> Bool
+pub fn WaitingProject::none() -> Self
+pub fn WaitingProject::not_equal(Self, Self) -> Bool
+pub fn WaitingProject::take(Self, @app.UnixMillis) -> (@app.ProjectId?, Self)
+pub fn WaitingProject::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 
