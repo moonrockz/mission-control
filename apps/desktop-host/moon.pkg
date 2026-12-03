@@ -26,6 +26,7 @@ options(
     "windows_subsystem.c",
     "message_box.c",
     "window_icon.c",
+    "linux_window.c",
     "working_folder.c",
   ],
 )

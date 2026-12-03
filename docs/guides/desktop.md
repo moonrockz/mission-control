@@ -9,10 +9,9 @@ The desktop app shows Mission Control in its own window. The window has the same
 page as the browser, and both use the same server and the same project list.
 
 > [!NOTE]
-> There is no download of the app yet. You build it from the repository. The app was
-> tried by hand on Windows only. The task below can also install it on macOS, but
-> nobody tried that. The task does not support Linux, because Proton makes only an
-> AppImage there. `mission-control web` has the same page on each system.
+> There is no download of the app yet. You build it from the repository. The task
+> below installs it on Windows and macOS. It does not support Linux yet, because Proton
+> makes only an AppImage there. `mission-control web` has the same page on each system.
 
 ## Build and install the app
 
@@ -24,6 +23,9 @@ MSVC x64 environment.
 mise run desktop:install                           # for the instance dev
 mise run desktop:install -- --instance review-42   # for another instance
 ```
+
+If the task says that a dependency was not found in the registry, run `moon update` and
+try again.
 
 The first run downloads the CEF browser engine into `~/.proton`. The task puts the
 app in `desktop/<instance>` below the

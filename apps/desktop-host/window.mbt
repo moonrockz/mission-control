@@ -93,6 +93,8 @@ async fn open_window(
   let instance = select_instance(option, program) catch {
     error => raise AppFailure(error.message())
   }
+  // The message box of a failure has the name also.
+  name_program(instance)
   let source : ServerSource = {
     folder: instance_folder(instance),
     starter: {
@@ -178,8 +180,16 @@ async fn run_app(
     @proton.RendererTarget::entry_prefix(window_prefix),
   ])
   ..on_window_created(_ => set_window_icons())
+  ..on_window_event((_, event) => {
+    // A window that opens with the focus has no event `Focus`.
+    if event is StateChanged({ focused: true, .. }) {
+      focus_page()
+    }
+  })
   ..setup(_ => {
     is_first = true
+    // The start of GTK changes the class, and no window is open yet.
+    name_program(instance)
     if start is Usual(Some(project)) {
       // The window is more important than the time of the last open.
       ignore(server.call(@app.open_project, project)) catch {
@@ -246,9 +256,28 @@ fn window_config(
 }
 
 ///|
-/// Gives the windows of this app the icon of its program. macOS and Linux take the icon
-/// from the package.
+/// Gives the windows of this app the icon of its program on Windows. macOS takes the icon
+/// from the package, and `name_program` gives it on Linux.
 extern "C" fn set_window_icons() = "mission_control_set_window_icons"
+
+///|
+/// Gives the windows on Linux the identifier of the app as their class and as the name of
+/// their icon. The desktop finds the `.desktop` file of an instance with it. The default is
+/// the name of the program, which is the same for each instance. It changes only windows that
+/// open later, and does nothing on the other systems.
+fn name_program(instance : @app.InstanceName) -> Unit {
+  set_program_name(@utf8.encode("\{@desktop.app_identifier(instance)}\u{0}"))
+}
+
+///|
+#borrow(name)
+extern "C" fn set_program_name(name : Bytes) = "mission_control_set_program_name"
+
+///|
+/// Gives the keyboard to the page of the window that has the focus. On Linux, the page has
+/// its own window in the one of GTK, and Proton leaves the focus on the outer one. The page
+/// then gets a key only while the pointer is over it. It does nothing on the other systems.
+extern "C" fn focus_page() = "mission_control_focus_page"
 
 ///|
 /// The start of the ID of each window. Each such window has the folder dialog.

@@ -24,6 +24,7 @@ The app has no console window. A failure before the window opens shows in a mess
 | `window.mbt` | The window, its project and its folder dialog |
 | `failure.mbt`, `message_box.c` | The texts of the failures and the message box |
 | `windows_subsystem.c` | The linker options for a Windows program without a console |
+| `linux_window.c` | Gives the windows their class and icon name on Linux, and gives the keyboard to the page |
 | `window_icon.c` | Gives the windows the icon of the program on Windows. `proton.project.json` names the icon files for the package |
 | `working_folder.c` | Makes the home folder the working directory of the window, so that a user can delete the folder in which the window started |
 | `place/` | A program that prints the place of an installed app, for `scripts/desktop-install.mbtx` |
@@ -64,4 +65,4 @@ mission-control stop --instance desk-trial
 
 `mise run desktop:install -- --instance desk-trial` and `mission-control desktop --instance desk-trial` also use `MISSION_CONTROL_HOME`. A double-click in the Explorer does not: the app then gets the variables of the user, and it uses the real base folder.
 
-Proton keeps the browser data of the window in `dev.moonrockz.mission-control.desk-trial`, in the local data folder of the user. Remove it after the trial.
+Proton keeps the browser data of the window in `dev.moonrockz.mission-control.desk-trial`, in the local data folder of the user. On macOS, it is in `~/Library/Application Support` and in `~/Library/Caches`. Remove it after the trial.

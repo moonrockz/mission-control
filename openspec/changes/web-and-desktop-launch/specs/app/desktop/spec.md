@@ -64,11 +64,26 @@ An installed desktop app SHALL have a file next to it that names the instance th
 - **THEN** the window shows the instance `dev`
 
 ### Requirement: App icon
-The packaged desktop app SHALL have the Mission Control icon. WHEN the app opens a window on Windows, the app SHALL give the window the same icon, for the title bar and the taskbar.
+The packaged desktop app SHALL have the Mission Control icon. WHEN the app opens a window on Windows, the app SHALL give the window the same icon, for the title bar and the taskbar. WHERE the app runs on macOS, its icon SHALL be a rounded square of the Apple icon grid. WHERE the app runs on Linux, the class and the icon name of its windows SHALL be the identifier of the app for the instance.
 
 #### Scenario: Window on Windows
 - **WHEN** a user opens the installed app on Windows
 - **THEN** the title bar and the taskbar show the Mission Control icon
+
+#### Scenario: App on macOS
+- **WHEN** a user installs the app on macOS
+- **THEN** macOS shows the icon without a gray tile
+
+#### Scenario: Window on Linux
+- **WHEN** a user opens the window of the instance `dev` on Linux, and the icon theme has the icon `dev.moonrockz.mission-control.dev`
+- **THEN** the window has this icon and the class `dev.moonrockz.mission-control.dev`
+
+### Requirement: Keyboard in the window
+WHEN the desktop window gets the focus, the app SHALL give the keyboard to the page, also when the pointer is not over the window.
+
+#### Scenario: Palette without the pointer
+- **WHEN** the window has the focus, the pointer is outside of it and the user presses Ctrl+K on Linux
+- **THEN** the command palette opens
 
 ### Requirement: No console window
 WHEN a user opens the installed desktop app on Windows, the app SHALL NOT show a console window.
