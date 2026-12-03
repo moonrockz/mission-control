@@ -48,6 +48,22 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
     ProfilesShow(name, format) => profiles_show(name, format)
     // These commands find a wrong value of a variable, and a folder that is not a path
     // on the platform.
+    ProjectAdd(folder, r) =>
+      project_add(host, folder, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProjectRemove(project, r) =>
+      project_remove(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProjectList(r) =>
+      project_list(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProjectShow(project, r) =>
+      project_show(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
     Web(r) => web(host, r) catch { e => usage_failure(command, e) }
     Stop(r) => stop(host, r) catch { e => usage_failure(command, e) }
     Serve(r) => serve(host, r) catch { e => usage_failure(command, e) }

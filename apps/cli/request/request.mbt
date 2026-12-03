@@ -7,6 +7,8 @@ pub(all) suberror UsageError {
   UnknownOption(String)
   /// An option without its value.
   MissingValue(String)
+  /// An argument that the command needs, as its help names it.
+  MissingArgument(String)
   /// An option value that breaks its rule: the option, the value and the rule.
   InvalidValue(String, String, String)
   /// An argument that the command does not take.
@@ -23,6 +25,7 @@ pub fn UsageError::message(self : UsageError) -> String {
   match self {
     UnknownOption(o) => "unknown option '\{o}'"
     MissingValue(o) => "the option '\{o}' needs a value"
+    MissingArgument(a) => "the argument \{a} is missing"
     InvalidValue(o, v, rule) => "'\{v}' is not a valid value of '\{o}': \{rule}"
     UnexpectedArgument(a) => "unexpected argument '\{a}'"
     Conflict(a, b) => "'\{a}' and '\{b}' cannot be used together"
@@ -169,6 +172,13 @@ pub(all) enum Request {
   /// The name as the user gave it; the command looks it up.
   ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
+  ProjectAdd(TargetPath, InstanceRequest)
+  /// The project is an ID, a path or a name, as the user typed it. Only the command
+  /// knows the current folder, which says what a path means.
+  ProjectRemove(String, InstanceRequest)
+  ProjectList(InstanceRequest)
+  /// No project is the project of the current folder.
+  ProjectShow(String?, InstanceRequest)
   Web(WebRequest)
   Status(InstanceRequest)
   Stop(InstanceRequest)
@@ -187,7 +197,12 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | ProfilesShow(_, f)
     | ConfigShow(f) => f
     Web(r) => r.format
-    Status(r) | Stop(r) => r.format
+    ProjectAdd(_, r)
+    | ProjectRemove(_, r)
+    | ProjectList(r)
+    | ProjectShow(_, r)
+    | Status(r)
+    | Stop(r) => r.format
     Serve(r) => r.format
   }
 }

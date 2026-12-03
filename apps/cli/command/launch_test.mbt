@@ -79,7 +79,19 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
   match (name, request) {
     ("list_projects", _) => ToJson::to_json(self.projects)
     ("add_project", { "path": String(path), .. }) =>
-      { "project": project(7, path).to_json(), "addition": "new" }
+      match self.projects.iter().find_first(project => project.path == path) {
+        Some(project) =>
+          { "project": project.to_json(), "addition": "already_listed" }
+        None => { "project": project(7, path).to_json(), "addition": "new" }
+      }
+    ("remove_project", Number(id, ..)) =>
+      match
+        self.projects
+        .iter()
+        .find_first(project => project.id.to_int() == id.to_int()) {
+        Some(project) => project.to_json()
+        None => raise Refused("No project has the ID \{id.to_int()}.")
+      }
     ("open_project", Number(id, ..)) => project(id.to_int(), "/p").to_json()
     _ => raise Refused("unknown call")
   }
@@ -110,17 +122,28 @@ impl @command.Launcher for FakeLauncher with fn open_browser(self, link) {
 }
 
 ///|
-fn project(id : Int32, path : String, opened? : Int64) -> @app.Project {
+fn project(
+  id : Int32,
+  path : String,
+  parent? : String,
+  folder~ : @app.FolderState = Present,
+  added~ : Int64 = 1L,
+  opened? : Int64,
+) -> @app.Project {
   let time = millis => @app.UnixMillis(millis) catch { _ => panic() }
   {
     id: @app.ProjectId(id) catch {
       _ => panic()
     },
-    name: "p",
-    parent: None,
+    name: path
+    .split(if path.contains("\\") { "\\" } else { "/" })
+    .last()
+    .unwrap()
+    .to_owned(),
+    parent,
     path,
-    folder: Present,
-    added: time(1L),
+    folder,
+    added: time(added),
     opened: opened.map(time),
   }
 }

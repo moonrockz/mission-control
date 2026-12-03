@@ -60,6 +60,27 @@ test "the launch commands are single words" {
 }
 
 ///|
+test "project is a noun with four verbs" {
+  let verbs : Array[Command] = [
+    Project(Add),
+    Project(Remove),
+    Project(List),
+    Project(Show),
+  ]
+  assert_eq(Noun::Project.commands(), verbs)
+  assert_eq(verbs.map(command => command.path_text()), [
+    "project add", "project remove", "project list", "project show",
+  ])
+  inspect(
+    Command::Command("project add").proton_id(),
+    content="mission-control.project.add",
+  )
+  let (command, rest) = Command::parse(["project", "show", "docs"])
+  assert_eq(command, Project(Show))
+  assert_eq(rest.iter().collect(), ["docs"])
+}
+
+///|
 test "the commands without a noun end the help" {
   assert_eq(
     commands
@@ -80,6 +101,7 @@ test "unknown verbs name the words that were read" {
     Some(UnknownCommand("kb profiles nope")),
   )
   assert_eq(refusal("config nope"), Some(UnknownCommand("config nope")))
+  assert_eq(refusal("project nope"), Some(UnknownCommand("project nope")))
   assert_eq(refusal("version extra"), Some(UnknownCommand("version extra")))
 }
 
@@ -89,6 +111,7 @@ test "a noun without a verb is a missing verb" {
   assert_eq(refusal("kb rules"), Some(MissingVerb(KbRules)))
   assert_eq(refusal("kb profiles"), Some(MissingVerb(KbProfiles)))
   assert_eq(refusal("config"), Some(MissingVerb(Config)))
+  assert_eq(refusal("project"), Some(MissingVerb(Project)))
 }
 
 ///|
@@ -110,7 +133,7 @@ test "parse returns the arguments after the command" {
 
 ///|
 test "nouns list their commands in help order" {
-  assert_eq(nouns.iter().collect(), [Noun::Kb, Noun::Config])
+  assert_eq(nouns.iter().collect(), [Noun::Kb, Noun::Config, Noun::Project])
   assert_eq(Noun::Kb.commands().length(), 7)
   assert_eq(Noun::KbRules.commands(), [
     Kb(Rules(List)),

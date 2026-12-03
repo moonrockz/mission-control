@@ -278,3 +278,50 @@ test "each launch command refuses what it does not know" {
     assert_eq(refusal(item.0, item.1), Some(item.2))
   }
 }
+
+///|
+test "the project commands take a project or a folder, the instance and the format" {
+  let nightly : @request.InstanceRequest = {
+    instance: Some(@app.InstanceName("nightly")),
+    format: Jsonl,
+  }
+  let options = ["--instance", "nightly", "--format=jsonl"]
+  let plain : @request.InstanceRequest = { instance: None, format: Text, }
+  let cases : Array[(@contracts.Command, Array[String], @request.Request)] = [
+    (
+      Project(Add),
+      ["C:\\code", ..options],
+      ProjectAdd(@request.TargetPath("C:\\code"), nightly),
+    ),
+    (Project(Remove), [..options, "docs"], ProjectRemove("docs", nightly)),
+    (Project(List), options, ProjectList(nightly)),
+    (Project(Show), ["3"], ProjectShow(Some("3"), plain)),
+    (Project(Show), [], ProjectShow(None, plain)),
+  ]
+  for item in cases {
+    let (command, args, expected) = item
+    let request = @request.Request::parse(command, args)
+    assert_eq(request, expected)
+    assert_eq(request.format(), if args.length() > 1 { Jsonl } else { Text })
+  }
+}
+
+///|
+test "each project command refuses what it does not know" {
+  let cases : Array[(@contracts.Command, Array[String], @request.UsageError)] = [
+    (Project(Add), [], MissingArgument("FOLDER")),
+    (Project(Remove), ["--format", "jsonl"], MissingArgument("PROJECT")),
+    (Project(Add), ["a", "b"], UnexpectedArgument("b")),
+    (Project(Show), ["a", "b"], UnexpectedArgument("b")),
+    (Project(List), ["a"], UnexpectedArgument("a")),
+    (Project(List), ["--port", "1"], UnknownOption("--port")),
+    (Project(Add), ["a", "--no-open"], UnknownOption("--no-open")),
+  ]
+  for item in cases {
+    assert_eq(refusal(item.0, item.1), Some(item.2))
+  }
+  inspect(
+    @request.UsageError::MissingArgument("FOLDER").message(),
+    content="the argument FOLDER is missing",
+  )
+}

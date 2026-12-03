@@ -43,7 +43,7 @@ async test "version prints the contract version" {
 async test "help is the default and lists the nouns" {
   let outcome = @command.execute([], host())
   assert_eq(stdout(outcome), [
-    "Usage: mission-control <command>\n\nCommands:\n  kb         Check and inspect knowledge bundles\n  config     Show the configuration\n  web        Open Mission Control in the browser\n  status     Show the instances of Mission Control that run\n  stop       Stop Mission Control\n  serve      Run the server of Mission Control in this terminal\n  help       Print this help\n  version    Print the version",
+    "Usage: mission-control <command>\n\nCommands:\n  kb         Check and inspect knowledge bundles\n  config     Show the configuration\n  project    Add, remove, list and show projects\n  web        Open Mission Control in the browser\n  status     Show the instances of Mission Control that run\n  stop       Stop Mission Control\n  serve      Run the server of Mission Control in this terminal\n  help       Print this help\n  version    Print the version",
   ])
 }
 

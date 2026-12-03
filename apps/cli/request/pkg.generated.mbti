@@ -19,6 +19,7 @@ pub fn parse_instance(String, String) -> @app.InstanceName raise UsageError
 pub(all) suberror UsageError {
   UnknownOption(String)
   MissingValue(String)
+  MissingArgument(String)
   InvalidValue(String, String, String)
   UnexpectedArgument(String)
   Conflict(String, String)
@@ -97,6 +98,10 @@ pub(all) enum Request {
   ProfilesList(OutputFormat)
   ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
+  ProjectAdd(TargetPath, InstanceRequest)
+  ProjectRemove(String, InstanceRequest)
+  ProjectList(InstanceRequest)
+  ProjectShow(String?, InstanceRequest)
   Web(WebRequest)
   Status(InstanceRequest)
   Stop(InstanceRequest)

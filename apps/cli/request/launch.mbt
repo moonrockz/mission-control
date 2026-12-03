@@ -38,7 +38,7 @@ pub(all) struct ServeRequest {
 }
 
 ///|
-/// `status` and `stop`.
+/// The options of `status`, `stop` and the `project` commands.
 #derive(Eq, Debug)
 pub(all) struct InstanceRequest {
   instance : @app.InstanceName?

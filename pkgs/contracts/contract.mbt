@@ -8,6 +8,7 @@ pub(all) enum Command {
   Version
   Kb(KbCommand)
   Config(ConfigCommand)
+  Project(ProjectCommand)
   /// Opens Mission Control in the browser.
   Web
   /// Shows the instances that run.
@@ -53,6 +54,17 @@ pub(all) enum ConfigCommand {
 }
 
 ///|
+/// A verb of the `project` noun, which changes and shows the project list of an
+/// instance.
+#derive(Eq, Debug)
+pub(all) enum ProjectCommand {
+  Add
+  Remove
+  List
+  Show
+}
+
+///|
 /// A noun that groups commands. The help text lists each noun once.
 #derive(Eq, Debug)
 pub(all) enum Noun {
@@ -60,6 +72,7 @@ pub(all) enum Noun {
   KbRules
   KbProfiles
   Config
+  Project
 }
 
 ///|
@@ -84,6 +97,10 @@ pub let commands : ReadOnlyArray[Command] = [
   Kb(Profiles(List)),
   Kb(Profiles(Show)),
   Config(Show),
+  Project(Add),
+  Project(Remove),
+  Project(List),
+  Project(Show),
   Web,
   Status,
   Stop,
@@ -94,7 +111,7 @@ pub let commands : ReadOnlyArray[Command] = [
 
 ///|
 /// The nouns at the top of the command tree, in help order.
-pub let nouns : ReadOnlyArray[Noun] = [Kb, Config]
+pub let nouns : ReadOnlyArray[Noun] = [Kb, Config, Project]
 
 ///|
 /// Reads a command path, such as `kb validate` or `version`. Words are
@@ -164,6 +181,15 @@ pub fn Command::parse(
         Some("show") => (Config(Show), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("project") =>
+      match verb(1) {
+        None => raise MissingVerb(Project)
+        Some("add") => (Project(Add), args[2:])
+        Some("remove") => (Project(Remove), args[2:])
+        Some("list") => (Project(List), args[2:])
+        Some("show") => (Project(Show), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some(_) => raise unknown(1)
   }
 }
@@ -196,6 +222,16 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Config(Show) => ["config", "show"]
+    Project(verb) =>
+      [
+        "project",
+        match verb {
+          Add => "add"
+          Remove => "remove"
+          List => "list"
+          Show => "show"
+        },
+      ]
     Web => ["web"]
     Status => ["status"]
     Stop => ["stop"]
@@ -218,6 +254,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Kb(Rules(_)) => Some(KbRules)
     Kb(Profiles(_)) => Some(KbProfiles)
     Config(_) => Some(Config)
+    Project(_) => Some(Project)
   }
 }
 
@@ -243,6 +280,10 @@ pub fn Command::description(self : Command) -> String {
     Kb(Profiles(Show)) => "Show the keys and rules of one profile"
     Config(Show) =>
       "Show the merged configuration and where each value comes from"
+    Project(Add) => "Add a folder to the project list"
+    Project(Remove) => "Remove a project from the list and keep its files"
+    Project(List) => "List the projects"
+    Project(Show) => "Show the details of one project"
     Web => "Open Mission Control in the browser"
     Status => "Show the instances of Mission Control that run"
     Stop => "Stop Mission Control"
@@ -258,6 +299,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     KbRules => ["kb", "rules"]
     KbProfiles => ["kb", "profiles"]
     Config => ["config"]
+    Project => ["project"]
   }
 }
 
@@ -275,6 +317,7 @@ pub fn Noun::description(self : Noun) -> String {
     KbRules => "List, show, check and test rules"
     KbProfiles => "List and show profiles"
     Config => "Show the configuration"
+    Project => "Add, remove, list and show projects"
   }
 }
 
@@ -467,6 +510,12 @@ pub extend ConfigCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend ConfigCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectCommand with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend Noun with Eq::{not_equal, equal}

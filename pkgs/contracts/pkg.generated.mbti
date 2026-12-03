@@ -54,6 +54,7 @@ pub(all) enum Command {
   Version
   Kb(KbCommand)
   Config(ConfigCommand)
+  Project(ProjectCommand)
   Web
   Status
   Stop
@@ -94,6 +95,7 @@ pub(all) enum Noun {
   KbRules
   KbProfiles
   Config
+  Project
 }
 pub fn Noun::commands(Self) -> Array[Command]
 pub fn Noun::description(Self) -> String
@@ -111,6 +113,17 @@ pub(all) enum ProfilesCommand {
 pub fn ProfilesCommand::equal(Self, Self) -> Bool
 pub fn ProfilesCommand::not_equal(Self, Self) -> Bool
 pub fn ProfilesCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectCommand {
+  Add
+  Remove
+  List
+  Show
+}
+pub fn ProjectCommand::equal(Self, Self) -> Bool
+pub fn ProjectCommand::not_equal(Self, Self) -> Bool
+pub fn ProjectCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RulesCommand {

@@ -84,6 +84,10 @@ fn options_of(
     Kb(Rules(Check)) | Kb(Rules(Test)) => ("[PACK...]", [format])
     Kb(Profiles(Show)) => ("NAME", [format])
     Kb(Profiles(List)) | Config(Show) => ("", [format])
+    Project(Add) => ("FOLDER", [instance, format])
+    Project(Remove) => ("PROJECT", [instance, format])
+    Project(List) => ("", [instance, format])
+    Project(Show) => ("[PROJECT]", [instance, format])
     Web =>
       (
         "[FOLDER]",
