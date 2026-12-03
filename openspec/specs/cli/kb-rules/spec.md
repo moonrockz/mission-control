@@ -28,7 +28,7 @@ WHEN a user runs `mission-control kb rules show RULE`, the command SHALL print t
 - **THEN** the command prints a message that names `no-such-rule` and exits with 1
 
 ### Requirement: Rule pack check
-WHEN a user runs `mission-control kb rules check [PACK...]`, the command SHALL parse each given rule pack, or each active rule pack when the user gives none, and SHALL report each problem as a `rule-pack-invalid` finding with the pack path and the line. The command SHALL exit with 1 when it reports a problem.
+WHEN a user runs `mission-control kb rules check [PACK...]`, the command SHALL parse each given YAML rule pack or standalone `.rego` policy file, or each active pack and `.rego` policy when the user gives none, and SHALL report each problem as a `rule-pack-invalid` finding with the file path and the line. The command SHALL exit with 1 when it reports a problem.
 
 #### Scenario: Valid pack
 - **WHEN** a user runs `mission-control kb rules check rules/decisions.yaml` and the pack is valid
@@ -38,8 +38,12 @@ WHEN a user runs `mission-control kb rules check [PACK...]`, the command SHALL p
 - **WHEN** a rule of the pack has the name `Decision_Owner`
 - **THEN** the command reports a `rule-pack-invalid` finding with the line of that name and exits with 1
 
+#### Scenario: Invalid standalone Rego policy
+- **WHEN** a user runs `mission-control kb rules check rules/bad.rego` and the file has a Rego syntax error or missing `custom.okf.rule` metadata
+- **THEN** the command reports a `rule-pack-invalid` finding naming `rules/bad.rego` and exits with 1
+
 ### Requirement: Rule pack tests
-WHEN a user runs `mission-control kb rules test [PACK...]`, the command SHALL run each test case of each given pack against its fixture bundle, and SHALL compare the findings of the pack rules with the findings that the test case expects. A test case SHALL pass only when the two sets of findings are equal.
+WHEN a user runs `mission-control kb rules test [PACK...]`, the command SHALL run each fixture test case of each YAML rule pack (including packs with embedded `rego:` checks) and SHALL run every Rego `test_*` and `todo_test_*` rule of each standalone `.rego` policy file (compiling an adjacent `<stem>_test.rego` file when present) via the pure Rego test runner. The command SHALL exit with 1 when any test fails or errors.
 
 #### Scenario: Passing test case
 - **WHEN** a test case expects one `decision-needs-owner` finding at `/decisions/0001.md` and the fixture gives that finding only
@@ -48,6 +52,10 @@ WHEN a user runs `mission-control kb rules test [PACK...]`, the command SHALL ru
 #### Scenario: Unexpected finding
 - **WHEN** the fixture also gives a finding that the test case does not expect
 - **THEN** the command reports the test case as failed, names the unexpected finding and exits with 1
+
+#### Scenario: Standalone Rego policy unit tests
+- **WHEN** a user runs `mission-control kb rules test rules/decisions.rego` and `rules/decisions_test.rego` defines a passing `test_owner_required` rule and a skipped `todo_test_future` rule
+- **THEN** the command reports `test_owner_required` as passed, `todo_test_future` as skipped, and exits with 0
 
 ### Requirement: Profile list
 WHEN a user runs `mission-control kb profiles list`, the command SHALL print the name and the description of each built-in profile. WHEN a user runs `mission-control kb profiles show NAME`, the command SHALL print the vocabulary keys and the rule names of that profile.
