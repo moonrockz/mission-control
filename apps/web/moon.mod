@@ -23,5 +23,5 @@ import {
   "moonbit-community/proton_client@0.11.1",
   "moonbit-community/proton_contract@0.11.1",
   "moonbit-community/proton_rabbita@0.11.1",
-  "moonrockz/signalr@0.14.0",
+  "moonrockz/signalr@0.15.0",
 }

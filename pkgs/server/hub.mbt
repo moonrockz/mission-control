@@ -12,18 +12,6 @@ let hub_path : String = "/hub"
 let calls_of_a_view : Int32 = 8
 
 ///|
-/// The size of the largest message of a view, in bytes. A view with a larger message
-/// loses its connection. The path of a folder is the only long part of a request.
-///
-/// The limit keeps the stack small. `HubValue::from_json` of SignalR goes into each
-/// level of a message with a recursion that has no limit, and SignalR calls it before
-/// the server sees the message. With 2048 bytes, a message has 1024 levels at most.
-/// With the default size of 32768 bytes it can have 16000, and then the stack
-/// overflows and the process ends. `HubValue::to_json` needs more stack, so the server
-/// first checks the levels of a request with `is_deeper`.
-let largest_message : Int32 = 2048
-
-///|
 /// What the rest of the server does with requests and calls.
 priv struct Handlers {
   /// Whether a request comes to the address of the server, and not from another
@@ -117,7 +105,6 @@ async fn HubServer::bind(
   let options = @signalr_server.ServerOptions::new(
     endpoint,
     parallel_calls=@signalr.CountLimit::of(calls_of_a_view),
-    max_message_size=@signalr.SizeLimit::bytes(largest_message),
     admit=seen => {
       let handlers = get_handlers()
       let request = request_of(seen)
@@ -280,7 +267,8 @@ fn hub_service(
 
 ///|
 /// The levels of arrays and objects that the request of a view can have. The
-/// contract needs two.
+/// contract needs two. SignalR permits 64 levels in a message, and closes the
+/// connection of a view that sends more. This limit gives the view a reply.
 let levels_of_a_request : Int32 = 16
 
 ///|

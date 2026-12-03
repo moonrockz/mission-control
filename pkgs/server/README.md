@@ -101,14 +101,15 @@ site.
 | `GET /?access_token=<token>` | the token of a link | A page that keeps the cookie and the view key, and then shows the UI. |
 | `GET /`, `GET /app.js` | cookie | The page of the UI and its script. |
 | `GET /session` | cookie, and view key in `Authorization: Bearer` | 204, or 403 when the session does not exist. |
-| `/hub`, `/hub/negotiate` | cookie, and view key in `Authorization: Bearer` or `access_token` | The SignalR hub, with the commands and the events. A message has 2048 bytes at most. |
+| `/hub`, `/hub/negotiate` | cookie, and view key in `Authorization: Bearer` or `access_token` | The SignalR hub, with the commands and the events. A message has 32768 bytes and 64 levels of JSON at most. |
 | `GET /control/status` | secret | `{"app":"mission-control","instance":…,"version":…,"views":…}` |
 | `POST /control/link?surface=&project=` | secret | `{"url":…}`. `surface` is `browser` or `desktop`. `project` can be absent. |
 | `POST /control/call?command=&request=` | secret | 200 with the reply of the command, or 422 with the text of a refusal. |
 | `POST /control/stop` | secret | 202, and then the server stops. |
 
-The limit of 2048 bytes keeps the stack small: SignalR changes the JSON of a message
-to `HubValue` with a recursion that has no limit for the levels.
+These are the default limits of SignalR. A view with a larger or deeper message loses
+its connection, and the other views keep theirs. The request of a command can have 16
+levels. With more, the view gets an error and keeps its connection.
 
 The secret is in `server.json`, and goes in the header `X-Mission-Control-Secret`. A
 control request has no body. Each failure has the body `{"error":…}`. After the

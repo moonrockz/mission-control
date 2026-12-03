@@ -129,27 +129,84 @@ async test "a broken or very long request does not stop the server" {
 }
 
 ///|
-async test "a message with many levels does not stop the server" {
+/// A request with this number of levels of arrays.
+fn arrays(levels : Int32) -> String {
+  "[".repeat(levels) + "]".repeat(levels)
+}
+
+///|
+async test "a message with many levels closes only its own connection" {
   with_server(async fn(_, running) {
     open_session(running).with_view(view => {
-      // The most levels in the largest message.
-      for item in [("[", "[]", "]"), ("{\"\":", "{}", "}")] {
-        let (start, middle, end) = item
-        let room = largest_message - 100
-        let levels = room / (start.length() + end.length())
-        let text = start.repeat(levels) + middle + end.repeat(levels)
-        assert_true(text.length() > room - 10)
-        assert_eq(
-          view.call("app:app_info", @json.parse(text)),
-          Err("The request of app_info is wrong: it has too many levels."),
-        )
+      // SignalR takes 64 levels, and the message has two of them around the request.
+      for levels in [63, 16_000] {
+        open_session(running).with_view(broken => {
+          broken.ws.send_text(
+            "{\"type\":1,\"invocationId\":\"1\",\"target\":\"app:app_info\",\"arguments\":[\{arrays(levels)}]}\{record_end}",
+          )
+          assert_eq(broken.next(), {
+            "type": 7,
+            "error": "The message has more than the maximum depth of 64 levels.",
+          })
+        })
+        assert_true(view.call("app:app_info", {}) is Ok(_), msg="\{levels}")
       }
-      assert_true(view.call("app:app_info", {}) is Ok(_))
-      let text = "[".repeat(2000) + "]".repeat(2000)
+      let text = arrays(16_000)
       assert_eq(
         control_call(running, "app_info", @json.parse(text)).status,
         400,
       )
+    })
+  })
+}
+
+///|
+async test "the request of a view has a limit of levels" {
+  with_server(async fn(_, running) {
+    open_session(running).with_view(view => {
+      let wrong = "The request of app_info is wrong: "
+      for item in [(16, false), (17, true), (62, true)] {
+        let (levels, too_deep) = item
+        guard view.call("app:app_info", @json.parse(arrays(levels)))
+          is Err(text) else {
+          fail("\{levels} levels are permitted")
+        }
+        assert_true(text.has_prefix(wrong), msg=text)
+        assert_eq(
+          text == wrong + "it has too many levels.",
+          too_deep,
+          msg="\{levels}",
+        )
+      }
+      let objects = "{\"\":".repeat(16) + "{}" + "}".repeat(16)
+      assert_eq(
+        view.call("app:app_info", @json.parse(objects)),
+        Err(wrong + "it has too many levels."),
+      )
+    })
+  })
+}
+
+///|
+async test "a view gets a refusal for a long path, and keeps its connection" {
+  with_server(async fn(place, running) {
+    open_session(running).with_view(view => {
+      let mut path = below(place.folder, "nope")
+      while path.length() < 3900 {
+        path = below(path, "a".repeat(90))
+      }
+      path = below(path, "a".repeat(4000 - path.length() - 1))
+      assert_eq(path.length(), 4000)
+      guard view.call("app:add_project", { "path": path }) is Err(text) else {
+        fail("the folder is in the list")
+      }
+      // Windows can say that the path is too long.
+      assert_true(
+        text == "\{path} does not exist" ||
+        text.has_prefix("\{path} cannot be used: "),
+        msg=text,
+      )
+      assert_true(view.call("app:app_info", {}) is Ok(_))
     })
   })
 }
