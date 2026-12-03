@@ -43,8 +43,13 @@ extern "js" fn stored_key() -> String =
   #| }
 
 ///|
+/// The computer has macOS, or a system of Apple with the same shortcuts.
+extern "js" fn is_mac() -> Bool =
+  #| () => /^(Mac|iP)/.test(navigator.platform)
+
+///|
 fn main {
   let connection = page_connection(page_origin(), stored_key())
   let surface = surface_of_mark(surface_mark())
-  @rabbita.new(() => app(connection, surface~)).mount("app")
+  @rabbita.new(() => app(connection, surface~, mac=is_mac())).mount("app")
 }

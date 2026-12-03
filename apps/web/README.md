@@ -24,10 +24,16 @@ The theme is the one of the operating system. The address of the page has the op
 
 - `main.mbt` reads the page and mounts the UI.
 - `model.mbt` has the state and its rules. `step` is pure: it gives the next state and the effects. `update` makes Rabbita commands of the effects.
-- `view.mbt` has the screen, the colors and the subscriptions. `app(connection, surface~)` is the UI.
+- `actions.mbt` has the operations of the user: open a project, add, remove and stop. `actions(model)` gives the ones of a view, and `finds` is the search for them.
+- `palette.mbt` has the command palette and its shortcuts.
+- `view.mbt` has the screen, the colors and the subscriptions. `app(connection, surface~, mac~)` is the UI.
 - `connection.mbt` has the connection to the server.
 
-Each control sends a message (`Msg`), so a different control can do the same action.
+A control and an entry of the palette for the same operation send the same message, `ActionChosen(action)`. `Action::enabled` says if the operation is possible now. The controls show it, and `step` ignores an operation that is not possible. To add an operation, add a case to `Action`.
+
+## Command palette
+
+Ctrl+K or Ctrl+Shift+P opens the palette, and on macOS Cmd+K or Cmd+Shift+P. The button `Find…` in the sidebar opens it also. Firefox keeps Ctrl+Shift+P for itself. The palette finds each action that has all typed words in its title, its search words or its path, in any order.
 
 ## Connection
 

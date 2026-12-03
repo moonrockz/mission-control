@@ -275,7 +275,7 @@ test "only a view of the same kind shows the project of a program" {
 test "a refused path keeps the text and shows the message of the server" {
   let view = connected_view()
   view.send(ActionChosen(AddProject))
-  assert_eq(view.take_page(), [ShowDialog(add_dialog_id)])
+  assert_eq(view.take_page(), [ShowDialog(AddElement)])
   view.send(PathTyped("/code/reserch"))
   view.send(AddSubmitted)
   assert_eq(view.model.dialog, AddDialog(path="/code/reserch", state=Sending))
@@ -334,7 +334,7 @@ test "an added project opens, and the dialog closes" {
   assert_eq(view.model.dialog, NoDialog)
   // The button that opened the dialog can be gone: the empty page had it.
   assert_eq(view.take_page(), [
-    HideDialog(add_dialog_id),
+    HideDialog(AddElement),
     PushHash(Some(id(3))),
     KeepFocus,
   ])
@@ -413,12 +413,12 @@ test "one dialog is open at a time" {
   view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
   assert_true(view.model.open is None)
   assert_eq(view.model.dialog, ConfirmStop)
-  assert_eq(view.take_page(), [ShowDialog(stop_dialog_id)])
+  assert_eq(view.take_page(), [ShowDialog(StopElement)])
   view.send(CloseDialog)
   // The browser also reports the end of the dialog.
-  view.send(CloseDialog)
+  view.send(DialogClosed(StopElement))
   assert_eq(view.model.dialog, NoDialog)
-  assert_eq(view.take_page(), [HideDialog(stop_dialog_id)])
+  assert_eq(view.take_page(), [HideDialog(StopElement)])
   assert_eq(view.waiting(), [])
 }
 
@@ -575,7 +575,7 @@ test "a refused stop shows the message" {
 ///|
 test "a view that ended closes its dialog and does not change" {
   // Only the connection knows of a restart, and it ended before it told the view.
-  let closed : Array[Effect] = [HideDialog(add_dialog_id), KeepFocus]
+  let closed : Array[Effect] = [HideDialog(AddElement), KeepFocus]
   let ends : Array[(Msg, ConnectionState, Array[Effect])] = [
     (AppStopping, Stopped, [EndConnection, ..closed]),
     (ConnectionChanged(Stopped), Stopped, closed),

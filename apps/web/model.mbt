@@ -27,6 +27,8 @@ pub(all) enum Dialog {
   AddDialog(path~ : String, state~ : AddState)
   /// The question before Mission Control stops.
   ConfirmStop
+  /// The command palette, with the text of the user.
+  Palette(query~ : String)
 }
 
 ///|
@@ -42,11 +44,32 @@ pub fn Dialog::add() -> Dialog {
 }
 
 ///|
-/// The ID of the element of the dialog that adds a project.
-let add_dialog_id : String = "add-project-dialog"
+/// An element of the page that shows a dialog.
+#derive(Eq, Debug)
+pub(all) enum DialogElement {
+  AddElement
+  StopElement
+  PaletteElement
+}
 
 ///|
-/// The ID of the field for the path in that dialog.
+pub extend DialogElement with Eq::{equal, not_equal}
+
+///|
+pub extend DialogElement with @debug.Debug::{to_repr}
+
+///|
+/// The ID of the element.
+fn DialogElement::id(self : DialogElement) -> String {
+  match self {
+    AddElement => "add-project-dialog"
+    StopElement => "stop-dialog"
+    PaletteElement => "palette"
+  }
+}
+
+///|
+/// The ID of the field for the path in the dialog that adds a project.
 let add_path_id : String = "add-path"
 
 ///|
@@ -54,16 +77,13 @@ let add_path_id : String = "add-path"
 let main_title_id : String = "main-title"
 
 ///|
-/// The ID of the element of the dialog that asks before a stop.
-let stop_dialog_id : String = "stop-dialog"
-
-///|
-/// The ID of the element of the dialog.
-fn Dialog::element_id(self : Dialog) -> String? {
+/// The element that shows the dialog.
+fn Dialog::element(self : Dialog) -> DialogElement? {
   match self {
     NoDialog => None
-    AddDialog(..) => Some(add_dialog_id)
-    ConfirmStop => Some(stop_dialog_id)
+    AddDialog(..) => Some(AddElement)
+    ConfirmStop => Some(StopElement)
+    Palette(..) => Some(PaletteElement)
   }
 }
 
@@ -186,8 +206,15 @@ pub(all) enum Msg {
   HashChanged(@app.ProjectId?)
   /// The user selects an action, with a control on the screen or in the palette.
   ActionChosen(Action)
-  /// Closes the dialog that is open.
+  /// The user presses a shortcut of the palette, or its control.
+  PaletteOpened
+  /// The user changed the text in the palette.
+  PaletteTyped(String)
+  /// The user cancels the dialog that is open.
   CloseDialog
+  /// The browser closed the element, because the user pressed Escape or because the
+  /// view closed it. The browser tells it late: another dialog can be open.
+  DialogClosed(DialogElement)
   /// The user changed the text of the path.
   PathTyped(String)
   /// The user sends the path to the server.
@@ -226,9 +253,8 @@ priv enum ServerCall {
 #derive(Eq, Debug)
 priv enum Effect {
   Call(ServerCall)
-  /// The IDs are the ones of `Dialog::element_id`.
-  ShowDialog(String)
-  HideDialog(String)
+  ShowDialog(DialogElement)
+  HideDialog(DialogElement)
   /// Sets the address. The browser can go back to the old one.
   PushHash(@app.ProjectId?)
   /// Sets the address. The browser cannot go back to the old one.
@@ -340,10 +366,10 @@ fn Model::record_open(self : Model, id : @app.ProjectId) -> Array[Effect] {
 ///|
 /// The model with this dialog, if no other dialog is open.
 fn Model::open_dialog(self : Model, dialog : Dialog) -> (Model, Array[Effect]) {
-  match (self.dialog, dialog.element_id()) {
-    (NoDialog, Some(element)) => ({ ..self, dialog, }, [ShowDialog(element)])
-    _ => (self, [])
+  guard self.dialog is NoDialog && dialog.element() is Some(element) else {
+    (self, [])
   }
+  ({ ..self, dialog, }, [ShowDialog(element)])
 }
 
 ///|
@@ -356,7 +382,7 @@ fn Model::dismiss_notice(self : Model) -> (Model, Array[Effect]) {
 ///|
 /// The model with no dialog.
 fn Model::close_dialog(self : Model) -> (Model, Array[Effect]) {
-  match self.dialog.element_id() {
+  match self.dialog.element() {
     Some(element) => ({ ..self, dialog: NoDialog, }, [HideDialog(element)])
     None => (self, [])
   }
@@ -395,6 +421,20 @@ fn Model::show_failure(
 ) -> Model {
   guard self.connection is Connected else { self }
   { ..self, notice: Some(failure_text(failure)), }
+}
+
+///|
+/// Does an action that is enabled, with no open dialog.
+fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
+  match action {
+    OpenProject(project) => self.show(project.id, record=true)
+    AddProject => self.open_dialog(Dialog::add())
+    RemoveProject(project) => {
+      let (model, effects) = self.dismiss_notice()
+      (model, [Call(Remove(project.id)), ..effects])
+    }
+    StopApp => self.open_dialog(ConfirmStop)
+  }
 }
 
 ///|
@@ -443,21 +483,34 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       (next, effects)
     }
     ActionChosen(action) => {
-      // An open dialog is over each control.
-      guard action.enabled(model) && model.dialog is NoDialog else {
-        (model, [])
-      }
-      match action {
-        OpenProject(project) => model.show(project.id, record=true)
-        AddProject => model.open_dialog(Dialog::add())
-        RemoveProject(project) => {
-          let (model, effects) = model.dismiss_notice()
-          (model, [Call(Remove(project.id)), ..effects])
+      guard action.enabled(model) else { (model, []) }
+      match model.dialog {
+        NoDialog => model.do_action(action)
+        Palette(_) => {
+          // The palette closes first, so it gives the focus back before a dialog takes
+          // it.
+          let (closed, hide) = model.close_dialog()
+          let (next, effects) = closed.do_action(action)
+          (next, [..hide, ..effects])
         }
-        StopApp => model.open_dialog(ConfirmStop)
+        // These dialogs are over each control.
+        AddDialog(..) | ConfirmStop => (model, [])
       }
     }
+    PaletteOpened => model.open_dialog(Palette(query=""))
+    PaletteTyped(query) =>
+      if model.dialog is Palette(_) {
+        ({ ..model, dialog: Palette(query~), }, [])
+      } else {
+        (model, [])
+      }
     CloseDialog => model.close_dialog()
+    DialogClosed(element) =>
+      if model.dialog.element() == Some(element) {
+        model.close_dialog()
+      } else {
+        (model, [])
+      }
     PathTyped(path) =>
       match model.dialog {
         AddDialog(state=Typing | Refused(_), ..) =>
@@ -553,8 +606,8 @@ fn Effect::command(
       @cmd.custom_cmd(scheduler => {
         call.start(connection.client, msg => scheduler.add(emit(msg)))
       })
-    ShowDialog(element) => @dialog.show(element)
-    HideDialog(element) => @dialog.close(element)
+    ShowDialog(element) => @dialog.show(element.id())
+    HideDialog(element) => @dialog.close(element.id())
     PushHash(project) => @nav.push_url(hash_of_project(project))
     ReplaceHash(project) => @nav.replace_url(hash_of_project(project))
     SetTitle(title) => @cmd.custom_cmd(_ => set_title(title))

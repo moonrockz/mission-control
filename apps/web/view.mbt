@@ -145,6 +145,12 @@ let page_styles : String =
   #|.mc-page { height:100vh; height:100dvh; overflow:hidden; }
   #|.mc-page :focus-visible { outline:2px solid var(--rui-ring) !important; outline-offset:2px; }
   #|.mc-page .mc-row:focus-visible, .mc-page input:focus-visible { outline-offset:-1px; }
+  #|.mc-page input::placeholder { color:var(--rui-muted-foreground); opacity:1; }
+  #|/* The box around the field of the palette has the ring, and not the field in it. */
+  #|.mc-page [data-slot="command-input-wrapper"]:focus-within { outline:2px solid var(--rui-ring); outline-offset:-1px; }
+  #|.mc-page [data-slot="command-input"]:focus-visible { outline:none !important; }
+  #|/* The page behind the palette is as dark as behind the other dialogs. */
+  #|.mc-page [data-slot="command-dialog"]::backdrop { background:rgb(0 0 0 / 0.5); -webkit-backdrop-filter:none; backdrop-filter:none; }
   #|/* A closed dialog has no content, so it must not fade out. */
   #|.mc-page dialog, .mc-page dialog::backdrop { transition:none !important; }
   #|/* The sheet has the focus when it opens, and its edge is no control. */
@@ -172,10 +178,12 @@ let page_styles : String =
   #|}
 
 ///|
-/// The UI. `surface` is the kind of this view. The UI runs the connection.
+/// The UI. `surface` is the kind of this view. `mac` is true on macOS, which has other
+/// shortcuts. The UI runs the connection.
 pub fn app(
   connection : Connection,
   surface~ : @app.Surface,
+  mac~ : Bool,
 ) -> @rabbita.Val[@html.Html] {
   let client = connection.client
   // `rui` gives the command that closes the sheet only to the view of the sidebar.
@@ -183,9 +191,18 @@ pub fn app(
   let (model, emit) = @rabbita.create_state_with_init(
     init=emit => (Model::Model(surface~), run_connection(connection, emit)),
     update=(model, msg, emit) => update(model, msg, emit, connection),
-    subscriptions=(_, emit) => {
+    subscriptions=(model, emit) => {
       let failed = error => emit(CallFailed(error))
       @sub.batch([
+        // The shortcuts of a view that ended are the ones of the browser.
+        if model.is_over() {
+          @sub.batch([])
+        } else {
+          on_palette_keys(
+            () => @cmd.batch([close_sheet.val, emit(PaletteOpened)]),
+            mac~,
+          )
+        },
         // A wide window has the sidebar, and no button for the sheet.
         @sub.on_resize(
           @cmd.Emit(_ => if is_wide() { close_sheet.val } else { @cmd.none }),
@@ -233,12 +250,13 @@ pub fn app(
     }),
     (scope, model) => {
       close_sheet.val = @rui.sidebar_close_mobile(scope)
-      screen(scope, model, emit)
+      screen(scope, model, emit, mac~)
     },
-  ).view(screen => {
+  ).view2(palette(model, emit), (screen, palette) => {
     @rui.theme(class="mc-page", style=[theme_tokens], [
       @html.style_tag(@html.text(page_styles)),
       screen,
+      palette,
     ])
   })
 }
@@ -268,13 +286,14 @@ fn screen(
   scope : @rui.SidebarScope,
   model : Model,
   emit : @cmd.Emit[Msg],
+  mac~ : Bool,
 ) -> @html.Html {
   let body = match EndText::of_view(model.connection, model.surface) {
     Some(text) => end_view(text)
     None =>
       @html.div(style=["display:flex;flex:1;min-width:0;min-height:0"], [
-        project_sidebar(scope, model, emit, mobile=false),
-        project_sidebar(scope, model, emit, mobile=true),
+        project_sidebar(scope, model, emit, mac~, mobile=false),
+        project_sidebar(scope, model, emit, mac~, mobile=true),
         main_area(scope, model, emit),
       ])
   }
@@ -293,13 +312,21 @@ fn project_sidebar(
   scope : @rui.SidebarScope,
   model : Model,
   emit : @cmd.Emit[Msg],
+  mac~ : Bool,
   mobile~ : Bool,
 ) -> @html.Html {
-  // The sheet closes before the message, because a dialog opens over the page. It
-  // stays for an action that does nothing.
+  // The sheet closes before the message, because a dialog opens over the page.
+  let leave = (msg : Msg) => {
+    if mobile {
+      @cmd.batch([@rui.sidebar_close_mobile(scope), emit(msg)])
+    } else {
+      emit(msg)
+    }
+  }
   let act = (action : Action) => {
-    if mobile && action.enabled(model) {
-      @cmd.batch([@rui.sidebar_close_mobile(scope), emit(ActionChosen(action))])
+    // The sheet stays for an action that does nothing.
+    if action.enabled(model) {
+      leave(ActionChosen(action))
     } else {
       emit(ActionChosen(action))
     }
@@ -329,6 +356,10 @@ fn project_sidebar(
             @html.nothing
           },
         ],
+      ),
+      @html.div(
+        style=["flex:none;padding:0 0.75rem 0.25rem"],
+        palette_button(leave(PaletteOpened), mac~),
       ),
       @rui.sidebar_content(
         @rui.sidebar_group([
@@ -374,6 +405,30 @@ fn project_sidebar(
 }
 
 ///|
+/// The control that opens the command palette.
+fn palette_button(on_click : @cmd.Cmd, mac~ : Bool) -> @html.Html {
+  @rui.button(
+    variant=Outline,
+    style=[
+      "width:100%;justify-content:flex-start;font-weight:400;--rui-button-base-fg:var(--rui-muted-foreground)",
+    ],
+    attrs=@html.Attrs::build()
+      .aria_haspopup("dialog")
+      .aria_keyshortcuts(aria_shortcuts(mac~)),
+    on_click~,
+    [
+      icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4 4"),
+      @html.span("Find…"),
+      @rui.kbd(
+        style=["margin-inline-start:auto"],
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        shortcut_text(mac~),
+      ),
+    ],
+  )
+}
+
+///|
 fn project_row(
   project : @app.Project,
   is_open~ : Bool,
@@ -393,35 +448,45 @@ fn project_row(
       style=[
         "flex-direction:column;align-items:stretch;justify-content:center;gap:0.125rem;height:auto;padding-block:0.375rem;padding-inline:0.625rem",
       ],
-      [
-        @html.span(style=["display:flex;gap:0.5rem;min-width:0"], [
-          @html.span(
-            class="mc-cut",
-            style=["flex:0 1 auto;font-weight:500"],
-            project.name,
-          ),
-          match project.parent {
-            Some(parent) =>
-              @html.span(
-                class="mc-cut",
-                style=["flex:0 4 auto;color:var(--rui-muted-foreground)"],
-                parent,
-              )
-            None => @html.nothing
-          },
-        ]),
-        short_path(project.path),
-        match project.folder {
-          Missing =>
-            @html.span(
-              class="mc-warning",
-              style=["font-size:0.75rem;line-height:1.125rem;font-weight:400"],
-              folder_not_found,
-            )
-          Present => @html.nothing
-        },
-      ],
+      project_lines(project),
     ),
+  )
+}
+
+///|
+/// The name of a project over its path, for a list. Two projects can have the same
+/// name.
+fn project_lines(project : @app.Project) -> @html.Html {
+  @html.span(
+    style=["display:flex;flex-direction:column;gap:0.125rem;min-width:0"],
+    [
+      @html.span(style=["display:flex;gap:0.5rem;min-width:0"], [
+        @html.span(
+          class="mc-cut",
+          style=["flex:0 1 auto;font-weight:500"],
+          project.name,
+        ),
+        match project.parent {
+          Some(parent) =>
+            @html.span(
+              class="mc-cut",
+              style=["flex:0 4 auto;color:var(--rui-muted-foreground)"],
+              parent,
+            )
+          None => @html.nothing
+        },
+      ]),
+      short_path(project.path),
+      match project.folder {
+        Missing =>
+          @html.span(
+            class="mc-warning",
+            style=["font-size:0.75rem;line-height:1.125rem;font-weight:400"],
+            folder_not_found,
+          )
+        Present => @html.nothing
+      },
+    ],
   )
 }
 
@@ -714,10 +779,10 @@ fn status_bar(model : Model) -> @html.Html {
 /// new input, and no text of the last one.
 fn add_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   @rui.dialog(
-    id=add_dialog_id,
+    id=AddElement.id(),
     // A click outside must not lose the text.
     closedby="closerequest",
-    on_close=@cmd.Emit(_ => emit(CloseDialog)),
+    on_close=@cmd.Emit(_ => emit(DialogClosed(AddElement))),
     attrs=@html.Attrs::build().aria_labelledby("add-title"),
     style=["width:min(calc(100% - 2rem),30rem)"],
     match model.dialog {
@@ -843,8 +908,8 @@ fn stop_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     @html.nothing
   }
   @rui.alert_dialog(
-    id=stop_dialog_id,
-    on_close=@cmd.Emit(_ => emit(CloseDialog)),
+    id=StopElement.id(),
+    on_close=@cmd.Emit(_ => emit(DialogClosed(StopElement))),
     attrs=@html.Attrs::build()
       .aria_labelledby("stop-title")
       .aria_describedby("stop-text"),
