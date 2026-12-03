@@ -35,10 +35,6 @@ priv struct Machine {
 }
 
 ///|
-/// How long a start waits before it tries the lock again.
-let lock_delay : Duration = Duration(50)
-
-///|
 /// How long a stop waits for the last replies to control requests. The HTTP server
 /// does not say when a reply went out, and its end cuts a reply that did not.
 let reply_limit : Duration = Duration(100)
@@ -82,16 +78,20 @@ pub async fn[X] serve(
   }
   let machine = {
     states: FolderStates(reads),
-    now: () => {
-      @app.UnixMillis::UnixMillis(@env.now().reinterpret_as_int64()) catch {
-        _ => abort("the clock is before 1970")
-      }
-    },
+    now: system_time,
     log: write_log,
     lock_limit: Duration(1000),
     drain_limit: Duration(5000),
   }
   serve_with(options, machine, ready)
+}
+
+///|
+/// The time of the system.
+fn system_time() -> @app.UnixMillis {
+  @app.UnixMillis::UnixMillis(@env.now().reinterpret_as_int64()) catch {
+    _ => abort("the clock is before 1970")
+  }
 }
 
 ///|
@@ -195,7 +195,9 @@ async fn remove_record(
 
 ///|
 /// Takes the lock of an instance. The system releases it when the file closes, and
-/// also after a crash. A server that stops needs a moment, so a start waits for it.
+/// also after a crash. A server that stops needs a moment, so a start waits for it. It
+/// does not wait for a server that answers: a second start would then become the server
+/// when the user stops the first one.
 async fn take_lock(folder : @core.InstanceFolder, limit : Duration) -> @fs.File {
   let file = @fs.open(
     folder.lock(),
@@ -204,11 +206,12 @@ async fn take_lock(folder : @core.InstanceFolder, limit : Duration) -> @fs.File 
     permission=private_file_mode,
   )
   errdefer file.close()
-  for left = limit.millis() / lock_delay.millis()
-      !file.try_lock(Exclusive)
-      left = left - 1 {
-    guard left > 0 else { raise AlreadyRunning }
-    @async.sleep(lock_delay.millis())
+  let end = limit.after(@async.now())
+  while !file.try_lock(Exclusive) {
+    let answers = recorded_server(folder) is Some(server) &&
+      server.look() is Answers
+    guard !answers && @async.now() < end else { raise AlreadyRunning }
+    @async.sleep(look_delay.millis())
   }
   file
 }

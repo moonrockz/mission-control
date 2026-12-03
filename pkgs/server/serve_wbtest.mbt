@@ -36,9 +36,32 @@ async test "one server for each instance" {
     let options = place.options()
     place.serve(options, (running, _) => {
       let record = @fs.read_file(options.folder.record()).text()
+      // It does not wait for the lock of a server that answers. If it did, then it
+      // would start a server after the stop of this one.
+      let place = {
+        ..place,
+        machine: { ..place.machine, lock_limit: Duration(10_000), },
+      }
+      let start = @async.now()
       assert_eq(place.start_failure(options), AlreadyRunning)
+      assert_true(@async.now() - start < 2000L)
       assert_eq(@fs.read_file(options.folder.record()).text(), record)
       assert_eq(control(running, "GET /control/status").status, 200)
+    })
+  })
+}
+
+///|
+async test "the wait for the lock has a limit when the server is silent" {
+  with_place(async fn(place) {
+    let options = place.options()
+    with_lock(options, () => {
+      with_fake(None, fake => {
+        ignore(write_record(options, fake.port))
+        let start = @async.now()
+        assert_eq(place.start_failure(options), AlreadyRunning)
+        assert_true(@async.now() - start < 2000L)
+      })
     })
   })
 }
