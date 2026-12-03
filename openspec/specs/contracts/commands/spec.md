@@ -32,8 +32,29 @@ The contracts SHALL parse a command path, which is a noun and a verb such as `kb
 - **THEN** the parse raises the unknown command error with the path `kb nope`
 
 ### Requirement: Command tree
-The contracts SHALL list the commands as a tree: the noun `kb` with the verbs `validate`, `rules list`, `rules show`, `rules check`, `rules test`, `profiles list` and `profiles show`, the noun `config` with the verb `show`, and the single commands `help` and `version`.
+The contracts SHALL list the commands as a tree: the noun `kb` with the verbs `validate`, `rules list`, `rules show`, `rules check`, `rules test`, `profiles list` and `profiles show`, the noun `config` with the verb `show`, the noun `project` with the verbs `add`, `remove`, `list` and `show`, and the single commands `web`, `desktop`, `status`, `stop`, `serve`, `help` and `version`.
 
 #### Scenario: Help lists the nouns
 - **WHEN** the CLI prints its help text
-- **THEN** the text lists `kb`, `config`, `help` and `version`
+- **THEN** the text lists `kb`, `config`, `project`, `web`, `desktop`, `status`, `stop`, `serve`, `help` and `version`
+
+### Requirement: Build channel
+The contracts SHALL give the channel of the build as a channel value: `stable`, `insiders` or `nightly`. The channel of a build from the repository SHALL be `stable`.
+
+#### Scenario: Channel of a release
+- **WHEN** a caller asks the contracts for the channel of the build
+- **THEN** the value is `stable`
+
+### Requirement: One operation for the UI and the CLI
+WHEN the CLI calls an app command, the server SHALL use the same definition, the same checks and the same operation as for a call from the UI.
+
+#### Scenario: Same refusal
+- **WHEN** a user adds a path that does not exist in the UI and then with `mission-control project add`
+- **THEN** both give the same message
+
+### Requirement: Shared app commands
+The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange. Each definition SHALL have a name, and a request type with a reply type or a payload type.
+
+#### Scenario: JSON form
+- **WHEN** the server writes a reply as JSON and the UI reads it
+- **THEN** the value is equal to the value that the server had
