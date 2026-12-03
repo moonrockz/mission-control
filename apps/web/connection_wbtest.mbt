@@ -524,6 +524,52 @@ async test "the limit of a try does not end an open connection" {
 }
 
 ///|
+async test "a connection that opens after the limit of its try is not used" {
+  let limit = @async.Cond()
+  let server = test_server(runs=true)
+  let connection = server.connection(
+    session=() => Invalid,
+    open=body => {
+      // The hub client can open in the same turn in which the limit comes. Then
+      // nothing stops the function before it gives the connection.
+      @async.protect_from_cancel(() => {
+        settle()
+        limit.broadcast()
+        settle()
+        server.open(line => {
+          server.drop_line()
+          body(line)
+        })
+      })
+    },
+    sleep=delay => if delay == open_limit { limit.wait() },
+  )
+  let states = []
+  (connection.run)(state => states.push(state))
+  assert_eq(states, [Connecting, Restarted])
+  assert_eq(server.log, [
+    "No connection to Mission Control: the server did not answer in 10 seconds",
+  ])
+}
+
+///|
+/// Runs `f` with the clock of the machine one hour ahead. `f` does not wait.
+extern "js" fn with_clock_ahead(f : () -> Int64) -> Int64 =
+  #| (f) => {
+  #|   const now = Date.now;
+  #|   Date.now = () => now() + 3600000;
+  #|   try { return f(); } finally { Date.now = now; }
+  #| }
+
+///|
+test "the time of a connection does not come from the clock of the machine" {
+  let before = page_time()
+  let after = with_clock_ahead(page_time)
+  assert_true(after >= before)
+  assert_true(after - before < 60000)
+}
+
+///|
 async test "the cause of a failed try goes to the log" {
   let server = test_server(runs=false)
   let connection = server.connection(session=() => Invalid)

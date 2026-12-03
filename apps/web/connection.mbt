@@ -278,6 +278,17 @@ extern "js" fn console_warn(text : String) -> Unit =
   #| (text) => console.warn(text)
 
 ///|
+/// The time since the page started, in milliseconds. Nobody can set it back.
+extern "js" fn page_milliseconds() -> Double =
+  #| () => performance.now()
+
+///|
+/// The time since the page started, in whole milliseconds.
+fn page_time() -> Int64 {
+  page_milliseconds().to_int64()
+}
+
+///|
 /// The connection over `open`, which connects, runs a function with the open
 /// connection, and raises an error when it cannot connect. `first` is the first
 /// state. `sleep` waits, and `now` gives the time, both in milliseconds. `log` gets
@@ -287,7 +298,7 @@ fn Connection::over(
   session : async () -> SessionCheck,
   first~ : ConnectionState = Connecting,
   sleep~ : async (Int32) -> Unit = delay => @async.sleep(delay),
-  now~ : () -> Int64 = () => @async.now(),
+  now~ : () -> Int64 = page_time,
   log~ : (String) -> Unit = console_warn,
 ) -> Connection {
   let progress : Ref[Progress] = Ref({ state: first, failed_tries: 0, })
@@ -453,6 +464,8 @@ async fn open_in_time(
       group.return_immediately()
     })
     open(line => {
+      // The limit can come in the same turn as the connection, and it is the first.
+      guard !late.val else { raise NotOpenInTime }
       limit.cancel()
       body(line)
     })
