@@ -1,0 +1,268 @@
+// The HTTP server and the hub for the views. No other file of the server names
+// SignalR (design CON-1): this file has the start and the stop of the HTTP server,
+// and gives each request and each call to `Handlers`.
+
+///|
+/// The path of the hub.
+let hub_path : String = "/hub"
+
+///|
+/// The number of calls of one view that run at the same time. With one, a folder
+/// that does not answer stops the other calls of the view, and its stop too.
+let calls_of_a_view : Int32 = 8
+
+///|
+/// What the rest of the server does with requests and calls.
+priv struct Handlers {
+  /// Whether a request comes to the address of the server, and not from another
+  /// site. This is the first question for each request.
+  is_same_site : (Request) -> Bool
+  /// Whether a request for the hub has the login of a view.
+  is_view : (Request) -> Bool
+  /// Answers a request for a path that is not of the hub.
+  answer : async (Request) -> Reply
+  /// Does a command. The name is the name in the contract.
+  call : async (String, Json) -> Json
+}
+
+///|
+/// The views that are connected to the hub.
+priv struct Views {
+  /// The keys are the connection IDs.
+  connections : Map[String, @signalr_server.Connection]
+}
+
+///|
+/// No views.
+fn Views::Views() -> Views {
+  { connections: Map([]), }
+}
+
+///|
+/// The number of views.
+fn Views::count(self : Views) -> Int32 {
+  self.connections.length()
+}
+
+///|
+/// Sends an event of the contract to each view. It does not wait: a view that does
+/// not read its events loses its connection, and the other views do not.
+fn Views::publish(self : Views, name : String, payload : Json) -> Unit {
+  let (name, payload) = (
+    @signalr.MethodName::parse(@app.wire_name(name)),
+    @signalr.HubValue::from_json(payload),
+  ) catch {
+    // The names and the types of the contract are always correct.
+    error => abort("the event \{name} is not correct: \{error}")
+  }
+  // A copy, because a connection that ends leaves the map.
+  for connection in self.connections.values().collect() {
+    connection.send(name, [payload])
+  }
+}
+
+///|
+/// The reason why the server does not listen.
+priv suberror BindFailure {
+  /// Another program uses the port.
+  InUse(@core.Port)
+  /// A reason of the system, as text to show.
+  NoBind(String)
+}
+
+///|
+/// An HTTP server with a hub that listens on `127.0.0.1`.
+priv struct HubServer {
+  server : @signalr_server.Server
+  port : @core.Port
+}
+
+///|
+/// Listens on a port, or on a free port. `handlers` gets the port. The server
+/// handles requests when `run` runs.
+///
+/// `log` gets a text when the system gives no new connection. It never gets a
+/// request, because an address can have a secret.
+async fn HubServer::bind(
+  port : @core.Port?,
+  views~ : Views,
+  commands~ : Array[String],
+  handlers~ : (@core.Port) -> Handlers,
+  log~ : (String) -> Unit,
+) -> HubServer {
+  let bound : Ref[Handlers?] = Ref(None)
+  // No request comes before `run`, and then the handlers are there.
+  let get_handlers = () => bound.val.unwrap()
+  let endpoint = @signalr.EndpointPath::parse(hub_path)
+  let paths = [hub_path, endpoint.negotiate()]
+  let options = @signalr_server.ServerOptions::new(
+    endpoint,
+    parallel_calls=@signalr.CountLimit::of(calls_of_a_view),
+    max_message_size=@signalr.SizeLimit::bytes(largest_request),
+    admit=seen => {
+      let handlers = get_handlers()
+      let request = request_of(seen)
+      if !(handlers.is_same_site)(request) {
+        Deny("another site")
+      } else if paths.contains(request.path) && !(handlers.is_view)(request) {
+        Deny("no session")
+      } else {
+        Admit
+      }
+    },
+    fallback=seen => {
+      let reply = (get_handlers().answer)(request_of(seen))
+      @signalr_server.HttpReply::new(
+        reply.status.to_int(),
+        headers=reply.headers,
+        body=reply.body,
+      )
+    },
+    on_event=event => {
+      if event is AcceptFailed(reason) {
+        log("The server cannot accept a connection: \{reason}")
+      }
+    },
+  )
+  let service = hub_service(views, commands, (name, request) => {
+    (get_handlers().call)(name, request)
+  })
+  let number = match port {
+    Some(port) => port.to_int()
+    None => 0
+  }
+  let address = @signalr_server.BindAddress::parse("127.0.0.1:\{number}")
+  let server = @signalr_server.Server::bind(address, options, service) catch {
+    error =>
+      match port {
+        Some(port) if is_port_in_use(port) => raise InUse(port)
+        _ => raise NoBind(error.message())
+      }
+  }
+  let port = @core.Port::Port(@socket.Addr::parse(server.address()).port())
+  bound.val = Some(handlers(port))
+  { server, port, }
+}
+
+///|
+/// True when a program listens on the port, or when Windows does not give the port
+/// to programs. The failure of `Server::bind` has only a text, so this function
+/// tries the port again.
+async fn is_port_in_use(port : @core.Port) -> Bool {
+  let address = @socket.Addr::parse("127.0.0.1:\{port.to_int()}")
+  try @socket.TcpServer(address, reuse_addr=true) catch {
+    @os_error.OSError(code, ..) =>
+      match @async.platform {
+        Linux => code == 98
+        MacOS => code == 48
+        // WSAEADDRINUSE and WSAEACCES.
+        Windows => code is (10048 | 10013)
+      }
+    _ => false
+  } noraise {
+    probe => {
+      probe.close()
+      false
+    }
+  }
+}
+
+///|
+/// A request as the rest of the server sees it.
+fn request_of(request : @signalr_server.HttpRequest) -> Request {
+  {
+    method_: match request.method_() {
+      Get => Get
+      Post => Post
+      _ => Other
+    },
+    path: request.path(),
+    query: name => request.query(name),
+    header: name => request.header(name),
+  }
+}
+
+///|
+/// The hub: one method for each command of the contract, with one JSON value in
+/// and one out.
+fn hub_service(
+  views : Views,
+  commands : Array[String],
+  call : async (String, Json) -> Json,
+) -> @signalr_server.HubService raise {
+  let names : Map[@signalr.MethodName, String] = Map([])
+  let mut contract = @signalr.HubContract::new(
+    @signalr.HubName::parse("mission-control"),
+  )
+  for command in commands {
+    let name = @signalr.MethodName::parse(@app.wire_name(command))
+    names[name] = command
+    contract = contract.server(
+      @signalr.HubMethod::call(
+        name,
+        @signalr.args1(@signalr.hub_value()),
+        @signalr.hub_value(),
+      ),
+    )
+  }
+  @signalr_server.HubService::new(
+    contract,
+    connected=connection => {
+      views.connections[connection.connection_id().to_string()] = connection
+    },
+    disconnected=(connection, _) => {
+      views.connections.remove(connection.connection_id().to_string())
+    },
+    invoke=(_, invocation) => {
+      // The contract checked the name and the number of arguments.
+      let command = names.get(invocation.target).unwrap()
+      let request = invocation.arguments[0]
+      if is_deeper(request, levels_of_a_request) {
+        raise @signalr.HubError(
+          "The request of \{command} is wrong: it has too many levels.",
+        )
+      }
+      // There is no wait between the call and the end of this function, so a reply
+      // is not older than an event that a view got before it.
+      let reply = call(command, request.to_json()) catch {
+        Refusal(text) => raise @signalr.HubError(text)
+        BadRequest(text) =>
+          raise @signalr.HubError("The request of \{command} is wrong: \{text}")
+        error => raise error
+      }
+      Some(@signalr.HubValue::from_json(reply))
+    },
+  )
+}
+
+///|
+/// The levels of arrays and objects that the request of a view can have. The
+/// contract needs two.
+let levels_of_a_request : Int32 = 16
+
+///|
+/// True when a value has more levels of arrays and objects than `levels`.
+fn is_deeper(value : @signalr.HubValue, levels : Int32) -> Bool {
+  match value {
+    Array(items) =>
+      levels == 0 || items.iter().any(item => is_deeper(item, levels - 1))
+    Map(map) =>
+      levels == 0 || map.iter().any(entry => is_deeper(entry.1, levels - 1))
+    _ => false
+  }
+}
+
+///|
+/// Handles requests until `stop`. Raises when the system gives no new connection
+/// for a minute. Then the server is closed, and `stop` must not run.
+async fn HubServer::run(self : HubServer) -> Unit {
+  self.server.run()
+}
+
+///|
+/// Ends the connection of each view and closes the port. A call of a view that runs
+/// has the limit to finish.
+async fn HubServer::stop(self : HubServer, limit_millis~ : Int64) -> Unit {
+  let drain_limit = @signalr.TimeLimit::milliseconds(limit_millis.max(1L))
+  self.server.stop(drain_limit~) |> ignore
+}

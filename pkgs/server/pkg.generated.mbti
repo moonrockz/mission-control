@@ -2,10 +2,15 @@
 package "moonrockz/mission-control-server"
 
 import {
+  "moonbitlang/async",
   "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
 }
 
 // Values
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X]) -> Unit raise ServeError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -16,7 +21,34 @@ pub fn Refusal::equal(Self, Self) -> Bool
 pub fn Refusal::not_equal(Self, Self) -> Bool
 pub fn Refusal::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror ServeError {
+  AlreadyRunning
+  NotStarted(@core.StartFailure)
+  Ended(String)
+}
+pub fn ServeError::equal(Self, Self) -> Bool
+pub fn ServeError::not_equal(Self, Self) -> Bool
+pub fn ServeError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
+pub struct RunningServer {
+  // private fields
+}
+pub fn RunningServer::address(Self) -> String
+pub fn RunningServer::instance(Self) -> @app.InstanceName
+pub fn RunningServer::port(Self) -> @core.Port
+pub fn RunningServer::version(Self) -> @mission-control-contracts.Version
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ServeOptions {
+  folder : @core.InstanceFolder
+  port : @core.PortChoice
+  version : @mission-control-contracts.Version
+}
+pub fn ServeOptions::equal(Self, Self) -> Bool
+pub fn ServeOptions::not_equal(Self, Self) -> Bool
+pub fn ServeOptions::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

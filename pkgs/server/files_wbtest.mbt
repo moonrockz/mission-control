@@ -183,11 +183,11 @@ async test "a folder gets its canonical path" {
     @fs.symlink(target=docs, link)
     let platform = test_platform()
     for text in [docs, docs + "/", docs + "/../Docs é #1/.", link] {
-      assert_eq(canonical_folder(text, platform).to_string(), docs)
+      assert_eq(canonical_folder(text).to_string(), docs)
     }
     if platform is Windows {
       for text in [docs.to_lower(), docs.replace_all(old="\\", new="/")] {
-        assert_eq(canonical_folder(text, platform).to_string(), docs)
+        assert_eq(canonical_folder(text).to_string(), docs)
       }
     }
   })
@@ -198,7 +198,7 @@ async test "a refused folder has a message with the path and the problem" {
   with_folder("mc-files-refused-", async fn(folder) {
     let platform = test_platform()
     let refused = async fn(text : String) {
-      refusal_of(async fn() { canonical_folder(text, platform) |> ignore })
+      refusal_of(async fn() { canonical_folder(text) |> ignore })
     }
     let nope = below(folder, "nope")
     let notes = below(folder, "notes.txt")
@@ -277,6 +277,27 @@ async test "on Windows a file that another program has open is removed later" {
 }
 
 ///|
+async test "a file that cannot be removed does not stop the others" {
+  with_folder("mc-files-stuck-", async fn(folder) {
+    let home = { "MISSION_CONTROL_HOME": folder }
+    let instance = @core.BaseFolder::of_env(test_platform(), home).instance(
+      @app.InstanceName::dev(),
+    )
+    let stuck = below(instance.path(), "server.json.new-1")
+    // The function can remove an empty folder, but not this one.
+    make_private_folder(below(stuck, "in"))
+    for name in ["server.json.new-2", "projects.json.new-3"] {
+      @fs.write_file(below(instance.path(), name), name)
+    }
+    let logs = []
+    remove_left_files(instance, text => logs.push(text))
+    assert_eq(names_in(instance.path()), ["server.json.new-1"])
+    assert_eq(logs.length(), 1)
+    assert_true(logs[0].has_prefix("\{stuck} is not removed: "))
+  })
+}
+
+///|
 async test "the files that a crash left are removed, and no other file" {
   with_folder("mc-files-old-", async fn(folder) {
     let home = { "MISSION_CONTROL_HOME": folder }
@@ -295,9 +316,11 @@ async test "the files that a crash left are removed, and no other file" {
       @fs.write_file(below(instance.path(), name), name)
     }
     kept.sort()
-    remove_left_files(instance)
+    let logs = []
+    remove_left_files(instance, text => logs.push(text))
     assert_eq(names_in(instance.path()), kept)
-    remove_left_files(instance)
+    remove_left_files(instance, text => logs.push(text))
     assert_eq(names_in(instance.path()), kept)
+    assert_eq(logs, [])
   })
 }

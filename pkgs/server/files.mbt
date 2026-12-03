@@ -104,12 +104,18 @@ fn is_in_use(error : Error) -> Bool {
 /// instance, such as `server.json.new-1`, which has a secret.
 ///
 /// The caller must have the lock of the instance, because a server that writes at
-/// the same time uses such a file. Raises when it cannot remove one of them.
-// Only tests use this function until serve does (OpenSpec 3.4, second half).
-// Remove the attribute then.
-#warnings("-unused_value")
-async fn remove_left_files(folder : @core.InstanceFolder) -> Unit {
-  let names = @fs.readdir(folder.path())
+/// the same time uses such a file. A file that stays does no harm to the server, so
+/// the function writes the failure to the log, and continues.
+async fn remove_left_files(
+  folder : @core.InstanceFolder,
+  log : (String) -> Unit,
+) -> Unit noraise {
+  let names = @fs.readdir(folder.path()) catch {
+    error => {
+      log("\{folder.path()} cannot be read: \{reason_of(error)}")
+      return
+    }
+  }
   for path in [folder.record(), folder.projects()] {
     // The path is the folder, a separator and the name.
     let start = path[folder.path().length() + 1:].to_owned() + ".new-"
@@ -117,7 +123,10 @@ async fn remove_left_files(folder : @core.InstanceFolder) -> Unit {
       if name.strip_prefix(start) is Some(number) &&
         !number.is_empty() &&
         number.iter().all(c => c is ('0'..<='9')) {
-        remove_made("\{path}.new-\{number}")
+        let left = "\{path}.new-\{number}"
+        remove_made(left) catch {
+          error => log("\{left} is not removed: \{reason_of(error)}")
+        }
       }
     }
   }
@@ -127,9 +136,6 @@ async fn remove_left_files(folder : @core.InstanceFolder) -> Unit {
 /// Makes a folder that only the current user can use, and the folders above it
 /// that do not exist. A folder that exists gets the same rights. On Windows the
 /// rights of the parent folder apply.
-// Only tests use this function until serve does (OpenSpec 3.4, second half).
-// Remove the attribute then.
-#warnings("-unused_value")
 async fn make_private_folder(path : String) -> Unit {
   @fs.mkdir(
     path,
@@ -148,11 +154,13 @@ async fn make_private_folder(path : String) -> Unit {
 /// ways to write one folder give one path.
 ///
 /// It can need a long time for a folder on a network share that is off, and a
-/// cancellation does not end it. Do not call it with the lock of the app.
-async fn canonical_folder(
-  text : String,
-  platform : @core.Platform,
-) -> @core.FolderPath raise Refusal {
+/// cancellation does not end it. So only `FolderStates::find_folder` calls it.
+async fn canonical_folder(text : String) -> @core.FolderPath raise Refusal {
+  let platform : @core.Platform = match @async.platform {
+    Windows => Windows
+    MacOS => MacOs
+    Linux => Linux
+  }
   let folder = @core.FolderPath(text, platform) catch {
     EmptyPath => raise Refusal("Use a full path. The path is empty.")
     // Such as `\\server`, which has no share, or the path of a device.

@@ -43,9 +43,6 @@ priv struct App {
 /// An app with a project list that was read from the file of the instance. The
 /// folder of the instance must exist, and the task group of `states` must live
 /// longer than the last call.
-// Only tests use this function until serve does (OpenSpec 3.4, second half).
-// Remove the attribute then.
-#warnings("-unused_value")
 fn App::App(
   folder : @core.InstanceFolder,
   version : @contracts.Version,
@@ -112,9 +109,6 @@ let operations : ReadOnlyArray[Operation] = [
 
 ///|
 /// The names of the commands, in the order of `@app.server_commands`.
-// Only tests use this function until serve does (OpenSpec 3.4, second half).
-// Remove the attribute then.
-#warnings("-unused_value")
 fn App::operation_names(_ : App) -> Array[String] {
   operations.iter().map(operation => operation.name).collect()
 }
@@ -122,9 +116,6 @@ fn App::operation_names(_ : App) -> Array[String] {
 ///|
 /// Does a command. Raises `Refusal` when the app does not do it, and
 /// `CallError` when the name or the request is not correct.
-// Only tests use this function until serve does (OpenSpec 3.4, second half).
-// Remove the attribute then.
-#warnings("-unused_value")
 async fn App::call(self : App, name : String, request : Json) -> Json {
   match operations.iter().find_first(operation => operation.name == name) {
     Some(operation) => (operation.run)(self, request)
@@ -150,7 +141,7 @@ async fn App::add_project(
   self : App,
   request : @app.AddProject,
 ) -> @app.AddedProject raise Refusal {
-  let folder = canonical_folder(request.path, self.folder.platform())
+  let folder = self.states.find_folder(request.path)
   self.states.refresh(self.folders())
   self.lock.acquire()
   defer self.lock.release()

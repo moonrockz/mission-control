@@ -2,17 +2,28 @@ import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-server/ui",
   "moonbit-community/proton_contract",
+  "moonrockz/signalr",
+  "moonrockz/signalr/server" @signalr_server,
   "moonbitlang/async",
   "moonbitlang/async/cond_var",
   "moonbitlang/async/fs",
   "moonbitlang/async/os_error",
+  "moonbitlang/async/signal",
+  "moonbitlang/async/socket",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
 
 import {
+  "moonbitlang/async/aqueue",
   "moonbitlang/async/process",
+  "moonbitlang/async/websocket",
+  "moonbitlang/core/encoding/percent",
 } for "wbtest"
 
 // Native and wasm only: the server reads and writes files with

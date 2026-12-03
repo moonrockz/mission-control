@@ -31,6 +31,7 @@ priv struct FolderStates {
   /// Starts a task in the group.
   spawn : (async () -> Unit) -> Unit
   check : async (@core.FolderPath) -> @app.FolderState noraise
+  find : async (String) -> @core.FolderPath raise Refusal
   limit_millis : Int32
   /// The keys of both maps are the texts of the paths.
   known : Map[String, @app.FolderState]
@@ -39,18 +40,18 @@ priv struct FolderStates {
 }
 
 ///|
-/// States that are not known yet. `check` reads the state of one folder.
-// Only tests use this function until serve does (OpenSpec 3.4, second half).
-// Remove the attribute then.
-#warnings("-unused_value")
+/// States that are not known yet. `check` reads the state of one folder. `find`
+/// reads the path of a folder that exists, from the text of a person.
 fn[X] FolderStates::FolderStates(
   group : @async.TaskGroup[X],
-  check~ : async (@core.FolderPath) -> @app.FolderState noraise,
+  check~ : async (@core.FolderPath) -> @app.FolderState noraise = folder_state,
+  find~ : async (String) -> @core.FolderPath raise Refusal = canonical_folder,
   limit_millis~ : Int32 = state_limit_millis,
 ) -> FolderStates {
   {
     spawn: run => group.spawn_bg(run, no_wait=true),
     check,
+    find,
     limit_millis,
     known: Map([]),
     reads: Map([]),
@@ -142,6 +143,40 @@ async fn StateRead::wait(self : StateRead, limit_millis : Int32) -> Unit {
 }
 
 ///|
+/// Reads the path of a folder that exists. The caller waits until the system
+/// answers, and a cancellation ends the wait, but not the read.
+async fn FolderStates::find_folder(
+  self : FolderStates,
+  text : String,
+) -> @core.FolderPath raise Refusal {
+  let answer : Ref[Result[@core.FolderPath, Refusal]?] = Ref(None)
+  let ended = Ref(false)
+  let end = @cond_var.Cond()
+  (self.spawn)(() => {
+    defer {
+      ended.val = true
+      end.broadcast()
+    }
+    answer.val = Some(Ok((self.find)(text)) catch { refusal => Err(refusal) })
+  })
+  while !ended.val {
+    end.wait()
+  }
+  match answer.val {
+    Some(Ok(folder)) => folder
+    Some(Err(refusal)) => raise refusal
+    // The group of the reads ended the read.
+    None => raise stops_now()
+  }
+}
+
+///|
+/// The refusal of a call after the stop.
+fn stops_now() -> Refusal {
+  Refusal("Mission Control stops now.")
+}
+
+///|
 /// Records that a call found the folder. This is newer than the answer of a read
 /// that runs, so that answer does not count.
 fn FolderStates::record_present(
@@ -176,9 +211,6 @@ fn FolderStates::state_of(
 /// not the folder. This is the check that the server gives to `FolderStates`.
 ///
 /// It can need a long time, and a cancellation does not end it.
-// Only tests use this function until serve does (OpenSpec 3.4, second half).
-// Remove the attribute then.
-#warnings("-unused_value")
 async fn folder_state(folder : @core.FolderPath) -> @app.FolderState noraise {
   try @fs.kind(folder.to_string()) catch {
     // The system says that something is there, or does not say that it is not.
