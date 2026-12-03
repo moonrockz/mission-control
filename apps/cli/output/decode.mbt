@@ -240,6 +240,30 @@ fn Fields::expected(
 }
 
 ///|
+fn Fields::instance(self : Fields) -> @app.InstanceName raise LineError {
+  let text = self.text("instance")
+  @app.InstanceName(text) catch {
+    _ => raise self.fail("instance", "`\{text}` is not an instance name")
+  }
+}
+
+///|
+fn Fields::version(self : Fields) -> @contracts.Version raise LineError {
+  let text = self.text("version")
+  @contracts.Version(text) catch {
+    _ => raise self.fail("version", "`\{text}` is not a version")
+  }
+}
+
+///|
+fn Fields::project(self : Fields) -> @app.ProjectId? raise LineError {
+  guard self.int_opt("project") is Some(id) else { return None }
+  Some(@app.ProjectId(id)) catch {
+    _ => raise self.fail("project", "is less than 1")
+  }
+}
+
+///|
 fn decode_record(
   record_type : RecordType,
   fields : Map[String, Json],
@@ -299,6 +323,26 @@ fn decode_record(
           None => raise f.fail("value", "is missing")
         },
         origin: f.text("origin"),
+      })
+    WebReadyType =>
+      WebReady({
+        instance: f.instance(),
+        version: f.version(),
+        address: f.text("address"),
+        link: f.text("link"),
+        project: f.project(),
+      })
+    ServerStatusType =>
+      ServerStatus({
+        instance: f.instance(),
+        version: f.version(),
+        address: f.text("address"),
+        views: f.count("views"),
+      })
+    ServerStoppedType =>
+      ServerStopped({
+        instance: f.instance(),
+        was_running: f.bool("was_running"),
       })
     ErrorType =>
       Error({ message: f.text("message"), path: f.text_opt("path"), })

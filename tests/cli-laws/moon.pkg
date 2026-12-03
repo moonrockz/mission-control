@@ -1,4 +1,6 @@
 import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/output",
   "moonrockz/okf",
   "moonrockz/expect",

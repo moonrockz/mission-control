@@ -62,6 +62,94 @@ test "a line writes v first, then the record key" {
 }
 
 ///|
+fn ready(project? : @app.ProjectId) -> @output.Record {
+  WebReady({
+    instance: @app.InstanceName::dev(),
+    version: @contracts.Version::Version("0.5.0") catch {
+      _ => panic()
+    },
+    address: "http://127.0.0.1:3093",
+    link: "http://127.0.0.1:3093/?access_token=x",
+    project,
+  })
+}
+
+///|
+test "the lines of the launch commands" {
+  let dev = @app.InstanceName::dev()
+  let version = @contracts.Version::Version("0.5.0")
+  let text = record => @output.Line(record).to_text()
+  inspect(
+    text(ready(project=@app.ProjectId(3))),
+    content=(
+      #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","link":"http://127.0.0.1:3093/?access_token=x","project":3}}
+    ),
+  )
+  inspect(
+    text(ready()),
+    content=(
+      #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","link":"http://127.0.0.1:3093/?access_token=x"}}
+    ),
+  )
+  inspect(
+    text(
+      ServerStatus({
+        instance: dev,
+        version,
+        address: "http://127.0.0.1:3093",
+        views: count(2),
+      }),
+    ),
+    content=(
+      #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","views":2}}
+    ),
+  )
+  inspect(
+    text(ServerStopped({ instance: dev, was_running: false, })),
+    content=(
+      #|{"v":"0.1.0","server.stopped":{"instance":"dev","was_running":false}}
+    ),
+  )
+}
+
+///|
+test "a launch line with a value that breaks a rule is refused" {
+  for
+    item in [
+      (
+        (
+          #|{"v":"0.1.0","server.stopped":{"instance":"../x","was_running":true}}
+        ),
+        "instance",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5","address":"a","views":0}}
+        ),
+        "version",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","server.status":{"instance":"dev","version":"0.5.0","address":"a","views":-1}}
+        ),
+        "views",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"a","link":"b","project":0}}
+        ),
+        "project",
+      ),
+    ] {
+    let (text, field) = item
+    guard refusal(text) is Some(InvalidField(_, name, _)) else {
+      fail("no refusal: \{text}")
+    }
+    assert_eq(name, field)
+  }
+}
+
+///|
 test "a written line reads back as the same line" {
   let line = @output.Line::Line(sample_finding())
   assert_eq(@output.Line::parse(line.to_text()), line)
