@@ -34,6 +34,23 @@ async test "the Node.js store reports missing directories" {
 }
 
 ///|
+async test "Node.js store failures name no host path" {
+  let dir = temporary_directory("okf-node-message-")
+  let store = NodeStore(@provider.StoreRoot(dir))
+  store.write_text(@okf.StorePath("a.md"), "# A")
+  // A file is in the place of the directory.
+  let message = try store.write_text(@okf.StorePath("a.md/b.md"), "# B") catch {
+    @provider.Failed(_, message) => message
+    e => fail("not a Failed error: \{e}")
+  } noraise {
+    _ => fail("no error")
+  }
+  remove_directory(dir)
+  assert_false(message.contains("okf-node-message-"), msg=message)
+  assert_true(message.contains("'a.md'"), msg=message)
+}
+
+///|
 extern "js" fn fs_sync(op : String, a : String, b : String) -> String =
   #| (op, a, b) => {
   #|   const fs = globalThis.process.getBuiltinModule("node:fs");

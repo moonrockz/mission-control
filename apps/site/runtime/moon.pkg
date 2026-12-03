@@ -12,6 +12,10 @@ import {
   "moonbitlang/core/json",
 }
 
+import {
+  "moonbitlang/async/os_error",
+} for "wbtest"
+
 // The shared host performs native filesystem and process I/O.
 
 supported_targets = "native"

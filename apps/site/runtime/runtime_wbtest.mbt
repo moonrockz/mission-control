@@ -104,7 +104,17 @@ async test "source policy rejects a canonical path outside the project" {
   let outside = @fs.tmpdir(prefix="mc-source-outside")
   defer @fs.rmdir(outside, recursive=true)
   write(outside, "external.md", "# External")
-  @fs.symlink(target=outside + "/external.md", root + "/docs/external.md")
+  @fs.symlink(target=outside + "/external.md", root + "/docs/external.md") catch {
+    // 1314 is ERROR_PRIVILEGE_NOT_HELD: a link to a file needs the privilege
+    // SeCreateSymbolicLinkPrivilege, also in Developer Mode.
+    @os_error.OSError(1314, ..) if @async.platform is Windows => {
+      println(
+        "skipped: Windows does not let this process make a symbolic link to a file",
+      )
+      return
+    }
+    error => raise error
+  }
   let config = effective_configuration(root, @policy.TreePrefix(""))
   let problems = try {
     check_source_policy(root, config, true)
