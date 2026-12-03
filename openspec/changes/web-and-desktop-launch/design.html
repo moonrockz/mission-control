@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>web-and-desktop-launch: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; vertical-align: top; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>web-and-desktop-launch: design</h1>
+<p class="meta">OpenSpec change | 2026-12-03 | The approach is approved. The artifacts wait for review.</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#tests">Tests</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the motivation. Today, <code>apps/web</code> is a Rabbita counter, <code>apps/desktop</code> has one
+Proton command and an HTML document, and <code>apps/cli</code> returns one list of lines when a command ends. No process stays alive.</p>
+<p>These constraints shape the approach:</p>
+<ul>
+<li>The CLI is published as native binaries and as a wasm file for <code>moonx</code>. Both must start the server.</li>
+<li>Proton is native only, and its window needs the CEF browser engine, about 420 MB. The CLI cannot contain it.</li>
+<li><code>proton_client</code> is JavaScript only. The hub client of <code>moonrockz/signalr</code> runs on native and JavaScript, not on wasm. The CLI needs
+another way to call the server.</li>
+<li>The <code>fallback</code> handler of the hub server gets the method, the path, the query and the headers of a request, and no body.</li>
+</ul>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> one owner of the state; one definition of each operation for the UI, the palette and the CLI; instances that share
+nothing; and a wire that one file on each side can replace.</p>
+<p><strong>Non-goals:</strong> a protocol for other programs, a plugin system for the palette, and a server on a network address.</p>
+
+<h2 id="decisions">Decisions</h2>
+<p>The example: Ana runs <code>mission-control web .</code> in <code>/code/docs</code>. Nothing runs yet. Later Ana opens the desktop window, adds a
+project from the terminal, and closes the window and the tab.</p>
+
+<svg viewBox="0 0 820 350" role="img" aria-labelledby="t1">
+<title id="t1">The CLI and the desktop app start the server of an instance and send control requests. The browser tab and the desktop window use the hub. Both ways reach one list of operations in the server, which owns the projects.</title>
+<defs><marker id="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="30" width="190" height="60" rx="6"/><rect x="10" y="240" width="190" height="60" rx="6"/>
+<rect x="300" y="20" width="220" height="300" rx="6"/>
+<rect x="620" y="30" width="190" height="60" rx="6"/><rect x="620" y="240" width="190" height="60" rx="6"/>
+<rect x="320" y="60" width="180" height="40" rx="4"/><rect x="320" y="120" width="180" height="40" rx="4"/><rect x="320" y="200" width="180" height="100" rx="4"/>
+<g marker-end="url(#m)"><path d="M200 60 317 78"/><path d="M200 260 317 92"/><path d="M410 100v97"/><path d="M460 160v37"/></g>
+<g marker-end="url(#m)" marker-start="url(#m)"><path d="M617 60 503 132"/><path d="M617 260 503 148"/></g>
+<path d="M203 288H300M520 288H617" stroke-dasharray="4 4"/>
+</g>
+<g fill="currentColor" font-family="system-ui, sans-serif" font-size="14" text-anchor="middle">
+<text x="105" y="56">CLI</text><text x="105" y="76">web, project add, stop</text>
+<text x="105" y="266">desktop app</text><text x="105" y="286">Proton, native</text>
+<text x="410" y="42" font-weight="600">server of one instance</text>
+<text x="410" y="85">/control, with the secret</text><text x="410" y="145">/hub, with the session</text>
+<text x="410" y="228">one list of operations</text><text x="410" y="252">projects and login</text><text x="410" y="276">the embedded UI</text>
+<text x="715" y="56">browser tab</text><text x="715" y="76">Rabbita UI</text>
+<text x="715" y="266">Proton window</text><text x="715" y="286">the same Rabbita UI</text>
+<text x="250" y="330" font-size="12">Proton's native bridge, for the folder dialog only</text>
+</g></svg>
+
+<h3 id="srv-1">SRV-1. One server for each instance, in the background</h3>
+<p>The command finds no running server, so it starts itself again with <code>serve</code> as a process without a window. The server takes an exclusive lock
+on <code>server.lock</code>, reads <code>projects.json</code>, binds <code>127.0.0.1:3090</code>, and writes <code>server.json</code>. The command reads that file until a
+status request succeeds, for a maximum of 10 seconds.</p>
+<p>The lock decides who is the server, and the operating system releases it after a crash. A process ID in a file cannot do that. If two commands
+start two servers, the second process does not get the lock and ends, and both commands find the first one.</p>
+<p>A server that cannot start writes the reason to <code>server.json</code> in place of its address. The command then reports the reason at once, for example the
+port that another program uses, and does not wait 10 seconds.</p>
+<p>Alternatives: a server in the desktop app, as in SeekMoon, ends with the window. In a trial, a window that the user moved also stopped a
+server in its process for 35 seconds. A server in the terminal, as in DeepSeek's harness, ends with the terminal.</p>
+
+<h3 id="srv-2">SRV-2. The folder of the instance holds everything</h3>
+<table>
+<thead><tr><th>File</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>server.lock</code></td><td>Empty. The server holds the lock.</td></tr>
+<tr><td><code>server.json</code></td><td>A format number, and then the port, the version and the secret of the server, or the reason why it did not start</td></tr>
+<tr><td><code>server.log</code></td><td>The output of the background process. A new start replaces it.</td></tr>
+<tr><td><code>projects.json</code></td><td>A format number, the next ID, and for each project the ID, the path and two times</td></tr>
+</tbody></table>
+<p>A write goes to a new file that then replaces the old one, so a crash leaves a complete file. A stable build and a nightly build never
+read each other's files, so nightly can change a format. One shared folder with a lock for each channel would make that unsafe.</p>
+
+<h3 id="con-1">CON-1. The contract is Proton's, and the hub is only the wire</h3>
+<p>The package <code>pkgs/contracts/app</code> defines each command and event with <code>proton_contract</code>, as SeekMoon and the Proton templates do. The
+UI calls them with <code>proton_rabbita</code>. One file in <code>apps/web</code> gives Proton's client a connection that uses the hub, and one file in
+<code>pkgs/server</code> maps hub calls to the operations. No other file names SignalR.</p>
+<p>A hub method has the name of the Proton command (<code>app:</code> and the command name) and one JSON argument. I tried this: a command, an event and a
+typed failure passed between a JavaScript page and a wasm server.</p>
+<p>The first version of this design started from the SignalR hub contract. Then each native feature of the window needs a second client with
+another shape, so the order is now the other way round.</p>
+
+<h3 id="con-2">CON-2. One list of operations, with two ways in</h3>
+<p>The server has one table from a command name to a handler that reads JSON and gives JSON. The hub and the control request
+<code>POST /control/call?command=add_project&amp;request={…}</code> both use this table. When Ana runs <code>mission-control project add ../site</code>, the CLI
+makes the path absolute and calls <code>add_project</code>, which is the call that the <code>Add project…</code> dialog makes. The server then sends
+<code>projects_changed</code> to each view.</p>
+<p>A new operation needs one definition, one handler, and then a CLI verb and a UI action that use it. A separate REST path for each operation would
+give a second definition that can become different.</p>
+<p>The request is a query value because the fallback handler has no body. A path fits. A large request, such as a prompt for an agent, does
+not fit, so that step must first add request bodies to moon-lander.</p>
+
+<h3 id="acc-1">ACC-1. A secret for programs, a link for views</h3>
+<p>The CLI reads the secret from <code>server.json</code> and sends it in the header <code>X-Mission-Control-Secret</code> of each control request. It asks for a link and
+gets <code>http://127.0.0.1:3090/?access_token=…</code>. The browser opens it. The server checks the token, makes a session, sets the cookie
+<code>mc_stable_3090</code>, and redirects to <code>/#/projects/1</code>.</p>
+<p>The server runs for days, so a link works for 10 minutes only. A token for one use is stricter, but then the link in the
+terminal does not open a second browser. Cookies do not depend on the port, so the port and the instance are in the name of the cookie.</p>
+<p>Each request must have the <code>Host</code> <code>127.0.0.1:&lt;port&gt;</code>, which stops a name that points to the local machine. An <code>Origin</code> must be the origin of the
+server, which stops a WebSocket from another site, because browsers have no CORS check for a WebSocket.</p>
+
+<h3 id="prj-1">PRJ-1. The server owns the list, and the command selects the project</h3>
+<p>Ana gave a folder, so the CLI calls <code>add_project</code> and <code>open_project</code>, and asks for a link to that project. Without a folder, the CLI reads the
+list and selects the nearest project that contains the current folder, or the project with the latest open time. These rules are pure
+functions in <code>pkgs/server/core</code>, which the CLI and the desktop app both use.</p>
+<p>The server makes a path canonical with the file system before it compares it. Windows paths compare without a difference between upper case
+and lower case. The open project is in the address of the page (<code>#/projects/1</code>), so each view has its own and a reload keeps it.</p>
+
+<h3 id="ui-1">UI-1. The page comes from the server, also for the window</h3>
+<p>Ana runs <code>mission-control desktop</code>. The app finds the running server, asks for a link with the kind <code>desktop</code>, and opens a Proton window on it.
+Proton gives its native bridge to the address with which a window opens. I tried this: one page called the hub and a native command.
+The page and the server always have the same version.</p>
+<p>The window uses the bridge for one command, the folder dialog. Because the origin has native rights, the server must not give project files from
+it (<code>app/access</code>).</p>
+
+<h3 id="ui-2">UI-2. One list of actions for the buttons and the palette</h3>
+<p>The UI has one function that gives the actions for the current model: open each project, add, remove, and stop. A button and a palette entry
+for the same action send the same message. The palette uses the <code>command_dialog</code> of <code>rui</code>, which has the focus, the keys and the groups. We give
+it our own filter, because its filter finds only one connected text, and <code>project add</code> must find <code>Add project…</code>.</p>
+<p>Ctrl+K is the shortcut that the UI shows. VS Code's Ctrl+Shift+P also works, but Firefox keeps it for a private window. A second mode with a
+<code>&gt;</code> prefix, as in VS Code, has no use while the list is short.</p>
+
+<h3 id="ui-3">UI-3. The UI owns the reconnect loop</h3>
+<p>The hub client does not reconnect, and it does not repeat events. The UI keeps one client value for its whole life, connects again at once, after
+1, 2 and 5 seconds and then each 5 seconds, and puts its event listeners on each new connection. After each connection it reads the instance
+and the projects again. After a failed try it requests <code>/session</code>. The status 403 means that the server started again, and the loop ends.</p>
+<p>Only the stop from the UI sends the event <code>app_stopping</code>. After <code>mission-control stop</code>, the views reconnect, because a user often stops and starts
+to change the version.</p>
+
+<h3 id="ui-4">UI-4. The bundle is a committed source file</h3>
+<p><code>mise run web:bundle</code> builds <code>apps/web</code> and writes <code>pkgs/server/ui/bundle.mbt</code>. A package from mooncakes.io must contain the bundle, and
+<code>moonx</code> installs only packages. <code>mise run validate</code> builds the UI again and compares. The bundle is about 400 KB and changes with each change of
+the UI. A download at the first start needs a network and a second trust decision.</p>
+
+<h3 id="dsk-1">DSK-1. The desktop app is a separate module</h3>
+<p><code>apps/desktop-host</code> has its own <code>moon.work</code>, because a workspace member with Proton makes each build need CEF. It contains the server package and
+starts its own executable with <code>serve</code>, so it works without the CLI. Its rules, such as the arguments and the file that names its instance, are
+in the published module <code>apps/desktop</code>, which CI tests on each target.</p>
+<p>The Proton identifier is <code>dev.moonrockz.mission-control.&lt;instance&gt;</code>. Proton uses it for the rule of one app and for the browser data, so instances are
+separate there also. When a second app starts, it first asks the server to show the project in the open window, and then Proton ends it and
+raises the first window.</p>
+
+<h3 id="cli-1">CLI-1. The command package stays pure</h3>
+<p><code>apps/cli/command</code> builds on four targets and gets its world from <code>Host</code>. The new commands get a <code>Launcher</code> trait there, with operations such
+as start, link, call and stop. The executable gives the real one, and tests give one in memory. <code>serve</code> does not end, so <code>Host</code> also gets a
+function that writes a line at once.</p>
+<p>The check that refuses Windows moves from each command to the <code>kb</code> and <code>config</code> commands only.</p>
+
+<h2 id="tests">Tests</h2>
+<ul>
+<li>The rules are pure and have unit tests beside them, on four targets. The project list has property laws in <code>tests/launch-laws</code>.</li>
+<li><code>tests/launch-acceptance</code> runs the real CLI as a process, in a temporary home for each scenario, for the native CLI and the wasm CLI. CI runs it on
+Linux, Windows and macOS.</li>
+<li>A browser test opens a real link, uses the palette, and stops the server.</li>
+<li>CI type-checks the desktop app. The window is checked by hand, because CI has no CEF in this change.</li>
+</ul>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A MoonBit server ends when its terminal closes on Linux or macOS. This is tried on Windows only</td><td>The first task is a trial on both. If it fails, the CLI starts
+the server through <code>setsid</code> or <code>nohup</code>.</td></tr>
+<tr><td>The UI bundle is different on two machines, and the check fails without a change</td><td>The task builds it on Windows and Linux before it adds the check.</td></tr>
+<tr><td>A process with the rights of the user reads the secret</td><td>Accepted. That process can also read the files of the user.</td></tr>
+<tr><td>A <code>project list</code> in a script leaves a server in the background</td><td>Accepted. The server owns the list. The README says so, and <code>stop</code> ends it.</td></tr>
+<tr><td>Proton has no Windows ARM or Linux ARM build</td><td>The x64 app runs under emulation on Windows ARM. On Linux ARM, <code>web</code> is the way in.</td></tr>
+<tr><td>New cases in <code>Command</code> break a consumer that matches all cases</td><td>The version is below 1.0, and the changelog says so.</td></tr>
+</tbody></table>
+
+<h2 id="migration">Migration plan</h2>
+<p>The change adds commands and has no old data. It lands in this order, and each step leaves a product that can be released: the contract and the
+server, the UI and its bundle, then <code>web</code>, <code>status</code>, <code>stop</code>, <code>serve</code> and <code>project</code>, and then the desktop app with <code>desktop</code>. A release
+without the last step has no <code>desktop</code> command. To roll back, a user runs <code>mission-control stop</code> and installs the older version. The old
+version does not read the new folder.</p>
+</main>
+</body>
+</html>
