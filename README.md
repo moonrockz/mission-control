@@ -101,7 +101,8 @@ Every task is a MoonBit script in `scripts/*.mbtx`, run with `moonx`, so one scr
 mise run check                 # lint, validate, test, build
 mise run lint                  # yamllint, moon fmt --check, moon check
 mise run format                # moon fmt
-mise run validate              # package structure and versions
+mise run validate              # package structure, versions and the UI bundle
+mise run web:bundle            # put the web UI in the server package
 mise run test                  # all targets
 mise run build                 # all targets
 mise run build:native          # native release build
@@ -152,7 +153,7 @@ commands and the migration from `scripts/openspec-ext.mbtx` are in
 
 All modules except the tools CLI (`apps/tools`, see its README) share one version. The root `moon.mod` is the source of truth. `mise run validate:versions` fails when a module, a sibling import or the contract version text (`current_version` in `pkgs/contracts`) has another version.
 
-`mise run release:prepare [X.Y.Z]` computes the next version with git-cliff, sets the version, prepends a section to `CHANGELOG.md`, commits `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft pull request. `--local` stops before the push. Replace the highlights comment, push, then run `mise run release:refresh`. Merge that pull request. The Release workflow publishes the modules to mooncakes.io and creates the GitHub release. A pull request run and a manual run with `dry_run` do not publish.
+`mise run release:prepare [X.Y.Z]` computes the next version with git-cliff, sets the version, writes the UI bundle, prepends a section to `CHANGELOG.md`, commits `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft pull request. `--local` stops before the push. Replace the highlights comment, push, then run `mise run release:refresh`. Merge that pull request. The Release workflow publishes the modules to mooncakes.io and creates the GitHub release. A pull request run and a manual run with `dry_run` do not publish.
 
 The first push of this repository does not run the release plan. `CHANGELOG.md` has no section until `release:prepare` writes one.
 

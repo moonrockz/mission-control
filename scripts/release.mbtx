@@ -36,8 +36,8 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 
 ///|
 /// Release tooling. A release is a pull request that sets one version across the workspace, with
-/// `scripts/versions.mbtx`, and adds its section to CHANGELOG.md. The root `moon.mod` is the source of
-/// truth for the version.
+/// `scripts/versions.mbtx`, writes the UI bundle, and adds its section to CHANGELOG.md. The root `moon.mod`
+/// is the source of truth for the version.
 ///
 /// Usage:
 ///   release.mbtx version              print the next version (git-cliff)
@@ -822,6 +822,17 @@ fn refresh_branch(branch : String, version : Version) -> Result[String, String] 
 }
 
 ///|
+/// The task scripts that give the working tree the version of the release, with their arguments. The UI
+/// bundle comes after the version, so the release has the script that its own sources make.
+fn version_steps(version : Version) -> Array[Array[String]] {
+  [
+    ["versions.mbtx", "set", "\{version}"],
+    ["versions.mbtx", "check", "\{version}"],
+    ["web-bundle.mbtx"],
+  ]
+}
+
+///|
 /// The `gh` arguments that open the release pull request. It opens as a
 /// draft: a reviewer that reviews a pull request when it opens (Codex) then
 /// waits until `release:refresh` marks it ready, after the highlights.
@@ -1188,8 +1199,9 @@ async fn prepare(requested : String?, local_only : Bool) -> Unit {
   }
   let branch = "release/\{tag}"
   run_or_fail("git", ["switch", "-c", branch])
-  run_or_fail("moonx", ["scripts/versions.mbtx", "set", "\{version}"])
-  run_or_fail("moonx", ["scripts/versions.mbtx", "check", "\{version}"])
+  for step in version_steps(version) {
+    run_or_fail("moonx", ["scripts/\{step[0]}", ..step[1:]])
+  }
   // `git cliff --prepend` fails when the file does not exist; the first release starts an empty one.
   if !@fs.exists(changelog_path) {
     @fs.write_file(changelog_path, "")
@@ -1766,6 +1778,13 @@ fn version_option(text : String) -> Version? raise {
 impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
   setup.given1("the publication script is:", fn(doc : @moonspec.DocString) {
     self.text = doc.content
+  })
+  setup.then2("preparing {string} runs the scripts:", fn(
+    version : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    let lines = version_steps(version_of(version)).map(args => args.join(" "))
+    @expect.expect(lines.join("\n")).to_equal(doc.content)
   })
   setup.then1("the publication modules are {string}", fn(
     expected : String,

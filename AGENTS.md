@@ -25,6 +25,8 @@ Write task and automation scripts in MoonBit, as standalone `.mbtx` scripts, not
 
 `mise run lint` and `mise run validate` must pass before a push. `mise run test:browser` runs the OKF browser store checks in headless Chromium, WebKit and Firefox (`-- --install` installs the three browsers first). The git hooks are managed by [lefthook](https://lefthook.dev/) and defined in `lefthook.yml`. Install them once with `mise run hooks:install`. The pre-commit hook runs `moon fmt --check` and `moon check --deny-warn`. The pre-push hook runs lint, validate and test. `mise run check` runs lint, validate, test and build, which is what CI runs.
 
+`pkgs/server/ui/bundle.mbt` is the minified script of `apps/web`. `mise run web:bundle` makes it. Run it after each change of `apps/web`, of a package that it uses, or of the MoonBit or Bun version, and commit the file with the change. `mise run validate` fails when the file is old. A comment can also change the script, because it has the line numbers of some calls. Do not edit the file, and do not merge it by hand: run the task again.
+
 ## Working rules
 
 - Commits use Conventional Commits, in plain English, with no AI attribution and no `Co-Authored-By` lines.
@@ -149,7 +151,7 @@ Other repositories use this extension. Mission Control does not use it for its o
 - `pkgs/okf` (`moonrockz/okf`) reads, queries, validates and edits OKF v0.3 bundles (with v0.2 compatibility) on top of `moonrockz/mdc`. The core is pure and synchronous; storage, index and search providers are async traits in `moonrockz/okf/provider`, with in-memory, file system (`fs`, native and wasm), Node.js (`fs/node`), browser (`fs/browser`) and IndexedDB (`idb`) stores. Producer conventions go in profiles; `moonrockz/okf/openspec` is the shipped OpenSpec profile. The morphir profile exists only in `tests/okf-acceptance`.
 - `tests` (`moonrockz/mission-control-tests`) contains acceptance suites and property laws. It is a workspace member and is excluded from both publish lists.
 - `apps/cli` (`moonrockz/mission-control-cli`) is the `mission-control` command. `preferred_target` is `wasm`, so `moonx` runs it.
-- `apps/web` (`moonrockz/mission-control-web`) is the Rabbita page. It is JavaScript only and mounts into the element `app`.
+- `apps/web` (`moonrockz/mission-control-web`) is the Rabbita page. It is JavaScript only and mounts into the element `app`. The server has its script in `pkgs/server/ui/bundle.mbt` (`mise run web:bundle`).
 - `apps/desktop` (`moonrockz/mission-control-desktop`) defines the Proton command `mission-control.version` and the HTML document. It imports `moonbit-community/proton_contract`. It does not import `moonbit-community/proton`, because that link needs the CEF SDK.
 
 `apps/web` sets `supported_targets = "js"` in `moon.mod` and in `moon.pkg`. `scripts/test.mbtx` reads the `moon.pkg` line and skips the package on other targets.
@@ -160,7 +162,7 @@ Mission Control publishes to mooncakes.io and GitHub Releases, and records every
 
 - `mise run release:status` checks that main, the tags, the GitHub release and mooncakes.io agree. Each problem it prints names the command that fixes it.
 - All modules except `apps/tools` share one version. The root `moon.mod` is the source of truth. `mise run validate:versions` fails when a module, a sibling import or the contract version text (`current_version` in `pkgs/contracts`) has another version. `moonx scripts/versions.mbtx set X.Y.Z` rewrites them. The first release is `0.0.1`.
-- To release, run `mise run release:prepare [X.Y.Z]` on a clean working tree. It computes the next version with git-cliff (`cliff.toml`), sets the version everywhere, prepends the section to `CHANGELOG.md`, commits `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft pull request. `--local` stops before the push.
+- To release, run `mise run release:prepare [X.Y.Z]` on a clean working tree. It computes the next version with git-cliff (`cliff.toml`), sets the version everywhere, writes the UI bundle, prepends the section to `CHANGELOG.md`, commits `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft pull request. `--local` stops before the push.
 - Replace the highlights comment in `CHANGELOG.md` with a few sentences. Push, then run `mise run release:refresh`. Then merge. Do not bump the version in another pull request.
 - The merge changes `moon.mod` on main, so the Release workflow (`.github/workflows/release.yml`) runs. The jobs are `plan`, `validate`, `build-windows`, `build`, `smoke`, `publish` and `release`.
 - `build` cross-compiles four native binaries with `moonx moonrockz/zig-cross@0.4.1`. Windows is built on a Windows runner. A cross-built Windows binary reads its arguments wrongly.

@@ -9,6 +9,16 @@ moon build apps/web --target js --release
 
 This package is JavaScript only. The build makes one script, `_build/js/release/build/moonrockz/mission-control-web/mission-control-web.js`.
 
+## The bundle
+
+The server has a small form of this script in `pkgs/server/ui/bundle.mbt`. After each change of this package, run:
+
+```shell
+mise run web:bundle
+```
+
+Commit the file with the change. `mise run validate` makes the script again and fails when the file is old.
+
 ## The page
 
 The server of Mission Control gives the page. The script needs:

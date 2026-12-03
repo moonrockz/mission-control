@@ -1,1 +1,7 @@
 // The page that the server gives is a text, so this package builds on each target.
+
+// The script of the UI has lines with more than 65535 characters. The compiler cannot give the
+// place of a fault after that column, but the text stays complete (a test of `scripts/web-bundle.mbtx`
+// shows this). Remove this override when `bun` can limit the length of a line.
+
+warnings = "-text_segment_excceed"

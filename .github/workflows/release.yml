@@ -37,6 +37,7 @@ on:
       - scripts/publish.mbtx
       - scripts/dist.mbtx
       - scripts/versions.mbtx
+      - scripts/web-bundle.mbtx
       - scripts/credentials.mbtx
       - apps/cli/**
       - apps/web/**
