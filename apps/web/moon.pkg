@@ -16,6 +16,8 @@ import {
 import {
   "moonbit-community/proton_contract",
   "moonbitlang/core/async",
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/debug",
 } for "wbtest"
 
 supported_targets = "js"

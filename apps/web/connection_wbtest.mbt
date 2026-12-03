@@ -1,10 +1,16 @@
 ///|
-/// A server in memory. It can start and stop, as the real one does.
+/// A server in memory, and the time and the log of its page. It can start and stop,
+/// as the real one does.
 priv struct TestServer {
   mut runs : Bool
   mut line : TestLine?
   /// The number of connections that opened.
   mut opened : Int32
+  /// The time in milliseconds. It moves only when a connection ends.
+  mut now : Int64
+  /// The time before each try.
+  delays : Array[Int32]
+  log : Array[String]
 }
 
 ///|
@@ -34,9 +40,11 @@ fn TestServer::stop(self : TestServer) -> Unit {
 }
 
 ///|
-/// Ends the connection. The server continues.
-fn TestServer::drop_line(self : TestServer) -> Unit {
+/// Ends the connection. The server continues. The connection was open for `after`
+/// milliseconds, and without a value it was a long one.
+fn TestServer::drop_line(self : TestServer, after~ : Int64 = 5000) -> Unit {
   if self.line is Some(line) {
+    self.now += after
     line.ended = true
     line.end.broadcast()
   }
@@ -85,7 +93,37 @@ async fn TestServer::open(
 
 ///|
 fn test_server(runs~ : Bool) -> TestServer {
-  { runs, line: None, opened: 0, }
+  { runs, line: None, opened: 0, now: 0, delays: [], log: [], }
+}
+
+///|
+/// Waits longer than each test.
+async fn never() -> Unit {
+  @async.sleep(3600000)
+}
+
+///|
+/// Writes down the time before a try, and does not wait for it. The limit of a try
+/// does not come.
+async fn TestServer::sleep(self : TestServer, delay : Int32) -> Unit {
+  if delay == open_limit {
+    never()
+  }
+  self.delays.push(delay)
+  @async.pause()
+}
+
+///|
+/// A connection to this server, with the time of the test.
+fn TestServer::connection(
+  self : TestServer,
+  session~ : async () -> SessionCheck = () => Valid,
+  sleep~ : async (Int32) -> Unit = delay => self.sleep(delay),
+  open~ : async (async (Line) -> Unit) -> Unit = body => self.open(body),
+) -> Connection {
+  Connection::over(open, session, sleep~, now=() => self.now, log=text => {
+    self.log.push(text)
+  })
 }
 
 ///|
@@ -102,7 +140,7 @@ let wait : @proton_contract.Command[String, String] = @proton_contract.command(
 let changed : @proton_contract.Event[String] = @proton_contract.event("changed")
 
 ///|
-/// Gives other tasks time to run. No test waits for a real delay.
+/// Gives other tasks time to run. No test waits for a delay of the connection.
 async fn settle() -> Unit {
   for _ in 0..<20 {
     @async.pause()
@@ -148,6 +186,15 @@ test "the UI tries at once, after 1, 2 and 5 seconds, and then each 5 seconds" {
 }
 
 ///|
+test "a connection is long when it was open for 5 seconds" {
+  let is_long = (time : Int64) => OpenTime::of_milliseconds(time) is Long
+  // A clock that the user sets back gives a time below 0.
+  assert_eq([-1L, 0, 4999, 5000, 3600000].map(is_long), [
+    false, false, false, true, true,
+  ])
+}
+
+///|
 test "each event gives the next state and the number of failed tries" {
   let states : Array[ConnectionState] = [
     Connecting,
@@ -158,8 +205,17 @@ test "each event gives the next state and the number of failed tries" {
   ]
   // Each row gives, for one event, the next state of each state above.
   let table : Array[(ConnectionEvent, Array[ConnectionState], Int32)] = [
-    (Opened, [Connected, Connected, Connected, Restarted, Stopped], 0),
-    (Lost, [Reconnecting, Reconnecting, Reconnecting, Restarted, Stopped], 3),
+    (Opened, [Connected, Connected, Connected, Restarted, Stopped], 3),
+    (
+      Lost(Short),
+      [Reconnecting, Reconnecting, Reconnecting, Restarted, Stopped],
+      3,
+    ),
+    (
+      Lost(Long),
+      [Reconnecting, Reconnecting, Reconnecting, Restarted, Stopped],
+      0,
+    ),
     (
       TryFailed(Valid),
       [Reconnecting, Reconnecting, Reconnecting, Restarted, Stopped],
@@ -191,7 +247,7 @@ test "each event gives the next state and the number of failed tries" {
 ///|
 test "a call with no connection fails at once" {
   let server = test_server(runs=true)
-  let connection = Connection::over(body => server.open(body), () => Valid)
+  let connection = server.connection()
   let failure = failure_now(connection, echo)
   assert_true(failure.val is Some(TransportFailure(_)))
 }
@@ -199,7 +255,7 @@ test "a call with no connection fails at once" {
 ///|
 async test "a call gets the reply of the server" {
   let server = test_server(runs=true)
-  let connection = Connection::over(body => server.open(body), () => Valid)
+  let connection = server.connection()
   let states = states_of(connection, () => {
     assert_eq(connection.client.invoke(echo, "hello"), "hello")
   })
@@ -209,7 +265,7 @@ async test "a call gets the reply of the server" {
 ///|
 async test "a call works when the UI learns that it is connected" {
   let server = test_server(runs=true)
-  let connection = Connection::over(body => server.open(body), () => Valid)
+  let connection = server.connection()
   let replies = []
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => {
@@ -234,7 +290,7 @@ async test "a call works when the UI learns that it is connected" {
 ///|
 async test "a call that waits fails when the connection ends" {
   let server = test_server(runs=true)
-  let connection = Connection::over(body => server.open(body), () => Valid)
+  let connection = server.connection()
   let failures = []
   ignore(
     states_of(connection, () => {
@@ -259,7 +315,7 @@ async test "a call that waits fails when the connection ends" {
 ///|
 async test "each listener gets each event one time, also after a second connection" {
   let server = test_server(runs=true)
-  let connection = Connection::over(body => server.open(body), () => Valid)
+  let connection = server.connection()
   let got = []
   let listen = (name : String) => {
     connection.client.subscribe(changed, text => got.push("\{name} \{text}"), error => {
@@ -286,7 +342,7 @@ async test "each listener gets each event one time, also after a second connecti
 ///|
 async test "a listener of a new event gets it on the open connection" {
   let server = test_server(runs=true)
-  let connection = Connection::over(body => server.open(body), () => Valid)
+  let connection = server.connection()
   let got = []
   ignore(
     states_of(connection, () => {
@@ -304,7 +360,7 @@ async test "a listener of a new event gets it on the open connection" {
 ///|
 test "an event name that a hub cannot have fails when the UI subscribes" {
   let server = test_server(runs=true)
-  let connection = Connection::over(body => server.open(body), () => Valid)
+  let connection = server.connection()
   let event : @proton_contract.Event[String] = @proton_contract.event(
     "two words",
   )
@@ -318,16 +374,14 @@ test "an event name that a hub cannot have fails when the UI subscribes" {
 }
 
 ///|
-async test "the loop waits longer after each failed try, and starts again at 0 after a connection" {
+async test "the loop waits longer after each failed try, and starts again at 0 after a long connection" {
   let server = test_server(runs=false)
-  let delays = []
-  let connection = Connection::over(body => server.open(body), () => NoAnswer, sleep=delay => {
-    delays.push(delay)
+  let connection = server.connection(session=() => NoAnswer, sleep=delay => {
+    server.sleep(delay)
     // The server starts before the sixth try, and again before the ninth.
-    if delays.length() is (6 | 9) {
+    if server.delays.length() is (6 | 9) {
       server.start()
     }
-    @async.pause()
   })
   let states = states_of(connection, () => {
     settle()
@@ -341,20 +395,151 @@ async test "the loop waits longer after each failed try, and starts again at 0 a
     Reconnecting,
     Connected,
   ])
-  assert_eq(delays, [0, 1000, 2000, 5000, 5000, 5000, 0, 1000, 2000])
+  assert_eq(server.delays, [0, 1000, 2000, 5000, 5000, 5000, 0, 1000, 2000])
+}
+
+///|
+async test "a server that drops each connection gets a try after 1, 2 and 5 seconds, and then each 5 seconds" {
+  let server = test_server(runs=true)
+  let checks = Ref(0)
+  let connection = server.connection(
+    session=() => {
+      checks.val += 1
+      Valid
+    },
+    open=body => {
+      server.open(line => {
+        server.drop_line(after=0)
+        body(line)
+      })
+    },
+    sleep=delay => {
+      if server.opened == 5 && delay != open_limit {
+        never()
+      }
+      server.sleep(delay)
+    },
+  )
+  let states = states_of(connection, () => settle())
+  assert_eq(server.delays, [0, 1000, 2000, 5000, 5000])
+  // As after a failed try, the UI asks for the session.
+  assert_eq(checks.val, 5)
+  assert_eq(states.length(), 11)
+}
+
+///|
+async test "a connection of 5 seconds gives a try at once, and a shorter one does not" {
+  for row in [(4999L, 1000, 1), (5000L, 0, 0)] {
+    let (after, delay, checks_after) = row
+    let server = test_server(runs=true)
+    let checks = Ref(0)
+    let connection = server.connection(session=() => {
+      checks.val += 1
+      Valid
+    })
+    let states = states_of(connection, () => server.drop_line(after~))
+    assert_eq(states, [Connecting, Connected, Reconnecting, Connected])
+    assert_eq(server.delays, [0, delay])
+    assert_eq(checks.val, checks_after)
+  }
+}
+
+///|
+async test "the delays continue after a short connection, and not after a long one" {
+  let server = test_server(runs=false)
+  let connection = server.connection(sleep=delay => {
+    server.sleep(delay)
+    if server.delays.length() == 3 {
+      server.start()
+    }
+  })
+  ignore(
+    states_of(connection, () => {
+      server.drop_line(after=4999)
+      settle()
+      server.drop_line()
+      settle()
+      server.drop_line(after=0)
+    }),
+  )
+  assert_eq(server.delays, [0, 1000, 2000, 5000, 0, 1000])
+}
+
+///|
+async test "a server that started again ends the loop also after a short connection" {
+  let server = test_server(runs=true)
+  let connection = server.connection(session=() => Invalid)
+  let states = states_of(connection, () => server.drop_line(after=4999))
+  assert_eq(states, [Connecting, Connected, Reconnecting, Restarted])
+  assert_eq(server.opened, 1)
+}
+
+///|
+async test "a try that gets no answer ends after 10 seconds" {
+  let server = test_server(runs=true)
+  let limits = []
+  let connection = server.connection(
+    open=body => {
+      if limits.length() < 2 {
+        never()
+      }
+      server.open(body)
+    },
+    sleep=delay => {
+      // The third try opens a connection, and its limit does not come.
+      if delay == 10000 && limits.length() < 2 {
+        limits.push(delay)
+      } else {
+        server.sleep(delay)
+      }
+    },
+  )
+  let states = states_of(connection, () => ())
+  assert_eq(limits, [10000, 10000])
+  assert_eq(server.delays, [0, 1000, 2000])
+  assert_eq(states, [Connecting, Reconnecting, Connected])
+  assert_eq(server.log, [
+    "No connection to Mission Control: the server did not answer in 10 seconds",
+    "No connection to Mission Control: the server did not answer in 10 seconds",
+  ])
+}
+
+///|
+async test "the limit of a try does not end an open connection" {
+  let server = test_server(runs=true)
+  let limit = @async.Cond()
+  let connection = server.connection(sleep=delay => {
+    if delay == open_limit {
+      limit.wait()
+    } else {
+      server.sleep(delay)
+    }
+  })
+  let states = states_of(connection, () => {
+    limit.broadcast()
+    settle()
+    assert_eq(connection.client.invoke(echo, "hello"), "hello")
+  })
+  assert_eq(states, [Connecting, Connected])
+}
+
+///|
+async test "the cause of a failed try goes to the log" {
+  let server = test_server(runs=false)
+  let connection = server.connection(session=() => Invalid)
+  ignore(states_of(connection, () => ()))
+  assert_eq(server.log.length(), 1)
+  assert_true(server.log[0].contains("ServerDown"))
 }
 
 ///|
 async test "the UI learns of a loss before the old connection is closed" {
   let server = test_server(runs=true)
-  let connection = Connection::over(
-    body => {
-      server.open(body)
-      // The hub client can need a second to close its WebSocket.
-      @async.sleep(3600000)
-    },
-    () => Valid,
-  )
+  let connection = server.connection(open=body => {
+    server.open(body)
+    // The hub client can need a second to close its WebSocket.
+    never()
+  })
   let states = states_of(connection, () => server.drop_line())
   assert_eq(states, [Connecting, Connected, Reconnecting])
 }
@@ -363,23 +548,19 @@ async test "the UI learns of a loss before the old connection is closed" {
 async test "a refused session ends the loop" {
   let server = test_server(runs=true)
   let checks = Ref(0)
-  let connection = Connection::over(
-    body => server.open(body),
-    () => {
-      checks.val += 1
-      if checks.val == 2 {
-        Invalid
-      } else {
-        NoAnswer
-      }
-    },
-    sleep=_ => @async.pause(),
-  )
+  let connection = server.connection(session=() => {
+    checks.val += 1
+    if checks.val == 2 {
+      Invalid
+    } else {
+      NoAnswer
+    }
+  })
   let states = []
   @async.with_task_group(group => {
     let run = group.spawn(() => (connection.run)(state => states.push(state)))
     settle()
-    // A loss with a good next try asks nothing.
+    // A loss of a long connection with a good next try asks nothing.
     server.drop_line()
     settle()
     assert_eq(server.opened, 2)
@@ -404,14 +585,10 @@ async test "a refused session ends the loop" {
 ///|
 async test "a session check that fails has no answer" {
   let server = test_server(runs=false)
-  let connection = Connection::over(
-    body => server.open(body),
-    () => {
-      server.start()
-      raise ServerDown
-    },
-    sleep=_ => @async.pause(),
-  )
+  let connection = server.connection(session=() => {
+    server.start()
+    raise ServerDown
+  })
   let states = states_of(connection, () => ())
   assert_eq(states, [Connecting, Reconnecting, Connected])
 }
@@ -419,11 +596,11 @@ async test "a session check that fails has no answer" {
 ///|
 async test "a stop ends the loop in each step" {
   // The step is a connection, a wait for a try, or a session check.
-  let never : async () -> Unit = () => @async.sleep(3600000)
+
   let steps : Array[
     (TestServer, async () -> SessionCheck, async (Int32) -> Unit),
   ] = [
-    (test_server(runs=true), () => Valid, _ => @async.pause()),
+    (test_server(runs=true), () => Valid, delay => if delay > 0 { never() }),
     (test_server(runs=false), () => Valid, delay => if delay > 0 { never() }),
     (
       test_server(runs=false),
@@ -431,16 +608,12 @@ async test "a stop ends the loop in each step" {
         never()
         Valid
       },
-      _ => @async.pause(),
+      delay => if delay > 0 { never() },
     ),
   ]
   for step in steps {
     let (server, session, sleep) = step
-    let connection = Connection::over(
-      body => server.open(body),
-      session,
-      sleep~,
-    )
+    let connection = server.connection(session~, sleep~)
     let states = []
     @async.with_task_group(group => {
       let run = group.spawn(() => (connection.run)(state => states.push(state)))
@@ -459,7 +632,7 @@ async test "a stop ends the loop in each step" {
 ///|
 async test "a stop before the loop starts gives no try" {
   let server = test_server(runs=true)
-  let connection = Connection::over(body => server.open(body), () => Valid)
+  let connection = server.connection()
   (connection.stopped)()
   let states = []
   (connection.run)(state => states.push(state))
@@ -468,14 +641,15 @@ async test "a stop before the loop starts gives no try" {
 }
 
 ///|
-/// Runs `f` as an event of the page does: with no task of the async runtime.
-extern "js" fn page_event(f : () -> Unit) -> Unit =
-  #| (f) => { setTimeout(f, 0) }
+/// Runs `f` as an event of the page does: with no task of the async runtime. The
+/// promise ends after the event.
+extern "js" fn page_event(f : () -> Unit) -> @js_async.Promise[Unit] =
+  #| (f) => new Promise((done) => setTimeout(() => { f(); done(); }, 0))
 
 ///|
 async test "a call from an event of the page starts in that event" {
   let server = test_server(runs=true)
-  let connection = Connection::over(body => server.open(body), () => Valid)
+  let connection = server.connection()
   let replies_in_event = Ref(None)
   let states = states_of(connection, () => {
     page_event(() => {
@@ -490,8 +664,7 @@ async test "a call from an event of the page starts in that event" {
       )
       // Other tests also wake the runtime, so a later look proves nothing.
       replies_in_event.val = Some(replies.val)
-    })
-    @async.sleep(50)
+    }).wait()
   })
   assert_eq(states, [Connecting, Connected])
   assert_eq(replies_in_event.val, Some(1))
@@ -511,7 +684,7 @@ test "the status of the session request" {
 
 ///|
 async test "a text that is not the URL of a hub fails before the first try" {
-  let connection = Connection::to_hub("/hub", () => Valid)
+  let connection = Connection::to_hub("/hub", ViewKey("a"), () => Valid)
   let states = []
   let failed = try {
     (connection.run)(state => states.push(state))
@@ -521,4 +694,221 @@ async test "a text that is not the URL of a hub fails before the first try" {
   }
   assert_true(failed)
   assert_eq(states, [])
+}
+
+///|
+async test "a listener that comes while a connection opens gets the events of that connection" {
+  let server = test_server(runs=true)
+  let got = []
+  let connected = @async.Cond()
+  @async.with_task_group(group => {
+    let connection : Ref[Connection?] = Ref(None)
+    let opened = server.connection(open=body => {
+      // This task runs at the first wait after the line is given.
+      group.spawn_bg(() => {
+        ignore(
+          connection.val.unwrap().client.subscribe(
+            changed,
+            text => got.push(text),
+            error => got.push(error.message()),
+          ),
+        )
+      })
+      server.open(body)
+    })
+    connection.val = Some(opened)
+    group.spawn_bg(no_wait=true, () => {
+      (opened.run)(state => if state is Connected { connected.broadcast() })
+    })
+    // Not `settle`: its timers hide the time between the line and `Connected`.
+    connected.wait()
+    server.send("app:changed", "\"early\"")
+  })
+  assert_eq(got, ["early"])
+}
+
+///|
+test "the rules of a view key" {
+  let rule = (text : String) => {
+    try {
+      ignore(ViewKey(text))
+      None
+    } catch {
+      error => Some(error)
+    }
+  }
+  // The server makes a key from 32 bytes or more, as URL-safe base64.
+  assert_eq(rule("Vq3_-AZaz09Vq3_-AZaz09Vq3_-AZaz09Vq3_-AZaz0"), None)
+  assert_eq(rule("a"), None)
+  assert_eq(rule("a".repeat(16384)), None)
+  assert_eq(rule("a".repeat(16385)), Some(TooLong))
+  assert_eq(rule(""), Some(Empty))
+  for text in ["a b", "a=", "a+b", "a/b", "a\n", "\u{e9}"] {
+    assert_eq(rule(text), Some(NotUrlSafe))
+  }
+  assert_false(@debug.to_string(ViewKey("topsecret")).contains("topsecret"))
+}
+
+///|
+async test "a page with no key is refused from the start" {
+  let connection = Connection::without_key()
+  let states = []
+  (connection.run)(state => states.push(state))
+  assert_eq(states, [Restarted])
+  assert_true(failure_now(connection, echo).val is Some(TransportFailure(_)))
+}
+
+///|
+/// A hub of Node.js at a free port of `127.0.0.1`. Each request adds its method, its
+/// path and its `Authorization` header to `seen`.
+///
+/// `/session` gives 204, `/refused` gives 403, and `/silent` gets no answer. A connection to `/hub` gets one
+/// event with two values, one good event, and then a Close message whose error text
+/// has the key of the request.
+#external
+priv type NodeHub
+
+///|
+extern "js" fn start_node_hub() -> @js_async.Promise[NodeHub] =
+  #| () => {
+  #|   const http = process.getBuiltinModule("node:http");
+  #|   const crypto = process.getBuiltinModule("node:crypto");
+  #|   const seen = [];
+  #|   const sockets = new Set();
+  #|   const see = (request) => {
+  #|     const path = request.url.split("?")[0];
+  #|     seen.push(`${request.method} ${path} ${request.headers.authorization}`);
+  #|     return path;
+  #|   };
+  #|   const server = http.createServer((request, response) => {
+  #|     const path = see(request);
+  #|     if (path.startsWith("/silent")) return;
+  #|     if (path === "/session") return response.writeHead(204).end();
+  #|     if (path.startsWith("/refused")) return response.writeHead(403).end();
+  #|     response.end(JSON.stringify({
+  #|       negotiateVersion: 1,
+  #|       connectionId: "c",
+  #|       connectionToken: "t",
+  #|       availableTransports: [
+  #|         { transport: "WebSockets", transferFormats: ["Text"] },
+  #|       ],
+  #|     }));
+  #|   });
+  #|   server.on("connection", (socket) => sockets.add(socket));
+  #|   server.on("upgrade", (request, socket) => {
+  #|     see(request);
+  #|     socket.on("error", () => {});
+  #|     const accept = crypto.createHash("sha1")
+  #|       .update(request.headers["sec-websocket-key"])
+  #|       .update("258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+  #|       .digest("base64");
+  #|     socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+  #|       + `Connection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  #|     // One text frame of less than 126 bytes.
+  #|     const send = (message) => {
+  #|       const text = Buffer.from(JSON.stringify(message) + "\x1e");
+  #|       socket.write(Buffer.concat([Buffer.from([0x81, text.length]), text]));
+  #|     };
+  #|     // The first message of the client is the handshake.
+  #|     socket.once("data", () => {
+  #|       send({});
+  #|       send({ type: 1, target: "app:changed", arguments: ["a", "b"] });
+  #|       send({ type: 1, target: "app:changed", arguments: ["good"] });
+  #|       send({ type: 7, error: `Bye, ${request.headers.authorization}` });
+  #|     });
+  #|   });
+  #|   const stop = () => {
+  #|     server.close();
+  #|     for (const socket of sockets) socket.destroy();
+  #|   };
+  #|   return new Promise((done) => server.listen(0, "127.0.0.1", () => {
+  #|     done({ seen, stop, url: `http://127.0.0.1:${server.address().port}` });
+  #|   }));
+  #| }
+
+///|
+extern "js" fn NodeHub::url(self : NodeHub) -> String =
+  #| (hub) => hub.url
+
+///|
+extern "js" fn NodeHub::seen(self : NodeHub) -> FixedArray[String] =
+  #| (hub) => [...hub.seen]
+
+///|
+extern "js" fn NodeHub::stop(self : NodeHub) -> Unit =
+  #| (hub) => hub.stop()
+
+///|
+/// Gives each warning of the console to `log`, until the function that it gives runs.
+extern "js" fn read_console(log : (String) -> Unit) -> () -> Unit =
+  #| (log) => {
+  #|   const warn = console.warn;
+  #|   console.warn = log;
+  #|   return () => { console.warn = warn; };
+  #| }
+
+///|
+async test "each request has the key, and the console gets each cause without it" {
+  let hub = start_node_hub().wait()
+  defer hub.stop()
+  let key = ViewKey("topsecret")
+  let console = []
+  let stop_console = read_console(text => console.push(text))
+  defer stop_console()
+  let checks = []
+  // The session of this connection is refused, so that the loop ends.
+  let connection = Connection::to_hub("\{hub.url()}/hub", key, () => {
+    checks.push(check_session("\{hub.url()}/session", key))
+    Invalid
+  })
+  let got = []
+  ignore(
+    connection.client.subscribe(changed, text => got.push(text), error => {
+      got.push(error.message())
+    }),
+  )
+  let states = []
+  (connection.run)(state => states.push(state))
+  assert_eq(states, [Connecting, Connected, Reconnecting, Restarted])
+  assert_eq(got, ["good"])
+  assert_eq(checks, [Valid])
+  assert_eq(Array::from_fixed_array(hub.seen()), [
+    "POST /hub/negotiate Bearer topsecret", "GET /hub Bearer topsecret", "GET /session Bearer topsecret",
+  ])
+  assert_eq(console, [
+    "Mission Control sent a wrong event app:changed: arguments: expected 1 items, found 2",
+    "The connection to Mission Control ended: Bye, Bearer [REDACTED]",
+  ])
+}
+
+///|
+async test "a hub that refuses or does not answer gives the cause and does not hold the try" {
+  let hub = start_node_hub().wait()
+  defer hub.stop()
+  let causes = [
+    ("refused", "Negotiate failed: HTTP 403 Forbidden"),
+    ("silent", "the server did not answer in 10 seconds"),
+  ]
+  for row in causes {
+    let (path, cause) = row
+    let server = test_server(runs=true)
+    let requests = hub.seen().length()
+    let connection = server.connection(
+      session=() => Invalid,
+      open=hub_at("\{hub.url()}/\{path}", ViewKey("a"), text => {
+        server.log.push(text)
+      }),
+      sleep=delay => {
+        if delay == open_limit {
+          while path == "refused" || hub.seen().length() == requests {
+            @async.pause()
+          }
+        }
+      },
+    )
+    let states = []
+    (connection.run)(state => states.push(state))
+    assert_eq(states, [Connecting, Restarted])
+    assert_eq(server.log, ["No connection to Mission Control: \{cause}"])
+  }
 }

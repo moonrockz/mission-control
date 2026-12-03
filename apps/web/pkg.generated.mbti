@@ -11,11 +11,20 @@ import {
 // Values
 pub fn app() -> @rabbita.Val[@html.Html]
 
-pub async fn check_session(String) -> SessionCheck
+pub async fn check_session(String, ViewKey) -> SessionCheck
 
 pub fn retry_delay(Int32) -> Int32
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ViewKeyError {
+  Empty
+  NotUrlSafe
+  TooLong
+}
+pub fn ViewKeyError::equal(Self, Self) -> Bool
+pub fn ViewKeyError::not_equal(Self, Self) -> Bool
+pub fn ViewKeyError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub struct Connection {
@@ -23,7 +32,8 @@ pub struct Connection {
   run : async ((ConnectionState) -> Unit) -> Unit
   stopped : () -> Unit
 }
-pub fn Connection::to_hub(String, async () -> SessionCheck) -> Self
+pub fn Connection::to_hub(String, ViewKey, async () -> SessionCheck) -> Self
+pub fn Connection::without_key() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ConnectionState {
@@ -48,6 +58,13 @@ pub(all) enum SessionCheck {
 pub fn SessionCheck::equal(Self, Self) -> Bool
 pub fn SessionCheck::not_equal(Self, Self) -> Bool
 pub fn SessionCheck::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type ViewKey
+pub fn ViewKey::ViewKey(String) -> Self raise ViewKeyError
+pub fn ViewKey::equal(Self, Self) -> Bool
+pub fn ViewKey::not_equal(Self, Self) -> Bool
+pub fn ViewKey::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

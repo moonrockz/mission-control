@@ -54,6 +54,54 @@ fn SessionCheck::of_status(status : Int32) -> SessionCheck {
 }
 
 ///|
+/// The rule of a view key that a text breaks. An error never has the text, because
+/// the text can be almost a key.
+#derive(Eq, Debug)
+pub(all) suberror ViewKeyError {
+  /// The text has no characters.
+  Empty
+  /// A character is not a letter from `a` to `z` or `A` to `Z`, a digit, `-` or `_`.
+  NotUrlSafe
+  /// The text has more characters than an access token of a hub can have.
+  TooLong
+}
+
+///|
+pub extend ViewKeyError with Eq::{equal, not_equal}
+
+///|
+pub extend ViewKeyError with @debug.Debug::{to_repr}
+
+///|
+/// The key that the server gave this view with its session. The page sends it with
+/// the cookie in each request for the hub and for the session. Debug text never shows
+/// it, and no function gives its text.
+#derive(Eq, Debug)
+struct ViewKey {
+  token : @signalr.AccessToken
+}
+
+///|
+pub extend ViewKey with Eq::{equal, not_equal}
+
+///|
+pub extend ViewKey with @debug.Debug::{to_repr}
+
+///|
+/// Parses the text of a view key, which is URL-safe base64 without padding.
+pub fn ViewKey::ViewKey(text : String) -> ViewKey raise ViewKeyError {
+  guard !text.is_empty() else { raise Empty }
+  for char in text {
+    guard char is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '-' | '_') else {
+      raise NotUrlSafe
+    }
+  }
+  // The length is the only other rule of an access token.
+  let token = @signalr.AccessToken::parse(text) catch { _ => raise TooLong }
+  { token, }
+}
+
+///|
 /// The time that the server has to answer a session check, in milliseconds.
 let session_check_limit : Int32 = 5000
 
@@ -61,9 +109,11 @@ let session_check_limit : Int32 = 5000
 /// Asks the server for the session of this view. `url` is the complete URL of
 /// `/session`, for example `http://127.0.0.1:3090/session`. The browser adds the
 /// cookie. A failed request, also because of a wrong URL, is `NoAnswer`.
-pub async fn check_session(url : String) -> SessionCheck {
+pub async fn check_session(url : String, key : ViewKey) -> SessionCheck {
   let status = @async.with_timeout_opt(session_check_limit, () => {
-    let (response, _) = @http.get(url)
+    let (response, _) = @http.get(url, headers={
+      "Authorization": "Bearer \{key.token.expose()}",
+    })
     response.code
   }) catch {
     _ => None
@@ -76,7 +126,7 @@ pub async fn check_session(url : String) -> SessionCheck {
 
 ///|
 /// The time before a try, in milliseconds. `attempt` is the number of tries that
-/// failed since the last connection: the UI tries at once, after 1, 2 and 5
+/// failed since the last long connection: the UI tries at once, after 1, 2 and 5
 /// seconds, and then each 5 seconds.
 pub fn retry_delay(attempt : Int32) -> Int32 {
   match attempt {
@@ -88,14 +138,34 @@ pub fn retry_delay(attempt : Int32) -> Int32 {
 }
 
 ///|
+/// How long a connection was open.
+priv enum OpenTime {
+  /// Less than 5 seconds. The try that made the connection is a failed try. Else a
+  /// server that accepts and drops would get tries with no delay.
+  Short
+  /// 5 seconds or more. The tries before it do not count now.
+  Long
+}
+
+///|
+/// The kind of a time in milliseconds.
+fn OpenTime::of_milliseconds(time : Int64) -> OpenTime {
+  if time < 5000 {
+    Short
+  } else {
+    Long
+  }
+}
+
+///|
 /// What happens to a connection.
 priv enum ConnectionEvent {
   /// A try made a connection.
   Opened
-  /// An open connection ended.
-  Lost
-  /// A try made no connection, and this is what the server then said about the
-  /// session.
+  /// An open connection ended. After a `Short` one comes a `TryFailed`.
+  Lost(OpenTime)
+  /// A try made no connection or a short one, and this is what the server then said
+  /// about the session.
   TryFailed(SessionCheck)
   /// The UI knows that a user stopped Mission Control.
   Ended
@@ -105,7 +175,7 @@ priv enum ConnectionEvent {
 /// The state of the loop.
 priv struct Progress {
   state : ConnectionState
-  /// The number of tries that failed since the last connection.
+  /// The number of tries that failed since the last long connection.
   failed_tries : Int32
 }
 
@@ -120,8 +190,9 @@ fn Progress::is_final(self : Progress) -> Bool {
 fn next(progress : Progress, event : ConnectionEvent) -> Progress {
   guard !progress.is_final() else { progress }
   match event {
-    Opened => { state: Connected, failed_tries: 0, }
-    Lost => { ..progress, state: Reconnecting, }
+    Opened => { ..progress, state: Connected, }
+    Lost(Short) => { ..progress, state: Reconnecting, }
+    Lost(Long) => { state: Reconnecting, failed_tries: 0, }
     TryFailed(Valid | NoAnswer) =>
       { state: Reconnecting, failed_tries: progress.failed_tries + 1, }
     TryFailed(Invalid) => { ..progress, state: Restarted, }
@@ -170,31 +241,56 @@ pub struct Connection {
 }
 
 ///|
-/// The connection to the hub at `url`, for example `http://127.0.0.1:3090/hub`.
-/// `session` asks the server for the session after each failed try; see
-/// `check_session`.
+/// The connection to the hub at `url`, for example `http://127.0.0.1:3090/hub`, with
+/// the key of the view. `session` asks the server for the session after each failed
+/// try; see `check_session`. A page with no key uses `Connection::without_key`.
+///
+/// The cause of each failure goes to the console of the browser, without the key.
 pub fn Connection::to_hub(
   url : String,
+  key : ViewKey,
   session : async () -> SessionCheck,
 ) -> Connection {
-  let hub = @client.HubUrl::parse(url) catch {
+  // An error text can come from the server, so it is not safe to show as it is.
+  let log = (text : String) => {
+    console_warn(text.replace_all(old=key.token.expose(), new="[REDACTED]"))
+  }
+  let open = hub_at(url, key, log) catch {
     error => {
       let fail : async () -> Unit = () => raise error
       return { ..Connection::over(_ => fail(), session), run: _ => fail(), }
     }
   }
-  Connection::over(body => open_hub(hub, body), session)
+  Connection::over(open, session, log~)
 }
 
 ///|
+/// The connection of a page that has no view key. The server refuses such a page, so
+/// the state is `Restarted` from the start: `run` gives it and ends, with no request.
+/// Each call fails with `TransportFailure`.
+pub fn Connection::without_key() -> Connection {
+  Connection::over(_ => (), () => Invalid, first=Restarted)
+}
+
+///|
+/// Writes a warning to the console of the browser.
+extern "js" fn console_warn(text : String) -> Unit =
+  #| (text) => console.warn(text)
+
+///|
 /// The connection over `open`, which connects, runs a function with the open
-/// connection, and raises an error when it cannot connect.
+/// connection, and raises an error when it cannot connect. `first` is the first
+/// state. `sleep` waits, and `now` gives the time, both in milliseconds. `log` gets
+/// the cause of each failure.
 fn Connection::over(
   open : async (async (Line) -> Unit) -> Unit,
   session : async () -> SessionCheck,
+  first~ : ConnectionState = Connecting,
   sleep~ : async (Int32) -> Unit = delay => @async.sleep(delay),
+  now~ : () -> Int64 = () => @async.now(),
+  log~ : (String) -> Unit = console_warn,
 ) -> Connection {
-  let progress : Ref[Progress] = Ref({ state: Connecting, failed_tries: 0, })
+  let progress : Ref[Progress] = Ref({ state: first, failed_tries: 0, })
   let report : Ref[(ConnectionState) -> Unit] = Ref(_ => ())
   let current : Ref[OpenLine?] = Ref(None)
   let end = @async.Cond()
@@ -215,39 +311,42 @@ fn Connection::over(
       }
     })
   }
-  let use_line : async (Line) -> Unit = line => {
-    // The hub drops an event that has no handler, so this comes before each wait.
+  let listen_all = (line : Line) => {
     for name in listeners.keys() {
       listen(line, name)
     }
+  }
+  // Uses an open connection until it ends, and then writes down how long it was open.
+  let use_line : async (Line, Ref[OpenTime?]) -> Unit = (line, open_time) => {
+    // The hub drops an event that has no handler, so this comes before each wait.
+    listen_all(line)
     @async.with_task_group(calls => {
       guard !progress.val.is_final() else {  }
       current.val = Some({ line, calls, })
       defer {
         current.val = None
       }
+      // The start of this group is a wait, and a listener can come in that time.
+      listen_all(line)
+      let opened = now()
       step(Opened)
       (line.lost)()
       current.val = None
+      let time = OpenTime::of_milliseconds(now() - opened)
+      open_time.val = Some(time)
       // The hub client closes the old connection after this, which takes time.
-      step(Lost)
+      step(Lost(time))
       calls.return_immediately()
     })
   }
   let connect : async () -> Unit = () => {
     while !progress.val.is_final() {
       sleep(retry_delay(progress.val.failed_tries))
-      let opened = Ref(false)
-      open(line => {
-        opened.val = true
-        use_line(line)
-      }) catch {
-        _ => ()
+      let open_time : Ref[OpenTime?] = Ref(None)
+      open_in_time(open, sleep, line => use_line(line, open_time)) catch {
+        error => log("No connection to Mission Control: \{error}")
       }
-      if opened.val {
-        // For a connection that ended with an error. Else the state is the same.
-        step(Lost)
-      } else {
+      if !(open_time.val is Some(Long)) {
         step(TryFailed(session() catch { _ => NoAnswer }))
       }
     }
@@ -323,6 +422,51 @@ fn Connection::over(
 }
 
 ///|
+/// The time that a try has to open a connection, in milliseconds. A program that
+/// accepts the port and does not answer would hold the try for minutes.
+let open_limit : Int32 = 10000
+
+///|
+/// A try did not open a connection in `open_limit`.
+priv suberror NotOpenInTime
+
+///|
+impl Show for NotOpenInTime with fn output(_self, logger) {
+  logger.write_string(
+    "the server did not answer in \{open_limit / 1000} seconds",
+  )
+}
+
+///|
+/// Runs `open` with `body`, and stops it when it does not give an open connection in
+/// `open_limit`. The time of `body` has no limit.
+async fn open_in_time(
+  open : async (async (Line) -> Unit) -> Unit,
+  sleep : async (Int32) -> Unit,
+  body : async (Line) -> Unit,
+) -> Unit {
+  let late = Ref(false)
+  @async.with_task_group(group => {
+    let limit = group.spawn(no_wait=true, () => {
+      sleep(open_limit)
+      late.val = true
+      group.return_immediately()
+    })
+    open(line => {
+      limit.cancel()
+      body(line)
+    })
+  }) catch {
+    // A stopped `open` can also raise an error, which does not give the cause.
+    _ if late.val => ()
+    error => raise error
+  }
+  if late.val {
+    raise NotOpenInTime
+  }
+}
+
+///|
 /// Starts the tasks that are ready. An event of the page, such as a click, is not a
 /// task of the async runtime. A task that it makes ready waits for the next timer or
 /// message of the runtime, if nothing starts it.
@@ -354,15 +498,46 @@ fn call_failure(error : Error) -> @proton_client.ClientFailure {
 }
 
 ///|
-/// Connects to the hub, and runs `body` with the open connection. The argument and
-/// the reply of each method, and the payload of each event, are one JSON value.
-async fn open_hub(hub : @client.HubUrl, body : async (Line) -> Unit) -> Unit {
+/// Gives the function that connects to the hub at `url` with the key, and runs its
+/// argument with the open connection. The argument and the reply of each method, and
+/// the payload of each event, are one JSON value. `log` gets the error text of the end
+/// of a connection, and each event that does not have one value.
+fn hub_at(
+  url : String,
+  key : ViewKey,
+  log : (String) -> Unit,
+) -> (async (async (Line) -> Unit) -> Unit) raise @client.HubUrlError {
+  let hub = @client.HubUrl::parse(url)
+  body => open_hub(hub, key, log, body)
+}
+
+///|
+async fn open_hub(
+  hub : @client.HubUrl,
+  key : ViewKey,
+  log : (String) -> Unit,
+  body : async (Line) -> Unit,
+) -> Unit {
   let closed = Ref(false)
   let close = @async.Cond()
-  let options = @client.ClientOptions::new(on_close=_ => {
-    closed.val = true
-    close.broadcast()
-  })
+  let options = @client.ClientOptions::new(
+    access_token=() => Some(key.token),
+    on_handler_error=(name, error) => {
+      let cause = match error {
+        // The only error of a decoder that takes each value.
+        @signalr.LengthMismatch(..) as error => error.message()
+        error => error.to_string()
+      }
+      log("Mission Control sent a wrong event \{name}: \{cause}")
+    },
+    on_close=info => {
+      if info.error is Some(text) {
+        log("The connection to Mission Control ended: \{text}")
+      }
+      closed.val = true
+      close.broadcast()
+    },
+  )
   @client.connect(hub, options~, connection => {
     body({
       call: (name, request) => {
