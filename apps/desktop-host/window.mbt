@@ -77,6 +77,11 @@ fn working_folder() -> @core.FolderPath? {
 }
 
 ///|
+/// Makes the home folder of the user the working directory. The window can be open for
+/// days, and on Windows nobody can delete its working directory in this time.
+extern "C" fn go_home() = "mission_control_go_home"
+
+///|
 /// Opens the window of an instance and waits until the user closes it. When the instance
 /// has a window, the function shows the folder in it, brings it to the front and returns.
 async fn open_window(
@@ -100,6 +105,8 @@ async fn open_window(
     Some(folder) => Recorded(show_folder(server, folder))
     None => Usual(usual_project(server, reads))
   }
+  // Only `usual_project` reads the working directory of the user.
+  go_home()
   let end = @async.now() + first_app_limit_millis
   for server = server {
     match run_app(instance, source, server, start) {
