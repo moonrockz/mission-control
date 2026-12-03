@@ -1,0 +1,171 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/compile"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rego/ast",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/syntax",
+  "moonrockz/rego/value",
+}
+
+// Values
+pub fn compile_modules(ArrayView[@ast.Module], @builtins.BuiltinRegistry) -> CompiledPolicy raise CompileError
+
+pub fn compile_query(@ast.Query, CompiledPolicy) -> CompiledQuery raise CompileError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CompileError {
+  DuplicateImportAlias(alias_name~ : String, span~ : @syntax.SourceSpan)
+  InvalidImport(path~ : String, span~ : @syntax.SourceSpan)
+  ConflictingRuleKind(path~ : String, span~ : @syntax.SourceSpan)
+  UnsafeVar(name~ : String, span~ : @syntax.SourceSpan)
+  CyclicRule(cycle~ : ReadOnlyArray[String], span~ : @syntax.SourceSpan)
+  UnstratifiedNegation(cycle~ : ReadOnlyArray[String], span~ : @syntax.SourceSpan)
+  DuplicateDefault(path~ : String, span~ : @syntax.SourceSpan)
+  InvalidDefault(message~ : String, span~ : @syntax.SourceSpan)
+  InvalidRuleHead(message~ : String, span~ : @syntax.SourceSpan)
+  UndefinedFunction(name~ : String, span~ : @syntax.SourceSpan)
+  WrongArity(name~ : String, expected~ : Int32, actual~ : Int32, span~ : @syntax.SourceSpan)
+  InvalidNumber(text~ : String, span~ : @syntax.SourceSpan)
+  DuplicateLocalVar(name~ : String, span~ : @syntax.SourceSpan)
+  InvalidWithTarget(target~ : String, span~ : @syntax.SourceSpan)
+}
+pub impl Show for CompileError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct CompiledBranch {
+  num_slots : Int32
+  body : ReadOnlyArray[Stmt]
+  result : Operand
+}
+
+#derive(Eq, @debug.Debug)
+pub struct CompiledClause {
+  num_slots : Int32
+  param_patterns : ReadOnlyArray[Pattern]
+  key_operands : ReadOnlyArray[Operand]
+  leaf_kind : DynamicLeafKind
+  value_operand : Operand
+  body : ReadOnlyArray[Stmt]
+  else_branches : ReadOnlyArray[CompiledBranch]
+  rule_metadata : @value.Value?
+  chain_metadata : @value.Value?
+}
+
+type CompiledPolicy
+pub fn CompiledPolicy::builtins(Self) -> @builtins.BuiltinRegistry
+pub fn CompiledPolicy::lookup_node(Self, ArrayView[String]) -> CompiledRuleNode?
+pub fn CompiledPolicy::root(Self) -> CompiledRuleNode
+pub fn CompiledPolicy::rule_paths(Self) -> ReadOnlyArray[ReadOnlyArray[String]]
+
+#derive(Eq, @debug.Debug)
+type CompiledQuery
+pub fn CompiledQuery::body(Self) -> ReadOnlyArray[Stmt]
+pub fn CompiledQuery::expr_slots(Self) -> ReadOnlyArray[Int32]
+pub fn CompiledQuery::num_slots(Self) -> Int32
+pub fn CompiledQuery::output_bindings(Self) -> ReadOnlyArray[(String, Int32)]
+
+#derive(Eq, @debug.Debug)
+pub enum CompiledRuleNode {
+  Package(children~ : ReadOnlyArray[(String, CompiledRuleNode)])
+  Complete(clauses~ : ReadOnlyArray[CompiledClause], default_value~ : @value.Value?, default_branch~ : CompiledBranch?)
+  PartialSet(clauses~ : ReadOnlyArray[CompiledClause])
+  VirtualObject(static_children~ : ReadOnlyArray[(String, CompiledRuleNode)], dynamic_clauses~ : ReadOnlyArray[CompiledClause])
+  Function(arity~ : Int32, clauses~ : ReadOnlyArray[CompiledClause], default_value~ : @value.Value?)
+}
+
+#derive(Eq, @debug.Debug)
+pub enum CompiledTemplatePart {
+  Lit(String)
+  Interp(stmts~ : ReadOnlyArray[Stmt], slot~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub enum DynamicLeafKind {
+  DynamicValue
+  DynamicSetElem
+}
+
+#derive(Eq, @debug.Debug)
+pub enum Operand {
+  Const(@value.Value)
+  Local(Int32)
+  Input
+  Data
+}
+
+#derive(Eq, @debug.Debug)
+pub enum Pattern {
+  PConst(@value.Value)
+  PLocal(Int32)
+  PWildcard
+  PArray(ReadOnlyArray[Pattern])
+  PObject(ReadOnlyArray[(Pattern, Pattern)])
+  PSet(ReadOnlyArray[Pattern])
+}
+
+#derive(Eq, @debug.Debug)
+pub enum RefKey {
+  Static(String)
+  Dynamic(Operand)
+  BindKey(Int32)
+  BindPattern(Pattern)
+}
+
+#derive(Eq, @debug.Debug)
+pub enum Stmt {
+  Block(ReadOnlyArray[Stmt])
+  Break(Int32)
+  AssertTruthy(Operand)
+  AssertCollection(Operand)
+  Assign(dst~ : Int32, src~ : Operand)
+  Equal(lhs~ : Operand, rhs~ : Operand)
+  Unify(lhs~ : Pattern, rhs~ : Pattern)
+  EvalRef(dst~ : Int32, base~ : Operand, segments~ : ReadOnlyArray[RefKey])
+  Scan(domain~ : Operand, key_slot~ : Int32?, val_slot~ : Int32)
+  WalkScan(target~ : Operand, out~ : Pattern)
+  Not(ReadOnlyArray[Stmt])
+  CallBuiltin(name~ : @builtins.BuiltinName, args~ : ReadOnlyArray[Operand], dst~ : Int32?)
+  CallRule(path~ : ReadOnlyArray[String], dst~ : Int32)
+  CallFunc(path~ : ReadOnlyArray[String], args~ : ReadOnlyArray[Operand], dst~ : Int32)
+  With(overlays~ : ReadOnlyArray[WithOverlay], body~ : ReadOnlyArray[Stmt])
+  ElseChain(branches~ : ReadOnlyArray[CompiledBranch], dst~ : Int32)
+  MakeArray(dst~ : Int32)
+  ArrayPush(arr~ : Int32, elem~ : Operand)
+  MakeSet(dst~ : Int32)
+  SetAdd(set~ : Int32, elem~ : Operand)
+  MakeObject(dst~ : Int32)
+  ObjectInsert(obj~ : Int32, key~ : Operand, val~ : Operand)
+  BuildArrayComp(dst~ : Int32, elem~ : Operand, body~ : ReadOnlyArray[Stmt])
+  BuildSetComp(dst~ : Int32, elem~ : Operand, body~ : ReadOnlyArray[Stmt])
+  BuildObjectComp(dst~ : Int32, key~ : Operand, val~ : Operand, body~ : ReadOnlyArray[Stmt])
+  FormatTemplate(dst~ : Int32, parts~ : ReadOnlyArray[CompiledTemplatePart])
+  ResultSetAdd(bindings~ : ReadOnlyArray[(String, Int32)])
+}
+
+#derive(Eq, @debug.Debug)
+pub struct WithOverlay {
+  target : WithTarget
+  value : WithValue
+}
+
+#derive(Eq, @debug.Debug)
+pub enum WithTarget {
+  WithInput(ReadOnlyArray[String])
+  WithData(ReadOnlyArray[String])
+  WithBuiltin(@builtins.BuiltinName)
+}
+
+#derive(Eq, @debug.Debug)
+pub enum WithValue {
+  WithOperand(Operand)
+  WithFuncPath(ReadOnlyArray[String])
+  WithBuiltinName(@builtins.BuiltinName)
+}
+
+// Type aliases
+
+// Traits

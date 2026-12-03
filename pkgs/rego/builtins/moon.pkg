@@ -1,0 +1,11 @@
+import {
+  "moonrockz/rego/ast",
+  "moonrockz/rego/syntax",
+  "moonrockz/rego/value",
+  "moonbitlang/core/bigint",
+}
+
+import {
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/value",
+} for "test"

@@ -76,6 +76,26 @@ fn MergeCase::root(self : MergeCase, overridable : Bool) -> @packs.PolicyLayer {
 }
 
 ///|
+fn MergeCase::rego_root(
+  self : MergeCase,
+  overridable : Bool,
+) -> @packs.PolicyLayer {
+  let rules = Array::makei(4, i => {
+    let flag = if overridable && self.pick(i + 40, 2) == 0 {
+      "#     overridable: true\n"
+    } else {
+      ""
+    }
+    "# METADATA\n# custom:\n#   okf:\n#     rule: rule-\{i}\n#     severity: \{severity_texts[self.pick(i, 3)]}\n\{flag}deny_\{i} contains \"rule \{i}\" if { false }\n\n"
+  })
+  let text = "package okf.law_root\n\n" + rules.join("")
+  let origin = @packs.PackOrigin("rules/root.rego") catch { _ => panic() }
+  @packs.PolicyLayer(sources=[
+    RegoSource(@packs.RegoPolicyLoad::read(origin, text)),
+  ])
+}
+
+///|
 fn MergeCase::layers(self : MergeCase) -> Array[@packs.Layer] {
   let label = @okf.BundleLabel("design") catch { _ => panic() }
   Array::makei(self.pick(10, 4), j => {
@@ -188,5 +208,93 @@ test "law: an empty layer changes nothing" {
     max_size=40,
     max_shrinks=200,
     seed=2203,
+  )
+}
+
+///|
+test "law: without overridable Rego rules no layer lowers a root severity or removes a rule" {
+  @expect.for_all(
+    (input : MergeCase) => {
+      let plan = @packs.RulePlan::merge(
+        [],
+        input.rego_root(false),
+        input.layers(),
+      )
+      @expect.expect_all(s => {
+        for i in 0..<4 {
+          guard plan.rule(rule_name_of(i)) is Some(rule) else {
+            s.expect(i, label="rule-\{i} is missing").to_equal(-1)
+            continue
+          }
+          s
+          .expect(
+            severity_rank(rule.severity) <=
+            severity_rank(input.root_severity(i)),
+            label="rule-\{i} severity",
+          )
+          .to_equal(true)
+          s.expect(rule.active(), label="rule-\{i} active").to_equal(true)
+        }
+      })
+    },
+    count=150,
+    max_size=40,
+    max_shrinks=200,
+    seed=2204,
+  )
+}
+
+///|
+test "law: a merge with Rego sources is deterministic" {
+  @expect.for_all(
+    (input : MergeCase) => {
+      let a = @packs.RulePlan::merge(
+        [@okf.advisory()],
+        input.rego_root(true),
+        input.layers(),
+      )
+      let b = @packs.RulePlan::merge(
+        [@okf.advisory()],
+        input.rego_root(true),
+        input.layers(),
+      )
+      @expect.expect_all(s => {
+        s.expect(summary(a), label="rules").to_equal(summary(b))
+        s
+        .expect(
+          a.issues().iter().map(p => p.1.message).collect(),
+          label="findings",
+        )
+        .to_equal(b.issues().iter().map(p => p.1.message).collect())
+      })
+    },
+    count=100,
+    max_size=40,
+    max_shrinks=200,
+    seed=2205,
+  )
+}
+
+///|
+test "law: an empty layer changes nothing for Rego sources" {
+  @expect.for_all(
+    (input : MergeCase) => {
+      let label = @okf.BundleLabel("design") catch { _ => panic() }
+      let layers = input.layers()
+      let with_empty = layers +
+        [@packs.Layer::bundle(label), @packs.Layer::command_line()]
+      let a = @packs.RulePlan::merge([], input.rego_root(true), layers)
+      let b = @packs.RulePlan::merge([], input.rego_root(true), with_empty)
+      @expect.expect_all(s => {
+        s.expect(summary(b), label="rules").to_equal(summary(a))
+        s
+        .expect(b.issues().length(), label="findings")
+        .to_equal(a.issues().length())
+      })
+    },
+    count=100,
+    max_size=40,
+    max_shrinks=200,
+    seed=2206,
   )
 }

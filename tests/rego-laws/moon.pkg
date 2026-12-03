@@ -1,0 +1,10 @@
+import {
+  "moonrockz/rego",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/syntax",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
+  "moonrockz/expect",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+} for "wbtest"

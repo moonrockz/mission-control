@@ -1,0 +1,14 @@
+import {
+  "moonrockz/rego/compile",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
+}
+
+import {
+  "moonrockz/rego/ast",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/compile",
+  "moonrockz/rego/syntax",
+  "moonrockz/rego/testing",
+  "moonrockz/rego/vm",
+} for "test"

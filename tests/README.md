@@ -81,8 +81,11 @@ mise exec -- moon test tests/ears-laws --target wasm-gc
 ## OKF tests
 
 `okf-acceptance/features/` holds the Gherkin scenarios for OKF documents,
-relationships, indexes and queries, validation and editing. The suite also
-holds two golden checks and the morphir reference profile:
+relationships, indexes and queries, validation, editing, rule packs, rule
+layers, and Rego validation rules (embedded YAML `rego:` checks, standalone
+`.rego` `# METADATA` policies, stricter-only layer merge, `replaces`, and
+`StepBudget` containment). The suite also holds two golden checks and the
+morphir reference profile:
 
 - `golden_wbtest.mbt` compares discovery, broken links and description drift
   with the morphir CLI output recorded in `okf-fixtures/morphir/golden/`.
@@ -91,15 +94,16 @@ holds two golden checks and the morphir reference profile:
   `morphir kb decision list` exactly, and checks the Intent register
   transitions.
 
-`okf-laws/` runs thirteen properties on all four targets: frontmatter keys and
+`okf-laws/` runs twenty-one properties on all four targets: frontmatter keys and
 scalar text survive loading, Concept IDs convert both ways, each resolved link
 has one matching backlink, a key edit changes only its line and repeats as a
 no-op, a generated index lists every concept, supersession checks match a
 model, an OpenSpec import and export keeps every file, and a related-documents
 walk contains its start, grows with depth, keeps each direction inside both
-directions, and gives sorted, unique, loaded documents. A rule layer merge without overridable rules never lowers
-a policy root severity or turns off a policy root rule, gives the same plan for
-the same layers, and does not change for an empty layer.
+directions, and gives sorted, unique, loaded documents. A rule layer merge (for
+both YAML rule packs and standalone `.rego` policies) without overridable rules
+never lowers a policy root severity or turns off a policy root rule, gives the
+same plan for the same layers, and does not change for an empty layer.
 
 `okf-openspec-acceptance/` loads this repository's own `openspec/` tree with
 the OpenSpec profile, checks it, and round-trips it through a native bundle.
@@ -119,7 +123,8 @@ mise run test:browser
 ## CLI acceptance tests
 
 `cli-acceptance/features/` holds the Gherkin scenarios of `mission-control kb
-validate`, the configuration and the JSONL output. They run the command core of
+validate`, `mission-control kb rules` (including standalone `.rego` policies,
+`check`, and `test`), the configuration and the JSONL output. They run the command core of
 `mission-control-cli/command` against an in-memory file system, with `/w` as the
 working directory. Moonspec runs steps synchronously and the command core is
 async, so the test runs the scenarios two times: the first pass records each
@@ -148,4 +153,47 @@ mise exec -- moon test tests/cli-acceptance --target native
 ```shell
 mise exec -- moon test tests/cli-laws --target js
 mise exec -- moon test tests/cli-laws --target native
+```
+
+## Rego syntax, engine and stdlib tests
+
+`rego-acceptance/features/rego_syntax.feature` holds the Gherkin scenarios for
+strict Rego v1 modules, `# METADATA` annotations, template strings, standalone
+queries, strict v1 rejections, and lossless CST recovery.
+`rego-acceptance/features/rego_engine.feature` covers exact decimal arithmetic,
+template string `<undefined>` rendering, reordered unification, backtracking,
+scoped `with` built-in mocking, rule conflict detection, and `StepBudget`
+termination. `rego-acceptance/features/rego_stdlib.feature` covers Tier-2 pure
+built-ins (`base64.*`, `hex.*`, `urlquery.*`, `uri.*`, `semver.*`, `units.*`,
+`regex.*`, `glob.*`, `strings.render_template`, `rego.parse_module`),
+deterministic `Clock` and `RandomSeed` injection (`time.*`, `rand.intn`,
+`uuid.*`), and the pure `run_tests` runner. `corpus_wbtest.mbt` parses every
+strict Rego v1 module and query in the vendored OPA `v1.23.0` compliance corpus
+(`rego-fixtures/opa-v1/`, excluding the manifested Rego v2 preview files listed
+in `rego-fixtures/README.md`), checks lossless CST round-trip
+(`cst.to_source() == original`) and AST lowering, and verifies the
+oracle-confirmed negative syntax fixtures under `rego-fixtures/negative/`.
+`eval_corpus_wbtest.mbt` compiles and evaluates all 1,917 active Tier-1 and
+Tier-2 cases across 90 suites in the vendored OPA `v1.23.0` compliance corpus
+on the Plan VM, checking `want_result` and structured `want_error_code` with an
+explicit manifest for out-of-core host-I/O/crypto/network suites.
+
+`rego-laws/` runs thirteen QuickCheck properties on all four targets (`wasm`,
+`wasm-gc`, `js` and `native`): lossless CST round-trip and deterministic AST
+lowering for generated Rego v1 modules, contiguous and ancestor-contained UTF-16
+token spans, `SyntaxCursor` navigation round-trips and saved-cursor
+immutability, lossless CST round-trip for standalone and malformed queries,
+exact `Decimal` arithmetic algebraic and normalization invariants, total `Value`
+ordering (reflexivity, antisymmetry, transitivity), `RegoSet`/`RegoObject`
+insertion-order determinism, lossless JSON round-trips, guaranteed `StepBudget`
+termination, `base64`/`base64url`/`hex`/`urlquery` round-trips, `semver.compare`
+total ordering and build-metadata invariance, deterministic `Clock`/`RandomSeed`
+replay, and linear-time RE2 regex safety plus `glob.quote_meta` literal
+round-trips.
+
+```shell
+mise exec -- moon test tests/rego-acceptance --target js
+mise exec -- moon test tests/rego-acceptance --target native
+mise exec -- moon test tests/rego-laws --target wasm
+mise exec -- moon test tests/rego-laws --target wasm-gc
 ```

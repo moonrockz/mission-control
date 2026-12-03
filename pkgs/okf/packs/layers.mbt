@@ -22,12 +22,15 @@ pub fn LayerOrigin::describe(self : LayerOrigin) -> String {
 }
 
 ///|
-/// Where the rules of a layer come from: a profile or a rule pack.
+/// Where the rules of a layer come from: a profile, a YAML rule pack, or a
+/// standalone `.rego` policy.
 pub(all) enum RuleSource {
   /// A profile, such as the built-in `openspec` profile.
   ProfileSource(&@okf.Profile)
-  /// A rule pack, parsed or not.
+  /// A YAML rule pack, parsed or not.
   PackSource(PackLoad)
+  /// A standalone `.rego` policy file, compiled or not.
+  RegoSource(RegoPolicyLoad)
 }
 
 ///|
@@ -388,7 +391,7 @@ fn Merge::add_sources(
             PolicyRoot | CommandLine => rule
           }
           self.add(
-            rule.to_rule(),
+            rule.to_rule_with_origin(pack.origin),
             layer,
             pack.origin.to_string(),
             description=rule.description,
@@ -402,6 +405,25 @@ fn Merge::add_sources(
       }
       // An invalid pack keeps its own rule, which reports the problem.
       PackSource(Invalid(_, _) as load) => self.profiles.push(load.profile())
+      RegoSource(Loaded(policy)) => {
+        self.profiles.push(({ inner: policy.profile(), } : DefinitionsOnly))
+        let bundle_scope : @okf.BundleLabel? = match layer {
+          BundleLayer(label) => Some(label)
+          PolicyRoot | CommandLine => None
+        }
+        for rule in policy.rules {
+          self.add(
+            policy.rule_to_okf(rule, bundle_scope?),
+            layer,
+            policy.origin.to_string(),
+            description=rule.description,
+            overridable=layer is PolicyRoot && rule.overridable,
+            replaces=rule.replaces,
+            pack=Some(policy.origin.to_string()),
+          )
+        }
+      }
+      RegoSource(Invalid(_, _) as load) => self.profiles.push(load.profile())
     }
   }
 }

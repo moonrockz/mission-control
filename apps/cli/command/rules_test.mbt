@@ -227,3 +227,79 @@ async test "rules check without packs: bundle packs and a broken configuration" 
   assert_eq(broken.exit.to_int(), 1)
   assert_true(stderr(broken)[0].contains("cannot read the configuration"))
 }
+
+///|
+async test "rules list, show, check and test support standalone .rego policies" {
+  let rego_test_file =
+    #|package okf.decisions_test
+    #|
+    #|import data.okf.decisions
+    #|
+    #|test_missing_owner_detected if {
+    #|  res := decisions.deny with input as {
+    #|    "documents": [{"bundle": "docs", "path": "/a.md", "type": "Decision", "fields": {}}],
+    #|  }
+    #|  count(res) == 1
+    #|}
+    #|
+    #|todo_test_future_check if {
+    #|  false
+    #|}
+    #|
+  let files = decisions +
+    [
+      ("w/rules/decisions.rego", sample_rego_policy),
+      ("w/rules/decisions_test.rego", rego_test_file),
+      ("w/rules/bad.rego", "package bad\ndeny if {\n"),
+    ]
+
+  // kb rules list includes exported Rego rule
+  let listed = run(
+    [
+      "kb", "rules", "list", "docs", "--use", "rules/decisions.rego", "--format",
+      "jsonl",
+    ],
+    files~,
+  )
+  assert_eq(listed.exit.to_int(), 0)
+  assert_true(
+    records(listed)
+    .iter()
+    .any(r => {
+      match r {
+        Rule(rule) =>
+          rule.name.to_string() == "decision-needs-owner" &&
+          rule.source == "rules/decisions.rego"
+        _ => false
+      }
+    }),
+  )
+
+  // kb rules check passes on valid .rego and fails with rule-pack-invalid on bad.rego
+  let ok_check = run(["kb", "rules", "check", "rules/decisions.rego"], files~)
+  assert_eq(ok_check.exit.to_int(), 0)
+  let bad_check = run(
+    ["kb", "rules", "check", "rules/bad.rego", "--format", "jsonl"],
+    files~,
+  )
+  assert_eq(bad_check.exit.to_int(), 1)
+  guard records(bad_check) is [Finding(f)] else { fail("expected one finding") }
+  assert_eq(f.rule.to_string(), "rule-pack-invalid")
+  assert_eq(f.subject, Pack("rules/bad.rego"))
+
+  // kb rules test runs adjacent decisions_test.rego via @rego.run_tests
+  let tested = run(
+    ["kb", "rules", "test", "rules/decisions.rego", "--format", "jsonl"],
+    files~,
+  )
+  assert_eq(tested.exit.to_int(), 0)
+  let test_recs = records(tested).filter_map(r => {
+    if r is Test(t) {
+      Some(t)
+    } else {
+      None
+    }
+  })
+  assert_eq(test_recs.length(), 2)
+  assert_true(test_recs.iter().all(t => t.passed()))
+}

@@ -1,0 +1,9 @@
+import {
+  "moonrockz/rego/syntax",
+  "moonbit-community/yaml",
+}
+
+import {
+  "moonrockz/rego/ast",
+  "moonrockz/rego/syntax",
+} for "test"

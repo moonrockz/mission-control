@@ -1,0 +1,68 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/vm"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/compile",
+  "moonrockz/rego/value",
+}
+
+// Values
+pub fn eval_query(@compile.CompiledPolicy, @compile.CompiledQuery, input? : @value.Value?, data? : @value.Value, options? : EngineOptions) -> EvalResult raise EvalError
+
+pub fn eval_rule(@compile.CompiledPolicy, ArrayView[String], input? : @value.Value?, data? : @value.Value, options? : EngineOptions) -> @value.Value? raise EvalError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror EngineError {
+  InvalidBudget(limit~ : Int32)
+}
+pub impl Show for EngineError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror EvalError {
+  BudgetExceeded(limit~ : Int32)
+  Conflict(path~ : String, message~ : String)
+  BuiltinFailure(name~ : String, message~ : String)
+}
+pub impl Show for EvalError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+type BindingSet
+pub fn BindingSet::bindings(Self) -> ReadOnlyArray[(String, @value.Value)]
+pub fn BindingSet::expressions(Self) -> ReadOnlyArray[@value.Value]
+pub fn BindingSet::get(Self, String) -> @value.Value?
+pub fn BindingSet::value(Self) -> @value.Value?
+
+type EngineOptions
+pub fn EngineOptions::builtins(Self) -> @builtins.BuiltinRegistry
+pub fn EngineOptions::clock(Self) -> @builtins.Clock
+pub fn EngineOptions::default() -> Self
+pub fn EngineOptions::random_seed(Self) -> @builtins.RandomSeed
+pub fn EngineOptions::step_budget(Self) -> StepBudget
+pub fn EngineOptions::strict_builtin_errors(Self) -> Bool
+pub fn EngineOptions::with_builtins(Self, @builtins.BuiltinRegistry) -> Self
+pub fn EngineOptions::with_clock(Self, @builtins.Clock) -> Self
+pub fn EngineOptions::with_random_seed(Self, @builtins.RandomSeed) -> Self
+pub fn EngineOptions::with_step_budget(Self, StepBudget) -> Self
+pub fn EngineOptions::with_strict_builtin_errors(Self, Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+type EvalResult
+pub fn EvalResult::first_value(Self) -> @value.Value?
+pub fn EvalResult::is_defined(Self) -> Bool
+pub fn EvalResult::is_empty(Self) -> Bool
+pub fn EvalResult::length(Self) -> Int32
+pub fn EvalResult::rows(Self) -> ReadOnlyArray[BindingSet]
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type StepBudget
+pub fn StepBudget::StepBudget(Int32) -> Self raise EngineError
+pub fn StepBudget::default() -> Self
+pub fn StepBudget::limit(Self) -> Int32
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rego-engine: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>rego-engine: design</h1>
+<p class="meta">OpenSpec change: rego-engine | 2026-12-02 | Phase 2 of 4</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#roadmap">Phasing into Phases 3 and 4</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>Phase 1 (<code>rego-syntax</code>) delivered <code>moonrockz/rego/syntax</code> (lexer, lossless green CST, <code>SyntaxCursor</code>, RD + Pratt parser) and <code>moonrockz/rego/ast</code> (smart-constructed immutable AST and <code># METADATA</code> annotations) passing 100% of strict Rego v1 modules and queries in the vendored OPA <code>v1.23.0</code> compliance corpus.</p>
+<p>Phase 2 builds the execution core inside the same standalone <code>pkgs/rego</code> (<code>moonrockz/rego</code>) module: an exact-decimal <code>Value</code> model, a compiler producing scheduled High-Level IR (HIR), a structured Plan VM with <code>StepBudget</code> limits and <code>with</code> scoping, Tier-1 pure built-ins with an extensible <code>BuiltinRegistry</code>, and evaluation compliance testing over the already-vendored OPA <code>v1.23.0</code> corpus.</p>
+
+<p>Worked example carried through compilation, scheduling, and VM execution:</p>
+<pre><code>package okf.decisions
+
+# METADATA
+# title: Decision needs owner
+deny contains msg if {
+  some doc in input.documents
+  doc.type == "Decision"
+  not doc.fields.owner
+  msg := $"decision {doc.path} has no owner"
+}</code></pre>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong></p>
+<ul>
+<li>Evaluate strict Rego v1 policies deterministically with zero I/O across <code>wasm</code>, <code>wasm-gc</code>, <code>js</code> and <code>native</code>.</li>
+<li>Match OPA <code>v1.23.0</code> semantics on exact arbitrary-precision decimals, total value ordering, unification, backtracking, safety, stratification, rule conflict detection, template strings and <code>with</code> scoping.</li>
+<li>Prevent host stack overflows and non-terminating policies via an explicit-stack Plan VM and smart-constructed <code>StepBudget</code>.</li>
+<li>Verify evaluation fidelity directly against OPA <code>v1.23.0</code>'s vendored corpus with an explicit Tier-1 active manifest, and add <code>moonrockz/rego</code> to <code>publish_list</code>.</li>
+</ul>
+
+<p><strong>Non-goals:</strong></p>
+<ul>
+<li>Tier-2 pure built-ins (<code>regex.*</code>, <code>glob.*</code>, <code>semver.*</code>, <code>time.*</code> via <code>Clock</code>, <code>base64.*</code>, <code>urlquery.*</code>, <code>units.*</code>) and <code>test_*</code> runner (Phase 3: <code>rego-stdlib</code>).</li>
+<li>I/O, network, crypto, JWT, GraphQL, JSON Schema, or cloud-provider built-ins.</li>
+<li>OKF / CLI validation integration (Phase 4: <code>okf-rego-validation</code>).</li>
+<li>Partial evaluation or Wasm code generation.</li>
+</ul>
+
+<h2 id="decisions">Decisions</h2>
+
+<svg viewBox="0 0 840 270" role="img" aria-label="rego-engine pipeline from AST through HIR compiler, Plan VM, Value model, and BuiltinRegistry">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke="currentColor" stroke-width="1.5" font-family="ui-monospace, monospace" font-size="12">
+    <rect x="14" y="22" width="124" height="60" rx="6"/>
+    <text x="76" y="46" text-anchor="middle" fill="currentColor" stroke="none">AST Modules</text>
+    <text x="76" y="64" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">moonrockz/rego/ast</text>
+
+    <line x1="138" y1="52" x2="174" y2="52" marker-end="url(#arrow)"/>
+
+    <rect x="176" y="22" width="174" height="60" rx="6"/>
+    <text x="263" y="44" text-anchor="middle" fill="currentColor" stroke="none">Compiler &amp; Scheduler</text>
+    <text x="263" y="60" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">resolve, safety, cycles,</text>
+    <text x="263" y="73" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">stratify, reorder -&gt; HIR</text>
+
+    <line x1="350" y1="52" x2="386" y2="52" marker-end="url(#arrow)"/>
+
+    <rect x="388" y="22" width="150" height="60" rx="6"/>
+    <text x="463" y="44" text-anchor="middle" fill="currentColor" stroke="none">Plan Emitter</text>
+    <text x="463" y="62" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">Block / Scan / Break</text>
+    <text x="463" y="75" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">Call / With / Unify</text>
+
+    <line x1="538" y1="52" x2="574" y2="52" marker-end="url(#arrow)"/>
+
+    <rect x="576" y="22" width="248" height="122" rx="6"/>
+    <text x="700" y="44" text-anchor="middle" fill="currentColor" stroke="none">Plan VM (moonrockz/rego/vm)</text>
+    <text x="700" y="64" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">- explicit frame stack + local slots</text>
+    <text x="700" y="80" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">- virtual-doc cache (scoped per with)</text>
+    <text x="700" y="96" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">- StepBudget counter</text>
+    <text x="700" y="112" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">- EvalResult / BindingSet / EvalError</text>
+
+    <rect x="176" y="114" width="174" height="54" rx="6"/>
+    <text x="263" y="136" text-anchor="middle" fill="currentColor" stroke="none">Value &amp; Decimal</text>
+    <text x="263" y="154" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">BigInt exact decimals + order</text>
+
+    <rect x="388" y="114" width="150" height="54" rx="6"/>
+    <text x="463" y="136" text-anchor="middle" fill="currentColor" stroke="none">BuiltinRegistry</text>
+    <text x="463" y="154" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">Tier-1 pure + custom</text>
+
+    <line x1="538" y1="136" x2="574" y2="112" marker-end="url(#arrow)"/>
+
+    <rect x="14" y="198" width="810" height="52" rx="6" stroke-dasharray="5 4"/>
+    <text x="419" y="220" text-anchor="middle" fill="currentColor" stroke="none">OPA v1.23.0 Evaluation Compliance Harness (tests/rego-acceptance/)</text>
+    <text x="419" y="238" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">executes vendored YAML cases against Plan VM, asserting want_result and want_error_code with Tier-1 manifest</text>
+  </g>
+</svg>
+
+<h3 id="pkg-2">PKG-2. Subpackage split inside <code>pkgs/rego</code></h3>
+<p><strong>Constraint:</strong> Keep package dependencies acyclic, pure, and cleanly separated so future phases (Tier-2 built-ins, OKF adapter, or standalone repo extraction) touch only well-defined boundaries.</p>
+<p><strong>Choice:</strong> Add four packages under <code>pkgs/rego/</code>:</p>
+<ul>
+<li><code>moonrockz/rego/value</code>: <code>Decimal</code> (<code>BigInt</code> significand + base-10 exponent), immutable <code>Value</code>, total ordering, exact equality, hashing, JSON and YAML codecs.</li>
+<li><code>moonrockz/rego/builtins</code>: <code>BuiltinSignature</code>, <code>BuiltinFn</code>, immutable <code>BuiltinRegistry</code>, and all Tier-1 pure built-ins.</li>
+<li><code>moonrockz/rego/compile</code>: multi-module namespace resolution, import rewrites, safety &amp; stratification checks, cycle detection, dependency scheduler, HIR types and Plan IR emission.</li>
+<li><code>moonrockz/rego/vm</code>: explicit-stack Plan VM, <code>StepBudget</code>, <code>WithScope</code> overlay, virtual-doc memoization cache, <code>EvalResult</code>, <code>BindingSet</code> and <code>EvalError</code>.</li>
+<li><code>moonrockz/rego</code> (root facade): adds <code>compile</code>, <code>CompiledPolicy</code>, <code>EngineOptions</code>, <code>StepBudget</code>, <code>eval_query</code> and re-exports key value/registry constructors.</li>
+</ul>
+
+<h3 id="val-1">VAL-1. Exact arbitrary-precision decimals and canonical collections</h3>
+<p><strong>Constraint:</strong> OPA specifies arbitrary-precision decimal numbers (<code>0.1 + 0.2 == 0.3</code>, exact 64-bit+ integers) and deterministic ordering for sets and object keys across all four targets.</p>
+<p><strong>Choice:</strong> Represent <code>Decimal</code> with a normalized <code>BigInt</code> coefficient and <code>Int32</code> scale (stripping trailing zeros so <code>1</code>, <code>1.0</code> and <code>1e0</code> normalize to identical canonical form `(1, 0)`). Exact `+`, `-`, `*` operate directly on `(coeff, scale)`; division uses fixed high precision (matching OPA's <code>big.Float</code>/decimal precision, e.g. 50+ decimal digits when non-terminating) with exact termination when denominators factor over 2 and 5. Store <code>Value::Set</code> as a canonically sorted deduplicated <code>ReadOnlyArray[Value]</code> and <code>Value::Object</code> as canonically sorted `(Value, Value)` pairs (supporting non-string object keys, which Rego allows!), giving O(1) deterministic equality, hashing, ordering and complete immutability.</p>
+
+<h3 id="hir-1">HIR-1. Compiler passes: resolve, check safety/cycles, schedule, emit HIR</h3>
+<p><strong>Constraint:</strong> Rego rule bodies are unordered logical conjunctions: <code>x == 2; x = y; y = 2</code> is valid even though <code>x</code> is tested before it is bound. Unbound variables in rule heads or negations must be rejected at compile time.</p>
+<p><strong>Choice:</strong> Run five focused pure passes over parsed <code>@ast.Module</code>s:</p>
+<ol>
+<li><strong>Namespace &amp; import resolution:</strong> Mount each module under <code>data.&lt;pkg&gt;</code>, resolve local rule names, imported aliases, and built-in calls; expand general ref heads (<code>a.b[c].d := v</code>) into a normalized package rule tree.</li>
+<li><strong>Desugaring:</strong> Normalize `some x in xs`, `every k, v in dom { body }`, comprehensions, `else` chains, implicit `true` complete rules (`allow if { ... }`), nested function/built-in calls (hoisting temp vars), and template strings into uniform HIR nodes.</li>
+<li><strong>Dependency scheduling &amp; safety:</strong> Within each body, track bound variables (initially function params + grounded refs) and iteratively select the next runnable expression whose required inputs are bound, emitting variable bindings from `:=`, `=`, `some ... in`, and unbound ref brackets `arr[i]`/`obj[k]`. Reject any remaining ungrounded head, negated, or expression variable with <code>CompileError::UnsafeVar</code>.</li>
+<li><strong>Stratification &amp; cycle check:</strong> Build the rule dependency graph across packages; reject rule cycles (<code>CompileError::CyclicRule</code>) and negation cycles.</li>
+<li><strong>Plan IR emission:</strong> Lower scheduled HIR into structured Plan VM ops with integer local slot indices (`Local(Int32)`).</li>
+</ol>
+<p><strong>Worked example HIR/Plan:</strong> For <code>okf.decisions.deny</code>, the compiler emits: allocate set builder for <code>deny</code> -> `LoadInput` -> `Dot("documents")` -> `Scan(key=_, val=slot_doc)` -> inside scan block: `Dot(slot_doc, "type")` -> `Equal("Decision")` -> `NotBlock(Dot(slot_doc, "fields") -> Dot("owner"))` -> `TemplateFormat(["decision ", Dot(slot_doc, "path"), " has no owner"])` -> `Assign(slot_msg)` -> `SetAdd(result_set, slot_msg)`.</p>
+
+<h3 id="vm-1">VM-1. Structured Plan VM with explicit frame stack and <code>StepBudget</code></h3>
+<p><strong>Constraint:</strong> Deep rule chains, `walk(...)`, and large comprehensions must not overflow `wasm` or `js` call stacks, and untrusted user policies must terminate deterministically.</p>
+<p><strong>Choice:</strong> Implement an OPA-IR-inspired structured plan machine whose instruction set stays compact and orthogonal:</p>
+<table>
+<thead><tr><th>Instruction Group</th><th>Operations</th></tr></thead>
+<tbody>
+<tr><td>Control &amp; iteration</td><td><code>Block</code>, <code>Break(depth)</code>, <code>Scan(src, key_slot, val_slot, body)</code>, <code>Not(body)</code>, <code>ElseChain</code></td></tr>
+<tr><td>Data &amp; bindings</td><td><code>LoadConst</code>, <code>LoadInput</code>, <code>LoadData</code>, <code>Dot</code>, <code>Index</code>, <code>Assign</code>, <code>Unify</code>, <code>Equal</code></td></tr>
+<tr><td>Collections &amp; templates</td><td><code>MakeArray</code>, <code>ArrayPush</code>, <code>MakeSet</code>, <code>SetAdd</code>, <code>MakeObject</code>, <code>ObjectInsert</code>, <code>FormatTemplate</code></td></tr>
+<tr><td>Calls &amp; scoping</td><td><code>CallRule</code>, <code>CallFunc</code>, <code>CallBuiltin</code>, <code>PushWith</code>, <code>PopWith</code>, <code>ResultSetAdd</code></td></tr>
+</tbody>
+</table>
+<p>Every VM step decrements the remaining counter from smart-constructed <code>StepBudget</code> (positive `Int32`); reaching zero aborts cleanly with <code>EvalError::BudgetExceeded</code>. Virtual documents (complete rules, partial sets, partial objects) memoize their results per `(rule_id, with_scope_id)`. Pushing a <code>With</code> overlay increments `with_scope_id` (creating a fresh overlay over `input`, `data`, or rule/builtin bindings) so mocked calls never pollute the base virtual-doc cache and disappear automatically on `PopWith`.</p>
+
+<h3 id="bi-1">BI-1. Tier-1 pure built-ins and extensible <code>BuiltinRegistry</code></h3>
+<p><strong>Constraint:</strong> Core must stay 100% pure (zero I/O, zero wall clock) while letting callers inject domain-specific built-ins cleanly.</p>
+<p><strong>Choice:</strong> Define <code>BuiltinRegistry</code> as an immutable map from validated `BuiltinName` to `(arity, BuiltinFn)`. Provide `BuiltinRegistry::tier1()` containing all pure Tier-1 built-ins (aggregates, arithmetic, bitwise, strings, arrays, objects, sets, types, `walk`, `graph.reachable`, `graph.reachable_paths`, `json.*`, `yaml.*`, `rego.metadata.rule` and `rego.metadata.chain`). Expose `BuiltinRegistry::with_builtin(name, arity, fn)` returning a new immutable registry without mutating the original. Built-ins return `Result[Value?, BuiltinError]` where `Ok(None)` represents Rego `Undefined` (soft failure triggering `Break`, matching OPA's default non-strict built-in behavior).</p>
+
+<h3 id="ora-2">ORA-2. OPA <code>v1.23.0</code> evaluation compliance manifest and publication</h3>
+<p><strong>Constraint:</strong> Not every OPA `v1.23.0` corpus category belongs in Phase 2 (for instance `regex*`, `glob*`, `time`, `semver*`, `crypto*`, `jwt*`, `net*`). We still want strict regression detection on every Tier-1 category.</p>
+<p><strong>Choice:</strong> Add an explicit evaluation manifest in `tests/rego-acceptance/eval_corpus_wbtest.mbt` listing every active Tier-1 corpus directory (such as `aggregates`, `arithmetic`, `array`, `assignments`, `bits*`, `comparisonexpr`, `completedoc`, `composite*`, `comprehensions`, `containskeyword`, `dataderef`, `defaultkeyword`, `disjunction`, `elsekeyword`, `embeddedvirtualdoc`, `eqexpr`, `evaltermexpr`, `every`, `example`, `functions`, `helloworld`, `indexing`, `indirectreferences`, `inputvalues`, `intersection`, `invalidkeyerror`, `jsonbuiltins`, `jsonfilter*`, `jsonremove*`, `keywordrefs`, `negation`, `nestedreferences`, `numbersrange*`, `object*`, `partial*`, `reachable`, `refheads`, `regometadata*`, `replacen`, `sets`, `sprintf`, `stringinterpolation`, `strings`, `subset`, `topdowndynamicdispatch`, `trim*`, `type*`, `undos`, `union`, `varreferences`, `virtualdocs`, `walkbuiltin`, `withkeyword`) separately from deferred Phase 3 / out-of-core directories. Any regression in an active Tier-1 case fails CI immediately.</p>
+<p>Once all Tier-1 compliance tests and 4-target laws pass, add `("pkgs/rego", "moonrockz/rego")` to `publish_list` in both `scripts/publish.mbtx` and `scripts/release.mbtx`.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Complex unification &amp; variable scheduling edge cases (e.g. mutual refs inside nested objects, `[_]` wildcards inside nested calls, `every` shadowing)</td><td>Drive every scheduling edge case directly against OPA's `eqexpr`, `assignments`, `undos`, `varreferences`, `comprehensions`, `every` and `indirectreferences` corpus suites.</td></tr>
+<tr><td>Virtual document + static <code>data</code> deep merge semantics (general ref heads overlapping static data trees)</td><td>Model `data` lookup as a unified virtual/base tree walker and verify against OPA's `baseandvirtualdocs`, `virtualdocs`, `embeddedvirtualdoc` and `refheads` suites.</td></tr>
+<tr><td><code>with</code> mocking interactions (mocking built-ins with Rego functions, chained mocks, non-object <code>input</code>)</td><td>Test against OPA's full `withkeyword/` corpus suite (40+ test files) and isolate memoization cache per `with_scope_id`.</td></tr>
+<tr><td>Decimal division precision mismatch with OPA's <code>big.Float</code></td><td>Verify exact decimal outputs against OPA's `arithmetic/` and `sprintf/` corpus cases and QuickCheck arithmetic laws across all four targets.</td></tr>
+</tbody>
+</table>
+
+<h2 id="roadmap">Phasing into Phases 3 and 4</h2>
+<ul>
+<li><strong>Phase 3 (<code>rego-stdlib</code>):</strong> Extends <code>BuiltinRegistry</code> with Tier-2 pure built-ins (<code>regex.*</code>, <code>glob.*</code>, <code>semver.*</code>, <code>time.*</code> via a pure <code>Clock</code> trait, <code>base64.*</code>, <code>urlquery.*</code>, <code>units.*</code>), adds the built-in <code>test_*</code> policy test runner, and promotes those directories from deferred to active in the OPA compliance manifest.</li>
+<li><strong>Phase 4 (<code>okf-rego-validation</code>):</strong> Adds the OKF <code>ValidationContext</code> -&gt; <code>Value</code> projection, standalone <code>.rego</code> <code>RuleSource</code> (using Phase 1's <code># METADATA</code> annotations and Phase 2's <code>CompiledPolicy</code>), embedded YAML <code>rego:</code> checks in <code>pkgs/okf/packs</code>, and <code>apps/cli</code> integration.</li>
+</ul>
+
+</main>
+</body>
+</html>

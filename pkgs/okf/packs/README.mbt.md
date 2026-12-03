@@ -38,6 +38,7 @@ check:
 | `links: { to: SELECTOR, min: 1, max: 2 }` | links to fewer than `min` or more than `max` documents that match `to` (`min` defaults to 1, `max` to no limit) |
 | `unique: title` | shares a value of the field with another selected concept, without letter case |
 | `section: Consequences` | has no heading with that text |
+| `rego: \| ...` or `rego: { module: ..., rule: deny, budget: 50000 }` | triggers a Rego v1 rule against `input.document` and the projected knowledge graph |
 
 ## Use a pack
 
@@ -95,3 +96,51 @@ test "an invalid pack becomes a rule-pack-invalid finding" {
 
 `PackTest::compare` compares the findings of a fixture run with what a test
 case expects. Only the findings of the pack's own rules count.
+
+## Embedded Rego check in a rule pack
+
+```mbt check
+///|
+test "validate a decision with an embedded rego check" {
+  let pack = @packs.RulePack(
+    @packs.PackOrigin("rules/semver.yaml"),
+    (
+      #|pack: version-checks
+      #|vocabulary:
+      #|  - { key: version, description: Semantic version of the decision }
+      #|rules:
+      #|  - name: decision-valid-semver
+      #|    severity: error
+      #|    select: { type: Decision }
+      #|    rego: |
+      #|      package check
+      #|      deny contains msg if {
+      #|        v := input.document.fields.version
+      #|        not semver.is_valid(v)
+      #|        msg := $"version `{v}` is not valid semver"
+      #|      }
+      #|
+    ),
+  )
+  let knowledge = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      ("decisions/0001.md", "---\ntype: Decision\nversion: 1.02.3\n---\n"),
+      ("decisions/0002.md", "---\ntype: Decision\nversion: 1.2.3\n---\n"),
+    ]),
+  )
+  let report = @okf.validate(
+    knowledge,
+    [@okf.okf_v03_conformance()],
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    profiles=[pack.profile()],
+  )
+  let found = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string() == "decision-valid-semver")
+    .collect()
+  assert_eq(found.length(), 1)
+  assert_eq(found[0].subject.path_text(), Some("/decisions/0001.md"))
+}
+```

@@ -1,0 +1,118 @@
+///|
+test "Decimal exact arithmetic and normalization match OPA v1.23.0" {
+  let a = @value.Decimal("0.1")
+  let b = @value.Decimal("0.2")
+  let c = @value.Decimal("0.3")
+  assert_eq(a.add(b), c)
+  assert_eq(c.to_string(), "0.3")
+
+  // Normalization makes 1 == 1.0 == 1e0 == 1.000
+  let n1 = @value.Decimal("1")
+  let n2 = @value.Decimal("1.0")
+  let n3 = @value.Decimal("1e0")
+  assert_eq(n1, n2)
+  assert_eq(n2, n3)
+
+  // >53-bit integer precision preserved
+  let big1 = @value.Decimal("9007199254740993")
+  let big2 = @value.Decimal("9007199254740992")
+  assert_not_eq(big1, big2)
+  assert_eq(big1.sub(big2), @value.Decimal::one())
+
+  // Exact division and floor/ceil/round
+  assert_eq(
+    @value.Decimal("1").div(@value.Decimal("4")),
+    @value.Decimal("0.25"),
+  )
+  assert_eq(@value.Decimal("-1.5").floor(), @value.Decimal("-2"))
+  assert_eq(@value.Decimal("-1.5").ceil(), @value.Decimal("-1"))
+  assert_eq(@value.Decimal("-1.5").round(), @value.Decimal("-2"))
+  assert_eq(@value.Decimal("1.5").round(), @value.Decimal("2"))
+  assert_eq(@value.Decimal("7").rem(@value.Decimal("3")), @value.Decimal("1"))
+
+  // Error boundaries
+  let mut div0 = false
+  try {
+    let _ = @value.Decimal("1").div(@value.Decimal::zero())
+  } catch {
+    @value.DivisionByZero => div0 = true
+    _ => fail("unexpected")
+  }
+  assert_true(div0)
+
+  let mut non_int_mod = false
+  try {
+    let _ = @value.Decimal("1.5").rem(@value.Decimal("1"))
+  } catch {
+    @value.NonIntegerModulo => non_int_mod = true
+    _ => fail("unexpected")
+  }
+  assert_true(non_int_mod)
+
+  let mut bad = false
+  try {
+    let _ = @value.Decimal("abc")
+  } catch {
+    @value.InvalidDecimal(text="abc") => bad = true
+    _ => fail("unexpected")
+  }
+  assert_true(bad)
+}
+
+///|
+test "Value total ordering, set deduplication, template formatting and codecs" {
+  let mixed : Array[@value.Value] = [
+    @value.Value::int(1),
+    @value.Value::String("a"),
+    @value.Value::Bool(true),
+    @value.Value::Null,
+    @value.Value::array([]),
+    @value.Value::object([]),
+    @value.Value::set([]),
+    @value.Value::Bool(false),
+  ]
+  mixed.sort()
+  assert_eq(mixed, [
+    @value.Value::Null,
+    @value.Value::Bool(false),
+    @value.Value::Bool(true),
+    @value.Value::int(1),
+    @value.Value::String("a"),
+    @value.Value::array([]),
+    @value.Value::object([]),
+    @value.Value::set([]),
+  ])
+
+  // Set deduplicates 1, 1.0, 1e0
+  let s = @value.RegoSet::of([
+    @value.Value::Number(@value.Decimal("1")),
+    @value.Value::Number(@value.Decimal("1.0")),
+    @value.Value::Number(@value.Decimal("1e0")),
+  ])
+  assert_eq(s.length(), 1)
+  assert_true(s.contains(@value.Value::int(1)))
+
+  // Template string formatting matches OPA v1.23.0
+  assert_eq(@value.Value::String("foo").format_template(), "foo")
+  assert_eq(@value.Value::set([]).format_template(), "set()")
+  assert_eq(
+    @value.Value::array([
+      @value.Value::int(42),
+      @value.Value::String("foo"),
+      @value.Value::Null,
+    ]).format_template(),
+    "[42, \"foo\", null]",
+  )
+
+  // JSON exact round-trip including >53-bit integer
+  let j = @value.Value::from_json_string(
+    "{\"big\":9007199254740993,\"dec\":0.1,\"ok\":true}",
+  )
+  assert_eq(
+    j.to_json_string(),
+    "{\"big\":9007199254740993,\"dec\":0.1,\"ok\":true}",
+  )
+  let y = @value.Value::from_yaml_string("a: 1\nb: [true, null]\n")
+  assert_eq(y.to_json_string(), "{\"a\":1,\"b\":[true,null]}")
+  let _ = @bigint.BigInt::from_int(1)
+}

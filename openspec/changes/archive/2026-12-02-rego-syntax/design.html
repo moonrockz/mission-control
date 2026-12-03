@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rego-syntax: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>rego-syntax: design</h1>
+<p class="meta">OpenSpec change: rego-syntax | 2026-12-02 | Phase 1 of 4</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#roadmap">Phasing into Phases 2 to 4</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>Mission Control builds pure functional core libraries in MoonBit (<code>pkgs/mdc</code>, <code>pkgs/ears</code>, <code>pkgs/okf</code>) that run identically on <code>wasm</code>, <code>wasm-gc</code>, <code>js</code> and <code>native</code>. Adding OPA Rego v1 policy validation requires a standalone Rego v1 library in <code>pkgs/rego</code> (<code>moonrockz/rego</code>) with no dependency on <code>moonrockz/okf</code> or Mission Control applications, so the library can eventually move to its own repository.</p>
+
+<p>This change implements Phase 1 of the four-phase Rego plan: the strict Rego v1 lexer, lossless error-recovering concrete syntax tree (CST), immutable cursor, <code># METADATA</code> annotation parser, immutable smart-constructed abstract syntax tree (AST), and an OPA <code>v1.23.0</code> oracle setup with a vendored compliance corpus.</p>
+
+<p>All design choices below follow one worked example from source text through CST, cursor navigation and AST lowering:</p>
+
+<pre><code>package okf.decisions
+
+# METADATA
+# title: Decision needs owner
+# custom:
+#   rule: decision-needs-owner
+deny contains msg if {
+  some doc in input.documents
+  doc.type == "Decision"
+  not doc.fields.owner
+  msg := $"decision {doc.path} has no owner"
+}</code></pre>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong></p>
+<ul>
+<li>Provide a pure, zero-I/O, four-target Rego v1 syntax library under <code>pkgs/rego</code> (<code>moonrockz/rego</code>).</li>
+<li>Preserve every source character (whitespace, newlines, comments, <code># METADATA</code> blocks and malformed spans) in an immutable lossless CST so <code>cst.to_source() == input</code> always holds.</li>
+<li>Lower valid CSTs into smart-constructed immutable AST types ready for Phase 2's HIR compiler and Plan VM.</li>
+<li>Verify grammar and round-trip conformance offline against a commit-pinned snapshot of OPA <code>v1.23.0</code>'s v1 compliance corpus (<code>v1/test/cases/testdata/v1/</code>).</li>
+</ul>
+
+<p><strong>Non-goals:</strong></p>
+<ul>
+<li>HIR compilation, safety checks, stratification, runtime <code>Value</code> arithmetic, built-ins or VM execution (Phase 2 and Phase 3).</li>
+<li>Legacy Rego v0 grammar, <code>import future.keywords.*</code> opt-in mode, or Rego v2 preview operators (<code>import rego.v2</code>, <code>and</code>/<code>or</code> keywords).</li>
+<li>Code formatting (<code>rego fmt</code>), LSP servers, or OKF / CLI integration (Phase 4).</li>
+<li>Publishing <code>moonrockz/rego</code> to mooncakes.io before Phase 2 delivers an executable engine.</li>
+</ul>
+
+<h2 id="decisions">Decisions</h2>
+
+<svg viewBox="0 0 820 260" role="img" aria-label="rego-syntax data flow from source text through lexer, parser, CST, cursor, and AST">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke="currentColor" stroke-width="1.5" font-family="ui-monospace, monospace" font-size="12">
+    <rect x="14" y="24" width="120" height="56" rx="6"/>
+    <text x="74" y="48" text-anchor="middle" fill="currentColor" stroke="none">Source Text</text>
+    <text x="74" y="66" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">module / query</text>
+
+    <line x1="134" y1="52" x2="172" y2="52" marker-end="url(#arrow)"/>
+
+    <rect x="174" y="24" width="130" height="56" rx="6"/>
+    <text x="239" y="48" text-anchor="middle" fill="currentColor" stroke="none">Lexer</text>
+    <text x="239" y="66" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">UTF-16 spans + trivia</text>
+
+    <line x1="304" y1="52" x2="342" y2="52" marker-end="url(#arrow)"/>
+
+    <rect x="344" y="24" width="150" height="56" rx="6"/>
+    <text x="419" y="48" text-anchor="middle" fill="currentColor" stroke="none">RD + Pratt Parser</text>
+    <text x="419" y="66" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">events + recovery</text>
+
+    <line x1="494" y1="52" x2="532" y2="52" marker-end="url(#arrow)"/>
+
+    <rect x="534" y="24" width="136" height="56" rx="6"/>
+    <text x="602" y="48" text-anchor="middle" fill="currentColor" stroke="none">Green CST</text>
+    <text x="602" y="66" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">SyntaxNode + Error</text>
+
+    <line x1="602" y1="80" x2="602" y2="122" marker-end="url(#arrow)"/>
+
+    <rect x="534" y="124" width="136" height="52" rx="6"/>
+    <text x="602" y="146" text-anchor="middle" fill="currentColor" stroke="none">SyntaxCursor</text>
+    <text x="602" y="164" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">parent / sibling / span</text>
+
+    <line x1="670" y1="52" x2="704" y2="52" marker-end="url(#arrow)"/>
+
+    <rect x="706" y="24" width="102" height="152" rx="6"/>
+    <text x="757" y="68" text-anchor="middle" fill="currentColor" stroke="none">AST</text>
+    <text x="757" y="90" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">Module / Query</text>
+    <text x="757" y="110" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">Rule / Expr</text>
+    <text x="757" y="130" text-anchor="middle" fill="currentColor" stroke="none" font-size="10"># METADATA</text>
+    <text x="757" y="150" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">smart ctors</text>
+
+    <rect x="14" y="198" width="794" height="46" rx="6" stroke-dasharray="5 4"/>
+    <text x="411" y="220" text-anchor="middle" fill="currentColor" stroke="none">OPA v1.23.0 Oracle: mise-pinned `opa` CLI + vendored `tests/rego-fixtures/opa-v1/` corpus</text>
+    <text x="411" y="236" text-anchor="middle" fill="currentColor" stroke="none" font-size="10">drives EARS spec rules, verifies every positive module/query round-trip, and confirms negative parse failures</text>
+  </g>
+</svg>
+
+<h3 id="pkg-1">PKG-1. Standalone module layout in <code>pkgs/rego</code></h3>
+<p><strong>Constraint:</strong> The library must stay independent of Mission Control product code so it can move out to its own repository, and must compile on all four targets.</p>
+<p><strong>Choice:</strong> Create <code>pkgs/rego/</code> as MoonBit module <code>moonrockz/rego</code> (added to <code>moon.work</code>, withheld from <code>publish_list</code> until Phase 2) with three packages:</p>
+<ul>
+<li><code>moonrockz/rego/syntax</code>: spans, token kinds, lexer, parser, green CST (<code>SyntaxNode</code>, <code>SyntaxToken</code>, <code>SyntaxElement</code>), <code>SyntaxCursor</code>, and <code>SyntaxDiagnostic</code>.</li>
+<li><code>moonrockz/rego/ast</code>: smart-constructed immutable AST types (<code>Module</code>, <code>Query</code>, <code>PackagePath</code>, <code>Import</code>, <code>Rule</code>, <code>RuleHead</code>, <code>Expr</code>, <code>Term</code>, <code>Annotation</code>, etc.) and CST-to-AST lowering.</li>
+<li><code>moonrockz/rego</code> (root facade): re-exports the high-level entry points (<code>parse_module</code>, <code>parse_query</code>, <code>parse_module_cst</code>, <code>parse_query_cst</code>) and will later host the Phase 2 <code>Engine</code> / <code>CompiledPolicy</code> facade.</li>
+</ul>
+<p><strong>Alternatives considered:</strong> Putting Rego inside <code>pkgs/okf/rego</code> would couple a general-purpose language engine to OKF and break future extraction. Splitting CST and AST into two separate MoonBit modules would duplicate version plumbing without benefit.</p>
+
+<h3 id="lex-1">LEX-1. UTF-16 spanned lexer with template-string state stack</h3>
+<p><strong>Constraint:</strong> MoonBit <code>String</code> indexing uses UTF-16 code units, matching <code>pkgs/mdc</code>'s <code>TextPosition</code> and span model. OPA <code>v1.23.0</code> supports template strings (<code>$"..."</code> and <code>$`...`</code>) whose <code>{expr}</code> interpolations can contain nested braces, strings, sets, objects, comprehensions and even nested template strings.</p>
+<p><strong>Choice:</strong> Build a single-pass lexer that emits every token including trivia (<code>Whitespace</code>, <code>Newline</code>, <code>Comment</code>) with contiguous UTF-16 byte/code-unit offsets and 1-based line/column positions. Track nested template string interpolation with a small explicit mode stack: inside <code>$"..."</code> or <code>$`...`</code>, emit <code>TemplateStringStart</code> / <code>TemplateStringText</code> / <code>TemplateExprStart</code> (<code>{</code>) / normal Rego tokens (counting nested <code>{</code> and <code>}</code> so <code>{{42}}</code> or <code>{{"a": "b"}}</code> closes properly) / <code>TemplateExprEnd</code> (<code>}</code>) / <code>TemplateStringEnd</code>. In double-quoted template strings, <code>\{</code> stays inside <code>TemplateStringText</code> and decodes to literal <code>{</code> during AST lowering (matching OPA's <code>test-string_interpolation.yaml</code> where <code>$"\{42}"</code> evaluates to <code>"{42}"</code> and <code>$"\{{42}"</code> evaluates to <code>"{42"</code>).</p>
+<p><strong>Strict v1 keywords:</strong> Reserve exactly OPA's Rego v1 keyword set (<code>as</code>, <code>contains</code>, <code>default</code>, <code>else</code>, <code>every</code>, <code>false</code>, <code>if</code>, <code>import</code>, <code>in</code>, <code>not</code>, <code>null</code>, <code>package</code>, <code>some</code>, <code>true</code>, <code>with</code>). Keep <code>and</code> and <code>or</code> as normal <code>Ident</code> tokens, matching OPA <code>v1.23.0</code> where those are Rego v2 opt-in keywords.</p>
+<p><strong>Failure behavior:</strong> Unterminated strings, invalid escape sequences, malformed numbers or unknown characters emit an <code>Illegal</code> token (preserving the exact offending characters) plus a typed lexical diagnostic, and lexing continues so CST round-trip always succeeds.</p>
+
+<h3 id="cst-1">CST-1. Immutable untyped green CST and <code>SyntaxCursor</code></h3>
+<p><strong>Constraint:</strong> The CST must guarantee byte-for-byte source round-trip, handle arbitrary syntax errors cleanly, and stay completely immutable.</p>
+<p><strong>Choice:</strong> Use a Rowan-inspired green tree tailored for MoonBit's GC and immutable data structures:</p>
+<pre><code>pub(all) enum SyntaxElement {
+  Token(SyntaxToken)
+  Node(SyntaxNode)
+}</code></pre>
+<p>Each <code>SyntaxNode</code> stores private fields: its <code>SyntaxKind</code>, its immutable <code>ReadOnlyArray[SyntaxElement]</code> children, and its precomputed UTF-16 <code>SourceSpan</code>. <code>SyntaxNode::to_source()</code> walks leaf tokens in order and writes their exact text, making losslessness structural. <code>SyntaxCursor</code> mirrors <code>pkgs/mdc</code>'s cursor design: an immutable path of <code>(SyntaxNode, child_index)</code> steps enabling <code>parent()</code>, <code>first_child()</code>, <code>next_sibling()</code>, <code>prev_sibling()</code>, <code>node()</code> and <code>span()</code> without mutable parent pointers.</p>
+<p><strong>Alternatives considered:</strong> A fully typed CST (one struct per grammar rule, each holding trivia fields) makes generic formatting, error recovery and cursor traversal repetitive and hard to keep lossless. Keeping the CST untyped and lowering to a strongly typed AST gives us the best of both worlds.</p>
+
+<h3 id="par-1">PAR-1. Event-driven recursive descent + Pratt expression parser</h3>
+<p><strong>Constraint:</strong> Rego v1 has context-sensitive details: newline-separated vs semicolon-separated statements, single-expression <code>if expr</code> vs braced <code>if { body }</code>, general ref rule heads (<code>a.b[c].d := v</code>), dot-chained keyword keys (<code>obj.default.if</code>), two-LHS membership (<code>k, v in obj</code> disallowed directly inside list/call arguments), and composite base dereferences (<code>f(x).items[0]</code>).</p>
+<p><strong>Choice:</strong> Implement a hand-written recursive descent parser for module/rule structure paired with a Pratt / precedence-climbing parser for expressions matching OPA <code>v1.23.0</code>'s exact precedence table:</p>
+<table>
+<thead><tr><th>Level (low to high)</th><th>Operators</th><th>Associativity / Notes</th></tr></thead>
+<tbody>
+<tr><td>1. Statement / expr</td><td><code>:=</code>, <code>=</code></td><td>Top-level expression assignment or unification</td></tr>
+<tr><td>2. Membership</td><td><code>in</code></td><td>Left-associative; supports <code>k, v in rhs</code> only when <code>allow_kv_in</code> is enabled (outside list/call args)</td></tr>
+<tr><td>3. Relations</td><td><code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code></td><td>Left-associative</td></tr>
+<tr><td>4. Union</td><td><code>|</code></td><td>Left-associative</td></tr>
+<tr><td>5. Intersection</td><td><code>&amp;</code></td><td>Left-associative</td></tr>
+<tr><td>6. Additive</td><td><code>+</code>, <code>-</code></td><td>Left-associative</td></tr>
+<tr><td>7. Multiplicative</td><td><code>*</code>, <code>/</code>, <code>%</code></td><td>Left-associative</td></tr>
+<tr><td>8. Unary &amp; postfix</td><td>unary <code>-</code>, <code>.key</code>, <code>[idx]</code>, <code>(args)</code></td><td>Dot keys accept any identifier or keyword token</td></tr>
+</tbody>
+</table>
+<p>The parser records an ordered stream of <code>StartNode</code>, <code>Token</code>, <code>FinishNode</code> and <code>Error</code> events (attaching trivia predictably to CST nodes) and builds the immutable green tree in one final pass. Both <code>parse_module_cst</code> and <code>parse_query_cst</code> share the same expression and term parser.</p>
+<p><strong>Recovery strategy:</strong> When a rule or expression fails to parse, the parser emits a diagnostic, wraps skipped tokens in a <code>SyntaxKind::Error</code> node up to a synchronization boundary (newline at top-level rule start, <code>;</code>, <code>}</code>, <code>]</code>, <code>)</code> or <code>EOF</code>), and resumes parsing later rules or statements.</p>
+<p><strong>Strict v1 diagnostics:</strong> When the parser sees a rule head followed directly by <code>{</code> without <code>if</code> (e.g. <code>allow { input.admin }</code>) or a bracketed head followed directly by <code>{</code> without <code>contains</code> or <code>:=</code> (e.g. <code>deny[msg] { ... }</code>), it emits a dedicated strict-v1 diagnostic explaining the missing <code>if</code> or <code>contains</code> keyword, then recovers cleanly.</p>
+
+<h3 id="ast-1">AST-1. Smart-constructed immutable AST and lowering boundary</h3>
+<p><strong>Constraint:</strong> Repository rules forbid primitive obsession and require smart constructors with private fields that make invalid states unrepresentable.</p>
+<p><strong>Choice:</strong> Model AST values in <code>moonrockz/rego/ast</code> with dedicated domain types:</p>
+<ul>
+<li><code>SourceSpan</code> (smart constructor enforces <code>0 &lt;= start &lt;= end</code> and 1-based line/column positions).</li>
+<li><code>Ident</code> (non-empty valid Rego identifier, rejecting reserved v1 keywords when used as variable names).</li>
+<li><code>PackagePath</code> (non-empty sequence of reference segments rooted at <code>data</code>).</li>
+<li><code>NumberLiteral</code> (validated raw numeric text preserved verbatim so Phase 2 parses exact arbitrary-precision decimals with zero float loss).</li>
+<li><code>RuleHead</code> as an algebraic enum: <code>Complete</code> (name/ref head, optional assign/unify value), <code>PartialSet</code> (name/ref head, key term), <code>PartialObject</code> (name/ref head, key term, value term), <code>Function</code> (name, parameter terms, optional return value) and <code>Default</code> (name/ref head, value term).</li>
+<li><code>Expr</code>, <code>Term</code>, <code>Ref</code>, <code>RefSegment</code> (<code>Dot(String)</code> | <code>Bracket(Term)</code>), <code>Comprehension</code> (<code>Array</code> | <code>Set</code> | <code>Object</code>), <code>TemplateString</code>, <code>SomeDecl</code>, <code>Every</code>, <code>WithModifier</code>, <code>ElseBranch</code>, <code>Module</code> and <code>Query</code>—all immutable, using <code>ReadOnlyArray</code> so callers cannot mutate internal collections.</li>
+</ul>
+<p><strong>Worked example lowered AST:</strong> The <code>okf.decisions</code> module lowers to a <code>Module</code> with <code>PackagePath("okf.decisions")</code>, zero imports, and one <code>Rule</code> whose <code>RuleHead</code> is <code>PartialSet(ref=deny, key=Var("msg"))</code>, attached <code>Annotation(scope=Rule, title=Some("Decision needs owner"), custom={"rule": "decision-needs-owner"})</code>, and a 4-expression <code>RuleBody</code> ending in <code>Assign(Var("msg"), TemplateString([Literal("decision "), Expr(Ref(doc.path)), Literal(" has no owner")]))</code>.</p>
+<p><strong>Failure behavior:</strong> <code>lower_module(parse_result)</code> and <code>lower_query(parse_result)</code> check for any CST diagnostics first and raise a typed <code>LowerError</code> carrying all diagnostics if the CST is invalid, ensuring downstream Phase 2 compiler code never sees half-parsed trees.</p>
+
+<h3 id="meta-1">META-1. <code># METADATA</code> annotation extraction</h3>
+<p><strong>Constraint:</strong> OPA annotations live inside comment blocks starting with <code># METADATA</code> and carry YAML payloads. Phase 4 (<code>okf-rego-validation</code>) relies on these annotations for rule descriptions, severities and custom metadata.</p>
+<p><strong>Choice:</strong> During AST lowering, scan contiguous comment runs attached immediately before a <code>package</code> declaration or a <code>rule</code>. When a comment run starts with <code># METADATA</code> (with optional trailing whitespace) and has no intervening blank line before the target node (or follows OPA's block attachment rules), strip the leading <code>#</code> comment prefix from subsequent lines in the block and parse the YAML with <code>moonbit-community/yaml</code>. Validate the <code>scope</code> field into the <code>AnnotationScope</code> enum (<code>Rule</code>, <code>Document</code>, <code>Package</code>, <code>Subpackages</code>), defaulting to <code>Package</code> before a <code>package</code> declaration and <code>Rule</code> before a rule. Map OPA <code>v1.23.0</code>'s standard keys (<code>title</code>, <code>description</code>, <code>entrypoint</code>, <code>organizations</code>, <code>authors</code>, <code>related_resources</code>, <code>schemas</code>, <code>compile</code>, <code>custom</code>, <code>labels</code>) into immutable AST types. Reject malformed YAML or invalid scopes with a typed <code>AnnotationError</code> carrying the block's <code>SourceSpan</code>.</p>
+
+<h3 id="ora-1">ORA-1. OPA <code>v1.23.0</code> oracle and vendored corpus workflow</h3>
+<p><strong>Constraint:</strong> Tests must run offline across CI and developer machines without requiring network access or the <code>opa</code> binary during <code>moon test</code>, while still anchoring spec accuracy to real OPA behavior.</p>
+<p><strong>Choice:</strong> Split oracle usage into two complementary layers:</p>
+<ol>
+<li><strong>Dev oracle tool:</strong> Pin <code>opa</code> <code>1.23.0</code> in <code>.config/mise/config.toml</code> (e.g. via <code>aqua:open-policy-agent/opa</code>) and provide a MoonBit task script (<code>scripts/rego-oracle.mbtx</code>) to probe edge cases with <code>opa parse --compatible v1</code> and verify/refresh the vendored corpus snapshot.</li>
+<li><strong>Offline vendored corpus:</strong> Commit OPA <code>v1.23.0</code>'s <code>v1/test/cases/testdata/v1/</code> YAML test cases under <code>tests/rego-fixtures/opa-v1/</code> with a <code>README.md</code> naming the upstream tag, commit SHA and Apache-2.0 license (mirroring <code>tests/okf-fixtures/README.md</code>), plus a curated set of negative Rego v1 parse fixtures confirmed against <code>opa parse --compatible v1</code>. Maintain an explicit manifest in the test harness listing the excluded Rego v2 preview fixtures (<code>logic_operators/</code>, <code>negation/test-not-body.yaml</code>, and <code>negation/test-not-body-rego-v2.yaml</code>, which opt into <code>import rego.v2</code> or <code>future.keywords.{and,or,not}</code>).</li>
+</ol>
+<p>In Phase 1, <code>tests/rego-acceptance/</code> (<code>js+native</code>) extracts every <code>modules</code> entry and <code>query</code> string across the entire vendored corpus and asserts zero syntax errors, successful AST lowering, and exact <code>cst.to_source() == original</code>. In Phase 2, the exact same vendored YAML files drive VM evaluation compliance without re-vendoring anything.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Subtle Rego v1 grammar edge cases (e.g. ambiguous set vs object comprehension vs block, newline termination inside expressions, keyword refs)</td><td>Test against all 120+ categories of OPA <code>v1.23.0</code>'s real v1 corpus from day one and probe edge cases with pinned <code>opa parse --rego-version 1</code>.</td></tr>
+<tr><td>Template string lexer complexity with deeply nested braces and quotes</td><td>Use an explicit mode stack in the lexer, cover OPA's full <code>stringinterpolation/</code> YAML suite (primitive, collection, comprehension, escaped <code>\{</code>, multiline raw), and add QuickCheck round-trip generators.</td></tr>
+<tr><td>Large vendored OPA corpus slowing down <code>mise run test</code></td><td>Parse-only corpus execution is pure CPU and takes milliseconds in native/JS; if needed, keep full corpus in <code>tests/rego-acceptance</code> (<code>js+native</code>) and generated laws in <code>tests/rego-laws</code> (all 4 targets).</td></tr>
+<tr><td><code># METADATA</code> YAML edge cases (indentation after <code>#</code>, author string vs object shorthand)</td><td>Test directly against OPA's <code>regometadatarule/</code> and <code>regometadatachain/</code> corpus fixtures, including string shorthand for <code>authors</code> (<code>"The OPA contributors"</code>) and <code>related_resources</code>.</td></tr>
+</tbody>
+</table>
+
+<h2 id="roadmap">Phasing into Phases 2 to 4</h2>
+<p>Phase 1 leaves a stable, immutable syntax boundary for the remaining three phases:</p>
+<ul>
+<li><strong>Phase 2 (<code>rego-engine</code>):</strong> Consumes <code>moonrockz/rego/ast</code> to build HIR, safety/stratification checks, Plan VM, exact <code>BigInt</code> decimals, Tier-1 pure built-ins, and evaluation compliance over the already-vendored <code>tests/rego-fixtures/opa-v1/</code> corpus; adds <code>moonrockz/rego</code> to <code>publish_list</code>.</li>
+<li><strong>Phase 3 (<code>rego-stdlib</code>):</strong> Adds Tier-2 pure built-ins (<code>regex</code>, <code>glob</code>, <code>semver</code>, <code>time</code> via <code>Clock</code>, <code>base64</code>, <code>urlquery</code>, <code>units</code>) and the <code>test_*</code> runner.</li>
+<li><strong>Phase 4 (<code>okf-rego-validation</code>):</strong> Projects <code>ValidationContext</code> into Rego <code>input</code>, adds standalone <code>.rego</code> <code>RuleSource</code> (using Phase 1's parsed <code># METADATA</code> annotations) and embedded YAML <code>rego:</code> checks in <code>pkgs/okf/packs</code> and <code>apps/cli</code>.</li>
+</ul>
+
+</main>
+</body>
+</html>

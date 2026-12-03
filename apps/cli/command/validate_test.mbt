@@ -306,3 +306,60 @@ async test "a bundle that turns on the OpenSpec profile loads with it" {
     msg=findings(outcome).join("; "),
   )
 }
+
+///|
+let sample_rego_policy : String =
+  #|# METADATA
+  #|# scope: package
+  #|# custom:
+  #|#   okf:
+  #|#     vocabulary:
+  #|#       - key: owner
+  #|#         description: Team owning the decision
+  #|package okf.decisions
+  #|
+  #|# METADATA
+  #|# title: Decision needs owner
+  #|# custom:
+  #|#   okf:
+  #|#     rule: decision-needs-owner
+  #|#     severity: error
+  #|deny contains finding if {
+  #|  some doc in input.documents
+  #|  doc.type == "Decision"
+  #|  not doc.fields.owner
+  #|  finding := {
+  #|    "bundle": doc.bundle,
+  #|    "path": doc.path,
+  #|    "message": "decision has no owner",
+  #|  }
+  #|}
+  #|
+
+///|
+async test "validate supports standalone .rego policy via --use and config" {
+  let files = decisions + [("w/rules/decisions.rego", sample_rego_policy)]
+  let outcome = validate(["docs", "--use", "rules/decisions.rego"], files~)
+  assert_eq(outcome.exit.to_int(), 1)
+  assert_true(
+    findings(outcome).contains("decision-needs-owner /decisions/0001.md"),
+  )
+  assert_true(
+    findings(outcome).contains("decision-needs-owner /decisions/0002.md"),
+  )
+
+  // Missing .rego file on --use exits with usage code 2.
+  let missing = validate(["docs", "--use", "rules/missing.rego"], files~)
+  assert_eq(missing.exit.to_int(), 2)
+  assert_true(stderr(missing)[0].contains("rules/missing.rego"))
+
+  // Invalid .rego file in configuration produces rule-pack-invalid finding.
+  let bad_cfg_files = decisions +
+    [
+      ("w/mission-control.yaml", "kb:\n  use: [rules/broken.rego]\n"),
+      ("w/rules/broken.rego", "package broken\ndeny if {\n"),
+    ]
+  let bad_cfg = validate(["docs"], files=bad_cfg_files)
+  assert_eq(bad_cfg.exit.to_int(), 1)
+  assert_true(findings(bad_cfg).contains("rule-pack-invalid rules/broken.rego"))
+}

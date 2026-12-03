@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/testing"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rego/compile",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
+}
+
+// Values
+pub fn run_tests(@compile.CompiledPolicy, data? : @value.Value, options? : @vm.EngineOptions, filter? : TestFilter) -> TestReport
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+type TestCaseResult
+pub fn TestCaseResult::is_error(Self) -> Bool
+pub fn TestCaseResult::is_failed(Self) -> Bool
+pub fn TestCaseResult::is_passed(Self) -> Bool
+pub fn TestCaseResult::is_skipped(Self) -> Bool
+pub fn TestCaseResult::package_path(Self) -> String
+pub fn TestCaseResult::qualified_name(Self) -> String
+pub fn TestCaseResult::rule_name(Self) -> String
+pub fn TestCaseResult::status(Self) -> TestStatus
+
+#derive(Eq, Hash, @debug.Debug)
+type TestFilter
+pub fn TestFilter::all() -> Self
+pub fn TestFilter::matches(Self, String) -> Bool
+pub fn TestFilter::prefix(String) -> Self
+pub fn TestFilter::prefix_text(Self) -> String?
+
+#derive(Eq, @debug.Debug)
+type TestReport
+pub fn TestReport::all_passed(Self) -> Bool
+pub fn TestReport::error_count(Self) -> Int32
+pub fn TestReport::failed_count(Self) -> Int32
+pub fn TestReport::passed_count(Self) -> Int32
+pub fn TestReport::results(Self) -> ReadOnlyArray[TestCaseResult]
+pub fn TestReport::skipped_count(Self) -> Int32
+pub fn TestReport::total_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TestStatus {
+  Pass
+  Fail
+  Skip
+  Error(@vm.EvalError)
+}
+pub impl Show for TestStatus
+
+// Type aliases
+
+// Traits
