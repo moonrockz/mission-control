@@ -12,7 +12,7 @@ and pass typed values through pure core modules.
 ## Layer stack
 
 ```layers
-Applications | CLI, Rabbita web UI, Proton desktop shell and tools CLI
+Applications | CLI, Rabbita web UI, Proton desktop app and tools CLI
 Server | Server process with the web UI, on a pure core of rules
 Profiles and extensions | okf/openspec profile and openspec-ext schema bundle
 Knowledge and specification core | okf, ears and mdc pure libraries
@@ -32,6 +32,7 @@ flowchart TB
   CLI[apps/cli]
   Web[apps/web]
   Desktop[apps/desktop]
+  DesktopHost[apps/desktop-host]
   Tools[apps/tools]
 
   MDC --> EARS
@@ -42,6 +43,9 @@ flowchart TB
   Contracts --> CLI
   Contracts --> Web
   Contracts --> Desktop
+  Server --> Desktop
+  Desktop --> DesktopHost
+  Server --> DesktopHost
   Contracts --> Ext
   Contracts --> Tools
   Ext --> Tools
@@ -62,7 +66,11 @@ flowchart TB
    `wasm-gc`, `js` and `native`. Target restrictions (such as `apps/web` on
    `js`, or native site tooling) are declared explicitly in `moon.pkg` with a
    comment explaining the reason.
-4. **One shared workspace version.** All published modules share the version in
+4. **No browser engine in a normal build.** `apps/desktop-host` opens the
+   window with Proton, which links CEF. It has its own `moon.work`, so a build,
+   a test or a check of the workspace does not need the CEF SDK. The rules of
+   the app are in `apps/desktop`, which has tests on each target.
+5. **One shared workspace version.** All published modules share the version in
    the root `moon.mod`, checked by `mise run validate:versions`. Only
    `apps/tools` keeps its own binary release line (`tools-vX.Y.Z`).
 

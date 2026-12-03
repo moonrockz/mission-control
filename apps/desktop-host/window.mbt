@@ -1,0 +1,258 @@
+///|
+/// Gives the server of one instance. It starts this program for a server that does not
+/// run, so the app does not need the CLI.
+priv struct ServerSource {
+  folder : @core.InstanceFolder
+  starter : @server.Starter
+}
+
+///|
+/// Finds the server, or starts one that continues when the app ends. This can need 20
+/// seconds.
+async fn ServerSource::get(
+  self : ServerSource,
+) -> @server.RunningServer raise AppFailure {
+  @server.find_or_start(self.folder, self.starter) catch {
+    error => raise start_failure(error)
+  }
+}
+
+///|
+/// A link that opens the UI in a window, with the project when there is one.
+async fn window_link(
+  server : @server.RunningServer,
+  project : @app.ProjectId?,
+) -> String raise AppFailure {
+  server.link(Desktop, project) catch {
+    error => raise call_failure(error)
+  }
+}
+
+///|
+/// Records that the user opens the project, and shows it in a window that is open.
+async fn show_folder(
+  server : @server.RunningServer,
+  folder : @core.FolderPath,
+) -> @app.ProjectId raise AppFailure {
+  try {
+    let added = server.call(@app.add_project, { path: folder.to_string(), })
+    let project = server.call(@app.open_project, added.project.id)
+    server.call(@app.show_project, { project: project.id, surface: Desktop, })
+    |> ignore
+    project.id
+  } catch {
+    error => raise call_failure(error)
+  }
+}
+
+///|
+/// The project of a start without a folder: the nearest project that contains the
+/// working directory, or else the project that the user opened last.
+async fn usual_project(
+  server : @server.RunningServer,
+  reads : @async.TaskGroup[Unit],
+) -> @app.ProjectId? raise AppFailure {
+  let projects = server.call(@app.list_projects, @proton_contract.EmptyRequest::{
+  }) catch {
+    error => raise call_failure(error)
+  }
+  let project = match working_folder() {
+    Some(current) =>
+      @core.nearest_project(projects, @server.real_folder(current, reads~))
+    None => None
+  }
+  match project {
+    Some(project) => Some(project.id)
+    None => @core.last_opened(projects).map(project => project.id)
+  }
+}
+
+///|
+/// The working directory, if it is a path that a project can have.
+fn working_folder() -> @core.FolderPath? {
+  guard @env.current_dir() is Some(text) else { None }
+  Some(@core.FolderPath::FolderPath(text, platform)) catch {
+    _ => None
+  }
+}
+
+///|
+/// Opens the window of an instance and waits until the user closes it. When the instance
+/// has a window, the function shows the folder in it, brings it to the front and returns.
+async fn open_window(
+  option : @app.InstanceName?,
+  folder : @core.FolderPath?,
+  reads : @async.TaskGroup[Unit],
+) -> Unit raise AppFailure {
+  let program = program_path()
+  let instance = select_instance(option, program) catch {
+    error => raise AppFailure(error.message())
+  }
+  let source : ServerSource = {
+    folder: instance_folder(instance),
+    starter: {
+      program: program.to_string(),
+      args: @desktop.DesktopCommand::Serve(instance).to_arguments(),
+    },
+  }
+  let server = source.get()
+  let project = match folder {
+    Some(folder) => Some(show_folder(server, folder))
+    None => usual_project(server, reads)
+  }
+  let window = MainWindow(instance, source, server)
+  let link = window_link(server, project)
+  // Only the first app of an instance runs its setup. A later one brings the window of the
+  // first one to the front and opens no project.
+  let mut is_first = false
+  let app = @proton.App(window_config(instance, server, link))
+  app
+  ..identifier(@desktop.app_identifier(instance))
+  ..single_instance()
+  ..commands(registrar => registrar.bind(@app.choose_folder, choose_folder), targets=[
+    @proton.RendererTarget::entry_prefix(window_prefix),
+  ])
+  ..setup(_ => {
+    is_first = true
+    if folder is None && project is Some(project) {
+      // The window is more important than the time of the last open.
+      ignore(server.call(@app.open_project, project)) catch {
+        error => write_line(call_text(error))
+      }
+    }
+  })
+  .on_launch_input((context, _) => window.renew(context))
+  if platform is MacOs {
+    // macOS gives the shortcuts for the clipboard only to an app with this menu.
+    app.menu(
+      MenuBar(menus=[@proton.Menu::role(Edit), @proton.Menu::role(Window)]),
+    )
+  }
+  app.run() catch {
+    // After the setup, Proton shows its failure in a dialog.
+    error if is_first => write_line(error.message())
+    error => raise AppFailure("The window did not open. \{error.message()}")
+  }
+}
+
+///|
+/// Opens the folder dialog of the system. `None` says that the user cancelled it.
+async fn choose_folder(
+  context : @command.CommandContext,
+  _ : @proton_contract.EmptyRequest,
+) -> @app.ChosenFolder {
+  guard context.window() is Some(window) else {
+    raise AppFailure("The window is closed.")
+  }
+  { path: window.choose_directory(Some("Select a project folder"), None), }
+}
+
+///|
+/// The window with the UI of a server.
+fn window_config(
+  instance : @app.InstanceName,
+  server : @server.RunningServer,
+  link : String,
+) -> @proton.WindowConfig {
+  let pages = "\{server.address()}/"
+  @proton.WindowConfig(
+    @desktop.window_title(instance),
+    Url(link),
+    width=1200,
+    height=800,
+    web_contents_policy=WebContentsPolicy(navigation_handler=(_, request) => {
+      // The page has native rights, so no other page opens in the window.
+      if request.url.has_prefix(pages) {
+        Allow
+      } else {
+        Deny
+      }
+    }),
+  )
+}
+
+///|
+/// The start of the ID of each window. Each such window has the folder dialog.
+let window_prefix : String = "main"
+
+///|
+/// The window of this app and the server that gave its page.
+priv struct MainWindow {
+  instance : @app.InstanceName
+  source : ServerSource
+  mut server : @server.RunningServer
+  /// Proton gives the first window the ID `main`.
+  mut id : String
+  mut number : Int32
+  mut is_busy : Bool
+}
+
+///|
+fn MainWindow::MainWindow(
+  instance : @app.InstanceName,
+  source : ServerSource,
+  server : @server.RunningServer,
+) -> MainWindow {
+  { instance, source, server, id: window_prefix, number: 1, is_busy: false, }
+}
+
+///|
+/// Gives a page that works after the user starts the app again. Proton already brought
+/// the window to the front.
+///
+/// When the server of the page ended, the page says so and does not change. The function
+/// then opens a window on the server that runs now, because Proton gives the folder
+/// dialog only to the address with which a window opens.
+async fn MainWindow::renew(
+  self : MainWindow,
+  context : @proton.ApplicationContext,
+) -> Unit noraise {
+  // Two starts at the same time need one new window.
+  guard !self.is_busy else { return }
+  self.is_busy = true
+  defer {
+    self.is_busy = false
+  }
+  let is_alive = try self.server.views() catch {
+    _ => false
+  } noraise {
+    _ => true
+  }
+  guard !is_alive else { return }
+  self.replace(context) catch {
+    AppFailure(text) => show_failure(text)
+    // The user closed the app.
+    @proton.WindowSessionError::ApplicationQuitting
+    | @proton.WindowSessionError::Cancelled => ()
+    error => show_failure("The window did not open. \{error}")
+  }
+}
+
+///|
+/// Opens a window on the server that runs now, and closes the old one.
+async fn MainWindow::replace(
+  self : MainWindow,
+  context : @proton.ApplicationContext,
+) -> Unit {
+  let server = self.source.get()
+  let projects = server.call(@app.list_projects, @proton_contract.EmptyRequest::{
+  }) catch {
+    error => raise call_failure(error)
+  }
+  // A start with a folder recorded that the user opened its project.
+  let project = @core.last_opened(projects).map(project => project.id)
+  let link = window_link(server, project)
+  let number = self.number + 1
+  let id = "\{window_prefix}-\{number}"
+  let windows = context.windows()
+  let window = windows.create(id, window_config(self.instance, server, link))
+  let old = windows.find(self.id)
+  self.server = server
+  self.id = id
+  self.number = number
+  window.show()
+  window.focus()
+  if old is Some(old) {
+    old.close()
+  }
+}

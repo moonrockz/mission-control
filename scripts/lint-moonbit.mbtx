@@ -8,7 +8,8 @@ import {
 ----
 
 ///|
-/// Check MoonBit formatting and run the type checker across the workspace.
+/// Check MoonBit formatting and run the type checker across the workspace and in the desktop app
+/// (`apps/desktop-host`), which has its own `moon.work`. The check of the desktop app needs no CEF SDK.
 ///
 /// Usage: `mise run lint:moonbit`, or `moonx scripts/lint-moonbit.mbtx`.
 
@@ -38,8 +39,26 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 let usage : String = "Usage: mise run lint:moonbit"
 
 ///|
-async fn moon(args : Array[String]) -> Int32 {
-  @process.run("moon", args, stdout=@stdio.stdout, stderr=@stdio.stderr)
+/// The module of the desktop app.
+let desktop_host : String = "apps/desktop-host"
+
+///|
+/// The type check of the desktop app. With the variable, the prebuild of Proton gives no link flags and
+/// does not look for the CEF SDK.
+async fn check_desktop_host() -> Int32 {
+  @process.run(
+    "moon",
+    ["check", "--deny-warn", "--target", "native"],
+    cwd=desktop_host,
+    extra_env={ "PROTON_CEF_SETUP_BOOTSTRAP": "1" },
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+}
+
+///|
+async fn moon(args : Array[String], cwd~ : String = ".") -> Int32 {
+  @process.run("moon", args, cwd~, stdout=@stdio.stdout, stderr=@stdio.stderr)
 }
 
 ///|
@@ -50,15 +69,22 @@ async fn main {
     return
   }
   println("🔍 Checking MoonBit formatting...")
-  let fmt = moon(["fmt", "--check"])
-  if fmt != 0 {
-    println("❌ Formatting issues found. Run 'mise run format' to fix.")
-    ExitCode::Failure.exit()
+  for workspace in [".", desktop_host] {
+    let fmt = moon(["fmt", "--check"], cwd=workspace)
+    if fmt != 0 {
+      println("❌ Formatting issues found. Run 'mise run format' to fix.")
+      ExitCode::Failure.exit()
+    }
   }
   println("🔍 Checking MoonBit code...")
   let check = moon(["check", "--deny-warn"])
   if check != 0 {
     println("❌ moon check reported problems.")
+    ExitCode::Failure.exit()
+  }
+  println("🔍 Checking the desktop app...")
+  if check_desktop_host() != 0 {
+    println("❌ moon check reported problems in \{desktop_host}.")
     ExitCode::Failure.exit()
   }
   println("✅ MoonBit lint complete")
