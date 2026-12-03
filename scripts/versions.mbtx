@@ -63,9 +63,6 @@ let version_files : Array[(String, String)] = [
   ("pkgs/contracts/contract.mbt", "let current_version : String = \""),
   ("apps/cli/cli_wbtest.mbt", "inspect(@contracts.version(), content=\""),
   ("pkgs/contracts/contract_wbtest.mbt", "inspect(version(), content=\""),
-  (
-    "apps/desktop/shell_wbtest.mbt", "inspect(version_reply().version, content=\"",
-  ),
 ]
 
 ///|

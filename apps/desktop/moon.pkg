@@ -1,6 +1,10 @@
-pkgtype(kind: "executable")
+import {
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
+  "moonbitlang/core/debug",
+}
 
 import {
   "moonrockz/mission-control-contracts" @contracts,
-  "moonbit-community/proton_contract",
-}
+  "moonrockz/mission-control-desktop" @desktop,
+} for "test"
