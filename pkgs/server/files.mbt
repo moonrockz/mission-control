@@ -108,7 +108,7 @@ fn is_in_use(error : Error) -> Bool {
 /// the function writes the failure to the log, and continues.
 async fn remove_left_files(
   folder : @core.InstanceFolder,
-  log : (String) -> Unit,
+  log : async (String) -> Unit noraise,
 ) -> Unit noraise {
   let names = @fs.readdir(folder.path()) catch {
     error => {

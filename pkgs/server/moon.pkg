@@ -7,11 +7,13 @@ import {
   "moonrockz/signalr",
   "moonrockz/signalr/server" @signalr_server,
   "moonbitlang/async",
+  "moonbitlang/async/aqueue",
   "moonbitlang/async/cond_var",
   "moonbitlang/async/fs",
   "moonbitlang/async/os_error",
   "moonbitlang/async/signal",
   "moonbitlang/async/socket",
+  "moonbitlang/async/stdio",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
@@ -20,7 +22,6 @@ import {
 }
 
 import {
-  "moonbitlang/async/aqueue",
   "moonbitlang/async/process",
   "moonbitlang/async/websocket",
   "moonbitlang/core/encoding/percent",

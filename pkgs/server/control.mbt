@@ -1,4 +1,9 @@
 ///|
+/// The number of characters that the request of a control call can have. The longest
+/// path of Windows has 32767.
+let largest_request : Int32 = 32768
+
+///|
 /// The status of the server. Another program knows Mission Control by it.
 fn Site::status(self : Site) -> Reply {
   Reply::json(Success, {

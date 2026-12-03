@@ -135,7 +135,7 @@ async test "a message with many levels does not stop the server" {
       // The most levels in the largest message.
       for item in [("[", "[]", "]"), ("{\"\":", "{}", "}")] {
         let (start, middle, end) = item
-        let room = largest_request - 100
+        let room = largest_message - 100
         let levels = room / (start.length() + end.length())
         let text = start.repeat(levels) + middle + end.repeat(levels)
         assert_true(text.length() > room - 10)

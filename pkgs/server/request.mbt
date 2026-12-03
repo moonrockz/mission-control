@@ -22,16 +22,6 @@ priv struct Request {
 }
 
 ///|
-/// The size of the largest request of a command: the characters of a control call,
-/// and the bytes of a message of the hub. The path of a folder is its only long
-/// part, and no common system has a longer path.
-///
-/// SignalR reads the levels of a message with a recursion that has no limit. With
-/// 32768 bytes, its default, one message can have 16000 levels. Then the stack
-/// overflows, and the process ends.
-let largest_request : Int32 = 4096
-
-///|
 /// True when the headers say that the request has a body.
 fn Request::has_body(self : Request) -> Bool {
   (self.header)("Transfer-Encoding") is Some(_) ||

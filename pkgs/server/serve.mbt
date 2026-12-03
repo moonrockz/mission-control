@@ -26,7 +26,8 @@ pub(all) struct ServeOptions {
 priv struct Machine {
   states : FolderStates
   now : () -> @app.UnixMillis
-  log : (String) -> Unit
+  /// Writes a line of the log.
+  log : async (String) -> Unit noraise
   /// How long a start waits for the lock of the instance, in milliseconds.
   lock_limit : Int32
   /// How long a stop waits for the open calls, in milliseconds.
@@ -63,7 +64,9 @@ let reply_millis : Int32 = 100
 /// ```
 ///
 /// With `MISSION_CONTROL_BACKGROUND=1` in the environment, only `SIGTERM` cancels
-/// the program, so the server continues when its terminal closes.
+/// the program. The system sends no signal to a background server when its terminal
+/// closes. If another signal comes, the system ends the process at once, as in a
+/// crash, and the next start removes the old files.
 pub async fn[X] serve(
   options : ServeOptions,
   ready : async (RunningServer) -> Unit noraise,
@@ -79,11 +82,22 @@ pub async fn[X] serve(
         _ => abort("the clock is before 1970")
       }
     },
-    log: text => println(text),
+    log: write_log,
     lock_limit: 1000,
     drain_limit: 5000,
   }
   serve_with(options, machine, ready)
+}
+
+///|
+/// Writes a line to the standard error. The system has it at once, also when the
+/// process ends without a stop. `println` keeps its text for a time when the output
+/// is a file, so the last lines of `server.log` would not be there.
+async fn write_log(text : String) -> Unit noraise {
+  @stdio.stderr.write("\{text}\n") catch {
+    // There is no other place to write to.
+    _ => ()
+  }
 }
 
 ///|
@@ -117,7 +131,7 @@ async fn serve_instance(
   let (site, hub) = open_server(options, machine) catch {
     error => raise record_failure(folder, machine, error)
   }
-  defer remove_record(folder, machine.log)
+  defer @async.protect_from_cancel(() => remove_record(folder, machine.log))
   let running = {
     instance: folder.name(),
     version: options.version,
@@ -167,8 +181,8 @@ async fn record_failure(
 /// Removes the record of a server that ended.
 async fn remove_record(
   folder : @core.InstanceFolder,
-  log : (String) -> Unit,
-) -> Unit noraise + nocancel {
+  log : async (String) -> Unit noraise,
+) -> Unit noraise {
   remove_made(folder.record()) catch {
     error => log("\{folder.record()} is not removed: \{reason_of(error)}")
   }
@@ -223,25 +237,19 @@ async fn open_server(
   )
   let site : Ref[Site?] = Ref(None)
   let hub = listen(options.port, port => {
-    HubServer::bind(
-      port,
-      views~,
-      commands=app.operation_names(),
-      handlers=port => {
-        let made = Site::{
-          app,
-          login: Login(folder.name(), port~, secret~, now=machine.now),
-          views,
-          stop,
-          log: machine.log,
-          calls: 0,
-          idle: Cond(),
-        }
-        site.val = Some(made)
-        made.handlers()
-      },
-      log=machine.log,
-    )
+    HubServer::bind(port, views~, commands=app.operation_names(), handlers=port => {
+      let made = Site::{
+        app,
+        login: Login(folder.name(), port~, secret~, now=machine.now),
+        views,
+        stop,
+        log: machine.log,
+        calls: 0,
+        idle: Cond(),
+      }
+      site.val = Some(made)
+      made.handlers()
+    })
   })
   errdefer @async.protect_from_cancel(() => hub.stop(limit_millis=0L))
   let record : @core.ServerRecord = Running(
@@ -302,7 +310,7 @@ async fn run_until_stop(
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
     group.spawn_bg(() => {
-      hub.run() catch {
+      hub.run(site.log) catch {
         error => failure.val = Some(error)
       }
       site.stop.request()

@@ -11,14 +11,62 @@ moon add moonrockz/mission-control-server
 
 ## `moonrockz/mission-control-server`
 
-The root package is the server process. It keeps the files of an instance and has
-one table of commands. Each command has a name from
-`moonrockz/mission-control-contracts/app`, reads JSON and gives JSON. The package
-builds on `native` and `wasm` only, because it uses `moonbitlang/async/fs`.
+The root package is the server process. It gives the UI to a browser or a desktop
+window, and does the commands of `moonrockz/mission-control-contracts/app`. It
+listens on `127.0.0.1` only. The package builds on `native` and `wasm` only, because
+it uses `moonbitlang/async/fs`.
 
-The only public name is `Refusal`, the error of a command that the server does
-not do. Its text is for people, such as `/code/notes.txt is not a folder`. Show it
-as it is.
+### Run a server
+
+```moonbit
+async fn main {
+  @async.with_task_group(reads => {
+    @server.serve(options, reads~, running => {
+      @stdio.stdout.write("\{running.address()}\n") catch { _ => () }
+    })
+    @env.exit(0)
+  })
+}
+```
+
+- `serve` returns after a stop. A view, a control request or a cancellation, such
+  as Ctrl+C, stops the server. The open calls have 5 seconds to finish.
+- End the process with `@env.exit` when `serve` returns or raises. A read of a
+  network share that is off can continue for 40 seconds, and nothing can cancel it.
+  `reads` is the task group of these reads. It waits for them, and so does the end
+  of `main`.
+- `ServeOptions` has the folder of the instance, the port and the version.
+- `AlreadyRunning` says that another server has the lock of the instance.
+  `NotStarted` has the reason of a failed start, which is also in `server.json`.
+  `Ended` says that the system gave no new connection for a minute.
+- The server writes its log to the standard error. The log never has a request,
+  because an address can have a secret.
+- With `MISSION_CONTROL_BACKGROUND=1` in the environment, only `SIGTERM` cancels
+  the program.
+
+`Refusal` is the error of a command that the server does not do. Its text is for
+people, such as `/code/notes.txt is not a folder`. Show it as it is.
+
+### Addresses
+
+The server refuses each request with another `Host`, or with the `Origin` of another
+site.
+
+| Request | Login | Reply |
+| --- | --- | --- |
+| `GET /?access_token=<token>` | the token of a link | A page that keeps the cookie and the view key, and then shows the UI. |
+| `GET /`, `GET /app.js` | cookie | The page of the UI and its script. |
+| `GET /session` | cookie, and view key in `Authorization: Bearer` | 204, or 403 when the session does not exist. |
+| `/hub`, `/hub/negotiate` | cookie, and view key in `Authorization: Bearer` or `access_token` | The SignalR hub, with the commands and the events. A message has 2048 bytes at most. |
+| `GET /control/status` | secret | `{"app":"mission-control","instance":…,"version":…,"views":…}` |
+| `POST /control/link?surface=&project=` | secret | `{"url":…}`. `surface` is `browser` or `desktop`. `project` can be absent. |
+| `POST /control/call?command=&request=` | secret | 200 with the reply of the command, or 422 with the text of a refusal. |
+| `POST /control/stop` | secret | 202, and then the server stops. |
+
+The secret is in `server.json`, and goes in the header `X-Mission-Control-Secret`. A
+control request has no body. Each failure has the body `{"error":…}`. After the
+stop starts, a page and a control request get 503, except `POST /control/stop`, and a
+view gets a refusal for each new call except `stop_app`.
 
 ## `moonrockz/mission-control-server/core`
 

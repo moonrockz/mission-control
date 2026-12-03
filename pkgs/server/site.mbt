@@ -33,7 +33,7 @@ priv struct Site {
   login : Login
   views : Views
   stop : StopRequest
-  log : (String) -> Unit
+  log : async (String) -> Unit noraise
   /// The number of calls that run.
   mut calls : Int32
   /// Wakes the stop when no call runs.

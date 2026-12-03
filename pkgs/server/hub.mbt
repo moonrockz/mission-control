@@ -12,6 +12,15 @@ let hub_path : String = "/hub"
 let calls_of_a_view : Int32 = 8
 
 ///|
+/// The size of the largest message of a view, in bytes. A view with a larger message
+/// loses its connection. The path of a folder is the only long part of a request.
+///
+/// SignalR reads the levels of a message with a recursion that has no limit. With
+/// its default size of 32768 bytes, one message can have 16000 levels. Then the stack
+/// overflows, and the process ends. On wasm, 1200 levels are safe.
+let largest_message : Int32 = 2048
+
+///|
 /// What the rest of the server does with requests and calls.
 priv struct Handlers {
   /// Whether a request comes to the address of the server, and not from another
@@ -75,21 +84,20 @@ priv suberror BindFailure {
 priv struct HubServer {
   server : @signalr_server.Server
   port : @core.Port
+  /// The reasons why the system gave no new connection.
+  problems : @aqueue.Queue[String]
 }
 
 ///|
 /// Listens on a port, or on a free port. `handlers` gets the port. The server
 /// handles requests when `run` runs.
-///
-/// `log` gets a text when the system gives no new connection. It never gets a
-/// request, because an address can have a secret.
 async fn HubServer::bind(
   port : @core.Port?,
   views~ : Views,
   commands~ : Array[String],
   handlers~ : (@core.Port) -> Handlers,
-  log~ : (String) -> Unit,
 ) -> HubServer {
+  let problems = @aqueue.Queue(kind=DiscardOldest(8))
   let bound : Ref[Handlers?] = Ref(None)
   // No request comes before `run`, and then the handlers are there.
   let get_handlers = () => bound.val.unwrap()
@@ -98,7 +106,7 @@ async fn HubServer::bind(
   let options = @signalr_server.ServerOptions::new(
     endpoint,
     parallel_calls=@signalr.CountLimit::of(calls_of_a_view),
-    max_message_size=@signalr.SizeLimit::bytes(largest_request),
+    max_message_size=@signalr.SizeLimit::bytes(largest_message),
     admit=seen => {
       let handlers = get_handlers()
       let request = request_of(seen)
@@ -120,7 +128,10 @@ async fn HubServer::bind(
     },
     on_event=event => {
       if event is AcceptFailed(reason) {
-        log("The server cannot accept a connection: \{reason}")
+        ignore(problems.try_put(reason)) catch {
+          // Nothing closes the queue.
+          _ => ()
+        }
       }
     },
   )
@@ -141,7 +152,7 @@ async fn HubServer::bind(
   }
   let port = @core.Port::Port(@socket.Addr::parse(server.address()).port())
   bound.val = Some(handlers(port))
-  { server, port, }
+  { server, port, problems, }
 }
 
 ///|
@@ -255,8 +266,21 @@ fn is_deeper(value : @signalr.HubValue, levels : Int32) -> Bool {
 ///|
 /// Handles requests until `stop`. Raises when the system gives no new connection
 /// for a minute. Then the server is closed, and `stop` must not run.
-async fn HubServer::run(self : HubServer) -> Unit {
-  self.server.run()
+///
+/// `log` gets a text each time when the system gives no new connection. It never
+/// gets a request, because an address can have a secret.
+async fn HubServer::run(
+  self : HubServer,
+  log : async (String) -> Unit noraise,
+) -> Unit {
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      for ;; {
+        log("The server cannot accept a connection: \{self.problems.get()}")
+      }
+    })
+    self.server.run()
+  })
 }
 
 ///|

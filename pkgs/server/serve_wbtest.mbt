@@ -243,6 +243,31 @@ async test "a view stops the server, and each view gets the event" {
 }
 
 ///|
+async test "a second view that stops the server gets a reply and no event" {
+  with_place(async fn(place) {
+    let late = place.make("late")
+    place.searches.held.insert(late)
+    place.serve(place.options(), (running, serving) => {
+      open_session(running).with_view(view => {
+        // An open call, so that the server does not end at once.
+        let open = view.start("app:add_project", { "path": late })
+        while place.searches.running < 1 {
+          @async.sleep(1)
+        }
+        let first = view.start("app:stop_app", {})
+        assert_eq(view.event(), ("app:app_stopping", {}))
+        assert_eq(view.reply(first), Ok({}))
+        assert_eq(view.call("app:stop_app", {}), Ok({}))
+        place.searches.held.clear()
+        ignore(view.event())
+        assert_true(view.reply(open) is Ok(_))
+        serving.wait()
+      })
+    })
+  })
+}
+
+///|
 async test "a control call of stop_app gets its reply before the end" {
   with_place(async fn(place) {
     let options = place.options()
@@ -305,6 +330,9 @@ async test "a stop lets an open call finish and accepts no new call" {
             assert_eq(control(running, "POST /control/stop").status, 202)
           }
           assert_eq(control(running, "GET /control/status").status, 503)
+          assert_eq(send(running.port, "GET /").status, 503)
+          // The end of the server waits for the calls, not only for the replies.
+          @async.sleep(reply_millis * 3)
           let add : Json = { "path": docs }
           assert_eq(control_call(running, "add_project", add).status, 503)
           assert_eq(
