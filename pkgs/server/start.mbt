@@ -4,8 +4,8 @@
 /// starts another one must wait for it.
 #derive(Eq, Debug)
 pub(all) struct Starter {
-  /// A full path, or a name that the system finds on the `PATH`. On Windows the system
-  /// adds `.exe` to a name without it.
+  /// The full path of the program. A start with another text fails, because Windows looks
+  /// for a name in the working directory first.
   program : String
   args : ReadOnlyArray[String]
 }
@@ -277,8 +277,15 @@ async fn spawn_server(
   folder : @core.InstanceFolder,
   starter : Starter,
 ) -> Int32 raise StartError {
+  (@core.FolderPath::FolderPath(starter.program, folder.platform()) |> ignore) catch {
+    _ =>
+      raise failed(
+        folder,
+        "\{starter.program} does not start: It is not a full path.",
+      )
+  }
   // Without this, `sh` says it, and only in the log.
-  if !(@async.platform is Windows) && starter.program.contains("/") {
+  if !(@async.platform is Windows) {
     (@fs.kind(starter.program) |> ignore) catch {
       error => raise not_startable(folder, starter, error)
     }

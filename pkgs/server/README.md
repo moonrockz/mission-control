@@ -75,9 +75,10 @@ println(server.link(Browser, Some(added.project.id)))
   two cases.
 - `find_all` raises `FindError` when it cannot read the folder of the instances. A
   folder that does not exist has no servers.
-- `find_or_start` starts the server in the background if none runs. `Starter` is the
-  program that calls `serve`. The server has no window and no file of the starter, and
-  it continues when the starter and its terminal end. Its outputs go to `server.log`.
+- `find_or_start` starts the server in the background if none runs. `Starter` has the
+  full path of the program that calls `serve`. The server has no window and no file of
+  the starter, and it continues when the starter and its terminal end. Its outputs go to
+  `server.log`.
 - When two programs start a server at the same time, one of them starts it and the
   other one waits. A lock on `server.log` says who starts.
 - `wait_for` waits for a server that another program starts.

@@ -28,11 +28,26 @@ let launch_program : @async.Lazy[Array[String]] = Lazy(() => {
   guard code == 0 else { fail("no test program: \{output.text()}") }
   let path = "\{target_dir}/\{backend}/debug/build/moonrockz/mission-control-tests/launch-program/launch-program"
   if backend == "wasm" {
-    ["moonrun", "\{path}.wasm"]
+    [full_path("moonrun"), "\{path}.wasm"]
   } else {
     ["\{path}.exe"]
   }
 })
+
+///|
+/// The full path of a program on the `PATH`.
+async fn full_path(name : String) -> String {
+  let search = if @async.platform is Windows { "where.exe" } else { "which" }
+  let (code, output) = @process.collect_stdout(
+    search,
+    [name],
+    no_console_window=true,
+  )
+  guard code == 0 && output.text().split("\n").next() is Some(line) else {
+    fail("no \{name} on the PATH")
+  }
+  line.trim().to_owned()
+}
 
 ///|
 /// A starter for the test program.
@@ -363,6 +378,27 @@ async test "a program that does not exist" {
     }
     assert_true(reason.has_prefix("\{program} does not start: "), msg=reason)
     assert_eq(log, options.folder.log())
+  })
+}
+
+///|
+/// Windows looks for a name in the working directory first, which can be a repository of
+/// another person.
+async test "a start needs the full path of the program" {
+  with_place(async fn(place) {
+    let options = place.options()
+    for program in ["whoami", "./whoami", "bin/whoami", ""] {
+      assert_eq(
+        start_error(() => {
+          ignore(find_or_start(options.folder, { program, args: [], }))
+        }),
+        Failed(
+          reason="\{program} does not start: It is not a full path.",
+          log_tail=[],
+          log=options.folder.log(),
+        ),
+      )
+    }
   })
 }
 
