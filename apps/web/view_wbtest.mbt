@@ -153,3 +153,25 @@ test "each entry of the palette uses the action list" {
     )
   }
 }
+
+///|
+test "only a desktop window has a button for the folder dialog of the system" {
+  let rows : Array[(@app.Surface, Int32)] = [(Browser, 0), (Desktop, 1)]
+  for row in rows {
+    let (surface, expected) = row
+    let view = connected_view(surface~)
+    view.send(ActionChosen(AddProject))
+    let mut buttons = 0
+    add_dialog(
+      view.model,
+      @cmd.Emit(msg => {
+        if msg is BrowseChosen {
+          buttons += 1
+        }
+        @cmd.none
+      }),
+    )
+    |> ignore
+    assert_eq(buttons, expected)
+  }
+}

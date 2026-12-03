@@ -849,7 +849,7 @@ fn add_form(
           text,
         ),
       )
-    Typing | Sending =>
+    Typing | Browsing | Sending =>
       (
         "add-path-help",
         @rui.field_description(
@@ -860,26 +860,41 @@ fn add_form(
   }
   let possible = AddProject.enabled(model)
   let refused = state is Refused(_)
-  let busy = state is Sending
+  // The path does not change while the folder dialog is open or the server has it.
+  let busy = state is (Browsing | Sending)
+  // A browser cannot give the path of a folder to a page.
+  let browse = match model.surface {
+    Desktop =>
+      @rui.button(
+        variant=Outline,
+        attrs=enabled_attrs(!busy),
+        on_click=emit(BrowseChosen),
+        "Browse…",
+      )
+    Browser => @html.nothing
+  }
   @html.form(on_submit=emit(AddSubmitted), [
     @rui.dialog_header(@rui.dialog_title(id="add-title", "Add a project")),
     @rui.field(invalid=refused, [
       @rui.field_label(for_=add_path_id, "Folder path"),
-      @rui.input(
-        id=add_path_id,
-        value=path,
-        read_only=busy,
-        required=true,
-        invalid=refused,
-        autofocus=true,
-        auto_complete="off",
-        on_input=@cmd.Emit(text => emit(PathTyped(text))),
-        attrs=@html.Attrs::build()
-          .aria_describedby(note_id)
-          .spellcheck(false)
-          .autocapitalize("off"),
-        style=["font-family:var(--mc-mono)"],
-      ),
+      @html.div(style=["display:flex;gap:0.5rem"], [
+        @rui.input(
+          id=add_path_id,
+          value=path,
+          read_only=busy,
+          required=true,
+          invalid=refused,
+          autofocus=true,
+          auto_complete="off",
+          on_input=@cmd.Emit(text => emit(PathTyped(text))),
+          attrs=@html.Attrs::build()
+            .aria_describedby(note_id)
+            .spellcheck(false)
+            .autocapitalize("off"),
+          style=["flex:1;min-width:0;font-family:var(--mc-mono)"],
+        ),
+        browse,
+      ]),
       note,
     ]),
     @rui.dialog_footer([
@@ -890,7 +905,7 @@ fn add_form(
         // The dialog is over the status bar, so the button has the state.
         if !possible {
           connection_text(model.connection)
-        } else if busy {
+        } else if state is Sending {
           "Adding…"
         } else {
           "Add project"
