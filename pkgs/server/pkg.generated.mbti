@@ -12,9 +12,9 @@ import {
 }
 
 // Values
-pub async fn find(@core.InstanceFolder) -> RunningServer? noraise
+pub async fn find(@core.InstanceFolder) -> FoundServer? noraise
 
-pub async fn find_all(@core.BaseFolder) -> Array[RunningServer] noraise
+pub async fn find_all(@core.BaseFolder) -> Array[FoundServer] raise FindError
 
 pub async fn find_or_start(@core.InstanceFolder, Starter) -> RunningServer raise StartError
 
@@ -23,6 +23,11 @@ pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads
 pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror FindError {
+  NotReadable(path~ : String, reason~ : String)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror Refusal {
   Refusal(String)
@@ -61,6 +66,13 @@ pub fn StartError::not_equal(Self, Self) -> Bool
 pub fn StartError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+pub(all) enum FoundServer {
+  Answers(RunningServer)
+  Silent(@app.InstanceName)
+  NewerFormat(@app.InstanceName, Int32)
+}
+pub fn FoundServer::server(Self) -> RunningServer raise ServerCallError
+
 pub struct RunningServer {
   // private fields
 }

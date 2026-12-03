@@ -4,7 +4,8 @@
 pub(all) suberror ServerCallError {
   /// The server does not do the command, such as `/code/nope does not exist`.
   Refused(String)
-  /// The server did not answer, or it stops now. The server possibly did the command.
+  /// The server did not answer, it stops now, or only a newer version can use it. The
+  /// server possibly did the command.
   NotReachable(String)
   /// The answer is not correct for this version of Mission Control.
   BadReply(String)
@@ -132,9 +133,10 @@ pub async fn[Req : ToJson, Res : @json.FromJson] RunningServer::call(
 
 ///|
 /// Stops the server, and returns when it has ended. A new server of the instance can
-/// then start on the same port. This needs 10 seconds at most, and raises
-/// `NotReachable` when the server did not end. A server that ended before is no
-/// failure.
+/// then start on the same port, and this function does not wait for that one.
+///
+/// This needs 10 seconds at most, and raises `NotReachable` when the server did not end.
+/// A server that ended before is no failure.
 pub async fn RunningServer::stop(
   self : RunningServer,
 ) -> Unit raise ServerCallError {
@@ -171,9 +173,9 @@ async fn RunningServer::has_ended(self : RunningServer) -> Bool noraise {
   let is_free = lock_is_free(self.folder) catch { _ => false }
   is_free ||
   (match read_record(self.folder) {
-    Some(Running(secret~, ..)) => secret != self.secret
-    Some(Failed(..)) => true
-    None => false
+    Known(Running(secret~, ..)) => secret != self.secret
+    Known(Failed(..)) | Newer(_) => true
+    NoRecord => false
   })
 }
 
@@ -241,18 +243,25 @@ async fn RunningServer::send(
 fn ControlAnswer::success(self : ControlAnswer) -> Json raise ServerCallError {
   let json = Some(@json.parse(self.text)) catch { _ => None }
   let text = match json {
-    Some({ "error": String(text), .. }) => text
-    _ => ""
+    Some({ "error": String(text), .. }) if !text.is_empty() => Some(text)
+    _ => None
   }
   match (self.status, json) {
     (200 | 202, Some(json)) => json
     (200 | 202, None) => raise BadReply("The answer is not JSON.")
-    (422, _) => raise Refused(text)
-    (503, _) => raise NotReachable(text)
+    (422, _) => raise Refused(text.unwrap_or("The server refused the command."))
+    (503, _) => raise NotReachable(text.unwrap_or("The server stops now."))
     // A server of Mission Control that started later, or of another instance.
     (403, _) => raise NotReachable("Another server has the port now.")
-    (status, _) =>
-      raise BadReply("The server answered with the status \{status}. \{text}")
+    (status, _) => {
+      let answer = "The server answered with the status \{status}."
+      raise BadReply(
+        match text {
+          Some(text) => "\{answer} \{text}"
+          None => answer
+        },
+      )
+    }
   }
 }
 

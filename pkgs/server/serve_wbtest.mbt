@@ -67,6 +67,25 @@ async test "the wait for the lock has a limit when the server is silent" {
 }
 
 ///|
+async test "a start gets the lock of a server that ends during a look" {
+  with_place(async fn(place) {
+    let options = place.options()
+    make_private_folder(options.folder.path())
+    // The look needs more time than the limit of the start.
+    with_fake(None, fake => {
+      ignore(write_record(options, fake.port))
+      let lock = take_lock(options.folder, Duration(0))
+      @async.with_task_group(group => {
+        let taking = group.spawn(() => take_lock(options.folder, Duration(500)))
+        fake.wait_for_request()
+        lock.close()
+        taking.wait().close()
+      })
+    })
+  })
+}
+
+///|
 async test "a start waits for the server that ends" {
   with_place(async fn(place) {
     let options = place.options()

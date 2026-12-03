@@ -240,7 +240,7 @@ async test "commands that end leave one server, and their output ends" {
     // The server is not a child of the test, so its PID is not known here. The test
     // stops it, and its own limit ends it when the stop fails.
     defer @async.protect_from_cancel(() => {
-      if find(options.folder) is Some(running) {
+      if find(options.folder) is Some(Answers(running)) {
         running.stop()
       }
       // The process has its folder open until it ends.
@@ -263,7 +263,7 @@ async test "commands that end leave one server, and their output ends" {
       read.read_all().text()
     }
     let outputs = @async.all([run, run, run])
-    guard find(options.folder) is Some(running) else {
+    guard find(options.folder) is Some(Answers(running)) else {
       fail("no server: \{@debug.to_string(outputs)}")
     }
     assert_eq(outputs, Array::make(3, "\{running.address()}\n"))

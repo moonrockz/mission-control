@@ -288,3 +288,20 @@ async test "stop returns when another server started after the end" {
     })
   }
 }
+
+///|
+async test "each failure has a complete text" {
+  let error = (status, text) => {
+    let answer = ControlAnswer::{ status, text, }
+    call_error(() => ignore(answer.success()))
+  }
+  let unknown = "The server answered with the status 418."
+  assert_eq(error(418, ""), BadReply(unknown))
+  assert_eq(error(418, "{}"), BadReply(unknown))
+  assert_eq(
+    error(418, "{\"error\":\"A reason.\"}"),
+    BadReply("\{unknown} A reason."),
+  )
+  assert_eq(error(422, ""), Refused("The server refused the command."))
+  assert_eq(error(503, ""), NotReachable("The server stops now."))
+}

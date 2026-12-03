@@ -62,8 +62,19 @@ println(server.link(Browser, Some(added.project.id)))
 ```
 
 - `find` gives the server of an instance, and `find_all` gives all servers in the
-  order of their names. A server runs when a process has the lock of the instance and
-  the program on the port of `server.json` says that it is this instance.
+  order of their names. A server runs when a process has the lock of the instance.
+  `None` says that no server runs. `FoundServer` says what the server does:
+
+  | Case | The server |
+  | --- | --- |
+  | `Answers(server)` | The program on the port of `server.json` says that it is this instance. |
+  | `Silent(name)` | It does not answer for 1 to 2 seconds, or it does not end in 10 seconds after a stop. |
+  | `NewerFormat(name, format)` | It is from a newer version, and this version cannot read its `server.json`. |
+
+- `FoundServer::server` gives the server, or `NotReachable` with a text for the other
+  two cases.
+- `find_all` raises `FindError` when it cannot read the folder of the instances. A
+  folder that does not exist has no servers.
 - `find_or_start` starts the server in the background if none runs. `Starter` is the
   program that calls `serve`. The server has no window and no file of the starter, and
   it continues when the starter and its terminal end. Its outputs go to `server.log`.
@@ -72,10 +83,12 @@ println(server.link(Browser, Some(added.project.id)))
 - `wait_for` waits for a server that another program starts.
 - `StartError` is `PortInUse`, or `Failed` with the reason, the last 20 lines of the log
   and the path of the log. The error comes at once when the server writes its reason or
-  ends, and after 10 seconds in each other case.
+  ends, and when a server of a newer version runs. In each other case it comes after
+  10 seconds.
 - `call` does a command of the contract, and `call_json` does a command by its name.
   `ServerCallError` has texts for people: `Refused`, `NotReachable` and `BadReply`.
-- `stop` returns when the server has ended and its lock is free.
+- `stop` returns when the server has ended. Another program can start a new server of
+  the instance at once, and `stop` does not wait for that one.
 
 ### Addresses
 

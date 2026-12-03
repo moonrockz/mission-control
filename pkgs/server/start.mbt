@@ -79,8 +79,11 @@ async fn find_or_start_with(
   let end = limit.after(@async.now())
   for ;; {
     let left = Duration::between(@async.now(), end)
-    if find_in(folder, left) is Some(server) {
-      return server
+    match find_in(folder, left) {
+      Some(Answers(server)) => return server
+      Some(NewerFormat(name, format)) =>
+        raise failed(folder, newer_format_text(name, format))
+      Some(Silent(_)) | None => ()
     }
     let turn = take_turn(folder) catch {
       error => raise failed(folder, "\{folder.log()}: \{reason_of(error)}")
@@ -171,10 +174,11 @@ async fn wait_for_answer(
     // This comes before the look at the files: a process writes its record and then
     // ends.
     let ended = has_ended.val
-    if recorded_server(folder) is Some(server) && server.look() is Answers {
+    let look = look_at(folder)
+    if look is Found(Answers(server)) {
       return server
     }
-    if read_record(folder) is Some(Failed(at~, failure~)) &&
+    if read_record(folder) is Known(Failed(at~, failure~)) &&
       at.to_int64() >= since.to_int64() {
       raise start_failure(folder, failure)
     }
@@ -183,7 +187,12 @@ async fn wait_for_answer(
       raise failed(folder, "The server ended during its start.")
     }
     guard @async.now() < end else {
-      raise failed(folder, "The server did not answer in \{limit.to_text()}.")
+      let reason = match look {
+        // Another program started a newer version.
+        Found(NewerFormat(name, format)) => newer_format_text(name, format)
+        _ => "The server did not answer in \{limit.to_text()}."
+      }
+      raise failed(folder, reason)
     }
     @async.sleep(look_delay.millis())
   }
@@ -243,8 +252,9 @@ async fn read_end(path : String, size : Int32) -> String {
 /// Waits for the end of a process that this program started. Gives false when the
 /// system cannot say it. Then only the limit of the start ends the wait.
 ///
-/// Call it at once after the start: on Windows, the wasm runtime ends this program when
-/// the process is not there.
+/// Call it at once after the start. On Windows with the wasm runtime,
+/// `@process.wait_pid` ends this program when the process is not there. This is a defect
+/// of `moonbitlang/async` (0.22.10): it must raise an error, as on native.
 async fn wait_for_end(pid : Int32) -> Bool noraise {
   try @process.wait_pid(pid) catch {
     @os_error.OSError(code, ..) =>
@@ -269,6 +279,8 @@ async fn spawn_server(
 ) -> Int32 raise StartError {
   let (input, log) = try {
     make_private_folder(folder.path())
+    let log = open_log(folder)
+    errdefer log.close()
     let input = @process.redirect_from_file(
       if @async.platform is Windows {
         "NUL"
@@ -276,7 +288,7 @@ async fn spawn_server(
         "/dev/null"
       },
     )
-    (input, open_log(folder))
+    (input, log)
   } catch {
     error => raise failed(folder, "\{folder.log()}: \{reason_of(error)}")
   } noraise {

@@ -208,9 +208,11 @@ async fn take_lock(folder : @core.InstanceFolder, limit : Duration) -> @fs.File 
   errdefer file.close()
   let end = limit.after(@async.now())
   while !file.try_lock(Exclusive) {
-    let answers = recorded_server(folder) is Some(server) &&
-      server.look() is Answers
-    guard !answers && @async.now() < end else { raise AlreadyRunning }
+    // A look can need a second, and the server can end in that time. So the loop tries
+    // the lock after each look, also when the time is over.
+    guard @async.now() < end && !(look_at(folder) is Found(Answers(_))) else {
+      raise AlreadyRunning
+    }
     @async.sleep(look_delay.millis())
   }
   file
