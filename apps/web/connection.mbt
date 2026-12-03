@@ -229,6 +229,8 @@ fn Connection::over(
       step(Opened)
       (line.lost)()
       current.val = None
+      // The hub client closes the old connection after this, which takes time.
+      step(Lost)
       calls.return_immediately()
     })
   }
@@ -243,6 +245,7 @@ fn Connection::over(
         _ => ()
       }
       if opened.val {
+        // For a connection that ended with an error. Else the state is the same.
         step(Lost)
       } else {
         step(TryFailed(session() catch { _ => NoAnswer }))

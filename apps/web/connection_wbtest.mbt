@@ -345,6 +345,21 @@ async test "the loop waits longer after each failed try, and starts again at 0 a
 }
 
 ///|
+async test "the UI learns of a loss before the old connection is closed" {
+  let server = test_server(runs=true)
+  let connection = Connection::over(
+    body => {
+      server.open(body)
+      // The hub client can need a second to close its WebSocket.
+      @async.sleep(3600000)
+    },
+    () => Valid,
+  )
+  let states = states_of(connection, () => server.drop_line())
+  assert_eq(states, [Connecting, Connected, Reconnecting])
+}
+
+///|
 async test "a refused session ends the loop" {
   let server = test_server(runs=true)
   let checks = Ref(0)
