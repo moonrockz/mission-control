@@ -35,25 +35,30 @@ fn titles(view : TestView) -> ReadOnlyArray[String] {
 test "a view with no project can add one and stop" {
   let view = TestView()
   view.send(ConnectionChanged(Connected))
-  assert_eq(titles(view), ["Add project…", "Stop Mission Control"])
+  assert_eq(titles(view), [
+    "Add project…", "Hide primary sidebar", "Stop Mission Control",
+  ])
   view.send(ProjectsListed([]))
-  assert_eq(titles(view), ["Add project…", "Stop Mission Control"])
+  assert_eq(titles(view), [
+    "Add project…", "Hide primary sidebar", "Stop Mission Control",
+  ])
 }
 
 ///|
 test "the actions are the projects of the list and then the commands" {
   let view = connected_view()
   assert_eq(titles(view), [
-    "research", "docs", "Add project…", "Stop Mission Control",
+    "research", "docs", "Add project…", "Hide primary sidebar", "Stop Mission Control",
   ])
   // Only the open project can go from the list.
   view.send(HashChanged(Some(id(2))))
   assert_eq(titles(view), [
-    "research", "docs", "Add project…", "Remove project from list", "Stop Mission Control",
+    "research", "docs", "Add project…", "Remove project from list", "Hide primary sidebar",
+    "Stop Mission Control",
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(Some(id(99))))
-  assert_eq(titles(view).length(), 4)
+  assert_eq(titles(view).length(), 5)
 }
 
 ///|
@@ -63,7 +68,8 @@ test "an action that needs the server is disabled with no connection" {
   for state in [ConnectionState::Connecting, Reconnecting] {
     view.send(ConnectionChanged(state))
     assert_eq(titles(view), [
-      "research", "docs", "-Add project…", "-Remove project from list", "-Stop Mission Control",
+      "research", "docs", "-Add project…", "-Remove project from list", "Hide primary sidebar",
+      "-Stop Mission Control",
     ])
   }
   view.send(ConnectionChanged(Connected))
@@ -77,6 +83,7 @@ test "the projects and the commands are two groups" {
   assert_eq(actions(view.model).map(Action::group), [
     Projects,
     Projects,
+    Commands,
     Commands,
     Commands,
     Commands,
@@ -101,6 +108,12 @@ test "the search finds an action by its title, a similar word or the path" {
   assert_eq(found("delete"), ["Remove project from list"])
   assert_eq(found("quit"), ["Stop Mission Control"])
   assert_eq(found("stop"), ["Stop Mission Control"])
+  for
+    word in [
+      "toggle", "collapse", "expand", "panel", "side bar", "primary hide",
+    ] {
+    assert_eq(found(word), ["Hide primary sidebar"])
+  }
   assert_eq(found("xyz"), [])
 }
 
@@ -120,4 +133,20 @@ test "a disabled action does nothing" {
   }
   assert_eq(view.take_page(), [])
   assert_eq(view.waiting(), [])
+}
+
+///|
+test "the action for the primary sidebar changes the state that the user sees" {
+  let view = TestView()
+  let found = () => {
+    actions(view.model).filter(action => action.id() == PrimarySidebarId)
+  }
+  assert_eq(found(), [SetPrimarySidebar(Hidden)])
+  view.send(ActionChosen(SetPrimarySidebar(Hidden)))
+  assert_eq(found(), [SetPrimarySidebar(Shown)])
+  assert_eq(found()[0].title(), "Show primary sidebar")
+  // A small window has a sheet, and not the primary sidebar.
+  view.send(WindowResized(Small))
+  assert_eq(found(), [])
+  assert_false(SetPrimarySidebar(Shown).enabled(view.model))
 }

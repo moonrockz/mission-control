@@ -1,4 +1,4 @@
-// The screen: a sidebar with the projects, the open project, the dialogs and the status
+// The screen: the primary sidebar, the open project, the dialogs and the status
 // bar. The theme is the one of the operating system (design UI-1).
 
 ///|
@@ -182,18 +182,22 @@ let page_styles : String =
   #|@keyframes mc-wait { 50% { opacity:0.35; } }
   #|@media (prefers-reduced-motion:reduce) { .mc-page *, .mc-page *::before { animation:none !important; transition:none !important; } }
   #|.mc-top { display:none; }
+  #|.mc-hidden-primary-sidebar { display:flex; }
   #|@media (max-width:47.99rem) {
   #|  .mc-page [data-slot="sidebar-shell"] { display:none; }
   #|  .mc-top { display:flex; }
+  #|  .mc-hidden-primary-sidebar { display:none; }
   #|}
 
 ///|
-/// The UI. `surface` is the kind of this view, and `instance` gave its page. `mac` is true on macOS, which has other
-/// shortcuts. The UI runs the connection.
+/// The UI. `surface` is the kind of this view, and `instance` gave its page.
+/// `primary_sidebar` is the state that the browser kept. `mac` is true on macOS, which
+/// has other shortcuts. The UI runs the connection.
 pub fn app(
   connection : Connection,
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
+  primary_sidebar~ : PrimarySidebar,
   mac~ : Bool,
 ) -> @rabbita.Val[@html.Html] {
   let client = connection.client
@@ -201,7 +205,15 @@ pub fn app(
   let close_sheet = Ref(@cmd.none)
   let (model, emit) = @rabbita.create_state_with_init(
     init=emit => {
-      (Model::Model(surface~, instance~), run_connection(connection, emit))
+      (
+        Model::Model(
+          surface~,
+          instance~,
+          primary_sidebar~,
+          window=window_size(),
+        ),
+        run_connection(connection, emit),
+      )
     },
     update=(model, msg, emit) => update(model, msg, emit, connection),
     subscriptions=(model, emit) => {
@@ -211,14 +223,26 @@ pub fn app(
         if model.is_over() {
           @sub.batch([])
         } else {
-          on_palette_keys(
-            () => @cmd.batch([close_sheet.val, emit(PaletteOpened)]),
+          on_shortcuts(
+            shortcut => {
+              match model.shortcut_msg(shortcut) {
+                // The sheet closes before a dialog opens over the page.
+                Some(msg) => @cmd.batch([close_sheet.val, emit(msg)])
+                None => @cmd.none
+              }
+            },
             mac~,
           )
         },
-        // A wide window has the sidebar, and no button for the sheet.
         @sub.on_resize(
-          @cmd.Emit(_ => if is_wide() { close_sheet.val } else { @cmd.none }),
+          @cmd.Emit(_ => {
+            let window = window_size()
+            match window {
+              // A wide window has no button for the sheet.
+              Wide => @cmd.batch([close_sheet.val, emit(WindowResized(window))])
+              Small => emit(WindowResized(window))
+            }
+          }),
         ),
         @sub.on_url_changed(
           @cmd.Emit(url => {
@@ -258,7 +282,7 @@ pub fn app(
         @cmd.none
       } else {
         // `rui` gives the focus back after this command, if the button is there.
-        @cmd.custom_cmd(scheduler => scheduler.add(keep_focus()))
+        @cmd.custom_cmd(scheduler => scheduler.add(keep_focus(main_title_id)))
       }
     }),
     (scope, model) => {
@@ -274,7 +298,16 @@ pub fn app(
 }
 
 ///|
-/// The window has space for the sidebar. The limit is the one in `page_styles`.
+fn window_size() -> WindowSize {
+  if is_wide() {
+    Wide
+  } else {
+    Small
+  }
+}
+
+///|
+/// The window has space for the primary sidebar. The limit is the one in `page_styles`.
 extern "js" fn is_wide() -> Bool =
   #| () => matchMedia("(min-width:48rem)").matches
 
@@ -305,9 +338,12 @@ fn screen(
     Some(text) => end_view(text)
     None =>
       @html.div(style=["display:flex;flex:1;min-width:0;min-height:0"], [
-        project_sidebar(scope, model, emit, mac~, mobile=false),
+        match model.primary_sidebar {
+          Shown => project_sidebar(scope, model, emit, mac~, mobile=false)
+          Hidden => @html.nothing
+        },
         project_sidebar(scope, model, emit, mac~, mobile=true),
-        main_area(scope, model, emit),
+        main_area(scope, model, emit, mac~),
       ])
   }
   @html.fragment([
@@ -316,12 +352,13 @@ fn screen(
     // A dialog must be in the page before a command opens it.
     add_dialog(model, emit),
     stop_dialog(model, emit),
-    palette(model, emit),
+    palette(model, emit, mac~),
   ])
 }
 
 ///|
-/// The sidebar. `mobile` is the sheet that a button opens on a small screen.
+/// The primary sidebar. `mobile` is the sheet with the same content, which a button opens
+/// on a small screen.
 fn project_sidebar(
   scope : @rui.SidebarScope,
   model : Model,
@@ -338,13 +375,13 @@ fn project_sidebar(
     scope,
     collapsible=SidebarFixed,
     mobile~,
-    aria_label="Projects",
+    aria_label=if mobile { "Projects" } else { "Primary sidebar" },
     sidebar_parts(model, emit, mac~, close_sheet~),
   )
 }
 
 ///|
-/// The parts of the sidebar. `close_sheet` is there only in the sheet.
+/// The parts of the primary sidebar. `close_sheet` is there only in the sheet.
 fn sidebar_parts(
   model : Model,
   emit : @cmd.Emit[Msg],
@@ -383,7 +420,7 @@ fn sidebar_parts(
               on_click=close,
               icon("M6 6l12 12M18 6L6 18"),
             )
-          None => @html.nothing
+          None => primary_sidebar_button(Hidden, emit, mac~)
         },
       ],
     ),
@@ -421,6 +458,49 @@ fn sidebar_parts(
 }
 
 ///|
+/// The control that gives the primary sidebar this state.
+fn primary_sidebar_button(
+  state : PrimarySidebar,
+  emit : @cmd.Emit[Msg],
+  mac~ : Bool,
+) -> @html.Html {
+  let action = SetPrimarySidebar(state)
+  @rui.button(
+    variant=Ghost,
+    size=IconSm,
+    id=state.other().control_id(),
+    title="\{action.title()} (\{ChangePrimarySidebar.text(mac~)})",
+    attrs=@html.Attrs::build()
+      .aria_label(action.title())
+      .aria_keyshortcuts(ChangePrimarySidebar.aria(mac~)),
+    on_click=emit(ActionChosen(action)),
+    // A panel with a left part.
+    icon(
+      "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18",
+    ),
+  )
+}
+
+///|
+/// The bar over the main area while the primary sidebar is hidden. The bar has its own
+/// space, so its control covers no text. A small window does not show it.
+fn hidden_primary_sidebar_bar(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  mac~ : Bool,
+) -> @html.Html {
+  match model.primary_sidebar {
+    Shown => @html.nothing
+    Hidden =>
+      @html.div(
+        class="mc-hidden-primary-sidebar",
+        style=["flex:none;padding:0.5rem 1rem 0"],
+        primary_sidebar_button(Shown, emit, mac~),
+      )
+  }
+}
+
+///|
 /// The control that opens the command palette.
 fn palette_button(on_click : @cmd.Cmd, mac~ : Bool) -> @html.Html {
   @rui.button(
@@ -430,16 +510,12 @@ fn palette_button(on_click : @cmd.Cmd, mac~ : Bool) -> @html.Html {
     ],
     attrs=@html.Attrs::build()
       .aria_haspopup("dialog")
-      .aria_keyshortcuts(aria_shortcuts(mac~)),
+      .aria_keyshortcuts(OpenPalette.aria(mac~)),
     on_click~,
     [
       icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4 4"),
       @html.span("Find…"),
-      @rui.kbd(
-        style=["margin-inline-start:auto"],
-        attrs=@html.Attrs::build().aria_hidden("true"),
-        shortcut_text(mac~),
-      ),
+      shortcut_hint(OpenPalette, mac~),
     ],
   )
 }
@@ -542,6 +618,7 @@ fn main_area(
   scope : @rui.SidebarScope,
   model : Model,
   emit : @cmd.Emit[Msg],
+  mac~ : Bool,
 ) -> @html.Html {
   @html.main_(
     style=[
@@ -566,6 +643,7 @@ fn main_area(
           ),
         ],
       ),
+      hidden_primary_sidebar_bar(model, emit, mac~),
       match model.notice {
         Some(text) => notice(text, emit)
         None => @html.nothing

@@ -29,22 +29,25 @@ The server of Mission Control gives the page. The script needs:
 - the view key in `localStorage`, under `mission-control-view-key`. Without a valid key the page says how to open Mission Control again;
 - `/hub` and `/session` on the origin of the page.
 
+The script keeps the state of the primary sidebar in `localStorage`, under `mission-control-primary-sidebar`, as `shown` or `hidden`. Without it, or with another text, the page shows the primary sidebar. Each page reads it only at the start.
+
 The theme is the one of the operating system. The address of the page has the open project, for example `#/projects/3`, so a reload and the buttons of the browser keep it.
 
 ## Files
 
 - `main.mbt` reads the page and mounts the UI.
 - `model.mbt` has the state and its rules. `step` is pure: it gives the next state and the effects. `update` makes Rabbita commands of the effects.
-- `actions.mbt` has the operations of the user: open a project, add, remove and stop. `actions(model)` gives the ones of a view, and `finds` is the search for them.
-- `palette.mbt` has the command palette and its shortcuts.
-- `view.mbt` has the screen, the colors and the subscriptions. `app(connection, surface~, instance~, mac~)` is the UI.
+- `actions.mbt` has the operations of the user: open a project, add, remove, hide or show the primary sidebar, and stop. `actions(model)` gives the ones of a view, and `finds` is the search for them.
+- `palette.mbt` has the command palette.
+- `shortcuts.mbt` has the shortcuts of the page.
+- `view.mbt` has the screen, the colors and the subscriptions. `app(connection, surface~, instance~, primary_sidebar~, mac~)` is the UI.
 - `connection.mbt` has the connection to the server.
 
 A control and an entry of the palette for the same operation send the same message, `ActionChosen(action)`. `Action::enabled` says if the operation is possible now. The controls show it, and `step` ignores an operation that is not possible. To add an operation, add a case to `Action`.
 
 ## Command palette
 
-Ctrl+K or Ctrl+Shift+P opens the palette, and on macOS Cmd+K or Cmd+Shift+P. The button `Find…` in the sidebar opens it also. Firefox keeps Ctrl+Shift+P for itself. The palette finds each action that has all typed words in its title, its search words or its path, in any order.
+Ctrl+K or Ctrl+Shift+P opens the palette, and on macOS Cmd+K or Cmd+Shift+P. The button `Find…` in the primary sidebar opens it also. Firefox keeps Ctrl+Shift+P for itself. The palette finds each action that has all typed words in its title, its search words or its path, in any order.
 
 The palette is a combobox with a list. The focus stays in the search field, and the selected action is in the model (`Palette(query~, selected~)`) as an `ActionId`. The selection stays with its action when the projects or the connection change. If its action goes away, the first result is selected. Enter does nothing when the page still shows the actions before such a change, so it never runs an action that the user did not see.
 

@@ -13,15 +13,13 @@ import {
 // Values
 pub fn actions(Model) -> ReadOnlyArray[Action]
 
-pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, mac~ : Bool) -> @rabbita.Val[@html.Html]
+pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, mac~ : Bool) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
 pub fn finds(String, String, Array[String]) -> Bool
 
 pub fn hash_of_project(@app.ProjectId?) -> String
-
-pub fn opens_palette(key~ : String, code~ : String, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, composing~ : Bool, mac~ : Bool) -> Bool
 
 pub fn project_of_hash(String) -> @app.ProjectId?
 
@@ -46,6 +44,7 @@ pub(all) enum Action {
   OpenProject(@app.Project)
   AddProject
   RemoveProject(@app.Project)
+  SetPrimarySidebar(PrimarySidebar)
   StopApp
 }
 pub fn Action::enabled(Self, Model) -> Bool
@@ -71,6 +70,7 @@ pub(all) enum ActionId {
   OpenId(@app.ProjectId)
   AddId
   RemoveId(@app.ProjectId)
+  PrimarySidebarId
   StopId
 }
 pub fn ActionId::equal(Self, Self) -> Bool
@@ -148,9 +148,11 @@ pub struct Model {
   projects : ReadOnlyArray[@app.Project]?
   open : @app.ProjectId?
   dialog : Dialog
+  primary_sidebar : PrimarySidebar
+  window : WindowSize
   notice : String?
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, window~ : WindowSize) -> Self
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::is_over(Self) -> Bool
 pub fn Model::not_equal(Self, Self) -> Bool
@@ -166,6 +168,7 @@ pub(all) enum Msg {
   ProjectShown(@app.ShownProject)
   AppStopping
   HashChanged(@app.ProjectId?)
+  WindowResized(WindowSize)
   ActionChosen(Action)
   PaletteOpened
   PaletteTyped(String)
@@ -189,6 +192,15 @@ pub(all) enum Msg {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PrimarySidebar {
+  Shown
+  Hidden
+}
+pub fn PrimarySidebar::equal(Self, Self) -> Bool
+pub fn PrimarySidebar::not_equal(Self, Self) -> Bool
+pub fn PrimarySidebar::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SessionCheck {
   Valid
   Invalid
@@ -199,11 +211,30 @@ pub fn SessionCheck::not_equal(Self, Self) -> Bool
 pub fn SessionCheck::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Shortcut {
+  OpenPalette
+  ChangePrimarySidebar
+}
+pub fn Shortcut::equal(Self, Self) -> Bool
+pub fn Shortcut::not_equal(Self, Self) -> Bool
+pub fn Shortcut::of_key(key~ : String, code~ : String, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, composing~ : Bool, mac~ : Bool) -> Self?
+pub fn Shortcut::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type ViewKey
 pub fn ViewKey::ViewKey(String) -> Self raise ViewKeyError
 pub fn ViewKey::equal(Self, Self) -> Bool
 pub fn ViewKey::not_equal(Self, Self) -> Bool
 pub fn ViewKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WindowSize {
+  Wide
+  Small
+}
+pub fn WindowSize::equal(Self, Self) -> Bool
+pub fn WindowSize::not_equal(Self, Self) -> Bool
+pub fn WindowSize::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

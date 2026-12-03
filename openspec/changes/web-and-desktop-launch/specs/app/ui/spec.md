@@ -13,16 +13,47 @@ The browser and the desktop window SHALL show the same UI from the same server. 
 - **WHEN** a user opens an instance in the browser and in the desktop window
 - **THEN** both show the same projects in the same order
 
-### Requirement: Project sidebar
-The UI SHALL show the projects in a sidebar on the left, with a control that adds a project, and SHALL show the name and the path of the open project in the main area.
+### Requirement: Primary sidebar
+The UI SHALL show the projects in the primary sidebar on the left, with a control that adds a project, and SHALL show the name and the path of the open project in the main area.
 
 #### Scenario: Open a project
-- **WHEN** a user selects the project `research` in the sidebar
-- **THEN** the sidebar marks `research`, and the main area shows its name and its path
+- **WHEN** a user selects the project `research` in the primary sidebar
+- **THEN** the primary sidebar marks `research`, and the main area shows its name and its path
 
 #### Scenario: Empty list
 - **WHEN** the project list is empty
 - **THEN** the main area shows `Add a project to start`
+
+### Requirement: Hide the primary sidebar
+WHERE the window is wide, the UI SHALL have a control that hides the primary sidebar, and a control in the main area that shows it again. WHEN the user presses Ctrl+B, or Cmd+B on macOS, the UI SHALL do the same as the control. The UI SHALL keep the choice for the next page of the same browser. WHEN the primary sidebar changes, the UI SHALL NOT keep the focus on a hidden element. WHERE the window is small, the UI SHALL show the same content in a sheet.
+
+#### Scenario: Control
+- **WHEN** a user selects `Hide primary sidebar` in a wide window
+- **THEN** the main area uses the space of the primary sidebar, and its control `Show primary sidebar` has the focus
+
+#### Scenario: Shortcut in a dialog
+- **WHEN** a dialog is open and a user presses Ctrl+B
+- **THEN** the primary sidebar does not change
+
+#### Scenario: Two open pages
+- **WHEN** a user hides the primary sidebar in one of two open tabs
+- **THEN** the other tab still shows it
+
+#### Scenario: Next page of the same browser
+- **WHEN** a user hides the primary sidebar and loads the page again
+- **THEN** the primary sidebar is hidden
+
+#### Scenario: Text that the UI does not know
+- **WHEN** the browser kept no choice, or a text that is not a choice
+- **THEN** the page shows the primary sidebar
+
+#### Scenario: Small window
+- **WHEN** a user hides the primary sidebar, makes the window small and opens the project list
+- **THEN** the sheet shows the projects, and the shortcut does nothing
+
+#### Scenario: Wide window again
+- **WHEN** a user hides the primary sidebar, makes the window small and then wide again
+- **THEN** the primary sidebar is hidden
 
 ### Requirement: Add by path
 The UI SHALL let the user add a project with a text field for the path. IF the server refuses the path, THEN the UI SHALL show the message of the server next to the field and SHALL keep the text.

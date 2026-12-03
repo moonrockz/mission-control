@@ -34,6 +34,7 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 - [x] 5.4 Add CI jobs that run `mise run test:launch` on Linux, Windows and macOS, and add them to `ci-ok`. Verify that all three jobs pass on the pull request.
 - [x] 5.5 Add a browser test that opens a link, adds a project, uses the palette, and sees `Reconnecting…` after a stop. Verify with `mise run test:browser`.
 - [x] 5.6 Update `README.md`, `AGENTS.md`, `apps/cli/README.md` and the code review skill for the new commands, modules and I/O boundary. Verify that each documented command runs as written.
+- [x] 5.7 Add the control, the palette action and the shortcut that hide and show the primary sidebar. Verify with unit tests and `mise run test:browser`.
 
 ## 6. Desktop app (`apps/desktop`, `apps/desktop-host`)
 

@@ -37,8 +37,14 @@ priv struct TestView {
 fn TestView::TestView(
   surface~ : @app.Surface = Browser,
   instance~ : @app.InstanceName = @app.InstanceName::of_channel(Stable),
+  primary_sidebar~ : PrimarySidebar = Shown,
+  window~ : WindowSize = Wide,
 ) -> TestView {
-  { app: { calls: [], }, model: Model::Model(surface~, instance~), page: [], }
+  {
+    app: { calls: [], },
+    model: Model::Model(surface~, instance~, primary_sidebar~, window~),
+    page: [],
+  }
 }
 
 ///|
@@ -720,6 +726,58 @@ test "data that the view does not know gives a message and keeps the list" {
     view.model.notice is Some(text) &&
     text.has_prefix("Mission Control sent data"),
   )
+}
+
+///|
+test "the user hides and shows the primary sidebar, and the browser keeps it" {
+  let view = TestView()
+  assert_eq(view.model.primary_sidebar, Shown)
+  for state in [PrimarySidebar::Hidden, Shown] {
+    view.send(ActionChosen(SetPrimarySidebar(state)))
+    assert_eq(view.model.primary_sidebar, state)
+    assert_eq(view.take_page(), [
+      StorePrimarySidebar(state),
+      FocusPrimarySidebarControl(state),
+    ])
+    // A second click before the page changes.
+    view.send(ActionChosen(SetPrimarySidebar(state)))
+    assert_eq(view.model.primary_sidebar, state)
+    assert_eq(view.take_page(), [])
+  }
+  assert_eq(view.waiting(), [])
+}
+
+///|
+test "a view starts with the state that the browser kept" {
+  assert_eq(
+    TestView(primary_sidebar=Hidden).model.primary_sidebar,
+    PrimarySidebar::Hidden,
+  )
+}
+
+///|
+test "a small window keeps the state of the primary sidebar for a wide one" {
+  let view = TestView(primary_sidebar=Hidden)
+  view.send(WindowResized(Small))
+  // The page can be older than the window.
+  view.send(ActionChosen(SetPrimarySidebar(Shown)))
+  assert_eq(view.model.primary_sidebar, PrimarySidebar::Hidden)
+  assert_eq(view.take_page(), [])
+  view.send(WindowResized(Wide))
+  assert_eq(view.model.primary_sidebar, PrimarySidebar::Hidden)
+  view.send(ActionChosen(SetPrimarySidebar(Shown)))
+  assert_eq(view.model.primary_sidebar, PrimarySidebar::Shown)
+}
+
+///|
+test "the text of the browser for the primary sidebar" {
+  for state in [PrimarySidebar::Shown, Hidden] {
+    assert_eq(PrimarySidebar::of_stored(state.stored()), state)
+  }
+  assert_eq(PrimarySidebar::of_stored("hidden"), Hidden)
+  for text in ["", "shown", "Hidden", " hidden", "hidden ", "true", "{}"] {
+    assert_eq(PrimarySidebar::of_stored(text), Shown)
+  }
 }
 
 ///|

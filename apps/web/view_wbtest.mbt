@@ -97,7 +97,7 @@ fn sent_actions(part : (@cmd.Emit[Msg]) -> Unit) -> Array[Action?] {
 
 ///|
 /// The views with each group of controls: no project, no open project, an open project,
-/// and an open project with no connection.
+/// an open project with no connection, and a hidden primary sidebar.
 fn views_with_controls() -> Array[Model] raise {
   let empty = TestView()
   empty.send(ConnectionChanged(Connected))
@@ -108,7 +108,9 @@ fn views_with_controls() -> Array[Model] raise {
   let offline = connected_view()
   offline.send(HashChanged(Some(id(2))))
   offline.send(ConnectionChanged(Reconnecting))
-  [empty, closed, open, offline].map(view => view.model)
+  let hidden = connected_view()
+  hidden.send(ActionChosen(SetPrimarySidebar(Hidden)))
+  [empty, closed, open, offline, hidden].map(view => view.model)
 }
 
 ///|
@@ -116,18 +118,37 @@ test "each button uses the action list" {
   for model in views_with_controls() {
     let actions = actions(model)
     let projects = actions.iter().filter(action => action.group() == Projects)
-    let sidebar : Array[Action?] = [
+    let sheet : Array[Action?] = [
       // This button opens the palette, and it is the only one with no action.
       None,
       Some(AddProject),
       ..projects.map(action => Some(action)),
       Some(StopApp),
     ]
-    for close_sheet in [None, Some(@cmd.none)] {
-      let sent = sent_actions(emit => {
+    let sidebar_controls = close_sheet => {
+      sent_actions(emit => {
         sidebar_parts(model, emit, mac=false, close_sheet~) |> ignore
       })
-      assert_eq(sent, sidebar)
+    }
+    // The sheet has its own button that closes it.
+    assert_eq(sidebar_controls(Some(@cmd.none)), sheet)
+    assert_eq(
+      sidebar_controls(None),
+      [Some(SetPrimarySidebar(Hidden)), ..sheet],
+    )
+    let top = sent_actions(emit => {
+      hidden_primary_sidebar_bar(model, emit, mac=false) |> ignore
+    })
+    assert_eq(
+      top,
+      match model.primary_sidebar {
+        Shown => []
+        Hidden => [Some(SetPrimarySidebar(Shown))]
+      },
+    )
+    let sidebar = match model.primary_sidebar {
+      Shown => sidebar_controls(None)
+      Hidden => sheet
     }
     let main : Array[Action?] = match (model.open_project(), model.projects) {
       (Some(project), _) => [Some(RemoveProject(project))]
@@ -136,7 +157,7 @@ test "each button uses the action list" {
     }
     assert_eq(sent_actions(emit => main_content(model, emit) |> ignore), main)
     // Each action has a button, and each button has an action of the list.
-    let buttons = [..sidebar, ..main].filter_map(action => action)
+    let buttons = [..sidebar, ..top, ..main].filter_map(action => action)
     assert_true(actions.iter().all(action => buttons.contains(action)))
     assert_true(buttons.iter().all(action => actions.contains(action)))
   }
@@ -145,10 +166,10 @@ test "each button uses the action list" {
 ///|
 test "each entry of the palette uses the action list" {
   for model in views_with_controls() {
-    assert_eq(sent_actions(emit => palette(model, emit) |> ignore), [])
+    assert_eq(sent_actions(emit => palette(model, emit, mac=false) |> ignore), [])
     let (open, _) = step(model, PaletteOpened)
     assert_eq(
-      sent_actions(emit => palette(open, emit) |> ignore),
+      sent_actions(emit => palette(open, emit, mac=false) |> ignore),
       actions(model).iter().map(action => Some(action)).to_array(),
     )
   }
