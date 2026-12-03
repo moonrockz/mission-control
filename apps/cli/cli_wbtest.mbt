@@ -123,11 +123,71 @@ async test "the next browser command runs when one does not start" {
 }
 
 ///|
-async test "a browser command that is not there gives a reason" {
-  guard launch_browser(["mission-control-no-browser"], None) is Err(reason) else {
-    fail("started")
+fn this_platform() -> @core.Platform {
+  match @async.platform {
+    Windows => Windows
+    MacOS => MacOs
+    Linux => Linux
   }
-  assert_true(reason.has_prefix("mission-control-no-browser "))
+}
+
+///|
+async test "a browser command that is not there gives a reason" {
+  for name in ["mission-control-no-browser", "./no-browser"] {
+    assert_eq(
+      launch_browser([name], None, @env.get_env_vars(), this_platform()),
+      Err("\{name} is not installed"),
+    )
+  }
+}
+
+///|
+async test "the default browser command of Windows is the one of the system" {
+  let program = async fn(name, variables) {
+    browser_program(name, Map(variables), Windows)
+  }
+  // The `PATH` does not matter.
+  let path = ("PATH", "C:\\other")
+  for variable in ["SystemRoot", "SYSTEMROOT"] {
+    assert_eq(
+      program("rundll32", [path, (variable, "C:\\Windows")]),
+      Ok("C:\\Windows\\System32\\rundll32.exe"),
+    )
+  }
+  for variables in [[path], [path, ("SystemRoot", "Windows")]] {
+    assert_eq(
+      program("rundll32", variables),
+      Err("the environment variable SystemRoot has no absolute path"),
+    )
+  }
+  // A path of the user in `BROWSER`.
+  assert_eq(program("C:/b/firefox.exe", []), Ok("C:\\b\\firefox.exe"))
+  for name in ["b\\firefox.exe", ".\\firefox", "\\firefox", "C:firefox"] {
+    assert_eq(program(name, [path]), Err("\{name} is not installed"))
+  }
+}
+
+///|
+async test "a browser command is a program on the PATH" {
+  let folder = @fs.realpath(@fs.tmpdir(prefix="mc-path-"))
+  defer @async.protect_from_cancel(() => @fs.rmdir(folder, recursive=true))
+  let platform = this_platform()
+  @fs.write_file(
+    "\{folder}/mc-browser.exe",
+    "",
+    create_mode=CreateNew,
+    permission=0o700,
+  )
+  let names = match platform {
+    Windows => ["mc-browser", "mc-browser.exe"]
+    MacOs | Linux => ["mc-browser.exe"]
+  }
+  for name in names {
+    guard browser_program(name, Map([("PATH", folder)]), platform) is Ok(path) else {
+      fail("not found: \{name}")
+    }
+    assert_eq(@fs.realpath(path), @fs.realpath("\{folder}/mc-browser.exe"))
+  }
 }
 
 ///|

@@ -275,7 +275,9 @@ impl @command.Launcher for MachineLauncher with fn open_browser(self, link) {
     Err(outcome) => outcome
     Ok(commands) => {
       let home = self.home()
-      open_with(commands, command => launch_browser(command, home))
+      open_with(commands, command => {
+        launch_browser(command, home, self.env_vars, self.platform)
+      })
     }
   }
 }

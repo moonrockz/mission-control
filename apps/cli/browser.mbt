@@ -39,6 +39,39 @@ async fn open_with(
 }
 
 ///|
+/// The full path of the program of a browser command, or the reason when there is none.
+/// A path that is not absolute is for the working directory, so it gives no program.
+async fn browser_program(
+  name : String,
+  env_vars : Map[String, String],
+  platform : @core.Platform,
+) -> Result[String, String] noraise {
+  let absolute = text => {
+    Some(@core.FolderPath::FolderPath(text, platform).to_string()) catch {
+      _ => None
+    }
+  }
+  // The default command of Windows. It is a part of the system.
+  if platform is Windows && name == "rundll32" {
+    return match windows_variable(env_vars, "SystemRoot").bind(absolute) {
+      Some(folder) => Ok("\{folder}\\System32\\rundll32.exe")
+      None => Err("the environment variable SystemRoot has no absolute path")
+    }
+  }
+  let is_path = name.contains("/") ||
+    (platform is Windows && (name.contains("\\") || name.contains(":")))
+  let program = if is_path {
+    absolute(name)
+  } else {
+    find_program(name, path_folders(env_vars, platform), platform)
+  }
+  match program {
+    Some(program) => Ok(program)
+    None => Err("\{name} is not installed")
+  }
+}
+
+///|
 /// How long a browser command has to fail, in milliseconds. `xdg-open` ends at once when
 /// there is no browser, and it can run until the browser ends.
 let browser_limit : Int32 = 1000
@@ -51,8 +84,14 @@ let browser_limit : Int32 = 1000
 async fn launch_browser(
   command : Array[String],
   folder : String?,
+  env_vars : Map[String, String],
+  platform : @core.Platform,
 ) -> Result[Unit, String] noraise {
   let name = command[0]
+  let program = match browser_program(name, env_vars, platform) {
+    Ok(program) => program
+    Err(reason) => return Err(reason)
+  }
   try {
     let null_device = match @async.platform {
       Windows => "NUL"
@@ -61,7 +100,7 @@ async fn launch_browser(
     let input = @process.redirect_from_file(null_device)
     let output = @process.redirect_to_file(null_device)
     let pid = @process.spawn_orphan(
-      name,
+      program,
       command[1:],
       stdin=input,
       stdout=output,

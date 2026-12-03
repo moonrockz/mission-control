@@ -61,20 +61,22 @@ fn starter_of(
 }
 
 ///|
+/// The value of a variable on Windows, which ignores the case of its name.
+fn windows_variable(env_vars : Map[String, String], name : String) -> String? {
+  env_vars
+  .iter()
+  .find_first(entry => entry.0.to_upper() == name.to_upper())
+  .map(entry => entry.1)
+}
+
+///|
 /// The folders of the `PATH`. On Windows the name of the variable can be `Path`.
 fn path_folders(
   env_vars : Map[String, String],
   platform : @core.Platform,
 ) -> Array[String] {
   let (value, separator) = match platform {
-    Windows =>
-      (
-        env_vars
-        .iter()
-        .find_first(entry => entry.0.to_upper() == "PATH")
-        .map(entry => entry.1),
-        ";",
-      )
+    Windows => (windows_variable(env_vars, "PATH"), ";")
     MacOs | Linux => (env_vars.get("PATH"), ":")
   }
   // A folder that is not absolute is for the working directory of another program.
@@ -91,6 +93,10 @@ fn path_folders(
 
 ///|
 /// The full path of a program on the `PATH`. Windows can start a `.exe` file only.
+///
+/// This program gives a full path to the system each time it starts a program. For a
+/// name, Windows looks in the working directory before it looks in the `PATH`, and the
+/// working directory can be a repository of another person.
 async fn find_program(
   name : String,
   folders : Array[String],
@@ -98,6 +104,7 @@ async fn find_program(
 ) -> String? noraise {
   for folder in folders {
     let path = match platform {
+      Windows if name.to_lower().has_suffix(".exe") => "\{folder}\\\{name}"
       Windows => "\{folder}\\\{name}.exe"
       MacOs | Linux => "\{folder}/\{name}"
     }
