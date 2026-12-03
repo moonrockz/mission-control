@@ -4,12 +4,12 @@
 
 Let a user find and run each action of the UI from the keyboard, with one list that a person can search, so that a new action does not need its own place on the screen.
 
-The palette is in the browser and in the desktop window. It opens with a shortcut or with a control in the sidebar.
+The palette is in the browser and in the desktop window. It opens with a shortcut or with a control in the primary sidebar.
 
 ## ADDED Requirements
 
 ### Requirement: Open the palette
-WHEN the user presses Ctrl+K or Ctrl+Shift+P, or Cmd+K or Cmd+Shift+P on macOS, the UI SHALL open the command palette with the cursor in its search field. The UI SHALL also have a control in the sidebar that opens the palette and shows the first shortcut.
+WHEN the user presses Ctrl+K or Ctrl+Shift+P, or Cmd+K or Cmd+Shift+P on macOS, the UI SHALL open the command palette with the cursor in its search field. The UI SHALL also have a control in the primary sidebar that opens the palette and shows the first shortcut.
 
 #### Scenario: Shortcut
 - **WHEN** a user presses Ctrl+K in the browser on Windows
@@ -17,10 +17,10 @@ WHEN the user presses Ctrl+K or Ctrl+Shift+P, or Cmd+K or Cmd+Shift+P on macOS, 
 
 #### Scenario: Shortcut that the browser keeps
 - **WHEN** a browser uses Ctrl+Shift+P for itself
-- **THEN** Ctrl+K and the control in the sidebar open the palette
+- **THEN** Ctrl+K and the control in the primary sidebar open the palette
 
 ### Requirement: Actions in the palette
-The palette SHALL list each action of the UI that the user can do at that time: one action that opens each project, `Add project…`, `Remove project from list` for the open project, and `Stop Mission Control`. The palette SHALL group the projects and the commands.
+The palette SHALL list each action of the UI that the user can do at that time: one action that opens each project, `Add project…`, `Remove project from list` for the open project, `Hide primary sidebar` or `Show primary sidebar` in a wide window, and `Stop Mission Control`. The palette SHALL group the projects and the commands.
 
 #### Scenario: No open project
 - **WHEN** the project list is empty and a user opens the palette
@@ -29,6 +29,14 @@ The palette SHALL list each action of the UI that the user can do at that time: 
 #### Scenario: No connection
 - **WHEN** the UI shows `Reconnecting…` and a user opens the palette
 - **THEN** the actions that need the server are disabled
+
+#### Scenario: Primary sidebar with no connection
+- **WHEN** the UI shows `Reconnecting…` and a user opens the palette in a wide window
+- **THEN** `Hide primary sidebar` is enabled, or `Show primary sidebar` while the primary sidebar is hidden
+
+#### Scenario: Primary sidebar in a small window
+- **WHEN** a user opens the palette in a small window
+- **THEN** the palette has no action for the primary sidebar
 
 ### Requirement: Search in the palette
 WHEN the user types in the palette, the UI SHALL show only the actions that contain each typed word in their title or their search words, in any order and without a difference between upper case and lower case. A project action SHALL also match the path of its project.

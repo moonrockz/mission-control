@@ -1,14 +1,14 @@
 ///|
-/// A key with its modifiers, for example `ctrl+shift+p` with the key `p`. `code` is the
-/// key on the keyboard, and not its character.
-fn pressed(
+/// The shortcut of a key with its modifiers, for example `ctrl+shift+p` with the key `p`.
+/// `code` is the key on the keyboard, and not its character.
+fn shortcut(
   text : String,
   mac~ : Bool,
   composing~ : Bool = false,
   code~ : String = "",
-) -> Bool {
+) -> Shortcut? {
   let parts = text.split("+").map(part => part.to_owned()).to_array()
-  opens_palette(
+  Shortcut::of_key(
     key=parts[parts.length() - 1],
     code~,
     ctrl=parts.contains("ctrl"),
@@ -18,6 +18,17 @@ fn pressed(
     composing~,
     mac~,
   )
+}
+
+///|
+/// The key opens the palette.
+fn pressed(
+  text : String,
+  mac~ : Bool,
+  composing~ : Bool = false,
+  code~ : String = "",
+) -> Bool {
+  shortcut(text, mac~, composing~, code~) == Some(OpenPalette)
 }
 
 ///|
@@ -77,9 +88,104 @@ test "a keyboard with no Latin letters opens the palette with the same keys" {
 }
 
 ///|
-test "the sidebar shows the first shortcut" {
-  assert_eq(shortcut_text(mac=false), "Ctrl+K")
-  assert_eq(shortcut_text(mac=true), "⌘K")
+test "one shortcut changes the primary sidebar" {
+  let found = (text, mac) => shortcut(text, mac~) == Some(ChangePrimarySidebar)
+  for text in ["ctrl+b", "ctrl+B"] {
+    assert_true(found(text, false))
+  }
+  for text in ["meta+b", "meta+B"] {
+    assert_true(found(text, true))
+  }
+  // Ctrl+Shift+B is a shortcut of some browsers.
+  for
+    text in [
+      "b", "shift+B", "ctrl+shift+B", "ctrl+alt+b", "meta+b", "ctrl+meta+b", "ctrl+v",
+    ] {
+    assert_false(found(text, false))
+  }
+  // In a text field of macOS, Ctrl+B moves the cursor.
+  for text in ["ctrl+b", "meta+shift+B", "meta+alt+b", "ctrl+meta+b"] {
+    assert_false(found(text, true))
+  }
+  assert_eq(shortcut("ctrl+b", mac=false, composing=true), None)
+  // Russian, and then a key of Dvorak that has its own character.
+  assert_eq(
+    shortcut("ctrl+и", mac=false, code="KeyB"),
+    Some(ChangePrimarySidebar),
+  )
+  assert_eq(shortcut("ctrl+x", mac=false, code="KeyB"), None)
+}
+
+///|
+test "the page shows the first shortcut" {
+  assert_eq(OpenPalette.text(mac=false), "Ctrl+K")
+  assert_eq(OpenPalette.text(mac=true), "⌘K")
+  assert_eq(ChangePrimarySidebar.text(mac=false), "Ctrl+B")
+  assert_eq(ChangePrimarySidebar.text(mac=true), "⌘B")
+  assert_eq(ChangePrimarySidebar.aria(mac=false), "Control+B")
+  assert_eq(ChangePrimarySidebar.aria(mac=true), "Meta+B")
+}
+
+///|
+/// The user presses the shortcut. Without a message, the view does nothing.
+fn TestView::press(self : TestView, shortcut : Shortcut) -> Unit {
+  if self.model.shortcut_msg(shortcut) is Some(msg) {
+    self.send(msg)
+  }
+}
+
+///|
+test "the shortcut of the primary sidebar does the same as its control" {
+  let view = connected_view()
+  for state in [PrimarySidebar::Hidden, Shown] {
+    guard view.model.shortcut_msg(ChangePrimarySidebar)
+      is Some(ActionChosen(action)) else {
+      fail("the shortcut does nothing")
+    }
+    assert_eq(action, SetPrimarySidebar(state))
+    view.press(ChangePrimarySidebar)
+    assert_eq(view.model.primary_sidebar, state)
+  }
+  view.send(ConnectionChanged(Reconnecting))
+  view.press(ChangePrimarySidebar)
+  assert_eq(view.model.primary_sidebar, PrimarySidebar::Hidden)
+}
+
+///|
+test "the shortcut of the primary sidebar does nothing in a dialog or a small window" {
+  let opens : Array[Msg] = [
+    PaletteOpened,
+    ActionChosen(AddProject),
+    ActionChosen(StopApp),
+    WindowResized(Small),
+  ]
+  for msg in opens {
+    let view = connected_view()
+    view.send(msg)
+    view.take_page() |> ignore
+    let before = view.model
+    view.press(ChangePrimarySidebar)
+    assert_eq(view.model, before)
+    assert_eq(view.take_page(), [])
+  }
+}
+
+///|
+test "the shortcut of the palette opens it, also in a small window" {
+  let view = connected_view()
+  view.send(WindowResized(Small))
+  view.press(OpenPalette)
+  assert_true(view.model.dialog is Palette(..))
+}
+
+///|
+test "the selection moves when a small window loses the selected action" {
+  let view = connected_view()
+  view.send(PaletteOpened)
+  view.send(PaletteTyped("primary"))
+  assert_eq(view.selected(), Some(PrimarySidebarId))
+  view.send(WindowResized(Small))
+  assert_eq(view.selected(), None)
 }
 
 ///|
@@ -133,6 +239,7 @@ test "an action of the palette closes it and does the same as its control" {
     OpenProject(project(2, "/work/docs")),
     AddProject,
     RemoveProject(project(1, "/code/research")),
+    SetPrimarySidebar(Hidden),
     StopApp,
   ]
   for action in chosen {
@@ -152,7 +259,7 @@ test "an action of the palette closes it and does the same as its control" {
     // that had it before the palette.
     assert_eq(
       palette.take_page(),
-      [HideDialog(PaletteElement), KeepFocus, ..control.take_page()],
+      [HideDialog(PaletteElement), ..control.take_page(), KeepFocus],
     )
   }
 }
@@ -219,7 +326,7 @@ test "the arrow keys go through the results and around" {
   let view = connected_view()
   view.send(PaletteOpened)
   view.take_page() |> ignore
-  let order = [OpenId(id(2)), AddId, StopId, OpenId(id(1))]
+  let order = [OpenId(id(2)), AddId, PrimarySidebarId, StopId, OpenId(id(1))]
   for expected in order {
     view.send(PaletteMoved(Down))
     assert_eq(view.selected(), Some(expected))
@@ -432,6 +539,7 @@ test "each entry has its own element" {
   let view = connected_view()
   view.send(HashChanged(Some(id(1))))
   assert_eq(actions(view.model).map(action => action.id().element()), [
-    "palette-open-1", "palette-open-2", "palette-add", "palette-remove-1", "palette-stop",
+    "palette-open-1", "palette-open-2", "palette-add", "palette-remove-1", "palette-primary-sidebar",
+    "palette-stop",
   ])
 }
