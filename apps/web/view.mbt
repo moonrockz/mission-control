@@ -401,20 +401,7 @@ fn sidebar_parts(
           icon("M12 5v14M5 12h14"),
         ),
         @rui.sidebar_group_content(
-          @rui.sidebar_menu(
-            style=["gap:0.125rem"],
-            model.projects
-            .unwrap_or([])
-            .iter()
-            .map(project => {
-              project_row(
-                project,
-                is_open=model.open == Some(project.id),
-                on_click=act(OpenProject(project)),
-              )
-            })
-            .to_array(),
-          ),
+          @rui.sidebar_menu(style=["gap:0.125rem"], project_rows(model, act)),
         ),
       ]),
     ),
@@ -453,6 +440,24 @@ fn palette_button(on_click : @cmd.Cmd, mac~ : Bool) -> @html.Html {
       ),
     ],
   )
+}
+
+///|
+/// The rows of the projects, with the keys of their actions.
+fn project_rows(
+  model : Model,
+  act : (Action) -> @cmd.Cmd,
+) -> Map[String, @html.Html] {
+  let rows : Map[String, @html.Html] = Map([])
+  for project in model.projects.unwrap_or([]) {
+    let open = OpenProject(project)
+    rows[open.id().key()] = project_row(
+      project,
+      is_open=model.open == Some(project.id),
+      on_click=act(open),
+    )
+  }
+  rows
 }
 
 ///|
@@ -708,19 +713,25 @@ fn project_view(
         style=[
           "display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 0.75rem;margin-top:0.5rem",
         ],
-        [
-          @rui.button(
-            variant=Outline,
-            size=Sm,
-            attrs=action_attrs(remove, model),
-            on_click=emit(ActionChosen(remove)),
-            remove.title(),
+        Map([
+          (
+            remove.id().key(),
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              attrs=action_attrs(remove, model),
+              on_click=emit(ActionChosen(remove)),
+              remove.title(),
+            ),
           ),
-          @html.span(
-            style=[text_style, "font-size:0.8125rem"],
-            "The files in the folder do not change.",
+          (
+            "note",
+            @html.span(
+              style=[text_style, "font-size:0.8125rem"],
+              "The files in the folder do not change.",
+            ),
           ),
-        ],
+        ]),
       ),
     ],
   )

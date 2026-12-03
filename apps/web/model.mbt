@@ -356,11 +356,15 @@ fn Model::show(
   record~ : Bool,
 ) -> (Model, Array[Effect]) {
   guard self.open != Some(id) else { (self, []) }
+  let next = { ..self, open: Some(id), }
   let effects : Array[Effect] = [PushHash(Some(id))]
   if record {
     effects.append(self.record_open(id))
   }
-  ({ ..self, open: Some(id), }, effects)
+  if self.loses_control(next) {
+    effects.push(KeepFocus)
+  }
+  (next, effects)
 }
 
 ///|
@@ -413,16 +417,21 @@ fn Model::end(
 }
 
 ///|
-/// The change of the list or of the open project removes a control from the page. An
-/// open project and an empty list have a button in the main area.
+/// The change of the list or of the open project removes a control from the page, or
+/// moves it. Both take the focus from the control. An open project and an empty list
+/// have a button in the main area, and each project has its own one.
 fn Model::loses_control(self : Model, next : Model) -> Bool {
   guard self.projects is Some(projects) else { false }
-  if self.open_project() is Some(_) && next.open_project() is None {
+  let rows = next.projects.unwrap_or([])
+  if self.open_project() is Some(project) &&
+    !(next.open_project() is Some(other) && other.id == project.id) {
     true
   } else if projects.is_empty() {
-    next.projects is Some(projects) && !projects.is_empty()
+    !rows.is_empty()
   } else {
-    !projects.iter().all(project => next.find(project.id) is Some(_))
+    // New projects after the old ones move no row.
+    projects.length() > rows.length() ||
+    !projects.iter().zip(rows.iter()).all(pair => pair.0.id == pair.1.id)
   }
 }
 

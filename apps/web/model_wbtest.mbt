@@ -461,6 +461,32 @@ test "the focus stays in the page when a control of the list goes away" {
 }
 
 ///|
+test "the focus stays in the page when a different project opens" {
+  // Each project has its own button that removes it.
+  let shown = connected_view()
+  let address = connected_view()
+  for view in [shown, address] {
+    view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
+    assert_eq(view.take_page(), [PushHash(Some(id(1)))])
+  }
+  shown.send(ProjectShown({ project: id(2), surface: Browser, }))
+  assert_eq(shown.take_page(), [PushHash(Some(id(2))), KeepFocus])
+  address.send(HashChanged(Some(id(2))))
+  assert_eq(address.take_page(), [KeepFocus])
+}
+
+///|
+test "the focus stays in the page when the rows have a new order" {
+  let view = connected_view()
+  let research = project(1, "/code/research")
+  let docs = project(2, "/work/docs")
+  view.send(ProjectsListed([docs, research]))
+  assert_eq(view.take_page(), [KeepFocus])
+  view.send(ProjectsListed([docs, research, project(3, "/code/new")]))
+  assert_eq(view.take_page(), [])
+}
+
+///|
 test "a second request to remove a project shows no failure" {
   let view = connected_view()
   view.send(ActionChosen(RemoveProject(project(1, "/code/research"))))

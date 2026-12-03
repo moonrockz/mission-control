@@ -47,6 +47,37 @@ pub fn Action::id(self : Action) -> ActionId {
 }
 
 ///|
+/// What stays the same while an action is the same one, as the key of its element in
+/// the page. A different action then gets a new element, also at the same place. If
+/// that occurs between the press and the release of a button, then the browser gives no
+/// click.
+fn ActionId::key(self : ActionId) -> String {
+  match self {
+    OpenId(project) => "open-\{project.to_int()}"
+    AddId => "add"
+    RemoveId(project) => "remove-\{project.to_int()}"
+    StopId => "stop"
+  }
+}
+
+///|
+/// The user sees the same actions in both lists. The server changes the time when a
+/// project opens, but the page does not show it and no action uses it.
+fn look_same(
+  one : ReadOnlyArray[Action],
+  other : ReadOnlyArray[Action],
+) -> Bool {
+  let shown = (action : Action) => {
+    match action {
+      OpenProject(project) => OpenProject({ ..project, opened: None, })
+      RemoveProject(project) => RemoveProject({ ..project, opened: None, })
+      AddProject | StopApp => action
+    }
+  }
+  one.map(shown) == other.map(shown)
+}
+
+///|
 /// A group of actions in the command palette.
 #derive(Eq, Debug)
 pub(all) enum ActionGroup {

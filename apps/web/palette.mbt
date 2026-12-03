@@ -1,5 +1,6 @@
 // The command palette: one list of the actions, which a user searches and runs from the
-// keyboard. The component is `command_dialog` of `rui` (design UI-2).
+// keyboard. It has its own list in a `dialog` of `rui`, and the selected action is in the
+// model (design UI-2).
 
 ///|
 /// A direction in the list of the palette.
@@ -18,12 +19,7 @@ pub extend Direction with @debug.Debug::{to_repr}
 ///|
 /// The ID of the element of an action in the palette.
 fn ActionId::element(self : ActionId) -> String {
-  match self {
-    OpenId(project) => "palette-open-\{project.to_int()}"
-    AddId => "palette-add"
-    RemoveId(project) => "palette-remove-\{project.to_int()}"
-    StopId => "palette-stop"
-  }
+  "palette-\{self.key()}"
 }
 
 ///|
@@ -211,7 +207,7 @@ fn Model::run_selection(
 ) -> (Model, Array[Effect]) {
   guard self.dialog is Palette(selected=Some(selected), ..) else { (self, []) }
   let actions = actions(self)
-  guard actions == seen else { (self, []) }
+  guard look_same(actions, seen) else { (self, []) }
   guard actions.iter().find_first(action => action.id() == selected)
     is Some(action) else {
     (self, [])
@@ -220,15 +216,15 @@ fn Model::run_selection(
 }
 
 ///|
-/// Keeps the selection of the open palette when its actions changed. If the selected
-/// action is no result now, then the first result is selected.
+/// Keeps the selection of the open palette when the user sees a change of its actions.
+/// If the selected action is no result now, then the first result is selected.
 fn Model::keep_selection(
   self : Model,
   before~ : Model,
 ) -> (Model, Array[Effect]) {
   guard before.dialog is Palette(..) &&
     self.dialog is Palette(query~, selected~) &&
-    actions(before) != actions(self) else {
+    !look_same(actions(before), actions(self)) else {
     (self, [])
   }
   if self.results(query).any(action => Some(action.id()) == selected) {
@@ -262,7 +258,7 @@ fn palette(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     on_close=@cmd.Emit(_ => emit(DialogClosed(PaletteElement))),
     attrs=@html.Attrs::build().aria_label("Command palette"),
     style=[
-      "width:min(calc(100% - 2rem),36rem);max-width:none;margin:min(12dvh,6rem) auto auto;max-height:calc(100dvh - 2 * min(12dvh,6rem));padding:0.25rem",
+      "width:min(calc(100% - 2rem),36rem);max-width:none;margin:min(12dvh,6rem) auto auto;max-height:calc(100dvh - 2 * min(12dvh,6rem));padding:0",
     ],
     match model.dialog {
       Palette(query~, selected~) =>
@@ -288,7 +284,13 @@ fn palette_content(
   } else {
     "\{connection_text(model.connection)} The disabled commands need the server."
   }
-  @html.fragment([
+  // A click in the palette does not take the focus from the search field. Only the
+  // field itself uses the mouse for the cursor and the selection of text.
+  let attrs = @html.Attrs::build().on_mousedown(event => {
+    event.prevent_default()
+    @cmd.none
+  })
+  @html.div(style=["padding:0.25rem"], attrs~, [
     palette_field(query, selected, actions, emit),
     // The status bar is behind the palette, so a screen reader does not read it.
     @html.p(
@@ -344,6 +346,10 @@ fn palette_field(
     .aria_describedby(palette_note_id)
     .spellcheck(false)
     .autocapitalize("off")
+    .on_mousedown(event => {
+      event.stop_propagation()
+      @cmd.none
+    })
     .on_keydown(event => {
       guard palette_msg(event, actions) is Some(msg) else { @cmd.none }
       event.prevent_default()
@@ -406,33 +412,22 @@ fn palette_group(
     Projects => ("palette-projects", "Projects")
     Commands => ("palette-commands", "Commands")
   }
+  let parts = {
+    "heading": @html.div(
+      id~,
+      class="mc-palette-heading",
+      attrs=@html.Attrs::build().role("presentation"),
+      name,
+    ),
+  }
+  for action in results {
+    let is_selected = selected == Some(action.id())
+    parts[action.id().key()] = palette_entry(action, is_selected~, model, emit)
+  }
   @html.div(
     class="mc-palette-group",
-    attrs=@html.Attrs::build()
-      .role("group")
-      .aria_labelledby(id)
-      // A click does not take the focus from the search field, also on a disabled
-      // entry.
-      .on_mousedown(event => {
-        event.prevent_default()
-        @cmd.none
-      }),
-    [
-      @html.div(
-        id~,
-        class="mc-palette-heading",
-        attrs=@html.Attrs::build().role("presentation"),
-        name,
-      ),
-      ..results.map(action => {
-        palette_entry(
-          action,
-          is_selected=selected == Some(action.id()),
-          model,
-          emit,
-        )
-      }),
-    ],
+    attrs=@html.Attrs::build().role("group").aria_labelledby(id),
+    parts,
   )
 }
 

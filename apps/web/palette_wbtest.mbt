@@ -322,7 +322,8 @@ test "the selection stays with its action when the list changes" {
     ]),
   )
   assert_eq(view.selected(), Some(docs))
-  assert_eq(view.take_page(), [ShowEntry(docs)])
+  // The rows of the sidebar also have a new order.
+  assert_eq(view.take_page(), [KeepFocus, ShowEntry(docs)])
   view.send(HashChanged(Some(id(1))))
   assert_eq(view.selected(), Some(docs))
   // A short loss of the connection.
@@ -392,6 +393,38 @@ test "the first result that comes is selected, and needs a new look" {
   assert_eq(view.selected(), Some(OpenId(id(7))))
   view.send(PaletteEntered(seen~))
   assert_eq(view.model.open, None)
+}
+
+///|
+test "a change that the page does not show keeps the place of the list" {
+  let view = connected_view()
+  view.send(PaletteOpened)
+  view.send(PaletteTyped("docs"))
+  view.take_page() |> ignore
+  let seen = actions(view.model)
+  let opened = {
+    ..project(2, "/work/docs"),
+    opened: Some(@app.UnixMillis::UnixMillis(1)),
+  }
+  view.send(ProjectsListed([project(1, "/code/research"), opened]))
+  assert_eq(view.take_page(), [])
+  // The page shows each of these.
+  for
+    changed in [
+      project(2, "/home/docs"),
+      project(2, "/home/docs", folder=Missing),
+      { ..project(2, "/home/docs"), parent: Some("home"), },
+      { ..project(2, "/home/docs"), name: "my docs", },
+    ] {
+    view.send(ProjectsListed([project(1, "/code/research"), changed]))
+    assert_eq(view.take_page(), [ShowEntry(OpenId(id(2)))])
+  }
+  // Enter is for what the page shows.
+  view.send(PaletteEntered(seen~))
+  assert_eq(view.model.open, None)
+  view.send(ProjectsListed([project(1, "/code/research"), opened]))
+  view.send(PaletteEntered(seen~))
+  assert_eq(view.model.open, Some(id(2)))
 }
 
 ///|
