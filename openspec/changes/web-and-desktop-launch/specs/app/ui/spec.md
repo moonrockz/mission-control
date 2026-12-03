@@ -46,11 +46,15 @@ WHILE the instance is not `stable`, the UI SHALL show the instance name in the s
 - **THEN** the bar and the title contain `nightly`
 
 ### Requirement: Connection loss
-WHEN the connection stops, the UI SHALL show `Reconnecting…` and SHALL try to connect at once, after 1, 2 and 5 seconds, and then each 5 seconds. WHEN the connection is back, the UI SHALL read the project list again.
+WHEN the connection stops, the UI SHALL show `Reconnecting…` and SHALL try to connect at once, after 1, 2 and 5 seconds, and then each 5 seconds. WHEN the connection is back, the UI SHALL read the project list again. IF a connection stops before it was open for 5 seconds, THEN the UI SHALL count it as a failed try and SHALL wait for the next delay.
 
 #### Scenario: Short loss
 - **WHEN** the connection of a view stops and another view adds a project before the connection is back
 - **THEN** the first view then shows `Connected` and the new project
+
+#### Scenario: Server that drops each connection
+- **WHEN** the server accepts each connection and stops it at once
+- **THEN** the view waits 1, 2 and 5 seconds before its next tries, and then 5 seconds before each try
 
 ### Requirement: Server started again
 IF the server refuses the session of a view after a restart, THEN the UI SHALL stop its tries and SHALL show how to open Mission Control again. The text SHALL name `mission-control web` in a browser and `mission-control desktop` in a desktop window.

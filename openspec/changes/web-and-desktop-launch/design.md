@@ -108,7 +108,7 @@ Ctrl+K is the shortcut that the UI shows. VS Code's Ctrl+Shift+P also works, but
 
 ### UI-3. The UI owns the reconnect loop
 
-The hub client does not reconnect, and it does not repeat events. The UI keeps one client value for its whole life, connects again at once, after 1, 2 and 5 seconds and then each 5 seconds, and puts its event listeners on each new connection. After each connection it reads the instance and the projects again. After a failed try it requests `/session`. The status 403 means that the server started again, and the loop ends.
+The hub client does not reconnect, and it does not repeat events. The UI keeps one client value for its whole life, connects again at once, after 1, 2 and 5 seconds and then each 5 seconds, and puts its event listeners on each new connection. The delays start again only after a connection was open for 5 seconds. If each opened connection reset them, a server that accepts and drops would get a request loop with no delay from each tab. After each connection it reads the instance and the projects again. After a failed try it requests `/session`. The status 403 means that the server started again, and the loop ends.
 
 Only the stop from the UI sends the event `app_stopping`. After `mission-control stop`, the views reconnect, because a user often stops and starts to change the version.
 
