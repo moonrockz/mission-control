@@ -147,10 +147,22 @@ let page_styles : String =
   #|.mc-page .mc-row:focus-visible, .mc-page input:focus-visible { outline-offset:-1px; }
   #|.mc-page input::placeholder { color:var(--rui-muted-foreground); opacity:1; }
   #|/* The box around the field of the palette has the ring, and not the field in it. */
-  #|.mc-page [data-slot="command-input-wrapper"]:focus-within { outline:2px solid var(--rui-ring); outline-offset:-1px; }
-  #|.mc-page [data-slot="command-input"]:focus-visible { outline:none !important; }
-  #|/* The page behind the palette is as dark as behind the other dialogs. */
-  #|.mc-page [data-slot="command-dialog"]::backdrop { background:rgb(0 0 0 / 0.5); -webkit-backdrop-filter:none; backdrop-filter:none; }
+  #|.mc-palette-field:focus-within { outline:2px solid var(--rui-ring); outline-offset:-1px; }
+  #|.mc-page .mc-palette-field input:focus-visible { outline:none !important; }
+  #|.mc-palette-field { display:flex; flex:none; align-items:center; gap:0.5rem; height:2.25rem; margin:0.25rem 0.25rem 0; padding-inline:0.5rem; border:1px solid var(--rui-border); border-radius:var(--rui-radius); background:var(--rui-input-background); color:var(--rui-muted-foreground); }
+  #|.mc-palette-field input { color:var(--rui-foreground); }
+  #|.mc-palette-note { margin:0; padding:0.5rem 0.75rem 0.25rem; font-size:0.8125rem; line-height:1.25rem; color:var(--rui-muted-foreground); }
+  #|.mc-palette-empty { margin:0; padding:1.5rem 0.75rem; font-size:0.875rem; line-height:1.25rem; text-align:center; color:var(--rui-muted-foreground); }
+  #|.mc-palette-note:empty, .mc-palette-empty:empty { padding:0; }
+  #|.mc-palette-list { min-height:0; max-height:min(24rem,55dvh); overflow:hidden auto; outline:none; }
+  #|.mc-palette-group { padding:0.25rem; }
+  #|.mc-palette-heading { padding:0.375rem 0.5rem; font-size:0.75rem; line-height:1rem; font-weight:500; color:var(--rui-muted-foreground); }
+  #|.mc-palette-entry { display:flex; align-items:center; min-height:2rem; box-sizing:border-box; padding:0.375rem 0.5rem; border-radius:calc(var(--rui-radius) - 0.25rem); font-size:0.875rem; line-height:1.25rem; cursor:pointer; -webkit-user-select:none; user-select:none; scroll-margin-block:0.25rem; }
+  #|/* The name of the group is visible with its first entry. */
+  #|.mc-palette-heading + .mc-palette-entry { scroll-margin-block-start:2.25rem; }
+  #|.mc-palette-entry[aria-selected="true"] { background:var(--rui-accent); color:var(--rui-accent-foreground); }
+  #|.mc-palette-entry[aria-disabled="true"] { cursor:not-allowed; }
+  #|.mc-palette-entry[aria-disabled="true"] > * { opacity:0.5; }
   #|/* A closed dialog has no content, so it must not fade out. */
   #|.mc-page dialog, .mc-page dialog::backdrop { transition:none !important; }
   #|/* The sheet has the focus when it opens, and its edge is no control. */
@@ -252,11 +264,10 @@ pub fn app(
       close_sheet.val = @rui.sidebar_close_mobile(scope)
       screen(scope, model, emit, mac~)
     },
-  ).view2(palette(model, emit), (screen, palette) => {
+  ).view(screen => {
     @rui.theme(class="mc-page", style=[theme_tokens], [
       @html.style_tag(@html.text(page_styles)),
       screen,
-      palette,
     ])
   })
 }
@@ -303,6 +314,7 @@ fn screen(
     // A dialog must be in the page before a command opens it.
     add_dialog(model, emit),
     stop_dialog(model, emit),
+    palette(model, emit),
   ])
 }
 
@@ -315,12 +327,33 @@ fn project_sidebar(
   mac~ : Bool,
   mobile~ : Bool,
 ) -> @html.Html {
+  let close_sheet = if mobile {
+    Some(@rui.sidebar_close_mobile(scope))
+  } else {
+    None
+  }
+  @rui.sidebar(
+    scope,
+    collapsible=SidebarFixed,
+    mobile~,
+    aria_label="Projects",
+    sidebar_parts(model, emit, mac~, close_sheet~),
+  )
+}
+
+///|
+/// The parts of the sidebar. `close_sheet` is there only in the sheet.
+fn sidebar_parts(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  mac~ : Bool,
+  close_sheet~ : @cmd.Cmd?,
+) -> Array[@html.Html] {
   // The sheet closes before the message, because a dialog opens over the page.
   let leave = (msg : Msg) => {
-    if mobile {
-      @cmd.batch([@rui.sidebar_close_mobile(scope), emit(msg)])
-    } else {
-      emit(msg)
+    match close_sheet {
+      Some(close) => @cmd.batch([close, emit(msg)])
+      None => emit(msg)
     }
   }
   let act = (action : Action) => {
@@ -331,77 +364,71 @@ fn project_sidebar(
       emit(ActionChosen(action))
     }
   }
-  @rui.sidebar(
-    scope,
-    collapsible=SidebarFixed,
-    mobile~,
-    aria_label="Projects",
-    [
-      @rui.sidebar_header(
-        style=["flex-direction:row;align-items:center;padding:0.75rem 1rem"],
-        [
-          @html.span(
-            style=["font-size:0.875rem;font-weight:600;flex:1"],
-            "Mission Control",
-          ),
-          if mobile {
+  [
+    @rui.sidebar_header(
+      style=["flex-direction:row;align-items:center;padding:0.75rem 1rem"],
+      [
+        @html.span(
+          style=["font-size:0.875rem;font-weight:600;flex:1"],
+          "Mission Control",
+        ),
+        match close_sheet {
+          Some(close) =>
             @rui.button(
               variant=Ghost,
               size=IconSm,
               attrs=@html.Attrs::build().aria_label("Close the project list"),
-              on_click=@rui.sidebar_close_mobile(scope),
+              on_click=close,
               icon("M6 6l12 12M18 6L6 18"),
             )
-          } else {
-            @html.nothing
-          },
-        ],
-      ),
-      @html.div(
-        style=["flex:none;padding:0 0.75rem 0.25rem"],
-        palette_button(leave(PaletteOpened), mac~),
-      ),
-      @rui.sidebar_content(
-        @rui.sidebar_group([
-          @rui.sidebar_group_label("Projects"),
-          @rui.sidebar_group_action(
-            title=AddProject.title(),
-            aria_label=AddProject.title(),
-            attrs=action_attrs(AddProject, model),
-            style=["width:1.5rem;height:1.5rem;top:0.75rem"],
-            on_click=act(AddProject),
-            icon("M12 5v14M5 12h14"),
-          ),
-          @rui.sidebar_group_content(
-            @rui.sidebar_menu(
-              style=["gap:0.125rem"],
-              model.projects
-              .unwrap_or([])
-              .iter()
-              .map(project => {
-                project_row(
-                  project,
-                  is_open=model.open == Some(project.id),
-                  on_click=act(OpenProject(project)),
-                )
-              })
-              .to_array(),
-            ),
-          ),
-        ]),
-      ),
-      @rui.sidebar_footer(
-        @rui.button(
-          variant=Ghost,
-          size=Sm,
-          attrs=action_attrs(StopApp, model),
-          style=["justify-content:flex-start"],
-          on_click=act(StopApp),
-          [icon("M12 4v8M7.5 6.8a7 7 0 1 0 9 0"), @html.text(StopApp.title())],
+          None => @html.nothing
+        },
+      ],
+    ),
+    @html.div(
+      style=["flex:none;padding:0 0.75rem 0.25rem"],
+      palette_button(leave(PaletteOpened), mac~),
+    ),
+    @rui.sidebar_content(
+      @rui.sidebar_group([
+        @rui.sidebar_group_label("Projects"),
+        @rui.sidebar_group_action(
+          title=AddProject.title(),
+          aria_label=AddProject.title(),
+          attrs=action_attrs(AddProject, model),
+          style=["width:1.5rem;height:1.5rem;top:0.75rem"],
+          on_click=act(AddProject),
+          icon("M12 5v14M5 12h14"),
         ),
+        @rui.sidebar_group_content(
+          @rui.sidebar_menu(
+            style=["gap:0.125rem"],
+            model.projects
+            .unwrap_or([])
+            .iter()
+            .map(project => {
+              project_row(
+                project,
+                is_open=model.open == Some(project.id),
+                on_click=act(OpenProject(project)),
+              )
+            })
+            .to_array(),
+          ),
+        ),
+      ]),
+    ),
+    @rui.sidebar_footer(
+      @rui.button(
+        variant=Ghost,
+        size=Sm,
+        attrs=action_attrs(StopApp, model),
+        style=["justify-content:flex-start"],
+        on_click=act(StopApp),
+        [icon("M12 4v8M7.5 6.8a7 7 0 1 0 9 0"), @html.text(StopApp.title())],
       ),
-    ],
-  )
+    ),
+  ]
 }
 
 ///|

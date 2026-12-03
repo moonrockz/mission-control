@@ -20,6 +20,33 @@ pub extend Action with Eq::{equal, not_equal}
 pub extend Action with @debug.Debug::{to_repr}
 
 ///|
+/// What an action is, without the details that can change. Two projects can have the
+/// same name, and a project can get a different place in the list.
+#derive(Eq, Debug)
+pub(all) enum ActionId {
+  OpenId(@app.ProjectId)
+  AddId
+  RemoveId(@app.ProjectId)
+  StopId
+}
+
+///|
+pub extend ActionId with Eq::{equal, not_equal}
+
+///|
+pub extend ActionId with @debug.Debug::{to_repr}
+
+///|
+pub fn Action::id(self : Action) -> ActionId {
+  match self {
+    OpenProject(project) => OpenId(project.id)
+    AddProject => AddId
+    RemoveProject(project) => RemoveId(project.id)
+    StopApp => StopId
+  }
+}
+
+///|
 /// A group of actions in the command palette.
 #derive(Eq, Debug)
 pub(all) enum ActionGroup {
@@ -36,14 +63,16 @@ pub extend ActionGroup with @debug.Debug::{to_repr}
 ///|
 /// The actions of a view, also the ones that are disabled now: each project in the
 /// order of the list, and then the commands.
-pub fn actions(model : Model) -> Array[Action] {
+pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   let commands = [AddProject]
   if model.open_project() is Some(project) {
     commands.push(RemoveProject(project))
   }
   commands.push(StopApp)
   let projects = model.projects.unwrap_or([])
-  [..projects.iter().map(project => OpenProject(project)), ..commands]
+  ReadOnlyArray::from_array(
+    [..projects.iter().map(project => OpenProject(project)), ..commands],
+  )
 }
 
 ///|
@@ -71,7 +100,7 @@ pub fn Action::search_words(self : Action) -> Array[String] {
   match self {
     OpenProject(project) => [project.path]
     AddProject => ["create", "new", "folder"]
-    RemoveProject(_) => ["delete", "forget"]
+    RemoveProject(project) => ["delete", "forget", project.name, project.path]
     StopApp => ["quit", "exit", "close"]
   }
 }

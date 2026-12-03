@@ -27,8 +27,9 @@ pub(all) enum Dialog {
   AddDialog(path~ : String, state~ : AddState)
   /// The question before Mission Control stops.
   ConfirmStop
-  /// The command palette, with the text of the user.
-  Palette(query~ : String)
+  /// The command palette, with the text of the user and the selected action. `step`
+  /// keeps the selection in the results. Without a result it is `None`.
+  Palette(query~ : String, selected~ : ActionId?)
 }
 
 ///|
@@ -210,6 +211,13 @@ pub(all) enum Msg {
   PaletteOpened
   /// The user changed the text in the palette.
   PaletteTyped(String)
+  /// The user selects the next result or the one before it.
+  PaletteMoved(Direction)
+  /// The user moved the pointer over an action of the palette.
+  PalettePointed(ActionId)
+  /// The user presses Enter in the palette. `seen` has the actions of the page at that
+  /// moment.
+  PaletteEntered(seen~ : ReadOnlyArray[Action])
   /// The user cancels the dialog that is open.
   CloseDialog
   /// The browser closed the element, because the user pressed Escape or because the
@@ -255,6 +263,8 @@ priv enum Effect {
   Call(ServerCall)
   ShowDialog(DialogElement)
   HideDialog(DialogElement)
+  /// Scrolls the list of the palette, so that the user sees the action.
+  ShowEntry(ActionId)
   /// Sets the address. The browser can go back to the old one.
   PushHash(@app.ProjectId?)
   /// Sets the address. The browser cannot go back to the old one.
@@ -380,10 +390,12 @@ fn Model::dismiss_notice(self : Model) -> (Model, Array[Effect]) {
 }
 
 ///|
-/// The model with no dialog.
+/// The model with no dialog. The browser gives the focus back to the control that had
+/// it before the dialog, but that control can be gone.
 fn Model::close_dialog(self : Model) -> (Model, Array[Effect]) {
   match self.dialog.element() {
-    Some(element) => ({ ..self, dialog: NoDialog, }, [HideDialog(element)])
+    Some(element) =>
+      ({ ..self, dialog: NoDialog, }, [HideDialog(element), KeepFocus])
     None => (self, [])
   }
 }
@@ -395,7 +407,9 @@ fn Model::end(
   connection : ConnectionState,
 ) -> (Model, Array[Effect]) {
   let (model, effects) = self.close_dialog()
-  ({ ..model, connection, notice: None, }, [..effects, KeepFocus])
+  // The controls of the page go away, also without a dialog.
+  let effects = if effects.is_empty() { [KeepFocus] } else { effects }
+  ({ ..model, connection, notice: None, }, effects)
 }
 
 ///|
@@ -438,9 +452,34 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
 }
 
 ///|
+/// Does an action that the user selected with a control or in the palette.
+fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
+  guard action.enabled(self) else { (self, []) }
+  match self.dialog {
+    NoDialog => self.do_action(action)
+    Palette(..) => {
+      // The palette closes first, so it gives the focus back before a dialog takes it.
+      let (closed, hide) = self.close_dialog()
+      let (next, effects) = closed.do_action(action)
+      (next, [..hide, ..effects])
+    }
+    // These dialogs are over each control.
+    AddDialog(..) | ConfirmStop => (self, [])
+  }
+}
+
+///|
 /// The model after a message, and what the step asks of the server and the page.
 fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
   guard !model.is_over() else { (model, []) }
+  let (next, effects) = step_alone(model, msg)
+  let (next, show) = next.keep_selection(before=model)
+  (next, [..effects, ..show])
+}
+
+///|
+/// The step without its result for the selection in the palette.
+fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
   match msg {
     ConnectionChanged(Connected) =>
       (
@@ -482,28 +521,12 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
       (next, effects)
     }
-    ActionChosen(action) => {
-      guard action.enabled(model) else { (model, []) }
-      match model.dialog {
-        NoDialog => model.do_action(action)
-        Palette(_) => {
-          // The palette closes first, so it gives the focus back before a dialog takes
-          // it.
-          let (closed, hide) = model.close_dialog()
-          let (next, effects) = closed.do_action(action)
-          (next, [..hide, ..effects])
-        }
-        // These dialogs are over each control.
-        AddDialog(..) | ConfirmStop => (model, [])
-      }
-    }
-    PaletteOpened => model.open_dialog(Palette(query=""))
-    PaletteTyped(query) =>
-      if model.dialog is Palette(_) {
-        ({ ..model, dialog: Palette(query~), }, [])
-      } else {
-        (model, [])
-      }
+    ActionChosen(action) => model.choose(action)
+    PaletteOpened => model.open_palette()
+    PaletteTyped(query) => model.search(query)
+    PaletteMoved(direction) => model.move_selection(direction)
+    PalettePointed(id) => model.point_at(id)
+    PaletteEntered(seen~) => model.run_selection(seen)
     CloseDialog => model.close_dialog()
     DialogClosed(element) =>
       if model.dialog.element() == Some(element) {
@@ -533,7 +556,7 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         let (shown, show) = closed
           .with_project(project)
           .show(project.id, record=true)
-        (shown, [..hide, ..show, KeepFocus])
+        (shown, [..hide, ..show])
       } else {
         // The user closed the dialog. The event `projects_changed` has the project.
         (model, [])
@@ -565,8 +588,7 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     StopConfirmed =>
       if model.dialog is ConfirmStop && StopApp.enabled(model) {
         let (model, effects) = model.close_dialog()
-        let (model, focus) = model.dismiss_notice()
-        (model, [..effects, Call(Stop), ..focus])
+        ({ ..model, notice: None, }, [..effects, Call(Stop)])
       } else {
         (model, [])
       }
@@ -608,6 +630,8 @@ fn Effect::command(
       })
     ShowDialog(element) => @dialog.show(element.id())
     HideDialog(element) => @dialog.close(element.id())
+    ShowEntry(id) =>
+      @cmd.custom_cmd(_ => show_element(id.element()), kind=@cmd.after_render)
     PushHash(project) => @nav.push_url(hash_of_project(project))
     ReplaceHash(project) => @nav.replace_url(hash_of_project(project))
     SetTitle(title) => @cmd.custom_cmd(_ => set_title(title))
@@ -625,6 +649,11 @@ extern "js" fn set_title(title : String) -> Unit =
 ///|
 extern "js" fn focus_element(id : String) -> Unit =
   #| (id) => { document.getElementById(id)?.focus(); }
+
+///|
+/// Scrolls the list around the element, and only if a part of it is not visible.
+extern "js" fn show_element(id : String) -> Unit =
+  #| (id) => { document.getElementById(id)?.scrollIntoView({ block: "nearest" }); }
 
 ///|
 /// Puts the focus in the title of the main area, if no control has it after the next

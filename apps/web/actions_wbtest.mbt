@@ -21,7 +21,7 @@ test "the search ignores the case of each alphabet, and each kind of space" {
 
 ///|
 /// The titles of the actions of a view, with `-` before each one that is disabled.
-fn titles(view : TestView) -> Array[String] {
+fn titles(view : TestView) -> ReadOnlyArray[String] {
   actions(view.model).map(action => {
     if action.enabled(view.model) {
       action.title()
@@ -93,7 +93,9 @@ test "the search finds an action by its title, a similar word or the path" {
     .map(Action::title)
   }
   assert_eq(found("docs work"), ["docs"])
-  assert_eq(found("/code/"), ["research"])
+  // The entry that removes the open project also shows its name and its path.
+  assert_eq(found("/code/"), ["research", "Remove project from list"])
+  assert_eq(found("remove research"), ["Remove project from list"])
   assert_eq(found("project add"), ["Add project…"])
   assert_eq(found("create"), ["Add project…"])
   assert_eq(found("delete"), ["Remove project from list"])

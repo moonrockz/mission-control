@@ -335,8 +335,8 @@ test "an added project opens, and the dialog closes" {
   // The button that opened the dialog can be gone: the empty page had it.
   assert_eq(view.take_page(), [
     HideDialog(AddElement),
-    PushHash(Some(id(3))),
     KeepFocus,
+    PushHash(Some(id(3))),
   ])
   // The event with the new list can come after the reply.
   assert_eq(view.model.open_project(), Some(added))
@@ -418,7 +418,8 @@ test "one dialog is open at a time" {
   // The browser also reports the end of the dialog.
   view.send(DialogClosed(StopElement))
   assert_eq(view.model.dialog, NoDialog)
-  assert_eq(view.take_page(), [HideDialog(StopElement)])
+  // The control that had the focus before the dialog can be gone.
+  assert_eq(view.take_page(), [HideDialog(StopElement), KeepFocus])
   assert_eq(view.waiting(), [])
 }
 

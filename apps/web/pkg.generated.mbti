@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub fn actions(Model) -> Array[Action]
+pub fn actions(Model) -> ReadOnlyArray[Action]
 
 pub fn app(Connection, surface~ : @app.Surface, mac~ : Bool) -> @rabbita.Val[@html.Html]
 
@@ -21,7 +21,7 @@ pub fn finds(String, String, Array[String]) -> Bool
 
 pub fn hash_of_project(@app.ProjectId?) -> String
 
-pub fn opens_palette(key~ : String, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, composing~ : Bool, mac~ : Bool) -> Bool
+pub fn opens_palette(key~ : String, code~ : String, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, composing~ : Bool, mac~ : Bool) -> Bool
 
 pub fn project_of_hash(String) -> @app.ProjectId?
 
@@ -51,6 +51,7 @@ pub(all) enum Action {
 pub fn Action::enabled(Self, Model) -> Bool
 pub fn Action::equal(Self, Self) -> Bool
 pub fn Action::group(Self) -> ActionGroup
+pub fn Action::id(Self) -> ActionId
 pub fn Action::not_equal(Self, Self) -> Bool
 pub fn Action::search_words(Self) -> Array[String]
 pub fn Action::title(Self) -> String
@@ -64,6 +65,17 @@ pub(all) enum ActionGroup {
 pub fn ActionGroup::equal(Self, Self) -> Bool
 pub fn ActionGroup::not_equal(Self, Self) -> Bool
 pub fn ActionGroup::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ActionId {
+  OpenId(@app.ProjectId)
+  AddId
+  RemoveId(@app.ProjectId)
+  StopId
+}
+pub fn ActionId::equal(Self, Self) -> Bool
+pub fn ActionId::not_equal(Self, Self) -> Bool
+pub fn ActionId::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AddState {
@@ -100,7 +112,7 @@ pub(all) enum Dialog {
   NoDialog
   AddDialog(path~ : String, state~ : AddState)
   ConfirmStop
-  Palette(query~ : String)
+  Palette(query~ : String, selected~ : ActionId?)
 }
 pub fn Dialog::add() -> Self
 pub fn Dialog::equal(Self, Self) -> Bool
@@ -116,6 +128,15 @@ pub(all) enum DialogElement {
 pub fn DialogElement::equal(Self, Self) -> Bool
 pub fn DialogElement::not_equal(Self, Self) -> Bool
 pub fn DialogElement::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Direction {
+  Up
+  Down
+}
+pub fn Direction::equal(Self, Self) -> Bool
+pub fn Direction::not_equal(Self, Self) -> Bool
+pub fn Direction::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Model {
@@ -147,6 +168,9 @@ pub(all) enum Msg {
   ActionChosen(Action)
   PaletteOpened
   PaletteTyped(String)
+  PaletteMoved(Direction)
+  PalettePointed(ActionId)
+  PaletteEntered(seen~ : ReadOnlyArray[Action])
   CloseDialog
   DialogClosed(DialogElement)
   PathTyped(String)

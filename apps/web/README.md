@@ -35,6 +35,8 @@ A control and an entry of the palette for the same operation send the same messa
 
 Ctrl+K or Ctrl+Shift+P opens the palette, and on macOS Cmd+K or Cmd+Shift+P. The button `Find…` in the sidebar opens it also. Firefox keeps Ctrl+Shift+P for itself. The palette finds each action that has all typed words in its title, its search words or its path, in any order.
 
+The palette is a combobox with a list. The focus stays in the search field, and the selected action is in the model (`Palette(query~, selected~)`) as an `ActionId`. The selection stays with its action when the projects or the connection change. If its action goes away, the first result is selected. Enter does nothing when the page still shows the actions before such a change, so it never runs an action that the user did not see.
+
 ## Connection
 
 `connection.mbt` gives the UI a Proton client over the SignalR hub of the server, and the loop that connects again. No other file of the UI names SignalR.
