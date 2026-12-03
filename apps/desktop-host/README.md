@@ -24,6 +24,12 @@ The app has no console window. A failure before the window opens shows in a mess
 | `window.mbt` | The window, its project and its folder dialog |
 | `failure.mbt`, `message_box.c` | The texts of the failures and the message box |
 | `windows_subsystem.c` | The linker options for a Windows program without a console |
+| `working_folder.c` | Makes the home folder the working directory of the window, so that a user can delete the folder in which the window started |
+| `place/` | A program that prints the place of an installed app, for `scripts/desktop-install.mbtx` |
+
+## Install
+
+`mise run desktop:install` builds the app and installs it for the instance `dev`, and `-- --instance NAME` selects another one. The app is then in `desktop/<instance>` below the base folder, and `mission-control desktop --instance NAME` starts it. The task uses the commands of the next section. It also removes `proton-package.json` and writes `mission-control-instance.txt`. It does not support Linux, because Proton makes only an AppImage there. See [the guide](../../docs/guides/desktop.md).
 
 ## Check, build and package
 
@@ -54,5 +60,7 @@ $env:MISSION_CONTROL_HOME = "$env:TEMP\mission-control-trial"
 .\dist\mission-control-desktop\mission-control-desktop.exe --instance desk-trial
 mission-control stop --instance desk-trial
 ```
+
+`mise run desktop:install -- --instance desk-trial` and `mission-control desktop --instance desk-trial` also use `MISSION_CONTROL_HOME`. A double-click in the Explorer does not: the app then gets the variables of the user, and it uses the real base folder.
 
 Proton keeps the browser data of the window in `dev.moonrockz.mission-control.desk-trial`, in the local data folder of the user. Remove it after the trial.

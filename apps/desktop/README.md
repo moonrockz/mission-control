@@ -7,8 +7,9 @@ The rules of the Mission Control desktop app. The module has no I/O and no windo
 - `installed_instance_path` gives the path of the file `mission-control-instance.txt` next to an installed app, and `installed_instance` reads its text. The file has the name of one instance in one line.
 - `app_identifier` gives the identifier of the app for an instance. The system opens one window for each identifier.
 - `window_title` gives the title of the window.
+- `InstallPlace` is the place of an app that is installed for one instance, below the base folder: its folder, its program and the file with the name of the instance. `InstallPlace::parse` reads the arguments of `mise run desktop:install`. The default is the instance `dev`.
 
-The app itself is `apps/desktop-host`. It opens the window with Proton, and it is not a member of `moon.work`, because a build of Proton needs the CEF SDK.
+`mission-control desktop` uses `DesktopCommand::to_arguments` to start the app. The app itself is `apps/desktop-host`. It opens the window with Proton, and it is not a member of `moon.work`, because a build of Proton needs the CEF SDK.
 
 ## Arguments
 

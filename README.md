@@ -42,6 +42,8 @@ Open the web UI with the current folder as a project:
 mission-control web .
 ```
 
+`mission-control desktop .` opens the same page in its own window. This needs the desktop app, which has no download yet: `mise run desktop:install` builds and installs it. It was tried by hand on Windows only. See [Desktop window](docs/guides/desktop.md).
+
 A server then runs in the background until `mission-control stop`. A `project` command, such as `mission-control project list`, also starts it. The guide [Web UI and projects](docs/guides/web-ui.md) has the commands, the instances, the ports and the files.
 
 Use the contracts in a MoonBit project:
@@ -112,6 +114,7 @@ mise run lint                  # yamllint, moon fmt --check, moon check
 mise run format                # moon fmt
 mise run validate              # package structure, versions and the UI bundle
 mise run web:bundle            # put the web UI in the server package
+mise run desktop:install       # build the desktop app and install it for the instance dev
 mise run test                  # all targets
 mise run build                 # all targets
 mise run build:native          # native release build
