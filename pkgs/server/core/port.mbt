@@ -26,6 +26,13 @@ pub fn Port::to_int(self : Port) -> Int32 {
 }
 
 ///|
+/// The address of a server on this port of the machine, such as
+/// `http://127.0.0.1:3090`. It is also the origin of the UI.
+pub fn Port::address(self : Port) -> String {
+  "http://127.0.0.1:\{self.value}"
+}
+
+///|
 /// How an instance finds its port.
 #derive(Eq, Debug)
 pub(all) enum PortChoice {

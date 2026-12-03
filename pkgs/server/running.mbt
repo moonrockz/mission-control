@@ -42,13 +42,7 @@ pub fn RunningServer::port(self : RunningServer) -> @core.Port {
 ///|
 /// The address of the server, such as `http://127.0.0.1:3090`.
 pub fn RunningServer::address(self : RunningServer) -> String {
-  address_of(self.port)
-}
-
-///|
-/// The address of the server on a port. It is also the origin of the UI.
-fn address_of(port : @core.Port) -> String {
-  "http://127.0.0.1:\{port.to_int()}"
+  self.port.address()
 }
 
 ///|

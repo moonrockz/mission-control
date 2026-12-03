@@ -116,7 +116,7 @@ fn Login::issue(
 ) -> String raise NoRandomBytes {
   let token = new_secret()
   self.links = self.links.issue(token, grant, (self.now)())
-  "\{address_of(self.port)}/?access_token=\{token.to_text()}"
+  "\{self.port.address()}/?access_token=\{token.to_text()}"
 }
 
 ///|

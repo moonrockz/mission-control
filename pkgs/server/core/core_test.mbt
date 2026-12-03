@@ -466,3 +466,8 @@ test "windows clean forms" {
   assert_eq(win("\\\\server\\share\\a\\").to_string(), "\\\\server\\share\\a")
   assert_eq(win("\\\\server\\share\\").to_string(), "\\\\server\\share")
 }
+
+///|
+test "the address of a port is an address of this machine only" {
+  inspect(@core.Port(3090).address(), content="http://127.0.0.1:3090")
+}
