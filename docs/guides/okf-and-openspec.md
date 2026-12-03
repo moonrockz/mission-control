@@ -38,12 +38,15 @@ flowchart LR
 `apps/tools` ships the standalone `mission-control-tools` binary for consumer
 repositories.
 
-Inside this repository, run the tools from source through `mise`:
+Mission Control writes its own designs in Markdown with the
+`mission-control` schema in `openspec/schemas/`. It keeps an installed copy of
+the bundle as a test fixture in `tests/openspec-ext-fixtures/`. Run the tasks
+through `mise`:
 
 ```shell
-mise run openspec:check    # verify bundle integrity and ownership lock
-mise run openspec:install  # refresh managed files under openspec/schemas/html-design/
-mise run openspec:setup    # check snapshot and regenerate agent skills
+mise run openspec:check    # verify the fixture and its ownership lock
+mise run openspec:install  # refresh the managed files of the fixture
+mise run openspec:setup    # check the mission-control schema and regenerate agent skills
 ```
 
 > [!TIP]

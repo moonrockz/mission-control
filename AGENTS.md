@@ -120,20 +120,23 @@ skill. Report these as problems:
   | Muse | `.agents/skills/` | the `openspec-propose` skill |
 
 - The Copilot coding agent runs `.github/workflows/copilot-setup-steps.yml`, which installs the pinned toolchain with the shared setup action.
+- `mise run openspec:setup` checks the schema and regenerates the core agent skills with isolated global preferences.
 - Do not edit the generated skill files. To upgrade OpenSpec, change its version in `.config/mise/config.toml` and run `mise install`. Then run `openspec update`, which regenerates the files for every agent.
 - Run `openspec validate --all --strict` before you push a change to `openspec/`.
 - Write each requirement sentence in EARS form, such as `WHEN <trigger>, the <system> SHALL <response>`. The OKF OpenSpec profile checks this (`openspec-requirement-not-ears`) in `tests/okf-openspec-acceptance`. When a requirement names its subject without a determiner, such as `Text comparison SHALL ...`, add the system noun to `openspec/ears.yaml`.
+- Write designs in Markdown, as `design.md`. The schema is `mission-control`, in `openspec/schemas/mission-control/`. It has the guidance of the shared `html-design` schema, but its design is Markdown. When you change guidance that fits both, change both. Some archived changes have a `design.html` from the earlier `html-design` schema. Keep those files as they are.
 
 ## Shared OpenSpec extension
 
+Other repositories use this extension. Mission Control does not use it for its own changes.
+
 - `apps/openspec-ext` owns the portable html-design schema and templates. Edit `bundle.mbt`, then run
-  `mise run openspec:install`; do not edit managed files under `openspec/schemas/html-design/`.
-- `mise run openspec:check` verifies the extension lock and snapshot. `mise run openspec:setup`
-  regenerates skills with isolated global preferences. Both run `apps/tools` from source. See
-  `apps/openspec-ext/README.md`.
+  `mise run openspec:install`, which updates the installed copy in `tests/openspec-ext-fixtures/`. Do not edit the
+  managed files there.
+- `mise run openspec:check` verifies the lock and the files of that copy. Both tasks run `apps/tools` from
+  source. See `apps/openspec-ext/README.md`.
 - `apps/tools` (`moonrockz/mission-control-tools`) is the `mission-control-tools` command that consumers pin
   with mise. Its migration guide for consumers is `apps/tools/README.md`.
-- New designs are standalone `design.html` with inline CSS. Existing spec-driven changes keep `design.md`.
 - Repository tracking policy belongs in this file and project config, not the shared bundle.
 
 ## Product layout

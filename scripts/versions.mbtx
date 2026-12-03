@@ -79,7 +79,7 @@ let tools_mod : String = "apps/tools/moon.mod"
 let tools_version_files : Array[(String, String)] = [
   ("apps/tools/version.mbt", "let tools_version : String = \""),
   ("apps/tools/cli_wbtest.mbt", "inspect(version(), content=\""),
-  ("openspec/extensions.lock.json", "\"version\": \""),
+  ("tests/openspec-ext-fixtures/openspec/extensions.lock.json", "\"version\": \""),
 ]
 
 ///|
@@ -774,10 +774,10 @@ async test "set-tools to a new version keeps the tools tests green" {
   for dir in ["pkgs/contracts", "apps/openspec-ext", "apps/tools"] {
     copy_tree("\{repo}/\{dir}", "\{copy}/\{dir}")
   }
-  @fs.mkdir("\{copy}/openspec", recursive=true)
+  @fs.mkdir("\{copy}/tests/openspec-ext-fixtures/openspec", recursive=true)
   @fs.write_file(
-    "\{copy}/openspec/extensions.lock.json",
-    read_text("\{repo}/openspec/extensions.lock.json"),
+    "\{copy}/tests/openspec-ext-fixtures/openspec/extensions.lock.json",
+    read_text("\{repo}/tests/openspec-ext-fixtures/openspec/extensions.lock.json"),
   )
   @fs.write_file(
     "\{copy}/moon.work",

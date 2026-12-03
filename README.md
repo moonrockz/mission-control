@@ -135,9 +135,12 @@ mission-control/
 ## Shared OpenSpec setup
 
 [OpenSpec extensions](apps/openspec-ext/README.md) owns the portable `html-design`
-bundle. Run `mise run openspec:check` to check the repository snapshot,
-`mise run openspec:install` to update it, and `mise run openspec:setup` to
-regenerate the core agent skills. These tasks run the tools CLI from source.
+bundle for other repositories. Mission Control writes its own designs in Markdown with the
+`mission-control` schema in `openspec/schemas/`. `mise run openspec:setup` checks that schema and
+regenerates the core agent skills.
+
+An installed copy of the bundle is in `tests/openspec-ext-fixtures/`. Run `mise run openspec:check` to
+check it and `mise run openspec:install` to update it. These two tasks run the tools CLI from source.
 
 Other repositories pin the released `mission-control-tools` binary with mise. The install entry, the
 commands and the migration from `scripts/openspec-ext.mbtx` are in

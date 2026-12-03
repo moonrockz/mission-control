@@ -245,16 +245,16 @@ description = "Check that the tools version, its tools-v tag and its GitHub rele
 run = "moonx scripts/release-tools.mbtx status"
 
 [tasks."openspec:install"]
-description = "Install the shared html-design extension in this repository"
-run = "moon run -q apps/tools -- openspec install ."
+description = "Install the shared html-design extension in its test fixture"
+run = "moon run -q apps/tools -- openspec install tests/openspec-ext-fixtures"
 
 [tasks."openspec:check"]
-description = "Check the shared OpenSpec bundle and ownership lock against the tools CLI in this checkout"
-run = "moon run -q apps/tools -- openspec check --bundle ."
+description = "Check the html-design fixture and its ownership lock against the tools CLI in this checkout"
+run = "moon run -q apps/tools -- openspec check --bundle tests/openspec-ext-fixtures"
 
 [tasks."openspec:setup"]
-description = "Check the html-design snapshot and regenerate core agent skills"
-run = "moon run -q apps/tools -- openspec setup ."
+description = "Check the mission-control OpenSpec schema and regenerate the core agent skills"
+run = "moonx scripts/openspec-setup.mbtx"
 
 [tasks."rego:oracle"]
 description = "Query the pinned OPA v1.23.0 oracle (args: version | parse <file> | verify-negative [dir] | verify-corpus [dir])"

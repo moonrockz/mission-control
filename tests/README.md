@@ -120,6 +120,12 @@ mise exec -- moon test tests/okf-laws --target wasm-gc
 mise run test:browser
 ```
 
+## OpenSpec extension fixture
+
+`openspec-ext-fixtures/` is a small consumer repository with an installed copy of
+the `html-design` bundle. `mise run openspec:check` compares it with the bundle in
+this checkout, and `mise run openspec:install` updates it.
+
 ## CLI acceptance tests
 
 `cli-acceptance/features/` holds the Gherkin scenarios of `mission-control kb

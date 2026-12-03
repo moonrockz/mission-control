@@ -32,7 +32,8 @@ under Purpose so it survives archive. Required artifact sections and decision id
 ## Files and updates
 
 `bundle.mbt` is the source for all shared files. Each raw multiline literal is one installed file. Change it
-here, test it, and run `mise run openspec:install` for this repository. The managed set is
+here, test it, and run `mise run openspec:install`, which updates the installed copy in
+`tests/openspec-ext-fixtures/`. In a repository, the managed set is
 `openspec/schemas/html-design/` only: `schema.yaml`, four templates, `LICENSE` and `NOTICE`. Consumers commit
 these files, because OpenSpec reads them.
 
@@ -59,7 +60,7 @@ applies to new work.
 ```shell
 mise exec -- moon test apps/openspec-ext apps/tools tests/openspec-ext-acceptance --target native --deny-warn
 mise run openspec:check
-mise exec -- openspec schema validate html-design
+(cd tests/openspec-ext-fixtures && mise exec -- openspec schema validate html-design)
 mise exec -- openspec validate --all --strict
 ```
 

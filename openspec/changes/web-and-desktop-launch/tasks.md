@@ -4,7 +4,7 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 
 ## 1. Trial: the server survives its terminal
 
-- [ ] 1.1 Run the background start trial with MoonBit, native and wasm, on Linux and macOS runners in a branch that is not merged. Verify that the server process answers after the shell and the pseudo-terminal of its starter end. Write the result and the start method into `design.html` (risk 1).
+- [ ] 1.1 Run the background start trial with MoonBit, native and wasm, on Linux and macOS runners in a branch that is not merged. Verify that the server process answers after the shell and the pseudo-terminal of its starter end. Write the result and the start method into `design.md` (risk 1).
 
 ## 2. App contract (`pkgs/contracts`)
 
