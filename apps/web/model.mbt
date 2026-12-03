@@ -184,10 +184,8 @@ pub(all) enum Msg {
   AppStopping
   /// The address of the page changed, also because the view changed it.
   HashChanged(@app.ProjectId?)
-  /// The user opens a project of the list.
-  ProjectOpened(@app.ProjectId)
-  /// Opens a dialog. This does nothing while another dialog is open.
-  OpenDialog(Dialog)
+  /// The user selects an action, with a control on the screen or in the palette.
+  ActionChosen(Action)
   /// Closes the dialog that is open.
   CloseDialog
   /// The user changed the text of the path.
@@ -198,8 +196,6 @@ pub(all) enum Msg {
   ProjectAdded(path~ : String, @app.Project)
   /// The server did not add this path.
   AddFailed(path~ : String, @proton_client.ClientFailure)
-  /// The user removes a project from the list.
-  RemoveProject(@app.ProjectId)
   ProjectRemoved(@app.ProjectId)
   RemoveFailed(@app.ProjectId, @proton_client.ClientFailure)
   /// The user confirms in the dialog `ConfirmStop`.
@@ -342,6 +338,22 @@ fn Model::record_open(self : Model, id : @app.ProjectId) -> Array[Effect] {
 }
 
 ///|
+/// The model with this dialog, if no other dialog is open.
+fn Model::open_dialog(self : Model, dialog : Dialog) -> (Model, Array[Effect]) {
+  match (self.dialog, dialog.element_id()) {
+    (NoDialog, Some(element)) => ({ ..self, dialog, }, [ShowDialog(element)])
+    _ => (self, [])
+  }
+}
+
+///|
+/// The model with no notice. The button that closes the notice can have the focus.
+fn Model::dismiss_notice(self : Model) -> (Model, Array[Effect]) {
+  guard self.notice is Some(_) else { (self, []) }
+  ({ ..self, notice: None, }, [KeepFocus])
+}
+
+///|
 /// The model with no dialog.
 fn Model::close_dialog(self : Model) -> (Model, Array[Effect]) {
   match self.dialog.element_id() {
@@ -361,19 +373,16 @@ fn Model::end(
 }
 
 ///|
-/// The list `next` has no control for something that the old list had one for. An
-/// empty list has a button in the main area.
-fn Model::loses_control(
-  self : Model,
-  next : ReadOnlyArray[@app.Project],
-) -> Bool {
+/// The change of the list or of the open project removes a control from the page. An
+/// open project and an empty list have a button in the main area.
+fn Model::loses_control(self : Model, next : Model) -> Bool {
   guard self.projects is Some(projects) else { false }
-  if projects.is_empty() {
-    !next.is_empty()
+  if self.open_project() is Some(_) && next.open_project() is None {
+    true
+  } else if projects.is_empty() {
+    next.projects is Some(projects) && !projects.is_empty()
   } else {
-    !projects
-    .iter()
-    .all(old => next.iter().any(project => project.id == old.id))
+    !projects.iter().all(project => next.find(project.id) is Some(_))
   }
 }
 
@@ -410,15 +419,10 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let model = { ..model, info: Some(info), }
       (model, [SetTitle(model.page_title())])
     }
-    ProjectsListed(projects) =>
-      (
-        { ..model, projects: Some(projects), },
-        if model.loses_control(projects) {
-          [KeepFocus]
-        } else {
-          []
-        },
-      )
+    ProjectsListed(projects) => {
+      let next = { ..model, projects: Some(projects), }
+      (next, if model.loses_control(next) { [KeepFocus] } else { [] })
+    }
     ProjectShown({ project, surface, }) =>
       if surface == model.surface {
         // The program that asks for it also records it.
@@ -428,19 +432,31 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     HashChanged(open) => {
       guard open != model.open else { (model, []) }
+      let next = { ..model, open, }
       let effects = match open {
         Some(id) => model.record_open(id)
         None => []
       }
-      ({ ..model, open, }, effects)
-    }
-    ProjectOpened(id) => model.show(id, record=true)
-    OpenDialog(dialog) =>
-      match (model.dialog, dialog.element_id()) {
-        (NoDialog, Some(element)) =>
-          ({ ..model, dialog, notice: None, }, [ShowDialog(element)])
-        _ => (model, [])
+      if model.loses_control(next) {
+        effects.push(KeepFocus)
       }
+      (next, effects)
+    }
+    ActionChosen(action) => {
+      // An open dialog is over each control.
+      guard action.enabled(model) && model.dialog is NoDialog else {
+        (model, [])
+      }
+      match action {
+        OpenProject(project) => model.show(project.id, record=true)
+        AddProject => model.open_dialog(Dialog::add())
+        RemoveProject(project) => {
+          let (model, effects) = model.dismiss_notice()
+          (model, [Call(Remove(project.id)), ..effects])
+        }
+        StopApp => model.open_dialog(ConfirmStop)
+      }
+    }
     CloseDialog => model.close_dialog()
     PathTyped(path) =>
       match model.dialog {
@@ -450,8 +466,7 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     AddSubmitted =>
       match model.dialog {
-        AddDialog(path~, state=Typing | Refused(_)) if model.connection
-          is Connected &&
+        AddDialog(path~, state=Typing | Refused(_)) if AddProject.enabled(model) &&
           !path.trim().is_empty() =>
           (
             { ..model, dialog: AddDialog(path~, state=Sending), },
@@ -461,7 +476,7 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     ProjectAdded(path~, project) =>
       if model.waits_for(path) {
-        let (closed, hide) = model.close_dialog()
+        let (closed, hide) = { ..model, notice: None, }.close_dialog()
         let (shown, show) = closed
           .with_project(project)
           .show(project.id, record=true)
@@ -477,7 +492,6 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
-    RemoveProject(id) => ({ ..model, notice: None, }, [Call(Remove(id))])
     ProjectRemoved(id) => {
       let projects = model.projects.map(projects => {
         projects.filter(project => project.id != id)
@@ -496,14 +510,15 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         (model, [])
       }
     StopConfirmed =>
-      if model.dialog is ConfirmStop {
+      if model.dialog is ConfirmStop && StopApp.enabled(model) {
         let (model, effects) = model.close_dialog()
-        (model, [..effects, Call(Stop)])
+        let (model, focus) = model.dismiss_notice()
+        (model, [..effects, Call(Stop), ..focus])
       } else {
         (model, [])
       }
     CallFailed(failure) => (model.show_failure(failure), [])
-    NoticeDismissed => ({ ..model, notice: None, }, [KeepFocus])
+    NoticeDismissed => model.dismiss_notice()
   }
 }
 

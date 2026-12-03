@@ -295,15 +295,15 @@ fn project_sidebar(
   emit : @cmd.Emit[Msg],
   mobile~ : Bool,
 ) -> @html.Html {
-  // The sheet closes before the message, because a dialog opens over the page.
-  let act = (msg : Msg) => {
-    if mobile {
-      @cmd.batch([@rui.sidebar_close_mobile(scope), emit(msg)])
+  // The sheet closes before the message, because a dialog opens over the page. It
+  // stays for an action that does nothing.
+  let act = (action : Action) => {
+    if mobile && action.enabled(model) {
+      @cmd.batch([@rui.sidebar_close_mobile(scope), emit(ActionChosen(action))])
     } else {
-      emit(msg)
+      emit(ActionChosen(action))
     }
   }
-  let offline = !(model.connection is Connected)
   @rui.sidebar(
     scope,
     collapsible=SidebarFixed,
@@ -334,11 +334,11 @@ fn project_sidebar(
         @rui.sidebar_group([
           @rui.sidebar_group_label("Projects"),
           @rui.sidebar_group_action(
-            disabled=offline,
-            title="Add project…",
-            aria_label="Add project…",
+            title=AddProject.title(),
+            aria_label=AddProject.title(),
+            attrs=action_attrs(AddProject, model),
             style=["width:1.5rem;height:1.5rem;top:0.75rem"],
-            on_click=act(OpenDialog(Dialog::add())),
+            on_click=act(AddProject),
             icon("M12 5v14M5 12h14"),
           ),
           @rui.sidebar_group_content(
@@ -351,7 +351,7 @@ fn project_sidebar(
                 project_row(
                   project,
                   is_open=model.open == Some(project.id),
-                  on_click=act(ProjectOpened(project.id)),
+                  on_click=act(OpenProject(project)),
                 )
               })
               .to_array(),
@@ -363,13 +363,10 @@ fn project_sidebar(
         @rui.button(
           variant=Ghost,
           size=Sm,
-          disabled=offline,
+          attrs=action_attrs(StopApp, model),
           style=["justify-content:flex-start"],
-          on_click=act(OpenDialog(ConfirmStop)),
-          [
-            icon("M12 4v8M7.5 6.8a7 7 0 1 0 9 0"),
-            @html.text("Stop Mission Control"),
-          ],
+          on_click=act(StopApp),
+          [icon("M12 4v8M7.5 6.8a7 7 0 1 0 9 0"), @html.text(StopApp.title())],
         ),
       ),
     ],
@@ -525,9 +522,9 @@ fn main_content(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           "Add a project to start",
           "A project is a folder on this computer.",
           @rui.button(
-            disabled=!(model.connection is Connected),
-            on_click=emit(OpenDialog(Dialog::add())),
-            [icon("M12 5v14M5 12h14"), @html.text("Add project…")],
+            attrs=action_attrs(AddProject, model),
+            on_click=emit(ActionChosen(AddProject)),
+            [icon("M12 5v14M5 12h14"), @html.text(AddProject.title())],
           ),
         )
       } else if model.open is Some(_) {
@@ -587,6 +584,7 @@ fn project_view(
   model : Model,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
+  let remove = RemoveProject(project)
   let missing = match project.folder {
     Missing =>
       @html.p(
@@ -622,9 +620,9 @@ fn project_view(
           @rui.button(
             variant=Outline,
             size=Sm,
-            disabled=!(model.connection is Connected),
-            on_click=emit(RemoveProject(project.id)),
-            "Remove from list",
+            attrs=action_attrs(remove, model),
+            on_click=emit(ActionChosen(remove)),
+            remove.title(),
           ),
           @html.span(
             style=[text_style, "font-size:0.8125rem"],
@@ -723,7 +721,7 @@ fn add_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     attrs=@html.Attrs::build().aria_labelledby("add-title"),
     style=["width:min(calc(100% - 2rem),30rem)"],
     match model.dialog {
-      AddDialog(path~, state~) => add_form(path, state, model.connection, emit)
+      AddDialog(path~, state~) => add_form(path, state, model, emit)
       _ => @html.nothing
     },
   )
@@ -733,7 +731,7 @@ fn add_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 fn add_form(
   path : String,
   state : AddState,
-  connection : ConnectionState,
+  model : Model,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   let (note_id, note) = match state {
@@ -755,7 +753,7 @@ fn add_form(
         ),
       )
   }
-  let connected = connection is Connected
+  let possible = AddProject.enabled(model)
   let refused = state is Refused(_)
   let busy = state is Sending
   @html.form(on_submit=emit(AddSubmitted), [
@@ -783,11 +781,10 @@ fn add_form(
       @rui.button(variant=Outline, on_click=emit(CloseDialog), "Cancel"),
       @rui.button(
         type_="submit",
-        // A disabled button loses the focus. `step` ignores a submit that cannot be.
-        attrs=disabled_attrs(busy || !connected),
+        attrs=enabled_attrs(possible && !busy),
         // The dialog is over the status bar, so the button has the state.
-        if !connected {
-          connection_text(connection)
+        if !possible {
+          connection_text(model.connection)
         } else if busy {
           "Adding…"
         } else {
@@ -799,14 +796,21 @@ fn add_form(
 }
 
 ///|
-/// The attributes of a button that keeps the focus when the user cannot use it.
-fn disabled_attrs(disabled : Bool) -> @html.Attrs {
+/// The attributes of a button that the user can use now, or not. The button keeps the
+/// focus, which the attribute `disabled` takes away. `step` ignores its message.
+fn enabled_attrs(enabled : Bool) -> @html.Attrs {
   let attrs = @html.Attrs::build()
-  if disabled {
-    attrs.aria_disabled("true")
-  } else {
+  if enabled {
     attrs
+  } else {
+    attrs.aria_disabled("true")
   }
+}
+
+///|
+/// The attributes of the button for an action.
+fn action_attrs(action : Action, model : Model) -> @html.Attrs {
+  enabled_attrs(action.enabled(model))
 }
 
 ///|
@@ -829,7 +833,7 @@ fn stop_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         ),
         @rui.button(
           variant=Destructive,
-          disabled=!(model.connection is Connected),
+          attrs=action_attrs(StopApp, model),
           on_click=emit(StopConfirmed),
           "Stop Mission Control",
         ),

@@ -11,9 +11,13 @@ import {
 }
 
 // Values
+pub fn actions(Model) -> Array[Action]
+
 pub fn app(Connection, surface~ : @app.Surface) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
+
+pub fn finds(String, String, Array[String]) -> Bool
 
 pub fn hash_of_project(@app.ProjectId?) -> String
 
@@ -35,6 +39,30 @@ pub fn ViewKeyError::not_equal(Self, Self) -> Bool
 pub fn ViewKeyError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Action {
+  OpenProject(@app.Project)
+  AddProject
+  RemoveProject(@app.Project)
+  StopApp
+}
+pub fn Action::enabled(Self, Model) -> Bool
+pub fn Action::equal(Self, Self) -> Bool
+pub fn Action::group(Self) -> ActionGroup
+pub fn Action::not_equal(Self, Self) -> Bool
+pub fn Action::search_words(Self) -> Array[String]
+pub fn Action::title(Self) -> String
+pub fn Action::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ActionGroup {
+  Projects
+  Commands
+}
+pub fn ActionGroup::equal(Self, Self) -> Bool
+pub fn ActionGroup::not_equal(Self, Self) -> Bool
+pub fn ActionGroup::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum AddState {
   Typing
@@ -103,14 +131,12 @@ pub(all) enum Msg {
   ProjectShown(@app.ShownProject)
   AppStopping
   HashChanged(@app.ProjectId?)
-  ProjectOpened(@app.ProjectId)
-  OpenDialog(Dialog)
+  ActionChosen(Action)
   CloseDialog
   PathTyped(String)
   AddSubmitted
   ProjectAdded(path~ : String, @app.Project)
   AddFailed(path~ : String, @proton_client.ClientFailure)
-  RemoveProject(@app.ProjectId)
   ProjectRemoved(@app.ProjectId)
   RemoveFailed(@app.ProjectId, @proton_client.ClientFailure)
   StopConfirmed
