@@ -44,9 +44,9 @@ test "noun and verb paths" {
 
 ///|
 test "the launch commands are single words" {
-  let launch : Array[Command] = [Web, Status, Stop, Serve]
+  let launch : Array[Command] = [Web, Desktop, Status, Stop, Serve]
   assert_eq(launch.map(command => command.path_text()), [
-    "web", "status", "stop", "serve",
+    "web", "desktop", "status", "stop", "serve",
   ])
   for command in launch {
     assert_true(commands.contains(command))
@@ -88,7 +88,7 @@ test "the commands without a noun end the help" {
     .filter(command => command.noun() is None)
     .map(command => command.path_text())
     .collect(),
-    ["web", "status", "stop", "serve", "help", "version"],
+    ["web", "desktop", "status", "stop", "serve", "help", "version"],
   )
 }
 

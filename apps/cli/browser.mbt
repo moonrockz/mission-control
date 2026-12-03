@@ -72,6 +72,33 @@ async fn browser_program(
 }
 
 ///|
+/// Starts a program that continues after this one, and gives its ID. `program` is a full
+/// path. No window of a terminal opens, and the program has no file and no pipe of this
+/// one, so it writes nothing to the terminal. Without a folder, it has the working
+/// directory of this program.
+async fn spawn_silent(
+  program : String,
+  args : ArrayView[String],
+  folder : String?,
+) -> Int32 {
+  let null_device = match @async.platform {
+    Windows => "NUL"
+    Linux | MacOS => "/dev/null"
+  }
+  let input = @process.redirect_from_file(null_device)
+  let output = @process.redirect_to_file(null_device)
+  @process.spawn_orphan(
+    program,
+    args,
+    stdin=input,
+    stdout=output,
+    stderr=output,
+    cwd?=folder.map(path => path[:]),
+    no_console_window=true,
+  )
+}
+
+///|
 /// How long a browser command has to fail, in milliseconds. `xdg-open` ends at once when
 /// there is no browser, and it can run until the browser ends.
 let browser_limit : Int32 = 1000
@@ -93,21 +120,7 @@ async fn launch_browser(
     Err(reason) => return Err(reason)
   }
   try {
-    let null_device = match @async.platform {
-      Windows => "NUL"
-      Linux | MacOS => "/dev/null"
-    }
-    let input = @process.redirect_from_file(null_device)
-    let output = @process.redirect_to_file(null_device)
-    let pid = @process.spawn_orphan(
-      program,
-      command[1:],
-      stdin=input,
-      stdout=output,
-      stderr=output,
-      cwd?=folder.map(path => path[:]),
-      no_console_window=true,
-    )
+    let pid = spawn_silent(program, command[1:], folder)
     match @async.platform {
       // The start of a program that is not there fails on Windows. The exit code of
       // `rundll32` says nothing.

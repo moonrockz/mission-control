@@ -360,6 +360,13 @@ fn decode_record(
         link: f.text("link"),
         project: f.int_opt("project").map(id => f.project_id("project", id)),
       })
+    DesktopStartedType =>
+      DesktopStarted({
+        instance: f.instance(),
+        version: f.version(),
+        address: f.text("address"),
+        project: f.int_opt("project").map(id => f.project_id("project", id)),
+      })
     ServerStatusType =>
       ServerStatus({
         instance: f.instance(),

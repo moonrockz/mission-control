@@ -66,6 +66,17 @@ pub fn Count::to_int(Self) -> Int32
 pub fn Count::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DesktopStartedRecord {
+  instance : @app.InstanceName
+  version : @mission-control-contracts.Version
+  address : String
+  project : @app.ProjectId?
+}
+pub fn DesktopStartedRecord::equal(Self, Self) -> Bool
+pub fn DesktopStartedRecord::not_equal(Self, Self) -> Bool
+pub fn DesktopStartedRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ErrorRecord {
   message : String
   path : String?
@@ -152,6 +163,7 @@ pub(all) enum Record {
   Test(TestRecord)
   Setting(SettingRecord)
   WebReady(WebReadyRecord)
+  DesktopStarted(DesktopStartedRecord)
   ServerStatus(ServerStatusRecord)
   ServerStopped(ServerStoppedRecord)
   Project(ProjectRecord)
@@ -174,6 +186,7 @@ pub(all) enum RecordType {
   TestType
   SettingType
   WebReadyType
+  DesktopStartedType
   ServerStatusType
   ServerStoppedType
   ProjectType

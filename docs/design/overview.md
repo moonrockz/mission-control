@@ -44,6 +44,7 @@ flowchart TB
   Contracts --> Web
   Contracts --> Desktop
   Server --> Desktop
+  Desktop --> CLI
   Desktop --> DesktopHost
   Server --> DesktopHost
   Contracts --> Ext

@@ -8,6 +8,12 @@ import {
 }
 
 // Values
+pub fn desktop_candidates(BaseFolder, @app.InstanceName, @mission-control-contracts.Channel, Map[String, String]) -> ReadOnlyArray[FolderPath]
+
+pub fn desktop_program(FolderPath) -> FolderPath
+
+pub let desktop_variable : String
+
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
@@ -81,6 +87,7 @@ pub fn UnknownProject::to_repr(Self) -> @debug.Repr
 // Types and methods
 #derive(Eq, @debug.Debug)
 type BaseFolder
+pub fn BaseFolder::desktop(Self, @app.InstanceName) -> FolderPath
 pub fn BaseFolder::equal(Self, Self) -> Bool
 pub fn BaseFolder::instance(Self, @app.InstanceName) -> InstanceFolder
 pub fn BaseFolder::instances(Self) -> String

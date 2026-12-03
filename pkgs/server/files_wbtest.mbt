@@ -261,6 +261,16 @@ async test "a refused folder has a message with the path and the problem" {
     assert_eq(refused(notes + "/"), "\{notes} is not a folder")
     let inside = below(notes, "a")
     assert_eq(refused(inside), "\{inside} does not exist")
+    // Another program gets the same texts before it starts the desktop app.
+    for text in [nope, notes] {
+      let path = @core.FolderPath(text, platform)
+      assert_eq(
+        refusal_of(async fn() { existing_folder(path) |> ignore }),
+        refused(text),
+      )
+    }
+    let path = @core.FolderPath(folder, platform)
+    assert_eq(existing_folder(path), canonical_folder(folder))
     assert_eq(refused("docs"), "Use a full path. docs is relative.")
     assert_eq(refused("../docs"), "Use a full path. ../docs is relative.")
     assert_eq(refused(""), "Use a full path. The path is empty.")

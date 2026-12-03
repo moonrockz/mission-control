@@ -93,6 +93,32 @@ test "the lines of the launch commands" {
   )
   inspect(
     text(
+      DesktopStarted({
+        instance: dev,
+        version,
+        address: "http://127.0.0.1:3093",
+        project: Some(@app.ProjectId(3)),
+      }),
+    ),
+    content=(
+      #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","project":3}}
+    ),
+  )
+  inspect(
+    text(
+      DesktopStarted({
+        instance: dev,
+        version,
+        address: "http://127.0.0.1:3093",
+        project: None,
+      }),
+    ),
+    content=(
+      #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093"}}
+    ),
+  )
+  inspect(
+    text(
       ServerStatus({
         instance: dev,
         version,
@@ -137,6 +163,18 @@ test "a launch line with a value that breaks a rule is refused" {
       (
         (
           #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"a","link":"b","project":0}}
+        ),
+        "project",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","desktop.started":{"instance":"Dev","version":"0.5.0","address":"a"}}
+        ),
+        "instance",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"a","project":0}}
         ),
         "project",
       ),

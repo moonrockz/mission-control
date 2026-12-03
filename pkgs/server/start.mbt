@@ -307,7 +307,7 @@ async fn spawn_server(
   } noraise {
     files => files
   }
-  let (program, args) = background_command(starter)
+  let (program, args) = starter.background_command()
   @process.spawn_orphan(
     program,
     args[:],
@@ -332,7 +332,8 @@ async fn not_startable(
 }
 
 ///|
-/// The command that runs a starter in the background.
+/// The command that runs a starter in the background: a program with its full path, and
+/// its arguments.
 ///
 /// On Linux and macOS, the new process is in the process group of this program. A
 /// terminal that closes, Ctrl+C and Ctrl+Z send a signal to the group, when for example
@@ -340,17 +341,17 @@ async fn not_startable(
 /// program, with the same process ID. A program inherits the signals that it ignores.
 ///
 /// On Windows, the new process has its own console without a window.
-fn background_command(starter : Starter) -> (String, Array[String]) {
+pub fn Starter::background_command(self : Starter) -> (String, Array[String]) {
   match @async.platform {
-    Windows => (starter.program, starter.args.iter().collect())
+    Windows => (self.program, self.args.iter().collect())
     Linux | MacOS =>
       (
         "/bin/sh",
         [
           "-c",
           "trap '' HUP INT QUIT TSTP; exec \"$0\" \"$@\"",
-          starter.program,
-          ..starter.args,
+          self.program,
+          ..self.args,
         ],
       )
   }

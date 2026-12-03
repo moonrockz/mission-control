@@ -47,6 +47,21 @@ impl @command.Launcher for FakeLauncher with fn start(self, name, choice, late~)
 }
 
 ///|
+impl @command.Launcher for FakeLauncher with fn start_desktop(
+  self,
+  name,
+  folder~,
+  late~,
+) {
+  let folder = folder.map(path => " \{path.to_string()}").unwrap_or("")
+  self.check("desktop \{name.to_string()}\{folder}")
+  if self.is_late {
+    late()
+  }
+  { ..self.server, instance: name, }
+}
+
+///|
 impl @command.Launcher for FakeLauncher with fn running(self, name) {
   self.check("running \{name.map(n => n.to_string()).unwrap_or("*")}")
   self.found.filter(found => {
@@ -385,7 +400,7 @@ async test "the option wins over the variable, and the variable over the channel
     assert_eq(outcome.exit.to_int(), 0)
     assert_eq(fake.calls, [call])
   }
-  for command in ["web", "stop", "serve"] {
+  for command in ["web", "desktop", "stop", "serve"] {
     let fake = launcher()
     let outcome = @command.execute([command], fake.host(env_vars=wrong))
     assert_eq(outcome.exit.to_int(), 2)
@@ -528,6 +543,159 @@ async test "web writes one record" {
     link,
     project: Some(@app.ProjectId(7)),
   })
+}
+
+///|
+async test "desktop starts the app and says how to stop the server" {
+  let fake = launcher()
+  let outcome = @command.execute(["desktop"], fake.host())
+  assert_eq(fake.calls, ["desktop \{channel.to_string()}"])
+  assert_eq(stdout(outcome), ["Opened the window of Mission Control."])
+  assert_eq(stderr(outcome), [
+    "Mission Control \{own} is running at http://127.0.0.1:3090.",
+    "It continues when you close the window. To stop it: mission-control stop",
+  ])
+  assert_eq(outcome.exit.to_int(), 0)
+}
+
+///|
+async test "desktop gives the app the instance and the complete folder" {
+  let cases : Array[(@config.Platform, String, String, String)] = [
+    (Linux, "/code/docs", ".", "/code/docs"),
+    (Linux, "/code/docs", "../notes", "/code/notes"),
+    (Windows, "C:\\code\\docs", "..\\notes", "C:\\code\\notes"),
+  ]
+  for item in cases {
+    let (platform, working_dir, folder, path) = item
+    let fake = launcher()
+    let outcome = @command.execute(
+      ["desktop", folder, "--instance", "dev"],
+      fake.host(platform~, working_dir~),
+    )
+    assert_eq(outcome.exit.to_int(), 0)
+    let json = Json::string(path).stringify()
+    // The app opens the project also. The list has it when the command ends.
+    assert_eq(fake.calls, [
+      "desktop dev \{path}",
+      "add_project {\"path\":\{json}}",
+    ])
+    assert_eq(
+      stderr(outcome)[1],
+      "It continues when you close the window. To stop it: mission-control stop --instance dev",
+    )
+  }
+}
+
+///|
+async test "desktop uses the instance of the variable" {
+  let fake = launcher()
+  let env_vars = Map([("MISSION_CONTROL_INSTANCE", "nightly")])
+  @command.execute(["desktop"], fake.host(env_vars~)) |> ignore
+  assert_eq(fake.calls, ["desktop nightly"])
+}
+
+///|
+async test "desktop writes one record" {
+  for
+    item in [
+      (["desktop"], None),
+      (["desktop", "/code/docs"], Some(@app.ProjectId(7))),
+    ] {
+    let (args, project) = item
+    let outcome = @command.execute(
+      [..args, "--format", "jsonl"],
+      launcher().host(),
+    )
+    guard stdout(outcome) is [line] &&
+      @output.Line::parse(line).record() is DesktopStarted(started) else {
+      fail("no desktop.started record")
+    }
+    assert_eq(started, {
+      instance: channel,
+      version: @contracts.version(),
+      address: "http://127.0.0.1:3090",
+      project,
+    })
+    assert_eq(outcome.exit.to_int(), 0)
+  }
+}
+
+///|
+async test "desktop without an app names the web command" {
+  let cases : Array[(String?, Array[String], Array[String])] = [
+    (
+      None,
+      ["desktop"],
+      [
+        "mission-control: the desktop app is not installed", "Use the same UI in your browser: mission-control web",
+      ],
+    ),
+    (
+      Some("/opt/nope"),
+      ["desktop", "--instance", "dev"],
+      [
+        "mission-control: the desktop app is not installed", "MISSION_CONTROL_DESKTOP has the value '/opt/nope', and no app is there. It must be a complete path.",
+        "Use the same UI in your browser: mission-control web --instance dev",
+      ],
+    ),
+  ]
+  for item in cases {
+    let (asked, args, lines) = item
+    let fake = launcher(failure=DesktopMissing(asked~))
+    let outcome = @command.execute(args, fake.host())
+    assert_eq(stdout(outcome), [])
+    assert_eq(stderr(outcome), lines)
+    assert_eq(outcome.exit.to_int(), 1)
+    let outcome = @command.execute([..args, "--format", "jsonl"], fake.host())
+    guard stdout(outcome) is [line] &&
+      @output.Line::parse(line).record() is Error(error) else {
+      fail("no error record")
+    }
+    assert_eq(error.message, "the desktop app is not installed")
+    assert_eq(stderr(outcome), lines)
+  }
+}
+
+///|
+async test "each failure of desktop has its text and exit code 1" {
+  let cases : Array[(@command.LaunchFailure, Array[String])] = [
+    (
+      NotStarted(
+        reason="The server did not answer in 10 seconds.",
+        log=Some({ path: "/i/server.log", last_lines: ["one", "two"], }),
+      ),
+      [
+        "mission-control: the server did not start. The server did not answer in 10 seconds.",
+        "The last lines of /i/server.log:", "  one", "  two",
+      ],
+    ),
+    (
+      DesktopNotStarted(path="/d/app", reason="Permission denied"),
+      [
+        "mission-control: the desktop app /d/app did not start: Permission denied",
+      ],
+    ),
+    (
+      Refused("/code/nope does not exist"),
+      ["mission-control: /code/nope does not exist"],
+    ),
+  ]
+  for item in cases {
+    let (failure, lines) = item
+    let fake = launcher(failure~)
+    let outcome = @command.execute(["desktop", "/code/nope"], fake.host())
+    assert_eq(stdout(outcome), [])
+    assert_eq(stderr(outcome), lines)
+    assert_eq(outcome.exit.to_int(), 1)
+    assert_eq(fake.calls.length(), 1)
+  }
+}
+
+///|
+async test "desktop says that it starts when this needs time" {
+  let fake = launcher(is_late=true)
+  @command.execute(["desktop"], fake.host()) |> ignore
+  assert_eq(fake.written, [Stderr("Starting Mission Control...")])
 }
 
 ///|
@@ -708,7 +876,7 @@ async test "serve says that the instance already runs" {
 
 ///|
 async test "only the launch commands run on Windows" {
-  let cases = [["web"], ["status"], ["stop"], ["serve"]]
+  let cases = [["web"], ["desktop"], ["status"], ["stop"], ["serve"]]
   for args in cases {
     let fake = launcher()
     let outcome = @command.execute(
@@ -738,6 +906,7 @@ async test "the help of each launch command lists its options" {
   for
     item in [
       ("web", ["[FOLDER]", "--instance", "--port", "--no-open", "--format"]),
+      ("desktop", ["[FOLDER]", "--instance", "--format"]),
       ("status", ["--instance", "--format"]),
       ("stop", ["--instance", "--format"]),
       ("serve", ["--instance", "--port", "--format"]),

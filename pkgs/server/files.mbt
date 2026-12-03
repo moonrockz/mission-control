@@ -149,11 +149,24 @@ async fn make_private_folder(path : String) -> Unit {
 }
 
 ///|
+/// The real path of a folder that exists. Raises the refusal that `add_project` gives for
+/// the folder, such as `/code/nope does not exist`, so a program can check a folder before
+/// it starts another one.
+///
+/// It can need a long time for a folder on a network share that is off.
+pub async fn existing_folder(
+  folder : @core.FolderPath,
+) -> @core.FolderPath raise Refusal {
+  canonical_folder(folder.to_string())
+}
+
+///|
 /// Reads the path of a folder that exists, from a text that a person gives. The
 /// result is its `real_path`.
 ///
 /// It can need a long time for a folder on a network share that is off, and a
-/// cancellation does not end it. So only `FolderStates::find_folder` calls it.
+/// cancellation does not end it. So a server calls it only in
+/// `FolderStates::find_folder`.
 async fn canonical_folder(text : String) -> @core.FolderPath raise Refusal {
   let platform = machine_platform()
   let folder = @core.FolderPath(text, platform) catch {

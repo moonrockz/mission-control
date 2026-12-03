@@ -11,6 +11,8 @@ pub(all) enum Command {
   Project(ProjectCommand)
   /// Opens Mission Control in the browser.
   Web
+  /// Opens Mission Control in a window of the desktop app.
+  Desktop
   /// Shows the instances that run.
   Status
   /// Stops the server of an instance.
@@ -102,6 +104,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Project(List),
   Project(Show),
   Web,
+  Desktop,
   Status,
   Stop,
   Serve,
@@ -150,6 +153,7 @@ pub fn Command::parse(
     Some("help" | "--help" | "-h") => (Help, args[1:])
     Some("version" | "--version" | "-V") => (Version, args[1:])
     Some("web") => (Web, args[1:])
+    Some("desktop") => (Desktop, args[1:])
     Some("status") => (Status, args[1:])
     Some("stop") => (Stop, args[1:])
     Some("serve") => (Serve, args[1:])
@@ -233,6 +237,7 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Web => ["web"]
+    Desktop => ["desktop"]
     Status => ["status"]
     Stop => ["stop"]
     Serve => ["serve"]
@@ -249,7 +254,7 @@ pub fn Command::path_text(self : Command) -> String {
 /// The noun that the command belongs to. A single word, such as `web`, has none.
 pub fn Command::noun(self : Command) -> Noun? {
   match self {
-    Help | Version | Web | Status | Stop | Serve => None
+    Help | Version | Web | Desktop | Status | Stop | Serve => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
     Kb(Profiles(_)) => Some(KbProfiles)
@@ -285,6 +290,7 @@ pub fn Command::description(self : Command) -> String {
     Project(List) => "List the projects"
     Project(Show) => "Show the details of one project"
     Web => "Open Mission Control in the browser"
+    Desktop => "Open Mission Control in a window"
     Status => "Show the instances of Mission Control that run"
     Stop => "Stop Mission Control"
     Serve => "Run the server of Mission Control in this terminal"

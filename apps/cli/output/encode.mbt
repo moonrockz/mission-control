@@ -128,6 +128,12 @@ pub fn Record::payload(self : Record) -> Json {
       fields["link"] = Json::string(w.link)
       put_some(fields, "project", w.project.map(id => id.to_json()))
     }
+    DesktopStarted(d) => {
+      fields["instance"] = d.instance.to_json()
+      fields["version"] = d.version.to_json()
+      fields["address"] = Json::string(d.address)
+      put_some(fields, "project", d.project.map(id => id.to_json()))
+    }
     ServerStatus(s) => {
       fields["instance"] = s.instance.to_json()
       fields["version"] = s.version.to_json()

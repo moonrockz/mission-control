@@ -279,7 +279,7 @@ fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 12) {
+  match self.pick(0, 13) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -388,6 +388,13 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         id: self.project(1).unwrap_or(@app.ProjectId(7) catch { _ => panic() }),
         name: self.text(2),
         path: self.text(3),
+      })
+    11 =>
+      DesktopStarted({
+        instance: self.instance(1),
+        version: self.server_version(2),
+        address: self.text(5),
+        project: self.project(6),
       })
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }

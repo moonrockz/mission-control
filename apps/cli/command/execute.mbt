@@ -65,6 +65,7 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
         e => usage_failure(command, e)
       }
     Web(r) => web(host, r) catch { e => usage_failure(command, e) }
+    Desktop(r) => desktop(host, r) catch { e => usage_failure(command, e) }
     Stop(r) => stop(host, r) catch { e => usage_failure(command, e) }
     Serve(r) => serve(host, r) catch { e => usage_failure(command, e) }
     Status(r) => status(host, r)

@@ -165,6 +165,19 @@ pub(all) struct WebReadyRecord {
 }
 
 ///|
+/// A desktop app that a command started, and the server of its window.
+#derive(Eq, Debug)
+pub(all) struct DesktopStartedRecord {
+  instance : @app.InstanceName
+  /// The version of the server.
+  version : @contracts.Version
+  /// The address of the server, such as `http://127.0.0.1:3093`. Text for a browser.
+  address : String
+  /// The project of the folder that the user gave.
+  project : @app.ProjectId?
+}
+
+///|
 /// An instance that runs.
 #derive(Eq, Debug)
 pub(all) struct ServerStatusRecord {
@@ -234,6 +247,7 @@ pub(all) enum Record {
   Test(TestRecord)
   Setting(SettingRecord)
   WebReady(WebReadyRecord)
+  DesktopStarted(DesktopStartedRecord)
   ServerStatus(ServerStatusRecord)
   ServerStopped(ServerStoppedRecord)
   Project(ProjectRecord)
@@ -252,6 +266,7 @@ pub(all) enum RecordType {
   TestType
   SettingType
   WebReadyType
+  DesktopStartedType
   ServerStatusType
   ServerStoppedType
   ProjectType
@@ -269,6 +284,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   TestType,
   SettingType,
   WebReadyType,
+  DesktopStartedType,
   ServerStatusType,
   ServerStoppedType,
   ProjectType,
@@ -287,6 +303,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     TestType => "test"
     SettingType => "setting"
     WebReadyType => "web.ready"
+    DesktopStartedType => "desktop.started"
     ServerStatusType => "server.status"
     ServerStoppedType => "server.stopped"
     ProjectType => "project"
@@ -312,6 +329,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | TestType
     | SettingType
     | WebReadyType
+    | DesktopStartedType
     | ServerStatusType
     | ServerStoppedType
     | ProjectType
@@ -330,6 +348,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     Test(_) => TestType
     Setting(_) => SettingType
     WebReady(_) => WebReadyType
+    DesktopStarted(_) => DesktopStartedType
     ServerStatus(_) => ServerStatusType
     ServerStopped(_) => ServerStoppedType
     Project(_) => ProjectType
@@ -429,6 +448,12 @@ pub extend WebReadyRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend WebReadyRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DesktopStartedRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DesktopStartedRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ServerStatusRecord with Eq::{not_equal, equal}

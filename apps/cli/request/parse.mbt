@@ -269,6 +269,7 @@ pub fn Request::parse(
     Project(List) => ProjectList(parse_instance_only(args))
     Project(Show) => parse_project_show(args)
     Web => Web(parse_web(args))
+    Desktop => Desktop(parse_desktop(args))
     Status => Status(parse_instance_only(args))
     Stop => Stop(parse_instance_only(args))
     Serve => Serve(parse_serve(args))
