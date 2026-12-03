@@ -8,8 +8,8 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 
 ## 2. App contract (`pkgs/contracts`)
 
-- [ ] 2.1 Add `Channel` to `moonrockz/mission-control-contracts`, and the package `app` with the instance name, the project, the server commands, the events and the window command. Verify with unit tests for each name rule, JSON round trips of each request, reply and payload, and `moon test pkgs/contracts` on four targets.
-- [ ] 2.2 Move `apps/desktop` to `proton_contract` 0.11.1 and update the README files of both modules. Verify with `mise run validate` and `moon test apps/desktop`.
+- [x] 2.1 Add `Channel` to `moonrockz/mission-control-contracts`, and the package `app` with the instance name, the project, the server commands, the events and the window command. Verify with unit tests for each name rule, JSON round trips of each request, reply and payload, and `moon test pkgs/contracts` on four targets.
+- [x] 2.2 Move `apps/desktop` to `proton_contract` 0.11.1 and update the README files of both modules. Verify with `mise run validate` and `moon test apps/desktop`.
 
 ## 3. Server (`pkgs/server`)
 
