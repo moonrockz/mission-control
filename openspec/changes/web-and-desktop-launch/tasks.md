@@ -43,6 +43,7 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 - [x] 6.3 Add the `Browse…` control to the UI and write the bundle again. Verify with a unit test for each kind of view.
 - [x] 6.4 Add `mise run desktop:install` and `mission-control desktop`. Verify with unit tests for the search order and for an app that is missing.
 - [x] 6.5 Check the app by hand on Windows: a double-click shows no console window, a second start raises the window and opens the folder, the server continues after the window closes, and a browser stays connected while the window moves. Record the results in the pull request.
+- [x] 6.6 Give the pages and the desktop app the Mission Control icon. Verify with a unit test for each page, and with a look at the window of the installed app on Windows.
 
 ## Workflow follow-up
 

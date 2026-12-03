@@ -3,12 +3,12 @@
 let html : String = "text/html; charset=utf-8"
 
 ///|
-/// The element of an empty icon. Without it, a browser asks for `/favicon.ico`, and
-/// Firefox writes an error for each page.
-let no_icon : String = "<link rel=\"icon\" href=\"data:,\">"
+/// The element of the icon. The picture is in the page, because a browser without a
+/// session also gets pages.
+let icon_link : String = "<link rel=\"icon\" type=\"image/png\" href=\"\{@ui.icon_url}\">"
 
 ///|
-/// The rule of a policy that permits `no_icon`.
+/// The rule of a policy that permits `icon_link`.
 let icon_rule : String = "img-src data:"
 
 ///|
@@ -40,7 +40,7 @@ fn ui_page(
     $|<meta charset="utf-8">
     $|<meta name="viewport" content="width=device-width, initial-scale=1">
     $|<title>\{title_of(instance)}</title>
-    $|\{no_icon}
+    $|\{icon_link}
     $|</head>
     $|<body>
     $|<div id="app"></div>
@@ -85,7 +85,7 @@ fn entrance_page(
     $|<head>
     $|<meta charset="utf-8">
     $|<title>\{title_of(instance)}</title>
-    $|\{no_icon}
+    $|\{icon_link}
     $|</head>
     $|<body>
     $|<noscript>Mission Control needs JavaScript. Turn it on, and open the link again.</noscript>
@@ -121,7 +121,7 @@ fn no_session_page(instance : @app.InstanceName) -> Reply {
     $|<head>
     $|<meta charset="utf-8">
     $|<title>\{title_of(instance)}</title>
-    $|\{no_icon}
+    $|\{icon_link}
     $|</head>
     $|<body>
     $|<h1>Mission Control</h1>

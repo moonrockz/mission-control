@@ -177,6 +177,7 @@ async fn run_app(
   ..commands(registrar => registrar.bind(@app.choose_folder, choose_folder), targets=[
     @proton.RendererTarget::entry_prefix(window_prefix),
   ])
+  ..on_window_created(_ => set_window_icons())
   ..setup(_ => {
     is_first = true
     if start is Usual(Some(project)) {
@@ -243,6 +244,11 @@ fn window_config(
     }),
   )
 }
+
+///|
+/// Gives the windows of this app the icon of its program. macOS and Linux take the icon
+/// from the package.
+extern "C" fn set_window_icons() = "mission_control_set_window_icons"
 
 ///|
 /// The start of the ID of each window. Each such window has the folder dialog.

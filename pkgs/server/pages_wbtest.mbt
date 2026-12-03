@@ -121,17 +121,19 @@ async test "the page and its script" {
 }
 
 ///|
-async test "each page has an empty icon that its policy permits" {
+async test "each page has the icon of Mission Control, and its policy permits it" {
   with_server(async fn(_, running) {
     let browser = open_session(running)
     let entrance = send(
       running.port,
       "GET \{link_of(running, "surface=browser")}",
     )
-    // Without the icon, a browser asks for `/favicon.ico`, and Firefox writes an error.
+    // Without an icon, a browser asks for `/favicon.ico`, and Firefox writes an error.
     for page in [browser.page("GET /"), entrance, send(running.port, "GET /")] {
       assert_true(
-        page.body.contains("<link rel=\"icon\" href=\"data:,\">"),
+        page.body.contains(
+          "<link rel=\"icon\" type=\"image/png\" href=\"data:image/png;base64,iVBOR",
+        ),
         msg=page.body,
       )
       assert_true(

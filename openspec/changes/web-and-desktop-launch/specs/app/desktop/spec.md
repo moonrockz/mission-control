@@ -63,6 +63,13 @@ An installed desktop app SHALL have a file next to it that names the instance th
 - **WHEN** a user installs the app with `mise run desktop:install` and opens it with a double-click
 - **THEN** the window shows the instance `dev`
 
+### Requirement: App icon
+The packaged desktop app SHALL have the Mission Control icon. WHEN the app opens a window on Windows, the app SHALL give the window the same icon, for the title bar and the taskbar.
+
+#### Scenario: Window on Windows
+- **WHEN** a user opens the installed app on Windows
+- **THEN** the title bar and the taskbar show the Mission Control icon
+
 ### Requirement: No console window
 WHEN a user opens the installed desktop app on Windows, the app SHALL NOT show a console window.
 

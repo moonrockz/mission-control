@@ -22,5 +22,10 @@ supported_targets = "native"
 pkgtype(kind: "executable")
 
 options(
-  "native-stub": [ "windows_subsystem.c", "message_box.c", "working_folder.c" ],
+  "native-stub": [
+    "windows_subsystem.c",
+    "message_box.c",
+    "window_icon.c",
+    "working_folder.c",
+  ],
 )

@@ -24,6 +24,7 @@ The app has no console window. A failure before the window opens shows in a mess
 | `window.mbt` | The window, its project and its folder dialog |
 | `failure.mbt`, `message_box.c` | The texts of the failures and the message box |
 | `windows_subsystem.c` | The linker options for a Windows program without a console |
+| `window_icon.c` | Gives the windows the icon of the program on Windows. `proton.project.json` names the icon files for the package |
 | `working_folder.c` | Makes the home folder the working directory of the window, so that a user can delete the folder in which the window started |
 | `place/` | A program that prints the place of an installed app, for `scripts/desktop-install.mbtx` |
 

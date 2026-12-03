@@ -105,6 +105,13 @@ The UI SHALL have a control that stops Mission Control, and SHALL ask the user t
 - **WHEN** a user selects `Stop Mission Control` and then cancels
 - **THEN** the server continues
 
+### Requirement: Page icon
+Each page that the server gives SHALL have the Mission Control icon as its icon, also a page for a browser without a session.
+
+#### Scenario: Browser tab
+- **WHEN** a user opens the UI in a browser
+- **THEN** the tab shows the Mission Control icon
+
 ### Requirement: Light and dark
 The UI SHALL use the light or the dark setting of the operating system.
 
