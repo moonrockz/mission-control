@@ -27,6 +27,24 @@ WHEN a user opens the desktop app of an instance that already has a window, the 
 - **WHEN** a window is open and the user runs `mission-control desktop .` in `/code/docs`
 - **THEN** the window comes to the front and shows the project `docs`
 
+#### Scenario: Second start before the page is ready
+- **WHEN** a user opens the app, and runs `mission-control desktop .` in `/code/docs` before the window shows its page
+- **THEN** the same window shows the project `docs` when its page connects
+
+### Requirement: Start after a close
+WHEN a user opens the desktop app while an earlier window of the same instance closes, the app SHALL open a new window and SHALL NOT show an error.
+
+#### Scenario: Close and open again
+- **WHEN** a user closes the window and opens the app again at once
+- **THEN** a new window opens
+
+### Requirement: Window without a server
+IF the server of a window ended, THEN the next start of the desktop app SHALL start a server and SHALL replace that window with a window of the new server.
+
+#### Scenario: Stop with an open window
+- **WHEN** a window is open, the user runs `mission-control stop` and opens the app again
+- **THEN** one window is open, and it shows `Connected`
+
 ### Requirement: Folder dialog
 WHERE the view is a desktop window, the UI SHALL have a `Browse…` control that opens the folder dialog of the operating system and writes the path that the user selects into the path field.
 

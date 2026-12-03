@@ -67,7 +67,7 @@ This repository has no issue database at this time. `tasks.md` has the work. Eac
   - `moonrockz/mission-control-server` is new, for `native` and `wasm`.
   - `moonrockz/mission-control-cli` gets the commands and a dependency on the server.
   - `moonrockz/mission-control-web` gets the new UI. **BREAKING**: the counter demo is removed.
-  - `moonrockz/mission-control-desktop` moves to `proton_contract` 0.11.1.
+  - `moonrockz/mission-control-desktop` is now a library with the rules of the desktop app. **BREAKING**: its executable, `document`, `version_command` and `version_reply` are removed.
 - `apps/desktop-host` is new and not published. It has its own `moon.work`, because the Proton window needs the CEF SDK.
 - New dependencies: `moonrockz/signalr` 0.15.0, `moonbit-community/proton` with `proton_client` and `proton_rabbita` 0.11.1, `moonbit-community/rui` 0.5.3 and `bobzhang/open_in_browser` 0.1.3.
 - Scripts and CI: the publish lists, the version script, the package check, a UI bundle task, and launch jobs on three systems.
