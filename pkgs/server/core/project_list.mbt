@@ -31,6 +31,10 @@ struct ProjectList {
 }
 
 ///|
+/// The largest number that an ID or a format can be.
+let project_largest_int : Int32 = 2147483647
+
+///|
 /// An ID that is valid by construction.
 fn project_id_of_valid(value : Int32) -> @app.ProjectId {
   @app.ProjectId::ProjectId(value) catch {
@@ -49,6 +53,11 @@ pub fn ProjectList::empty() -> ProjectList {
 /// not opened. When the folder is in the list, the result is `AlreadyListed`,
 /// the same list and the entry that is there. `open` sets the time of the last
 /// open.
+///
+/// The function stops the program with `abort` when the next ID of the list is
+/// the largest one, 2147483647, and the folder is new. The list then cannot have
+/// a next ID above each ID that was used. Only a project file that a person
+/// edited can have such an ID.
 pub fn ProjectList::add(
   self : ProjectList,
   folder : FolderPath,
@@ -59,7 +68,11 @@ pub fn ProjectList::add(
     return (self, entry, AlreadyListed)
   }
   let entry = { id: self.next, folder, added: now, opened: None, }
-  // `max_saved_next` keeps the IDs of a file far below the largest number.
+  guard self.next.to_int() < project_largest_int else {
+    abort(
+      "the project list has no free ID after \{project_largest_int}; correct \"next\" in the project file",
+    )
+  }
   let next = project_id_of_valid(self.next.to_int() + 1)
   let entries = ReadOnlyArray::from_array([..self.entries, entry])
   ({ next, entries, }, entry, New)

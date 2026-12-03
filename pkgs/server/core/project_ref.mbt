@@ -49,6 +49,10 @@ pub fn last_opened(projects : ArrayView[@app.Project]) -> @app.Project? {
 
 ///|
 /// How a person names a project on the command line.
+///
+/// `find` compares a name with the rule of the path of each project: it ignores
+/// the case of letters for a project with a Windows path, and compares the exact
+/// text for each other project.
 #derive(Eq, Debug)
 pub(all) enum ProjectRef {
   ById(@app.ProjectId)
@@ -127,7 +131,8 @@ pub fn ProjectRef::find(
           other.same_folder(folder)
         }),
       )
-    ByName(name) => (name, projects.filter(project => has_name(project, name)))
+    ByName(name) =>
+      (name, projects.filter(project => project_has_name(project, name)))
   }
   match matches {
     [] => raise NoMatch(text)
@@ -140,7 +145,7 @@ pub fn ProjectRef::find(
 /// True when the folder of the project has the name. A clean path is absolute on
 /// Windows or on the other platforms, and never on both. Linux and macOS have
 /// the same rules.
-fn has_name(project : @app.Project, name : String) -> Bool {
+fn project_has_name(project : @app.Project, name : String) -> Bool {
   let folder = match project_folder(project, Linux) {
     None => project_folder(project, Windows)
     found => found

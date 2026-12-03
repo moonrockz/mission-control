@@ -242,6 +242,7 @@ test "nearest project on windows ignores case and paths that do not parse" {
   )
   assert_eq(nearest_path([broken], win("C:\\Code")), None)
   assert_eq(nearest_path(projects, linux("/Code")), None)
+  assert_eq(nearest_path(shown(Linux, ["/Code", "/"]), win("C:\\Code")), None)
 }
 
 ///|
@@ -458,9 +459,7 @@ test "a damaged file names what is wrong" {
       ("{\"format\":1,\"projects\":[]}", "\"next\" is missing"),
       ("{\"format\":1,\"next\":0,\"projects\":[]}", "/next: "),
       ("{\"format\":1,\"next\":1}", "\"projects\" is missing"),
-      (
-        "{\"format\":1,\"next\":1,\"projects\":{}}", "/projects: Array::from_json: expected array",
-      ),
+      ("{\"format\":1,\"next\":1,\"projects\":{}}", "/projects: "),
       (one("7"), "/projects/1: expected an object"),
       (one("{\"path\":\"/b\",\"added\":\"1\"}"), "\"id\" is missing"),
       (one("{\"id\":2,\"added\":\"1\"}"), "\"path\" is missing"),
@@ -503,14 +502,51 @@ test "a damaged file names what is wrong" {
 }
 
 ///|
-test "the next ID of a file has a limit" {
-  let file = (next : Int32) => "{\"format\":1,\"next\":\{next},\"projects\":[]}"
-  let list = @core.ProjectList::of_file_text(file(1000000000), Linux)
-  assert_eq(list.add(linux("/a"), project_time(1L)).1.id.to_int(), 1000000000)
-  guard project_file_error(file(1000000001)) is Some(Damaged(message)) else {
-    fail("not damaged")
+/// The text of a file without projects.
+fn empty_project_file(next : Int32) -> String {
+  "{\"format\":1,\"next\":\{next},\"projects\":[]}"
+}
+
+///|
+test "a list with a high next ID makes the round trip after an add" {
+  for next in [1000000000, 1000000001, 2147483646] {
+    let list = @core.ProjectList::of_file_text(empty_project_file(next), Linux)
+    let (more, entry, _) = list.add(linux("/a"), project_time(1L))
+    assert_eq(entry.id.to_int(), next)
+    assert_eq(@core.ProjectList::of_file_text(more.to_file_text(), Linux), more)
   }
-  assert_true(message.has_prefix("/next: "), msg=message)
+}
+
+///|
+test "the largest next ID can be read and a listed folder can be added" {
+  let list = @core.ProjectList::of_file_text(
+    (
+      #|{"format":1,"next":2147483647,"projects":[{"id":2147483646,"path":"/a","added":"1"}]}
+    ),
+    Linux,
+  )
+  let (same, _, addition) = list.add(linux("/a"), project_time(1L))
+  assert_eq(addition, AlreadyListed)
+  assert_eq(same, list)
+}
+
+///|
+test "panic an add after the last ID stops" {
+  let list = @core.ProjectList::of_file_text(
+    empty_project_file(2147483647),
+    Linux,
+  )
+  ignore(list.add(linux("/a"), project_time(1L)))
+}
+
+///|
+test "a format that is too large for the error is newer" {
+  for format in ["2147483647", "2147483648", "3000000000", "1e400"] {
+    assert_eq(
+      project_file_error("{\"format\":\{format},\"items\":[]}"),
+      Some(NewerFormat(2147483647)),
+    )
+  }
 }
 
 ///|

@@ -167,7 +167,8 @@ mise exec -- moon test tests/cli-laws --target native
 four targets. Each property runs 200 sequences of at most 20 add, open and remove
 operations, with the folder paths of Windows, macOS and Linux:
 
-- No two entries are the same folder, also when a path has another form.
+- Each added folder has exactly one entry. The test data gives each path the number
+  of its folder, so the law does not use the comparison that it tests.
 - An ID is for one project only, also after the project is removed.
 - The order of the list is the order of adding.
 - The text of the project file gives the same list again.

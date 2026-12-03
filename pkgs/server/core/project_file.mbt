@@ -5,19 +5,14 @@ pub(all) suberror ProjectFileError {
   /// The text is not a project file. The message names what is wrong and, if
   /// it can, the place in the file.
   Damaged(String)
-  /// The file has a format that is newer than this version knows.
+  /// The file has a format that is newer than this version knows. A format above
+  /// 2147483647 has the value 2147483647 here.
   NewerFormat(Int32)
 }
 
 ///|
 /// The format that this version writes.
 let project_file_format : Int32 = 1
-
-///|
-/// The largest next ID that a file can have. More than a thousand million IDs
-/// stay free above it, so `add` always finds an ID, also when a person edits the
-/// file.
-let max_saved_next : Int32 = 1_000_000_000
 
 ///|
 /// The text of `projects.json`, such as
@@ -68,11 +63,6 @@ pub fn ProjectList::of_file_text(
   }
   guard format <= project_file_format else { raise NewerFormat(format) }
   let { next, projects, } : SavedList = project_file_part(json)
-  guard next.to_int() <= max_saved_next else {
-    raise Damaged(
-      "/next: the next ID \{next.to_int()} is above \{max_saved_next}",
-    )
-  }
   let entries : Array[Entry] = []
   for i, project in projects {
     let entry = project.entry("/projects/\{i}", platform)
@@ -117,7 +107,15 @@ priv struct SavedFormat {
 
 ///|
 impl @json.FromJson for SavedFormat with fn from_json(json, path) {
-  { format: project_file_field(json, path, "format"), }
+  // A format that `Int32` cannot hold is newer too, and not damaged.
+  if json is Object(fields) &&
+    fields.get("format") is Some(Number(number, ..)) &&
+    number > project_largest_int.to_double() &&
+    number == number.floor() {
+    { format: project_largest_int, }
+  } else {
+    { format: project_file_field(json, path, "format"), }
+  }
 }
 
 ///|

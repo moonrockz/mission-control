@@ -27,20 +27,44 @@ impl @shrink.Shrink for ListCase with fn shrink(self) {
 let platforms : ReadOnlyArray[@core.Platform] = [Windows, MacOs, Linux]
 
 ///|
-/// Paths of a few folders. Some of them are one folder in two forms, so that
-/// a sequence adds a listed folder again.
-fn folder_texts(platform : @core.Platform) -> ReadOnlyArray[String] {
+/// A path, and the number of the folder that it names.
+priv struct Spelling {
+  text : String
+  /// Two paths are one folder when they have the same number. The numbers are
+  /// written by hand, so the laws do not use the comparison that they test.
+  folder : Int32
+}
+
+///|
+/// Paths of a few folders, with each folder in one or more forms. The case of
+/// letters tells two folders apart on Linux and macOS, and not on Windows.
+fn spellings(platform : @core.Platform) -> ReadOnlyArray[Spelling] {
   match platform {
     Windows =>
       [
-        "C:\\code\\research", "c:/Code/Research/", "\\\\?\\C:\\code\\x\\..\\research",
-        "C:\\work\\docs", "D:\\work\\docs", "\\\\server\\share\\docs", "//SERVER/share/Docs/",
-        "C:\\", "C:\\目標 🌙",
+        { text: "C:\\code\\Docs", folder: 0, },
+        { text: "c:/code/docs/", folder: 0, },
+        { text: "\\\\?\\C:\\CODE\\x\\..\\docs", folder: 0, },
+        { text: "D:\\code\\docs", folder: 1, },
+        { text: "C:\\code\\docs-old", folder: 2, },
+        { text: "\\\\server\\share\\docs", folder: 3, },
+        { text: "//SERVER/share/Docs/", folder: 3, },
+        { text: "\\\\server\\other\\docs", folder: 4, },
+        { text: "C:\\", folder: 5, },
+        { text: "C:\\目標 🌙", folder: 6, },
       ]
     MacOs | Linux =>
       [
-        "/code/research", "//code/./research/", "/code/x/../research", "/work/docs",
-        "/Work/Docs", "/home/docs", "/", "/目標 🌙", "/quote \" and \\ and\nline",
+        { text: "/code/Docs", folder: 0, },
+        { text: "//code/./Docs/", folder: 0, },
+        { text: "/code/x/../Docs", folder: 0, },
+        { text: "/code/docs", folder: 1, },
+        { text: "/code/docs/", folder: 1, },
+        { text: "/Code/docs", folder: 2, },
+        { text: "/code/docs-old", folder: 3, },
+        { text: "/", folder: 4, },
+        { text: "/目標 🌙", folder: 5, },
+        { text: "/quote \" and \\ and\nline", folder: 6, },
       ]
   }
 }
@@ -54,6 +78,10 @@ fn pick(choice : UInt32, length : Int32) -> Int32 {
 /// The result after one operation, with a model of the list.
 priv struct Step {
   list : @core.ProjectList
+  /// The folder numbers that must be in the list, in the order of adding.
+  folders : ReadOnlyArray[Int32]
+  /// The folder number of each ID in `issued`, at the same index.
+  issued_folders : ReadOnlyArray[Int32]
   /// The ID of each project that was added, in the order of adding.
   issued : ReadOnlyArray[@app.ProjectId]
   /// The same IDs without the removed projects.
@@ -78,30 +106,55 @@ fn Step::next(
       { ..self, list, }
     }
     (3, issued) if issued > 0 => {
-      let id = self.issued[pick(value, issued)]
+      let index = pick(value, issued)
+      let id = self.issued[index]
+      let folder = self.issued_folders[index]
+      // An ID that was removed before must not remove the folder again.
+      let folders = if self.kept.contains(id) {
+        self.folders.filter(other => other != folder)
+      } else {
+        self.folders
+      }
       let kept = self.kept.filter(other => other != id)
       let (list, _) = self.list.remove(id) catch {
-        UnknownProject(_) => return { ..self, kept, }
+        UnknownProject(_) => return { ..self, folders, kept, }
       }
-      { ..self, list, kept, }
+      { ..self, list, folders, kept, }
     }
     _ => {
-      let texts = folder_texts(platform)
-      let folder = @core.FolderPath::FolderPath(
-        texts[pick(value, texts.length())],
-        platform,
-      )
-      match self.list.add(folder, now) {
-        (list, _, AlreadyListed) => { ..self, list, }
+      let choices = spellings(platform)
+      let { text, folder, } = choices[pick(value, choices.length())]
+      let path = @core.FolderPath::FolderPath(text, platform)
+      let folders = if self.folders.contains(folder) {
+        self.folders
+      } else {
+        ReadOnlyArray::from_array([..self.folders, folder])
+      }
+      match self.list.add(path, now) {
+        (list, _, AlreadyListed) => { ..self, list, folders, }
         (list, entry, New) =>
           {
             list,
+            folders,
+            issued_folders: ReadOnlyArray::from_array(
+              [..self.issued_folders, folder],
+            ),
             issued: ReadOnlyArray::from_array([..self.issued, entry.id]),
             kept: ReadOnlyArray::from_array([..self.kept, entry.id]),
           }
       }
     }
   }
+}
+
+///|
+/// The folder number of each entry, in the order of the list.
+fn Step::listed_folders(self : Step) -> ReadOnlyArray[Int32] {
+  self.list
+  .entries()
+  .filter_map(entry => {
+    self.issued.search(entry.id).map(index => self.issued_folders[index])
+  })
 }
 
 ///|
@@ -112,6 +165,8 @@ fn ListCase::steps(
 ) -> Array[Step] raise {
   let mut step : Step = {
     list: @core.ProjectList::empty(),
+    folders: [],
+    issued_folders: [],
     issued: [],
     kept: [],
   }
@@ -160,20 +215,12 @@ fn name(platform : @core.Platform) -> String {
 }
 
 ///|
-test "law: no two entries are the same folder" {
+/// The model has each added folder one time, by its number. So a folder that is
+/// in the list two times, and two folders that became one entry, both fail.
+test "law: each added folder has exactly one entry" {
   for_all_lists(
     (s, step, _, label) => {
-      let entries = step.list.entries()
-      for i, entry in entries {
-        for other in entries.iter().drop(i + 1) {
-          s
-          .expect(
-            entry.folder.same_folder(other.folder),
-            label="\{label}: \{entry.folder.to_string()} and \{other.folder.to_string()}",
-          )
-          .to_equal(false)
-        }
-      }
+      s.expect(step.listed_folders(), label~).to_equal(step.folders)
     },
     seed=4001,
   )
