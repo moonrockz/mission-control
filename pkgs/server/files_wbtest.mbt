@@ -194,6 +194,59 @@ async test "a folder gets its canonical path" {
 }
 
 ///|
+async test "the real path of a folder is the one that the server saves" {
+  with_folder("mc-files-real-", async fn(folder) {
+    let docs = below(folder, "docs")
+    @fs.mkdir(docs)
+    @fs.mkdir(below(docs, "a"))
+    let link = below(folder, "link")
+    @fs.symlink(target=docs, link)
+    @async.with_task_group(async fn(group) {
+      let real = async fn(text : String) -> String {
+        let path = @core.FolderPath(text, test_platform())
+        real_folder(path, reads=group).to_string()
+      }
+      for text in [docs, link, below(link, "a")] {
+        assert_eq(real(text), canonical_folder(text).to_string())
+      }
+      // A user can still remove a project whose folder is gone.
+      assert_eq(real(below(link, "gone")), below(docs, "gone"))
+      assert_eq(
+        real(below(below(link, "gone"), "b")),
+        below(below(docs, "gone"), "b"),
+      )
+      @fs.rmdir(below(docs, "a"))
+      @fs.rmdir(docs)
+      assert_eq(real(docs), docs)
+    })
+  })
+}
+
+///|
+async test "a folder that does not answer keeps its path" {
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(async fn(group) {
+      let path = @core.FolderPath(
+        if test_platform() is Windows {
+          "C:\\off"
+        } else {
+          "/off"
+        },
+        test_platform(),
+      )
+      let found = limited_folder(path, reads=group, limit=Duration(20), read=async fn(
+        _,
+      ) noraise {
+        @async.sleep(60_000)
+        path
+      })
+      assert_eq(found, path)
+      group.return_immediately(())
+    })
+  })
+}
+
+///|
 async test "a refused folder has a message with the path and the problem" {
   with_folder("mc-files-refused-", async fn(folder) {
     let platform = test_platform()

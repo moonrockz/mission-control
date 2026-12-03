@@ -120,6 +120,7 @@ fn host_of(inputs : Inputs) -> @command.Host {
     read_stdin: fn() { stdin },
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
     launcher: NoLauncher::{ },
+    real_folder: fn(folder) noraise { folder },
     write: fn(_) noraise {  },
   }
 }

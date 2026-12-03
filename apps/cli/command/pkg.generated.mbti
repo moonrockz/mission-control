@@ -86,6 +86,7 @@ pub(all) struct Host {
   read_stdin : async () -> String
   clock : &@okf.Clock
   launcher : &Launcher
+  real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
   write : async (Out) -> Unit noraise
 }
 

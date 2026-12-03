@@ -28,6 +28,13 @@ fn file_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("the folder {string}", (path : String) => {
     world.step(place => place.make_folder(path))
   })
+  // On Windows this is a junction, which needs no administrator rights.
+  setup.given2("the link {string} to the folder {string}", (
+    path : String,
+    target : String,
+  ) => {
+    world.step(place => @fs.symlink(target=place.path(target), place.path(path)))
+  })
   setup.given2("the file {string} with the text {string}", (
     path : String,
     text : String,

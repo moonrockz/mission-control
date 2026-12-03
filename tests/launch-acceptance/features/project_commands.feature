@@ -103,6 +103,24 @@ Feature: Project commands
     Then the view "first" lists "/code/docs"
     And the view "first" gets no other project to open
 
+  Scenario: Folder behind a link
+    Given the folder "/code/docs/api"
+    And the link "/link" to the folder "/code/docs"
+    When a user runs "mission-control project add ." in "/link"
+    Then standard output is the line "Added docs (1) /code/docs"
+    When a user runs "mission-control project show" in "/link/api"
+    Then the command exits with 0
+    And standard output has "/code/docs"
+    When a user runs "mission-control web /code --no-open"
+    And a user runs "mission-control web --no-open" in "/link/api"
+    Then the link opens "/code/docs"
+    When a user runs "mission-control project show /link"
+    Then the command exits with 0
+    When a user runs "mission-control project remove /link"
+    Then the command exits with 0
+    And standard output is the line "Removed docs (1) /code/docs. Its files are still there."
+    And the project list is "/code"
+
   @windows
   Scenario: Windows path
     Given the folder "C:\code\docs"

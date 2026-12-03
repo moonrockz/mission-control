@@ -371,3 +371,109 @@ async test "the help of each project command has its arguments and options" {
     assert_eq(fake.calls, [])
   }
 }
+
+///|
+/// A host in which `/link` is a link to `/code`.
+fn FakeLauncher::linked_host(
+  self : FakeLauncher,
+  working_dir : String,
+  asked~ : Array[String] = [],
+) -> @command.Host {
+  {
+    ..self.host(working_dir~),
+    real_folder: fn(folder) noraise {
+      let text = folder.to_string()
+      asked.push(text)
+      match text {
+        [.. "/link", .. rest] =>
+          @core.FolderPath("/code\{rest}", Linux) catch {
+            _ => folder
+          }
+        _ => folder
+      }
+    },
+  }
+}
+
+///|
+async test "a command finds a project through a link" {
+  let projects = [
+    project(3, "/code/docs"),
+    project(4, "/link/old"),
+    project(5, "/other", opened=9L),
+  ]
+  for
+    item in [
+      (["show", "/link/docs"], "/", 3),
+      (["show", "docs/a/.."], "/link", 3),
+      (["show", "."], "/link/docs", 3),
+      (["show"], "/link/docs/a", 3),
+      // The path as the list shows it wins, also when a link is there now.
+      (["show", "/link/old"], "/", 4),
+    ] {
+    let (args, working_dir, id) = item
+    let outcome = @command.execute(
+      ["project", ..args],
+      launcher(projects~).linked_host(working_dir),
+    )
+    assert_eq(outcome.exit.to_int(), 0, msg="project \{id} in \{working_dir}")
+    assert_eq(detail_lines(outcome)[0], "ID           \{id}")
+  }
+  let fake = launcher(projects~)
+  let outcome = @command.execute(
+    ["project", "remove", "/link/docs"],
+    fake.linked_host("/"),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(fake.calls.last(), Some("remove_project 3"))
+  let fake = launcher(projects~)
+  @command.execute(["web", "--no-open"], fake.linked_host("/link/docs"))
+  |> ignore
+  assert_eq(fake.calls[2], "open_project 3")
+}
+
+///|
+async test "a message has the path of the user and not the real one" {
+  for
+    item in [
+      (
+        ["show", "/link/no"],
+        "no project matches '/link/no'. To see the projects: mission-control project list",
+      ),
+      (
+        ["show"],
+        "no project contains /link/no. To add a project: mission-control project add <folder>",
+      ),
+    ] {
+    let outcome = @command.execute(
+      ["project", ..item.0],
+      launcher(projects=[project(3, "/code/docs")]).linked_host("/link/no"),
+    )
+    assert_eq(outcome.lines, [Stderr("mission-control: \{item.1}")])
+  }
+}
+
+///|
+/// The folder can be on a network share that is off, so a command reads it only when it
+/// must.
+async test "a command asks for a real path only for a path that is not in the list" {
+  let projects = [project(3, "/code/docs")]
+  for
+    item in [
+      (["list"], []),
+      (["add", "/link/docs"], []),
+      (["show", "3"], []),
+      (["show", "docs"], []),
+      (["show", "/code/docs"], []),
+      (["show", "/nope"], ["/nope"]),
+      (["show"], ["/w"]),
+    ] {
+    let asked = []
+    @command.execute(
+      ["project", ..item.0],
+      launcher(projects~).linked_host("/w", asked~),
+    )
+    |> ignore
+    assert_eq(asked, item.1)
+  }
+}

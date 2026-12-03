@@ -104,6 +104,23 @@ fn Host::project_ref(
 }
 
 ///|
+/// Finds the project that the argument of the user names. A path that is not in the list
+/// can be another way to write one that is there. The path of the list comes first, so a
+/// user can always name a project with it, and then no folder is read.
+async fn Host::find_project(
+  self : Host,
+  projects : ArrayView[@app.Project],
+  argument : String,
+) -> @app.Project raise @core.ProjectRefError {
+  let named = self.project_ref(argument)
+  named.find(projects) catch {
+    NoMatch(_) if named is ByPath(folder) =>
+      @core.ProjectRef::ByPath((self.real_folder)(folder)).find(projects)
+    error => raise error
+  }
+}
+
+///|
 /// The record of a project.
 fn project_record(project : @app.Project) -> @output.Record {
   let { id, name, path, folder, added, opened, .. } = project
@@ -153,9 +170,9 @@ async fn project_remove(
   let (server, projects) = command.projects() catch {
     failure => return command.launch_failure(failure)
   }
-  let found = host.project_ref(argument).find(projects) catch {
-      error => return command.no_project(argument, error)
-    }
+  let found = host.find_project(projects, argument) catch {
+    error => return command.no_project(argument, error)
+  }
   let removed = host.call(server, @app.remove_project, found.id) catch {
     failure => return command.launch_failure(failure)
   }
@@ -221,15 +238,11 @@ async fn project_show(
   }
   let project = match argument {
     Some(argument) =>
-      host.project_ref(argument).find(projects) catch {
+      host.find_project(projects, argument) catch {
         error => return command.no_project(argument, error)
       }
     None => {
-      let nearest = match host.working_folder() {
-        Some(current) => @core.nearest_project(projects, current)
-        None => None
-      }
-      guard nearest is Some(project) else {
+      guard host.current_project(projects) is Some(project) else {
         return command.writer.fail(
           "no project contains \{host.working_dir}. To add a project: mission-control project add\{command.selection.option} <folder>",
         )

@@ -16,6 +16,7 @@ fn host(
     read_stdin: fn() { stdin },
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
     launcher: launcher(),
+    real_folder: fn(folder) noraise { folder },
     write: fn(_) noraise {  },
   }
 }

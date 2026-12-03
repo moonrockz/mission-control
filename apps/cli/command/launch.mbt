@@ -73,11 +73,21 @@ fn Host::path_platform(self : Host) -> @core.Platform {
 }
 
 ///|
-/// The working directory, if it is a path that a project can have.
+/// The working directory as the user sees it, if it is a path that a project can have.
 fn Host::working_folder(self : Host) -> @core.FolderPath? {
   Some(@core.FolderPath::FolderPath(self.working_dir, self.path_platform())) catch {
     _ => None
   }
+}
+
+///|
+/// The nearest project that contains the working directory.
+async fn Host::current_project(
+  self : Host,
+  projects : ArrayView[@app.Project],
+) -> @app.Project? noraise {
+  guard self.working_folder() is Some(current) else { return None }
+  @core.nearest_project(projects, (self.real_folder)(current))
 }
 
 ///|
@@ -147,12 +157,8 @@ async fn Host::open_project(
     None => {
       let projects = self.call(server, @app.list_projects, @proton_contract.EmptyRequest::{
       })
-      let nearest = match self.working_folder() {
-        Some(current) => @core.nearest_project(projects, current)
-        None => None
-      }
-      match nearest {
-        Some(_) => nearest
+      match self.current_project(projects) {
+        Some(project) => Some(project)
         None => @core.last_opened(projects)
       }
     }

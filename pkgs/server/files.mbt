@@ -150,17 +150,12 @@ async fn make_private_folder(path : String) -> Unit {
 
 ///|
 /// Reads the path of a folder that exists, from a text that a person gives. The
-/// result follows each link and has the letters that the file system has, so two
-/// ways to write one folder give one path.
+/// result is its `real_path`.
 ///
 /// It can need a long time for a folder on a network share that is off, and a
 /// cancellation does not end it. So only `FolderStates::find_folder` calls it.
 async fn canonical_folder(text : String) -> @core.FolderPath raise Refusal {
-  let platform : @core.Platform = match @async.platform {
-    Windows => Windows
-    MacOS => MacOs
-    Linux => Linux
-  }
+  let platform = machine_platform()
   let folder = @core.FolderPath(text, platform) catch {
     EmptyPath => raise Refusal("Use a full path. The path is empty.")
     // Such as `\\server`, which has no share, or the path of a device.
@@ -170,22 +165,17 @@ async fn canonical_folder(text : String) -> @core.FolderPath raise Refusal {
     RelativePath(text) => raise Refusal("Use a full path. \{text} is relative.")
   }
   let path = folder.to_string()
-  let real = try {
+  try {
     guard @fs.kind(path) is Directory else {
       raise Refusal("\{path} is not a folder")
     }
-    @fs.realpath(path)
+    real_path(folder)
   } catch {
     Refusal(_) as refusal => raise refusal
+    @core.FolderPathError::RelativePath(real) =>
+      raise Refusal("\{path} cannot be used: its real path is \{real}")
     error if is_missing(error) => raise Refusal("\{path} does not exist")
     error => raise Refusal("\{path} cannot be used: \{reason_of(error)}")
-  } noraise {
-    real => real
-  }
-  // Windows can give a path with the prefix `\\?\`. The parser removes it.
-  @core.FolderPath(real, platform) catch {
-    EmptyPath | RelativePath(_) =>
-      raise Refusal("\{path} cannot be used: its real path is \{real}")
   }
 }
 

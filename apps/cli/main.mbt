@@ -68,6 +68,7 @@ async fn main {
         reads,
         servers: Map([]),
       },
+      real_folder: folder => @server.real_folder(folder, reads~),
       write: line => write_lines([line]),
     }
     let outcome = @command.execute(program_args(), host)
