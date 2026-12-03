@@ -30,10 +30,10 @@ Groups 3 and 4 depend only on group 2, so two people or agents can do them at th
 
 - [x] 5.1 Add `web`, `status`, `stop` and `serve`, with the record types, the schemas and the help. Keep the Windows check for `kb` and `config` only. Verify with unit tests against a launcher in memory on four targets, and run `mission-control web` by hand on Windows.
 - [x] 5.2 Add `project add`, `project remove`, `project list` and `project show`, with the record types `project` and `project.removed`. Verify with unit tests for an ID, a path, a name, an ambiguous name and no match.
-- [ ] 5.3 Add `tests/launch-acceptance` with the scenarios of `app/instances`, `app/server`, `app/access`, `app/projects`, `cli/launch` and `cli/project`, and `mise run test:launch`. Verify that it passes with the native CLI and the wasm CLI.
-- [ ] 5.4 Add CI jobs that run `mise run test:launch` on Linux, Windows and macOS, and add them to `ci-ok`. Verify that all three jobs pass on the pull request.
-- [ ] 5.5 Add a browser test that opens a link, adds a project, uses the palette, and sees `Reconnecting…` after a stop. Verify with `mise run test:browser`.
-- [ ] 5.6 Update `README.md`, `AGENTS.md`, `apps/cli/README.md` and the code review skill for the new commands, modules and I/O boundary. Verify that each documented command runs as written.
+- [x] 5.3 Add `tests/launch-acceptance` with the scenarios of `app/instances`, `app/server`, `app/access`, `app/projects`, `cli/launch` and `cli/project`, and `mise run test:launch`. Verify that it passes with the native CLI and the wasm CLI.
+- [x] 5.4 Add CI jobs that run `mise run test:launch` on Linux, Windows and macOS, and add them to `ci-ok`. Verify that all three jobs pass on the pull request.
+- [x] 5.5 Add a browser test that opens a link, adds a project, uses the palette, and sees `Reconnecting…` after a stop. Verify with `mise run test:browser`.
+- [x] 5.6 Update `README.md`, `AGENTS.md`, `apps/cli/README.md` and the code review skill for the new commands, modules and I/O boundary. Verify that each documented command runs as written.
 
 ## 6. Desktop app (`apps/desktop`, `apps/desktop-host`)
 
