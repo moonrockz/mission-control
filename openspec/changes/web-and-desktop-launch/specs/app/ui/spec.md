@@ -57,7 +57,7 @@ WHEN the connection stops, the UI SHALL show `Reconnecting…` and SHALL try to 
 - **THEN** the view waits 1, 2 and 5 seconds before its next tries, and then 5 seconds before each try
 
 ### Requirement: Server started again
-IF the server refuses the session of a view after a restart, THEN the UI SHALL stop its tries and SHALL show how to open Mission Control again. The text SHALL name `mission-control web` in a browser and `mission-control desktop` in a desktop window.
+IF the server refuses the session of a view after a restart, THEN the UI SHALL stop its tries and SHALL show how to open Mission Control again. The text SHALL name `mission-control web` in a browser and `mission-control desktop` in a desktop window. WHERE the instance is not `stable`, the command in the text SHALL have `--instance` and the name.
 
 #### Scenario: Old tab
 - **WHEN** a user stops the server, starts it again and looks at an old browser tab

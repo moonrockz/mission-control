@@ -58,7 +58,7 @@ IF a request for the hub or for the state of the session does not have the cooki
 - **THEN** the server refuses the request with the status 403
 
 ### Requirement: Requests without a session
-IF a request for the UI has no valid session cookie, THEN the server SHALL refuse it with the status 403. WHERE the request is for a page, the server SHALL tell the user to run `mission-control web`.
+IF a request for the UI has no valid session cookie, THEN the server SHALL refuse it with the status 403. WHERE the request is for a page, the server SHALL tell the user to run `mission-control web`. WHERE the instance is not `stable`, the command SHALL have `--instance` and the name.
 
 #### Scenario: Address without a link
 - **WHEN** a user opens `http://127.0.0.1:3090/` in a browser without a session
