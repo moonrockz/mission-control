@@ -24,6 +24,9 @@ You can also run the CLI module directly from mooncakes.io with `moonx`:
 moonx moonrockz/mission-control-cli@latest version
 ```
 
+To open the web UI, run `mission-control web`. See
+[Web UI and projects](web-ui.md).
+
 ## Add libraries to a MoonBit project
 
 Add only the modules that your project needs:
@@ -42,7 +45,7 @@ moon add moonrockz/mission-control-server
 | `moonrockz/ears` | Parse EARS requirements and extract specifications | [EARS guide](../../pkgs/ears/README.md) |
 | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors and folds | [MDC guide](../../pkgs/mdc/README.md) |
 | `moonrockz/mission-control-contracts` | Shared CLI, web and desktop command contracts | [Contracts guide](../../pkgs/contracts/README.md) |
-| `moonrockz/mission-control-server` | Instance folders, ports and folder paths for the Mission Control server | [Server guide](../../pkgs/server/README.md) |
+| `moonrockz/mission-control-server` | The Mission Control server, and the functions that find, start and stop it | [Server guide](../../pkgs/server/README.md) |
 | `moonrockz/openspec-ext` | Shared `html-design` OpenSpec schema and setup | [OKF and OpenSpec](okf-and-openspec.md) |
 
 ## Develop in the workspace

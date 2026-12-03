@@ -1,0 +1,165 @@
+---
+title: Web UI and projects
+summary: Open Mission Control in a browser, add project folders, and run and stop its server.
+order: 4
+---
+# Web UI and projects
+
+Mission Control shows your projects in a browser. A project is a folder on your
+computer. A small server on the same computer gives the page and keeps the
+project list.
+
+## Open Mission Control
+
+```shell
+mission-control web              # open the browser
+mission-control web .            # add the current folder as a project, and open it
+mission-control web --no-open    # only print the link
+```
+
+The first command starts the server, and a later one uses the server that runs.
+The server continues in the background when the command and the terminal end.
+
+Without a folder, `web` opens the project that contains the current folder. If
+there is none, it opens the project that you opened last.
+
+> [!WARNING]
+> The link gives access to Mission Control, so do not share it. It works for 10
+> minutes. A page that is open continues to work until the server stops.
+
+In an SSH session no browser opens, and the command only prints the link. The
+environment variable `BROWSER` selects another browser.
+
+Press Ctrl+K (Cmd+K on macOS) in the page to find a project or a command.
+
+## Add a project
+
+Add a folder from a terminal or from the page. The list is the same, and each
+open page shows a change at once.
+
+| Where | Path that it accepts |
+| --- | --- |
+| `mission-control project add FOLDER`, `mission-control web FOLDER` | a complete path, or a relative path from the current folder, such as `.` or `../docs` |
+| **Add project…** in the page | a complete path only, such as `/home/ana/docs` or `C:\code\docs` |
+
+You must type or paste the path in the page. A browser does not give a page the
+path of a folder that you pick, so the dialog has no button for this. On Windows,
+you can paste the result of **Copy as path** with its quotation marks.
+
+## Use projects from a terminal
+
+```shell
+mission-control project add .       # add the current folder
+mission-control project list
+mission-control project show        # the project that contains the current folder
+mission-control project show 1      # the project with the ID 1
+mission-control project remove 1    # remove it from the list, and keep its files
+```
+
+`show` and `remove` accept an ID, a path or a name:
+
+| Argument | Meaning |
+| --- | --- |
+| Only digits, such as `1` | an ID |
+| `.`, `..` or a text with a separator, such as `./docs` | a path |
+| Another text, such as `docs` | a name. If two projects have it, the command lists them and changes nothing. |
+
+> [!NOTE]
+> The server owns the project list. So each `project` command, also `list`, starts
+> the server if it does not run, and the server continues after the command.
+
+## See and stop the server
+
+```shell
+mission-control status    # the servers that run, with their addresses
+mission-control stop
+```
+
+**Stop Mission Control** in the page also stops the server. The projects stay in
+the list. After the next start, use a new link: the old pages do not work.
+
+To run the server in a terminal and not in the background, use `serve`. It prints
+a link and opens no browser. Ctrl+C stops it.
+
+```shell
+mission-control serve
+```
+
+## Separate copies
+
+An instance is one copy of Mission Control. It has its own server, login and
+project list. The option `--instance` selects it, and then the environment
+variable `MISSION_CONTROL_INSTANCE`. Without them, a command uses the instance of
+its release channel, which is `stable` for a normal release and for a build from
+the repository.
+
+| Instance | Port |
+| --- | --- |
+| `stable` | 3090 |
+| `insiders` | 3091 |
+| `nightly` | 3092 |
+| `dev` | 3093 |
+| another name, such as `review-42` | a free port |
+
+```shell
+mission-control web --instance review-42
+mission-control stop --instance review-42
+```
+
+A name has 1 to 32 lower-case letters, digits and hyphens, and starts with a
+letter. `status` shows all instances, unless you give `--instance`.
+
+If another program uses the port, the command says so and stops. Then select
+another port with `--port 4000`, or a free one with `--port 0`. Only `web` and
+`serve` have this option.
+
+### Files
+
+The files of an instance are in `instances/<name>` below the base folder. Only
+your user can read them.
+
+| System | Base folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\moonrockz\mission-control` |
+| macOS | `~/Library/Application Support/moonrockz/mission-control` |
+| Linux | `$XDG_DATA_HOME/moonrockz/mission-control`, or `~/.local/share/moonrockz/mission-control` |
+
+| File | Content |
+| --- | --- |
+| `projects.json` | the project list |
+| `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
+| `server.log` | the output of the last start in the background |
+| `server.lock` | nothing. The server locks it, so an instance has one server only. |
+
+### Use another base folder
+
+`MISSION_CONTROL_HOME` is the complete path of another base folder. Use it for a
+trial that must not change your projects. With `--port 0`, the trial also does not
+need the port of your own server.
+
+```shell
+MISSION_CONTROL_HOME=/tmp/mission-control-trial mission-control web --port 0
+MISSION_CONTROL_HOME=/tmp/mission-control-trial mission-control stop
+```
+
+In PowerShell:
+
+```text
+$env:MISSION_CONTROL_HOME = "$env:TEMP\mission-control-trial"
+mission-control web --port 0
+mission-control stop
+Remove-Item Env:MISSION_CONTROL_HOME
+```
+
+Each command needs the same value. Without it, `stop` stops your own server.
+
+## Use the commands in a script
+
+`--format jsonl` writes JSON records to standard output, and messages for people
+go to standard error. `web --no-open` writes only the link to standard output. See
+[the record schemas](../../apps/cli/schemas/README.md).
+
+```shell
+mission-control project list --format jsonl
+mission-control web --no-open --format jsonl
+```

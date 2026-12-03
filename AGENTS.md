@@ -87,8 +87,8 @@ skill. Report these as problems:
 
 - A raw primitive for a domain value that has rules, a check that repeats rules after
   a parse, or a public way to make a value that breaks its rules (Domain types).
-- I/O outside the boundary code (task scripts, apps, the OKF store packages and
-  tests), or mutable public state.
+- I/O outside the boundary code (task scripts, apps, the OKF store packages,
+  `pkgs/server` without its package `core`, and tests), or mutable public state.
 - Behavior, a public API or a requirement that changes without an OpenSpec change,
   or code that disagrees with the spec, the design or the ticked tasks.
 - Library code that does not build and test on `wasm`, `wasm-gc`, `js` and `native`
@@ -145,12 +145,12 @@ Other repositories use this extension. Mission Control does not use it for its o
 ## Product layout
 
 - `pkgs/contracts` (`moonrockz/mission-control-contracts`) holds the commands the CLI, the web UI and the desktop shell share. `version()` gives the workspace version as a `Version` value.
-- `pkgs/server` (`moonrockz/mission-control-server`) holds the server rules. Its pure package `core` has no I/O and builds on four targets. It gives the instance folders, the ports and the folder paths for Windows, macOS and Linux.
+- `pkgs/server` (`moonrockz/mission-control-server`) is the server process, with the functions that find, start, call and stop it. The root package is boundary code and builds on `native` and `wasm`. Its pure package `core` has no I/O and builds on four targets: it has the rules for instance folders, ports, folder paths, the project list and the login. The ports are 3090 (`stable`), 3091 (`insiders`), 3092 (`nightly`) and 3093 (`dev`); each other instance gets a free port. A build from the repository uses `stable`, which can be the server of the user. For a trial, set `MISSION_CONTROL_HOME` to a temporary folder, use `--port 0` and `--no-open`, and stop the server after it. See `docs/guides/web-ui.md`.
 - `pkgs/mdc` (`moonrockz/mdc`) adds YAML frontmatter to cmark documents and exposes immutable cursors, visitors, folds and bottom-up reduction for downstream format modules such as OKF.
 - `pkgs/ears` (`moonrockz/ears`) parses immutable EARS requirements and extracts specifications from plain text, Markdown and existing MDC documents, retaining diagnostics and source origins.
 - `pkgs/okf` (`moonrockz/okf`) reads, queries, validates and edits OKF v0.3 bundles (with v0.2 compatibility) on top of `moonrockz/mdc`. The core is pure and synchronous; storage, index and search providers are async traits in `moonrockz/okf/provider`, with in-memory, file system (`fs`, native and wasm), Node.js (`fs/node`), browser (`fs/browser`) and IndexedDB (`idb`) stores. Producer conventions go in profiles; `moonrockz/okf/openspec` is the shipped OpenSpec profile. The morphir profile exists only in `tests/okf-acceptance`.
 - `tests` (`moonrockz/mission-control-tests`) contains acceptance suites and property laws. It is a workspace member and is excluded from both publish lists.
-- `apps/cli` (`moonrockz/mission-control-cli`) is the `mission-control` command. `preferred_target` is `wasm`, so `moonx` runs it.
+- `apps/cli` (`moonrockz/mission-control-cli`) is the `mission-control` command. `preferred_target` is `wasm`, so `moonx` runs it. Its packages `command`, `request` and `output` are pure: `command` gets the server through the trait `Launcher`.
 - `apps/web` (`moonrockz/mission-control-web`) is the Rabbita page. It is JavaScript only and mounts into the element `app`. The server has its script in `pkgs/server/ui/bundle.mbt` (`mise run web:bundle`).
 - `apps/desktop` (`moonrockz/mission-control-desktop`) defines the Proton command `mission-control.version` and the HTML document. It imports `moonbit-community/proton_contract`. It does not import `moonbit-community/proton`, because that link needs the CEF SDK.
 

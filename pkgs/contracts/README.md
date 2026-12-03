@@ -8,8 +8,8 @@ moon add moonrockz/mission-control-contracts
 
 `version()` gives the workspace version as a `Version` value (three integer
 parts; `Version::Version(text)` raises `VersionError` for any other text).
-Commands form a tree. `help` and `version` are single words. The other
-commands are a noun and a verb:
+Commands form a tree. `help`, `version`, `web`, `status`, `stop` and `serve` are
+single words. The other commands are a noun and a verb:
 
 | Path | Value |
 | --- | --- |
@@ -17,6 +17,7 @@ commands are a noun and a verb:
 | `kb rules list`, `show`, `check`, `test` | `Kb(Rules(List))`, ... |
 | `kb profiles list`, `show` | `Kb(Profiles(List))`, ... |
 | `config show` | `Config(Show)` |
+| `project add`, `remove`, `list`, `show` | `Project(Add)`, ... |
 
 `Command::Command(path)` reads a path such as `kb validate`, or an alias such as
 `--version`. `Command::parse(args)` reads the command at the start of the

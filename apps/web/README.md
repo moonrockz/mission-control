@@ -1,6 +1,6 @@
 # mission-control-web
 
-The Mission Control web UI, for a browser and for the window of the desktop app. It is a [Rabbita](https://github.com/moonbit-community/rabbita) page with the components of [rui](https://github.com/moonbit-community/rui). It shows the projects, adds and removes them, and stops Mission Control.
+The Mission Control web UI, for a browser and for the window of the desktop app. It is a [Rabbita](https://github.com/moonbit-community/rabbita) page with the components of [rui](https://github.com/moonbit-community/rui). It shows the projects, adds and removes them, and stops Mission Control. The [guide for users](../../docs/guides/web-ui.md) says how to open it and how to add a project.
 
 ```shell
 moon test apps/web --target js

@@ -8,7 +8,7 @@ mission-control help
 mission-control config show
 ```
 
-Commands are a noun and a verb, such as `mission-control kb validate`.
+Most commands are a noun and a verb, such as `mission-control kb validate`.
 `mission-control kb` lists the commands of the `kb` noun. Every command accepts
 `--format text` (the default) or `--format jsonl`, which writes one JSON record
 on each line of standard output; see [the record schemas](schemas/README.md).
@@ -25,16 +25,25 @@ mission-control stop
 mission-control serve                # run the server in this terminal, until Ctrl+C
 ```
 
-The server continues in the background when the command and the terminal end. A
-link gives access to the server for 10 minutes, so keep it secret. In an SSH
-session no browser opens.
-
-`--port PORT` starts the server on another port, and `--port 0` on a free one.
-`--instance NAME` or `MISSION_CONTROL_INSTANCE` selects a separate copy with its
-own server and projects. `MISSION_CONTROL_HOME` is the folder of all instances.
+The server continues in the background when the command and the terminal end.
 
 The wasm build starts its server with `moonrun` or `moonx` from the `PATH`. Without
 them, `mission-control serve` still works.
+
+## Change the project list
+
+```shell
+mission-control project add ../docs    # a complete path or a relative path
+mission-control project list
+mission-control project show docs      # an ID, a path or a name; none: the current folder
+mission-control project remove docs    # keeps the files
+```
+
+Each of these commands, also `list`, starts the server if it does not run.
+`mission-control stop` ends it.
+
+[Web UI and projects](../../docs/guides/web-ui.md) describes links, the arguments of
+the project commands, instances, ports and files.
 
 ## Validate knowledge bundles
 

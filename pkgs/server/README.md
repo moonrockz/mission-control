@@ -3,7 +3,8 @@
 The Mission Control server. Each running copy of Mission Control is an
 instance. This module holds the rules that every part of Mission Control
 shares: where an instance keeps its files, which port it uses, which projects it
-lists, who can use its server, and how another program finds the server.
+lists, who can use its server, and how another program finds the server. The commands
+for users are in [Web UI and projects](../../docs/guides/web-ui.md).
 
 ```shell
 moon add moonrockz/mission-control-server
