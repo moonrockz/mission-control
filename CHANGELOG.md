@@ -8,7 +8,21 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.4.0] - 2026-12-03
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+This release adds `moonrockz/rego`, a pure four-target (`wasm`, `wasm-gc`,
+`js` and `native`) OPA Rego v1 policy engine, and wires Rego validation rules
+into OKF rule packs (`moonrockz/okf/packs`) and `mission-control kb`.
+`moonrockz/rego` provides a lossless green CST and `SyntaxCursor`, strict Rego
+v1 parser, immutable AST with `# METADATA` annotations, exact decimal
+arithmetic, Plan IR compiler, backtracking Plan VM with `StepBudget`
+termination, pure Tier-1 and Tier-2 standard library built-ins with
+deterministic `Clock` and `RandomSeed` injection, and a pure `run_tests`
+runner passing all 1,917 active OPA `v1.23.0` compliance cases. Policy authors
+can write custom OKF rules either as embedded `rego:` checks inside YAML rule
+packs or as standalone `.rego` files annotated with `# METADATA`
+(`custom.okf.*`), governed by the same stricter-only layer rules as YAML
+packs. `kb validate --use`, `kb rules list`, `kb rules show`, `kb rules check`
+and `kb rules test` now support `.rego` policy files and adjacent
+`*_test.rego` suites.
 
 ### 🚀 Features
 
