@@ -86,7 +86,10 @@ const remove = page => page.getByRole("main").getByRole("button", { name: "Remov
 
 // Opens the link of a server. The view then has the project of the address.
 async function open(page, link, hash = "") {
-  await page.goto(link);
+  // The error of Playwright has the address, and the address has a token.
+  await page.goto(link).catch(error => {
+    throw new Error(hideSecrets(String(error)));
+  });
   await connected(page);
   if (hash) await page.evaluate(hash => (location.hash = hash), hash);
 }
@@ -109,7 +112,7 @@ test("a user opens a link, works with projects, and stops and starts the server"
   const link = machine.run("web", "--no-open");
   const origin = new URL(link).origin;
   await open(page, link);
-  expect(page.url()).toBe(`${origin}/`);
+  expect(hideSecrets(page.url())).toBe(`${origin}/`);
   await expect(page.getByText("Add a project to start")).toBeVisible();
 
   // Add a project by its path.
