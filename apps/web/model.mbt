@@ -554,9 +554,10 @@ fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
     NoDialog => self.do_action(action)
     Palette(..) => {
       // The palette closes first, so it gives the focus back before a dialog takes it.
-      let (closed, hide) = self.close_dialog()
+      // The title gets the focus last, only if the action has no better place for it.
+      let closed = { ..self, dialog: NoDialog, }
       let (next, effects) = closed.do_action(action)
-      (next, [..hide, ..effects])
+      (next, [HideDialog(PaletteElement), ..effects, KeepFocus])
     }
     // These dialogs are over each control.
     AddDialog(..) | ConfirmStop => (self, [])

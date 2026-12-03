@@ -259,7 +259,7 @@ test "an action of the palette closes it and does the same as its control" {
     // that had it before the palette.
     assert_eq(
       palette.take_page(),
-      [HideDialog(PaletteElement), KeepFocus, ..control.take_page()],
+      [HideDialog(PaletteElement), ..control.take_page(), KeepFocus],
     )
   }
 }

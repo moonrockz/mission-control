@@ -301,4 +301,11 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await hide.focus();
   await page.keyboard.press(shortcut);
   await expect(show).toBeFocused();
+
+  // The control that opened the palette goes away with the sidebar.
+  await show.click();
+  await page.getByRole("button", { name: /^Find/ }).click();
+  await page.keyboard.type("primary");
+  await page.keyboard.press("Enter");
+  await expect(show).toBeFocused();
 });
