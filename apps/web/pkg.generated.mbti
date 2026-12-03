@@ -21,7 +21,7 @@ pub fn project_of_hash(String) -> @app.ProjectId?
 
 pub fn retry_delay(Int32) -> Int32
 
-pub fn update(Model, Msg, @cmd.Emit[Msg], @proton_client.Client) -> (Model, @cmd.Cmd)
+pub fn update(Model, Msg, @cmd.Emit[Msg], Connection) -> (Model, @cmd.Cmd)
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -35,6 +35,16 @@ pub fn ViewKeyError::not_equal(Self, Self) -> Bool
 pub fn ViewKeyError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AddState {
+  Typing
+  Refused(String)
+  Sending
+}
+pub fn AddState::equal(Self, Self) -> Bool
+pub fn AddState::not_equal(Self, Self) -> Bool
+pub fn AddState::to_repr(Self) -> @debug.Repr
+
 pub struct Connection {
   client : @proton_client.Client
   run : async ((ConnectionState) -> Unit) -> Unit
@@ -58,7 +68,7 @@ pub fn ConnectionState::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum Dialog {
   NoDialog
-  AddDialog(path~ : String, error~ : String?, busy~ : Bool)
+  AddDialog(path~ : String, state~ : AddState)
   ConfirmStop
 }
 pub fn Dialog::add() -> Self

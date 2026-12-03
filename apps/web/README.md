@@ -28,6 +28,7 @@ The theme is the one of the operating system. The address of the page has the op
 - `connection.mbt` has the connection to the server.
 
 Each control sends a message (`Msg`), so a different control can do the same action.
+
 ## Connection
 
 `connection.mbt` gives the UI a Proton client over the SignalR hub of the server, and the loop that connects again. No other file of the UI names SignalR.

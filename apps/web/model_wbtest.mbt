@@ -277,10 +277,7 @@ test "a refused path keeps the text and shows the message of the server" {
   assert_eq(view.take_page(), [ShowDialog(add_dialog_id)])
   view.send(PathTyped("/code/reserch"))
   view.send(AddSubmitted)
-  assert_eq(
-    view.model.dialog,
-    AddDialog(path="/code/reserch", error=None, busy=true),
-  )
+  assert_eq(view.model.dialog, AddDialog(path="/code/reserch", state=Sending))
   // A second click, or text that the browser sends late, changes nothing.
   view.send(AddSubmitted)
   view.send(PathTyped("/code/r"))
@@ -290,16 +287,13 @@ test "a refused path keeps the text and shows the message of the server" {
     view.model.dialog,
     AddDialog(
       path="/code/reserch",
-      error=Some("The folder /code/reserch does not exist."),
-      busy=false,
+      state=Refused("The folder /code/reserch does not exist."),
     ),
   )
-  assert_eq(view.take_page(), [])
+  // The button has the focus, if the user sent the path with it.
+  assert_eq(view.take_page(), [FocusPath])
   view.send(PathTyped("/code/research"))
-  assert_eq(
-    view.model.dialog,
-    AddDialog(path="/code/research", error=None, busy=false),
-  )
+  assert_eq(view.model.dialog, AddDialog(path="/code/research", state=Typing))
 }
 
 ///|
@@ -310,7 +304,18 @@ test "a path with no text is not sent" {
   view.send(PathTyped("  "))
   view.send(AddSubmitted)
   assert_eq(view.waiting(), [])
-  assert_eq(view.model.dialog, AddDialog(path="  ", error=None, busy=false))
+  assert_eq(view.model.dialog, AddDialog(path="  ", state=Typing))
+}
+
+///|
+test "a path is not sent with no connection" {
+  let view = connected_view()
+  view.send(OpenDialog(Dialog::add()))
+  view.send(PathTyped("/code/new"))
+  view.send(ConnectionChanged(Reconnecting))
+  view.send(AddSubmitted)
+  assert_eq(view.waiting(), [])
+  assert_eq(view.model.dialog, AddDialog(path="/code/new", state=Typing))
 }
 
 ///|
@@ -326,7 +331,12 @@ test "an added project opens, and the dialog closes" {
   assert_eq(call.request, "{\"path\":\"/code/new\"}")
   (call.success)(reply.to_json().stringify())
   assert_eq(view.model.dialog, NoDialog)
-  assert_eq(view.take_page(), [HideDialog(add_dialog_id), PushHash(Some(id(3)))])
+  // The button that opened the dialog can be gone: the empty page had it.
+  assert_eq(view.take_page(), [
+    HideDialog(add_dialog_id),
+    PushHash(Some(id(3))),
+    KeepFocus,
+  ])
   // The event with the new list can come after the reply.
   assert_eq(view.model.open_project(), Some(added))
   assert_eq(view.waiting(), ["app:open_project"])
@@ -386,7 +396,7 @@ test "a lost connection keeps the text of the path" {
   view.send(AddSubmitted)
   view.send(ConnectionChanged(Reconnecting))
   view.lose("add_project")
-  guard view.model.dialog is AddDialog(path~, error=Some(error), busy=false) else {
+  guard view.model.dialog is AddDialog(path~, state=Refused(error)) else {
     fail("the dialog is \{@debug.to_string(view.model.dialog)}")
   }
   assert_eq(path, "/code/new")
@@ -421,7 +431,28 @@ test "a removed project leaves the list and the address" {
   (call.success)(project(1, "/code/research").to_json().stringify())
   assert_eq(view.model.projects, Some([project(2, "/work/docs")]))
   assert_true(view.model.open is None)
-  assert_eq(view.take_page(), [ReplaceHash(None)])
+  assert_eq(view.take_page(), [ReplaceHash(None), KeepFocus])
+}
+
+///|
+test "the focus stays in the page when a control of the list goes away" {
+  let view = connected_view()
+  let both = view.model.projects.unwrap()
+  // The time of a project changed, or a program added one.
+  view.send(ProjectsListed(both))
+  view.send(
+    ProjectsListed(ReadOnlyArray::from_array([..both, project(3, "/code/new")])),
+  )
+  assert_eq(view.take_page(), [])
+  view.send(ProjectsListed(both))
+  assert_eq(view.take_page(), [KeepFocus])
+  view.send(ProjectsListed([]))
+  assert_eq(view.take_page(), [KeepFocus])
+  // The empty page had a button.
+  view.send(ProjectsListed([]))
+  assert_eq(view.take_page(), [])
+  view.send(ProjectsListed(both))
+  assert_eq(view.take_page(), [KeepFocus])
 }
 
 ///|
@@ -443,6 +474,7 @@ test "a refused call shows the message of the server until the user closes it" {
   assert_eq(view.model.projects.unwrap().length(), 2)
   view.send(NoticeDismissed)
   assert_true(view.model.notice is None)
+  assert_eq(view.take_page(), [KeepFocus])
   view.send(ProjectOpened(id(1)))
   view.refuse("open_project", "The project list is not saved.")
   assert_eq(view.model.notice, Some("The project list is not saved."))
@@ -471,8 +503,13 @@ test "a confirmed stop stops Mission Control" {
   view.send(StopConfirmed)
   assert_eq(view.model.dialog, NoDialog)
   assert_eq(view.waiting(), ["app:stop_app"])
+  view.take_page() |> ignore
   view.reply("stop_app", @app.Stopping::{ })
   assert_eq(view.model.connection, Stopped)
+  assert_eq(view.take_page(), [EndConnection, KeepFocus])
+  // The event comes also.
+  view.send(AppStopping)
+  assert_eq(view.take_page(), [])
 }
 
 ///|
@@ -498,20 +535,22 @@ test "a refused stop shows the message" {
 
 ///|
 test "a view that ended closes its dialog and does not change" {
-  let ends : Array[(Msg, ConnectionState)] = [
-    (AppStopping, Stopped),
-    (ConnectionChanged(Stopped), Stopped),
-    (ConnectionChanged(Restarted), Restarted),
+  // Only the connection knows of a restart, and it ended before it told the view.
+  let closed : Array[Effect] = [HideDialog(add_dialog_id), KeepFocus]
+  let ends : Array[(Msg, ConnectionState, Array[Effect])] = [
+    (AppStopping, Stopped, [EndConnection, ..closed]),
+    (ConnectionChanged(Stopped), Stopped, closed),
+    (ConnectionChanged(Restarted), Restarted, closed),
   ]
   for row in ends {
-    let (msg, state) = row
+    let (msg, state, effects) = row
     let view = connected_view()
     view.send(OpenDialog(Dialog::add()))
     view.take_page() |> ignore
     view.send(msg)
     assert_eq(view.model.connection, state)
     assert_eq(view.model.dialog, NoDialog)
-    assert_eq(view.take_page(), [HideDialog(add_dialog_id)])
+    assert_eq(view.take_page(), effects)
     let ended = view.model
     view.send(ConnectionChanged(Reconnecting))
     view.send(ConnectionChanged(Connected))
@@ -556,17 +595,4 @@ test "the project of an address" {
   }
   assert_eq(hash_of_project(Some(id(3))), "#/projects/3")
   assert_eq(project_of_hash(hash_of_project(None)), None)
-}
-
-///|
-test "update gives the model of the step" {
-  let model = Model::Model(surface=Desktop)
-  let app : TestApp = { calls: [], }
-  let (next, _) = update(
-    model,
-    ConnectionChanged(Connected),
-    _ => @cmd.none,
-    app.client(),
-  )
-  assert_eq(next, step(model, ConnectionChanged(Connected)).0)
 }

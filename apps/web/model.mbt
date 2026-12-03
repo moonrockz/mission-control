@@ -2,14 +2,29 @@
 // effects. `update` makes a Rabbita command of each effect.
 
 ///|
+/// The path of a new project: the user types it, the server refused it with a text for
+/// the user, or the server has it and did not answer.
+#derive(Eq, Debug)
+pub(all) enum AddState {
+  Typing
+  Refused(String)
+  Sending
+}
+
+///|
+pub extend AddState with Eq::{equal, not_equal}
+
+///|
+pub extend AddState with @debug.Debug::{to_repr}
+
+///|
 /// The dialog that is open. Two dialogs are never open at the same time.
 #derive(Eq, Debug)
 pub(all) enum Dialog {
   NoDialog
   /// The field for the path of a new project. `path` is the text of the user, and
-  /// only the server knows its rules. `error` is the message for the last try.
-  /// `busy` is true while the server has the path.
-  AddDialog(path~ : String, error~ : String?, busy~ : Bool)
+  /// only the server knows its rules.
+  AddDialog(path~ : String, state~ : AddState)
   /// The question before Mission Control stops.
   ConfirmStop
 }
@@ -23,12 +38,20 @@ pub extend Dialog with @debug.Debug::{to_repr}
 ///|
 /// The dialog that adds a project, with an empty field.
 pub fn Dialog::add() -> Dialog {
-  AddDialog(path="", error=None, busy=false)
+  AddDialog(path="", state=Typing)
 }
 
 ///|
 /// The ID of the element of the dialog that adds a project.
 let add_dialog_id : String = "add-project-dialog"
+
+///|
+/// The ID of the field for the path in that dialog.
+let add_path_id : String = "add-path"
+
+///|
+/// The ID of the title of the main area. Each state of the view has one.
+let main_title_id : String = "main-title"
 
 ///|
 /// The ID of the element of the dialog that asks before a stop.
@@ -215,6 +238,12 @@ priv enum Effect {
   /// Sets the address. The browser cannot go back to the old one.
   ReplaceHash(@app.ProjectId?)
   SetTitle(String)
+  /// Puts the focus in the field for the path of a new project.
+  FocusPath
+  /// Puts the focus in the title of the main area, if the control that had it is gone.
+  KeepFocus
+  /// Ends the connection for good. It does not know why the server went away.
+  EndConnection
 }
 
 ///|
@@ -328,7 +357,24 @@ fn Model::end(
   connection : ConnectionState,
 ) -> (Model, Array[Effect]) {
   let (model, effects) = self.close_dialog()
-  ({ ..model, connection, notice: None, }, effects)
+  ({ ..model, connection, notice: None, }, [..effects, KeepFocus])
+}
+
+///|
+/// The list `next` has no control for something that the old list had one for. An
+/// empty list has a button in the main area.
+fn Model::loses_control(
+  self : Model,
+  next : ReadOnlyArray[@app.Project],
+) -> Bool {
+  guard self.projects is Some(projects) else { false }
+  if projects.is_empty() {
+    !next.is_empty()
+  } else {
+    !projects
+    .iter()
+    .all(old => next.iter().any(project => project.id == old.id))
+  }
 }
 
 ///|
@@ -356,12 +402,23 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     ConnectionChanged(Connecting | Reconnecting as connection) =>
       ({ ..model, connection, }, [])
     ConnectionFailed(text) => ({ ..model, notice: Some(text), }, [])
-    AppStopping => model.end(Stopped)
+    AppStopping => {
+      let (model, effects) = model.end(Stopped)
+      (model, [EndConnection, ..effects])
+    }
     InfoRead(info) => {
       let model = { ..model, info: Some(info), }
       (model, [SetTitle(model.page_title())])
     }
-    ProjectsListed(projects) => ({ ..model, projects: Some(projects), }, [])
+    ProjectsListed(projects) =>
+      (
+        { ..model, projects: Some(projects), },
+        if model.loses_control(projects) {
+          [KeepFocus]
+        } else {
+          []
+        },
+      )
     ProjectShown({ project, surface, }) =>
       if surface == model.surface {
         // The program that asks for it also records it.
@@ -387,15 +444,17 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     CloseDialog => model.close_dialog()
     PathTyped(path) =>
       match model.dialog {
-        AddDialog(busy=false, ..) =>
-          ({ ..model, dialog: AddDialog(path~, error=None, busy=false), }, [])
+        AddDialog(state=Typing | Refused(_), ..) =>
+          ({ ..model, dialog: AddDialog(path~, state=Typing), }, [])
         _ => (model, [])
       }
     AddSubmitted =>
       match model.dialog {
-        AddDialog(path~, busy=false, ..) if !path.trim().is_empty() =>
+        AddDialog(path~, state=Typing | Refused(_)) if model.connection
+          is Connected &&
+          !path.trim().is_empty() =>
           (
-            { ..model, dialog: AddDialog(path~, error=None, busy=true), },
+            { ..model, dialog: AddDialog(path~, state=Sending), },
             [Call(Add(path))],
           )
         _ => (model, [])
@@ -406,15 +465,15 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         let (shown, show) = closed
           .with_project(project)
           .show(project.id, record=true)
-        (shown, hide + show)
+        (shown, [..hide, ..show, KeepFocus])
       } else {
         // The user closed the dialog. The event `projects_changed` has the project.
         (model, [])
       }
     AddFailed(path~, failure) =>
       if model.waits_for(path) {
-        let error = Some(failure_text(failure))
-        ({ ..model, dialog: AddDialog(path~, error~, busy=false), }, [])
+        let state = Refused(failure_text(failure))
+        ({ ..model, dialog: AddDialog(path~, state~), }, [FocusPath])
       } else {
         (model, [])
       }
@@ -424,9 +483,9 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         projects.filter(project => project.id != id)
       })
       if model.open == Some(id) {
-        ({ ..model, projects, open: None, }, [ReplaceHash(None)])
+        ({ ..model, projects, open: None, }, [ReplaceHash(None), KeepFocus])
       } else {
-        ({ ..model, projects, }, [])
+        ({ ..model, projects, }, [KeepFocus])
       }
     }
     RemoveFailed(id, failure) =>
@@ -444,14 +503,14 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         (model, [])
       }
     CallFailed(failure) => (model.show_failure(failure), [])
-    NoticeDismissed => ({ ..model, notice: None, }, [])
+    NoticeDismissed => ({ ..model, notice: None, }, [KeepFocus])
   }
 }
 
 ///|
 /// The dialog waits for the answer of the server for this path.
 fn Model::waits_for(self : Model, path : String) -> Bool {
-  self.dialog is AddDialog(path=sent, busy=true, ..) && sent == path
+  self.dialog is AddDialog(path=sent, state=Sending) && sent == path
 }
 
 ///|
@@ -472,18 +531,22 @@ fn Model::with_project(self : Model, project : @app.Project) -> Model {
 fn Effect::command(
   self : Effect,
   emit : @cmd.Emit[Msg],
-  client : @proton_client.Client,
+  connection : Connection,
 ) -> @cmd.Cmd {
   match self {
     Call(call) =>
       @cmd.custom_cmd(scheduler => {
-        call.start(client, msg => scheduler.add(emit(msg)))
+        call.start(connection.client, msg => scheduler.add(emit(msg)))
       })
     ShowDialog(element) => @dialog.show(element)
     HideDialog(element) => @dialog.close(element)
     PushHash(project) => @nav.push_url(hash_of_project(project))
     ReplaceHash(project) => @nav.replace_url(hash_of_project(project))
     SetTitle(title) => @cmd.custom_cmd(_ => set_title(title))
+    FocusPath =>
+      @cmd.custom_cmd(_ => focus_element(add_path_id), kind=@cmd.after_render)
+    KeepFocus => keep_focus()
+    EndConnection => @cmd.custom_cmd(_ => (connection.stopped)())
   }
 }
 
@@ -492,14 +555,35 @@ extern "js" fn set_title(title : String) -> Unit =
   #| (title) => { document.title = title; }
 
 ///|
-/// The model after a message, and the command that does the rest. `client` calls the
-/// server.
+extern "js" fn focus_element(id : String) -> Unit =
+  #| (id) => { document.getElementById(id)?.focus(); }
+
+///|
+/// Puts the focus in the title of the main area, if no control has it after the next
+/// change of the page.
+fn keep_focus() -> @cmd.Cmd {
+  @cmd.custom_cmd(_ => keep_focus_in(main_title_id), kind=@cmd.after_render)
+}
+
+///|
+/// A control of a sheet that closes still has the focus, but it is inert.
+extern "js" fn keep_focus_in(id : String) -> Unit =
+  #| (id) => {
+  #|   const at = document.activeElement;
+  #|   if (!at || at === document.body || at.closest("[inert]")) {
+  #|     document.getElementById(id)?.focus({ preventScroll: true });
+  #|   }
+  #| }
+
+///|
+/// The model after a message, and the command that does the rest, with the connection
+/// to the server.
 pub fn update(
   model : Model,
   msg : Msg,
   emit : @cmd.Emit[Msg],
-  client : @proton_client.Client,
+  connection : Connection,
 ) -> (Model, @cmd.Cmd) {
   let (next, effects) = step(model, msg)
-  (next, @cmd.batch(effects.map(effect => effect.command(emit, client))))
+  (next, @cmd.batch(effects.map(effect => effect.command(emit, connection))))
 }

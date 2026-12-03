@@ -149,7 +149,10 @@ let page_styles : String =
   #|.mc-page dialog, .mc-page dialog::backdrop { transition:none !important; }
   #|/* The sheet has the focus when it opens, and its edge is no control. */
   #|.mc-page [data-slot="sidebar"]:focus-visible { outline:none !important; }
+  #|/* The title gets the focus when its control is gone, and it is no control. */
+  #|.mc-page h1:focus-visible { outline:none !important; }
   #|.mc-page button:not(:disabled) { cursor:pointer; }
+  #|.mc-page button[aria-disabled="true"] { cursor:not-allowed; opacity:0.5; }
   #|.mc-cut { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:pre; }
   #|.mc-path { display:flex; min-width:0; font-family:var(--mc-mono); font-size:0.75rem; font-weight:400; line-height:1.125rem; color:var(--rui-muted-foreground); }
   #|.mc-path > :first-child { flex:0 99999 auto; }
@@ -175,22 +178,18 @@ pub fn app(
   surface~ : @app.Surface,
 ) -> @rabbita.Val[@html.Html] {
   let client = connection.client
+  // `rui` gives the command that closes the sheet only to the view of the sidebar.
+  let close_sheet = Ref(@cmd.none)
   let (model, emit) = @rabbita.create_state_with_init(
     init=emit => (Model::Model(surface~), run_connection(connection, emit)),
-    update=(model, msg, emit) => {
-      let (next, command) = update(model, msg, emit, client)
-      // The connection does not know why the server went away.
-      let stopped = next.connection is Stopped && !(model.connection is Stopped)
-      if stopped {
-        let end = @cmd.custom_cmd(_ => (connection.stopped)())
-        (next, @cmd.batch([end, command]))
-      } else {
-        (next, command)
-      }
-    },
+    update=(model, msg, emit) => update(model, msg, emit, connection),
     subscriptions=(_, emit) => {
       let failed = error => emit(CallFailed(error))
       @sub.batch([
+        // A wide window has the sidebar, and no button for the sheet.
+        @sub.on_resize(
+          @cmd.Emit(_ => if is_wide() { close_sheet.val } else { @cmd.none }),
+        ),
         @sub.on_url_changed(
           @cmd.Emit(url => {
             let hash = match url.fragment {
@@ -224,7 +223,18 @@ pub fn app(
   @rui.sidebar_provider_with_input(
     input=model,
     style=["flex-direction:column;height:100%;min-height:0"],
-    (scope, model) => screen(scope, model, emit),
+    on_mobile_open_change=@cmd.Emit(open => {
+      if open {
+        @cmd.none
+      } else {
+        // `rui` gives the focus back after this command, if the button is there.
+        @cmd.custom_cmd(scheduler => scheduler.add(keep_focus()))
+      }
+    }),
+    (scope, model) => {
+      close_sheet.val = @rui.sidebar_close_mobile(scope)
+      screen(scope, model, emit)
+    },
   ).view(screen => {
     @rui.theme(class="mc-page", style=[theme_tokens], [
       @html.style_tag(@html.text(page_styles)),
@@ -232,6 +242,11 @@ pub fn app(
     ])
   })
 }
+
+///|
+/// The window has space for the sidebar. The limit is the one in `page_styles`.
+extern "js" fn is_wide() -> Bool =
+  #| () => matchMedia("(min-width:48rem)").matches
 
 ///|
 /// Runs the connection until it ends. An error means that it cannot try at all.
@@ -538,7 +553,7 @@ fn message_view(
       "display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:0.5rem;padding:2rem 1.5rem;text-align:center",
     ],
     [
-      @html.h1(style=[title_style], title),
+      main_title(title),
       if text.is_empty() {
         @html.nothing
       } else {
@@ -551,6 +566,17 @@ fn message_view(
 
 ///|
 let title_style : String = "margin:0;font-size:1.125rem;line-height:1.625rem;font-weight:600;overflow-wrap:anywhere"
+
+///|
+/// The title of the main area. It gets the focus when the control that had it is gone.
+fn main_title(text : String) -> @html.Html {
+  @html.h1(
+    id=main_title_id,
+    style=[title_style],
+    attrs=@html.Attrs::build().tabindex(-1),
+    text,
+  )
+}
 
 ///|
 let text_style : String = "margin:0;color:var(--rui-muted-foreground);font-size:0.875rem;line-height:1.375rem;text-wrap:pretty"
@@ -580,7 +606,7 @@ fn project_view(
       "display:flex;flex-direction:column;gap:0.75rem;max-width:48rem;padding:1.5rem",
     ],
     [
-      @html.h1(style=[title_style], project.name),
+      main_title(project.name),
       @html.p(
         style=[
           text_style, "font-family:var(--mc-mono);font-size:0.8125rem;overflow-wrap:anywhere;white-space:pre-wrap",
@@ -621,7 +647,7 @@ fn end_view(text : EndText) -> @html.Html {
       ],
       attrs=@html.Attrs::build().role("alert"),
       [
-        @html.h1(style=[title_style], text.title),
+        main_title(text.title),
         @html.p(style=[text_style, "max-width:30rem"], [
           @html.text(text.before),
           @html.code(
@@ -655,7 +681,7 @@ fn status_bar(model : Model) -> @html.Html {
     None => @html.nothing
   }
   let version = match model.info {
-    Some(info) => @html.span("v\{info.version}")
+    Some(info) => @html.span(info.version.to_string())
     None => @html.nothing
   }
   @html.footer(
@@ -697,8 +723,7 @@ fn add_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     attrs=@html.Attrs::build().aria_labelledby("add-title"),
     style=["width:min(calc(100% - 2rem),30rem)"],
     match model.dialog {
-      AddDialog(path~, error~, busy~) =>
-        add_form(path, error, busy, model.connection, emit)
+      AddDialog(path~, state~) => add_form(path, state, model.connection, emit)
       _ => @html.nothing
     },
   )
@@ -707,13 +732,12 @@ fn add_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 ///|
 fn add_form(
   path : String,
-  error : String?,
-  busy : Bool,
+  state : AddState,
   connection : ConnectionState,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let (note_id, note) = match error {
-    Some(text) =>
+  let (note_id, note) = match state {
+    Refused(text) =>
       (
         "add-path-error",
         @rui.field_error(
@@ -722,7 +746,7 @@ fn add_form(
           text,
         ),
       )
-    None =>
+    Typing | Sending =>
       (
         "add-path-help",
         @rui.field_description(
@@ -732,16 +756,18 @@ fn add_form(
       )
   }
   let connected = connection is Connected
+  let refused = state is Refused(_)
+  let busy = state is Sending
   @html.form(on_submit=emit(AddSubmitted), [
     @rui.dialog_header(@rui.dialog_title(id="add-title", "Add a project")),
-    @rui.field(invalid=error is Some(_), [
-      @rui.field_label(for_="add-path", "Folder path"),
+    @rui.field(invalid=refused, [
+      @rui.field_label(for_=add_path_id, "Folder path"),
       @rui.input(
-        id="add-path",
+        id=add_path_id,
         value=path,
         read_only=busy,
         required=true,
-        invalid=error is Some(_),
+        invalid=refused,
         autofocus=true,
         auto_complete="off",
         on_input=@cmd.Emit(text => emit(PathTyped(text))),
@@ -757,7 +783,8 @@ fn add_form(
       @rui.button(variant=Outline, on_click=emit(CloseDialog), "Cancel"),
       @rui.button(
         type_="submit",
-        disabled=busy || !connected,
+        // A disabled button loses the focus. `step` ignores a submit that cannot be.
+        attrs=disabled_attrs(busy || !connected),
         // The dialog is over the status bar, so the button has the state.
         if !connected {
           connection_text(connection)
@@ -769,6 +796,17 @@ fn add_form(
       ),
     ]),
   ])
+}
+
+///|
+/// The attributes of a button that keeps the focus when the user cannot use it.
+fn disabled_attrs(disabled : Bool) -> @html.Attrs {
+  let attrs = @html.Attrs::build()
+  if disabled {
+    attrs.aria_disabled("true")
+  } else {
+    attrs
+  }
 }
 
 ///|
