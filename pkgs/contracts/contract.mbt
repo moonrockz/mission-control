@@ -337,6 +337,21 @@ pub impl Show for Version with fn output(self, logger) {
 }
 
 ///|
+/// The JSON form of a version is its text, such as `"0.0.2"`.
+pub impl ToJson for Version with fn to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
+pub impl @json.FromJson for Version with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  Version::Version(text) catch {
+    InvalidVersion(text) =>
+      raise path.error("\"\{text}\" is not a version such as 1.2.3")
+  }
+}
+
+///|
 /// The version text of this module. `scripts/versions.mbtx` sets it to the
 /// workspace version.
 let current_version : String = "0.4.0"
@@ -354,6 +369,49 @@ pub fn Version::current() -> Version {
 /// The version of this module. It matches the workspace version.
 pub fn version() -> Version {
   Version::current()
+}
+
+///|
+/// How a build is published.
+#derive(Eq, Debug)
+pub(all) enum Channel {
+  Stable
+  Insiders
+  Nightly
+}
+
+///|
+/// The name of the channel: `stable`, `insiders` or `nightly`.
+pub fn Channel::name(self : Channel) -> String {
+  match self {
+    Stable => "stable"
+    Insiders => "insiders"
+    Nightly => "nightly"
+  }
+}
+
+///|
+/// The channel of this build. A build from the repository is `Stable`.
+pub fn Channel::current() -> Channel {
+  Stable
+}
+
+///|
+/// The JSON form of a channel is its name.
+pub impl ToJson for Channel with fn to_json(self) {
+  Json::string(self.name())
+}
+
+///|
+pub impl @json.FromJson for Channel with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  match text {
+    "stable" => Stable
+    "insiders" => Insiders
+    "nightly" => Nightly
+    _ =>
+      raise path.error("\"\{text}\" is not one of: stable, insiders, nightly")
+  }
 }
 
 ///|
@@ -418,3 +476,21 @@ pub extend Version with @debug.Debug::{to_repr}
 
 ///|
 pub extend Version with Show::{output}
+
+///|
+pub extend Version with ToJson::{to_json}
+
+///|
+pub extend Version with @json.FromJson::{from_json}
+
+///|
+pub extend Channel with Eq::{not_equal, equal}
+
+///|
+pub extend Channel with @debug.Debug::{to_repr}
+
+///|
+pub extend Channel with ToJson::{to_json}
+
+///|
+pub extend Channel with @json.FromJson::{from_json}

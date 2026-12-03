@@ -11,3 +11,7 @@ license = "Apache-2.0"
 keywords = [ "mission-control", "contract", "cli" ]
 
 readme = "README.md"
+
+import {
+  "moonbit-community/proton_contract@0.11.1",
+}

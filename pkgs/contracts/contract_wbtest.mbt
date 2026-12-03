@@ -123,3 +123,50 @@ test "versions: three parts without leading zeros" {
     assert_eq(refused, Some(InvalidVersion(text)), msg=text)
   }
 }
+
+///|
+test "the channel of a build from the repository is stable" {
+  assert_eq(Channel::current(), Stable)
+}
+
+///|
+test "channel names and their JSON" {
+  for
+    item in [
+      (Channel::Stable, "stable"),
+      (Insiders, "insiders"),
+      (Nightly, "nightly"),
+    ] {
+    let (channel, name) = item
+    assert_eq(channel.name(), name)
+    assert_eq(channel.to_json(), Json::string(name))
+    let read : Channel = @json.from_json(Json::string(name))
+    assert_eq(read, channel)
+  }
+  let refused = try {
+    let _ : Channel = @json.from_json(Json::string("Stable"))
+  } catch {
+    _ => true
+  } noraise {
+    _ => false
+  }
+  assert_true(refused)
+}
+
+///|
+test "the JSON of a version is its text" {
+  let version = Version::Version("1.20.3")
+  assert_eq(version.to_json(), Json::string("1.20.3"))
+  let read : Version = @json.from_json(Json::string("1.20.3"))
+  assert_eq(read, version)
+  for json in [Json::string("1.2"), Json::number(1)] {
+    let refused = try {
+      let _ : Version = @json.from_json(json)
+    } catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    assert_true(refused, msg=json.stringify())
+  }
+}

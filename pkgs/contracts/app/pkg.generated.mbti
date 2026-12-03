@@ -1,0 +1,243 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-contracts/app"
+
+import {
+  "moonbit-community/proton_contract",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts",
+}
+
+// Values
+pub let add_project : @proton_contract.Command[AddProject, AddedProject]
+
+pub let app_info : @proton_contract.Command[@proton_contract.EmptyRequest, AppInfo]
+
+pub let app_stopping : @proton_contract.Event[Stopping]
+
+pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
+
+pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
+
+pub let open_project : @proton_contract.Command[ProjectId, Project]
+
+pub let project_shown : @proton_contract.Event[ShownProject]
+
+pub let projects_changed : @proton_contract.Event[Array[Project]]
+
+pub let remove_project : @proton_contract.Command[ProjectId, Project]
+
+pub let server_commands : ReadOnlyArray[String]
+
+pub let show_project : @proton_contract.Command[ShownProject, Project]
+
+pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopping]
+
+pub fn wire_name(String) -> String
+
+// Errors
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror InstanceNameError {
+  InvalidInstanceName(text~ : String, rule~ : InstanceNameRule)
+}
+pub fn InstanceNameError::equal(Self, Self) -> Bool
+pub fn InstanceNameError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InstanceNameError::not_equal(Self, Self) -> Bool
+pub fn InstanceNameError::to_json(Self) -> @json.Json
+pub fn InstanceNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror ProjectIdError {
+  BelowOne(Int32)
+}
+pub fn ProjectIdError::equal(Self, Self) -> Bool
+pub fn ProjectIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProjectIdError::not_equal(Self, Self) -> Bool
+pub fn ProjectIdError::to_json(Self) -> @json.Json
+pub fn ProjectIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror UnixMillisError {
+  BelowZero(Int64)
+}
+pub fn UnixMillisError::equal(Self, Self) -> Bool
+pub fn UnixMillisError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UnixMillisError::not_equal(Self, Self) -> Bool
+pub fn UnixMillisError::to_json(Self) -> @json.Json
+pub fn UnixMillisError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AddProject {
+  path : String
+}
+pub fn AddProject::equal(Self, Self) -> Bool
+pub fn AddProject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AddProject::not_equal(Self, Self) -> Bool
+pub fn AddProject::to_json(Self) -> @json.Json
+pub fn AddProject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AddedProject {
+  project : Project
+  addition : Addition
+}
+pub fn AddedProject::equal(Self, Self) -> Bool
+pub fn AddedProject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AddedProject::not_equal(Self, Self) -> Bool
+pub fn AddedProject::to_json(Self) -> @json.Json
+pub fn AddedProject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Addition {
+  New
+  AlreadyListed
+}
+pub fn Addition::equal(Self, Self) -> Bool
+pub fn Addition::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Addition::not_equal(Self, Self) -> Bool
+pub fn Addition::to_json(Self) -> @json.Json
+pub fn Addition::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Addition
+pub impl @json.ToJson for Addition
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AppInfo {
+  instance : InstanceName
+  version : @mission-control-contracts.Version
+}
+pub fn AppInfo::equal(Self, Self) -> Bool
+pub fn AppInfo::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AppInfo::not_equal(Self, Self) -> Bool
+pub fn AppInfo::to_json(Self) -> @json.Json
+pub fn AppInfo::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ChosenFolder {
+  path : String?
+}
+pub fn ChosenFolder::equal(Self, Self) -> Bool
+pub fn ChosenFolder::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChosenFolder::not_equal(Self, Self) -> Bool
+pub fn ChosenFolder::to_json(Self) -> @json.Json
+pub fn ChosenFolder::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChosenFolder
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FolderState {
+  Present
+  Missing
+}
+pub fn FolderState::equal(Self, Self) -> Bool
+pub fn FolderState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn FolderState::not_equal(Self, Self) -> Bool
+pub fn FolderState::to_json(Self) -> @json.Json
+pub fn FolderState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for FolderState
+pub impl @json.ToJson for FolderState
+
+#derive(Eq, @debug.Debug)
+type InstanceName
+pub fn InstanceName::InstanceName(String) -> Self raise InstanceNameError
+pub fn InstanceName::dev() -> Self
+pub fn InstanceName::equal(Self, Self) -> Bool
+pub fn InstanceName::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InstanceName::not_equal(Self, Self) -> Bool
+pub fn InstanceName::of_channel(@mission-control-contracts.Channel) -> Self
+pub fn InstanceName::to_json(Self) -> @json.Json
+pub fn InstanceName::to_repr(Self) -> @debug.Repr
+pub fn InstanceName::to_string(Self) -> String
+pub impl @json.FromJson for InstanceName
+pub impl @json.ToJson for InstanceName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstanceNameRule {
+  Length
+  FirstCharacter
+  Characters
+}
+pub fn InstanceNameRule::equal(Self, Self) -> Bool
+pub fn InstanceNameRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InstanceNameRule::not_equal(Self, Self) -> Bool
+pub fn InstanceNameRule::to_json(Self) -> @json.Json
+pub fn InstanceNameRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for InstanceNameRule
+pub impl @json.ToJson for InstanceNameRule
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Project {
+  id : ProjectId
+  name : String
+  parent : String?
+  path : String
+  folder : FolderState
+  added : UnixMillis
+  opened : UnixMillis?
+}
+pub fn Project::equal(Self, Self) -> Bool
+pub fn Project::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Project::not_equal(Self, Self) -> Bool
+pub fn Project::to_json(Self) -> @json.Json
+pub fn Project::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Project
+
+#derive(Eq, @debug.Debug)
+type ProjectId
+pub fn ProjectId::ProjectId(Int32) -> Self raise ProjectIdError
+pub fn ProjectId::equal(Self, Self) -> Bool
+pub fn ProjectId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProjectId::not_equal(Self, Self) -> Bool
+pub fn ProjectId::to_int(Self) -> Int32
+pub fn ProjectId::to_json(Self) -> @json.Json
+pub fn ProjectId::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProjectId
+pub impl @json.ToJson for ProjectId
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ShownProject {
+  project : ProjectId
+  surface : Surface
+}
+pub fn ShownProject::equal(Self, Self) -> Bool
+pub fn ShownProject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ShownProject::not_equal(Self, Self) -> Bool
+pub fn ShownProject::to_json(Self) -> @json.Json
+pub fn ShownProject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Stopping {
+}
+pub fn Stopping::equal(Self, Self) -> Bool
+pub fn Stopping::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Stopping::not_equal(Self, Self) -> Bool
+pub fn Stopping::to_json(Self) -> @json.Json
+pub fn Stopping::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Surface {
+  Browser
+  Desktop
+}
+pub fn Surface::equal(Self, Self) -> Bool
+pub fn Surface::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Surface::not_equal(Self, Self) -> Bool
+pub fn Surface::to_json(Self) -> @json.Json
+pub fn Surface::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Surface
+pub impl @json.ToJson for Surface
+
+#derive(Eq, @debug.Debug)
+type UnixMillis
+pub fn UnixMillis::UnixMillis(Int64) -> Self raise UnixMillisError
+pub fn UnixMillis::equal(Self, Self) -> Bool
+pub fn UnixMillis::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UnixMillis::not_equal(Self, Self) -> Bool
+pub fn UnixMillis::to_int64(Self) -> Int64
+pub fn UnixMillis::to_json(Self) -> @json.Json
+pub fn UnixMillis::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for UnixMillis
+pub impl @json.ToJson for UnixMillis
+
+// Type aliases
+
+// Traits

@@ -31,3 +31,47 @@ its Proton command ID (`proton_id()`: the path joined with `.`, such as
 (`description()`). `commands` lists every command and `nouns` lists the
 top-level nouns, in help order. `Noun::commands()` lists the commands of one
 noun.
+
+`Channel::current()` gives the channel of the build: `Stable`, `Insiders` or
+`Nightly`. A build from the repository is `Stable`. `Channel::name()` gives the
+name, such as `stable`.
+
+## App commands
+
+The package `moonrockz/mission-control-contracts/app` has one typed definition of
+each command and event that the server, the web UI, the CLI and the desktop app
+exchange. The definitions use `moonbit-community/proton_contract`.
+
+| Command | Request | Reply |
+| --- | --- | --- |
+| `app_info` | `EmptyRequest` | `AppInfo` |
+| `list_projects` | `EmptyRequest` | `Array[Project]` |
+| `add_project` | `AddProject` | `AddedProject` |
+| `open_project` | `ProjectId` | `Project` |
+| `remove_project` | `ProjectId` | `Project` |
+| `show_project` | `ShownProject` | `Project` |
+| `stop_app` | `EmptyRequest` | `Stopping` |
+| `choose_folder` | `EmptyRequest` | `ChosenFolder` |
+
+| Event | Payload |
+| --- | --- |
+| `projects_changed` | `Array[Project]` |
+| `project_shown` | `ShownProject` |
+| `app_stopping` | `Stopping` |
+
+The server has each command in `server_commands`. Only the window of the desktop
+app has `choose_folder`. `wire_name(name)` gives the name between the server and
+a view, such as `app:add_project`.
+
+These types have rules. Their constructors raise a typed error, and reading them
+from JSON uses the same rules:
+
+| Type | Rule | JSON |
+| --- | --- | --- |
+| `InstanceName` | 1 to 32 lower-case letters, digits and hyphens, with a letter at the start | `"review-42"` |
+| `ProjectId` | A whole number from 1 | `3` |
+| `UnixMillis` | Milliseconds since 1970, from 0 | `"1764720000000"` |
+
+The JSON form of an enum is its name in lower case, such as `"desktop"` or
+`"already_listed"`. A field without a value is absent. When a value is read, the
+field can also be `null`.
