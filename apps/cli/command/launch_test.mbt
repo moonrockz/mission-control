@@ -550,7 +550,7 @@ async test "desktop starts the app and says how to stop the server" {
   let fake = launcher()
   let outcome = @command.execute(["desktop"], fake.host())
   assert_eq(fake.calls, ["desktop \{channel.to_string()}"])
-  assert_eq(stdout(outcome), ["Opened the window of Mission Control."])
+  assert_eq(stdout(outcome), ["Started the desktop app."])
   assert_eq(stderr(outcome), [
     "Mission Control \{own} is running at http://127.0.0.1:3090.",
     "It continues when you close the window. To stop it: mission-control stop",

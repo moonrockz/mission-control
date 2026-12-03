@@ -292,7 +292,7 @@ async fn desktop(
       address,
       project,
     }),
-    "Opened the window of Mission Control.",
+    "Started the desktop app.",
   )
   writer.message(
     "It continues when you close the window. To stop it: mission-control stop\{selection.option}",

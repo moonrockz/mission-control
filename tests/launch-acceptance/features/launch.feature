@@ -70,7 +70,7 @@ Feature: Launch commands
     Then the command exits with 0
     And the app in "/base/desktop/review-42" gets the arguments "--instance review-42"
     And the instances that run are "review-42"
-    And standard output is the line "Opened the window of Mission Control."
+    And standard output is the line "Started the desktop app."
     And standard error has "Mission Control VERSION is running at http://127.0.0.1:SERVER_PORT."
 
   Scenario: Window with a server that runs
