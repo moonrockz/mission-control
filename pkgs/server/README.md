@@ -137,7 +137,8 @@ random bytes, and gives them to the package.
 - `FolderPath::FolderPath(text, platform)` parses an absolute path and removes
   `.`, `..` and repeated or trailing separators. On Windows it reads drive paths
   (`C:\a`, `C:/a`), `\\?\` paths and UNC paths, and writes the drive letter in
-  upper case. `FolderPath::resolve(text, base)` reads a relative path from a
+  upper case. One pair of double quotes around a Windows path is permitted,
+  because "Copy as path" gives it. `FolderPath::resolve(text, base)` reads a relative path from a
   base folder. `same_folder` and `contains` compare paths. Windows ignores the
   case of letters. Linux and macOS compare the exact text.
 

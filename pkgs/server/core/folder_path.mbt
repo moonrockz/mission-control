@@ -196,12 +196,26 @@ fn fold_names(start : Array[String], more : Array[String]) -> Array[String] {
 }
 
 ///|
-/// Parses an absolute folder path and makes it clean.
+/// The path in a text of a person. "Copy as path" in the Windows Explorer gives a path
+/// in double quotes, and no name on Windows can have a quote. So one pair around the
+/// text is not a part of the path there.
+fn unquoted(text : String, platform : Platform) -> String raise FolderPathError {
+  let path = match (platform, text) {
+    (Windows, ['"', .. path, '"']) => path.to_owned()
+    _ => text
+  }
+  guard path != "" else { raise EmptyPath }
+  path
+}
+
+///|
+/// Parses an absolute folder path and makes it clean. On Windows, the text can have
+/// one pair of double quotes around the path.
 pub fn FolderPath::FolderPath(
   text : String,
   platform : Platform,
 ) -> FolderPath raise FolderPathError {
-  guard text != "" else { raise EmptyPath }
+  let text = unquoted(text, platform)
   match classify(text, platform) {
     Absolute(root~, rest~) =>
       {
@@ -216,13 +230,14 @@ pub fn FolderPath::FolderPath(
 ///|
 /// Reads a path from a base folder. An absolute text gives its own folder and
 /// ignores the base. A relative text starts at the base. On Windows, a text
-/// with a root and no drive (`\a`) uses the drive or share of the base.
+/// with a root and no drive (`\a`) uses the drive or share of the base, and the
+/// text can have one pair of double quotes around the path.
 pub fn FolderPath::resolve(
   text : String,
   base : FolderPath,
 ) -> FolderPath raise FolderPathError {
-  guard text != "" else { raise EmptyPath }
   let platform = base.platform
+  let text = unquoted(text, platform)
   match classify(text, platform) {
     Absolute(root~, rest~) =>
       {

@@ -268,6 +268,48 @@ test "folder path errors" {
 }
 
 ///|
+test "a Windows path can be in one pair of double quotes" {
+  // "Copy as path" in the Explorer gives this form.
+  assert_eq(win("\"C:\\code\\docs\"").to_string(), "C:\\code\\docs")
+  assert_eq(win("\"\\\\server\\share\"").to_string(), "\\\\server\\share")
+  let base = win("D:\\Code")
+  assert_eq(
+    @core.FolderPath::resolve("\"C:\\code\\my docs\"", base).to_string(),
+    "C:\\code\\my docs",
+  )
+  assert_eq(
+    @core.FolderPath::resolve("\"..\\docs\"", base).to_string(),
+    "D:\\docs",
+  )
+  assert_eq(path_error("\"\"", Windows), Some(EmptyPath))
+  assert_eq(resolve_error("\"\"", base), Some(EmptyPath))
+  // The error has the path without the quotes.
+  assert_eq(path_error("\"docs\"", Windows), Some(RelativePath("docs")))
+  // Each other form is no pair.
+  for
+    text in [
+      "\"", "\"C:\\code", "\"\"C:\\code\"\"", "'C:\\code'", " \"C:\\code\"",
+    ] {
+    assert_true(path_error(text, Windows) is Some(RelativePath(_)), msg=text)
+  }
+}
+
+///|
+test "a double quote is a character of a name on macOS and Linux" {
+  for platform in [@core.Platform::MacOs, Linux] {
+    assert_eq(
+      path_error("\"/code\"", platform),
+      Some(RelativePath("\"/code\"")),
+    )
+  }
+  assert_eq(linux("/\"code\"").name(), "\"code\"")
+  assert_eq(
+    @core.FolderPath::resolve("\"code\"", linux("/a")).to_string(),
+    "/a/\"code\"",
+  )
+}
+
+///|
 test "windows verbatim and drive paths" {
   let verbatim = win("\\\\?\\c:\\Code\\Docs\\")
   assert_eq(verbatim.to_string(), "C:\\Code\\Docs")
