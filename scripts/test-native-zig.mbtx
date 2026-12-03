@@ -1,0 +1,95 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Run the native tests with the C compiler of zig-cross, without the alignment check
+/// of zig.
+///
+/// Usage: `mise run test:native-zig`. The task runs this script in `zig-cross exec host`,
+/// which sets `MOON_CC` to its wrapper of `zig cc`.
+///
+/// A debug build of `zig cc` stops the program at a store to an address that is not
+/// aligned. MoonBit writes such stores for `FixedArray::unsafe_write_uint32_be`, and the
+/// processors that we support permit them. The WebSocket client of `moonbitlang/async`
+/// uses one when it answers a close frame, so a test failed when its client read that
+/// frame before the test ended. The other checks of zig stay on.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+/// The folder of the compiler wrapper. The file has the name `cc`, as the wrapper of
+/// zig-cross has.
+let folder : String = "_build/zig-test"
+
+///|
+/// The wrapper: the compiler of zig-cross with the alignment check off. The flag is the
+/// last argument, so no other flag puts the check on again.
+fn wrapper(compiler : String) -> String {
+  let quoted = compiler.replace_all(old="'", new="'\''")
+  "#!/bin/sh\nexec '\{quoted}' \"$@\" -fno-sanitize=alignment\n"
+}
+
+///|
+async fn main {
+  guard @env.args().length() == 1 else {
+    eprintln("Usage: mise run test:native-zig")
+    ExitCode::Usage.exit()
+    return
+  }
+  guard @env.get_env_var("MOON_CC") is Some(compiler) else {
+    eprintln(
+      "❌ MOON_CC has no value. Run `mise run test:native-zig`, which sets it.",
+    )
+    ExitCode::Usage.exit()
+    return
+  }
+  @fs.mkdir(folder, recursive=true, permission=0o755, allow_exist=true)
+  let path = "\{folder}/cc"
+  @fs.write_file(path, wrapper(compiler), create_mode=CreateOrTruncate)
+  @fs.chmod(path, 0o755)
+  let code = @process.run(
+    "moonx",
+    ["scripts/test.mbtx", "native"],
+    extra_env={ "MOON_CC": @fs.realpath(path) },
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+test "the wrapper runs the compiler with the alignment check off" {
+  assert_eq(
+    wrapper("/a b/it's/cc"),
+    "#!/bin/sh\nexec '/a b/it'\''s/cc' \"$@\" -fno-sanitize=alignment\n",
+  )
+}

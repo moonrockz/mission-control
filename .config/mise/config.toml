@@ -159,7 +159,7 @@ run = "moonx scripts/dist.mbtx pack"
 
 [tasks."test:native-zig"]
 description = "Run the native tests with zig as the C compiler (the host wrapper of zig-cross)"
-run = "moonx moonrockz/zig-cross@0.4.1 exec host -- moonx scripts/test.mbtx native"
+run = "moonx moonrockz/zig-cross@0.4.1 exec host -- moonx scripts/test-native-zig.mbtx"
 
 [tasks."test:launch"]
 description = "Run the launch scenarios with the real mission-control command (args: native | wasm; default: both)"
