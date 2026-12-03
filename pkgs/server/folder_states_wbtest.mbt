@@ -195,3 +195,86 @@ async test "a read that ends while a call starts to wait is not missed" {
     }
   })
 }
+
+///|
+async test "an old read does not replace a newer state" {
+  with_limited_folder("mc-states-old-", async fn(folder) {
+    let item = @core.FolderPath(folder, test_platform())
+    let release = Ref(false)
+    let answered = Ref(false)
+    let started = Ref(0)
+    let check = async fn(_ : @core.FolderPath) -> @app.FolderState noraise {
+      started.val += 1
+      while !release.val {
+        @async.sleep(1)
+      }
+      answered.val = true
+      Missing
+    }
+    @async.with_task_group(async fn(group) {
+      let states = FolderStates(group, check~, limit_millis=100)
+      // The read starts, and then a call finds the folder.
+      group.spawn_bg(() => states.refresh([item]))
+      while started.val == 0 {
+        @async.sleep(1)
+      }
+      states.record_present(item)
+      // The limit of the first call, and then the late answer.
+      @async.sleep(200)
+      assert_eq(states.state_of(item), Present)
+      release.val = true
+      while !answered.val {
+        @async.sleep(1)
+      }
+      @async.sleep(1)
+      assert_eq(states.state_of(item), Present)
+      // The next call does not share the old read.
+      states.refresh([item])
+      assert_eq(started.val, 2)
+      assert_eq(states.state_of(item), Missing)
+    })
+  })
+}
+
+///|
+async test "an old read does not end the read that follows it" {
+  with_limited_folder("mc-states-next-", async fn(folder) {
+    let item = @core.FolderPath(folder, test_platform())
+    // The number of the checks that can answer, and their answers in order.
+    let released = Ref(0)
+    let started = Ref(0)
+    let check = async fn(_ : @core.FolderPath) -> @app.FolderState noraise {
+      started.val += 1
+      let number = started.val
+      while released.val < number {
+        @async.sleep(1)
+      }
+      if number == 1 {
+        Missing
+      } else {
+        Present
+      }
+    }
+    @async.with_task_group(async fn(group) {
+      let states = FolderStates(group, check~, limit_millis=2000)
+      group.spawn_bg(() => states.refresh([item]))
+      while started.val < 1 {
+        @async.sleep(1)
+      }
+      states.record_present(item)
+      group.spawn_bg(() => states.refresh([item]))
+      while started.val < 2 {
+        @async.sleep(1)
+      }
+      released.val = 1
+      @async.sleep(20)
+      // The second read still runs, so a call shares it.
+      group.spawn_bg(() => states.refresh([item]))
+      @async.sleep(20)
+      assert_eq(started.val, 2)
+      released.val = 2
+      @async.sleep(20)
+      assert_eq(states.state_of(item), Present)
+    })
+  })
+}

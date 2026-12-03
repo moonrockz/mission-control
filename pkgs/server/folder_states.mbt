@@ -18,8 +18,8 @@ priv struct StateRead {
 ///
 /// The system can need a long time for one folder, and a read that started does
 /// not end when its task is cancelled. So no call owns a read. The reads run in a
-/// task group, and a call waits for them for a limited time. At most one read
-/// runs for a folder: a later call shares it.
+/// task group, and a call waits for them for a limited time. A folder has one
+/// current read, and a later call shares it.
 ///
 /// **End of the server.** The group must live longer than the last call. When
 /// its body ends, the group cancels the reads, but `moonbitlang/async` also then
@@ -34,6 +34,7 @@ priv struct FolderStates {
   limit_millis : Int32
   /// The keys of both maps are the texts of the paths.
   known : Map[String, @app.FolderState]
+  /// The current read of each folder.
   reads : Map[String, StateRead]
 }
 
@@ -70,13 +71,29 @@ fn FolderStates::read(
   self.reads[key] = read
   (self.spawn)(async fn() {
     defer {
-      self.reads.remove(key)
+      if self.is_current(key, read) {
+        self.reads.remove(key)
+      }
       read.ended = true
       read.end.broadcast()
     }
-    self.known[key] = (self.check)(folder)
+    let state = (self.check)(folder)
+    if self.is_current(key, read) {
+      self.known[key] = state
+    }
   })
   read
+}
+
+///|
+/// True while no newer state replaced the read. Only the current read of a folder
+/// can change the known state.
+fn FolderStates::is_current(
+  self : FolderStates,
+  key : String,
+  read : StateRead,
+) -> Bool {
+  self.reads.get(key) is Some(current) && physical_equal(current, read)
 }
 
 ///|
@@ -104,7 +121,7 @@ async fn FolderStates::refresh(
     _ => ()
   }
   for item in reads {
-    if !item.1.ended {
+    if !item.1.ended && self.is_current(item.0, item.1) {
       self.known[item.0] = Missing
     }
   }
@@ -125,12 +142,15 @@ async fn StateRead::wait(self : StateRead, limit_millis : Int32) -> Unit {
 }
 
 ///|
-/// Records that a call found the folder.
+/// Records that a call found the folder. This is newer than the answer of a read
+/// that runs, so that answer does not count.
 fn FolderStates::record_present(
   self : FolderStates,
   folder : @core.FolderPath,
 ) -> Unit {
-  self.known[folder.to_string()] = Present
+  let key = folder.to_string()
+  self.known[key] = Present
+  self.reads.remove(key)
 }
 
 ///|
