@@ -50,9 +50,12 @@ async fn find_in(
     match server.look() {
       Answers => return Some(server)
       Silent => return None
-      // Then another program can start a new server.
-      Stops => if !wait_for_lock(folder, end) { return None }
+      // Each look reads the record again. Another program can start a new server at
+      // once, and then no look sees a free lock.
+      Stops => ()
     }
+    guard @async.now() < end else { return None }
+    @async.sleep(look_delay.millis())
   }
 }
 
@@ -132,19 +135,4 @@ async fn lock_is_free(folder : @core.InstanceFolder) -> Bool {
     file.unlock()
   }
   is_free
-}
-
-///|
-/// Waits until no server of the instance runs. Gives false when one still runs at the
-/// end, a time of `@async.now`.
-async fn wait_for_lock(
-  folder : @core.InstanceFolder,
-  end : Int64,
-) -> Bool noraise {
-  for ;; {
-    let is_free = lock_is_free(folder) catch { _ => false }
-    guard !is_free else { return true }
-    guard @async.now() < end else { return false }
-    @async.sleep(look_delay.millis())
-  }
 }

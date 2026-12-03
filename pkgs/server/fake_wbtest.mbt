@@ -61,3 +61,32 @@ async fn with_lock(options : ServeOptions, run : async () -> Unit) -> Unit {
   defer lock.close()
   run()
 }
+
+///|
+/// Runs a test that can give the lock of the instance to the next server. `run` gets
+/// the function for this. No program can see a free lock between the two servers, so
+/// it is the same as a fast start between two looks.
+async fn with_next_server(
+  options : ServeOptions,
+  run : async (() -> Unit raise) -> Unit,
+) -> Unit {
+  make_private_folder(options.folder.path())
+  let old = take_lock(options.folder, Duration(0))
+  let is_open = Ref(true)
+  defer (if is_open.val { old.close() })
+  let next = @fs.open(options.folder.lock(), mode=ReadWrite)
+  defer next.close()
+  run(() => {
+    is_open.val = false
+    old.close()
+    assert_true(next.try_lock(Exclusive))
+  })
+}
+
+///|
+/// Waits until a program gets a request.
+async fn Fake::wait_for_request(self : Fake) -> Unit {
+  while self.requests.is_empty() {
+    @async.sleep(1)
+  }
+}

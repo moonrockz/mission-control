@@ -149,18 +149,32 @@ async fn RunningServer::stop_in(
 ) -> Unit raise ServerCallError {
   let end = limit.after(@async.now())
   // A server that ended gets no request. Another program can have its port.
-  guard !wait_for_lock(self.folder, 0L) else { return }
-  let mut failure = NotReachable(
-    "The server did not end in \{limit.to_text()}.",
-  )
-  try self.send(Post, "/control/stop", limit) catch {
-    // The server can end before the answer comes. The lock says if it ended.
-    NotReachable(_) as error => failure = error
-    error => raise error
+  guard !self.has_ended() else { return }
+  let failure = try self.send(Post, "/control/stop", limit).success() catch {
+    // The server can end before the answer comes, and then another program can answer.
+    // So no answer says that the server still runs.
+    error => error
   } noraise {
-    answer => ignore(answer.success())
+    _ => NotReachable("The server did not end in \{limit.to_text()}.")
   }
-  guard wait_for_lock(self.folder, end) else { raise failure }
+  while !self.has_ended() {
+    guard @async.now() < end else { raise failure }
+    @async.sleep(look_delay.millis())
+  }
+}
+
+///|
+/// True when the server has ended: no process has the lock of the instance, or another
+/// process wrote the record. Only the process with the lock writes it. The lock is not
+/// sufficient, because another program can start a new server between two looks.
+async fn RunningServer::has_ended(self : RunningServer) -> Bool noraise {
+  let is_free = lock_is_free(self.folder) catch { _ => false }
+  is_free ||
+  (match read_record(self.folder) {
+    Some(Running(secret~, ..)) => secret != self.secret
+    Some(Failed(..)) => true
+    None => false
+  })
 }
 
 ///|

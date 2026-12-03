@@ -237,12 +237,54 @@ async test "stop has a limit" {
         assert_eq(error, NotReachable("The server did not end in 0.3 seconds."))
         assert_true(@async.now() - start < 2000L)
       })
-      // Another server has the port, so the request did not stop this one.
-      with_fake(Some(reply_text(403, "")), fake => {
-        let server = write_record(options, fake.port)
-        let error = call_error(() => server.stop_in(Duration(300)))
-        assert_true(error is NotReachable(_))
-      })
+      // The answer does not say if the server ended. The error has its text.
+      for
+        (reply, text) in [
+          (reply_text(403, ""), "Another server has the port now."),
+          (reply_text(503, "{\"error\":\"It stops.\"}"), "It stops."),
+        ] {
+        with_fake(Some(reply), fake => {
+          let server = write_record(options, fake.port)
+          let start = @async.now()
+          let error = call_error(() => server.stop_in(Duration(300)))
+          assert_eq(error, NotReachable(text))
+          assert_true(@async.now() - start >= 300L)
+        })
+      }
     })
   })
+}
+
+///|
+async test "stop returns when another server started after the end" {
+  for
+    reply in [
+      reply_text(202, "{}"),
+      // The new server has the port of the old one, and does not know its secret.
+      reply_text(403, ""),
+      // The old server stops already.
+      reply_text(503, "{\"error\":\"Mission Control stops now.\"}"),
+      // Another program has the port of the old server.
+      "SSH-2.0-OpenSSH\r\n\r\n",
+      "",
+    ] {
+    with_place(async fn(place) {
+      let options = place.options()
+      with_next_server(options, start_next => {
+        with_fake(Some(reply), fake => {
+          let server = write_record(options, fake.port)
+          @async.with_task_group(group => {
+            let stopping = group.spawn(() => server.stop_in(Duration(3000)))
+            fake.wait_for_request()
+            start_next()
+            ignore(write_record(options, fake.port))
+            let start = @async.now()
+            stopping.wait()
+            assert_true(@async.now() - start < 2000L, msg=reply)
+          })
+          assert_eq(fake.requests.length(), 1)
+        })
+      })
+    })
+  }
 }

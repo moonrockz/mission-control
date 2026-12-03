@@ -190,3 +190,30 @@ async test "find_all gives each server that runs, in the order of the names" {
     assert_eq(names(), [])
   })
 }
+
+///|
+async test "find gives the server that starts when another one ends" {
+  with_place(async fn(place) {
+    let options = place.options()
+    let status = "{\"app\":\"mission-control\",\"instance\":\"dev\",\"version\":\"1.2.3\",\"views\":0}"
+    with_next_server(options, start_next => {
+      with_fake(Some(reply_text(503, "{\"error\":\"stops\"}")), old => {
+        with_fake(Some(reply_text(200, status)), next => {
+          ignore(write_record(options, old.port))
+          @async.with_task_group(group => {
+            let finding = group.spawn(() => {
+              find_in(options.folder, Duration(3000))
+            })
+            old.wait_for_request()
+            start_next()
+            let server = write_record(options, next.port)
+            let start = @async.now()
+            guard finding.wait() is Some(found) else { fail("not found") }
+            assert_eq(found.secret, server.secret)
+            assert_true(@async.now() - start < 2000L)
+          })
+        })
+      })
+    })
+  })
+}
