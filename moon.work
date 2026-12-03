@@ -1,6 +1,7 @@
 members = [
   ".",
   "./pkgs/contracts",
+  "./pkgs/server",
   "./pkgs/mdc",
   "./pkgs/ears",
   "./pkgs/okf",

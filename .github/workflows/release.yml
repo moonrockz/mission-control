@@ -42,6 +42,7 @@ on:
       - apps/web/**
       - apps/desktop/**
       - pkgs/contracts/**
+      - pkgs/server/**
       - pkgs/mdc/**
       - pkgs/ears/**
       - pkgs/okf/**

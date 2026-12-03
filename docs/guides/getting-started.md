@@ -33,6 +33,7 @@ moon add moonrockz/okf
 moon add moonrockz/ears
 moon add moonrockz/mdc
 moon add moonrockz/mission-control-contracts
+moon add moonrockz/mission-control-server
 ```
 
 | Module | Purpose | Guide |
@@ -41,6 +42,7 @@ moon add moonrockz/mission-control-contracts
 | `moonrockz/ears` | Parse EARS requirements and extract specifications | [EARS guide](../../pkgs/ears/README.md) |
 | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors and folds | [MDC guide](../../pkgs/mdc/README.md) |
 | `moonrockz/mission-control-contracts` | Shared CLI, web and desktop command contracts | [Contracts guide](../../pkgs/contracts/README.md) |
+| `moonrockz/mission-control-server` | Instance folders, ports and folder paths for the Mission Control server | [Server guide](../../pkgs/server/README.md) |
 | `moonrockz/openspec-ext` | Shared `html-design` OpenSpec schema and setup | [OKF and OpenSpec](okf-and-openspec.md) |
 
 ## Develop in the workspace

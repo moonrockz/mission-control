@@ -1,0 +1,91 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/core"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror BaseFolderError {
+  MissingVariable(String)
+  NotAbsolute(variable~ : String, value~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror FolderPathError {
+  EmptyPath
+  RelativePath(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PortError {
+  OutOfRange(Int32)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+type BaseFolder
+pub fn BaseFolder::equal(Self, Self) -> Bool
+pub fn BaseFolder::instance(Self, @app.InstanceName) -> InstanceFolder
+pub fn BaseFolder::instances(Self) -> String
+pub fn BaseFolder::not_equal(Self, Self) -> Bool
+pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolderError
+pub fn BaseFolder::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type FolderPath
+pub fn FolderPath::FolderPath(String, Platform) -> Self raise FolderPathError
+pub fn FolderPath::contains(Self, Self) -> Bool
+pub fn FolderPath::equal(Self, Self) -> Bool
+pub fn FolderPath::name(Self) -> String
+pub fn FolderPath::not_equal(Self, Self) -> Bool
+pub fn FolderPath::parent_name(Self) -> String?
+pub fn FolderPath::resolve(String, Self) -> Self raise FolderPathError
+pub fn FolderPath::same_folder(Self, Self) -> Bool
+pub fn FolderPath::to_repr(Self) -> @debug.Repr
+pub fn FolderPath::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type InstanceFolder
+pub fn InstanceFolder::equal(Self, Self) -> Bool
+pub fn InstanceFolder::lock(Self) -> String
+pub fn InstanceFolder::log(Self) -> String
+pub fn InstanceFolder::name(Self) -> @app.InstanceName
+pub fn InstanceFolder::not_equal(Self, Self) -> Bool
+pub fn InstanceFolder::path(Self) -> String
+pub fn InstanceFolder::platform(Self) -> Platform
+pub fn InstanceFolder::projects(Self) -> String
+pub fn InstanceFolder::record(Self) -> String
+pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Platform {
+  Windows
+  MacOs
+  Linux
+}
+
+#derive(Eq, @debug.Debug)
+type Port
+pub fn Port::Port(Int32) -> Self raise PortError
+pub fn Port::equal(Self, Self) -> Bool
+pub fn Port::not_equal(Self, Self) -> Bool
+pub fn Port::to_int(Self) -> Int32
+pub fn Port::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PortChoice {
+  Fixed(Port)
+  Preferred(Port)
+  Free
+}
+pub fn PortChoice::for_command(@app.InstanceName) -> Self
+pub fn PortChoice::for_desktop(@app.InstanceName) -> Self
+
+// Type aliases
+
+// Traits

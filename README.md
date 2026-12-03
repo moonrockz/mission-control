@@ -7,6 +7,7 @@ A MoonBit monorepo for Mission Control: shared contracts, a command-line applica
 | Path | Module | Purpose |
 |------|--------|---------|
 | `pkgs/contracts` | `moonrockz/mission-control-contracts` | Commands shared by the CLI, the web UI and the desktop shell |
+| `pkgs/server` | `moonrockz/mission-control-server` | Server rules shared by the CLI, the desktop app and the server process: instance folders, ports and folder paths |
 | `pkgs/mdc` | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors, visitors, folds and reduction |
 | `pkgs/ears` | `moonrockz/ears` | Typed EARS requirements, plain-text parsing and Markdown/MDC extraction |
 | `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles: model, links, indexes, queries, validation, edits, stores and profiles |
@@ -122,6 +123,7 @@ mission-control/
 ├── apps/web/                  # Rabbita UI (moonrockz/mission-control-web)
 ├── apps/desktop/              # Proton shell (moonrockz/mission-control-desktop)
 ├── pkgs/contracts/            # shared commands (moonrockz/mission-control-contracts)
+├── pkgs/server/               # server rules (moonrockz/mission-control-server)
 ├── pkgs/mdc/                  # Markdown with frontmatter (moonrockz/mdc)
 ├── pkgs/ears/                 # EARS specifications (moonrockz/ears)
 ├── pkgs/okf/                  # Open Knowledge Format (moonrockz/okf)

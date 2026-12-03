@@ -280,6 +280,7 @@ fn release_notes(version : Version, section : String) -> String {
 /// `scripts/publish.mbtx` keeps the same list.
 let publish_list : Array[(String, String)] = [
   ("pkgs/contracts", "moonrockz/mission-control-contracts"),
+  ("pkgs/server", "moonrockz/mission-control-server"),
   ("pkgs/mdc", "moonrockz/mdc"),
   ("pkgs/ears", "moonrockz/ears"),
   ("pkgs/rego", "moonrockz/rego"),
