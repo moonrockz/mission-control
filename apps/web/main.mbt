@@ -48,25 +48,21 @@ extern "js" fn instance_mark() -> String =
   #| () => document.documentElement.dataset.instance ?? ""
 
 ///|
-/// The view key that the first page of the server kept, or an empty text. A browser
-/// that blocks the storage throws.
-extern "js" fn stored_key() -> String =
-  #| () => {
-  #|   try { return localStorage.getItem("mission-control-view-key") ?? ""; }
-  #|   catch { return ""; }
-  #| }
-
-///|
 /// The computer has macOS, or a system of Apple with the same shortcuts.
 extern "js" fn is_mac() -> Bool =
   #| () => /^(Mac|iP)/.test(navigator.platform)
 
 ///|
 fn main {
-  let connection = page_connection(page_origin(), stored_key())
+  // The first page of the server kept the view key.
+  let key = stored_text("mission-control-view-key")
+  let connection = page_connection(page_origin(), key)
   let surface = surface_of_mark(surface_mark())
   let instance = instance_of_mark(instance_mark())
-  @rabbita.new(() => app(connection, surface~, instance~, mac=is_mac())).mount(
-    "app",
+  let primary_sidebar = PrimarySidebar::of_stored(
+    stored_text(primary_sidebar_key),
   )
+  @rabbita.new(() => {
+    app(connection, surface~, instance~, primary_sidebar~, mac=is_mac())
+  }).mount("app")
 }

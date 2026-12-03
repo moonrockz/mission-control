@@ -9,6 +9,8 @@ pub(all) enum Action {
   /// Opens the dialog that asks for the path.
   AddProject
   RemoveProject(@app.Project)
+  /// Gives the primary sidebar this state.
+  SetPrimarySidebar(PrimarySidebar)
   /// Opens the dialog that asks before the stop.
   StopApp
 }
@@ -27,6 +29,7 @@ pub(all) enum ActionId {
   OpenId(@app.ProjectId)
   AddId
   RemoveId(@app.ProjectId)
+  PrimarySidebarId
   StopId
 }
 
@@ -42,6 +45,7 @@ pub fn Action::id(self : Action) -> ActionId {
     OpenProject(project) => OpenId(project.id)
     AddProject => AddId
     RemoveProject(project) => RemoveId(project.id)
+    SetPrimarySidebar(_) => PrimarySidebarId
     StopApp => StopId
   }
 }
@@ -56,6 +60,7 @@ fn ActionId::key(self : ActionId) -> String {
     OpenId(project) => "open-\{project.to_int()}"
     AddId => "add"
     RemoveId(project) => "remove-\{project.to_int()}"
+    PrimarySidebarId => "primary-sidebar"
     StopId => "stop"
   }
 }
@@ -71,7 +76,7 @@ fn look_same(
     match action {
       OpenProject(project) => OpenProject({ ..project, opened: None, })
       RemoveProject(project) => RemoveProject({ ..project, opened: None, })
-      AddProject | StopApp => action
+      AddProject | SetPrimarySidebar(_) | StopApp => action
     }
   }
   one.map(shown) == other.map(shown)
@@ -93,11 +98,14 @@ pub extend ActionGroup with @debug.Debug::{to_repr}
 
 ///|
 /// The actions of a view, also the ones that are disabled now: each project in the
-/// order of the list, and then the commands.
+/// order of the list, and then the commands. A small window has no primary sidebar.
 pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   let commands = [AddProject]
   if model.open_project() is Some(project) {
     commands.push(RemoveProject(project))
+  }
+  if model.window is Wide {
+    commands.push(SetPrimarySidebar(model.primary_sidebar.other()))
   }
   commands.push(StopApp)
   let projects = model.projects.unwrap_or([])
@@ -113,6 +121,8 @@ pub fn Action::title(self : Action) -> String {
     OpenProject(project) => project.name
     AddProject => "Add project…"
     RemoveProject(_) => "Remove project from list"
+    SetPrimarySidebar(Hidden) => "Hide primary sidebar"
+    SetPrimarySidebar(Shown) => "Show primary sidebar"
     StopApp => "Stop Mission Control"
   }
 }
@@ -121,7 +131,7 @@ pub fn Action::title(self : Action) -> String {
 pub fn Action::group(self : Action) -> ActionGroup {
   match self {
     OpenProject(_) => Projects
-    AddProject | RemoveProject(_) | StopApp => Commands
+    AddProject | RemoveProject(_) | SetPrimarySidebar(_) | StopApp => Commands
   }
 }
 
@@ -132,6 +142,8 @@ pub fn Action::search_words(self : Action) -> Array[String] {
     OpenProject(project) => [project.path]
     AddProject => ["create", "new", "folder"]
     RemoveProject(project) => ["delete", "forget", project.name, project.path]
+    SetPrimarySidebar(_) =>
+      ["toggle", "collapse", "expand", "panel", "side bar"]
     StopApp => ["quit", "exit", "close"]
   }
 }
@@ -142,6 +154,7 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
   match self {
     // The page has the list, so it can open a project by itself.
     OpenProject(_) => true
+    SetPrimarySidebar(_) => model.window is Wide
     AddProject | RemoveProject(_) | StopApp => model.connection is Connected
   }
 }

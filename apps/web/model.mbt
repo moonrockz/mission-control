@@ -89,6 +89,75 @@ fn Dialog::element(self : Dialog) -> DialogElement? {
 }
 
 ///|
+/// The state of the primary sidebar, which is at the left of a wide window.
+#derive(Eq, Debug)
+pub(all) enum PrimarySidebar {
+  Shown
+  Hidden
+}
+
+///|
+pub extend PrimarySidebar with Eq::{equal, not_equal}
+
+///|
+pub extend PrimarySidebar with @debug.Debug::{to_repr}
+
+///|
+/// The state from the text that the browser kept. Each text that the UI does not write
+/// gives `Shown`, also the empty one of a browser that kept nothing.
+fn PrimarySidebar::of_stored(text : String) -> PrimarySidebar {
+  match text {
+    "hidden" => Hidden
+    _ => Shown
+  }
+}
+
+///|
+/// The text that the browser keeps.
+fn PrimarySidebar::stored(self : PrimarySidebar) -> String {
+  match self {
+    Shown => "shown"
+    Hidden => "hidden"
+  }
+}
+
+///|
+fn PrimarySidebar::other(self : PrimarySidebar) -> PrimarySidebar {
+  match self {
+    Shown => Hidden
+    Hidden => Shown
+  }
+}
+
+///|
+/// The ID of the control that the user sees in this state. It gives the other state.
+fn PrimarySidebar::control_id(self : PrimarySidebar) -> String {
+  match self {
+    Shown => "hide-primary-sidebar"
+    Hidden => "show-primary-sidebar"
+  }
+}
+
+///|
+/// The key of the state in the storage of the browser.
+let primary_sidebar_key : String = "mission-control-primary-sidebar"
+
+///|
+/// The size of the window. A small one has no space for the primary sidebar, and shows
+/// the same content in a sheet.
+#derive(Eq, Debug)
+pub(all) enum WindowSize {
+  Wide
+  Small
+}
+
+///|
+pub extend WindowSize with Eq::{equal, not_equal}
+
+///|
+pub extend WindowSize with @debug.Debug::{to_repr}
+
+///|
 /// The state of one view.
 #derive(Eq, Debug)
 pub struct Model {
@@ -105,6 +174,9 @@ pub struct Model {
   /// `Model::open_project`.
   open : @app.ProjectId?
   dialog : Dialog
+  /// The choice of the user for a wide window. It stays while the window is small.
+  primary_sidebar : PrimarySidebar
+  window : WindowSize
   /// A failure that has no other place, as text for the user.
   notice : String?
 }
@@ -120,6 +192,8 @@ pub extend Model with @debug.Debug::{to_repr}
 pub fn Model::Model(
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
+  primary_sidebar~ : PrimarySidebar,
+  window~ : WindowSize,
 ) -> Model {
   {
     connection: Connecting,
@@ -129,6 +203,8 @@ pub fn Model::Model(
     projects: None,
     open: None,
     dialog: NoDialog,
+    primary_sidebar,
+    window,
     notice: None,
   }
 }
@@ -201,7 +277,10 @@ pub(all) enum Msg {
   AppStopping
   /// The address of the page changed, also because the view changed it.
   HashChanged(@app.ProjectId?)
-  /// The user selects an action, with a control on the screen or in the palette.
+  /// The window has a new size, which can be of the same kind.
+  WindowResized(WindowSize)
+  /// The user selects an action, with a control on the screen, in the palette or with
+  /// its shortcut.
   ActionChosen(Action)
   /// The user presses a shortcut of the palette, or its control.
   PaletteOpened
@@ -269,6 +348,11 @@ priv enum Effect {
   FocusPath
   /// Puts the focus in the title of the main area, if the control that had it is gone.
   KeepFocus
+  /// Puts the focus in the control that the user sees in this state of the primary
+  /// sidebar, if the control that had it is gone.
+  FocusPrimarySidebarControl(PrimarySidebar)
+  /// Keeps the state for the next page of the same browser.
+  StorePrimarySidebar(PrimarySidebar)
   /// Ends the connection for good. It does not know why the server went away.
   EndConnection
 }
@@ -451,6 +535,13 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       let (model, effects) = self.dismiss_notice()
       (model, [Call(Remove(project.id)), ..effects])
     }
+    SetPrimarySidebar(state) => {
+      guard state != self.primary_sidebar else { (self, []) }
+      (
+        { ..self, primary_sidebar: state, },
+        [StorePrimarySidebar(state), FocusPrimarySidebarControl(state)],
+      )
+    }
     StopApp => self.open_dialog(ConfirmStop)
   }
 }
@@ -522,6 +613,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
       (next, effects)
     }
+    WindowResized(window) => ({ ..model, window, }, [])
     ActionChosen(action) => model.choose(action)
     PaletteOpened => model.open_palette()
     PaletteTyped(query) => model.search(query)
@@ -637,7 +729,10 @@ fn Effect::command(
     ReplaceHash(project) => @nav.replace_url(hash_of_project(project))
     FocusPath =>
       @cmd.custom_cmd(_ => focus_element(add_path_id), kind=@cmd.after_render)
-    KeepFocus => keep_focus()
+    KeepFocus => keep_focus(main_title_id)
+    FocusPrimarySidebarControl(state) => keep_focus(state.control_id())
+    StorePrimarySidebar(state) =>
+      @cmd.custom_cmd(_ => store_text(primary_sidebar_key, state.stored()))
     EndConnection => @cmd.custom_cmd(_ => (connection.stopped)())
   }
 }
@@ -652,10 +747,25 @@ extern "js" fn show_element(id : String) -> Unit =
   #| (id) => { document.getElementById(id)?.scrollIntoView({ block: "nearest" }); }
 
 ///|
-/// Puts the focus in the title of the main area, if no control has it after the next
+/// The text that the browser kept for this key, or an empty text. A browser that blocks
+/// the storage throws.
+extern "js" fn stored_text(key : String) -> String =
+  #| (key) => {
+  #|   try { return localStorage.getItem(key) ?? ""; }
+  #|   catch { return ""; }
+  #| }
+
+///|
+/// Keeps the text for the next page. With a browser that keeps nothing, the next page
+/// starts without it.
+extern "js" fn store_text(key : String, text : String) -> Unit =
+  #| (key, text) => { try { localStorage.setItem(key, text); } catch {} }
+
+///|
+/// Puts the focus in the element with this ID, if no control has it after the next
 /// change of the page.
-fn keep_focus() -> @cmd.Cmd {
-  @cmd.custom_cmd(_ => keep_focus_in(main_title_id), kind=@cmd.after_render)
+fn keep_focus(id : String) -> @cmd.Cmd {
+  @cmd.custom_cmd(_ => keep_focus_in(id), kind=@cmd.after_render)
 }
 
 ///|

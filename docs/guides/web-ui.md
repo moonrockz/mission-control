@@ -32,6 +32,9 @@ environment variable `BROWSER` selects another browser.
 
 Press Ctrl+K (Cmd+K on macOS) in the page to find a project or a command.
 
+Press Ctrl+B (Cmd+B on macOS) to hide or show the primary sidebar, which has the
+projects. The browser keeps your choice for the next page.
+
 ## Add a project
 
 Add a folder from a terminal or from the page. The list is the same, and each

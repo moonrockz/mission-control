@@ -197,14 +197,14 @@ test("a pointer at rest below the palette selects nothing", async ({ page, machi
   await page.keyboard.type("a");
   await expect(page.getByRole("option", { name: /^Stop/ })).toHaveCount(0);
   await expect(selected(page)).toContainText("alpha");
-  const last = page.getByRole("option").last();
+  const add = page.getByRole("option", { name: "Add project…" });
   // Headless WebKit gives each movement of the mouse the length 0, as for a pointer at rest.
   if (browserName !== "webkit") {
-    const box = await last.boundingBox();
+    const box = await add.boundingBox();
     await page.mouse.move(box.x + 40, box.y + box.height / 2, { steps: 3 });
-    await expect(last).toHaveAttribute("aria-selected", "true");
+    await expect(add).toHaveAttribute("aria-selected", "true");
   }
-  await last.click();
+  await add.click();
   await expect(page.getByLabel("Folder path")).toBeFocused();
 });
 
@@ -270,4 +270,35 @@ test("a change between the press and the release of the mouse runs no other acti
   await press(page, remove(page));
   await page.mouse.up();
   await expect(row(page, /^beta/)).toHaveCount(0);
+});
+
+test("a user hides and shows the primary sidebar", async ({ page, machine }) => {
+  await open(page, machine.link("alpha"));
+  const hide = page.getByRole("button", { name: "Hide primary sidebar" });
+  const show = page.getByRole("button", { name: "Show primary sidebar" });
+  await hide.click();
+  await expect(show).toBeFocused();
+  await expect(row(page, /^alpha/)).toHaveCount(0);
+  await page.reload();
+  await connected(page);
+  await expect(show).toBeVisible();
+  await expect(hide).toHaveCount(0);
+
+  // The sheet of a small window has the projects.
+  await page.setViewportSize({ width: 600, height: 700 });
+  await expect(show).toBeHidden();
+  await page.getByRole("button", { name: "Show the project list" }).click();
+  await expect(page.getByRole("dialog", { name: "Projects" }).getByRole("button", { name: /^alpha/ })).toBeVisible();
+  await page.setViewportSize({ width: 1100, height: 700 });
+
+  const shortcut = (await show.getAttribute("aria-keyshortcuts")).replace(/B$/, "b");
+  await page.keyboard.press(shortcut.replace(/b$/, "k"));
+  await expect(palette(page)).toBeFocused();
+  await page.keyboard.type("primary");
+  await page.keyboard.press("Enter");
+  await expect(row(page, /^alpha/)).toBeVisible();
+  await expect(show).toHaveCount(0);
+  await hide.focus();
+  await page.keyboard.press(shortcut);
+  await expect(show).toBeFocused();
 });

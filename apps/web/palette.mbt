@@ -23,110 +23,6 @@ fn ActionId::element(self : ActionId) -> String {
 }
 
 ///|
-/// The key press opens the palette: Ctrl+K or Ctrl+Shift+P, and on macOS Cmd+K or
-/// Cmd+Shift+P. `composing` is true for a key of an input method. `alt` is necessary
-/// because AltGr is Ctrl+Alt on Windows, and AltGr+K types a character on some
-/// keyboards.
-///
-/// `code` is the key on the keyboard. It counts only when the character is not one of
-/// ASCII, because a keyboard for a different alphabet has no K and no P.
-pub fn opens_palette(
-  key~ : String,
-  code~ : String,
-  ctrl~ : Bool,
-  alt~ : Bool,
-  meta~ : Bool,
-  shift~ : Bool,
-  composing~ : Bool,
-  mac~ : Bool,
-) -> Bool {
-  let (command, other) = if mac { (meta, ctrl) } else { (ctrl, meta) }
-  guard command && !other && !alt && !composing else { false }
-  // Caps Lock and Shift give an upper case letter.
-  match (key, code) {
-    ("k" | "K", _) => !shift
-    ("p" | "P", _) => shift
-    (_, "KeyK") => !shift && types_no_ascii(key)
-    (_, "KeyP") => shift && types_no_ascii(key)
-    _ => false
-  }
-}
-
-///|
-/// The key types a character that is not in ASCII. The name of a key that types
-/// nothing, such as `Enter`, has only characters of ASCII.
-fn types_no_ascii(key : String) -> Bool {
-  key.iter().all(char => char > '\u{7f}')
-}
-
-///|
-/// The first shortcut of the palette, for the user.
-fn shortcut_text(mac~ : Bool) -> String {
-  if mac {
-    "⌘K"
-  } else {
-    "Ctrl+K"
-  }
-}
-
-///|
-/// The shortcuts of the palette, in the form of the attribute `aria-keyshortcuts`.
-fn aria_shortcuts(mac~ : Bool) -> String {
-  if mac {
-    "Meta+K Meta+Shift+P"
-  } else {
-    "Control+K Control+Shift+P"
-  }
-}
-
-///|
-priv suberror PaletteKeys {
-  PaletteKeys(() -> @cmd.Cmd)
-}
-
-///|
-/// Sends the command when the user presses a shortcut of the palette, also when a text
-/// field has the focus or no element has it. The browser then does not use the shortcut
-/// for itself. `@sub.on_key_down` cannot do this, because it does not give the event.
-fn on_palette_keys(command : () -> @cmd.Cmd, mac~ : Bool) -> @sub.Sub {
-  @sub.custom_sub(
-    "palette-keys",
-    Local,
-    PaletteKeys(command),
-    SubLoader((payload, scheduler) => {
-      guard payload is PaletteKeys(command) else { None }
-      let current = Ref(command)
-      let target = @dom.document().as_event_target()
-      let listener : @dom.Listener = event => {
-        if event.to_keyboard_event() is Some(event) &&
-          opens_palette(
-            key=event.key(),
-            code=event.code(),
-            ctrl=event.ctrl_key(),
-            alt=event.alt_key(),
-            meta=event.meta_key(),
-            shift=event.shift_key(),
-            composing=event.is_composing(),
-            mac~,
-          ) {
-          event.prevent_default()
-          scheduler.add((current.val)())
-        }
-      }
-      target.add_event_listener("keydown", listener)
-      Some({
-        unload: _ => target.remove_event_listener("keydown", listener),
-        update_tagger: payload => {
-          if payload is PaletteKeys(command) {
-            current.val = command
-          }
-        },
-      })
-    }),
-  )
-}
-
-///|
 /// The actions that the text of the user finds, in the order of the list.
 fn Model::results(self : Model, query : String) -> Array[Action] {
   actions(self)
@@ -250,7 +146,7 @@ let palette_note_id : String = "palette-note"
 ///|
 /// The palette. Its element is always in the page, and it has content only while the
 /// palette is open.
-fn palette(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+fn palette(model : Model, emit : @cmd.Emit[Msg], mac~ : Bool) -> @html.Html {
   @rui.dialog(
     id=PaletteElement.id(),
     closedby="any",
@@ -262,7 +158,7 @@ fn palette(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     ],
     match model.dialog {
       Palette(query~, selected~) =>
-        palette_content(query, selected, model, emit)
+        palette_content(query, selected, model, emit, mac~)
       _ => @html.nothing
     },
   )
@@ -276,6 +172,7 @@ fn palette_content(
   selected : ActionId?,
   model : Model,
   emit : @cmd.Emit[Msg],
+  mac~ : Bool,
 ) -> @html.Html {
   let actions = actions(model)
   let results = model.results(query)
@@ -314,6 +211,7 @@ fn palette_content(
           selected,
           model,
           emit,
+          mac~,
         )
       }),
     ),
@@ -406,6 +304,7 @@ fn palette_group(
   selected : ActionId?,
   model : Model,
   emit : @cmd.Emit[Msg],
+  mac~ : Bool,
 ) -> @html.Html {
   guard !results.is_empty() else { @html.nothing }
   let (id, name) = match group {
@@ -422,7 +321,13 @@ fn palette_group(
   }
   for action in results {
     let is_selected = selected == Some(action.id())
-    parts[action.id().key()] = palette_entry(action, is_selected~, model, emit)
+    parts[action.id().key()] = palette_entry(
+      action,
+      is_selected~,
+      model,
+      emit,
+      mac~,
+    )
   }
   @html.div(
     class="mc-palette-group",
@@ -437,12 +342,17 @@ fn palette_entry(
   is_selected~ : Bool,
   model : Model,
   emit : @cmd.Emit[Msg],
+  mac~ : Bool,
 ) -> @html.Html {
   let id = action.id()
+  let attrs = action_attrs(action, model)
+  if action is SetPrimarySidebar(_) {
+    attrs.aria_keyshortcuts(ChangePrimarySidebar.aria(mac~)) |> ignore
+  }
   @html.div(
     id=id.element(),
     class="mc-palette-entry",
-    attrs=action_attrs(action, model)
+    attrs=attrs
       .role("option")
       .aria_selected(is_selected.to_string())
       .on_mousemove(event => {
@@ -464,6 +374,11 @@ fn palette_entry(
           style=["display:flex;flex-direction:column;gap:0.125rem;min-width:0"],
           [@html.span(action.title()), project_line(project)],
         )
+      SetPrimarySidebar(_) =>
+        @html.fragment([
+          @html.span(action.title()),
+          shortcut_hint(ChangePrimarySidebar, mac~),
+        ])
       AddProject | StopApp => @html.span(action.title())
     },
   )
