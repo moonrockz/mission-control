@@ -89,8 +89,8 @@ jobs:
       - name: Install the pinned MoonBit toolchain
         uses: hustcer/setup-moonbit@v1
         with:
-          version: '0.10.22+124d61d05'
-          core-version: '0.10.22+124d61d05'
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
 
       - name: Update the registry
         run: moon update
