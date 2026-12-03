@@ -305,6 +305,7 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   // The control that opened the palette goes away with the sidebar.
   await show.click();
   await page.getByRole("button", { name: /^Find/ }).click();
+  await expect(palette(page)).toBeFocused();
   await page.keyboard.type("primary");
   await page.keyboard.press("Enter");
   await expect(show).toBeFocused();
