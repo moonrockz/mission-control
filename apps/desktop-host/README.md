@@ -9,7 +9,7 @@ The module has its own `moon.work` and is not a member of the root one, because 
 1. It selects the instance: the option `--instance`, or else the variable `MISSION_CONTROL_INSTANCE`, or else the file `mission-control-instance.txt` next to the app, or else the channel of the build. When the file has no valid name, the app shows a message that names the file, and opens no window.
 2. It finds the server of the instance, or starts one. The server is the same executable with `serve --instance NAME`, in its own process. It continues after the window closes. The app does not need the CLI.
 3. With `--folder PATH`, it adds and opens that project. Without it, it opens the nearest project that contains the working directory, or else the project that was opened last.
-4. It opens one window for each instance. A second start brings that window to the front. With a folder, the window also shows the project.
+4. It opens one window for each instance. A second start brings that window to the front. With a folder, the window also shows the project. When the page of the window is not connected yet, the server keeps the project for 1 minute and gives it to the page. When the window closes at that moment, the start tries again for 15 seconds and then opens its own window.
 
 When the server ended, the page in the window cannot continue. The next start of the app then replaces the window with one on the server that runs.
 

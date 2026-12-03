@@ -47,20 +47,21 @@ async fn run(
     }
   }
   match command {
-    Serve(instance) =>
+    Serve(instance) => {
       serve(instance, reads) catch {
         AppFailure(text) => {
           write_line(text)
           return Failure
         }
       }
+      Success
+    }
     OpenWindow(instance~, folder~) =>
       open_window(instance, folder, reads) catch {
         AppFailure(text) => {
           show_failure(text)
-          return Failure
+          Failure
         }
       }
   }
-  Success
 }

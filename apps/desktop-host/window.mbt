@@ -83,7 +83,7 @@ async fn open_window(
   option : @app.InstanceName?,
   folder : @core.FolderPath?,
   reads : @async.TaskGroup[Unit],
-) -> Unit raise AppFailure {
+) -> ExitCode raise AppFailure {
   let program = program_path()
   let instance = select_instance(option, program) catch {
     error => raise AppFailure(error.message())
@@ -96,11 +96,69 @@ async fn open_window(
     },
   }
   let server = source.get()
-  let project = match folder {
-    Some(folder) => Some(show_folder(server, folder))
-    None => usual_project(server, reads)
+  let start : WindowStart = match folder {
+    Some(folder) => Recorded(show_folder(server, folder))
+    None => Usual(usual_project(server, reads))
   }
+  let end = @async.now() + first_app_limit_millis
+  for server = server {
+    match run_app(instance, source, server, start) {
+      Ended(exit) => break exit
+      NotReached(reason) => {
+        guard @async.now() < end else {
+          raise AppFailure("The window did not open. \{reason}")
+        }
+        @async.sleep(first_app_delay_millis)
+      }
+    }
+    // The server can end in this time, and a link works only for its own server.
+    continue source.get()
+  }
+}
+
+///|
+/// How long a start tries to reach the first app of the instance, or to become it. An app
+/// that ends needs some seconds after its window closed, and refuses other starts until
+/// then. One try can need 5 seconds.
+let first_app_limit_millis : Int64 = 15_000L
+
+///|
+/// The time between two tries.
+let first_app_delay_millis : Int32 = 200
+
+///|
+/// The project of a start.
+priv enum WindowStart {
+  /// The project of a folder. The server has the time of this open.
+  Recorded(@app.ProjectId)
+  /// The project of a start without a folder. The time of its open is recorded only
+  /// when a window opens for it.
+  Usual(@app.ProjectId?)
+}
+
+///|
+/// The end of one try to open the window.
+priv enum AppEnd {
+  /// The user closed the window, another app has it, or it failed and the user knows it.
+  Ended(ExitCode)
+  /// Another app is the first one of the instance, and did not take this start. The text
+  /// is the reason.
+  NotReached(String)
+}
+
+///|
+/// Runs the app of Proton one time, with a new link.
+async fn run_app(
+  instance : @app.InstanceName,
+  source : ServerSource,
+  server : @server.RunningServer,
+  start : WindowStart,
+) -> AppEnd raise AppFailure {
   let window = MainWindow(instance, source, server)
+  let project = match start {
+    Recorded(project) => Some(project)
+    Usual(project) => project
+  }
   let link = window_link(server, project)
   // Only the first app of an instance runs its setup. A later one brings the window of the
   // first one to the front and opens no project.
@@ -114,7 +172,7 @@ async fn open_window(
   ])
   ..setup(_ => {
     is_first = true
-    if folder is None && project is Some(project) {
+    if start is Usual(Some(project)) {
       // The window is more important than the time of the last open.
       ignore(server.call(@app.open_project, project)) catch {
         error => write_line(call_text(error))
@@ -130,9 +188,17 @@ async fn open_window(
   }
   app.run() catch {
     // After the setup, Proton shows its failure in a dialog.
-    error if is_first => write_line(error.message())
+    error if is_first => {
+      write_line(error.message())
+      return Ended(Failure)
+    }
+    // Proton has no other sign for this failure. `AppRunError` is the same for each
+    // reason why the first app did not take the start.
+    RuntimeOperationFailed(action="acquire app instance", ..) as error =>
+      return NotReached(error.message())
     error => raise AppFailure("The window did not open. \{error.message()}")
   }
+  Ended(Success)
 }
 
 ///|
