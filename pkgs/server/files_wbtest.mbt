@@ -28,7 +28,7 @@ async fn with_folder(prefix : String, run : async (String) -> Unit) -> Unit {
 }
 
 ///|
-/// The names in a folder, in the order of the alphabet.
+/// The names in a folder, in the order of `String`.
 async fn names_in(folder : String) -> Array[String] {
   @fs.readdir(folder, sort=true)
 }
@@ -211,6 +211,14 @@ async test "a refused folder has a message with the path and the problem" {
     assert_eq(refused("docs"), "Use a full path. docs is relative.")
     assert_eq(refused("../docs"), "Use a full path. ../docs is relative.")
     assert_eq(refused(""), "Use a full path. The path is empty.")
+    if platform is Windows {
+      for text in ["\\\\server", "//server", "\\\\.\\C:\\a"] {
+        assert_eq(
+          refused(text),
+          "\{text} is not the path of a folder. Use a full path.",
+        )
+      }
+    }
   })
 }
 
@@ -226,5 +234,70 @@ async test "the reason of a failure has the text of the system only" {
     for part in ["OSError", "nope", "\"", "@fs"] {
       assert_false(reason.contains(part), msg=reason)
     }
+  })
+}
+
+///|
+async test "on Windows a file that another program has open is removed later" {
+  guard @async.platform is Windows else { return }
+  with_folder("mc-files-remove-", async fn(folder) {
+    let path = below(folder, "server.json.new-1")
+    let ready = below(folder, "ready")
+    @fs.write_file(path, "secret")
+    // The program does not let others remove the file while it has it open.
+    let script =
+      $|$file = [IO.File]::Open('\{path}', 'Open', 'Read', 'Read')
+      $|[IO.File]::WriteAllText('\{ready}', '')
+      $|Start-Sleep -Milliseconds 300
+      $|$file.Close()
+    @async.with_task_group(async fn(group) {
+      group.spawn_bg(async fn() {
+        @process.run(
+          "powershell.exe",
+          ["-NoProfile", "-NonInteractive", "-Command", script],
+          no_console_window=true,
+        )
+        |> ignore
+      })
+      @async.with_timeout(20_000, async fn() {
+        while !@fs.exists(ready) {
+          @async.sleep(5)
+        }
+      })
+      let removed = try @fs.remove(path) catch {
+        _ => false
+      } noraise {
+        _ => true
+      }
+      assert_false(removed)
+      remove_made(path)
+      assert_false(@fs.exists(path))
+    })
+  })
+}
+
+///|
+async test "the files that a crash left are removed, and no other file" {
+  with_folder("mc-files-old-", async fn(folder) {
+    let home = { "MISSION_CONTROL_HOME": folder }
+    let instance = @core.BaseFolder::of_env(test_platform(), home).instance(
+      @app.InstanceName::dev(),
+    )
+    make_private_folder(instance.path())
+    let kept = [
+      "projects.json", "server.json", "server.json.new-", "server.json.new-1.txt",
+      "server.json.new-a", "server.lock", "server.log.new-1",
+    ]
+    let left = [
+      "projects.json.new-2", "server.json.new-1", "server.json.new-12",
+    ]
+    for name in kept + left {
+      @fs.write_file(below(instance.path(), name), name)
+    }
+    kept.sort()
+    remove_left_files(instance)
+    assert_eq(names_in(instance.path()), kept)
+    remove_left_files(instance)
+    assert_eq(names_in(instance.path()), kept)
   })
 }

@@ -4,6 +4,7 @@ import {
   "moonrockz/mission-control-server/core",
   "moonbit-community/proton_contract",
   "moonbitlang/async",
+  "moonbitlang/async/cond_var",
   "moonbitlang/async/fs",
   "moonbitlang/async/os_error",
   "moonbitlang/core/debug",

@@ -26,19 +26,23 @@ priv struct App {
   /// Asks for the stop of the server. It returns before the server stops.
   stop : () -> Unit
   now : () -> @app.UnixMillis
-  /// A call holds the lock while it changes the list, writes the file and sends
-  /// the event, and while it reads the list for a reply. So the events have the
-  /// order of the changes, and a reply is not older than an event before it.
+  /// A call holds the lock only while it changes the list, writes the file and
+  /// sends the event. It never waits for the state of a folder with the lock.
   lock : @async.Mutex
   /// The list that is in the file. Only `App::save` changes it.
   mut projects : @core.ProjectList
+  /// The states of the folders. Each folder in `projects` has a known state when
+  /// `App::save` sends an event: a call reads the folders that are not known
+  /// before it takes the lock, and `add_project` records the new folder.
+  states : FolderStates
   /// True after the first `stop_app`.
   mut stopping : Bool
 }
 
 ///|
 /// An app with a project list that was read from the file of the instance. The
-/// folder of the instance must exist.
+/// folder of the instance must exist, and the task group of `states` must live
+/// longer than the last call.
 // Only tests use this function until serve does (OpenSpec 3.4, second half).
 // Remove the attribute then.
 #warnings("-unused_value")
@@ -46,6 +50,7 @@ fn App::App(
   folder : @core.InstanceFolder,
   version : @contracts.Version,
   projects : @core.ProjectList,
+  states~ : FolderStates,
   publish~ : (String, Json) -> Unit,
   stop~ : () -> Unit,
   now~ : () -> @app.UnixMillis,
@@ -58,6 +63,7 @@ fn App::App(
     now,
     lock: @async.Mutex(),
     projects,
+    states,
     stopping: false,
   }
 }
@@ -132,10 +138,11 @@ fn App::info(self : App) -> @app.AppInfo {
 }
 
 ///|
+/// Gives the list as it is after the wait for the states, so the reply is not
+/// older than an event that was sent before it.
 async fn App::list_projects(self : App) -> Array[@app.Project] noraise {
-  self.lock.acquire()
-  defer self.lock.release()
-  describe(self.projects)
+  self.states.refresh(self.folders())
+  self.describe(self.projects)
 }
 
 ///|
@@ -144,12 +151,16 @@ async fn App::add_project(
   request : @app.AddProject,
 ) -> @app.AddedProject raise Refusal {
   let folder = canonical_folder(request.path, self.folder.platform())
+  self.states.refresh(self.folders())
   self.lock.acquire()
   defer self.lock.release()
   let (next, entry, addition) = self.projects.add(folder, (self.now)())
   let projects = match addition {
-    New => self.save(next)
-    AlreadyListed => describe(next)
+    New => self.save(next, found=entry.folder)
+    AlreadyListed => {
+      self.states.record_present(entry.folder)
+      self.describe(next)
+    }
   }
   { project: project_of(projects, entry.id), addition, }
 }
@@ -157,10 +168,18 @@ async fn App::add_project(
 ///|
 /// Sets the time of the last open. The time is in the list, so this is a change
 /// of the list.
+///
+/// It reads the state of this project again. For the other projects, the event
+/// has the last known state.
 async fn App::open_project(
   self : App,
   id : @app.ProjectId,
 ) -> @app.Project raise Refusal {
+  let folder = self.folder_of(id)
+  let unknown = self
+    .folders()
+    .filter(other => other != folder && !self.states.is_known(other))
+  self.states.refresh([folder, ..unknown])
   self.lock.acquire()
   defer self.lock.release()
   let (next, _) = self.projects.open(id, (self.now)()) catch {
@@ -175,24 +194,26 @@ async fn App::remove_project(
   self : App,
   id : @app.ProjectId,
 ) -> @app.Project raise Refusal {
+  self.folder_of(id) |> ignore
+  self.states.refresh(self.folders())
   self.lock.acquire()
   defer self.lock.release()
   let (next, _) = self.projects.remove(id) catch {
     UnknownProject(id) => raise no_project(id)
   }
-  let removed = project_of(describe(self.projects), id)
+  let removed = project_of(self.describe(self.projects), id)
   self.save(next) |> ignore
   removed
 }
 
 ///|
+/// It changes nothing, so it does not need the lock.
 async fn App::show_project(
   self : App,
   shown : @app.ShownProject,
 ) -> @app.Project raise Refusal {
-  self.lock.acquire()
-  defer self.lock.release()
-  let project = project_of(describe(self.projects), shown.project)
+  self.states.refresh([self.folder_of(shown.project)])
+  let project = project_of(self.describe(self.projects), shown.project)
   (self.publish)(@app.project_shown.name(), shown.to_json())
   project
 }
@@ -211,18 +232,20 @@ fn App::stop_app(self : App) -> @app.Stopping {
 
 ///|
 /// Writes a new list to the file, makes it the list of the app, and publishes
-/// it. The caller holds the lock. Gives the details of the projects.
+/// it. The caller holds the lock. `found` is a folder that the call checked.
+/// Gives the details of the projects.
 ///
 /// The write is first, so a failed write changes nothing. A cancellation, such
 /// as a client that goes away, can stop the call before the write, and then also
 /// nothing changes. `write_private` does not stop for a cancellation, and the
-/// code after it does not wait for anything. So the file, the list and the event
-/// always change together.
+/// code after it does not wait for anything: the event has the last known states.
+/// So the file, the list and the event always change together, and the events
+/// have the order of the changes.
 async fn App::save(
   self : App,
   next : @core.ProjectList,
+  found? : @core.FolderPath,
 ) -> Array[@app.Project] raise Refusal {
-  let projects = describe(next)
   let path = self.folder.projects()
   write_private(path, next.to_file_text()) catch {
     error =>
@@ -231,18 +254,37 @@ async fn App::save(
       )
   }
   self.projects = next
+  if found is Some(folder) {
+    self.states.record_present(folder)
+  }
+  let projects = self.describe(next)
   (self.publish)(@app.projects_changed.name(), ToJson::to_json(projects))
   projects
 }
 
 ///|
-/// The details of each project, with the state of its folder at this moment.
-async fn describe(list : @core.ProjectList) -> Array[@app.Project] noraise {
-  let states : Map[Int32, @app.FolderState] = Map([])
-  for entry in list.entries() {
-    states[entry.id.to_int()] = folder_state(entry.folder)
+/// The details of each project, with the last known state of its folder. It does
+/// not wait.
+fn App::describe(self : App, list : @core.ProjectList) -> Array[@app.Project] {
+  list.describe(entry => self.states.state_of(entry.folder))
+}
+
+///|
+/// The folders of the list.
+fn App::folders(self : App) -> Array[@core.FolderPath] {
+  self.projects.entries().iter().map(entry => entry.folder).collect()
+}
+
+///|
+/// The folder of a project in the list.
+fn App::folder_of(
+  self : App,
+  id : @app.ProjectId,
+) -> @core.FolderPath raise Refusal {
+  match self.projects.entries().iter().find_first(entry => entry.id == id) {
+    Some(entry) => entry.folder
+    None => raise no_project(id)
   }
-  list.describe(entry => states[entry.id.to_int()])
 }
 
 ///|

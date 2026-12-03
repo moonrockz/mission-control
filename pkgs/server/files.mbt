@@ -8,12 +8,12 @@ let private_file_mode : Int32 = 0o600
 let private_folder_mode : Int32 = 0o700
 
 ///|
-/// How long a write waits before it tries again to replace a file in use.
-let replace_delay_millis : Int32 = 25
+/// How long a write waits before it tries again when a file is in use.
+let in_use_delay_millis : Int32 = 25
 
 ///|
 /// How many times a write tries again. The wait is 1 second in total.
-let replace_retries : Int32 = 40
+let in_use_retries : Int32 = 40
 
 ///|
 /// Writes a file that only the current user can read. On Windows the rights of
@@ -22,14 +22,16 @@ let replace_retries : Int32 = 40
 /// The text goes to a new file in the same folder, which then replaces the old
 /// file. A reader sees the old text or the new text, and a crash leaves a
 /// complete file. After a failure, the old file is the same and the new file is
-/// gone.
+/// gone. Only two things can leave the new file: a crash, and on Windows a program
+/// that has the new file open for more than a second. `remove_left_files`
+/// removes it at the next start.
 ///
 /// A cancellation does not stop a write that started. The cancellation is in
 /// effect after the write.
 async fn write_private(path : String, text : String) -> Unit nocancel {
   @async.protect_from_cancel <| () => {
     let (made, file) = create_beside(path)
-    errdefer (@fs.remove(made, allow_missing=true) catch { _ => () })
+    errdefer (remove_made(made) catch { _ => () })
     // Windows can replace a file only after the writer closes it.
     {
       defer file.close()
@@ -63,15 +65,29 @@ async fn create_beside(path : String) -> (String, @fs.File) {
 }
 
 ///|
-/// Replaces the file at `path`. On Windows this fails for a moment while another
+/// Replaces the file at `path`.
+async fn replace_file(made : String, path : String) -> Unit {
+  retry_in_use(() => @fs.rename(made, path, replace=true))
+}
+
+///|
+/// Removes a file that a write made. It can be gone already.
+async fn remove_made(path : String) -> Unit nocancel {
+  @async.protect_from_cancel(() => {
+    retry_in_use(() => @fs.remove(path, allow_missing=true))
+  })
+}
+
+///|
+/// Does an action on files. On Windows it fails for a moment while another
 /// program, such as a virus scanner, has one of the files open. The function then
 /// tries again for a short time.
-async fn replace_file(made : String, path : String) -> Unit {
+async fn retry_in_use(run : async () -> Unit) -> Unit {
   @async.retry(
-    FixedDelay(replace_delay_millis),
-    max_retry=replace_retries,
+    FixedDelay(in_use_delay_millis),
+    max_retry=in_use_retries,
     fatal_error=error => !is_in_use(error),
-    () => @fs.rename(made, path, replace=true),
+    run,
   )
 }
 
@@ -81,6 +97,30 @@ fn is_in_use(error : Error) -> Bool {
   guard @async.platform is Windows else { return false }
   // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION.
   error is @os_error.OSError(5 | 32 | 33, ..)
+}
+
+///|
+/// Removes the new files that a crash of `write_private` left in the folder of an
+/// instance, such as `server.json.new-1`, which has a secret.
+///
+/// The caller must have the lock of the instance, because a server that writes at
+/// the same time uses such a file. Raises when it cannot remove one of them.
+// Only tests use this function until serve does (OpenSpec 3.4, second half).
+// Remove the attribute then.
+#warnings("-unused_value")
+async fn remove_left_files(folder : @core.InstanceFolder) -> Unit {
+  let names = @fs.readdir(folder.path())
+  for path in [folder.record(), folder.projects()] {
+    // The path is the folder, a separator and the name.
+    let start = path[folder.path().length() + 1:].to_owned() + ".new-"
+    for name in names {
+      if name.strip_prefix(start) is Some(number) &&
+        !number.is_empty() &&
+        number.iter().all(c => c is ('0'..<='9')) {
+        remove_made("\{path}.new-\{number}")
+      }
+    }
+  }
 }
 
 ///|
@@ -106,12 +146,19 @@ async fn make_private_folder(path : String) -> Unit {
 /// Reads the path of a folder that exists, from a text that a person gives. The
 /// result follows each link and has the letters that the file system has, so two
 /// ways to write one folder give one path.
+///
+/// It can need a long time for a folder on a network share that is off, and a
+/// cancellation does not end it. Do not call it with the lock of the app.
 async fn canonical_folder(
   text : String,
   platform : @core.Platform,
 ) -> @core.FolderPath raise Refusal {
   let folder = @core.FolderPath(text, platform) catch {
     EmptyPath => raise Refusal("Use a full path. The path is empty.")
+    // Such as `\\server`, which has no share, or the path of a device.
+    RelativePath(text) if platform is Windows &&
+      starts_with_two_separators(text) =>
+      raise Refusal("\{text} is not the path of a folder. Use a full path.")
     RelativePath(text) => raise Refusal("Use a full path. \{text} is relative.")
   }
   let path = folder.to_string()
@@ -135,18 +182,9 @@ async fn canonical_folder(
 }
 
 ///|
-/// Whether the folder of a project exists at this moment. A file at the path is
-/// not the folder.
-async fn folder_state(folder : @core.FolderPath) -> @app.FolderState noraise {
-  try @fs.kind(folder.to_string()) catch {
-    // The system says that something is there, or does not say that it is not.
-    @os_error.OSError(_) as error if error.is_EACCES() => Present
-    // Nothing is there, or the drive or the network share is not there.
-    _ => Missing
-  } noraise {
-    Directory => Present
-    _ => Missing
-  }
+/// True for a Windows path that starts as the path of a network share.
+fn starts_with_two_separators(text : String) -> Bool {
+  text is ['/' | '\\', '/' | '\\', ..]
 }
 
 ///|

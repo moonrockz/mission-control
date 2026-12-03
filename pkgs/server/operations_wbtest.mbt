@@ -13,6 +13,8 @@ priv struct Case {
   /// The events that the app published.
   events : Array[(String, Json)]
   stops : Ref[Int32]
+  /// The folder checks of the app.
+  checks : Checks
 }
 
 ///|
@@ -21,9 +23,13 @@ fn millis(value : Int64) -> @app.UnixMillis raise {
 }
 
 ///|
-/// Runs a test with a new app. Its clock gives 1000, 1001, 1002 and so on.
-async fn with_case(run : async (Case) -> Unit) -> Unit {
-  with_folder("mc-app-", async fn(folder) {
+/// Runs a test with a new app. Its clock gives 1000, 1001, 1002 and so on. It
+/// has a short limit for the state of a folder.
+async fn with_case(
+  run : async (Case) -> Unit,
+  limit_millis~ : Int32 = 200,
+) -> Unit {
+  with_limited_folder("mc-app-", async fn(folder) {
     let platform = test_platform()
     let home = { "MISSION_CONTROL_HOME": below(folder, "home") }
     let instance = @core.BaseFolder::of_env(platform, home).instance(
@@ -33,20 +39,28 @@ async fn with_case(run : async (Case) -> Unit) -> Unit {
     let events : Array[(String, Json)] = []
     let stops = Ref(0)
     let mut time = 999L
-    let app = App(
-      instance,
-      @contracts.Version::Version("1.2.3"),
-      @core.ProjectList::empty(),
-      publish=(name, payload) => events.push((name, payload)),
-      stop=() => stops.val += 1,
-      now=() => {
-        time += 1L
-        millis(time) catch {
-          _ => abort("not a time")
-        }
-      },
-    )
-    run({ app, folder, file: instance.projects(), events, stops, })
+    let checks = Checks()
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        instance,
+        @contracts.Version::Version("1.2.3"),
+        @core.ProjectList::empty(),
+        states=FolderStates(
+          group,
+          check=folder => checks.check(folder),
+          limit_millis~,
+        ),
+        publish=(name, payload) => events.push((name, payload)),
+        stop=() => stops.val += 1,
+        now=() => {
+          time += 1L
+          millis(time) catch {
+            _ => abort("not a time")
+          }
+        },
+      )
+      run({ app, folder, file: instance.projects(), events, stops, checks, })
+    })
   })
 }
 
@@ -402,9 +416,11 @@ async test "on Windows a cancelled call completes a write that started" {
         async fn() { case.add(docs) |> ignore },
         allow_failure=true,
       )
-      while !@fs.exists(case.file + ".new-1") {
-        @async.sleep(1)
-      }
+      @async.with_timeout(5000, async fn() {
+        while !@fs.exists(case.file + ".new-1") {
+          @async.sleep(1)
+        }
+      })
       call.cancel()
       @async.sleep(50)
       @fs.rmdir(case.file)
@@ -413,5 +429,197 @@ async test "on Windows a cancelled call completes a write that started" {
     assert_eq(projects.map(project => project.path), [docs])
     assert_eq(case.saved().describe(_ => Present), projects)
     assert_eq(case.events, [("projects_changed", ToJson::to_json(projects))])
+  })
+}
+
+///|
+/// The time of an action in milliseconds.
+async fn time_of(run : async () -> Unit) -> Int64 {
+  let start = @async.now()
+  run()
+  @async.now() - start
+}
+
+///|
+/// The projects that an event of `projects_changed` has.
+fn Case::projects_in(self : Case, index : Int32) -> Array[@app.Project] raise {
+  assert_eq(self.events[index].0, "projects_changed")
+  @json.from_json(self.events[index].1)
+}
+
+///|
+async test "a folder that does not answer stops no project command" {
+  with_case(async fn(case) {
+    let docs = case.make("docs")
+    let held = case.make("held")
+    for path in [docs, held] {
+      case.add(path) |> ignore
+    }
+    case.checks.held.insert(held)
+    let mut states = []
+    let time = time_of(async fn() {
+      states = case.list().map(project => project.folder)
+    })
+    assert_eq(states, [Present, Missing])
+    assert_true(time >= 150L && time < 5000L, msg="\{time} ms")
+    let new = case.make("new")
+    let time = time_of(async fn() {
+      assert_eq(case.add(new).project.folder, Present)
+      let removed = case.call(@app.remove_project, @app.ProjectId::ProjectId(2))
+      assert_eq(removed.path, held)
+      assert_eq(removed.folder, Missing)
+    })
+    assert_true(time < 5000L, msg="\{time} ms")
+    assert_eq(case.list().map(project => project.path), [docs, new])
+  })
+}
+
+///|
+async test "many calls start one read of a folder that does not answer" {
+  with_case(async fn(case) {
+    let held = case.make("held")
+    case.add(held) |> ignore
+    case.checks.started.clear()
+    case.checks.held.insert(held)
+    @async.with_task_group(group => {
+      for _ in 0..<10 {
+        group.spawn_bg(async fn() {
+          assert_eq(case.list().map(project => project.folder), [Missing])
+        })
+      }
+    })
+    case.add(case.make("new")) |> ignore
+    case.list() |> ignore
+    assert_eq(case.checks.started.filter(path => path == held), [held])
+  })
+}
+
+///|
+async test "a folder that the call checked is present, also while a read is late" {
+  with_case(async fn(case) {
+    let held = case.make("held")
+    case.add(held) |> ignore
+    case.checks.held.insert(held)
+    assert_eq(case.list()[0].folder, Missing)
+    let again = case.add(held)
+    assert_eq(again.addition, AlreadyListed)
+    assert_eq(again.project.folder, Present)
+  })
+}
+
+///|
+async test "events have the order of the changes when a call waits for a folder" {
+  with_case(limit_millis=2000, async fn(case) {
+    let held = case.make("held")
+    let docs = case.add(case.make("docs")).project.id
+    case.add(held) |> ignore
+    case.list() |> ignore
+    case.events.clear()
+    case.checks.held.insert(held)
+    let new = case.make("new")
+    @async.with_task_group(async fn(group) {
+      // This call waits for the held folder.
+      group.spawn_bg(async fn() { case.add(new) |> ignore })
+      while !case.checks.started.contains(held) || case.checks.running == 0 {
+        @async.sleep(1)
+      }
+      // This call starts later and does not wait.
+      case.call(@app.open_project, docs) |> ignore
+      assert_eq(case.events.length(), 1)
+    })
+    assert_eq(case.events.length(), 2)
+    let first = case.projects_in(0)
+    assert_eq(first.map(project => project.name), ["docs", "held"])
+    assert_true(first[0].opened is Some(_))
+    // The last known state, because nothing waited for a new one.
+    assert_eq(first[1].folder, Present)
+    let second = case.projects_in(1)
+    assert_eq(second.map(project => project.name), ["docs", "held", "new"])
+    assert_eq(second[0].opened, first[0].opened)
+    assert_eq(second[1].folder, Missing)
+    assert_eq(case.saved().entries().length(), 3)
+  })
+}
+
+///|
+async test "open_project and show_project read the state of their project only" {
+  with_case(async fn(case) {
+    let docs = case.make("docs")
+    let id = case.add(docs).project.id
+    case.add(case.make("notes")) |> ignore
+    case.checks.started.clear()
+    case.call(@app.open_project, id) |> ignore
+    assert_eq(case.checks.started, [docs])
+    case.call(@app.show_project, { project: id, surface: Browser, }) |> ignore
+    assert_eq(case.checks.started, [docs, docs])
+    @fs.rmdir(docs)
+    assert_eq(case.call(@app.open_project, id).folder, Missing)
+  })
+}
+
+///|
+async test "the first event has the state of each folder in a saved list" {
+  with_case(async fn(case) {
+    let id = case.add(case.make("docs")).project.id
+    case.add(case.make("notes")) |> ignore
+    // A new app with the saved list, as after a start of the server.
+    let events : Array[(String, Json)] = []
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        case.saved(),
+        states=FolderStates(group, check=folder_state),
+        publish=(name, payload) => events.push((name, payload)),
+        stop=() => (),
+        now=case.app.now,
+      )
+      app.call(@app.open_project.name(), id.to_json()) |> ignore
+    })
+    let projects : Array[@app.Project] = @json.from_json(events[0].1)
+    assert_eq(projects.map(project => project.folder), [Present, Present])
+  })
+}
+
+///|
+async test "no folder state is read while a call changes the list" {
+  with_case(async fn(case) {
+    let paths = [case.make("docs"), case.make("notes")]
+    let mut reads = 0
+    @async.with_task_group(async fn(group) {
+      let lock : Ref[@async.Mutex?] = Ref(None)
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        @core.ProjectList::empty(),
+        states=FolderStates(group, check=folder => {
+          reads += 1
+          guard! lock.val is Some(lock)
+          guard lock.try_acquire() else { return Missing }
+          lock.release()
+          folder_state(folder)
+        }),
+        publish=(_, _) => (),
+        stop=() => (),
+        now=case.app.now,
+      )
+      lock.val = Some(app.lock)
+      let call = async fn(name : String, request : Json) {
+        app.call(name, request).stringify()
+      }
+      for path in paths {
+        call("add_project", { "path": Json::string(path) }) |> ignore
+      }
+      for
+        answer in [
+          call("list_projects", Json::empty_object()),
+          call("open_project", 1),
+          call("show_project", { "project": 1, "surface": "browser" }),
+          call("remove_project", 1),
+        ] {
+        assert_false(answer.contains("missing"), msg=answer)
+      }
+    })
+    assert_true(reads > 0)
   })
 }

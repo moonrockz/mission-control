@@ -9,9 +9,20 @@ lists, who can use its server, and how another program finds the server.
 moon add moonrockz/mission-control-server
 ```
 
+## `moonrockz/mission-control-server`
+
+The root package is the server process. It keeps the files of an instance and has
+one table of commands. Each command has a name from
+`moonrockz/mission-control-contracts/app`, reads JSON and gives JSON. The package
+builds on `native` and `wasm` only, because it uses `moonbitlang/async/fs`.
+
+The only public name is `Refusal`, the error of a command that the server does
+not do. Its text is for people, such as `/code/notes.txt is not a folder`. Show it
+as it is.
+
 ## `moonrockz/mission-control-server/core`
 
-The package is pure. It does no I/O, and it builds on `wasm`, `wasm-gc`, `js`
+This package is pure. It does no I/O, and it builds on `wasm`, `wasm-gc`, `js`
 and `native`. The caller reads the environment, the clock, the files and the
 random bytes, and gives them to the package.
 
