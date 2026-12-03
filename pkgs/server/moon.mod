@@ -14,4 +14,6 @@ readme = "README.md"
 
 import {
   "moonrockz/mission-control-contracts@0.4.0",
+  "moonbit-community/proton_contract@0.11.1",
+  "moonbitlang/async@0.22.10",
 }

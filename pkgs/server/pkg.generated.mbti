@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror Refusal {
+  Refusal(String)
+}
+pub fn Refusal::equal(Self, Self) -> Bool
+pub fn Refusal::not_equal(Self, Self) -> Bool
+pub fn Refusal::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+
+// Type aliases
+
+// Traits

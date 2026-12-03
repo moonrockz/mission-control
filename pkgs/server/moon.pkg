@@ -1,0 +1,20 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
+  "moonbit-community/proton_contract",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/os_error",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/async/process",
+} for "wbtest"
+
+// Native and wasm only: the server reads and writes files with
+// `moonbitlang/async/fs`, which has no js or wasm-gc backend.
+
+supported_targets = "native+wasm"
