@@ -60,7 +60,8 @@ runs:
         if [ "$INCLUDE_TASK_TOOLS" = "true" ]; then
           install_args+=(--include-task-tools)
         fi
-        retry mise install "${install_args[@]}"
+        # Bash 3.2 on macOS refuses an empty array under `set -u`.
+        retry mise install ${install_args[@]+"${install_args[@]}"}
         mise reshim
 
     - name: Complete the MoonBit toolchain
