@@ -377,10 +377,28 @@ async fn Place::prepare(self : Place) -> String {
 }
 
 ///|
-/// Raises an error when the app runs. Its server is a process of the same program, and it continues after the
-/// window closes.
+/// How long the task waits for the end of an app that runs, in milliseconds. The process of a server can end a
+/// moment after `mission-control stop`.
+let stop_limit : Int64 = 5_000
+
+///|
+/// Raises an error when the app runs and does not end in a short time.
 async fn Place::check_stopped(self : Place) -> Unit {
-  let runs = match @async.platform {
+  let end = @async.now() + stop_limit
+  while self.runs() {
+    guard @async.now() < end else {
+      raise InstallError(
+        "The desktop app in \{self.folder} runs. Close its windows and stop its servers. 'mission-control status' shows the instances that run, because the app can also serve an instance with another name. 'mission-control stop --instance NAME' stops one. Then run the task again.",
+      )
+    }
+    @async.sleep(200)
+  }
+}
+
+///|
+/// True when the app runs. Its server is a process of the same program, and it continues after the window closes.
+async fn Place::runs(self : Place) -> Bool {
+  match @async.platform {
     // Windows opens no program for writing while it runs.
     Windows =>
       try @fs.open(self.program, mode=ReadWrite).close() catch {
@@ -406,11 +424,6 @@ async fn Place::check_stopped(self : Place) -> Unit {
     }
     // The task does not support Linux.
     Linux => false
-  }
-  if runs {
-    raise InstallError(
-      "The desktop app in \{self.folder} runs. Close its windows and stop its servers. 'mission-control status' shows the instances that run, because the app can also serve an instance with another name. 'mission-control stop --instance NAME' stops one. Then run the task again.",
-    )
   }
 }
 
@@ -1098,8 +1111,14 @@ async test "an app that runs stays, and the task says how to end it" {
       for place in [real, linked] {
         errors.push((place.folder, error_of(() => place.check_stopped())))
       }
-      (@process.hard_cancel().0)(process.pid)
+      // A program that ends during the check, as a server does directly after `mission-control stop`.
+      group.spawn_bg(() => {
+        @async.sleep(1000)
+        (@process.hard_cancel().0)(process.pid)
+      })
+      let after_end = error_of(() => real.check_stopped())
       ignore(process.wait())
+      @expect.expect(after_end).to_equal(None)
       for item in errors {
         @expect.expect(item.1).to_equal(
           Some(
