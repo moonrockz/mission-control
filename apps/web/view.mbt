@@ -375,7 +375,7 @@ fn project_sidebar(
     scope,
     collapsible=SidebarFixed,
     mobile~,
-    aria_label="Projects",
+    aria_label=if mobile { "Projects" } else { "Primary sidebar" },
     sidebar_parts(model, emit, mac~, close_sheet~),
   )
 }

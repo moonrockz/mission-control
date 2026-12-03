@@ -79,7 +79,7 @@ const test = base.extend({
 
 const connected = page => expect(page.getByRole("status").getByText("Connected", { exact: true })).toBeVisible();
 const title = (page, name) => expect(page.getByRole("main").getByRole("heading", { name, exact: true })).toBeVisible();
-const row = (page, name) => page.getByRole("complementary", { name: "Projects" }).getByRole("button", { name });
+const row = (page, name) => page.getByRole("complementary", { name: "Primary sidebar" }).getByRole("button", { name });
 const palette = page => page.getByRole("combobox");
 const selected = page => page.locator("[role=option][aria-selected=true]");
 const remove = page => page.getByRole("main").getByRole("button", { name: "Remove project from list" });
