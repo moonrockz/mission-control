@@ -2,8 +2,20 @@ pkgtype(kind: "executable")
 
 import {
   "moonrockz/mission-control-contracts" @contracts,
+  "moonbit-community/proton_client",
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/html",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/debug",
+  "moonrockz/signalr",
+  "moonrockz/signalr/client",
 }
+
+import {
+  "moonbit-community/proton_contract",
+  "moonbitlang/core/async",
+} for "wbtest"
 
 supported_targets = "js"
