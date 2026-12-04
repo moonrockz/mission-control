@@ -27,7 +27,7 @@ WHEN a `project` command succeeds and the format is `jsonl`, the command SHALL w
 ## MODIFIED Requirements
 
 ### Requirement: Record types
-The command SHALL write these record types: `finding` for a validation result, `summary` for the counts and the result of a run, `rule` for an active rule, `profile` for a profile, `test` for the result of a rule pack test case, `setting` for a configuration setting, `web.ready` for a link to the UI, `desktop.started` for a desktop window, `server.status` for an instance that runs, `server.stopped` for a stopped instance, `project` for a project, `project.removed` for a project that the command removed, and `error` for a failure of the command.
+The command SHALL write these record types: `finding` for a validation result, `summary` for the counts and the result of a run, `rule` for an active rule, `profile` for a profile, `test` for the result of a rule pack test case, `setting` for a configuration setting, `web.ready`, `desktop.started`, `server.status` and `server.stopped` for the launch commands, `project` and `project.removed` for the `project` commands, and `error` for a failure of the command.
 
 #### Scenario: Summary is last
 - **WHEN** `kb validate` completes in JSONL mode
