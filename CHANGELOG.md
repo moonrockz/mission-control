@@ -8,7 +8,19 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.5.0] - 2026-12-04
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+This release makes Mission Control an app for your projects.
+`mission-control web .` starts a small server on your computer, adds the current
+folder as a project and opens the list in the browser. The page has a command
+palette (Ctrl+K) and a primary sidebar that you can hide, and each open page shows
+a change at once. `mission-control project` adds, lists, shows and removes projects
+in a terminal, also as JSONL records. `mission-control status`, `stop` and `serve`
+control the server, and instances keep separate copies of Mission Control apart.
+`mission-control desktop` opens the same page in a window of its own. This window
+needs the desktop app, which has no download yet: `mise run desktop:install` builds
+it from the repository on Windows, macOS and Linux x64. The new library
+`moonrockz/mission-control-server` has the server, and the functions that find,
+start, call and stop it. The OKF file store now works on Windows. The modules are
+built and tested with MoonBit 1.0.0-rc1.
 
 ### ⚠️ Breaking changes
 
