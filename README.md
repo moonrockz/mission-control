@@ -1,23 +1,30 @@
 # Mission Control
 
-A MoonBit monorepo for Mission Control: shared contracts, a command-line application, a web UI and a Proton desktop app.
+Mission Control is an app for your projects, in the browser or in a desktop window, with a command for the terminal. This MoonBit monorepo also has the knowledge and specification libraries that the command uses. The documentation is at <https://moonrockz.github.io/mission-control/>.
 
-## Packages
+## Apps and tools
 
 | Path | Module | Purpose |
 |------|--------|---------|
-| `pkgs/contracts` | `moonrockz/mission-control-contracts` | Commands shared by the CLI, the web UI and the desktop shell |
-| `pkgs/server` | `moonrockz/mission-control-server` | The Mission Control server, the functions that find, start and stop it, and the rules for instances, projects and the login |
-| `pkgs/mdc` | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors, visitors, folds and reduction |
-| `pkgs/ears` | `moonrockz/ears` | Typed EARS requirements, plain-text parsing and Markdown/MDC extraction |
-| `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles: model, links, indexes, queries, validation, edits, stores and profiles |
-| `apps/openspec-ext` | `moonrockz/openspec-ext` | Shared OpenSpec schemas, safe installation, drift checks and agent setup |
-| `apps/tools` | `moonrockz/mission-control-tools` | The `mission-control-tools` command for consumer repositories, released separately as `tools-vX.Y.Z` |
 | `apps/cli` | `moonrockz/mission-control-cli` | The `mission-control` command |
 | `apps/web` | `moonrockz/mission-control-web` | Web UI written with [Rabbita](https://github.com/moonbit-community/rabbita). The server contains its script |
-| `apps/desktop` | `moonrockz/mission-control-desktop` | The rules of the desktop app: its arguments, the file that names its instance and its identifier |
 | `apps/desktop-host` | `moonrockz/mission-control-desktop-host` | The desktop app: a [Proton](https://github.com/moonbit-community/proton) window on the server. It is not published |
-| `tests` | `moonrockz/mission-control-tests` | Unpublished acceptance suites and property laws |
+| `apps/desktop` | `moonrockz/mission-control-desktop` | The rules of the desktop app: its arguments, the file that names its instance and its identifier |
+| `apps/tools` | `moonrockz/mission-control-tools` | The `mission-control-tools` command for consumer repositories, released separately as `tools-vX.Y.Z` |
+| `apps/openspec-ext` | `moonrockz/openspec-ext` | Shared OpenSpec schemas, safe installation, drift checks and agent setup |
+
+## Composable libraries
+
+| Path | Module | Purpose |
+|------|--------|---------|
+| `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles: model, links, indexes, queries, validation, edits, stores and profiles |
+| `pkgs/ears` | `moonrockz/ears` | Typed EARS requirements, plain-text parsing and Markdown/MDC extraction |
+| `pkgs/mdc` | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors, visitors, folds and reduction |
+| `pkgs/rego` | `moonrockz/rego` | Rego v1 policy engine without I/O: parser, compiler, evaluation and test runner |
+| `pkgs/contracts` | `moonrockz/mission-control-contracts` | Commands shared by the CLI, the web UI and the desktop shell |
+| `pkgs/server` | `moonrockz/mission-control-server` | The Mission Control server, the functions that find, start and stop it, and the rules for instances, projects and the login |
+
+`tests` (`moonrockz/mission-control-tests`) has the acceptance suites and property laws. It is not published.
 
 The workspace members are listed in `moon.work`. `apps/desktop-host` is not a member and has its own `moon.work`, because a member with Proton makes each build need the CEF SDK.
 
@@ -141,6 +148,7 @@ mission-control/
 ├── pkgs/mdc/                  # Markdown with frontmatter (moonrockz/mdc)
 ├── pkgs/ears/                 # EARS specifications (moonrockz/ears)
 ├── pkgs/okf/                  # Open Knowledge Format (moonrockz/okf)
+├── pkgs/rego/                 # Rego v1 policy engine (moonrockz/rego)
 ├── tests/                     # acceptance suites and domain laws, unpublished
 ├── openspec/                  # requirements and change proposals (OpenSpec)
 ├── scripts/*.mbtx             # task scripts, run with moonx
