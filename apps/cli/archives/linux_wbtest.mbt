@@ -216,3 +216,22 @@ async test "the menu entry and its icons replace the old ones" {
     }
   })
 }
+
+///|
+async test "the check of the programs goes on when a process ends" {
+  on_linux(base => {
+    let site = site_in(base, "dev")
+    @async.with_task_group(group => {
+      for _ in 0..<4 {
+        group.spawn_bg(no_wait=true, () => {
+          for ;; {
+            ignore(@process.run("/bin/true", []))
+          }
+        })
+      }
+      for _ in 0..<50 {
+        assert_eq(site.runs(), false)
+      }
+    })
+  })
+}

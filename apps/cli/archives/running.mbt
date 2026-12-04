@@ -43,20 +43,28 @@ async fn Site::runs(self : Site) -> Bool {
         out.text().split("\n").map(line => line.trim_end().to_owned()).collect(),
       )
     }
-    // Each process has a link to its program. The link of another user cannot be read, and
-    // a process can end during the check.
-    Linux => {
-      let programs = []
-      for name in @fs.readdir("/proc") {
-        if name.iter().all(c => c is ('0'..<='9')) {
-          programs.push(
-            @fs.realpath("/proc/\{name}/exe") catch {
-              _ => continue
-            },
-          )
-        }
-      }
-      self.runs_in(programs)
+    Linux => self.runs_in(programs_of_linux())
+  }
+}
+
+///|
+/// The programs that run on Linux. Each process has a link to its program. The link of
+/// another user cannot be read, and a process can end during the check.
+async fn programs_of_linux() -> Array[String] {
+  let programs = []
+  let folder = @fs.opendir("/proc")
+  defer folder.close()
+  for ;; {
+    // For a process that just ended, the system does not say what its entry is. The folder
+    // then looks for the entry and raises an error, so `@fs.readdir` would stop there. The
+    // next call continues after that entry.
+    let entry = folder.next() catch {
+      @os_error.OSError(_) as error if error.is_ENOENT() => continue
+      error => raise error
+    }
+    guard entry is Some({ name, .. }) else { return programs }
+    if name.iter().all(c => c is ('0'..<='9')) {
+      programs.push(@fs.realpath("/proc/\{name}/exe") catch { _ => continue })
     }
   }
 }
