@@ -292,11 +292,15 @@ let publish_list : Array[(String, String)] = [
 ]
 
 ///|
-/// The files that a GitHub release holds. `dist/` has exactly these.
+/// The files that a GitHub release holds. `dist/` has exactly these. `scripts/dist.mbtx` writes them, the ones of the
+/// desktop app with its step `desktop`.
 let release_assets : Array[String] = [
   "mission-control-linux-x64.tar.gz", "mission-control-linux-arm64.tar.gz", "mission-control-darwin-arm64.tar.gz",
   "mission-control-darwin-x64.tar.gz", "mission-control-windows-x64.zip", "mission-control.wasm",
-  "checksums.txt",
+  "checksums.txt", "desktop.json", "mission-control-desktop-darwin-arm64.tar.gz",
+  "mission-control-desktop-engine-darwin-arm64.tar.gz", "mission-control-desktop-linux-x64.tar.gz",
+  "mission-control-desktop-engine-linux-x64.tar.gz", "mission-control-desktop-windows-x64.tar.gz",
+  "mission-control-desktop-engine-windows-x64.tar.gz",
 ]
 
 ///|
@@ -1371,7 +1375,7 @@ async fn github(version : String, extra_assets~ : Array[String] = []) -> Unit {
   let lacking = missing_names(expected_assets, local_assets)
   if !lacking.is_empty() {
     fail_with(
-      "dist/ lacks: \{lacking.join(", ")}; run `mise run build:release`",
+      "dist/ lacks: \{lacking.join(", ")}; run `mise run build:release` and `mise run release:desktop -- DIR`",
     )
   }
   let mut last = ""
@@ -2005,7 +2009,13 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
     let source = self.dist_source
     for name in release_assets {
       // `mission-control-<target>.tar.gz` and `.zip` names are built from the target; check the target part.
-      let prefix = "mission-control-"
+      let prefix = if name.has_prefix("mission-control-desktop-engine-") {
+        "mission-control-desktop-engine-"
+      } else if name.has_prefix("mission-control-desktop-") {
+        "mission-control-desktop-"
+      } else {
+        "mission-control-"
+      }
       let found = if name.has_suffix(".tar.gz") || name.has_suffix(".zip") {
         let target = name[:name.length() -
         (if name.has_suffix(".zip") { 4 } else { 7 })][prefix.length():].to_owned()
@@ -2015,7 +2025,7 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
       }
       @expect.expect(found).to_equal(true)
     }
-    @expect.expect(release_assets.length()).to_equal(7)
+    @expect.expect(release_assets.length()).to_equal(14)
   })
   setup.given1("the changelog has the section: {string}", fn(answer : String) {
     self.has_section = yes(answer)

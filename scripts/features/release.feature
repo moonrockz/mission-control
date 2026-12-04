@@ -401,7 +401,7 @@ Feature: Release tooling
     Examples:
       | exists | remote                    | steps                                                                                                   |
       | no     |                           | release create v0.0.1 --target abc123 --title v0.0.1 --notes-file notes.md dist/mission-control.wasm dist/checksums.txt |
-      | yes    | mission-control.wasm checksums.txt |                                                                                                         |
+      | yes    | mission-control.wasm checksums.txt desktop.json mission-control-desktop-darwin-arm64.tar.gz mission-control-desktop-engine-darwin-arm64.tar.gz mission-control-desktop-linux-x64.tar.gz mission-control-desktop-engine-linux-x64.tar.gz mission-control-desktop-windows-x64.tar.gz mission-control-desktop-engine-windows-x64.tar.gz |                                                                                                         |
       | yes    | mission-control.wasm               | release upload v0.0.1 dist/checksums.txt --clobber                                                      |
       | yes    |                           | release upload v0.0.1 dist/mission-control.wasm dist/checksums.txt --clobber                                     |
 
@@ -490,6 +490,16 @@ Feature: Release tooling
     Then the status report is:
       """
       problem: the GitHub release v0.0.1 lacks assets: mission-control.wasm, checksums.txt; run `gh workflow run release.yml --ref v0.0.1`
+      """
+
+  Scenario: The GitHub release lacks the desktop app
+    Given moon.mod on main is "0.6.0" and the latest tag is "0.6.0"
+    And the main version is tagged: "yes", has a GitHub release: "yes", mooncakes.io has "0.6.0"
+    And the GitHub release lacks the assets "desktop.json"
+    And 0 unreleased commits and release pull requests ""
+    Then the status report is:
+      """
+      problem: the GitHub release v0.6.0 lacks assets: desktop.json; run `gh workflow run release.yml --ref v0.6.0`
       """
 
   Scenario: Tagged but not published
@@ -586,10 +596,11 @@ Feature: Release tooling
 
     Examples:
       | draft | assets                                                                                                                                       | plan                             |
-      | no    | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt | skip: v0.0.1 is already released |
+      | no    | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt desktop.json mission-control-desktop-darwin-arm64.tar.gz mission-control-desktop-engine-darwin-arm64.tar.gz mission-control-desktop-linux-x64.tar.gz mission-control-desktop-engine-linux-x64.tar.gz mission-control-desktop-windows-x64.tar.gz mission-control-desktop-engine-windows-x64.tar.gz | skip: v0.0.1 is already released |
+      | no    | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt mission-control-desktop-darwin-arm64.tar.gz mission-control-desktop-engine-darwin-arm64.tar.gz mission-control-desktop-linux-x64.tar.gz mission-control-desktop-engine-linux-x64.tar.gz mission-control-desktop-windows-x64.tar.gz mission-control-desktop-engine-windows-x64.tar.gz | release 0.0.1                    |
       | no    | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm | release 0.0.1                    |
       | no    |                                                                                                                                              | release 0.0.1                    |
-      | yes   | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt | release 0.0.1                    |
+      | yes   | mission-control-linux-x64.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt desktop.json mission-control-desktop-darwin-arm64.tar.gz mission-control-desktop-engine-darwin-arm64.tar.gz mission-control-desktop-linux-x64.tar.gz mission-control-desktop-engine-linux-x64.tar.gz mission-control-desktop-windows-x64.tar.gz mission-control-desktop-engine-windows-x64.tar.gz | release 0.0.1                    |
 
   Scenario: The expected assets are the files that dist.mbtx writes
     Then the expected assets are the names that dist.mbtx writes

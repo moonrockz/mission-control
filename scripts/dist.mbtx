@@ -8,6 +8,7 @@ import {
   "moonbitlang/async@0.22.10/shell",
   "moonbitlang/async@0.22.10/stdio",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
   "moonbitlang/core/encoding/hex",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/x@0.5.8/crypto",
@@ -26,12 +27,16 @@ import {
 /// `pack` needs all five binaries. It writes the seven release files to `dist/`: five archives, `mission-control.wasm`
 /// and `checksums.txt`. With no argument, the script runs `build` and then `pack`.
 ///
+/// `desktop DIR` adds the desktop app to `dist/` after `pack`. DIR has one folder for each platform of the app, such as
+/// `DIR/linux-x64`, with the output of `mise run desktop:package` on that platform. The step checks each archive, makes
+/// one `desktop.json` from the three lists, and adds the files to `checksums.txt`.
+///
 /// A second argument `tools` selects the tools CLI (`apps/tools`) in place of the main CLI. Its outputs are the
 /// five `mission-control-tools-*` archives and `checksums.txt` in `dist-tools/`. It has no wasm files: its wasm
 /// build runs only under `moonrun`, which supplies the file system host, so consumers need a native binary.
 ///
-/// Usage: `mise run build:release`, `mise run release:assets`, `mise run build:tools`, or
-/// `moonx scripts/dist.mbtx [build|build-windows|pack] [tools]`.
+/// Usage: `mise run build:release`, `mise run release:assets`, `mise run release:desktop -- DIR`, `mise run build:tools`, or
+/// `moonx scripts/dist.mbtx [build|build-windows|pack] [tools]` and `moonx scripts/dist.mbtx desktop DIR`.
 /// The script exits with a non-zero code on failure.
 
 ///|
@@ -57,7 +62,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: dist.mbtx [build | build-windows | pack] [tools]"
+let usage : String = "Usage: dist.mbtx [build | build-windows | pack] [tools]\n       dist.mbtx desktop DIR"
 
 ///|
 /// The command-line application that a release ships.
@@ -268,15 +273,132 @@ fn sha256_hex(data : Bytes) -> String {
 }
 
 ///|
-/// The text of `checksums.txt`: `<sha256 hex>  <name>` per line, sorted by name.
-fn checksums_text(files : Array[(String, Bytes)]) -> String {
+/// The text of `checksums.txt`: `<sha256 hex>  <name>` per line, sorted by name. Each file has its name and its SHA-256.
+fn checksum_lines(files : Array[(String, String)]) -> String {
   let sorted = files.copy()
   sorted.sort_by((a, b) => compare_lexical(a.0, b.0))
   let buf = StringBuilder()
   for file in sorted {
-    buf.write_string("\{sha256_hex(file.1)}  \{file.0}\n")
+    buf.write_string("\{file.1}  \{file.0}\n")
   }
   buf.to_string()
+}
+
+///|
+fn checksums_text(files : Array[(String, Bytes)]) -> String {
+  checksum_lines(files.map(file => (file.0, sha256_hex(file.1))))
+}
+
+///|
+/// `checksums.txt` with more files. A file that it has already gets the new SHA-256.
+fn add_checksums(text : String, files : Array[(String, String)]) -> String {
+  let all : Map[String, String] = Map([])
+  for line in text.split("\n") {
+    if line.split("  ").collect() is [hash, name] {
+      all[name.to_owned()] = hash.to_owned()
+    }
+  }
+  for file in files {
+    all[file.0] = file.1
+  }
+  checksum_lines(all.iter().collect())
+}
+
+///|
+/// The platforms of the desktop app. Proton has an engine for these only.
+let desktop_targets : Array[DistTarget] = [DarwinArm64, LinuxX64, WindowsX64]
+
+///|
+let desktop_list_name : String = "desktop.json"
+
+///|
+/// The archive of the app and the one of its engine, as `scripts/desktop-package.mbtx` writes them.
+fn desktop_archives(target : DistTarget) -> (String, String) {
+  (
+    "mission-control-desktop-\{target.name()}.tar.gz",
+    "mission-control-desktop-engine-\{target.name()}.tar.gz",
+  )
+}
+
+///|
+/// An archive as a list describes it.
+#derive(Eq, Debug)
+struct ListedArchive {
+  target : DistTarget
+  file : String
+  size : Double
+  sha256 : String
+}
+
+///|
+/// The files of the desktop app cannot be a release.
+#derive(Eq, Debug)
+suberror DesktopFilesError {
+  DesktopFilesError(String)
+}
+
+///|
+/// Makes one list from the lists of the platforms, and gives the archives that it names.
+fn merge_lists(
+  lists : Array[(DistTarget, String)],
+) -> (String, Array[ListedArchive]) raise DesktopFilesError {
+  let archives = []
+  let platforms : Map[String, Json] = Map([])
+  let mut release = None
+  for item in lists {
+    let (target, text) = item
+    let name = target.name()
+    let json = @json.parse(text) catch {
+      error =>
+        raise DesktopFilesError("the list of \{name} is no JSON: \{error}")
+    }
+    guard json
+      is {
+        "format": Number(1, ..),
+        "version": String(version),
+        "platforms": Object(own),
+        ..
+      } &&
+      own.length() == 1 &&
+      own.get(name) is Some({ "app": app, "engine": engine, .. } as platform) else {
+      raise DesktopFilesError(
+        "the list of \{name} does not have this platform only",
+      )
+    }
+    match release {
+      Some(other) if other != version =>
+        raise DesktopFilesError(
+          "the app of \{name} has the version \{version}, and another app has \{other}",
+        )
+      _ => release = Some(version)
+    }
+    let (app_name, engine_name) = desktop_archives(target)
+    for expected in [(app_name, app), (engine_name, engine)] {
+      guard expected.1
+        is {
+          "file": String(file),
+          "size": Number(size, ..),
+          "sha256": String(sha256),
+          ..
+        } &&
+        file == expected.0 else {
+        raise DesktopFilesError(
+          "the list of \{name} does not describe \{expected.0}",
+        )
+      }
+      archives.push({ target, file, size, sha256, })
+    }
+    platforms[name] = platform
+  }
+  guard release is Some(version) else {
+    raise DesktopFilesError("there is no list")
+  }
+  let list : Json = {
+    "format": 1,
+    "version": version,
+    "platforms": Json::object(platforms),
+  }
+  ("\{list.stringify(indent=2)}\n", archives)
 }
 
 ///|
@@ -510,7 +632,87 @@ async fn pack(product : Product) -> Unit {
 }
 
 ///|
-/// A step of the script.
+/// Copies an archive to `dist/` and checks it. An archive has up to 200 MB, so this does not read it at once.
+async fn copy_archive(folder : String, archive : ListedArchive) -> Unit {
+  let source = @fs.open(
+    "\{folder}/\{archive.target.name()}/\{archive.file}",
+    mode=ReadOnly,
+  )
+  defer source.close()
+  let target = @fs.create(
+    "\{Product::Cli.dist_dir()}/\{archive.file}",
+    permission=0o644,
+  )
+  defer target.close()
+  let hash = @crypto.SHA256::new()
+  let mut size = 0.0
+  while source.read_some(max_len=0x100000) is Some(bytes) {
+    size += bytes.length().to_double()
+    hash.update(bytes)
+    target.write(bytes)
+  }
+  let sha256 = @hex.encode(Bytes::from_array(hash.finalize()))
+  guard size == archive.size && sha256 == archive.sha256 else {
+    raise DesktopFilesError(
+      "\{archive.file} is not the archive that its list describes",
+    )
+  }
+}
+
+///|
+/// Adds the desktop app of each platform to `dist/`.
+async fn add_desktop(folder : String) -> Unit {
+  let dist_dir = Product::Cli.dist_dir()
+  let checksums_path = "\{dist_dir}/\{checksums_name}"
+  if !@fs.exists(checksums_path) {
+    fail_with(
+      "\{checksums_path} does not exist; run `mise run release:assets` first",
+    )
+  }
+  let lists = []
+  for target in desktop_targets {
+    let path = "\{folder}/\{target.name()}/\{desktop_list_name}"
+    if !@fs.exists(path) {
+      fail_with(
+        "\{path} does not exist. `mise run desktop:package` writes it on that platform, and the release workflow has the artifact desktop-\{target.name()}.",
+      )
+    }
+    lists.push((target, @fs.read_file(path).text()))
+  }
+  let (list, archives) = merge_lists(lists) catch {
+    DesktopFilesError(text) => {
+      fail_with(text)
+      return
+    }
+  }
+  for archive in archives {
+    copy_archive(folder, archive) catch {
+      DesktopFilesError(text) => fail_with(text)
+      error => raise error
+    }
+  }
+  @fs.write_file("\{dist_dir}/\{desktop_list_name}", list)
+  let files = archives.map(archive => (archive.file, archive.sha256))
+  files.push((desktop_list_name, sha256_hex(@utf8.encode(list))))
+  @fs.write_file(
+    checksums_path,
+    add_checksums(@fs.read_file(checksums_path).text(), files),
+  )
+  println(
+    "✅ Added \{files.length()} files of the desktop app to \{dist_dir}/",
+  )
+}
+
+///|
+/// What the script does.
+enum Command {
+  ForProduct(Step, Product)
+  /// Adds the desktop app from this folder.
+  AddDesktop(String)
+}
+
+///|
+/// A step for a command-line application.
 enum Step {
   BuildAndPack
   Build
@@ -519,8 +721,11 @@ enum Step {
 }
 
 ///|
-/// Parse the arguments once into a step and a product, or `None` for a usage error.
-fn parse_args(args : ArrayView[String]) -> (Step, Product)? {
+/// Parse the arguments once, or `None` for a usage error.
+fn parse_args(args : ArrayView[String]) -> Command? {
+  if args is ["desktop", folder] && folder != "" {
+    return Some(AddDesktop(folder))
+  }
   let (step, rest) = match args {
     ["build", .. rest] => (Build, rest)
     ["build-windows", .. rest] => (BuildWindows, rest)
@@ -528,8 +733,8 @@ fn parse_args(args : ArrayView[String]) -> (Step, Product)? {
     rest => (BuildAndPack, rest)
   }
   match rest {
-    [] => Some((step, Cli))
-    ["tools"] => Some((step, Tools))
+    [] => Some(ForProduct(step, Cli))
+    ["tools"] => Some(ForProduct(step, Tools))
     _ => None
   }
 }
@@ -537,13 +742,14 @@ fn parse_args(args : ArrayView[String]) -> (Step, Product)? {
 ///|
 async fn main {
   match parse_args(@env.args()[1:]) {
-    Some((BuildAndPack, product)) => {
+    Some(ForProduct(BuildAndPack, product)) => {
       build(product)
       pack(product)
     }
-    Some((Build, product)) => build(product)
-    Some((BuildWindows, product)) => build_windows(product)
-    Some((Pack, product)) => pack(product)
+    Some(ForProduct(Build, product)) => build(product)
+    Some(ForProduct(BuildWindows, product)) => build_windows(product)
+    Some(ForProduct(Pack, product)) => pack(product)
+    Some(AddDesktop(folder)) => add_desktop(folder)
     None => {
       eprintln(usage)
       ExitCode::Usage.exit()
@@ -608,7 +814,8 @@ impl @moonspec.World for DistWorld with fn configure(self, setup) {
       text.split(" ").map(a => a.to_owned()).collect()
     }
     self.parsed = match parse_args(args[:]) {
-      Some((step, product)) => {
+      Some(AddDesktop(folder)) => "AddDesktop \{folder}"
+      Some(ForProduct(step, product)) => {
         let step = match step {
           BuildAndPack => "BuildAndPack"
           Build => "Build"
@@ -720,4 +927,90 @@ async test "dist feature" {
     ]),
   )
   |> ignore
+}
+
+///|
+/// A list as `scripts/desktop-package.mbtx` writes it for one platform.
+fn list_for(target : DistTarget, version~ : String = "0.6.0") -> String {
+  let (app, engine) = desktop_archives(target)
+  let list : Json = {
+    "format": 1,
+    "version": version,
+    "platforms": Json::object(
+      Map([
+        (
+          target.name(),
+          {
+            "app": { "file": app, "size": 5, "sha256": "aa" },
+            "engine": {
+              "id": "cef-1",
+              "file": engine,
+              "size": 7,
+              "sha256": "bb",
+            },
+          },
+        ),
+      ]),
+    ),
+  }
+  list.stringify()
+}
+
+///|
+test "three lists become one list" {
+  let (text, archives) = merge_lists(
+    desktop_targets.map(target => (target, list_for(target))),
+  )
+  guard @json.parse(text)
+    is {
+      "format": Number(1, ..),
+      "version": String("0.6.0"),
+      "platforms": Object(platforms),
+      ..
+    } else {
+    fail(text)
+  }
+  @expect.expect(platforms.keys().collect()).to_equal([
+    "darwin-arm64", "linux-x64", "windows-x64",
+  ])
+  guard platforms["linux-x64"] is { "engine": { "id": String(id), .. }, .. } else {
+    fail(text)
+  }
+  @expect.expect(id).to_equal("cef-1")
+  @expect.expect(archives.length()).to_equal(6)
+  @expect.expect(archives[3]).to_equal({
+    target: LinuxX64,
+    file: "mission-control-desktop-engine-linux-x64.tar.gz",
+    size: 7,
+    sha256: "bb",
+  })
+}
+
+///|
+test "lists that do not fit are no release" {
+  for
+    lists in [
+      [],
+      [(LinuxX64, "{")],
+      // The list of another platform.
+      [(LinuxX64, list_for(WindowsX64))],
+      [(LinuxX64, list_for(LinuxX64).replace(old="engine-linux", new="linux"))],
+      [(LinuxX64, list_for(LinuxX64).replace(old=":1,", new=":2,"))],
+      [
+        (LinuxX64, list_for(LinuxX64)),
+        (WindowsX64, list_for(WindowsX64, version="0.5.0")),
+      ],
+    ] {
+    let result = Some(merge_lists(lists)) catch { _ => None }
+    @expect.expect(result is None).to_equal(true)
+  }
+}
+
+///|
+test "more checksums keep the old ones and their order" {
+  let text = "11  b.zip\n22  d.txt\n"
+  let files = [("c.gz", "33"), ("a.gz", "44"), ("d.txt", "55")]
+  @expect.expect(add_checksums(text, files)).to_equal(
+    "44  a.gz\n11  b.zip\n33  c.gz\n55  d.txt\n",
+  )
 }

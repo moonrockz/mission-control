@@ -165,6 +165,10 @@ run = "moonx scripts/dist.mbtx build-windows"
 description = "Pack the built release outputs into dist/ (archives, wasm files, checksums.txt)"
 run = "moonx scripts/dist.mbtx pack"
 
+[tasks."release:desktop"]
+description = "Add the desktop app to dist/ (arg: the folder with the output of desktop:package of each platform)"
+run = "moonx scripts/dist.mbtx desktop"
+
 [tasks."test:native-zig"]
 description = "Run the native tests with zig as the C compiler (the host wrapper of zig-cross)"
 run = "moonx moonrockz/zig-cross@0.4.1 exec host -- moonx scripts/test-native-zig.mbtx"

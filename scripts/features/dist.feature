@@ -111,3 +111,6 @@ Feature: Release outputs
       | pack cli            | usage error          |
       | tools pack          | usage error          |
       | build tools extra   | usage error          |
+      | desktop app-files   | AddDesktop app-files |
+      | desktop             | usage error          |
+      | desktop a tools     | usage error          |
