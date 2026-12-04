@@ -4,8 +4,8 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 
 ## 1. Check the open points
 
-- [ ] 1.1 Make the two archives of the macOS app by hand, get them with the HTTP client of the command on a Mac, unpack them into `~/Applications` and open the app. Verify that macOS shows no message that blocks it, that Spotlight finds it, and that the link in `desktop/<instance>` starts it. If macOS blocks the app, stop and ask the user.
-- [ ] 1.2 Build the engine files two times on machines of GitHub for each platform, and compare their IDs. Verify that an app from one machine starts on another one after it is put together from two archives, on Windows, macOS and Linux x64. Write the results into the design.
+- [x] 1.1 Make the two archives of the macOS app by hand, get them with the HTTP client of the command on a Mac, unpack them into `~/Applications` and open the app. Verify that macOS shows no message that blocks it, that Spotlight finds it, and that the link in `desktop/<instance>` starts it. If macOS blocks the app, stop and ask the user.
+- [x] 1.2 Build the engine files two times on machines of GitHub for each platform, and compare their IDs. Verify that an app from one machine starts on another one after it is put together from two archives, on Windows, macOS and Linux x64. Write the results into the design.
 
 ## 2. Log files in moon-lander
 
@@ -24,7 +24,7 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 - [ ] 4.1 Add `desktop install` with `--from`, `--instance` and `--version` and `desktop update` to the contracts, the parser and the help text. Verify with unit tests for `desktop ./install`, `upgrade`, and each wrong argument.
 - [ ] 4.2 Move the parts of `scripts/desktop-install.mbtx` that change the machine into `ArchiveProvider`, with the source of a folder. Verify that each installer test of the script is now a test of the package and passes on Windows, macOS and Linux, also on wasm.
 - [ ] 4.3 Make the script build the files of a release, and install them with `--from`. Verify `mise run desktop:install` on Windows, on a Mac and on Linux x64, with an update, an app that runs and a second instance.
-- [ ] 4.4 Add the shortcut on Windows and the folder `~/Applications` on macOS. Verify with tests for the names, another app with the same name and a trial folder, and by hand in both menus.
+- [ ] 4.4 Add the shortcut on Windows and the folder `~/Applications` on macOS, with the name of the instance in the bundle and the search for the helper of Proton (INS-3). Verify with tests for the names, another app with the same name and a trial folder, and by hand in both menus, with two instances and a bundle with another name on a Mac.
 - [ ] 4.5 Add the record `desktop.installed` with its schema, and the messages of both commands. Verify with tests of the commands with a provider in memory, for each scenario of `cli/desktop-install` that needs no network.
 - [ ] 4.6 Update the guide of the desktop window, `apps/desktop-host/README.md` and AGENTS.md for the new place of the installer. Verify with `mise run lint` and `mise run validate`.
 
@@ -49,7 +49,7 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 
 ## 8. Release
 
-- [ ] 8.1 Add the build jobs and the check jobs for the four platforms to the Release workflow, with the files in `dist/` and in `checksums.txt`. Verify with a run with `dry_run` that each check job passes.
+- [ ] 8.1 Add the build jobs and the check jobs for the three platforms to the Release workflow, with the files in `dist/` and in `checksums.txt`. Verify with a run with `dry_run` that each check job passes.
 - [ ] 8.2 Let `release:github` and `release:status` need the files of the app. Verify with the script tests for a release without `desktop.json`.
 - [ ] 8.3 Change the guide, the front page of the docs site and the README files from "build the app" to `mission-control desktop install`, with the folders to delete, the hosts for a proxy and Smart App Control. Correct the list of published modules in AGENTS.md. Verify with `mise run check:site` and `mise run test:site`.
 - [ ] 8.4 Check the complete change: `mise run check`, `mise run test:scripts` and `openspec validate --all --strict`, and an installation from the files of the `dry_run` on Windows, on a Mac and on Linux x64.

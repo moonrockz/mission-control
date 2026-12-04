@@ -24,6 +24,17 @@ WHEN the app is installed on macOS and the base folder is the default one, the i
 - **WHEN** the folder has an app `Mission Control` that Mission Control did not install
 - **THEN** the installation names the path, changes nothing and fails
 
+#### Scenario: Two apps
+- **WHEN** a user installs the app of the instance `stable` and the app of the instance `dev`, and opens both from the folder
+- **THEN** one window shows the instance `stable`, and the other one shows the instance `dev`
+
+### Requirement: Other name of the app on macOS
+WHEN a user gives the app another name on macOS and opens it, the app SHALL open its window.
+
+#### Scenario: New name in the Finder
+- **WHEN** a user changes the name of `Mission Control` to `MC` in the folder `Applications` and opens it
+- **THEN** the window of the instance `stable` opens
+
 ### Requirement: Trial folder
 IF `MISSION_CONTROL_HOME` gives another base folder, THEN the installation SHALL put the app only below that folder, and SHALL change no menu and no folder for applications.
 
@@ -39,6 +50,17 @@ WHEN the command installed the app on macOS, the first start of the app SHALL sh
 - **THEN** the window opens, and the user changes no security setting
 
 ## MODIFIED Requirements
+
+### Requirement: Instance of an installed app
+An installed desktop app SHALL have a file that names the instance that it was installed for, next to the app, or on macOS in the app. WHERE an app has no such file, the app SHALL open the instance of its channel. IF the file has no valid instance name, THEN the app SHALL show a message that names the file and SHALL NOT open another instance.
+
+#### Scenario: App from the repository
+- **WHEN** a user installs the app with `mise run desktop:install` and opens it with a double-click
+- **THEN** the window shows the instance `dev`
+
+#### Scenario: App of a release
+- **WHEN** a user installs the app of a release without `--instance` and opens it with a double-click
+- **THEN** the window shows the instance `stable`
 
 ### Requirement: Installation on Linux
 WHEN a user runs `mise run desktop:install` on Linux x64, the task SHALL build the app and install it for the instance, so that `mission-control desktop` opens it. IF a step fails, THEN the task SHALL keep the installed app.

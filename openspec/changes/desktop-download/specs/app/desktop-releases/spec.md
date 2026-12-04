@@ -6,7 +6,7 @@ Define the files with which a release gives the desktop app to a machine, so tha
 ## ADDED Requirements
 
 ### Requirement: List of a release
-Each release of the app SHALL have a file `desktop.json` with the version, the version of the list format, and for each platform the name, the size and the SHA-256 of each archive and the ID of the engine. The platforms SHALL be `windows-x64`, `darwin-arm64`, `darwin-x64` and `linux-x64`.
+Each release of the app SHALL have a file `desktop.json` with the version, the version of the list format, and for each platform the name, the size and the SHA-256 of each archive and the ID of the engine. The platforms SHALL be `windows-x64`, `darwin-arm64` and `linux-x64`.
 
 #### Scenario: List of a Windows app
 - **WHEN** a program reads `desktop.json` of the release 0.6.0

@@ -5,7 +5,7 @@
 See [proposal.md](proposal.md) for the reason. These facts of 2026-12-03 shape the design:
 
 - The installed Windows app has 441 MB. Our own program has about 6 MB, and the Chromium engine of Proton has the rest. The app as a zip file has 198 MB.
-- Proton has an engine for `windows-x64`, `darwin-arm64`, `darwin-x64` and `linux-x64` only.
+- Proton has an engine for `windows-x64`, `darwin-arm64`, `darwin-x64` and `linux-x64` only. MoonBit has no toolchain for Macs with an Intel processor, so nobody can build the app for `darwin-x64`. The command for `darwin-x64` is a cross-build from Linux, which Proton does not support.
 - `scripts/desktop-install.mbtx` has about 1,800 lines. It already has the lock, the check for an app that runs, the exchange of the old and the new app, the shared engine on Linux and the menu entry on Linux.
 - `mission-control desktop` uses the app of the instance, or else the app of the channel. So the app in `desktop/stable` can open each instance.
 - The command runs as a native program and as wasm with `moonx`.
@@ -19,6 +19,22 @@ Trials on Windows showed these results on native and on wasm:
 | The same through a local proxy with a login | Works. Without the login, the error has the status 407 |
 | SHA-256 of 200 MB | 1 to 3 seconds |
 | The log runtime of moon-lander with wasm added to its targets | It writes the same file on both |
+
+On 2026-12-04, machines of GitHub built the app two times for each platform. The app of one build got the engine of the other build, and each app then started on a machine that did not build it:
+
+| Trial | Windows x64 | macOS arm64 | Linux x64 |
+| --- | --- | --- | --- |
+| The engine files of both builds are equal | Yes | Yes | Yes |
+| The app with the engine of the other build opens its window | Yes | Yes | Yes |
+| Size of the engine archive | About 195 MB | About 135 MB | About 145 MB |
+| Other result | 441 MB unpack in about 1 second | See below | Needs glibc 2.34. The link to the engine must be made on each machine |
+
+The Mac had macOS 27.2 with Gatekeeper on. The HTTP client of the command got the archives, and `/usr/bin/tar` unpacked them into `~/Applications`:
+
+- The files had no quarantine mark, and macOS opened the app without a message. The first start of each build took about 1.4 seconds more, because macOS scans it.
+- `spctl` rejects the app, because it has no Apple signature. This has no effect on an app without the quarantine mark.
+- Spotlight found the app, and the link in another folder started it.
+- An app that a browser downloaded gets the mark. No trial opened one.
 
 ## Goals / Non-Goals
 
@@ -105,8 +121,9 @@ The command reads `desktop.json` from `https://github.com/moonrockz/mission-cont
 }
 ```
 
+- The engine is each file that comes from CEF and not from our build. On Windows, these are all files except `mission-control-desktop.exe`, `cef_process.exe` and the files with our names. On macOS, this is the folder `Contents/Resources/proton` of the bundle. On Linux, this is the shared engine folder.
 - The ID of the engine has the SHA-256 of the sorted list of its files, with their paths and their SHA-256. Two builds with the same files have the same ID, also when the archives are different.
-- The installed app has the file `mission-control-app.json` with its version, the ID of its engine and the paths of the engine files. An update copies these files when the ID is the same.
+- The installed app has the file `mission-control-app.json` with its version, the ID of its engine and the paths of the engine files. On macOS, this file is next to the link in `desktop/<instance>` and not in the bundle. An update copies these files when the ID is the same.
 - The name of a file in the list is one name without a separator, so a list cannot select a path.
 
 Alternatives:
@@ -176,9 +193,10 @@ Alternative: one trait with all parts. Then each new source also needs the code 
 3. Compare the versions, and check that the app does not run. Nothing is downloaded before this.
 4. Download into the folder `desktop/<instance>.new-<number>`, and check each archive.
 5. Unpack with the `tar` of the system, with its full path: `%SystemRoot%\System32\tar.exe` or `/usr/bin/tar`. Copy the engine when it stays.
-6. Write the file with the name of the instance. On macOS, sign again when this changed the bundle.
-7. Check again that the app does not run, and exchange the folders.
-8. Write the entry of the menu, and remove the old app.
+6. Write the file with the name of the instance. On macOS, it is in the bundle, so sign the bundle again (INS-3).
+7. On macOS, check the signature of the complete new app with `codesign --verify --deep --strict`. In the trial, this check found each engine that was in the wrong place.
+8. Check again that the app does not run, and exchange the folders. The new app is complete before this step, so a start never finds an app without its engine.
+9. Write the entry of the menu, and remove the old app.
 
 When the network of Ana ends in step 4, the old app did not change. The next run removes the folder in step 2. A download does not continue in the middle. This keeps the first version small.
 
@@ -193,6 +211,13 @@ The script `desktop-install.mbtx` keeps the build. It makes the same files as a 
 | Linux | `desktop/<instance>`, with the shared engine | The menu entry, as now |
 
 Spotlight does not show a link to an app, so on macOS the app itself must be in `~/Applications`. The search of `mission-control desktop` stays the same, because it follows the link. The installer replaces an app there only when the link of the instance points to it. A trial folder has no link and no entry.
+
+### INS-3. The bundle on macOS
+
+A trial showed two problems with more than one app in `~/Applications`:
+
+- **The name of the bundle.** Proton makes the path of its helper from the file name of the bundle: `Mission Control Desktop.app` has `Mission Control Desktop Helper`. With another file name, such as `Mission Control.app` or a name that Ana gives in the Finder, the window does not open, and the app shows `runtime config requires subprocess_path`. So the app finds the helper itself: before it makes the window, it looks for the one helper without a suffix in `Contents/Frameworks` and gives its path to Proton in the variable `PROTON_SUBPROCESS_PATH`. A variable that is there stays. In the trial, an app with another file name opened with this variable. The product name stays `Mission Control Desktop`, because the released command looks for this name in `desktop/<instance>`. The link has this name.
+- **The name of the instance.** Today it is in a file next to the bundle. Two bundles in `~/Applications` would share this file. On macOS, the file is now `Contents/Resources/mission-control-instance.txt`. A file in the bundle changes its signature, so the installer signs the bundle again on this Mac, as `mise run desktop:install` does now. An app for the instance of its channel needs no file, so this app stays as GitHub built it.
 
 ### LOG-1. Events and their places
 
@@ -213,7 +238,7 @@ Alternative: our own log writer in Mission Control, about 200 lines. It would ha
 
 ### CI-1. Build and check each app
 
-The Release workflow gets one build job for each platform, on `windows-latest`, `macos-latest`, `macos-15-intel` and `ubuntu-22.04`. The older Ubuntu gives an app that starts on older Linux systems. One more job for each platform installs the app from the files on a new machine, with the released command and `--from`, and starts its server with `serve`.
+The Release workflow gets one build job for each platform, on `windows-latest`, `macos-latest` and `ubuntu-22.04`. The older Ubuntu gives an app that needs only glibc 2.34. One more job for each platform installs the app from the files on a new machine, with the released command and `--from`, and starts its server with `serve`.
 
 `publish` needs these checks. If the app were optional, the newest release could have no `desktop.json`, and each `install` would fail. A job that failed runs again with "Re-run failed jobs".
 
@@ -221,11 +246,11 @@ The Release workflow gets one build job for each platform, on `windows-latest`, 
 
 | Risk | Mitigation |
 | --- | --- |
-| macOS blocks the app without a paid signature. Downloads of a command usually do not get the mark that starts the check, but this is not tested | Task 1.1 tests it on a Mac before other work. If macOS blocks the app, the work stops, and the user decides about an Apple account |
+| macOS blocks an app without a paid signature when a browser downloaded it, and a later macOS could also block the app of the command | The command downloads without the quarantine mark, and the trial on macOS 27.2 showed no message. The guide names only the command, and no link to the archives |
 | Smart App Control on Windows can block programs without a signature | It would also block `mission-control.exe`. The guide names it and `mission-control web`. No test machine has it on |
-| An engine from the build of Proton has different files on each build, so each update has the complete engine | Task 1.2 compares two builds. The ID uses the files and not the archive |
-| Each release waits for two Mac machines of GitHub, and these were not free once | "Re-run failed jobs" continues the release |
-| A release has about 800 MB more | GitHub has no limit for the size of a release, only 2 GB for one file |
+| A later version of Proton could make different engine files on each build, so that each update has the complete engine | In the trial, two builds had the same files. The ID uses the files and not the archive, and the update is correct in each case, only larger |
+| Each release waits for a Mac machine of GitHub, and these were not free once | "Re-run failed jobs" continues the release |
+| A release has about 500 MB more | GitHub has no limit for the size of a release, only 2 GB for one file |
 | A person who can change a release can also change the checksums | The same is true for the command today. The change adds no new trust |
 | The move of the installer changes `mise run desktop:install` | It is its own pull request, with the script tests as tests of the package, and a check on Windows, macOS and Linux |
 

@@ -6,7 +6,7 @@
 WHEN the Release workflow releases a version, the GitHub release SHALL have `desktop.json` and the archives of the app and of the engine for each platform of the app. The workflow SHALL NOT mark the release as complete without one of these files.
 
 #### Scenario: One build fails
-- **WHEN** the build of the app for `darwin-x64` fails
+- **WHEN** the build of the app for `darwin-arm64` fails
 - **THEN** the workflow creates no release, and "Re-run failed jobs" continues the release after the cause is gone
 
 #### Scenario: Release without the app

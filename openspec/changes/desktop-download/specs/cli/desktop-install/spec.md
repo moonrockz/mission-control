@@ -119,6 +119,10 @@ IF the releases have no app for the operating system and the processor of the ma
 - **WHEN** a user runs `mission-control desktop install` on Linux arm64
 - **THEN** the command names `linux-arm64` and `mission-control web` and exits with 1
 
+#### Scenario: Mac with an Intel processor
+- **WHEN** a user runs `mission-control desktop install` on a Mac with an Intel processor
+- **THEN** the command names `darwin-x64` and `mission-control web` and exits with 1
+
 ### Requirement: Progress
 WHILE the command downloads an archive and standard error is a terminal, the command SHALL show the file, the bytes that it has and the size of the file. WHILE standard error is not a terminal, the command SHALL write one line for each archive.
 

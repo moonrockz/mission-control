@@ -17,7 +17,7 @@ Mission Control 0.6.0 is the newest version.
 ## What Changes
 
 - **New commands.** `mission-control desktop install` gets the app of the newest release, and `mission-control desktop update` replaces it with a newer one. `upgrade` is another name for `update`.
-- **Release files.** Each release has the app for Windows x64, macOS arm64, macOS x64 and Linux x64. The browser engine is a separate archive, so an update with the same engine downloads only a few megabytes.
+- **Release files.** Each release has the app for Windows x64, macOS arm64 and Linux x64. The browser engine is a separate archive, so an update with the same engine downloads only a few megabytes.
 - **Menus.** The app is in the Start menu on Windows, in `~/Applications` on macOS and in the application menu on Linux.
 - **Download settings.** The new configuration section `download` has the proxy, its exceptions, its login and the certificates. The command also reads `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`.
 - **App settings.** The new section `desktop` has the source of the app, such as a mirror, and a fixed version.
@@ -37,6 +37,7 @@ Mission Control 0.6.0 is the newest version.
 - The channels `insiders` and `nightly`.
 - The `kb` commands on Windows, and a change of `server.log`.
 - Linux on arm64, because Proton has no engine for it.
+- Macs with an Intel processor, because MoonBit has no toolchain for them. `mission-control web` works there.
 
 ## Capabilities
 
