@@ -571,3 +571,24 @@ async test "the shortcut on Windows starts the program" {
     )
   })
 }
+
+///|
+async test "the log has the steps of an installation" {
+  with_base(base => {
+    let built = build(base, "1.0.0")
+    let memory = @logging.MemoryLogger::new()
+    let provider = provider_of(base, built.source(), logger=memory)
+    provider.install(instance("desk-test"), built.release(), report=_ => ())
+    |> ignore
+    let lines = memory
+      .events()
+      .filter(event => event.level >= Information)
+      .map(event => event.to_line())
+    assert_eq(lines, [
+      "[INF] Getting the archive app.tar.gz with \{built.files.app.size()} bytes",
+      "[INF] Getting the archive engine.tar.gz with \{built.files.engine.size()} bytes",
+      "[INF] The new app is complete and gets its place",
+      "[INF] The app 1.0.0 is in its place",
+    ])
+  })
+}

@@ -77,6 +77,9 @@ fn options_of(
     "--instance NAME", "Use this instance, not the one of MISSION_CONTROL_INSTANCE",
   )
   let port = ("--port PORT", "Start the server on this port (0 is a free port)")
+  let verbose = (
+    "--verbose", "Also write the steps of the log to standard error",
+  )
   match command {
     Kb(Validate) => ("[TARGET...]", validate)
     Kb(Rules(List)) => ("[TARGET...]", validate)
@@ -108,13 +111,18 @@ fn options_of(
           (
             "--from FOLDER", "Use the files of a release in this folder, and no network",
           ),
+          verbose,
           format,
         ],
       )
     Desktop(Update) =>
       (
         "",
-        [("--instance NAME", "Update the app of this instance only"), format],
+        [
+          ("--instance NAME", "Update the app of this instance only"),
+          verbose,
+          format,
+        ],
       )
     Status => ("", [("--instance NAME", "Show this instance only"), format])
     Stop => ("", [instance, format])

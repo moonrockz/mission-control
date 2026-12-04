@@ -6,6 +6,7 @@ import {
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-desktop",
   "moonrockz/mission-control-server/core",
+  "moonrockz/moon-lander-logging",
 }
 
 // Values
@@ -50,7 +51,7 @@ pub fn DownloadProblem::to_repr(Self) -> @debug.Repr
 pub struct Downloads {
   // private fields
 }
-pub fn Downloads::Downloads(proxy~ : @mission-control-desktop.ProxyRules, ca_file? : @core.FolderPath, silence? : SilenceLimit) -> Self
+pub fn Downloads::Downloads(proxy~ : @mission-control-desktop.ProxyRules, ca_file? : @core.FolderPath, silence? : SilenceLimit, logger? : &@moon-lander-logging.Logger) -> Self
 pub async fn Downloads::get(Self, @mission-control-desktop.FileAddress, write~ : async (BytesView) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)

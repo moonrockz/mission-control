@@ -1,4 +1,44 @@
 ///|
+/// The first steps in the log of a run.
+fn Writer::start(
+  self : Writer,
+  command : String,
+  selection : Selection,
+  source : AppSource,
+) -> Unit {
+  self.logger.info(
+    "mission-control {Version} runs '{Command}' for the instance {Instance}",
+    [@contracts.version().to_string(), command, selection.name.to_string()],
+  )
+  let source = match source {
+    Releases({ site, .. }) => site.to_string()
+    InFolder(folder) => folder.to_string()
+  }
+  self.logger.info("The source of the app is {Source}", [source])
+}
+
+///|
+/// The app of the instance, and what installs another one.
+async fn Writer::find_app(
+  self : Writer,
+  host : Host,
+  selection : Selection,
+  source : AppSource,
+) -> (&@desktop.DesktopProvider, @desktop.InstalledApp?) raise @desktop.ProviderError {
+  let provider = (host.desktop_app)(source, self.logger)
+  let app = provider.installed(selection.name)
+  match app {
+    Some(app) =>
+      self.logger.info("{App} is there, with the program {Program}", [
+        installed_text(app),
+        app.program.to_string(),
+      ])
+    None => self.logger.info("The instance has no app", [])
+  }
+  (provider, app)
+}
+
+///|
 /// The end of a command that a provider could not do.
 fn Writer::provider_failure(
   self : Writer,
@@ -26,11 +66,12 @@ async fn install_release(
   selection : Selection,
   release : @desktop.DesktopRelease,
   old : @desktop.InstalledApp?,
+  steps : @request.StepOutput,
 ) -> Outcome noraise {
-  let mut progress = if host.stderr_is_terminal {
-    InTerminal(None)
-  } else {
-    InFile
+  let mut progress = match steps {
+    Verbose => InSteps
+    LogFileOnly if host.stderr_is_terminal => InTerminal(None)
+    LogFileOnly => InFile
   }
   let app = provider.install(selection.name, release, report=event => {
     let (next, out) = progress.next(event)
@@ -115,33 +156,76 @@ fn NewestApp::choice(self : NewestApp) -> @desktop.VersionChoice {
 }
 
 ///|
-/// Reads the settings for a download. The error is the end of the command.
-async fn Writer::releases(
+/// What an installation uses from the settings.
+priv struct InstallSettings {
+  source : AppSource
+  newest : NewestApp
+  /// The lowest level in the log file.
+  level : @logging.Level
+}
+
+///|
+/// The end of a command with wrong settings.
+fn Writer::wrong_settings(
+  self : Writer,
+  problems : ArrayView[ReadOnlyArray[@settings.SettingProblem]],
+  place : @settings.SearchPlace,
+) -> Outcome {
+  let texts = []
+  for part in problems {
+    for problem in part {
+      texts.push(problem.text(place))
+    }
+  }
+  self.fail(texts.join("\n"))
+}
+
+///|
+/// The problems of a section, or none.
+fn[T] problems_of(
+  settings : Result[T, ReadOnlyArray[@settings.SettingProblem]],
+) -> ReadOnlyArray[@settings.SettingProblem] {
+  match settings {
+    Ok(_) => []
+    Err(problems) => problems
+  }
+}
+
+///|
+/// Reads the settings. An installation from the folder `from` uses only the ones of the log.
+/// The error is the end of the command.
+async fn Writer::install_settings(
   self : Writer,
   host : Host,
-) -> Result[(AppSource, NewestApp), Outcome] noraise {
+  from : @core.FolderPath?,
+) -> Result[InstallSettings, Outcome] noraise {
   let place = host.search_place()
   let config = @settings.AppConfig::load(host.config_files, place) catch {
     error => return Err(self.config_failure(error))
+  }
+  let logging = config.logging()
+  self.warn(logging.warnings, place)
+  if from is Some(folder) {
+    return match logging.settings {
+      Ok({ level, }) =>
+        Ok({ source: InFolder(folder), newest: NewestRelease, level, })
+      Err(problems) => Err(self.wrong_settings([problems], place))
+    }
   }
   let download = config.download()
   let desktop = config.desktop()
   self.warn(download.warnings, place)
   self.warn(desktop.warnings, place)
-  let (download, desktop) = match (download.settings, desktop.settings) {
-    (Ok(download), Ok(desktop)) => (download, desktop)
-    (download, desktop) => {
-      let errors = []
-      if download is Err(problems) {
-        errors.append(problems.iter().collect())
-      }
-      if desktop is Err(problems) {
-        errors.append(problems.iter().collect())
-      }
+  let (download, desktop, level) = match
+    (download.settings, desktop.settings, logging.settings) {
+    (Ok(download), Ok(desktop), Ok({ level, })) => (download, desktop, level)
+    (download, desktop, logging) =>
       return Err(
-        self.fail(errors.iter().map(error => error.text(place)).join("\n")),
+        self.wrong_settings(
+          [problems_of(download), problems_of(desktop), problems_of(logging)],
+          place,
+        ),
       )
-    }
   }
   let proxy = download.proxy_rules(place) catch {
     error => return Err(self.fail(error.message()))
@@ -155,7 +239,7 @@ async fn Writer::releases(
     Some(version) => FromSetting(version)
     None => NewestRelease
   }
-  Ok((source, newest))
+  Ok({ source, newest, level, })
 }
 
 ///|
@@ -167,21 +251,31 @@ async fn desktop_install(
 ) -> Outcome raise @request.UsageError {
   let selection = Selection::of(request.instance, host.env_vars)
   let writer = Writer::new(request.format)
-  let (source, newest) = match request.from {
-    Some(target) => (AppSource::InFolder(host.folder(target)), NewestRelease)
-    None =>
-      match writer.releases(host) {
-        Ok(result) => result
-        Err(outcome) => return outcome
-      }
+  let from = match request.from {
+    Some(target) => Some(host.folder(target))
+    None => None
   }
-  let (provider, old) = try {
-    let provider = (host.desktop_app)(source)
-    (provider, provider.installed(selection.name))
-  } catch {
+  let settings = match writer.install_settings(host, from) {
+    Ok(settings) => settings
+    Err(outcome) => return outcome
+  }
+  host.with_log(writer, request.steps, settings.level, writer => {
+    install_app(host, writer, request, selection, settings)
+  })
+}
+
+///|
+async fn install_app(
+  host : Host,
+  writer : Writer,
+  request : @request.DesktopInstallRequest,
+  selection : Selection,
+  settings : InstallSettings,
+) -> Outcome noraise {
+  let { source, newest, .. } = settings
+  writer.start("desktop install", selection, source)
+  let (provider, old) = writer.find_app(host, selection, source) catch {
     error => return writer.provider_failure(error)
-  } noraise {
-    result => result
   }
   let choice : @desktop.VersionChoice = match request.version {
     Some(version) => Exact(version)
@@ -198,7 +292,15 @@ async fn desktop_install(
   let release = provider.available(choice) catch {
     error => return writer.provider_failure(error)
   }
-  install_release(host, writer, provider, selection, release, old)
+  install_release(
+    host,
+    writer,
+    provider,
+    selection,
+    release,
+    old,
+    request.steps,
+  )
 }
 
 ///|
@@ -212,7 +314,12 @@ async fn already_installed(
   newest : NewestApp,
 ) -> Outcome noraise {
   let available = Some(provider.available(newest.choice()).version) catch {
-    _ => None
+    error => {
+      writer.logger.warn("The newest version is not known. {Problem}", [
+        error.message(),
+      ])
+      None
+    }
   }
   let is_older = match (app.version, available) {
     (Some(version), Some(newest)) => version < newest
@@ -243,22 +350,32 @@ async fn already_installed(
 /// `desktop update`: replaces the app with the newest release.
 async fn desktop_update(
   host : Host,
-  request : @request.InstanceRequest,
+  request : @request.DesktopUpdateRequest,
 ) -> Outcome raise @request.UsageError {
   let selection = Selection::of(request.instance, host.env_vars)
-  let name = selection.name.to_string()
   let writer = Writer::new(request.format)
-  let (source, newest) = match writer.releases(host) {
-    Ok(result) => result
+  let settings = match writer.install_settings(host, None) {
+    Ok(settings) => settings
     Err(outcome) => return outcome
   }
-  let (provider, old) = try {
-    let provider = (host.desktop_app)(source)
-    (provider, provider.installed(selection.name))
-  } catch {
+  host.with_log(writer, request.steps, settings.level, writer => {
+    update_app(host, writer, request, selection, settings)
+  })
+}
+
+///|
+async fn update_app(
+  host : Host,
+  writer : Writer,
+  request : @request.DesktopUpdateRequest,
+  selection : Selection,
+  settings : InstallSettings,
+) -> Outcome noraise {
+  let name = selection.name.to_string()
+  let { source, newest, .. } = settings
+  writer.start("desktop update", selection, source)
+  let (provider, old) = writer.find_app(host, selection, source) catch {
     error => return writer.provider_failure(error)
-  } noraise {
-    result => result
   }
   guard old is Some(app) else {
     writer.fail("No desktop app is installed for the instance \{name}.")
@@ -282,5 +399,13 @@ async fn desktop_update(
     }
     return unchanged(writer, app, text, [])
   }
-  install_release(host, writer, provider, selection, release, old)
+  install_release(
+    host,
+    writer,
+    provider,
+    selection,
+    release,
+    old,
+    request.steps,
+  )
 }

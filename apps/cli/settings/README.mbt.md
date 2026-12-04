@@ -27,7 +27,7 @@ folder.
 `mission-control config show` prints each merged setting and the file or
 variable that set it.
 
-## The `download` and `desktop` sections
+## The `download`, `desktop` and `logging` sections
 
 `mission-control desktop install` and `mission-control desktop update` use these
 sections. Each setting is optional.
@@ -41,6 +41,8 @@ download:
 desktop:
   source: https://mirror.example.com/mission-control   # a mirror of the releases
   version: 0.6.0                            # the version that counts as the newest one
+logging:
+  level: information                        # the lowest level in the log file
 ```
 
 - Without `download.proxy`, the command uses the variables `HTTPS_PROXY`, `ALL_PROXY` and
@@ -50,6 +52,8 @@ desktop:
   put the name of the variable into `download.proxy_login`.
 - With `download.ca_file`, the command trusts only the certificates in this PEM file.
   Without it, the command trusts the ones of the system.
+- `logging.level` is `trace`, `debug`, `information`, `warning`, `error` or `critical`. The
+  log is in the folder `logs` of [the base folder](../../../docs/guides/web-ui.md#files).
 
 Only the system file, the user file and the environment can have these sections. A cloned
 repository cannot change where the app comes from. The command ignores the sections in a
@@ -71,6 +75,8 @@ async test "the sections of the app in the file of a user" {
       #|desktop:
       #|  source: https://mirror.example.com/mission-control
       #|  version: 0.6.0
+      #|logging:
+      #|  level: information
       #|
     ),
   )
@@ -83,7 +89,7 @@ async test "the sections of the app in the file of a user" {
   assert_eq(config.problems(), ([], []))
   assert_eq(config.settings().map(setting => setting.0), [
     "download.proxy", "download.no_proxy", "download.proxy_login", "download.ca_file",
-    "desktop.source", "desktop.version",
+    "desktop.source", "desktop.version", "logging.level",
   ])
 }
 ```

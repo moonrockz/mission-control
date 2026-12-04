@@ -8,19 +8,53 @@ pub struct ArchiveProvider {
   priv env_vars : Map[String, String]
   /// Only a test has an app without a signature.
   priv signs : Bool
+  priv logger : &@logging.Logger
 }
 
 ///|
 /// The source gives the archives. The base folder has the apps of all instances. The
-/// variables of the environment say if the app gets an entry in a menu.
+/// variables of the environment say if the app gets an entry in a menu. The logger gets the
+/// steps of an installation.
 pub fn ArchiveProvider::ArchiveProvider(
   source~ : &@desktop.ReleaseSource,
   base~ : @core.BaseFolder,
   platform~ : @core.Platform,
   machine~ : @desktop.Machine,
   env_vars~ : Map[String, String],
+  logger~ : &@logging.Logger = @logging.null_logger(),
 ) -> ArchiveProvider {
-  { source, base, platform, machine, env_vars: env_vars.copy(), signs: true, }
+  {
+    source,
+    base,
+    platform,
+    machine,
+    env_vars: env_vars.copy(),
+    signs: true,
+    logger: @logging.with_category(logger, "desktop"),
+  }
+}
+
+///|
+/// Writes a step of an installation to the log. The many parts of an archive are no steps.
+fn ArchiveProvider::log(
+  self : ArchiveProvider,
+  event : @desktop.InstallEvent,
+) -> Unit {
+  let logger = self.logger
+  match event {
+    ArchiveStarted(archive) =>
+      logger.info("Getting the archive {Archive} with {Bytes} bytes", [
+        archive.name().to_string(),
+        Json::number(archive.size().to_double()),
+      ])
+    ArchiveProgress(_) => ()
+    EngineKept(id) =>
+      logger.info("The machine has the engine {Engine}", [id.to_string()])
+    Replacing => logger.info("The new app is complete and gets its place", [])
+    Incomplete(text) => logger.warn("{Problem}", [text])
+    Installed(version) =>
+      logger.info("The app {Version} is in its place", [version.to_string()])
+  }
 }
 
 ///|
@@ -117,7 +151,10 @@ pub impl @desktop.DesktopProvider for ArchiveProvider with fn install(
   release,
   report~,
 ) {
-  let place = self.install_place(instance, release, report) catch {
+  let place = self.install_place(instance, release, event => {
+    self.log(event)
+    report(event)
+  }) catch {
     error => raise failure(error)
   }
   { instance, version: Some(release.version), program: place.program(), }
@@ -175,11 +212,13 @@ async fn ArchiveProvider::install_in(
       let engine_archive = join(stage, "engine.tar.gz")
       get_archive(self.source, version, archive, app_archive, report)
       get_archive(self.source, version, engine, engine_archive, report)
+      self.logger.debug("Unpacking the engine with {Program}", [tar])
       unpack(tar, engine_archive, engine_folder)
       @fs.remove(engine_archive)
       true
     }
   }
+  self.logger.debug("Unpacking the app with {Program}", [tar])
   unpack(tar, app_archive, app)
   @fs.remove(app_archive)
   let paths = match (self.platform, here) {
@@ -191,6 +230,7 @@ async fn ArchiveProvider::install_in(
     }
     (_, Some(engine)) if !is_new_engine => {
       let paths = engine.paths().iter().collect()
+      self.logger.debug("Copying the engine from {Folder}", [site.folder])
       for path in paths {
         let name = path.to_string()
         copy_tree(join(site.folder, name), join(app, name), self.platform)
@@ -219,6 +259,7 @@ async fn ArchiveProvider::install_in(
     // The download needs some time, so the user can have started the app.
     site.check_stopped()
     site.check_bundle()
+    self.logger.debug("Moving the new app to {Folder}", [site.folder])
     site.swap(app, bundle)
   })
   // The new app is in its place.

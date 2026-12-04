@@ -99,6 +99,7 @@ pub fn BaseFolder::desktop(Self, @app.InstanceName) -> FolderPath
 pub fn BaseFolder::equal(Self, Self) -> Bool
 pub fn BaseFolder::instance(Self, @app.InstanceName) -> InstanceFolder
 pub fn BaseFolder::instances(Self) -> String
+pub fn BaseFolder::logs(Self) -> FolderPath
 pub fn BaseFolder::not_equal(Self, Self) -> Bool
 pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolderError
 pub fn BaseFolder::to_repr(Self) -> @debug.Repr

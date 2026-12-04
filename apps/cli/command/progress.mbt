@@ -2,6 +2,8 @@
 /// What a person sees during an installation. In a terminal, each archive has one line that
 /// changes. A file gets one line for each archive, because a script cannot use the other ones.
 priv enum Progress {
+  /// The steps of the log are on standard error, and they say the same.
+  InSteps
   InFile
   /// The text of the line that is not complete.
   InTerminal(String?)
@@ -44,7 +46,7 @@ fn part_text(part : @desktop.ReceivedPart) -> String {
 fn Progress::end(self : Progress) -> (Progress, Array[Out]) {
   match self {
     InTerminal(Some(_)) => (InTerminal(None), [StderrText("\n")])
-    InFile | InTerminal(None) => (self, [])
+    InSteps | InFile | InTerminal(None) => (self, [])
   }
 }
 
@@ -55,6 +57,7 @@ fn Progress::next(
   event : @desktop.InstallEvent,
 ) -> (Progress, Array[Out]) {
   match (self, event) {
+    (InSteps, _) => (self, [])
     (InFile, ArchiveStarted(archive)) =>
       (
         self,

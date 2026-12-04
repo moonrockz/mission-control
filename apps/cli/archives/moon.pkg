@@ -3,6 +3,7 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/mission-control-server/core",
+  "moonrockz/moon-lander-logging" @logging,
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/os_error",

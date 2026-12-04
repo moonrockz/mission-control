@@ -136,10 +136,13 @@ let one_second : @downloads.SilenceLimit = @downloads.SilenceLimit(1) catch {
 
 ///|
 /// Downloads without a proxy.
-fn direct() -> @downloads.Downloads raise {
+fn direct(
+  logger~ : &@logging.Logger = @logging.null_logger(),
+) -> @downloads.Downloads raise {
   @downloads.Downloads(
     proxy=@desktop.ProxyRules(NoProxy, Map([])),
     silence=one_second,
+    logger~,
   )
 }
 
@@ -148,6 +151,7 @@ fn through(
   proxy : @desktop.ProxyAddress,
   login? : String,
   ca_file? : @core.FolderPath,
+  logger~ : &@logging.Logger = @logging.null_logger(),
 ) -> @downloads.Downloads raise {
   let login = match login {
     Some(text) => Some(@desktop.ProxyLogin::parse(text))
@@ -156,6 +160,7 @@ fn through(
   @downloads.Downloads(
     proxy=@desktop.ProxyRules(Use(proxy), Map([]), login?),
     ca_file?,
+    logger~,
   )
 }
 

@@ -75,6 +75,7 @@ fn provider_of(
   base : String,
   source : &@desktop.ReleaseSource,
   env_vars~ : Map[String, String] = trial_env(base),
+  logger~ : &@logging.Logger = @logging.null_logger(),
 ) -> ArchiveProvider raise {
   {
     source,
@@ -83,6 +84,7 @@ fn provider_of(
     machine,
     env_vars,
     signs: false,
+    logger,
   }
 }
 

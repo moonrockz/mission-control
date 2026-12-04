@@ -57,6 +57,16 @@ fn file_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       @expect.expect(@fs.read_file(place.path(path)).text()).to_equal(text)
     })
   })
+  setup.then1("the log has {string}", (text : String) => {
+    world.step(place => {
+      let log = place.plain(place.command_log())
+      let text = place.fill(text)
+      @expect.expect(log.contains(text), label=text).to_equal(true)
+    })
+  })
+  setup.then0("the log is empty", () => {
+    world.step(place => @expect.expect(place.command_log()).to_equal(""))
+  })
   setup.then1("a folder is at {string}", (path : String) => {
     world.step(place => assert_true(@fs.kind(place.path(path)) is Directory))
   })
@@ -86,6 +96,19 @@ fn file_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
     from : String,
     to : String,
   ) => world.step(place => @fs.rename(place.path(from), place.path(to))))
+}
+
+///|
+/// The text of all log files of the command.
+async fn Place::command_log(self : Place) -> String {
+  let folder = self.path("/base/logs")
+  let text = StringBuilder()
+  for name in @fs.readdir(folder, sort=true) {
+    if name.has_suffix(".log") {
+      text.write_string(@fs.read_file("\{folder}\{separator}\{name}").text())
+    }
+  }
+  text.to_string()
 }
 
 ///|

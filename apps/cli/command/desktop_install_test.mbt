@@ -117,7 +117,7 @@ async fn FakeProvider::run(
   let fake = launcher()
   let outcome = @command.execute(["desktop", ..args], {
     ..fake.host(working_dir="/w"),
-    desktop_app: source => {
+    desktop_app: (source, _) => {
       self.sources.push(source)
       self
     },
@@ -381,7 +381,7 @@ async test "an archive has one line that changes in a terminal" {
     let fake = launcher()
     @command.execute(["desktop", "install"], {
       ..fake.host(working_dir="/w"),
-      desktop_app: _ => item.0,
+      desktop_app: (_, _) => item.0,
       stderr_is_terminal: true,
     })
     |> ignore

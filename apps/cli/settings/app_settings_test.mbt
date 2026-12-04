@@ -144,7 +144,7 @@ async test "a setting that is not there has its default" {
 async test "each level of the log has its name" {
   for
     item in [
-      ("trace", @settings.LogLevel::Trace),
+      ("trace", @logging.Level::Trace),
       ("debug", Debug),
       ("information", Information),
       ("warning", Warning),

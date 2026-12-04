@@ -16,8 +16,14 @@ pub(all) struct Host {
   clock : &@okf.Clock
   /// The servers of Mission Control and the browser.
   launcher : &Launcher
-  /// Gives what installs the desktop app, with the files from this source.
-  desktop_app : async (AppSource) -> &@desktop.DesktopProvider raise @desktop.ProviderError
+  /// Gives what installs the desktop app, with the files from this source. Its steps go to
+  /// the logger.
+  desktop_app : async (AppSource, &@logging.Logger) -> &@desktop.DesktopProvider raise @desktop.ProviderError
+  /// Runs the work of a command with a log, and closes the log after it.
+  log : async (LogPlan, async (&@logging.Logger) -> Outcome noraise) -> (
+    Outcome,
+    LogEnd,
+  ) noraise
   /// The path that the project list has for a folder of the user: the server follows each
   /// link when it adds a folder. A folder that cannot be read keeps its path.
   real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
@@ -70,15 +76,17 @@ pub(all) struct Outcome {
 
 ///|
 /// The output of a command while it runs. Records go to standard output and
-/// messages for people to standard error.
+/// messages for people to standard error. The text of each record and each failure also
+/// goes to the log.
 priv struct Writer {
   format : @request.OutputFormat
   lines : Array[Out]
+  logger : &@logging.Logger
 }
 
 ///|
 fn Writer::new(format : @request.OutputFormat) -> Writer {
-  { format, lines: [], }
+  { format, lines: [], logger: @logging.null_logger(), }
 }
 
 ///|
@@ -88,6 +96,7 @@ fn Writer::record(
   record : @output.Record,
   text : String,
 ) -> Unit {
+  self.logger.info("{Result}", [text])
   match self.format {
     Jsonl => self.lines.push(Stdout(@output.Line::Line(record).to_text()))
     Text => self.lines.push(Stdout(text))
@@ -103,6 +112,7 @@ fn Writer::message(self : Writer, text : String) -> Unit {
 /// A failure after the command started: an `error` record as the last JSONL
 /// line, and a message.
 fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {
+  self.logger.error("{Failure}", [message])
   if self.format is Jsonl {
     self.lines.push(
       Stdout(@output.Line::Line(Error({ message, path, })).to_text()),

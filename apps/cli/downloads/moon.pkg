@@ -2,6 +2,7 @@ import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/mission-control-server/core",
+  "moonrockz/moon-lander-logging" @logging,
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/http",

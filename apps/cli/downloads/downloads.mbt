@@ -96,16 +96,24 @@ pub struct Downloads {
   priv proxy : @desktop.ProxyRules
   priv ca_file : @core.FolderPath?
   priv silence : SilenceLimit
+  priv logger : &@logging.Logger
 }
 
 ///|
-/// With `ca_file`, the command trusts only the servers with a certificate from this file.
+/// With `ca_file`, the command trusts only the servers with a certificate from this file. The
+/// logger gets each address without its query, and no login.
 pub fn Downloads::Downloads(
   proxy~ : @desktop.ProxyRules,
   ca_file? : @core.FolderPath,
   silence~ : SilenceLimit = SilenceLimit::standard(),
+  logger~ : &@logging.Logger = @logging.null_logger(),
 ) -> Downloads {
-  { proxy, ca_file, silence, }
+  {
+    proxy,
+    ca_file,
+    silence,
+    logger: @logging.with_category(logger, "downloads"),
+  }
 }
 
 ///|
@@ -185,6 +193,23 @@ async fn Downloads::connect(
 ) -> @http.Client {
   let trust = self.trust()
   let rule = self.proxy.proxy_for(address.host())
+  match rule {
+    Some({ address: proxy, login, }) =>
+      self.logger.info(
+        "Getting {Address} through the proxy {Proxy} {Login} login",
+        [
+          address.shown(),
+          proxy.to_string(),
+          if login is Some(_) {
+            "with a"
+          } else {
+            "without a"
+          },
+        ],
+      )
+    None =>
+      self.logger.info("Getting {Address} without a proxy", [address.shown()])
+  }
   let proxy = match rule {
     Some(proxy) => Some(connect_proxy(proxy, trust))
     None => None
@@ -225,6 +250,10 @@ async fn Downloads::step(
     error if @async.is_being_cancelled() => raise error
     error => raise DownloadError(NoConnection(shown, cause=cause_text(error)))
   }
+  self.logger.debug("{Address} has the status {Status}", [
+    shown,
+    Json::number(response.code.to_double()),
+  ])
   match response.code {
     200 => ()
     301 | 302 | 303 | 307 | 308 => {
@@ -238,6 +267,7 @@ async fn Downloads::step(
     404 | 410 => raise DownloadError(NotThere(shown))
     status => raise DownloadError(Refused(shown, status~))
   }
+  let mut count = 0L
   for ;; {
     let bytes = self.wait(address, () => client.read_some(max_len=0x10000)) catch {
       DownloadError(_) as error => raise error
@@ -245,8 +275,13 @@ async fn Downloads::step(
       error => raise DownloadError(Ended(shown, cause=cause_text(error)))
     }
     guard bytes is Some(bytes) else { break }
+    count += bytes.length().to_int64()
     write(bytes)
   }
+  self.logger.debug("{Address} gave {Bytes} bytes", [
+    shown,
+    Json::number(count.to_double()),
+  ])
   None
 }
 

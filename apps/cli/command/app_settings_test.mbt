@@ -28,7 +28,7 @@ async fn FakeProvider::run_at(
 ) -> (Array[String], Array[String], Int32) {
   let outcome = @command.execute(["desktop", ..args], {
     ..host,
-    desktop_app: source => {
+    desktop_app: (source, _) => {
       self.sources.push(source)
       self
     },

@@ -9,6 +9,7 @@ import {
   "moonrockz/mission-control-desktop",
   "moonrockz/mission-control-server/core",
   "moonrockz/moon-lander-config",
+  "moonrockz/moon-lander-logging",
   "moonrockz/okf",
   "moonrockz/okf/provider",
 }
@@ -100,21 +101,8 @@ pub fn KbSettings::of_config(@moon-lander-config.Config) -> (Self, Array[Setting
 pub fn KbSettings::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) enum LogLevel {
-  Trace
-  Debug
-  Information
-  Warning
-  Error
-  Critical
-}
-pub fn LogLevel::equal(Self, Self) -> Bool
-pub fn LogLevel::not_equal(Self, Self) -> Bool
-pub fn LogLevel::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) struct LoggingSettings {
-  level : LogLevel
+  level : @moon-lander-logging.Level
 }
 pub fn LoggingSettings::equal(Self, Self) -> Bool
 pub fn LoggingSettings::not_equal(Self, Self) -> Bool

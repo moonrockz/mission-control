@@ -80,19 +80,7 @@ pub(all) struct DesktopSettings {
 }
 
 ///|
-/// The lowest level in the log.
-#derive(Eq, Debug)
-pub(all) enum LogLevel {
-  Trace
-  Debug
-  Information
-  Warning
-  Error
-  Critical
-}
-
-///|
-fn LogLevel::parse(text : String) -> LogLevel? {
+fn log_level(text : String) -> @logging.Level? {
   match text {
     "trace" => Some(Trace)
     "debug" => Some(Debug)
@@ -108,7 +96,8 @@ fn LogLevel::parse(text : String) -> LogLevel? {
 /// The section `logging`.
 #derive(Eq, Debug)
 pub(all) struct LoggingSettings {
-  level : LogLevel
+  /// The lowest level in the log file.
+  level : @logging.Level
 }
 
 ///|
@@ -431,7 +420,7 @@ pub fn AppConfig::logging(self : AppConfig) -> Checked[LoggingSettings] {
   let section = self.section(LoggingSection)
   let level = section.get("level", raw => {
     let rule = "It must be trace, debug, information, warning, error or critical."
-    guard LogLevel::parse(raw.text(rule)) is Some(level) else {
+    guard log_level(raw.text(rule)) is Some(level) else {
       raise BrokenRule(rule)
     }
     level
@@ -529,12 +518,6 @@ pub extend DesktopSettings with Eq::{not_equal, equal}
 
 ///|
 pub extend DesktopSettings with @debug.Debug::{to_repr}
-
-///|
-pub extend LogLevel with Eq::{not_equal, equal}
-
-///|
-pub extend LogLevel with @debug.Debug::{to_repr}
 
 ///|
 pub extend LoggingSettings with Eq::{not_equal, equal}
