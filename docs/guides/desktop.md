@@ -10,14 +10,15 @@ page as the browser, and both use the same server and the same project list.
 
 > [!NOTE]
 > There is no download of the app yet. You build it from the repository. The task
-> below installs it on Windows and macOS. It does not support Linux yet, because Proton
-> makes only an AppImage there. `mission-control web` has the same page on each system.
+> below installs it on Windows, macOS and Linux x64. `mission-control web` has the same
+> page on each system.
 
 ## Build and install the app
 
 You need a clone of [the repository](https://github.com/moonrockz/mission-control)
 with its tools (`mise install`) and a C compiler. On Windows, use a shell with the
-MSVC x64 environment.
+MSVC x64 environment. On Linux, you also need `strip` (binutils) and the development
+files of GTK 3.
 
 ```shell
 mise run desktop:install                           # for the instance dev
@@ -34,6 +35,14 @@ a step fails. If that app runs, the task stops with exit code 1. Close its windo
 stop its servers, and run the task again. `mission-control status` shows the instances
 that run. A second run for the same instance at the same time also stops with exit
 code 1.
+
+On Linux, the task also does this:
+
+- The apps of all instances share one copy of the browser engine, in
+  `desktop/engine.<name>`. It has about 350 MB, and each instance needs about 8 MB more.
+  The task removes an engine when no app uses it.
+- It adds `Mission Control (<instance>)` to the application menu. If you set
+  `MISSION_CONTROL_HOME`, it does not add an entry.
 
 ## Open the window
 

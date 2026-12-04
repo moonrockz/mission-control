@@ -2,6 +2,7 @@
 import {
   "moonbitlang/async@0.22.10",
   "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/io",
   "moonbitlang/async@0.22.10/os_error",
   "moonbitlang/async@0.22.10/process",
   "moonbitlang/async@0.22.10/stdio",
@@ -15,9 +16,12 @@ import {
 ///|
 /// Build the desktop app and install it for one instance.
 ///
-/// The task builds `apps/desktop-host` in release mode, packages it with `proton_cli`, and puts it in the folder
-/// `desktop/<instance>` below the base folder of Mission Control. `mission-control desktop` finds it there. The
-/// default is the instance `dev`, so the app of a release does not change.
+/// The task builds `apps/desktop-host` in release mode, and puts it in the folder `desktop/<instance>` below the
+/// base folder of Mission Control. `mission-control desktop` finds it there. The default is the instance `dev`, so
+/// the app of a release does not change.
+///
+/// On Windows and macOS, `proton_cli` makes the package of the app. On Linux it makes only an AppImage with its own
+/// engine of 1.5 GB, so the task puts the app together itself. See the part "Linux" below.
 ///
 /// The task makes the new app in its own folder, and only then replaces the old one. When a step fails, the old
 /// app stays. It changes nothing outside these folders and this file:
@@ -29,10 +33,16 @@ import {
 /// - `desktop/<instance>.lock`: an empty file. A run locks it, so a second run for the same instance stops. The
 ///   file stays after the run.
 ///
-/// The name of an instance has no period, so the last three are never the app of an instance. The package
-/// `apps/desktop-host/place` gives the paths, because a script cannot import a module of the workspace.
+/// On Linux, it also changes these:
 ///
-/// It does not support Linux, because Proton makes only an AppImage there.
+/// - `desktop/engine.<name>`: the Chromium engine that the apps share.
+/// - `desktop/engine.<name>.new`: the engine before it is complete.
+/// - `desktop/engine.lock`: an empty file. A run locks it while it changes an engine.
+/// - `applications/<id>.desktop` and `icons/hicolor/<size>/apps/<id>.png` in the data folder of the user: the entry
+///   in the application menu. With `MISSION_CONTROL_HOME`, the task does not change them.
+///
+/// The name of an instance has no period, so only `desktop/<instance>` is the app of an instance. The package
+/// `apps/desktop-host/place` gives the paths, because a script cannot import a module of the workspace.
 ///
 /// Usage: `mise run desktop:install [-- --instance NAME]`, or
 /// `moonx scripts/desktop-install.mbtx [--instance NAME]`.
@@ -83,6 +93,7 @@ struct Place {
   instance : String
   folder : String
   program : String
+  binary : String
   instance_file : String
 }
 
@@ -92,24 +103,28 @@ fn Place::parse(text : String) -> Place raise InstallError {
   let wrong = InstallError("The package place gave a wrong place for the app.")
   guard (@json.parse(text) catch { _ => raise wrong })
     is {
-      "instance": String(instance),
-      "folder": String(folder),
-      "program": String(program),
-      "instance_file": String(instance_file),
+      "place": {
+        "instance": String(instance),
+        "folder": String(folder),
+        "program": String(program),
+        "binary": String(binary),
+        "instance_file": String(instance_file),
+        ..
+      },
       ..
     } else {
     raise wrong
   }
-  let place = { instance, folder, program, instance_file, }
+  let place = { instance, folder, program, binary, instance_file, }
   // The name is a valid one. This is the part that keeps a deletion in its folder.
   guard !instance.is_empty() &&
     instance.iter().all(c => c is ('a'..<='z' | '0'..<='9' | '-')) &&
     is_absolute(folder) &&
     folder.has_suffix(place.join("", place.join("desktop", instance))) &&
-    [program, instance_file]
+    [program, binary, instance_file]
     .iter()
     .all(path => path.has_prefix(place.join(folder, ""))) &&
-    [program, instance_file]
+    [program, binary, instance_file]
     .iter()
     .all(path => {
       !path.split(separator_of(folder)).any(name => name is ("." | ".."))
@@ -200,15 +215,15 @@ fn Place::built_folder(self : Place, new_folder : String) -> String {
 
 ///|
 /// The file that Proton adds to a package. With it, Proton accepts only the identifier of `proton.project.json`.
-/// The app has one identifier for each instance, so its window would not open.
-fn Place::package_file(self : Place) -> String {
+/// The app has one identifier for each instance, so its window would not open. On Linux there is no package.
+fn Place::package_file(self : Place) -> String? {
   let folder = parent(self.program)
-  let folder = if @async.platform is MacOS {
-    self.join(parent(folder), "Resources")
-  } else {
-    folder
+  let folder = match @async.platform {
+    Windows => folder
+    MacOS => self.join(parent(folder), "Resources")
+    Linux => return None
   }
-  self.join(folder, "proton-package.json")
+  Some(self.join(folder, "proton-package.json"))
 }
 
 ///|
@@ -401,12 +416,12 @@ async fn Place::runs(self : Place) -> Bool {
   match @async.platform {
     // Windows opens no program for writing while it runs.
     Windows =>
-      try @fs.open(self.program, mode=ReadWrite).close() catch {
+      try @fs.open(self.binary, mode=ReadWrite).close() catch {
         @os_error.OSError(_) as error if error.is_ENOENT() => false
         // ERROR_SHARING_VIOLATION
         @os_error.OSError(32, ..) => true
         error =>
-          raise InstallError("\{self.program} cannot be changed: \{error}")
+          raise InstallError("\{self.binary} cannot be changed: \{error}")
       } noraise {
         _ => false
       }
@@ -422,8 +437,21 @@ async fn Place::runs(self : Place) -> Bool {
         out.text().split("\n").map(line => line.trim_end().to_owned()).collect(),
       )
     }
-    // The task does not support Linux.
-    Linux => false
+    // Each process has a link to its program. The link of another user cannot be read, and a process can end
+    // during the check.
+    Linux => {
+      let programs = []
+      for name in @fs.readdir("/proc") {
+        if name.iter().all(c => c is ('0'..<='9')) {
+          programs.push(
+            @fs.realpath("/proc/\{name}/exe") catch {
+              _ => continue
+            },
+          )
+        }
+      }
+      self.runs_in(programs)
+    }
   }
 }
 
@@ -432,9 +460,9 @@ async fn Place::runs(self : Place) -> Bool {
 /// the base folder can have a link in its path. So the function compares the real paths.
 async fn Place::runs_in(self : Place, programs : Array[String]) -> Bool {
   // Without the file, only the text can match.
-  let real = @fs.realpath(self.program) catch { _ => self.program }
+  let real = @fs.realpath(self.binary) catch { _ => self.binary }
   for program in programs {
-    if program == self.program || program == real {
+    if program == self.binary || program == real {
       return true
     }
     if is_absolute(program) && (@fs.realpath(program) catch { _ => "" }) == real {
@@ -453,13 +481,17 @@ async fn Place::finish(
   built : String,
   sign~ : async (String) -> Unit,
 ) -> Unit {
-  let program = self.in_folder(built, self.program)
-  guard kind_of(program) is Some(Regular) else {
-    raise InstallError("The package of Proton has no program at \{program}.")
+  for path in [self.program, self.binary] {
+    let program = self.in_folder(built, path)
+    guard kind_of(program) is Some(Regular) else {
+      raise InstallError("The new app has no program at \{program}.")
+    }
   }
-  let package_file = self.in_folder(built, self.package_file())
-  @fs.remove(package_file) catch {
-    error => raise InstallError("\{package_file} cannot be removed: \{error}")
+  if self.package_file() is Some(path) {
+    let package_file = self.in_folder(built, path)
+    @fs.remove(package_file) catch {
+      error => raise InstallError("\{package_file} cannot be removed: \{error}")
+    }
   }
   remove(self.join(new_folder, ".proton-package.lock"))
   let instance_file = self.in_folder(built, self.instance_file)
@@ -540,8 +572,11 @@ fn path_folders(text : String, platform : @types.Platform) -> Array[String] {
 }
 
 ///|
-/// The full path of a tool that mise installs.
-async fn find_tool(name : String) -> String {
+/// The full path of a tool. `source` says how a user gets it.
+async fn find_tool(
+  name : String,
+  source~ : String = "Run 'mise install'.",
+) -> String {
   let variables = @env.get_env_vars()
   let text = variables
     .iter()
@@ -558,7 +593,7 @@ async fn find_tool(name : String) -> String {
       return path
     }
   }
-  raise InstallError("\{name} is not on the PATH. Run 'mise install'.")
+  raise InstallError("\{name} is not on the PATH. \{source}")
 }
 
 ///|
@@ -597,25 +632,396 @@ async fn sign_bundle(place : Place, built : String) -> Unit {
 }
 
 ///|
-/// Builds the app and installs it.
-async fn install_app(place : Place, moonx : String) -> Unit {
-  guard !(@async.platform is Linux) else {
+/// Runs a program in the folder of the app, shows its errors, and gives its output.
+async fn output_of(
+  program : String,
+  args : Array[String],
+  env~ : Map[String, String],
+) -> String {
+  let (code, out) = @process.collect_stdout(
+    program,
+    args,
+    extra_env=env,
+    cwd=desktop_host,
+    no_console_window=true,
+  )
+  guard code == 0 else {
     raise InstallError(
-      "This task does not support Linux, because Proton makes only an AppImage there. Use the same UI in your browser: mission-control web",
+      "`\{program} \{args.join(" ")}` failed with exit code \{code}.",
     )
   }
+  out.text()
+}
+
+// Linux. The folder of an app has these files:
+//
+// - `mission-control-desktop`: the launcher, a script.
+// - `bin/mission-control-desktop`, `bin/cef_process` and `bin/mission-control-instance.txt`.
+// - `engine`: a link to the engine, which is in `desktop/engine.<name>`.
+
+///|
+/// The program that a user starts. Proton finds its engine only with these variables. The path of the engine in
+/// the program itself is the one of the machine that built it, in `~/.proton`, and `LD_LIBRARY_PATH` wins over it.
+let launcher : String =
+  #|#!/bin/sh
+  #|# Starts the Mission Control app of this folder with the engine that the apps share.
+  #|here=$(dirname -- "$(readlink -f -- "$0")")
+  #|export PROTON_RUNTIME_ROOT="$here/engine"
+  #|export PROTON_SUBPROCESS_PATH="$here/bin/cef_process"
+  #|export LD_LIBRARY_PATH="$here/engine/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  #|exec "$here/bin/mission-control-desktop" "$@"
+  #|
+
+///|
+/// The engine of one version of Proton in `~/.proton`. Proton has one folder for each engine, and its name has the
+/// hash of the engine.
+#derive(Eq, Debug)
+struct ProtonEngine {
+  folder : String
+  platform : String
+  name : String
+}
+
+///|
+/// Reads the output of `proton_cli setup`. Its last line is the path `<store>/<platform>/<name>/runtime`.
+fn ProtonEngine::parse(text : String) -> ProtonEngine raise InstallError {
+  let folder = match text.trim().rev_split_once("\n") {
+    Some((_, line)) => line.trim().to_owned()
+    None => text.trim().to_owned()
+  }
+  let is_name = (name : StringView) => {
+    name is ['a'..<='z', ..] &&
+    name.iter().all(c => c is ('0'..<='9' | 'a'..<='z' | '.' | '_' | '-'))
+  }
+  guard folder is ['/', ..] &&
+    folder.split("/").collect() is [.., platform, name, "runtime"] &&
+    is_name(platform) &&
+    is_name(name) else {
+    raise InstallError(
+      "The setup of Proton gave no folder of the engine: '\{folder}'.",
+    )
+  }
+  { folder, platform: platform.to_owned(), name: name.to_owned(), }
+}
+
+///|
+/// The number of the changes that `complete_engine` makes. Another number gives a new copy of each engine.
+let engine_changes : Int32 = 1
+
+///|
+/// The start of the name of each folder with an engine.
+let engine_prefix : String = "engine."
+
+///|
+/// The folder of an engine that the apps share.
+fn Place::engine_folder(self : Place, engine : ProtonEngine) -> String {
+  self.join(
+    self.desktop_folder(),
+    "\{engine_prefix}\{engine.name}-\{engine_changes}",
+  )
+}
+
+///|
+/// Takes the right to change the engines. Another run needs it for a few seconds only, so this run waits for it.
+async fn Place::lock_engines(self : Place) -> @fs.File {
+  let path = self.join(self.desktop_folder(), "\{engine_prefix}lock")
+  check_kind(path, Regular, "file")
+  let file = @fs.open(
+    path,
+    mode=ReadWrite,
+    create_mode=OpenOrCreate,
+    permission=0o600,
+  ) catch {
+    error => raise InstallError("\{path} cannot be opened: \{error}")
+  }
+  errdefer file.close()
+  file.lock(Exclusive)
+  file
+}
+
+///|
+/// True for a program or a library of Linux.
+async fn is_elf(path : String) -> Bool {
+  guard kind_of(path) is Some(Regular) && @fs.file_size(path) > 4L else {
+    return false
+  }
+  let file = @fs.open(path, mode=ReadOnly)
+  defer file.close()
+  file.read_exactly(4) == b"\x7FELF"
+}
+
+///|
+/// Makes a copy of the engine smaller. The debug data goes, which is most of `libcef.so`. A file that is also in
+/// `Resources` becomes a link to it.
+async fn complete_engine(folder : String, strip : String) -> Unit {
+  for name in @fs.readdir("\{folder}/bin", sort=true) {
+    let path = "\{folder}/bin/\{name}"
+    let other = "\{folder}/Resources/\{name}"
+    if is_elf(path) {
+      run(strip, ["--strip-unneeded", path])
+    } else if kind_of(path) is Some(Regular) &&
+      kind_of(other) is Some(Regular) &&
+      @fs.file_size(path) == @fs.file_size(other) &&
+      @fs.read_file(path).binary() == @fs.read_file(other).binary() {
+      @fs.remove(path)
+      @fs.symlink(target="../Resources/\{name}", path)
+    }
+  }
+}
+
+///|
+/// Gives the app in the folder `built` a link to its engine. It makes the engine when no other app has it.
+async fn Place::link_engine(
+  self : Place,
+  engine : ProtonEngine,
+  built : String,
+  strip~ : String,
+) -> Unit {
+  let lock = self.lock_engines()
+  defer lock.close()
+  let folder = self.engine_folder(engine)
+  check_kind(folder, Directory, "folder")
+  if kind_of(folder) is None {
+    println("📦 Making the engine that the apps share...")
+    let new_folder = "\{folder}.new"
+    remove(new_folder)
+    run("/bin/cp", ["-R", "--", engine.folder, new_folder])
+    complete_engine(new_folder, strip)
+    // An engine with this name is always complete.
+    move_folder(new_folder, folder)
+  }
+  // The link is there before another run can look for engines that no app uses.
+  @fs.symlink(target=folder, "\{built}/engine")
+}
+
+///|
+/// Removes each engine that no app uses. A new app that another run makes also counts.
+async fn Place::remove_unused_engines(self : Place) -> Unit {
+  let lock = self.lock_engines()
+  defer lock.close()
+  let desktop = self.desktop_folder()
+  let names = @fs.readdir(desktop)
+  let used = []
+  for name in names {
+    if name.has_prefix(engine_prefix) {
+      continue
+    }
+    for app in ["\{desktop}/\{name}", "\{desktop}/\{name}/\{package_name}"] {
+      used.push(@fs.realpath("\{app}/engine") catch { _ => continue })
+    }
+  }
+  for name in names {
+    let path = "\{desktop}/\{name}"
+    guard name.has_prefix(engine_prefix) && kind_of(path) is Some(Directory) else {
+      continue
+    }
+    if !used.contains(@fs.realpath(path)) {
+      remove_or_warn(path)
+    }
+  }
+}
+
+///|
+/// Puts the app together in `new_folder`, and gives its folder.
+async fn Place::assemble(
+  self : Place,
+  new_folder : String,
+  binary~ : String,
+  subprocess~ : String,
+) -> String {
+  let built = self.built_folder(new_folder)
+  let target = self.in_folder(built, self.binary)
+  @fs.mkdir(parent(target), permission=0o755, recursive=true)
+  for item in [(binary, target), (subprocess, "\{parent(target)}/cef_process")] {
+    let (from, to) = item
+    guard kind_of(from) is Some(Regular) else {
+      raise InstallError("The build has no program at \{from}.")
+    }
+    run("/bin/cp", ["--", from, to])
+    @fs.chmod(to, 0o755)
+  }
+  let program = self.in_folder(built, self.program)
+  @fs.write_file(program, launcher, create_mode=CreateNew)
+  @fs.chmod(program, 0o755)
+  built
+}
+
+///|
+/// The program in the output of `moon run --build-only`.
+fn built_program(text : String) -> String raise InstallError {
+  let wrong = InstallError("The build gave no program.")
+  guard (@json.parse(text) catch { _ => raise wrong })
+    is { "artifacts_path": [String(path)], .. } else {
+    raise wrong
+  }
+  path
+}
+
+///|
+/// The entry in the application menu.
+#derive(Eq, Debug)
+struct Menu {
+  file : String
+  text : String
+  icon_theme : String
+  icon_file : String
+}
+
+///|
+/// Reads the JSON that the package `place` prints. There is no entry for a trial folder or on another system.
+fn Menu::parse(text : String) -> Menu? raise InstallError {
+  let wrong = InstallError("The package place gave a wrong menu entry.")
+  match (@json.parse(text) catch { _ => raise wrong }) {
+    { "menu": Null, .. } => None
+    {
+      "menu": {
+        "file": String(file),
+        "text": String(text),
+        "icon_theme": String(icon_theme),
+        "icon_file": String(icon_file),
+        ..
+      },
+      ..
+    } if is_absolute(file) &&
+      is_absolute(icon_theme) &&
+      !icon_file.contains("/") => Some({ file, text, icon_theme, icon_file, })
+    _ => raise wrong
+  }
+}
+
+///|
+/// The icons of the repository with their sizes in pixels.
+let icons : Array[(Int32, String)] = [
+  (16, "favicon-16.png"),
+  (32, "favicon-32.png"),
+  (48, "favicon-48.png"),
+  (64, "logo-64.png"),
+  (192, "icon-192.png"),
+  (512, "icon-512.png"),
+]
+
+///|
+/// Writes a file that other programs read. They see the old file or the new one, and a link does not lead the task
+/// to another file.
+async fn publish(path : String, data : &@io.Data) -> Unit {
+  @fs.mkdir(parent(path), permission=0o755, recursive=true, allow_exist=true)
+  let new_file = "\{path}.new"
+  @fs.remove(new_file, allow_missing=true)
+  @fs.write_file(new_file, data, create_mode=CreateNew, permission=0o644)
+  @fs.rename(new_file, path, replace=true)
+}
+
+///|
+/// Writes the entry and its icons. The app also works without them, so a failure is a warning.
+async fn Menu::install(self : Menu) -> Unit {
+  try {
+    for icon in icons {
+      let (size, name) = icon
+      publish(
+        "\{self.icon_theme}/\{size}x\{size}/apps/\{self.icon_file}",
+        @fs.read_file("docs/assets/brand/icons/\{name}").binary(),
+      )
+    }
+    // A desktop looks for new icons when the time of this folder is new.
+    let mark = "\{self.icon_theme}/.mission-control"
+    publish(mark, "")
+    @fs.remove(mark)
+    publish(self.file, self.text)
+  } catch {
+    error if @async.is_being_cancelled() => raise error
+    error =>
+      println(
+        "⚠️  The entry in the application menu is not complete: \{error}",
+      )
+  }
+}
+
+///|
+/// Builds the app on Linux and installs it.
+async fn install_on_linux(
+  place : Place,
+  menu : Menu?,
+  moon~ : String,
+  moonx~ : String,
+  version~ : String,
+  env~ : Map[String, String],
+) -> Unit {
+  // The build needs some minutes, so these come first.
+  let strip = find_tool(
+    "strip",
+    source="Install binutils with the package manager of your system.",
+  )
+  guard @env.get_env_var("HOME") is Some(home) && is_absolute(home) else {
+    raise InstallError("The environment variable HOME has no complete path.")
+  }
+  // With a compiler of the system, MoonBit does not link its own memory functions, which the engine would use.
+  let compiler = match @env.get_env_var("MOON_CC") {
+    Some(text) if !text.trim().is_empty() => text
+    _ => "cc"
+  }
+  let env = env.merge({ "MOON_CC": compiler })
+  place.install(
+    build=async fn(new_folder) {
+      let engine = ProtonEngine::parse(
+        output_of(
+          moonx,
+          ["moonbit-community/proton_cli@\{version}", "setup"],
+          env~,
+        ),
+      )
+      let binary = built_program(
+        output_of(
+          moon,
+          ["run", ".", "--target", "native", "--release", "--build-only"],
+          env~,
+        ),
+      )
+      let built = place.assemble(
+        new_folder,
+        binary~,
+        subprocess="\{home}/.proton/subprocesses/\{engine.platform}/\{version}/cef_process",
+      )
+      for
+        path in [
+          place.in_folder(built, place.binary),
+          "\{built}/bin/cef_process",
+        ] {
+        run(strip, ["--strip-unneeded", path])
+      }
+      place.link_engine(engine, built, strip~)
+      built
+    },
+    sign=_ => (),
+  )
+  place.remove_unused_engines()
+  if menu is Some(menu) {
+    menu.install()
+  }
+}
+
+// End of the part for Linux.
+
+///|
+/// Builds the app and installs it.
+async fn install_app(
+  place : Place,
+  menu : Menu?,
+  moon~ : String,
+  moonx~ : String,
+) -> Unit {
   let module_file = "\{desktop_host}/moon.mod"
   guard proton_version(@fs.read_file(module_file).text()) is Some(version) else {
     raise InstallError("\{module_file} has no version of Proton.")
   }
-  let proton = "moonbit-community/proton_cli@\{version}"
   // An empty value, because the caller can have the variable for a type check, and then a build has no CEF.
   let env = { "PROTON_CEF_SETUP_BOOTSTRAP": "", "PROTON_NO_UPDATE_CHECK": "1" }
+  println("🔨 Building the desktop app for the instance \{place.instance}...")
+  if @async.platform is Linux {
+    return install_on_linux(place, menu, moon~, moonx~, version~, env~)
+  }
+  let proton = "moonbit-community/proton_cli@\{version}"
   place.install(
     build=async fn(new_folder) {
-      println(
-        "🔨 Building the desktop app for the instance \{place.instance}...",
-      )
       run(moonx, [proton, "setup"], env~)
       run(moonx, [proton, "package", "--release", "--output", new_folder], env~)
       place.built_folder(new_folder)
@@ -643,8 +1049,9 @@ async fn main {
       2 => ExitCode::Usage.exit()
       _ => ExitCode::Failure.exit()
     }
-    let place = Place::parse(out.text())
-    install_app(place, moonx)
+    let text = out.text()
+    let place = Place::parse(text)
+    install_app(place, Menu::parse(text), moon~, moonx~)
     println(
       "✅ The desktop app of the instance \{place.instance} is in \{place.folder}",
     )
@@ -671,16 +1078,20 @@ fn place_json(
   instance : String,
   folder : String,
   program~ : String,
+  binary~ : String = program,
   instance_file~ : String,
 ) -> String {
-  Json::object(
-    Map([
-      ("instance", Json::string(instance)),
-      ("folder", Json::string(folder)),
-      ("program", Json::string(program)),
-      ("instance_file", Json::string(instance_file)),
-    ]),
-  ).stringify()
+  let result : Json = {
+    "place": {
+      "instance": instance,
+      "folder": folder,
+      "program": program,
+      "binary": binary,
+      "instance_file": instance_file,
+    },
+    "menu": null,
+  }
+  result.stringify()
 }
 
 ///|
@@ -807,7 +1218,9 @@ async fn build_app(
 ) -> String {
   let built = place.built_folder(new_folder)
   write(place.in_folder(built, place.program), version)
-  write(place.in_folder(built, place.package_file()), "{}")
+  if place.package_file() is Some(path) {
+    write(place.in_folder(built, path), "{}")
+  }
   built
 }
 
@@ -844,7 +1257,9 @@ async test "the first installation makes the folder of the app" {
     @expect.expect(@fs.read_file(place.instance_file).text()).to_equal(
       "desk-test\n",
     )
-    @expect.expect(@fs.exists(place.package_file())).to_equal(false)
+    if place.package_file() is Some(path) {
+      @expect.expect(@fs.exists(path)).to_equal(false)
+    }
   })
 }
 
@@ -923,9 +1338,7 @@ async test "a second run for the same instance stops and changes nothing" {
             ),
           )
         }
-        @expect.expect(@fs.exists(place.in_folder(built, place.package_file()))).to_equal(
-          true,
-        )
+        @expect.expect(@fs.exists(built)).to_equal(true)
         @expect.expect(@fs.read_file(place.program).text()).to_equal("1")
         let program = place.in_folder(built, place.program)
         @expect.expect(@fs.read_file(program).text()).to_equal("2")
@@ -1089,20 +1502,29 @@ async test "an app that runs stays, and the task says how to end it" {
     @expect.expect(error_of(() => linked.check_stopped())).to_equal(None)
     install(linked, "1")
     @expect.expect(error_of(() => linked.check_stopped())).to_equal(None)
-    guard @async.platform is Windows else { return }
-    // A program that runs. `ping` waits for 30 seconds, and the test ends it.
-    let system = @env.get_env_var("SystemRoot").unwrap_or("C:\\Windows")
+    // A program that runs for 30 seconds, and the test ends it. macOS does not run a copy of a system program.
+    let (source, args, nothing) = match @async.platform {
+      Windows => {
+        let system = @env.get_env_var("SystemRoot").unwrap_or("C:\\Windows")
+        ("\{system}\\System32\\ping.exe", ["-n", "30", "127.0.0.1"], "NUL")
+      }
+      Linux => ("/bin/sh", ["-c", "sleep 30; :"], "/dev/null")
+      MacOS => return
+    }
     @fs.write_file(
       real.program,
-      @fs.read_file("\{system}\\System32\\ping.exe").binary(),
+      @fs.read_file(source).binary(),
       create_mode=CreateOrTruncate,
     )
+    if @async.platform is Linux {
+      @fs.chmod(real.program, 0o755)
+    }
     @async.with_task_group(group => {
       let process = @process.spawn(
         group,
         real.program,
-        ["-n", "30", "127.0.0.1"],
-        stdout=@process.redirect_to_file("NUL"),
+        args,
+        stdout=@process.redirect_to_file(nothing),
         no_console_window=true,
         cancel_handler=@process.hard_cancel(),
         no_wait=true,
@@ -1136,4 +1558,273 @@ test "only a full path of the PATH can have a tool" {
   @expect.expect(
     path_folders("C:\\a;b;;.\\c;\"D:\\d e\";\\x;/y;\\\\s\\t", Windows),
   ).to_equal(["C:\\a", "D:\\d e", "\\\\s\\t"])
+}
+
+///|
+/// The error of a function that parses a text, or `None`.
+fn[T] parse_error(
+  parse : (String) -> T raise InstallError,
+  text : String,
+) -> String? {
+  let _ = parse(text) catch { InstallError(text) => return Some(text) }
+  None
+}
+
+///|
+test "the last line of the setup gives the engine of Proton" {
+  let folder = "/h/.proton/store/linux-x64/cef-12ab-layout-1/runtime"
+  for text in [folder, "\{folder}\n", "[INFO] ready\n\{folder}\n"] {
+    @expect.expect(ProtonEngine::parse(text), label=text).to_equal({
+      folder,
+      platform: "linux-x64",
+      name: "cef-12ab-layout-1",
+    })
+  }
+  for
+    text in [
+      "", "ready", "/runtime", "/h/linux-x64/../runtime", "h/linux-x64/cef-1/runtime",
+      "/h/linux-x64/cef-1/other", "/h/linux-x64/cef 1/runtime",
+    ] {
+    @expect.expect(parse_error(ProtonEngine::parse, text), label=text).to_equal(
+      Some("The setup of Proton gave no folder of the engine: '\{text}'."),
+    )
+  }
+}
+
+///|
+test "the build gives one program" {
+  @expect.expect(built_program("{\"artifacts_path\":[\"/a/b.exe\"]}\n")).to_equal(
+    "/a/b.exe",
+  )
+  for
+    text in [
+      "", "{}", "{\"artifacts_path\":[]}", "{\"artifacts_path\":[\"/a\",\"/b\"]}",
+    ] {
+    @expect.expect(parse_error(built_program, text), label=text).to_equal(
+      Some("The build gave no program."),
+    )
+  }
+}
+
+///|
+/// The JSON of the helper package with a menu entry.
+fn menu_json(file : String, theme : String, icon : String) -> String {
+  let result : Json = {
+    "menu": {
+      "file": file,
+      "text": "[Desktop Entry]\n",
+      "icon_theme": theme,
+      "icon_file": icon,
+    },
+  }
+  result.stringify()
+}
+
+///|
+test "a menu entry has complete paths" {
+  @expect.expect(Menu::parse("{\"menu\":null}")).to_equal(None)
+  @expect.expect(Menu::parse(menu_json("/d/a.desktop", "/d/i", "a.png"))).to_equal(
+    Some({
+      file: "/d/a.desktop",
+      text: "[Desktop Entry]\n",
+      icon_theme: "/d/i",
+      icon_file: "a.png",
+    }),
+  )
+  for
+    text in [
+      "",
+      "{}",
+      "{\"menu\":1}",
+      menu_json("a.desktop", "/d/i", "a.png"),
+      menu_json("/d/a.desktop", "i", "a.png"),
+      menu_json("/d/a.desktop", "/d/i", "../a.png"),
+    ] {
+    @expect.expect(parse_error(Menu::parse, text), label=text).to_equal(
+      Some("The package place gave a wrong menu entry."),
+    )
+  }
+}
+
+///|
+/// The place of an instance on Linux in a base folder.
+fn linux_place(base : String, instance : String) -> Place raise InstallError {
+  let folder = "\{base}/desktop/\{instance}"
+  Place::parse(
+    place_json(
+      instance,
+      folder,
+      program="\{folder}/mission-control-desktop",
+      binary="\{folder}/bin/mission-control-desktop",
+      instance_file="\{folder}/bin/mission-control-instance.txt",
+    ),
+  )
+}
+
+///|
+/// Runs a test in an empty folder whose name has a space. The test is for Linux only.
+async fn on_linux(run : async (String) -> Unit) -> Unit {
+  guard @async.platform is Linux else { return }
+  let base = @fs.realpath(@fs.tmpdir(prefix="mc install-"))
+  defer @async.protect_from_cancel(() => remove(base))
+  run(base)
+}
+
+///|
+/// Writes a script that a test can run.
+async fn write_script(path : String, text : String) -> Unit {
+  write(path, "#!/bin/sh\n\{text}\n")
+  @fs.chmod(path, 0o755)
+}
+
+///|
+/// Makes an engine as Proton has it in its store.
+async fn proton_engine(base : String, name : String) -> ProtonEngine {
+  let folder = "\{base}/store/linux-x64/\{name}/runtime"
+  write("\{folder}/bin/libcef.so", "\u{7F}ELF \{name}")
+  write("\{folder}/bin/icudtl.dat", "same")
+  write("\{folder}/bin/other.pak", "1234")
+  write("\{folder}/bin/snapshot.bin", "only here")
+  write("\{folder}/Resources/icudtl.dat", "same")
+  write("\{folder}/Resources/other.pak", "5678")
+  ProtonEngine::parse(folder)
+}
+
+///|
+/// Installs an app on Linux without a build. The program shows its variables and its arguments.
+async fn install_linux_app(
+  place : Place,
+  base : String,
+  engine : ProtonEngine,
+) -> Unit {
+  let binary = "\{base}/built/app.exe"
+  write_script(
+    binary, "printf '%s\\n' \"$0\" \"$PROTON_RUNTIME_ROOT\" \"$PROTON_SUBPROCESS_PATH\" \"$LD_LIBRARY_PATH\" \"$@\"",
+  )
+  let subprocess = "\{base}/built/cef_process"
+  write_script(subprocess, ":")
+  // `strip` of this test adds a text.
+  let strip = "\{base}/built/strip"
+  write_script(strip, "printf ' stripped' >> \"$2\"")
+  place.install(
+    build=async fn(new_folder) {
+      let built = place.assemble(new_folder, binary~, subprocess~)
+      place.link_engine(engine, built, strip~)
+      built
+    },
+    sign=_ => (),
+  )
+  place.remove_unused_engines()
+}
+
+///|
+async test "the launcher gives the program its engine and its arguments" {
+  on_linux(async fn(base) {
+    let place = linux_place(base, "dev")
+    install_linux_app(place, base, proton_engine(base, "cef-1"))
+    let link = "\{base}/link"
+    @fs.symlink(target=place.program, link)
+    for program in [place.program, link] {
+      let (code, out) = @process.collect_stdout(program, ["--folder", "/a b"], extra_env={
+        "LD_LIBRARY_PATH": "/mine",
+      })
+      @expect.expect(code).to_equal(0)
+      @expect.expect(out.text()).to_equal(
+        (
+          $|\{place.binary}
+          $|\{place.folder}/engine
+          $|\{place.folder}/bin/cef_process
+          $|\{place.folder}/engine/bin:/mine
+          $|--folder
+          $|/a b
+          $|
+        ),
+      )
+    }
+    @expect.expect(@fs.read_file(place.instance_file).text()).to_equal("dev\n")
+  })
+}
+
+///|
+async test "the apps share an engine without debug data and without the same file two times" {
+  on_linux(async fn(base) {
+    let engine = proton_engine(base, "cef-1")
+    let dev = linux_place(base, "dev")
+    install_linux_app(dev, base, engine)
+    let folder = dev.engine_folder(engine)
+    @expect.expect(@fs.realpath("\{dev.folder}/engine")).to_equal(folder)
+    @expect.expect(@fs.read_file("\{folder}/bin/libcef.so").text()).to_equal(
+      "\u{7F}ELF cef-1 stripped",
+    )
+    @expect.expect(@fs.read_file("\{folder}/bin/other.pak").text()).to_equal(
+      "1234",
+    )
+    @expect.expect(@fs.read_file("\{folder}/bin/snapshot.bin").text()).to_equal(
+      "only here",
+    )
+    @expect.expect(kind_of("\{folder}/bin/icudtl.dat")).to_equal(Some(SymLink))
+    @expect.expect(@fs.realpath("\{folder}/bin/icudtl.dat")).to_equal(
+      "\{folder}/Resources/icudtl.dat",
+    )
+    // Proton keeps its own files.
+    @expect.expect(@fs.read_file("\{engine.folder}/bin/libcef.so").text()).to_equal(
+      "\u{7F}ELF cef-1",
+    )
+    // The second app does not make the engine again.
+    write("\{folder}/mark", "")
+    let review = linux_place(base, "review-42")
+    install_linux_app(review, base, engine)
+    @expect.expect(@fs.realpath("\{review.folder}/engine")).to_equal(folder)
+    @expect.expect(@fs.exists("\{folder}/mark")).to_equal(true)
+  })
+}
+
+///|
+async test "an engine stays until no app uses it" {
+  on_linux(async fn(base) {
+    let old = proton_engine(base, "cef-1")
+    let new = proton_engine(base, "cef-2")
+    let dev = linux_place(base, "dev")
+    let review = linux_place(base, "review-42")
+    install_linux_app(dev, base, old)
+    install_linux_app(review, base, old)
+    // A copy that did not end.
+    write("\{dev.engine_folder(new)}.new/bin/libcef.so", "half")
+    install_linux_app(dev, base, new)
+    @expect.expect(@fs.exists(dev.engine_folder(old))).to_equal(true)
+    @expect.expect(@fs.exists("\{dev.engine_folder(new)}.new")).to_equal(false)
+    // Another run makes an app with the old engine now.
+    let next = linux_place(base, "next")
+    let built = next.built_folder(next.prepare())
+    @fs.mkdir(built, recursive=true)
+    next.link_engine(old, built, strip="/bin/false")
+    install_linux_app(review, base, new)
+    @expect.expect(@fs.exists(dev.engine_folder(old))).to_equal(true)
+    remove(parent(built))
+    review.remove_unused_engines()
+    @expect.expect(@fs.exists(dev.engine_folder(old))).to_equal(false)
+    @expect.expect(@fs.exists(dev.engine_folder(new))).to_equal(true)
+  })
+}
+
+///|
+async test "the menu entry and its icons replace the old ones" {
+  on_linux(async fn(base) {
+    // The test runs in the folder of the scripts.
+    let menu = {
+      file: "\{base}/applications/a.desktop",
+      text: "[Desktop Entry]\n",
+      icon_theme: "\{base}/icons/hicolor",
+      icon_file: "a.png",
+    }
+    write("\{base}/mine.desktop", "mine")
+    @fs.mkdir("\{base}/applications")
+    @fs.symlink(target="\{base}/mine.desktop", menu.file)
+    publish(menu.file, menu.text)
+    @expect.expect(@fs.read_file(menu.file).text()).to_equal(menu.text)
+    @expect.expect(@fs.read_file("\{base}/mine.desktop").text()).to_equal(
+      "mine",
+    )
+    @expect.expect(names("\{base}/applications")).to_equal(["a.desktop"])
+  })
 }

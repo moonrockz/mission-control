@@ -81,19 +81,27 @@ pub fn BaseFolder::of_env(
           absolute_from(platform, "HOME", required(env, "HOME")).join(
             ["Library", "Application Support"] + tail,
           )
-        Linux =>
-          match lookup(env, "XDG_DATA_HOME") {
-            // A relative value is ignored, as the XDG standard says.
-            Some(value) if is_absolute(value, platform) =>
-              absolute_from(platform, "XDG_DATA_HOME", value).join(tail)
-            _ =>
-              absolute_from(platform, "HOME", required(env, "HOME")).join(
-                [".local", "share"] + tail,
-              )
-          }
+        Linux => linux_data_folder(env).join(tail)
       }
   }
   { folder, }
+}
+
+///|
+/// The folder for the data of the programs of a user on Linux: `XDG_DATA_HOME`, or
+/// `.local/share` in the home folder. The application menu also reads it.
+pub fn linux_data_folder(
+  env : Map[String, String],
+) -> FolderPath raise BaseFolderError {
+  match lookup(env, "XDG_DATA_HOME") {
+    // A relative value is ignored, as the XDG standard says.
+    Some(value) if is_absolute(value, Linux) =>
+      absolute_from(Linux, "XDG_DATA_HOME", value)
+    _ =>
+      absolute_from(Linux, "HOME", required(env, "HOME")).join([
+        ".local", "share",
+      ])
+  }
 }
 
 ///|
