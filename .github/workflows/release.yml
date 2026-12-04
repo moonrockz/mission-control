@@ -294,6 +294,9 @@ jobs:
           - runner: windows-latest
             asset: windows-x64
             unpack: zip
+          - runner: windows-11-arm
+            asset: windows-arm64
+            unpack: zip
     steps:
       - name: Download dist/
         uses: actions/download-artifact@v4
@@ -320,7 +323,7 @@ jobs:
         run: |
           set -euo pipefail
           bin=smoke/mission-control
-          if [ "${{ matrix.asset }}" = "windows-x64" ]; then bin=smoke/mission-control.exe; fi
+          if [ "${{ matrix.unpack }}" = "zip" ]; then bin=smoke/mission-control.exe; fi
           chmod +x "$bin" || true
           out="$("$bin" version)"
           echo "$out"

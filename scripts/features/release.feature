@@ -605,6 +605,15 @@ Feature: Release tooling
   Scenario: The expected assets are the files that dist.mbtx writes
     Then the expected assets are the names that dist.mbtx writes
 
+  Scenario Outline: Each release after 0.6.0 has the command for Windows on ARM
+    Then the release "<version>" has the command for Windows on ARM: "<answer>"
+
+    Examples:
+      | version | answer |
+      | 0.6.0   | no     |
+      | 0.6.1   | yes    |
+      | 0.7.0   | yes    |
+
   Scenario Outline: Each release after 0.6.0 has the engine module for Rego policies
     Then the release "<version>" has the engine module: "<answer>"
 

@@ -25,11 +25,14 @@ import {
 /// module for Rego policy modules (`mise run rego:engine`). It does not build
 /// windows-x64: a cross-built Windows binary reads its arguments wrongly, because moon picks the `platform`
 /// setting of `core` from the host OS. `build-windows` builds that binary natively and runs on Windows only.
-/// `pack` needs all six binaries. It writes the nine release files to `dist/`: six archives, `mission-control.wasm`,
+/// `pack` needs all six binaries. It writes the ten release files to `dist/`: seven archives, `mission-control.wasm`,
 /// `rego-engine-vX.Y.Z.wasm` with the version of the root `moon.mod`, and `checksums.txt`. With no argument, the script runs `build` and then `pack`.
 ///
 /// Linux x64 has two binaries. `linux-x64` uses glibc, because only a program that can load OpenSSL can download the
 /// desktop app (see `scripts/build-glibc.mbtx`). `linux-x64-musl` is static, for a Linux without glibc.
+///
+/// `windows-arm64` has the binary of `windows-x64`, which Windows on ARM can run. Without an archive with that name,
+/// mise installs another file of the release there.
 ///
 /// `desktop DIR` adds the desktop app to `dist/` after `pack`. DIR has one folder for each platform of the app, such as
 /// `DIR/linux-x64`, with the output of `mise run desktop:package` on that platform. The step checks each archive, makes
@@ -150,6 +153,8 @@ enum DistTarget {
   DarwinArm64
   DarwinX64
   WindowsX64
+  /// The command for Windows on ARM. It is the program of `WindowsX64`.
+  WindowsArm64
 }
 
 ///|
@@ -161,14 +166,17 @@ let dist_targets : Array[DistTarget] = [
   DarwinArm64,
   DarwinX64,
   WindowsX64,
+  WindowsArm64,
 ]
 
 ///|
-/// The targets of a product, in release order.
+/// The targets of a product, in release order. The users of the tools CLI name the archive of each platform, so it
+/// needs no second one for the same program.
 fn Product::targets(self : Product) -> Array[DistTarget] {
   match self {
     Cli => dist_targets
-    Tools => dist_targets.filter(target => target != LinuxX64Musl)
+    Tools =>
+      dist_targets.filter(target => !(target is (LinuxX64Musl | WindowsArm64)))
   }
 }
 
@@ -179,11 +187,13 @@ let cross_targets : Array[String] = [
 ]
 
 ///|
-/// The folder in `_build/cross` with the build of a target. zig-cross makes a static program in `linux-x64`.
+/// The folder in `_build/cross` with the build of a target. zig-cross makes a static program in `linux-x64`. Windows on
+/// ARM has the build for x64.
 fn build_folder(product : Product, target : DistTarget) -> String {
   match (product, target) {
     (Cli, LinuxX64) => "linux-x64-glibc"
     (_, LinuxX64Musl) => "linux-x64"
+    (_, WindowsArm64) => "windows-x64"
     (_, target) => target.name()
   }
 }
@@ -198,6 +208,7 @@ fn DistTarget::name(self : DistTarget) -> String {
     DarwinArm64 => "darwin-arm64"
     DarwinX64 => "darwin-x64"
     WindowsX64 => "windows-x64"
+    WindowsArm64 => "windows-arm64"
   }
 }
 
@@ -258,7 +269,7 @@ fn fail_with(message : String) -> Unit {
 
 ///|
 fn is_windows(target : DistTarget) -> Bool {
-  target is WindowsX64
+  target is (WindowsX64 | WindowsArm64)
 }
 
 ///|
@@ -282,7 +293,7 @@ fn binary_name(product : Product, target : DistTarget) -> String {
 }
 
 ///|
-/// The names of the files that the dist directory must hold: nine for the CLI, six for the tools. `version` is
+/// The names of the files that the dist directory must hold: ten for the CLI, six for the tools. `version` is
 /// the version of the root `moon.mod`.
 fn expected_outputs(product : Product, version : String) -> Array[String] {
   let names = product.targets().map(t => archive_name(product, t))
@@ -653,7 +664,7 @@ async fn pack(product : Product) -> Unit {
   @fs.mkdir(dist_dir, recursive=true)
   let written : Array[(String, Bytes)] = []
   for target in product.targets() {
-    if target == WindowsX64 &&
+    if is_windows(target) &&
       @shell.glob(cross_pattern(product, target)).is_empty() {
       fail_with(
         "I found no binary for \{target.name()}. Build it on Windows with `mise run \{product.windows_task()}`, or download the \{product.windows_artifact()} artifact of the release workflow.",

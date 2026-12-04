@@ -37,6 +37,12 @@ mise use -g github:moonrockz/mission-control
 mission-control version
 ```
 
+v0.6.0 and earlier releases have no file for Windows on ARM, and mise installs a wrong file there. Give mise the name of the x64 file, which also runs on ARM:
+
+```powershell
+mise use -g "github:moonrockz/mission-control[asset_pattern=mission-control-windows-x64.zip]"
+```
+
 Run the CLI module from mooncakes.io without a native binary:
 
 ```shell
@@ -69,6 +75,7 @@ Each GitHub release has these assets. Only the name of the Rego engine has a ver
 | `mission-control-darwin-arm64.tar.gz` | `mission-control` for macOS on Apple silicon |
 | `mission-control-darwin-x64.tar.gz` | `mission-control` for macOS on Intel |
 | `mission-control-windows-x64.zip` | `mission-control.exe` for Windows x86-64 (built on Windows) |
+| `mission-control-windows-arm64.zip` | The same x86-64 program, for Windows on ARM, which runs it with its emulation. Each release after v0.6.0 has this file |
 | `mission-control.wasm` | The CLI for the MoonBit `wasm` target |
 | `desktop.json`, `mission-control-desktop-*.tar.gz` | The desktop app for Windows x64, macOS on Apple silicon and Linux x64. `mission-control desktop install` uses them, see [the guide](docs/guides/desktop.md) |
 | `rego-engine-vX.Y.Z.wasm` | The engine for Rego policy modules, in each release after v0.6.0. See [docs/guides/rego-wasm.md](docs/guides/rego-wasm.md) |
