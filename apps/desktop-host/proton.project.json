@@ -3,7 +3,7 @@
   "backend": { "path": ".", "package": "." },
   "package": {
     "product_name": "Mission Control Desktop",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "formats": ["app"],
     "icons": [
       "../../docs/assets/brand/icons/mission-control.ico",

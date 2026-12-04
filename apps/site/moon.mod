@@ -4,7 +4,7 @@ name = "moonrockz/mission-control-site"
 
 private = true
 
-version = "0.4.0"
+version = "0.5.0"
 
 import {
   "moonrockz/telescope@0.6.0",
