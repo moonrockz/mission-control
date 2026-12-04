@@ -1,5 +1,6 @@
 import {
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/mission-control-server/core",
   "moonrockz/expect",
   "moonbitlang/core/quickcheck",

@@ -88,12 +88,12 @@ A case that looks like an error: in the home folder, the search upward finds `.c
 
 ### CFG-2. Settings are types
 
-`apps/cli/settings` parses each section once:
+`apps/cli/settings` parses each section once. The types with rules for addresses are in `apps/desktop`:
 
 | Type | Rule |
 | --- | --- |
 | `ProxyChoice` | `FromVariables`, `NoProxy` or `Use(ProxyAddress)` |
-| `ProxyAddress` | `http://` or `https://`, a host and a port, no login, no path |
+| `ProxyAddress` | `http://` or `https://`, a host and a port, no login, no path. Without a port, it has the port of the scheme |
 | `ProxyLogin` | A user name and a password. `Show` and `Debug` give `<redacted>` |
 | `HostRule` | A host name, or `*` |
 | `SourceAddress` | `https://`, or `http://` with a loopback host. No login and no query |
@@ -135,6 +135,8 @@ Alternatives:
 ### NET-1. One downloader for all sources
 
 `Downloads` in `apps/cli` makes each connection. It selects the proxy for the host, sends the login, follows at most 5 redirects, refuses a redirect without HTTPS, and ends a download that gives no data for 30 seconds. `apps/desktop` has the pure rules: which proxy a host gets, and if an address is allowed.
+
+A connection to the loopback address never uses the proxy, because the proxy would connect to its own machine.
 
 The HTTP client of `moonbitlang/async` sends `CONNECT` to the proxy and accepts a file with certificates. On Windows, TLS uses the certificates of the system, so the certificate of a company usually works without `ca_file`.
 

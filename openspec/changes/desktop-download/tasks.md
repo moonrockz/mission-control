@@ -30,16 +30,16 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 
 ## 5. Settings
 
-- [ ] 5.1 Read the configuration files on Windows, and let `config show` work there. Verify with tests for Windows paths in memory, and with the real command on Windows.
-- [ ] 5.2 Add the types and the parser for the sections `download`, `desktop` and `logging`. Verify with tests on each side of each rule, and that no text of a login is in an error, in `Show` or in `Debug`.
-- [ ] 5.3 Load these sections from the system, the user and the environment only, with the warning for a file of a project, also in `config show`. Verify with the scenarios of `cli/configuration`, and with one test that has `desktop.source` in a cloned repository.
-- [ ] 5.4 Describe the sections and their files in a guide. Verify that a test reads the example of the guide without a warning.
+- [x] 5.1 Read the configuration files on Windows, and let `config show` work there. Verify with tests for Windows paths in memory, and with the real command on Windows.
+- [x] 5.2 Add the types and the parser for the sections `download`, `desktop` and `logging`. Verify with tests on each side of each rule, and that no text of a login is in an error, in `Show` or in `Debug`.
+- [x] 5.3 Load these sections from the system, the user and the environment only, with the warning for a file of a project, also in `config show`. Verify with the scenarios of `cli/configuration`, and with one test that has `desktop.source` in a cloned repository.
+- [x] 5.4 Describe the sections and their files in a guide. Verify that a test reads the example of the guide without a warning.
 
 ## 6. Downloads
 
-- [ ] 6.1 Add the pure rules for the proxy of a host, `NO_PROXY` and allowed addresses to `apps/desktop`. Verify with unit tests and a property law in `tests/` for host names.
-- [ ] 6.2 Add `Downloads` with the proxy, the login, the certificates, the redirects and the limits. Verify on native and wasm against a local server and a local proxy for each scenario of `cli/downloads`.
-- [ ] 6.3 Add the sources for GitHub and for a mirror, and connect both commands to them, with the progress line. Verify with a local mirror: a first installation, an update with the same engine, a damaged archive, a server that stops, and Ctrl+C.
+- [x] 6.1 Add the pure rules for the proxy of a host, `NO_PROXY` and allowed addresses to `apps/desktop`. Verify with unit tests and a property law in `tests/` for host names.
+- [x] 6.2 Add `Downloads` with the proxy, the login, the certificates, the redirects and the limits. Verify on native and wasm against a local server and a local proxy for each scenario of `cli/downloads`.
+- [x] 6.3 Add the sources for GitHub and for a mirror, and connect both commands to them, with the progress line. Verify with a local mirror: a first installation, an update with the same engine, a damaged archive, a server that stops, and Ctrl+C.
 - [x] 6.4 Let `mission-control desktop` name `desktop install` when no app is there. Verify with the tests of the command.
 
 ## 7. Log
