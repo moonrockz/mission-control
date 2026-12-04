@@ -1,5 +1,5 @@
 ///|
-/// The name of the file next to an installed app that has the name of its instance.
+/// The name of the file of an installed app that has the name of its instance.
 pub let installed_instance_file : String = "mission-control-instance.txt"
 
 ///|
@@ -17,7 +17,7 @@ pub(all) suberror InstanceError {
 let instance_variable : String = "MISSION_CONTROL_INSTANCE"
 
 ///|
-/// Reads the text of the file next to an installed app: the name of its instance in one
+/// Reads the text of the file of an installed app: the name of its instance in one
 /// line. Spaces around the name and the end of the line do not count.
 pub fn installed_instance(
   text : String,
@@ -26,26 +26,61 @@ pub fn installed_instance(
 }
 
 ///|
-/// The path of the file next to the app, from the complete path of its program. On macOS
-/// the app is the bundle `NAME.app`, which contains the program.
+/// The path of the file with the name of the instance, from the complete path of the
+/// program. It is next to the program, or on macOS in the folder `Resources` of the bundle
+/// `NAME.app`, because the folder `Applications` can have the apps of more instances.
 ///
 /// `FolderPath` has the rules for the path of each file also.
 pub fn installed_instance_path(
   program : @core.FolderPath,
   platform : @core.Platform,
 ) -> @core.FolderPath {
+  let folder = match bundle_contents(program, platform) {
+    Some(contents) => from(contents, "Resources")
+    None => above(program)
+  }
+  from(folder, installed_instance_file)
+}
+
+///|
+/// The folder `Contents` of the bundle `NAME.app` that contains the program. There is none
+/// for a program that is not in a bundle of macOS.
+pub fn bundle_contents(
+  program : @core.FolderPath,
+  platform : @core.Platform,
+) -> @core.FolderPath? {
   let folder = above(program)
   let contents = above(folder)
-  let bundle = above(contents)
-  let app = if platform is MacOs &&
+  guard platform is MacOs &&
     folder.name() == "MacOS" &&
     contents.name() == "Contents" &&
-    bundle.name().has_suffix(".app") {
-    bundle
-  } else {
-    program
+    above(contents).name().has_suffix(".app") else {
+    None
   }
-  from(above(app), installed_instance_file)
+  Some(contents)
+}
+
+///|
+/// The variable with the path of the program that Proton starts for each helper.
+pub let subprocess_variable : String = "PROTON_SUBPROCESS_PATH"
+
+///|
+/// The path of the helper of Proton in a bundle of macOS. `names` are the names in the
+/// folder `Contents/Frameworks`.
+///
+/// Proton makes this path from the file name of the bundle, so a bundle with another name
+/// does not open. The helper has no suffix, such as ` (GPU)`.
+pub fn bundle_helper(
+  contents : @core.FolderPath,
+  names : ArrayView[String],
+) -> @core.FolderPath? {
+  let helpers = names
+    .iter()
+    .filter(name => name.has_suffix(" Helper.app"))
+    .collect()
+  guard helpers is [name] else { None }
+  let program = name[:name.length() - ".app".length()].to_owned()
+  Some(from(contents, "Frameworks/\{name}/Contents/MacOS/\{program}"))
 }
 
 ///|

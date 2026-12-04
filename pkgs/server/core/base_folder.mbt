@@ -9,6 +9,17 @@ pub(all) suberror BaseFolderError {
 }
 
 ///|
+/// The problem, as a sentence for people.
+pub fn BaseFolderError::message(self : BaseFolderError) -> String {
+  match self {
+    MissingVariable(variable) =>
+      "The environment variable \{variable} is not set."
+    NotAbsolute(variable~, value~) =>
+      "The environment variable \{variable} has the value '\{value}', which is not an absolute path."
+  }
+}
+
+///|
 /// The folder that holds the folders of all instances.
 #derive(Eq, Debug)
 struct BaseFolder {

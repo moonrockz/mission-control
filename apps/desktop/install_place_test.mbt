@@ -1,78 +1,69 @@
 ///|
-/// The place of an installation with these arguments.
+/// The place of the app of an instance in the base folder `home`.
 fn install_place(
-  args : Array[String],
-  platform~ : @core.Platform = Windows,
-  home~ : String = "C:\\b",
+  instance : String,
+  platform~ : @core.Platform,
+  home~ : String,
 ) -> @desktop.InstallPlace raise {
   let base = @core.BaseFolder::of_env(platform, { "MISSION_CONTROL_HOME": home })
-  @desktop.InstallPlace::parse(args, base, platform)
+  @desktop.InstallPlace(
+    @app.InstanceName::InstanceName(instance),
+    base,
+    platform,
+  )
 }
 
 ///|
-test "an app from the repository is for the instance dev" {
-  let place = install_place([])
-  assert_eq(place.instance(), @app.InstanceName::dev())
-  assert_eq(place.folder().to_string(), "C:\\b\\desktop\\dev")
-}
-
-///|
-test "the option selects the instance of the app" {
-  json_inspect(install_place(["--instance", "desk-trial"]), content={
-    "instance": "desk-trial",
-    "folder": "C:\\b\\desktop\\desk-trial",
-    "program": "C:\\b\\desktop\\desk-trial\\mission-control-desktop.exe",
-    "binary": "C:\\b\\desktop\\desk-trial\\mission-control-desktop.exe",
-    "instance_file": "C:\\b\\desktop\\desk-trial\\mission-control-instance.txt",
-  })
-  json_inspect(install_place([], platform=MacOs, home="/b"), content={
-    "instance": "dev",
-    "folder": "/b/desktop/dev",
-    "program": "/b/desktop/dev/Mission Control Desktop.app/Contents/MacOS/mission-control-desktop",
-    "binary": "/b/desktop/dev/Mission Control Desktop.app/Contents/MacOS/mission-control-desktop",
-    "instance_file": "/b/desktop/dev/mission-control-instance.txt",
-  })
-  // The file is next to the program that runs, because the app looks there.
-  json_inspect(install_place([], platform=Linux, home="/b"), content={
-    "instance": "dev",
-    "folder": "/b/desktop/dev",
-    "program": "/b/desktop/dev/mission-control-desktop",
-    "binary": "/b/desktop/dev/bin/mission-control-desktop",
-    "instance_file": "/b/desktop/dev/bin/mission-control-instance.txt",
-  })
-}
-
-///|
-/// The error of wrong arguments.
-fn install_error(args : Array[String]) -> @desktop.ArgumentError? raise {
-  try {
-    ignore(install_place(args))
-    None
-  } catch {
-    @desktop.ArgumentError::UnknownArgument(text) => Some(UnknownArgument(text))
-    @desktop.ArgumentError::MissingValue(option) => Some(MissingValue(option))
-    @desktop.ArgumentError::RepeatedOption(option) =>
-      Some(RepeatedOption(option))
-    @desktop.ArgumentError::WrongInstance(error) => Some(WrongInstance(error))
-    error => raise error
-  }
-}
-
-///|
-test "a wrong argument gives no place" {
-  let cases : Array[(Array[String], @desktop.ArgumentError)] = [
-    (["--instance"], MissingValue(Instance)),
-    (["--instance", "dev", "--instance", "dev"], RepeatedOption(Instance)),
-    (["--folder", "C:\\a"], UnknownArgument("--folder")),
-    (["dev"], UnknownArgument("dev")),
+/// The paths of a place in a fixed order.
+fn paths(place : @desktop.InstallPlace) -> Array[String] {
+  let paths = [
+    place.folder(),
+    place.app(),
+    place.program(),
+    place.binary(),
+    place.record_file(),
   ]
-  for case in cases {
-    assert_eq(install_error(case.0), Some(case.1))
+  if place.instance_file() is Some(path) {
+    paths.push(path)
   }
-  for text in ["../stable", "dev\\..\\stable", "", "a".repeat(33)] {
+  paths.map(path => path.to_string())
+}
+
+///|
+test "each instance has its own place below the base folder" {
+  let windows = install_place("desk-trial", platform=Windows, home="C:\\b")
+  assert_eq(windows.instance().to_string(), "desk-trial")
+  assert_eq(paths(windows), [
+    "C:\\b\\desktop\\desk-trial", "C:\\b\\desktop\\desk-trial", "C:\\b\\desktop\\desk-trial\\mission-control-desktop.exe",
+    "C:\\b\\desktop\\desk-trial\\mission-control-desktop.exe", "C:\\b\\desktop\\desk-trial\\mission-control-app.json",
+    "C:\\b\\desktop\\desk-trial\\mission-control-instance.txt",
+  ])
+  // The file with the instance is next to the program that runs, because the app looks
+  // there.
+  assert_eq(paths(install_place("dev", platform=Linux, home="/b")), [
+    "/b/desktop/dev", "/b/desktop/dev", "/b/desktop/dev/mission-control-desktop",
+    "/b/desktop/dev/bin/mission-control-desktop", "/b/desktop/dev/mission-control-app.json",
+    "/b/desktop/dev/bin/mission-control-instance.txt",
+  ])
+}
+
+///|
+test "a bundle has the instance only when it is not the one of its channel" {
+  let app = "/b/desktop/dev/Mission Control Desktop.app"
+  assert_eq(paths(install_place("dev", platform=MacOs, home="/b")), [
+    "/b/desktop/dev",
+    app,
+    "\{app}/Contents/MacOS/mission-control-desktop",
+    "\{app}/Contents/MacOS/mission-control-desktop",
+    "/b/desktop/dev/mission-control-app.json",
+    "\{app}/Contents/Resources/mission-control-instance.txt",
+  ])
+  let stable = install_place("stable", platform=MacOs, home="/b")
+  assert_eq(stable.instance_file(), None)
+  for platform in ([Windows, Linux] : Array[@core.Platform]) {
+    let home = if platform is Windows { "C:\\b" } else { "/b" }
     assert_true(
-      install_error(["--instance", text]) is Some(WrongInstance(_)),
-      msg=text,
+      install_place("stable", platform~, home~).instance_file() is Some(_),
     )
   }
 }

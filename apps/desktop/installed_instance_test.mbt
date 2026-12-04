@@ -46,11 +46,11 @@ test "the file is next to the app" {
       "/opt/mc/mission-control-desktop",
       "/opt/mc/mission-control-instance.txt",
     ),
-    // A user sees the bundle as the app, and a file in it breaks its signature.
+    // One folder can have the apps of more instances.
     (
       MacOs,
       "/Applications/Mission Control.app/Contents/MacOS/mission-control-desktop",
-      "/Applications/mission-control-instance.txt",
+      "/Applications/Mission Control.app/Contents/Resources/mission-control-instance.txt",
     ),
     (
       MacOs,
@@ -136,4 +136,34 @@ test "a message says where the wrong name is" {
       assert_true(error.message().contains(text), msg=error.message())
     }
   }
+}
+
+///|
+test "the helper of a bundle does not depend on the name of the bundle" {
+  let helper = (bundle : String, names : Array[String]) => {
+    let program = @core.FolderPath::FolderPath(
+      "\{bundle}/Contents/MacOS/mission-control-desktop",
+      MacOs,
+    )
+    match @desktop.bundle_contents(program, MacOs) {
+      Some(contents) =>
+        @desktop.bundle_helper(contents, names).map(path => path.to_string())
+      None => None
+    }
+  }
+  let names = [
+    "A B Helper (GPU).app", "A B Helper (Renderer).app", "A B Helper.app", "other",
+  ]
+  for bundle in ["/Applications/A B.app", "/Applications/MC.app"] {
+    assert_eq(
+      helper(bundle, names),
+      Some(
+        "\{bundle}/Contents/Frameworks/A B Helper.app/Contents/MacOS/A B Helper",
+      ),
+    )
+  }
+  // Without one clear helper, Proton uses its own rule.
+  assert_eq(helper("/Applications/MC.app", names[:2].to_owned()), None)
+  assert_eq(helper("/Applications/MC.app", [..names, "C Helper.app"]), None)
+  assert_eq(helper("/code/build", names), None)
 }

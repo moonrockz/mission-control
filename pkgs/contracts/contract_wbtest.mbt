@@ -88,7 +88,10 @@ test "the commands without a noun end the help" {
     .filter(command => command.noun() is None)
     .map(command => command.path_text())
     .collect(),
-    ["web", "desktop", "status", "stop", "serve", "help", "version"],
+    [
+      "web", "desktop", "desktop install", "desktop update", "status", "stop", "serve",
+      "help", "version",
+    ],
   )
 }
 
