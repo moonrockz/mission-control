@@ -1041,7 +1041,7 @@ async test "the launcher gives the program its engine and its arguments" {
 async test "an engine has no debug data and not the same file two times" {
   on_linux(async fn(base) {
     let engine = "\{base}/engine"
-    write(engine, "bin/libcef.so", "\u{7F}ELF")
+    write(engine, "bin/libcef.so", "\u{7F}ELF cef-1")
     write(engine, "bin/icudtl.dat", "same")
     write(engine, "bin/other.pak", "1234")
     write(engine, "bin/snapshot.bin", "only here")
@@ -1051,7 +1051,7 @@ async test "an engine has no debug data and not the same file two times" {
     write_script(base, "strip", "printf ' stripped' >> \"$2\"")
     complete_engine(engine, "\{base}/strip")
     @expect.expect(@fs.read_file("\{engine}/bin/libcef.so").text()).to_equal(
-      "\u{7F}ELF stripped",
+      "\u{7F}ELF cef-1 stripped",
     )
     @expect.expect(@fs.read_file("\{engine}/bin/other.pak").text()).to_equal(
       "1234",
