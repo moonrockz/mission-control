@@ -214,16 +214,34 @@ test "a mirror has a folder for each release" {
     let source = Some(@desktop.SourceAddress::parse(text)) catch { _ => None }
     assert_eq(source, None)
   }
-  let source = @desktop.SourceAddress::parse("https://mirror.example.com/m")
+}
+
+///|
+test "each site has a folder for a release" {
   let list = @desktop.FileName(@desktop.release_list_file)
-  assert_eq(
-    source.file(LatestFolder, list).shown(),
-    "https://mirror.example.com/m/latest/desktop.json",
+  let version = @desktop.VersionFolder(@contracts.Version::Version("0.6.0"))
+  let mirror = @desktop.Mirror(
+    @desktop.SourceAddress::parse("https://mirror.example.com/m"),
   )
-  assert_eq(
-    source
-    .file(VersionFolder(@contracts.Version::Version("0.6.0")), list)
-    .shown(),
-    "https://mirror.example.com/m/v0.6.0/desktop.json",
-  )
+  for
+    item in [
+      (
+        mirror,
+        @desktop.LatestFolder,
+        "https://mirror.example.com/m/latest/desktop.json",
+      ),
+      (mirror, version, "https://mirror.example.com/m/v0.6.0/desktop.json"),
+      (
+        GitHub,
+        LatestFolder,
+        "https://github.com/moonrockz/mission-control/releases/latest/download/desktop.json",
+      ),
+      (
+        GitHub,
+        version,
+        "https://github.com/moonrockz/mission-control/releases/download/v0.6.0/desktop.json",
+      ),
+    ] {
+    assert_eq(item.0.file(item.1, list).shown(), item.2)
+  }
 }

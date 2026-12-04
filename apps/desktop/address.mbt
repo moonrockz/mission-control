@@ -456,31 +456,50 @@ pub fn SourceAddress::to_string(self : SourceAddress) -> String {
 }
 
 ///|
-/// The address of a file in a folder of the mirror.
-pub fn SourceAddress::file(
-  self : SourceAddress,
-  folder : ReleaseFolder,
-  name : FileName,
-) -> FileAddress raise FileAddressError {
-  FileAddress::parse("\{self.text}/\{folder.name()}/\{name.to_string()}")
-}
-
-///|
-/// A folder with one release in a mirror.
+/// A folder with the files of one release.
 #derive(Eq, Debug)
 pub(all) enum ReleaseFolder {
-  /// `latest`
   LatestFolder
-  /// `v0.6.0`
   VersionFolder(@contracts.Version)
 }
 
 ///|
-pub fn ReleaseFolder::name(self : ReleaseFolder) -> String {
+/// Where the releases are.
+#derive(Eq, Debug)
+pub(all) enum ReleaseSite {
+  /// The GitHub releases of Mission Control.
+  GitHub
+  /// The newest release is in the folder `latest`, and the version 0.6.0 in `v0.6.0`.
+  Mirror(SourceAddress)
+}
+
+///|
+/// The page of the releases on GitHub.
+let github_releases : String = "https://github.com/moonrockz/mission-control/releases"
+
+///|
+/// The address of the site.
+pub fn ReleaseSite::to_string(self : ReleaseSite) -> String {
   match self {
-    LatestFolder => "latest"
-    VersionFolder(version) => "v\{version.to_string()}"
+    GitHub => github_releases
+    Mirror(address) => address.text
   }
+}
+
+///|
+/// The address of a file of a release.
+pub fn ReleaseSite::file(
+  self : ReleaseSite,
+  folder : ReleaseFolder,
+  name : FileName,
+) -> FileAddress raise FileAddressError {
+  let folder = match (self, folder) {
+    (GitHub, LatestFolder) => "latest/download"
+    (GitHub, VersionFolder(version)) => "download/v\{version.to_string()}"
+    (Mirror(_), LatestFolder) => "latest"
+    (Mirror(_), VersionFolder(version)) => "v\{version.to_string()}"
+  }
+  FileAddress::parse("\{self.to_string()}/\{folder}/\{name.to_string()}")
 }
 
 ///|
@@ -548,3 +567,9 @@ pub extend ReleaseFolder with Eq::{not_equal, equal}
 
 ///|
 pub extend ReleaseFolder with @debug.Debug::{to_repr}
+
+///|
+pub extend ReleaseSite with Eq::{not_equal, equal}
+
+///|
+pub extend ReleaseSite with @debug.Debug::{to_repr}

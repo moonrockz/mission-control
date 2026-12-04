@@ -1,0 +1,18 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-desktop" @desktop,
+  "moonrockz/mission-control-server/core",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/http",
+  "moonbitlang/async/tls",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+}
+
+// The package connects to servers, so it needs the sockets of `moonbitlang/async`. The
+// command uses them on native and wasm only.
+
+supported_targets = "native+wasm"

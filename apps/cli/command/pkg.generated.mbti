@@ -127,7 +127,7 @@ pub fn Outcome::to_repr(Self) -> @debug.Repr
 pub(all) struct ReleaseAccess {
   proxy : @mission-control-desktop.ProxyRules
   ca_file : @core.FolderPath?
-  mirror : @mission-control-desktop.SourceAddress?
+  site : @mission-control-desktop.ReleaseSite
 }
 pub fn ReleaseAccess::equal(Self, Self) -> Bool
 pub fn ReleaseAccess::not_equal(Self, Self) -> Bool

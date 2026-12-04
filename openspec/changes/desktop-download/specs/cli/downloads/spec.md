@@ -37,7 +37,7 @@ WHERE no setting gives a proxy, the command SHALL use the proxy of the variable 
 - **THEN** the command uses the address of `download.proxy`
 
 ### Requirement: Hosts without the proxy
-WHERE `download.no_proxy` or else the variable `NO_PROXY` has a host name, the command SHALL connect to that host and to its subdomains directly. WHERE the list has `*`, the command SHALL use no proxy.
+WHERE `download.no_proxy` or else the variable `NO_PROXY` has a host name, the command SHALL connect to that host and to its subdomains directly. WHERE the list has `*`, the command SHALL use no proxy. The command SHALL connect to the loopback address of the machine directly.
 
 #### Scenario: Mirror in the company
 - **WHEN** the list has `example.com` and the source is `https://mirror.example.com/mission-control`

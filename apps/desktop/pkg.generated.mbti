@@ -436,7 +436,6 @@ pub(all) enum ReleaseFolder {
   VersionFolder(@mission-control-contracts.Version)
 }
 pub fn ReleaseFolder::equal(Self, Self) -> Bool
-pub fn ReleaseFolder::name(Self) -> String
 pub fn ReleaseFolder::not_equal(Self, Self) -> Bool
 pub fn ReleaseFolder::to_repr(Self) -> @debug.Repr
 
@@ -452,6 +451,17 @@ pub fn ReleaseList::to_repr(Self) -> @debug.Repr
 pub fn ReleaseList::version(Self) -> @mission-control-contracts.Version
 pub impl @json.ToJson for ReleaseList
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ReleaseSite {
+  GitHub
+  Mirror(SourceAddress)
+}
+pub fn ReleaseSite::equal(Self, Self) -> Bool
+pub fn ReleaseSite::file(Self, ReleaseFolder, FileName) -> FileAddress raise FileAddressError
+pub fn ReleaseSite::not_equal(Self, Self) -> Bool
+pub fn ReleaseSite::to_repr(Self) -> @debug.Repr
+pub fn ReleaseSite::to_string(Self) -> String
+
 #derive(Eq, Hash, @debug.Debug)
 type Sha256
 pub fn Sha256::Sha256(String) -> Self raise ReleaseError
@@ -465,7 +475,6 @@ pub fn Sha256::to_string(Self) -> String
 #derive(Eq, @debug.Debug)
 type SourceAddress
 pub fn SourceAddress::equal(Self, Self) -> Bool
-pub fn SourceAddress::file(Self, ReleaseFolder, FileName) -> FileAddress raise FileAddressError
 pub fn SourceAddress::not_equal(Self, Self) -> Bool
 pub fn SourceAddress::parse(String) -> Self raise FileAddressError
 pub fn SourceAddress::to_repr(Self) -> @debug.Repr

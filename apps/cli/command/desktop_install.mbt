@@ -157,11 +157,11 @@ async fn Writer::releases(
   let proxy = download.proxy_rules(place) catch {
     error => return Err(self.fail(error.message()))
   }
-  let source = Releases({
-    proxy,
-    ca_file: download.ca_file,
-    mirror: desktop.source,
-  })
+  let site : @desktop.ReleaseSite = match desktop.source {
+    Some(address) => Mirror(address)
+    None => GitHub
+  }
+  let source = Releases({ proxy, ca_file: download.ca_file, site, })
   let newest = match desktop.version {
     Some(version) => FromSetting(version)
     None => NewestRelease

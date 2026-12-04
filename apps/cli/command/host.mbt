@@ -33,8 +33,7 @@ pub(all) struct ReleaseAccess {
   proxy : @desktop.ProxyRules
   /// The file with the certificates that the command trusts. Without it, the system has them.
   ca_file : @core.FolderPath?
-  /// The mirror with the releases. Without it, they are on GitHub.
-  mirror : @desktop.SourceAddress?
+  site : @desktop.ReleaseSite
 }
 
 ///|

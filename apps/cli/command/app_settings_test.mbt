@@ -110,7 +110,7 @@ async test "desktop install uses the settings of the user only" {
           Map([]),
         ),
         ca_file: Some(@core.FolderPath("/etc/ssl/a.pem", Linux)),
-        mirror: Some(
+        site: Mirror(
           @desktop.SourceAddress::parse("https://mirror.example.com/m"),
         ),
       }),

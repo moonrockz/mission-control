@@ -101,6 +101,10 @@ test "some hosts get no proxy" {
     ] {
     assert_eq(proxy_text(rules, host=item.0), item.1, msg=item.0)
   }
+  // A proxy has another loopback address.
+  for host in ["localhost", "127.0.0.1", "[::1]"] {
+    assert_eq(proxy_text(rules, host~), "direct")
+  }
   // The setting wins, also when it has no host.
   let empty = @desktop.ProxyRules(FromVariables, env_vars, direct=[])
   assert_eq(proxy_text(empty, host="example.com"), "http://p:1")

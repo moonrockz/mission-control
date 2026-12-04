@@ -1,0 +1,19 @@
+import {
+  "moonrockz/mission-control-cli/downloads",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-desktop" @desktop,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/expect",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/http",
+  "moonbitlang/async/io",
+  "moonbitlang/async/socket",
+  "moonbitlang/async/tls",
+  "moonbitlang/core/encoding/utf8",
+} for "test"
+
+// Native and wasm only: the tests have a server and a proxy with the sockets of
+// `moonbitlang/async`, as the package that they test.
+
+supported_targets = "native+wasm"

@@ -164,9 +164,13 @@ pub fn ProxyRules::ProxyRules(
 }
 
 ///|
-/// The proxy for a connection to this host. `None` is a connection without a proxy.
+/// The proxy for a connection to this host. `None` is a connection without a proxy. A
+/// connection to this machine has none, because the proxy would connect to its own machine.
 pub fn ProxyRules::proxy_for(self : ProxyRules, host : HostName) -> Proxy? {
-  guard !self.direct.iter().any(rule => rule.matches(host)) else { None }
+  guard !host.is_loopback() &&
+    !self.direct.iter().any(rule => rule.matches(host)) else {
+    None
+  }
   self.proxy
 }
 
