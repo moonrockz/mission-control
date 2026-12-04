@@ -172,6 +172,7 @@ Mission Control publishes to mooncakes.io and GitHub Releases, and records every
 - `build` also makes `rego-engine-vX.Y.Z.wasm`. `smoke-engine` checks the checksums of `dist/` and runs Rego policy modules with this engine in the OPA SDK for npm.
 - `publish` needs the `MOONCAKES_USER_TOKEN` org secret. It runs after `smoke`, `smoke-desktop` and `smoke-engine`. A mooncakes.io version is permanent.
 - A pull request that changes a release file, and a manual run with `dry_run`, run the jobs before `publish` only. They never publish and never create a release.
+- A new push to a pull request cancels its older CI and Release runs. Runs on main, manual runs and releases are never cancelled this way.
 - **Re-run failed jobs.** After a transient failure, use "Re-run failed jobs" on the run. `publish` skips a version that is already published. `release` uploads only the missing assets.
 - Write commit and pull request titles for the changelog: the squash-merge title is the changelog line.
 

@@ -23,7 +23,8 @@
 # again the failed job and the jobs after it. The jobs that passed keep their outputs and their
 # artifacts, so the retry ships the same bytes that smoke checked. publish and release are
 # idempotent, so a retry after a partial publish or a partial upload continues where it stopped.
-# Release runs never overlap: they share one concurrency group. A pull request run has its own group.
+# Release runs never overlap: they share one concurrency group, and no run cancels another one. A pull
+# request has its own group, and a new push to it cancels the run of the old commit.
 # The dist artifact is kept 30 days, the same as the GitHub re-run window.
 # For a failure that is not transient, run `mise run release:status` first.
 
@@ -73,7 +74,7 @@ permissions:
 
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('release-pr-{0}', github.event.number) || 'release' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   MISE_EXPERIMENTAL: 'true'
