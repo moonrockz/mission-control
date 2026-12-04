@@ -9,24 +9,24 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 
 ## 2. Log files in moon-lander
 
-- [ ] 2.1 Propose an OpenSpec change in moon-lander that changes `logging-sinks`: the runtime on wasm with `moonrun`, and an ownership that ends with the process on native and wasm. Verify with `openspec validate --strict` there.
-- [ ] 2.2 Make both changes. Verify with the tests of the runtime on native, wasm and js, and with a test that kills a process during a write and then starts a new writer.
+- [x] 2.1 Propose an OpenSpec change in moon-lander that changes `logging-sinks`: the runtime on wasm with `moonrun`, and an ownership that ends with the process on native and wasm. Verify with `openspec validate --strict` there.
+- [x] 2.2 Make both changes. Verify with the tests of the runtime on native, wasm and js, and with a test that kills a process during a write and then starts a new writer.
 - [ ] 2.3 After the user approves the merge and the release, use the new version of the logging and configuration modules in `apps/cli`. Verify with `mise run test` and `mise run test:launch`.
 
 ## 3. Traits and rules of the app
 
-- [ ] 3.1 Add the types of a release, its list, an installed app and the steps of an installation to `apps/desktop`, with the list in its JSON form. Verify with unit tests on four targets for each rule, a newer format and a file name with a separator.
-- [ ] 3.2 Add the traits `DesktopProvider` and `ReleaseSource`, and the pure plan that selects the archives to download. Verify with unit tests for the same engine, a new engine, no app and an app without a version file.
-- [ ] 3.3 Describe how to write a source and a provider in the README of `apps/desktop`. Verify that its example compiles as a test.
+- [x] 3.1 Add the types of a release, its list, an installed app and the steps of an installation to `apps/desktop`, with the list in its JSON form. Verify with unit tests on four targets for each rule, a newer format and a file name with a separator.
+- [x] 3.2 Add the traits `DesktopProvider` and `ReleaseSource`, and the pure plan that selects the archives to download. Verify with unit tests for the same engine, a new engine, no app and an app without a version file.
+- [x] 3.3 Describe how to write a source and a provider in the README of `apps/desktop`. Verify that its example compiles as a test.
 
 ## 4. One installer in the command
 
-- [ ] 4.1 Add `desktop install` with `--from`, `--instance` and `--version` and `desktop update` to the contracts, the parser and the help text. Verify with unit tests for `desktop ./install`, `upgrade`, and each wrong argument.
+- [x] 4.1 Add `desktop install` with `--from`, `--instance` and `--version` and `desktop update` to the contracts, the parser and the help text. Verify with unit tests for `desktop ./install`, `upgrade`, and each wrong argument.
 - [ ] 4.2 Move the parts of `scripts/desktop-install.mbtx` that change the machine into `ArchiveProvider`, with the source of a folder. Verify that each installer test of the script is now a test of the package and passes on Windows, macOS and Linux, also on wasm.
 - [ ] 4.3 Make the script build the files of a release, and install them with `--from`. Verify `mise run desktop:install` on Windows, on a Mac and on Linux x64, with an update, an app that runs and a second instance.
 - [ ] 4.4 Add the shortcut on Windows and the folder `~/Applications` on macOS, with the name of the instance in the bundle and the search for the helper of Proton (INS-3). Verify with tests for the names, another app with the same name and a trial folder, and by hand in both menus, with two instances and a bundle with another name on a Mac.
-- [ ] 4.5 Add the record `desktop.installed` with its schema, and the messages of both commands. Verify with tests of the commands with a provider in memory, for each scenario of `cli/desktop-install` that needs no network.
-- [ ] 4.6 Update the guide of the desktop window, `apps/desktop-host/README.md` and AGENTS.md for the new place of the installer. Verify with `mise run lint` and `mise run validate`.
+- [x] 4.5 Add the record `desktop.installed` with its schema, and the messages of both commands. Verify with tests of the commands with a provider in memory, for each scenario of `cli/desktop-install` that needs no network.
+- [x] 4.6 Update the guide of the desktop window, `apps/desktop-host/README.md` and AGENTS.md for the new place of the installer. Verify with `mise run lint` and `mise run validate`.
 
 ## 5. Settings
 
@@ -40,7 +40,7 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 - [ ] 6.1 Add the pure rules for the proxy of a host, `NO_PROXY` and allowed addresses to `apps/desktop`. Verify with unit tests and a property law in `tests/` for host names.
 - [ ] 6.2 Add `Downloads` with the proxy, the login, the certificates, the redirects and the limits. Verify on native and wasm against a local server and a local proxy for each scenario of `cli/downloads`.
 - [ ] 6.3 Add the sources for GitHub and for a mirror, and connect both commands to them, with the progress line. Verify with a local mirror: a first installation, an update with the same engine, a damaged archive, a server that stops, and Ctrl+C.
-- [ ] 6.4 Let `mission-control desktop` name `desktop install` when no app is there. Verify with the tests of the command.
+- [x] 6.4 Let `mission-control desktop` name `desktop install` when no app is there. Verify with the tests of the command.
 
 ## 7. Log
 

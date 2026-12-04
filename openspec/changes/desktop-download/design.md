@@ -115,15 +115,15 @@ The command reads `desktop.json` from `https://github.com/moonrockz/mission-cont
   "platforms": {
     "windows-x64": {
       "app": { "file": "mission-control-desktop-windows-x64.tar.gz", "size": 3100000, "sha256": "…" },
-      "engine": { "id": "cef-150.0.19-5f0c…", "file": "mission-control-desktop-engine-windows-x64.tar.gz", "size": 198000000, "sha256": "…" }
+      "engine": { "id": "cef-5f0c…", "file": "mission-control-desktop-engine-windows-x64.tar.gz", "size": 198000000, "sha256": "…" }
     }
   }
 }
 ```
 
 - The engine is each file that comes from CEF and not from our build. On Windows, these are all files except `mission-control-desktop.exe`, `cef_process.exe` and the files with our names. On macOS, this is the folder `Contents/Resources/proton` of the bundle. On Linux, this is the shared engine folder.
-- The ID of the engine has the SHA-256 of the sorted list of its files, with their paths and their SHA-256. Two builds with the same files have the same ID, also when the archives are different.
-- The installed app has the file `mission-control-app.json` with its version, the ID of its engine and the paths of the engine files. On macOS, this file is next to the link in `desktop/<instance>` and not in the bundle. An update copies these files when the ID is the same.
+- The ID of the engine is `cef-` and the first 16 digits of the SHA-256 of the sorted list of its files, with their paths and their SHA-256. Two builds with the same files have the same ID, also when the archives are different.
+- The installed app has the file `mission-control-app.json` with its version, the ID of its engine, and the paths and the size of the engine files. On macOS, this file is next to the link in `desktop/<instance>` and not in the bundle. An update copies these files when the ID is the same and the files still have this size. So a new installation repairs an engine with a file that is missing or not complete.
 - The name of a file in the list is one name without a separator, so a list cannot select a path.
 
 Alternatives:
@@ -186,10 +186,10 @@ Alternative: one trait with all parts. Then each new source also needs the code 
 
 ### INS-1. The installer moves into the command
 
-`ArchiveProvider` in `apps/cli` gets the parts of `scripts/desktop-install.mbtx` that change the machine. The order is the same as now:
+`ArchiveProvider` in `apps/cli/archives` gets the parts of `scripts/desktop-install.mbtx` that change the machine. The order is the same as now:
 
 1. Take the lock of the instance. A second run fails.
-2. Remove what an earlier run left, and put back an old app that a crash moved.
+2. Remove what an earlier run left, and put back an old app that a crash moved. Both commands also put it back before they look for a release, so this needs no network.
 3. Compare the versions, and check that the app does not run. Nothing is downloaded before this.
 4. Download into the folder `desktop/<instance>.new-<number>`, and check each archive.
 5. Unpack with the `tar` of the system, with its full path: `%SystemRoot%\System32\tar.exe` or `/usr/bin/tar`. Copy the engine when it stays.
@@ -200,7 +200,7 @@ Alternative: one trait with all parts. Then each new source also needs the code 
 
 When the network of Ana ends in step 4, the old app did not change. The next run removes the folder in step 2. A download does not continue in the middle. This keeps the first version small.
 
-The script `desktop-install.mbtx` keeps the build. It makes the same files as a release, with fast compression, and then runs the command with `--from` and `--instance`. So a developer uses each step that a user uses, and CI uses the same build.
+The new script `desktop-package.mbtx` builds the app and makes the files of a release. `desktop-install.mbtx` runs it with fast compression, and then runs the command with `--from` and `--instance`. So a developer uses each step that a user uses, and CI uses the same build.
 
 ### INS-2. Place of the app and the menus
 
