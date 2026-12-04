@@ -1,14 +1,14 @@
 ---
 title: Getting started
-summary: Install the Mission Control CLI, add its MoonBit libraries, or build the workspace from source.
+summary: Install Mission Control, open your projects in the app, add its MoonBit libraries, or build the workspace from source.
 order: 1
 ---
 # Getting started
 
-Mission Control publishes native CLI binaries, Wasm artifacts and composable
-MoonBit libraries from one monorepo.
+Mission Control is an app for your projects, a command for the terminal and a set
+of MoonBit libraries. They come from one repository.
 
-## Install the CLI
+## Install the command
 
 Install the `mission-control` binary with [mise](https://mise.jdx.dev/) from a
 GitHub release:
@@ -24,9 +24,25 @@ You can also run the CLI module directly from mooncakes.io with `moonx`:
 moonx moonrockz/mission-control-cli@latest version
 ```
 
-To open the web UI, run `mission-control web`. See
-[Web UI and projects](web-ui.md). To use a window and not the browser, see
-[Desktop window](desktop.md).
+## Open the app
+
+Go to the folder of a project, and open it in the browser:
+
+```shell
+mission-control web .
+```
+
+This starts a small server on your computer, adds the folder to the project list
+and opens the page. The server continues in the background. `mission-control stop`
+ends it.
+
+| App or tool | What it does | Guide |
+| --- | --- | --- |
+| `mission-control web` | Opens your projects in the browser | [Web UI and projects](web-ui.md) |
+| `mission-control desktop` | Opens the same page in its own window, on Windows, macOS and Linux x64. You must build this app first. | [Desktop window](desktop.md) |
+| `mission-control project` | Adds, lists, shows and removes projects in a terminal | [Use projects from a terminal](web-ui.md#use-projects-from-a-terminal) |
+| `mission-control kb` | Checks OKF knowledge bundles, also with your own rules | [Validate knowledge bundles](validate-knowledge.md) |
+| `mission-control-tools` | Installs and checks the shared OpenSpec schema in other repositories. It has its own releases. | [OKF and OpenSpec](okf-and-openspec.md) |
 
 ## Add libraries to a MoonBit project
 
@@ -36,6 +52,7 @@ Add only the modules that your project needs:
 moon add moonrockz/okf
 moon add moonrockz/ears
 moon add moonrockz/mdc
+moon add moonrockz/rego
 moon add moonrockz/mission-control-contracts
 moon add moonrockz/mission-control-server
 ```
@@ -45,6 +62,7 @@ moon add moonrockz/mission-control-server
 | `moonrockz/okf` | Read, query, validate and edit OKF v0.3 and v0.2 bundles | [OKF guide](../../pkgs/okf/README.md) |
 | `moonrockz/ears` | Parse EARS requirements and extract specifications | [EARS guide](../../pkgs/ears/README.md) |
 | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors and folds | [MDC guide](../../pkgs/mdc/README.md) |
+| `moonrockz/rego` | Compile and evaluate Rego v1 policies without I/O | [Rego guide](../../pkgs/rego/README.mbt.md) |
 | `moonrockz/mission-control-contracts` | Shared CLI, web and desktop command contracts | [Contracts guide](../../pkgs/contracts/README.md) |
 | `moonrockz/mission-control-server` | The Mission Control server, and the functions that find, start and stop it | [Server guide](../../pkgs/server/README.md) |
 | `moonrockz/openspec-ext` | Shared `html-design` OpenSpec schema and setup | [OKF and OpenSpec](okf-and-openspec.md) |

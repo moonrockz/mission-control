@@ -1,7 +1,7 @@
 ---
 title: Validate knowledge bundles
 summary: Check OKF bundles, sets of related documents or one document with mission-control kb validate, add your own rules as YAML rule packs, and send JSONL findings to other tools.
-order: 3
+order: 5
 ---
 # Validate knowledge bundles
 

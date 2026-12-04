@@ -1,7 +1,7 @@
 ---
 title: Desktop window
 summary: Build the Mission Control desktop app, install it, and open projects in its window.
-order: 5
+order: 3
 ---
 # Desktop window
 

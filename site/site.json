@@ -1,6 +1,6 @@
 {
   "title": "Mission Control",
-  "description": "Knowledge, specifications and shared tooling for the MoonBit ecosystem.",
+  "description": "An app for your projects, with knowledge and specification tools and libraries for the MoonBit ecosystem.",
   "base_path": "/mission-control/",
   "site_url": "https://moonrockz.github.io/mission-control/",
   "repo_url": "https://github.com/moonrockz/mission-control",
@@ -11,7 +11,9 @@
     "contracts",
     "mdc",
     "ears",
-    "okf"
+    "okf",
+    "rego",
+    "server"
   ],
   "api": [
     "pkgs/contracts",

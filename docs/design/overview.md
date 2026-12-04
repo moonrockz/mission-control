@@ -15,7 +15,7 @@ and pass typed values through pure core modules.
 Applications | CLI, Rabbita web UI, Proton desktop app and tools CLI
 Server | Server process with the web UI, on a pure core of rules
 Profiles and extensions | okf/openspec profile and openspec-ext schema bundle
-Knowledge and specification core | okf, ears and mdc pure libraries
+Knowledge and specification core | okf, ears, mdc and rego pure libraries
 Shared contracts | Typed commands and workspace Version values
 ```
 
@@ -28,6 +28,7 @@ flowchart TB
   MDC[pkgs/mdc]
   EARS[pkgs/ears]
   OKF[pkgs/okf]
+  Rego[pkgs/rego]
   Ext[apps/openspec-ext]
   CLI[apps/cli]
   Web[apps/web]
@@ -38,6 +39,8 @@ flowchart TB
   MDC --> EARS
   MDC --> OKF
   EARS --> OKF
+  Rego --> OKF
+  OKF --> CLI
   Contracts --> Server
   Server --> CLI
   Contracts --> CLI

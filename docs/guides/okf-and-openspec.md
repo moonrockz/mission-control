@@ -1,7 +1,7 @@
 ---
 title: OKF and OpenSpec
 summary: Validate knowledge bundles with OKF v0.3, check EARS requirements and share OpenSpec schemas across repositories.
-order: 2
+order: 4
 ---
 # OKF and OpenSpec
 

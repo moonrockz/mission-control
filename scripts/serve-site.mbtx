@@ -241,13 +241,17 @@ async fn main {
   if code != 0 {
     ExitCode::Failure.exit()
   }
+  // Windows does not find a program with a relative path that has the separator `/`.
+  let driver = @fs.realpath(
+    "_build/native/release/build/moonrockz/mission-control-site/driver/driver.exe",
+  )
   println("🌐 Site: http://127.0.0.1:\{options.port}\{base}")
   @async.with_task_group() <| group => {
     if options.watch {
       group.spawn_bg(watch_sources)
     }
     let result = @process.run(
-      "_build/native/release/build/moonrockz/mission-control-site/driver/driver.exe",
+      driver,
       [
         "serve",
         "--root",

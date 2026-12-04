@@ -3,8 +3,8 @@
   <section class="mc-hero" aria-labelledby="landing-title">
     <div class="mc-intro">
       <p class="mc-eyebrow">Moonrockz · MoonBit ecosystem</p>
-      <h1 id="landing-title">Mission Control.<br><em>Specs, knowledge, tools.</em></h1>
-      <p class="mc-lead">Parse EARS requirements, validate OKF knowledge bundles and share OpenSpec workflows across MoonBit repositories.</p>
+      <h1 id="landing-title">Mission Control.<br><em>Projects, specs, knowledge.</em></h1>
+      <p class="mc-lead">Open your projects in the browser or in a desktop window, check specifications and knowledge from a terminal, and build on the same MoonBit libraries.</p>
       <div class="mc-actions">
         <a class="mc-button mc-primary" href="/docs/">Read the docs <span aria-hidden="true">→</span></a>
         <!-- The native compatibility adapter resolves this to the active tree's /api/. -->
@@ -15,8 +15,9 @@
         <li>Apache-2.0</li>
       </ul>
       <div class="mc-install">
-        <p>Install the CLI with mise</p>
-        <div class="code-block"><pre><code>mise use -g github:moonrockz/mission-control</code></pre></div>
+        <p>Install with mise, and open the current folder</p>
+        <div class="code-block"><pre><code>mise use -g github:moonrockz/mission-control
+mission-control web .</code></pre></div>
         <p class="mc-install-note">Or add individual libraries such as <code>moonrockz/okf</code>, <code>moonrockz/ears</code> and <code>moonrockz/mdc</code>.</p>
       </div>
     </div>
@@ -26,46 +27,90 @@
     </div>
   </section>
 
-  <section class="mc-section" aria-labelledby="modules-title">
-    <p class="mc-eyebrow">Composable libraries and apps</p>
-    <h2 id="modules-title">Built from a pure functional core.</h2>
-    <p class="mc-section-lead">Use the CLI, web UI and desktop app, or import the typed Markdown, EARS and OKF libraries directly.</p>
+  <section class="mc-section" aria-labelledby="apps-title">
+    <p class="mc-eyebrow">Apps and tools</p>
+    <h2 id="apps-title">Your projects in one app.</h2>
+    <p class="mc-section-lead">The web UI and the desktop app show the same projects from one server on your computer. The same command manages projects and checks knowledge from a terminal.</p>
+    <div class="mc-modules">
+      <div class="mc-shot">
+        <img class="mc-shot-light" src="/assets/app-light.png" width="1920" height="1120" loading="lazy" decoding="async"
+          alt="Mission Control with three projects in its sidebar, and the command palette open above the project lunar-docs">
+        <img class="mc-shot-dark" src="/assets/app-dark.png" width="1920" height="1120" loading="lazy" decoding="async"
+          alt="Mission Control with three projects in its sidebar, and the command palette open above the project lunar-docs">
+      </div>
+      <a class="mc-card" href="/docs/guides/web-ui/">
+        <span class="mc-card-label">mission-control web</span>
+        <h3>Web UI</h3>
+        <p>Open your projects in the browser. A small server on your computer keeps the list, also after you close the page.</p>
+        <span class="mc-card-link">Web UI guide <span aria-hidden="true">→</span></span>
+      </a>
+      <a class="mc-card" href="/docs/guides/desktop/">
+        <span class="mc-card-label">mission-control desktop</span>
+        <h3>Desktop app</h3>
+        <p>The same projects in a window of their own, on Windows, macOS and Linux x64. You build the app from the repository for now.</p>
+        <span class="mc-card-link">Desktop guide <span aria-hidden="true">→</span></span>
+      </a>
+      <a class="mc-card" href="/docs/guides/web-ui/#use-projects-from-a-terminal">
+        <span class="mc-card-label">mission-control project</span>
+        <h3>Projects from a terminal</h3>
+        <p>Add, list, show and remove projects. Each open page shows the change at once, and scripts can read JSONL records.</p>
+        <span class="mc-card-link">Project commands <span aria-hidden="true">→</span></span>
+      </a>
+      <a class="mc-card" href="/docs/guides/validate-knowledge/">
+        <span class="mc-card-label">mission-control kb</span>
+        <h3>Knowledge checks</h3>
+        <p>Check OKF bundles, a set of related documents or one document, with your own rules in YAML or Rego.</p>
+        <span class="mc-card-link">Validation guide <span aria-hidden="true">→</span></span>
+      </a>
+      <a class="mc-card" href="/docs/guides/okf-and-openspec/">
+        <span class="mc-card-label">mission-control-tools</span>
+        <h3>OpenSpec tools</h3>
+        <p>Install and verify the shared <code>html-design</code> schema and the agent skills in other repositories.</p>
+        <span class="mc-card-link">OKF &amp; OpenSpec <span aria-hidden="true">→</span></span>
+      </a>
+    </div>
+  </section>
+
+  <section class="mc-section" aria-labelledby="libraries-title">
+    <p class="mc-eyebrow">Composable libraries</p>
+    <h2 id="libraries-title">Built from a pure functional core.</h2>
+    <p class="mc-section-lead">The apps and tools use these MoonBit modules. Add only the ones that your project needs.</p>
     <div class="mc-modules">
       <a class="mc-card" href="/docs/packages/okf/">
-        <span class="mc-card-number" aria-hidden="true">01</span>
+        <span class="mc-card-label">moonrockz/okf</span>
         <h3>OKF</h3>
         <p>Read, query, validate and edit Open Knowledge Format v0.3 bundles with v0.2 compatibility, profiles and pluggable stores.</p>
         <span class="mc-card-link">OKF guide <span aria-hidden="true">→</span></span>
       </a>
       <a class="mc-card" href="/docs/packages/ears/">
-        <span class="mc-card-number" aria-hidden="true">02</span>
+        <span class="mc-card-label">moonrockz/ears</span>
         <h3>EARS</h3>
         <p>Parse immutable EARS requirements and extract specifications from plain text, Markdown and MDC documents with diagnostics.</p>
         <span class="mc-card-link">EARS guide <span aria-hidden="true">→</span></span>
       </a>
       <a class="mc-card" href="/docs/packages/mdc/">
-        <span class="mc-card-number" aria-hidden="true">03</span>
+        <span class="mc-card-label">moonrockz/mdc</span>
         <h3>MDC</h3>
         <p>Combine YAML frontmatter with cmark Markdown, plus immutable cursors, visitors, folds and bottom-up reduction.</p>
         <span class="mc-card-link">MDC guide <span aria-hidden="true">→</span></span>
       </a>
+      <a class="mc-card" href="/docs/packages/rego/">
+        <span class="mc-card-label">moonrockz/rego</span>
+        <h3>Rego</h3>
+        <p>Compile and evaluate Open Policy Agent Rego v1 policies, with a step budget and no I/O.</p>
+        <span class="mc-card-link">Rego guide <span aria-hidden="true">→</span></span>
+      </a>
       <a class="mc-card" href="/docs/packages/contracts/">
-        <span class="mc-card-number" aria-hidden="true">04</span>
+        <span class="mc-card-label">moonrockz/mission-control-contracts</span>
         <h3>Contracts</h3>
         <p>Typed command descriptors and workspace version values shared by the CLI, web UI and Proton desktop app.</p>
         <span class="mc-card-link">Contracts guide <span aria-hidden="true">→</span></span>
       </a>
-      <a class="mc-card" href="/docs/guides/okf-and-openspec/">
-        <span class="mc-card-number" aria-hidden="true">05</span>
-        <h3>OpenSpec extensions</h3>
-        <p>Install and verify the shared <code>html-design</code> schema, ownership locks and agent skill setup across repositories.</p>
-        <span class="mc-card-link">OKF &amp; OpenSpec <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/guides/getting-started/">
-        <span class="mc-card-number" aria-hidden="true">06</span>
-        <h3>CLI, Web &amp; Desktop</h3>
-        <p>Run the cross-compiled CLI, Rabbita web interface or Proton desktop app with one pinned mise toolchain.</p>
-        <span class="mc-card-link">Getting started <span aria-hidden="true">→</span></span>
+      <a class="mc-card" href="/docs/packages/server/">
+        <span class="mc-card-label">moonrockz/mission-control-server</span>
+        <h3>Server</h3>
+        <p>Find, start, call and stop the Mission Control server from your own program, or run it in your process.</p>
+        <span class="mc-card-link">Server guide <span aria-hidden="true">→</span></span>
       </a>
     </div>
   </section>

@@ -1,7 +1,7 @@
 ---
 title: Web UI and projects
 summary: Open Mission Control in a browser, add project folders, and run and stop its server.
-order: 4
+order: 2
 ---
 # Web UI and projects
 

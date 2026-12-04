@@ -37,6 +37,9 @@ const pathAndHash = (url: string | URL) => {
 };
 
 await waitForSite(180_000);
+// The commands in the hero of the landing page.
+const installation = 'mise use -g github:moonrockz/mission-control\nmission-control web .';
+
 const browser = await chromium.launch();
 const errors: string[] = [];
 try {
@@ -53,8 +56,8 @@ try {
     'the landing headline is present',
   );
   check(
-    (await page.locator('.mc-install pre code').innerText()) === 'mise use -g github:moonrockz/mission-control',
-    'installation shows the mise command',
+    (await page.locator('.mc-install pre code').innerText()) === installation,
+    'installation shows the mise command and opens the app',
   );
   const brand = page.locator('.site-header .brand');
   check((await brand.innerText()).trim() === 'Mission Control', 'the brand has one accessible project title');
@@ -80,9 +83,17 @@ try {
   const packageLinks = await page
     .locator('.mc-card')
     .evaluateAll((links) => links.map((link) => link.getAttribute('href')!));
-  for (const name of ['contracts', 'mdc', 'ears', 'okf']) {
+  for (const name of ['contracts', 'mdc', 'ears', 'okf', 'rego', 'server']) {
     check(packageLinks.includes(base + 'docs/packages/' + name + '/'), 'landing links to ' + name);
   }
+  for (const name of ['web-ui', 'desktop', 'validate-knowledge']) {
+    check(packageLinks.includes(base + 'docs/guides/' + name + '/'), 'landing links to the guide ' + name);
+  }
+  const sections = await page.locator('.mc-section .mc-eyebrow').allTextContents();
+  check(
+    JSON.stringify(sections) === JSON.stringify(['Apps and tools', 'Composable libraries']),
+    'the apps and tools come before the libraries',
+  );
   for (const href of packageLinks) {
     check((await page.request.get(origin + href)).ok(), 'package guide resolves: ' + href);
   }
@@ -136,6 +147,7 @@ try {
               '.mc-home h1',
               '.mc-lead',
               '.mc-card p',
+              '.mc-card-label',
               '.mc-card-link',
               '.mc-eyebrow',
               '.mc-facts',
@@ -151,6 +163,16 @@ try {
         );
       }
       if (route === '') {
+        // The browser does not load the hidden picture of the other theme, so only the visible one decodes.
+        const shots = page.locator('.mc-shot img:visible');
+        const shown = await shots.evaluateAll((all) => all.map((image) => image.className));
+        check(JSON.stringify(shown) === JSON.stringify(['mc-shot-' + theme]), theme + ' shows its own picture of the app');
+        await shots.first().scrollIntoViewIfNeeded();
+        await shots.first().evaluate((img: HTMLImageElement) => img.decode());
+        check(
+          (await shots.first().getAttribute('src')) === base + 'assets/app-' + theme + '.png',
+          theme + ' picture of the app uses the active tree',
+        );
         await page.getByRole('link', { name: 'Read the docs', exact: true }).focus();
         await page.keyboard.press('Shift+Tab');
         await page.keyboard.press('Tab');
@@ -281,10 +303,9 @@ try {
     await copy.click();
     await copyPage.waitForSelector('.copy-button[data-tooltip="Copied"]', { timeout: 2000 }).catch(() => {});
     check((await copy.getAttribute('data-tooltip')) === 'Copied', 'the tooltip says "Copied" after a click');
-    check(
-      (await copyPage.evaluate(() => navigator.clipboard.readText())) === code,
-      'the copy button puts the text of the code block on the clipboard',
-    );
+    // The clipboard of Windows ends each line with CR LF.
+    const copied = (await copyPage.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n');
+    check(copied === code, 'the copy button puts the text of the code block on the clipboard');
   }
   await copyContext.close();
 
@@ -294,9 +315,9 @@ try {
   await plainPage.goto(site);
   check((await plainPage.locator('#landing-title').count()) === 1, 'without JavaScript the landing content shows');
   check((await plainPage.locator('.mc-art img').count()) === 1, 'without JavaScript the mascot shows');
-  check((await plainPage.locator('.mc-card').count()) === 6, 'without JavaScript module cards show');
+  check((await plainPage.locator('.mc-card').count()) === 11, 'without JavaScript the cards show');
   check(
-    (await plainPage.locator('.mc-install pre code').innerText()) === 'mise use -g github:moonrockz/mission-control',
+    (await plainPage.locator('.mc-install pre code').innerText()) === installation,
     'without JavaScript installation text shows',
   );
   await plainPage.getByRole('link', { name: 'Explore the API', exact: true }).click();

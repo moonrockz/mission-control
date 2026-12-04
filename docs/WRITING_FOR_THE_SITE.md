@@ -34,6 +34,15 @@ for its layout. Scope styles below `.mc-home` and use Telescope's existing theme
 tokens so the documentation and landing page keep the same light/dark colors.
 Use logical routes such as `/docs/`; the build adds the active tree base.
 
+The landing page has the section "Apps and tools" first, and then "Composable
+libraries". Add a card to the correct section for a new app, tool or library. The
+card of a library needs its package in `packages` of `site/site.json`.
+
+`site/assets/app-light.png` and `site/assets/app-dark.png` show the web UI in each
+theme, with the same content. They have 1920 by 1120 pixels, from a page of 960 by
+560 pixels. Make both again when the UI changes much. Use example projects and
+neutral paths, not your own.
+
 For the API index only, use `mission-control-route://api-index` until Telescope
 accepts `/api/` in content-link resolution. The native compatibility pass turns
 that marker into the active tree's `/api/` link and checks the generated target.
