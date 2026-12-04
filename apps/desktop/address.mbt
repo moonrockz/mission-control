@@ -390,20 +390,77 @@ pub fn FileAddress::parse(text : String) -> FileAddress raise FileAddressError {
 }
 
 ///|
-/// The address to which a server sends the command. `location` is a complete address or a
-/// path on the same server.
+/// True when a location starts with a scheme, such as `https:`. The first part of a relative
+/// path has no `:`.
+fn has_scheme(location : String) -> Bool {
+  for c in location {
+    match c {
+      ':' => return true
+      '/' | '?' | '#' => return false
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
+/// An absolute path without its parts `.` and `..`. Nothing is above the root.
+fn without_dots(path : String) -> String {
+  let names : Array[StringView] = []
+  let parts = path[1:].split("/").collect()
+  for i, part in parts {
+    let is_last = i == parts.length() - 1
+    match part {
+      "." | ".." => {
+        if part == ".." {
+          ignore(names.pop())
+        }
+        // The path is a folder then, and it keeps its `/` at the end.
+        if is_last {
+          names.push("")
+        }
+      }
+      _ => names.push(part)
+    }
+  }
+  "/\{names.join("/")}"
+}
+
+///|
+/// The address to which a server sends the command. `location` is a complete address, or it
+/// starts at this address, as in RFC 3986: `/a` is on the same server, `a` and `../a` start
+/// at the folder of the file, and `?a` is the same file with another query.
 pub fn FileAddress::redirect(
   self : FileAddress,
   location : String,
 ) -> FileAddress raise FileAddressError {
-  let start = origin_text(self.scheme, self.host, self.port)
   if location.has_prefix("//") {
-    FileAddress::parse("\{self.scheme.name()}:\{location}")
-  } else if location.has_prefix("/") {
-    FileAddress::parse("\{start}\{location}")
-  } else {
-    FileAddress::parse(location)
+    return FileAddress::parse("\{self.scheme.name()}:\{location}")
   }
+  if has_scheme(location) {
+    return FileAddress::parse(location)
+  }
+  let mut end = 0
+  for c in location {
+    if c is ('?' | '#') {
+      break
+    }
+    end += c.utf16_len()
+  }
+  let rest = location[end:]
+  let target = match location[:end] {
+    "" if rest is ['?', ..] => "\{self.path}\{rest}"
+    "" => self.target()
+    ['/', ..] as path => "\{without_dots(path.to_owned())}\{rest}"
+    path => {
+      let folder = match self.path.rev_split_once("/") {
+        Some((folder, _)) => folder
+        None => ""
+      }
+      "\{without_dots("\{folder}/\{path}")}\{rest}"
+    }
+  }
+  FileAddress::parse("\{self.origin()}\{target}")
 }
 
 ///|

@@ -86,6 +86,10 @@ The command SHALL use HTTPS for each download and for each redirect of it. IF a 
 - **WHEN** a source sends the command to `http://files.example.com/app.tar.gz`
 - **THEN** the command does not open this address, and exits with 1
 
+#### Scenario: Relative redirect
+- **WHEN** a mirror sends the command from `https://mirror.example.com/latest/app.tar.gz` to `../files/app.tar.gz`
+- **THEN** the command downloads `https://mirror.example.com/files/app.tar.gz`
+
 ### Requirement: Download limits
 IF a server sends no data for 30 seconds, or more bytes than the list of the release says, THEN the command SHALL end the download, SHALL name the file and the cause, and SHALL exit with 1.
 

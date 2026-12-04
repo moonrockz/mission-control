@@ -184,6 +184,10 @@ test "a redirect has the rules of an address" {
     ] {
     assert_eq(address.redirect(item.0).shown(), item.1)
   }
+  for text in ["ftp://b.example.com/z", "http:z", "a:b", "a b", "../\r\nb"] {
+    let found = Some(address.redirect(text)) catch { _ => None }
+    assert_true(found is None, msg=text)
+  }
   let error = Some(address.redirect("http://files.example.com/app.tar.gz")) catch {
     NotEncrypted(text) => {
       assert_eq(text, "http://files.example.com/app.tar.gz")
@@ -192,6 +196,36 @@ test "a redirect has the rules of an address" {
     NotFileAddress(_) => fail("another error")
   }
   assert_true(error is None)
+}
+
+///|
+test "a relative redirect starts at the folder of the file" {
+  let address = @desktop.FileAddress::parse(
+    "https://a.example.com/m/latest/app.tar.gz?old",
+  )
+  for
+    item in [
+      ("b.tar.gz", "/m/latest/b.tar.gz"),
+      ("b.tar.gz?token=x", "/m/latest/b.tar.gz?token=x"),
+      ("./b.tar.gz", "/m/latest/b.tar.gz"),
+      ("../files/b.tar.gz", "/m/files/b.tar.gz"),
+      ("../../../../b.tar.gz", "/b.tar.gz"),
+      ("..", "/m/"),
+      (".", "/m/latest/"),
+      ("../", "/m/"),
+      ("/x/../b.tar.gz?a=/../c", "/b.tar.gz?a=/../c"),
+      ("files/a:b", "/m/latest/files/a:b"),
+      ("?token=x", "/m/latest/app.tar.gz?token=x"),
+      ("b#part", "/m/latest/b"),
+      ("#part", "/m/latest/app.tar.gz?old"),
+      ("", "/m/latest/app.tar.gz?old"),
+    ] {
+    let next = address.redirect(item.0)
+    assert_eq(next.target(), item.1, msg=item.0)
+    assert_eq(next.origin(), "https://a.example.com")
+  }
+  let root = @desktop.FileAddress::parse("https://a.example.com")
+  assert_eq(root.redirect("b").target(), "/b")
 }
 
 ///|

@@ -9,7 +9,8 @@ async test "a file comes from its address and through redirects" {
           send(connection, 307, "gone", headers={
             "Location": "http://\{request.headers["Host"]}/c",
           })
-        "/c" => send(connection, 200, "hello")
+        "/c" => send(connection, 302, "", headers={ "Location": "files/d?x" })
+        "/files/d?x" => send(connection, 200, "hello")
         _ => send(connection, 404, "")
       }
     },
@@ -17,11 +18,11 @@ async test "a file comes from its address and through redirects" {
       let text = get(direct(), "http://127.0.0.1:\{port}/a?token=secret")
       @expect.expect(text).to_equal(Ok("hello"))
       @expect.expect(seen.map(s => s.path)).to_equal([
-        "/a?token=secret", "/b?token=other", "/c",
+        "/a?token=secret", "/b?token=other", "/c", "/files/d?x",
       ])
       // Another compression would change the SHA-256 of an archive.
       @expect.expect(seen.map(s => s.headers["Accept-Encoding"])).to_equal([
-        "identity", "identity", "identity",
+        "identity", "identity", "identity", "identity",
       ])
     },
   )
