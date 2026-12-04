@@ -16,6 +16,7 @@ To open it: mission-control desktop --instance review-42
 - The installed apps share one copy of the Chromium engine. The task removes the debug data and the duplicate files from this copy, so it has about 352 MB. An instance needs about 8 MB more.
 - The task removes an engine when no installed app uses it.
 - The task adds an entry with the Mission Control icon to the application menu for each instance.
+- The page also gets the keyboard when the window opens on a workspace that is not visible. Before, no key reached the page there until the window lost the focus and got it again.
 
 ### Out of scope
 

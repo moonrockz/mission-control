@@ -38,3 +38,16 @@ WHEN the task installs the app on Linux and the base folder is the default one, 
 #### Scenario: Trial folder
 - **WHEN** `MISSION_CONTROL_HOME` has the path of a trial folder, and a user installs the app on Linux
 - **THEN** the application menu does not change
+
+## MODIFIED Requirements
+
+### Requirement: Keyboard in the window
+WHEN the desktop window gets the focus, the app SHALL give the keyboard to the page, also when the pointer is not over the window.
+
+#### Scenario: Palette without the pointer
+- **WHEN** the window has the focus, the pointer is outside of it and the user presses Ctrl+K on Linux
+- **THEN** the command palette opens
+
+#### Scenario: Start on another workspace
+- **WHEN** the window opens on a workspace that is not visible on Linux, the desktop shows that workspace and the user presses Ctrl+K
+- **THEN** the command palette opens

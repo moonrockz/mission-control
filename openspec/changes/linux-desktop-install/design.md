@@ -81,6 +81,12 @@ The app works without the entry. When the entry cannot be written, the task show
 
 Windows refuses to open a program that runs, and macOS gives the paths with `ps`. On Linux, the task compares the real path of `bin/mission-control-desktop` with `/proc/<number>/exe` of each process. This also finds the server, which continues after the window closes.
 
+### INST-7. The page takes the focus back from its outer window
+
+The page has its own X11 window in the window of GTK. The app gave the focus to the page when the state of the window changed. In a trial, Hyprland gave the focus to the outer window again 0.15 s later, when it showed the workspace of the new window. GTK had the window as active already, so no state changed, and 7 of 7 such starts had the wrong focus.
+
+The app now also reads the X11 event `FocusIn` of its outer windows and gives the focus to the page. It does this at most 5 times in one second, because a window manager could always take the focus back.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
