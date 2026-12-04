@@ -7,6 +7,7 @@ import {
   "moonrockz/mission-control-cli/output",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-desktop",
   "moonrockz/mission-control-server/core",
   "moonrockz/moon-lander-config",
   "moonrockz/okf",
@@ -51,6 +52,15 @@ pub fn LaunchFailure::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum AppSource {
+  Releases
+  InFolder(@core.FolderPath)
+}
+pub fn AppSource::equal(Self, Self) -> Bool
+pub fn AppSource::not_equal(Self, Self) -> Bool
+pub fn AppSource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum BrowserOutcome {
   Opened
   Skipped(String)
@@ -88,6 +98,7 @@ pub(all) struct Host {
   read_stdin : async () -> String
   clock : &@okf.Clock
   launcher : &Launcher
+  desktop_app : async (AppSource) -> &@mission-control-desktop.DesktopProvider raise @mission-control-desktop.ProviderError
   real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
   write : async (Out) -> Unit noraise
 }

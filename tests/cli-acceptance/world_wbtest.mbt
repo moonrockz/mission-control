@@ -131,6 +131,9 @@ fn host_of(inputs : Inputs) -> @command.Host {
     read_stdin: fn() { stdin },
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
     launcher: NoLauncher::{ },
+    desktop_app: _ => {
+      raise @desktop.ProviderError::Failed("This suite has no desktop app.")
+    },
     real_folder: fn(folder) noraise { folder },
     write: fn(_) noraise {  },
   }

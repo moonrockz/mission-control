@@ -22,6 +22,7 @@ import {
   "moonrockz/rego@0.5.0",
   "moonrockz/moon-lander-config@0.11.0",
   "moonbitlang/async@0.22.10",
+  "moonbitlang/x@0.5.9",
   "moonbit-community/proton_contract@0.11.1",
   "bobzhang/open_in_browser@0.1.3",
 }

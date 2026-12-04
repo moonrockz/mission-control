@@ -285,7 +285,7 @@ fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 13) {
+  match self.pick(0, 14) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -401,6 +401,22 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         version: self.server_version(2),
         address: self.address(5),
         project: self.project(6),
+      })
+    12 =>
+      DesktopInstalled({
+        instance: self.instance(1),
+        version: if self.pick(2, 2) == 0 {
+          None
+        } else {
+          Some(self.server_version(3))
+        },
+        program: self.text(4),
+        changed: self.pick(5, 2) == 0,
+        replaced: if self.pick(6, 2) == 0 {
+          None
+        } else {
+          Some(self.server_version(7))
+        },
       })
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }

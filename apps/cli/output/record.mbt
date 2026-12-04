@@ -178,6 +178,22 @@ pub(all) struct DesktopStartedRecord {
 }
 
 ///|
+/// The desktop app that is installed for an instance after `desktop install` or
+/// `desktop update`.
+#derive(Eq, Debug)
+pub(all) struct DesktopInstalledRecord {
+  instance : @app.InstanceName
+  /// The version of the app. An app that the command did not change can have none.
+  version : @contracts.Version?
+  /// The path of the program. Text for people and scripts; the system has its rules.
+  program : String
+  /// True when the command installed or replaced the app.
+  changed : Bool
+  /// The version of the app that the command replaced.
+  replaced : @contracts.Version?
+}
+
+///|
 /// An instance that runs.
 #derive(Eq, Debug)
 pub(all) struct ServerStatusRecord {
@@ -248,6 +264,7 @@ pub(all) enum Record {
   Setting(SettingRecord)
   WebReady(WebReadyRecord)
   DesktopStarted(DesktopStartedRecord)
+  DesktopInstalled(DesktopInstalledRecord)
   ServerStatus(ServerStatusRecord)
   ServerStopped(ServerStoppedRecord)
   Project(ProjectRecord)
@@ -267,6 +284,7 @@ pub(all) enum RecordType {
   SettingType
   WebReadyType
   DesktopStartedType
+  DesktopInstalledType
   ServerStatusType
   ServerStoppedType
   ProjectType
@@ -285,6 +303,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   SettingType,
   WebReadyType,
   DesktopStartedType,
+  DesktopInstalledType,
   ServerStatusType,
   ServerStoppedType,
   ProjectType,
@@ -304,6 +323,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     SettingType => "setting"
     WebReadyType => "web.ready"
     DesktopStartedType => "desktop.started"
+    DesktopInstalledType => "desktop.installed"
     ServerStatusType => "server.status"
     ServerStoppedType => "server.stopped"
     ProjectType => "project"
@@ -330,6 +350,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | SettingType
     | WebReadyType
     | DesktopStartedType
+    | DesktopInstalledType
     | ServerStatusType
     | ServerStoppedType
     | ProjectType
@@ -349,6 +370,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     Setting(_) => SettingType
     WebReady(_) => WebReadyType
     DesktopStarted(_) => DesktopStartedType
+    DesktopInstalled(_) => DesktopInstalledType
     ServerStatus(_) => ServerStatusType
     ServerStopped(_) => ServerStoppedType
     Project(_) => ProjectType
@@ -454,6 +476,12 @@ pub extend DesktopStartedRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend DesktopStartedRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DesktopInstalledRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DesktopInstalledRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ServerStatusRecord with Eq::{not_equal, equal}

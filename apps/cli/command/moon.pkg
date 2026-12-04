@@ -13,6 +13,7 @@ import {
   "moonrockz/rego/vm",
   "moonrockz/moon-lander-config" @config,
   "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-desktop" @desktop,
   "moonbit-community/proton_contract",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -25,6 +26,7 @@ import {
   "moonrockz/okf",
   "moonrockz/okf/memory",
   "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/moon-lander-config" @config,
   "moonbitlang/async",
 } for "test"

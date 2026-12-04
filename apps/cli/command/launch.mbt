@@ -504,6 +504,7 @@ fn Writer::launch_failure(
           "\{@core.desktop_variable} has the value '\{value}', and no app is there. It must be a complete path.",
         )
       }
+      self.message("To install it: mission-control desktop install")
       self.message(
         "Use the same UI in your browser: mission-control web\{option}",
       )

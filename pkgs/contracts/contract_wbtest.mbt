@@ -44,7 +44,7 @@ test "noun and verb paths" {
 
 ///|
 test "the launch commands are single words" {
-  let launch : Array[Command] = [Web, Desktop, Status, Stop, Serve]
+  let launch : Array[Command] = [Web, Desktop(Open), Status, Stop, Serve]
   assert_eq(launch.map(command => command.path_text()), [
     "web", "desktop", "status", "stop", "serve",
   ])
@@ -135,6 +135,23 @@ test "parse returns the arguments after the command" {
 }
 
 ///|
+test "desktop is a command that also has verbs" {
+  let parse = (args : Array[String]) => {
+    let (command, rest) = Command::parse(args)
+    (command, rest.iter().collect())
+  }
+  assert_eq(parse(["desktop"]), (Desktop(Open), []))
+  assert_eq(parse(["desktop", "install", "--a"]), (Desktop(Install), ["--a"]))
+  assert_eq(parse(["desktop", "update"]), (Desktop(Update), []))
+  assert_eq(parse(["desktop", "upgrade"]), (Desktop(Update), []))
+  assert_eq(Command::Command("desktop upgrade").path_text(), "desktop update")
+  // A folder with the name of a verb needs a path, and each other word is a folder.
+  for folder in ["./install", "Install", "docs", "--instance"] {
+    assert_eq(parse(["desktop", folder]), (Desktop(Open), [folder]))
+  }
+}
+
+///|
 test "nouns list their commands in help order" {
   assert_eq(nouns.iter().collect(), [Noun::Kb, Noun::Config, Noun::Project])
   assert_eq(Noun::Kb.commands().length(), 7)
@@ -148,7 +165,7 @@ test "nouns list their commands in help order" {
   for command in commands {
     match command.noun() {
       Some(noun) => assert_true(noun.commands().contains(command))
-      None => assert_eq(command.path().length(), 1)
+      None => assert_true(command.path().length() == 1 || command is Desktop(_))
     }
   }
   inspect(Noun::KbProfiles.path_text(), content="kb profiles")

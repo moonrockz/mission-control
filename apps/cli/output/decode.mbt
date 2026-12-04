@@ -256,6 +256,17 @@ fn Fields::version(self : Fields) -> @contracts.Version raise LineError {
 }
 
 ///|
+fn Fields::version_opt(
+  self : Fields,
+  key : String,
+) -> @contracts.Version? raise LineError {
+  guard self.text_opt(key) is Some(text) else { return None }
+  Some(@contracts.Version::Version(text)) catch {
+    _ => raise self.fail(key, "is not a version")
+  }
+}
+
+///|
 fn Fields::address(self : Fields) -> @core.ServerAddress raise LineError {
   let text = self.text("address")
   @core.ServerAddress(text) catch {
@@ -374,6 +385,14 @@ fn decode_record(
         version: f.version(),
         address: f.address(),
         project: f.int_opt("project").map(id => f.project_id("project", id)),
+      })
+    DesktopInstalledType =>
+      DesktopInstalled({
+        instance: f.instance(),
+        version: f.version_opt("version"),
+        program: f.text("program"),
+        changed: f.bool("changed"),
+        replaced: f.version_opt("replaced"),
       })
     ServerStatusType =>
       ServerStatus({

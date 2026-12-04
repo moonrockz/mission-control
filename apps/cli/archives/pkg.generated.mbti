@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-cli/archives"
+
+import {
+  "moonrockz/mission-control-contracts",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-desktop",
+  "moonrockz/mission-control-server/core",
+}
+
+// Values
+pub async fn this_machine(@core.Platform, Map[String, String]) -> @mission-control-desktop.Machine noraise
+
+// Errors
+
+// Types and methods
+pub struct ArchiveProvider {
+  // private fields
+}
+pub fn ArchiveProvider::ArchiveProvider(source~ : &@mission-control-desktop.ReleaseSource, base~ : @core.BaseFolder, platform~ : @core.Platform, machine~ : @mission-control-desktop.Machine, env_vars~ : Map[String, String]) -> Self
+pub async fn ArchiveProvider::available(Self, @mission-control-desktop.VersionChoice) -> @mission-control-desktop.DesktopRelease raise @mission-control-desktop.ProviderError
+pub async fn ArchiveProvider::install(Self, @app.InstanceName, @mission-control-desktop.DesktopRelease, report~ : async (@mission-control-desktop.InstallEvent) -> Unit noraise) -> @mission-control-desktop.InstalledApp raise @mission-control-desktop.ProviderError
+pub async fn ArchiveProvider::installed(Self, @app.InstanceName) -> @mission-control-desktop.InstalledApp? raise @mission-control-desktop.ProviderError
+pub impl @mission-control-desktop.DesktopProvider for ArchiveProvider
+
+pub struct FolderSource {
+  // private fields
+}
+pub fn FolderSource::FolderSource(@core.FolderPath) -> Self
+pub async fn FolderSource::fetch(Self, @mission-control-contracts.Version, @mission-control-desktop.ArchiveFile, write~ : async (BytesView) -> Unit) -> Unit
+pub async fn FolderSource::release(Self, @mission-control-desktop.VersionChoice) -> @mission-control-desktop.ReleaseList raise @mission-control-desktop.SourceError
+pub impl @mission-control-desktop.ReleaseSource for FolderSource
+
+// Type aliases
+
+// Traits
