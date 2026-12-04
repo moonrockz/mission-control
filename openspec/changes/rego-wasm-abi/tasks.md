@@ -68,9 +68,9 @@ Beads issue: `moonbase-dei.6`
 
 Beads issue: `moonbase-dei.7`
 
-- [ ] 7.1 Build the engine module in `.github/workflows/release.yml` and add it with its checksum to the files of the release. Verify with a manual run with `dry_run`, and with the script tests of the release files.
-- [ ] 7.2 Check the released engine module in the job `smoke-engine` with one bundle and one evaluation in Node.js. Verify that the job fails for a damaged file.
-- [ ] 7.3 Run `mise run check`, `mise run test:browser` and `openspec validate --all --strict` for the complete change. Verify that all pass.
+- [x] 7.1 Build the engine module in `.github/workflows/release.yml` and add it with its checksum to the files of the release. Verify with a manual run with `dry_run`, and with the script tests of the release files.
+- [x] 7.2 Check the released engine module in the job `smoke-engine` with one bundle and one evaluation in Node.js. Verify that the job fails for a damaged file.
+- [x] 7.3 Run `mise run check`, `mise run test:browser` and `openspec validate --all --strict` for the complete change. Verify that all pass.
 
 ## Workflow follow-up
 

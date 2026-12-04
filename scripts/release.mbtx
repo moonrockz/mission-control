@@ -312,7 +312,7 @@ let common_assets : Array[String] = [
 
 ///|
 /// The last release without the engine module for Rego policy modules.
-let last_release_without_engine : Version = { major: 0, minor: 5, patch: 0, }
+let last_release_without_engine : Version = { major: 0, minor: 6, patch: 0, }
 
 ///|
 /// The file of the engine module for Rego policy modules. `scripts/dist.mbtx` writes the same name.

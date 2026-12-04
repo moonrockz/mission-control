@@ -14,7 +14,7 @@ You need three things:
 - The module `moonrockz/rego`, which has the bundler.
 - The engine file `rego-engine-vX.Y.Z.wasm` of the same version, from the
   [GitHub releases](https://github.com/moonrockz/mission-control/releases). The
-  releases after v0.5.0 have it.
+  releases after v0.6.0 have it.
 - A host with WasmGC. See [Hosts](#hosts).
 
 ## Write a policy

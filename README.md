@@ -71,7 +71,7 @@ Each GitHub release has these assets. Only the name of the Rego engine has a ver
 | `mission-control-windows-x64.zip` | `mission-control.exe` for Windows x86-64 (built on Windows) |
 | `mission-control.wasm` | The CLI for the MoonBit `wasm` target |
 | `desktop.json`, `mission-control-desktop-*.tar.gz` | The desktop app for Windows x64, macOS on Apple silicon and Linux x64. `mission-control desktop install` uses them, see [the guide](docs/guides/desktop.md) |
-| `rego-engine-vX.Y.Z.wasm` | The engine for Rego policy modules, in each release after v0.5.0. See [docs/guides/rego-wasm.md](docs/guides/rego-wasm.md) |
+| `rego-engine-vX.Y.Z.wasm` | The engine for Rego policy modules, in each release after v0.6.0. See [docs/guides/rego-wasm.md](docs/guides/rego-wasm.md) |
 | `checksums.txt` | SHA-256 of the other assets |
 
 The binary is at the root of each archive of the command. Check a download with `sha256sum -c checksums.txt`.
