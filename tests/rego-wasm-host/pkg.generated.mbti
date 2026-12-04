@@ -1,0 +1,60 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tests/rego-wasm-host"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rego/abi",
+  "moonrockz/rego/policy",
+}
+
+// Values
+pub fn abort_message(() -> Unit raise) -> String? raise
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror HostAbort {
+  HostAbort(String)
+}
+pub impl Show for HostAbort
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BuiltinCall {
+  id : Int32
+  args : Array[String]
+}
+
+type Session
+pub fn Session::Session(@policy.ModuleDefinition, memory? : TestMemory, answer? : (BuiltinCall) -> String? raise) -> Self raise
+pub fn Session::add_path(Self, @abi.Address, @abi.Address, @abi.Address) -> Int32 raise
+pub fn Session::builtins(Self) -> @abi.Address raise
+pub fn Session::calls(Self) -> Array[BuiltinCall]
+pub fn Session::entrypoints(Self) -> @abi.Address raise
+pub fn Session::eval(Self, @abi.Address) -> Int32 raise
+pub fn Session::evaluate(Self, Int32, @abi.Address, @abi.Address, input? : String) -> String raise
+pub fn Session::free(Self, @abi.Address) -> Unit
+pub fn Session::heap(Self) -> @abi.Address
+pub fn Session::json(Self, @abi.Address) -> String raise
+pub fn Session::json_dump(Self, @abi.Address) -> @abi.Address raise
+pub fn Session::load_json(Self, String) -> @abi.Address raise
+pub fn Session::load_value(Self, Bytes) -> @abi.Address raise
+pub fn Session::malloc(Self, UInt32) -> @abi.Address raise
+pub fn Session::memory(Self) -> TestMemory
+pub fn Session::new_context(Self) -> @abi.Address raise
+pub fn Session::opa_eval(Self, Int32, @abi.Address, @abi.Address, input? : Bytes, reserved? : Int32, format? : Int32) -> String raise
+pub fn Session::rego(Self, @abi.Address) -> String raise
+pub fn Session::remove_path(Self, @abi.Address, @abi.Address) -> Int32 raise
+pub fn Session::reset(Self, @abi.Address) -> Unit
+pub fn Session::result(Self, @abi.Address) -> @abi.Address raise
+pub fn Session::set_context(Self, @abi.Address, input? : @abi.Address, data? : @abi.Address, entrypoint? : Int32) -> Unit raise
+pub fn Session::value_dump(Self, @abi.Address) -> @abi.Address raise
+
+type TestMemory
+pub fn TestMemory::TestMemory(pages? : Int32, largest_pages? : Int32) -> Self
+pub fn TestMemory::page_count(Self) -> Int32
+pub fn TestMemory::text(Self, @abi.Address) -> String raise
+pub impl @abi.LinearMemory for TestMemory
+
+// Type aliases
+
+// Traits

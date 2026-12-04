@@ -1,0 +1,55 @@
+{
+  "entrypoints": [
+    "demo/echo",
+    "demo/joined",
+    "demo/keys"
+  ],
+  "evaluations": [
+    {
+      "entrypoint": "demo/echo",
+      "input": {
+        "a": [
+          1,
+          null,
+          "ü😀",
+          1.5,
+          "quote\"\\/\n\t\u0001"
+        ],
+        "日本語": {}
+      },
+      "result": {
+        "a": [
+          1,
+          null,
+          "ü😀",
+          1.5,
+          "quote\"\\/\n\t\u0001"
+        ],
+        "日本語": {}
+      }
+    },
+    {
+      "entrypoint": "demo/joined",
+      "input": {
+        "a": "x"
+      },
+      "result": "x-é😀-raw\\n"
+    },
+    {
+      "entrypoint": "demo/keys",
+      "input": {
+        "b": 1,
+        "a": 2,
+        "😀": 3
+      },
+      "result": [
+        "a",
+        "b",
+        "😀"
+      ],
+      "sets": [
+        []
+      ]
+    }
+  ]
+}

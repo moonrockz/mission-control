@@ -104,14 +104,22 @@ Feature: Release outputs
       | darwin-x64   | mission-control-tools-darwin-x64.tar.gz   | mission-control-tools     |
       | windows-x64  | mission-control-tools-windows-x64.zip     | mission-control-tools.exe |
 
-  Scenario: The CLI release keeps its eight outputs in dist
-    Then the outputs are "mission-control-linux-x64.tar.gz,mission-control-linux-x64-musl.tar.gz,mission-control-linux-arm64.tar.gz,mission-control-darwin-arm64.tar.gz,mission-control-darwin-x64.tar.gz,mission-control-windows-x64.zip,mission-control.wasm,checksums.txt"
+  Scenario: The CLI release has its nine outputs in dist
+    Then the outputs of version "0.6.0" are "mission-control-linux-x64.tar.gz,mission-control-linux-x64-musl.tar.gz,mission-control-linux-arm64.tar.gz,mission-control-darwin-arm64.tar.gz,mission-control-darwin-x64.tar.gz,mission-control-windows-x64.zip,mission-control.wasm,rego-engine-v0.6.0.wasm,checksums.txt"
     And the dist directory is "dist"
 
   Scenario: The tools release has five archives and checksums, and no wasm files
     Given the tools product
-    Then the outputs are "mission-control-tools-linux-x64.tar.gz,mission-control-tools-linux-arm64.tar.gz,mission-control-tools-darwin-arm64.tar.gz,mission-control-tools-darwin-x64.tar.gz,mission-control-tools-windows-x64.zip,checksums.txt"
+    Then the outputs of version "0.6.0" are "mission-control-tools-linux-x64.tar.gz,mission-control-tools-linux-arm64.tar.gz,mission-control-tools-darwin-arm64.tar.gz,mission-control-tools-darwin-x64.tar.gz,mission-control-tools-windows-x64.zip,checksums.txt"
     And the dist directory is "dist-tools"
+
+  Scenario Outline: The engine module has the version of the root moon.mod
+    Then the version of the moon.mod line "<line>" is "<version>"
+
+    Examples:
+      | line              | version |
+      | version = '0.6.0' | 0.6.0   |
+      | license = 'MIT'   | none    |
 
   Scenario Outline: Parse the step and the product
     When I parse the arguments "<args>"

@@ -7,10 +7,11 @@ priv struct StepCounter {
 
 ///|
 fn StepCounter::tick(self : StepCounter) -> Unit raise EvalError {
-  self.steps += 1
-  if self.steps > self.limit {
+  // Compare first: the sum can overflow with the largest budget.
+  if self.steps >= self.limit {
     raise BudgetExceeded(limit=self.limit)
   }
+  self.steps += 1
 }
 
 ///|
@@ -28,7 +29,7 @@ fn StepCounter::charge(self : StepCounter, n : Int32) -> Unit raise EvalError {
     return
   }
   if n > self.limit - self.steps {
-    self.steps = self.limit + 1
+    self.steps = self.limit
     raise BudgetExceeded(limit=self.limit)
   }
   self.steps += n

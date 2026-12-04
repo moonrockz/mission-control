@@ -166,7 +166,7 @@ description = "Build the windows-x64 binary natively (Windows host only)"
 run = "moonx scripts/dist.mbtx build-windows"
 
 [tasks."release:assets"]
-description = "Pack the built release outputs into dist/ (archives, wasm files, checksums.txt)"
+description = "Pack the built release outputs into dist/ (archives, the CLI and the Rego engine as wasm files, checksums.txt)"
 run = "moonx scripts/dist.mbtx pack"
 
 [tasks."release:desktop"]
@@ -182,7 +182,8 @@ description = "Run the launch scenarios with the real mission-control command (a
 run = "moonx scripts/test-launch.mbtx"
 
 [tasks."test:browser"]
-description = "Run the OKF browser store checks and the UI checks in headless Chromium, WebKit and Firefox with Playwright (args: --install)"
+description = "Run the OKF browser store checks, the UI checks and the Rego policy modules in headless Chromium, WebKit and Firefox with Playwright (args: --install)"
+tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" } }
 run = "moonx scripts/browser.mbtx"
 
 [tasks."test:scripts"]
@@ -190,7 +191,7 @@ description = "Run the tests of the task scripts (scripts/*.mbtx that have a scr
 run = "moonx scripts/test-scripts.mbtx"
 
 [tasks.check]
-description = "Run lint, validate, test, test:launch and build"
+description = "Run lint, validate, test, test:launch, test:rego-wasm and build"
 run = "moonx scripts/check.mbtx"
 
 [tasks.clean]
@@ -291,3 +292,15 @@ run = "moonx scripts/openspec-setup.mbtx"
 [tasks."rego:oracle"]
 description = "Query the pinned OPA v1.23.0 oracle (args: version | parse <file> | verify-negative [dir] | verify-corpus [dir])"
 run = "moonx scripts/rego-oracle.mbtx"
+
+[tasks."rego:engine"]
+description = "Build the engine module for Rego policy modules: _build/rego-engine/rego-engine.wasm"
+# Only the tasks that build the engine need Binaryen, so the other CI jobs do not install it.
+# The tags of Binaryen are `version_126`. Without the prefix, mise does not find the release.
+tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" } }
+run = "moonx scripts/rego-engine.mbtx"
+
+[tasks."test:rego-wasm"]
+description = "Run Rego policy modules in the OPA SDKs for npm and Java (args: node | java | modules | engine <file>; default: both SDKs)"
+tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "temurin-25.0.5.1+2.0.LTS" }
+run = "moonx scripts/rego-wasm.mbtx"

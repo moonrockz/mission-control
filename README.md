@@ -20,7 +20,7 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 | `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles: model, links, indexes, queries, validation, edits, stores and profiles |
 | `pkgs/ears` | `moonrockz/ears` | Typed EARS requirements, plain-text parsing and Markdown/MDC extraction |
 | `pkgs/mdc` | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors, visitors, folds and reduction |
-| `pkgs/rego` | `moonrockz/rego` | Rego v1 policy engine without I/O: parser, compiler, evaluation and test runner |
+| `pkgs/rego` | `moonrockz/rego` | Rego v1 policy engine without I/O: parser, compiler, evaluation, test runner and policy modules for OPA Wasm hosts |
 | `pkgs/contracts` | `moonrockz/mission-control-contracts` | Commands shared by the CLI, the web UI and the desktop shell |
 | `pkgs/server` | `moonrockz/mission-control-server` | The Mission Control server, the functions that find, start and stop it, and the rules for instances, projects and the login |
 
@@ -59,7 +59,7 @@ Use the contracts in a MoonBit project:
 moon add moonrockz/mission-control-contracts
 ```
 
-Each GitHub release has these assets. The names have no version, so `releases/latest/download/<name>` is a stable URL.
+Each GitHub release has these assets. Only the name of the Rego engine has a version. For the other assets, `releases/latest/download/<name>` is a stable URL.
 
 | Asset | Content |
 |-------|---------|
@@ -71,11 +71,12 @@ Each GitHub release has these assets. The names have no version, so `releases/la
 | `mission-control-windows-x64.zip` | `mission-control.exe` for Windows x86-64 (built on Windows) |
 | `mission-control.wasm` | The CLI for the MoonBit `wasm` target |
 | `desktop.json`, `mission-control-desktop-*.tar.gz` | The desktop app for Windows x64, macOS on Apple silicon and Linux x64. `mission-control desktop install` uses them, see [the guide](docs/guides/desktop.md) |
+| `rego-engine-vX.Y.Z.wasm` | The engine for Rego policy modules, in each release after v0.6.0. See [docs/guides/rego-wasm.md](docs/guides/rego-wasm.md) |
 | `checksums.txt` | SHA-256 of the other assets |
 
 The binary is at the root of each archive of the command. Check a download with `sha256sum -c checksums.txt`.
 
-The wasm file is not a WASI program. It imports MoonBit host functions from the module `__moonbit_fs_unstable`. A runtime must provide these functions. `wasmtime` cannot run it alone. Releases from 0.3.0 have no `mission-control-gc.wasm`: the CLI's async `main` and its file store have no wasm-gc backend.
+`mission-control.wasm` is not a WASI program. It imports MoonBit host functions from the module `__moonbit_fs_unstable`. A runtime must provide these functions. `wasmtime` cannot run it alone. Releases from 0.3.0 have no `mission-control-gc.wasm`: the CLI's async `main` and its file store have no wasm-gc backend.
 
 ## Ecosystem
 

@@ -260,3 +260,24 @@ mise exec -- moon test tests/rego-acceptance --target native
 mise exec -- moon test tests/rego-laws --target wasm
 mise exec -- moon test tests/rego-laws --target wasm-gc
 ```
+
+## Rego policy module tests
+
+`rego-wasm-acceptance/features/prepared_policy.feature` covers entrypoints, host
+builtins and step budgets of a prepared policy. `wasm_abi.feature` covers a
+complete session of a host with the OPA Wasm ABI. `rego-wasm-host/` is the linear
+memory and the host that these scenarios and the laws use. `rego-wasm-laws/` runs
+seven properties on all four targets.
+
+`rego-wasm-program/` and `rego-wasm-sdk/` are not MoonBit tests. `mise run
+test:rego-wasm` makes real policy modules with the program and runs them in the OPA
+SDKs for npm and Java. See `rego-wasm-sdk/README.md`.
+
+```shell
+mise exec -- moon test tests/rego-wasm-acceptance --target js
+mise exec -- moon test tests/rego-wasm-acceptance --target native
+mise exec -- moon test tests/rego-wasm-laws --target wasm
+mise exec -- moon test tests/rego-wasm-laws --target wasm-gc
+mise exec -- moon test tests/rego-wasm-laws --target js
+mise exec -- moon test tests/rego-wasm-laws --target native
+```

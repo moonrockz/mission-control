@@ -1,0 +1,9 @@
+{
+  "name": "rego-wasm-sdk-tests",
+  "private": true,
+  "type": "module",
+  "description": "Runs policy modules in the OPA SDKs. `mise run test:rego-wasm` installs it.",
+  "dependencies": {
+    "@open-policy-agent/opa-wasm": "1.10.0"
+  }
+}

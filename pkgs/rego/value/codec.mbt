@@ -73,8 +73,7 @@ fn sanitize_json_lone_surrogates(text : String) -> String {
       if c == 0x22 {
         in_str = true
       }
-      buf.write_string(text[i:i + 1].to_owned())
-      i += 1
+      i += write_char_at(buf, text, i)
       continue
     }
     if c == 0x22 {
@@ -112,8 +111,7 @@ fn sanitize_json_lone_surrogates(text : String) -> String {
       i += 2
       continue
     }
-    buf.write_string(text[i:i + 1].to_owned())
-    i += 1
+    i += write_char_at(buf, text, i)
   }
   buf.to_string()
 }

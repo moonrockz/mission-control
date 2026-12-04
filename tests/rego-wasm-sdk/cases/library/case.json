@@ -1,0 +1,97 @@
+{
+  "entrypoints": [
+    "demo/texts",
+    "demo/patterns",
+    "demo/codes",
+    "demo/collections"
+  ],
+  "evaluations": [
+    {
+      "entrypoint": "demo/texts",
+      "input": {},
+      "result": {
+        "split": [
+          "a",
+          "b",
+          "c"
+        ],
+        "upper": "ABC",
+        "trim": "a",
+        "replace": "a-a",
+        "substring": "cde",
+        "indexof": 2,
+        "contains": true,
+        "starts": true,
+        "format": "ff"
+      }
+    },
+    {
+      "entrypoint": "demo/patterns",
+      "input": {},
+      "result": {
+        "regex": true,
+        "glob": true
+      }
+    },
+    {
+      "entrypoint": "demo/codes",
+      "input": {},
+      "result": {
+        "base64": "w6nwn5iA",
+        "decoded": "é😀",
+        "json": {
+          "a": [
+            1,
+            true
+          ]
+        },
+        "marshal": "{\"a\":[null]}"
+      }
+    },
+    {
+      "entrypoint": "demo/collections",
+      "input": {
+        "a": {
+          "b": 7
+        }
+      },
+      "result": {
+        "get": 7,
+        "remove": {
+          "b": 2
+        },
+        "merge": {
+          "a": {
+            "x": 1,
+            "y": 2
+          }
+        },
+        "sort": [
+          1,
+          2,
+          3
+        ],
+        "concat": [
+          1,
+          2
+        ],
+        "slice": [
+          2,
+          3
+        ],
+        "range": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "filter": {
+          "a": {
+            "b": 1
+          }
+        },
+        "type": "set"
+      }
+    }
+  ]
+}

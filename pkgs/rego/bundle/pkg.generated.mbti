@@ -1,0 +1,50 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/bundle"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rego/policy",
+}
+
+// Values
+pub fn bundle(engine~ : EngineModule, definition~ : @policy.ModuleDefinition) -> Bytes raise @policy.PrepareError
+
+pub fn decode_payload(BytesView) -> @policy.ModuleDefinition raise PayloadError
+
+pub fn encode_payload(@policy.ModuleDefinition) -> Bytes
+
+pub let payload_address : UInt32
+
+pub let payload_header_length : Int32
+
+pub fn payload_length(BytesView) -> Int32 raise PayloadError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror EngineModuleError {
+  NotWasmModule
+  IncompleteModule
+  UnsupportedModule(reason~ : String)
+  NotEngineModule
+  OtherPayloadVersion(engine~ : String, bundler~ : UInt32)
+  MissingExport(name~ : String)
+}
+pub impl Show for EngineModuleError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PayloadError {
+  ShortPayload(length~ : Int32)
+  LongPayload(length~ : Int32)
+  UnknownPayloadVersion(UInt32)
+  InvalidPayloadText
+  InvalidPayloadField(message~ : String)
+}
+pub impl Show for PayloadError
+
+// Types and methods
+type EngineModule
+pub fn EngineModule::EngineModule(BytesView) -> Self raise EngineModuleError
+
+// Type aliases
+
+// Traits

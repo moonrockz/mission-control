@@ -1,0 +1,185 @@
+{
+  "entrypoints": [
+    "demo/roles",
+    "demo/by_user",
+    "demo/summary",
+    "demo"
+  ],
+  "evaluations": [
+    {
+      "entrypoint": "demo/roles",
+      "input": {
+        "user": "a",
+        "grants": [
+          {
+            "user": "a",
+            "roles": [
+              "x",
+              "y"
+            ]
+          },
+          {
+            "user": "b",
+            "roles": [
+              "z"
+            ]
+          },
+          {
+            "user": "a",
+            "roles": [
+              "y"
+            ]
+          }
+        ]
+      },
+      "result": [
+        "x",
+        "y"
+      ],
+      "sets": [
+        []
+      ]
+    },
+    {
+      "entrypoint": "demo/by_user",
+      "input": {
+        "user": "a",
+        "grants": [
+          {
+            "user": "a",
+            "roles": [
+              "x",
+              "y"
+            ]
+          },
+          {
+            "user": "b",
+            "roles": [
+              "z"
+            ]
+          }
+        ]
+      },
+      "result": {
+        "a": [
+          "x",
+          "y"
+        ],
+        "b": [
+          "z"
+        ]
+      },
+      "sets": [
+        [
+          "*"
+        ]
+      ]
+    },
+    {
+      "entrypoint": "demo/summary",
+      "input": {
+        "user": "a",
+        "grants": [
+          {
+            "user": "a",
+            "roles": [
+              "x"
+            ]
+          }
+        ]
+      },
+      "result": {
+        "roles": [
+          "x"
+        ],
+        "pairs": [
+          [
+            1,
+            2
+          ],
+          [
+            "a",
+            "b"
+          ]
+        ],
+        "union": [
+          1,
+          2,
+          3
+        ],
+        "both": [
+          2
+        ],
+        "minus": [
+          1
+        ],
+        "empty": []
+      },
+      "sets": [
+        [
+          "roles"
+        ],
+        [
+          "pairs",
+          "*"
+        ],
+        [
+          "union"
+        ],
+        [
+          "both"
+        ],
+        [
+          "minus"
+        ],
+        [
+          "empty"
+        ]
+      ]
+    },
+    {
+      "entrypoint": "demo",
+      "input": {},
+      "result": {
+        "by_user": {},
+        "roles": [],
+        "summary": {
+          "roles": [],
+          "pairs": [
+            [
+              1,
+              2
+            ],
+            [
+              "a",
+              "b"
+            ]
+          ],
+          "union": [
+            1,
+            2,
+            3
+          ],
+          "both": [
+            2
+          ],
+          "minus": [
+            1
+          ],
+          "empty": []
+        }
+      },
+      "sets": [
+        [
+          "summary",
+          "pairs",
+          "*"
+        ],
+        [
+          "summary",
+          "union"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+63119590816d1be585c4da2c9d5b750d7b1ab691d1671fbfa46fc4c0c6102d4e  run/endive/annotations/1.2.0/annotations-1.2.0.jar
+ee90979d598e6b87557d6014f6c2111d2a65d3b4a71f03b2ec08a04d28b8d354  run/endive/compiler/1.2.0/compiler-1.2.0.jar
+78a9d951f155ba58d3417ca4f73c251e429b82ca76db19ffabbc6568adfdf4e1  run/endive/log/1.2.0/log-1.2.0.jar
+360c2eb16dc43d5e057ddfe7d162cced7010d25efbd32c6f851502330d4efe67  run/endive/runtime/1.2.0/runtime-1.2.0.jar
+3ec07534781714da4ae1e3703b04c552a3f943a31de15fcb58222929a800bfe6  run/endive/wasm/1.2.0/wasm-1.2.0.jar
+ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb  org/ow2/asm/asm/9.10.1/asm-9.10.1.jar
+dede75a21306b65974ecd8f87114ff6970f09fb794157a4ca09ab25c888c2bfc  org/ow2/asm/asm-analysis/9.10.1/asm-analysis-9.10.1.jar
+6d0abefb7cbf972ea16edb37ec14835372505063a45f976ab7ea889ed9497895  org/ow2/asm/asm-commons/9.10.1/asm-commons-9.10.1.jar
+3dfb0d5b6a106cd40b5b250e39935fbf2f927f4477546a5369a3ac609cf0506b  org/ow2/asm/asm-tree/9.10.1/asm-tree-9.10.1.jar
+1bb99d091fba2597dc6d51193e9bbcf0d8447e7ed96bd8f0198b18152f09655c  org/ow2/asm/asm-util/9.10.1/asm-util-9.10.1.jar
+e5b60c3088e0887b290ff9226394354589a1dad583743944b7f5538661056b4c  com/fasterxml/jackson/core/jackson-annotations/2.23/jackson-annotations-2.23.jar
+449798beb4c4ec26de9cc25b39ca2198036883fb905ca968cbef7136d19a25d9  com/fasterxml/jackson/core/jackson-core/2.23.0/jackson-core-2.23.0.jar
+abd1edd2736c764da03fe6cb7a9de70d48dd0a198aed131604c564bff62f9cc1  com/fasterxml/jackson/core/jackson-databind/2.23.0/jackson-databind-2.23.0.jar
+971bce7e65b63c7f78965c29aa35370143f01e21a420d02bb3cde32069360689  com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.23.0/jackson-dataformat-yaml-2.23.0.jar
+0058f175dcb8ec6200e2fbd30d77f0689d90bc31c1d7156860aa6b2f1dd5fe93  org/openpolicyagent/opa-java-wasm/2.1.1/opa-java-wasm-2.1.1.jar
+e6682acf1ace77508ef13649cbf4f8d09d2cf5457bdb61d25ffb6ac0233d78dd  org/yaml/snakeyaml/2.5/snakeyaml-2.5.jar

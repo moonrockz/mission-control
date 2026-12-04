@@ -116,3 +116,40 @@ test "Value total ordering, set deduplication, template formatting and codecs" {
   assert_eq(y.to_json_string(), "{\"a\":1,\"b\":[true,null]}")
   let _ = @bigint.BigInt::from_int(1)
 }
+
+///|
+test "JSON and Rego texts keep characters above U+FFFF" {
+  let face = "a\u{1F600}b"
+  let text = @value.Value::String(face)
+  assert_eq(text.to_json_string(), "\"a\u{1F600}b\"")
+  assert_eq(text.format_rego(), "\"a\u{1F600}b\"")
+  let key = @value.Value::string_object([(face, @value.Value::int(1))])
+  assert_eq(key.to_json_string(), "{\"a\u{1F600}b\":1}")
+  assert_eq(key.format_rego(), "{\"a\u{1F600}b\": 1}")
+  assert_eq(@value.Value::from_json_string(text.to_json_string()), text)
+}
+
+///|
+test "JSON input keeps characters above U+FFFF beside an escape" {
+  assert_eq(
+    @value.Value::from_json_string("\"\\u0041\u{1F600}\""),
+    @value.Value::String("A\u{1F600}"),
+  )
+  assert_eq(
+    @value.Value::from_json_string("\"\\ud83d\\ude00\""),
+    @value.Value::String("\u{1F600}"),
+  )
+}
+
+///|
+test "half of a surrogate pair becomes U+FFFD in JSON and Rego texts" {
+  for half in [0xD83D, 0xDE00] {
+    let text = StringBuilder()
+    text.write_char('a')
+    text.write_char(half.unsafe_to_char())
+    text.write_char('b')
+    let value = @value.Value::String(text.to_string())
+    assert_eq(value.to_json_string(), "\"a\u{FFFD}b\"")
+    assert_eq(value.format_rego(), "\"a\u{FFFD}b\"")
+  }
+}

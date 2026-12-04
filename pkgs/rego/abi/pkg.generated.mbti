@@ -1,0 +1,97 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/abi"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rego/policy",
+}
+
+// Values
+pub fn[M : LinearMemory, H : Host] report(M, H, String) -> Unit raise
+
+pub let smallest_heap_base : Address
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror Aborted {
+  Aborted(ModuleFault)
+}
+pub impl Show for Aborted
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+type Address
+pub fn Address::Address(UInt32) -> Self
+pub fn Address::is_null(Self) -> Bool
+pub fn Address::null() -> Self
+pub fn Address::to_uint(Self) -> UInt32
+pub impl Show for Address
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DocumentStatus {
+  Changed
+  WrongType
+  WrongPath
+}
+pub fn DocumentStatus::to_int(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DumpFormat {
+  Json
+  Rego
+}
+pub fn DumpFormat::of_int(Int32) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+type HostBuiltinId
+pub fn HostBuiltinId::to_int(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ModuleFault {
+  UnknownValue(function~ : String, address~ : Address)
+  OutsideMemory(function~ : String, address~ : Address, length~ : UInt32)
+  TextTooLong(function~ : String, length~ : UInt32)
+  InvalidUtf8
+  InvalidReservedArgument
+  UnknownEntrypoint(id~ : Int32)
+  OutOfMemory
+  EvaluationFailed(@policy.EvaluateError)
+}
+pub impl Show for ModuleFault
+
+type PolicyModule[M, H]
+pub fn[M : LinearMemory, H : Host] PolicyModule::PolicyModule(memory~ : M, host~ : H, heap_base~ : Address, definition~ : @policy.ModuleDefinition) -> Self[M, H] raise @policy.PrepareError
+pub fn[M : LinearMemory, H : Host] PolicyModule::builtins(Self[M, H]) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::entrypoints(Self[M, H]) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::eval(Self[M, H], Address) -> Int32 raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::eval_ctx_get_result(Self[M, H], Address) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::eval_ctx_new(Self[M, H]) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::eval_ctx_set_data(Self[M, H], Address, Address) -> Unit raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::eval_ctx_set_entrypoint(Self[M, H], Address, Int32) -> Unit raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::eval_ctx_set_input(Self[M, H], Address, Address) -> Unit raise
+pub fn[M, H] PolicyModule::free(Self[M, H], Address) -> Unit
+pub fn[M, H] PolicyModule::heap_ptr_get(Self[M, H]) -> Address
+pub fn[M, H] PolicyModule::heap_ptr_set(Self[M, H], Address) -> Unit
+pub fn[M : LinearMemory, H : Host] PolicyModule::json_dump(Self[M, H], Address) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::json_parse(Self[M, H], Address, UInt32) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::malloc(Self[M, H], UInt32) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::opa_eval(Self[M, H], reserved~ : Int32, entrypoint~ : Int32, data~ : Address, input~ : Address, input_length~ : UInt32, heap_pointer~ : Address, format~ : DumpFormat) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::value_add_path(Self[M, H], Address, Address, Address) -> DocumentStatus raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::value_dump(Self[M, H], Address) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::value_parse(Self[M, H], Address, UInt32) -> Address raise
+pub fn[M : LinearMemory, H : Host] PolicyModule::value_remove_path(Self[M, H], Address, Address) -> DocumentStatus raise
+
+// Type aliases
+
+// Traits
+pub(open) trait Host {
+  fn abort(Self, Address) -> Unit raise
+  fn call_builtin(Self, id~ : HostBuiltinId, ArrayView[Address]) -> Address raise
+}
+
+pub(open) trait LinearMemory {
+  fn read(Self, Address, Int32) -> Bytes
+  fn write(Self, Address, BytesView) -> Unit
+  fn pages(Self) -> UInt32
+  fn grow(Self, UInt32) -> Bool
+}

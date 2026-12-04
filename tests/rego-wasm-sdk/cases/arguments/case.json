@@ -1,0 +1,106 @@
+{
+  "entrypoints": [
+    "demo/zero",
+    "demo/one",
+    "demo/two",
+    "demo/three",
+    "demo/four",
+    "demo/nested",
+    "demo/mocked"
+  ],
+  "builtins": {
+    "test.zero": {
+      "arity": 0,
+      "answers": [
+        "none"
+      ]
+    },
+    "test.one": {
+      "arity": 1,
+      "echo": true
+    },
+    "test.two": {
+      "arity": 2,
+      "echo": true
+    },
+    "test.three": {
+      "arity": 3,
+      "echo": true
+    },
+    "test.four": {
+      "arity": 4,
+      "echo": true
+    }
+  },
+  "evaluations": [
+    {
+      "entrypoint": "demo/zero",
+      "input": {},
+      "result": "none"
+    },
+    {
+      "entrypoint": "demo/one",
+      "input": {},
+      "result": [
+        "a"
+      ]
+    },
+    {
+      "entrypoint": "demo/two",
+      "input": {},
+      "result": [
+        "a",
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "entrypoint": "demo/three",
+      "input": {},
+      "result": [
+        "a",
+        [
+          1
+        ],
+        {
+          "k": null
+        }
+      ]
+    },
+    {
+      "entrypoint": "demo/four",
+      "input": {
+        "x": [
+          true
+        ]
+      },
+      "result": [
+        "a",
+        [
+          1
+        ],
+        {
+          "k": null
+        },
+        {
+          "x": [
+            true
+          ]
+        }
+      ]
+    },
+    {
+      "entrypoint": "demo/nested",
+      "input": {},
+      "result": [
+        "none"
+      ]
+    },
+    {
+      "entrypoint": "demo/mocked",
+      "input": {},
+      "result": true
+    }
+  ]
+}

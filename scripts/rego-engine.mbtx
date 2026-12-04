@@ -1,0 +1,265 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Build the engine module for policy modules: `_build/rego-engine/rego-engine.wasm`.
+///
+/// The script builds `pkgs/rego/wasm` in release mode, and Binaryen completes the module. `wasm-merge` removes
+/// the import `spectest.print_char`, which comes from `println` in a dependency and which no host of a policy
+/// module has. `wasm-opt` makes the module smaller, and it removes the loops with parameters that the
+/// interpreter of Endive cannot run. Then the script compiles the module in Node.js and checks its imports, its
+/// exports and its size.
+///
+/// Usage: `mise run rego:engine`, which also installs Binaryen, or `moonx scripts/rego-engine.mbtx`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: rego-engine.mbtx"
+
+///|
+/// The module that the compiler makes.
+let built_path : String = "_build/wasm-gc/release/build/moonrockz/rego/wasm/wasm.wasm"
+
+///|
+let out_dir : String = "_build/rego-engine"
+
+///|
+/// The engine module that a release contains.
+let engine_path : String = "\{out_dir}/rego-engine.wasm"
+
+///|
+/// The largest size of the engine module. A page must also load it.
+let size_limit : Int32 = 600 * 1024
+
+///|
+/// The Wasm features that the module can use. With `--all-features`, Binaryen writes types that Node.js 24 and
+/// browsers do not know.
+let features : Array[String] = [
+  "--enable-gc", "--enable-reference-types", "--enable-bulk-memory", "--enable-multivalue",
+  "--enable-sign-ext", "--enable-mutable-globals", "--enable-nontrapping-float-to-int",
+  "--enable-exception-handling", "--enable-tail-call", "--enable-extended-const",
+]
+
+///|
+/// The module `(module (func (export "print_char") (param i32)))`.
+let print_stub : Bytes = b"\x00asm\x01\x00\x00\x00\x01\x05\x01\x60\x01\x7f\x00\x03\x02\x01\x00\x07\x0e\x01\x0aprint_char\x00\x00\x0a\x04\x01\x02\x00\x0b"
+
+///|
+/// The functions and the memory that an engine module exports: the names of the OPA Wasm ABI 1.3, and the name
+/// that the bundler looks for. `pkgs/rego/bundle` has the same list.
+let expected_exports : Array[String] = [
+  "builtins", "entrypoints", "eval", "memory", "opa_eval", "opa_eval_ctx_get_result",
+  "opa_eval_ctx_new", "opa_eval_ctx_set_data", "opa_eval_ctx_set_entrypoint", "opa_eval_ctx_set_input",
+  "opa_free", "opa_heap_blocks_restore", "opa_heap_blocks_stash", "opa_heap_ptr_get",
+  "opa_heap_ptr_set", "opa_heap_stash_clear", "opa_json_dump", "opa_json_parse",
+  "opa_malloc", "opa_value_add_path", "opa_value_dump", "opa_value_free", "opa_value_parse",
+  "opa_value_remove_path", "rego_engine_payload_1",
+]
+
+///|
+/// The export of the stub. `wasm-merge` keeps it, and the bundler removes it from a policy module.
+let stub_export : String = "print_char"
+
+///|
+/// What the script knows about the finished module.
+#derive(FromJson)
+struct ModuleInfo {
+  size : Int32
+  /// The module and the name of each import, with a point between them.
+  imports : Array[String]
+  exports : Array[String]
+}
+
+///|
+/// The program that compiles the module and prints a `ModuleInfo`.
+let inspect_program : String =
+  #|const bytes = require("fs").readFileSync(process.argv[1]);
+  #|const module = new WebAssembly.Module(bytes);
+  #|console.log(JSON.stringify({
+  #|  size: bytes.length,
+  #|  imports: WebAssembly.Module.imports(module).map((i) => `${i.module}.${i.name}`),
+  #|  exports: WebAssembly.Module.exports(module).map((e) => e.name),
+  #|}));
+
+///|
+/// Each reason why the module cannot be in a release.
+fn ModuleInfo::problems(self : ModuleInfo) -> Array[String] {
+  let problems : Array[String] = []
+  for name in self.imports {
+    if !name.has_prefix("env.") {
+      problems.push("it imports \{name}, and no host of a policy module has it")
+    }
+  }
+  for name in expected_exports {
+    if !self.exports.contains(name) {
+      problems.push("it does not export \{name}")
+    }
+  }
+  for name in self.exports {
+    if name != stub_export && !expected_exports.contains(name) {
+      problems.push("it exports \{name}, which is not in the ABI")
+    }
+  }
+  if self.size > size_limit {
+    problems.push(
+      "it has \{self.size} bytes, and the limit is \{size_limit} bytes",
+    )
+  }
+  problems
+}
+
+///|
+fn fail_with(message : String) -> Unit {
+  eprintln("❌ \{message}")
+  ExitCode::Failure.exit()
+}
+
+///|
+/// Run a command and show its output. Stop the script when it fails or cannot start.
+async fn run_or_fail(command : String, args : Array[String]) -> Unit {
+  let code = @process.run(
+    command,
+    args,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  ) catch {
+    error => {
+      fail_with(
+        "Cannot start \{command}. Run 'mise install', and then 'mise run rego:engine'. (\{error})",
+      )
+      return
+    }
+  }
+  if code != 0 {
+    fail_with("`\{command} \{args.join(" ")}` failed with exit code \{code}.")
+  }
+}
+
+///|
+async fn inspect(path : String) -> ModuleInfo {
+  let (code, out, err) = @process.collect_output("node", [
+    "-e", inspect_program, path,
+  ])
+  if code != 0 {
+    fail_with("Node.js cannot compile \{path}: \{err.text()}")
+  }
+  @json.from_json(@json.parse(out.text()))
+}
+
+///|
+async fn main {
+  guard @env.args()[1:] is [] else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  println("📦 Building the engine module...")
+  run_or_fail("moon", [
+    "build", "pkgs/rego/wasm", "--target", "wasm-gc", "--release",
+  ])
+  if !@fs.exists(out_dir) {
+    @fs.mkdir(out_dir, permission=0o755, recursive=true)
+  }
+  let stub = "\{out_dir}/print-stub.wasm"
+  let merged = "\{out_dir}/merged.wasm"
+  @fs.write_file(stub, print_stub, create_mode=CreateOrTruncate)
+  run_or_fail(
+    "wasm-merge",
+    [..features, built_path, "engine", stub, "spectest", "-o", merged],
+  )
+  run_or_fail("wasm-opt", [..features, "-Oz", merged, "-o", engine_path])
+  let info = inspect(engine_path)
+  let problems = info.problems()
+  if !problems.is_empty() {
+    fail_with(
+      "\{engine_path} cannot be an engine module:\n  \{problems.join("\n  ")}",
+    )
+  }
+  println("✅ \{engine_path} (\{info.size} bytes)")
+}
+
+///|
+/// A module without a problem, with these changes.
+fn module_info(
+  size~ : Int32 = size_limit,
+  imports~ : Array[String] = ["env.memory", "env.opa_abort"],
+  exports~ : Array[String] = expected_exports,
+) -> ModuleInfo {
+  { size, imports, exports, }
+}
+
+///|
+test "a module with the names of the ABI and the largest size has no problem" {
+  let exports = [..expected_exports, stub_export]
+  @expect.expect(module_info(exports~).problems()).to_equal([])
+}
+
+///|
+test "an import outside env is a problem" {
+  @expect.expect(
+    module_info(imports=["env.memory", "spectest.print_char"]).problems(),
+  ).to_equal([
+    "it imports spectest.print_char, and no host of a policy module has it",
+  ])
+}
+
+///|
+test "a missing export and an unknown export are problems" {
+  let exports = expected_exports
+    .filter(name => name != "opa_eval")
+    .iter()
+    .concat(["debug"].iter())
+    .collect()
+  @expect.expect(module_info(exports~).problems()).to_equal([
+    "it does not export opa_eval", "it exports debug, which is not in the ABI",
+  ])
+}
+
+///|
+test "a module above the size limit is a problem" {
+  @expect.expect(module_info(size=size_limit + 1).problems()).to_equal([
+    "it has 614401 bytes, and the limit is 614400 bytes",
+  ])
+}
+
+///|
+async test "Node.js compiles the print stub and gives its names" {
+  let dir = @fs.tmpdir(prefix="rego-engine")
+  defer @fs.rmdir(dir, recursive=true)
+  let path = "\{dir}/stub.wasm"
+  @fs.write_file(path, print_stub, create_mode=CreateOrTruncate)
+  let info = inspect(path)
+  @expect.expect(info.exports).to_equal(["print_char"])
+  @expect.expect(info.size).to_equal(print_stub.length())
+}

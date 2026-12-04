@@ -1,0 +1,15 @@
+pkgtype(kind: "executable")
+
+// `moonbitlang/x/fs` reads and writes files on js and native. The program is a
+// tool of `mise run test:rego-wasm`, which runs it on js.
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/bundle",
+  "moonrockz/rego/policy",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
+}
+
+supported_targets = "js+native"

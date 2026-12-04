@@ -1,0 +1,58 @@
+{
+  "entrypoints": [
+    "demo/now",
+    "demo/number",
+    "demo/id"
+  ],
+  "builtins": {
+    "time.now_ns": {
+      "arity": 0,
+      "answers": [
+        1000,
+        1001,
+        1002,
+        1003
+      ]
+    },
+    "rand.intn": {
+      "arity": 2,
+      "answers": [
+        42
+      ]
+    },
+    "uuid.rfc4122": {
+      "arity": 1,
+      "answers": [
+        "id-1"
+      ]
+    }
+  },
+  "evaluations": [
+    {
+      "entrypoint": "demo/now",
+      "input": {},
+      "result": [
+        1000,
+        1001
+      ]
+    },
+    {
+      "entrypoint": "demo/now",
+      "input": {},
+      "result": [
+        1002,
+        1003
+      ]
+    },
+    {
+      "entrypoint": "demo/number",
+      "input": {},
+      "result": 42
+    },
+    {
+      "entrypoint": "demo/id",
+      "input": {},
+      "result": "id-1"
+    }
+  ]
+}
