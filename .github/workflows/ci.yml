@@ -237,6 +237,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: moonx scripts/test-launch.mbtx wasm
 
+      # The installation of the desktop app replaces files, reads links and looks for programs
+      # that run, so each system has its own code.
+      - name: Test the installation of the desktop app with the native build
+        if: ${{ !cancelled() }}
+        run: moon test apps/cli/archives --deny-warn --target native
+
+      - name: Test the installation of the desktop app with the wasm build
+        if: ${{ !cancelled() }}
+        run: moon test apps/cli/archives --deny-warn --target wasm
+
   # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
   # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
   # prebuild of Proton needs no CEF SDK. Each system has its own part of message_box.c.
