@@ -68,6 +68,7 @@ async fn main {
         reads,
         servers: Map([]),
       },
+      desktop_app: source => desktop_provider(source, path_platform, env_vars),
       real_folder: folder => @server.real_folder(folder, reads~),
       write: line => write_lines([line]),
     }

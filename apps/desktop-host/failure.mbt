@@ -61,11 +61,5 @@ fn call_failure(error : @server.ServerCallError) -> AppFailure {
 ///|
 /// The text for a base folder that the environment does not give.
 fn base_failure(error : @core.BaseFolderError) -> AppFailure {
-  let text = match error {
-    MissingVariable(variable) =>
-      "The environment variable \{variable} is not set."
-    NotAbsolute(variable~, value~) =>
-      "The environment variable \{variable} has the value '\{value}', which is not a complete path."
-  }
-  AppFailure(text)
+  AppFailure(error.message())
 }

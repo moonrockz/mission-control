@@ -141,6 +141,34 @@ test "the lines of the launch commands" {
   )
   inspect(
     text(
+      DesktopInstalled({
+        instance: dev,
+        version: Some(version),
+        program: "/apps/dev/mission-control",
+        changed: true,
+        replaced: Some(@contracts.Version::Version("0.4.0")),
+      }),
+    ),
+    content=(
+      #|{"v":"0.1.0","desktop.installed":{"instance":"dev","version":"0.5.0","program":"/apps/dev/mission-control","changed":true,"replaced":"0.4.0"}}
+    ),
+  )
+  inspect(
+    text(
+      DesktopInstalled({
+        instance: dev,
+        version: None,
+        program: "/apps/dev/mission-control",
+        changed: false,
+        replaced: None,
+      }),
+    ),
+    content=(
+      #|{"v":"0.1.0","desktop.installed":{"instance":"dev","program":"/apps/dev/mission-control","changed":false}}
+    ),
+  )
+  inspect(
+    text(
       ServerStatus({
         instance: dev,
         version,
@@ -199,6 +227,18 @@ test "a launch line with a value that breaks a rule is refused" {
           #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","project":0}}
         ),
         "project",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","desktop.installed":{"instance":"dev","version":"0.5","program":"/a","changed":true}}
+        ),
+        "version",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","desktop.installed":{"instance":"dev","program":"/a","changed":true,"replaced":"x"}}
+        ),
+        "replaced",
       ),
     ] {
     let (text, field) = item

@@ -9,9 +9,9 @@ The desktop app shows Mission Control in its own window. The window has the same
 page as the browser, and both use the same server and the same project list.
 
 > [!NOTE]
-> There is no download of the app yet. You build it from the repository. The task
-> below installs it on Windows, macOS and Linux x64. `mission-control web` has the same
-> page on each system.
+> There is no download of the app yet. You build it from the repository on Windows x64,
+> on a Mac with an Apple processor or on Linux x64. `mission-control web` has the same page
+> on each system.
 
 ## Build and install the app
 
@@ -28,21 +28,56 @@ mise run desktop:install -- --instance review-42   # for another instance
 If the task says that a dependency was not found in the registry, run `moon update` and
 try again.
 
-The first run downloads the CEF browser engine into `~/.proton`. The task puts the
-app in `desktop/<instance>` below the
-[base folder](web-ui.md#files). It replaces an app that is there, and keeps it when
-a step fails. If that app runs, the task stops with exit code 1. Close its windows and
-stop its servers, and run the task again. `mission-control status` shows the instances
-that run. A second run for the same instance at the same time also stops with exit
-code 1.
+The first run downloads the CEF browser engine into `~/.proton`. The task makes the
+files of a release in a temporary folder. Then it installs them with
+`mission-control desktop install --from FOLDER`.
 
-On Linux, the task also does this:
+## What the installation does
 
-- The apps of all instances share one copy of the browser engine, in
-  `desktop/_engine.<name>`. It has about 350 MB, and each instance needs about 8 MB more.
-  The task removes an engine when no app uses it.
-- It adds `Mission Control (<instance>)` to the application menu. If you set
-  `MISSION_CONTROL_HOME`, it does not add an entry.
+The app of an instance is in `desktop/<instance>` below the
+[base folder](web-ui.md#files). On macOS, the app is in `~/Applications`, and that
+folder has a link to it.
+
+The installation checks the size and the SHA-256 of each file. It makes the new app
+complete, and then it replaces the old one. When a step fails, the old app stays.
+If the app runs, the command changes nothing and exits with 1. Close its windows and
+stop its servers, and run the command again. `mission-control status` shows the
+instances that run. A second run for the same instance at the same time also exits
+with 1.
+
+The browser engine is most of the app. An update keeps it when the new version has the
+same engine. On Linux, the apps of all instances share one copy of it, in
+`desktop/_engine.<name>`. It has about 350 MB, and each instance needs about 8 MB more.
+The installation removes an engine when no app uses it.
+
+If a file of the engine is missing or not complete, install the app again. The
+installation then also gets the engine again.
+
+You find the app with the name `Mission Control` for the instance `stable`, and with a
+name such as `Mission Control (dev)` for another one:
+
+| System | Place |
+| --- | --- |
+| Windows | a shortcut in the Start menu |
+| macOS | `~/Applications`, and so Spotlight and the Launchpad |
+| Linux | the application menu |
+
+Do not give the app in `~/Applications` another name. It still opens from the Finder, but
+`mission-control desktop` does not find it, and the next installation makes a second app.
+
+If you set `MISSION_CONTROL_HOME`, the complete app is below that folder, and the
+system shows no entry for it.
+
+## Install an app that another machine built
+
+`mise run desktop:package` writes the files of a release for your system into
+`dist/desktop`. Copy that folder to a machine with the same system and processor. The
+command installs the app from it, and needs no clone and no compiler:
+
+```shell
+mission-control desktop install --from ./desktop                  # for your instance
+mission-control desktop install --from ./desktop --instance dev   # for another instance
+```
 
 ## Open the window
 

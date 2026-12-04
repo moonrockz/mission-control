@@ -4,6 +4,7 @@ package "moonrockz/mission-control-desktop"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
 }
@@ -11,7 +12,15 @@ import {
 // Values
 pub fn app_identifier(@app.InstanceName) -> String
 
+pub let app_platforms : ReadOnlyArray[AppPlatform]
+
+pub let app_record_file : String
+
 pub fn asked_instance(@app.InstanceName?, Map[String, String]) -> @app.InstanceName? raise InstanceError
+
+pub fn bundle_contents(@core.FolderPath, @core.Platform) -> @core.FolderPath?
+
+pub fn bundle_helper(@core.FolderPath, ArrayView[String]) -> @core.FolderPath?
 
 pub fn installed_instance(String) -> @app.InstanceName raise @app.InstanceNameError
 
@@ -19,9 +28,22 @@ pub let installed_instance_file : String
 
 pub fn installed_instance_path(@core.FolderPath, @core.Platform) -> @core.FolderPath
 
+pub let release_list_file : String
+
+pub let subprocess_variable : String
+
 pub fn window_title(@app.InstanceName) -> String
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AppRecordError {
+  InvalidAppRecord
+  InvalidEnginePath(String)
+}
+pub fn AppRecordError::equal(Self, Self) -> Bool
+pub fn AppRecordError::not_equal(Self, Self) -> Bool
+pub fn AppRecordError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror ArgumentError {
   UnknownArgument(String)
@@ -47,7 +69,94 @@ pub fn InstanceError::message(Self) -> String
 pub fn InstanceError::not_equal(Self, Self) -> Bool
 pub fn InstanceError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProviderError {
+  NoAppForMachine(String)
+  FromSource(SourceError)
+  WrongArchive(FileName)
+  AppRuns(folder~ : @core.FolderPath)
+  OtherRun(@app.InstanceName)
+  Failed(String)
+}
+pub fn ProviderError::equal(Self, Self) -> Bool
+pub fn ProviderError::message(Self) -> String
+pub fn ProviderError::not_equal(Self, Self) -> Bool
+pub fn ProviderError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ReleaseError {
+  NewerFormat(Int32)
+  WrongList(String)
+  InvalidFileName(String)
+  InvalidSize(Double)
+  InvalidSha256(String)
+  InvalidEngineId(String)
+}
+pub fn ReleaseError::equal(Self, Self) -> Bool
+pub fn ReleaseError::message(Self) -> String
+pub fn ReleaseError::not_equal(Self, Self) -> Bool
+pub fn ReleaseError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SourceError {
+  NoRelease(VersionChoice, source~ : String)
+  BadRelease(ReleaseError, source~ : String)
+  NotReceived(String)
+}
+pub fn SourceError::equal(Self, Self) -> Bool
+pub fn SourceError::message(Self) -> String
+pub fn SourceError::not_equal(Self, Self) -> Bool
+pub fn SourceError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AppEntry {
+  NoEntry
+  StartMenu(name~ : String)
+  Applications(bundle~ : @core.FolderPath)
+  ApplicationMenu(MenuEntry)
+}
+pub fn AppEntry::equal(Self, Self) -> Bool
+pub fn AppEntry::not_equal(Self, Self) -> Bool
+pub fn AppEntry::of_env(InstallPlace, @core.Platform, Map[String, String]) -> Self raise @core.BaseFolderError
+pub fn AppEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum AppPlatform {
+  WindowsX64
+  DarwinArm64
+  LinuxX64
+}
+pub fn AppPlatform::equal(Self, Self) -> Bool
+pub fn AppPlatform::hash(Self) -> Int32
+pub fn AppPlatform::hash_combine(Self, Hasher) -> Unit
+pub fn AppPlatform::name(Self) -> String
+pub fn AppPlatform::not_equal(Self, Self) -> Bool
+pub fn AppPlatform::of_name(String) -> Self?
+pub fn AppPlatform::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AppRecord {
+  version : @mission-control-contracts.Version
+  engine : InstalledEngine
+}
+pub fn AppRecord::equal(Self, Self) -> Bool
+pub fn AppRecord::not_equal(Self, Self) -> Bool
+pub fn AppRecord::parse(String) -> Self raise AppRecordError
+pub fn AppRecord::to_json(Self) -> @json.Json
+pub fn AppRecord::to_repr(Self) -> @debug.Repr
+pub impl @json.ToJson for AppRecord
+
+#derive(Eq, @debug.Debug)
+type ArchiveFile
+pub fn ArchiveFile::ArchiveFile(FileName, Double, Sha256) -> Self raise ReleaseError
+pub fn ArchiveFile::equal(Self, Self) -> Bool
+pub fn ArchiveFile::name(Self) -> FileName
+pub fn ArchiveFile::not_equal(Self, Self) -> Bool
+pub fn ArchiveFile::sha256(Self) -> Sha256
+pub fn ArchiveFile::size(Self) -> Int64
+pub fn ArchiveFile::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum DesktopCommand {
   OpenWindow(instance~ : @app.InstanceName?, folder~ : @core.FolderPath?)
@@ -70,31 +179,169 @@ pub fn DesktopOption::text(Self) -> String
 pub fn DesktopOption::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DesktopRelease {
+  version : @mission-control-contracts.Version
+  files : ReleaseFiles?
+}
+pub fn DesktopRelease::equal(Self, Self) -> Bool
+pub fn DesktopRelease::not_equal(Self, Self) -> Bool
+pub fn DesktopRelease::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+type EngineId
+pub fn EngineId::EngineId(String) -> Self raise ReleaseError
+pub fn EngineId::equal(Self, Self) -> Bool
+pub fn EngineId::hash(Self) -> Int32
+pub fn EngineId::hash_combine(Self, Hasher) -> Unit
+pub fn EngineId::not_equal(Self, Self) -> Bool
+pub fn EngineId::to_repr(Self) -> @debug.Repr
+pub fn EngineId::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type EnginePath
+pub fn EnginePath::EnginePath(String) -> Self raise AppRecordError
+pub fn EnginePath::equal(Self, Self) -> Bool
+pub fn EnginePath::not_equal(Self, Self) -> Bool
+pub fn EnginePath::to_repr(Self) -> @debug.Repr
+pub fn EnginePath::to_string(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+type FileName
+pub fn FileName::FileName(String) -> Self raise ReleaseError
+pub fn FileName::equal(Self, Self) -> Bool
+pub fn FileName::hash(Self) -> Int32
+pub fn FileName::hash_combine(Self, Hasher) -> Unit
+pub fn FileName::not_equal(Self, Self) -> Bool
+pub fn FileName::to_repr(Self) -> @debug.Repr
+pub fn FileName::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstallEvent {
+  ArchiveStarted(ArchiveFile)
+  ArchiveProgress(ArchiveFile, bytes~ : Int64)
+  EngineKept(EngineId)
+  Replacing
+  Incomplete(String)
+  Installed(@mission-control-contracts.Version)
+}
+pub fn InstallEvent::equal(Self, Self) -> Bool
+pub fn InstallEvent::not_equal(Self, Self) -> Bool
+pub fn InstallEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type InstallPlace
 pub fn InstallPlace::InstallPlace(@app.InstanceName, @core.BaseFolder, @core.Platform) -> Self
+pub fn InstallPlace::app(Self) -> @core.FolderPath
 pub fn InstallPlace::binary(Self) -> @core.FolderPath
 pub fn InstallPlace::equal(Self, Self) -> Bool
 pub fn InstallPlace::folder(Self) -> @core.FolderPath
 pub fn InstallPlace::instance(Self) -> @app.InstanceName
-pub fn InstallPlace::instance_file(Self) -> @core.FolderPath
+pub fn InstallPlace::instance_file(Self) -> @core.FolderPath?
 pub fn InstallPlace::not_equal(Self, Self) -> Bool
-pub fn InstallPlace::parse(ArrayView[String], @core.BaseFolder, @core.Platform) -> Self raise ArgumentError
 pub fn InstallPlace::program(Self) -> @core.FolderPath
-pub fn InstallPlace::to_json(Self) -> @json.Json
+pub fn InstallPlace::record_file(Self) -> @core.FolderPath
 pub fn InstallPlace::to_repr(Self) -> @debug.Repr
-pub impl @json.ToJson for InstallPlace
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstallPlan {
+  AppOnly(app~ : ArchiveFile, EngineId)
+  AppAndEngine(app~ : ArchiveFile, engine~ : ArchiveFile, EngineId)
+}
+pub fn InstallPlan::InstallPlan(ReleaseFiles, EngineId?) -> Self
+pub fn InstallPlan::equal(Self, Self) -> Bool
+pub fn InstallPlan::not_equal(Self, Self) -> Bool
+pub fn InstallPlan::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InstalledApp {
+  instance : @app.InstanceName
+  version : @mission-control-contracts.Version?
+  program : @core.FolderPath
+}
+pub fn InstalledApp::equal(Self, Self) -> Bool
+pub fn InstalledApp::not_equal(Self, Self) -> Bool
+pub fn InstalledApp::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type InstalledEngine
+pub fn InstalledEngine::InstalledEngine(EngineId, ArrayView[EnginePath], size~ : UInt64) -> Self
+pub fn InstalledEngine::equal(Self, Self) -> Bool
+pub fn InstalledEngine::id(Self) -> EngineId
+pub fn InstalledEngine::not_equal(Self, Self) -> Bool
+pub fn InstalledEngine::paths(Self) -> ReadOnlyArray[EnginePath]
+pub fn InstalledEngine::size(Self) -> UInt64
+pub fn InstalledEngine::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type Machine
+pub fn Machine::Machine(@core.Platform, String) -> Self
+pub fn Machine::app(Self) -> AppPlatform?
+pub fn Machine::equal(Self, Self) -> Bool
+pub fn Machine::name(Self) -> String
+pub fn Machine::not_equal(Self, Self) -> Bool
+pub fn Machine::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type MenuEntry
 pub fn MenuEntry::equal(Self, Self) -> Bool
 pub fn MenuEntry::file(Self) -> @core.FolderPath
+pub fn MenuEntry::icon_file(Self) -> String
+pub fn MenuEntry::icon_theme(Self) -> @core.FolderPath
 pub fn MenuEntry::not_equal(Self, Self) -> Bool
-pub fn MenuEntry::of_env(InstallPlace, @core.Platform, Map[String, String]) -> Self? raise @core.BaseFolderError
 pub fn MenuEntry::text(Self) -> String
-pub fn MenuEntry::to_json(Self) -> @json.Json
 pub fn MenuEntry::to_repr(Self) -> @debug.Repr
-pub impl @json.ToJson for MenuEntry
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseFiles {
+  app : ArchiveFile
+  engine_id : EngineId
+  engine : ArchiveFile
+}
+pub fn ReleaseFiles::equal(Self, Self) -> Bool
+pub fn ReleaseFiles::not_equal(Self, Self) -> Bool
+pub fn ReleaseFiles::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type ReleaseList
+pub fn ReleaseList::ReleaseList(@mission-control-contracts.Version, Map[AppPlatform, ReleaseFiles]) -> Self
+pub fn ReleaseList::equal(Self, Self) -> Bool
+pub fn ReleaseList::files(Self, AppPlatform) -> ReleaseFiles?
+pub fn ReleaseList::not_equal(Self, Self) -> Bool
+pub fn ReleaseList::parse(String) -> Self raise ReleaseError
+pub fn ReleaseList::to_json(Self) -> @json.Json
+pub fn ReleaseList::to_repr(Self) -> @debug.Repr
+pub fn ReleaseList::version(Self) -> @mission-control-contracts.Version
+pub impl @json.ToJson for ReleaseList
+
+#derive(Eq, Hash, @debug.Debug)
+type Sha256
+pub fn Sha256::Sha256(String) -> Self raise ReleaseError
+pub fn Sha256::equal(Self, Self) -> Bool
+pub fn Sha256::hash(Self) -> Int32
+pub fn Sha256::hash_combine(Self, Hasher) -> Unit
+pub fn Sha256::not_equal(Self, Self) -> Bool
+pub fn Sha256::to_repr(Self) -> @debug.Repr
+pub fn Sha256::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VersionChoice {
+  Newest
+  Exact(@mission-control-contracts.Version)
+}
+pub fn VersionChoice::equal(Self, Self) -> Bool
+pub fn VersionChoice::not_equal(Self, Self) -> Bool
+pub fn VersionChoice::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 
 // Traits
+pub(open) trait DesktopProvider {
+  async fn installed(Self, @app.InstanceName) -> InstalledApp? raise ProviderError
+  async fn available(Self, VersionChoice) -> DesktopRelease raise ProviderError
+  async fn install(Self, @app.InstanceName, DesktopRelease, report~ : async (InstallEvent) -> Unit noraise) -> InstalledApp raise ProviderError
+}
+
+pub(open) trait ReleaseSource {
+  async fn release(Self, VersionChoice) -> ReleaseList raise SourceError
+  async fn fetch(Self, @mission-control-contracts.Version, ArchiveFile, write~ : async (BytesView) -> Unit) -> Unit
+}

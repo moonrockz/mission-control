@@ -1,0 +1,21 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-desktop" @desktop,
+  "moonrockz/mission-control-server/core",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/os_error",
+  "moonbitlang/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/x/crypto",
+}
+
+// The name has no "install": Windows asks for the rights of an administrator when a program
+// with this word in its name starts, and the tests of a package have its name.
+
+// The package changes the files of this machine and starts programs, so it needs the file
+// system of `moonbitlang/async`, which supports native and wasm only.
+
+supported_targets = "native+wasm"

@@ -1,0 +1,1069 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/os_error",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/async@0.22.10/types",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x@0.5.8/crypto",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Build the desktop app for this machine, and write the files of a release for it.
+///
+/// The output folder gets these files, and `mission-control desktop install --from DIR` installs the app from them:
+///
+/// - `mission-control-desktop-<platform>.tar.gz`: our programs and the small files of the app.
+/// - `mission-control-desktop-engine-<platform>.tar.gz`: the files of the Chromium engine.
+/// - `desktop.json`: the version, and the size and the SHA-256 of both archives. `apps/desktop` describes its form.
+///
+/// The engine is each file that comes from CEF and not from our build:
+///
+/// - Windows: each file except our two programs and `proton-update-version`.
+/// - macOS: the folder `Contents/Resources/proton` of the bundle.
+/// - Linux: a copy of the engine of Proton without its debug data. The app has a link to it with the name `engine`,
+///   which the installation makes.
+///
+/// On Windows and macOS, `proton_cli` makes the package of the app. On Linux it makes only an AppImage with its own
+/// engine of 1.5 GB, so the task puts the app together itself.
+///
+/// Usage: `mise run desktop:package [-- --output DIR] [--fast]`, or
+/// `moonx scripts/desktop-package.mbtx [--output DIR] [--fast]`. The default folder is `dist/desktop`. With `--fast`,
+/// the archives are larger, and the task needs less time.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: desktop-package.mbtx [--output DIR] [--fast]"
+
+///|
+/// The module of the desktop app. It has its own `moon.work`.
+let desktop_host : String = "apps/desktop-host"
+
+///|
+/// The folder that Proton makes for the app in its output folder on Windows, and the name of our program on each
+/// system. It is the product name of `proton.project.json` in the form of a file name.
+let package_name : String = "mission-control-desktop"
+
+///|
+/// The bundle that Proton makes on macOS.
+let bundle_name : String = "Mission Control Desktop.app"
+
+///|
+/// A step that did not work. The text is for people.
+#derive(Eq, Debug)
+suberror PackageError {
+  PackageError(String)
+}
+
+///|
+/// What the user asked for.
+#derive(Eq, Debug)
+struct Options {
+  output : String
+  compression : Compression
+}
+
+///|
+#derive(Eq, Debug)
+enum Compression {
+  Normal
+  Fast
+}
+
+///|
+/// Reads the arguments. The error is the argument that is wrong.
+fn Options::parse(args : ArrayView[String]) -> Result[Options, String] {
+  for rest = args, options = { output: "dist/desktop", compression: Normal, } {
+    match rest {
+      [] => break Ok(options)
+      ["--output", output, .. rest] if output != "" && !output.has_prefix("--") =>
+        continue rest, { ..options, output, }
+      ["--fast", .. rest] => continue rest, { ..options, compression: Fast, }
+      [arg, ..] => break Err(arg)
+    }
+  }
+}
+
+///|
+/// True for the absolute path of a folder: `/a`, `C:\a` or `\\server\share`.
+fn is_absolute(path : String) -> Bool {
+  path
+  is (['/', ..] | ['\\', '\\', ..] | ['A'..<='Z' | 'a'..<='z', ':', '\\', ..])
+}
+
+///|
+/// Adds names to a path, with `/` between them. Windows also reads this separator.
+fn join(folder : String, names : String) -> String {
+  "\{folder}/\{names}"
+}
+
+///|
+/// What is at a path, without the target of a link. `None` is nothing.
+async fn kind_of(path : String) -> @fs.FileKind? {
+  Some(@fs.kind(path, follow_symlink=false)) catch {
+    @os_error.OSError(_) as error if error.is_ENOENT() => None
+    error => raise PackageError("\{path} cannot be read: \{error}")
+  }
+}
+
+///|
+/// The version of Proton in the text of a `moon.mod` file. `proton_cli` must have the same one.
+fn proton_version(text : String) -> String? {
+  guard text.split_once("\"moonbit-community/proton@") is Some((_, rest)) &&
+    rest.split_once("\"") is Some((version, _)) &&
+    version is ['0'..<='9', ..] &&
+    version
+    .iter()
+    .all(c => c is ('0'..<='9' | 'a'..<='z' | 'A'..<='Z' | '.' | '-' | '+')) else {
+    return None
+  }
+  Some(version.to_owned())
+}
+
+///|
+/// The version of a module in the text of its `moon.mod` file.
+fn module_version(text : String) -> String? {
+  guard text.split_once("\nversion = \"") is Some((_, rest)) &&
+    rest.split_once("\"") is Some((version, _)) else {
+    return None
+  }
+  Some(version.to_owned())
+}
+
+///|
+/// The folders of a `PATH`. The text of a folder that is not absolute is for the working directory, and a program
+/// there is not the one that the user means.
+fn path_folders(text : String, platform : @types.Platform) -> Array[String] {
+  let separator = if platform is Windows { ";" } else { ":" }
+  text
+  .split(separator)
+  .map(folder => folder.trim(chars="\"").to_owned())
+  // On Windows `/a` is for the drive of the working directory.
+  .filter(folder => {
+    is_absolute(folder) && (folder is ['/', ..]) != (platform is Windows)
+  })
+  .collect()
+}
+
+///|
+/// A variable of the environment. Windows does not look at the case of the name.
+fn variable(name : String) -> String? {
+  @env.get_env_vars()
+  .iter()
+  .find_first(entry => entry.0.to_upper() == name)
+  .map(entry => entry.1)
+}
+
+///|
+/// The full path of a tool. `source` says how a user gets it.
+async fn find_tool(
+  name : String,
+  source~ : String = "Run 'mise install'.",
+) -> String {
+  for folder in path_folders(variable("PATH").unwrap_or(""), @async.platform) {
+    let path = if @async.platform is Windows {
+      "\{folder}\\\{name}.exe"
+    } else {
+      "\{folder}/\{name}"
+    }
+    if @fs.exists(path) {
+      return path
+    }
+  }
+  raise PackageError("\{name} is not on the PATH. \{source}")
+}
+
+///|
+/// The full path of the `tar` of the system. It is the one that the installation uses.
+async fn find_tar() -> String {
+  let paths = if @async.platform is Windows {
+    let system = variable("SYSTEMROOT").unwrap_or("C:\\Windows")
+    ["\{system}\\System32\\tar.exe"]
+  } else {
+    ["/usr/bin/tar", "/bin/tar"]
+  }
+  for path in paths {
+    if @fs.exists(path) {
+      return path
+    }
+  }
+  raise PackageError("The system has no tar at \{paths.join(" or ")}.")
+}
+
+///|
+/// Runs a program and shows its output on standard error.
+async fn run(
+  program : String,
+  args : Array[String],
+  env~ : Map[String, String] = {},
+  cwd~ : String = ".",
+) -> Unit {
+  let code = @process.run(
+    program,
+    args,
+    extra_env=env,
+    cwd~,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+    no_console_window=true,
+  )
+  guard code == 0 else {
+    raise PackageError(
+      "`\{program} \{args.join(" ")}` failed with exit code \{code}.",
+    )
+  }
+}
+
+///|
+/// Runs a program in the folder of the app, shows its errors, and gives its output.
+async fn output_of(
+  program : String,
+  args : Array[String],
+  env~ : Map[String, String],
+) -> String {
+  let (code, out) = @process.collect_stdout(
+    program,
+    args,
+    extra_env=env,
+    cwd=desktop_host,
+    no_console_window=true,
+  )
+  guard code == 0 else {
+    raise PackageError(
+      "`\{program} \{args.join(" ")}` failed with exit code \{code}.",
+    )
+  }
+  out.text()
+}
+
+///|
+/// The app and its engine in two folders. `app` is complete together with the files of `engine`, except on Linux,
+/// where the app has a link to the engine.
+struct Parts {
+  app : String
+  engine : String
+}
+
+///|
+/// The tools and the variables of a build.
+struct Build {
+  moon : String
+  moonx : String
+  /// The version of Proton.
+  proton : String
+  env : Map[String, String]
+}
+
+///|
+/// Removes the file that Proton adds to a package. With it, Proton accepts only the identifier of
+/// `proton.project.json`. The app has one identifier for each instance, so its window would not open.
+async fn remove_package_file(folder : String) -> Unit {
+  let path = join(folder, "proton-package.json")
+  @fs.remove(path) catch {
+    error => raise PackageError("\{path} cannot be removed: \{error}")
+  }
+}
+
+///|
+/// The files of the app on Windows that are not a part of the engine.
+let windows_files : ReadOnlyArray[String] = [
+  "\{package_name}.exe",
+  "cef_process.exe",
+  "proton-update-version",
+]
+
+///|
+/// Moves the files of our build out of the complete app in `built`. What stays is the engine.
+async fn split_on_windows(built : String, stage : String) -> Parts {
+  let app = join(stage, "app")
+  @fs.mkdir(app)
+  for name in windows_files {
+    @fs.rename(join(built, name), join(app, name)) catch {
+      error => raise PackageError("The build has no \{name}: \{error}")
+    }
+  }
+  { app, engine: built, }
+}
+
+///|
+/// The folder of the engine in the bundle.
+let macos_engine : String = "Contents/Resources/proton"
+
+///|
+/// Moves the engine out of the complete bundle in `app`.
+async fn split_on_macos(app : String, stage : String) -> Parts {
+  let engine = join(stage, "engine")
+  let target = join(engine, "\{bundle_name}/\{macos_engine}")
+  @fs.mkdir(join(engine, "\{bundle_name}/Contents/Resources"), recursive=true)
+  @fs.rename(join(app, "\{bundle_name}/\{macos_engine}"), target) catch {
+    error => raise PackageError("The bundle has no engine: \{error}")
+  }
+  { app, engine, }
+}
+
+///|
+/// Builds the app with the packager of Proton.
+async fn Build::package_app(self : Build, stage : String) -> Parts {
+  let proton = "moonbit-community/proton_cli@\{self.proton}"
+  let output = join(stage, "package")
+  run(self.moonx, [proton, "setup"], env=self.env, cwd=desktop_host)
+  run(
+    self.moonx,
+    [proton, "package", "--release", "--output", output],
+    env=self.env,
+    cwd=desktop_host,
+  )
+  if @async.platform is Windows {
+    let built = join(output, package_name)
+    remove_package_file(built)
+    return split_on_windows(built, stage)
+  }
+  // The output folder also has files of the packager.
+  let app = join(stage, "app")
+  @fs.mkdir(app)
+  let bundle = join(app, bundle_name)
+  @fs.rename(join(output, bundle_name), bundle) catch {
+    error => raise PackageError("The build has no \{bundle_name}: \{error}")
+  }
+  remove_package_file(join(bundle, "Contents/Resources"))
+  // The change made the signature of Proton wrong.
+  run("/usr/bin/codesign", [
+    "--force", "--sign", "-", "--preserve-metadata=entitlements,flags,identifier",
+    bundle,
+  ])
+  split_on_macos(app, stage)
+}
+
+// Linux. The folder of an app has these files, and the installation adds the link `engine`:
+//
+// - `mission-control-desktop`: the launcher, a script.
+// - `bin/mission-control-desktop` and `bin/cef_process`.
+// - `icons/<size>.png`: the icons for the application menu.
+
+///|
+/// The program that a user starts. Proton finds its engine only with these variables. The path of the engine in
+/// the program itself is the one of the machine that built it, in `~/.proton`, and `LD_LIBRARY_PATH` wins over it.
+let launcher : String =
+  #|#!/bin/sh
+  #|# Starts the Mission Control app of this folder with the engine that the apps share.
+  #|here=$(dirname -- "$(readlink -f -- "$0")")
+  #|export PROTON_RUNTIME_ROOT="$here/engine"
+  #|export PROTON_SUBPROCESS_PATH="$here/bin/cef_process"
+  #|export LD_LIBRARY_PATH="$here/engine/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  #|exec "$here/bin/mission-control-desktop" "$@"
+  #|
+
+///|
+/// The engine of one version of Proton in `~/.proton`.
+#derive(Eq, Debug)
+struct ProtonEngine {
+  folder : String
+  platform : String
+}
+
+///|
+/// Reads the output of `proton_cli setup`. Its last line is the path `<store>/<platform>/<name>/runtime`.
+fn ProtonEngine::parse(text : String) -> ProtonEngine raise PackageError {
+  let folder = match text.trim().rev_split_once("\n") {
+    Some((_, line)) => line.trim().to_owned()
+    None => text.trim().to_owned()
+  }
+  let is_name = (name : StringView) => {
+    name is ['a'..<='z', ..] &&
+    name.iter().all(c => c is ('0'..<='9' | 'a'..<='z' | '.' | '_' | '-'))
+  }
+  guard folder is ['/', ..] &&
+    folder.split("/").collect() is [.., platform, name, "runtime"] &&
+    is_name(platform) &&
+    is_name(name) else {
+    raise PackageError(
+      "The setup of Proton gave no folder of the engine: '\{folder}'.",
+    )
+  }
+  { folder, platform: platform.to_owned(), }
+}
+
+///|
+/// True for a program or a library of Linux.
+async fn is_elf(path : String) -> Bool {
+  guard kind_of(path) is Some(Regular) && @fs.file_size(path) > 4L else {
+    return false
+  }
+  let file = @fs.open(path, mode=ReadOnly)
+  defer file.close()
+  file.read_exactly(4) == b"\x7FELF"
+}
+
+///|
+/// Makes a copy of the engine smaller. The debug data goes, which is most of `libcef.so`. A file that is also in
+/// `Resources` becomes a link to it.
+async fn complete_engine(folder : String, strip : String) -> Unit {
+  for name in @fs.readdir("\{folder}/bin", sort=true) {
+    let path = "\{folder}/bin/\{name}"
+    let other = "\{folder}/Resources/\{name}"
+    if is_elf(path) {
+      run(strip, ["--strip-unneeded", path])
+    } else if kind_of(path) is Some(Regular) &&
+      kind_of(other) is Some(Regular) &&
+      @fs.file_size(path) == @fs.file_size(other) &&
+      @fs.read_file(path).binary() == @fs.read_file(other).binary() {
+      @fs.remove(path)
+      @fs.symlink(target="../Resources/\{name}", path)
+    }
+  }
+}
+
+///|
+/// The icons of the repository with their sizes in pixels.
+let icons : Array[(Int32, String)] = [
+  (16, "favicon-16.png"),
+  (32, "favicon-32.png"),
+  (48, "favicon-48.png"),
+  (64, "logo-64.png"),
+  (192, "icon-192.png"),
+  (512, "icon-512.png"),
+]
+
+///|
+/// Puts the app for Linux together in a new folder.
+async fn assemble(
+  app : String,
+  binary~ : String,
+  subprocess~ : String,
+  strip~ : String,
+  icon_folder~ : String = "docs/assets/brand/icons",
+) -> Unit {
+  @fs.mkdir("\{app}/bin", permission=0o755, recursive=true)
+  for item in [(binary, package_name), (subprocess, "cef_process")] {
+    let (from, name) = item
+    guard kind_of(from) is Some(Regular) else {
+      raise PackageError("The build has no program at \{from}.")
+    }
+    let target = "\{app}/bin/\{name}"
+    run("/bin/cp", ["--", from, target])
+    @fs.chmod(target, 0o755)
+    run(strip, ["--strip-unneeded", target])
+  }
+  let program = "\{app}/\{package_name}"
+  @fs.write_file(program, launcher, create_mode=CreateNew)
+  @fs.chmod(program, 0o755)
+  @fs.mkdir("\{app}/icons", permission=0o755)
+  for icon in icons {
+    let (size, name) = icon
+    @fs.write_file(
+      "\{app}/icons/\{size}.png",
+      @fs.read_file("\{icon_folder}/\{name}").binary(),
+      create_mode=CreateNew,
+      permission=0o644,
+    )
+  }
+}
+
+///|
+/// The program in the output of `moon run --build-only`.
+fn built_program(text : String) -> String raise PackageError {
+  let wrong = PackageError("The build gave no program.")
+  guard (@json.parse(text) catch { _ => raise wrong })
+    is { "artifacts_path": [String(path)], .. } else {
+    raise wrong
+  }
+  path
+}
+
+///|
+/// Builds the app on Linux and puts it together.
+async fn Build::assemble(self : Build, stage : String, strip : String) -> Parts {
+  guard variable("HOME") is Some(home) && is_absolute(home) else {
+    raise PackageError("The environment variable HOME has no complete path.")
+  }
+  // With a compiler of the system, MoonBit does not link its own memory functions, which the engine would use.
+  let compiler = match variable("MOON_CC") {
+    Some(text) if !text.trim().is_empty() => text
+    _ => "cc"
+  }
+  let env = self.env.merge({ "MOON_CC": compiler })
+  let proton = "moonbit-community/proton_cli@\{self.proton}"
+  let engine = ProtonEngine::parse(
+    output_of(self.moonx, [proton, "setup"], env~),
+  )
+  let binary = built_program(
+    output_of(
+      self.moon,
+      ["run", ".", "--target", "native", "--release", "--build-only"],
+      env~,
+    ),
+  )
+  let parts = { app: "\{stage}/app", engine: "\{stage}/engine", }
+  assemble(
+    parts.app,
+    binary~,
+    subprocess="\{home}/.proton/subprocesses/\{engine.platform}/\{self.proton}/cef_process",
+    strip~,
+  )
+  run("/bin/cp", ["-R", "--", engine.folder, parts.engine])
+  complete_engine(parts.engine, strip)
+  parts
+}
+
+// End of the part for Linux.
+
+///|
+/// The bytes as lower-case hexadecimal digits.
+fn hex(bytes : FixedArray[Byte]) -> String {
+  let text = StringBuilder()
+  for byte in bytes {
+    text.write_string(byte.to_hex().to_lower())
+  }
+  text.to_string()
+}
+
+///|
+async fn sha256_of(path : String) -> String {
+  let file = @fs.open(path, mode=ReadOnly)
+  defer file.close()
+  let hash = @crypto.SHA256::new()
+  while file.read_some(max_len=0x100000) is Some(bytes) {
+    hash.update(bytes)
+  }
+  hex(hash.finalize())
+}
+
+///|
+/// Adds a line for each file and each link in a folder, with its path and its content.
+async fn list_files(
+  folder : String,
+  prefix : String,
+  lines : Array[String],
+) -> Unit {
+  for name in @fs.readdir(folder) {
+    let path = join(folder, name)
+    let name = "\{prefix}\{name}"
+    match kind_of(path) {
+      Some(Directory) => list_files(path, "\{name}/", lines)
+      Some(Regular) => lines.push("\{name}\t\{sha256_of(path)}")
+      Some(SymLink) => lines.push("\{name}\tlink\t\{sha256_of(path)}")
+      _ => raise PackageError("\{path} is not a file or a folder.")
+    }
+  }
+}
+
+///|
+/// The ID of an engine. Two engines with the same files have the same ID, also when their archives are different.
+async fn engine_id(folder : String) -> String {
+  let lines = []
+  list_files(folder, "", lines)
+  lines.sort()
+  let hash = @crypto.SHA256::new()
+  hash.update(@utf8.encode(lines.join("\n")))
+  "cef-\{hex(hash.finalize())[:16].to_owned()}"
+}
+
+///|
+/// The name of the platform in `desktop.json`. Proton has an engine for these only.
+fn platform_name(platform : @types.Platform) -> String {
+  match platform {
+    Windows => "windows-x64"
+    MacOS => "darwin-arm64"
+    Linux => "linux-x64"
+  }
+}
+
+///|
+/// One archive with the values that the list needs.
+struct Archive {
+  file : String
+  size : Int64
+  sha256 : String
+}
+
+///|
+/// The options of `tar` that compress.
+fn compress_options(
+  compression : Compression,
+  platform : @types.Platform,
+) -> Array[String] {
+  match (compression, platform) {
+    (Normal, _) => ["-cz"]
+    (Fast, Linux) => ["-c", "--use-compress-program", "gzip -1"]
+    (Fast, Windows | MacOS) => ["-cz", "--options", "gzip:compression-level=1"]
+  }
+}
+
+///|
+/// Packs the content of a folder into an archive in `output`.
+async fn pack(
+  tar : String,
+  folder : String,
+  output : String,
+  file : String,
+  compression : Compression,
+) -> Archive {
+  println("📦 Writing \{file}...")
+  let path = join(output, file)
+  // With the variable, macOS writes no copies of the file attributes into the archive.
+  run(
+    tar,
+    [
+      ..compress_options(compression, @async.platform),
+      "-f",
+      path,
+      "-C",
+      folder,
+      ".",
+    ],
+    env={ "COPYFILE_DISABLE": "1" },
+  )
+  { file, size: @fs.file_size(path), sha256: sha256_of(path), }
+}
+
+///|
+/// The list of a release with the app for one platform.
+fn list_text(
+  version : String,
+  platform : String,
+  app : Archive,
+  engine : Archive,
+  id : String,
+) -> String {
+  let fields = (archive : Archive) => {
+    let fields : Map[String, Json] = {
+      "file": archive.file,
+      "size": Json::number(archive.size.to_double()),
+      "sha256": archive.sha256,
+    }
+    fields
+  }
+  let engine_fields : Map[String, Json] = { "id": id }
+  for key, value in fields(engine) {
+    engine_fields[key] = value
+  }
+  let platforms : Map[String, Json] = Map([
+    (
+      platform,
+      {
+        "app": Json::object(fields(app)),
+        "engine": Json::object(engine_fields),
+      },
+    ),
+  ])
+  let list : Json = {
+    "format": 1,
+    "version": version,
+    "platforms": Json::object(platforms),
+  }
+  "\{list.stringify(indent=2)}\n"
+}
+
+///|
+/// Builds the app and writes the files of the release.
+async fn write_release(options : Options) -> Unit {
+  let module_file = "\{desktop_host}/moon.mod"
+  let module_text = @fs.read_file(module_file).text()
+  guard proton_version(module_text) is Some(proton) else {
+    raise PackageError("\{module_file} has no version of Proton.")
+  }
+  guard module_version(module_text) is Some(version) else {
+    raise PackageError("\{module_file} has no version.")
+  }
+  let build = {
+    moon: find_tool("moon"),
+    moonx: find_tool("moonx"),
+    proton,
+    // An empty value, because the caller can have the variable for a type check, and then a build has no CEF.
+    env: { "PROTON_CEF_SETUP_BOOTSTRAP": "", "PROTON_NO_UPDATE_CHECK": "1" },
+  }
+  let tar = find_tar()
+  // The build needs some minutes, so the check for this tool comes first.
+  let strip = if @async.platform is Linux {
+    find_tool(
+      "strip",
+      source="Install binutils with the package manager of your system.",
+    )
+  } else {
+    ""
+  }
+  @fs.mkdir(options.output, recursive=true, allow_exist=true)
+  let output = @fs.realpath(options.output)
+  // Without its list, a release that is not complete is no release.
+  let list_path = join(output, "desktop.json")
+  @fs.remove(list_path, allow_missing=true)
+  let stage = @fs.realpath(@fs.tmpdir(prefix="mc-package-"))
+  defer (@async.protect_from_cancel(() => @fs.rmdir(stage, recursive=true)) catch {
+    error => println("⚠️  \{stage} stays there: \{error}")
+  })
+  println("🔨 Building the desktop app \{version}...")
+  let parts = if @async.platform is Linux {
+    build.assemble(stage, strip)
+  } else {
+    build.package_app(stage)
+  }
+  let platform = platform_name(@async.platform)
+  let id = engine_id(parts.engine)
+  let app = pack(
+    tar,
+    parts.app,
+    output,
+    "\{package_name}-\{platform}.tar.gz",
+    options.compression,
+  )
+  let engine = pack(
+    tar,
+    parts.engine,
+    output,
+    "\{package_name}-engine-\{platform}.tar.gz",
+    options.compression,
+  )
+  @fs.write_file(
+    list_path,
+    list_text(version, platform, app, engine, id),
+    create_mode=CreateNew,
+  )
+  println("✅ The files of the release are in \{output}")
+}
+
+///|
+async fn main {
+  match Options::parse(@env.args()[1:]) {
+    Err(arg) => {
+      eprintln("Unknown argument: \{arg}")
+      eprintln(usage)
+      ExitCode::Usage.exit()
+    }
+    Ok(options) =>
+      write_release(options) catch {
+        PackageError(text) => {
+          eprintln("❌ \{text}")
+          ExitCode::Failure.exit()
+        }
+        error => {
+          eprintln("❌ The package did not work: \{error}")
+          ExitCode::Failure.exit()
+        }
+      }
+  }
+}
+
+///|
+test "the arguments select the folder and the compression" {
+  let cases : Array[(Array[String], Result[Options, String])] = [
+    ([], Ok({ output: "dist/desktop", compression: Normal, })),
+    (["--fast"], Ok({ output: "dist/desktop", compression: Fast, })),
+    (["--output", "/a b", "--fast"], Ok({ output: "/a b", compression: Fast, })),
+    (["--output"], Err("--output")),
+    (["--output", ""], Err("--output")),
+    (["--output", "--fast"], Err("--output")),
+    (["dist"], Err("dist")),
+  ]
+  for item in cases {
+    @expect.expect(Options::parse(item.0), label=item.0.join(" ")).to_equal(
+      item.1,
+    )
+  }
+}
+
+///|
+test "the versions come from the module of the app" {
+  let text = "name = \"moonrockz/a\"\n\nversion = \"0.5.0\"\n\nimport {\n  \"moonbit-community/proton@0.11.1\",\n}\n"
+  @expect.expect(proton_version(text)).to_equal(Some("0.11.1"))
+  @expect.expect(module_version(text)).to_equal(Some("0.5.0"))
+  for
+    text in [
+      "", "\"moonbit-community/proton@\"", "\"moonbit-community/proton@1 2\"",
+    ] {
+    @expect.expect(proton_version(text), label=text).to_equal(None)
+    @expect.expect(module_version(text), label=text).to_equal(None)
+  }
+}
+
+///|
+test "only a full path of the PATH can have a tool" {
+  @expect.expect(path_folders("/a:b::./c:/d e", Linux)).to_equal(["/a", "/d e"])
+  @expect.expect(
+    path_folders("C:\\a;b;;.\\c;\"D:\\d e\";\\x;/y;\\\\s\\t", Windows),
+  ).to_equal(["C:\\a", "D:\\d e", "\\\\s\\t"])
+}
+
+///|
+/// The error of a function that parses a text, or `None`.
+fn[T] parse_error(
+  parse : (String) -> T raise PackageError,
+  text : String,
+) -> String? {
+  let _ = parse(text) catch { PackageError(text) => return Some(text) }
+  None
+}
+
+///|
+test "the last line of the setup gives the engine of Proton" {
+  let folder = "/h/.proton/store/linux-x64/cef-12ab-layout-1/runtime"
+  for text in [folder, "\{folder}\n", "[INFO] ready\n\{folder}\n"] {
+    @expect.expect(ProtonEngine::parse(text), label=text).to_equal({
+      folder,
+      platform: "linux-x64",
+    })
+  }
+  for
+    text in [
+      "", "ready", "/runtime", "/h/linux-x64/../runtime", "h/linux-x64/cef-1/runtime",
+      "/h/linux-x64/cef-1/other", "/h/linux-x64/cef 1/runtime",
+    ] {
+    @expect.expect(parse_error(ProtonEngine::parse, text), label=text).to_equal(
+      Some("The setup of Proton gave no folder of the engine: '\{text}'."),
+    )
+  }
+}
+
+///|
+test "the build gives one program" {
+  @expect.expect(built_program("{\"artifacts_path\":[\"/a/b.exe\"]}\n")).to_equal(
+    "/a/b.exe",
+  )
+  for
+    text in [
+      "", "{}", "{\"artifacts_path\":[]}", "{\"artifacts_path\":[\"/a\",\"/b\"]}",
+    ] {
+    @expect.expect(parse_error(built_program, text), label=text).to_equal(
+      Some("The build gave no program."),
+    )
+  }
+}
+
+///|
+/// Runs a test in an empty folder whose name has a space.
+async fn with_folder(run : async (String) -> Unit) -> Unit {
+  let base = @fs.realpath(@fs.tmpdir(prefix="mc package-"))
+  defer @async.protect_from_cancel(() => @fs.rmdir(base, recursive=true))
+  run(base)
+}
+
+///|
+/// Writes a file and the folders above it.
+async fn write(folder : String, path : String, text : String) -> Unit {
+  let path = join(folder, path)
+  guard path.rev_split_once("/") is Some((above, _)) else { return }
+  @fs.mkdir(above, recursive=true, allow_exist=true)
+  @fs.write_file(path, text, create_mode=CreateOrTruncate)
+}
+
+///|
+async test "the ID of an engine has the names and the content of its files" {
+  with_folder(async fn(base) {
+    let ids = []
+    for
+      item in [
+        ("a", "lib/one", "1"),
+        // The same files, and another order.
+        ("b", "lib/one", "1"),
+        ("c", "lib/one", "2"),
+        ("d", "lib/other", "1"),
+      ] {
+      let (folder, path, text) = item
+      let folder = join(base, folder)
+      if folder.has_suffix("b") {
+        write(folder, path, text)
+        write(folder, "two", "2")
+      } else {
+        write(folder, "two", "2")
+        write(folder, path, text)
+      }
+      ids.push(engine_id(folder))
+    }
+    @expect.expect(ids[0].length()).to_equal(20)
+    @expect.expect(ids[0].has_prefix("cef-")).to_equal(true)
+    @expect.expect(ids[1]).to_equal(ids[0])
+    @expect.expect(ids[2] != ids[0]).to_equal(true)
+    @expect.expect(ids[3] != ids[0]).to_equal(true)
+  })
+}
+
+///|
+async test "the app has our files, and the engine has the other ones" {
+  with_folder(async fn(base) {
+    let built = join(base, "package/\{package_name}")
+    for name in [..windows_files, "libcef.dll", "Resources/a.pak"] {
+      write(built, name, name)
+    }
+    let parts = split_on_windows(built, base)
+    @expect.expect(@fs.readdir(parts.app).length()).to_equal(3)
+    let engine = @fs.readdir(parts.engine)
+    engine.sort()
+    @expect.expect(engine).to_equal(["Resources", "libcef.dll"])
+  })
+  with_folder(async fn(base) {
+    let app = join(base, "app")
+    for path in ["MacOS/a", "Resources/a.icns", "Resources/proton/bin/lib"] {
+      write(app, "\{bundle_name}/Contents/\{path}", path)
+    }
+    let parts = split_on_macos(app, base)
+    let resources = "\{bundle_name}/Contents/Resources"
+    @expect.expect(@fs.readdir(join(parts.app, resources))).to_equal(["a.icns"])
+    @expect.expect(@fs.readdir(join(parts.engine, resources))).to_equal([
+      "proton",
+    ])
+  })
+}
+
+///|
+async test "an archive has the size and the SHA-256 of the list" {
+  with_folder(async fn(base) {
+    write(base, "app/a b.txt", "text")
+    let tar = find_tar()
+    for compression in [Normal, Compression::Fast] {
+      let archive = pack(tar, join(base, "app"), base, "a.tar.gz", compression)
+      @expect.expect(archive.size).to_equal(
+        @fs.file_size(join(base, "a.tar.gz")),
+      )
+      let out = join(base, "out")
+      @fs.mkdir(out)
+      run(tar, ["-xzf", join(base, "a.tar.gz"), "-C", out])
+      @expect.expect(@fs.read_file(join(out, "a b.txt")).text()).to_equal(
+        "text",
+      )
+      @fs.rmdir(out, recursive=true)
+    }
+  })
+}
+
+///|
+test "the list has the form that the command reads" {
+  let archive = file => { file, size: 4_000_000_000L, sha256: "ab", }
+  @expect.expect(
+    list_text("0.5.0", "linux-x64", archive("a"), archive("b"), "cef-1"),
+  ).to_equal(
+    (
+      #|{
+      #|  "format": 1,
+      #|  "version": "0.5.0",
+      #|  "platforms": {
+      #|    "linux-x64": {
+      #|      "app": {
+      #|        "file": "a",
+      #|        "size": 4000000000,
+      #|        "sha256": "ab"
+      #|      },
+      #|      "engine": {
+      #|        "id": "cef-1",
+      #|        "file": "b",
+      #|        "size": 4000000000,
+      #|        "sha256": "ab"
+      #|      }
+      #|    }
+      #|  }
+      #|}
+      #|
+    ),
+  )
+}
+
+///|
+/// Runs a test on Linux only.
+async fn on_linux(run : async (String) -> Unit) -> Unit {
+  guard @async.platform is Linux else { return }
+  with_folder(run)
+}
+
+///|
+/// Writes a script that a test can run.
+async fn write_script(folder : String, path : String, text : String) -> Unit {
+  write(folder, path, "#!/bin/sh\n\{text}\n")
+  @fs.chmod(join(folder, path), 0o755)
+}
+
+///|
+async test "the launcher gives the program its engine and its arguments" {
+  on_linux(async fn(base) {
+    write_script(
+      base, "built/app.exe", "printf '%s\\n' \"$0\" \"$PROTON_RUNTIME_ROOT\" \"$PROTON_SUBPROCESS_PATH\" \"$LD_LIBRARY_PATH\" \"$@\"",
+    )
+    write_script(base, "built/cef_process", ":")
+    write_script(base, "built/strip", ":")
+    let app = "\{base}/app"
+    assemble(
+      app,
+      binary="\{base}/built/app.exe",
+      subprocess="\{base}/built/cef_process",
+      strip="\{base}/built/strip",
+      // The test runs in the folder of the scripts.
+      icon_folder="../docs/assets/brand/icons",
+    )
+    @expect.expect(@fs.readdir("\{app}/icons").length()).to_equal(6)
+    let program = "\{app}/\{package_name}"
+    let link = "\{base}/link"
+    @fs.symlink(target=program, link)
+    for program in [program, link] {
+      let (code, out) = @process.collect_stdout(program, ["--folder", "/a b"], extra_env={
+        "LD_LIBRARY_PATH": "/mine",
+      })
+      @expect.expect(code).to_equal(0)
+      @expect.expect(out.text()).to_equal(
+        (
+          $|\{app}/bin/mission-control-desktop
+          $|\{app}/engine
+          $|\{app}/bin/cef_process
+          $|\{app}/engine/bin:/mine
+          $|--folder
+          $|/a b
+          $|
+        ),
+      )
+    }
+  })
+}
+
+///|
+async test "an engine has no debug data and not the same file two times" {
+  on_linux(async fn(base) {
+    let engine = "\{base}/engine"
+    write(engine, "bin/libcef.so", "\u{7F}ELF cef-1")
+    write(engine, "bin/icudtl.dat", "same")
+    write(engine, "bin/other.pak", "1234")
+    write(engine, "bin/snapshot.bin", "only here")
+    write(engine, "Resources/icudtl.dat", "same")
+    write(engine, "Resources/other.pak", "5678")
+    // `strip` of this test adds a text.
+    write_script(base, "strip", "printf ' stripped' >> \"$2\"")
+    complete_engine(engine, "\{base}/strip")
+    @expect.expect(@fs.read_file("\{engine}/bin/libcef.so").text()).to_equal(
+      "\u{7F}ELF cef-1 stripped",
+    )
+    @expect.expect(@fs.read_file("\{engine}/bin/other.pak").text()).to_equal(
+      "1234",
+    )
+    @expect.expect(@fs.read_file("\{engine}/bin/snapshot.bin").text()).to_equal(
+      "only here",
+    )
+    @expect.expect(kind_of("\{engine}/bin/icudtl.dat")).to_equal(Some(SymLink))
+    @expect.expect(@fs.realpath("\{engine}/bin/icudtl.dat")).to_equal(
+      "\{engine}/Resources/icudtl.dat",
+    )
+    // The ID can read the link.
+    @expect.expect(engine_id(engine).length()).to_equal(20)
+  })
+}

@@ -627,7 +627,8 @@ async test "desktop without an app names the web command" {
       None,
       ["desktop"],
       [
-        "mission-control: the desktop app is not installed", "Use the same UI in your browser: mission-control web",
+        "mission-control: the desktop app is not installed", "To install it: mission-control desktop install",
+        "Use the same UI in your browser: mission-control web",
       ],
     ),
     (
@@ -635,7 +636,7 @@ async test "desktop without an app names the web command" {
       ["desktop", "--instance", "dev"],
       [
         "mission-control: the desktop app is not installed", "MISSION_CONTROL_DESKTOP has the value '/opt/nope', and no app is there. It must be a complete path.",
-        "Use the same UI in your browser: mission-control web --instance dev",
+        "To install it: mission-control desktop install", "Use the same UI in your browser: mission-control web --instance dev",
       ],
     ),
   ]

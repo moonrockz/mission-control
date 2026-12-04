@@ -39,6 +39,17 @@ pub(all) struct DesktopRequest {
 }
 
 ///|
+/// `desktop install`: installs the desktop app.
+#derive(Eq, Debug)
+pub(all) struct DesktopInstallRequest {
+  instance : @app.InstanceName?
+  version : @contracts.Version?
+  /// The folder with the files of a release.
+  from : TargetPath?
+  format : OutputFormat
+}
+
+///|
 /// `serve`: runs the server in the foreground.
 #derive(Eq, Debug)
 pub(all) struct ServeRequest {
@@ -48,7 +59,7 @@ pub(all) struct ServeRequest {
 }
 
 ///|
-/// The options of `status`, `stop` and the `project` commands.
+/// The options of `status`, `stop`, `desktop update` and the `project` commands.
 #derive(Eq, Debug)
 pub(all) struct InstanceRequest {
   instance : @app.InstanceName?
@@ -142,6 +153,36 @@ fn parse_desktop(args : ArrayView[String]) -> DesktopRequest raise UsageError {
 }
 
 ///|
+fn parse_desktop_install(
+  args : ArrayView[String],
+) -> DesktopInstallRequest raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut instance = None
+  let mut version = None
+  let mut from = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--version" => {
+        let text = r.value(arg, inline)
+        version = Some(
+          @contracts.Version::Version(text) catch {
+            InvalidVersion(_) =>
+              raise InvalidValue(arg, text, "use a version such as 1.2.3")
+          },
+        )
+      }
+      "--from" => from = Some(TargetPath(r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  { instance, version, from, format, }
+}
+
+///|
 fn parse_serve(args : ArrayView[String]) -> ServeRequest raise UsageError {
   let { instance, port, format, .. } = parse_launch(args, WithPort)
   { instance, port, format, }
@@ -178,6 +219,12 @@ pub extend DesktopRequest with Eq::{not_equal, equal}
 
 ///|
 pub extend DesktopRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend DesktopInstallRequest with Eq::{not_equal, equal}
+
+///|
+pub extend DesktopInstallRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend ServeRequest with Eq::{not_equal, equal}

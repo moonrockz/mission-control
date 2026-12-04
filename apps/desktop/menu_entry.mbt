@@ -1,6 +1,6 @@
 ///|
 /// The entry of an installed app in the application menu of Linux, and the place of its
-/// icon. `mise run desktop:install` writes them.
+/// icon.
 #derive(Eq, Debug)
 struct MenuEntry {
   file : @core.FolderPath
@@ -10,21 +10,14 @@ struct MenuEntry {
 }
 
 ///|
-/// The entry of an app that is installed with these variables. There is none on Windows
-/// and macOS. There is also none when `MISSION_CONTROL_HOME` gives the base folder: the
-/// menu does not set this variable, so the app would use the default folder.
+/// The entry of an app in the data folder of the user, which these variables give.
 ///
 /// The name of the file and of the icon is the identifier of the app. Its windows have the
 /// same class, so the desktop knows which entry a window belongs to.
-pub fn MenuEntry::of_env(
+fn MenuEntry::of_env(
   place : InstallPlace,
-  platform : @core.Platform,
   env : Map[String, String],
-) -> MenuEntry? raise @core.BaseFolderError {
-  guard platform is Linux &&
-    env.get("MISSION_CONTROL_HOME") is (None | Some("")) else {
-    return None
-  }
+) -> MenuEntry raise @core.BaseFolderError {
   let data = @core.linux_data_folder(env)
   let id = app_identifier(place.instance())
   let program = place.program().to_string()
@@ -41,12 +34,12 @@ pub fn MenuEntry::of_env(
     $|StartupWMClass=\{id}
     $|StartupNotify=false
     $|
-  Some({
+  {
     file: from(data, "applications/\{id}.desktop"),
     text,
     icon_theme: from(data, "icons/hicolor"),
     icon_file: "\{id}.png",
-  })
+  }
 }
 
 ///|
@@ -85,15 +78,53 @@ pub fn MenuEntry::text(self : MenuEntry) -> String {
 }
 
 ///|
-/// The JSON form. `scripts/desktop-install.mbtx` reads it, because a script cannot import a
-/// module of the workspace. An icon of 48 pixels is at `48x48/apps/<icon_file>` in the
-/// folder `icon_theme`.
-pub impl ToJson for MenuEntry with fn to_json(self) {
-  {
-    "file": self.file.to_string(),
-    "text": self.text,
-    "icon_theme": self.icon_theme.to_string(),
-    "icon_file": self.icon_file,
+/// The folder of the icon theme. An icon of 48 pixels is at `48x48/apps/<icon_file>` in it.
+pub fn MenuEntry::icon_theme(self : MenuEntry) -> @core.FolderPath {
+  self.icon_theme
+}
+
+///|
+/// The name of the file of each icon.
+pub fn MenuEntry::icon_file(self : MenuEntry) -> String {
+  self.icon_file
+}
+
+///|
+/// How a user opens an installed app without a terminal.
+#derive(Eq, Debug)
+pub(all) enum AppEntry {
+  /// The base folder is the one of `MISSION_CONTROL_HOME`. A menu does not set this
+  /// variable, so the app would use the default folder.
+  NoEntry
+  /// A shortcut with this name in the Start menu of the user.
+  StartMenu(name~ : String)
+  /// The app is this bundle in the folder `Applications` of the user, and the folder of
+  /// the instance has a link to it. Spotlight does not show a link.
+  Applications(bundle~ : @core.FolderPath)
+  ApplicationMenu(MenuEntry)
+}
+
+///|
+/// The entry of an app that is installed with these variables.
+pub fn AppEntry::of_env(
+  place : InstallPlace,
+  platform : @core.Platform,
+  env : Map[String, String],
+) -> AppEntry raise @core.BaseFolderError {
+  guard env.get("MISSION_CONTROL_HOME") is (None | Some("")) else { NoEntry }
+  let name = window_title(place.instance())
+  match platform {
+    Windows => StartMenu(name~)
+    MacOs => {
+      guard env.get("HOME") is Some(home) && home != "" else {
+        raise MissingVariable("HOME")
+      }
+      let home = @core.FolderPath(home, platform) catch {
+        _ => raise NotAbsolute(variable="HOME", value=home)
+      }
+      Applications(bundle=from(home, "Applications/\{name}.app"))
+    }
+    Linux => ApplicationMenu(MenuEntry::of_env(place, env))
   }
 }
 
@@ -104,4 +135,7 @@ pub extend MenuEntry with Eq::{not_equal, equal}
 pub extend MenuEntry with @debug.Debug::{to_repr}
 
 ///|
-pub extend MenuEntry with ToJson::{to_json}
+pub extend AppEntry with Eq::{not_equal, equal}
+
+///|
+pub extend AppEntry with @debug.Debug::{to_repr}

@@ -14,12 +14,24 @@ pub(all) struct Host {
   clock : &@okf.Clock
   /// The servers of Mission Control and the browser.
   launcher : &Launcher
+  /// Gives what installs the desktop app, with the files from this source.
+  desktop_app : async (AppSource) -> &@desktop.DesktopProvider raise @desktop.ProviderError
   /// The path that the project list has for a folder of the user: the server follows each
   /// link when it adds a folder. A folder that cannot be read keeps its path.
   real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
   /// Writes a line at once, while a command runs. The lines of the outcome come after
   /// it.
   write : async (Out) -> Unit noraise
+}
+
+///|
+/// Where an installation gets the desktop app.
+#derive(Eq, Debug)
+pub(all) enum AppSource {
+  /// The releases of Mission Control.
+  Releases
+  /// The files of a release in this folder.
+  InFolder(@core.FolderPath)
 }
 
 ///|
@@ -86,6 +98,12 @@ fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {
 fn Writer::done(self : Writer, exit : ExitCode) -> Outcome {
   { lines: self.lines, exit, }
 }
+
+///|
+pub extend AppSource with Eq::{not_equal, equal}
+
+///|
+pub extend AppSource with @debug.Debug::{to_repr}
 
 ///|
 pub extend Out with Eq::{not_equal, equal}

@@ -35,6 +35,7 @@ pub(all) suberror BaseFolderError {
   MissingVariable(String)
   NotAbsolute(variable~ : String, value~ : String)
 }
+pub fn BaseFolderError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror FolderPathError {

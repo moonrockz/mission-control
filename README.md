@@ -9,7 +9,7 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 | `apps/cli` | `moonrockz/mission-control-cli` | The `mission-control` command |
 | `apps/web` | `moonrockz/mission-control-web` | Web UI written with [Rabbita](https://github.com/moonbit-community/rabbita). The server contains its script |
 | `apps/desktop-host` | `moonrockz/mission-control-desktop-host` | The desktop app: a [Proton](https://github.com/moonbit-community/proton) window on the server. It is not published |
-| `apps/desktop` | `moonrockz/mission-control-desktop` | The rules of the desktop app: its arguments, the file that names its instance and its identifier |
+| `apps/desktop` | `moonrockz/mission-control-desktop` | The rules of the desktop app: its arguments, its instance, its releases and the traits that install it |
 | `apps/tools` | `moonrockz/mission-control-tools` | The `mission-control-tools` command for consumer repositories, released separately as `tools-vX.Y.Z` |
 | `apps/openspec-ext` | `moonrockz/openspec-ext` | Shared OpenSpec schemas, safe installation, drift checks and agent setup |
 
@@ -121,6 +121,7 @@ mise run lint                  # yamllint, moon fmt --check, moon check
 mise run format                # moon fmt
 mise run validate              # package structure, versions and the UI bundle
 mise run web:bundle            # put the web UI in the server package
+mise run desktop:package       # build the desktop app and write the files of a release
 mise run desktop:install       # build the desktop app and install it for the instance dev
 mise run test                  # all targets
 mise run build                 # all targets

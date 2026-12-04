@@ -97,3 +97,21 @@ async fn serve(
     NotStarted(Other(reason)) | Ended(reason) => raise AppFailure(reason)
   }
 }
+
+///|
+/// Tells Proton where its helper is on macOS. Proton makes the path from the file name of
+/// the bundle, and the installation gives the bundle the name of its instance. A user can
+/// also change the name.
+async fn select_helper(program : @core.FolderPath) -> Unit noraise {
+  guard @desktop.bundle_contents(program, platform) is Some(contents) &&
+    @env.get_env_var(@desktop.subprocess_variable) is (None | Some("")) else {
+    return
+  }
+  let names = @fs.readdir("\{contents.to_string()}/Frameworks") catch {
+    // Proton says that it has no helper.
+    _ => return
+  }
+  if @desktop.bundle_helper(contents, names) is Some(helper) {
+    @env.set_env_var(@desktop.subprocess_variable, helper.to_string())
+  }
+}

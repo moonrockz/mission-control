@@ -103,6 +103,8 @@ async fn open_window(
     },
   }
   let server = source.get()
+  // The server comes first, so it does not get the variable.
+  select_helper(program)
   let start : WindowStart = match folder {
     Some(folder) => Recorded(show_folder(server, folder))
     None => Usual(usual_project(server, reads))

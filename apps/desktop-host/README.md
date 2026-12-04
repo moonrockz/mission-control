@@ -6,7 +6,7 @@ The module has its own `moon.work` and is not a member of the root one, because 
 
 ## What the app does
 
-1. It selects the instance: the option `--instance`, or else the variable `MISSION_CONTROL_INSTANCE`, or else the file `mission-control-instance.txt` next to the app, or else the channel of the build. When the file has no valid name, the app shows a message that names the file, and opens no window.
+1. It selects the instance: the option `--instance`, or else the variable `MISSION_CONTROL_INSTANCE`, or else the file `mission-control-instance.txt` of the app, or else the channel of the build. When the file has no valid name, the app shows a message that names the file, and opens no window.
 2. It finds the server of the instance, or starts one. The server is the same executable with `serve --instance NAME`, in its own process. It continues after the window closes. The app does not need the CLI.
 3. With `--folder PATH`, it adds and opens that project. Without it, it opens the nearest project that contains the working directory, or else the project that was opened last.
 4. It opens one window for each instance. A second start brings that window to the front. With a folder, the window also shows the project. When the page of the window is not connected yet, the server keeps the project for 1 minute and gives it to the page. When the window closes at that moment, the start tries again for 15 seconds and then opens its own window.
@@ -27,11 +27,17 @@ The app has no console window. A failure before the window opens shows in a mess
 | `linux_window.c` | Gives the windows their class and icon name on Linux, and gives the keyboard to the page |
 | `window_icon.c` | Gives the windows the icon of the program on Windows. `proton.project.json` names the icon files for the package |
 | `working_folder.c` | Makes the home folder the working directory of the window, so that a user can delete the folder in which the window started |
-| `place/` | A program that prints the place of an installed app and its entry in the application menu, for `scripts/desktop-install.mbtx` |
 
 ## Install
 
-`mise run desktop:install` builds the app and installs it for the instance `dev`, and `-- --instance NAME` selects another one. The app is then in `desktop/<instance>` below the base folder, and `mission-control desktop --instance NAME` starts it. On Windows and macOS, the task uses the commands of the next section. It also removes `proton-package.json` and writes `mission-control-instance.txt`. On Linux, Proton makes only an AppImage with its own engine, so the task puts the app together itself: a launcher, the program and `cef_process`, with a link to an engine that all instances share. See [the guide](../../docs/guides/desktop.md).
+`mise run desktop:install` builds the app and installs it for the instance `dev`, and `-- --instance NAME` selects another one. It uses two parts:
+
+- `scripts/desktop-package.mbtx` (`mise run desktop:package`) builds the app and writes the files of a release: an archive with the app, an archive with the browser engine, and the list `desktop.json`. On Windows and macOS, it uses the commands of the next section. On Linux, Proton makes only an AppImage with its own engine, so the script puts the app together itself: a launcher, the program and `cef_process`.
+- `mission-control desktop install --from FOLDER` installs these files. The code is in `apps/cli/archives`, and its rules are in `apps/desktop`. It puts the app and its engine together and writes `mission-control-instance.txt`. On macOS, this file is in `Contents/Resources` of the bundle, so the installation signs the bundle again on that Mac.
+
+[The guide](../../docs/guides/desktop.md) has the places of the app and its entries in the menus.
+
+On macOS, Proton makes the path of its helper program from the file name of the bundle. The installed bundle has another name than the one of Proton, and a user can change it. So the app looks for its helper in `Contents/Frameworks` and gives the path to Proton in `PROTON_SUBPROCESS_PATH`. A value that is there stays.
 
 ## Check, build and package
 

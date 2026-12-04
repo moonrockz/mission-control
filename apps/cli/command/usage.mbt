@@ -98,7 +98,24 @@ fn options_of(
           format,
         ],
       )
-    Desktop => ("[FOLDER]", [instance, format])
+    Desktop(Open) => ("[FOLDER]", [instance, format])
+    Desktop(Install) =>
+      (
+        "",
+        [
+          ("--instance NAME", "Install the app for this instance only"),
+          ("--version X.Y.Z", "Install this version, not the newest one"),
+          (
+            "--from FOLDER", "Use the files of a release in this folder, and no network",
+          ),
+          format,
+        ],
+      )
+    Desktop(Update) =>
+      (
+        "",
+        [("--instance NAME", "Update the app of this instance only"), format],
+      )
     Status => ("", [("--instance NAME", "Show this instance only"), format])
     Stop => ("", [instance, format])
     Serve => ("", [instance, port, format])

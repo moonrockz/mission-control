@@ -233,7 +233,16 @@ test "port 0 is a free port, and each other number is a port from 1 to 65535" {
 ///|
 test "an instance name breaks its rule" {
   for
-    command in ([Web, Desktop, Status, Stop, Serve] : Array[@contracts.Command]) {
+    command in (
+      [
+        Web,
+        Desktop(Open),
+        Desktop(Install),
+        Desktop(Update),
+        Status,
+        Stop,
+        Serve,
+      ] : Array[@contracts.Command]) {
     for name in ["../x", "Stable", "a".repeat(33), ""] {
       guard refusal(command, ["--instance", name])
         is Some(InvalidValue("--instance", value, _)) else {
@@ -247,10 +256,10 @@ test "an instance name breaks its rule" {
 ///|
 test "desktop takes a folder, an instance and the format" {
   assert_eq(
-    @request.Request::parse(Desktop, []),
+    @request.Request::parse(Desktop(Open), []),
     Desktop({ folder: None, instance: None, format: Text, }),
   )
-  let request = @request.Request::parse(Desktop, [
+  let request = @request.Request::parse(Desktop(Open), [
     "--instance", "review-42", "C:\\code\\docs", "--format=jsonl",
   ])
   assert_eq(
@@ -262,6 +271,43 @@ test "desktop takes a folder, an instance and the format" {
     }),
   )
   assert_eq(request.format(), Jsonl)
+}
+
+///|
+test "desktop install takes an instance, a version, a folder and the format" {
+  assert_eq(
+    @request.Request::parse(Desktop(Install), []),
+    DesktopInstall({ instance: None, version: None, from: None, format: Text, }),
+  )
+  let request = @request.Request::parse(Desktop(Install), [
+    "--version=0.6.0", "--from", "C:\\release", "--instance", "dev", "--format",
+    "jsonl",
+  ])
+  assert_eq(
+    request,
+    DesktopInstall({
+      instance: Some(@app.InstanceName("dev")),
+      version: Some(@contracts.Version::Version("0.6.0")),
+      from: Some(@request.TargetPath("C:\\release")),
+      format: Jsonl,
+    }),
+  )
+  assert_eq(request.format(), Jsonl)
+  assert_eq(
+    @request.Request::parse(Desktop(Update), ["--instance", "dev"]),
+    DesktopUpdate({ instance: Some(@app.InstanceName("dev")), format: Text, }),
+  )
+}
+
+///|
+test "a version that is not a version is a wrong use" {
+  for text in ["new", "v0.6.0", "0.6", ""] {
+    guard refusal(Desktop(Install), ["--version", text])
+      is Some(InvalidValue("--version", value, _)) else {
+      fail("no refusal of \{text}")
+    }
+    assert_eq(value, text)
+  }
 }
 
 ///|
@@ -289,9 +335,15 @@ test "each launch command refuses what it does not know" {
     (Web, ["--browser"], UnknownOption("--browser")),
     (Web, ["--no-open=x"], UnexpectedArgument("--no-open=x")),
     (Web, ["--port"], MissingValue("--port")),
-    (Desktop, ["a", "b"], UnexpectedArgument("b")),
-    (Desktop, ["--port", "1"], UnknownOption("--port")),
-    (Desktop, ["--no-open"], UnknownOption("--no-open")),
+    (Desktop(Open), ["a", "b"], UnexpectedArgument("b")),
+    (Desktop(Open), ["--port", "1"], UnknownOption("--port")),
+    (Desktop(Open), ["--no-open"], UnknownOption("--no-open")),
+    (Desktop(Install), ["a"], UnexpectedArgument("a")),
+    (Desktop(Install), ["--version"], MissingValue("--version")),
+    (Desktop(Install), ["--port", "1"], UnknownOption("--port")),
+    (Desktop(Update), ["a"], UnexpectedArgument("a")),
+    (Desktop(Update), ["--version", "0.6.0"], UnknownOption("--version")),
+    (Desktop(Update), ["--from", "a"], UnknownOption("--from")),
     (Status, ["a"], UnexpectedArgument("a")),
     (Status, ["--port", "1"], UnknownOption("--port")),
     (Stop, ["--no-open"], UnknownOption("--no-open")),

@@ -1,7 +1,7 @@
 ///|
 /// A command the CLI, the web UI and the desktop shell all understand. A
 /// command is a single word, such as `version`, or a noun and a verb, such as
-/// `kb validate`.
+/// `kb validate`. `desktop` is a command that also has verbs.
 #derive(Eq, Debug)
 pub(all) enum Command {
   Help
@@ -11,8 +11,8 @@ pub(all) enum Command {
   Project(ProjectCommand)
   /// Opens Mission Control in the browser.
   Web
-  /// Opens Mission Control in a window of the desktop app.
-  Desktop
+  /// Opens the desktop app, or installs it.
+  Desktop(DesktopCommand)
   /// Shows the instances that run.
   Status
   /// Stops the server of an instance.
@@ -67,6 +67,17 @@ pub(all) enum ProjectCommand {
 }
 
 ///|
+/// What the `desktop` command does with the desktop app.
+#derive(Eq, Debug)
+pub(all) enum DesktopCommand {
+  /// `desktop`: opens Mission Control in a window.
+  Open
+  Install
+  /// `desktop update`, with the other name `desktop upgrade`.
+  Update
+}
+
+///|
 /// A noun that groups commands. The help text lists each noun once.
 #derive(Eq, Debug)
 pub(all) enum Noun {
@@ -104,7 +115,9 @@ pub let commands : ReadOnlyArray[Command] = [
   Project(List),
   Project(Show),
   Web,
-  Desktop,
+  Desktop(Open),
+  Desktop(Install),
+  Desktop(Update),
   Status,
   Stop,
   Serve,
@@ -153,7 +166,13 @@ pub fn Command::parse(
     Some("help" | "--help" | "-h") => (Help, args[1:])
     Some("version" | "--version" | "-V") => (Version, args[1:])
     Some("web") => (Web, args[1:])
-    Some("desktop") => (Desktop, args[1:])
+    // Another word is a folder to open.
+    Some("desktop") =>
+      match args.get(1) {
+        Some("install") => (Desktop(Install), args[2:])
+        Some("update" | "upgrade") => (Desktop(Update), args[2:])
+        _ => (Desktop(Open), args[1:])
+      }
     Some("status") => (Status, args[1:])
     Some("stop") => (Stop, args[1:])
     Some("serve") => (Serve, args[1:])
@@ -237,7 +256,9 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Web => ["web"]
-    Desktop => ["desktop"]
+    Desktop(Open) => ["desktop"]
+    Desktop(Install) => ["desktop", "install"]
+    Desktop(Update) => ["desktop", "update"]
     Status => ["status"]
     Stop => ["stop"]
     Serve => ["serve"]
@@ -251,10 +272,11 @@ pub fn Command::path_text(self : Command) -> String {
 }
 
 ///|
-/// The noun that the command belongs to. A single word, such as `web`, has none.
+/// The noun that the command belongs to. A single word, such as `web`, has none, and
+/// `desktop` with its verbs is no noun, because it is also a command.
 pub fn Command::noun(self : Command) -> Noun? {
   match self {
-    Help | Version | Web | Desktop | Status | Stop | Serve => None
+    Help | Version | Web | Desktop(_) | Status | Stop | Serve => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
     Kb(Profiles(_)) => Some(KbProfiles)
@@ -290,7 +312,9 @@ pub fn Command::description(self : Command) -> String {
     Project(List) => "List the projects"
     Project(Show) => "Show the details of one project"
     Web => "Open Mission Control in the browser"
-    Desktop => "Open Mission Control in a window"
+    Desktop(Open) => "Open Mission Control in a window"
+    Desktop(Install) => "Install the desktop app"
+    Desktop(Update) => "Update the desktop app"
     Status => "Show the instances of Mission Control that run"
     Stop => "Stop Mission Control"
     Serve => "Run the server of Mission Control in this terminal"
@@ -522,6 +546,12 @@ pub extend ProjectCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend ProjectCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend DesktopCommand with Eq::{not_equal, equal}
+
+///|
+pub extend DesktopCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend Noun with Eq::{not_equal, equal}

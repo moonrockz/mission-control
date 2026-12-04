@@ -134,6 +134,13 @@ pub fn Record::payload(self : Record) -> Json {
       fields["address"] = Json::string(d.address.to_string())
       put_some(fields, "project", d.project.map(id => id.to_json()))
     }
+    DesktopInstalled(d) => {
+      fields["instance"] = d.instance.to_json()
+      put_some(fields, "version", d.version.map(version => version.to_json()))
+      fields["program"] = Json::string(d.program)
+      fields["changed"] = Json::boolean(d.changed)
+      put_some(fields, "replaced", d.replaced.map(version => version.to_json()))
+    }
     ServerStatus(s) => {
       fields["instance"] = s.instance.to_json()
       fields["version"] = s.version.to_json()

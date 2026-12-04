@@ -9,6 +9,7 @@ import {
   "moonrockz/mission-control-contracts@0.5.0",
   "moonrockz/mission-control-cli@0.5.0",
   "moonrockz/mission-control-server@0.5.0",
+  "moonrockz/mission-control-desktop@0.5.0",
   "moonrockz/mdc@0.5.0",
   "moonrockz/ears@0.5.0",
   "moonrockz/okf@0.5.0",

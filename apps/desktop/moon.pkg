@@ -1,10 +1,14 @@
 import {
+  "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-desktop" @desktop,
+  "moonbitlang/async",
+  "moonbitlang/core/double",
 } for "test"
