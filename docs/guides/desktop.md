@@ -99,6 +99,31 @@ Do not give the app in `~/Applications` another name. It still opens from the Fi
 If you set `MISSION_CONTROL_HOME`, the complete app is below that folder, and the
 system shows no entry for it.
 
+## Find the cause of a problem
+
+`desktop install` and `desktop update` write their steps to a log. After a failure, the
+command prints the folder of the log:
+
+| System | Folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\moonrockz\mission-control\logs` |
+| macOS | `~/Library/Application Support/moonrockz/mission-control/logs` |
+| Linux | `~/.local/share/moonrockz/mission-control/logs` |
+
+With `MISSION_CONTROL_HOME`, it is `logs` in that folder. The log has each address, the
+proxy that the command used and the cause of a failure. It has no password and no query of
+an address. The command starts a new file each day, with the date in its name, and keeps
+the 31 newest files.
+
+`--verbose` also prints the steps, with more details:
+
+```shell
+mission-control desktop install --verbose
+```
+
+The setting `logging.level` gives the lowest level in the file. `debug` has the same details
+as `--verbose`. See [the configuration guide](../../apps/cli/settings/README.mbt.md).
+
 ## Open the window
 
 ```shell

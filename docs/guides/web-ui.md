@@ -140,7 +140,7 @@ your user can read them.
 | `server.lock` | nothing. The server locks it, so an instance has one server only. |
 
 The desktop app of an instance is in `desktop/<name>` below the base folder, if you
-[installed one](desktop.md).
+[installed one](desktop.md). The log of these installations is in `logs`.
 
 ### Use another base folder
 

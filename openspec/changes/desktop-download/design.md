@@ -223,7 +223,9 @@ A trial showed two problems with more than one app in `~/Applications`:
 
 ### LOG-1. Events and their places
 
-`ArchiveProvider` and `Downloads` get a `&Logger` of `moon-lander-logging`. The command makes one log session for `install` and `update`, with the file set `mission-control` in the folder `logs`, and with standard error when the user gives `--verbose`. Each address goes through one function that keeps the scheme, the host and the path. GitHub has a token in the query of its redirect.
+`ArchiveProvider` and `Downloads` get a `&Logger` of `moon-lander-logging`. The command makes one log session for `install` and `update`, with the file set `mission-control` in the folder `logs`, and with standard error when the user gives `--verbose`. The log starts after the command read its settings, so a wrong setting is only on standard error. With `--verbose`, the steps replace the progress line. The pure command gets the log from its host, so a test reads the events from memory. Each address goes through one function that keeps the scheme, the host and the path. GitHub has a token in the query of its redirect.
+
+The command writes to standard error with `moonbitlang/core/async/stdio`, as the log does. The package `moonbitlang/async/stdio` has its own lock, and a trial with both ended the program when they wrote at the same time.
 
 `server.log` does not change, because a start reads its last lines.
 
