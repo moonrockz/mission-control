@@ -11,7 +11,7 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 
 - [x] 2.1 Propose an OpenSpec change in moon-lander that changes `logging-sinks`: the runtime on wasm with `moonrun`, and an ownership that ends with the process on native and wasm. Verify with `openspec validate --strict` there.
 - [x] 2.2 Make both changes. Verify with the tests of the runtime on native, wasm and js, and with a test that kills a process during a write and then starts a new writer.
-- [ ] 2.3 After the user approves the merge and the release, use the new version of the logging and configuration modules in `apps/cli`. Verify with `mise run test` and `mise run test:launch`.
+- [x] 2.3 After the user approves the merge and the release, use the new version of the logging and configuration modules in `apps/cli`. Verify with `mise run test` and `mise run test:launch`.
 
 ## 3. Traits and rules of the app
 
@@ -44,7 +44,7 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 
 ## 7. Log
 
-- [ ] 7.1 Give the provider and the downloads a logger, and write the log file and the output of `--verbose`. Verify with a logger in memory that no login and no query of an address is in an event, and with the real command on native and wasm that a run after Ctrl+C writes its log.
+- [x] 7.1 Give the provider and the downloads a logger, and write the log file and the output of `--verbose`. Verify with a logger in memory that no login and no query of an address is in an event, and with the real command on native and wasm that a run after Ctrl+C writes its log.
 - [ ] 7.2 Describe the log in the guide. Verify that the paths in the guide are the ones that the command prints on each system.
 
 ## 8. Release
