@@ -52,8 +52,8 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 - [x] 8.1 Add the build jobs and the check jobs for the three platforms to the Release workflow, with the files in `dist/` and in `checksums.txt`. Verify with a run with `dry_run` that each check job passes.
 - [x] 8.2 Let `release:github` and `release:status` need the files of the app. Verify with the script tests for a release without `desktop.json`.
 - [x] 8.3 Change the guide, the front page of the docs site and the README files from "build the app" to `mission-control desktop install`, with the folders to delete, the hosts for a proxy and Smart App Control. Correct the list of published modules in AGENTS.md. Verify with `mise run check:site` and `mise run test:site`.
-- [ ] 8.4 Build the command for Linux x64 with glibc, with the static one in its own file, and check an encrypted connection in the workflow. Verify with the script tests and with a run with `dry_run`, also on a Linux machine that is not a runner.
-- [ ] 8.5 Check the complete change: `mise run check`, `mise run test:scripts` and `openspec validate --all --strict`, and an installation from the files of the `dry_run` on Windows, on a Mac and on Linux x64.
+- [x] 8.4 Build the command for Linux x64 with glibc, with the static one in its own file, and check an encrypted connection in the workflow. Verify with the script tests and with a run with `dry_run`, also on a Linux machine that is not a runner.
+- [x] 8.5 Check the complete change: `mise run check`, `mise run test:scripts` and `openspec validate --all --strict`, and an installation from the files of the `dry_run` on Windows, on a Mac and on Linux x64.
 
 ## Workflow follow-up
 
