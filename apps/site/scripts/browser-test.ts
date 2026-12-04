@@ -303,10 +303,9 @@ try {
     await copy.click();
     await copyPage.waitForSelector('.copy-button[data-tooltip="Copied"]', { timeout: 2000 }).catch(() => {});
     check((await copy.getAttribute('data-tooltip')) === 'Copied', 'the tooltip says "Copied" after a click');
-    check(
-      (await copyPage.evaluate(() => navigator.clipboard.readText())) === code,
-      'the copy button puts the text of the code block on the clipboard',
-    );
+    // The clipboard of Windows ends each line with CR LF.
+    const copied = (await copyPage.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n');
+    check(copied === code, 'the copy button puts the text of the code block on the clipboard');
   }
   await copyContext.close();
 

@@ -64,7 +64,9 @@ fn split_tree(args : Array[String]) -> (Array[String], String?) raise SiteError 
   while i < args.length() {
     if args[i] == "--tree" {
       guard i + 1 < args.length() else {
-        raise SiteError("`--tree` needs a tree: `next` or a minor line. \{usage}")
+        raise SiteError(
+          "`--tree` needs a tree: `next` or a minor line. \{usage}",
+        )
       }
       tree = Some(args[i + 1])
       i += 2
@@ -223,7 +225,9 @@ suberror BrowserPortError {
 }
 
 ///|
-fn BrowserPort::BrowserPort(text : String) -> BrowserPort raise BrowserPortError {
+fn BrowserPort::BrowserPort(
+  text : String,
+) -> BrowserPort raise BrowserPortError {
   guard text != "" && text.iter().all(c => c >= '0' && c <= '9') else {
     raise InvalidBrowserPort(text)
   }
@@ -543,19 +547,19 @@ async fn run_step(step : Step) -> Int32 {
         // The group stops the server when the test ends. `moonx` runs the script in its own
         // process, so the server stops with it.
         group.spawn_bg(no_wait=true, () => {
-          ignore(
-            @process.run(
-              "moonx",
-              [
-                "scripts/serve-site.mbtx",
-                "--no-watch",
-                "--port",
-                port.to_string(),
-              ],
-              stdout=@stdio.stdout,
-              stderr=@stdio.stderr,
-            ),
+          let code = @process.run(
+            "moonx",
+            [
+              "scripts/serve-site.mbtx",
+              "--no-watch",
+              "--port",
+              port.to_string(),
+            ],
+            stdout=@stdio.stdout,
+            stderr=@stdio.stderr,
           )
+          // Without a server, the test would wait some minutes for its first answer.
+          raise SiteError("the site server ended with exit code \{code}")
         })
         @process.run(
           "node",
@@ -568,6 +572,10 @@ async fn run_step(step : Step) -> Int32 {
           stderr=@stdio.stderr,
         )
       }) catch {
+        SiteError(message) => {
+          eprintln("❌ \{step.name}: \{message}")
+          return 1
+        }
         error => {
           eprintln("❌ \{step.name}: \{error}")
           return 1
