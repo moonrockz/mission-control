@@ -25,9 +25,17 @@ jobs:
     name: Lint and validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+      key: ${{ steps.scope.outputs.key }}
+      macos-scope: ${{ steps.macos-scope.outputs.scope }}
+      macos-key: ${{ steps.macos-scope.outputs.key }}
     steps:
+      # The second commit is the base that the scope compares with.
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
 
       - name: Install mise and the pinned toolchain
         uses: ./.github/actions/setup
@@ -35,16 +43,29 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           include-task-tools: 'true'
 
+      - name: Find out what the other jobs must test
+        id: scope
+        uses: ./.github/actions/scope
+        with:
+          record: ci
+
+      - name: Find out if the macOS tests must run
+        id: macos-scope
+        uses: ./.github/actions/scope
+        with:
+          record: ci-macos
+
       - name: Lint
         run: mise run lint
 
-      - name: Validate package structure
+      - name: Validate the packages and the requirements
         run: mise run validate
 
   build:
     name: Build (${{ matrix.target }})
     runs-on: ubuntu-latest
     needs: [lint]
+    if: needs.lint.outputs.scope != 'specs'
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -66,6 +87,7 @@ jobs:
     name: Test (${{ matrix.target }})
     runs-on: ubuntu-latest
     needs: [lint]
+    if: needs.lint.outputs.scope != 'specs'
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -86,6 +108,7 @@ jobs:
   build-windows:
     name: Build (windows-x64)
     needs: [lint]
+    if: needs.lint.outputs.scope != 'specs'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -116,6 +139,7 @@ jobs:
     name: Cross-build release outputs
     runs-on: ubuntu-latest
     needs: [lint, build-windows]
+    if: needs.lint.outputs.scope != 'specs'
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -147,6 +171,7 @@ jobs:
     name: Test native (zig)
     runs-on: ubuntu-latest
     needs: [lint]
+    if: needs.lint.outputs.scope != 'specs'
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -164,6 +189,7 @@ jobs:
     name: Test task scripts
     runs-on: ubuntu-latest
     needs: [lint]
+    if: needs.lint.outputs.scope != 'specs'
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -181,6 +207,7 @@ jobs:
     name: Test browser (chromium, webkit, firefox)
     runs-on: ubuntu-latest
     needs: [lint]
+    if: needs.lint.outputs.scope != 'specs'
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -209,6 +236,7 @@ jobs:
     name: Test Rego policy modules
     runs-on: ubuntu-latest
     needs: [lint]
+    if: needs.lint.outputs.scope != 'specs'
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -223,105 +251,55 @@ jobs:
       - name: Run the policy modules in the OPA SDKs
         run: mise run test:rego-wasm
 
-  # The launch scenarios with the real command. The servers, the background processes and the
-  # file access are different on each system. A failed scenario prints the log of its server
-  # with the tokens hidden, so the job uploads nothing.
-  test-launch:
-    name: Test launch (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  # The tests that are different on each system. `ci-ok` needs the group for Linux and Windows.
+  smoke-tests:
+    name: Smoke tests
     needs: [lint]
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+    if: needs.lint.outputs.scope != 'specs'
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      runners: '["ubuntu-latest", "windows-latest"]'
 
-      - name: Install mise and the pinned toolchain
-        if: runner.os != 'Windows'
-        uses: ./.github/actions/setup
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # The setup action is for Linux and macOS. The scenarios need only MoonBit.
-      - name: Install the pinned MoonBit toolchain
-        if: runner.os == 'Windows'
-        uses: hustcer/setup-moonbit@v1
-        with:
-          version: '1.0.0-rc1+3c0520448'
-          core-version: '1.0.0-rc1+3c0520448'
-
-      - name: Update the registry
-        if: runner.os == 'Windows'
-        run: moon update
-
-      - name: Run the launch scenarios with the native build
-        run: moonx scripts/test-launch.mbtx native
-
-      - name: Run the launch scenarios with the wasm build
-        if: ${{ !cancelled() }}
-        run: moonx scripts/test-launch.mbtx wasm
-
-      # The installation of the desktop app replaces files, reads links and looks for programs
-      # that run, so each system has its own code.
-      - name: Test the installation of the desktop app with the native build
-        if: ${{ !cancelled() }}
-        run: moon test apps/cli/archives --deny-warn --target native
-
-      - name: Test the installation of the desktop app with the wasm build
-        if: ${{ !cancelled() }}
-        run: moon test apps/cli/archives --deny-warn --target wasm
-
-  # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
-  # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
-  # prebuild of Proton needs no CEF SDK. Each system has its own part of message_box.c.
-  check-desktop:
-    name: Check desktop app (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  # GitHub often has no free macOS machine, and cancels a job that waits for 15 minutes. So `ci-ok` does not need
+  # this group, and a merge does not wait for it. Its failure is red in the pull request and on main, and a
+  # release needs the same tests.
+  smoke-tests-macos:
+    name: Smoke tests (macOS)
     needs: [lint]
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    if: needs.lint.outputs.macos-scope != 'specs'
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      runners: '["macos-latest"]'
+
+  # The record for `macos-scope`. A push that cancels the macOS tests leaves no record, so the next run has them.
+  macos-passed:
+    name: Record the macOS result
+    runs-on: ubuntu-latest
+    needs: [lint, smoke-tests-macos]
+    if: github.event_name == 'pull_request' && needs.lint.outputs.macos-scope == 'full'
+    timeout-minutes: 5
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - name: Write the record
+        run: date > passed.txt
 
-      - name: Install the pinned MoonBit toolchain
-        uses: hustcer/setup-moonbit@v1
+      - name: Save the record
+        uses: actions/cache/save@v4
         with:
-          version: '1.0.0-rc1+3c0520448'
-          core-version: '1.0.0-rc1+3c0520448'
+          path: passed.txt
+          key: ${{ needs.lint.outputs.macos-key }}
 
-      - name: Update the registry
-        run: moon update
-
-      # Each runner has clang. The header moonbit.h comes with the toolchain.
-      - name: Check the syntax of the C files
-        working-directory: apps/desktop-host
-        shell: bash
-        run: |
-          include="$(dirname "$(command -v moon)")/../include"
-          clang -fsyntax-only -Wall -Wextra -Werror -I "$include" ./*.c
-
-      - name: Check the types of the desktop app
-        working-directory: apps/desktop-host
-        env:
-          PROTON_CEF_SETUP_BOOTSTRAP: '1'
-        run: moon check --deny-warn --target native
-  # The docs site. It runs on each pull request with no path filter, because a path-filtered
-  # required check stays pending on other pull requests. It builds the site and does not deploy it.
+  # The docs site. The workflow has no path filter, because a path-filtered required check stays
+  # pending on other pull requests. The job builds the site and does not deploy it.
   site:
     name: Site
     needs: [lint]
+    if: needs.lint.outputs.scope != 'specs'
     uses: ./.github/workflows/site-build.yml
     with:
       pages: false
 
-  # The only check that branch protection needs. Add every new job to `needs`.
+  # The only check that the rule for main needs. Add every new job to `needs`. A job without new code to test is
+  # skipped, and that is no failure. `scripts/ci-scope.mbtx` tests the list and the conditions.
   # `if: always()` is required: without it this job is skipped when a needed job fails, and
   # GitHub counts a skipped required check as passed.
   ci-ok:
@@ -339,8 +317,7 @@ jobs:
       - test-scripts
       - test-browser
       - test-rego-wasm
-      - test-launch
-      - check-desktop
+      - smoke-tests
       - site
     steps:
       - name: Check that every job passed or was skipped
@@ -356,3 +333,21 @@ jobs:
             exit 1
           fi
           echo "All CI jobs passed or were skipped."
+
+      # The next run of this pull request skips the tests when it has the same code. Only a complete result counts.
+      - name: Write the record
+        id: record
+        if: github.event_name == 'pull_request' && needs.lint.outputs.scope == 'full'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          date > passed.txt
+          complete="$(jq -r 'all(.[]; .result == "success")' <<<"$NEEDS")"
+          echo "complete=$complete" >> "$GITHUB_OUTPUT"
+
+      - name: Save the record
+        if: steps.record.outputs.complete == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: passed.txt
+          key: ${{ needs.lint.outputs.key }}

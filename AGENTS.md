@@ -27,6 +27,16 @@ Write task and automation scripts in MoonBit, as standalone `.mbtx` scripts, not
 
 `pkgs/server/ui/bundle.mbt` is the minified script of `apps/web`. `mise run web:bundle` makes it. Run it after each change of `apps/web`, of a package that it uses, or of the MoonBit or Bun version, and commit the file with the change. `mise run validate` fails when the file is old. A comment can also change the script, because it has the line numbers of some calls. Do not edit the file, and do not merge it by hand: run the task again. The task also writes the page icon into `pkgs/server/ui/icon.mbt`, from `docs/assets/brand/icons/favicon-32.png`.
 
+## CI checks
+
+- `ci-ok` is the only check that a merge into `main` needs. It includes each CI job except the smoke tests on macOS, because GitHub often has no free macOS machine. Add each new job of `ci.yml` to `needs` of `ci-ok`. `scripts/ci-scope.mbtx` tests this list.
+- `.github/workflows/smoke-tests.yml` has the tests that are different on each system. CI runs them for Linux and Windows in `smoke-tests`, and for macOS in `smoke-tests-macos`. A failure on macOS does not stop a merge, but it stops the next release. Look at it before you merge.
+- A run without new code runs only lint and validate, and skips each other job. A run has no new code when it changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`, or when the same code already passed in the same pull request. `.github/actions/scope` decides this, and each job reads the answer in its `if`. A pull request from a fork with code always runs in full.
+- After a revert on `main`, update each open branch that has the reverted commits before you merge it. Its old result can be from a light run.
+- Push a tick in `tasks.md` after the checks of the code passed, not before. A new push cancels the older run, and code without a result runs again.
+- A test that reads the real `openspec/` folder must be in `mise run validate:openspec`, because no other test runs for a change of only requirements.
+- An administrator can merge a pull request without `ci-ok`, for example when GitHub has no Windows machine. Only the owner of the repository decides this. An agent must not do it without a request.
+
 ## Working rules
 
 - Commits use Conventional Commits, in plain English, with no AI attribution and no `Co-Authored-By` lines.
@@ -125,7 +135,7 @@ skill. Report these as problems:
 - The Copilot coding agent runs `.github/workflows/copilot-setup-steps.yml`, which installs the pinned toolchain with the shared setup action.
 - `mise run openspec:setup` checks the schema and regenerates the core agent skills with isolated global preferences.
 - Do not edit the generated skill files. To upgrade OpenSpec, change its version in `.config/mise/config.toml` and run `mise install`. Then run `openspec update`, which regenerates the files for every agent.
-- Run `openspec validate --all --strict` before you push a change to `openspec/`.
+- Run `mise run validate:openspec` before you push a change to `openspec/`. `mise run validate` includes it.
 - Write each requirement sentence in EARS form, such as `WHEN <trigger>, the <system> SHALL <response>`. The OKF OpenSpec profile checks this (`openspec-requirement-not-ears`) in `tests/okf-openspec-acceptance`. When a requirement names its subject without a determiner, such as `Text comparison SHALL ...`, add the system noun to `openspec/ears.yaml`.
 - Write designs in Markdown, as `design.md`. The schema is `mission-control`, in `openspec/schemas/mission-control/`. It has the guidance of the shared `html-design` schema, but its design is Markdown. When you change guidance that fits both, change both. Some archived changes have a `design.html` from the earlier `html-design` schema. Keep those files as they are.
 
@@ -166,12 +176,13 @@ Mission Control publishes to mooncakes.io and GitHub Releases, and records every
 - All modules except `apps/tools` share one version, also `apps/desktop-host`. The root `moon.mod` is the source of truth. `mise run validate:versions` fails when a module, a sibling import or the contract version text (`current_version` in `pkgs/contracts`) has another version. `moonx scripts/versions.mbtx set X.Y.Z` rewrites them. The first release is `0.0.1`.
 - To release, run `mise run release:prepare [X.Y.Z]` on a clean working tree. It computes the next version with git-cliff (`cliff.toml`), sets the version everywhere, writes the UI bundle, prepends the section to `CHANGELOG.md`, commits `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft pull request. `--local` stops before the push.
 - Replace the highlights comment in `CHANGELOG.md` with a few sentences. Push, then run `mise run release:refresh`. Then merge. Do not bump the version in another pull request.
-- The merge changes `moon.mod` on main, so the Release workflow (`.github/workflows/release.yml`) runs. The jobs are `plan`, `validate`, `build-windows`, `build-desktop`, `build`, `smoke`, `smoke-desktop`, `smoke-engine`, `publish` and `release`.
+- The merge changes `moon.mod` on main, so the Release workflow (`.github/workflows/release.yml`) runs. The jobs are `plan`, `validate`, `build-windows`, `build-desktop`, `build`, `smoke`, `smoke-desktop`, `smoke-engine`, `smoke-tests`, `publish` and `release`.
 - `build` cross-compiles four native binaries with `moonx moonrockz/zig-cross@0.4.1`. Windows is built on a Windows runner. A cross-built Windows binary reads its arguments wrongly.
 - `build-desktop` builds the app on a machine of each platform, and `mise run release:desktop` adds the files to `dist/` with one `desktop.json`. `smoke-desktop` installs the app from `dist/` with the command of the release and starts its server.
 - `build` also makes `rego-engine-vX.Y.Z.wasm`. `smoke-engine` checks the checksums of `dist/` and runs Rego policy modules with this engine in the OPA SDK for npm.
-- `publish` needs the `MOONCAKES_USER_TOKEN` org secret. It runs after `smoke`, `smoke-desktop` and `smoke-engine`. A mooncakes.io version is permanent.
-- A pull request that changes a release file, and a manual run with `dry_run`, run the jobs before `publish` only. They never publish and never create a release.
+- `smoke-tests` runs the launch scenarios and the desktop checks on macOS and Windows, because a pull request can be merged without the macOS result.
+- `publish` needs the `MOONCAKES_USER_TOKEN` org secret. It runs after `smoke`, `smoke-desktop`, `smoke-engine` and `smoke-tests`. A mooncakes.io version is permanent.
+- A pull request that changes a release file, and a manual run with `dry_run`, run the jobs before `publish` only. They never publish and never create a release. A pull request does not run them again for the same code after they passed.
 - A new push to a pull request cancels its older CI and Release runs. Runs on main, manual runs and releases are never cancelled this way.
 - **Re-run failed jobs.** After a transient failure, use "Re-run failed jobs" on the run. `publish` skips a version that is already published. `release` uploads only the missing assets.
 - Write commit and pull request titles for the changelog: the squash-merge title is the changelog line.

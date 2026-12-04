@@ -1,6 +1,6 @@
 name: Site build
 
-# Builds the docs site. CI calls it for each pull request with `pages: false`, so ci-ok covers it.
+# Builds the docs site. CI calls it with `pages: false` for each run with new code, so ci-ok covers it.
 # The Site workflow calls it on main with `pages: true` and deploys the result.
 # The build is the `next` tree for `main` at /mission-control/next/.
 # With `pages: true` it adds the site asset of the newest release of each minor line, the root

@@ -1,10 +1,15 @@
 name: Site
 
 # Deploys the docs site from main. Pull requests and the merge queue build the site through CI
-# (site-build.yml) and do not deploy it.
+# (site-build.yml) and do not deploy it. The site shows no requirement file, so a push of only these files does
+# not deploy it. `scripts/ci-scope.mbtx` has the same list.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - openspec/changes/**
+      - openspec/specs/**
+      - openspec/ears.yaml
   workflow_dispatch:
 
 permissions:
