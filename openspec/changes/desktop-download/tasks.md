@@ -22,9 +22,9 @@ Group 2 is work in the repository `moonrockz/moon-lander`. Groups 3 and 4 are th
 ## 4. One installer in the command
 
 - [x] 4.1 Add `desktop install` with `--from`, `--instance` and `--version` and `desktop update` to the contracts, the parser and the help text. Verify with unit tests for `desktop ./install`, `upgrade`, and each wrong argument.
-- [ ] 4.2 Move the parts of `scripts/desktop-install.mbtx` that change the machine into `ArchiveProvider`, with the source of a folder. Verify that each installer test of the script is now a test of the package and passes on Windows, macOS and Linux, also on wasm.
-- [ ] 4.3 Make the script build the files of a release, and install them with `--from`. Verify `mise run desktop:install` on Windows, on a Mac and on Linux x64, with an update, an app that runs and a second instance.
-- [ ] 4.4 Add the shortcut on Windows and the folder `~/Applications` on macOS, with the name of the instance in the bundle and the search for the helper of Proton (INS-3). Verify with tests for the names, another app with the same name and a trial folder, and by hand in both menus, with two instances and a bundle with another name on a Mac.
+- [x] 4.2 Move the parts of `scripts/desktop-install.mbtx` that change the machine into `ArchiveProvider`, with the source of a folder. Verify that each installer test of the script is now a test of the package and passes on Windows, macOS and Linux, also on wasm.
+- [x] 4.3 Make the script build the files of a release, and install them with `--from`. Verify `mise run desktop:install` on Windows, on a Mac and on Linux x64, with an update, an app that runs and a second instance.
+- [x] 4.4 Add the shortcut on Windows and the folder `~/Applications` on macOS, with the name of the instance in the bundle and the search for the helper of Proton (INS-3). Verify with tests for the names, another app with the same name and a trial folder, and by hand in both menus, with two instances and a bundle with another name on a Mac.
 - [x] 4.5 Add the record `desktop.installed` with its schema, and the messages of both commands. Verify with tests of the commands with a provider in memory, for each scenario of `cli/desktop-install` that needs no network.
 - [x] 4.6 Update the guide of the desktop window, `apps/desktop-host/README.md` and AGENTS.md for the new place of the installer. Verify with `mise run lint` and `mise run validate`.
 

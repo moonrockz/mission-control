@@ -28,6 +28,34 @@ async test "the apps share an engine" {
 }
 
 ///|
+async test "an installation repairs a damaged engine for all apps" {
+  on_linux(base => {
+    let built = build(base, "1.0.0")
+    install(base, "dev", built) |> ignore
+    install(base, "review-42", built) |> ignore
+    let engine = engine_in(base, "cef-1")
+    let library = join(engine, "cef/bin/lib.bin")
+    let damages : Array[async () -> Unit] = [
+      () => @fs.remove(library),
+      () => @fs.write_file(library, "c", create_mode=CreateOrTruncate),
+      () => @fs.remove(join(engine, engine_size_file)),
+      () => remove_tree(engine),
+    ]
+    for damage in damages {
+      damage()
+      assert_eq(install(base, "dev", built), [
+        "app.tar.gz", "engine.tar.gz", "replace", "1.0.0",
+      ])
+      assert_eq(read(library), "cef-1")
+      assert_eq(@fs.realpath(join(base, "desktop/review-42/engine")), engine)
+      assert_eq(@fs.exists("\{engine}.damaged"), false)
+      // The engine is complete now.
+      assert_eq(install(base, "review-42", built)[0], "keep cef-1")
+    }
+  })
+}
+
+///|
 async test "an engine stays until no app uses it" {
   on_linux(base => {
     let old = engine_in(base, "cef-1")

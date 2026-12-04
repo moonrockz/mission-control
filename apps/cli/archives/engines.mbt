@@ -38,9 +38,36 @@ async fn Site::move_app(self : Site, move_it : async () -> Unit) -> Unit {
 }
 
 ///|
+/// The file in the folder of an engine with the number of bytes of all other files.
+let engine_size_file : String = "mission-control-engine-size.txt"
+
+///|
+/// Writes the size into a new engine, before it comes to its place.
+async fn write_engine_size(folder : String) -> Unit {
+  let size = tree_size(folder)
+  @fs.write_file(
+    join(folder, engine_size_file),
+    size.to_string(),
+    create_mode=CreateNew,
+  )
+}
+
+///|
+/// False for an engine with a file that is missing or not complete. No app starts with it.
+async fn is_complete_engine(folder : String) -> Bool {
+  let file = join(folder, engine_size_file)
+  let text = @fs.read_file(file).text() catch {
+    error if @async.is_being_cancelled() => raise error
+    _ => return false
+  }
+  (tree_size(folder) - tree_size(file)).to_string() == text
+}
+
+///|
 /// Gives the new app in the folder `app` a link to its engine, when the engine is there or
 /// in the folder `unpacked`. The link is there before another run can look for engines that
-/// no app uses.
+/// no app uses. A damaged engine counts as no engine, and the one in `unpacked` replaces it
+/// for all apps.
 async fn Site::link_engine(
   self : Site,
   id : @desktop.EngineId,
@@ -51,11 +78,16 @@ async fn Site::link_engine(
   defer lock.close()
   let folder = self.engine_folder(id)
   check_kind(folder, Directory, "folder")
-  match (kind_of(folder), unpacked) {
-    (Some(_), _) => ()
-    // An engine with this name is always complete.
-    (None, Some(unpacked)) => move_path(unpacked, folder)
-    (None, None) => return false
+  if !is_complete_engine(folder) {
+    guard unpacked is Some(unpacked) else { return false }
+    write_engine_size(unpacked)
+    if kind_of(folder) is Some(_) {
+      // No app uses this name, so a later step removes the folder.
+      let damaged = "\{folder}.damaged"
+      remove_tree(damaged)
+      move_path(folder, damaged)
+    }
+    move_path(unpacked, folder)
   }
   make_folder(app)
   @fs.symlink(target=folder, join(app, "engine"))

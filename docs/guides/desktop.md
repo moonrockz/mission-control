@@ -50,6 +50,9 @@ same engine. On Linux, the apps of all instances share one copy of it, in
 `desktop/_engine.<name>`. It has about 350 MB, and each instance needs about 8 MB more.
 The installation removes an engine when no app uses it.
 
+If a file of the engine is missing or not complete, install the app again. The
+installation then also gets the engine again.
+
 You find the app with the name `Mission Control` for the instance `stable`, and with a
 name such as `Mission Control (dev)` for another one:
 
@@ -58,6 +61,9 @@ name such as `Mission Control (dev)` for another one:
 | Windows | a shortcut in the Start menu |
 | macOS | `~/Applications`, and so Spotlight and the Launchpad |
 | Linux | the application menu |
+
+Do not give the app in `~/Applications` another name. It still opens from the Finder, but
+`mission-control desktop` does not find it, and the next installation makes a second app.
 
 If you set `MISSION_CONTROL_HOME`, the complete app is below that folder, and the
 system shows no entry for it.
