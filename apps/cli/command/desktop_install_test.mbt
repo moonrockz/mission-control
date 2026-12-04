@@ -146,7 +146,8 @@ async test "desktop install installs the newest release" {
   )
   assert_eq(code, 0)
   assert_eq(fake.calls, ["available", "install \{name} 0.7.0"])
-  assert_eq(fake.sources, [Releases])
+  let proxy = @desktop.ProxyRules(FromVariables, Map([]))
+  assert_eq(fake.sources, [Releases({ proxy, ca_file: None, mirror: None, })])
 }
 
 ///|

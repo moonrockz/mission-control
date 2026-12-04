@@ -51,6 +51,7 @@ async fn main {
     }
     let host : @command.Host = {
       store,
+      config_files: MachineFiles::{ platform, },
       working_dir: @env.current_dir().unwrap_or("/"),
       env_vars,
       platform: Some(platform),

@@ -2,6 +2,9 @@ import {
   "moonrockz/okf",
   "moonrockz/okf/provider",
   "moonrockz/mission-control-cli/request",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-desktop" @desktop,
+  "moonrockz/mission-control-server/core",
   "moonrockz/moon-lander-config" @config,
   "moonrockz/moon-lander-config/conventions",
   "moonrockz/moon-lander-config/parsers/yaml" @config_yaml,
@@ -12,5 +15,7 @@ import {
   "moonrockz/okf",
   "moonrockz/okf/memory",
   "moonrockz/moon-lander-config" @config,
+  "moonrockz/mission-control-desktop" @desktop,
   "moonbitlang/async",
+  "moonbitlang/core/debug",
 } for "test"

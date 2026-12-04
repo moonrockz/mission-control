@@ -29,7 +29,7 @@ async fn desktop_provider(
     error => raise Failed(error.message())
   }
   let source = match source {
-    Releases => NoDownloads::{ } as &@desktop.ReleaseSource
+    Releases(_) => NoDownloads::{ } as &@desktop.ReleaseSource
     InFolder(folder) =>
       @archives.FolderSource(folder) as &@desktop.ReleaseSource
   }

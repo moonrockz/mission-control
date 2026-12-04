@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/settings",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-desktop",
@@ -53,7 +54,7 @@ pub fn LaunchFailure::to_repr(Self) -> @debug.Repr
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum AppSource {
-  Releases
+  Releases(ReleaseAccess)
   InFolder(@core.FolderPath)
 }
 pub fn AppSource::equal(Self, Self) -> Bool
@@ -92,6 +93,7 @@ pub fn FoundInstance::to_repr(Self) -> @debug.Repr
 
 pub(all) struct Host {
   store : &@provider.DocumentStore
+  config_files : &@settings.ConfigFiles
   working_dir : String
   env_vars : Map[String, String]
   platform : @moon-lander-config.Platform?
@@ -120,6 +122,16 @@ pub(all) struct Outcome {
 pub fn Outcome::equal(Self, Self) -> Bool
 pub fn Outcome::not_equal(Self, Self) -> Bool
 pub fn Outcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseAccess {
+  proxy : @mission-control-desktop.ProxyRules
+  ca_file : @core.FolderPath?
+  mirror : @mission-control-desktop.SourceAddress?
+}
+pub fn ReleaseAccess::equal(Self, Self) -> Bool
+pub fn ReleaseAccess::not_equal(Self, Self) -> Bool
+pub fn ReleaseAccess::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ServerInfo {

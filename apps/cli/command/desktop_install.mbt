@@ -110,12 +110,63 @@ fn unchanged(
 }
 
 ///|
-/// The version that `desktop install` asks for when the user gives none.
-fn version_choice(version : @contracts.Version?) -> @desktop.VersionChoice {
-  match version {
-    Some(version) => Exact(version)
-    None => Newest
+/// The release that the command uses as the newest one.
+priv enum NewestApp {
+  NewestRelease
+  /// The version of the setting `desktop.version`.
+  FromSetting(@contracts.Version)
+}
+
+///|
+fn NewestApp::choice(self : NewestApp) -> @desktop.VersionChoice {
+  match self {
+    NewestRelease => Newest
+    FromSetting(version) => Exact(version)
   }
+}
+
+///|
+/// Reads the settings for a download. The error is the end of the command.
+async fn Writer::releases(
+  self : Writer,
+  host : Host,
+) -> Result[(AppSource, NewestApp), Outcome] noraise {
+  let place = host.search_place()
+  let config = @settings.AppConfig::load(host.config_files, place) catch {
+    error => return Err(self.config_failure(error))
+  }
+  let download = config.download()
+  let desktop = config.desktop()
+  self.warn(download.warnings, place)
+  self.warn(desktop.warnings, place)
+  let (download, desktop) = match (download.settings, desktop.settings) {
+    (Ok(download), Ok(desktop)) => (download, desktop)
+    (download, desktop) => {
+      let errors = []
+      if download is Err(problems) {
+        errors.append(problems.iter().collect())
+      }
+      if desktop is Err(problems) {
+        errors.append(problems.iter().collect())
+      }
+      return Err(
+        self.fail(errors.iter().map(error => error.text(place)).join("\n")),
+      )
+    }
+  }
+  let proxy = download.proxy_rules(place) catch {
+    error => return Err(self.fail(error.message()))
+  }
+  let source = Releases({
+    proxy,
+    ca_file: download.ca_file,
+    mirror: desktop.source,
+  })
+  let newest = match desktop.version {
+    Some(version) => FromSetting(version)
+    None => NewestRelease
+  }
+  Ok((source, newest))
 }
 
 ///|
@@ -126,11 +177,15 @@ async fn desktop_install(
   request : @request.DesktopInstallRequest,
 ) -> Outcome raise @request.UsageError {
   let selection = Selection::of(request.instance, host.env_vars)
-  let source : AppSource = match request.from {
-    Some(target) => InFolder(host.folder(target))
-    None => Releases
-  }
   let writer = Writer::new(request.format)
+  let (source, newest) = match request.from {
+    Some(target) => (AppSource::InFolder(host.folder(target)), NewestRelease)
+    None =>
+      match writer.releases(host) {
+        Ok(result) => result
+        Err(outcome) => return outcome
+      }
+  }
   let (provider, old) = try {
     let provider = (host.desktop_app)(source)
     (provider, provider.installed(selection.name))
@@ -139,10 +194,13 @@ async fn desktop_install(
   } noraise {
     result => result
   }
-  let choice = version_choice(request.version)
+  let choice : @desktop.VersionChoice = match request.version {
+    Some(version) => Exact(version)
+    None => newest.choice()
+  }
   match (old, request) {
     (Some(app), { version: None, from: None, .. }) =>
-      return already_installed(writer, provider, selection, app)
+      return already_installed(writer, provider, selection, app, newest)
     (Some({ version: Some(version), .. } as app), { from: None, .. }) if choice ==
       Exact(version) =>
       return unchanged(writer, app, "\{installed_text(app)} is installed.", [])
@@ -162,17 +220,24 @@ async fn already_installed(
   provider : &@desktop.DesktopProvider,
   selection : Selection,
   app : @desktop.InstalledApp,
+  newest : NewestApp,
 ) -> Outcome noraise {
-  let newest = Some(provider.available(Newest).version) catch { _ => None }
-  let is_older = match (app.version, newest) {
+  let available = Some(provider.available(newest.choice()).version) catch {
+    _ => None
+  }
+  let is_older = match (app.version, available) {
     (Some(version), Some(newest)) => version < newest
     // `desktop update` replaces an app that does not say its version.
     (None, Some(_)) => true
     (_, None) => false
   }
-  let hint = if newest is Some(version) && is_older {
+  let hint = if available is Some(version) && is_older {
+    let start = match newest {
+      NewestRelease => "The newest version is"
+      FromSetting(_) => "The version in `desktop.version` is"
+    }
     [
-      "The newest version is \{version.to_string()}. To install it: mission-control desktop update\{selection.option}",
+      "\{start} \{version.to_string()}. To install it: mission-control desktop update\{selection.option}",
     ]
   } else {
     []
@@ -194,8 +259,12 @@ async fn desktop_update(
   let selection = Selection::of(request.instance, host.env_vars)
   let name = selection.name.to_string()
   let writer = Writer::new(request.format)
+  let (source, newest) = match writer.releases(host) {
+    Ok(result) => result
+    Err(outcome) => return outcome
+  }
   let (provider, old) = try {
-    let provider = (host.desktop_app)(Releases)
+    let provider = (host.desktop_app)(source)
     (provider, provider.installed(selection.name))
   } catch {
     error => return writer.provider_failure(error)
@@ -210,16 +279,19 @@ async fn desktop_update(
     )
     return writer.done(ExitCode::failure())
   }
-  let release = provider.available(Newest) catch {
+  let release = provider.available(newest.choice()) catch {
     error => return writer.provider_failure(error)
   }
   if app.version is Some(version) && version >= release.version {
-    return unchanged(
-      writer,
-      app,
-      "Mission Control \{version.to_string()} is the newest version.",
-      [],
-    )
+    let text = match newest {
+      FromSetting(setting) if version > setting =>
+        "Mission Control \{version.to_string()} is newer than \{setting.to_string()}, the version in `desktop.version`."
+      FromSetting(_) =>
+        "Mission Control \{version.to_string()} is the version in `desktop.version`."
+      NewestRelease =>
+        "Mission Control \{version.to_string()} is the newest version."
+    }
+    return unchanged(writer, app, text, [])
   }
   install_release(host, writer, provider, selection, release, old)
 }

@@ -125,6 +125,7 @@ fn host_of(inputs : Inputs) -> @command.Host {
   let stdin = inputs.stdin
   {
     store,
+    config_files: @settings.StoreFiles(store),
     working_dir: "/w",
     env_vars: Map([]),
     platform: Some(Linux),

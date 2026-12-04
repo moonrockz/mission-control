@@ -10,6 +10,7 @@ fn host(
   }
   {
     store,
+    config_files: @settings.StoreFiles(store),
     working_dir: "/w",
     env_vars: Map([]),
     platform: Some(Linux),
@@ -158,10 +159,11 @@ async test "--help after a command prints its usage" {
 }
 
 ///|
-async test "the kb and config commands stop on Windows" {
-  let windows = { ..host(), platform: Some(Windows), }
+async test "only the kb commands stop on Windows" {
+  let windows = { ..host(), platform: Some(Windows), working_dir: "C:\\w", }
   let outcome = @command.execute(["kb", "validate"], windows)
   assert_eq(outcome.exit.to_int(), 1)
   assert_true(stderr(outcome)[0].contains("does not support Windows yet"))
   assert_eq(@command.execute(["version"], windows).exit.to_int(), 0)
+  assert_eq(@command.execute(["config", "show"], windows).exit.to_int(), 0)
 }

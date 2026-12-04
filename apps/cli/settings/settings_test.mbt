@@ -44,11 +44,19 @@ fn load_from(
 }
 
 ///|
+fn linux(
+  working_dir : String,
+  env_vars~ : Map[String, String] = Map([]),
+) -> @settings.SearchPlace {
+  { working_dir, env_vars, platform: Some(Linux), }
+}
+
+///|
 fn settings_at(
   working_dir : String,
   disk : Map[String, String],
 ) -> (@settings.KbSettings, Array[@settings.SettingProblem]) raise {
-  let builder = @settings.config_builder(working_dir, platform=Linux)
+  let builder = linux(working_dir).all_files()
   @settings.KbSettings::of_config(load_from(builder, disk))
 }
 
@@ -147,8 +155,8 @@ async test "the configuration search reads from a document store" {
   )
   store.put(@okf.StorePath("w/docs/index.md"), "")
   let config = @settings.load_config(
-    store,
-    @settings.config_builder("/w/docs", platform=Linux),
+    @settings.StoreFiles(store),
+    linux("/w/docs").all_files(),
   )
   let (settings, problems) = @settings.KbSettings::of_config(config)
   assert_eq(problems, [])

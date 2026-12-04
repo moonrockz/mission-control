@@ -218,60 +218,65 @@ pub fn KbSettings::of_bundle(
 }
 
 ///|
+/// The value of a key in the configuration.
+fn section_json(config : @config.Config, key : String) -> Json? {
+  // `get_json` gives `{"key": ..., "value": ...}`.
+  let wrapped = Some(@config.get_json(config, key)) catch { _ => None }
+  match wrapped {
+    Some(Object(fields)) => fields.get("value")
+    other => other
+  }
+}
+
+///|
+/// The file or the variable of a key, or of the first key below it: a mapping has origins
+/// only on its leaves.
+fn origin_of(config : @config.Config, key : String) -> String? {
+  let prefix = key.split(".").map(n => n.to_owned()).collect()
+  for entry in config.provenance() {
+    let (path, origins) = entry
+    let names = path.names()
+    guard names.length() >= prefix.length() &&
+      names[:prefix.length()].iter().zip(prefix.iter()).all(p => p.0 == p.1) &&
+      origins.length() > 0 else {
+      continue
+    }
+    let last = origins[origins.length() - 1]
+    return Some(last.location.unwrap_or(last.source))
+  }
+  None
+}
+
+///|
+/// Each setting with its key, its value, and the file or the variable that set it.
+pub fn shown_settings(
+  config : @config.Config,
+) -> ReadOnlyArray[(String, Json, String)] {
+  ReadOnlyArray::from_iter(
+    config
+    .provenance()
+    .iter()
+    .map(entry => {
+      let key = entry.0.to_string()
+      let origin = entry.1
+        .last()
+        .map(last => last.location.unwrap_or(last.source))
+        .unwrap_or("")
+      (key, section_json(config, key).unwrap_or(Json::null()), origin)
+    }),
+  )
+}
+
+///|
 /// The `kb` settings of the merged configuration, with the file of each
 /// problem.
 pub fn KbSettings::of_config(
   config : @config.Config,
 ) -> (KbSettings, Array[SettingProblem]) {
-  // `get_json` gives `{"key": ..., "value": ...}`.
-  let wrapped = @config.get_json(config, "kb") catch {
-    _ => return (KbSettings::empty(), [])
+  guard section_json(config, "kb") is Some(json) else {
+    return (KbSettings::empty(), [])
   }
-  let json = match wrapped {
-    Object(fields) => fields.get("value").unwrap_or(Json::null())
-    other => other
-  }
-  let provenance = config.provenance()
-  // The origin of a key, or of the first key below it: a mapping has origins
-  // only on its leaves.
-  let origin = (key : String) => {
-    let prefix = key.split(".").map(n => n.to_owned()).collect()
-    for entry in provenance {
-      let (path, origins) = entry
-      let names = path.names()
-      guard names.length() >= prefix.length() &&
-        names[:prefix.length()].iter().zip(prefix.iter()).all(p => p.0 == p.1) &&
-        origins.length() > 0 else {
-        continue
-      }
-      let last = origins[origins.length() - 1]
-      return Some(last.location.unwrap_or(last.source))
-    }
-    None
-  }
-  decode(Raw::of_json(json), ConfigScope, "kb", origin)
-}
-
-///|
-/// The configuration builder of `mission-control`: the standard system, user
-/// and project files for the application name, YAML only, and environment
-/// variables that start with `MISSION_CONTROL_`.
-pub fn config_builder(
-  working_dir : String,
-  env_vars~ : Map[String, String] = Map([]),
-  platform? : @config.Platform,
-) -> @config.ConfigBuilder {
-  let builder = @config.builder()
-    |> @config.working_dir(working_dir)
-    |> @config.format(@config_yaml.format())
-    |> @config.env_vars(env_vars)
-    // Sources go in priority order: the files, then the environment.
-    |> @conventions.add(@conventions.app_dirs("mission-control"))
-    |> @config.env(prefix="MISSION_CONTROL_")
-  match platform {
-    Some(p) => builder |> @config.platform(p)
-    None => builder
-  }
+  decode(Raw::of_json(json), ConfigScope, "kb", key => origin_of(config, key))
 }
 
 ///|

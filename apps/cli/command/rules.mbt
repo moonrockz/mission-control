@@ -113,7 +113,7 @@ async fn pack_paths(
     return paths.iter().map(p => store_text(host.working_dir, p)).collect()
   }
   let config = load_config(host) catch {
-    e => raise Failure("cannot read the configuration: \{@debug.to_string(e)}")
+    e => raise Failure("cannot read the configuration: \{e.message()}")
   }
   let (settings, _) = @settings.KbSettings::of_config(config)
   let base = config_base(config, host.working_dir)

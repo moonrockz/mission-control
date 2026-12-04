@@ -16,9 +16,9 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
   let request = @request.Request::parse(command, rest) catch {
     e => return usage_failure(command, e)
   }
-  // The kb and config commands read paths with `/` between names only.
+  // The kb commands read paths with `/` between names only.
   if host.platform is Some(Windows) &&
-    command is (Kb(_) | Config(_)) &&
+    command is Kb(_) &&
     !(request is CommandHelp(_)) {
     return {
       lines: [

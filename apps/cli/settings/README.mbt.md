@@ -48,9 +48,14 @@ async test "the kb section of a project file" {
       #|
     ),
   )
+  let place = @settings.SearchPlace::{
+    working_dir: "/w",
+    env_vars: Map([]),
+    platform: Some(Linux),
+  }
   let config = @settings.load_config(
-    store,
-    @settings.config_builder("/w", platform=Linux),
+    @settings.StoreFiles(store),
+    place.all_files(),
   )
   let (settings, problems) = @settings.KbSettings::of_config(config)
   assert_eq(problems, [])

@@ -5,6 +5,8 @@
 pub(all) struct Host {
   /// The file system, rooted at its root: the store path `w/a.md` is `/w/a.md`.
   store : &@provider.DocumentStore
+  /// The configuration files, with the paths of the platform.
+  config_files : &@settings.ConfigFiles
   /// The absolute working directory, with `/` between names.
   working_dir : String
   env_vars : Map[String, String]
@@ -25,11 +27,22 @@ pub(all) struct Host {
 }
 
 ///|
+/// How the command gets a release, from the settings and the variables of the shell.
+#derive(Eq, Debug)
+pub(all) struct ReleaseAccess {
+  proxy : @desktop.ProxyRules
+  /// The file with the certificates that the command trusts. Without it, the system has them.
+  ca_file : @core.FolderPath?
+  /// The mirror with the releases. Without it, they are on GitHub.
+  mirror : @desktop.SourceAddress?
+}
+
+///|
 /// Where an installation gets the desktop app.
 #derive(Eq, Debug)
 pub(all) enum AppSource {
   /// The releases of Mission Control.
-  Releases
+  Releases(ReleaseAccess)
   /// The files of a release in this folder.
   InFolder(@core.FolderPath)
 }
@@ -98,6 +111,12 @@ fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {
 fn Writer::done(self : Writer, exit : ExitCode) -> Outcome {
   { lines: self.lines, exit, }
 }
+
+///|
+pub extend ReleaseAccess with Eq::{not_equal, equal}
+
+///|
+pub extend ReleaseAccess with @debug.Debug::{to_repr}
 
 ///|
 pub extend AppSource with Eq::{not_equal, equal}

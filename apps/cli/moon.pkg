@@ -6,6 +6,7 @@ import {
   "moonrockz/mission-control-cli/command",
   "moonrockz/mission-control-cli/archives",
   "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/settings",
   "moonrockz/mission-control-server" @server,
   "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/mission-control-server/core",
