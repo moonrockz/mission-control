@@ -35,14 +35,15 @@ import {
 ///
 /// On Linux, it also changes these:
 ///
-/// - `desktop/engine.<name>`: the Chromium engine that the apps share.
-/// - `desktop/engine.<name>.new`: the engine before it is complete.
-/// - `desktop/engine.lock`: an empty file. A run locks it while it changes an engine.
+/// - `desktop/_engine.<name>`: the Chromium engine that the apps share.
+/// - `desktop/_engine.<name>.new`: the engine before it is complete.
+/// - `desktop/_engine.lock`: an empty file. A run locks it while it changes an engine or moves an app.
 /// - `applications/<id>.desktop` and `icons/hicolor/<size>/apps/<id>.png` in the data folder of the user: the entry
 ///   in the application menu. With `MISSION_CONTROL_HOME`, the task does not change them.
 ///
-/// The name of an instance has no period, so only `desktop/<instance>` is the app of an instance. The package
-/// `apps/desktop-host/place` gives the paths, because a script cannot import a module of the workspace.
+/// The name of an instance has no period, so only `desktop/<instance>` is the app of an instance. It also has no
+/// underscore, so no file of an instance has the name of an engine. The package `apps/desktop-host/place` gives the
+/// paths, because a script cannot import a module of the workspace.
 ///
 /// Usage: `mise run desktop:install [-- --instance NAME]`, or
 /// `moonx scripts/desktop-install.mbtx [--instance NAME]`.
@@ -373,7 +374,7 @@ async fn Place::prepare(self : Place) -> String {
     check_kind(path, Directory, "folder")
   }
   if kind_of(self.folder) is None && kind_of(self.old_folder()) is Some(_) {
-    move_folder(self.old_folder(), self.folder)
+    self.move_app(() => move_folder(self.old_folder(), self.folder))
   }
   remove(self.old_folder())
   let left = @fs.readdir(self.desktop_folder())
@@ -499,9 +500,11 @@ async fn Place::finish(
     error => raise InstallError("\{instance_file} cannot be made: \{error}")
   }
   sign(built)
-  // The build needs some minutes, so the user can have started the app.
-  self.check_stopped()
-  self.swap(built)
+  self.move_app(() => {
+    // The build needs some minutes, so the user can have started the app.
+    self.check_stopped()
+    self.swap(built)
+  })
   // The new app is in its place.
   remove_or_warn(self.old_folder())
   remove_or_warn(new_folder)
@@ -658,7 +661,7 @@ async fn output_of(
 //
 // - `mission-control-desktop`: the launcher, a script.
 // - `bin/mission-control-desktop`, `bin/cef_process` and `bin/mission-control-instance.txt`.
-// - `engine`: a link to the engine, which is in `desktop/engine.<name>`.
+// - `engine`: a link to the engine, which is in `desktop/_engine.<name>`.
 
 ///|
 /// The program that a user starts. Proton finds its engine only with these variables. The path of the engine in
@@ -710,8 +713,9 @@ fn ProtonEngine::parse(text : String) -> ProtonEngine raise InstallError {
 let engine_changes : Int32 = 1
 
 ///|
-/// The start of the name of each folder with an engine.
-let engine_prefix : String = "engine."
+/// The start of the name of each folder with an engine, and of their lock file. The name of an instance has no
+/// underscore, so also the files of the instance `engine` have other names.
+let engine_prefix : String = "_engine."
 
 ///|
 /// The folder of an engine that the apps share.
@@ -738,6 +742,16 @@ async fn Place::lock_engines(self : Place) -> @fs.File {
   errdefer file.close()
   file.lock(Exclusive)
   file
+}
+
+///|
+/// Moves an app while no other run looks for the engines that apps use. Without this, the other run could miss the
+/// link of the app in the old place and in the new one, and remove its engine. Only Linux has shared engines.
+async fn Place::move_app(self : Place, move_it : async () -> Unit) -> Unit {
+  guard @async.platform is Linux else { return move_it() }
+  let lock = self.lock_engines()
+  defer lock.close()
+  move_it()
 }
 
 ///|
@@ -1811,6 +1825,58 @@ async test "an engine stays until no app uses it" {
     review.remove_unused_engines()
     @expect.expect(@fs.exists(dev.engine_folder(old))).to_equal(false)
     @expect.expect(@fs.exists(dev.engine_folder(new))).to_equal(true)
+  })
+}
+
+///|
+async test "the instance with the name engine is not an engine" {
+  on_linux(async fn(base) {
+    let engine = proton_engine(base, "cef-1")
+    let place = linux_place(base, "engine")
+    // The lock of the instance and the lock of the engines are different files, so this ends.
+    @async.with_timeout(30_000, () => install_linux_app(place, base, engine))
+    let new_folder = place.new_folder(1)
+    write("\{new_folder}/mark", "")
+    write("\{place.old_folder()}/mark", "")
+    linux_place(base, "dev").remove_unused_engines()
+    @expect.expect(@fs.exists("\{new_folder}/mark")).to_equal(true)
+    @expect.expect(@fs.exists("\{place.old_folder()}/mark")).to_equal(true)
+    @expect.expect(@fs.realpath("\{place.folder}/engine")).to_equal(
+      place.engine_folder(engine),
+    )
+  })
+}
+
+///|
+async test "an app moves only while no run looks for unused engines" {
+  on_linux(async fn(base) {
+    let engine = proton_engine(base, "cef-1")
+    let place = linux_place(base, "dev")
+    install_linux_app(place, base, engine)
+    // Runs a step while another run has the engines. `path` must not be there before that run ends.
+    async fn waits(path : String, step : async () -> Unit) -> Unit {
+      let other = linux_place(base, "other").lock_engines()
+      @async.with_task_group(group => {
+        group.spawn_bg(step)
+        @async.sleep(300)
+        let early = @fs.exists(path)
+        other.close()
+        @expect.expect(early, label=path).to_equal(false)
+      })
+      @expect.expect(@fs.exists(path), label=path).to_equal(true)
+    }
+
+    // The old app comes back after a run that did not end.
+    @fs.rename(place.folder, place.old_folder(), replace=false)
+    waits(place.folder, () => ignore(place.prepare()))
+    // The new app comes to its place.
+    let new_folder = place.prepare()
+    let built = place.built_folder(new_folder)
+    @fs.rename(place.folder, "\{base}/app", replace=false)
+    @fs.mkdir(new_folder)
+    @fs.rename("\{base}/app", built, replace=false)
+    @fs.remove(place.in_folder(built, place.instance_file))
+    waits(place.folder, () => place.finish(new_folder, built, sign=_ => ()))
   })
 }
 

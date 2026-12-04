@@ -37,10 +37,10 @@ desktop/
     bin/mission-control-desktop              the program
     bin/cef_process
     bin/mission-control-instance.txt         "dev"
-    engine -> desktop/engine.cef-<hash>-layout-1-1
+    engine -> desktop/_engine.cef-<hash>-layout-1-1
   review-42/                                 the same files
-  engine.cef-<hash>-layout-1-1/              the engine, one time
-  engine.lock, dev.lock, review-42.lock
+  _engine.cef-<hash>-layout-1-1/             the engine, one time
+  _engine.lock, dev.lock, review-42.lock
 ```
 
 ### INST-1. The task puts the app together itself
@@ -59,13 +59,13 @@ The server of the app gets the same variables, because the app starts it with it
 
 ### INST-3. The name of an engine says what is in it
 
-The folder is `engine.<name>-<number>`. `<name>` is the name that Proton gives to the engine, with the hash of the download. `<number>` says which changes the task made, so a later version of the task can make other changes. No instance has a period in its name, so an engine is never the app of an instance.
+The folder is `_engine.<name>-<number>`. `<name>` is the name that Proton gives to the engine, with the hash of the download. `<number>` says which changes the task made, so a later version of the task can make other changes. No instance has an underscore in its name, so an engine is never a folder or the lock of an instance. This is also true for the instance `engine`.
 
 The task makes a copy with the end `.new`, completes it and then moves it to its name. So an engine with its name is always complete, and a run that was killed leaves nothing that another run uses. The task removes the debug data with `strip --strip-unneeded` from each ELF file. A file of `bin/` that is also in `Resources/` becomes a link, because the engine needs `icudtl.dat` in both folders.
 
 ### INST-4. The links say which engine is in use
 
-After an installation, the task removes each engine to which no app has a link. A new app that another run makes also counts. The task makes a link and looks for unused engines only while it has `engine.lock`. Therefore no run can remove the engine of another one between these steps. The link has a complete path, because the task makes it before the app is in its place.
+After an installation, the task removes each engine to which no app has a link. A new app that another run makes also counts. The task makes a link, moves an app to its place and looks for unused engines only while it has `_engine.lock`. Therefore no run can remove the engine of another one between these steps, and no run can miss an app that moves. The link has a complete path, because the task makes it before the app is in its place.
 
 A list of the users of each engine in a file was the alternative. It can be wrong when a user deletes the folder of an app.
 

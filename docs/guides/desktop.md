@@ -39,7 +39,7 @@ code 1.
 On Linux, the task also does this:
 
 - The apps of all instances share one copy of the browser engine, in
-  `desktop/engine.<name>`. It has about 350 MB, and each instance needs about 8 MB more.
+  `desktop/_engine.<name>`. It has about 350 MB, and each instance needs about 8 MB more.
   The task removes an engine when no app uses it.
 - It adds `Mission Control (<instance>)` to the application menu. If you set
   `MISSION_CONTROL_HOME`, it does not add an entry.
