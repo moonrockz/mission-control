@@ -87,14 +87,24 @@ fn Site::old_bundle(self : Site) -> String {
 }
 
 ///|
+/// How long a run waits for the lock, in milliseconds. A command that puts an old app back has
+/// it for a moment. A process that starts now also has a copy of a closed lock file until it
+/// runs its program.
+let lock_limit : Int64 = 500
+
+///|
 /// Makes the folder of the apps, and takes the right to change the app of this instance.
 async fn Site::lock(self : Site) -> @fs.File {
   make_folder(self.desktop_folder())
   check_kind(self.desktop_folder(), Directory, "folder")
   let file = open_lock(self.lock_file())
   errdefer file.close()
-  guard file.try_lock(Exclusive) else {
-    raise @desktop.ProviderError::OtherRun(self.place.instance())
+  let end = @async.now() + lock_limit
+  while !file.try_lock(Exclusive) {
+    guard @async.now() < end else {
+      raise @desktop.ProviderError::OtherRun(self.place.instance())
+    }
+    @async.sleep(20)
   }
   file
 }
