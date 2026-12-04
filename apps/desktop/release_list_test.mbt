@@ -189,3 +189,17 @@ test "the size of an archive is a whole number up to 4 GB" {
     assert_true(fails(() => archive(size)), msg="\{size}")
   }
 }
+
+///|
+test "a received part never has more bytes than its archive" {
+  let archive = @desktop.ArchiveFile(@desktop.FileName("a"), 3.0, digest("a"))
+  let start = @desktop.ReceivedPart(archive)
+  guard start.add(b"12") is Some(part) else { fail("2 of 3 bytes") }
+  guard part.add(b"3") is Some(all) else { fail("3 of 3 bytes") }
+  assert_eq(part.archive(), archive)
+  assert_eq([start, part, all].map(p => p.bytes()), [0L, 2L, 3L])
+  assert_eq([start, part, all].map(p => p.is_complete()), [false, false, true])
+  assert_eq(part.add(b"34"), None)
+  assert_eq(all.add(b""), Some(all))
+  assert_eq(all.add(b"4"), None)
+}

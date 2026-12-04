@@ -123,7 +123,7 @@ The command reads `desktop.json` from `https://github.com/moonrockz/mission-cont
 
 - The engine is each file that comes from CEF and not from our build. On Windows, these are all files except `mission-control-desktop.exe`, `cef_process.exe` and the files with our names. On macOS, this is the folder `Contents/Resources/proton` of the bundle. On Linux, this is the shared engine folder.
 - The ID of the engine is `cef-` and the first 16 digits of the SHA-256 of the sorted list of its files, with their paths and their SHA-256. Two builds with the same files have the same ID, also when the archives are different.
-- The installed app has the file `mission-control-app.json` with its version, the ID of its engine, and the paths and the size of the engine files. On macOS, this file is next to the link in `desktop/<instance>` and not in the bundle. An update copies these files when the ID is the same and the files still have this size. So a new installation repairs an engine with a file that is missing or not complete. On Linux, the shared folder has its size in its own file, and a new engine replaces a damaged one for all apps.
+- The installed app has the file `mission-control-app.json` with its version, the ID of its engine, and the paths and the size of the engine files. On macOS, this file is next to the link in `desktop/<instance>` and not in the bundle. An update copies these files when the ID is the same and the files still have this size. A link counts as one byte. So a new installation repairs an engine with a file or a link that is missing, or with a file that is not complete. On Linux, the shared folder has its size in its own file, and a new engine replaces a damaged one for all apps.
 - The name of a file in the list is one name without a separator, so a list cannot select a path.
 
 Alternatives:
@@ -182,7 +182,7 @@ Both are in `apps/desktop`, which has no I/O and builds on four targets. The com
 - A provider such as winget does its own download, so `DesktopProvider` does not know a source.
 - `ArchiveProvider` checks the size and the SHA-256 while it writes the bytes. A source cannot skip this.
 - `DesktopRelease` for a provider without archives has only a version. The archives are data of `ArchiveProvider`.
-- `InstallEvent` is data: the step, the file, the bytes and the size. The command makes the progress line from it.
+- `InstallEvent` is data: the step and the part of the archive that is there (`ReceivedPart`), which is never larger than the archive. The command makes the progress line from it.
 
 Alternative: one trait with all parts. Then each new source also needs the code of the installation. The configuration has no key for the provider, because there is only one.
 

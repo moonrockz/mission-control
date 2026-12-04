@@ -33,9 +33,10 @@ fn number_of(bytes : Int64, size~ : Int64) -> Int64 {
 }
 
 ///|
-fn archive_text(archive : @desktop.ArchiveFile, bytes : Int64) -> String {
+fn part_text(part : @desktop.ReceivedPart) -> String {
+  let archive = part.archive()
   let size = archive.size()
-  "Getting \{archive.name().to_string()}: \{number_of(bytes, size~)} of \{size_text(size)}"
+  "Getting \{archive.name().to_string()}: \{number_of(part.bytes(), size~)} of \{size_text(size)}"
 }
 
 ///|
@@ -65,15 +66,14 @@ fn Progress::next(
       )
     (InTerminal(_), ArchiveStarted(archive)) => {
       let (_, out) = self.end()
-      let text = archive_text(archive, 0L)
+      let text = part_text(@desktop.ReceivedPart(archive))
       (InTerminal(Some(text)), [..out, StderrText(text)])
     }
-    (InTerminal(Some(old)), ArchiveProgress(archive, bytes~)) => {
-      let text = archive_text(archive, bytes)
-      let is_complete = bytes >= archive.size()
-      guard text != old || is_complete else { return (self, []) }
+    (InTerminal(Some(old)), ArchiveProgress(part)) => {
+      let text = part_text(part)
+      guard text != old || part.is_complete() else { return (self, []) }
       // The text of an archive never becomes shorter, so it covers the old one.
-      if is_complete {
+      if part.is_complete() {
         (InTerminal(None), [StderrText("\r\{text}\n")])
       } else {
         (InTerminal(Some(text)), [StderrText("\r\{text}")])
@@ -83,7 +83,7 @@ fn Progress::next(
       let (next, out) = self.end()
       (next, [..out, Stderr(text)])
     }
-    (_, ArchiveProgress(_, ..) | EngineKept(_) | Replacing | Installed(_)) =>
+    (_, ArchiveProgress(_) | EngineKept(_) | Replacing | Installed(_)) =>
       (self, [])
   }
 }

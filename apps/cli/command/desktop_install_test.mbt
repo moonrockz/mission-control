@@ -86,13 +86,19 @@ impl @desktop.DesktopProvider for FakeProvider with fn install(
     _ => panic()
   }
   report(ArchiveStarted(archive))
-  for bytes in [1_000_000L, 1_000_001L] {
-    report(ArchiveProgress(archive, bytes~))
+  let mut part = @desktop.ReceivedPart(archive)
+  async fn receive(count : Int32) -> Unit noraise {
+    guard part.add(Bytes::make(count, b'a')) is Some(next) else { panic() }
+    part = next
+    report(ArchiveProgress(part))
   }
+
+  receive(1_000_000)
+  receive(1)
   if self.refusal is Some(error) {
     raise error
   }
-  report(ArchiveProgress(archive, bytes=3_100_000L))
+  receive(2_099_999)
   report(Replacing)
   report(Incomplete("The entry in the menu is not complete."))
   report(Installed(release.version))

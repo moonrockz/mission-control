@@ -302,7 +302,7 @@ pub fn HttpScheme::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum InstallEvent {
   ArchiveStarted(ArchiveFile)
-  ArchiveProgress(ArchiveFile, bytes~ : Int64)
+  ArchiveProgress(ReceivedPart)
   EngineKept(EngineId)
   Replacing
   Incomplete(String)
@@ -419,6 +419,17 @@ pub fn ProxyRules::equal(Self, Self) -> Bool
 pub fn ProxyRules::not_equal(Self, Self) -> Bool
 pub fn ProxyRules::proxy_for(Self, HostName) -> Proxy?
 pub fn ProxyRules::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type ReceivedPart
+pub fn ReceivedPart::ReceivedPart(ArchiveFile) -> Self
+pub fn ReceivedPart::add(Self, BytesView) -> Self?
+pub fn ReceivedPart::archive(Self) -> ArchiveFile
+pub fn ReceivedPart::bytes(Self) -> Int64
+pub fn ReceivedPart::equal(Self, Self) -> Bool
+pub fn ReceivedPart::is_complete(Self) -> Bool
+pub fn ReceivedPart::not_equal(Self, Self) -> Bool
+pub fn ReceivedPart::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ReleaseFiles {

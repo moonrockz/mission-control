@@ -136,6 +136,49 @@ pub fn ArchiveFile::sha256(self : ArchiveFile) -> Sha256 {
 }
 
 ///|
+/// The part of an archive that came from a source. It never has more bytes than the
+/// archive.
+#derive(Eq, Debug)
+struct ReceivedPart {
+  archive : ArchiveFile
+  bytes : Int64
+}
+
+///|
+/// The part before the first byte.
+pub fn ReceivedPart::ReceivedPart(archive : ArchiveFile) -> ReceivedPart {
+  { archive, bytes: 0L, }
+}
+
+///|
+/// The part with these bytes at its end. `None` when the archive has not so many bytes.
+pub fn ReceivedPart::add(
+  self : ReceivedPart,
+  chunk : BytesView,
+) -> ReceivedPart? {
+  let bytes = self.bytes + chunk.length().to_int64()
+  guard bytes <= self.archive.size else { return None }
+  Some({ ..self, bytes, })
+}
+
+///|
+pub fn ReceivedPart::archive(self : ReceivedPart) -> ArchiveFile {
+  self.archive
+}
+
+///|
+/// The number of bytes, from 0 to the size of the archive.
+pub fn ReceivedPart::bytes(self : ReceivedPart) -> Int64 {
+  self.bytes
+}
+
+///|
+/// True when the part has as many bytes as the archive.
+pub fn ReceivedPart::is_complete(self : ReceivedPart) -> Bool {
+  self.bytes == self.archive.size
+}
+
+///|
 /// The archives of the app for one platform.
 #derive(Eq, Debug)
 pub(all) struct ReleaseFiles {
@@ -318,6 +361,12 @@ pub extend ArchiveFile with @debug.Debug::{to_repr}
 
 ///|
 pub extend ReleaseFiles with Eq::{not_equal, equal}
+
+///|
+pub extend ReceivedPart with Eq::{not_equal, equal}
+
+///|
+pub extend ReceivedPart with @debug.Debug::{to_repr}
 
 ///|
 pub extend ReleaseFiles with @debug.Debug::{to_repr}
