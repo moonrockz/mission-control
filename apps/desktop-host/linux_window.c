@@ -36,6 +36,34 @@ typedef struct {
   int detail;
 } FocusEvent;
 
+/* The start of an X11 event of an extension. */
+typedef struct {
+  int type;
+  unsigned long serial;
+  int send_event;
+  Display *display;
+  int extension;
+  int evtype;
+  unsigned int cookie;
+  void *data;
+} ExtensionEvent;
+
+/* The start of the data of XInput 2 for a change of the focus. */
+typedef struct {
+  int type;
+  unsigned long serial;
+  int send_event;
+  Display *display;
+  int extension;
+  int evtype;
+  unsigned long time;
+  int device;
+  int source;
+  int detail;
+  XID root;
+  XID window;
+} InputFocusEvent;
+
 extern long g_get_monotonic_time(void);
 extern void g_set_prgname(const char *name);
 extern void g_list_free(GList *list);
@@ -57,9 +85,12 @@ extern int XQueryTree(Display *display, XID window, XID *root, XID *parent,
 extern int XSetInputFocus(Display *display, XID window, int revert_to,
                           unsigned long time);
 extern int XFree(void *data);
+extern int XQueryExtension(Display *display, const char *name, int *opcode,
+                           int *first_event, int *first_error);
 
 enum { REVERT_TO_PARENT = 2, CURRENT_TIME = 0 };
-enum { FOCUS_IN = 9, NOTIFY_ANCESTOR = 0, NOTIFY_INFERIOR = 2, NOTIFY_NONLINEAR = 3 };
+enum { FOCUS_IN = 9, EXTENSION_EVENT = 35 };
+enum { NOTIFY_ANCESTOR = 0, NOTIFY_INFERIOR = 2, NOTIFY_NONLINEAR = 3 };
 enum { FILTER_CONTINUE = 0 };
 
 /* How often the page can take the focus back from its outer window in one second. */
@@ -124,6 +155,35 @@ MOONBIT_FFI_EXPORT void mission_control_focus_page(void) {
   g_list_free(windows);
 }
 
+/* Reads the window and the detail when the event gives the focus to a window. GDK uses XInput 2
+   when the X server has it, and then it gets no event of the core protocol for the focus. Both
+   have the same numbers for the event and its details. */
+static int read_focus_in(const void *x_event, XID *window, int *detail) {
+  const FocusEvent *core = x_event;
+  if (core->type == FOCUS_IN) {
+    *window = core->window;
+    *detail = core->detail;
+    return 1;
+  }
+  const ExtensionEvent *event = x_event;
+  /* GDK gets the data before it calls the filters. */
+  if (event->type != EXTENSION_EVENT || event->evtype != FOCUS_IN || event->data == 0) {
+    return 0;
+  }
+  int opcode = 0;
+  int first_event = 0;
+  int first_error = 0;
+  if (!XQueryExtension(event->display, "XInputExtension", &opcode, &first_event,
+                       &first_error) ||
+      event->extension != opcode) {
+    return 0;
+  }
+  const InputFocusEvent *input = event->data;
+  *window = input->window;
+  *detail = input->detail;
+  return 1;
+}
+
 /* A window manager can give the focus to the outer window again after the page has it, for
    example when it shows the workspace of a new window. GTK sees no change then, because the
    window was active before. A window manager that always takes the focus back must not keep
@@ -131,11 +191,12 @@ MOONBIT_FFI_EXPORT void mission_control_focus_page(void) {
 static int keep_page_focus(void *x_event, void *event, void *data) {
   (void)event;
   (void)data;
-  const FocusEvent *focus = x_event;
+  XID window = 0;
+  int detail = 0;
   /* With the other details, the focus is on an inner window, or it follows the pointer. */
-  if (focus->type != FOCUS_IN ||
-      (focus->detail != NOTIFY_ANCESTOR && focus->detail != NOTIFY_INFERIOR &&
-       focus->detail != NOTIFY_NONLINEAR)) {
+  if (!read_focus_in(x_event, &window, &detail) ||
+      (detail != NOTIFY_ANCESTOR && detail != NOTIFY_INFERIOR &&
+       detail != NOTIFY_NONLINEAR)) {
     return FILTER_CONTINUE;
   }
   static long start = 0;
@@ -147,7 +208,7 @@ static int keep_page_focus(void *x_event, void *event, void *data) {
   }
   if (count < FOCUS_LIMIT) {
     count++;
-    focus_inner(gdk_display_get_default(), focus->window);
+    focus_inner(gdk_display_get_default(), window);
   }
   return FILTER_CONTINUE;
 }
