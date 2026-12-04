@@ -70,11 +70,11 @@ The `desktop` command SHALL use the first desktop app that it finds in this orde
 - **THEN** the command starts the app in `desktop/dev`
 
 ### Requirement: No desktop app
-IF the `desktop` command finds no desktop app, THEN the command SHALL print that the app is not installed, SHALL name `mission-control web`, and SHALL exit with 1.
+IF the `desktop` command finds no desktop app, THEN the command SHALL print that the app is not installed, SHALL name `mission-control desktop install` and `mission-control web`, SHALL download nothing, and SHALL exit with 1.
 
 #### Scenario: Not installed
 - **WHEN** a user runs `mission-control desktop` on a machine without the app
-- **THEN** the command prints `the desktop app is not installed` and `mission-control web`, and exits with 1
+- **THEN** the command prints `the desktop app is not installed`, `mission-control desktop install` and `mission-control web`, and exits with 1
 
 ### Requirement: Status command
 WHEN a user runs `mission-control status`, the command SHALL show the name, the version, the address and the number of views of each instance that runs. WHERE the user gives `--instance`, the command SHALL show that instance only.
@@ -107,3 +107,10 @@ The commands `web`, `desktop`, `status`, `stop` and `serve` SHALL work on Window
 #### Scenario: Windows folder
 - **WHEN** a user runs `mission-control web C:\code\docs` on Windows
 - **THEN** the list has the project `docs` with the path `C:\code\docs`
+
+### Requirement: Verbs of the desktop command
+WHEN the first argument of `mission-control desktop` is `install`, `update` or `upgrade`, the command SHALL run that verb and SHALL NOT open a folder with this name. The command SHALL open such a folder when the user gives a path, such as `./install`.
+
+#### Scenario: Folder with the name of a verb
+- **WHEN** the working directory has a folder `install` and a user runs `mission-control desktop ./install`
+- **THEN** the window opens the project `install`
