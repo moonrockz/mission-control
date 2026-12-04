@@ -21,11 +21,14 @@ import {
 ///|
 /// Build the release outputs and pack them into `dist/`.
 ///
-/// `build` cross-compiles four native binaries with zig and builds the two wasm files. It does not build
+/// `build` cross-compiles five native binaries with zig and builds the wasm file. It does not build
 /// windows-x64: a cross-built Windows binary reads its arguments wrongly, because moon picks the `platform`
 /// setting of `core` from the host OS. `build-windows` builds that binary natively and runs on Windows only.
-/// `pack` needs all five binaries. It writes the seven release files to `dist/`: five archives, `mission-control.wasm`
+/// `pack` needs all six binaries. It writes the eight release files to `dist/`: six archives, `mission-control.wasm`
 /// and `checksums.txt`. With no argument, the script runs `build` and then `pack`.
+///
+/// Linux x64 has two binaries. `linux-x64` uses glibc, because only a program that can load OpenSSL can download the
+/// desktop app (see `scripts/build-glibc.mbtx`). `linux-x64-musl` is static, for a Linux without glibc.
 ///
 /// `desktop DIR` adds the desktop app to `dist/` after `pack`. DIR has one folder for each platform of the app, such as
 /// `DIR/linux-x64`, with the output of `mise run desktop:package` on that platform. The step checks each archive, makes
@@ -33,7 +36,8 @@ import {
 ///
 /// A second argument `tools` selects the tools CLI (`apps/tools`) in place of the main CLI. Its outputs are the
 /// five `mission-control-tools-*` archives and `checksums.txt` in `dist-tools/`. It has no wasm files: its wasm
-/// build runs only under `moonrun`, which supplies the file system host, so consumers need a native binary.
+/// build runs only under `moonrun`, which supplies the file system host, so consumers need a native binary. It makes
+/// no connection, so its one binary for Linux x64 is static.
 ///
 /// Usage: `mise run build:release`, `mise run release:assets`, `mise run release:desktop -- DIR`, `mise run build:tools`, or
 /// `moonx scripts/dist.mbtx [build|build-windows|pack] [tools]` and `moonx scripts/dist.mbtx desktop DIR`.
@@ -139,6 +143,8 @@ fn Product::has_wasm(self : Product) -> Bool {
 #derive(Eq, Debug)
 enum DistTarget {
   LinuxX64
+  /// The static command, for a Linux without glibc.
+  LinuxX64Musl
   LinuxArm64
   DarwinArm64
   DarwinX64
@@ -149,6 +155,7 @@ enum DistTarget {
 /// Every native release target, in release order.
 let dist_targets : Array[DistTarget] = [
   LinuxX64,
+  LinuxX64Musl,
   LinuxArm64,
   DarwinArm64,
   DarwinX64,
@@ -156,19 +163,36 @@ let dist_targets : Array[DistTarget] = [
 ]
 
 ///|
-/// The targets that zig cross-builds. windows-x64 is built on a Windows host.
-let cross_targets : Array[DistTarget] = [
-  LinuxX64,
-  LinuxArm64,
-  DarwinArm64,
-  DarwinX64,
+/// The targets of a product, in release order.
+fn Product::targets(self : Product) -> Array[DistTarget] {
+  match self {
+    Cli => dist_targets
+    Tools => dist_targets.filter(target => target != LinuxX64Musl)
+  }
+}
+
+///|
+/// The targets that zig-cross builds, with its names. windows-x64 is built on a Windows host.
+let cross_targets : Array[String] = [
+  "linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64",
 ]
 
 ///|
-/// The target name, as zig-cross and the archive names use it.
+/// The folder in `_build/cross` with the build of a target. zig-cross makes a static program in `linux-x64`.
+fn build_folder(product : Product, target : DistTarget) -> String {
+  match (product, target) {
+    (Cli, LinuxX64) => "linux-x64-glibc"
+    (_, LinuxX64Musl) => "linux-x64"
+    (_, target) => target.name()
+  }
+}
+
+///|
+/// The target name, as the archive names use it.
 fn DistTarget::name(self : DistTarget) -> String {
   match self {
     LinuxX64 => "linux-x64"
+    LinuxX64Musl => "linux-x64-musl"
     LinuxArm64 => "linux-arm64"
     DarwinArm64 => "darwin-arm64"
     DarwinX64 => "darwin-x64"
@@ -235,9 +259,9 @@ fn binary_name(product : Product, target : DistTarget) -> String {
 }
 
 ///|
-/// The names of the files that the dist directory must hold: seven for the CLI, six for the tools.
+/// The names of the files that the dist directory must hold: eight for the CLI, six for the tools.
 fn expected_outputs(product : Product) -> Array[String] {
-  let names = dist_targets.map(t => archive_name(product, t))
+  let names = product.targets().map(t => archive_name(product, t))
   if product.has_wasm() {
     names.push(wasm_name)
   }
@@ -493,7 +517,7 @@ fn zip_file(name : String, data : Bytes) -> Bytes raise {
 
 ///|
 fn cross_pattern(product : Product, target : DistTarget) -> String {
-  "_build/cross/\{target.name()}/native/release/build/**/\{product.exe_stem()}.exe"
+  "_build/cross/\{build_folder(product, target)}/native/release/build/**/\{product.exe_stem()}.exe"
 }
 
 ///|
@@ -519,11 +543,16 @@ async fn run_step(label : String, cmd : String, args : Array[String]) -> Unit {
 async fn build(product : Product) -> Unit {
   let args = ["run", "build:cross", "--"]
   for target in cross_targets {
-    args.push(target.name())
+    args.push(target)
   }
   args.push("--")
   args.push(product.package_path())
   run_step("Cross-compiling the native binaries", "mise", args)
+  if product is Cli {
+    run_step("Building the native binary for linux-x64 with glibc", "mise", [
+      "run", "build:glibc",
+    ])
+  }
   if product.has_wasm() {
     for wasm in [Wasm] {
       run_step("Building \{wasm.name()}", "moon", [
@@ -591,7 +620,7 @@ async fn pack(product : Product) -> Unit {
   }
   @fs.mkdir(dist_dir, recursive=true)
   let written : Array[(String, Bytes)] = []
-  for target in dist_targets {
+  for target in product.targets() {
     if target == WindowsX64 &&
       @shell.glob(cross_pattern(product, target)).is_empty() {
       fail_with(
@@ -844,6 +873,12 @@ impl @moonspec.World for DistWorld with fn configure(self, setup) {
     @expect.expect(archive_name(self.product, target)).to_equal(archive)
     @expect.expect(binary_name(self.product, target)).to_equal(binary)
   })
+  setup.then1("the build is in the folder {string}", fn(
+    folder : String,
+  ) raise {
+    guard self.target is Some(target) else { fail("not a target") }
+    @expect.expect(build_folder(self.product, target)).to_equal(folder)
+  })
   setup.then1("the text {string} names no target", fn(text : String) raise {
     @expect.expect(DistTarget::parse(text) is None).to_equal(true)
   })
@@ -869,7 +904,7 @@ impl @moonspec.World for DistWorld with fn configure(self, setup) {
     )
   })
   setup.then1("the cross-built targets are {string}", fn(names : String) raise {
-    @expect.expect(cross_targets.map(t => t.name()).join(",")).to_equal(names)
+    @expect.expect(cross_targets.join(",")).to_equal(names)
   })
   setup.given1("the expected files {string}", fn(names : String) {
     self.expected = names.split(",").map(n => n.to_owned()).collect()

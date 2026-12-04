@@ -1,0 +1,103 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Build the `mission-control` command for Linux x64 with glibc, into
+/// `_build/cross/linux-x64-glibc`.
+///
+/// Usage: `mise run build:glibc`. The task runs this script in
+/// `zig-cross exec linux-x64`, which sets `MOON_CC` to its wrapper of `zig cc`.
+///
+/// zig-cross builds static programs with musl for Linux. A static program cannot load a
+/// library, and `moonbitlang/async` loads OpenSSL for each encrypted connection. With
+/// glibc, the command can download the desktop app.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+/// The processor, the system and the oldest glibc on which the command starts. Ubuntu 20.04
+/// and Debian 11 have this version. The command needs 2.29 or later, for
+/// `posix_spawn_file_actions_addchdir_np`.
+let glibc_target : String = "x86_64-linux-gnu.2.31"
+
+///|
+let target_folder : String = "_build/cross/linux-x64-glibc"
+
+///|
+/// The folder of the compiler wrapper. The file has the name `cc`, as the wrapper of
+/// zig-cross has.
+let wrapper_folder : String = "_build/zig-glibc"
+
+///|
+/// The wrapper: the compiler of zig-cross for another target. zig uses the last `-target`.
+fn wrapper(compiler : String) -> String {
+  let quoted = compiler.replace_all(old="'", new="'\\''")
+  "#!/bin/sh\nexec '\{quoted}' \"$@\" -target \{glibc_target}\n"
+}
+
+///|
+async fn main {
+  guard @env.args().length() == 1 else {
+    eprintln("Usage: mise run build:glibc")
+    ExitCode::Usage.exit()
+    return
+  }
+  guard @env.get_env_var("MOON_CC") is Some(compiler) else {
+    eprintln(
+      "❌ MOON_CC has no value. Run `mise run build:glibc`, which sets it.",
+    )
+    ExitCode::Usage.exit()
+    return
+  }
+  @fs.mkdir(wrapper_folder, recursive=true, permission=0o755, allow_exist=true)
+  let path = "\{wrapper_folder}/cc"
+  @fs.write_file(path, wrapper(compiler), create_mode=CreateOrTruncate)
+  @fs.chmod(path, 0o755)
+  let code = @process.run(
+    "moon",
+    [
+      "build", "apps/cli", "--target", "native", "--release", "--target-dir", target_folder,
+    ],
+    extra_env={ "MOON_CC": @fs.realpath(path) },
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+test "the wrapper runs the compiler for glibc" {
+  assert_eq(
+    wrapper("/a b/it's/cc"),
+    "#!/bin/sh\nexec '/a b/it'\\''s/cc' \"$@\" -target x86_64-linux-gnu.2.31\n",
+  )
+}

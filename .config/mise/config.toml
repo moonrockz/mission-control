@@ -80,6 +80,10 @@ run = "moonx scripts/build.mbtx native --release"
 description = "Cross-compile native binaries with zig (args: build targets, then -- and package paths)"
 run = "moonx moonrockz/zig-cross@0.4.1 build"
 
+[tasks."build:glibc"]
+description = "Build the command for Linux x64 with glibc, which a program needs to load OpenSSL"
+run = "moonx moonrockz/zig-cross@0.4.1 exec linux-x64 -- moonx scripts/build-glibc.mbtx"
+
 [tasks."desktop:package"]
 description = "Build the desktop app and write the files of a release for this machine (args: --output DIR, --fast)"
 run = "moonx scripts/desktop-package.mbtx"

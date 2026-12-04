@@ -9,6 +9,7 @@ Feature: Release outputs
     Examples:
       | target       | archive                        | binary      |
       | linux-x64    | mission-control-linux-x64.tar.gz    | mission-control    |
+      | linux-x64-musl | mission-control-linux-x64-musl.tar.gz | mission-control |
       | linux-arm64  | mission-control-linux-arm64.tar.gz  | mission-control    |
       | darwin-arm64 | mission-control-darwin-arm64.tar.gz | mission-control    |
       | darwin-x64   | mission-control-darwin-x64.tar.gz   | mission-control    |
@@ -19,6 +20,21 @@ Feature: Release outputs
 
   Scenario: The zig cross-build leaves out windows-x64
     Then the cross-built targets are "linux-x64,linux-arm64,darwin-arm64,darwin-x64"
+
+  Scenario Outline: The command for Linux x64 has a build with glibc and a static one
+    Given the target "<target>"
+    Then the build is in the folder "<folder>"
+
+    Examples:
+      | target         | folder          |
+      | linux-x64      | linux-x64-glibc |
+      | linux-x64-musl | linux-x64       |
+      | linux-arm64    | linux-arm64     |
+
+  Scenario: The tools for Linux x64 are static
+    Given the tools product
+    And the target "linux-x64"
+    Then the build is in the folder "linux-x64"
 
   Scenario Outline: Only a Windows host builds windows-x64
     Given the OS variable "<os>"
@@ -89,7 +105,7 @@ Feature: Release outputs
       | windows-x64  | mission-control-tools-windows-x64.zip     | mission-control-tools.exe |
 
   Scenario: The CLI release keeps its eight outputs in dist
-    Then the outputs are "mission-control-linux-x64.tar.gz,mission-control-linux-arm64.tar.gz,mission-control-darwin-arm64.tar.gz,mission-control-darwin-x64.tar.gz,mission-control-windows-x64.zip,mission-control.wasm,checksums.txt"
+    Then the outputs are "mission-control-linux-x64.tar.gz,mission-control-linux-x64-musl.tar.gz,mission-control-linux-arm64.tar.gz,mission-control-darwin-arm64.tar.gz,mission-control-darwin-x64.tar.gz,mission-control-windows-x64.zip,mission-control.wasm,checksums.txt"
     And the dist directory is "dist"
 
   Scenario: The tools release has five archives and checksums, and no wasm files

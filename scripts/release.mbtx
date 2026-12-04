@@ -295,7 +295,7 @@ let publish_list : Array[(String, String)] = [
 /// The files that a GitHub release holds. `dist/` has exactly these. `scripts/dist.mbtx` writes them, the ones of the
 /// desktop app with its step `desktop`.
 let release_assets : Array[String] = [
-  "mission-control-linux-x64.tar.gz", "mission-control-linux-arm64.tar.gz", "mission-control-darwin-arm64.tar.gz",
+  "mission-control-linux-x64.tar.gz", "mission-control-linux-x64-musl.tar.gz", "mission-control-linux-arm64.tar.gz", "mission-control-darwin-arm64.tar.gz",
   "mission-control-darwin-x64.tar.gz", "mission-control-windows-x64.zip", "mission-control.wasm",
   "checksums.txt", "desktop.json", "mission-control-desktop-darwin-arm64.tar.gz",
   "mission-control-desktop-engine-darwin-arm64.tar.gz", "mission-control-desktop-linux-x64.tar.gz",
@@ -2025,7 +2025,7 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
       }
       @expect.expect(found).to_equal(true)
     }
-    @expect.expect(release_assets.length()).to_equal(14)
+    @expect.expect(release_assets.length()).to_equal(15)
   })
   setup.given1("the changelog has the section: {string}", fn(answer : String) {
     self.has_section = yes(answer)

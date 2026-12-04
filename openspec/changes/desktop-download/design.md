@@ -246,6 +246,22 @@ The Release workflow gets one build job for each platform, on `windows-latest`, 
 
 `publish` needs these checks. If the app were optional, the newest release could have no `desktop.json`, and each `install` would fail. A job that failed runs again with "Re-run failed jobs".
 
+### CI-2. The command for Linux x64 uses glibc
+
+The released command for Linux was static, with musl. `moonbitlang/async` loads OpenSSL when the program makes an encrypted connection, and a static program cannot load a library. The check on a Linux machine found this: each download from GitHub failed with "failed to load OpenSSL", and the same command built for wasm was correct.
+
+`mission-control-linux-x64.tar.gz` now has a command that uses glibc. zig can build for an old version of glibc, so the command starts on each system with glibc 2.31 or later, such as Ubuntu 20.04, Debian 11 and RHEL 9. The app needs 2.34, so each machine that can open the app can also start the command. zig-cross has no target for glibc. `scripts/build-glibc.mbtx` uses its compiler with another target, as `scripts/test-native-zig.mbtx` does.
+
+Alpine and other systems without glibc get the static command in the new file `mission-control-linux-x64-musl.tar.gz`. It cannot download the app, and the app does not start there. The command for Linux arm64 stays static, because there is no app for it.
+
+The check of the workflow asks GitHub for the app of the release 0.0.1 and needs the answer that this release has no app. The release of the new version is not there at that time.
+
+Alternatives:
+
+- **Link OpenSSL into the static command.** `moonbitlang/async` has no such option. Each security fix of OpenSSL would also need a release of Mission Control.
+- **Only the command with glibc.** It is one file less, but a user on Alpine would lose the command.
+- **Keep the name for the static command, and give the new one another name.** `mise` and the links in scripts would then install a command that cannot download the app.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
@@ -254,6 +270,7 @@ The Release workflow gets one build job for each platform, on `windows-latest`, 
 | Smart App Control on Windows can block programs without a signature | It would also block `mission-control.exe`. The guide names it and `mission-control web`. No test machine has it on |
 | A later version of Proton could make different engine files on each build, so that each update has the complete engine | In the trial, two builds had the same files. The ID uses the files and not the archive, and the update is correct in each case, only larger |
 | Each release waits for a Mac machine of GitHub, and these were not free once | "Re-run failed jobs" continues the release |
+| A script that downloads `mission-control-linux-x64.tar.gz` for Alpine or an older Linux gets a command that does not start | The README and the changelog name the static file |
 | A release has about 500 MB more | GitHub has no limit for the size of a release, only 2 GB for one file |
 | A person who can change a release can also change the checksums | The same is true for the command today. The change adds no new trust |
 | The move of the installer changes `mise run desktop:install` | It is its own pull request, with the script tests as tests of the package, and a check on Windows, macOS and Linux |

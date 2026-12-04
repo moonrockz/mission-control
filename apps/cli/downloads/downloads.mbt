@@ -134,6 +134,9 @@ async fn[T] Downloads::wait(
 /// The cause of a failure, as a sentence.
 fn cause_text(error : Error) -> String {
   match error {
+    // A static program cannot load a library, and some small systems have no OpenSSL.
+    @tls.TlsError("failed to load OpenSSL") =>
+      "The command cannot load OpenSSL, which it needs for an encrypted connection. Install OpenSSL, and use the command for Linux with glibc: the static one (musl) cannot load it"
     @tls.TlsError(text) => "The encrypted connection failed: \{text}"
     error => "\{error}"
   }

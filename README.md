@@ -49,7 +49,7 @@ Open the web UI with the current folder as a project:
 mission-control web .
 ```
 
-`mission-control desktop . --instance dev` opens the same page in its own window. This needs the desktop app, which has no download yet: `mise run desktop:install` builds it and installs it for the instance `dev`. The task works on Windows, macOS and Linux x64. See [Desktop window](docs/guides/desktop.md).
+`mission-control desktop . --instance dev` opens the same page in its own window. This needs the desktop app: `mission-control desktop install --instance dev` downloads and installs it on Windows x64, macOS on Apple silicon and Linux x64. See [Desktop window](docs/guides/desktop.md).
 
 A server then runs in the background until `mission-control stop`. A `project` command, such as `mission-control project list`, also starts it. The guide [Web UI and projects](docs/guides/web-ui.md) has the commands, the instances, the ports and the files.
 
@@ -63,7 +63,8 @@ Each GitHub release has these assets. The names have no version, so `releases/la
 
 | Asset | Content |
 |-------|---------|
-| `mission-control-linux-x64.tar.gz` | `mission-control` for Linux x86-64 (static musl) |
+| `mission-control-linux-x64.tar.gz` | `mission-control` for Linux x86-64 with glibc 2.31 or later, such as Ubuntu 20.04 or Debian 11 |
+| `mission-control-linux-x64-musl.tar.gz` | `mission-control` for each other Linux x86-64, such as Alpine (static musl). It cannot download the desktop app |
 | `mission-control-linux-arm64.tar.gz` | `mission-control` for Linux arm64 (static musl) |
 | `mission-control-darwin-arm64.tar.gz` | `mission-control` for macOS on Apple silicon |
 | `mission-control-darwin-x64.tar.gz` | `mission-control` for macOS on Intel |
