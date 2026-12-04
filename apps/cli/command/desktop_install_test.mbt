@@ -72,7 +72,7 @@ impl @desktop.DesktopProvider for FakeProvider with fn install(
   release,
   report~,
 ) {
-  if self.refusal is Some(error) {
+  if self.refusal is Some(error) && !(error is WrongArchive(_)) {
     raise error
   }
   let name = instance.to_string()
@@ -86,6 +86,12 @@ impl @desktop.DesktopProvider for FakeProvider with fn install(
     _ => panic()
   }
   report(ArchiveStarted(archive))
+  for bytes in [1_000_000L, 1_000_001L] {
+    report(ArchiveProgress(archive, bytes~))
+  }
+  if self.refusal is Some(error) {
+    raise error
+  }
   report(ArchiveProgress(archive, bytes=3_100_000L))
   report(Replacing)
   report(Incomplete("The entry in the menu is not complete."))
@@ -114,7 +120,7 @@ async fn FakeProvider::run(
   let early = fake.written.filter_map(line => {
     match line {
       Stderr(text) => Some(text)
-      Stdout(_) => None
+      StderrText(_) | Stdout(_) => None
     }
   })
   (stdout(outcome), [..early, ..stderr(outcome)], outcome.exit.to_int())
@@ -313,9 +319,10 @@ async test "a failure of a provider has its text and the exit code 1" {
   ]
   for failure in failures {
     let fake = provider(apps=Map([(name, Some("0.6.0"))]), refusal=failure)
+    let started = if failure is WrongArchive(_) { [steps[0]] } else { [] }
     assert_eq(
       fake.run(["update"]),
-      ([], ["mission-control: \{failure.message()}"], 1),
+      ([], [..started, "mission-control: \{failure.message()}"], 1),
     )
     assert_eq(fake.apps, Map([(name, Some("0.6.0"))]))
   }
@@ -344,4 +351,43 @@ async test "desktop install and update write one record" {
   assert_eq(out, [
     "{\"v\":\"0.1.0\",\"desktop.installed\":{\"instance\":\"\{name}\",\"version\":\"0.7.0\",\"program\":\"/apps/\{name}\",\"changed\":false}}",
   ])
+}
+
+///|
+async test "an archive has one line that changes in a terminal" {
+  let error : @desktop.ProviderError = WrongArchive(
+    @desktop.FileName("app.tar.gz"),
+  )
+  let start = [
+    "Getting app.tar.gz: 0 of 3 MB", "\rGetting app.tar.gz: 1 of 3 MB",
+  ]
+  for
+    item in [
+      (
+        provider(),
+        [
+          ..start, "\rGetting app.tar.gz: 3 of 3 MB\n", "The entry in the menu is not complete.\n",
+        ],
+      ),
+      // The error gets its own line.
+      (provider(refusal=error), [..start, "\n"]),
+    ] {
+    let fake = launcher()
+    @command.execute(["desktop", "install"], {
+      ..fake.host(working_dir="/w"),
+      desktop_app: _ => item.0,
+      stderr_is_terminal: true,
+    })
+    |> ignore
+    assert_eq(
+      fake.written.map(line => {
+        match line {
+          Stderr(text) => "\{text}\n"
+          StderrText(text) => text
+          Stdout(_) => fail("a line of the standard output")
+        }
+      }),
+      item.1,
+    )
+  }
 }

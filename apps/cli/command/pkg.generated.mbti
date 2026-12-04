@@ -103,12 +103,14 @@ pub(all) struct Host {
   desktop_app : async (AppSource) -> &@mission-control-desktop.DesktopProvider raise @mission-control-desktop.ProviderError
   real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
   write : async (Out) -> Unit noraise
+  stderr_is_terminal : Bool
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Out {
   Stdout(String)
   Stderr(String)
+  StderrText(String)
 }
 pub fn Out::equal(Self, Self) -> Bool
 pub fn Out::not_equal(Self, Self) -> Bool

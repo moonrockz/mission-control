@@ -24,6 +24,8 @@ pub(all) struct Host {
   /// Writes a line at once, while a command runs. The lines of the outcome come after
   /// it.
   write : async (Out) -> Unit noraise
+  /// True when a person sees the standard error in a terminal.
+  stderr_is_terminal : Bool
 }
 
 ///|
@@ -47,11 +49,15 @@ pub(all) enum AppSource {
 }
 
 ///|
-/// One line of output, to standard output or standard error.
+/// Output of a command, to standard output or standard error.
 #derive(Eq, Debug)
 pub(all) enum Out {
+  /// A line.
   Stdout(String)
+  /// A line.
   Stderr(String)
+  /// Text without the end of a line, for a line that changes in a terminal.
+  StderrText(String)
 }
 
 ///|

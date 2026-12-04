@@ -9,31 +9,6 @@ fn Writer::provider_failure(
 }
 
 ///|
-/// A size for people. 1 MB is 1,000,000 bytes, as the pages of a release show it.
-fn size_text(bytes : Int64) -> String {
-  if bytes < 1_000_000L {
-    "\{(bytes + 999L) / 1000L} kB"
-  } else {
-    "\{(bytes + 500_000L) / 1_000_000L} MB"
-  }
-}
-
-///|
-/// Tells a person which step an installation does.
-async fn Host::show_step(
-  self : Host,
-  event : @desktop.InstallEvent,
-) -> Unit noraise {
-  let line = match event {
-    ArchiveStarted(archive) =>
-      "Getting \{archive.name().to_string()} (\{size_text(archive.size())})..."
-    Incomplete(text) => text
-    ArchiveProgress(_, ..) | EngineKept(_) | Replacing | Installed(_) => return
-  }
-  (self.write)(Stderr(line))
-}
-
-///|
 /// The version of an installed app for people.
 fn installed_text(app : @desktop.InstalledApp) -> String {
   match app.version {
@@ -52,10 +27,24 @@ async fn install_release(
   release : @desktop.DesktopRelease,
   old : @desktop.InstalledApp?,
 ) -> Outcome noraise {
+  let mut progress = if host.stderr_is_terminal {
+    InTerminal(None)
+  } else {
+    InFile
+  }
   let app = provider.install(selection.name, release, report=event => {
-    host.show_step(event)
+    let (next, out) = progress.next(event)
+    progress = next
+    for text in out {
+      (host.write)(text)
+    }
   }) catch {
-    error => return writer.provider_failure(error)
+    error => {
+      for text in progress.end().1 {
+        (host.write)(text)
+      }
+      return writer.provider_failure(error)
+    }
   }
   let replaced = old.bind(old => old.version)
   let name = selection.name.to_string()

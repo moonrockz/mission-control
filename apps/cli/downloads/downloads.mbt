@@ -103,7 +103,7 @@ pub struct Downloads {
 pub fn Downloads::Downloads(
   proxy~ : @desktop.ProxyRules,
   ca_file? : @core.FolderPath,
-  silence? : SilenceLimit = SilenceLimit::standard(),
+  silence~ : SilenceLimit = SilenceLimit::standard(),
 ) -> Downloads {
   { proxy, ca_file, silence, }
 }

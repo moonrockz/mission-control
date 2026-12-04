@@ -22,6 +22,7 @@ fn host(
     },
     real_folder: fn(folder) noraise { folder },
     write: fn(_) noraise {  },
+    stderr_is_terminal: false,
   }
 }
 

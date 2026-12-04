@@ -7,11 +7,12 @@ async fn write_lines(lines : ArrayView[@command.Out]) -> Unit noraise {
   for start = 0; start < lines.length(); {
     // One write for the lines that go to the same place.
     let text = StringBuilder()
-    let is_error = lines[start] is Stderr(_)
+    let is_error = !(lines[start] is Stdout(_))
     let mut end = start
     while end < lines.length() {
       match lines[end] {
         Stderr(line) if is_error => text.write_string("\{line}\n")
+        StderrText(part) if is_error => text.write_string(part)
         Stdout(line) if !is_error => text.write_string("\{line}\n")
         _ => break
       }
@@ -72,6 +73,7 @@ async fn main {
       desktop_app: source => desktop_provider(source, path_platform, env_vars),
       real_folder: folder => @server.real_folder(folder, reads~),
       write: line => write_lines([line]),
+      stderr_is_terminal: stderr_is_terminal(),
     }
     let outcome = @command.execute(program_args(), host)
     write_lines(outcome.lines)
