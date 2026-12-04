@@ -35,8 +35,8 @@ Press Ctrl+K (Cmd+K on macOS) in the page to find a project or a command.
 Press Ctrl+B (Cmd+B on macOS) to hide or show the primary sidebar, which has the
 projects. The browser keeps your choice for the next page.
 
-`mission-control desktop` opens the same page in its own window. You must build the
-app first. See [Desktop window](desktop.md).
+`mission-control desktop` opens the same page in its own window, after
+`mission-control desktop install`. See [Desktop window](desktop.md).
 
 ## Add a project
 
