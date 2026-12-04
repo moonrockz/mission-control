@@ -182,6 +182,15 @@ in the menu is `Mission Control (dev)`.
 | macOS | `Mission Control.app` in `~/Applications` |
 | Linux | `dev.moonrockz.mission-control.stable.desktop` in `~/.local/share/applications`, the icons with that name in `~/.local/share/icons/hicolor`, and `desktop/_engine.<name>` when no other app uses it |
 
+The window also keeps the data of its browser in folders with the name
+`dev.moonrockz.mission-control.stable`:
+
+| System | Place of the folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%` |
+| macOS | `~/Library/Application Support` and `~/Library/Caches` |
+| Linux | `~/.local/share` |
+
 Your project list is not in these files. `mission-control web` still has it.
 
 ## If the system blocks the app
@@ -216,7 +225,8 @@ files of a release in a temporary folder. Then it installs them with
 
 `mise run desktop:package` writes the files of a release for your system into
 `dist/desktop`. Copy that folder to a machine with the same system and processor. The
-command installs the app from it, and needs no clone and no compiler:
+command installs the app from it, and needs no clone and no compiler. With `--from`, the
+command replaces an app that is there:
 
 ```shell
 mission-control desktop install --from ./desktop                  # for your instance

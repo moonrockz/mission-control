@@ -592,3 +592,25 @@ async test "the log has the steps of an installation" {
     ])
   })
 }
+
+///|
+async test "the log says that an engine is not complete" {
+  with_base(base => {
+    let built = build(base, "1.0.0")
+    install(base, "desk-test", built) |> ignore
+    // On Linux, the app has a link to the folder of its engine.
+    let engine = if platform is Linux { "engine/" } else { "" }
+    @fs.remove(file_in(base, "desk-test", engine + "cef/bin/lib.bin"))
+    let memory = @logging.MemoryLogger::new()
+    let provider = provider_of(base, built.source(), logger=memory)
+    provider.install(instance("desk-test"), built.release(), report=_ => ())
+    |> ignore
+    let warnings = memory
+      .events()
+      .filter(event => event.level >= Warning)
+      .map(event => event.to_line())
+    assert_eq(warnings, [
+      "[WRN] The engine cef-1 is not complete, so a new one replaces it",
+    ])
+  })
+}

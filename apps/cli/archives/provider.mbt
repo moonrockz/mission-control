@@ -288,6 +288,9 @@ async fn ArchiveProvider::engine_here(
     return if site.link_engine(id, app) {
       Some(@desktop.InstalledEngine(id, [], size=0UL))
     } else {
+      if kind_of(site.engine_folder(id)) is Some(_) {
+        self.warn_damaged_engine(id)
+      }
       None
     }
   }
@@ -298,9 +301,22 @@ async fn ArchiveProvider::engine_here(
   }
   // An engine with a file that is missing or not complete would make the new app wrong too.
   guard engine_size(site.folder, engine.paths().iter()) == engine.size() else {
+    self.warn_damaged_engine(id)
     return None
   }
   Some(engine)
+}
+
+///|
+/// The log says why the command gets an engine that the machine has.
+fn ArchiveProvider::warn_damaged_engine(
+  self : ArchiveProvider,
+  id : @desktop.EngineId,
+) -> Unit {
+  self.logger.warn(
+    "The engine {Engine} is not complete, so a new one replaces it",
+    [id.to_string()],
+  )
 }
 
 ///|
