@@ -8,7 +8,23 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.6.0] - 2026-12-04
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+The desktop app has a download now. `mission-control desktop install` gets the app
+for Windows x64, macOS on Apple silicon or Linux x64, checks it and puts it in the
+menu of the system. `mission-control desktop update` replaces it with a newer
+version, and downloads the browser engine only when it changed. The new
+configuration sections `download` and `desktop` set a proxy, its login, your own
+certificates, a mirror and a fixed version. `HTTPS_PROXY` and `NO_PROXY` work also.
+Each installation writes a log, and `--verbose` shows it on the terminal.
+`config show` works on Windows now. `moonrockz/mission-control-desktop` has two
+public traits, `DesktopProvider` and `ReleaseSource`, for another way to install
+the app or to get its files. See the guide
+[Desktop window](https://github.com/moonrockz/mission-control/blob/main/docs/guides/desktop.md).
+
+### ⚠️ Breaking changes
+
+- `mission-control-linux-x64.tar.gz` needs glibc 2.31 or later, such as Ubuntu 20.04, Debian 11 or RHEL 9. A static command cannot make encrypted connections. For Alpine and older systems, use the new file `mission-control-linux-x64-musl.tar.gz`, which cannot download the desktop app. ([#54](https://github.com/moonrockz/mission-control/pull/54))
+- `mission-control desktop install`, `desktop update` and `desktop upgrade` do not open folders with these names. Use `mission-control desktop ./install`. ([#53](https://github.com/moonrockz/mission-control/pull/53))
+- `Command::Desktop` of mission-control-contracts has a `DesktopCommand`. In mission-control-desktop, `InstallPlace::parse`, `MenuEntry::of_env` and the `to_json` of both types are removed, and `InstallPlace::instance_file` gives an optional path. ([#53](https://github.com/moonrockz/mission-control/pull/53))
 
 ### 🚀 Features
 
