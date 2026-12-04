@@ -311,8 +311,13 @@ let common_assets : Array[String] = [
 ]
 
 ///|
-/// The last release without the engine module for Rego policy modules.
-let last_release_without_engine : Version = { major: 0, minor: 6, patch: 0, }
+/// The command for Windows on ARM.
+let windows_arm64_asset : String = "mission-control-windows-arm64.zip"
+
+///|
+/// The last release that has only `common_assets`. Each later one also has the command for Windows on ARM and the
+/// engine module for Rego policy modules.
+let last_release_with_common_assets : Version = { major: 0, minor: 6, patch: 0, }
 
 ///|
 /// The file of the engine module for Rego policy modules. `scripts/dist.mbtx` writes the same name.
@@ -323,10 +328,10 @@ fn engine_asset(version : Version) -> String {
 ///|
 /// The files that the GitHub release of a version holds. `dist/` has exactly these.
 fn release_assets(version : Version) -> Array[String] {
-  if version <= last_release_without_engine {
+  if version <= last_release_with_common_assets {
     common_assets
   } else {
-    [..common_assets, engine_asset(version)]
+    [..common_assets, windows_arm64_asset, engine_asset(version)]
   }
 }
 
@@ -2057,9 +2062,18 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
       @expect.expect(found).to_equal(true)
     }
     @expect.expect(common_assets.length()).to_equal(15)
+    @expect.expect(source.contains("\"windows-arm64\"")).to_equal(true)
     @expect.expect(source.contains("\"rego-engine-v\\{version}.wasm\"")).to_equal(
       true,
     )
+  })
+  setup.then2("the release {string} has the command for Windows on ARM: {string}", fn(
+    version : String,
+    answer : String,
+  ) raise {
+    @expect.expect(
+      release_assets(version_of(version)).contains(windows_arm64_asset),
+    ).to_equal(yes(answer))
   })
   setup.then2("the release {string} has the engine module: {string}", fn(
     version : String,

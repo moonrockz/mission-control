@@ -14,6 +14,7 @@ Feature: Release outputs
       | darwin-arm64 | mission-control-darwin-arm64.tar.gz | mission-control    |
       | darwin-x64   | mission-control-darwin-x64.tar.gz   | mission-control    |
       | windows-x64  | mission-control-windows-x64.zip     | mission-control.exe |
+      | windows-arm64 | mission-control-windows-arm64.zip  | mission-control.exe |
 
   Scenario: A misspelled target names no target
     Then the text "linux-x86" names no target
@@ -30,6 +31,15 @@ Feature: Release outputs
       | linux-x64      | linux-x64-glibc |
       | linux-x64-musl | linux-x64       |
       | linux-arm64    | linux-arm64     |
+
+  Scenario Outline: Windows on ARM has the program for x64
+    Given the target "<target>"
+    Then the build is in the folder "windows-x64"
+
+    Examples:
+      | target        |
+      | windows-x64   |
+      | windows-arm64 |
 
   Scenario: The tools for Linux x64 are static
     Given the tools product
@@ -104,8 +114,8 @@ Feature: Release outputs
       | darwin-x64   | mission-control-tools-darwin-x64.tar.gz   | mission-control-tools     |
       | windows-x64  | mission-control-tools-windows-x64.zip     | mission-control-tools.exe |
 
-  Scenario: The CLI release has its nine outputs in dist
-    Then the outputs of version "0.6.0" are "mission-control-linux-x64.tar.gz,mission-control-linux-x64-musl.tar.gz,mission-control-linux-arm64.tar.gz,mission-control-darwin-arm64.tar.gz,mission-control-darwin-x64.tar.gz,mission-control-windows-x64.zip,mission-control.wasm,rego-engine-v0.6.0.wasm,checksums.txt"
+  Scenario: The CLI release has its ten outputs in dist
+    Then the outputs of version "0.6.0" are "mission-control-linux-x64.tar.gz,mission-control-linux-x64-musl.tar.gz,mission-control-linux-arm64.tar.gz,mission-control-darwin-arm64.tar.gz,mission-control-darwin-x64.tar.gz,mission-control-windows-x64.zip,mission-control-windows-arm64.zip,mission-control.wasm,rego-engine-v0.6.0.wasm,checksums.txt"
     And the dist directory is "dist"
 
   Scenario: The tools release has five archives and checksums, and no wasm files

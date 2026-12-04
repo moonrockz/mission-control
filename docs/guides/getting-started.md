@@ -18,6 +18,13 @@ mise use -g github:moonrockz/mission-control
 mission-control version
 ```
 
+v0.6.0 and earlier releases have no file for Windows on ARM, and mise installs a
+wrong file there. Give mise the name of the x64 file, which also runs on ARM:
+
+```powershell
+mise use -g "github:moonrockz/mission-control[asset_pattern=mission-control-windows-x64.zip]"
+```
+
 You can also run the CLI module directly from mooncakes.io with `moonx`:
 
 ```shell
