@@ -6,6 +6,7 @@ struct InstallPlace {
   instance : @app.InstanceName
   folder : @core.FolderPath
   program : @core.FolderPath
+  binary : @core.FolderPath
   instance_file : @core.FolderPath
 }
 
@@ -18,11 +19,18 @@ pub fn InstallPlace::InstallPlace(
 ) -> InstallPlace {
   let folder = base.desktop(instance)
   let program = @core.desktop_program(folder)
+  // On Linux the program is a script, because Proton finds the engine with variables.
+  let binary = if platform is Linux {
+    from(from(folder, "bin"), program.name())
+  } else {
+    program
+  }
   {
     instance,
     folder,
     program,
-    instance_file: installed_instance_path(program, platform),
+    binary,
+    instance_file: installed_instance_path(binary, platform),
   }
 }
 
@@ -51,9 +59,16 @@ pub fn InstallPlace::folder(self : InstallPlace) -> @core.FolderPath {
 }
 
 ///|
-/// The path of the program in the folder.
+/// The path of the program in the folder that `mission-control desktop` starts.
 pub fn InstallPlace::program(self : InstallPlace) -> @core.FolderPath {
   self.program
+}
+
+///|
+/// The path of the program that runs. On Linux `program` is a script that gives this
+/// program its engine. On Windows and macOS it is the same file as `program`.
+pub fn InstallPlace::binary(self : InstallPlace) -> @core.FolderPath {
+  self.binary
 }
 
 ///|
@@ -70,6 +85,7 @@ pub impl ToJson for InstallPlace with fn to_json(self) {
     "instance": self.instance.to_string(),
     "folder": self.folder.to_string(),
     "program": self.program.to_string(),
+    "binary": self.binary.to_string(),
     "instance_file": self.instance_file.to_string(),
   }
 }

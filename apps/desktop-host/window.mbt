@@ -190,6 +190,7 @@ async fn run_app(
     is_first = true
     // The start of GTK changes the class, and no window is open yet.
     name_program(instance)
+    watch_focus()
     if start is Usual(Some(project)) {
       // The window is more important than the time of the last open.
       ignore(server.call(@app.open_project, project)) catch {
@@ -278,6 +279,12 @@ extern "C" fn set_program_name(name : Bytes) = "mission_control_set_program_name
 /// its own window in the one of GTK, and Proton leaves the focus on the outer one. The page
 /// then gets a key only while the pointer is over it. It does nothing on the other systems.
 extern "C" fn focus_page() = "mission_control_focus_page"
+
+///|
+/// Gives the keyboard to the page each time when the outer window gets it on Linux. Proton
+/// has no event for this when the window had the focus before. Call it one time, after the
+/// start of GTK. It does nothing on the other systems.
+extern "C" fn watch_focus() = "mission_control_watch_focus"
 
 ///|
 /// The start of the ID of each window. Each such window has the folder dialog.

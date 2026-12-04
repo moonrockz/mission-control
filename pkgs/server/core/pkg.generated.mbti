@@ -16,6 +16,8 @@ pub let desktop_variable : String
 
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
+pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
+
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
 
 pub fn set_cookie(CookieName, Secret) -> String

@@ -27,11 +27,11 @@ The app has no console window. A failure before the window opens shows in a mess
 | `linux_window.c` | Gives the windows their class and icon name on Linux, and gives the keyboard to the page |
 | `window_icon.c` | Gives the windows the icon of the program on Windows. `proton.project.json` names the icon files for the package |
 | `working_folder.c` | Makes the home folder the working directory of the window, so that a user can delete the folder in which the window started |
-| `place/` | A program that prints the place of an installed app, for `scripts/desktop-install.mbtx` |
+| `place/` | A program that prints the place of an installed app and its entry in the application menu, for `scripts/desktop-install.mbtx` |
 
 ## Install
 
-`mise run desktop:install` builds the app and installs it for the instance `dev`, and `-- --instance NAME` selects another one. The app is then in `desktop/<instance>` below the base folder, and `mission-control desktop --instance NAME` starts it. The task uses the commands of the next section. It also removes `proton-package.json` and writes `mission-control-instance.txt`. It does not support Linux, because Proton makes only an AppImage there. See [the guide](../../docs/guides/desktop.md).
+`mise run desktop:install` builds the app and installs it for the instance `dev`, and `-- --instance NAME` selects another one. The app is then in `desktop/<instance>` below the base folder, and `mission-control desktop --instance NAME` starts it. On Windows and macOS, the task uses the commands of the next section. It also removes `proton-package.json` and writes `mission-control-instance.txt`. On Linux, Proton makes only an AppImage with its own engine, so the task puts the app together itself: a launcher, the program and `cef_process`, with a link to an engine that all instances share. See [the guide](../../docs/guides/desktop.md).
 
 ## Check, build and package
 

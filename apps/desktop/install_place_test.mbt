@@ -22,13 +22,23 @@ test "the option selects the instance of the app" {
     "instance": "desk-trial",
     "folder": "C:\\b\\desktop\\desk-trial",
     "program": "C:\\b\\desktop\\desk-trial\\mission-control-desktop.exe",
+    "binary": "C:\\b\\desktop\\desk-trial\\mission-control-desktop.exe",
     "instance_file": "C:\\b\\desktop\\desk-trial\\mission-control-instance.txt",
   })
   json_inspect(install_place([], platform=MacOs, home="/b"), content={
     "instance": "dev",
     "folder": "/b/desktop/dev",
     "program": "/b/desktop/dev/Mission Control Desktop.app/Contents/MacOS/mission-control-desktop",
+    "binary": "/b/desktop/dev/Mission Control Desktop.app/Contents/MacOS/mission-control-desktop",
     "instance_file": "/b/desktop/dev/mission-control-instance.txt",
+  })
+  // The file is next to the program that runs, because the app looks there.
+  json_inspect(install_place([], platform=Linux, home="/b"), content={
+    "instance": "dev",
+    "folder": "/b/desktop/dev",
+    "program": "/b/desktop/dev/mission-control-desktop",
+    "binary": "/b/desktop/dev/bin/mission-control-desktop",
+    "instance_file": "/b/desktop/dev/bin/mission-control-instance.txt",
   })
 }
 

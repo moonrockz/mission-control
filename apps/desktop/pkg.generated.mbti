@@ -72,6 +72,7 @@ pub fn DesktopOption::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 type InstallPlace
 pub fn InstallPlace::InstallPlace(@app.InstanceName, @core.BaseFolder, @core.Platform) -> Self
+pub fn InstallPlace::binary(Self) -> @core.FolderPath
 pub fn InstallPlace::equal(Self, Self) -> Bool
 pub fn InstallPlace::folder(Self) -> @core.FolderPath
 pub fn InstallPlace::instance(Self) -> @app.InstanceName
@@ -82,6 +83,17 @@ pub fn InstallPlace::program(Self) -> @core.FolderPath
 pub fn InstallPlace::to_json(Self) -> @json.Json
 pub fn InstallPlace::to_repr(Self) -> @debug.Repr
 pub impl @json.ToJson for InstallPlace
+
+#derive(Eq, @debug.Debug)
+type MenuEntry
+pub fn MenuEntry::equal(Self, Self) -> Bool
+pub fn MenuEntry::file(Self) -> @core.FolderPath
+pub fn MenuEntry::not_equal(Self, Self) -> Bool
+pub fn MenuEntry::of_env(InstallPlace, @core.Platform, Map[String, String]) -> Self? raise @core.BaseFolderError
+pub fn MenuEntry::text(Self) -> String
+pub fn MenuEntry::to_json(Self) -> @json.Json
+pub fn MenuEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.ToJson for MenuEntry
 
 // Type aliases
 
