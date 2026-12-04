@@ -146,7 +146,6 @@ async fn Downloads::trust(self : Downloads) -> @tls.TrustedRoot {
   guard self.ca_file is Some(file) else { return SystemRoot }
   let path = file.to_string()
   let text = @fs.read_file(path).text() catch {
-    error if @async.is_being_cancelled() => raise error
     error => raise DownloadError(WrongCertificates(file, cause="\{error}"))
   }
   guard text.contains("-----BEGIN CERTIFICATE-----") else {
@@ -178,7 +177,6 @@ async fn connect_proxy(
     headers["Proxy-Authorization"] = "Basic \{login}"
   }
   @http.Client(proxy.address.to_string(), headers~, trust~) catch {
-    error if @async.is_being_cancelled() => raise error
     error =>
       raise DownloadError(
         NoProxyConnection(proxy.address, cause=cause_text(error)),
@@ -215,7 +213,6 @@ async fn Downloads::connect(
     None => None
   }
   @http.Client(address.origin(), headers=headers(), proxy?, trust~) catch {
-    error if @async.is_being_cancelled() => raise error
     @http.ProxyError(response) if rule is Some({ address: proxy, .. }) =>
       if response.code == 407 {
         raise DownloadError(ProxyNeedsLogin(proxy))
@@ -247,7 +244,6 @@ async fn Downloads::step(
   let shown = address.shown()
   let response = self.wait(address, () => client.get(address.target())) catch {
     DownloadError(_) as error => raise error
-    error if @async.is_being_cancelled() => raise error
     error => raise DownloadError(NoConnection(shown, cause=cause_text(error)))
   }
   self.logger.debug("{Address} has the status {Status}", [
@@ -271,7 +267,6 @@ async fn Downloads::step(
   for ;; {
     let bytes = self.wait(address, () => client.read_some(max_len=0x10000)) catch {
       DownloadError(_) as error => raise error
-      error if @async.is_being_cancelled() => raise error
       error => raise DownloadError(Ended(shown, cause=cause_text(error)))
     }
     guard bytes is Some(bytes) else { break }

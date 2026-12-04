@@ -266,7 +266,6 @@ async fn ArchiveProvider::install_in(
   remove_or_report(site.old_folder(), report)
   remove_or_report(stage, report)
   site.remove_unused_engines(report) catch {
-    error if @async.is_being_cancelled() => raise error
     error =>
       report(
         Incomplete("An engine that no app uses can stay. \{error_text(error)}"),

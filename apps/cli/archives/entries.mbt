@@ -23,7 +23,6 @@ async fn Site::write_entry(
       NoEntry | Applications(..) => ()
     }
   } catch {
-    error if @async.is_being_cancelled() => raise error
     error =>
       report(
         Incomplete(
