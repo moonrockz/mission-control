@@ -47,8 +47,8 @@ fn load_from(
 fn linux(
   working_dir : String,
   env_vars~ : Map[String, String] = Map([]),
-) -> @settings.SearchPlace {
-  { working_dir, env_vars, platform: Some(Linux), }
+) -> @settings.SearchPlace raise {
+  @settings.SearchPlace(env_vars~, platform=Some(Linux)).in_folder(working_dir)
 }
 
 ///|

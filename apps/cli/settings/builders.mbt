@@ -1,11 +1,32 @@
 ///|
-/// What each search for configuration files needs.
+/// What each search for configuration files needs. The working directory is a folder of the
+/// platform.
 #derive(Debug)
-pub(all) struct SearchPlace {
-  /// The absolute working directory, in the form of the platform.
-  working_dir : String
+struct SearchPlace {
+  /// Without it, the search finds no files of a project.
+  working_dir : @core.FolderPath?
   env_vars : Map[String, String]
   platform : @config.Platform?
+}
+
+///|
+/// A place without a working directory. Without a platform, the paths have the rules of
+/// Linux.
+pub fn SearchPlace::SearchPlace(
+  env_vars~ : Map[String, String],
+  platform~ : @config.Platform?,
+) -> SearchPlace {
+  { working_dir: None, env_vars: env_vars.copy(), platform, }
+}
+
+///|
+/// The same place with this working directory, which is an absolute path of the platform.
+pub fn SearchPlace::in_folder(
+  self : SearchPlace,
+  working_dir : String,
+) -> SearchPlace raise @core.FolderPathError {
+  let folder = @core.FolderPath(working_dir, self.path_platform())
+  { ..self, working_dir: Some(folder), }
 }
 
 ///|
@@ -26,10 +47,13 @@ fn SearchPlace::builder(
     self.env_vars
   }
   let builder = @config.builder()
-    |> @config.working_dir(self.working_dir)
     |> @config.format(@config_yaml.format())
     |> @config.env_vars(env_vars)
     |> @conventions.add(conventions)
+  let builder = match self.working_dir {
+    Some(folder) => builder |> @config.working_dir(folder.to_string())
+    None => builder
+  }
   match self.platform {
     Some(platform) => builder |> @config.platform(platform)
     None => builder

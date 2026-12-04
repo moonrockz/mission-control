@@ -80,11 +80,10 @@ async test "the sections of the app in the file of a user" {
       #|
     ),
   )
-  let place = @settings.SearchPlace::{
-    working_dir: "/w",
-    env_vars: Map([("HOME", "/home/ana")]),
-    platform: Some(Linux),
-  }
+  let place = @settings.SearchPlace(
+    env_vars=Map([("HOME", "/home/ana")]),
+    platform=Some(Linux),
+  ).in_folder("/w")
   let config = @settings.AppConfig::load(@settings.StoreFiles(store), place)
   assert_eq(config.problems(), ([], []))
   assert_eq(config.settings().map(setting => setting.0), [
@@ -126,11 +125,9 @@ async test "the kb section of a project file" {
       #|
     ),
   )
-  let place = @settings.SearchPlace::{
-    working_dir: "/w",
-    env_vars: Map([]),
-    platform: Some(Linux),
-  }
+  let place = @settings.SearchPlace(env_vars=Map([]), platform=Some(Linux)).in_folder(
+    "/w",
+  )
   let config = @settings.load_config(
     @settings.StoreFiles(store),
     place.all_files(),

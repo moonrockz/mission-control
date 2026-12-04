@@ -41,7 +41,7 @@ let user_file : String = "/home/ana/.config/mission-control/mission-control.yaml
 fn ana(
   env_vars~ : Array[(String, String)] = [],
   working_dir~ : String = "/w",
-) -> @settings.SearchPlace {
+) -> @settings.SearchPlace raise {
   linux(working_dir, env_vars=Map([("HOME", "/home/ana"), ..env_vars]))
 }
 
@@ -71,7 +71,7 @@ fn[T] ok(checked : @settings.Checked[T]) -> T raise {
 fn[T] errors(
   checked : @settings.Checked[T],
   place~ : @settings.SearchPlace = ana(),
-) -> Array[String] {
+) -> Array[String] raise {
   match checked.settings {
     Ok(_) => []
     Err(problems) => problems.iter().map(p => p.text(place)).collect()
@@ -401,16 +401,15 @@ async test "the file of the user in the home folder is no file of a project" {
 ///|
 async test "Windows has its own places" {
   // Windows gives the names of its variables in these forms.
-  let place = @settings.SearchPlace::{
-    working_dir: "C:\\w\\docs",
-    env_vars: Map([
+  let place = @settings.SearchPlace(
+    env_vars=Map([
       ("ProgramData", "C:\\ProgramData"),
       ("APPDATA", "C:\\Users\\ana\\AppData\\Roaming"),
       ("USERPROFILE", "C:\\Users\\ana"),
       ("My_Login", "ana:secret"),
     ]),
-    platform: Some(Windows),
-  }
+    platform=Some(Windows),
+  ).in_folder("C:\\w\\docs")
   let user = "C:/Users/ana/AppData/Roaming/mission-control/mission-control.yaml"
   let system = "C:/ProgramData/mission-control/mission-control.yaml"
   let files = MemoryFiles(
@@ -435,4 +434,45 @@ async test "Windows has its own places" {
   ])
   let all = @settings.load_config(files, place.all_files())
   assert_eq(@settings.KbSettings::of_config(all).0.uses.length(), 1)
+}
+
+///|
+test "the working directory is an absolute path of the platform" {
+  let platforms : Array[(@config.Platform?, String, Bool)] = [
+    (Some(Linux), "/w", true),
+    (Some(Linux), "w", false),
+    (Some(Linux), "", false),
+    (Some(Linux), "C:\\w", false),
+    (Some(MacOs), "/w", true),
+    (Some(Windows), "C:\\w", true),
+    (Some(Windows), "C:w", false),
+    (Some(Windows), "/w", false),
+    (None, "/w", true),
+    (None, "C:\\w", false),
+  ]
+  for item in platforms {
+    let (platform, text, is_valid) = item
+    let place = @settings.SearchPlace(env_vars=Map([]), platform~)
+    let found = Some(place.in_folder(text)) catch { _ => None }
+    assert_eq(found is Some(_), is_valid, msg=text)
+  }
+}
+
+///|
+async test "without a working directory there is no project" {
+  let files = MemoryFiles(
+    Map([
+      (user_file, "kb: { use: [openspec] }\n"),
+      ("/w/mission-control.yaml", "kb: { disable: [a] }\n"),
+      ("/mission-control.yaml", "kb: { disable: [a] }\n"),
+    ]),
+  )
+  let place = @settings.SearchPlace(
+    env_vars=Map([("HOME", "/home/ana")]),
+    platform=Some(Linux),
+  )
+  let config = @settings.load_config(files, place.all_files())
+  assert_eq(@settings.shown_settings(config).map(setting => setting.0), [
+    "kb.use",
+  ])
 }

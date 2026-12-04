@@ -1,10 +1,13 @@
 ///|
-/// Where the host looks for its configuration.
+/// Where the host looks for its configuration. A working directory that is no absolute path
+/// has no project.
 fn Host::search_place(self : Host) -> @settings.SearchPlace {
-  {
-    working_dir: self.working_dir,
-    env_vars: self.env_vars,
-    platform: self.platform,
+  let place = @settings.SearchPlace(
+    env_vars=self.env_vars,
+    platform=self.platform,
+  )
+  place.in_folder(self.working_dir) catch {
+    _ => place
   }
 }
 

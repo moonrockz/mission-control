@@ -116,12 +116,10 @@ pub fn LoginVariable::to_repr(Self) -> @debug.Repr
 pub fn LoginVariable::to_string(Self) -> String
 
 #derive(@debug.Debug)
-pub(all) struct SearchPlace {
-  working_dir : String
-  env_vars : Map[String, String]
-  platform : @moon-lander-config.Platform?
-}
+type SearchPlace
+pub fn SearchPlace::SearchPlace(env_vars~ : Map[String, String], platform~ : @moon-lander-config.Platform?) -> Self
 pub fn SearchPlace::all_files(Self) -> @moon-lander-config.ConfigBuilder
+pub fn SearchPlace::in_folder(Self, String) -> Self raise @core.FolderPathError
 pub fn SearchPlace::own_files(Self) -> @moon-lander-config.ConfigBuilder
 pub fn SearchPlace::project_files(Self) -> @moon-lander-config.ConfigBuilder
 pub fn SearchPlace::shown(Self, String) -> String
