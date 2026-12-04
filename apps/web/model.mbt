@@ -183,6 +183,24 @@ pub struct Model {
   window : WindowSize
   /// A failure that has no other place, as text for the user.
   notice : String?
+  /// Active activity perspective over the open project.
+  perspective : Perspective
+  /// Active view inside the Plan perspective.
+  plan_view : PlanView
+  /// Active document reading mode inside the Review perspective.
+  read_mode : ReadMode
+  /// Active document ID inside the Review reading packet.
+  review_doc : ReviewDocId
+  /// Persisted color scheme.
+  color_scheme : ColorScheme
+  /// Persisted light/dark/system appearance override.
+  appearance : Appearance
+  /// Full-page Settings overlay state.
+  settings : SettingsSurface
+  /// Immutable Back/Forward shell navigation history.
+  history : NavHistory
+  /// Isolated local preview state per project ID.
+  mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
 }
 
 ///|
@@ -198,7 +216,15 @@ pub fn Model::Model(
   instance~ : @app.InstanceName,
   primary_sidebar~ : PrimarySidebar,
   window~ : WindowSize,
+  color_scheme~ : ColorScheme = Moonrockz,
+  appearance~ : Appearance = System,
 ) -> Model {
+  let initial_target = NavTarget(
+    project=None,
+    perspective=Plan,
+    plan_view=Board,
+    review_doc=Spec,
+  )
   {
     connection: Connecting,
     surface,
@@ -210,7 +236,67 @@ pub fn Model::Model(
     primary_sidebar,
     window,
     notice: None,
+    perspective: Plan,
+    plan_view: Board,
+    read_mode: Structured,
+    review_doc: Spec,
+    color_scheme,
+    appearance,
+    settings: Closed,
+    history: NavHistory(initial_target),
+    mockups: [],
   }
+}
+
+///|
+/// The current shell location captured as a `NavTarget`.
+fn Model::nav_target(self : Model) -> NavTarget {
+  NavTarget(
+    project=self.open,
+    perspective=self.perspective,
+    plan_view=self.plan_view,
+    review_doc=self.review_doc,
+  )
+}
+
+///|
+/// Returns the isolated mockup workspace for the currently open project, or the
+/// default seed when no project-specific edits exist yet.
+pub fn Model::active_mockup(self : Model) -> MockupWorkspace {
+  match self.open_project() {
+    Some(project) =>
+      match self.mockups.iter().find_first(pair => pair.0 == project.id) {
+        Some((_, ws)) => ws
+        None => MockupWorkspace::seed()
+      }
+    None => MockupWorkspace::seed()
+  }
+}
+
+///|
+/// Updates the isolated mockup workspace for the currently open project purely.
+fn Model::update_active_mockup(
+  self : Model,
+  f : (MockupWorkspace) -> MockupWorkspace,
+) -> Model {
+  guard self.open_project() is Some(project) else { self }
+  let pid = project.id
+  let current = self.active_mockup()
+  let updated = f(current)
+  let mut replaced = false
+  let next_entries : Array[(@app.ProjectId, MockupWorkspace)] = []
+  for pair in self.mockups {
+    if pair.0 == pid {
+      next_entries.push((pid, updated))
+      replaced = true
+    } else {
+      next_entries.push(pair)
+    }
+  }
+  if !replaced {
+    next_entries.push((pid, updated))
+  }
+  { ..self, mockups: ReadOnlyArray::from_array(next_entries), }
 }
 
 ///|
@@ -324,6 +410,58 @@ pub(all) enum Msg {
   CallFailed(@proton_client.ClientFailure)
   /// The user closes the notice.
   NoticeDismissed
+  /// Switches the view inside the Plan perspective.
+  PlanViewChosen(PlanView)
+  /// Switches document reading mode inside Review.
+  ReadModeChosen(ReadMode)
+  /// Selects a document in the Review reading packet.
+  ReviewDocChosen(ReviewDocId)
+  /// Toggles the read marker on a Review reading packet document.
+  ToggleDocRead(ReviewDocId)
+  /// Switches the right Reading Companion tab in Review.
+  ReviewTabChosen(ReviewTab)
+  /// Selects an inline dictionary concept to peek in Review.
+  ConceptSelected(ConceptId)
+  /// Normalizes the deprecated `CC#` term in the preview workspace.
+  NormalizeDeprecatedTerm
+  /// Approves the active Review packet and advances it when unblocked.
+  ReviewApproved
+  /// Requests changes on the active Review packet, sending it back.
+  ReviewRequestedChanges
+  /// Selects a workflow item and opens the on-demand gate inspector.
+  ItemSelected(WorkflowItemId)
+  /// Dismisses the on-demand gate inspector.
+  CloseInspector
+  /// Resolves open preview gates on one workflow item.
+  ResolveOpenGates(WorkflowItemId)
+  /// Advances one workflow item when its gates pass.
+  AdvanceWorkflowItem(WorkflowItemId)
+  /// Sends one workflow item back along its rework transition.
+  SendBackWorkflowItem(WorkflowItemId)
+  /// Switches the active tab inside full-page Settings.
+  SettingsTabChosen(SettingsTab)
+  /// Closes the full-page Settings overlay.
+  CloseSettings
+  /// Picks a canned workflow preset for the active project preview.
+  PresetChosen(WorkflowPreset)
+  /// Updates the Verify Gate minimum scorecard floor.
+  MinScorecardChosen(Score)
+  /// Switches Mermaid vs BPMN rendering inside Workflow Studio.
+  StudioDiagramChosen(StudioDiagramKind)
+  /// Switches Mermaid/BPMN/YAML source tab inside Workflow Studio.
+  StudioFormatChosen(StudioFormat)
+  /// Selects a stage node inside Workflow Studio to inspect its contract.
+  StudioStageChosen(StageId)
+  /// Toggles an optional input artifact requirement on a Workflow Studio stage.
+  StudioExtraInputToggled(StageId, ExtraArtifactInput)
+  /// Updates the editable Workflow Studio diagram source draft.
+  StudioSourceEdited(String)
+  /// Toggles the Security Gate stage inside Workflow Studio.
+  ToggleSecurityGate
+  /// Selects a color scheme and persists it in browser storage.
+  ColorSchemeChosen(ColorScheme)
+  /// Selects a light/dark/system appearance override and persists it.
+  AppearanceChosen(Appearance)
 }
 
 ///|
@@ -358,6 +496,8 @@ priv enum Effect {
   ReplaceHash(@app.ProjectId?)
   /// Puts the focus in the field for the path of a new project.
   FocusPath
+  /// Puts the focus in the Back to Workspace button when Settings opens.
+  FocusSettingsBack
   /// Puts the focus in the title of the main area, if the control that had it is gone.
   KeepFocus
   /// Puts the focus in the control that the user sees in this state of the primary
@@ -365,6 +505,10 @@ priv enum Effect {
   FocusPrimarySidebarControl(PrimarySidebar)
   /// Keeps the state for the next page of the same browser.
   StorePrimarySidebar(PrimarySidebar)
+  /// Keeps the color scheme for the next page of the same browser.
+  StoreColorScheme(ColorScheme)
+  /// Keeps the appearance choice for the next page of the same browser.
+  StoreAppearance(Appearance)
   /// Ends the connection for good. It does not know why the server went away.
   EndConnection
 }
@@ -461,14 +605,55 @@ fn Model::show(
   id : @app.ProjectId,
   record~ : Bool,
 ) -> (Model, Array[Effect]) {
-  guard self.open != Some(id) else { (self, []) }
-  let next = { ..self, open: Some(id), }
+  guard self.open != Some(id) else {
+    if self.settings is Open(_) {
+      ({ ..self, settings: Closed, }, [])
+    } else {
+      (self, [])
+    }
+  }
+  let target : NavTarget = { ..self.nav_target(), project: Some(id), }
+  let history = match self.open {
+    Some(_) => self.history.push(target)
+    None => self.history.replace_current(target)
+  }
+  let next = { ..self, open: Some(id), settings: Closed, history, }
   let effects : Array[Effect] = [PushHash(Some(id))]
   if record {
     effects.append(self.record_open(id))
   }
   if self.loses_control(next) {
     effects.push(KeepFocus)
+  }
+  (next, effects)
+}
+
+///|
+/// Applies a `NavTarget` popped from `NavHistory` (via Back or Forward).
+fn Model::apply_history(
+  self : Model,
+  history : NavHistory,
+  target : NavTarget,
+) -> (Model, Array[Effect]) {
+  let project_changed = target.project != self.open
+  let next = {
+    ..self,
+    open: target.project,
+    perspective: target.perspective,
+    plan_view: target.plan_view,
+    review_doc: target.review_doc,
+    settings: Closed,
+    history,
+  }
+  let effects : Array[Effect] = []
+  if project_changed {
+    effects.push(PushHash(target.project))
+    if target.project is Some(id) {
+      effects.append(self.record_open(id))
+    }
+    if self.loses_control(next) {
+      effects.push(KeepFocus)
+    }
   }
   (next, effects)
 }
@@ -562,6 +747,29 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       let (model, effects) = self.dismiss_notice()
       (model, [Call(Remove(project.id)), ..effects])
     }
+    SetPerspective(perspective) => {
+      let base = self.update_active_mockup(ws => ws.close_inspector())
+      let target : NavTarget = { ..base.nav_target(), perspective, }
+      let history = base.history.push(target)
+      ({ ..base, perspective, settings: Closed, history, }, [])
+    }
+    NavigateBack =>
+      match self.history.go_back() {
+        Some((history, target)) => self.apply_history(history, target)
+        None => (self, [])
+      }
+    NavigateForward =>
+      match self.history.go_forward() {
+        Some((history, target)) => self.apply_history(history, target)
+        None => (self, [])
+      }
+    OpenSettings => {
+      let initial_tab = match self.open_project() {
+        Some(_) => Workflow
+        None => Appearance
+      }
+      ({ ..self, settings: Open(initial_tab), }, [FocusSettingsBack])
+    }
     SetPrimarySidebar(state) => {
       guard state != self.primary_sidebar else { (self, []) }
       (
@@ -619,7 +827,11 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     }
     InfoRead(info) => ({ ..model, info: Some(info), }, [])
     ProjectsListed(projects) => {
-      let next = { ..model, projects: Some(projects), }
+      let history = model.history.retain_projects(projects)
+      let mockups = model.mockups.filter(pair => {
+        projects.iter().any(project => project.id == pair.0)
+      })
+      let next = { ..model, projects: Some(projects), history, mockups, }
       (next, if model.loses_control(next) { [KeepFocus] } else { [] })
     }
     ProjectShown({ project, surface, }) =>
@@ -631,7 +843,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     HashChanged(open) => {
       guard open != model.open else { (model, []) }
-      let next = { ..model, open, }
+      let target : NavTarget = { ..model.nav_target(), project: open, }
+      let history = match model.open {
+        Some(_) => model.history.push(target)
+        None => model.history.replace_current(target)
+      }
+      let next = { ..model, open, settings: Closed, history, }
       let effects = match open {
         Some(id) => model.record_open(id)
         None => []
@@ -719,10 +936,15 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let projects = model.projects.map(projects => {
         projects.filter(project => project.id != id)
       })
+      let history = model.history.prune_project(id)
+      let mockups = model.mockups.filter(pair => pair.0 != id)
       if model.open == Some(id) {
-        ({ ..model, projects, open: None, }, [ReplaceHash(None), KeepFocus])
+        (
+          { ..model, projects, open: None, settings: Closed, history, mockups, },
+          [ReplaceHash(None), KeepFocus],
+        )
       } else {
-        ({ ..model, projects, }, [KeepFocus])
+        ({ ..model, projects, history, mockups, }, [KeepFocus])
       }
     }
     RemoveFailed(id, failure) =>
@@ -741,6 +963,73 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     CallFailed(failure) => (model.show_failure(failure), [])
     NoticeDismissed => model.dismiss_notice()
+    PlanViewChosen(plan_view) => {
+      let target : NavTarget = { ..model.nav_target(), plan_view, }
+      let history = model.history.push(target)
+      ({ ..model, plan_view, history, }, [])
+    }
+    ReadModeChosen(read_mode) => ({ ..model, read_mode, }, [])
+    ReviewDocChosen(review_doc) => {
+      let target : NavTarget = { ..model.nav_target(), review_doc, }
+      let history = model.history.push(target)
+      ({ ..model, review_doc, history, }, [])
+    }
+    ToggleDocRead(doc_id) =>
+      (model.update_active_mockup(ws => ws.toggle_doc_read(doc_id)), [])
+    ReviewTabChosen(review_tab) =>
+      (model.update_active_mockup(ws => ws.with_review_tab(review_tab)), [])
+    ConceptSelected(active_concept) =>
+      (model.update_active_mockup(ws => ws.select_concept(active_concept)), [])
+    NormalizeDeprecatedTerm =>
+      (model.update_active_mockup(ws => ws.normalize_deprecated_term()), [])
+    ReviewApproved =>
+      (model.update_active_mockup(ws => ws.approve_selected_review()), [])
+    ReviewRequestedChanges =>
+      (
+        model.update_active_mockup(ws => ws.request_changes_selected_review()),
+        [],
+      )
+    ItemSelected(item_id) =>
+      (model.update_active_mockup(ws => ws.open_inspector(item_id)), [])
+    CloseInspector =>
+      (model.update_active_mockup(ws => ws.close_inspector()), [])
+    ResolveOpenGates(item_id) =>
+      (model.update_active_mockup(ws => ws.resolve_open_gates(item_id)), [])
+    AdvanceWorkflowItem(item_id) =>
+      (model.update_active_mockup(ws => ws.advance_item(item_id)), [])
+    SendBackWorkflowItem(item_id) =>
+      (model.update_active_mockup(ws => ws.send_back_item(item_id)), [])
+    SettingsTabChosen(tab) => ({ ..model, settings: Open(tab), }, [])
+    CloseSettings => ({ ..model, settings: Closed, }, [KeepFocus])
+    PresetChosen(preset) =>
+      (model.update_active_mockup(ws => ws.with_preset(preset)), [])
+    MinScorecardChosen(score) =>
+      (model.update_active_mockup(ws => ws.with_min_scorecard(score)), [])
+    StudioDiagramChosen(studio_diagram) =>
+      (
+        model.update_active_mockup(ws => ws.with_studio_diagram(studio_diagram)),
+        [],
+      )
+    StudioFormatChosen(studio_format) =>
+      (
+        model.update_active_mockup(ws => ws.with_studio_format(studio_format)),
+        [],
+      )
+    StudioStageChosen(studio_stage) =>
+      (model.update_active_mockup(ws => ws.with_studio_stage(studio_stage)), [])
+    StudioExtraInputToggled(stage, extra) =>
+      (
+        model.update_active_mockup(ws => ws.toggle_extra_input(stage, extra)),
+        [],
+      )
+    StudioSourceEdited(source) =>
+      (model.update_active_mockup(ws => ws.with_studio_source(source)), [])
+    ToggleSecurityGate =>
+      (model.update_active_mockup(ws => ws.toggle_security_gate()), [])
+    ColorSchemeChosen(color_scheme) =>
+      ({ ..model, color_scheme, }, [StoreColorScheme(color_scheme)])
+    AppearanceChosen(appearance) =>
+      ({ ..model, appearance, }, [StoreAppearance(appearance)])
   }
 }
 
@@ -787,10 +1076,19 @@ fn Effect::command(
     ReplaceHash(project) => @nav.replace_url(hash_of_project(project))
     FocusPath =>
       @cmd.custom_cmd(_ => focus_element(add_path_id), kind=@cmd.after_render)
+    FocusSettingsBack =>
+      @cmd.custom_cmd(
+        _ => focus_element(settings_back_id),
+        kind=@cmd.after_render,
+      )
     KeepFocus => keep_focus(main_title_id)
     FocusPrimarySidebarControl(state) => keep_focus(state.control_id())
     StorePrimarySidebar(state) =>
       @cmd.custom_cmd(_ => store_text(primary_sidebar_key, state.stored()))
+    StoreColorScheme(scheme) =>
+      @cmd.custom_cmd(_ => store_text(color_scheme_key, scheme.stored()))
+    StoreAppearance(appearance) =>
+      @cmd.custom_cmd(_ => store_text(appearance_key, appearance.stored()))
     EndConnection => @cmd.custom_cmd(_ => (connection.stopped)())
   }
 }

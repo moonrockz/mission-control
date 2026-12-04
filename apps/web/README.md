@@ -29,18 +29,28 @@ The server of Mission Control gives the page. The script needs:
 - the view key in `localStorage`, under `mission-control-view-key`. Without a valid key the page says how to open Mission Control again;
 - `/hub` and `/session` on the origin of the page.
 
-The script keeps the state of the primary sidebar in `localStorage`, under `mission-control-primary-sidebar`, as `shown` or `hidden`. Without it, or with another text, the page shows the primary sidebar. Each page reads it only at the start.
+The script keeps the state of the primary sidebar in `localStorage`, under `mission-control-primary-sidebar`, as `shown` or `hidden`. It also keeps the color scheme (`mission-control-color-scheme`: `moonrockz`, `minimal`, or `warm-editorial`) and appearance (`mission-control-appearance`: `system`, `light`, or `dark`). Without a stored choice, or with unknown text, the page defaults to a shown primary sidebar, `Moonrockz`, and `System`. Each page reads stored values at startup.
 
-The theme is the one of the operating system. The address of the page has the open project, for example `#/projects/3`, so a reload and the buttons of the browser keep it.
+The address of the page has the open project, for example `#/projects/3`, so a reload and the buttons of the browser keep it.
+
+## Adaptive Shell and Mockup Preview
+
+Opening a live project enters the unified adaptive shell. It provides three activity perspectives (`Plan`, `Build`, and `Review`), Back and Forward navigation history (`Alt+Left` / `Alt+Right`), and a full-page Settings overlay with workflow presets and Workflow Studio.
+
+Later changes (`workspace-model`, `canonical-intent`, `rdf-core`, `data-dictionary`, and `scorecards-and-sdlc`) add live server RPCs. Until then, workflow, intent, scorecard, reading packet, and Workflow Studio data come from the pure fixture module `mockup.mbt`. The status bar shows a `Mockup` chip while preview data is active.
 
 ## Files
 
 - `main.mbt` reads the page and mounts the UI.
+- `shell_types.mbt` defines immutable shell domain types (`Perspective`, `PlanView`, `ReadMode`, `ColorScheme`, `Appearance`, `SettingsTab`, `NavHistory`) and storage parsers.
+- `mockup.mbt` holds the isolated local preview fixtures and state transitions per open project.
 - `model.mbt` has the state and its rules. `step` is pure: it gives the next state and the effects. `update` makes Rabbita commands of the effects.
-- `actions.mbt` has the operations of the user: open a project, add, remove, hide or show the primary sidebar, and stop. `actions(model)` gives the ones of a view, and `finds` is the search for them.
+- `actions.mbt` has the operations of the user: open a project, add, remove, switch perspectives, navigate back/forward, open settings, hide or show the primary sidebar, and stop. `actions(model)` gives the ones of a view, and `finds` is the search for them.
 - `palette.mbt` has the command palette.
-- `shortcuts.mbt` has the shortcuts of the page.
-- `view.mbt` has the screen, the colors and the subscriptions. `app(connection, surface~, instance~, primary_sidebar~, mac~)` is the UI.
+- `shortcuts.mbt` has the shortcuts of the page (`Ctrl/Cmd+K`, `Ctrl/Cmd+B`, `Alt+Left`/`Alt+Right`, `1`/`2`/`3`, `Escape`).
+- `view.mbt` has the screen, the theme tokens, the status bar (including the `Mockup` chip), and the subscriptions.
+- `view_shell.mbt` renders the unified top bar, `Plan`, `Build`, and `Review` perspectives, and the floating gate inspector.
+- `view_settings.mbt` renders the full-page Settings overlay, Workflow Studio preview, and Appearance controls.
 - `connection.mbt` has the connection to the server.
 
 A control and an entry of the palette for the same operation send the same message, `ActionChosen(action)`. `Action::enabled` says if the operation is possible now. The controls show it, and `step` ignores an operation that is not possible. To add an operation, add a case to `Action`.

@@ -1,0 +1,535 @@
+// Full-page Settings overlay with Project Workflow Presets, interactive
+// Workflow Creation Studio preview, and Appearance controls.
+
+///|
+let settings_back_id : String = "settings-back"
+
+///|
+fn settings_overlay(
+  model : Model,
+  tab : SettingsTab,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let has_project = model.open_project() is Some(_)
+  let project_name = match model.open_project() {
+    Some(project) => project.name
+    None => "No open project"
+  }
+  let ws = model.active_mockup()
+  let rail_item = (target : SettingsTab, label : String, badge : String) => {
+    @html.button(
+      class=if tab == target { "mc-set-nav active" } else { "mc-set-nav" },
+      on_click=emit(SettingsTabChosen(target)),
+      [
+        @html.span(label),
+        if badge.is_empty() {
+          @html.nothing
+        } else {
+          @html.span(
+            style=["font-family:var(--mc-mono);font-size:0.625rem;opacity:0.75"],
+            badge,
+          )
+        },
+      ],
+    )
+  }
+  let body = match tab {
+    Workflow => settings_workflow_tab(project_name, has_project~, ws, emit)
+    Studio => settings_studio_tab(project_name, has_project~, ws, emit)
+    Appearance => settings_appearance_tab(model, emit)
+    Adapters | Scorecards | Mounts | Perspectives =>
+      settings_summary_tab(tab, project_name, ws)
+  }
+  @html.div(
+    class="mc-settings-page",
+    attrs=@html.Attrs::build().role("region").aria_label("Settings"),
+    [
+      @html.nav(
+        class="mc-settings-rail",
+        attrs=@html.Attrs::build().aria_label("Settings sections"),
+        [
+          @rui.button(
+            id=settings_back_id,
+            variant=Outline,
+            size=Sm,
+            style=["justify-content:flex-start;margin-bottom:0.5rem"],
+            on_click=emit(CloseSettings),
+            "<- Back to Workspace",
+          ),
+          @html.span(class="mc-kicker", "Project · \{project_name}"),
+          rail_item(Workflow, "SDLC Workflow", "Presets"),
+          rail_item(Studio, "Workflow Studio", "diagrams"),
+          rail_item(Adapters, "Intent & SDD", "OpenSpec"),
+          rail_item(
+            Scorecards,
+            "Scorecards & Rego",
+            ">=\{ws.min_scorecard().value()}",
+          ),
+          rail_item(Mounts, "Mounts & Workspaces", "Preview"),
+          @html.span(
+            class="mc-kicker",
+            style=["margin-top:0.75rem"],
+            "Application",
+          ),
+          rail_item(
+            Appearance,
+            "Appearance & Theme",
+            model.color_scheme.label(),
+          ),
+          rail_item(Perspectives, "Perspectives & Keys", "1 · 2 · 3"),
+        ],
+      ),
+      @html.div(class="mc-settings-main", body),
+    ],
+  )
+}
+
+///|
+fn no_project_settings_notice(has_project : Bool) -> @html.Html {
+  if has_project {
+    @html.nothing
+  } else {
+    @html.div(
+      class="mc-surface-card",
+      style=[
+        "padding:0.75rem 1rem;font-size:0.8125rem;color:var(--mc-wait);border-color:var(--mc-wait)",
+      ],
+      "Open a project to change project workflow settings.",
+    )
+  }
+}
+
+///|
+fn settings_workflow_tab(
+  project_name : String,
+  has_project~ : Bool,
+  ws : MockupWorkspace,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let preset_cards = WorkflowPreset::all()
+    .iter()
+    .map(preset => {
+      let selected = ws.preset() == preset
+      @html.button(
+        class=if selected { "mc-zen-card selected" } else { "mc-zen-card" },
+        attrs=enabled_attrs(has_project),
+        on_click=emit(PresetChosen(preset)),
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;width:100%",
+            ],
+            [
+              @html.strong(style=["font-size:0.8125rem"], preset.title()),
+              @html.span(class="mc-pill-brand", preset.badge()),
+            ],
+          ),
+          @html.div(
+            style=[
+              "font-size:0.75rem;color:var(--rui-muted-foreground);text-align:left;line-height:1.45",
+            ],
+            preset.summary(),
+          ),
+          @html.div(
+            style=[
+              "font-family:var(--mc-mono);font-size:0.625rem;color:var(--rui-muted-foreground)",
+            ],
+            preset.diagram_kind(),
+          ),
+        ],
+      )
+    })
+    .to_array()
+  let floor_buttons = [75, 85, 90]
+    .iter()
+    .map(score => {
+      let locked = !has_project || score < ws.policy_floor().value()
+      let active = ws.min_scorecard().value() == score
+      @html.button(
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=enabled_attrs(!locked),
+        on_click=emit(MinScorecardChosen(Score::clamped(score))),
+        "\{score}",
+      )
+    })
+    .to_array()
+  @html.div(
+    style=["display:flex;flex-direction:column;gap:1rem;max-width:56rem"],
+    [
+      no_project_settings_notice(has_project),
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+        ],
+        [
+          @html.div([
+            @html.h2(
+              style=["margin:0;font-size:1.125rem;font-weight:700"],
+              "SDLC Workflow & Canned Defaults — \{project_name}",
+            ),
+            @html.p(
+              style=[text_style, "margin-top:0.25rem"],
+              "Select a workflow preset or open Workflow Studio to edit stages and diagram source (local preview state).",
+            ),
+          ]),
+          @rui.button(
+            size=Sm,
+            on_click=emit(SettingsTabChosen(Studio)),
+            "Open Workflow Studio ->",
+          ),
+        ],
+      ),
+      @html.div(
+        style=[
+          "display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:0.75rem",
+        ],
+        preset_cards,
+      ),
+      @html.div(
+        style=[
+          "display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:0.75rem",
+        ],
+        [
+          @html.div(
+            class="mc-surface-card",
+            style=[
+              "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.5rem",
+            ],
+            [
+              @html.strong(
+                style=["font-size:0.8125rem"],
+                "Verify Gate Scorecard Floor",
+              ),
+              @html.p(
+                style=[text_style, "font-size:0.75rem"],
+                "Policy Root floor enforces Scorecard >= \{ws.policy_floor().value()} for this preview project.",
+              ),
+              @html.div(
+                class="mc-seg",
+                style=["align-self:flex-start"],
+                floor_buttons,
+              ),
+            ],
+          ),
+          @html.pre(class="mc-code-block", style=["margin:0"], ws.config_yaml()),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
+fn settings_studio_tab(
+  project_name : String,
+  has_project~ : Bool,
+  ws : MockupWorkspace,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let stages = ws.stages()
+  let sel_stage = ws.stage_spec(ws.studio_stage())
+  let is_bpmn = ws.studio_diagram() == BpmnFlow
+  let stage_chips = stages
+    .iter()
+    .map(st => {
+      @html.button(
+        class=if st.id == sel_stage.id {
+          "mc-seg-btn active"
+        } else {
+          "mc-seg-btn"
+        },
+        attrs=enabled_attrs(has_project),
+        on_click=emit(StudioStageChosen(st.id)),
+        st.id.label(),
+      )
+    })
+    .to_array()
+  let extra_toggles = [
+      ExtraArtifactInput::ThreatModel,
+      DictionaryAudit,
+      RunbookSignoff,
+    ]
+    .iter()
+    .map(extra => {
+      let active = ws.has_extra_input(sel_stage.id, extra)
+      @html.button(
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=enabled_attrs(has_project),
+        on_click=emit(StudioExtraInputToggled(sel_stage.id, extra)),
+        if active {
+          "✓ \{extra.label()}"
+        } else {
+          "+ \{extra.label()}"
+        },
+      )
+    })
+    .to_array()
+  let fmt_btn = (fmt : StudioFormat, label : String) => {
+    @html.button(
+      class=if ws.studio_format() == fmt {
+        "mc-seg-btn active"
+      } else {
+        "mc-seg-btn"
+      },
+      attrs=enabled_attrs(has_project),
+      on_click=emit(StudioFormatChosen(fmt)),
+      label,
+    )
+  }
+  @html.div(style=["display:flex;flex-direction:column;gap:1rem"], [
+    no_project_settings_notice(has_project),
+    @html.div(
+      style=[
+        "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+      ],
+      [
+        @html.div([
+          @html.h2(
+            style=["margin:0;font-size:1.125rem;font-weight:700"],
+            "Workflow Studio — \{project_name}",
+          ),
+          @html.p(
+            style=[text_style, "margin-top:0.25rem"],
+            "Inspect and edit stage contracts, security gates, and Mermaid/BPMN/YAML source (moonrockz/diagrams.mbt preview).",
+          ),
+        ]),
+        @html.div(
+          style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
+          [
+            @html.span(
+              class="mc-pill-good",
+              "Valid CST · \{stages.length()} states · 0 errors",
+            ),
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              attrs=enabled_attrs(has_project),
+              on_click=emit(ToggleSecurityGate),
+              if ws.has_security_gate() {
+                "Remove Security Gate"
+              } else {
+                "+ Add Security Gate"
+              },
+            ),
+            @html.div(class="mc-seg", [
+              @html.button(
+                class=if !is_bpmn { "mc-seg-btn active" } else { "mc-seg-btn" },
+                attrs=enabled_attrs(has_project),
+                on_click=emit(StudioDiagramChosen(MermaidState)),
+                "Mermaid",
+              ),
+              @html.button(
+                class=if is_bpmn { "mc-seg-btn active" } else { "mc-seg-btn" },
+                attrs=enabled_attrs(has_project),
+                on_click=emit(StudioDiagramChosen(BpmnFlow)),
+                "BPMN 2.0",
+              ),
+            ]),
+          ],
+        ),
+      ],
+    ),
+    workflow_diagram_card(project_name, ws, is_bpmn~, emit),
+    @html.div(
+      style=[
+        "display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:0.875rem",
+      ],
+      [
+        @html.div(
+          class="mc-surface-card",
+          style=[
+            "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.75rem",
+          ],
+          [
+            @html.div(
+              style=[
+                "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem",
+              ],
+              [
+                @html.strong("State Contract: \{sel_stage.id.label()}"),
+                @html.div(class="mc-seg", stage_chips),
+              ],
+            ),
+            @html.div(
+              style=["display:flex;flex-direction:column;gap:0.375rem"],
+              [
+                @html.span(class="mc-kicker", "Required Input Artifacts"),
+                @html.div(
+                  style=["display:flex;flex-wrap:wrap;gap:0.375rem"],
+                  sel_stage.inputs
+                  .iter()
+                  .map(x => @html.span(class="mc-chip-tag", x))
+                  .to_array(),
+                ),
+                @html.div(
+                  style=[
+                    "display:flex;flex-wrap:wrap;gap:0.375rem;margin-top:0.25rem",
+                  ],
+                  extra_toggles,
+                ),
+              ],
+            ),
+            @html.div(
+              style=["display:flex;flex-direction:column;gap:0.375rem"],
+              [
+                @html.span(class="mc-kicker", "Expected Output Artifacts"),
+                @html.div(
+                  style=["display:flex;flex-wrap:wrap;gap:0.375rem"],
+                  sel_stage.outputs
+                  .iter()
+                  .map(x => @html.span(class="mc-chip-tag", x))
+                  .to_array(),
+                ),
+              ],
+            ),
+          ],
+        ),
+        @html.div(
+          class="mc-surface-card",
+          style=["display:flex;flex-direction:column;overflow:hidden"],
+          [
+            @html.div(
+              style=[
+                "display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0.75rem;border-bottom:1px solid var(--rui-border)",
+              ],
+              [
+                @html.span(
+                  style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+                  "Editable Diagram Source",
+                ),
+                @html.div(class="mc-seg", [
+                  fmt_btn(Mermaid, "Mermaid"),
+                  fmt_btn(BpmnXml, "BPMN XML"),
+                  fmt_btn(ArtifactYaml, "Artifact YAML"),
+                ]),
+              ],
+            ),
+            @html.textarea(
+              class="mc-code-block",
+              style=[
+                "margin:0;border:0;border-radius:0;flex:1;min-height:11rem;resize:vertical;outline:none;color:var(--rui-foreground)",
+              ],
+              value=ws.studio_source(),
+              attrs=enabled_attrs(has_project)
+                .aria_label("Workflow Studio diagram source")
+                .spellcheck(false),
+              on_input=@cmd.Emit(text => emit(StudioSourceEdited(text))),
+              @html.nothing,
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let scheme_btns = [ColorScheme::Moonrockz, Minimal, WarmEditorial]
+    .iter()
+    .map(scheme => {
+      @html.button(
+        class=if model.color_scheme == scheme {
+          "mc-seg-btn active"
+        } else {
+          "mc-seg-btn"
+        },
+        on_click=emit(ColorSchemeChosen(scheme)),
+        scheme.label(),
+      )
+    })
+    .to_array()
+  let app_btns = [Appearance::System, Light, Dark]
+    .iter()
+    .map(appearance => {
+      @html.button(
+        class=if model.appearance == appearance {
+          "mc-seg-btn active"
+        } else {
+          "mc-seg-btn"
+        },
+        on_click=emit(AppearanceChosen(appearance)),
+        appearance.label(),
+      )
+    })
+    .to_array()
+  @html.div(
+    style=["display:flex;flex-direction:column;gap:1rem;max-width:44rem"],
+    [
+      @html.h2(
+        style=["margin:0;font-size:1.125rem;font-weight:700"],
+        "Appearance & Color Scheme",
+      ),
+      @html.div(
+        class="mc-surface-card",
+        style=["padding:1rem;display:flex;flex-direction:column;gap:0.75rem"],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+            ],
+            [
+              @html.div([
+                @html.strong("Color Scheme"),
+                @html.p(
+                  style=[text_style, "font-size:0.75rem"],
+                  "Kept in this browser for the next page.",
+                ),
+              ]),
+              @html.div(class="mc-seg", scheme_btns),
+            ],
+          ),
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
+            ],
+            [
+              @html.div([
+                @html.strong("Appearance"),
+                @html.p(
+                  style=[text_style, "font-size:0.75rem"],
+                  "System follows the operating system light or dark setting.",
+                ),
+              ]),
+              @html.div(class="mc-seg", app_btns),
+            ],
+          ),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
+fn settings_summary_tab(
+  tab : SettingsTab,
+  project_name : String,
+  ws : MockupWorkspace,
+) -> @html.Html {
+  let heading = match tab {
+    Adapters => "Intent & SDD Adapter"
+    Scorecards => "Scorecards & Rego"
+    Mounts => "Mounts & Workspaces"
+    Perspectives => "Perspectives & Keyboard Shortcuts"
+    Workflow | Studio | Appearance => "Settings"
+  }
+  @html.div(
+    style=["display:flex;flex-direction:column;gap:0.875rem;max-width:46rem"],
+    [
+      @html.h2(style=["margin:0;font-size:1.125rem;font-weight:700"], heading),
+      @html.div(
+        class="mc-surface-card",
+        style=[
+          "padding:1rem;display:flex;flex-direction:column;gap:0.5rem;font-size:0.8125rem",
+        ],
+        [
+          @html.div("Project: \{project_name}"),
+          @html.div("Active workflow preset: \{ws.preset().title()} (preview)"),
+          @html.div("Verify Gate floor: Score >= \{ws.min_scorecard().value()}"),
+          @html.div(
+            "Shortcuts: 1 Plan · 2 Build · 3 Review · Alt+Left/Right History · Ctrl/Cmd+K Palette · Ctrl/Cmd+B Sidebar · Esc Close overlay",
+          ),
+        ],
+      ),
+    ],
+  )
+}

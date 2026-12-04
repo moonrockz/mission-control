@@ -310,3 +310,62 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await page.keyboard.press("Enter");
   await expect(show).toBeFocused();
 });
+
+test("a user flows across Plan, Build, Review, Back/Forward, and Settings with the Mockup chip", async ({ page, machine }) => {
+  await open(page, machine.link("payments-platform"), "#/projects/1");
+  await title(page, "payments-platform");
+
+  // The status bar identifies preview mockup data.
+  await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toBeVisible();
+
+  // Plan perspective opens the floating gate inspector and switches diagram previews.
+  await page.getByRole("button", { name: /mask-card-numbers-in-logs/ }).click();
+  await expect(page.getByRole("complementary", { name: "Transition gate inspector" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("complementary", { name: "Transition gate inspector" })).toHaveCount(0);
+  await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
+  await expect(page.getByText("moonrockz/bpmn + diagrams-svg")).toBeVisible();
+
+  // Review perspective inspects and normalizes CC#, updating state across perspectives.
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await expect(page.getByText("RDF Data Dictionary Peek")).toBeVisible();
+  await page.getByRole("button", { name: "Normalize CC# -> Credit Card Number" }).click();
+  await expect(page.getByText(/Normalized & Rego passing/)).toBeVisible();
+
+  // Build perspective reflects the live state handoff from Review (item is now Ready -> Verify Gate).
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: /mask-card-numbers-in-logs.*Ready -> Verify Gate/ })).toBeVisible();
+
+  // Keyboard shortcuts switch perspectives and navigate Back/Forward.
+  await page.keyboard.press("1");
+  await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
+
+  // Back/Forward top bar buttons also traverse history.
+  await page.getByRole("button", { name: "Navigate Back" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Navigate Forward" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
+
+  // Full-page Settings opens Workflow Studio and persists color scheme + appearance.
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
+  await page.getByRole("button", { name: /Workflow Studio/ }).first().click();
+  await page.getByRole("button", { name: "+ Add Security Gate" }).click();
+  await expect(page.getByText("Valid CST · 6 states · 0 errors")).toBeVisible();
+  await page.getByRole("button", { name: /Appearance & Theme/ }).click();
+  await page.getByRole("button", { name: "Warm Editorial", exact: true }).click();
+  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
+
+  // Persisted scheme and appearance survive reload.
+  await page.reload();
+  await connected(page);
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-scheme", "warm-editorial");
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "light");
+});

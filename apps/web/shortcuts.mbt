@@ -1,5 +1,5 @@
 // The shortcuts of the UI. They are for the complete page, also when a text field has the
-// focus.
+// focus, except plain-key perspective and overlay shortcuts which yield to text fields.
 
 ///|
 /// A shortcut of the page.
@@ -9,6 +9,14 @@ pub(all) enum Shortcut {
   OpenPalette
   /// Ctrl+B, and on macOS Cmd+B. It hides the primary sidebar, or shows it.
   ChangePrimarySidebar
+  /// Alt+Left moves backward in shell navigation history.
+  GoBack
+  /// Alt+Right moves forward in shell navigation history.
+  GoForward
+  /// Plain `1`, `2`, or `3` switches perspective when no dialog or text field has focus.
+  SwitchPerspective(Perspective)
+  /// Plain `Escape` dismisses the Settings overlay or floating gate inspector.
+  DismissOverlay
 }
 
 ///|
@@ -20,7 +28,7 @@ pub extend Shortcut with @debug.Debug::{to_repr}
 ///|
 /// The shortcut of a key press, if it has one. `composing` is true for a key of an input
 /// method. `alt` is necessary because AltGr is Ctrl+Alt on Windows, and AltGr+K types a
-/// character on some keyboards.
+/// character on some keyboards. `typing` is true when an input or editable control has focus.
 ///
 /// `code` is the key on the keyboard. It counts only when the character is not one of
 /// ASCII, because a keyboard for a different alphabet has no K, no P and no B.
@@ -33,19 +41,39 @@ pub fn Shortcut::of_key(
   shift~ : Bool,
   composing~ : Bool,
   mac~ : Bool,
+  typing~ : Bool = false,
 ) -> Shortcut? {
+  guard !composing else { None }
   let (command, other) = if mac { (meta, ctrl) } else { (ctrl, meta) }
-  guard command && !other && !alt && !composing else { None }
-  // Caps Lock and Shift give an upper case letter.
-  match (key, code) {
-    ("k" | "K", _) if !shift => Some(OpenPalette)
-    ("p" | "P", _) if shift => Some(OpenPalette)
-    ("b" | "B", _) if !shift => Some(ChangePrimarySidebar)
-    (_, "KeyK") if !shift && types_no_ascii(key) => Some(OpenPalette)
-    (_, "KeyP") if shift && types_no_ascii(key) => Some(OpenPalette)
-    (_, "KeyB") if !shift && types_no_ascii(key) => Some(ChangePrimarySidebar)
-    _ => None
+  if command && !other && !alt {
+    // Caps Lock and Shift give an upper case letter.
+    return match (key, code) {
+      ("k" | "K", _) if !shift => Some(OpenPalette)
+      ("p" | "P", _) if shift => Some(OpenPalette)
+      ("b" | "B", _) if !shift => Some(ChangePrimarySidebar)
+      (_, "KeyK") if !shift && types_no_ascii(key) => Some(OpenPalette)
+      (_, "KeyP") if shift && types_no_ascii(key) => Some(OpenPalette)
+      (_, "KeyB") if !shift && types_no_ascii(key) => Some(ChangePrimarySidebar)
+      _ => None
+    }
   }
+  if alt && !ctrl && !meta && !shift {
+    return match key {
+      "ArrowLeft" => Some(GoBack)
+      "ArrowRight" => Some(GoForward)
+      _ => None
+    }
+  }
+  if !ctrl && !alt && !meta && !shift && !typing {
+    return match key {
+      "1" => Some(SwitchPerspective(Plan))
+      "2" => Some(SwitchPerspective(Build))
+      "3" => Some(SwitchPerspective(Review))
+      "Escape" => Some(DismissOverlay)
+      _ => None
+    }
+  }
+  None
 }
 
 ///|
@@ -63,6 +91,14 @@ fn Shortcut::text(self : Shortcut, mac~ : Bool) -> String {
     (OpenPalette, true) => "⌘K"
     (ChangePrimarySidebar, false) => "Ctrl+B"
     (ChangePrimarySidebar, true) => "⌘B"
+    (GoBack, false) => "Alt+←"
+    (GoBack, true) => "⌥←"
+    (GoForward, false) => "Alt+→"
+    (GoForward, true) => "⌥→"
+    (SwitchPerspective(Plan), _) => "1"
+    (SwitchPerspective(Build), _) => "2"
+    (SwitchPerspective(Review), _) => "3"
+    (DismissOverlay, _) => "Esc"
   }
 }
 
@@ -74,6 +110,12 @@ fn Shortcut::aria(self : Shortcut, mac~ : Bool) -> String {
     (OpenPalette, true) => "Meta+K Meta+Shift+P"
     (ChangePrimarySidebar, false) => "Control+B"
     (ChangePrimarySidebar, true) => "Meta+B"
+    (GoBack, _) => "Alt+ArrowLeft"
+    (GoForward, _) => "Alt+ArrowRight"
+    (SwitchPerspective(Plan), _) => "1"
+    (SwitchPerspective(Build), _) => "2"
+    (SwitchPerspective(Review), _) => "3"
+    (DismissOverlay, _) => "Escape"
   }
 }
 
@@ -89,19 +131,66 @@ fn shortcut_hint(shortcut : Shortcut, mac~ : Bool) -> @html.Html {
 }
 
 ///|
-/// The message for a shortcut, or `None` when it does nothing now. The shortcut of the
-/// primary sidebar sends the same message as its control. It does nothing while a dialog
-/// is open, also the palette, and in a small window.
+/// The message for a shortcut, or `None` when it does nothing now.
 fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
   match shortcut {
     OpenPalette => Some(PaletteOpened)
     ChangePrimarySidebar => {
       let action = SetPrimarySidebar(self.primary_sidebar.other())
-      guard self.dialog is NoDialog && action.enabled(self) else { None }
+      guard self.dialog is NoDialog &&
+        self.settings is Closed &&
+        action.enabled(self) else {
+        None
+      }
       Some(ActionChosen(action))
     }
+    GoBack => {
+      guard self.dialog is NoDialog &&
+        self.settings is Closed &&
+        NavigateBack.enabled(self) else {
+        None
+      }
+      Some(ActionChosen(NavigateBack))
+    }
+    GoForward => {
+      guard self.dialog is NoDialog &&
+        self.settings is Closed &&
+        NavigateForward.enabled(self) else {
+        None
+      }
+      Some(ActionChosen(NavigateForward))
+    }
+    SwitchPerspective(perspective) => {
+      guard self.dialog is NoDialog &&
+        self.settings is Closed &&
+        SetPerspective(perspective).enabled(self) else {
+        None
+      }
+      Some(ActionChosen(SetPerspective(perspective)))
+    }
+    DismissOverlay =>
+      if self.dialog is NoDialog {
+        if self.settings is Open(_) {
+          Some(CloseSettings)
+        } else if self.active_mockup().inspector_open() {
+          Some(CloseInspector)
+        } else {
+          None
+        }
+      } else {
+        None
+      }
   }
 }
+
+///|
+extern "js" fn is_typing_target(event : @dom.KeyboardEvent) -> Bool =
+  #| (event) => {
+  #|   const el = event.target;
+  #|   if (!el || typeof el.tagName !== "string") return false;
+  #|   const tag = el.tagName.toUpperCase();
+  #|   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!el.isContentEditable;
+  #| }
 
 ///|
 priv suberror ShortcutKeys {
@@ -109,10 +198,9 @@ priv suberror ShortcutKeys {
 }
 
 ///|
-/// Sends the command of a shortcut when the user presses it, also when a text field has
-/// the focus or no element has it. The browser then does not use the shortcut for
-/// itself, also when the shortcut does nothing now. A key that stays down counts one
-/// time. `@sub.on_key_down` cannot do this, because it does not give the event.
+/// Sends the command of a shortcut when the user presses it. Modified shortcuts
+/// call `prevent_default()`. Plain keys (`1`/`2`/`3` and `Escape`) never call
+/// `prevent_default()` and are ignored when a text field has focus.
 fn on_shortcuts(command : (Shortcut) -> @cmd.Cmd, mac~ : Bool) -> @sub.Sub {
   @sub.custom_sub(
     "shortcuts",
@@ -133,9 +221,13 @@ fn on_shortcuts(command : (Shortcut) -> @cmd.Cmd, mac~ : Bool) -> @sub.Sub {
             shift=event.shift_key(),
             composing=event.is_composing(),
             mac~,
+            typing=is_typing_target(event),
           )
           is Some(shortcut) {
-          event.prevent_default()
+          // Only prevent browser default for modified shortcuts; plain Escape/1/2/3 stay non-destructive.
+          if !(shortcut is (DismissOverlay | SwitchPerspective(_))) {
+            event.prevent_default()
+          }
           if !event.repeat() {
             scheduler.add((current.val)(shortcut))
           }

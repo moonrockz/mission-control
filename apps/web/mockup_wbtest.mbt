@@ -1,0 +1,97 @@
+///|
+test "mockup workspace blocks advancing when gates are open and advances once resolved" {
+  let ws = MockupWorkspace::seed()
+  let mask = ws.selected().unwrap()
+  assert_eq(mask.id, ChgMask)
+  assert_eq(mask.stage, Implement)
+  assert_eq(mask.grade(), B)
+  let before = ws.evaluate_gates(mask)
+  assert_false(before.all_passed())
+  assert_eq(before.open_count(), 3)
+
+  // Advancing or approving while blocked does not change stage or decision.
+  assert_eq(ws.advance_item(ChgMask).selected().unwrap().stage, Implement)
+  let blocked_approve = ws.approve_selected_review()
+  assert_eq(blocked_approve.review_decision(), Pending)
+  assert_eq(blocked_approve.selected().unwrap().stage, Implement)
+
+  // Resolving gates clears blockers and allows advancing to VerifyGate.
+  let resolved = ws.resolve_open_gates(ChgMask)
+  assert_eq(resolved.selected().unwrap().grade(), A)
+  assert_true(
+    resolved.evaluate_gates(resolved.selected().unwrap()).all_passed(),
+  )
+  let approved = resolved.approve_selected_review()
+  assert_eq(approved.selected().unwrap().stage, VerifyGate)
+  assert_eq(approved.review_decision(), Approved(VerifyGate))
+
+  // Rework sends it back to Implement and records the actual stage.
+  let sent_back = approved.request_changes_selected_review()
+  assert_eq(sent_back.selected().unwrap().stage, Implement)
+  assert_eq(sent_back.review_decision(), ChangesRequested(Implement))
+}
+
+///|
+test "normalizing deprecated CC# updates scorecard and switches active concept to PAN" {
+  let ws = MockupWorkspace::seed()
+  assert_eq(ws.active_concept(), DeprecatedCc)
+  let next = ws.normalize_deprecated_term()
+  assert_eq(next.active_concept(), Pan)
+  assert_true(next.selected().unwrap().warnings.is_zero())
+  assert_eq(next.selected().unwrap().score.value(), 94)
+  assert_true(next.evaluate_gates(next.selected().unwrap()).all_passed())
+}
+
+///|
+test "presets, rollup score, doc read toggle, and workflow studio editing behave deterministically" {
+  let ws = MockupWorkspace::seed()
+  assert_eq(ws.stages().length(), 5)
+  assert_eq(ws.rollup_score().value(), 86)
+  assert_eq(ws.rollup_grade(), B)
+  assert_false(ws.studio_source().contains("SecurityGate"))
+  assert_true(ws.config_yaml().contains("openspec-sdlc-v1"))
+
+  // Lightweight RFC removes VerifyGate (4 stages).
+  let light = ws.with_preset(LightweightRfcV1)
+  assert_eq(light.stages().length(), 4)
+  assert_true(light.config_yaml().contains("lightweight-rfc-v1"))
+
+  // Regulated BPMN enables SecurityGate (6 stages) and switches diagram to BPMN.
+  let reg = ws.with_preset(RegulatedBpmnV1)
+  assert_eq(reg.stages().length(), 6)
+  assert_eq(reg.studio_diagram(), BpmnFlow)
+  // Requesting changes on Implement when SecurityGate exists sends back to SecurityGate.
+  let sent_reg = reg.request_changes_selected_review()
+  assert_eq(sent_reg.selected().unwrap().stage, SecurityGate)
+  assert_eq(sent_reg.review_decision(), ChangesRequested(SecurityGate))
+
+  let with_gate = ws.toggle_security_gate()
+  assert_eq(with_gate.stages().length(), 6)
+  assert_eq(with_gate.studio_stage(), SecurityGate)
+  assert_true(with_gate.studio_source().contains("SecurityGate"))
+
+  let bpmn_ws = with_gate.with_studio_format(BpmnXml)
+  assert_true(bpmn_ws.studio_source().contains("exclusiveGateway"))
+
+  // Policy floor prevents lowering min_scorecard below 85.
+  assert_eq(
+    with_gate.with_min_scorecard(Score::clamped(75)).min_scorecard().value(),
+    85,
+  )
+  assert_eq(
+    with_gate.with_min_scorecard(Score::clamped(90)).min_scorecard().value(),
+    90,
+  )
+
+  // Toggling doc read state updates only the targeted document.
+  let read_toggled = ws.toggle_doc_read(Spec)
+  assert_true(read_toggled.doc(Spec).unwrap().read)
+  assert_false(ws.doc(Spec).unwrap().read)
+
+  // Distinct per-document content exists for every reading packet document.
+  let item = ws.selected().unwrap()
+  assert_not_eq(
+    doc_content(Proposal, item).summary,
+    doc_content(Spec, item).summary,
+  )
+}

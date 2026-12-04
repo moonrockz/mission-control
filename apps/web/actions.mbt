@@ -9,6 +9,14 @@ pub(all) enum Action {
   /// Opens the dialog that asks for the path.
   AddProject
   RemoveProject(@app.Project)
+  /// Switches the active workspace perspective.
+  SetPerspective(Perspective)
+  /// Moves one step backward in shell navigation history.
+  NavigateBack
+  /// Moves one step forward in shell navigation history.
+  NavigateForward
+  /// Opens the full-page Settings overlay.
+  OpenSettings
   /// Gives the primary sidebar this state.
   SetPrimarySidebar(PrimarySidebar)
   /// Opens the dialog that asks before the stop.
@@ -29,6 +37,10 @@ pub(all) enum ActionId {
   OpenId(@app.ProjectId)
   AddId
   RemoveId(@app.ProjectId)
+  PerspectiveId(Perspective)
+  NavigateBackId
+  NavigateForwardId
+  SettingsId
   PrimarySidebarId
   StopId
 }
@@ -45,6 +57,10 @@ pub fn Action::id(self : Action) -> ActionId {
     OpenProject(project) => OpenId(project.id)
     AddProject => AddId
     RemoveProject(project) => RemoveId(project.id)
+    SetPerspective(perspective) => PerspectiveId(perspective)
+    NavigateBack => NavigateBackId
+    NavigateForward => NavigateForwardId
+    OpenSettings => SettingsId
     SetPrimarySidebar(_) => PrimarySidebarId
     StopApp => StopId
   }
@@ -60,6 +76,12 @@ fn ActionId::key(self : ActionId) -> String {
     OpenId(project) => "open-\{project.to_int()}"
     AddId => "add"
     RemoveId(project) => "remove-\{project.to_int()}"
+    PerspectiveId(Plan) => "perspective-plan"
+    PerspectiveId(Build) => "perspective-build"
+    PerspectiveId(Review) => "perspective-review"
+    NavigateBackId => "nav-back"
+    NavigateForwardId => "nav-forward"
+    SettingsId => "settings"
     PrimarySidebarId => "primary-sidebar"
     StopId => "stop"
   }
@@ -76,7 +98,13 @@ fn look_same(
     match action {
       OpenProject(project) => OpenProject({ ..project, opened: None, })
       RemoveProject(project) => RemoveProject({ ..project, opened: None, })
-      AddProject | SetPrimarySidebar(_) | StopApp => action
+      AddProject
+      | SetPerspective(_)
+      | NavigateBack
+      | NavigateForward
+      | OpenSettings
+      | SetPrimarySidebar(_)
+      | StopApp => action
     }
   }
   one.map(shown) == other.map(shown)
@@ -100,10 +128,16 @@ pub extend ActionGroup with @debug.Debug::{to_repr}
 /// The actions of a view, also the ones that are disabled now: each project in the
 /// order of the list, and then the commands. A small window has no primary sidebar.
 pub fn actions(model : Model) -> ReadOnlyArray[Action] {
-  let commands = [AddProject]
+  let commands : Array[Action] = [AddProject]
   if model.open_project() is Some(project) {
     commands.push(RemoveProject(project))
+    commands.push(SetPerspective(Plan))
+    commands.push(SetPerspective(Build))
+    commands.push(SetPerspective(Review))
   }
+  commands.push(NavigateBack)
+  commands.push(NavigateForward)
+  commands.push(OpenSettings)
   if model.window is Wide {
     commands.push(SetPrimarySidebar(model.primary_sidebar.other()))
   }
@@ -121,6 +155,12 @@ pub fn Action::title(self : Action) -> String {
     OpenProject(project) => project.name
     AddProject => "Add project…"
     RemoveProject(_) => "Remove project from list"
+    SetPerspective(Plan) => "Switch to Plan"
+    SetPerspective(Build) => "Switch to Build"
+    SetPerspective(Review) => "Switch to Review"
+    NavigateBack => "Navigate Back"
+    NavigateForward => "Navigate Forward"
+    OpenSettings => "Open Settings"
     SetPrimarySidebar(Hidden) => "Hide primary sidebar"
     SetPrimarySidebar(Shown) => "Show primary sidebar"
     StopApp => "Stop Mission Control"
@@ -131,7 +171,14 @@ pub fn Action::title(self : Action) -> String {
 pub fn Action::group(self : Action) -> ActionGroup {
   match self {
     OpenProject(_) => Projects
-    AddProject | RemoveProject(_) | SetPrimarySidebar(_) | StopApp => Commands
+    AddProject
+    | RemoveProject(_)
+    | SetPerspective(_)
+    | NavigateBack
+    | NavigateForward
+    | OpenSettings
+    | SetPrimarySidebar(_)
+    | StopApp => Commands
   }
 }
 
@@ -142,6 +189,14 @@ pub fn Action::search_words(self : Action) -> Array[String] {
     OpenProject(project) => [project.path]
     AddProject => ["create", "new", "folder"]
     RemoveProject(project) => ["delete", "forget", project.name, project.path]
+    SetPerspective(Plan) =>
+      ["zen", "board", "kanban", "workflow", "perspective"]
+    SetPerspective(Build) => ["linear", "pipeline", "delivery", "perspective"]
+    SetPerspective(Review) =>
+      ["read", "reader", "editorial", "docs", "perspective"]
+    NavigateBack => ["history", "previous", "back"]
+    NavigateForward => ["history", "next", "forward"]
+    OpenSettings => ["preferences", "workflow", "studio", "theme", "appearance"]
     SetPrimarySidebar(_) =>
       ["toggle", "collapse", "expand", "panel", "side bar"]
     StopApp => ["quit", "exit", "close"]
@@ -154,6 +209,10 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
   match self {
     // The page has the list, so it can open a project by itself.
     OpenProject(_) => true
+    SetPerspective(_) => model.open_project() is Some(_)
+    NavigateBack => model.history.can_go_back()
+    NavigateForward => model.history.can_go_forward()
+    OpenSettings => true
     SetPrimarySidebar(_) => model.window is Wide
     AddProject | RemoveProject(_) | StopApp => model.connection is Connected
   }

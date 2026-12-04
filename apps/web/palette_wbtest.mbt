@@ -239,6 +239,8 @@ test "an action of the palette closes it and does the same as its control" {
     OpenProject(project(2, "/work/docs")),
     AddProject,
     RemoveProject(project(1, "/code/research")),
+    SetPerspective(Review),
+    OpenSettings,
     SetPrimarySidebar(Hidden),
     StopApp,
   ]
@@ -326,7 +328,16 @@ test "the arrow keys go through the results and around" {
   let view = connected_view()
   view.send(PaletteOpened)
   view.take_page() |> ignore
-  let order = [OpenId(id(2)), AddId, PrimarySidebarId, StopId, OpenId(id(1))]
+  let order = [
+    OpenId(id(2)),
+    AddId,
+    NavigateBackId,
+    NavigateForwardId,
+    SettingsId,
+    PrimarySidebarId,
+    StopId,
+    OpenId(id(1)),
+  ]
   for expected in order {
     view.send(PaletteMoved(Down))
     assert_eq(view.selected(), Some(expected))
@@ -539,7 +550,8 @@ test "each entry has its own element" {
   let view = connected_view()
   view.send(HashChanged(Some(id(1))))
   assert_eq(actions(view.model).map(action => action.id().element()), [
-    "palette-open-1", "palette-open-2", "palette-add", "palette-remove-1", "palette-primary-sidebar",
-    "palette-stop",
+    "palette-open-1", "palette-open-2", "palette-add", "palette-remove-1", "palette-perspective-plan",
+    "palette-perspective-build", "palette-perspective-review", "palette-nav-back",
+    "palette-nav-forward", "palette-settings", "palette-primary-sidebar", "palette-stop",
   ])
 }
