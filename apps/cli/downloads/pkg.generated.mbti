@@ -1,0 +1,75 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-cli/downloads"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts",
+  "moonrockz/mission-control-desktop",
+  "moonrockz/mission-control-server/core",
+  "moonrockz/moon-lander-logging",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DownloadError {
+  DownloadError(DownloadProblem)
+}
+pub fn DownloadError::equal(Self, Self) -> Bool
+pub fn DownloadError::not_equal(Self, Self) -> Bool
+pub fn DownloadError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SilenceLimitError {
+  InvalidSilenceLimit(Int32)
+}
+pub fn SilenceLimitError::equal(Self, Self) -> Bool
+pub fn SilenceLimitError::not_equal(Self, Self) -> Bool
+pub fn SilenceLimitError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum DownloadProblem {
+  NotThere(String)
+  Refused(String, status~ : Int32)
+  ProxyNeedsLogin(@mission-control-desktop.ProxyAddress)
+  ProxyRefused(@mission-control-desktop.ProxyAddress, host~ : String, status~ : Int32)
+  NoProxyConnection(@mission-control-desktop.ProxyAddress, cause~ : String)
+  NoConnection(String, cause~ : String)
+  Ended(String, cause~ : String)
+  Silent(String, seconds~ : Int32)
+  TooManyRedirects(String)
+  WrongRedirect(String, @mission-control-desktop.FileAddressError)
+  WrongCertificates(@core.FolderPath, cause~ : String)
+}
+pub fn DownloadProblem::equal(Self, Self) -> Bool
+pub fn DownloadProblem::message(Self) -> String
+pub fn DownloadProblem::not_equal(Self, Self) -> Bool
+pub fn DownloadProblem::to_repr(Self) -> @debug.Repr
+
+pub struct Downloads {
+  // private fields
+}
+pub fn Downloads::Downloads(proxy~ : @mission-control-desktop.ProxyRules, ca_file? : @core.FolderPath, silence? : SilenceLimit, logger? : &@moon-lander-logging.Logger) -> Self
+pub async fn Downloads::get(Self, @mission-control-desktop.FileAddress, write~ : async (BytesView) -> Unit) -> Unit
+
+#derive(Eq, @debug.Debug)
+type SilenceLimit
+pub fn SilenceLimit::SilenceLimit(Int32) -> Self raise SilenceLimitError
+pub fn SilenceLimit::equal(Self, Self) -> Bool
+pub fn SilenceLimit::not_equal(Self, Self) -> Bool
+pub fn SilenceLimit::standard() -> Self
+pub fn SilenceLimit::to_repr(Self) -> @debug.Repr
+
+pub struct SiteSource {
+  // private fields
+}
+pub fn SiteSource::SiteSource(@mission-control-desktop.ReleaseSite, Downloads) -> Self
+pub async fn SiteSource::fetch(Self, @mission-control-contracts.Version, @mission-control-desktop.ArchiveFile, write~ : async (BytesView) -> Unit) -> Unit
+pub async fn SiteSource::release(Self, @mission-control-desktop.VersionChoice) -> @mission-control-desktop.ReleaseList raise @mission-control-desktop.SourceError
+pub impl @mission-control-desktop.ReleaseSource for SiteSource
+
+// Type aliases
+
+// Traits

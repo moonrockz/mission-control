@@ -1,8 +1,10 @@
 import {
+  "moonrockz/mission-control-cli/settings",
   "moonbitlang/async",
   "moonrockz/mission-control-cli/command",
   "moonrockz/mission-control-cli/output",
   "moonrockz/mission-control-desktop" @desktop,
+  "moonrockz/moon-lander-logging" @logging,
   "moonrockz/okf",
   "moonrockz/okf/memory",
   "moonrockz/moonspec/async" @moonspec,

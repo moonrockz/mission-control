@@ -3,15 +3,20 @@
 ///
 /// `println` keeps its text in a native program while the output is a file or a pipe,
 /// and `@env.exit` then loses it.
+///
+/// `@stdio` is the one of `moonbitlang/core/async`, as in the log. It has a lock for each
+/// output. `moonbitlang/async/stdio` has other locks, and two writes at the same time end the
+/// program.
 async fn write_lines(lines : ArrayView[@command.Out]) -> Unit noraise {
   for start = 0; start < lines.length(); {
     // One write for the lines that go to the same place.
     let text = StringBuilder()
-    let is_error = lines[start] is Stderr(_)
+    let is_error = !(lines[start] is Stdout(_))
     let mut end = start
     while end < lines.length() {
       match lines[end] {
         Stderr(line) if is_error => text.write_string("\{line}\n")
+        StderrText(part) if is_error => text.write_string(part)
         Stdout(line) if !is_error => text.write_string("\{line}\n")
         _ => break
       }
@@ -51,11 +56,12 @@ async fn main {
     }
     let host : @command.Host = {
       store,
+      config_files: MachineFiles::{ platform, },
       working_dir: @env.current_dir().unwrap_or("/"),
       env_vars,
       platform: Some(platform),
       read_stdin: async fn() {
-        @stdio.stdin.read_all().text() catch {
+        @utf8.decode(@stdio.stdin.read_all()) catch {
           _ => ""
         }
       },
@@ -68,9 +74,13 @@ async fn main {
         reads,
         servers: Map([]),
       },
-      desktop_app: source => desktop_provider(source, path_platform, env_vars),
+      desktop_app: (source, logger) => {
+        desktop_provider(source, logger, path_platform, env_vars)
+      },
+      log: (plan, work) => run_with_log(plan, work, path_platform, env_vars),
       real_folder: folder => @server.real_folder(folder, reads~),
       write: line => write_lines([line]),
+      stderr_is_terminal: stderr_is_terminal(),
     }
     let outcome = @command.execute(program_args(), host)
     write_lines(outcome.lines)

@@ -27,6 +27,7 @@ Mission Control 0.6.0 is the newest version.
 - **Providers.** Two public traits separate the experience of the installation from the source of the files. Other implementations can replace each of them.
 - **One installer.** `mise run desktop:install` only builds the app, and then uses the new command with `--from FOLDER`.
 - **BREAKING:** `mission-control desktop install`, `desktop update` and `desktop upgrade` do not open folders with these names. Use `mission-control desktop ./install`.
+- **BREAKING:** The command in `mission-control-linux-x64.tar.gz` needs glibc 2.31 or later, because a static command cannot make encrypted connections. `mission-control-linux-x64-musl.tar.gz` has the static command, for example for Alpine.
 
 ### Out of scope
 

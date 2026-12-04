@@ -3,8 +3,13 @@ package "moonrockz/mission-control-cli/settings"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonrockz/mission-control-cli/request",
+  "moonrockz/mission-control-contracts",
+  "moonrockz/mission-control-desktop",
+  "moonrockz/mission-control-server/core",
   "moonrockz/moon-lander-config",
+  "moonrockz/moon-lander-logging",
   "moonrockz/okf",
   "moonrockz/okf/provider",
 }
@@ -14,13 +19,73 @@ pub let bundle_key : String
 
 pub fn bundle_pack_path(@okf.Bundle, String) -> @okf.StorePath raise @okf.PathError
 
-pub fn config_builder(String, env_vars? : Map[String, String], platform? : @moon-lander-config.Platform) -> @moon-lander-config.ConfigBuilder
+pub async fn load_config(&ConfigFiles, @moon-lander-config.ConfigBuilder) -> @moon-lander-config.Config raise @moon-lander-config.ConfigError
 
-pub async fn load_config(&@provider.DocumentStore, @moon-lander-config.ConfigBuilder) -> @moon-lander-config.Config raise @moon-lander-config.ConfigError
+pub fn shown_settings(@moon-lander-config.Config) -> ReadOnlyArray[(String, @json.Json, String)]
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProxyRulesError {
+  LoginNotSet(LoginVariable)
+  WrongLogin(LoginVariable)
+  WrongProxy(@mission-control-desktop.ProxyVariableError)
+}
+pub fn ProxyRulesError::equal(Self, Self) -> Bool
+pub fn ProxyRulesError::message(Self) -> String
+pub fn ProxyRulesError::not_equal(Self, Self) -> Bool
+pub fn ProxyRulesError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+type AppConfig
+pub fn AppConfig::desktop(Self) -> Checked[DesktopSettings]
+pub fn AppConfig::download(Self) -> Checked[DownloadSettings]
+pub async fn AppConfig::load(&ConfigFiles, SearchPlace) -> Self raise @moon-lander-config.ConfigError
+pub fn AppConfig::logging(Self) -> Checked[LoggingSettings]
+pub fn AppConfig::problems(Self) -> (ReadOnlyArray[SettingProblem], ReadOnlyArray[SettingProblem])
+pub fn AppConfig::settings(Self) -> ReadOnlyArray[(String, @json.Json, String)]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AppSection {
+  DownloadSection
+  DesktopSection
+  LoggingSection
+}
+pub fn AppSection::equal(Self, Self) -> Bool
+pub fn AppSection::name(Self) -> String
+pub fn AppSection::not_equal(Self, Self) -> Bool
+pub fn AppSection::of_key(String) -> Self?
+pub fn AppSection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Checked[T] {
+  settings : Result[T, ReadOnlyArray[SettingProblem]]
+  warnings : ReadOnlyArray[SettingProblem]
+}
+pub fn[T : Eq] Checked::equal(Self[T], Self[T]) -> Bool
+pub fn[T : Eq] Checked::not_equal(Self[T], Self[T]) -> Bool
+pub fn[T : @debug.Debug] Checked::to_repr(Self[T]) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DesktopSettings {
+  source : @mission-control-desktop.SourceAddress?
+  version : @mission-control-contracts.Version?
+}
+pub fn DesktopSettings::equal(Self, Self) -> Bool
+pub fn DesktopSettings::not_equal(Self, Self) -> Bool
+pub fn DesktopSettings::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DownloadSettings {
+  proxy : @mission-control-desktop.ProxyChoice
+  no_proxy : ReadOnlyArray[@mission-control-desktop.HostRule]?
+  proxy_login : LoginVariable?
+  ca_file : @core.FolderPath?
+}
+pub fn DownloadSettings::equal(Self, Self) -> Bool
+pub fn DownloadSettings::not_equal(Self, Self) -> Bool
+pub fn DownloadSettings::proxy_rules(Self, SearchPlace) -> @mission-control-desktop.ProxyRules raise ProxyRulesError
+pub fn DownloadSettings::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) struct KbSettings {
   uses : ReadOnlyArray[@request.RuleSourceRef]
@@ -36,6 +101,31 @@ pub fn KbSettings::of_config(@moon-lander-config.Config) -> (Self, Array[Setting
 pub fn KbSettings::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LoggingSettings {
+  level : @moon-lander-logging.Level
+}
+pub fn LoggingSettings::equal(Self, Self) -> Bool
+pub fn LoggingSettings::not_equal(Self, Self) -> Bool
+pub fn LoggingSettings::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type LoginVariable
+pub fn LoginVariable::equal(Self, Self) -> Bool
+pub fn LoginVariable::not_equal(Self, Self) -> Bool
+pub fn LoginVariable::to_repr(Self) -> @debug.Repr
+pub fn LoginVariable::to_string(Self) -> String
+
+#derive(@debug.Debug)
+type SearchPlace
+pub fn SearchPlace::SearchPlace(env_vars~ : Map[String, String], platform~ : @moon-lander-config.Platform?) -> Self
+pub fn SearchPlace::all_files(Self) -> @moon-lander-config.ConfigBuilder
+pub fn SearchPlace::in_folder(Self, String) -> Self raise @core.FolderPathError
+pub fn SearchPlace::own_files(Self) -> @moon-lander-config.ConfigBuilder
+pub fn SearchPlace::project_files(Self) -> @moon-lander-config.ConfigBuilder
+pub fn SearchPlace::shown(Self, String) -> String
+pub fn SearchPlace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SettingProblem {
   key : String
   origin : String?
@@ -43,6 +133,7 @@ pub(all) struct SettingProblem {
 }
 pub fn SettingProblem::equal(Self, Self) -> Bool
 pub fn SettingProblem::not_equal(Self, Self) -> Bool
+pub fn SettingProblem::text(Self, SearchPlace) -> String
 pub fn SettingProblem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -54,6 +145,15 @@ pub fn SettingsScope::equal(Self, Self) -> Bool
 pub fn SettingsScope::not_equal(Self, Self) -> Bool
 pub fn SettingsScope::to_repr(Self) -> @debug.Repr
 
+pub(all) struct StoreFiles(&@provider.DocumentStore)
+pub async fn StoreFiles::list(Self, @moon-lander-config.FileTreePath) -> Array[@moon-lander-config.DirEntry]? noraise
+pub async fn StoreFiles::read(Self, @moon-lander-config.FileTreePath) -> String? noraise
+pub impl ConfigFiles for StoreFiles
+
 // Type aliases
 
 // Traits
+pub(open) trait ConfigFiles {
+  async fn read(Self, @moon-lander-config.FileTreePath) -> String? noraise
+  async fn list(Self, @moon-lander-config.FileTreePath) -> Array[@moon-lander-config.DirEntry]? noraise
+}

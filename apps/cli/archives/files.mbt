@@ -128,8 +128,8 @@ async fn open_lock(path : String) -> @fs.File {
 }
 
 ///|
-/// The bytes of a file, or of all files in a folder. A link and a path with nothing have
-/// none.
+/// The bytes of a file, or of all files in a folder. A link counts as one byte, so that a
+/// folder without one of its links has another size. A path with nothing has none.
 async fn tree_size(path : String) -> UInt64 {
   match kind_of(path) {
     Some(Directory) => {
@@ -144,7 +144,8 @@ async fn tree_size(path : String) -> UInt64 {
       defer file.close()
       file.size().reinterpret_as_uint64()
     }
-    _ => 0UL
+    Some(_) => 1UL
+    None => 0UL
   }
 }
 

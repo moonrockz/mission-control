@@ -16,6 +16,7 @@ import {
   "moonrockz/rego@0.5.0",
   "moonrockz/openspec-ext@0.5.0",
   "moonbitlang/x@0.5.8",
+  "moonrockz/moon-lander-logging@0.17.0",
   "moonrockz/moonspec@0.12.0",
   "moonrockz/expect@0.7.0",
 }

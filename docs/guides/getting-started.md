@@ -39,7 +39,7 @@ ends it.
 | App or tool | What it does | Guide |
 | --- | --- | --- |
 | `mission-control web` | Opens your projects in the browser | [Web UI and projects](web-ui.md) |
-| `mission-control desktop` | Opens the same page in its own window, on Windows, macOS and Linux x64. You must build this app first. | [Desktop window](desktop.md) |
+| `mission-control desktop` | Opens the same page in its own window, on Windows, macOS and Linux x64. `mission-control desktop install` gets the app. | [Desktop window](desktop.md) |
 | `mission-control project` | Adds, lists, shows and removes projects in a terminal | [Use projects from a terminal](web-ui.md#use-projects-from-a-terminal) |
 | `mission-control kb` | Checks OKF knowledge bundles, also with your own rules | [Validate knowledge bundles](validate-knowledge.md) |
 | `mission-control-tools` | Installs and checks the shared OpenSpec schema in other repositories. It has its own releases. | [OKF and OpenSpec](okf-and-openspec.md) |

@@ -32,8 +32,8 @@ pub(all) struct InstalledApp {
 pub(all) enum InstallEvent {
   /// The installation gets an archive now.
   ArchiveStarted(ArchiveFile)
-  /// The bytes of the archive that are there. The numbers rise.
-  ArchiveProgress(ArchiveFile, bytes~ : Int64)
+  /// More of the archive is there. The parts grow.
+  ArchiveProgress(ReceivedPart)
   /// The installed app has the engine of the release, so the new app gets a copy.
   EngineKept(EngineId)
   /// The new app is complete and replaces the old one now.

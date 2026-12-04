@@ -88,12 +88,12 @@ A case that looks like an error: in the home folder, the search upward finds `.c
 
 ### CFG-2. Settings are types
 
-`apps/cli/settings` parses each section once:
+`apps/cli/settings` parses each section once. The types with rules for addresses are in `apps/desktop`:
 
 | Type | Rule |
 | --- | --- |
 | `ProxyChoice` | `FromVariables`, `NoProxy` or `Use(ProxyAddress)` |
-| `ProxyAddress` | `http://` or `https://`, a host and a port, no login, no path |
+| `ProxyAddress` | `http://` or `https://`, a host and a port, no login, no path. Without a port, it has the port of the scheme |
 | `ProxyLogin` | A user name and a password. `Show` and `Debug` give `<redacted>` |
 | `HostRule` | A host name, or `*` |
 | `SourceAddress` | `https://`, or `http://` with a loopback host. No login and no query |
@@ -123,7 +123,7 @@ The command reads `desktop.json` from `https://github.com/moonrockz/mission-cont
 
 - The engine is each file that comes from CEF and not from our build. On Windows, these are all files except `mission-control-desktop.exe`, `cef_process.exe` and the files with our names. On macOS, this is the folder `Contents/Resources/proton` of the bundle. On Linux, this is the shared engine folder.
 - The ID of the engine is `cef-` and the first 16 digits of the SHA-256 of the sorted list of its files, with their paths and their SHA-256. Two builds with the same files have the same ID, also when the archives are different.
-- The installed app has the file `mission-control-app.json` with its version, the ID of its engine, and the paths and the size of the engine files. On macOS, this file is next to the link in `desktop/<instance>` and not in the bundle. An update copies these files when the ID is the same and the files still have this size. So a new installation repairs an engine with a file that is missing or not complete. On Linux, the shared folder has its size in its own file, and a new engine replaces a damaged one for all apps.
+- The installed app has the file `mission-control-app.json` with its version, the ID of its engine, and the paths and the size of the engine files. On macOS, this file is next to the link in `desktop/<instance>` and not in the bundle. An update copies these files when the ID is the same and the files still have this size. A link counts as one byte. So a new installation repairs an engine with a file or a link that is missing, or with a file that is not complete. On Linux, the shared folder has its size in its own file, and a new engine replaces a damaged one for all apps.
 - The name of a file in the list is one name without a separator, so a list cannot select a path.
 
 Alternatives:
@@ -135,6 +135,8 @@ Alternatives:
 ### NET-1. One downloader for all sources
 
 `Downloads` in `apps/cli` makes each connection. It selects the proxy for the host, sends the login, follows at most 5 redirects, refuses a redirect without HTTPS, and ends a download that gives no data for 30 seconds. `apps/desktop` has the pure rules: which proxy a host gets, and if an address is allowed.
+
+A connection to the loopback address never uses the proxy, because the proxy would connect to its own machine.
 
 The HTTP client of `moonbitlang/async` sends `CONNECT` to the proxy and accepts a file with certificates. On Windows, TLS uses the certificates of the system, so the certificate of a company usually works without `ca_file`.
 
@@ -180,7 +182,7 @@ Both are in `apps/desktop`, which has no I/O and builds on four targets. The com
 - A provider such as winget does its own download, so `DesktopProvider` does not know a source.
 - `ArchiveProvider` checks the size and the SHA-256 while it writes the bytes. A source cannot skip this.
 - `DesktopRelease` for a provider without archives has only a version. The archives are data of `ArchiveProvider`.
-- `InstallEvent` is data: the step, the file, the bytes and the size. The command makes the progress line from it.
+- `InstallEvent` is data: the step and the part of the archive that is there (`ReceivedPart`), which is never larger than the archive. The command makes the progress line from it.
 
 Alternative: one trait with all parts. Then each new source also needs the code of the installation. The configuration has no key for the provider, because there is only one.
 
@@ -221,7 +223,9 @@ A trial showed two problems with more than one app in `~/Applications`:
 
 ### LOG-1. Events and their places
 
-`ArchiveProvider` and `Downloads` get a `&Logger` of `moon-lander-logging`. The command makes one log session for `install` and `update`, with the file set `mission-control` in the folder `logs`, and with standard error when the user gives `--verbose`. Each address goes through one function that keeps the scheme, the host and the path. GitHub has a token in the query of its redirect.
+`ArchiveProvider` and `Downloads` get a `&Logger` of `moon-lander-logging`. The command makes one log session for `install` and `update`, with the file set `mission-control` in the folder `logs`, and with standard error when the user gives `--verbose`. The log starts after the command read its settings, so a wrong setting is only on standard error. With `--verbose`, the steps replace the progress line. The pure command gets the log from its host, so a test reads the events from memory. Each address goes through one function that keeps the scheme, the host and the path. GitHub has a token in the query of its redirect.
+
+The command writes to standard error with `moonbitlang/core/async/stdio`, as the log does. The package `moonbitlang/async/stdio` has its own lock, and a trial with both ended the program when they wrote at the same time.
 
 `server.log` does not change, because a start reads its last lines.
 
@@ -242,6 +246,22 @@ The Release workflow gets one build job for each platform, on `windows-latest`, 
 
 `publish` needs these checks. If the app were optional, the newest release could have no `desktop.json`, and each `install` would fail. A job that failed runs again with "Re-run failed jobs".
 
+### CI-2. The command for Linux x64 uses glibc
+
+The released command for Linux was static, with musl. `moonbitlang/async` loads OpenSSL when the program makes an encrypted connection, and a static program cannot load a library. The check on a Linux machine found this: each download from GitHub failed with "failed to load OpenSSL", and the same command built for wasm was correct.
+
+`mission-control-linux-x64.tar.gz` now has a command that uses glibc. zig can build for an old version of glibc, so the command starts on each system with glibc 2.31 or later, such as Ubuntu 20.04, Debian 11 and RHEL 9. The app needs 2.34, so each machine that can open the app can also start the command. zig-cross has no target for glibc. `scripts/build-glibc.mbtx` uses its compiler with another target, as `scripts/test-native-zig.mbtx` does.
+
+Alpine and other systems without glibc get the static command in the new file `mission-control-linux-x64-musl.tar.gz`. It cannot download the app, and the app does not start there. The command for Linux arm64 stays static, because there is no app for it.
+
+The check of the workflow asks GitHub for the app of the release 0.0.1 and needs the answer that this release has no app. The release of the new version is not there at that time.
+
+Alternatives:
+
+- **Link OpenSSL into the static command.** `moonbitlang/async` has no such option. Each security fix of OpenSSL would also need a release of Mission Control.
+- **Only the command with glibc.** It is one file less, but a user on Alpine would lose the command.
+- **Keep the name for the static command, and give the new one another name.** `mise` and the links in scripts would then install a command that cannot download the app.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
@@ -250,6 +270,7 @@ The Release workflow gets one build job for each platform, on `windows-latest`, 
 | Smart App Control on Windows can block programs without a signature | It would also block `mission-control.exe`. The guide names it and `mission-control web`. No test machine has it on |
 | A later version of Proton could make different engine files on each build, so that each update has the complete engine | In the trial, two builds had the same files. The ID uses the files and not the archive, and the update is correct in each case, only larger |
 | Each release waits for a Mac machine of GitHub, and these were not free once | "Re-run failed jobs" continues the release |
+| A script that downloads `mission-control-linux-x64.tar.gz` for Alpine or an older Linux gets a command that does not start | The README and the changelog name the static file |
 | A release has about 500 MB more | GitHub has no limit for the size of a release, only 2 GB for one file |
 | A person who can change a release can also change the checksums | The same is true for the command today. The change adds no new trust |
 | The move of the installer changes `mise run desktop:install` | It is its own pull request, with the script tests as tests of the package, and a check on Windows, macOS and Linux |

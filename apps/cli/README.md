@@ -28,8 +28,10 @@ mission-control serve                # run the server in this terminal, until Ct
 The server continues in the background when the command and the terminal end.
 
 `mission-control desktop [FOLDER]` opens the same page in the window of the desktop
-app. The app has no download yet. [Desktop window](../../docs/guides/desktop.md) says
-how to build and install it, and which app the command starts.
+app. `mission-control desktop install` downloads and installs the app, and
+`mission-control desktop update` replaces it with the newest release.
+[Desktop window](../../docs/guides/desktop.md) describes both, the settings for a proxy,
+and which app the command starts.
 
 The wasm build starts its server with `moonrun` or `moonx` from the `PATH`. Without
 them, `mission-control serve` still works.

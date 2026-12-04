@@ -5,6 +5,8 @@
 pub(all) struct Host {
   /// The file system, rooted at its root: the store path `w/a.md` is `/w/a.md`.
   store : &@provider.DocumentStore
+  /// The configuration files, with the paths of the platform.
+  config_files : &@settings.ConfigFiles
   /// The absolute working directory, with `/` between names.
   working_dir : String
   env_vars : Map[String, String]
@@ -14,14 +16,32 @@ pub(all) struct Host {
   clock : &@okf.Clock
   /// The servers of Mission Control and the browser.
   launcher : &Launcher
-  /// Gives what installs the desktop app, with the files from this source.
-  desktop_app : async (AppSource) -> &@desktop.DesktopProvider raise @desktop.ProviderError
+  /// Gives what installs the desktop app, with the files from this source. Its steps go to
+  /// the logger.
+  desktop_app : async (AppSource, &@logging.Logger) -> &@desktop.DesktopProvider raise @desktop.ProviderError
+  /// Runs the work of a command with a log, and closes the log after it.
+  log : async (LogPlan, async (&@logging.Logger) -> Outcome noraise) -> (
+    Outcome,
+    LogEnd,
+  ) noraise
   /// The path that the project list has for a folder of the user: the server follows each
   /// link when it adds a folder. A folder that cannot be read keeps its path.
   real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
   /// Writes a line at once, while a command runs. The lines of the outcome come after
   /// it.
   write : async (Out) -> Unit noraise
+  /// True when a person sees the standard error in a terminal.
+  stderr_is_terminal : Bool
+}
+
+///|
+/// How the command gets a release, from the settings and the variables of the shell.
+#derive(Eq, Debug)
+pub(all) struct ReleaseAccess {
+  proxy : @desktop.ProxyRules
+  /// The file with the certificates that the command trusts. Without it, the system has them.
+  ca_file : @core.FolderPath?
+  site : @desktop.ReleaseSite
 }
 
 ///|
@@ -29,17 +49,21 @@ pub(all) struct Host {
 #derive(Eq, Debug)
 pub(all) enum AppSource {
   /// The releases of Mission Control.
-  Releases
+  Releases(ReleaseAccess)
   /// The files of a release in this folder.
   InFolder(@core.FolderPath)
 }
 
 ///|
-/// One line of output, to standard output or standard error.
+/// Output of a command, to standard output or standard error.
 #derive(Eq, Debug)
 pub(all) enum Out {
+  /// A line.
   Stdout(String)
+  /// A line.
   Stderr(String)
+  /// Text without the end of a line, for a line that changes in a terminal.
+  StderrText(String)
 }
 
 ///|
@@ -52,15 +76,17 @@ pub(all) struct Outcome {
 
 ///|
 /// The output of a command while it runs. Records go to standard output and
-/// messages for people to standard error.
+/// messages for people to standard error. The text of each record and each failure also
+/// goes to the log.
 priv struct Writer {
   format : @request.OutputFormat
   lines : Array[Out]
+  logger : &@logging.Logger
 }
 
 ///|
 fn Writer::new(format : @request.OutputFormat) -> Writer {
-  { format, lines: [], }
+  { format, lines: [], logger: @logging.null_logger(), }
 }
 
 ///|
@@ -70,6 +96,7 @@ fn Writer::record(
   record : @output.Record,
   text : String,
 ) -> Unit {
+  self.logger.info("{Result}", [text])
   match self.format {
     Jsonl => self.lines.push(Stdout(@output.Line::Line(record).to_text()))
     Text => self.lines.push(Stdout(text))
@@ -85,6 +112,7 @@ fn Writer::message(self : Writer, text : String) -> Unit {
 /// A failure after the command started: an `error` record as the last JSONL
 /// line, and a message.
 fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {
+  self.logger.error("{Failure}", [message])
   if self.format is Jsonl {
     self.lines.push(
       Stdout(@output.Line::Line(Error({ message, path, })).to_text()),
@@ -98,6 +126,12 @@ fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {
 fn Writer::done(self : Writer, exit : ExitCode) -> Outcome {
   { lines: self.lines, exit, }
 }
+
+///|
+pub extend ReleaseAccess with Eq::{not_equal, equal}
+
+///|
+pub extend ReleaseAccess with @debug.Debug::{to_repr}
 
 ///|
 pub extend AppSource with Eq::{not_equal, equal}

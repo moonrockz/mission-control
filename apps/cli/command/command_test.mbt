@@ -10,17 +10,20 @@ fn host(
   }
   {
     store,
+    config_files: @settings.StoreFiles(store),
     working_dir: "/w",
     env_vars: Map([]),
     platform: Some(Linux),
     read_stdin: fn() { stdin },
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
     launcher: launcher(),
-    desktop_app: _ => {
+    desktop_app: (_, _) => {
       raise @desktop.ProviderError::Failed("This suite has no desktop app.")
     },
+    log: (_, work) => (work(@logging.null_logger()), NoSteps),
     real_folder: fn(folder) noraise { folder },
     write: fn(_) noraise {  },
+    stderr_is_terminal: false,
   }
 }
 
@@ -158,10 +161,11 @@ async test "--help after a command prints its usage" {
 }
 
 ///|
-async test "the kb and config commands stop on Windows" {
-  let windows = { ..host(), platform: Some(Windows), }
+async test "only the kb commands stop on Windows" {
+  let windows = { ..host(), platform: Some(Windows), working_dir: "C:\\w", }
   let outcome = @command.execute(["kb", "validate"], windows)
   assert_eq(outcome.exit.to_int(), 1)
   assert_true(stderr(outcome)[0].contains("does not support Windows yet"))
   assert_eq(@command.execute(["version"], windows).exit.to_int(), 0)
+  assert_eq(@command.execute(["config", "show"], windows).exit.to_int(), 0)
 }

@@ -39,6 +39,15 @@ pub(all) struct DesktopRequest {
 }
 
 ///|
+/// Where the steps of an installation go, besides the log file.
+#derive(Eq, Debug)
+pub(all) enum StepOutput {
+  LogFileOnly
+  /// `--verbose`: also to standard error.
+  Verbose
+}
+
+///|
 /// `desktop install`: installs the desktop app.
 #derive(Eq, Debug)
 pub(all) struct DesktopInstallRequest {
@@ -46,6 +55,16 @@ pub(all) struct DesktopInstallRequest {
   version : @contracts.Version?
   /// The folder with the files of a release.
   from : TargetPath?
+  steps : StepOutput
+  format : OutputFormat
+}
+
+///|
+/// `desktop update`: replaces the desktop app with the newest release.
+#derive(Eq, Debug)
+pub(all) struct DesktopUpdateRequest {
+  instance : @app.InstanceName?
+  steps : StepOutput
   format : OutputFormat
 }
 
@@ -59,7 +78,7 @@ pub(all) struct ServeRequest {
 }
 
 ///|
-/// The options of `status`, `stop`, `desktop update` and the `project` commands.
+/// The options of `status`, `stop` and the `project` commands.
 #derive(Eq, Debug)
 pub(all) struct InstanceRequest {
   instance : @app.InstanceName?
@@ -160,6 +179,7 @@ fn parse_desktop_install(
   let mut instance = None
   let mut version = None
   let mut from = None
+  let mut steps = LogFileOnly
   let mut format = Text
   while r.next() is Some((arg, inline)) {
     match arg {
@@ -175,11 +195,41 @@ fn parse_desktop_install(
         )
       }
       "--from" => from = Some(TargetPath(r.value(arg, inline)))
+      "--verbose" => steps = parse_verbose(arg, inline)
       _ if arg.has_prefix("-") => raise UnknownOption(arg)
       _ => raise UnexpectedArgument(arg)
     }
   }
-  { instance, version, from, format, }
+  { instance, version, from, steps, format, }
+}
+
+///|
+fn parse_desktop_update(
+  args : ArrayView[String],
+) -> DesktopUpdateRequest raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut instance = None
+  let mut steps = LogFileOnly
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--verbose" => steps = parse_verbose(arg, inline)
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  { instance, steps, format, }
+}
+
+///|
+/// `--verbose` has no value.
+fn parse_verbose(arg : String, inline : String?) -> StepOutput raise UsageError {
+  if inline is Some(value) {
+    raise UnexpectedArgument("\{arg}=\{value}")
+  }
+  Verbose
 }
 
 ///|
@@ -231,6 +281,18 @@ pub extend ServeRequest with Eq::{not_equal, equal}
 
 ///|
 pub extend ServeRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend StepOutput with Eq::{not_equal, equal}
+
+///|
+pub extend StepOutput with @debug.Debug::{to_repr}
+
+///|
+pub extend DesktopUpdateRequest with Eq::{not_equal, equal}
+
+///|
+pub extend DesktopUpdateRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend InstanceRequest with Eq::{not_equal, equal}

@@ -35,8 +35,10 @@ async test "an installation repairs a damaged engine for all apps" {
     install(base, "review-42", built) |> ignore
     let engine = engine_in(base, "cef-1")
     let library = join(engine, "cef/bin/lib.bin")
+    let link = join(engine, "cef/lib-link.bin")
     let damages : Array[async () -> Unit] = [
       () => @fs.remove(library),
+      () => @fs.remove(link),
       () => @fs.write_file(library, "c", create_mode=CreateOrTruncate),
       () => @fs.remove(join(engine, engine_size_file)),
       () => remove_tree(engine),
@@ -47,6 +49,7 @@ async test "an installation repairs a damaged engine for all apps" {
         "app.tar.gz", "engine.tar.gz", "replace", "1.0.0",
       ])
       assert_eq(read(library), "cef-1")
+      assert_eq(read(link), "cef-1")
       assert_eq(@fs.realpath(join(base, "desktop/review-42/engine")), engine)
       assert_eq(@fs.exists("\{engine}.damaged"), false)
       // The engine is complete now.
@@ -211,5 +214,24 @@ async test "the menu entry and its icons replace the old ones" {
       entry.has_prefix("The entry in the application menu is not complete.") else {
       fail(steps.join("; "))
     }
+  })
+}
+
+///|
+async test "the check of the programs goes on when a process ends" {
+  on_linux(base => {
+    let site = site_in(base, "dev")
+    @async.with_task_group(group => {
+      for _ in 0..<4 {
+        group.spawn_bg(no_wait=true, () => {
+          for ;; {
+            ignore(@process.run("/bin/true", []))
+          }
+        })
+      }
+      for _ in 0..<50 {
+        assert_eq(site.runs(), false)
+      }
+    })
   })
 }

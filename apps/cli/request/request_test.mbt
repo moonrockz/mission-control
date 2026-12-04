@@ -277,7 +277,13 @@ test "desktop takes a folder, an instance and the format" {
 test "desktop install takes an instance, a version, a folder and the format" {
   assert_eq(
     @request.Request::parse(Desktop(Install), []),
-    DesktopInstall({ instance: None, version: None, from: None, format: Text, }),
+    DesktopInstall({
+      instance: None,
+      version: None,
+      from: None,
+      steps: LogFileOnly,
+      format: Text,
+    }),
   )
   let request = @request.Request::parse(Desktop(Install), [
     "--version=0.6.0", "--from", "C:\\release", "--instance", "dev", "--format",
@@ -289,14 +295,43 @@ test "desktop install takes an instance, a version, a folder and the format" {
       instance: Some(@app.InstanceName("dev")),
       version: Some(@contracts.Version::Version("0.6.0")),
       from: Some(@request.TargetPath("C:\\release")),
+      steps: LogFileOnly,
       format: Jsonl,
     }),
   )
   assert_eq(request.format(), Jsonl)
   assert_eq(
     @request.Request::parse(Desktop(Update), ["--instance", "dev"]),
-    DesktopUpdate({ instance: Some(@app.InstanceName("dev")), format: Text, }),
+    DesktopUpdate({
+      instance: Some(@app.InstanceName("dev")),
+      steps: LogFileOnly,
+      format: Text,
+    }),
   )
+}
+
+///|
+test "both installations can show their steps" {
+  assert_eq(
+    @request.Request::parse(Desktop(Install), ["--verbose"]),
+    DesktopInstall({
+      instance: None,
+      version: None,
+      from: None,
+      steps: Verbose,
+      format: Text,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Desktop(Update), ["--verbose", "--format=jsonl"]),
+    DesktopUpdate({ instance: None, steps: Verbose, format: Jsonl, }),
+  )
+  for command in [@contracts.Command::Desktop(Install), Desktop(Update)] {
+    assert_eq(
+      refusal(command, ["--verbose=yes"]),
+      Some(UnexpectedArgument("--verbose=yes")),
+    )
+  }
 }
 
 ///|

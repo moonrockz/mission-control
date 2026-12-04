@@ -1,4 +1,44 @@
 ///|
+/// The first steps in the log of a run.
+fn Writer::start(
+  self : Writer,
+  command : String,
+  selection : Selection,
+  source : AppSource,
+) -> Unit {
+  self.logger.info(
+    "mission-control {Version} runs '{Command}' for the instance {Instance}",
+    [@contracts.version().to_string(), command, selection.name.to_string()],
+  )
+  let source = match source {
+    Releases({ site, .. }) => site.to_string()
+    InFolder(folder) => folder.to_string()
+  }
+  self.logger.info("The source of the app is {Source}", [source])
+}
+
+///|
+/// The app of the instance, and what installs another one.
+async fn Writer::find_app(
+  self : Writer,
+  host : Host,
+  selection : Selection,
+  source : AppSource,
+) -> (&@desktop.DesktopProvider, @desktop.InstalledApp?) raise @desktop.ProviderError {
+  let provider = (host.desktop_app)(source, self.logger)
+  let app = provider.installed(selection.name)
+  match app {
+    Some(app) =>
+      self.logger.info("{App} is there, with the program {Program}", [
+        installed_text(app),
+        app.program.to_string(),
+      ])
+    None => self.logger.info("The instance has no app", [])
+  }
+  (provider, app)
+}
+
+///|
 /// The end of a command that a provider could not do.
 fn Writer::provider_failure(
   self : Writer,
@@ -6,31 +46,6 @@ fn Writer::provider_failure(
 ) -> Outcome {
   // Each message is a sentence, and the line starts with the name of the program.
   self.fail(error.message())
-}
-
-///|
-/// A size for people. 1 MB is 1,000,000 bytes, as the pages of a release show it.
-fn size_text(bytes : Int64) -> String {
-  if bytes < 1_000_000L {
-    "\{(bytes + 999L) / 1000L} kB"
-  } else {
-    "\{(bytes + 500_000L) / 1_000_000L} MB"
-  }
-}
-
-///|
-/// Tells a person which step an installation does.
-async fn Host::show_step(
-  self : Host,
-  event : @desktop.InstallEvent,
-) -> Unit noraise {
-  let line = match event {
-    ArchiveStarted(archive) =>
-      "Getting \{archive.name().to_string()} (\{size_text(archive.size())})..."
-    Incomplete(text) => text
-    ArchiveProgress(_, ..) | EngineKept(_) | Replacing | Installed(_) => return
-  }
-  (self.write)(Stderr(line))
 }
 
 ///|
@@ -51,11 +66,26 @@ async fn install_release(
   selection : Selection,
   release : @desktop.DesktopRelease,
   old : @desktop.InstalledApp?,
+  steps : @request.StepOutput,
 ) -> Outcome noraise {
+  let mut progress = match steps {
+    Verbose => InSteps
+    LogFileOnly if host.stderr_is_terminal => InTerminal(None)
+    LogFileOnly => InFile
+  }
   let app = provider.install(selection.name, release, report=event => {
-    host.show_step(event)
+    let (next, out) = progress.next(event)
+    progress = next
+    for text in out {
+      (host.write)(text)
+    }
   }) catch {
-    error => return writer.provider_failure(error)
+    error => {
+      for text in progress.end().1 {
+        (host.write)(text)
+      }
+      return writer.provider_failure(error)
+    }
   }
   let replaced = old.bind(old => old.version)
   let name = selection.name.to_string()
@@ -110,12 +140,106 @@ fn unchanged(
 }
 
 ///|
-/// The version that `desktop install` asks for when the user gives none.
-fn version_choice(version : @contracts.Version?) -> @desktop.VersionChoice {
-  match version {
-    Some(version) => Exact(version)
-    None => Newest
+/// The release that the command uses as the newest one.
+priv enum NewestApp {
+  NewestRelease
+  /// The version of the setting `desktop.version`.
+  FromSetting(@contracts.Version)
+}
+
+///|
+fn NewestApp::choice(self : NewestApp) -> @desktop.VersionChoice {
+  match self {
+    NewestRelease => Newest
+    FromSetting(version) => Exact(version)
   }
+}
+
+///|
+/// What an installation uses from the settings.
+priv struct InstallSettings {
+  source : AppSource
+  newest : NewestApp
+  /// The lowest level in the log file.
+  level : @logging.Level
+}
+
+///|
+/// The end of a command with wrong settings.
+fn Writer::wrong_settings(
+  self : Writer,
+  problems : ArrayView[ReadOnlyArray[@settings.SettingProblem]],
+  place : @settings.SearchPlace,
+) -> Outcome {
+  let texts = []
+  for part in problems {
+    for problem in part {
+      texts.push(problem.text(place))
+    }
+  }
+  self.fail(texts.join("\n"))
+}
+
+///|
+/// The problems of a section, or none.
+fn[T] problems_of(
+  settings : Result[T, ReadOnlyArray[@settings.SettingProblem]],
+) -> ReadOnlyArray[@settings.SettingProblem] {
+  match settings {
+    Ok(_) => []
+    Err(problems) => problems
+  }
+}
+
+///|
+/// Reads the settings. An installation from the folder `from` uses only the ones of the log.
+/// The error is the end of the command.
+async fn Writer::install_settings(
+  self : Writer,
+  host : Host,
+  from : @core.FolderPath?,
+) -> Result[InstallSettings, Outcome] noraise {
+  let place = host.search_place()
+  let config = @settings.AppConfig::load(host.config_files, place) catch {
+    error => return Err(self.config_failure(error))
+  }
+  let logging = config.logging()
+  self.warn(logging.warnings, place)
+  if from is Some(folder) {
+    return match logging.settings {
+      Ok({ level, }) =>
+        Ok({ source: InFolder(folder), newest: NewestRelease, level, })
+      Err(problems) => Err(self.wrong_settings([problems], place))
+    }
+  }
+  let download = config.download()
+  let desktop = config.desktop()
+  self.warn(download.warnings, place)
+  self.warn(desktop.warnings, place)
+  let (download, desktop, level) = match
+    (download.settings, desktop.settings, logging.settings) {
+    (Ok(download), Ok(desktop), Ok({ level, })) => (download, desktop, level)
+    (download, desktop, logging) =>
+      return Err(
+        self.wrong_settings(
+          [problems_of(download), problems_of(desktop), problems_of(logging)],
+          place,
+        ),
+      )
+  }
+  let proxy = download.proxy_rules(place) catch {
+    error => return Err(self.fail(error.message()))
+  }
+  let site : @desktop.ReleaseSite = match desktop.source {
+    Some(address) => Mirror(address)
+    None => GitHub
+  }
+  let source = Releases({ proxy, ca_file: download.ca_file, site, })
+  let newest = match desktop.version {
+    Some(version) => FromSetting(version)
+    None => NewestRelease
+  }
+  Ok({ source, newest, level, })
 }
 
 ///|
@@ -126,23 +250,40 @@ async fn desktop_install(
   request : @request.DesktopInstallRequest,
 ) -> Outcome raise @request.UsageError {
   let selection = Selection::of(request.instance, host.env_vars)
-  let source : AppSource = match request.from {
-    Some(target) => InFolder(host.folder(target))
-    None => Releases
-  }
   let writer = Writer::new(request.format)
-  let (provider, old) = try {
-    let provider = (host.desktop_app)(source)
-    (provider, provider.installed(selection.name))
-  } catch {
-    error => return writer.provider_failure(error)
-  } noraise {
-    result => result
+  let from = match request.from {
+    Some(target) => Some(host.folder(target))
+    None => None
   }
-  let choice = version_choice(request.version)
+  let settings = match writer.install_settings(host, from) {
+    Ok(settings) => settings
+    Err(outcome) => return outcome
+  }
+  host.with_log(writer, request.steps, settings.level, writer => {
+    install_app(host, writer, request, selection, settings)
+  })
+}
+
+///|
+async fn install_app(
+  host : Host,
+  writer : Writer,
+  request : @request.DesktopInstallRequest,
+  selection : Selection,
+  settings : InstallSettings,
+) -> Outcome noraise {
+  let { source, newest, .. } = settings
+  writer.start("desktop install", selection, source)
+  let (provider, old) = writer.find_app(host, selection, source) catch {
+    error => return writer.provider_failure(error)
+  }
+  let choice : @desktop.VersionChoice = match request.version {
+    Some(version) => Exact(version)
+    None => newest.choice()
+  }
   match (old, request) {
     (Some(app), { version: None, from: None, .. }) =>
-      return already_installed(writer, provider, selection, app)
+      return already_installed(writer, provider, selection, app, newest)
     (Some({ version: Some(version), .. } as app), { from: None, .. }) if choice ==
       Exact(version) =>
       return unchanged(writer, app, "\{installed_text(app)} is installed.", [])
@@ -151,7 +292,15 @@ async fn desktop_install(
   let release = provider.available(choice) catch {
     error => return writer.provider_failure(error)
   }
-  install_release(host, writer, provider, selection, release, old)
+  install_release(
+    host,
+    writer,
+    provider,
+    selection,
+    release,
+    old,
+    request.steps,
+  )
 }
 
 ///|
@@ -162,17 +311,29 @@ async fn already_installed(
   provider : &@desktop.DesktopProvider,
   selection : Selection,
   app : @desktop.InstalledApp,
+  newest : NewestApp,
 ) -> Outcome noraise {
-  let newest = Some(provider.available(Newest).version) catch { _ => None }
-  let is_older = match (app.version, newest) {
+  let available = Some(provider.available(newest.choice()).version) catch {
+    error => {
+      writer.logger.warn("The newest version is not known. {Problem}", [
+        error.message(),
+      ])
+      None
+    }
+  }
+  let is_older = match (app.version, available) {
     (Some(version), Some(newest)) => version < newest
     // `desktop update` replaces an app that does not say its version.
     (None, Some(_)) => true
     (_, None) => false
   }
-  let hint = if newest is Some(version) && is_older {
+  let hint = if available is Some(version) && is_older {
+    let start = match newest {
+      NewestRelease => "The newest version is"
+      FromSetting(_) => "The version in `desktop.version` is"
+    }
     [
-      "The newest version is \{version.to_string()}. To install it: mission-control desktop update\{selection.option}",
+      "\{start} \{version.to_string()}. To install it: mission-control desktop update\{selection.option}",
     ]
   } else {
     []
@@ -189,18 +350,32 @@ async fn already_installed(
 /// `desktop update`: replaces the app with the newest release.
 async fn desktop_update(
   host : Host,
-  request : @request.InstanceRequest,
+  request : @request.DesktopUpdateRequest,
 ) -> Outcome raise @request.UsageError {
   let selection = Selection::of(request.instance, host.env_vars)
-  let name = selection.name.to_string()
   let writer = Writer::new(request.format)
-  let (provider, old) = try {
-    let provider = (host.desktop_app)(Releases)
-    (provider, provider.installed(selection.name))
-  } catch {
+  let settings = match writer.install_settings(host, None) {
+    Ok(settings) => settings
+    Err(outcome) => return outcome
+  }
+  host.with_log(writer, request.steps, settings.level, writer => {
+    update_app(host, writer, request, selection, settings)
+  })
+}
+
+///|
+async fn update_app(
+  host : Host,
+  writer : Writer,
+  request : @request.DesktopUpdateRequest,
+  selection : Selection,
+  settings : InstallSettings,
+) -> Outcome noraise {
+  let name = selection.name.to_string()
+  let { source, newest, .. } = settings
+  writer.start("desktop update", selection, source)
+  let (provider, old) = writer.find_app(host, selection, source) catch {
     error => return writer.provider_failure(error)
-  } noraise {
-    result => result
   }
   guard old is Some(app) else {
     writer.fail("No desktop app is installed for the instance \{name}.")
@@ -210,16 +385,27 @@ async fn desktop_update(
     )
     return writer.done(ExitCode::failure())
   }
-  let release = provider.available(Newest) catch {
+  let release = provider.available(newest.choice()) catch {
     error => return writer.provider_failure(error)
   }
   if app.version is Some(version) && version >= release.version {
-    return unchanged(
-      writer,
-      app,
-      "Mission Control \{version.to_string()} is the newest version.",
-      [],
-    )
+    let text = match newest {
+      FromSetting(setting) if version > setting =>
+        "Mission Control \{version.to_string()} is newer than \{setting.to_string()}, the version in `desktop.version`."
+      FromSetting(_) =>
+        "Mission Control \{version.to_string()} is the version in `desktop.version`."
+      NewestRelease =>
+        "Mission Control \{version.to_string()} is the newest version."
+    }
+    return unchanged(writer, app, text, [])
   }
-  install_release(host, writer, provider, selection, release, old)
+  install_release(
+    host,
+    writer,
+    provider,
+    selection,
+    release,
+    old,
+    request.steps,
+  )
 }

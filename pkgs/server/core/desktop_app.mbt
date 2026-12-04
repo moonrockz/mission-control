@@ -12,6 +12,12 @@ pub fn BaseFolder::desktop(
 }
 
 ///|
+/// The folder with the log files of the command.
+pub fn BaseFolder::logs(self : BaseFolder) -> FolderPath {
+  self.folder.join(["logs"])
+}
+
+///|
 /// The path of the program in a folder with an installed desktop app. The names are the
 /// ones that Proton gives to the product `Mission Control Desktop`.
 ///

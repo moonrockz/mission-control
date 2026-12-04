@@ -12,6 +12,7 @@ import {
   "moonrockz/rego/builtins",
   "moonrockz/rego/vm",
   "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-logging" @logging,
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-desktop" @desktop,
   "moonbit-community/proton_contract",
@@ -20,6 +21,7 @@ import {
 }
 
 import {
+  "moonrockz/mission-control-cli/settings",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/output",
@@ -28,5 +30,6 @@ import {
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-logging" @logging,
   "moonbitlang/async",
 } for "test"

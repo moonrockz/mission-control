@@ -389,7 +389,7 @@ async fn load_inputs(
   request : @request.ValidateRequest,
 ) -> Loaded raise Stop {
   let config = load_config(host) catch {
-    e => raise Failure("cannot read the configuration: \{@debug.to_string(e)}")
+    e => raise Failure("cannot read the configuration: \{e.message()}")
   }
   let (config_settings, problems) = @settings.KbSettings::of_config(config)
   let scan_root = store_text("/", host.working_dir)

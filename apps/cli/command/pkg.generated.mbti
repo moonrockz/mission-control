@@ -5,11 +5,13 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/settings",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-desktop",
   "moonrockz/mission-control-server/core",
   "moonrockz/moon-lander-config",
+  "moonrockz/moon-lander-logging",
   "moonrockz/okf",
   "moonrockz/okf/provider",
 }
@@ -53,7 +55,7 @@ pub fn LaunchFailure::to_repr(Self) -> @debug.Repr
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum AppSource {
-  Releases
+  Releases(ReleaseAccess)
   InFolder(@core.FolderPath)
 }
 pub fn AppSource::equal(Self, Self) -> Bool
@@ -92,21 +94,44 @@ pub fn FoundInstance::to_repr(Self) -> @debug.Repr
 
 pub(all) struct Host {
   store : &@provider.DocumentStore
+  config_files : &@settings.ConfigFiles
   working_dir : String
   env_vars : Map[String, String]
   platform : @moon-lander-config.Platform?
   read_stdin : async () -> String
   clock : &@okf.Clock
   launcher : &Launcher
-  desktop_app : async (AppSource) -> &@mission-control-desktop.DesktopProvider raise @mission-control-desktop.ProviderError
+  desktop_app : async (AppSource, &@moon-lander-logging.Logger) -> &@mission-control-desktop.DesktopProvider raise @mission-control-desktop.ProviderError
+  log : async (LogPlan, async (&@moon-lander-logging.Logger) -> Outcome noraise) -> (Outcome, LogEnd) noraise
   real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
   write : async (Out) -> Unit noraise
+  stderr_is_terminal : Bool
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LogEnd {
+  NoSteps
+  InLogFolder(@core.FolderPath)
+  NotComplete(String)
+}
+pub fn LogEnd::equal(Self, Self) -> Bool
+pub fn LogEnd::not_equal(Self, Self) -> Bool
+pub fn LogEnd::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LogPlan {
+  file : @moon-lander-logging.Level
+  terminal : @moon-lander-logging.Level?
+}
+pub fn LogPlan::equal(Self, Self) -> Bool
+pub fn LogPlan::not_equal(Self, Self) -> Bool
+pub fn LogPlan::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Out {
   Stdout(String)
   Stderr(String)
+  StderrText(String)
 }
 pub fn Out::equal(Self, Self) -> Bool
 pub fn Out::not_equal(Self, Self) -> Bool
@@ -120,6 +145,16 @@ pub(all) struct Outcome {
 pub fn Outcome::equal(Self, Self) -> Bool
 pub fn Outcome::not_equal(Self, Self) -> Bool
 pub fn Outcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseAccess {
+  proxy : @mission-control-desktop.ProxyRules
+  ca_file : @core.FolderPath?
+  site : @mission-control-desktop.ReleaseSite
+}
+pub fn ReleaseAccess::equal(Self, Self) -> Bool
+pub fn ReleaseAccess::not_equal(Self, Self) -> Bool
+pub fn ReleaseAccess::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ServerInfo {

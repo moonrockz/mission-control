@@ -11,7 +11,7 @@ async fn get_archive(
   let wrong = @desktop.ProviderError::WrongArchive(archive.name())
   report(ArchiveStarted(archive))
   let hash = @crypto.SHA256::new()
-  let mut bytes = 0L
+  let mut part = @desktop.ReceivedPart(archive)
   let file = @fs.open(
     path,
     mode=WriteOnly,
@@ -26,15 +26,15 @@ async fn get_archive(
   })
   defer file.close()
   source.fetch(version, archive, write=chunk => {
-    bytes += chunk.length().to_int64()
-    guard bytes <= archive.size() else { raise wrong }
+    guard part.add(chunk) is Some(next) else { raise wrong }
+    part = next
     hash.update(chunk)
     file.write(chunk) catch {
       error => raise StepError("\{path} cannot be written: \{error}")
     }
-    report(ArchiveProgress(archive, bytes~))
+    report(ArchiveProgress(part))
   })
-  guard bytes == archive.size() &&
+  guard part.is_complete() &&
     hex(hash.finalize()) == archive.sha256().to_string() else {
     raise wrong
   }

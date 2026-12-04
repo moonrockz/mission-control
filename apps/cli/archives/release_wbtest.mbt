@@ -75,6 +75,7 @@ fn provider_of(
   base : String,
   source : &@desktop.ReleaseSource,
   env_vars~ : Map[String, String] = trial_env(base),
+  logger~ : &@logging.Logger = @logging.null_logger(),
 ) -> ArchiveProvider raise {
   {
     source,
@@ -83,6 +84,7 @@ fn provider_of(
     machine,
     env_vars,
     signs: false,
+    logger,
   }
 }
 
@@ -140,6 +142,13 @@ async fn build(
   write(join(engine_folder, "\{content}Resources/engine.pak"), engine)
   write(join(engine_folder, "\{content}cef/bin/lib.bin"), engine)
   write(join(engine_folder, "\{content}cef/locales/en.pak"), "en")
+  if platform is Linux {
+    // The engine of a release also has links there.
+    @fs.symlink(
+      target="bin/lib.bin",
+      join(engine_folder, "\{content}cef/lib-link.bin"),
+    )
+  }
   let files : @desktop.ReleaseFiles = {
     app: pack(app, "app.tar.gz"),
     engine_id: @desktop.EngineId(engine),
@@ -207,7 +216,7 @@ async fn install(
 fn add_step(steps : Array[String], event : @desktop.InstallEvent) -> Unit {
   match event {
     ArchiveStarted(archive) => steps.push(archive.name().to_string())
-    ArchiveProgress(_, ..) => ()
+    ArchiveProgress(_) => ()
     EngineKept(id) => steps.push("keep \{id.to_string()}")
     Replacing => steps.push("replace")
     Incomplete(text) => steps.push(text)

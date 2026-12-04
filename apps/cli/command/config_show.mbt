@@ -1,46 +1,85 @@
 ///|
-/// The merged configuration for the host.
-async fn load_config(host : Host) -> @config.Config raise @config.ConfigError {
-  let builder = match host.platform {
-    Some(platform) =>
-      @settings.config_builder(
-        host.working_dir,
-        env_vars=host.env_vars,
-        platform~,
-      )
-    None => @settings.config_builder(host.working_dir, env_vars=host.env_vars)
+/// Where the host looks for its configuration. A working directory that is no absolute path
+/// has no project.
+fn Host::search_place(self : Host) -> @settings.SearchPlace {
+  let place = @settings.SearchPlace(
+    env_vars=self.env_vars,
+    platform=self.platform,
+  )
+  place.in_folder(self.working_dir) catch {
+    _ => place
   }
-  @settings.load_config(host.store, builder)
 }
 
 ///|
-/// `config show`: each setting of the merged configuration with its value and
-/// the file or variable that set it.
+/// The merged configuration for the host.
+async fn load_config(host : Host) -> @config.Config raise @config.ConfigError {
+  @settings.load_config(host.config_files, host.search_place().all_files())
+}
+
+///|
+/// The end of a command that cannot read the configuration.
+fn Writer::config_failure(
+  self : Writer,
+  error : @config.ConfigError,
+) -> Outcome {
+  self.fail("cannot read the configuration: \{error.message()}")
+}
+
+///|
+/// Tells a person about the settings that the command ignores.
+fn Writer::warn(
+  self : Writer,
+  problems : ReadOnlyArray[@settings.SettingProblem],
+  place : @settings.SearchPlace,
+) -> Unit {
+  for problem in problems {
+    self.message("Warning: \{problem.text(place)}")
+  }
+}
+
+///|
+fn Writer::setting(
+  self : Writer,
+  key : String,
+  value : Json,
+  origin : String,
+) -> Unit {
+  self.record(
+    Setting({ key, value, origin, }),
+    "\{key} = \{value.stringify()}  (\{origin})",
+  )
+}
+
+///|
+/// `config show`: each setting that the commands use, with its value and the file or variable
+/// that set it.
 async fn config_show(host : Host, format : @request.OutputFormat) -> Outcome {
   let out = Writer::new(format)
-  let config = load_config(host) catch {
-    e =>
-      return out.fail("cannot read the configuration: \{@debug.to_string(e)}")
+  let place = host.search_place()
+  let (config, app) = try
+    (load_config(host), @settings.AppConfig::load(host.config_files, place))
+  catch {
+    error => return out.config_failure(error)
+  } noraise {
+    result => result
   }
-  for entry in config.provenance() {
-    let (path, origins) = entry
-    let key = path.to_string()
-    let wrapped = Some(@config.get_json(config, key)) catch { _ => None }
-    let value = match wrapped {
-      Some(Object(fields)) => fields.get("value").unwrap_or(Json::null())
-      _ => Json::null()
+  for setting in @settings.shown_settings(config) {
+    let (key, value, origin) = setting
+    // A file of a project cannot set the app, so `app` has these sections.
+    if @settings.AppSection::of_key(key) is None {
+      out.setting(key, value, place.shown(origin))
     }
-    let origin = match origins {
-      [] => ""
-      list => {
-        let last = list[list.length() - 1]
-        last.location.unwrap_or(last.source)
-      }
-    }
-    out.record(
-      Setting({ key, value, origin, }),
-      "\{key} = \{value.stringify()}  (\{origin})",
-    )
   }
-  out.done(ExitCode::success())
+  for setting in app.settings() {
+    let (key, value, origin) = setting
+    out.setting(key, value, place.shown(origin))
+  }
+  let (errors, warnings) = app.problems()
+  out.warn(warnings, place)
+  if errors.is_empty() {
+    out.done(ExitCode::success())
+  } else {
+    out.fail(errors.iter().map(error => error.text(place)).join("\n"))
+  }
 }

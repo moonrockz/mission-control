@@ -37,7 +37,7 @@ WHERE no setting gives a proxy, the command SHALL use the proxy of the variable 
 - **THEN** the command uses the address of `download.proxy`
 
 ### Requirement: Hosts without the proxy
-WHERE `download.no_proxy` or else the variable `NO_PROXY` has a host name, the command SHALL connect to that host and to its subdomains directly. WHERE the list has `*`, the command SHALL use no proxy.
+WHERE `download.no_proxy` or else the variable `NO_PROXY` has a host name, the command SHALL connect to that host and to its subdomains directly. WHERE the list has `*`, the command SHALL use no proxy. The command SHALL connect to the loopback address of the machine directly.
 
 #### Scenario: Mirror in the company
 - **WHEN** the list has `example.com` and the source is `https://mirror.example.com/mission-control`
@@ -85,6 +85,10 @@ The command SHALL use HTTPS for each download and for each redirect of it. IF a 
 #### Scenario: Redirect to HTTP
 - **WHEN** a source sends the command to `http://files.example.com/app.tar.gz`
 - **THEN** the command does not open this address, and exits with 1
+
+#### Scenario: Relative redirect
+- **WHEN** a mirror sends the command from `https://mirror.example.com/latest/app.tar.gz` to `../files/app.tar.gz`
+- **THEN** the command downloads `https://mirror.example.com/files/app.tar.gz`
 
 ### Requirement: Download limits
 IF a server sends no data for 30 seconds, or more bytes than the list of the release says, THEN the command SHALL end the download, SHALL name the file and the cause, and SHALL exit with 1.

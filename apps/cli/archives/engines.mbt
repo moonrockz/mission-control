@@ -56,10 +56,7 @@ async fn write_engine_size(folder : String) -> Unit {
 /// False for an engine with a file that is missing or not complete. No app starts with it.
 async fn is_complete_engine(folder : String) -> Bool {
   let file = join(folder, engine_size_file)
-  let text = @fs.read_file(file).text() catch {
-    error if @async.is_being_cancelled() => raise error
-    _ => return false
-  }
+  let text = @fs.read_file(file).text() catch { _ => return false }
   (tree_size(folder) - tree_size(file)).to_string() == text
 }
 

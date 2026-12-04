@@ -80,6 +80,10 @@ run = "moonx scripts/build.mbtx native --release"
 description = "Cross-compile native binaries with zig (args: build targets, then -- and package paths)"
 run = "moonx moonrockz/zig-cross@0.4.1 build"
 
+[tasks."build:glibc"]
+description = "Build the command for Linux x64 with glibc, which a program needs to load OpenSSL"
+run = "moonx moonrockz/zig-cross@0.4.1 exec linux-x64 -- moonx scripts/build-glibc.mbtx"
+
 [tasks."desktop:package"]
 description = "Build the desktop app and write the files of a release for this machine (args: --output DIR, --fast)"
 run = "moonx scripts/desktop-package.mbtx"
@@ -164,6 +168,10 @@ run = "moonx scripts/dist.mbtx build-windows"
 [tasks."release:assets"]
 description = "Pack the built release outputs into dist/ (archives, wasm files, checksums.txt)"
 run = "moonx scripts/dist.mbtx pack"
+
+[tasks."release:desktop"]
+description = "Add the desktop app to dist/ (arg: the folder with the output of desktop:package of each platform)"
+run = "moonx scripts/dist.mbtx desktop"
 
 [tasks."test:native-zig"]
 description = "Run the native tests with zig as the C compiler (the host wrapper of zig-cross)"

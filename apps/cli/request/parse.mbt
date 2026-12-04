@@ -271,7 +271,7 @@ pub fn Request::parse(
     Web => Web(parse_web(args))
     Desktop(Open) => Desktop(parse_desktop(args))
     Desktop(Install) => DesktopInstall(parse_desktop_install(args))
-    Desktop(Update) => DesktopUpdate(parse_instance_only(args))
+    Desktop(Update) => DesktopUpdate(parse_desktop_update(args))
     Status => Status(parse_instance_only(args))
     Stop => Stop(parse_instance_only(args))
     Serve => Serve(parse_serve(args))

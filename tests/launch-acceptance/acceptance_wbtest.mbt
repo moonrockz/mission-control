@@ -3,6 +3,7 @@ let features : Array[String] = [
   "launch-acceptance/features/instances.feature", "launch-acceptance/features/server.feature",
   "launch-acceptance/features/access.feature", "launch-acceptance/features/projects.feature",
   "launch-acceptance/features/launch.feature", "launch-acceptance/features/project_commands.feature",
+  "launch-acceptance/features/logging.feature",
 ]
 
 ///|

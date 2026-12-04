@@ -182,7 +182,7 @@ pub(all) enum Request {
   Web(WebRequest)
   Desktop(DesktopRequest)
   DesktopInstall(DesktopInstallRequest)
-  DesktopUpdate(InstanceRequest)
+  DesktopUpdate(DesktopUpdateRequest)
   Status(InstanceRequest)
   Stop(InstanceRequest)
   Serve(ServeRequest)
@@ -202,11 +202,11 @@ pub fn Request::format(self : Request) -> OutputFormat {
     Web(r) => r.format
     Desktop(r) => r.format
     DesktopInstall(r) => r.format
+    DesktopUpdate(r) => r.format
     ProjectAdd(_, r)
     | ProjectRemove(_, r)
     | ProjectList(r)
     | ProjectShow(_, r)
-    | DesktopUpdate(r)
     | Status(r)
     | Stop(r) => r.format
     Serve(r) => r.format

@@ -59,6 +59,24 @@ pub fn ArgumentError::not_equal(Self, Self) -> Bool
 pub fn ArgumentError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror FileAddressError {
+  NotEncrypted(String)
+  NotFileAddress(String)
+}
+pub fn FileAddressError::equal(Self, Self) -> Bool
+pub fn FileAddressError::message(Self) -> String
+pub fn FileAddressError::not_equal(Self, Self) -> Bool
+pub fn FileAddressError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror HostNameError {
+  InvalidHostName(String)
+}
+pub fn HostNameError::equal(Self, Self) -> Bool
+pub fn HostNameError::not_equal(Self, Self) -> Bool
+pub fn HostNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror InstanceError {
   InVariable(@app.InstanceNameError)
   InFile(path~ : @core.FolderPath, @app.InstanceNameError)
@@ -82,6 +100,34 @@ pub fn ProviderError::equal(Self, Self) -> Bool
 pub fn ProviderError::message(Self) -> String
 pub fn ProviderError::not_equal(Self, Self) -> Bool
 pub fn ProviderError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProxyAddressError {
+  LoginInAddress
+  OtherProxyType(String)
+  NotProxyAddress(String)
+}
+pub fn ProxyAddressError::equal(Self, Self) -> Bool
+pub fn ProxyAddressError::message(Self) -> String
+pub fn ProxyAddressError::not_equal(Self, Self) -> Bool
+pub fn ProxyAddressError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProxyLoginError {
+  InvalidProxyLogin
+}
+pub fn ProxyLoginError::equal(Self, Self) -> Bool
+pub fn ProxyLoginError::not_equal(Self, Self) -> Bool
+pub fn ProxyLoginError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProxyVariableError {
+  WrongProxyVariable(variable~ : String, ProxyAddressError)
+}
+pub fn ProxyVariableError::equal(Self, Self) -> Bool
+pub fn ProxyVariableError::message(Self) -> String
+pub fn ProxyVariableError::not_equal(Self, Self) -> Bool
+pub fn ProxyVariableError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ReleaseError {
@@ -205,6 +251,14 @@ pub fn EnginePath::not_equal(Self, Self) -> Bool
 pub fn EnginePath::to_repr(Self) -> @debug.Repr
 pub fn EnginePath::to_string(Self) -> String
 
+type FileAddress
+pub fn FileAddress::host(Self) -> HostName
+pub fn FileAddress::origin(Self) -> String
+pub fn FileAddress::parse(String) -> Self raise FileAddressError
+pub fn FileAddress::redirect(Self, String) -> Self raise FileAddressError
+pub fn FileAddress::shown(Self) -> String
+pub fn FileAddress::target(Self) -> String
+
 #derive(Eq, Hash, @debug.Debug)
 type FileName
 pub fn FileName::FileName(String) -> Self raise ReleaseError
@@ -216,9 +270,39 @@ pub fn FileName::to_repr(Self) -> @debug.Repr
 pub fn FileName::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
+type HostName
+pub fn HostName::HostName(String) -> Self raise HostNameError
+pub fn HostName::equal(Self, Self) -> Bool
+pub fn HostName::is_loopback(Self) -> Bool
+pub fn HostName::not_equal(Self, Self) -> Bool
+pub fn HostName::to_repr(Self) -> @debug.Repr
+pub fn HostName::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostRule {
+  AnyHost
+  HostAndBelow(HostName)
+}
+pub fn HostRule::equal(Self, Self) -> Bool
+pub fn HostRule::matches(Self, HostName) -> Bool
+pub fn HostRule::not_equal(Self, Self) -> Bool
+pub fn HostRule::parse(String) -> Self raise HostNameError
+pub fn HostRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HttpScheme {
+  Http
+  Https
+}
+pub fn HttpScheme::equal(Self, Self) -> Bool
+pub fn HttpScheme::name(Self) -> String
+pub fn HttpScheme::not_equal(Self, Self) -> Bool
+pub fn HttpScheme::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum InstallEvent {
   ArchiveStarted(ArchiveFile)
-  ArchiveProgress(ArchiveFile, bytes~ : Int64)
+  ArchiveProgress(ReceivedPart)
   EngineKept(EngineId)
   Replacing
   Incomplete(String)
@@ -292,6 +376,62 @@ pub fn MenuEntry::text(Self) -> String
 pub fn MenuEntry::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Proxy {
+  address : ProxyAddress
+  login : ProxyLogin?
+}
+pub fn Proxy::equal(Self, Self) -> Bool
+pub fn Proxy::not_equal(Self, Self) -> Bool
+pub fn Proxy::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type ProxyAddress
+pub fn ProxyAddress::equal(Self, Self) -> Bool
+pub fn ProxyAddress::not_equal(Self, Self) -> Bool
+pub fn ProxyAddress::parse(String) -> Self raise ProxyAddressError
+pub fn ProxyAddress::to_repr(Self) -> @debug.Repr
+pub fn ProxyAddress::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProxyChoice {
+  FromVariables
+  NoProxy
+  Use(ProxyAddress)
+}
+pub fn ProxyChoice::equal(Self, Self) -> Bool
+pub fn ProxyChoice::not_equal(Self, Self) -> Bool
+pub fn ProxyChoice::parse(String) -> Self raise ProxyAddressError
+pub fn ProxyChoice::to_repr(Self) -> @debug.Repr
+
+#derive(Eq)
+type ProxyLogin
+pub fn ProxyLogin::equal(Self, Self) -> Bool
+pub fn ProxyLogin::expose(Self) -> String
+pub fn ProxyLogin::not_equal(Self, Self) -> Bool
+pub fn ProxyLogin::parse(String) -> Self raise ProxyLoginError
+pub fn ProxyLogin::to_repr(Self) -> @debug.Repr
+pub impl @debug.Debug for ProxyLogin
+
+#derive(Eq, @debug.Debug)
+type ProxyRules
+pub fn ProxyRules::ProxyRules(ProxyChoice, Map[String, String], login? : ProxyLogin, direct? : ArrayView[HostRule]) -> Self raise ProxyVariableError
+pub fn ProxyRules::equal(Self, Self) -> Bool
+pub fn ProxyRules::not_equal(Self, Self) -> Bool
+pub fn ProxyRules::proxy_for(Self, HostName) -> Proxy?
+pub fn ProxyRules::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type ReceivedPart
+pub fn ReceivedPart::ReceivedPart(ArchiveFile) -> Self
+pub fn ReceivedPart::add(Self, BytesView) -> Self?
+pub fn ReceivedPart::archive(Self) -> ArchiveFile
+pub fn ReceivedPart::bytes(Self) -> Int64
+pub fn ReceivedPart::equal(Self, Self) -> Bool
+pub fn ReceivedPart::is_complete(Self) -> Bool
+pub fn ReceivedPart::not_equal(Self, Self) -> Bool
+pub fn ReceivedPart::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ReleaseFiles {
   app : ArchiveFile
   engine_id : EngineId
@@ -300,6 +440,15 @@ pub(all) struct ReleaseFiles {
 pub fn ReleaseFiles::equal(Self, Self) -> Bool
 pub fn ReleaseFiles::not_equal(Self, Self) -> Bool
 pub fn ReleaseFiles::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReleaseFolder {
+  LatestFolder
+  VersionFolder(@mission-control-contracts.Version)
+}
+pub fn ReleaseFolder::equal(Self, Self) -> Bool
+pub fn ReleaseFolder::not_equal(Self, Self) -> Bool
+pub fn ReleaseFolder::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type ReleaseList
@@ -313,6 +462,17 @@ pub fn ReleaseList::to_repr(Self) -> @debug.Repr
 pub fn ReleaseList::version(Self) -> @mission-control-contracts.Version
 pub impl @json.ToJson for ReleaseList
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ReleaseSite {
+  GitHub
+  Mirror(SourceAddress)
+}
+pub fn ReleaseSite::equal(Self, Self) -> Bool
+pub fn ReleaseSite::file(Self, ReleaseFolder, FileName) -> FileAddress raise FileAddressError
+pub fn ReleaseSite::not_equal(Self, Self) -> Bool
+pub fn ReleaseSite::to_repr(Self) -> @debug.Repr
+pub fn ReleaseSite::to_string(Self) -> String
+
 #derive(Eq, Hash, @debug.Debug)
 type Sha256
 pub fn Sha256::Sha256(String) -> Self raise ReleaseError
@@ -322,6 +482,14 @@ pub fn Sha256::hash_combine(Self, Hasher) -> Unit
 pub fn Sha256::not_equal(Self, Self) -> Bool
 pub fn Sha256::to_repr(Self) -> @debug.Repr
 pub fn Sha256::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type SourceAddress
+pub fn SourceAddress::equal(Self, Self) -> Bool
+pub fn SourceAddress::not_equal(Self, Self) -> Bool
+pub fn SourceAddress::parse(String) -> Self raise FileAddressError
+pub fn SourceAddress::to_repr(Self) -> @debug.Repr
+pub fn SourceAddress::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VersionChoice {
