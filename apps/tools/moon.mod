@@ -17,7 +17,7 @@ preferred_target = "wasm"
 supported_targets = "wasm+native"
 
 import {
-  "moonrockz/mission-control-contracts@0.5.0",
-  "moonrockz/openspec-ext@0.5.0",
+  "moonrockz/mission-control-contracts@0.6.0",
+  "moonrockz/openspec-ext@0.6.0",
   "moonbitlang/async@0.22.10",
 }

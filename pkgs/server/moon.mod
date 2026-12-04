@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-server"
 
-version = "0.5.0"
+version = "0.6.0"
 
 description = "The Mission Control server: instance folders, ports, folder paths and project rules"
 
@@ -13,7 +13,7 @@ keywords = [ "mission-control", "server", "instance" ]
 readme = "README.md"
 
 import {
-  "moonrockz/mission-control-contracts@0.5.0",
+  "moonrockz/mission-control-contracts@0.6.0",
   "moonbit-community/proton_contract@0.11.1",
   "moonbitlang/async@0.22.10",
   "moonrockz/signalr@0.15.0",

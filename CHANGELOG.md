@@ -6,6 +6,17 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.6.0] - 2026-12-04
+
+<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+
+### 🚀 Features
+
+- *(desktop)* Install and update the desktop app with the command ([#53](https://github.com/moonrockz/mission-control/pull/53)) by @DamianReeves
+- *(desktop)* Download the desktop app with the command ([#54](https://github.com/moonrockz/mission-control/pull/54)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.5.0...v0.6.0
+
 ## [0.5.0] - 2026-12-04
 
 This release makes Mission Control an app for your projects.
