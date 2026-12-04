@@ -1,0 +1,53 @@
+{
+  "entrypoints": [
+    "demo/allow",
+    "demo/page"
+  ],
+  "builtins": {
+    "http.send": {
+      "arity": 1,
+      "answers": [
+        {
+          "status_code": 200,
+          "body": "é😀"
+        }
+      ]
+    }
+  },
+  "evaluations": [
+    {
+      "entrypoint": "demo/allow",
+      "input": {
+        "user": "alice"
+      },
+      "result": true
+    },
+    {
+      "entrypoint": "demo/allow",
+      "input": {
+        "user": "bob"
+      },
+      "result": false
+    },
+    {
+      "entrypoint": "demo/allow",
+      "result": false
+    },
+    {
+      "entrypoint": "demo/page",
+      "input": {
+        "url": "https://example.com"
+      },
+      "result": {
+        "status_code": 200,
+        "body": "é😀"
+      }
+    },
+    {
+      "entrypoint": "demo/page",
+      "input": {
+        "user": "alice"
+      }
+    }
+  ]
+}

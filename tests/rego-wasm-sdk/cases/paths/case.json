@@ -1,0 +1,85 @@
+{
+  "entrypoints": [
+    "demo/deep",
+    "demo/deep/echo/a",
+    "demo/deep/fixed/a/b",
+    "demo/deep/by_key/x",
+    "demo"
+  ],
+  "evaluations": [
+    {
+      "entrypoint": "demo/deep/echo/a",
+      "input": {
+        "a": 5
+      },
+      "result": 5
+    },
+    {
+      "entrypoint": "demo/deep/echo/a",
+      "input": {
+        "b": 5
+      }
+    },
+    {
+      "entrypoint": "demo/deep/fixed/a/b",
+      "input": {},
+      "result": [
+        10,
+        20
+      ]
+    },
+    {
+      "entrypoint": "demo/deep/by_key/x",
+      "input": {
+        "x": "y"
+      },
+      "result": "y"
+    },
+    {
+      "entrypoint": "demo/deep",
+      "input": {
+        "k": 1
+      },
+      "result": {
+        "echo": {
+          "k": 1
+        },
+        "fixed": {
+          "a": {
+            "b": [
+              10,
+              20
+            ]
+          }
+        },
+        "by_key": {
+          "k": 1
+        }
+      }
+    },
+    {
+      "entrypoint": "demo",
+      "input": {
+        "k": 1
+      },
+      "result": {
+        "deep": {
+          "echo": {
+            "k": 1
+          },
+          "fixed": {
+            "a": {
+              "b": [
+                10,
+                20
+              ]
+            }
+          },
+          "by_key": {
+            "k": 1
+          }
+        }
+      }
+    }
+  ]
+}

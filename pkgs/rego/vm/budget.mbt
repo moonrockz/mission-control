@@ -102,6 +102,9 @@ pub fn EngineOptions::with_step_budget(
 
 ///|
 /// Returns a copy of these options with a custom `BuiltinRegistry`.
+///
+/// An evaluation does not use this registry. It uses the one that the policy was
+/// compiled with.
 pub fn EngineOptions::with_builtins(
   self : EngineOptions,
   builtins : @builtins.BuiltinRegistry,

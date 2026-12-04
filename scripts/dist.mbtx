@@ -21,11 +21,12 @@ import {
 ///|
 /// Build the release outputs and pack them into `dist/`.
 ///
-/// `build` cross-compiles five native binaries with zig and builds the wasm file. It does not build
+/// `build` cross-compiles five native binaries with zig and builds the two wasm files: the CLI, and the engine
+/// module for Rego policy modules (`mise run rego:engine`). It does not build
 /// windows-x64: a cross-built Windows binary reads its arguments wrongly, because moon picks the `platform`
 /// setting of `core` from the host OS. `build-windows` builds that binary natively and runs on Windows only.
-/// `pack` needs all six binaries. It writes the eight release files to `dist/`: six archives, `mission-control.wasm`
-/// and `checksums.txt`. With no argument, the script runs `build` and then `pack`.
+/// `pack` needs all six binaries. It writes the nine release files to `dist/`: six archives, `mission-control.wasm`,
+/// `rego-engine-vX.Y.Z.wasm` with the version of the root `moon.mod`, and `checksums.txt`. With no argument, the script runs `build` and then `pack`.
 ///
 /// Linux x64 has two binaries. `linux-x64` uses glibc, because only a program that can load OpenSSL can download the
 /// desktop app (see `scripts/build-glibc.mbtx`). `linux-x64-musl` is static, for a Linux without glibc.
@@ -225,6 +226,28 @@ fn WasmBackend::name(self : WasmBackend) -> String {
 let wasm_name : String = "mission-control.wasm"
 
 ///|
+/// The engine module that `mise run rego:engine` makes.
+let engine_path : String = "_build/rego-engine/rego-engine.wasm"
+
+///|
+/// The version line of the root `moon.mod`. `scripts/versions.mbtx` checks the form of the version, so this
+/// is only the text between the quotation marks, or `None` without one.
+fn workspace_version(moon_mod : String) -> String? {
+  for line in moon_mod.split("\n") {
+    if line.trim() is [.. "version = \"", .. version, '"'] {
+      return Some(version.to_owned())
+    }
+  }
+  None
+}
+
+///|
+/// The release file with the engine module. `scripts/release.mbtx` expects the same name.
+fn engine_name(version : String) -> String {
+  "rego-engine-v\{version}.wasm"
+}
+
+///|
 let checksums_name : String = "checksums.txt"
 
 ///|
@@ -259,11 +282,13 @@ fn binary_name(product : Product, target : DistTarget) -> String {
 }
 
 ///|
-/// The names of the files that the dist directory must hold: eight for the CLI, six for the tools.
-fn expected_outputs(product : Product) -> Array[String] {
+/// The names of the files that the dist directory must hold: nine for the CLI, six for the tools. `version` is
+/// the version of the root `moon.mod`.
+fn expected_outputs(product : Product, version : String) -> Array[String] {
   let names = product.targets().map(t => archive_name(product, t))
   if product.has_wasm() {
     names.push(wasm_name)
+    names.push(engine_name(version))
   }
   names.push(checksums_name)
   names
@@ -563,6 +588,9 @@ async fn build(product : Product) -> Unit {
         "--release",
       ])
     }
+    run_step("Building the engine module for Rego policies", "mise", [
+      "run", "rego:engine",
+    ])
   }
 }
 
@@ -614,6 +642,10 @@ async fn wasm_output(product : Product, backend : WasmBackend) -> String {
 
 ///|
 async fn pack(product : Product) -> Unit {
+  guard workspace_version(@fs.read_file("moon.mod").text()) is Some(version) else {
+    fail_with("The root moon.mod has no version.")
+    return
+  }
   let dist_dir = product.dist_dir()
   if @fs.exists(dist_dir) {
     @fs.rmdir(dist_dir, recursive=true)
@@ -643,20 +675,21 @@ async fn pack(product : Product) -> Unit {
   }
   if product.has_wasm() {
     written.push((wasm_name, read_bytes(wasm_output(product, Wasm))))
+    written.push((engine_name(version), read_bytes(single_match(engine_path))))
   }
   for file in written {
     @fs.write_file("\{dist_dir}/\{file.0}", file.1)
   }
   @fs.write_file("\{dist_dir}/\{checksums_name}", checksums_text(written))
   let missing = missing_outputs(
-    expected_outputs(product),
+    expected_outputs(product, version),
     @fs.readdir(dist_dir),
   )
   if !missing.is_empty() {
     fail_with("\{dist_dir}/ lacks: \{missing.join(", ")}")
   }
   println(
-    "✅ Wrote \{expected_outputs(product).length()} files to \{dist_dir}/",
+    "✅ Wrote \{expected_outputs(product, version).length()} files to \{dist_dir}/",
   )
 }
 
@@ -830,8 +863,24 @@ impl @moonspec.World for DistWorld with fn configure(self, setup) {
     self.target = DistTarget::parse(target)
   })
   setup.given0("the tools product", fn() { self.product = Tools })
-  setup.then1("the outputs are {string}", fn(names : String) raise {
-    @expect.expect(expected_outputs(self.product).join(",")).to_equal(names)
+  setup.then2("the outputs of version {string} are {string}", fn(
+    version : String,
+    names : String,
+  ) raise {
+    @expect.expect(expected_outputs(self.product, version).join(",")).to_equal(
+      names,
+    )
+  })
+  setup.then2("the version of the moon.mod line {string} is {string}", fn(
+    line : String,
+    version : String,
+  ) raise {
+    let moon_mod = "name = \"x/y\"\n" +
+      line.replace_all(old="'", new="\"") +
+      "\n"
+    @expect.expect(workspace_version(moon_mod).unwrap_or("none")).to_equal(
+      version,
+    )
   })
   setup.then1("the dist directory is {string}", fn(dir : String) raise {
     @expect.expect(self.product.dist_dir()).to_equal(dir)

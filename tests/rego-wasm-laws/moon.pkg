@@ -1,0 +1,14 @@
+import {
+  "moonrockz/mission-control-tests/rego-wasm-host" @host,
+  "moonrockz/rego",
+  "moonrockz/rego/abi",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/bundle",
+  "moonrockz/rego/policy",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
+  "moonrockz/expect",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+} for "wbtest"

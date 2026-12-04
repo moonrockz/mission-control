@@ -1,0 +1,46 @@
+{
+  "entrypoints": [
+    "demo/long",
+    "demo/ok",
+    "demo/order",
+    "demo/hex_code"
+  ],
+  "budget": 1000,
+  "evaluations": [
+    {
+      "entrypoint": "demo/long",
+      "input": {},
+      "error": "step budget of 1000",
+      "opa": {
+        "result": 2000
+      }
+    },
+    {
+      "entrypoint": "demo/ok",
+      "input": {},
+      "result": "ok"
+    },
+    {
+      "entrypoint": "demo/order",
+      "input": {},
+      "result": [
+        "😀",
+        "￮"
+      ],
+      "opa": {
+        "result": [
+          "￮",
+          "😀"
+        ]
+      }
+    },
+    {
+      "entrypoint": "demo/hex_code",
+      "input": {},
+      "result": "617a",
+      "opa": {
+        "error": ""
+      }
+    }
+  ]
+}

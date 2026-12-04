@@ -511,8 +511,10 @@ pub fn Value::format_rego(self : Value) -> String {
 ///|
 fn write_json_escaped(buf : StringBuilder, s : String) -> Unit {
   buf.write_char('"')
-  for i in 0..<s.length() {
+  let mut i = 0
+  while i < s.length() {
     let c = s.code_unit_at(i).to_int()
+    let mut units = 1
     match c {
       0x22 => buf.write_string("\\\"")
       0x5C => buf.write_string("\\\\")
@@ -529,10 +531,33 @@ fn write_json_escaped(buf : StringBuilder, s : String) -> Unit {
         )
         buf.write_char(hex.code_unit_at(c & 0xF).to_int().unsafe_to_char())
       }
-      _ => buf.write_string(s[i:i + 1].to_owned())
+      _ => units = write_char_at(buf, s, i)
     }
+    i += units
   }
   buf.write_char('"')
+}
+
+///|
+/// Writes the character that starts at the UTF-16 unit `i` of `s`, and returns
+/// the number of units that it uses. A surrogate without its partner becomes
+/// U+FFFD, because no UTF-8 text can hold it.
+fn write_char_at(buf : StringBuilder, s : String, i : Int32) -> Int32 {
+  let unit = s.code_unit_at(i).to_int()
+  if unit < 0xD800 || unit > 0xDFFF {
+    buf.write_char(unit.unsafe_to_char())
+    return 1
+  }
+  if unit <= 0xDBFF && i + 1 < s.length() {
+    let next = s.code_unit_at(i + 1).to_int()
+    if next >= 0xDC00 && next <= 0xDFFF {
+      let code = 0x10000 + ((unit - 0xD800) << 10) + (next - 0xDC00)
+      buf.write_char(code.unsafe_to_char())
+      return 2
+    }
+  }
+  buf.write_char('\u{FFFD}')
+  1
 }
 
 ///|

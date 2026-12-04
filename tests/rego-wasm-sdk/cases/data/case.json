@@ -1,0 +1,40 @@
+{
+  "entrypoints": [
+    "demo/role",
+    "demo/users",
+    "demo/missing"
+  ],
+  "data": {
+    "roles": {
+      "alice": [
+        "admin"
+      ],
+      "bob": []
+    }
+  },
+  "evaluations": [
+    {
+      "entrypoint": "demo/role",
+      "input": {
+        "user": "alice"
+      },
+      "result": [
+        "admin"
+      ]
+    },
+    {
+      "entrypoint": "demo/users",
+      "result": 2
+    },
+    {
+      "entrypoint": "demo/missing",
+      "input": {}
+    },
+    {
+      "entrypoint": "demo/role",
+      "input": {
+        "user": "carol"
+      }
+    }
+  ]
+}

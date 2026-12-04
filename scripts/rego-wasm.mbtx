@@ -1,0 +1,250 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Run policy modules in the released OPA SDKs, and compare them with the modules of `opa build`.
+///
+/// The script builds the engine module, and makes a policy module for each case in `tests/rego-wasm-sdk/cases`.
+/// Then it runs the suites:
+///
+/// - `node`: the npm SDK, a host without an SDK, and the bundler with wrong engine files.
+/// - `java`: the Java SDK, with its compiler and with its interpreter. The first run gets the files of the SDK
+///   from Maven Central and checks them.
+///
+/// `modules` only makes the policy modules. `mise run test:browser` uses them.
+///
+/// `engine <file>` builds no engine module. It makes the policy modules with this file and runs them in the npm
+/// SDK, without `opa build`. The Release workflow checks the file of the release with it.
+///
+/// Usage: `mise run test:rego-wasm [-- node | java | modules | engine <file>]`. With no argument, it runs both suites.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run test:rego-wasm [-- node | java | modules | engine <file>]"
+
+///|
+let engine_path : String = "_build/rego-engine/rego-engine.wasm"
+
+///|
+let suite_dir : String = "tests/rego-wasm-sdk"
+
+///|
+let out_dir : String = "_build/rego-wasm"
+
+///|
+/// What runs after the policy modules are there.
+#derive(Eq, Debug)
+enum Suite {
+  Node
+  Java
+}
+
+///|
+/// What the script does.
+#derive(Eq, Debug)
+enum Job {
+  /// Build the engine module, make all modules and run these suites.
+  Suites(Array[Suite])
+  /// Build the engine module and make the policy modules.
+  Modules
+  /// Check the engine module in this file. A path has no rules of its own, so it is a `String`.
+  Engine(String)
+}
+
+///|
+/// The job that the arguments select, or `None` for arguments that the script does not know.
+fn parse_job(args : ArrayView[String]) -> Job? {
+  match args {
+    [] => Some(Suites([Node, Java]))
+    ["node"] => Some(Suites([Node]))
+    ["java"] => Some(Suites([Java]))
+    ["modules"] => Some(Modules)
+    ["engine", file] => Some(Engine(file))
+    _ => None
+  }
+}
+
+///|
+/// The text between the entries of a Java class path.
+fn path_separator(windows : Bool) -> String {
+  if windows {
+    ";"
+  } else {
+    ":"
+  }
+}
+
+///|
+fn fail_with(message : String) -> Unit {
+  eprintln("❌ \{message}")
+  ExitCode::Failure.exit()
+}
+
+///|
+/// Run a command and show its output. Stop the script when it fails or cannot start.
+async fn run_or_fail(
+  command : String,
+  args : Array[String],
+  cwd? : StringView,
+) -> Unit {
+  let code = @process.run(
+    command,
+    args,
+    cwd?,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  ) catch {
+    error => {
+      fail_with(
+        "Cannot start \{command}. Run 'mise install', and then the mise task. (\{error})",
+      )
+      return
+    }
+  }
+  if code != 0 {
+    fail_with("`\{command} \{args.join(" ")}` failed with exit code \{code}.")
+  }
+}
+
+///|
+async fn build_engine() -> Unit {
+  run_or_fail("moonx", ["scripts/rego-engine.mbtx"])
+}
+
+///|
+/// Make the policy module of each case with this engine module.
+async fn make_modules(engine : String) -> Unit {
+  println("📦 Installing the npm SDK...")
+  run_or_fail("bun", ["install", "--frozen-lockfile"], cwd=suite_dir)
+  println("📦 Making the policy modules...")
+  // Old modules of a case that is not there any more would hide a problem.
+  if @fs.exists("\{out_dir}/policy") {
+    @fs.rmdir("\{out_dir}/policy", recursive=true)
+  }
+  @fs.mkdir("\{out_dir}/policy", permission=0o755, recursive=true)
+  run_or_fail("moon", [
+    "run",
+    "tests/rego-wasm-program",
+    "--target",
+    "js",
+    "--",
+    engine,
+    "\{suite_dir}/cases",
+    "\{out_dir}/policy",
+  ])
+}
+
+///|
+async fn run_node() -> Unit {
+  println("🧪 Running the npm SDK...")
+  run_or_fail("node", [
+    "--test",
+    "\{suite_dir}/compare.test.mjs",
+    "\{suite_dir}/policy.test.mjs",
+    "\{suite_dir}/opa.test.mjs",
+    "\{suite_dir}/abi.test.mjs",
+    "\{suite_dir}/bundler.test.mjs",
+  ])
+}
+
+///|
+async fn run_java() -> Unit {
+  println("🧪 Running the Java SDK...")
+  run_or_fail("node", ["\{suite_dir}/fetch-jars.mjs"])
+  let jars = "\{out_dir}/jars/*"
+  let classes = "\{out_dir}/classes"
+  let separator = path_separator(@async.platform is Windows)
+  run_or_fail("javac", ["-cp", jars, "-d", classes, "\{suite_dir}/JavaSdk.java"])
+  run_or_fail("java", [
+    "-cp",
+    "\{classes}\{separator}\{jars}",
+    "JavaSdk",
+    "\{suite_dir}/cases",
+    out_dir,
+    "\{out_dir}/java.json",
+  ])
+  run_or_fail("node", ["--test", "\{suite_dir}/java.test.mjs"])
+}
+
+///|
+async fn main {
+  guard parse_job(@env.args()[1:]) is Some(job) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  match job {
+    Suites(suites) => {
+      build_engine()
+      make_modules(engine_path)
+      println("📦 Making the reference modules with opa build...")
+      run_or_fail("node", ["\{suite_dir}/build-opa.mjs"])
+      for suite in suites {
+        match suite {
+          Node => run_node()
+          Java => run_java()
+        }
+      }
+      println("✅ Each selected suite passed")
+    }
+    Modules => {
+      build_engine()
+      make_modules(engine_path)
+      println("✅ The policy modules are ready")
+    }
+    Engine(file) => {
+      make_modules(file)
+      run_or_fail("node", ["--test", "\{suite_dir}/policy.test.mjs"])
+      println("✅ \{file} is a correct engine module")
+    }
+  }
+}
+
+///|
+test "the arguments select the job" {
+  @expect.expect(parse_job([])).to_equal(Some(Suites([Node, Java])))
+  @expect.expect(parse_job(["node"])).to_equal(Some(Suites([Node])))
+  @expect.expect(parse_job(["java"])).to_equal(Some(Suites([Java])))
+  @expect.expect(parse_job(["modules"])).to_equal(Some(Modules))
+  @expect.expect(parse_job(["engine", "a.wasm"])).to_equal(
+    Some(Engine("a.wasm")),
+  )
+  @expect.expect(parse_job(["engine"])).to_equal(None)
+  @expect.expect(parse_job(["rust"])).to_equal(None)
+  @expect.expect(parse_job(["node", "java"])).to_equal(None)
+}
+
+///|
+test "the class path has the separator of the system" {
+  @expect.expect(path_separator(true)).to_equal(";")
+  @expect.expect(path_separator(false)).to_equal(":")
+}

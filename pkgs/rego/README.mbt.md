@@ -58,13 +58,52 @@ test "register a custom built-in and evaluate with StepBudget" {
     ["package demo\nans := custom.double(21)\n"],
     builtins=custom_reg,
   )
-  let opts = @rego.default_options()
-    .with_builtins(custom_reg)
-    .with_step_budget(@rego.step_budget(1_000))
+  let opts = @rego.default_options().with_step_budget(@rego.step_budget(1_000))
   let ans = @rego.eval_rule(policy, ["demo", "ans"], options=opts)
   assert_eq(ans, Some(@value.Value::int(42)))
 }
 ```
+
+The compiled policy keeps the registry that `compile_sources` gets, and each evaluation uses it. `EngineOptions::with_builtins` does not change it.
+
+## Prepare a policy with entrypoints and host builtins
+
+The package `moonrockz/rego/policy` compiles a policy one time for many evaluations. Each entrypoint is a path with `/`, such as `demo/allow` for `data.demo.allow`, and gets an ID in the order of the list. A host builtin is a function of your program that the policy can call. When it returns `None` or fails, the call is undefined in the policy. A host builtin with the name of a standard builtin takes its place.
+
+```mbt check
+///|
+test "prepare a policy and evaluate two inputs" {
+  let lookup = @policy.HostBuiltin(
+    @policy.HostSignature(
+      @builtins.BuiltinName("team.of"),
+      @policy.HostArity(1),
+    ),
+    args => if args[0] is String("alice") { Some(String("core")) } else { None },
+  )
+  let policy = @policy.PreparedPolicy(
+    sources=[
+      "package demo\ndefault allow := false\nallow if team.of(input.user) == \"core\"\n",
+    ],
+    entrypoints=[@policy.Entrypoint("demo/allow")],
+    host_builtins=[lookup],
+    step_budget=@rego.step_budget(1_000),
+  )
+  guard policy.entrypoint_id(@policy.Entrypoint("demo/allow")) is Some(allow) else {
+    fail("no entrypoint")
+  }
+  let alice = @value.Value::from_json_string("{\"user\": \"alice\"}")
+  let bob = @value.Value::from_json_string("{\"user\": \"bob\"}")
+  assert_eq(policy.evaluate(allow, input=alice), Some(Bool(true)))
+  assert_eq(policy.evaluate(allow, input=bob), Some(Bool(false)))
+}
+```
+
+## Make a `policy.wasm` for OPA hosts
+
+`@bundle.bundle` puts a policy and the engine into one WebAssembly module with the
+ABI of `opa build -t wasm`. The OPA SDKs for npm and Java run it. The guide
+[Run Rego policies in OPA Wasm hosts](../../docs/guides/rego-wasm.md) has the complete
+steps.
 
 ## Run pure Rego `test_*` suites with Tier-2 built-ins and injected `Clock`
 

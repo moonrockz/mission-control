@@ -11,12 +11,14 @@ import {
 ///|
 /// Run the browser checks in headless Chromium, WebKit and Firefox with Playwright.
 ///
-/// Usage: `mise run test:browser [-- --install]`. It runs two suites:
+/// Usage: `mise run test:browser [-- --install]`. It runs three suites:
 ///
 /// - The browser store checks. It builds `tests/okf-browser` for js, copies the page to
 ///   `_build/okf-browser/site`, and runs `tests/okf-browser/opfs.spec.cjs`.
 /// - The checks of the web UI. It builds the native `mission-control` command and runs
 ///   `tests/launch-browser/launch.spec.cjs` with it.
+/// - The policy modules. `scripts/rego-wasm.mbtx` makes them, and `tests/rego-wasm-sdk/browser/policy.spec.cjs`
+///   runs them with the npm SDK. The mise task installs Binaryen for the engine module.
 ///
 /// `--install` first installs the three browsers and their system libraries with the
 /// Playwright CLI that mise pins.
@@ -61,7 +63,7 @@ async fn run(
   command : String,
   args : Array[String],
   env~ : Map[String, String] = {},
-) -> Int {
+) -> Int32 {
   @process.run(
     command,
     args,
@@ -109,6 +111,8 @@ async fn main {
   )
   println("🔨 Building the mission-control command...")
   run_or_exit("moon", ["build", "apps/cli", "--target", "native", "--release"])
+  println("🔨 Making the policy modules...")
+  run_or_exit("moonx", ["scripts/rego-wasm.mbtx", "modules"])
   // `require("@playwright/test")` resolves through NODE_PATH to the package that mise installs.
   let (_, out) = @process.collect_stdout("mise", [
     "where", "npm:@playwright/test",
@@ -129,7 +133,10 @@ async fn main {
   }
   // A failure of one suite does not hide the result of the other one.
   let failed = []
-  for suite in ["tests/okf-browser", "tests/launch-browser"] {
+  for
+    suite in [
+      "tests/okf-browser", "tests/launch-browser", "tests/rego-wasm-sdk/browser",
+    ] {
     println("🧪 Running \{suite}...")
     if run("playwright", ["test", "-c", "\{suite}/playwright.config.cjs"], env~) !=
       0 {

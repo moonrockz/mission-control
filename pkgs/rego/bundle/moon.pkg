@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/int",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/policy",
+  "moonrockz/rego/vm",
+}

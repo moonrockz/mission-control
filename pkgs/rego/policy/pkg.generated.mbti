@@ -1,0 +1,95 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/policy"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rego/ast",
+  "moonrockz/rego/builtins",
+  "moonrockz/rego/compile",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror EntrypointError {
+  EmptyPart(text~ : String)
+}
+pub impl Show for EntrypointError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror EvaluateError {
+  UnknownEntrypoint(EntrypointId)
+  EvaluationFailed(@vm.EvalError)
+}
+pub impl Show for EvaluateError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror HostArityError {
+  OutOfRange(arity~ : Int32)
+}
+pub impl Show for HostArityError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PrepareError {
+  InvalidSource(index~ : Int32, cause~ : @ast.LowerError)
+  InvalidPolicy(@compile.CompileError)
+  NoEntrypoint
+  MissingEntrypoint(Entrypoint)
+  FunctionEntrypoint(Entrypoint)
+  DuplicateHostBuiltin(@builtins.BuiltinName)
+  HostBuiltinArity(name~ : @builtins.BuiltinName, expected~ : Int32, actual~ : Int32)
+  ReservedHostBuiltin(@builtins.BuiltinName)
+}
+pub impl Show for PrepareError
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+type Entrypoint
+pub fn Entrypoint::Entrypoint(String) -> Self raise EntrypointError
+pub fn Entrypoint::path(Self) -> ReadOnlyArray[String]
+pub fn Entrypoint::to_string(Self) -> String
+pub impl Show for Entrypoint
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type EntrypointId
+pub fn EntrypointId::to_int(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type HostArity
+pub fn HostArity::HostArity(Int32) -> Self raise HostArityError
+pub fn HostArity::to_int(Self) -> Int32
+
+type HostBuiltin
+pub fn HostBuiltin::HostBuiltin(HostSignature, (ReadOnlyArray[@value.Value]) -> @value.Value? raise) -> Self
+pub fn HostBuiltin::signature(Self) -> HostSignature
+
+#derive(Eq, Hash, @debug.Debug)
+type HostSignature
+pub fn HostSignature::HostSignature(@builtins.BuiltinName, HostArity) -> Self
+pub fn HostSignature::arity(Self) -> HostArity
+pub fn HostSignature::name(Self) -> @builtins.BuiltinName
+
+#derive(Eq, @debug.Debug)
+type ModuleDefinition
+pub fn ModuleDefinition::ModuleDefinition(sources~ : ArrayView[String], entrypoints~ : ArrayView[Entrypoint], host_builtins? : ArrayView[HostSignature], step_budget? : @vm.StepBudget) -> Self
+pub fn ModuleDefinition::entrypoints(Self) -> ReadOnlyArray[Entrypoint]
+pub fn ModuleDefinition::host_builtins(Self) -> ReadOnlyArray[HostSignature]
+pub fn ModuleDefinition::prepare(Self, (HostSignature) -> (ReadOnlyArray[@value.Value]) -> @value.Value? raise) -> PreparedPolicy raise PrepareError
+pub fn ModuleDefinition::sources(Self) -> ReadOnlyArray[String]
+pub fn ModuleDefinition::step_budget(Self) -> @vm.StepBudget
+
+type PreparedPolicy
+pub fn PreparedPolicy::PreparedPolicy(sources~ : ArrayView[String], entrypoints~ : ArrayView[Entrypoint], host_builtins? : ArrayView[HostBuiltin], step_budget? : @vm.StepBudget) -> Self raise PrepareError
+pub fn PreparedPolicy::entrypoint_at(Self, Int32) -> EntrypointId?
+pub fn PreparedPolicy::entrypoint_id(Self, Entrypoint) -> EntrypointId?
+pub fn PreparedPolicy::entrypoints(Self) -> ReadOnlyArray[Entrypoint]
+pub fn PreparedPolicy::evaluate(Self, EntrypointId, input? : @value.Value, data? : @value.RegoObject) -> @value.Value? raise EvaluateError
+pub fn PreparedPolicy::host_builtins(Self) -> ReadOnlyArray[HostSignature]
+pub fn PreparedPolicy::step_budget(Self) -> @vm.StepBudget
+
+// Type aliases
+
+// Traits

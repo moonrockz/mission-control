@@ -1,0 +1,12 @@
+{
+  "entrypoints": [
+    "demo/large"
+  ],
+  "evaluations": [
+    {
+      "entrypoint": "demo/large",
+      "input": {},
+      "result": 200000
+    }
+  ]
+}

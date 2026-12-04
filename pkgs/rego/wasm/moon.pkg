@@ -1,0 +1,27 @@
+// The engine module of a policy module. Its objects are outside the linear
+// memory only on wasm-gc. On wasm, the allocator of MoonBit and the heap of the
+// ABI would use the same memory, and a host that sets the heap pointer would
+// damage the engine. The js and native targets make no Wasm module.
+//
+// This package has no rules. `abi`, `policy` and `bundle` have them, and their
+// tests run on all four targets. `mise run rego:engine` builds this package.
+import {
+  "moonrockz/rego/abi",
+  "moonrockz/rego/bundle",
+}
+
+supported_targets = "wasm-gc"
+
+pkgtype(kind: "foreign_library")
+
+// There is no `memory-limits`: with a largest size, a host must give a memory
+// with a largest size too, and the OPA SDKs do not.
+
+options(
+  link: {
+    "wasm-gc": {
+      "import-memory": { "module": "env", "name": "memory" },
+      "export-memory-name": "memory",
+    },
+  },
+)

@@ -1,0 +1,37 @@
+{
+  "entrypoints": [
+    "demo/answer",
+    "demo/ok"
+  ],
+  "evaluations": [
+    {
+      "entrypoint": "demo/ok",
+      "input": {},
+      "result": "ok"
+    },
+    {
+      "entrypoint": "demo/answer",
+      "input": {
+        "other": 2
+      },
+      "error": "conflict"
+    },
+    {
+      "entrypoint": "demo/ok",
+      "input": {},
+      "result": "ok"
+    },
+    {
+      "entrypoint": "demo/answer",
+      "input": {
+        "other": 1
+      },
+      "result": 1
+    },
+    {
+      "entrypoint": "demo/answer",
+      "input": {},
+      "result": 1
+    }
+  ]
+}

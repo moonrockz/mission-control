@@ -272,7 +272,14 @@ fn changelog_section(changelog : String, version : Version) -> String? {
 fn release_notes(version : Version, section : String) -> String {
   let install = "**Install:**\n\n- `mise use github:\{module_name}@\{version}`\n- `moon add moonrockz/mission-control-contracts@\{version}`\n- `moonx moonrockz/mission-control-cli@\{version} --help`"
   let wasm = "- `mission-control.wasm` needs a host that supplies the `__moonbit_fs_unstable` imports and `wasi_snapshot_preview1.fd_write`. `wasmtime` alone fails with `unknown import: __moonbit_fs_unstable::…`."
-  tidy_changelog(install + "\n\n**Wasm files:**\n\n" + wasm + "\n\n" + section)
+  let engine = if release_assets(version).contains(engine_asset(version)) {
+    "\n- `\{engine_asset(version)}` is the engine for the policy modules of `moonrockz/rego@\{version}`. Give it to the bundler of the same version. It is not a program."
+  } else {
+    ""
+  }
+  tidy_changelog(
+    install + "\n\n**Wasm files:**\n\n" + wasm + engine + "\n\n" + section,
+  )
 }
 
 ///|
@@ -292,9 +299,9 @@ let publish_list : Array[(String, String)] = [
 ]
 
 ///|
-/// The files that a GitHub release holds. `dist/` has exactly these. `scripts/dist.mbtx` writes them, the ones of the
-/// desktop app with its step `desktop`.
-let release_assets : Array[String] = [
+/// The files that each GitHub release holds. `scripts/dist.mbtx` writes them, the ones of the desktop app with its
+/// step `desktop`.
+let common_assets : Array[String] = [
   "mission-control-linux-x64.tar.gz", "mission-control-linux-x64-musl.tar.gz", "mission-control-linux-arm64.tar.gz", "mission-control-darwin-arm64.tar.gz",
   "mission-control-darwin-x64.tar.gz", "mission-control-windows-x64.zip", "mission-control.wasm",
   "checksums.txt", "desktop.json", "mission-control-desktop-darwin-arm64.tar.gz",
@@ -302,6 +309,26 @@ let release_assets : Array[String] = [
   "mission-control-desktop-engine-linux-x64.tar.gz", "mission-control-desktop-windows-x64.tar.gz",
   "mission-control-desktop-engine-windows-x64.tar.gz",
 ]
+
+///|
+/// The last release without the engine module for Rego policy modules.
+let last_release_without_engine : Version = { major: 0, minor: 5, patch: 0, }
+
+///|
+/// The file of the engine module for Rego policy modules. `scripts/dist.mbtx` writes the same name.
+fn engine_asset(version : Version) -> String {
+  "rego-engine-v\{version}.wasm"
+}
+
+///|
+/// The files that the GitHub release of a version holds. `dist/` has exactly these.
+fn release_assets(version : Version) -> Array[String] {
+  if version <= last_release_without_engine {
+    common_assets
+  } else {
+    [..common_assets, engine_asset(version)]
+  }
+}
 
 ///|
 /// The state of the GitHub release of a version.
@@ -320,13 +347,14 @@ enum ReleaseState {
 /// that lacks assets is not done: the repair run (`gh workflow run release.yml --ref vX.Y.Z`) must
 /// reach `release:github`, which uploads them.
 fn ReleaseState::of(
+  version : Version,
   exists~ : Bool,
   draft~ : Bool,
   assets~ : Array[String],
 ) -> ReleaseState {
   if !exists {
     Missing
-  } else if draft || !missing_names(release_assets, assets).is_empty() {
+  } else if draft || !missing_names(release_assets(version), assets).is_empty() {
     Incomplete
   } else {
     Complete
@@ -1323,7 +1351,7 @@ async fn run_plan() -> Unit {
       }
     }
     let (exists, assets, draft) = inspect_release("v\{version}")
-    release = ReleaseState::of(exists~, draft~, assets~)
+    release = ReleaseState::of(version, exists~, draft~, assets~)
   }
   let p = plan(trigger, git_ref, version, { main, release, changelog, }) catch {
     error => {
@@ -1365,7 +1393,7 @@ async fn github(version : String, extra_assets~ : Array[String] = []) -> Unit {
   if !@fs.exists(notes_file) {
     fail_with("\{notes_file} does not exist; write the release notes first")
   }
-  let expected_assets = release_assets.copy()
+  let expected_assets = release_assets(version).copy()
   for name in extra_assets {
     if !expected_assets.contains(name) {
       expected_assets.push(name)
@@ -1642,7 +1670,7 @@ async fn status() -> Unit {
     tagged,
     github_release,
     missing_assets: if github_release {
-      missing_names(release_assets, remote_assets)
+      missing_names(release_assets(main_version), remote_assets)
     } else {
       []
     },
@@ -1992,6 +2020,7 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
     "the GitHub release exists with draft {string} and the assets {string}",
     fn(draft : String, assets : String) {
       self.release = ReleaseState::of(
+        { major: 0, minor: 0, patch: 1, },
         exists=true,
         draft=yes(draft),
         assets=words(assets),
@@ -1999,15 +2028,17 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
     },
   )
   setup.given0("the GitHub release has every expected asset", fn() {
+    let version : Version = { major: 0, minor: 0, patch: 1, }
     self.release = ReleaseState::of(
+      version,
       exists=true,
       draft=false,
-      assets=release_assets,
+      assets=release_assets(version),
     )
   })
   setup.then0("the expected assets are the names that dist.mbtx writes", fn() raise {
     let source = self.dist_source
-    for name in release_assets {
+    for name in common_assets {
       // `mission-control-<target>.tar.gz` and `.zip` names are built from the target; check the target part.
       let prefix = if name.has_prefix("mission-control-desktop-engine-") {
         "mission-control-desktop-engine-"
@@ -2025,7 +2056,19 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
       }
       @expect.expect(found).to_equal(true)
     }
-    @expect.expect(release_assets.length()).to_equal(15)
+    @expect.expect(common_assets.length()).to_equal(15)
+    @expect.expect(source.contains("\"rego-engine-v\\{version}.wasm\"")).to_equal(
+      true,
+    )
+  })
+  setup.then2("the release {string} has the engine module: {string}", fn(
+    version : String,
+    answer : String,
+  ) raise {
+    let name = "rego-engine-v\{version}.wasm"
+    @expect.expect(release_assets(version_of(version)).contains(name)).to_equal(
+      yes(answer),
+    )
   })
   setup.given1("the changelog has the section: {string}", fn(answer : String) {
     self.has_section = yes(answer)

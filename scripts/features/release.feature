@@ -605,6 +605,15 @@ Feature: Release tooling
   Scenario: The expected assets are the files that dist.mbtx writes
     Then the expected assets are the names that dist.mbtx writes
 
+  Scenario Outline: Each release after 0.5.0 has the engine module for Rego policies
+    Then the release "<version>" has the engine module: "<answer>"
+
+    Examples:
+      | version | answer |
+      | 0.5.0   | no     |
+      | 0.5.1   | yes    |
+      | 0.6.0   | yes    |
+
   Scenario: Check a released version against its original publication list
     Given the publication script is:
       """moonbit
