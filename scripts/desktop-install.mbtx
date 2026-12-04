@@ -597,17 +597,18 @@ async fn find_tool(
 }
 
 ///|
-/// Runs a program in the folder of the app and shows its output.
+/// Runs a program and shows its output. The folder of the app is the working directory, if there is no other one.
 async fn run(
   program : String,
   args : Array[String],
   env~ : Map[String, String] = {},
+  cwd~ : String = desktop_host,
 ) -> Unit {
   let code = @process.run(
     program,
     args,
     extra_env=env,
-    cwd=desktop_host,
+    cwd~,
     stdout=@stdio.stdout,
     stderr=@stdio.stderr,
     no_console_window=true,
@@ -751,6 +752,12 @@ async fn is_elf(path : String) -> Bool {
 }
 
 ///|
+/// Runs a tool of the system. Each path in its arguments is complete, so its working directory is not important.
+async fn run_tool(tool : String, args : Array[String]) -> Unit {
+  run(tool, args, cwd=".")
+}
+
+///|
 /// Makes a copy of the engine smaller. The debug data goes, which is most of `libcef.so`. A file that is also in
 /// `Resources` becomes a link to it.
 async fn complete_engine(folder : String, strip : String) -> Unit {
@@ -758,7 +765,7 @@ async fn complete_engine(folder : String, strip : String) -> Unit {
     let path = "\{folder}/bin/\{name}"
     let other = "\{folder}/Resources/\{name}"
     if is_elf(path) {
-      run(strip, ["--strip-unneeded", path])
+      run_tool(strip, ["--strip-unneeded", path])
     } else if kind_of(path) is Some(Regular) &&
       kind_of(other) is Some(Regular) &&
       @fs.file_size(path) == @fs.file_size(other) &&
@@ -785,7 +792,7 @@ async fn Place::link_engine(
     println("📦 Making the engine that the apps share...")
     let new_folder = "\{folder}.new"
     remove(new_folder)
-    run("/bin/cp", ["-R", "--", engine.folder, new_folder])
+    run_tool("/bin/cp", ["-R", "--", engine.folder, new_folder])
     complete_engine(new_folder, strip)
     // An engine with this name is always complete.
     move_folder(new_folder, folder)
@@ -837,7 +844,7 @@ async fn Place::assemble(
     guard kind_of(from) is Some(Regular) else {
       raise InstallError("The build has no program at \{from}.")
     }
-    run("/bin/cp", ["--", from, to])
+    run_tool("/bin/cp", ["--", from, to])
     @fs.chmod(to, 0o755)
   }
   let program = self.in_folder(built, self.program)
@@ -986,7 +993,7 @@ async fn install_on_linux(
           place.in_folder(built, place.binary),
           "\{built}/bin/cef_process",
         ] {
-        run(strip, ["--strip-unneeded", path])
+        run_tool(strip, ["--strip-unneeded", path])
       }
       place.link_engine(engine, built, strip~)
       built
