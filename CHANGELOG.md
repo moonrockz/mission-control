@@ -6,6 +6,49 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.5.0] - 2026-12-04
+
+This release makes Mission Control an app for your projects.
+`mission-control web .` starts a small server on your computer, adds the current
+folder as a project and opens the list in the browser. The page has a command
+palette (Ctrl+K) and a primary sidebar that you can hide, and each open page shows
+a change at once. `mission-control project` adds, lists, shows and removes projects
+in a terminal, also as JSONL records. `mission-control status`, `stop` and `serve`
+control the server, and instances keep separate copies of Mission Control apart.
+`mission-control desktop` opens the same page in a window of its own. This window
+needs the desktop app, which has no download yet: `mise run desktop:install` builds
+it from the repository on Windows, macOS and Linux x64. The new library
+`moonrockz/mission-control-server` has the server, and the functions that find,
+start, call and stop it. The OKF file store now works on Windows. The modules are
+built and tested with MoonBit 1.0.0-rc1.
+
+### ⚠️ Breaking changes
+
+- `Command` and `Noun` of mission-control-contracts have new cases. `Host`, `Request`, `Record` and `UsageError` of the CLI packages have new fields and cases. The counter demo of mission-control-web is removed, and `app()` has a new form. ([#46](https://github.com/moonrockz/mission-control/pull/46))
+- *(desktop)* `moonrockz/mission-control-desktop` is a library now, and its executable, `document`, `version_command` and `version_reply` are removed. `Command` has the new case `Desktop`, and the requests, records and failures of the CLI packages have new cases. The `address` of the records and the result of `Port::address` are a `ServerAddress`, not a `String`. ([#48](https://github.com/moonrockz/mission-control/pull/48))
+
+### 🚀 Features
+
+- [**breaking**] Add the web UI, its background server and the project commands ([#46](https://github.com/moonrockz/mission-control/pull/46)) by @DamianReeves
+- *(web)* Hide and show the primary sidebar ([#47](https://github.com/moonrockz/mission-control/pull/47)) by @DamianReeves
+- *(desktop)* [**breaking**] Open Mission Control in a desktop window ([#48](https://github.com/moonrockz/mission-control/pull/48)) by @DamianReeves
+- *(desktop)* Install the app on Linux with a shared engine ([#50](https://github.com/moonrockz/mission-control/pull/50)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(okf)* Make the file store work on Windows ([#45](https://github.com/moonrockz/mission-control/pull/45)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Archive web-and-desktop-launch ([#49](https://github.com/moonrockz/mission-control/pull/49)) by @DamianReeves
+- Put the apps and tools first on the front page ([#51](https://github.com/moonrockz/mission-control/pull/51)) by @DamianReeves
+
+### 🏗️ Build and CI
+
+- Upgrade MoonBit to 1.0.0-rc1 ([#44](https://github.com/moonrockz/mission-control/pull/44)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.4.0...v0.5.0
+
 ## [0.4.0] - 2026-12-03
 
 This release adds `moonrockz/rego`, a pure four-target (`wasm`, `wasm-gc`,
