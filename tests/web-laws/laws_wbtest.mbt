@@ -1,0 +1,819 @@
+// Property-based domain laws for the modularized Mission Control web UI packages.
+
+///|
+fn pick(choice : UInt32, length : Int32) -> Int32 {
+  (choice % length.reinterpret_as_uint()).reinterpret_as_int()
+}
+
+///|
+#derive(Debug)
+priv struct LabelTokens {
+  words : ReadOnlyArray[UInt32]
+  lead_spaces : UInt32
+  trail_spaces : UInt32
+}
+
+///|
+let label_words : ReadOnlyArray[String] = [
+  "Project", "Workspace", "Open", "Close", "Sidebar", "Settings", "Verify", "Gate",
+  "Moonrockz", "42",
+]
+
+///|
+impl @quickcheck.Arbitrary for LabelTokens with fn arbitrary(size, state) {
+  let (first, rest, lead_spaces, trail_spaces) : (
+    UInt32,
+    Array[UInt32],
+    UInt32,
+    UInt32,
+  ) = @quickcheck.Arbitrary::arbitrary(size, state)
+  {
+    words: ReadOnlyArray::from_iter([first, ..rest].iter().take(6)),
+    lead_spaces: lead_spaces % 4U,
+    trail_spaces: trail_spaces % 4U,
+  }
+}
+
+///|
+impl @shrink.Shrink for LabelTokens with fn shrink(self) {
+  @shrink.Shrink::shrink(self.words)
+  .filter(w => !w.is_empty())
+  .map(words => { ..self, words, })
+}
+
+///|
+test "law: AccessibleLabel trims valid single-line text and rejects empty, control chars, or overlong input" {
+  @expect.for_all(
+    (case_ : LabelTokens) => {
+      let body = case_.words
+        .map(w => label_words[pick(w, label_words.length())])
+        .join(" ")
+      let pad_left = " ".repeat(case_.lead_spaces.reinterpret_as_int())
+      let pad_right = " ".repeat(case_.trail_spaces.reinterpret_as_int())
+      let raw = "\{pad_left}\{body}\{pad_right}"
+      let parsed = @assets.AccessibleLabel(raw) catch {
+        _ => abort("generated single-line label must parse")
+      }
+      @expect.expect_all(s => {
+        s.expect(parsed.as_str(), label="trimmed value").to_equal(body)
+        let reparsed = @assets.AccessibleLabel(parsed.as_str()) catch {
+          _ => {
+            s.expect(false, label="parsed label must reparse").to_be_true()
+            return
+          }
+        }
+        s.expect(reparsed == parsed, label="idempotent parse").to_be_true()
+        let empty_err : Bool = match
+          (Ok(@assets.AccessibleLabel(pad_left)) catch {
+            @assets.Empty => Err(true)
+            _ => Err(false)
+          }) {
+          Err(true) => true
+          _ => false
+        }
+        s.expect(empty_err, label="whitespace-only raises Empty").to_be_true()
+        let lf_err : Bool = match
+          (Ok(@assets.AccessibleLabel("\{body}\nmore")) catch {
+            @assets.ContainsControlChar(_) => Err(true)
+            _ => Err(false)
+          }) {
+          Err(true) => true
+          _ => false
+        }
+        s.expect(lf_err, label="LF raises ContainsControlChar").to_be_true()
+        let max_ok : Bool = match
+          (Ok(@assets.AccessibleLabel("a".repeat(120))) catch {
+            _ => Err(false)
+          }) {
+          Ok(lbl) => lbl.as_str().length() == 120
+          Err(_) => false
+        }
+        s.expect(max_ok, label="120 chars parses cleanly").to_be_true()
+        let long_err : Bool = match
+          (Ok(@assets.AccessibleLabel("a".repeat(121))) catch {
+            @assets.TooLong(121) => Err(true)
+            _ => Err(false)
+          }) {
+          Err(true) => true
+          _ => false
+        }
+        s.expect(long_err, label=">120 chars raises TooLong(121)").to_be_true()
+      })
+    },
+    count=120,
+    max_size=12,
+    max_shrinks=40,
+    seed=2026120501UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct IconCase {
+  icon_idx : UInt32
+  size_idx : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for IconCase with fn arbitrary(size, state) {
+  let (icon_idx, size_idx) : (UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { icon_idx, size_idx, }
+}
+
+///|
+impl @shrink.Shrink for IconCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.icon_idx)
+  .map(icon_idx => { ..self, icon_idx, })
+  .concat(
+    @shrink.Shrink::shrink(self.size_idx).map(size_idx => { ..self, size_idx, }),
+  )
+}
+
+///|
+let all_icon_sizes : ReadOnlyArray[@assets.IconSize] = [
+  @assets.IconSize::Xs,
+  Sm,
+  Md,
+  Lg,
+  Icon,
+  Xl,
+]
+
+///|
+test "law: every Icon variant and IconSize yields non-empty paths and valid accessibility specs" {
+  let catalog = @assets.Icon::all()
+  @expect.for_all(
+    (case_ : IconCase) => {
+      let icon = catalog[pick(case_.icon_idx, catalog.length())]
+      let size = all_icon_sizes[pick(case_.size_idx, all_icon_sizes.length())]
+      let label = try! @assets.AccessibleLabel("Status icon")
+      let dec_spec = @assets.IconSpec::decorative(icon, size~)
+      let lab_spec = @assets.IconSpec::labeled(icon, label, size~)
+      @expect.expect_all(s => {
+        s.expect(size.px() > 0, label="positive pixel size").to_be_true()
+        s
+        .expect(icon.path_data().length() > 0, label="non-empty SVG path")
+        .to_be_true()
+        s
+        .expect(dec_spec.aria_hidden(), label="decorative aria-hidden")
+        .to_equal(Some("true"))
+        s.expect(dec_spec.role(), label="decorative has no role").to_equal(None)
+        s
+        .expect(lab_spec.aria_hidden(), label="labeled has no aria-hidden")
+        .to_equal(None)
+        s
+        .expect(lab_spec.role(), label="labeled role=img")
+        .to_equal(Some("img"))
+        s
+        .expect(lab_spec.aria_label(), label="labeled aria-label")
+        .to_equal(Some("Status icon"))
+        dec_spec.render() |> ignore
+        lab_spec.render() |> ignore
+        @assets.moonrockz_emblem(size~) |> ignore
+      })
+    },
+    count=120,
+    max_size=10,
+    max_shrinks=20,
+    seed=2026120502UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct RgbPair {
+  r1 : UInt32
+  g1 : UInt32
+  b1 : UInt32
+  r2 : UInt32
+  g2 : UInt32
+  b2 : UInt32
+  alpha_pct : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for RgbPair with fn arbitrary(size, state) {
+  let (r1, g1, b1, r2, g2, b2, alpha_pct) : (
+    UInt32,
+    UInt32,
+    UInt32,
+    UInt32,
+    UInt32,
+    UInt32,
+    UInt32,
+  ) = @quickcheck.Arbitrary::arbitrary(size, state)
+  {
+    r1: r1 % 256U,
+    g1: g1 % 256U,
+    b1: b1 % 256U,
+    r2: r2 % 256U,
+    g2: g2 % 256U,
+    b2: b2 % 256U,
+    alpha_pct: alpha_pct % 101U,
+  }
+}
+
+///|
+impl @shrink.Shrink for RgbPair with fn shrink(self) {
+  @shrink.Shrink::shrink(self.r1)
+  .map(r1 => { ..self, r1: r1 % 256U, })
+  .concat(
+    @shrink.Shrink::shrink(self.alpha_pct).map(alpha_pct => {
+      ..self,
+      alpha_pct: alpha_pct % 101U,
+    }),
+  )
+}
+
+///|
+test "law: Rgb contrast is symmetric, >= 1.0, and all six scheme/appearance tokens meet WCAG AA 4.5:1" {
+  @expect.for_all(
+    (pair : RgbPair) => {
+      let c1 = try! @theme.Rgb(
+        pair.r1.reinterpret_as_int(),
+        pair.g1.reinterpret_as_int(),
+        pair.b1.reinterpret_as_int(),
+      )
+      let c2 = try! @theme.Rgb(
+        pair.r2.reinterpret_as_int(),
+        pair.g2.reinterpret_as_int(),
+        pair.b2.reinterpret_as_int(),
+      )
+      let alpha = pair.alpha_pct.reinterpret_as_int().to_double() / 100.0
+      let blended = c1.blend_over(alpha, c2)
+      let lum1 = c1.relative_luminance()
+      let lum_b = blended.relative_luminance()
+      let ab = c1.contrast_ratio(c2)
+      let ba = c2.contrast_ratio(c1)
+      let self_ratio = c1.contrast_ratio(c1)
+      @expect.expect_all(s => {
+        s
+        .expect(lum1 >= 0.0 && lum1 <= 1.0, label="luminance in [0,1]")
+        .to_be_true()
+        s
+        .expect(
+          lum_b >= 0.0 && lum_b <= 1.0,
+          label="blended luminance in [0,1]",
+        )
+        .to_be_true()
+        s
+        .expect(ab >= 1.0 && ab <= 21.0001, label="contrast in [1,21]")
+        .to_be_true()
+        s
+        .expect((ab - ba).abs() < 0.000001, label="contrast symmetry")
+        .to_be_true()
+        s
+        .expect((self_ratio - 1.0).abs() < 0.000001, label="self contrast is 1")
+        .to_be_true()
+      })
+    },
+    count=150,
+    max_size=12,
+    max_shrinks=30,
+    seed=2026120503UL,
+  )
+  for scheme in @theme.ColorScheme::all() {
+    for dark in [false, true] {
+      let tokens = @theme.SchemeTokens::of(scheme, dark~)
+      @expect.expect(tokens.min_required_contrast() >= 4.5).to_be_true()
+    }
+  }
+}
+
+///|
+#derive(Debug)
+priv struct RouteCase {
+  kind : UInt32
+  proj_num : UInt32
+  ws_num : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for RouteCase with fn arbitrary(size, state) {
+  let (kind, proj_num, ws_num) : (UInt32, UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { kind: kind % 3U, proj_num: proj_num % 9999U, ws_num: ws_num % 9999U, }
+}
+
+///|
+impl @shrink.Shrink for RouteCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.proj_num)
+  .map(proj_num => { ..self, proj_num: proj_num % 9999U, })
+  .concat(
+    @shrink.Shrink::shrink(self.ws_num).map(ws_num => {
+      ..self,
+      ws_num: ws_num % 9999U,
+    }),
+  )
+}
+
+///|
+fn make_project_id(n : UInt32) -> @app.ProjectId {
+  let suffix = n.to_string().pad_start(8, '0')
+  try! @app.ProjectId("urn:mc:proj:p-\{suffix}")
+}
+
+///|
+fn make_workspace_id(n : UInt32) -> @app.WorkspaceId {
+  let suffix = n.to_string().pad_start(8, '0')
+  try! @app.WorkspaceId("urn:mc:ws:w-\{suffix}")
+}
+
+///|
+test "law: Route hash formatting round-trips through parse_route and percent-encoded colons" {
+  @expect.for_all(
+    (case_ : RouteCase) => {
+      let route : @state.Route = match case_.kind {
+        0U => NoRoute
+        1U => ProjectRoute(make_project_id(case_.proj_num))
+        _ =>
+          WorkspaceRoute(
+            make_project_id(case_.proj_num),
+            make_workspace_id(case_.ws_num),
+          )
+      }
+      let hash = route.to_hash()
+      let encoded = hash.replace_all(old=":", new="%3A")
+      @expect.expect_all(s => {
+        s
+        .expect(@state.parse_route(hash) == route, label="canonical round-trip")
+        .to_be_true()
+        s
+        .expect(
+          @state.parse_route(encoded) == route,
+          label="percent-encoded round-trip",
+        )
+        .to_be_true()
+      })
+    },
+    count=150,
+    max_size=12,
+    max_shrinks=30,
+    seed=2026120504UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct NavOps {
+  ops : ReadOnlyArray[(UInt32, UInt32)]
+}
+
+///|
+impl @quickcheck.Arbitrary for NavOps with fn arbitrary(size, state) {
+  let raw : Array[(UInt32, UInt32)] = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { ops: ReadOnlyArray::from_iter(raw.iter().take(90)), }
+}
+
+///|
+impl @shrink.Shrink for NavOps with fn shrink(self) {
+  @shrink.Shrink::shrink(self.ops).map(ops => { ops, })
+}
+
+///|
+let all_perspectives : ReadOnlyArray[@state.Perspective] = [
+  Plan,
+  Build,
+  Review,
+  Knowledge,
+]
+
+///|
+let all_plan_views : ReadOnlyArray[@state.PlanView] = [
+  Board,
+  StateMachine,
+  Bpmn,
+]
+
+///|
+let all_review_docs : ReadOnlyArray[@state.ReviewDocId] = [
+  Proposal,
+  Design,
+  Spec,
+  Tasks,
+]
+
+///|
+fn target_from(code : UInt32) -> @state.NavTarget {
+  let pid = make_project_id(code % 4U)
+  let route : @state.Route = if code % 5U == 0U {
+    NoRoute
+  } else {
+    ProjectRoute(pid)
+  }
+  @state.NavTarget(
+    route~,
+    perspective=all_perspectives[pick(code / 2U, all_perspectives.length())],
+    plan_view=all_plan_views[pick(code / 7U, all_plan_views.length())],
+    review_doc=all_review_docs[pick(code / 11U, all_review_docs.length())],
+  )
+}
+
+///|
+test "law: NavHistory stays bounded, deduplicates, round-trips back/forward, and prunes cleanly" {
+  @expect.for_all(
+    (case_ : NavOps) => {
+      let mut h = @state.NavHistory(target_from(0U))
+      @expect.expect_all(s => {
+        for op in case_.ops {
+          let (kind, arg) = op
+          match kind % 5U {
+            0U | 1U => {
+              let t = target_from(arg)
+              let before_cur = h.current()
+              let next = h.push(t)
+              if t == before_cur {
+                s
+                .expect(next == h, label="duplicate push is a no-op")
+                .to_be_true()
+              } else {
+                s
+                .expect(next.current() == t, label="push updates current")
+                .to_be_true()
+                s
+                .expect(next.can_go_back(), label="push enables back")
+                .to_be_true()
+                s
+                .expect(next.can_go_forward(), label="push clears forward")
+                .to_be_false()
+                match next.go_back() {
+                  Some((backed, prev)) => {
+                    s
+                    .expect(prev == before_cur, label="back returns previous")
+                    .to_be_true()
+                    match backed.go_forward() {
+                      Some((_, fwd)) =>
+                        s
+                        .expect(
+                          fwd == t,
+                          label="forward restores pushed target",
+                        )
+                        .to_be_true()
+                      None =>
+                        s
+                        .expect(false, label="forward must succeed after back")
+                        .to_be_true()
+                    }
+                  }
+                  None =>
+                    s
+                    .expect(false, label="back must succeed after push")
+                    .to_be_true()
+                }
+              }
+              h = next
+            }
+            2U =>
+              match h.go_back() {
+                Some((next, _)) => h = next
+                None =>
+                  s
+                  .expect(h.can_go_back(), label="go_back None matches flag")
+                  .to_be_false()
+              }
+            3U =>
+              match h.go_forward() {
+                Some((next, _)) => h = next
+                None =>
+                  s
+                  .expect(
+                    h.can_go_forward(),
+                    label="go_forward None matches flag",
+                  )
+                  .to_be_false()
+              }
+            _ => {
+              let pid = make_project_id(arg % 4U)
+              let pruned = h.prune_project(pid)
+              s
+              .expect(
+                pruned.current().route.project() != Some(pid),
+                label="pruned current excludes removed project",
+              )
+              .to_be_true()
+              h = pruned
+            }
+          }
+          s
+          .expect(
+            h.back_len() <= 64 && h.forward_len() <= 64,
+            label="history bounds (<= 64)",
+          )
+          .to_be_true()
+        }
+      })
+    },
+    count=120,
+    max_size=90,
+    max_shrinks=40,
+    seed=2026120505UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct BrandCase {
+  title_idx : UInt32
+  mark_kind : UInt32
+  mono_idx : UInt32
+  emoji_idx : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for BrandCase with fn arbitrary(size, state) {
+  let (title_idx, mark_kind, mono_idx, emoji_idx) : (
+    UInt32,
+    UInt32,
+    UInt32,
+    UInt32,
+  ) = @quickcheck.Arbitrary::arbitrary(size, state)
+  { title_idx, mark_kind: mark_kind % 4U, mono_idx, emoji_idx, }
+}
+
+///|
+impl @shrink.Shrink for BrandCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.mark_kind).map(mark_kind => {
+    ..self,
+    mark_kind: mark_kind % 4U,
+  })
+}
+
+///|
+let brand_titles : ReadOnlyArray[String] = [
+  "Mission Control", "Acme Platform", "Apollo Ops", "Starlight",
+]
+
+///|
+let brand_monograms : ReadOnlyArray[String] = ["MC", "AC", "Z9", "OPS"]
+
+///|
+let brand_emojis : ReadOnlyArray[String] = ["🚀", "🌙", "⚡", "🧭"]
+
+///|
+let tiny_png_data_url : String = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+
+///|
+test "law: BrandConfig round-trips through browser storage encoding" {
+  @expect.for_all(
+    (case_ : BrandCase) => {
+      let title = @state.BrandTitle::parse(
+        brand_titles[pick(case_.title_idx, brand_titles.length())],
+      ).unwrap()
+      let mark : @state.BrandMark = match case_.mark_kind {
+        0U => Moonrockz
+        1U =>
+          Monogram(
+            @state.BrandMonogram::parse(
+              brand_monograms[pick(case_.mono_idx, brand_monograms.length())],
+            ).unwrap(),
+          )
+        2U =>
+          Emoji(
+            @state.BrandEmoji::parse(
+              brand_emojis[pick(case_.emoji_idx, brand_emojis.length())],
+            ).unwrap(),
+          )
+        _ =>
+          CustomImage(@state.BrandImageUrl::parse(tiny_png_data_url).unwrap())
+      }
+      let cfg = @state.BrandConfig(mark~, title~)
+      let decoded = @state.BrandConfig::of_stored(cfg.stored())
+      @expect.expect(decoded == cfg, label="brand storage round-trip").to_be_true()
+    },
+    count=120,
+    max_size=10,
+    max_shrinks=20,
+    seed=2026120506UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct ZoomCase {
+  raw : Int32
+}
+
+///|
+impl @quickcheck.Arbitrary for ZoomCase with fn arbitrary(size, state) {
+  let v : Int32 = @quickcheck.Arbitrary::arbitrary(size, state)
+  { raw: v % 450, }
+}
+
+///|
+impl @shrink.Shrink for ZoomCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.raw).map(raw => { raw, })
+}
+
+///|
+test "law: ZoomPercent clamps into [10, 300] and DiagramZoom stepping is bounded and monotonic" {
+  @expect.for_all(
+    (case_ : ZoomCase) => {
+      let raw = case_.raw
+      let zp = @diagrams.ZoomPercent::clamped(raw)
+      let dz = @diagrams.DiagramZoom::percent(raw)
+      let stepped_in = dz.zoom_in()
+      let stepped_out = dz.zoom_out()
+      let from_slider = @diagrams.DiagramZoom::of_slider(
+        dz.slider_value().to_string(),
+      )
+      @expect.expect_all(s => {
+        s
+        .expect(
+          zp.value() >= 10 && zp.value() <= 300,
+          label="ZoomPercent::clamped in [10, 300]",
+        )
+        .to_be_true()
+        if raw >= 10 && raw <= 300 {
+          s.expect(zp.value(), label="in-range value preserved").to_equal(raw)
+        }
+        s
+        .expect(
+          stepped_in.slider_value() >= dz.slider_value() &&
+          stepped_in.slider_value() <= 300,
+          label="zoom_in monotonic and <= 300",
+        )
+        .to_be_true()
+        s
+        .expect(
+          stepped_out.slider_value() <= dz.slider_value() &&
+          stepped_out.slider_value() >= 10,
+          label="zoom_out monotonic and >= 10",
+        )
+        .to_be_true()
+        s.expect(from_slider == dz, label="slider round-trip").to_be_true()
+      })
+    },
+    count=200,
+    max_size=20,
+    max_shrinks=40,
+    seed=2026120507UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct LoopbackCase {
+  host_idx : UInt32
+  port : UInt32
+  token_idx : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for LoopbackCase with fn arbitrary(size, state) {
+  let (host_idx, port, token_idx) : (UInt32, UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { host_idx: host_idx % 2U, port: 1024U + port % 60000U, token_idx, }
+}
+
+///|
+impl @shrink.Shrink for LoopbackCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.port).map(port => {
+    ..self,
+    port: 1024U + port % 60000U,
+  })
+}
+
+///|
+let loopback_hosts : ReadOnlyArray[String] = ["127.0.0.1", "localhost"]
+
+///|
+let sample_tokens : ReadOnlyArray[String] = [
+  "abc12345", "TOKEN_XYZ-99", "deadbeef01234567",
+]
+
+///|
+test "law: LocalLaunchUrl accepts loopback HTTP launch URLs and rejects remote hosts or schemes" {
+  @expect.for_all(
+    (case_ : LoopbackCase) => {
+      let host = loopback_hosts[pick(case_.host_idx, loopback_hosts.length())]
+      let token = sample_tokens[pick(case_.token_idx, sample_tokens.length())]
+      let url = "http://\{host}:\{case_.port}/#t=\{token}"
+      @expect.expect_all(s => {
+        match @reconnect.LocalLaunchUrl::parse(url) {
+          Some(parsed) =>
+            s
+            .expect(parsed.as_str(), label="preserves valid loopback URL")
+            .to_equal(url)
+          None =>
+            s.expect(false, label="valid loopback URL must parse").to_be_true()
+        }
+        s
+        .expect(
+          @reconnect.LocalLaunchUrl::parse(
+            "https://example.com:\{case_.port}/#t=\{token}",
+          )
+          is None,
+          label="rejects remote HTTPS host",
+        )
+        .to_be_true()
+        s
+        .expect(
+          @reconnect.LocalLaunchUrl::parse("javascript:alert(1)") is None,
+          label="rejects javascript scheme",
+        )
+        .to_be_true()
+      })
+    },
+    count=120,
+    max_size=10,
+    max_shrinks=20,
+    seed=2026120508UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct OtpCase {
+  digits : ReadOnlyArray[UInt32]
+}
+
+///|
+impl @quickcheck.Arbitrary for OtpCase with fn arbitrary(size, state) {
+  let out : Array[UInt32] = Array(capacity=8)
+  for _ in 0..<8 {
+    let d : UInt32 = @quickcheck.Arbitrary::arbitrary(size, state)
+    out.push(d % 10U)
+  }
+  { digits: ReadOnlyArray::from_array(out), }
+}
+
+///|
+impl @shrink.Shrink for OtpCase with fn shrink(self) {
+  let shrunk : Array[OtpCase] = []
+  for i = 0; i < 8; i = i + 1 {
+    if self.digits[i] > 0U {
+      let next = self.digits.iter().to_array()
+      next[i] = 0U
+      shrunk.push({ digits: ReadOnlyArray::from_array(next), })
+    }
+  }
+  shrunk.iter()
+}
+
+///|
+test "law: ReconnectDraft OTP typing, paste, and backspace preserve 8-digit invariants" {
+  let origin = "http://127.0.0.1:3090"
+  @expect.for_all(
+    (case_ : OtpCase) => {
+      let code_str = case_.digits.map(d => d.to_string()).join("")
+      let formatted = "\{code_str.clamped_view(start=0, end=4)}-\{code_str.clamped_view(start=4, end=8)}"
+      let mut draft = @reconnect.ReconnectDraft::empty()
+      for i in 0..<8 {
+        let (next, _) = draft.with_digit_input(i, case_.digits[i].to_string())
+        draft = next
+      }
+      let (pasted, _) = @reconnect.ReconnectDraft::empty().with_digit_input(
+        0, code_str,
+      )
+      let (after_bs, bs_focus) = draft.with_backspace(7)
+      @expect.expect_all(s => {
+        s
+        .expect(
+          draft.formatted_code(),
+          label="typed 8 digits format as XXXX-XXXX",
+        )
+        .to_equal(Some(formatted))
+        s
+        .expect(
+          pasted.formatted_code(),
+          label="pasted 8 digits format identically",
+        )
+        .to_equal(Some(formatted))
+        s
+        .expect(
+          draft.submission(origin) == Some(@reconnect.RedeemOnOrigin(formatted)),
+          label="submission carries formatted 8-digit code",
+        )
+        .to_be_true()
+        s
+        .expect(
+          after_bs.formatted_code(),
+          label="7-digit draft after backspace is incomplete",
+        )
+        .to_equal(None)
+        s
+        .expect(
+          after_bs.submission(origin) is None,
+          label="incomplete cannot submit",
+        )
+        .to_be_true()
+        s
+        .expect(
+          bs_focus,
+          label="backspace on filled slot keeps focus on slot 7",
+        )
+        .to_equal(Some(7))
+      })
+    },
+    count=120,
+    max_size=10,
+    max_shrinks=20,
+    seed=2026120509UL,
+  )
+}

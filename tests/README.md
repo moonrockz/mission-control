@@ -281,3 +281,11 @@ mise exec -- moon test tests/rego-wasm-laws --target wasm-gc
 mise exec -- moon test tests/rego-wasm-laws --target js
 mise exec -- moon test tests/rego-wasm-laws --target native
 ```
+
+## Web UI domain laws
+
+`web-laws/` runs nine QuickCheck properties on the `js` target (`supported_targets = "js"`, matching `apps/web/moon.mod`). They check `AccessibleLabel` trimming and rejection boundaries, `Icon` catalog path and ARIA specs, `Rgb` luminance/contrast symmetry and WCAG AA 4.5:1 compliance across all six scheme/appearance pairs, `Route` hash and percent-encoded colon round-trips, `NavHistory` bounds/deduplication/back-forward/pruning, `BrandConfig` browser storage round-trips, `ZoomPercent`/`DiagramZoom` bounds and monotonic stepping, `LocalLaunchUrl` loopback validation, and `ReconnectDraft` 8-digit OTP typing, paste, and backspace invariants.
+
+```shell
+mise exec -- moon test tests/web-laws --target js
+```
