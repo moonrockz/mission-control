@@ -98,6 +98,13 @@ Feature: Scope of a CI run
     And the job "smoke-tests" of "ci.yml" runs on '["ubuntu-latest", "windows-latest"]'
     And the job "smoke-tests-macos" of "ci.yml" runs on '["macos-latest"]'
 
+  Scenario: Each native binary with a build of its own has its own job
+    Then the job "binary" of "binaries.yml" builds "linux-x64,linux-x64-musl,linux-arm64,darwin-arm64,darwin-x64,windows-x64"
+    And the job "binaries" of "ci.yml" calls "./.github/workflows/binaries.yml"
+    And the job "cross-build" of "ci.yml" needs "binaries"
+    And the job "binaries" of "release.yml" calls "./.github/workflows/binaries.yml"
+    And the job "build" of "release.yml" needs "binaries"
+
   Scenario: A release needs the tests on macOS and Windows
     Then the job "publish" of "release.yml" needs "smoke-tests"
     And the job "smoke-tests" of "release.yml" runs on '["macos-latest", "windows-latest"]'

@@ -1,6 +1,7 @@
 Feature: Release outputs
-  The dist step packs the release binaries and the wasm files into dist/. Each native target has one
-  archive. The archive holds one executable at its root. A checksums file lists every output.
+  The script builds each native binary separately into _build/binaries/, and packs the binaries and the wasm
+  files into dist/. Each native target has one archive. The archive holds one executable at its root. A
+  checksums file lists every output.
 
   Scenario Outline: Name the archive and the binary of each target
     Given the target "<target>"
@@ -19,32 +20,86 @@ Feature: Release outputs
   Scenario: A misspelled target names no target
     Then the text "linux-x86" names no target
 
-  Scenario: The zig cross-build leaves out windows-x64
-    Then the cross-built targets are "linux-x64,linux-arm64,darwin-arm64,darwin-x64"
-
-  Scenario Outline: The command for Linux x64 has a build with glibc and a static one
+  Scenario Outline: Each target of the CLI has its build
     Given the target "<target>"
-    Then the build is in the folder "<folder>"
+    When I plan the build on the host "<host>"
+    Then the build is "<build>"
 
     Examples:
-      | target         | folder          |
-      | linux-x64      | linux-x64-glibc |
-      | linux-x64-musl | linux-x64       |
-      | linux-arm64    | linux-arm64     |
+      | target         | host    | build                 |
+      | linux-x64      | Linux   | glibc                 |
+      | linux-x64-musl | Linux   | zig-cross linux-x64   |
+      | linux-arm64    | Linux   | zig-cross linux-arm64 |
+      | darwin-arm64   | Linux   | zig-cross darwin-arm64 |
+      | darwin-x64     | Linux   | zig-cross darwin-x64  |
+      | windows-x64    | Windows | native                |
 
-  Scenario Outline: Windows on ARM has the program for x64
-    Given the target "<target>"
-    Then the build is in the folder "windows-x64"
+  Scenario: Windows on ARM has no build of its own
+    Given the target "windows-arm64"
+    When I plan the build on the host "Windows"
+    Then the build is "usage error: windows-arm64 has no build of its own: its archive has the program of windows-x64. Build windows-x64."
 
-    Examples:
-      | target        |
-      | windows-x64   |
-      | windows-arm64 |
+  Scenario: The Windows binary needs a Windows host
+    Given the target "windows-x64"
+    When I plan the build on the host "Linux"
+    Then the build is "failure: I build windows-x64 on a Windows host only. Run this on Windows, or download the artifact binary-windows-x64 of the workflow."
+
+  Scenario: A Windows host does not build with zig
+    Given the target "darwin-x64"
+    When I plan the build on the host "Windows"
+    Then the build is "failure: I build darwin-x64 with zig on Linux or macOS only."
 
   Scenario: The tools for Linux x64 are static
     Given the tools product
     And the target "linux-x64"
-    Then the build is in the folder "linux-x64"
+    When I plan the build on the host "Linux"
+    Then the build is "zig-cross linux-x64"
+
+  Scenario Outline: The tools have no second archive for one program
+    Given the tools product
+    And the target "<target>"
+    When I plan the build on the host "<host>"
+    Then the build is "usage error: The release of mission-control-tools has no archive for <target>."
+
+    Examples:
+      | target         | host    |
+      | linux-x64-musl | Linux   |
+      | windows-arm64  | Windows |
+
+  Scenario Outline: Each host builds its targets
+    Then the host "<host>" builds "<targets>"
+
+    Examples:
+      | host    | targets                                                    |
+      | Linux   | linux-x64,linux-x64-musl,linux-arm64,darwin-arm64,darwin-x64 |
+      | Windows | windows-x64                                                |
+
+  Scenario Outline: Each program has its own folder and artifact
+    Given the target "<target>"
+    Then the program is in "<path>"
+
+    Examples:
+      | target         | path                                                |
+      | linux-x64      | _build/binaries/linux-x64/mission-control-cli.exe      |
+      | linux-x64-musl | _build/binaries/linux-x64-musl/mission-control-cli.exe |
+      | windows-x64    | _build/binaries/windows-x64/mission-control-cli.exe    |
+      | windows-arm64  | _build/binaries/windows-x64/mission-control-cli.exe    |
+
+  Scenario: The program of the tools has its own name
+    Given the tools product
+    And the target "linux-x64"
+    Then the program is in "_build/binaries/linux-x64/mission-control-tools.exe"
+
+  Scenario Outline: The pack step names each missing binary
+    Given the built programs "<built>"
+    Then the missing binaries are "<missing>"
+
+    Examples:
+      | built                                                                    | missing                                                          |
+      | linux-x64,linux-x64-musl,linux-arm64,darwin-arm64,darwin-x64,windows-x64 |                                                                  |
+      | linux-x64,linux-x64-musl,darwin-arm64,darwin-x64,windows-x64             | linux-arm64                                                      |
+      | linux-x64,linux-x64-musl,linux-arm64,darwin-arm64,darwin-x64             | windows-x64                                                      |
+      |                                                                          | linux-x64,linux-x64-musl,linux-arm64,darwin-arm64,darwin-x64,windows-x64 |
 
   Scenario Outline: Only a Windows host builds windows-x64
     Given the OS variable "<os>"
@@ -141,7 +196,14 @@ Feature: Release outputs
       | tools               | BuildAndPack Tools   |
       | build               | Build Cli            |
       | pack tools          | Pack Tools           |
-      | build-windows tools | BuildWindows Tools   |
+      | build-binary darwin-x64 | BuildBinary darwin-x64 Cli |
+      | build-binary windows-x64 tools | BuildBinary windows-x64 Tools |
+      | build-binary windows-arm64 | BuildBinary windows-arm64 Cli |
+      | build-binary linux-x86 | unknown target linux-x86 |
+      | build-binary        | usage error          |
+      | build-wasm          | BuildWasm Cli        |
+      | build-wasm tools    | usage error          |
+      | build-windows tools | usage error          |
       | pack cli            | usage error          |
       | tools pack          | usage error          |
       | build tools extra   | usage error          |

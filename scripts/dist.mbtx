@@ -21,12 +21,16 @@ import {
 ///|
 /// Build the release outputs and pack them into `dist/`.
 ///
-/// `build` cross-compiles five native binaries with zig and builds the two wasm files: the CLI, and the engine
-/// module for Rego policy modules (`mise run rego:engine`). It does not build
-/// windows-x64: a cross-built Windows binary reads its arguments wrongly, because moon picks the `platform`
-/// setting of `core` from the host OS. `build-windows` builds that binary natively and runs on Windows only.
-/// `pack` needs all six binaries. It writes the ten release files to `dist/`: seven archives, `mission-control.wasm`,
-/// `rego-engine-vX.Y.Z.wasm` with the version of the root `moon.mod`, and `checksums.txt`. With no argument, the script runs `build` and then `pack`.
+/// `build-binary TARGET` builds the native binary of one target and copies it to `_build/binaries/TARGET/`. CI and the
+/// Release workflow run it on one machine for each target, at the same time. Five targets are built with zig on
+/// Linux or macOS. windows-x64 is built natively on Windows only: a cross-built Windows binary reads its arguments
+/// wrongly, because moon picks the `platform` setting of `core` from the host OS. `build-wasm` builds the two wasm
+/// files: the CLI, and the engine module for Rego policy modules (`mise run rego:engine`). `build` runs `build-binary`
+/// for each target that the host can build, and then `build-wasm`.
+///
+/// `pack` needs all six binaries in `_build/binaries/`. It writes the ten release files to `dist/`: seven archives,
+/// `mission-control.wasm`, `rego-engine-vX.Y.Z.wasm` with the version of the root `moon.mod`, and `checksums.txt`.
+/// With no step, the script runs `build` and then `pack`.
 ///
 /// Linux x64 has two binaries. `linux-x64` uses glibc, because only a program that can load OpenSSL can download the
 /// desktop app (see `scripts/build-glibc.mbtx`). `linux-x64-musl` is static, for a Linux without glibc.
@@ -43,8 +47,9 @@ import {
 /// build runs only under `moonrun`, which supplies the file system host, so consumers need a native binary. It makes
 /// no connection, so its one binary for Linux x64 is static.
 ///
-/// Usage: `mise run build:release`, `mise run release:assets`, `mise run release:desktop -- DIR`, `mise run build:tools`, or
-/// `moonx scripts/dist.mbtx [build|build-windows|pack] [tools]` and `moonx scripts/dist.mbtx desktop DIR`.
+/// Usage: `mise run build:release`, `mise run build:binary -- TARGET`, `mise run release:assets`,
+/// `mise run release:desktop -- DIR`, `mise run build:tools`, or `moonx scripts/dist.mbtx [build | build-wasm | pack] [tools]`,
+/// `moonx scripts/dist.mbtx build-binary TARGET [tools]` and `moonx scripts/dist.mbtx desktop DIR`.
 /// The script exits with a non-zero code on failure.
 
 ///|
@@ -70,11 +75,11 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: dist.mbtx [build | build-windows | pack] [tools]\n       dist.mbtx desktop DIR"
+let usage : String = "Usage: dist.mbtx [build | build-wasm | pack] [tools]\n       dist.mbtx build-binary TARGET [tools]\n       dist.mbtx desktop DIR"
 
 ///|
 /// The command-line application that a release ships.
-#derive(Eq)
+#derive(Eq, Debug)
 enum Product {
   /// The main `mission-control` CLI, released under `vX.Y.Z`.
   Cli
@@ -115,24 +120,6 @@ fn Product::dist_dir(self : Product) -> String {
   match self {
     Cli => "dist"
     Tools => "dist-tools"
-  }
-}
-
-///|
-/// The mise task that builds the windows-x64 binary on a Windows host.
-fn Product::windows_task(self : Product) -> String {
-  match self {
-    Cli => "build:windows"
-    Tools => "build:tools-windows"
-  }
-}
-
-///|
-/// The name of the workflow artifact that holds the windows-x64 binary.
-fn Product::windows_artifact(self : Product) -> String {
-  match self {
-    Cli => "windows-x64-exe"
-    Tools => "tools-windows-x64-exe"
   }
 }
 
@@ -181,21 +168,153 @@ fn Product::targets(self : Product) -> Array[DistTarget] {
 }
 
 ///|
-/// The targets that zig-cross builds, with its names. windows-x64 is built on a Windows host.
-let cross_targets : Array[String] = [
-  "linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64",
-]
+/// The machine that runs the script.
+#derive(Eq, Debug)
+enum Host {
+  Windows
+  /// Linux or macOS, where zig-cross builds the programs.
+  Unix
+}
 
 ///|
-/// The folder in `_build/cross` with the build of a target. zig-cross makes a static program in `linux-x64`. Windows on
-/// ARM has the build for x64.
-fn build_folder(product : Product, target : DistTarget) -> String {
-  match (product, target) {
-    (Cli, LinuxX64) => "linux-x64-glibc"
-    (_, LinuxX64Musl) => "linux-x64"
-    (_, WindowsArm64) => "windows-x64"
-    (_, target) => target.name()
+/// The host that the OS variable names. Windows sets `OS=Windows_NT`.
+fn Host::of_os(os : String?) -> Host {
+  if os is Some("Windows_NT") {
+    Windows
+  } else {
+    Unix
   }
+}
+
+///|
+/// How the script builds the binary of one target.
+#derive(Eq, Debug)
+enum BinaryBuild {
+  /// `mise run build:glibc`: the CLI for Linux x64, which can load OpenSSL.
+  Glibc
+  /// zig-cross for this target. Its `linux-x64` is a static program with musl.
+  Cross(DistTarget)
+  /// `moon build --target native --release` on the Windows host.
+  WindowsNative
+}
+
+///|
+/// Why the script does not build the binary of a target.
+#derive(Eq, Debug)
+suberror BuildRefusal {
+  /// The archive of the target has the program of another target.
+  NoOwnBuild(DistTarget)
+  /// The product has no archive for the target.
+  NotATarget(Product, DistTarget)
+  /// The target needs a Windows host.
+  NeedsWindows(DistTarget)
+  /// The target needs zig-cross, which runs on Linux or macOS.
+  NeedsUnix(DistTarget)
+}
+
+///|
+/// A refusal for a target that never has a build is a usage error. A refusal for the wrong host is a failure.
+fn BuildRefusal::exit_code(self : BuildRefusal) -> ExitCode {
+  match self {
+    NoOwnBuild(_) | NotATarget(_, _) => Usage
+    NeedsWindows(_) | NeedsUnix(_) => Failure
+  }
+}
+
+///|
+fn BuildRefusal::message(self : BuildRefusal) -> String {
+  match self {
+    NoOwnBuild(target) =>
+      "\{target.name()} has no build of its own: its archive has the program of \{program_target(target).name()}. Build \{program_target(target).name()}."
+    NotATarget(product, target) =>
+      "The release of \{product.bin()} has no archive for \{target.name()}."
+    NeedsWindows(target) =>
+      "I build \{target.name()} on a Windows host only. Run this on Windows, or download the artifact \{binary_artifact(target)} of the workflow."
+    NeedsUnix(target) =>
+      "I build \{target.name()} with zig on Linux or macOS only."
+  }
+}
+
+///|
+/// The target whose program the archive of `target` has. Windows on ARM runs the program for x64.
+fn program_target(target : DistTarget) -> DistTarget {
+  match target {
+    WindowsArm64 => WindowsX64
+    target => target
+  }
+}
+
+///|
+/// How the host builds the binary of a target of a product, or why it does not.
+fn binary_build(
+  product : Product,
+  target : DistTarget,
+  host : Host,
+) -> BinaryBuild raise BuildRefusal {
+  if !product.targets().contains(target) {
+    raise NotATarget(product, target)
+  }
+  let build : BinaryBuild = match (product, target) {
+    (_, WindowsArm64) => raise NoOwnBuild(target)
+    (_, WindowsX64) => WindowsNative
+    (Cli, LinuxX64) => Glibc
+    (_, LinuxX64Musl) => Cross(LinuxX64)
+    (_, target) => Cross(target)
+  }
+  match (build, host) {
+    (WindowsNative, Unix) => raise NeedsWindows(target)
+    (Glibc | Cross(_), Windows) => raise NeedsUnix(target)
+    _ => build
+  }
+}
+
+///|
+/// The targets of a product that the host builds, with their builds, in release order.
+fn host_builds(
+  product : Product,
+  host : Host,
+) -> Array[(DistTarget, BinaryBuild)] {
+  product
+  .targets()
+  .filter_map(target => {
+    try binary_build(product, target, host) catch {
+      _ => None
+    } noraise {
+      build => Some((target, build))
+    }
+  })
+}
+
+///|
+/// Where `build-binary` puts the program of a target, and where `pack` reads it. The file name has the product, so
+/// the programs of the CLI and of the tools do not overwrite each other.
+fn binary_path(product : Product, target : DistTarget) -> String {
+  "\{binaries_dir}/\{program_target(target).name()}/\{product.exe_stem()}.exe"
+}
+
+///|
+let binaries_dir : String = "_build/binaries"
+
+///|
+/// The workflow artifact with the program of a target. It holds `_build/binaries/TARGET/`.
+fn binary_artifact(target : DistTarget) -> String {
+  "binary-\{program_target(target).name()}"
+}
+
+///|
+/// The targets whose program is missing, one for each program, in release order. `present` tells if a path exists.
+fn missing_binaries(
+  product : Product,
+  present : (String) -> Bool,
+) -> Array[DistTarget] {
+  let missing = []
+  for target in product.targets() {
+    let program = program_target(target)
+    if !present(binary_path(product, target)) && !missing.contains(program) {
+      missing.push(program)
+    }
+  }
+  missing
 }
 
 ///|
@@ -561,10 +680,11 @@ let design_archive_name : String = "moonrockz-design.zip"
 /// Package the schema that Mission Control uses so consumers install the same files.
 async fn design_archive() -> Bytes {
   let mut archive = @zipc.Archive::empty()
-  for file in [
-    "LICENSE", "NOTICE", "schema.yaml", "templates/design.md", "templates/proposal.md",
-    "templates/spec.md", "templates/tasks.md",
-  ] {
+  for
+    file in [
+      "LICENSE", "NOTICE", "schema.yaml", "templates/design.md", "templates/proposal.md",
+      "templates/spec.md", "templates/tasks.md",
+    ] {
     let path = "moonrockz-design/\{file}"
     let bytes = read_bytes("openspec/schemas/\{path}")
     archive = archive.add(
@@ -579,8 +699,14 @@ async fn design_archive() -> Bytes {
 }
 
 ///|
-fn cross_pattern(product : Product, target : DistTarget) -> String {
-  "_build/cross/\{build_folder(product, target)}/native/release/build/**/\{product.exe_stem()}.exe"
+/// Where a build puts the program, as a glob pattern.
+fn build_output(product : Product, build : BinaryBuild) -> String {
+  let folder = match build {
+    Glibc => "cross/linux-x64-glibc/native"
+    Cross(target) => "cross/\{target.name()}/native"
+    WindowsNative => "native"
+  }
+  "_build/\{folder}/release/build/**/\{product.exe_stem()}.exe"
 }
 
 ///|
@@ -603,67 +729,70 @@ async fn run_step(label : String, cmd : String, args : Array[String]) -> Unit {
 }
 
 ///|
-async fn build(product : Product) -> Unit {
-  let args = ["run", "build:cross", "--"]
-  for target in cross_targets {
-    args.push(target)
-  }
-  args.push("--")
-  args.push(product.package_path())
-  run_step("Cross-compiling the native binaries", "mise", args)
-  if product is Cli {
-    run_step("Building the native binary for linux-x64 with glibc", "mise", [
-      "run", "build:glibc",
-    ])
-  }
-  if product.has_wasm() {
-    for wasm in [Wasm] {
-      run_step("Building \{wasm.name()}", "moon", [
+/// Runs the build of one target and copies the program to `binary_path`.
+async fn build_binary(
+  product : Product,
+  target : DistTarget,
+  build : BinaryBuild,
+) -> Unit {
+  let label = "Building the native binary for \{target.name()}"
+  match build {
+    Glibc => run_step(label + " with glibc", "mise", ["run", "build:glibc"])
+    Cross(cross) =>
+      run_step(label, "mise", [
+        "run",
+        "build:cross",
+        "--",
+        cross.name(),
+        "--",
+        product.package_path(),
+      ])
+    WindowsNative =>
+      run_step(label, "moon", [
         "build",
         product.package_path(),
         "--target",
-        wasm.name(),
+        "native",
         "--release",
       ])
-    }
-    run_step("Building the engine module for Rego policies", "mise", [
-      "run", "rego:engine",
+  }
+  let program = read_bytes(single_match(build_output(product, build)))
+  let path = binary_path(product, target)
+  let dir = "\{binaries_dir}/\{target.name()}"
+  // A second build of the same target replaces the program.
+  if !@fs.exists(dir) {
+    @fs.mkdir(dir, recursive=true)
+  }
+  @fs.write_file(path, program)
+  println("✅ Wrote \{path}")
+}
+
+///|
+/// Builds the two wasm files of the CLI.
+async fn build_wasm(product : Product) -> Unit {
+  for wasm in [Wasm] {
+    run_step("Building \{wasm.name()}", "moon", [
+      "build",
+      product.package_path(),
+      "--target",
+      wasm.name(),
+      "--release",
     ])
   }
-}
-
-///|
-/// Where `moon build --target native --release` writes the executable on the host.
-fn native_exe_pattern(product : Product) -> String {
-  "_build/native/release/build/**/\{product.exe_stem()}.exe"
-}
-
-///|
-/// True when the OS variable names Windows (Windows sets `OS=Windows_NT`).
-fn is_windows_host(os : String?) -> Bool {
-  os is Some("Windows_NT")
-}
-
-///|
-/// Build windows-x64 natively and copy the executable to the path that `pack` reads.
-async fn build_windows(product : Product) -> Unit {
-  if !is_windows_host(@env.get_env_var("OS")) {
-    fail_with(
-      "I build windows-x64 on a Windows host only. Run this on Windows, or download the \{product.windows_artifact()} artifact of the release workflow.",
-    )
-  }
-  run_step("Building the native binary for windows-x64", "moon", [
-    "build",
-    product.package_path(),
-    "--target",
-    "native",
-    "--release",
+  run_step("Building the engine module for Rego policies", "mise", [
+    "run", "rego:engine",
   ])
-  let exe = single_match(native_exe_pattern(product))
-  let dir = "_build/cross/\{WindowsX64.name()}/native/release/build/moonrockz/\{product.exe_stem()}"
-  @fs.mkdir(dir, recursive=true)
-  @fs.write_file("\{dir}/\{product.exe_stem()}.exe", read_bytes(exe))
-  println("✅ Wrote \{dir}/\{product.exe_stem()}.exe")
+}
+
+///|
+/// Builds each binary that the host can build, and the wasm files.
+async fn build(product : Product, host : Host) -> Unit {
+  for item in host_builds(product, host) {
+    build_binary(product, item.0, item.1)
+  }
+  if product.has_wasm() {
+    build_wasm(product)
+  }
 }
 
 ///|
@@ -684,6 +813,22 @@ async fn pack(product : Product) -> Unit {
     fail_with("The root moon.mod has no version.")
     return
   }
+  let present : Map[String, Bool] = Map([])
+  for target in product.targets() {
+    let path = binary_path(product, target)
+    present[path] = @fs.exists(path)
+  }
+  let missing = missing_binaries(product, path => {
+    present.get(path) is Some(true)
+  })
+  if !missing.is_empty() {
+    let names = missing.map(target => target.name()).join(", ")
+    let artifacts = missing.map(binary_artifact).join(", ")
+    fail_with(
+      "I found no binary for \{names}. Build each with `moonx scripts/dist.mbtx build-binary TARGET`, or download the artifacts \{artifacts} of the workflow into \{binaries_dir}/.",
+    )
+  }
+  // Only a complete set of binaries replaces the files of the last pack.
   let dist_dir = product.dist_dir()
   if @fs.exists(dist_dir) {
     @fs.rmdir(dist_dir, recursive=true)
@@ -691,13 +836,7 @@ async fn pack(product : Product) -> Unit {
   @fs.mkdir(dist_dir, recursive=true)
   let written : Array[(String, Bytes)] = []
   for target in product.targets() {
-    if is_windows(target) &&
-      @shell.glob(cross_pattern(product, target)).is_empty() {
-      fail_with(
-        "I found no binary for \{target.name()}. Build it on Windows with `mise run \{product.windows_task()}`, or download the \{product.windows_artifact()} artifact of the release workflow.",
-      )
-    }
-    let exe = read_bytes(single_match(cross_pattern(product, target)))
+    let exe = read_bytes(binary_path(product, target))
     let name = binary_name(product, target)
     let archive = if is_windows(target) {
       zip_file(name, exe) catch {
@@ -819,44 +958,88 @@ enum Command {
 enum Step {
   BuildAndPack
   Build
-  BuildWindows
+  BuildBinary(DistTarget)
+  BuildWasm
   Pack
 }
 
 ///|
-/// Parse the arguments once, or `None` for a usage error.
-fn parse_args(args : ArrayView[String]) -> Command? {
-  if args is ["desktop", folder] && folder != "" {
-    return Some(AddDesktop(folder))
-  }
-  let (step, rest) = match args {
-    ["build", .. rest] => (Build, rest)
-    ["build-windows", .. rest] => (BuildWindows, rest)
-    ["pack", .. rest] => (Pack, rest)
-    rest => (BuildAndPack, rest)
-  }
-  match rest {
-    [] => Some(ForProduct(step, Cli))
-    ["tools"] => Some(ForProduct(step, Tools))
-    _ => None
+/// The arguments are no command of the script.
+#derive(Eq, Debug)
+suberror ArgsError {
+  /// `build-binary` names a text that is no target.
+  UnknownTarget(String)
+  /// Any other arguments that the script does not know.
+  NoCommand
+}
+
+///|
+fn ArgsError::message(self : ArgsError) -> String {
+  match self {
+    UnknownTarget(text) =>
+      "\"\{text}\" is no target. The targets are \{dist_targets.map(t => t.name()).join(", ")}."
+    NoCommand => usage
   }
 }
 
 ///|
+/// Parse the arguments once.
+fn parse_args(args : ArrayView[String]) -> Command raise ArgsError {
+  if args is ["desktop", folder] && folder != "" {
+    return AddDesktop(folder)
+  }
+  let (step, rest) = match args {
+    ["build", .. rest] => (Build, rest)
+    ["build-binary", text, .. rest] =>
+      match DistTarget::parse(text) {
+        Some(target) => (BuildBinary(target), rest)
+        None => raise UnknownTarget(text)
+      }
+    ["build-wasm", .. rest] => (BuildWasm, rest)
+    ["pack", .. rest] => (Pack, rest)
+    rest => (BuildAndPack, rest)
+  }
+  let product : Product = match rest {
+    [] => Cli
+    ["tools"] => Tools
+    _ => raise NoCommand
+  }
+  // The tools have no wasm files.
+  if step is BuildWasm && !product.has_wasm() {
+    raise NoCommand
+  }
+  ForProduct(step, product)
+}
+
+///|
 async fn main {
-  match parse_args(@env.args()[1:]) {
-    Some(ForProduct(BuildAndPack, product)) => {
-      build(product)
+  let command = parse_args(@env.args()[1:]) catch {
+    error => {
+      eprintln(error.message())
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let host = Host::of_os(@env.get_env_var("OS"))
+  match command {
+    ForProduct(BuildAndPack, product) => {
+      build(product, host)
       pack(product)
     }
-    Some(ForProduct(Build, product)) => build(product)
-    Some(ForProduct(BuildWindows, product)) => build_windows(product)
-    Some(ForProduct(Pack, product)) => pack(product)
-    Some(AddDesktop(folder)) => add_desktop(folder)
-    None => {
-      eprintln(usage)
-      ExitCode::Usage.exit()
+    ForProduct(Build, product) => build(product, host)
+    ForProduct(BuildBinary(target), product) => {
+      let build = binary_build(product, target, host) catch {
+        refusal => {
+          eprintln("❌ \{refusal.message()}")
+          refusal.exit_code().exit()
+          return
+        }
+      }
+      build_binary(product, target, build)
     }
+    ForProduct(BuildWasm, product) => build_wasm(product)
+    ForProduct(Pack, product) => pack(product)
+    AddDesktop(folder) => add_desktop(folder)
   }
 }
 
@@ -865,6 +1048,7 @@ async fn main {
 struct DistWorld {
   mut product : Product
   mut parsed : String
+  mut plan : String
   mut target : DistTarget?
   mut os : String?
   files : Array[(String, Bytes)]
@@ -878,6 +1062,7 @@ fn DistWorld::new() -> DistWorld {
   {
     product: Cli,
     parsed: "",
+    plan: "",
     target: None,
     os: None,
     files: [],
@@ -932,13 +1117,17 @@ impl @moonspec.World for DistWorld with fn configure(self, setup) {
     } else {
       text.split(" ").map(a => a.to_owned()).collect()
     }
-    self.parsed = match parse_args(args[:]) {
-      Some(AddDesktop(folder)) => "AddDesktop \{folder}"
-      Some(ForProduct(step, product)) => {
+    self.parsed = try parse_args(args[:]) catch {
+      UnknownTarget(text) => "unknown target \{text}"
+      NoCommand => "usage error"
+    } noraise {
+      AddDesktop(folder) => "AddDesktop \{folder}"
+      ForProduct(step, product) => {
         let step = match step {
           BuildAndPack => "BuildAndPack"
           Build => "Build"
-          BuildWindows => "BuildWindows"
+          BuildBinary(target) => "BuildBinary \{target.name()}"
+          BuildWasm => "BuildWasm"
           Pack => "Pack"
         }
         let product = match product {
@@ -947,7 +1136,6 @@ impl @moonspec.World for DistWorld with fn configure(self, setup) {
         }
         "\{step} \{product}"
       }
-      None => "usage error"
     }
   })
   setup.then1("the step and the product are {string}", fn(
@@ -963,11 +1151,62 @@ impl @moonspec.World for DistWorld with fn configure(self, setup) {
     @expect.expect(archive_name(self.product, target)).to_equal(archive)
     @expect.expect(binary_name(self.product, target)).to_equal(binary)
   })
-  setup.then1("the build is in the folder {string}", fn(
-    folder : String,
-  ) raise {
+  setup.then1("the program is in {string}", fn(path : String) raise {
     guard self.target is Some(target) else { fail("not a target") }
-    @expect.expect(build_folder(self.product, target)).to_equal(folder)
+    @expect.expect(binary_path(self.product, target)).to_equal(path)
+    @expect.expect(binary_artifact(target)).to_equal(
+      "binary-" + path.split("/").collect()[2].to_owned(),
+    )
+  })
+  setup.when1("I plan the build on the host {string}", fn(host : String) {
+    guard self.target is Some(target) else {
+      self.plan = "not a target"
+      return
+    }
+    let host = if host == "Windows" { Windows } else { Unix }
+    self.plan = try binary_build(self.product, target, host) catch {
+      refusal => {
+        let kind = match refusal.exit_code() {
+          Usage => "usage error"
+          Failure => "failure"
+        }
+        "\{kind}: \{refusal.message()}"
+      }
+    } noraise {
+      Glibc => "glibc"
+      Cross(target) => "zig-cross \{target.name()}"
+      WindowsNative => "native"
+    }
+  })
+  setup.then1("the build is {string}", fn(expected : String) raise {
+    @expect.expect(self.plan).to_equal(expected)
+  })
+  setup.then2("the host {string} builds {string}", fn(
+    host : String,
+    names : String,
+  ) raise {
+    let host = if host == "Windows" { Windows } else { Unix }
+    @expect.expect(
+      host_builds(self.product, host).map(item => item.0.name()).join(","),
+    ).to_equal(names)
+  })
+  setup.given1("the built programs {string}", fn(names : String) {
+    self.present = if names == "" {
+      []
+    } else {
+      names.split(",").map(n => n.to_owned()).collect()
+    }
+  })
+  setup.then1("the missing binaries are {string}", fn(names : String) raise {
+    let paths = self.present.map(name => {
+      guard DistTarget::parse(name) is Some(target) else { name }
+      binary_path(self.product, target)
+    })
+    @expect.expect(
+      missing_binaries(self.product, path => paths.contains(path))
+      .map(t => t.name())
+      .join(","),
+    ).to_equal(names)
   })
   setup.then1("the text {string} names no target", fn(text : String) raise {
     @expect.expect(DistTarget::parse(text) is None).to_equal(true)
@@ -985,16 +1224,13 @@ impl @moonspec.World for DistWorld with fn configure(self, setup) {
     self.os = if os == "" { None } else { Some(os) }
   })
   setup.then1("the host is Windows: {string}", fn(answer : String) raise {
-    @expect.expect(is_windows_host(self.os).to_string()).to_equal(
+    @expect.expect((Host::of_os(self.os) is Windows).to_string()).to_equal(
       if answer == "yes" {
         "true"
       } else {
         "false"
       },
     )
-  })
-  setup.then1("the cross-built targets are {string}", fn(names : String) raise {
-    @expect.expect(cross_targets.join(",")).to_equal(names)
   })
   setup.given1("the expected files {string}", fn(names : String) {
     self.expected = names.split(",").map(n => n.to_owned()).collect()

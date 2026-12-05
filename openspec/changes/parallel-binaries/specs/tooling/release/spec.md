@@ -33,4 +33,4 @@ IF a binary of the release is missing, THEN the distribution script SHALL fail b
 
 #### Scenario: Missing artifact
 - **WHEN** the pack step runs without the binary of `linux-arm64`
-- **THEN** the script fails and names `linux-arm64`, and `dist/` has no archive
+- **THEN** the script fails and names `linux-arm64`, and it writes no file to `dist/`

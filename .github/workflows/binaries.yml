@@ -1,0 +1,78 @@
+name: Native binaries
+
+# The native binaries of the mission-control command, one job for each binary, all at the same time. CI and the
+# Release workflow call this workflow, and their pack job (`cross-build` or `build`) downloads every artifact
+# `binary-*` into _build/binaries/. One build takes about 3 minutes and most of the memory of one compiler process,
+# so each binary has its own machine. windows-arm64 has no build: its archive has the program of windows-x64.
+#
+# "Re-run failed jobs" builds only the binary that failed. The other jobs keep their artifacts.
+on:
+  workflow_call:
+    inputs:
+      retention-days:
+        description: How many days GitHub keeps the artifacts
+        type: number
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  MISE_EXPERIMENTAL: 'true'
+
+jobs:
+  binary:
+    name: Binary (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The targets with a build of their own. The `darwin` binaries are built on Linux with zig.
+        # A cross-built Windows binary reads its arguments wrongly, so windows-x64 is built on Windows.
+        include:
+          - target: linux-x64
+            runner: ubuntu-latest
+          - target: linux-x64-musl
+            runner: ubuntu-latest
+          - target: linux-arm64
+            runner: ubuntu-latest
+          - target: darwin-arm64
+            runner: ubuntu-latest
+          - target: darwin-x64
+            runner: ubuntu-latest
+          - target: windows-x64
+            runner: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install mise and the pinned toolchain
+        if: runner.os != 'Windows'
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The setup action is for Linux and macOS. The native build of Windows needs only MoonBit.
+      - name: Install the pinned MoonBit toolchain
+        if: runner.os == 'Windows'
+        uses: hustcer/setup-moonbit@v1
+        with:
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
+
+      - name: Update the registry
+        if: runner.os == 'Windows'
+        run: moon update
+
+      - name: Build the binary of ${{ matrix.target }}
+        run: moonx scripts/dist.mbtx build-binary ${{ matrix.target }}
+
+      # The artifact holds TARGET/mission-control-cli.exe, the folder that pack reads.
+      - name: Upload the binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.target }}
+          path: _build/binaries/
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
