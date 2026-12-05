@@ -621,7 +621,7 @@ pub struct MockupWorkspace {
   priv studio_format : StudioFormat
   priv studio_stage : StageId
   priv extra_inputs : ReadOnlyArray[(StageId, ExtraArtifactInput)]
-  priv studio_override_source : String?
+  priv studio_drafts : ReadOnlyArray[(StudioFormat, String)]
   priv studio_parse_error : String?
   priv selected_item : WorkflowItemId
   priv inspector_open : Bool
@@ -666,7 +666,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
     studio_format: Mermaid,
     studio_stage: Implement,
     extra_inputs: [],
-    studio_override_source: None,
+    studio_drafts: [],
     studio_parse_error: None,
     selected_item: ChgMask,
     inspector_open: false,
@@ -1831,18 +1831,54 @@ pub fn MockupWorkspace::with_studio_diagram(
 }
 
 ///|
-/// Switches the Workflow Studio source format and clears any custom source
-/// draft when switching formats.
+fn MockupWorkspace::draft_for(
+  self : MockupWorkspace,
+  format : StudioFormat,
+) -> String? {
+  match self.studio_drafts.iter().find_first(pair => pair.0 == format) {
+    Some((_, text)) => Some(text)
+    None => None
+  }
+}
+
+///|
+fn MockupWorkspace::with_draft_for(
+  self : MockupWorkspace,
+  format : StudioFormat,
+  source : String,
+) -> ReadOnlyArray[(StudioFormat, String)] {
+  let next : Array[(StudioFormat, String)] = []
+  let mut replaced = false
+  for pair in self.studio_drafts {
+    if pair.0 == format {
+      next.push((format, source))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((format, source))
+  }
+  ReadOnlyArray::from_array(next)
+}
+
+///|
+/// Switches the Workflow Studio source format while preserving per-format custom
+/// drafts and updating the validation status for the newly selected format.
 pub fn MockupWorkspace::with_studio_format(
   self : MockupWorkspace,
   format : StudioFormat,
 ) -> MockupWorkspace {
-  {
-    ..self,
-    studio_format: format,
-    studio_override_source: None,
-    studio_parse_error: None,
+  let studio_parse_error = match self.draft_for(format) {
+    Some(draft) =>
+      match parse_studio_draft(format, draft) {
+        Ok(_) => None
+        Err(msg) => Some(msg)
+      }
+    None => None
   }
+  { ..self, studio_format: format, studio_parse_error, }
 }
 
 ///|
@@ -1871,11 +1907,20 @@ pub fn MockupWorkspace::toggle_extra_input(
   } else {
     ReadOnlyArray::from_array([..self.extra_inputs, (stage, extra)])
   }
-  {
-    ..self,
-    extra_inputs: next,
-    studio_override_source: None,
-    studio_parse_error: None,
+  { ..self, extra_inputs: next, studio_drafts: [], studio_parse_error: None, }
+}
+
+///|
+fn is_known_mermaid_state(token : String) -> Bool {
+  match token {
+    "[*]"
+    | "Explore"
+    | "Propose"
+    | "SecurityGate"
+    | "Implement"
+    | "VerifyGate"
+    | "Archived" => true
+    _ => false
   }
 }
 
@@ -1890,34 +1935,102 @@ fn parse_studio_draft(
   }
   match format {
     Mermaid => {
-      if !trimmed.has_prefix("stateDiagram-v2") {
+      let mut saw_header = false
+      let mut has_explore = false
+      let mut has_propose = false
+      let mut has_implement = false
+      let mut has_archived = false
+      let mut has_security = false
+      let mut has_verify = false
+      for raw_line in trimmed.split("\n") {
+        let line = raw_line.trim().to_owned()
+        if line.is_empty() || line.has_prefix("%%") {
+          continue
+        }
+        if !saw_header {
+          if line != "stateDiagram-v2" {
+            return Err("expected Mermaid header `stateDiagram-v2`")
+          }
+          saw_header = true
+          continue
+        }
+        let edge_part = match line.split_once(":") {
+          Some((before, _)) => before.trim().to_owned()
+          None => line
+        }
+        match edge_part.split_once("-->") {
+          None => return Err("invalid transition line `\{line}`")
+          Some((lhs_view, rhs_view)) => {
+            let lhs = lhs_view.trim().to_owned()
+            let rhs = rhs_view.trim().to_owned()
+            if !is_known_mermaid_state(lhs) {
+              return Err("unknown state `\{lhs}`")
+            }
+            if !is_known_mermaid_state(rhs) {
+              return Err("unknown state `\{rhs}`")
+            }
+            for state in [lhs, rhs] {
+              match state {
+                "Explore" => has_explore = true
+                "Propose" => has_propose = true
+                "Implement" => has_implement = true
+                "Archived" => has_archived = true
+                "SecurityGate" => has_security = true
+                "VerifyGate" => has_verify = true
+                _ => ()
+              }
+            }
+          }
+        }
+      }
+      if !saw_header {
         return Err("expected Mermaid header `stateDiagram-v2`")
       }
-      if !trimmed.contains("Explore") ||
-        !trimmed.contains("Propose") ||
-        !trimmed.contains("Implement") ||
-        !trimmed.contains("Archived") {
+      if !has_explore || !has_propose || !has_implement || !has_archived {
         return Err(
-          "Mermaid workflow requires Explore, Propose, Implement, and Archived states",
+          "Mermaid workflow requires Explore, Propose, Implement, and Archived transitions",
         )
       }
-      Ok((trimmed.contains("SecurityGate"), trimmed.contains("VerifyGate")))
+      Ok((has_security, has_verify))
     }
     BpmnXml => {
-      if !trimmed.contains("<process") || !trimmed.contains("</process>") {
+      if !trimmed.has_prefix("<process") || !trimmed.has_suffix("</process>") {
         return Err("expected BPMN `<process>...</process>` block")
       }
-      if !trimmed.contains("Explore") ||
-        !trimmed.contains("Propose") ||
-        !trimmed.contains("Implement") ||
-        !trimmed.contains("Archived") {
+      for raw_line in trimmed.split("\n") {
+        let line = raw_line.trim().to_owned()
+        if line.is_empty() {
+          continue
+        }
+        if !line.has_prefix("<") || !line.has_suffix(">") {
+          return Err("malformed BPMN XML line `\{line}`")
+        }
+      }
+      if !trimmed.contains("id=\"Explore\"") ||
+        !trimmed.contains("id=\"Propose\"") ||
+        !trimmed.contains("id=\"Implement\"") ||
+        !trimmed.contains("id=\"Archived\"") {
         return Err(
           "BPMN process requires Explore, Propose, Implement, and Archived elements",
         )
       }
-      Ok((trimmed.contains("SecurityGate"), trimmed.contains("VerifyGate")))
+      Ok(
+        (
+          trimmed.contains("id=\"SecurityGate\""),
+          trimmed.contains("id=\"VerifyGate\""),
+        ),
+      )
     }
     ArtifactYaml => {
+      for raw_line in trimmed.split("\n") {
+        let line = raw_line.trim().to_owned()
+        if line.is_empty() || line.has_prefix("#") {
+          continue
+        }
+        if !line.contains(":") && !line.has_prefix("- ") {
+          return Err("invalid YAML line `\{line}`")
+        }
+      }
       if !trimmed.contains("workflow:") || !trimmed.contains("stages:") {
         return Err("expected `workflow:` and `stages:` keys")
       }
@@ -1958,21 +2071,18 @@ pub fn MockupWorkspace::with_studio_source(
   self : MockupWorkspace,
   source : String,
 ) -> MockupWorkspace {
+  let studio_drafts = self.with_draft_for(self.studio_format, source)
   match parse_studio_draft(self.studio_format, source) {
     Ok((has_security_gate, include_verify)) =>
       {
         ..self,
         has_security_gate,
         include_verify,
-        studio_override_source: Some(source),
+        studio_drafts,
         studio_parse_error: None,
       }.reconcile_stages()
     Err(message) =>
-      {
-        ..self,
-        studio_override_source: Some(source),
-        studio_parse_error: Some(message),
-      }
+      { ..self, studio_drafts, studio_parse_error: Some(message), }
   }
 }
 
@@ -2238,7 +2348,7 @@ pub fn MockupWorkspace::with_preset(
     has_security_gate,
     include_verify,
     studio_diagram,
-    studio_override_source: None,
+    studio_drafts: [],
     studio_parse_error: None,
   }.reconcile_stages()
 }
@@ -2258,7 +2368,7 @@ pub fn MockupWorkspace::with_min_scorecard(
   {
     ..self,
     min_scorecard: clamped,
-    studio_override_source: None,
+    studio_drafts: [],
     studio_parse_error: None,
   }
 }
@@ -2280,7 +2390,7 @@ pub fn MockupWorkspace::toggle_security_gate(
     ..self,
     has_security_gate: next,
     studio_stage,
-    studio_override_source: None,
+    studio_drafts: [],
     studio_parse_error: None,
   }.reconcile_stages()
 }
@@ -2289,7 +2399,7 @@ pub fn MockupWorkspace::toggle_security_gate(
 /// Generates or returns the editable Workflow Studio source text for the active
 /// format.
 pub fn MockupWorkspace::studio_source(self : MockupWorkspace) -> String {
-  match self.studio_override_source {
+  match self.draft_for(self.studio_format) {
     Some(custom) => custom
     None =>
       match self.studio_format {

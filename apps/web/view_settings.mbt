@@ -301,7 +301,7 @@ fn settings_studio_tab(
               None =>
                 @html.span(
                   class="mc-pill-good",
-                  "Valid CST · \{stages.length()} states · 0 errors",
+                  "Valid workflow · \{stages.length()} states · 0 errors",
                 )
             },
             @rui.button(
@@ -333,7 +333,13 @@ fn settings_studio_tab(
         ),
       ],
     ),
-    workflow_diagram_card(project_name, ws, is_bpmn~, emit),
+    workflow_diagram_card(
+      project_name,
+      ws,
+      is_bpmn~,
+      mode=StudioMode(enabled=has_project),
+      emit,
+    ),
     @html.div(
       style=[
         "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));gap:0.875rem",

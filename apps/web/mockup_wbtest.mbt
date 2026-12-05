@@ -141,6 +141,21 @@ test "workflow studio parses valid diagram edits into stages and rejects invalid
   assert_eq(bpmn_ok.stages().length(), 6)
   let bpmn_bad = bpmn_ok.with_studio_source("<broken/>")
   assert_true(bpmn_bad.studio_error() is Some(_))
+
+  // Broken Mermaid transition lines are rejected even when all stage names appear.
+  let bad_edge = ws.with_studio_source(
+    "stateDiagram-v2\n  Explore --> Propose\n  Propose BROKEN Implement\n  Implement --> Archived",
+  )
+  assert_true(bad_edge.studio_error() is Some(_))
+
+  // Switching formats and back preserves per-format drafts without discarding edits.
+  let custom_mermaid = "stateDiagram-v2\n  [*] --> Explore\n  Explore --> Propose\n  Propose --> SecurityGate\n  SecurityGate --> Implement\n  Implement --> Archived"
+  let roundtrip = ws
+    .with_studio_source(custom_mermaid)
+    .with_studio_format(ArtifactYaml)
+    .with_studio_format(Mermaid)
+  assert_eq(roundtrip.studio_source(), custom_mermaid)
+  assert_eq(roundtrip.studio_error(), None)
 }
 
 ///|

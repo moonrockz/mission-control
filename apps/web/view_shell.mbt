@@ -582,8 +582,16 @@ fn plan_perspective(
         .to_array()
       @html.div(class="mc-zen-board", cols)
     }
-    StateMachine => workflow_diagram_card(project.name, ws, is_bpmn=false, emit)
-    Bpmn => workflow_diagram_card(project.name, ws, is_bpmn=true, emit)
+    StateMachine =>
+      workflow_diagram_card(
+        project.name,
+        ws,
+        is_bpmn=false,
+        mode=PlanMode,
+        emit,
+      )
+    Bpmn =>
+      workflow_diagram_card(project.name, ws, is_bpmn=true, mode=PlanMode, emit)
   }
   @html.div(
     style=[
@@ -707,18 +715,31 @@ fn zen_card(
 }
 
 ///|
+/// Controls whether `workflow_diagram_card` selects workflow items (Plan)
+/// or stage contracts (Workflow Studio).
+priv enum DiagramCardMode {
+  PlanMode
+  StudioMode(enabled~ : Bool)
+}
+
+///|
 /// Interactive pure SVG State Machine / BPMN preview (previewing moonrockz/diagrams.mbt).
 fn workflow_diagram_card(
   project_name : String,
   ws : MockupWorkspace,
   is_bpmn~ : Bool,
+  mode~ : DiagramCardMode,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   let stages = ws.stages()
   let active_item = ws.selected()
-  let active_stage_id = match active_item {
-    Some(item) => item.stage
-    None => Explore
+  let active_stage_id = match mode {
+    PlanMode =>
+      match active_item {
+        Some(item) => item.stage
+        None => Explore
+      }
+    StudioMode(..) => ws.studio_stage()
   }
   let count = stages.length()
   let step_x = if count > 1 { 820 / count } else { 200 }
@@ -889,21 +910,47 @@ fn workflow_diagram_card(
   let stage_buttons = stages
     .iter()
     .map(stage => {
-      let maybe_item = ws.items().iter().find_first(i => i.stage == stage.id)
-      @html.button(
-        class="mc-chip-btn",
-        on_click=match maybe_item {
-          Some(item) => emit(ItemSelected(item.id))
-          None => @cmd.none
-        },
-        "\{stage.id.label()} (\{ws.items().iter().filter(i => i.stage == stage.id).count()})",
-      )
+      let count_in = ws.items().iter().filter(i => i.stage == stage.id).count()
+      match mode {
+        PlanMode =>
+          match ws.items().iter().find_first(i => i.stage == stage.id) {
+            Some(item) =>
+              @html.button(
+                class="mc-chip-btn",
+                on_click=emit(ItemSelected(item.id)),
+                "\{stage.id.label()} (\{count_in})",
+              )
+            None =>
+              @html.span(
+                class="mc-chip-tag",
+                style=["opacity:0.65"],
+                "\{stage.id.label()} (0)",
+              )
+          }
+        StudioMode(enabled~) => {
+          let is_selected = ws.studio_stage() == stage.id
+          @html.button(
+            class=if is_selected { "mc-chip-btn active" } else { "mc-chip-btn" },
+            attrs=enabled_attrs(enabled).aria_pressed(is_selected.to_string()),
+            on_click=if enabled {
+              emit(StudioStageChosen(stage.id))
+            } else {
+              @cmd.none
+            },
+            "\{stage.id.label()} (\{count_in})",
+          )
+        }
+      }
     })
     .to_array()
   let active_stage = ws.stage_spec(active_stage_id)
-  let active_label = match active_item {
-    Some(item) => "Active: \{item.title} (\{item.stage.label()})"
-    None => "Active: none"
+  let active_label = match mode {
+    PlanMode =>
+      match active_item {
+        Some(item) => "Active: \{item.title} (\{item.stage.label()})"
+        None => "Active: none"
+      }
+    StudioMode(..) => "Editing stage: \{ws.studio_stage().label()}"
   }
   @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
     @html.div(class="mc-surface-card", [
