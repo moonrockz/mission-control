@@ -13,7 +13,7 @@ priv struct FakeProvider {
 ///|
 fn provider(
   apps~ : Map[String, String?] = Map([]),
-  releases~ : Array[String] = ["0.6.0", "0.7.0"],
+  releases~ : Array[String] = ["98.0.0", "99.0.0"],
   refusal? : @desktop.ProviderError,
 ) -> FakeProvider {
   { apps, releases, refusal, calls: [], sources: [], }
@@ -151,13 +151,13 @@ fn newer(version : String) -> String {
 async test "desktop install installs the newest release" {
   let fake = provider()
   let (out, err, code) = fake.run(["install"])
-  assert_eq(out, ["Installed Mission Control 0.7.0 for the instance \{name}."])
+  assert_eq(out, ["Installed Mission Control 99.0.0 for the instance \{name}."])
   assert_eq(
     err,
-    [..steps, newer("0.7.0"), "To open it: mission-control desktop"],
+    [..steps, newer("99.0.0"), "To open it: mission-control desktop"],
   )
   assert_eq(code, 0)
-  assert_eq(fake.calls, ["available", "install \{name} 0.7.0"])
+  assert_eq(fake.calls, ["available", "install \{name} 99.0.0"])
   let proxy = @desktop.ProxyRules(FromVariables, Map([]))
   assert_eq(fake.sources, [Releases({ proxy, ca_file: None, site: GitHub, })])
 }
@@ -166,22 +166,22 @@ async test "desktop install installs the newest release" {
 async test "desktop install changes no app that is there" {
   let cases = [
     (
-      Some("0.6.0"),
-      "Mission Control 0.6.0 is already installed for the instance \{name}.",
+      Some("98.0.0"),
+      "Mission Control 98.0.0 is already installed for the instance \{name}.",
       [
-        "The newest version is 0.7.0. To install it: mission-control desktop update",
+        "The newest version is 99.0.0. To install it: mission-control desktop update",
       ],
     ),
     (
       None,
       "Mission Control without a version is already installed for the instance \{name}.",
       [
-        "The newest version is 0.7.0. To install it: mission-control desktop update",
+        "The newest version is 99.0.0. To install it: mission-control desktop update",
       ],
     ),
     (
-      Some("0.7.0"),
-      "Mission Control 0.7.0 is already installed for the instance \{name}.",
+      Some("99.0.0"),
+      "Mission Control 99.0.0 is already installed for the instance \{name}.",
       [],
     ),
   ]
@@ -193,13 +193,13 @@ async test "desktop install changes no app that is there" {
   }
   // The user has an app, so a source that does not answer is no failure.
   let fake = provider(
-    apps=Map([(name, Some("0.6.0"))]),
+    apps=Map([(name, Some("98.0.0"))]),
     refusal=FromSource(NotReceived("no network")),
   )
   assert_eq(
     fake.run(["install"]),
     (
-      ["Mission Control 0.6.0 is already installed for the instance \{name}."],
+      ["Mission Control 98.0.0 is already installed for the instance \{name}."],
       [],
       0,
     ),
@@ -209,21 +209,21 @@ async test "desktop install changes no app that is there" {
 ///|
 async test "desktop update and upgrade replace an older app" {
   for verb in ["update", "upgrade"] {
-    let fake = provider(apps=Map([(name, Some("0.6.0"))]))
+    let fake = provider(apps=Map([(name, Some("98.0.0"))]))
     let (out, err, code) = fake.run([verb])
     assert_eq(out, [
-      "Updated Mission Control from 0.6.0 to 0.7.0 for the instance \{name}.",
+      "Updated Mission Control from 98.0.0 to 99.0.0 for the instance \{name}.",
     ])
     assert_eq(
       err,
-      [..steps, newer("0.7.0"), "To open it: mission-control desktop"],
+      [..steps, newer("99.0.0"), "To open it: mission-control desktop"],
     )
     assert_eq(code, 0)
-    assert_eq(fake.calls, ["available", "install \{name} 0.7.0"])
+    assert_eq(fake.calls, ["available", "install \{name} 99.0.0"])
     // The second run has nothing to do.
     assert_eq(
       fake.run([verb]),
-      (["Mission Control 0.7.0 is the newest version."], [], 0),
+      (["Mission Control 99.0.0 is the newest version."], [], 0),
     )
     assert_eq(fake.calls.length(), 3)
   }
@@ -233,13 +233,13 @@ async test "desktop update and upgrade replace an older app" {
 async test "desktop update replaces an app that does not say its version" {
   let fake = provider(apps=Map([(name, None)]))
   let (out, _, code) = fake.run(["update"])
-  assert_eq(out, ["Installed Mission Control 0.7.0 for the instance \{name}."])
+  assert_eq(out, ["Installed Mission Control 99.0.0 for the instance \{name}."])
   assert_eq(code, 0)
 }
 
 ///|
 async test "desktop update without an app names desktop install" {
-  let fake = provider(apps={ "other": Some("0.6.0") })
+  let fake = provider(apps={ "other": Some("98.0.0") })
   assert_eq(
     fake.run(["update"]),
     (
@@ -261,16 +261,16 @@ async test "desktop update without an app names desktop install" {
 
 ///|
 async test "desktop install takes an older version" {
-  let fake = provider(apps=Map([(name, Some("0.7.0"))]))
-  let (out, _, code) = fake.run(["install", "--version", "0.6.0"])
+  let fake = provider(apps=Map([(name, Some("99.0.0"))]))
+  let (out, _, code) = fake.run(["install", "--version", "98.0.0"])
   assert_eq(out, [
-    "Updated Mission Control from 0.7.0 to 0.6.0 for the instance \{name}.",
+    "Updated Mission Control from 99.0.0 to 98.0.0 for the instance \{name}.",
   ])
   assert_eq(code, 0)
   // It is there now.
   assert_eq(
-    fake.run(["install", "--version", "0.6.0"]),
-    (["Mission Control 0.6.0 is installed."], [], 0),
+    fake.run(["install", "--version", "98.0.0"]),
+    (["Mission Control 98.0.0 is installed."], [], 0),
   )
   assert_eq(
     fake.run(["install", "--version", "0.5.9"]),
@@ -287,9 +287,9 @@ async test "desktop install takes an older version" {
 
 ///|
 async test "desktop install takes a folder, also when an app is there" {
-  let fake = provider(apps=Map([(name, Some("0.7.0"))]))
+  let fake = provider(apps=Map([(name, Some("99.0.0"))]))
   let (out, _, code) = fake.run(["install", "--from", "../release"])
-  assert_eq(out, ["Installed Mission Control 0.7.0 for the instance \{name}."])
+  assert_eq(out, ["Installed Mission Control 99.0.0 for the instance \{name}."])
   assert_eq(code, 0)
   let folder = @core.FolderPath("/release", Linux)
   assert_eq(fake.sources, [InFolder(folder)])
@@ -297,18 +297,20 @@ async test "desktop install takes a folder, also when an app is there" {
 
 ///|
 async test "an app is for one instance" {
-  let fake = provider(apps=Map([(name, Some("0.6.0"))]))
+  let fake = provider(apps=Map([(name, Some("98.0.0"))]))
   let (out, err, _) = fake.run([
-    "install", "--instance", "review-42", "--version", "0.7.0",
+    "install", "--instance", "review-42", "--version", "99.0.0",
   ])
-  assert_eq(out, ["Installed Mission Control 0.7.0 for the instance review-42."])
+  assert_eq(out, [
+    "Installed Mission Control 99.0.0 for the instance review-42.",
+  ])
   assert_eq(
     err.last(),
     Some("To open it: mission-control desktop --instance review-42"),
   )
   assert_eq(
     fake.apps,
-    Map([(name, Some("0.6.0")), ("review-42", Some("0.7.0"))]),
+    Map([(name, Some("98.0.0")), ("review-42", Some("99.0.0"))]),
   )
 }
 
@@ -324,13 +326,13 @@ async test "a failure of a provider has its text and the exit code 1" {
     Failed("The disk is full."),
   ]
   for failure in failures {
-    let fake = provider(apps=Map([(name, Some("0.6.0"))]), refusal=failure)
+    let fake = provider(apps=Map([(name, Some("98.0.0"))]), refusal=failure)
     let started = if failure is WrongArchive(_) { [steps[0]] } else { [] }
     assert_eq(
       fake.run(["update"]),
       ([], [..started, "mission-control: \{failure.message()}"], 1),
     )
-    assert_eq(fake.apps, Map([(name, Some("0.6.0"))]))
+    assert_eq(fake.apps, Map([(name, Some("98.0.0"))]))
   }
   let text = @desktop.ProviderError::AppRuns(folder~).message()
   assert_true(text.contains("mission-control status"))
@@ -344,18 +346,18 @@ async test "a failure of a provider has its text and the exit code 1" {
 async test "desktop install and update write one record" {
   let fake = provider()
   let (out, _, _) = fake.run([
-    "install", "--version", "0.6.0", "--format", "jsonl",
+    "install", "--version", "98.0.0", "--format", "jsonl",
   ])
   assert_eq(out, [
-    "{\"v\":\"0.1.0\",\"desktop.installed\":{\"instance\":\"\{name}\",\"version\":\"0.6.0\",\"program\":\"/apps/\{name}\",\"changed\":true}}",
-  ])
-  let (out, _, _) = fake.run(["update", "--format", "jsonl"])
-  assert_eq(out, [
-    "{\"v\":\"0.1.0\",\"desktop.installed\":{\"instance\":\"\{name}\",\"version\":\"0.7.0\",\"program\":\"/apps/\{name}\",\"changed\":true,\"replaced\":\"0.6.0\"}}",
+    "{\"v\":\"0.1.0\",\"desktop.installed\":{\"instance\":\"\{name}\",\"version\":\"98.0.0\",\"program\":\"/apps/\{name}\",\"changed\":true}}",
   ])
   let (out, _, _) = fake.run(["update", "--format", "jsonl"])
   assert_eq(out, [
-    "{\"v\":\"0.1.0\",\"desktop.installed\":{\"instance\":\"\{name}\",\"version\":\"0.7.0\",\"program\":\"/apps/\{name}\",\"changed\":false}}",
+    "{\"v\":\"0.1.0\",\"desktop.installed\":{\"instance\":\"\{name}\",\"version\":\"99.0.0\",\"program\":\"/apps/\{name}\",\"changed\":true,\"replaced\":\"98.0.0\"}}",
+  ])
+  let (out, _, _) = fake.run(["update", "--format", "jsonl"])
+  assert_eq(out, [
+    "{\"v\":\"0.1.0\",\"desktop.installed\":{\"instance\":\"\{name}\",\"version\":\"99.0.0\",\"program\":\"/apps/\{name}\",\"changed\":false}}",
   ])
 }
 
