@@ -895,4 +895,15 @@ test("clicking Reconnecting opens floating 8-digit access code dialog and reconn
   await connected(page);
   await title(page, "reconnect-demo");
   await expect(page.getByRole("dialog", { name: "Reconnect to Mission Control" })).toHaveCount(0);
+
+  // Reloading after clearing cookies/storage lands on the 403 no-session page, which also supports 8-digit code recovery.
+  await page.context().clearCookies();
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByText("This browser has no session, or the link is too old.")).toBeVisible();
+  const recoveryCode = machine.run("token", "--no-copy");
+  await page.getByRole("textbox", { name: "Access code digit 1 of 8" }).fill(recoveryCode);
+  await page.getByRole("button", { name: "Reconnect", exact: true }).click();
+  await connected(page);
+  await title(page, "reconnect-demo");
 });
