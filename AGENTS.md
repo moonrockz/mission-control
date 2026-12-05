@@ -11,6 +11,7 @@ Keep context focused by reading these references when your task enters their are
 | Writing, designing, or refactoring MoonBit code, tests, or `.mbtx` scripts | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 | MoonBit language syntax, `moon` / `moon ide` tooling, or `.mbt.md` / `.mbtx` conventions | [.agents/skills/moonbit-agent-guide/SKILL.md](.agents/skills/moonbit-agent-guide/SKILL.md) |
 | Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) |
+| Designing or reshaping web UI, visual layout, or typography | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
 | Repository layout and module overview | [README.md](README.md) |
 | Module responsibilities, target rules, ports, and workspace boundaries | [docs/guides/product-layout.md](docs/guides/product-layout.md) |
 | Releases, versioning, publish lists, and tools CLI releases | [docs/guides/release-process.md](docs/guides/release-process.md) |
