@@ -1,0 +1,17 @@
+# Tasks
+
+## 1. Workspace lifecycle state machine and RPC wiring (`moonbase-wry.1`, `UI-1`, `UI-2`)
+
+- [ ] 1.1 Define pure `WorkspaceDialogKind`, `WorkspaceDialogPhase`, `WorkspaceDialogState`, and validation/submission helpers in `apps/web/workspace_lifecycle.mbt`, wire `Dialog::WorkspaceLifecycleDialog`, `ServerCall` variants (`CreateWorkspace`, `RenameWorkspace`, `ResetWorkspace`, `DeleteWorkspace`), and `Msg` handlers in `apps/web/model.mbt`, and verify state transitions, default-workspace delete guard, and refusal preservation with unit tests in `apps/web/workspace_lifecycle_wbtest.mbt`.
+
+## 2. Dialog views, sidebar hover popover & action overlay, and command palette (`moonbase-wry.1`, `UI-3`)
+
+- [ ] 2.1 Add modal dialog views (`create`, `rename`, `reset`, `delete`) using `@rui.dialog`, add the fixed viewport-positioned primary sidebar card hover detail popover (full path, Git branch/revision, grade, and live telemetry, never clipped by sidebar scroll) plus the sibling `.mc-card-hover-actions` hover/focus overlay with gradient scrim (Git-only mutations, non-default delete guard, zero nested buttons, zero idle layout shift), wire Command Palette actions (`Create worktree workspace…`, `Rename workspace branch…`, `Reset workspace…`, `Delete workspace…`), rebuild `pkgs/server/ui/bundle.mbt` via `mise run web:bundle`, and verify palette availability, popover state transitions, and disabled states with unit tests in `apps/web/model_wbtest.mbt`.
+
+## 3. End-to-end browser verification (`moonbase-wry.1`)
+
+- [ ] 3.1 Add a Playwright browser scenario in `tests/launch-browser/launch.spec.cjs` exercising the primary sidebar card hover detail popover and quick-action overlay along with create, rename, dirty-tree reset refusal + hard reset, and non-default worktree deletion (plus verifying the default workspace cannot be deleted), and verify with `mise run check` and `mise run test:browser`.
+
+## Workflow follow-up
+
+- Run `code-review` against `CODING_STANDARDS.md` and `AGENTS.md`, open PR, sync and archive `workspace-lifecycle-ui`, and close `moonbase-wry.1`.
