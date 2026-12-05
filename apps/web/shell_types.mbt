@@ -388,6 +388,72 @@ pub fn StepNumber::value(self : StepNumber) -> Int32 {
 }
 
 ///|
+/// Error returned when text is not a valid RDF concept IRI.
+#derive(Eq, Debug)
+pub suberror ConceptIriError {
+  Empty
+  ContainsWhitespace(String)
+  MissingScheme(String)
+}
+
+///|
+pub extend ConceptIriError with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptIriError with @debug.Debug::{to_repr}
+
+///|
+/// A validated RDF concept IRI with a supported URI scheme and no whitespace.
+#derive(Eq, Debug)
+pub struct ConceptIri {
+  priv value : String
+}
+
+///|
+pub extend ConceptIri with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptIri with @debug.Debug::{to_repr}
+
+///|
+/// Parses a concept IRI, rejecting empty text, whitespace, and missing schemes.
+pub fn ConceptIri::ConceptIri(
+  text : String,
+) -> ConceptIri raise ConceptIriError {
+  if text.is_empty() {
+    raise Empty
+  }
+  for ch in text {
+    if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
+      raise ContainsWhitespace(text)
+    }
+  }
+  let has_scheme = text.has_prefix("https://") ||
+    text.has_prefix("http://") ||
+    text.has_prefix("urn:")
+  if !has_scheme {
+    raise MissingScheme(text)
+  }
+  let rest = if text.has_prefix("https://") {
+    text[8:]
+  } else if text.has_prefix("http://") {
+    text[7:]
+  } else {
+    text[4:]
+  }
+  if rest.is_empty() {
+    raise MissingScheme(text)
+  }
+  { value: text, }
+}
+
+///|
+/// Returns the validated IRI text.
+pub fn ConceptIri::as_str(self : ConceptIri) -> String {
+  self.value
+}
+
+///|
 /// A selectable color scheme for the UI.
 #derive(Eq, Debug)
 pub(all) enum ColorScheme {

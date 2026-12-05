@@ -326,11 +326,13 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
   await expect(page.getByText("moonrockz/bpmn + diagrams-svg")).toBeVisible();
 
-  // Review perspective inspects and normalizes CC#, updating state across perspectives.
+  // Review perspective remains usable on a narrow 375px viewport (columns stack vertically).
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole("tab", { name: "Switch to Review" }).click();
   await expect(page.getByText("RDF Data Dictionary Peek")).toBeVisible();
   await page.getByRole("button", { name: "Normalize CC# -> Credit Card Number" }).click();
   await expect(page.getByText(/Normalized & Rego passing/)).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // Build perspective reflects the live state handoff from Review (item is now Ready -> Verify Gate).
   await page.getByRole("tab", { name: "Switch to Build" }).click();

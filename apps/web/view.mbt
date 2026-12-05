@@ -247,6 +247,12 @@ let page_styles : String =
   #|.mc-review-outline { width:14.5rem; flex:none; display:flex; flex-direction:column; border-right:1px solid var(--rui-border); background:var(--rui-card); }
   #|.mc-review-canvas { flex:1; min-width:0; overflow:auto; padding:1.5rem 2rem 2.5rem; background:var(--rui-background); }
   #|.mc-review-companion { width:17.5rem; flex:none; display:flex; flex-direction:column; border-left:1px solid var(--rui-border); background:var(--rui-card); }
+  #|@media (max-width:64rem) {
+  #|  .mc-review-grid { flex-direction:column; overflow-y:auto; overflow-x:hidden; }
+  #|  .mc-review-outline { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); max-height:14rem; }
+  #|  .mc-review-canvas { flex:none; overflow:visible; padding:1rem 1rem 1.5rem; }
+  #|  .mc-review-companion { width:100%; border-left:0; border-top:1px solid var(--rui-border); }
+  #|}
   #|.mc-out-item { display:flex; align-items:flex-start; gap:0.5rem; padding:0.45rem 0.5rem; border-radius:0.5rem; border:1px solid transparent; background:transparent; color:var(--rui-muted-foreground); font:inherit; width:100%; }
   #|.mc-out-item:hover { background:var(--rui-accent); color:var(--rui-foreground); }
   #|.mc-out-item.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--rui-foreground); }
@@ -267,6 +273,11 @@ let page_styles : String =
   #|.mc-settings-page { position:absolute; inset:0; z-index:30; display:flex; background:var(--rui-background); overflow:hidden; }
   #|.mc-settings-rail { width:14.5rem; flex:none; display:flex; flex-direction:column; gap:0.2rem; padding:0.75rem 0.625rem; border-right:1px solid var(--rui-border); background:var(--rui-card); overflow:auto; }
   #|.mc-settings-main { flex:1; min-width:0; overflow:auto; padding:1.25rem 1.75rem 2rem; }
+  #|@media (max-width:48rem) {
+  #|  .mc-settings-page { flex-direction:column; overflow-y:auto; }
+  #|  .mc-settings-rail { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); max-height:13rem; }
+  #|  .mc-settings-main { flex:none; overflow:visible; padding:1rem; }
+  #|}
   #|.mc-set-nav { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.45rem 0.625rem; border-radius:0.5rem; border:1px solid transparent; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:550; width:100%; }
   #|.mc-set-nav:hover { background:var(--rui-accent); color:var(--rui-foreground); }
   #|.mc-set-nav.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--rui-foreground); font-weight:650; }

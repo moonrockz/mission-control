@@ -503,7 +503,7 @@ pub struct ConceptCard {
   id : ConceptId
   label : String
   deprecated : Bool
-  iri : String
+  iri : ConceptIri
   graph : String
   shacl : String
   definition : String
@@ -558,18 +558,20 @@ pub struct MockupWorkspace {
   priv min_scorecard : Score
   priv policy_floor : Score
   priv has_security_gate : Bool
+  priv include_verify : Bool
   priv studio_diagram : StudioDiagramKind
   priv studio_format : StudioFormat
   priv studio_stage : StageId
   priv extra_inputs : ReadOnlyArray[(StageId, ExtraArtifactInput)]
   priv studio_override_source : String?
+  priv studio_parse_error : String?
   priv selected_item : WorkflowItemId
   priv inspector_open : Bool
   priv items : ReadOnlyArray[WorkflowItem]
   priv docs : ReadOnlyArray[ReadDoc]
   priv active_concept : ConceptId
   priv review_tab : ReviewTab
-  priv review_decision : ReviewDecision
+  priv review_decisions : ReadOnlyArray[(WorkflowItemId, ReviewDecision)]
 }
 
 ///|
@@ -601,11 +603,13 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
     min_scorecard: Score::clamped(85),
     policy_floor: Score::clamped(85),
     has_security_gate: false,
+    include_verify: true,
     studio_diagram: MermaidState,
     studio_format: Mermaid,
     studio_stage: Implement,
     extra_inputs: [],
     studio_override_source: None,
+    studio_parse_error: None,
     selected_item: ChgMask,
     inspector_open: false,
     items: [
@@ -747,7 +751,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
     ],
     active_concept: DeprecatedCc,
     review_tab: ConceptPeek,
-    review_decision: Pending,
+    review_decisions: [],
   }
 }
 
@@ -834,11 +838,24 @@ pub fn MockupWorkspace::review_tab(self : MockupWorkspace) -> ReviewTab {
 }
 
 ///|
-/// Returns the recorded editorial review decision.
+/// Returns the recorded editorial review decision for the selected workflow item.
 pub fn MockupWorkspace::review_decision(
   self : MockupWorkspace,
 ) -> ReviewDecision {
-  self.review_decision
+  match
+    self.review_decisions
+    .iter()
+    .find_first(pair => pair.0 == self.selected_item) {
+    Some((_, decision)) => decision
+    None => Pending
+  }
+}
+
+///|
+/// Returns the current Workflow Studio source parse error, if the edited draft
+/// is invalid.
+pub fn MockupWorkspace::studio_error(self : MockupWorkspace) -> String? {
+  self.studio_parse_error
 }
 
 ///|
@@ -865,7 +882,7 @@ pub fn MockupWorkspace::stages(
     }
     ReadOnlyArray::from_array(out)
   }
-  let include_verify = !(self.preset is LightweightRfcV1)
+  let include_verify = self.include_verify
   let explore : StageSpec = {
     id: Explore,
     inputs: extras_for(Explore, ["Intent or Problem Note"]),
@@ -1123,6 +1140,11 @@ pub fn MockupWorkspace::evaluate_gates(
 }
 
 ///|
+fn seed_iri(text : String) -> ConceptIri {
+  try! ConceptIri(text)
+}
+
+///|
 /// Returns RDF concept metadata for inline dictionary inspection in Review.
 pub fn concept_card(id : ConceptId) -> ConceptCard {
   match id {
@@ -1131,7 +1153,7 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
         id: Pan,
         label: "Credit Card Number (PAN)",
         deprecated: false,
-        iri: "https://org.example/dict#CreditCardNumber",
+        iri: seed_iri("https://org.example/dict#CreditCardNumber"),
         graph: "org-finance-v2.ttl · PCI Restricted",
         shacl: "Must be tokenized via Vault before logging or telemetry export.",
         definition: "Primary Account Number identifying a payment card. Raw PAN digits must never appear in logs.",
@@ -1141,7 +1163,7 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
         id: DeprecatedCc,
         label: "CC# (Deprecated Alias)",
         deprecated: true,
-        iri: "https://org.example/dict#CreditCardNumber",
+        iri: seed_iri("https://org.example/dict#CreditCardNumber"),
         graph: "skos:altLabel · deprecated -> Credit Card Number",
         shacl: "Rego rule org/pci-dict flags 'CC#' and offers a one-click fix to canonical 'Credit Card Number'.",
         definition: "Legacy shorthand replaced by Credit Card Number (PAN) in Data Dictionary v2.1.",
@@ -1151,7 +1173,7 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
         id: AuditEvent,
         label: "Redaction Audit Event",
         deprecated: false,
-        iri: "https://org.example/dict#RedactionAuditEvent",
+        iri: seed_iri("https://org.example/dict#RedactionAuditEvent"),
         graph: "org-sec-v1.ttl · Audit Trail",
         shacl: "Structured log event recording field path and redaction policy version without sensitive payload.",
         definition: "Tamper-evident record emitted whenever the gateway intercepts a PCI-classified token.",
@@ -1325,7 +1347,12 @@ pub fn MockupWorkspace::with_studio_format(
   self : MockupWorkspace,
   format : StudioFormat,
 ) -> MockupWorkspace {
-  { ..self, studio_format: format, studio_override_source: None, }
+  {
+    ..self,
+    studio_format: format,
+    studio_override_source: None,
+    studio_parse_error: None,
+  }
 }
 
 ///|
@@ -1354,16 +1381,109 @@ pub fn MockupWorkspace::toggle_extra_input(
   } else {
     ReadOnlyArray::from_array([..self.extra_inputs, (stage, extra)])
   }
-  { ..self, extra_inputs: next, studio_override_source: None, }
+  {
+    ..self,
+    extra_inputs: next,
+    studio_override_source: None,
+    studio_parse_error: None,
+  }
 }
 
 ///|
-/// Updates the editable Workflow Studio source draft.
+fn parse_studio_draft(
+  format : StudioFormat,
+  source : String,
+) -> Result[(Bool, Bool), String] {
+  let trimmed = source.trim()
+  if trimmed.is_empty() {
+    return Err("source is empty")
+  }
+  match format {
+    Mermaid => {
+      if !trimmed.has_prefix("stateDiagram-v2") {
+        return Err("expected Mermaid header `stateDiagram-v2`")
+      }
+      if !trimmed.contains("Explore") ||
+        !trimmed.contains("Propose") ||
+        !trimmed.contains("Implement") ||
+        !trimmed.contains("Archived") {
+        return Err(
+          "Mermaid workflow requires Explore, Propose, Implement, and Archived states",
+        )
+      }
+      Ok((trimmed.contains("SecurityGate"), trimmed.contains("VerifyGate")))
+    }
+    BpmnXml => {
+      if !trimmed.contains("<process") || !trimmed.contains("</process>") {
+        return Err("expected BPMN `<process>...</process>` block")
+      }
+      if !trimmed.contains("Explore") ||
+        !trimmed.contains("Propose") ||
+        !trimmed.contains("Implement") ||
+        !trimmed.contains("Archived") {
+        return Err(
+          "BPMN process requires Explore, Propose, Implement, and Archived elements",
+        )
+      }
+      Ok((trimmed.contains("SecurityGate"), trimmed.contains("VerifyGate")))
+    }
+    ArtifactYaml => {
+      if !trimmed.contains("workflow:") || !trimmed.contains("stages:") {
+        return Err("expected `workflow:` and `stages:` keys")
+      }
+      if !trimmed.contains("propose:") || !trimmed.contains("implement:") {
+        return Err("Artifact YAML requires `propose:` and `implement:` stages")
+      }
+      Ok((trimmed.contains("security_gate:"), trimmed.contains("verify_gate:")))
+    }
+  }
+}
+
+///|
+fn MockupWorkspace::reconcile_stages(self : MockupWorkspace) -> MockupWorkspace {
+  let valid_stages = self.stages()
+  let studio_stage = if valid_stages
+    .iter()
+    .any(spec => spec.id == self.studio_stage) {
+    self.studio_stage
+  } else {
+    Implement
+  }
+  let items = self.items.map(item => {
+    if valid_stages.iter().any(spec => spec.id == item.stage) {
+      item
+    } else if item.stage == VerifyGate {
+      { ..item, stage: Implement, }
+    } else {
+      { ..item, stage: Propose, }
+    }
+  })
+  { ..self, studio_stage, items, }
+}
+
+///|
+/// Parses an edited Workflow Studio source draft and updates the effective
+/// workflow preview when valid, or records a parse error when invalid.
 pub fn MockupWorkspace::with_studio_source(
   self : MockupWorkspace,
   source : String,
 ) -> MockupWorkspace {
-  { ..self, studio_override_source: Some(source), }
+  match parse_studio_draft(self.studio_format, source) {
+    Ok((has_security_gate, include_verify)) =>
+      {
+        ..self,
+        has_security_gate,
+        include_verify,
+        studio_override_source: Some(source),
+        studio_parse_error: None,
+      }.reconcile_stages()
+    Err(message) =>
+      {
+        ..self,
+        studio_override_source: Some(source),
+        studio_parse_error: Some(message),
+      }
+  }
 }
 
 ///|
@@ -1508,8 +1628,30 @@ pub fn MockupWorkspace::send_back_item(
 }
 
 ///|
+fn MockupWorkspace::with_item_decision(
+  self : MockupWorkspace,
+  item_id : WorkflowItemId,
+  decision : ReviewDecision,
+) -> MockupWorkspace {
+  let mut replaced = false
+  let entries : Array[(WorkflowItemId, ReviewDecision)] = []
+  for pair in self.review_decisions {
+    if pair.0 == item_id {
+      entries.push((item_id, decision))
+      replaced = true
+    } else {
+      entries.push(pair)
+    }
+  }
+  if !replaced {
+    entries.push((item_id, decision))
+  }
+  { ..self, review_decisions: ReadOnlyArray::from_array(entries), }
+}
+
+///|
 /// Approves the currently selected workflow item from Review when all
-/// transition gates pass, recording the actual target stage.
+/// transition gates pass, recording the actual target stage for that item.
 pub fn MockupWorkspace::approve_selected_review(
   self : MockupWorkspace,
 ) -> MockupWorkspace {
@@ -1518,10 +1660,10 @@ pub fn MockupWorkspace::approve_selected_review(
     Some(item) => {
       let eval = self.evaluate_gates(item)
       match eval.target {
-        Some(target) if eval.all_passed() => {
-          let advanced = self.advance_item(item.id)
-          { ..advanced, review_decision: Approved(target), }
-        }
+        Some(target) if eval.all_passed() =>
+          self
+          .advance_item(item.id)
+          .with_item_decision(item.id, Approved(target))
         _ => self
       }
     }
@@ -1530,7 +1672,7 @@ pub fn MockupWorkspace::approve_selected_review(
 
 ///|
 /// Sends the currently selected workflow item back from Review when a previous
-/// stage exists, recording the actual target stage.
+/// stage exists, recording the actual target stage for that item.
 pub fn MockupWorkspace::request_changes_selected_review(
   self : MockupWorkspace,
 ) -> MockupWorkspace {
@@ -1538,10 +1680,10 @@ pub fn MockupWorkspace::request_changes_selected_review(
     None => self
     Some(item) =>
       match self.stage_spec(item.stage).back {
-        Some(back) => {
-          let sent = self.send_back_item(item.id)
-          { ..sent, review_decision: ChangesRequested(back), }
-        }
+        Some(back) =>
+          self
+          .send_back_item(item.id)
+          .with_item_decision(item.id, ChangesRequested(back))
         None => self
       }
   }
@@ -1558,35 +1700,24 @@ pub fn MockupWorkspace::with_preset(
     OpenSpecSdlcV1 | LightweightRfcV1 => false
     CustomProjectFile => self.has_security_gate
   }
+  let include_verify = match preset {
+    LightweightRfcV1 => false
+    OpenSpecSdlcV1 | RegulatedBpmnV1 => true
+    CustomProjectFile => self.include_verify
+  }
   let studio_diagram = match preset {
     RegulatedBpmnV1 => BpmnFlow
     OpenSpecSdlcV1 | LightweightRfcV1 | CustomProjectFile => self.studio_diagram
   }
-  let next_ws = {
+  {
     ..self,
     preset,
     has_security_gate,
+    include_verify,
     studio_diagram,
     studio_override_source: None,
-  }
-  let valid_stages = next_ws.stages()
-  let studio_stage = if valid_stages
-    .iter()
-    .any(spec => spec.id == next_ws.studio_stage) {
-    next_ws.studio_stage
-  } else {
-    Implement
-  }
-  let items = next_ws.items.map(item => {
-    if valid_stages.iter().any(spec => spec.id == item.stage) {
-      item
-    } else if item.stage == VerifyGate {
-      { ..item, stage: Implement, }
-    } else {
-      { ..item, stage: Propose, }
-    }
-  })
-  { ..next_ws, studio_stage, items, }
+    studio_parse_error: None,
+  }.reconcile_stages()
 }
 
 ///|
@@ -1601,7 +1732,12 @@ pub fn MockupWorkspace::with_min_scorecard(
   } else {
     score
   }
-  { ..self, min_scorecard: clamped, studio_override_source: None, }
+  {
+    ..self,
+    min_scorecard: clamped,
+    studio_override_source: None,
+    studio_parse_error: None,
+  }
 }
 
 ///|
@@ -1617,24 +1753,13 @@ pub fn MockupWorkspace::toggle_security_gate(
   } else {
     self.studio_stage
   }
-  let items = if next {
-    self.items
-  } else {
-    self.items.map(item => {
-      if item.stage == SecurityGate {
-        { ..item, stage: Propose, }
-      } else {
-        item
-      }
-    })
-  }
   {
     ..self,
     has_security_gate: next,
     studio_stage,
-    items,
     studio_override_source: None,
-  }
+    studio_parse_error: None,
+  }.reconcile_stages()
 }
 
 ///|
@@ -1651,7 +1776,7 @@ pub fn MockupWorkspace::studio_source(self : MockupWorkspace) -> String {
           } else {
             "  Propose --> Implement : spec + tasks\n"
           }
-          let verify = if self.preset is LightweightRfcV1 {
+          let verify = if !self.include_verify {
             "  Implement --> Archived : tasks complete\n"
           } else {
             "  Implement --> VerifyGate : 100% tasks + 0 warnings\n  VerifyGate --> Archived : score >= \{self.min_scorecard.value()}\n"
@@ -1664,7 +1789,7 @@ pub fn MockupWorkspace::studio_source(self : MockupWorkspace) -> String {
           } else {
             ""
           }
-          let verify = if self.preset is LightweightRfcV1 {
+          let verify = if !self.include_verify {
             ""
           } else {
             "  <exclusiveGateway id=\"VerifyGate\" name=\"Scorecard >= \{self.min_scorecard.value()}\"/>\n"
@@ -1677,7 +1802,7 @@ pub fn MockupWorkspace::studio_source(self : MockupWorkspace) -> String {
           } else {
             ""
           }
-          let verify_block = if self.preset is LightweightRfcV1 {
+          let verify_block = if !self.include_verify {
             ""
           } else {
             "  verify_gate:\n    min_scorecard: \{self.min_scorecard.value()}\n    policy_floor: \{self.policy_floor.value()}\n"

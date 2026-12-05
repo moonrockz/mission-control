@@ -95,3 +95,50 @@ test "presets, rollup score, doc read toggle, and workflow studio editing behave
     doc_content(Spec, item).summary,
   )
 }
+
+///|
+test "review decisions are scoped per workflow item" {
+  let ws = MockupWorkspace::seed()
+    .resolve_open_gates(ChgMask)
+    .approve_selected_review()
+  assert_eq(ws.review_decision(), Approved(VerifyGate))
+
+  // Switching to Int3ds does not inherit ChgMask's approval decision.
+  let other = ws.select_item(Int3ds)
+  assert_eq(other.review_decision(), Pending)
+  assert_eq(other.select_item(ChgMask).review_decision(), Approved(VerifyGate))
+}
+
+///|
+test "workflow studio parses valid diagram edits into stages and rejects invalid drafts" {
+  let ws = MockupWorkspace::seed()
+  assert_eq(ws.stages().length(), 5)
+  assert_eq(ws.studio_error(), None)
+
+  // Adding SecurityGate and removing VerifyGate in Mermaid updates effective stages.
+  let edited = ws.with_studio_source(
+    "stateDiagram-v2\n  Explore --> Propose\n  Propose --> SecurityGate\n  SecurityGate --> Implement\n  Implement --> Archived",
+  )
+  assert_eq(edited.studio_error(), None)
+  assert_true(edited.has_security_gate())
+  assert_eq(edited.stages().length(), 5)
+  assert_true(edited.stages().iter().any(s => s.id == SecurityGate))
+  assert_false(edited.stages().iter().any(s => s.id == VerifyGate))
+
+  // Invalid source keeps the draft visible and reports a parse error without breaking stages.
+  let invalid = edited.with_studio_source("not a valid diagram")
+  assert_true(invalid.studio_error() is Some(_))
+  assert_eq(invalid.studio_source(), "not a valid diagram")
+  assert_eq(invalid.stages().length(), 5)
+
+  // BPMN XML parsing also reflects stage edits and errors.
+  let bpmn_ok = ws
+    .with_studio_format(BpmnXml)
+    .with_studio_source(
+      "<process id=\"custom\"><startEvent id=\"Explore\"/><userTask id=\"Propose\"/><exclusiveGateway id=\"SecurityGate\"/><userTask id=\"Implement\"/><exclusiveGateway id=\"VerifyGate\"/><endEvent id=\"Archived\"/></process>",
+    )
+  assert_eq(bpmn_ok.studio_error(), None)
+  assert_eq(bpmn_ok.stages().length(), 6)
+  let bpmn_bad = bpmn_ok.with_studio_source("<broken/>")
+  assert_true(bpmn_bad.studio_error() is Some(_))
+}

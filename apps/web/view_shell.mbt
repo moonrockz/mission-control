@@ -1263,7 +1263,7 @@ fn review_perspective(
               style=[
                 "font-family:var(--mc-mono);font-size:0.625rem;color:var(--mc-cobalt);overflow-wrap:anywhere",
               ],
-              "<\{concept.iri}>",
+              "<\{concept.iri.as_str()}>",
             ),
             @html.p(
               style=[

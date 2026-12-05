@@ -33,6 +33,16 @@ pub fn update(Model, Msg, @cmd.Emit[Msg], Connection) -> (Model, @cmd.Cmd)
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub suberror ConceptIriError {
+  Empty
+  ContainsWhitespace(String)
+  MissingScheme(String)
+}
+pub fn ConceptIriError::equal(Self, Self) -> Bool
+pub fn ConceptIriError::not_equal(Self, Self) -> Bool
+pub fn ConceptIriError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror ScoreError {
   BelowZero(Int32)
   AboveMax(Int32)
@@ -192,7 +202,7 @@ pub struct ConceptCard {
   id : ConceptId
   label : String
   deprecated : Bool
-  iri : String
+  iri : ConceptIri
   graph : String
   shacl : String
   definition : String
@@ -210,6 +220,16 @@ pub(all) enum ConceptId {
 pub fn ConceptId::equal(Self, Self) -> Bool
 pub fn ConceptId::not_equal(Self, Self) -> Bool
 pub fn ConceptId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ConceptIri {
+  // private fields
+}
+pub fn ConceptIri::ConceptIri(String) -> Self raise ConceptIriError
+pub fn ConceptIri::as_str(Self) -> String
+pub fn ConceptIri::equal(Self, Self) -> Bool
+pub fn ConceptIri::not_equal(Self, Self) -> Bool
+pub fn ConceptIri::to_repr(Self) -> @debug.Repr
 
 pub struct Connection {
   client : @proton_client.Client
@@ -387,6 +407,7 @@ pub fn MockupWorkspace::send_back_item(Self, WorkflowItemId) -> Self
 pub fn MockupWorkspace::stage_spec(Self, StageId) -> StageSpec
 pub fn MockupWorkspace::stages(Self) -> ReadOnlyArray[StageSpec]
 pub fn MockupWorkspace::studio_diagram(Self) -> StudioDiagramKind
+pub fn MockupWorkspace::studio_error(Self) -> String?
 pub fn MockupWorkspace::studio_format(Self) -> StudioFormat
 pub fn MockupWorkspace::studio_source(Self) -> String
 pub fn MockupWorkspace::studio_stage(Self) -> StageId

@@ -295,10 +295,15 @@ fn settings_studio_tab(
         @html.div(
           style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
           [
-            @html.span(
-              class="mc-pill-good",
-              "Valid CST · \{stages.length()} states · 0 errors",
-            ),
+            match ws.studio_error() {
+              Some(err) =>
+                @html.span(class="mc-pill-warn", "Invalid source · \{err}")
+              None =>
+                @html.span(
+                  class="mc-pill-good",
+                  "Valid CST · \{stages.length()} states · 0 errors",
+                )
+            },
             @rui.button(
               variant=Outline,
               size=Sm,

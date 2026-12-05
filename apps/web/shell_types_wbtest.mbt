@@ -54,6 +54,43 @@ test "task progress, warning count, and step number enforce invariants" {
 }
 
 ///|
+test "concept iri smart constructor validates scheme and whitespace" {
+  let empty : Result[ConceptIri, ConceptIriError] = Ok(ConceptIri("")) catch {
+    e => Err(e)
+  }
+  assert_eq(empty, Err(Empty))
+  let bad_scheme : Result[ConceptIri, ConceptIriError] = Ok(
+    ConceptIri("dict#Pan"),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(bad_scheme, Err(MissingScheme("dict#Pan")))
+  let bare_scheme : Result[ConceptIri, ConceptIriError] = Ok(
+    ConceptIri("https://"),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(bare_scheme, Err(MissingScheme("https://")))
+  let with_space : Result[ConceptIri, ConceptIriError] = Ok(
+    ConceptIri("https://org.example/dict#Credit Card"),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(
+    with_space,
+    Err(ContainsWhitespace("https://org.example/dict#Credit Card")),
+  )
+  assert_eq(
+    (try! ConceptIri("https://org.example/dict#Pan")).as_str(),
+    "https://org.example/dict#Pan",
+  )
+  assert_eq(
+    (try! ConceptIri("urn:example:dict:pan")).as_str(),
+    "urn:example:dict:pan",
+  )
+}
+
+///|
 test "color scheme storage round-trips and falls back on unknown values" {
   for scheme in [ColorScheme::Moonrockz, Minimal, WarmEditorial] {
     assert_eq(ColorScheme::of_stored(scheme.stored()), scheme)
@@ -264,11 +301,15 @@ test "step switches perspectives, records navigation history, guards settings sh
   assert_true(
     view.model.active_mockup().has_extra_input(SecurityGate, ThreatModel),
   )
-  view.send(StudioSourceEdited("stateDiagram-v2\n  [*] --> Explore"))
-  assert_eq(
-    view.model.active_mockup().studio_source(),
-    "stateDiagram-v2\n  [*] --> Explore",
+  view.send(
+    StudioSourceEdited(
+      "stateDiagram-v2\n  Explore --> Propose\n  Propose --> Implement\n  Implement --> Archived",
+    ),
   )
+  assert_eq(view.model.active_mockup().studio_error(), None)
+  assert_eq(view.model.active_mockup().stages().length(), 4)
+  view.send(StudioSourceEdited("invalid diagram"))
+  assert_true(view.model.active_mockup().studio_error() is Some(_))
 
   view.send(CloseSettings)
   assert_eq(view.model.settings, Closed)
