@@ -231,3 +231,90 @@ pub fn push_hash_cmd(hash : String) -> @cmd.Cmd {
 pub fn replace_hash_cmd(hash : String) -> @cmd.Cmd {
   @nav.replace_url(hash)
 }
+
+///|
+extern "js" fn bind_sidebar_hover_js(
+  on_show : (String, String, String, Int32, Int32) -> Unit,
+  on_clear : () -> Unit,
+) -> Unit =
+  #| (onShow, onClear) => {
+  #|   if (typeof document === "undefined") return;
+  #|   const nodes = document.querySelectorAll('[data-mc-sidebar-hover="true"]');
+  #|   for (const el of nodes) {
+  #|     if (el._mcHoverBound) continue;
+  #|     el._mcHoverBound = true;
+  #|     el._mcLastHover = "";
+  #|     const clear = () => {
+  #|       if (el._mcLastHover) {
+  #|         el._mcLastHover = "";
+  #|         onClear();
+  #|       }
+  #|     };
+  #|     const showFor = (target) => {
+  #|       const wrap = target && target.closest ? target.closest(".mc-card-wrap[data-hover-kind]") : null;
+  #|       if (!wrap || !el.contains(wrap)) {
+  #|         clear();
+  #|         return;
+  #|       }
+  #|       const kind = wrap.dataset.hoverKind || "";
+  #|       const projectId = wrap.dataset.projectId || "";
+  #|       const workspaceId = wrap.dataset.workspaceId || "";
+  #|       const cardRect = wrap.getBoundingClientRect();
+  #|       const aside = wrap.closest("[data-sidebar], aside") || el;
+  #|       const asideRect = aside.getBoundingClientRect();
+  #|       const left = Math.max(12, Math.round(asideRect.right + 8));
+  #|       const maxTop = Math.max(12, window.innerHeight - 230);
+  #|       const top = Math.max(12, Math.min(Math.round(cardRect.top), maxTop));
+  #|       const key = `${kind}|${projectId}|${workspaceId}|${top}|${left}`;
+  #|       if (el._mcLastHover === key) return;
+  #|       el._mcLastHover = key;
+  #|       onShow(kind, projectId, workspaceId, top, left);
+  #|     };
+  #|     el.addEventListener("pointerover", (e) => showFor(e.target));
+  #|     el.addEventListener("focusin", (e) => showFor(e.target));
+  #|     el.addEventListener("pointerleave", () => clear());
+  #|     el.addEventListener("focusout", (e) => {
+  #|       if (!e.relatedTarget || !el.contains(e.relatedTarget)) clear();
+  #|     });
+  #|     const scroller = el.closest('[data-slot="sidebar-content"]') || el;
+  #|     scroller.addEventListener("scroll", () => clear(), { passive: true });
+  #|   }
+  #| }
+
+///|
+/// Post-render command binding delegated hover/focus viewport measurements for
+/// primary sidebar cards so the floating detail popover renders outside the
+/// sidebar scroll container without clipping.
+pub fn sync_sidebar_hover_cmd(emit : @cmd.Emit[@state.Msg]) -> @cmd.Cmd {
+  @cmd.custom_cmd(
+    scheduler => {
+      bind_sidebar_hover_js(
+        (kind, project_raw, workspace_raw, top_px, left_px) => {
+          let target : @state.SidebarHoverTarget? = match kind {
+            "project" =>
+              Some(@state.HoveredProject(@app.ProjectId(project_raw))) catch {
+                _ => None
+              }
+            "workspace" =>
+              Some(
+                @state.HoveredWorkspace(
+                  @app.ProjectId(project_raw),
+                  @app.WorkspaceId(workspace_raw),
+                ),
+              ) catch {
+                _ => None
+              }
+            _ => None
+          }
+          if target is Some(t) {
+            scheduler.add(
+              emit(@state.SidebarHoverShown({ target: t, top_px, left_px, })),
+            )
+          }
+        },
+        () => scheduler.add(emit(@state.SidebarHoverCleared)),
+      )
+    },
+    kind=@cmd.after_render,
+  )
+}

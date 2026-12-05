@@ -1310,3 +1310,92 @@ test("Diagnostics Monitor streams live server RPCs and client actions, filters e
   await page.keyboard.press("Enter");
   await expect(drawer).toBeVisible();
 });
+
+test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-action overlay work end to end", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("lifecycle-demo");
+  const trackedFile = path.join(repo, "README.md");
+  fs.writeFileSync(trackedFile, "# Lifecycle Demo\n");
+  const { execFileSync } = require("node:child_process");
+  execFileSync("git", ["add", "README.md"], { cwd: repo });
+  execFileSync("git", ["commit", "-m", "Add README"], { cwd: repo });
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("lifecycle-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "lifecycle-demo");
+
+  // Hover over the Git project card -> floating detail popover appears to the right of sidebar + quick actions reveal.
+  const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
+  const projWrap = sidebar.locator('.mc-card-wrap[data-hover-kind="project"]').first();
+  await projWrap.hover();
+  const popover = page.locator("#mc-sidebar-hover-popover");
+  await expect(popover).toBeVisible();
+  await expect(popover).toContainText(repo);
+  const asideBox = await sidebar.boundingBox();
+  const popBox = await popover.boundingBox();
+  expect(popBox.x).toBeGreaterThanOrEqual(asideBox.x + asideBox.width - 2);
+
+  // Create a linked peer worktree from the hover overlay "+" button.
+  const worktreePath = path.join(path.dirname(repo), "lifecycle-demo-ui");
+  const createBtn = projWrap.getByRole("button", { name: "Create worktree workspace…" });
+  await expect(createBtn).toBeVisible();
+  await createBtn.click();
+
+  const dialog = page.getByRole("dialog", { name: "Create worktree workspace" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Worktree folder path" }).fill(worktreePath);
+  await dialog.getByRole("textbox", { name: "Branch name" }).fill("feat/ui-worktree");
+  await dialog.getByRole("button", { name: "Create worktree", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // New peer worktree appears in sidebar and becomes active.
+  const peerWrap = sidebar.locator('.mc-card-wrap[data-hover-kind="workspace"]', { hasText: "feat/ui-worktree" });
+  await expect(peerWrap).toBeVisible();
+  await expect(page.locator(".mc-ws-pill").first()).toContainText("feat/ui-worktree");
+
+  // Default workspace card does NOT expose Delete workspace…
+  const defaultWrap = sidebar.locator('.mc-card-wrap[data-hover-kind="workspace"]').filter({ hasNotText: "feat/ui-worktree" }).first();
+  await defaultWrap.hover();
+  await expect(defaultWrap.getByRole("button", { name: "Delete workspace…" })).toHaveCount(0);
+
+  // Hover peer worktree -> detail popover shows Worktree & path, and Rename updates the branch.
+  await peerWrap.hover();
+  await expect(popover).toBeVisible();
+  await expect(popover).toContainText(worktreePath);
+  await peerWrap.getByRole("button", { name: "Rename workspace branch…" }).click();
+  const renameDialog = page.getByRole("dialog", { name: "Rename workspace branch" });
+  await expect(renameDialog).toBeVisible();
+  await renameDialog.getByRole("textbox", { name: "New branch name" }).fill("feat/ui-renamed");
+  await renameDialog.getByRole("button", { name: "Rename branch", exact: true }).click();
+  await expect(renameDialog).toHaveCount(0);
+  await expect(page.locator(".mc-ws-pill").first()).toContainText("feat/ui-renamed");
+
+  // Dirty the peer worktree, open Reset workspace… via Command Palette -> non-hard refused -> hard reset succeeds.
+  const peerReadme = path.join(worktreePath, "README.md");
+  fs.writeFileSync(peerReadme, "# Dirty local edit\n");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  const pal = page.getByRole("dialog", { name: "Command palette" });
+  await pal.getByRole("combobox").fill("reset workspace");
+  await page.keyboard.press("Enter");
+  const resetDialog = page.getByRole("dialog", { name: "Reset workspace" });
+  await expect(resetDialog).toBeVisible();
+  await resetDialog.getByRole("button", { name: "Reset workspace", exact: true }).click();
+  await expect(resetDialog.locator("#ws-lifecycle-error")).toBeVisible();
+  await resetDialog.getByRole("checkbox", { name: /Hard reset/ }).check();
+  await resetDialog.getByRole("button", { name: "Hard reset workspace", exact: true }).click();
+  await expect(resetDialog).toHaveCount(0);
+  expect(fs.readFileSync(peerReadme, "utf8")).toBe("# Lifecycle Demo\n");
+
+  // Delete the non-default peer worktree from its hover overlay -> switches back to default workspace.
+  const renamedWrap = sidebar.locator('.mc-card-wrap[data-hover-kind="workspace"]', { hasText: "feat/ui-renamed" });
+  await renamedWrap.hover();
+  await renamedWrap.getByRole("button", { name: "Delete workspace…" }).click();
+  const deleteDialog = page.getByRole("dialog", { name: "Delete workspace" });
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog.getByRole("button", { name: "Delete workspace", exact: true }).click();
+  await expect(deleteDialog).toHaveCount(0);
+  await expect(renamedWrap).toHaveCount(0);
+  await expect(page.locator(".mc-ws-pill").first()).not.toContainText("feat/ui-renamed");
+});

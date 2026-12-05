@@ -103,6 +103,7 @@ pub fn update(
     .to_array()
   cmds.push(@browser.sync_studio_editor_cmd(next, emit))
   cmds.push(@browser.sync_sidebar_splitter_cmd(emit))
+  cmds.push(@browser.sync_sidebar_hover_cmd(emit))
   cmds.push(@browser.sync_diagram_pan_cmd())
   (next, @cmd.batch(cmds))
 }
@@ -223,6 +224,7 @@ pub fn app(
         @cmd.batch([
           @connection.run_connection_cmd(connection, emit),
           @browser.sync_sidebar_splitter_cmd(emit),
+          @browser.sync_sidebar_hover_cmd(emit),
           @browser.sync_diagram_pan_cmd(),
         ]),
       )

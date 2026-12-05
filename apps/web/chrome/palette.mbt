@@ -242,6 +242,10 @@ fn palette_entry(
       attrs.aria_keyshortcuts(Shortcut::GoForward.aria(mac~)) |> ignore
     OpenProject(_)
     | OpenWorkspace(_, _)
+    | CreateWorkspaceAction(_)
+    | RenameWorkspaceAction(_, _)
+    | ResetWorkspaceAction(_, _)
+    | DeleteWorkspaceAction(_, _)
     | RemoveProject(_)
     | AddProject
     | OpenSettings
@@ -291,8 +295,14 @@ fn palette_entry(
           @html.span(action.title()),
           shortcut_hint(ChangePrimarySidebar, mac~),
         ])
-      AddProject | OpenSettings | ToggleDiagnostics(_) | StopApp =>
-        @html.span(action.title())
+      AddProject
+      | CreateWorkspaceAction(_)
+      | RenameWorkspaceAction(_, _)
+      | ResetWorkspaceAction(_, _)
+      | DeleteWorkspaceAction(_, _)
+      | OpenSettings
+      | ToggleDiagnostics(_)
+      | StopApp => @html.span(action.title())
     },
   )
 }

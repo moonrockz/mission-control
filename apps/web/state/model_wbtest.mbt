@@ -193,6 +193,50 @@ fn TestApp::record_call(
         },
         failure: msg => send(DiagnosticsFailed(msg)),
       })
+    CreateWorkspace(req) =>
+      self.calls.push({
+        route: @app.wire_name("create_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(v)), msg => {
+            send(WorkspaceMutationFailed(msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(msg)),
+      })
+    RenameWorkspace(req) =>
+      self.calls.push({
+        route: @app.wire_name("rename_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(v)), msg => {
+            send(WorkspaceMutationFailed(msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(msg)),
+      })
+    ResetWorkspace(req) =>
+      self.calls.push({
+        route: @app.wire_name("reset_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(v)), msg => {
+            send(WorkspaceMutationFailed(msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(msg)),
+      })
+    DeleteWorkspace(req) =>
+      self.calls.push({
+        route: @app.wire_name("delete_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(v)), msg => {
+            send(WorkspaceMutationFailed(msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(msg)),
+      })
     Stop =>
       self.calls.push({
         route: @app.wire_name("stop_app"),

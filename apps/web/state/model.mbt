@@ -59,6 +59,8 @@ pub(all) enum Dialog {
   Palette(query~ : String, selected~ : ActionId?)
   /// Floating access code / token entry dialog for reconnecting to the server.
   ReconnectDialog(ReconnectDraft)
+  /// Modal dialog for Git worktree lifecycle mutations (create, rename, reset, delete).
+  WorkspaceLifecycleDialog(WorkspaceDialogState)
 }
 
 ///|
@@ -81,6 +83,7 @@ pub(all) enum DialogElement {
   StopElement
   PaletteElement
   ReconnectElement
+  WorkspaceLifecycleElement
 }
 
 ///|
@@ -97,6 +100,7 @@ pub fn DialogElement::id(self : DialogElement) -> String {
     StopElement => "stop-dialog"
     PaletteElement => "palette"
     ReconnectElement => "reconnect-dialog"
+    WorkspaceLifecycleElement => "workspace-lifecycle-dialog"
   }
 }
 
@@ -117,6 +121,7 @@ fn Dialog::element(self : Dialog) -> DialogElement? {
     ConfirmStop => Some(StopElement)
     Palette(..) => Some(PaletteElement)
     ReconnectDialog(_) => Some(ReconnectElement)
+    WorkspaceLifecycleDialog(_) => Some(WorkspaceLifecycleElement)
   }
 }
 
@@ -425,6 +430,8 @@ pub struct Model {
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
   /// Bounded server/client diagnostics monitor state.
   diagnostics : DiagnosticsState
+  /// Active viewport-positioned hover detail popover for a primary sidebar card.
+  sidebar_hover : SidebarHoverPopover?
 }
 
 ///|
@@ -513,6 +520,7 @@ pub fn Model::Model(
     history: NavHistory(initial_target),
     mockups: [],
     diagnostics: DiagnosticsState::initial(),
+    sidebar_hover: None,
   }
 }
 
@@ -611,6 +619,24 @@ pub fn Model::active_workspace_value(self : Model) -> @app.Workspace? {
         None => Some(set.default_workspace())
       }
     _ => None
+  }
+}
+
+///|
+/// Reports whether `workspace_id` is the primary (default) checkout of `project_id`
+/// (failing closed to `true` until the workspace set has loaded).
+pub fn Model::is_default_workspace(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+) -> Bool {
+  match self.workspace_load(project_id) {
+    Some(Ready(Populated(set))) =>
+      match set.workspaces().get(0) {
+        Some(primary) => primary.id == workspace_id
+        None => true
+      }
+    _ => true
   }
 }
 
@@ -1286,6 +1312,30 @@ pub(all) enum Msg {
   DiagnosticsPauseToggled
   /// Clears client-side diagnostic entries.
   DiagnosticsCleared
+  /// Updates the worktree path input in `CreateWorktree`.
+  WorkspaceDialogPathTyped(String)
+  /// Updates the branch name input in `CreateWorktree`.
+  WorkspaceDialogBranchTyped(String)
+  /// Updates the optional start-point input in `CreateWorktree`.
+  WorkspaceDialogStartPointTyped(String)
+  /// Updates the new branch name input in `RenameBranch`.
+  WorkspaceDialogNewBranchTyped(String)
+  /// Updates the optional target ref input in `ResetWorktree`.
+  WorkspaceDialogTargetTyped(String)
+  /// Toggles the `hard` reset opt-in flag in `ResetWorktree`.
+  WorkspaceDialogHardToggled(Bool)
+  /// Toggles the `force` delete opt-in flag in `DeleteWorktree`.
+  WorkspaceDialogForceToggled(Bool)
+  /// Submits the open workspace lifecycle modal dialog.
+  WorkspaceDialogSubmitted
+  /// The server completed a workspace lifecycle mutation (`create`, `rename`, `reset`, `delete`).
+  WorkspaceMutated(@app.WorkspaceMutation)
+  /// The server refused a workspace lifecycle mutation.
+  WorkspaceMutationFailed(String)
+  /// Displays the floating primary sidebar card detail popover at measured viewport coords.
+  SidebarHoverShown(SidebarHoverPopover)
+  /// Dismisses the floating primary sidebar card detail popover.
+  SidebarHoverCleared
 }
 
 ///|
@@ -1308,6 +1358,10 @@ pub(all) enum ServerCall {
   RecordOpenWorkspace(@app.WorkspaceRef)
   Remove(@app.ProjectId)
   ReadDiagnostics
+  CreateWorkspace(@app.CreateWorkspace)
+  RenameWorkspace(@app.RenameWorkspace)
+  ResetWorkspace(@app.ResetWorkspace)
+  DeleteWorkspace(@app.DeleteWorkspace)
   Stop
 }
 
@@ -1816,7 +1870,7 @@ fn Model::open_dialog(self : Model, dialog : Dialog) -> (Model, Array[Effect]) {
   guard self.dialog is NoDialog && dialog.element() is Some(element) else {
     (self, [])
   }
-  ({ ..self, dialog, }, [ShowDialog(element)])
+  ({ ..self, dialog, sidebar_hover: None, }, [ShowDialog(element)])
 }
 
 ///|
@@ -1857,7 +1911,16 @@ fn Model::end(
       (closed, effects)
     }
   }
-  ({ ..model, connection, notice: None, diagram_overlay: None, }, effects)
+  (
+    {
+      ..model,
+      connection,
+      notice: None,
+      diagram_overlay: None,
+      sidebar_hover: None,
+    },
+    effects,
+  )
 }
 
 ///|
@@ -1894,6 +1957,34 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
     OpenProject(project) => self.show(project.id, record=true)
     OpenWorkspace(project, workspace) =>
       self.show_workspace(project.id, workspace.id, record=true)
+    CreateWorkspaceAction(project) => {
+      let (next, effects) = self.open_dialog(
+        WorkspaceLifecycleDialog(WorkspaceDialogState::create(project)),
+      )
+      (next, [..effects, FocusElementId(workspace_dialog_primary_input_id)])
+    }
+    RenameWorkspaceAction(project, workspace) => {
+      let (next, effects) = self.open_dialog(
+        WorkspaceLifecycleDialog(
+          WorkspaceDialogState::rename(project, workspace),
+        ),
+      )
+      (next, [..effects, FocusElementId(workspace_dialog_primary_input_id)])
+    }
+    ResetWorkspaceAction(project, workspace) => {
+      let (next, effects) = self.open_dialog(
+        WorkspaceLifecycleDialog(
+          WorkspaceDialogState::reset(project, workspace),
+        ),
+      )
+      (next, [..effects, FocusElementId(workspace_dialog_primary_input_id)])
+    }
+    DeleteWorkspaceAction(project, workspace) =>
+      self.open_dialog(
+        WorkspaceLifecycleDialog(
+          WorkspaceDialogState::delete(project, workspace),
+        ),
+      )
     AddProject => self.open_dialog(Dialog::add())
     RemoveProject(project) => {
       let (model, effects) = self.dismiss_notice()
@@ -1921,7 +2012,12 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         None => Appearance
       }
       (
-        { ..self, settings: Open(initial_tab), diagram_overlay: None, },
+        {
+          ..self,
+          settings: Open(initial_tab),
+          diagram_overlay: None,
+          sidebar_hover: None,
+        },
         [FocusSettingsBack],
       )
     }
@@ -1970,7 +2066,10 @@ fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
       (next, [HideDialog(PaletteElement), ..effects, KeepFocus])
     }
     // These dialogs are over each control.
-    AddDialog(..) | ConfirmStop | ReconnectDialog(_) => (self, [])
+    AddDialog(..)
+    | ConfirmStop
+    | ReconnectDialog(_)
+    | WorkspaceLifecycleDialog(_) => (self, [])
   }
 }
 
@@ -2171,6 +2270,25 @@ fn record_client_diagnostic(
           source=ClientAction,
           severity=Error,
           name="rpc.list_diagnostics",
+          summary=err,
+          ok=false,
+        ),
+      )
+    WorkspaceMutated(mutation) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Info,
+          name="workspace.\{mutation.action}",
+          summary=mutation.detail,
+        ),
+      )
+    WorkspaceMutationFailed(err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.workspace_lifecycle",
           summary=err,
           ok=false,
         ),
@@ -2968,6 +3086,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         settings: Open(tab),
         diagram_overlay: None,
         brand_error: None,
+        sidebar_hover: None,
       }
       if tab == Mounts {
         let (next, src_effects) = base.ensure_active_sources(force=true)
@@ -3199,6 +3318,191 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, diagnostics: model.diagnostics.toggle_pause(), }, [])
     DiagnosticsCleared =>
       ({ ..model, diagnostics: model.diagnostics.clear_client(), }, [])
+    WorkspaceDialogPathTyped(path) =>
+      match model.dialog {
+        WorkspaceLifecycleDialog(state) =>
+          (
+            {
+              ..model,
+              dialog: WorkspaceLifecycleDialog(state.with_path(path)),
+            },
+            [],
+          )
+        _ => (model, [])
+      }
+    WorkspaceDialogBranchTyped(branch) =>
+      match model.dialog {
+        WorkspaceLifecycleDialog(state) =>
+          (
+            {
+              ..model,
+              dialog: WorkspaceLifecycleDialog(state.with_branch(branch)),
+            },
+            [],
+          )
+        _ => (model, [])
+      }
+    WorkspaceDialogStartPointTyped(start_point) =>
+      match model.dialog {
+        WorkspaceLifecycleDialog(state) =>
+          (
+            {
+              ..model,
+              dialog: WorkspaceLifecycleDialog(
+                state.with_start_point(start_point),
+              ),
+            },
+            [],
+          )
+        _ => (model, [])
+      }
+    WorkspaceDialogNewBranchTyped(new_branch) =>
+      match model.dialog {
+        WorkspaceLifecycleDialog(state) =>
+          (
+            {
+              ..model,
+              dialog: WorkspaceLifecycleDialog(
+                state.with_new_branch(new_branch),
+              ),
+            },
+            [],
+          )
+        _ => (model, [])
+      }
+    WorkspaceDialogTargetTyped(target) =>
+      match model.dialog {
+        WorkspaceLifecycleDialog(state) =>
+          (
+            {
+              ..model,
+              dialog: WorkspaceLifecycleDialog(state.with_target(target)),
+            },
+            [],
+          )
+        _ => (model, [])
+      }
+    WorkspaceDialogHardToggled(hard) =>
+      match model.dialog {
+        WorkspaceLifecycleDialog(state) =>
+          (
+            {
+              ..model,
+              dialog: WorkspaceLifecycleDialog(state.with_hard(hard)),
+            },
+            [],
+          )
+        _ => (model, [])
+      }
+    WorkspaceDialogForceToggled(force) =>
+      match model.dialog {
+        WorkspaceLifecycleDialog(state) =>
+          (
+            {
+              ..model,
+              dialog: WorkspaceLifecycleDialog(state.with_force(force)),
+            },
+            [],
+          )
+        _ => (model, [])
+      }
+    WorkspaceDialogSubmitted =>
+      match model.dialog {
+        WorkspaceLifecycleDialog(state) => {
+          guard !(state.phase is WsSubmitting) && model.connection is Connected else {
+            return (model, [])
+          }
+          if state.kind is DeleteWorktree(project~, workspace~, ..) &&
+            model.is_default_workspace(project.id, workspace.id) {
+            return (
+              {
+                ..model,
+                dialog: WorkspaceLifecycleDialog(
+                  state.refused(
+                    "The project's default workspace cannot be deleted.",
+                  ),
+                ),
+              },
+              [],
+            )
+          }
+          match state.build_call() {
+            Ok(call) =>
+              (
+                {
+                  ..model,
+                  dialog: WorkspaceLifecycleDialog(state.submitting()),
+                },
+                [Call(call)],
+              )
+            Err(message) =>
+              (
+                {
+                  ..model,
+                  dialog: WorkspaceLifecycleDialog(state.refused(message)),
+                },
+                [],
+              )
+          }
+        }
+        _ => (model, [])
+      }
+    WorkspaceMutated(mutation) => {
+      let (base, close_effects) = match model.dialog {
+        WorkspaceLifecycleDialog(_) => model.close_dialog()
+        _ => (model, [])
+      }
+      let (reconciled, ws_effects) = base.apply_workspaces(
+        mutation.project,
+        mutation.workspaces,
+      )
+      let effects : Array[Effect] = [..close_effects, ..ws_effects]
+      let mut final_model = reconciled
+      if mutation.action == "create" && mutation.workspace is Some(new_ws) {
+        let (opened, open_effects) = final_model.show_workspace(
+          mutation.project,
+          new_ws,
+          record=true,
+        )
+        final_model = opened
+        effects.append(open_effects)
+      } else if mutation.action == "reset" && mutation.workspace is Some(ws_id) {
+        if final_model.active_workspace_id() == Some(ws_id) {
+          let (refreshed, refresh_effects) = final_model.ensure_sources(
+            mutation.project,
+            ws_id,
+            force=true,
+          )
+          final_model = refreshed
+          effects.append(refresh_effects)
+        }
+      }
+      (final_model, effects)
+    }
+    WorkspaceMutationFailed(message) =>
+      match model.dialog {
+        WorkspaceLifecycleDialog(state) =>
+          (
+            {
+              ..model,
+              dialog: WorkspaceLifecycleDialog(state.refused(message)),
+            },
+            [],
+          )
+        _ => (model.show_failure(message), [])
+      }
+    SidebarHoverShown(popover) =>
+      if model.dialog is NoDialog && model.settings is Closed {
+        ({ ..model, sidebar_hover: Some(popover), }, [])
+      } else {
+        (model, [])
+      }
+    SidebarHoverCleared =>
+      if model.sidebar_hover is Some(_) {
+        ({ ..model, sidebar_hover: None, }, [])
+      } else {
+        (model, [])
+      }
   }
 }
 

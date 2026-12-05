@@ -119,6 +119,10 @@ pub fn workflow_item_trigger_id(Perspective, PlanView, WorkflowItemId) -> String
 
 pub fn workflow_stages_for_live(MockupWorkspace, @app.WorkspaceSdlc?) -> ReadOnlyArray[StageSpec]
 
+pub fn workspace_branch_name(@app.Workspace) -> String
+
+pub let workspace_dialog_primary_input_id : String
+
 pub fn workspace_position_label(@app.Position) -> String
 
 pub fn workspace_primary_label(@app.Workspace) -> String
@@ -202,6 +206,10 @@ pub fn WarningCountError::to_repr(Self) -> @debug.Repr
 pub(all) enum Action {
   OpenProject(@app.Project)
   OpenWorkspace(@app.Project, @app.Workspace)
+  CreateWorkspaceAction(@app.Project)
+  RenameWorkspaceAction(@app.Project, @app.Workspace)
+  ResetWorkspaceAction(@app.Project, @app.Workspace)
+  DeleteWorkspaceAction(@app.Project, @app.Workspace)
   AddProject
   RemoveProject(@app.Project)
   SetPerspective(Perspective)
@@ -235,6 +243,10 @@ pub fn ActionGroup::to_repr(Self) -> @debug.Repr
 pub(all) enum ActionId {
   OpenId(@app.ProjectId)
   OpenWorkspaceId(@app.ProjectId, @app.WorkspaceId)
+  CreateWorkspaceId(@app.ProjectId)
+  RenameWorkspaceId(@app.ProjectId, @app.WorkspaceId)
+  ResetWorkspaceId(@app.ProjectId, @app.WorkspaceId)
+  DeleteWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   AddId
   RemoveId(@app.ProjectId)
   PerspectiveId(Perspective)
@@ -590,6 +602,7 @@ pub(all) enum Dialog {
   ConfirmStop
   Palette(query~ : String, selected~ : ActionId?)
   ReconnectDialog(@reconnect.ReconnectDraft)
+  WorkspaceLifecycleDialog(WorkspaceDialogState)
 }
 pub fn Dialog::add() -> Self
 pub fn Dialog::equal(Self, Self) -> Bool
@@ -602,6 +615,7 @@ pub(all) enum DialogElement {
   StopElement
   PaletteElement
   ReconnectElement
+  WorkspaceLifecycleElement
 }
 pub fn DialogElement::equal(Self, Self) -> Bool
 pub fn DialogElement::id(Self) -> String
@@ -1018,6 +1032,7 @@ pub struct Model {
   history : NavHistory
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
   diagnostics : DiagnosticsState
+  sidebar_hover : SidebarHoverPopover?
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, brand? : BrandConfig) -> Self
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
@@ -1036,6 +1051,7 @@ pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
+pub fn Model::is_default_workspace(Self, @app.ProjectId, @app.WorkspaceId) -> Bool
 pub fn Model::is_open_multi_workspace(Self, @app.ProjectId) -> Bool
 pub fn Model::is_over(Self) -> Bool
 pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
@@ -1181,6 +1197,18 @@ pub(all) enum Msg {
   DiagnosticsQueryChanged(String)
   DiagnosticsPauseToggled
   DiagnosticsCleared
+  WorkspaceDialogPathTyped(String)
+  WorkspaceDialogBranchTyped(String)
+  WorkspaceDialogStartPointTyped(String)
+  WorkspaceDialogNewBranchTyped(String)
+  WorkspaceDialogTargetTyped(String)
+  WorkspaceDialogHardToggled(Bool)
+  WorkspaceDialogForceToggled(Bool)
+  WorkspaceDialogSubmitted
+  WorkspaceMutated(@app.WorkspaceMutation)
+  WorkspaceMutationFailed(String)
+  SidebarHoverShown(SidebarHoverPopover)
+  SidebarHoverCleared
 }
 
 #derive(Eq, @debug.Debug)
@@ -1438,6 +1466,10 @@ pub(all) enum ServerCall {
   RecordOpenWorkspace(@app.WorkspaceRef)
   Remove(@app.ProjectId)
   ReadDiagnostics
+  CreateWorkspace(@app.CreateWorkspace)
+  RenameWorkspace(@app.RenameWorkspace)
+  ResetWorkspace(@app.ResetWorkspace)
+  DeleteWorkspace(@app.DeleteWorkspace)
   Stop
 }
 pub fn ServerCall::equal(Self, Self) -> Bool
@@ -1482,6 +1514,25 @@ pub fn Shortcut::not_equal(Self, Self) -> Bool
 pub fn Shortcut::of_key(key~ : String, code~ : String, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, composing~ : Bool, mac~ : Bool, typing? : Bool) -> Self?
 pub fn Shortcut::text(Self, mac~ : Bool) -> String
 pub fn Shortcut::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SidebarHoverPopover {
+  target : SidebarHoverTarget
+  top_px : Int32
+  left_px : Int32
+}
+pub fn SidebarHoverPopover::equal(Self, Self) -> Bool
+pub fn SidebarHoverPopover::not_equal(Self, Self) -> Bool
+pub fn SidebarHoverPopover::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SidebarHoverTarget {
+  HoveredProject(@app.ProjectId)
+  HoveredWorkspace(@app.ProjectId, @app.WorkspaceId)
+}
+pub fn SidebarHoverTarget::equal(Self, Self) -> Bool
+pub fn SidebarHoverTarget::not_equal(Self, Self) -> Bool
+pub fn SidebarHoverTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SidebarWidth {
@@ -1699,6 +1750,50 @@ pub fn WorkflowPreset::not_equal(Self, Self) -> Bool
 pub fn WorkflowPreset::summary(Self) -> String
 pub fn WorkflowPreset::title(Self) -> String
 pub fn WorkflowPreset::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceDialogKind {
+  CreateWorktree(project~ : @app.Project, path~ : String, branch~ : String, start_point~ : String)
+  RenameBranch(project~ : @app.Project, workspace~ : @app.Workspace, new_branch~ : String)
+  ResetWorktree(project~ : @app.Project, workspace~ : @app.Workspace, target~ : String, hard~ : Bool)
+  DeleteWorktree(project~ : @app.Project, workspace~ : @app.Workspace, force~ : Bool)
+}
+pub fn WorkspaceDialogKind::equal(Self, Self) -> Bool
+pub fn WorkspaceDialogKind::not_equal(Self, Self) -> Bool
+pub fn WorkspaceDialogKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceDialogPhase {
+  WsEditing
+  WsSubmitting
+  WsRefused(String)
+}
+pub fn WorkspaceDialogPhase::equal(Self, Self) -> Bool
+pub fn WorkspaceDialogPhase::not_equal(Self, Self) -> Bool
+pub fn WorkspaceDialogPhase::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkspaceDialogState {
+  kind : WorkspaceDialogKind
+  phase : WorkspaceDialogPhase
+}
+pub fn WorkspaceDialogState::build_call(Self) -> Result[ServerCall, String]
+pub fn WorkspaceDialogState::create(@app.Project) -> Self
+pub fn WorkspaceDialogState::delete(@app.Project, @app.Workspace) -> Self
+pub fn WorkspaceDialogState::equal(Self, Self) -> Bool
+pub fn WorkspaceDialogState::not_equal(Self, Self) -> Bool
+pub fn WorkspaceDialogState::refused(Self, String) -> Self
+pub fn WorkspaceDialogState::rename(@app.Project, @app.Workspace) -> Self
+pub fn WorkspaceDialogState::reset(@app.Project, @app.Workspace) -> Self
+pub fn WorkspaceDialogState::submitting(Self) -> Self
+pub fn WorkspaceDialogState::to_repr(Self) -> @debug.Repr
+pub fn WorkspaceDialogState::with_branch(Self, String) -> Self
+pub fn WorkspaceDialogState::with_force(Self, Bool) -> Self
+pub fn WorkspaceDialogState::with_hard(Self, Bool) -> Self
+pub fn WorkspaceDialogState::with_new_branch(Self, String) -> Self
+pub fn WorkspaceDialogState::with_path(Self, String) -> Self
+pub fn WorkspaceDialogState::with_start_point(Self, String) -> Self
+pub fn WorkspaceDialogState::with_target(Self, String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceLoad {

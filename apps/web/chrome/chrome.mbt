@@ -158,8 +158,10 @@ pub fn screen(
       status_bar(model, emit),
       // A dialog must be in the page before a command opens it.
       add_dialog(model, emit),
+      workspace_lifecycle_dialog(model, emit),
       stop_dialog(model, emit),
       reconnect_dialog(model, emit),
+      sidebar_hover_popover_view(model),
       diagram_overlay,
       palette(model, emit, mac~),
     ],
@@ -250,6 +252,11 @@ fn sidebar_parts(
         ),
         @rui.sidebar_group_content(
           @rui.sidebar_menu(
+            attrs=if close_sheet is None {
+              @html.Attrs::build().data_set("mc-sidebar-hover", "true")
+            } else {
+              @html.Attrs::build()
+            },
             style=["gap:0.25rem"],
             project_rows(model, act, toggle=id => emit(ProjectTreeToggled(id))),
           ),
@@ -375,6 +382,9 @@ fn project_rows(
       grade=if expanded { None } else { project_grade },
       summary=if expanded { None } else { project_summary },
       live_mounts=if expanded { None } else { active_live_mounts },
+      hover_actions=project_card_hover_actions(
+        project, active_for_project, expanded, model, act,
+      ),
       on_click=if has_multi { toggle(project.id) } else { act(open) },
     )
     if expanded {
@@ -385,11 +395,15 @@ fn project_rows(
             let is_active = active_ws_id == Some(ws.id)
             let (ws_grade, ws_summary) = live_sidebar_telemetry(model, ws)
             rows[ws_action.id().key()] = workspace_row(
+              project,
               ws,
               is_active~,
               grade=ws_grade,
               summary=ws_summary,
               live_mounts=live_available_mounts(model.sources_load(ws.id)),
+              hover_actions=workspace_card_hover_actions(
+                project, ws, model, act,
+              ),
               on_click=act(ws_action),
             )
           }
@@ -574,11 +588,13 @@ fn workspace_metrics_row(
 /// Row 2: active workflow item context
 /// Row 3: compact preview telemetry strip
 fn workspace_row(
+  project : @app.Project,
   workspace : @app.Workspace,
   is_active~ : Bool,
   grade~ : Grade?,
   summary~ : WorkspaceSummary?,
   live_mounts~ : Int32? = None,
+  hover_actions~ : @html.Html = @html.nothing,
   on_click~ : @cmd.Cmd,
 ) -> @html.Html {
   let attrs = @html.Attrs::build()
@@ -656,39 +672,49 @@ fn workspace_row(
   let ws_weight = if is_active { "600" } else { "500" }
   @rui.sidebar_menu_item(
     class="mc-ws-rail",
-    @rui.sidebar_menu_button(
-      is_active~,
-      class="mc-ws-card",
-      title="\{workspace.name} — \{workspace.path}",
-      attrs~,
-      on_click~,
-      style=[
-        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.2rem;height:auto;padding:0.45rem 0.55rem",
-      ],
-      @html.span(
-        style=["display:flex;flex-direction:column;gap:0.2rem;min-width:0"],
-        [
+    @html.div(
+      class="mc-card-wrap",
+      attrs=@html.Attrs::build()
+        .data_set("hover-kind", "workspace")
+        .data_set("project-id", project.id.to_string())
+        .data_set("workspace-id", workspace.id.to_string()),
+      [
+        @rui.sidebar_menu_button(
+          is_active~,
+          class="mc-ws-card",
+          title="\{workspace.name} — \{workspace.path}",
+          attrs~,
+          on_click~,
+          style=[
+            "flex-direction:column;align-items:stretch;justify-content:center;gap:0.2rem;height:auto;padding:0.45rem 0.55rem",
+          ],
           @html.span(
-            style=["display:flex;align-items:center;gap:0.4rem;min-width:0"],
+            style=["display:flex;flex-direction:column;gap:0.2rem;min-width:0"],
             [
               @html.span(
-                class=pos_class,
-                @assets.position_icon(workspace.position, size=Md),
-              ),
-              @html.span(
-                class="mc-cut",
-                style=[
-                  "flex:1 1 auto;font-size:0.78125rem;line-height:1.125rem;font-weight:\{ws_weight}",
+                style=["display:flex;align-items:center;gap:0.4rem;min-width:0"],
+                [
+                  @html.span(
+                    class=pos_class,
+                    @assets.position_icon(workspace.position, size=Md),
+                  ),
+                  @html.span(
+                    class="mc-cut",
+                    style=[
+                      "flex:1 1 auto;font-size:0.78125rem;line-height:1.125rem;font-weight:\{ws_weight}",
+                    ],
+                    primary_label,
+                  ),
+                  trailing,
                 ],
-                primary_label,
               ),
-              trailing,
+              context_row,
+              metrics_row,
             ],
           ),
-          context_row,
-          metrics_row,
-        ],
-      ),
+        ),
+        hover_actions,
+      ],
     ),
   )
 }
@@ -706,6 +732,7 @@ fn project_row(
   grade~ : Grade?,
   summary~ : WorkspaceSummary?,
   live_mounts~ : Int32? = None,
+  hover_actions~ : @html.Html = @html.nothing,
   on_click~ : @cmd.Cmd,
 ) -> @html.Html {
   let attrs = @html.Attrs::build()
@@ -848,51 +875,60 @@ fn project_row(
   }
   let proj_weight = if is_open { "600" } else { "500" }
   @rui.sidebar_menu_item(
-    @rui.sidebar_menu_button(
-      is_active=is_open && !expanded,
-      class=card_class,
-      title=project.path,
-      attrs~,
-      on_click~,
-      style=[
-        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.2rem;height:auto;padding:0.45rem 0.55rem",
-      ],
-      @html.span(
-        style=["display:flex;flex-direction:column;gap:0.2rem;min-width:0"],
-        [
+    @html.div(
+      class="mc-card-wrap",
+      attrs=@html.Attrs::build()
+        .data_set("hover-kind", "project")
+        .data_set("project-id", project.id.to_string()),
+      [
+        @rui.sidebar_menu_button(
+          is_active=is_open && !expanded,
+          class=card_class,
+          title=project.path,
+          attrs~,
+          on_click~,
+          style=[
+            "flex-direction:column;align-items:stretch;justify-content:center;gap:0.2rem;height:auto;padding:0.45rem 0.55rem",
+          ],
           @html.span(
-            style=["display:flex;align-items:center;gap:0.4rem;min-width:0"],
+            style=["display:flex;flex-direction:column;gap:0.2rem;min-width:0"],
             [
-              chevron,
               @html.span(
-                class=backend_glyph_class,
-                @assets.project_backend_icon(project.backend, size=Lg),
-              ),
-              @html.span(
-                class="mc-cut",
-                style=[
-                  "flex:1 1 auto;font-size:0.8125rem;line-height:1.15rem;font-weight:\{proj_weight}",
-                ],
-                project.title.to_string(),
-              ),
-              match project.parent {
-                Some(parent) =>
+                style=["display:flex;align-items:center;gap:0.4rem;min-width:0"],
+                [
+                  chevron,
+                  @html.span(
+                    class=backend_glyph_class,
+                    @assets.project_backend_icon(project.backend, size=Lg),
+                  ),
                   @html.span(
                     class="mc-cut",
                     style=[
-                      "flex:0 3 auto;font-size:0.75rem;color:var(--rui-muted-foreground)",
+                      "flex:1 1 auto;font-size:0.8125rem;line-height:1.15rem;font-weight:\{proj_weight}",
                     ],
-                    parent,
-                  )
-                None => @html.nothing
-              },
-              trailing,
+                    project.title.to_string(),
+                  ),
+                  match project.parent {
+                    Some(parent) =>
+                      @html.span(
+                        class="mc-cut",
+                        style=[
+                          "flex:0 3 auto;font-size:0.75rem;color:var(--rui-muted-foreground)",
+                        ],
+                        parent,
+                      )
+                    None => @html.nothing
+                  },
+                  trailing,
+                ],
+              ),
+              subtitle,
+              metrics_row,
             ],
           ),
-          subtitle,
-          metrics_row,
-        ],
-      ),
+        ),
+        hover_actions,
+      ],
     ),
   )
 }

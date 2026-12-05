@@ -20,6 +20,8 @@ using @state {
   type Shortcut,
   type SidebarWidth,
   type SourcesLoad,
+  type WorkspaceDialogPhase,
+  type WorkspaceDialogState,
   type WorkspaceSummary,
   actions,
   add_path_id,
@@ -31,6 +33,7 @@ using @state {
   min_sidebar_width,
   perspective_panel_id,
   sidebar_splitter_key,
+  workspace_dialog_primary_input_id,
   workspace_primary_label,
 }
 

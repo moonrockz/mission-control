@@ -1067,7 +1067,11 @@ async fn App::delete_workspace(
   let (_, domain_ws, _) = entry.reconcile(obs)
   let ws_root : @core.FolderPath = match domain_ws {
     Populated(set) => {
-      if set.default_id() == request.workspace.workspace {
+      let is_main = match set.workspaces().get(0) {
+        Some(primary) => primary.id == request.workspace.workspace
+        None => false
+      }
+      if is_main {
         raise Refusal(
           "Refused to delete the default workspace of this repository.",
         )

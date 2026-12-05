@@ -1413,12 +1413,17 @@ async test "create_workspace, rename_workspace, reset_workspace, and delete_work
         app.call(@app.reset_workspace.name(), hard_reset.to_json()),
       )
       assert_eq(reset_ok.action, "reset")
-      // Deleting the default workspace is refused.
+      // Opening the linked worktree makes it most-recently-opened, yet deleting the
+      // primary checkout must still be refused and deleting the linked worktree must succeed.
+      let open_wt : @app.WorkspaceRef = { project: proj_id, workspace: wt_id, }
+      ignore(app.call(@app.open_workspace.name(), open_wt.to_json()))
+      // Deleting the default/primary workspace is refused.
       guard reset_ok.workspaces is Populated(set) else {
         fail("expected Populated workspaces")
       }
+      let primary_id = set.workspaces()[0].id
       let bad_del : @app.DeleteWorkspace = {
-        workspace: { project: proj_id, workspace: set.default_id(), },
+        workspace: { project: proj_id, workspace: primary_id, },
         force: false,
       }
       let refused_default : Result[Json, Error] = Ok(

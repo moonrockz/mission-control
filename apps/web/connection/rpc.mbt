@@ -132,6 +132,34 @@ pub fn start_server_call(
         snapshot => send(@state.DiagnosticsLoaded(snapshot)),
         error => send(@state.DiagnosticsFailed(failure_text(error))),
       )
+    CreateWorkspace(req) =>
+      client.invoke_with_callbacks(
+        @app.create_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(mutation)),
+        error => send(@state.WorkspaceMutationFailed(failure_text(error))),
+      )
+    RenameWorkspace(req) =>
+      client.invoke_with_callbacks(
+        @app.rename_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(mutation)),
+        error => send(@state.WorkspaceMutationFailed(failure_text(error))),
+      )
+    ResetWorkspace(req) =>
+      client.invoke_with_callbacks(
+        @app.reset_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(mutation)),
+        error => send(@state.WorkspaceMutationFailed(failure_text(error))),
+      )
+    DeleteWorkspace(req) =>
+      client.invoke_with_callbacks(
+        @app.delete_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(mutation)),
+        error => send(@state.WorkspaceMutationFailed(failure_text(error))),
+      )
     Stop =>
       client.invoke_with_callbacks(
         @app.stop_app,

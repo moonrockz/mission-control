@@ -171,6 +171,8 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(CloseInspector)
         } else if self.diagnostics.open {
           Some(DiagnosticsClosed)
+        } else if self.sidebar_hover is Some(_) {
+          Some(SidebarHoverCleared)
         } else {
           None
         }
