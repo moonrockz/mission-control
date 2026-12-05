@@ -105,11 +105,15 @@ WHEN the user opens Settings, the UI SHALL display a full-page overlay with `Bac
 - **THEN** the Settings overlay closes and returns to the active workspace perspective
 
 ### Requirement: Live workspace switching
-WHILE an open project has one or more workspaces, the UI SHALL render peer workspaces in the sidebar as minimal cards with glyphs, branch-first labels, rollup grade badges, and collapsible disclosure (omitting full paths from sidebar rows), and SHALL call `open_workspace` and update `#/projects/<project-urn>/workspaces/<workspace-urn>` on selection.
+WHILE an open project has one or more workspaces, the UI SHALL render peer workspaces in the sidebar as minimal cards with glyphs, branch-first labels, rollup grade badges, active context and compact preview summary counts on Line 2, and collapsible disclosure (keeping full paths in tooltips and the header), and SHALL call `open_workspace` and update `#/projects/<project-urn>/workspaces/<workspace-urn>` on selection.
 
 #### Scenario: Switch between Git worktree workspaces in the UI
 - **WHEN** an open Git project has two peer workspaces and a user selects the second workspace in the sidebar or command palette
 - **THEN** the UI switches the active workspace, updates the URL hash to its URN, and keeps the open project
+
+#### Scenario: Workspace card Line 2 shows active context and summary counts
+- **WHEN** a present workspace card renders inside a multi-workspace project in the sidebar
+- **THEN** Line 2 displays the active workflow item context and compact telemetry counts instead of the raw worktree folder basename, while the full folder name and path remain available in the card tooltip
 
 #### Scenario: Collapse and expand a multi-workspace project tree
 - **WHEN** a user activates the disclosure control on an open multi-workspace project in the desktop sidebar or the mobile project sheet
