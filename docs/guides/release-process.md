@@ -58,12 +58,17 @@ The GitHub release also has the desktop app for three platforms.
 
 The merge changes `moon.mod` on `main`, so the Release workflow
 (`.github/workflows/release.yml`) runs. The jobs are `plan`, `validate`,
-`build-windows`, `build-desktop`, `build`, `smoke`, `smoke-desktop`,
+`binaries`, `build-desktop`, `build`, `smoke`, `smoke-desktop`,
 `smoke-engine`, `smoke-tests`, `publish` and `release`.
 
-- `build` cross-compiles four native binaries with
-  `moonx moonrockz/zig-cross@0.4.1`. Windows is built on a Windows runner. A
-  cross-built Windows binary reads its arguments wrongly.
+- `binaries` (`.github/workflows/binaries.yml`, which CI calls too) builds each
+  native binary in its own job, at the same time, with
+  `moonx scripts/dist.mbtx build-binary TARGET`. Five are built on Linux with
+  `moonx moonrockz/zig-cross@0.4.1`. Windows is built on a Windows runner,
+  because a cross-built Windows binary reads its arguments wrongly. `build`
+  downloads the binaries into `_build/binaries/` and packs them. Add a new
+  native target to the matrix of `binaries.yml` and to `scripts/dist.mbtx`
+  together.
 - `build-desktop` builds the app on a machine of each platform, and
   `mise run release:desktop` adds the files to `dist/` with one `desktop.json`.
   `smoke-desktop` installs the app from `dist/` with the command of the release

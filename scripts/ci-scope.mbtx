@@ -100,7 +100,7 @@ struct CommitId {
 ///|
 fn CommitId::CommitId(text : String) -> CommitId raise CommitError {
   guard text.length() == 40 &&
-    text.iter().all(c => c is ('0'..='9' | 'a'..='f')) &&
+    text.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) &&
     text.iter().any(c => c != '0') else {
     raise CommitError(text)
   }
@@ -335,7 +335,13 @@ fn needs_of(job : Map[String, @yaml.Yaml]) -> Array[String] {
   match job.get("needs") {
     Some(String(name)) => [name]
     Some(Array(names)) =>
-      names.filter_map(name => if name is String(name) { Some(name) } else { None })
+      names.filter_map(name => {
+        if name is String(name) {
+          Some(name)
+        } else {
+          None
+        }
+      })
     _ => []
   }
 }
@@ -362,9 +368,7 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
   setup.given1("the pull request changes {string}", fn(path : String) {
     self.paths.push(path)
   })
-  setup.given0("a pull request without a changed file", fn() {
-    self.paths = []
-  })
+  setup.given0("a pull request without a changed file", fn() { self.paths = [] })
   setup.when0("the script looks at the changes", fn() {
     self.changes = Some(Changes::of_paths(self.paths))
   })
@@ -409,9 +413,7 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
       .keys()
       .filter(name => !except.contains(name))
       .to_array()
-      .filter(name => {
-        condition_of(self.job(name, file)) != condition
-      })
+      .filter(name => condition_of(self.job(name, file)) != condition)
     @expect.expect(without).to_equal([])
   })
   setup.then3("the job {string} of {string} needs each other job, except:", fn(
@@ -455,6 +457,35 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
     }
     @expect.expect(actual).to_equal(runners)
   })
+  setup.then3("the job {string} of {string} calls {string}", fn(
+    name : String,
+    file : String,
+    workflow : String,
+  ) raise {
+    let actual = match self.job(name, file).get("uses") {
+      Some(String(text)) => text
+      _ => ""
+    }
+    @expect.expect(actual).to_equal(workflow)
+  })
+  setup.then3("the job {string} of {string} builds {string}", fn(
+    name : String,
+    file : String,
+    targets : String,
+  ) raise {
+    let rows = match self.job(name, file).get("strategy") {
+      Some(Map({ "matrix": Map({ "include": Array(rows), .. }), .. })) => rows
+      _ => []
+    }
+    let names = rows.filter_map(row => {
+      if row is Map({ "target": String(target), .. }) {
+        Some(target)
+      } else {
+        None
+      }
+    })
+    @expect.expect(names.join(",")).to_equal(targets)
+  })
 }
 
 ///|
@@ -472,6 +503,7 @@ async test "ci scope feature" {
   let workflows = {
     "ci.yml": jobs_of("ci.yml"),
     "release.yml": jobs_of("release.yml"),
+    "binaries.yml": jobs_of("binaries.yml"),
   }
   @moonspec.run_or_fail(
     () => ScopeWorld::{ workflows, paths: [], changes: None, base: None, },
@@ -535,9 +567,7 @@ async fn on_branch(
 ///|
 async test "a pull request is compared with main, also when main moved" {
   with_repository(async fn(dir) {
-    on_branch(dir, "work", () => {
-      commit(dir, "openspec/specs/a/spec.md", "# A")
-    })
+    on_branch(dir, "work", () => commit(dir, "openspec/specs/a/spec.md", "# A"))
     on_branch(dir, "main", () => commit(dir, "apps/other.mbt", "other"))
     merge_pull_request(dir)
     @expect.expect(changes_since(dir, MergeParent)).to_equal(Requirements)
@@ -584,7 +614,9 @@ async test "a base that the repository does not have gives a full run" {
 ///|
 async test "a commit with a path that is not ASCII has its real path" {
   with_repository(async fn(dir) {
-    on_branch(dir, "work", () => commit(dir, "openspec/specs/é ü/spec.md", "# A"))
+    on_branch(dir, "work", () => {
+      commit(dir, "openspec/specs/é ü/spec.md", "# A")
+    })
     merge_pull_request(dir)
     @expect.expect(changes_since(dir, MergeParent)).to_equal(Requirements)
   })

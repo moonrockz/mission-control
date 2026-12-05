@@ -9,7 +9,7 @@
 #   validate       runs lint, the tools tests and the version check of the tools family.
 #   build-windows  builds the windows-x64 executable natively. A cross-built Windows binary reads its
 #                  arguments wrongly.
-#   build          cross-builds the other four, packs dist-tools/ and attests the seven assets.
+#   build          builds the other four with zig, packs dist-tools/ and attests the seven assets.
 #   smoke          verifies each binary on its OS, and checks the Markdown schema on Linux.
 #   release        creates the GitHub release tools-vX.Y.Z from the dist-tools artifact. It is never
 #                  marked as the latest release, so releases/latest stays on the main CLI.
@@ -128,13 +128,14 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Build mission-control-tools natively for Windows
-        run: moon build apps/tools --target native --release
+        run: moonx scripts/dist.mbtx build-binary windows-x64 tools
 
+      # The artifact holds windows-x64/mission-control-tools.exe, the folder that pack reads.
       - name: Upload the executable
         uses: actions/upload-artifact@v4
         with:
-          name: tools-windows-x64-exe
-          path: _build/native/release/build/moonrockz/mission-control-tools/mission-control-tools.exe
+          name: binary-windows-x64
+          path: _build/binaries/
           if-no-files-found: error
           retention-days: 30
 
@@ -161,8 +162,8 @@ jobs:
       - name: Download the windows-x64 executable
         uses: actions/download-artifact@v4
         with:
-          name: tools-windows-x64-exe
-          path: _build/cross/windows-x64/native/release/build/moonrockz/mission-control-tools
+          name: binary-windows-x64
+          path: _build/binaries
 
       - name: Build the release outputs into dist-tools/
         run: mise run build:tools
