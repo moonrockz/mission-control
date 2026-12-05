@@ -1,0 +1,140 @@
+---
+title: Product layout
+summary: Module responsibilities, target constraints, ports, workspace boundaries, and local trial rules for Mission Control.
+order: 7
+---
+# Product layout
+
+This guide describes the modules of the Mission Control monorepo, their target
+constraints, their pure-core and boundary splits, and their workspace and trial
+rules. For the top-level directory overview, see `README.md`.
+
+## Packages (`pkgs/`)
+
+### `pkgs/contracts` (`moonrockz/mission-control-contracts`)
+
+Holds the commands the CLI, the web UI and the desktop shell share. `version()`
+gives the workspace version as a `Version` value.
+
+### `pkgs/server` (`moonrockz/mission-control-server`)
+
+The server process, with the functions that find, start, call and stop it.
+
+- The root package is boundary code and builds on `native` and `wasm`.
+- Its pure package `core` has no I/O and builds on four targets: it has the
+  rules for instance folders, ports, folder paths, the project list and the
+  login.
+- The ports are `3090` (`stable`), `3091` (`insiders`), `3092` (`nightly`) and
+  `3093` (`dev`); each other instance gets a free port.
+- A build from the repository uses `stable`, which can be the server of the
+  user. For a trial, set `MISSION_CONTROL_HOME` to a temporary folder, use
+  `--port 0` and `--no-open`, and stop the server after it.
+- See [Web UI and projects](web-ui.md).
+
+### `pkgs/mdc` (`moonrockz/mdc`)
+
+Adds YAML frontmatter to cmark documents and exposes immutable cursors,
+visitors, folds and bottom-up reduction for downstream format modules such as
+OKF.
+
+### `pkgs/ears` (`moonrockz/ears`)
+
+Parses immutable EARS requirements and extracts specifications from plain text,
+Markdown and existing MDC documents, retaining diagnostics and source origins.
+
+### `pkgs/rego` (`moonrockz/rego`)
+
+The Rego v1 policy engine, without I/O.
+
+- Its packages `policy` (a policy with entrypoints and host builtins), `abi`
+  (the OPA Wasm ABI 1.3) and `bundle` (makes a `policy.wasm`) build on four
+  targets.
+- `wasm` is the engine module of a `policy.wasm`. It builds on `wasm-gc` only
+  and has no rules of its own.
+- `mise run rego:engine` builds it and completes it with Binaryen, as
+  `_build/rego-engine/rego-engine.wasm`. Only this task and the ones that use
+  the engine install Binaryen.
+- When you change the payload format, change `payload_version` and the name of
+  the marker export in `wasm` and in `scripts/rego-engine.mbtx` together.
+
+### `pkgs/okf` (`moonrockz/okf`)
+
+Reads, queries, validates and edits OKF v0.3 bundles (with v0.2 compatibility)
+on top of `moonrockz/mdc`.
+
+- The core is pure and synchronous; storage, index and search providers are
+  async traits in `moonrockz/okf/provider`, with in-memory, file system (`fs`,
+  native and wasm), Node.js (`fs/node`), browser (`fs/browser`) and IndexedDB
+  (`idb`) stores.
+- Producer conventions go in profiles; `moonrockz/okf/openspec` is the shipped
+  OpenSpec profile.
+- The morphir profile exists only in `tests/okf-acceptance`.
+
+## Tests (`tests/`)
+
+### `tests` (`moonrockz/mission-control-tests`)
+
+Contains acceptance suites and property laws. It is a workspace member and is
+excluded from both publish lists.
+
+## Applications (`apps/`)
+
+### `apps/cli` (`moonrockz/mission-control-cli`)
+
+The `mission-control` command.
+
+- `preferred_target` is `wasm`, so `moonx` runs it.
+- Its packages `command`, `request` and `output` are pure: `command` gets the
+  server and the desktop app through the trait `Launcher`.
+- The module imports `apps/desktop` for the arguments of the app, and it does
+  not import Proton.
+- Its package `downloads` makes each connection for a download, with the proxy
+  and the certificates of the user.
+- Write to standard output and standard error with
+  `moonbitlang/core/async/stdio`, because the log uses it too, and
+  `moonbitlang/async/stdio` has another lock.
+- Its package `archives` installs the desktop app from the archives of a release
+  (`ArchiveProvider`). It is boundary code, and the rules are in `apps/desktop`.
+  The name of the package has no `install`, `setup` or `update`, because Windows
+  asks for administrator rights for a test program with such a name.
+
+### `apps/web` (`moonrockz/mission-control-web`)
+
+The Rabbita page.
+
+- It is JavaScript only (`supported_targets = "js"` in `moon.mod` and
+  `moon.pkg`) and mounts into the element `app`.
+- The server has its script in `pkgs/server/ui/bundle.mbt`
+  (`mise run web:bundle`).
+
+### `apps/desktop` (`moonrockz/mission-control-desktop`)
+
+Has the pure rules of the desktop app: the arguments, the file that names the
+instance of an installed app, the identifier, the title, the list of a release,
+and the traits `DesktopProvider` and `ReleaseSource`. It builds on four targets
+and does not import Proton.
+
+### `apps/desktop-host` (`moonrockz/mission-control-desktop-host`)
+
+The desktop app: a Proton window on the server, which it starts with its own
+executable and `serve`.
+
+- It is not published and is not in the root `moon.work`, because a member with
+  Proton makes each build need the CEF SDK. It has its own `moon.work`.
+- `mise run format`, `mise run lint` and `mise run validate:versions` include
+  it; `moon build`, `moon test` and `moon check` at the root do not.
+- The type check needs no CEF SDK with `PROTON_CEF_SETUP_BOOTSTRAP=1`.
+- `mise run desktop:package` builds the app and writes the files of a release.
+- `mise run desktop:install` does the same and installs them with
+  `mission-control desktop install --from`, for the instance `dev` or for
+  another one with `-- --instance NAME`, in `desktop/<instance>` below the base
+  folder (on macOS in `~/Applications`, with a link there).
+  `mission-control desktop` starts it.
+- On Linux, the task does not make a package of Proton: the apps share one
+  engine in `desktop/_engine.<name>`, and Proton has an engine for x64 only.
+- Put each rule that a test can check in `apps/desktop`.
+- For a trial, use a temporary `MISSION_CONTROL_HOME` and also an instance with
+  its own name, because the app has one window for each instance name. Start it
+  from a terminal: the Explorer does not give it the variables of the terminal,
+  so it would use the real base folder.
+- See [apps/desktop-host/README.md](../../apps/desktop-host/README.md).
