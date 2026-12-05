@@ -43,6 +43,10 @@ priv struct App {
   backends : @core.Backends
   /// Registered metadata derivers (`GitMetadataDeriver`, `FolderPathDeriver`).
   derivers : @core.MetadataDerivers
+  /// Last observed wire workspace state per project ID so branch, revision,
+  /// folder-availability, and unavailable-state transitions publish
+  /// `workspaces_changed` even when the persisted `Entry` did not change.
+  observed_workspaces : Map[@app.ProjectId, @app.ProjectWorkspaces]
   /// The project that the next window must show. `show_project` sets it, and
   /// `App::greeting` takes it.
   mut waiting : @core.WaitingProject
@@ -80,6 +84,7 @@ fn App::App(
     machine,
     backends,
     derivers,
+    observed_workspaces: Map([]),
     waiting: @core.WaitingProject::none(),
     stopping: false,
   }
@@ -191,11 +196,7 @@ async fn App::add_project(
         if updated != current {
           self.save(self.projects.replace_entry(updated)) |> ignore
         }
-        let payload : @app.WorkspacesChanged = {
-          project: current.id,
-          workspaces: wire_ws,
-        }
-        (self.publish)(@app.workspaces_changed.name(), payload.to_json())
+        self.publish_workspaces(current.id, wire_ws, force=true)
       }
       None => ()
     }
@@ -271,6 +272,7 @@ async fn App::remove_project(
     UnknownProject(id) => raise no_project(id)
   }
   let removed = project_of(self.describe(self.projects), id)
+  self.observed_workspaces.remove(id)
   self.save(next) |> ignore
   removed
 }
@@ -291,9 +293,26 @@ async fn App::show_project(
 }
 
 ///|
+/// Records the latest observed workspace state for `id` and publishes
+/// `workspaces_changed` whenever it changed (or when `force` is true).
+fn App::publish_workspaces(
+  self : App,
+  id : @app.ProjectId,
+  wire_ws : @app.ProjectWorkspaces,
+  force~ : Bool = false,
+) -> Unit {
+  let changed = self.observed_workspaces.get(id) != Some(wire_ws)
+  self.observed_workspaces[id] = wire_ws
+  if force || changed {
+    let payload : @app.WorkspacesChanged = { project: id, workspaces: wire_ws, }
+    (self.publish)(@app.workspaces_changed.name(), payload.to_json())
+  }
+}
+
+///|
 /// Observes and returns the live peer workspaces of one project. Updates
-/// `projects.toml` and publishes `workspaces_changed` when remembered roots
-/// change.
+/// `projects.toml` when remembered roots change, and publishes
+/// `workspaces_changed` whenever the observed workspace state changes.
 async fn App::list_workspaces(
   self : App,
   id : @app.ProjectId,
@@ -311,11 +330,11 @@ async fn App::list_workspaces(
   }
   let (updated, domain_ws, _) = current.reconcile(obs)
   let wire_ws = domain_ws.to_wire()
-  if updated != current {
+  let persisted_changed = updated != current
+  if persisted_changed {
     self.save(self.projects.replace_entry(updated)) |> ignore
-    let payload : @app.WorkspacesChanged = { project: id, workspaces: wire_ws, }
-    (self.publish)(@app.workspaces_changed.name(), payload.to_json())
   }
+  self.publish_workspaces(id, wire_ws, force=persisted_changed)
   wire_ws
 }
 
@@ -349,11 +368,7 @@ async fn App::open_workspace(
   }
   let (_, domain_ws, _) = updated_entry.reconcile(obs)
   self.save(next_list) |> ignore
-  let payload : @app.WorkspacesChanged = {
-    project: target.project,
-    workspaces: domain_ws.to_wire(),
-  }
-  (self.publish)(@app.workspaces_changed.name(), payload.to_json())
+  self.publish_workspaces(target.project, domain_ws.to_wire(), force=true)
   updated_ws.to_wire()
 }
 

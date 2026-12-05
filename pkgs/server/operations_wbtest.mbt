@@ -783,3 +783,78 @@ async test "list_workspaces refreshes unknown folders after restart before savin
     assert_eq(projects.map(project => project.folder), [Present, Present])
   })
 }
+
+///|
+async test "list_workspaces publishes workspaces_changed on branch or availability changes without rewriting projects.toml" {
+  with_case(async fn(case) {
+    let repo_root = case.make("repo")
+    let repo_store = below(repo_root, ".git")
+    @fs.mkdir(repo_store)
+    let platform = test_platform()
+    let store_path = @core.FolderPath::FolderPath(repo_store, platform)
+    let root_path = @core.FolderPath::FolderPath(repo_root, platform)
+    let sha = "1111111111111111111111111111111111111111"
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      Checkout(backend=@app.BackendId::git(), store=store_path, root=root_path),
+      title=@app.ProjectTitle::ProjectTitle("repo"),
+      caption=None,
+      millis(1000L),
+    )
+    let repo_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let branch = Ref("main")
+    let store_present = Ref(true)
+    let events : Array[(String, Json)] = []
+    @async.with_task_group(async fn(group) {
+      let machine = FakeMachine::FakeMachine(
+        on_run=_ => {
+          let porcelain = [
+              "worktree \{root_path.to_string()}",
+              "HEAD \{sha}",
+              "branch refs/heads/\{branch.val}",
+              "",
+            ].join("\u{0}") +
+            "\u{0}"
+          Exited(code=0, stdout=porcelain, stderr="")
+        },
+        on_look=path => {
+          if path.same_folder(store_path) && !store_present.val {
+            Missing
+          } else {
+            Folder
+          }
+        },
+      )
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=machine as &Machine,
+        publish=(name, payload) => events.push((name, payload)),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      // Initial observation caches state and publishes once without persisting.
+      app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
+      assert_eq(events.map(e => e.0), ["workspaces_changed"])
+      assert_false(@fs.exists(case.file))
+      // Repeated identical observation does not republish.
+      events.clear()
+      app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
+      assert_eq(events.length(), 0)
+      // Branch switch without root change publishes workspaces_changed without writing file.
+      branch.val = "feat/billing"
+      app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
+      assert_eq(events.map(e => e.0), ["workspaces_changed"])
+      assert_false(@fs.exists(case.file))
+      // Transition to Unavailable also publishes workspaces_changed.
+      events.clear()
+      store_present.val = false
+      app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
+      assert_eq(events.map(e => e.0), ["workspaces_changed"])
+    })
+  })
+}

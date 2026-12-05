@@ -981,3 +981,26 @@ test "missing active worktree renders cleanly and exposes Missing active folder"
   workspace_lines(missing_ws) |> ignore
   main_content(view.model, @cmd.Emit(_ => @cmd.none)) |> ignore
 }
+
+///|
+test "adding a checkout via the add-project dialog records open_workspace for that workspace" {
+  let view = connected_view()
+  let existing = project(1, "/code/research")
+  let target_ws = ws_id(2)
+  view.send(ActionChosen(AddProject))
+  view.send(PathTyped("/worktrees/research-feat"))
+  view.send(AddSubmitted)
+  let reply : @app.AddedProject = {
+    project: existing,
+    addition: AlreadyListed,
+    target: WorkspaceRoot(target_ws),
+  }
+  view.reply("add_project", reply)
+  assert_eq(view.model.route, WorkspaceRoute(existing.id, target_ws))
+  assert_eq(view.waiting(), ["app:open_workspace", "app:list_workspaces"])
+  let call = view.take("open_workspace")
+  assert_eq(
+    call.request,
+    "{\"project\":\"\{existing.id.to_string()}\",\"workspace\":\"\{target_ws.to_string()}\"}",
+  )
+}

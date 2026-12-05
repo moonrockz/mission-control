@@ -897,7 +897,15 @@ fn Model::show(
   }
   let effects : Array[Effect] = [PushHash(hash_route)]
   if record {
-    effects.append(self.record_open(id))
+    match workspace {
+      Some(ws_id) =>
+        if self.connection is Connected && self.find(id) is Some(_) {
+          effects.push(
+            Call(RecordOpenWorkspace({ project: id, workspace: ws_id, })),
+          )
+        }
+      None => effects.append(self.record_open(id))
+    }
   }
   effects.append(ws_effects)
   if self.loses_control(next) {
