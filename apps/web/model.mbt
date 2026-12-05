@@ -997,27 +997,66 @@ fn Model::show_workspace(
 }
 
 ///|
-/// Applies a `NavTarget` popped from `NavHistory` (via Back or Forward).
+/// Reconciles `route` against cached workspaces so a disappeared workspace URN
+/// falls back to the project's default workspace (or `ProjectRoute` if empty or
+/// unavailable). Returns `(resolved_route, changed)`.
+fn Model::reconcile_route(self : Model, route : Route) -> (Route, Bool) {
+  match route {
+    NoRoute => (NoRoute, false)
+    ProjectRoute(pid) =>
+      match self.workspace_load(pid) {
+        Some(Ready(Populated(set))) =>
+          (WorkspaceRoute(pid, set.default_id()), true)
+        _ => (ProjectRoute(pid), false)
+      }
+    WorkspaceRoute(pid, wid) =>
+      match self.workspace_load(pid) {
+        Some(Ready(Populated(set))) =>
+          match set.get(wid) {
+            Some(_) => (route, false)
+            None => (WorkspaceRoute(pid, set.default_id()), true)
+          }
+        Some(Ready(Empty | Unavailable(..))) => (ProjectRoute(pid), true)
+        _ => (route, false)
+      }
+  }
+}
+
+///|
+/// Applies a `NavTarget` popped from `NavHistory` (via Back or Forward),
+/// reconciling stale workspace URNs against cached project workspaces.
 fn Model::apply_history(
   self : Model,
   history : NavHistory,
   target : NavTarget,
 ) -> (Model, Array[Effect]) {
-  let route_changed = target.route != self.route
+  let (resolved_route, reconciled) = self.reconcile_route(target.route)
+  let next_history = if reconciled {
+    history.replace_current({ ..target, route: resolved_route, })
+  } else {
+    history
+  }
+  let route_changed = resolved_route != self.route
   let next = {
     ..self,
-    route: target.route,
+    route: resolved_route,
     perspective: target.perspective,
     plan_view: target.plan_view,
     review_doc: target.review_doc,
     settings: Closed,
-    history,
+    history: next_history,
   }
   let effects : Array[Effect] = []
   let mut final_model = next
   if route_changed {
-    effects.push(PushHash(target.route))
-    match target.route {
+    effects.push(
+      if reconciled {
+        ReplaceHash(resolved_route)
+      } else {
+        PushHash(resolved_route)
+      },
+    )
+    match resolved_route {
       WorkspaceRoute(pid, wid) => {
         if self.connection is Connected && self.find(pid) is Some(_) {
           effects.push(

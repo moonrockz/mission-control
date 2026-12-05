@@ -219,7 +219,7 @@ fn empty_workspace_view(
 ) -> @html.Html {
   let remove = RemoveProject(project)
   let command_hint = if project.backend == @app.BackendId::git() {
-    "git worktree add ../\{project.name}-main main"
+    "git worktree add ../\{project.name}-worktree <branch>"
   } else {
     "Attach a checkout to this repository."
   }
@@ -241,10 +241,16 @@ fn empty_workspace_view(
           ),
           @html.p(
             style=[text_style],
-            "This repository has no attached workspaces yet. Attach a working tree to open Plan, Build, and Review perspectives.",
+            "This repository has no attached workspaces yet. Add an existing checkout folder or create a new Git worktree to open Plan, Build, and Review perspectives.",
           ),
           @html.pre(class="mc-code-block", command_hint),
           @html.div(style=["display:flex;gap:0.5rem;flex-wrap:wrap"], [
+            @rui.button(
+              size=Sm,
+              attrs=action_attrs(AddProject, model),
+              on_click=emit(ActionChosen(AddProject)),
+              AddProject.title(),
+            ),
             @rui.button(
               variant=Outline,
               size=Sm,

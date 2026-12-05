@@ -320,3 +320,16 @@ test "mobile sheet disclosure emits ProjectTreeToggled without closing the sheet
   assert_eq(toggles, [p1.id])
   assert_false(closed.val)
 }
+
+///|
+test "empty workspace view includes AddProject alongside RemoveProject" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Empty)
+  let main_actions = sent_actions(emit => {
+    main_content(view.model, emit) |> ignore
+  })
+  assert_true(main_actions.contains(Some(AddProject)))
+  assert_true(main_actions.contains(Some(RemoveProject(p1))))
+}

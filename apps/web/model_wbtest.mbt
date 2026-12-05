@@ -1053,3 +1053,46 @@ test "toggling an open multi-workspace project collapses and expands its sidebar
   })
   assert_true(reopened_rows.contains(OpenWorkspace(p1, w2).id().key()))
 }
+
+///|
+test "navigating back reconciles a disappeared workspace URN to the cached default workspace" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  let p2 = project(2, "/work/docs")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  // Visit w2, then switch to p2.
+  view.send(ActionChosen(OpenWorkspace(p1, w2)))
+  view.reply("open_workspace", w2)
+  view.send(ActionChosen(OpenProject(p2)))
+  view.reply("open_project", p2)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Empty)
+  view.take_page() |> ignore
+
+  // w2 disappears on p1 while p2 is open.
+  view.send(
+    WorkspacesChanged({
+      project: p1.id,
+      workspaces: @app.ProjectWorkspaces::Populated(
+        @app.WorkspaceSet([w1], default_id=w1.id),
+      ),
+    }),
+  )
+
+  // Navigating Back reconciles p1/w2 to p1/w1 and replaces the hash cleanly.
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.route, WorkspaceRoute(p1.id, w1.id))
+  assert_eq(view.take_page(), [
+    ReplaceHash(WorkspaceRoute(p1.id, w1.id)),
+    KeepFocus,
+  ])
+  let open_call = view.take("open_workspace")
+  assert_true(open_call.request.contains(w1.id.to_string()))
+}
