@@ -48,6 +48,11 @@ Pure four-target canonical intent and reading packet domain model unifying
 changes, requirement deltas, task progress, diagnostics, and open `IntentAdapter`
 composition across SDD adapters.
 
+### `pkgs/rdf` (`moonrockz/rdf`)
+
+Pure four-target RDF 1.1 dataset, SKOS/SHACL projection, and Turtle/JSON-LD
+codecs powering the live Data Dictionary.
+
 ### `pkgs/rego` (`moonrockz/rego`)
 
 The Rego v1 policy engine, without I/O.

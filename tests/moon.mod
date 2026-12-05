@@ -14,6 +14,7 @@ import {
   "moonrockz/ears@0.6.0",
   "moonrockz/intent@0.6.0",
   "moonrockz/okf@0.6.0",
+  "moonrockz/rdf@0.6.0",
   "moonrockz/rego@0.6.0",
   "moonrockz/openspec-ext@0.6.0",
   "moonbitlang/x@0.5.8",

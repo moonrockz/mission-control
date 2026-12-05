@@ -6,6 +6,7 @@ members = [
   "./pkgs/ears",
   "./pkgs/intent",
   "./pkgs/okf",
+  "./pkgs/rdf",
   "./pkgs/rego",
   "./apps/cli",
   "./apps/openspec-ext",

@@ -1,0 +1,271 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rdf"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn concept_to_quads(SkosConcept) -> Array[Quad]
+
+pub fn extract_skos_concepts(Dataset) -> ReadOnlyArray[SkosConcept]
+
+pub fn parse_jsonld(String, graph? : GraphName) -> Dataset raise JsonLdParseError
+
+pub fn parse_turtle(String, graph? : GraphName) -> Dataset raise TurtleParseError
+
+pub fn serialize_jsonld(ReadOnlyArray[Triple], prefixes? : Array[(String, Iri)]) -> String
+
+pub fn serialize_turtle(ReadOnlyArray[Triple], prefixes? : Array[(String, Iri)]) -> String
+
+pub fn standard_prefixes() -> Array[(String, Iri)]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror BlankNodeIdError {
+  InvalidBlankNodeId(input~ : String)
+}
+pub fn BlankNodeIdError::equal(Self, Self) -> Bool
+pub fn BlankNodeIdError::not_equal(Self, Self) -> Bool
+pub fn BlankNodeIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror IriError {
+  InvalidIri(input~ : String, rule~ : IriRule)
+}
+pub fn IriError::equal(Self, Self) -> Bool
+pub fn IriError::not_equal(Self, Self) -> Bool
+pub fn IriError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror JsonLdParseError {
+  InvalidJson(detail~ : String)
+  InvalidStructure(detail~ : String)
+  InvalidTerm(detail~ : String)
+}
+pub fn JsonLdParseError::equal(Self, Self) -> Bool
+pub fn JsonLdParseError::not_equal(Self, Self) -> Bool
+pub fn JsonLdParseError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror LangTagError {
+  InvalidLangTag(input~ : String)
+}
+pub fn LangTagError::equal(Self, Self) -> Bool
+pub fn LangTagError::not_equal(Self, Self) -> Bool
+pub fn LangTagError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror TurtleParseError {
+  UnexpectedEnd(line~ : Int32, expected~ : String)
+  UnexpectedToken(line~ : Int32, found~ : String, expected~ : String)
+  UndeclaredPrefix(line~ : Int32, prefix~ : String)
+  InvalidTerm(line~ : Int32, detail~ : String)
+}
+pub fn TurtleParseError::equal(Self, Self) -> Bool
+pub fn TurtleParseError::not_equal(Self, Self) -> Bool
+pub fn TurtleParseError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct BlankNodeId {
+  // private fields
+}
+pub fn BlankNodeId::BlankNodeId(String) -> Self raise BlankNodeIdError
+pub fn BlankNodeId::as_str(Self) -> String
+pub fn BlankNodeId::compare(Self, Self) -> Int32
+pub fn BlankNodeId::equal(Self, Self) -> Bool
+pub fn BlankNodeId::hash_combine(Self, Hasher) -> Unit
+pub fn BlankNodeId::not_equal(Self, Self) -> Bool
+pub fn BlankNodeId::to_repr(Self) -> @debug.Repr
+pub impl Show for BlankNodeId
+
+#derive(Eq, @debug.Debug)
+pub struct Dataset {
+  // private fields
+}
+pub fn Dataset::Dataset(Array[Quad]) -> Self
+pub fn Dataset::empty() -> Self
+pub fn Dataset::equal(Self, Self) -> Bool
+pub fn Dataset::from_triples(Array[Triple], graph? : GraphName) -> Self
+pub fn Dataset::graph_names(Self) -> ReadOnlyArray[GraphName]
+pub fn Dataset::is_empty(Self) -> Bool
+pub fn Dataset::length(Self) -> Int32
+pub fn Dataset::match_quads(Self, subject? : Subject?, predicate? : Iri?, object? : ObjectTerm?, graph? : GraphName?) -> ReadOnlyArray[Quad]
+pub fn Dataset::merge(Self, Self) -> Self
+pub fn Dataset::not_equal(Self, Self) -> Bool
+pub fn Dataset::quads(Self) -> ReadOnlyArray[Quad]
+pub fn Dataset::to_repr(Self) -> @debug.Repr
+pub fn Dataset::triples_in(Self, GraphName) -> ReadOnlyArray[Triple]
+pub fn Dataset::with_quad(Self, Quad) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum GraphName {
+  DefaultGraph
+  NamedGraph(Iri)
+}
+pub fn GraphName::compare(Self, Self) -> Int32
+pub fn GraphName::equal(Self, Self) -> Bool
+pub fn GraphName::hash_combine(Self, Hasher) -> Unit
+pub fn GraphName::not_equal(Self, Self) -> Bool
+pub fn GraphName::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Iri {
+  // private fields
+}
+pub fn Iri::Iri(String) -> Self raise IriError
+pub fn Iri::as_str(Self) -> String
+pub fn Iri::compare(Self, Self) -> Int32
+pub fn Iri::equal(Self, Self) -> Bool
+pub fn Iri::hash_combine(Self, Hasher) -> Unit
+pub fn Iri::not_equal(Self, Self) -> Bool
+pub fn Iri::owl_deprecated() -> Self
+pub fn Iri::rdf_type() -> Self
+pub fn Iri::sh_datatype() -> Self
+pub fn Iri::sh_max_length() -> Self
+pub fn Iri::sh_message() -> Self
+pub fn Iri::sh_min_length() -> Self
+pub fn Iri::sh_pattern() -> Self
+pub fn Iri::skos_alt_label() -> Self
+pub fn Iri::skos_broader() -> Self
+pub fn Iri::skos_concept() -> Self
+pub fn Iri::skos_definition() -> Self
+pub fn Iri::skos_hidden_label() -> Self
+pub fn Iri::skos_narrower() -> Self
+pub fn Iri::skos_pref_label() -> Self
+pub fn Iri::skos_related() -> Self
+pub fn Iri::to_repr(Self) -> @debug.Repr
+pub fn Iri::xsd_boolean() -> Self
+pub fn Iri::xsd_integer() -> Self
+pub fn Iri::xsd_string() -> Self
+pub impl Show for Iri
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IriRule {
+  Empty
+  MissingScheme
+  InvalidScheme
+  IllegalCharacter
+}
+pub fn IriRule::equal(Self, Self) -> Bool
+pub fn IriRule::not_equal(Self, Self) -> Bool
+pub fn IriRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LangTag {
+  // private fields
+}
+pub fn LangTag::LangTag(String) -> Self raise LangTagError
+pub fn LangTag::as_str(Self) -> String
+pub fn LangTag::compare(Self, Self) -> Int32
+pub fn LangTag::en() -> Self
+pub fn LangTag::equal(Self, Self) -> Bool
+pub fn LangTag::hash_combine(Self, Hasher) -> Unit
+pub fn LangTag::not_equal(Self, Self) -> Bool
+pub fn LangTag::to_repr(Self) -> @debug.Repr
+pub impl Show for LangTag
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Literal {
+  Plain(String)
+  LangString(value~ : String, lang~ : LangTag)
+  Typed(value~ : String, datatype~ : Iri)
+}
+pub fn Literal::compare(Self, Self) -> Int32
+pub fn Literal::equal(Self, Self) -> Bool
+pub fn Literal::hash_combine(Self, Hasher) -> Unit
+pub fn Literal::lexical(Self) -> String
+pub fn Literal::not_equal(Self, Self) -> Bool
+pub fn Literal::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ObjectTerm {
+  IriObject(Iri)
+  BlankObject(BlankNodeId)
+  LiteralObject(Literal)
+}
+pub fn ObjectTerm::compare(Self, Self) -> Int32
+pub fn ObjectTerm::equal(Self, Self) -> Bool
+pub fn ObjectTerm::hash_combine(Self, Hasher) -> Unit
+pub fn ObjectTerm::not_equal(Self, Self) -> Bool
+pub fn ObjectTerm::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Quad {
+  // private fields
+}
+pub fn Quad::Quad(graph? : GraphName, subject~ : Subject, predicate~ : Iri, object~ : ObjectTerm) -> Self
+pub fn Quad::compare(Self, Self) -> Int32
+pub fn Quad::equal(Self, Self) -> Bool
+pub fn Quad::graph(Self) -> GraphName
+pub fn Quad::hash_combine(Self, Hasher) -> Unit
+pub fn Quad::not_equal(Self, Self) -> Bool
+pub fn Quad::object(Self) -> ObjectTerm
+pub fn Quad::predicate(Self) -> Iri
+pub fn Quad::subject(Self) -> Subject
+pub fn Quad::to_repr(Self) -> @debug.Repr
+pub fn Quad::triple(Self) -> Triple
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum ShaclConstraint {
+  MinLength(Int32)
+  MaxLength(Int32)
+  Pattern(String)
+  Datatype(Iri)
+  Note(String)
+}
+pub fn ShaclConstraint::compare(Self, Self) -> Int32
+pub fn ShaclConstraint::equal(Self, Self) -> Bool
+pub fn ShaclConstraint::not_equal(Self, Self) -> Bool
+pub fn ShaclConstraint::summary(Self) -> String
+pub fn ShaclConstraint::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SkosConcept {
+  // private fields
+}
+pub fn SkosConcept::SkosConcept(iri~ : Iri, graph? : GraphName, pref_label~ : String, definition? : String, alt_labels? : Array[String], hidden_labels? : Array[String], deprecated? : Bool, broader? : Array[Iri], narrower? : Array[Iri], related? : Array[Iri], constraints? : Array[ShaclConstraint]) -> Self
+pub fn SkosConcept::alt_labels(Self) -> ReadOnlyArray[String]
+pub fn SkosConcept::broader(Self) -> ReadOnlyArray[Iri]
+pub fn SkosConcept::constraints(Self) -> ReadOnlyArray[ShaclConstraint]
+pub fn SkosConcept::definition(Self) -> String
+pub fn SkosConcept::deprecated(Self) -> Bool
+pub fn SkosConcept::equal(Self, Self) -> Bool
+pub fn SkosConcept::graph(Self) -> GraphName
+pub fn SkosConcept::hidden_labels(Self) -> ReadOnlyArray[String]
+pub fn SkosConcept::iri(Self) -> Iri
+pub fn SkosConcept::narrower(Self) -> ReadOnlyArray[Iri]
+pub fn SkosConcept::not_equal(Self, Self) -> Bool
+pub fn SkosConcept::pref_label(Self) -> String
+pub fn SkosConcept::related(Self) -> ReadOnlyArray[Iri]
+pub fn SkosConcept::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Subject {
+  IriSubject(Iri)
+  BlankSubject(BlankNodeId)
+}
+pub fn Subject::compare(Self, Self) -> Int32
+pub fn Subject::equal(Self, Self) -> Bool
+pub fn Subject::hash_combine(Self, Hasher) -> Unit
+pub fn Subject::not_equal(Self, Self) -> Bool
+pub fn Subject::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Triple {
+  // private fields
+}
+pub fn Triple::Triple(subject~ : Subject, predicate~ : Iri, object~ : ObjectTerm) -> Self
+pub fn Triple::compare(Self, Self) -> Int32
+pub fn Triple::equal(Self, Self) -> Bool
+pub fn Triple::hash_combine(Self, Hasher) -> Unit
+pub fn Triple::not_equal(Self, Self) -> Bool
+pub fn Triple::object(Self) -> ObjectTerm
+pub fn Triple::predicate(Self) -> Iri
+pub fn Triple::subject(Self) -> Subject
+pub fn Triple::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits
