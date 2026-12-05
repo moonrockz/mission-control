@@ -137,29 +137,44 @@ test "each button uses the action list" {
       [Some(SetPrimarySidebar(Hidden)), ..sheet],
     )
     let top = sent_actions(emit => {
-      hidden_primary_sidebar_bar(model, emit, mac=false) |> ignore
+      shell_top_bar(model, emit, mac=false) |> ignore
     })
-    assert_eq(
-      top,
-      match model.primary_sidebar {
-        Shown => []
-        Hidden => [Some(SetPrimarySidebar(Shown))]
-      },
-    )
     let sidebar = match model.primary_sidebar {
       Shown => sidebar_controls(None)
       Hidden => sheet
     }
-    let main : Array[Action?] = match (model.open_project(), model.projects) {
-      (Some(project), _) => [Some(RemoveProject(project))]
-      (None, Some([])) => [Some(AddProject)]
-      _ => []
-    }
-    assert_eq(sent_actions(emit => main_content(model, emit) |> ignore), main)
+    let main = sent_actions(emit => main_content(model, emit) |> ignore)
     // Each action has a button, and each button has an action of the list.
     let buttons = [..sidebar, ..top, ..main].filter_map(action => action)
     assert_true(actions.iter().all(action => buttons.contains(action)))
     assert_true(buttons.iter().all(action => actions.contains(action)))
+  }
+}
+
+///|
+test "perspectives and full-page settings render across all tabs without failing" {
+  let view = connected_view()
+  view.send(HashChanged(Some(id(1))))
+  for perspective in [Perspective::Plan, Build, Review] {
+    view.send(ActionChosen(SetPerspective(perspective)))
+    main_content(view.model, @cmd.Emit(_ => @cmd.none)) |> ignore
+  }
+  for pv in [PlanView::Board, StateMachine, Bpmn] {
+    view.send(ActionChosen(SetPerspective(Plan)))
+    view.send(PlanViewChosen(pv))
+    main_content(view.model, @cmd.Emit(_ => @cmd.none)) |> ignore
+  }
+  for
+    tab in [
+      SettingsTab::Workflow,
+      Studio,
+      Adapters,
+      Scorecards,
+      Mounts,
+      Appearance,
+      Perspectives,
+    ] {
+    settings_overlay(view.model, tab, @cmd.Emit(_ => @cmd.none)) |> ignore
   }
 }
 

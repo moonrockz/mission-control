@@ -19,7 +19,7 @@ WHEN the user presses Ctrl+K or Ctrl+Shift+P, or Cmd+K or Cmd+Shift+P on macOS, 
 - **THEN** Ctrl+K and the control in the primary sidebar open the palette
 
 ### Requirement: Actions in the palette
-The palette SHALL list each action of the UI that the user can do at that time: one action that opens each project, `Add project…`, `Remove project from list` for the open project, `Hide primary sidebar` or `Show primary sidebar` in a wide window, and `Stop Mission Control`. The palette SHALL group the projects and the commands.
+The palette SHALL list each action of the UI that the user can do at that time: one action that opens each project, `Add project…`, `Remove project from list` for the open project, `Switch to Plan`, `Switch to Build`, and `Switch to Review` when a project is open, `Navigate Back` and `Navigate Forward`, `Open Settings`, `Hide primary sidebar` or `Show primary sidebar` in a wide window, and `Stop Mission Control`. The palette SHALL group the projects and the commands.
 
 #### Scenario: No open project
 - **WHEN** the project list is empty and a user opens the palette
@@ -36,6 +36,18 @@ The palette SHALL list each action of the UI that the user can do at that time: 
 #### Scenario: Primary sidebar in a small window
 - **WHEN** a user opens the palette in a small window
 - **THEN** the palette has no action for the primary sidebar
+
+#### Scenario: Switch perspective from the palette
+- **WHEN** a project is open and a user opens the palette, types `review`, and presses Enter
+- **THEN** the palette closes and the UI activates the `Review` perspective
+
+#### Scenario: Back and Forward availability in the palette
+- **WHEN** navigation history has no earlier entry and a user opens the palette
+- **THEN** `Navigate Back` is disabled, and `Navigate Back` is enabled after visiting another perspective or project
+
+#### Scenario: Open Settings from the palette
+- **WHEN** a user opens the palette, types `settings`, and presses Enter
+- **THEN** the palette closes and the full-page Settings overlay opens
 
 ### Requirement: Search in the palette
 WHEN the user types in the palette, the UI SHALL show only the actions that contain each typed word in their title or their search words, in any order and without a difference between upper case and lower case. A project action SHALL also match the path of its project.

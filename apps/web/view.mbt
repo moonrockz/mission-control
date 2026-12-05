@@ -1,5 +1,5 @@
-// The screen: the primary sidebar, the open project, the dialogs and the status
-// bar. The theme is the one of the operating system (design UI-1).
+// The screen: the primary sidebar, the open project, the dialogs, and the status
+// bar. The theme follows the selected color scheme and appearance override.
 
 ///|
 /// A path in two parts, for a place that is too small for it. The view shortens `head`
@@ -90,57 +90,70 @@ fn EndText::of_view(
 let theme_tokens : String =
   #|color-scheme:light dark;
   #|--rui-radius:0.5rem;
-  #|--rui-background:light-dark(oklch(1 0 0),oklch(0.2 0.006 260));
-  #|--rui-foreground:light-dark(oklch(0.24 0.012 260),oklch(0.93 0.004 260));
-  #|--rui-card:var(--rui-background);
+  #|--rui-background:light-dark(#f8faff,#081124);
+  #|--rui-foreground:light-dark(#0c172e,#eef3ff);
+  #|--rui-card:light-dark(#ffffff,#0d1830);
   #|--rui-card-foreground:var(--rui-foreground);
-  #|--rui-popover:light-dark(oklch(1 0 0),oklch(0.245 0.008 260));
+  #|--rui-popover:light-dark(#ffffff,#132140);
   #|--rui-popover-foreground:var(--rui-foreground);
-  #|--rui-primary:light-dark(oklch(0.48 0.13 255),oklch(0.76 0.1 250));
-  #|--rui-primary-foreground:light-dark(oklch(1 0 0),oklch(0.2 0.03 255));
-  #|--rui-secondary:light-dark(oklch(0.955 0.004 260),oklch(0.29 0.009 260));
+  #|--rui-primary:light-dark(#d93b88,#f25ca2);
+  #|--rui-primary-foreground:#ffffff;
+  #|--rui-secondary:light-dark(#f1f5fc,#132140);
   #|--rui-secondary-foreground:var(--rui-foreground);
-  #|--rui-muted:light-dark(oklch(0.965 0.003 260),oklch(0.27 0.008 260));
-  #|--rui-muted-foreground:light-dark(oklch(0.47 0.014 260),oklch(0.74 0.01 260));
-  #|--rui-accent:light-dark(oklch(0.94 0.006 260),oklch(0.3 0.01 260));
+  #|--rui-muted:light-dark(#eef3fb,#12203d);
+  #|--rui-muted-foreground:light-dark(#506285,#93a5cb);
+  #|--rui-accent:light-dark(#e7eef9,#192a4f);
   #|--rui-accent-foreground:var(--rui-foreground);
-  #|--rui-destructive:light-dark(oklch(0.5 0.18 27),oklch(0.76 0.13 22));
+  #|--rui-destructive:light-dark(#cc2b47,#ff6b81);
   #|--rui-destructive-border:var(--rui-destructive);
-  #|--rui-destructive-subtle:light-dark(oklch(0.5 0.18 27 / 0.08),oklch(0.76 0.13 22 / 0.14));
+  #|--rui-destructive-subtle:light-dark(rgba(204,43,71,0.09),rgba(255,107,129,0.14));
   #|--rui-destructive-surface:var(--rui-destructive-subtle);
-  #|--rui-destructive-ring:light-dark(oklch(0.5 0.18 27 / 0.2),oklch(0.76 0.13 22 / 0.3));
-  #|--rui-border:light-dark(oklch(0.9 0.005 260),oklch(0.32 0.009 260));
-  #|--rui-input:light-dark(oklch(0.62 0.012 260),oklch(0.58 0.012 260));
-  #|--rui-input-background:light-dark(oklch(1 0 0),oklch(0.2 0.006 260));
+  #|--rui-destructive-ring:light-dark(rgba(204,43,71,0.22),rgba(255,107,129,0.3));
+  #|--rui-border:light-dark(rgba(15,31,61,0.12),rgba(143,163,201,0.18));
+  #|--rui-input:light-dark(rgba(15,31,61,0.24),rgba(143,163,201,0.32));
+  #|--rui-input-background:light-dark(#ffffff,#091327);
   #|--rui-outline-background:transparent;
-  #|--rui-outline-border:light-dark(oklch(0.82 0.008 260),oklch(0.42 0.011 260));
+  #|--rui-outline-border:light-dark(rgba(15,31,61,0.18),rgba(143,163,201,0.28));
   #|--rui-outline-hover-bg:var(--rui-accent);
   #|--rui-ghost-hover-bg:var(--rui-accent);
-  #|--rui-ring:light-dark(oklch(0.52 0.15 255),oklch(0.74 0.12 250));
-  #|--rui-sidebar:light-dark(oklch(0.972 0.003 260),oklch(0.17 0.006 260));
+  #|--rui-ring:light-dark(#d93b88,#f25ca2);
+  #|--rui-sidebar:light-dark(#f1f5fc,#0b152b);
   #|--rui-sidebar-foreground:var(--rui-foreground);
   #|--rui-sidebar-primary:var(--rui-primary);
   #|--rui-sidebar-primary-foreground:var(--rui-primary-foreground);
-  #|--rui-sidebar-accent:light-dark(oklch(0.925 0.007 260),oklch(0.275 0.01 260));
+  #|--rui-sidebar-accent:light-dark(#e7eef9,#172748);
   #|--rui-sidebar-accent-foreground:var(--rui-foreground);
   #|--rui-sidebar-border:var(--rui-border);
   #|--rui-sidebar-ring:var(--rui-ring);
-  #|--rui-sidebar-width:18rem;
+  #|--rui-sidebar-width:17rem;
   #|--rui-sidebar-width-mobile:20rem;
   #|--rui-font-sans:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
   #|--mc-mono:ui-monospace,"Cascadia Code","SF Mono",Menlo,Consolas,monospace;
-  #|--mc-good:light-dark(oklch(0.58 0.14 150),oklch(0.76 0.15 150));
-  #|--mc-wait:light-dark(oklch(0.62 0.14 65),oklch(0.8 0.13 80))
+  #|--mc-brand:light-dark(#d93b88,#f25ca2);
+  #|--mc-brand-surface:light-dark(rgba(217,59,136,0.1),rgba(242,92,162,0.14));
+  #|--mc-brand-border:light-dark(rgba(217,59,136,0.32),rgba(242,92,162,0.42));
+  #|--mc-cobalt:light-dark(#2962cc,#5b9bff);
+  #|--mc-cobalt-surface:light-dark(rgba(41,98,204,0.09),rgba(91,155,255,0.13));
+  #|--mc-good:light-dark(#0f8a5f,#36d399);
+  #|--mc-good-surface:light-dark(rgba(15,138,95,0.1),rgba(54,211,153,0.13));
+  #|--mc-wait:light-dark(#b87400,#f6b83b);
+  #|--mc-wait-surface:light-dark(rgba(184,116,0,0.1),rgba(246,184,59,0.13));
+  #|--mc-code-bg:light-dark(#eef3fb,#050c1b)
 
 ///|
 /// The rules that an inline style cannot have. `rui` has its styles inline and removes
 /// the focus ring of its buttons, so a rule for one of them needs `!important`.
 let page_styles : String =
-  #|:root { color-scheme:light dark; background:light-dark(oklch(1 0 0),oklch(0.2 0.006 260)); }
+  #|:root { color-scheme:light dark; background:light-dark(#f8faff,#081124); }
   #|body { margin:0; }
   #|/* The page does not scroll, so it needs no space for a scrollbar behind the sheet. */
   #|html { scrollbar-gutter:auto !important; }
   #|.mc-page { height:100vh; height:100dvh; overflow:hidden; }
+  #|.mc-shell-root { display:flex; flex-direction:column; height:100%; min-height:0; background:var(--rui-background); color:var(--rui-foreground); }
+  #|.mc-shell-root[data-appearance="light"] { color-scheme:light; }
+  #|.mc-shell-root[data-appearance="dark"] { color-scheme:dark; }
+  #|.mc-shell-root[data-scheme="minimal"] { --rui-background:light-dark(#fafafa,#101012); --rui-foreground:light-dark(#18181b,#f4f4f5); --rui-card:light-dark(#ffffff,#161619); --rui-popover:light-dark(#ffffff,#1e1e22); --rui-sidebar:light-dark(#f4f4f5,#141417); --rui-muted:light-dark(#f4f4f5,#1e1e22); --rui-muted-foreground:light-dark(#52525b,#a1a1aa); --rui-accent:light-dark(#ececef,#25252b); --rui-border:light-dark(rgba(9,9,11,0.1),rgba(255,255,255,0.1)); --rui-primary:light-dark(#18181b,#e4e4e7); --rui-primary-foreground:light-dark(#ffffff,#09090b); --rui-ring:var(--rui-primary); --mc-brand:light-dark(#18181b,#e4e4e7); --mc-brand-surface:light-dark(rgba(24,24,27,0.08),rgba(255,255,255,0.1)); --mc-brand-border:light-dark(rgba(24,24,27,0.22),rgba(255,255,255,0.24)); --mc-code-bg:light-dark(#f4f4f5,#0b0b0d); }
+  #|.mc-shell-root[data-scheme="warm-editorial"] { --rui-background:light-dark(#f5f2ea,#1d1b18); --rui-foreground:light-dark(#221d17,#f4efe6); --rui-card:light-dark(#faf8f3,#24221e); --rui-popover:light-dark(#faf8f3,#2c2924); --rui-sidebar:light-dark(#efeae0,#1a1815); --rui-muted:light-dark(#efeae0,#2c2924); --rui-muted-foreground:light-dark(#665d51,#b2a898); --rui-accent:light-dark(#e7e1d4,#34302a); --rui-border:light-dark(rgba(45,38,28,0.12),rgba(236,227,211,0.13)); --rui-primary:light-dark(#c6613f,#d97757); --rui-primary-foreground:#ffffff; --rui-ring:var(--rui-primary); --mc-brand:light-dark(#c6613f,#d97757); --mc-brand-surface:light-dark(rgba(198,97,63,0.11),rgba(217,119,87,0.16)); --mc-brand-border:light-dark(rgba(198,97,63,0.34),rgba(217,119,87,0.42)); --mc-code-bg:light-dark(#eee9df,#151311); }
   #|.mc-page :focus-visible { outline:2px solid var(--rui-ring) !important; outline-offset:2px; }
   #|.mc-page .mc-row:focus-visible, .mc-page input:focus-visible { outline-offset:-1px; }
   #|.mc-page input::placeholder { color:var(--rui-muted-foreground); opacity:1; }
@@ -168,7 +181,7 @@ let page_styles : String =
   #|/* The title gets the focus when its control is gone, and it is no control. */
   #|.mc-page h1:focus-visible { outline:none !important; }
   #|.mc-page button:not(:disabled) { cursor:pointer; }
-  #|.mc-page button[aria-disabled="true"] { cursor:not-allowed; opacity:0.5; }
+  #|.mc-page button[aria-disabled="true"] { cursor:not-allowed; opacity:0.45; }
   #|.mc-cut { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:pre; }
   #|.mc-path { display:flex; min-width:0; font-family:var(--mc-mono); font-size:0.75rem; font-weight:400; line-height:1.125rem; color:var(--rui-muted-foreground); }
   #|.mc-path > :first-child { flex:0 99999 auto; }
@@ -182,23 +195,107 @@ let page_styles : String =
   #|@keyframes mc-wait { 50% { opacity:0.35; } }
   #|@media (prefers-reduced-motion:reduce) { .mc-page *, .mc-page *::before { animation:none !important; transition:none !important; } }
   #|.mc-top { display:none; }
-  #|.mc-hidden-primary-sidebar { display:flex; }
+  #|.mc-hidden-primary-sidebar { display:inline-flex; }
   #|@media (max-width:47.99rem) {
   #|  .mc-page [data-slot="sidebar-shell"] { display:none; }
   #|  .mc-top { display:flex; }
   #|  .mc-hidden-primary-sidebar { display:none; }
   #|}
+  #|/* Adaptive Shell Styles */
+  #|.mc-shell-bar { height:3rem; flex:none; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:0.5rem; padding:0 0.875rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
+  #|.mc-persp-switch { display:inline-flex; align-items:center; gap:2px; padding:3px; border-radius:999px; border:1px solid var(--rui-border); background:var(--rui-background); }
+  #|.mc-persp-btn { appearance:none; border:0; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:550; padding:0.25rem 0.75rem; border-radius:999px; display:inline-flex; align-items:center; gap:0.35rem; }
+  #|.mc-persp-btn:hover { color:var(--rui-foreground); }
+  #|.mc-persp-btn.active { background:var(--mc-brand-surface); color:var(--mc-brand); box-shadow:inset 0 0 0 1px var(--mc-brand-border); font-weight:650; }
+  #|.mc-persp-key { font-family:var(--mc-mono); font-size:0.625rem; opacity:0.6; }
+  #|.mc-project-strip { flex:none; display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; padding:0.75rem 1.25rem; border-bottom:1px solid var(--rui-border); background:var(--rui-background); }
+  #|.mc-seg { display:inline-flex; gap:2px; padding:2px; border-radius:var(--rui-radius); border:1px solid var(--rui-border); background:var(--rui-card); }
+  #|.mc-seg-btn { appearance:none; border:0; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:500; padding:0.25rem 0.625rem; border-radius:calc(var(--rui-radius) - 3px); }
+  #|.mc-seg-btn:hover { color:var(--rui-foreground); }
+  #|.mc-seg-btn.active { background:var(--mc-brand-surface); color:var(--mc-brand); box-shadow:inset 0 0 0 1px var(--mc-brand-border); font-weight:600; }
+  #|.mc-zen-board { display:grid; grid-template-columns:repeat(auto-fit,minmax(12.5rem,1fr)); gap:0.75rem; align-items:start; }
+  #|.mc-zen-col { position:relative; display:flex; flex-direction:column; gap:0.625rem; padding:0.75rem 0.6875rem; border-radius:0.6875rem; background:var(--rui-card); border:1px solid var(--rui-border); overflow:hidden; }
+  #|.mc-zen-col::before { content:""; position:absolute; top:0; left:0; right:0; height:2.5px; background:var(--col-accent,var(--mc-cobalt)); opacity:0.85; }
+  #|.mc-zen-card { display:flex; flex-direction:column; gap:0.5rem; padding:0.75rem; border-radius:0.5625rem; border:1px solid var(--rui-border); background:var(--rui-background); color:var(--rui-foreground); font:inherit; text-align:left; width:100%; }
+  #|.mc-zen-card:hover { background:var(--rui-accent); }
+  #|.mc-zen-card.selected { border-color:var(--mc-brand); box-shadow:0 0 0 1px var(--mc-brand-border); }
+  #|.mc-seg-bar { display:flex; gap:3px; height:4px; width:100%; }
+  #|.mc-seg-bar > span { flex:1; border-radius:999px; }
+  #|.mc-seg-ok { background:var(--mc-good); }
+  #|.mc-seg-warn { background:var(--mc-wait); }
+  #|.mc-seg-miss { background:var(--rui-destructive); }
+  #|.mc-pipe-row { display:grid; grid-template-columns:0.75rem 2.5rem minmax(8rem,1.4fr) minmax(6rem,1fr) 4.5rem 2.25rem 8.5rem; align-items:center; gap:0.625rem; padding:0.625rem 0.875rem; border-radius:0.5625rem; border:1px solid var(--rui-border); background:var(--rui-card); color:var(--rui-foreground); font:inherit; width:100%; }
+  #|.mc-pipe-row:hover { background:var(--rui-accent); }
+  #|.mc-pipe-row.selected { border-color:var(--mc-brand-border); background:var(--mc-brand-surface); }
+  #|.mc-surface-card { border-radius:0.625rem; border:1px solid var(--rui-border); background:var(--rui-card); }
+  #|.mc-kicker { font-size:0.625rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--rui-muted-foreground); }
+  #|.mc-grade { display:inline-flex; align-items:center; justify-content:center; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:700; padding:0.125rem 0.45rem; border-radius:0.35rem; }
+  #|.mc-grade-good { background:var(--mc-good-surface); color:var(--mc-good); }
+  #|.mc-grade-warn { background:var(--mc-wait-surface); color:var(--mc-wait); }
+  #|.mc-grade-bad { background:var(--rui-destructive-subtle); color:var(--rui-destructive); }
+  #|.mc-pill-brand { font-size:0.6875rem; font-weight:600; padding:0.125rem 0.5rem; border-radius:999px; background:var(--mc-brand-surface); color:var(--mc-brand); border:1px solid var(--mc-brand-border); }
+  #|.mc-pill-warn { font-size:0.6875rem; font-weight:600; padding:0.125rem 0.5rem; border-radius:999px; background:var(--mc-wait-surface); color:var(--mc-wait); }
+  #|.mc-pill-good { font-size:0.6875rem; font-weight:600; padding:0.125rem 0.5rem; border-radius:999px; background:var(--mc-good-surface); color:var(--mc-good); }
+  #|.mc-chip-btn { appearance:none; border:1px solid var(--rui-border); background:var(--rui-background); color:var(--rui-foreground); font:inherit; font-size:0.75rem; padding:0.25rem 0.625rem; border-radius:999px; }
+  #|.mc-chip-btn:hover { border-color:var(--mc-brand-border); }
+  #|.mc-chip-tag { font-family:var(--mc-mono); font-size:0.6875rem; padding:0.2rem 0.5rem; border-radius:0.375rem; background:var(--rui-background); border:1px solid var(--rui-border); }
+  #|.mc-float-sheet { position:absolute; top:0.75rem; right:0.875rem; bottom:0.875rem; width:min(23rem,calc(100% - 1.75rem)); z-index:20; background:var(--rui-card); border:1px solid var(--rui-outline-border); border-radius:0.75rem; box-shadow:0 18px 46px rgba(0,0,0,0.4); display:flex; flex-direction:column; overflow:hidden; }
+  #|.mc-gate-row { display:flex; align-items:flex-start; gap:0.5rem; padding:0.5rem 0.625rem; border-radius:0.45rem; background:var(--rui-background); border:1px solid var(--rui-border); font-size:0.75rem; }
+  #|.mc-gate-row.fail { background:var(--mc-wait-surface); border-color:var(--mc-wait); }
+  #|.mc-gate-row.pass { border-color:var(--mc-good); }
+  #|.mc-review-grid { display:flex; flex:1; min-height:0; overflow:hidden; }
+  #|.mc-review-outline { width:14.5rem; flex:none; display:flex; flex-direction:column; border-right:1px solid var(--rui-border); background:var(--rui-card); }
+  #|.mc-review-canvas { flex:1; min-width:0; overflow:auto; padding:1.5rem 2rem 2.5rem; background:var(--rui-background); }
+  #|.mc-review-companion { width:17.5rem; flex:none; display:flex; flex-direction:column; border-left:1px solid var(--rui-border); background:var(--rui-card); }
+  #|@media (max-width:64rem) {
+  #|  .mc-review-grid { flex-direction:column; overflow-y:auto; overflow-x:hidden; }
+  #|  .mc-review-outline { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); max-height:14rem; }
+  #|  .mc-review-canvas { flex:none; overflow:visible; padding:1rem 1rem 1.5rem; }
+  #|  .mc-review-companion { width:100%; border-left:0; border-top:1px solid var(--rui-border); }
+  #|}
+  #|.mc-out-item { display:flex; align-items:flex-start; gap:0.5rem; padding:0.45rem 0.5rem; border-radius:0.5rem; border:1px solid transparent; background:transparent; color:var(--rui-muted-foreground); font:inherit; width:100%; }
+  #|.mc-out-item:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+  #|.mc-out-item.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--rui-foreground); }
+  #|.mc-out-num { width:1.125rem; height:1.125rem; flex:none; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-family:var(--mc-mono); font-size:0.625rem; font-weight:700; border:1px solid var(--rui-border); }
+  #|.mc-out-num.read { background:var(--mc-good-surface); color:var(--mc-good); border-color:var(--mc-good); }
+  #|.mc-delta-block { border-left:3px solid var(--mc-cobalt); padding:0.75rem 0.875rem; border-radius:0 0.5rem 0.5rem 0; background:var(--rui-card); display:flex; flex-direction:column; gap:0.5rem; }
+  #|.mc-delta-block.warn { border-left-color:var(--mc-wait); }
+  #|.mc-delta-block.added { border-left-color:var(--mc-good); }
+  #|.mc-ears-kw { font-family:var(--mc-mono); font-size:0.75rem; font-weight:700; color:var(--mc-brand); }
+  #|.mc-diff-old { padding:0.375rem 0.625rem; border-radius:0.375rem; background:var(--rui-destructive-subtle); color:var(--rui-muted-foreground); text-decoration:line-through; font-size:0.8125rem; }
+  #|.mc-diff-new { padding:0.45rem 0.625rem; border-radius:0.375rem; background:var(--mc-good-surface); font-size:0.8125rem; line-height:1.6; }
+  #|.mc-dict-term { appearance:none; border:0; border-bottom:1.5px dotted var(--mc-cobalt); background:transparent; color:inherit; font:inherit; padding:0 2px; }
+  #|.mc-dict-term:hover { background:var(--mc-cobalt-surface); }
+  #|.mc-dict-term.deprecated { border-bottom:1.5px wavy var(--mc-wait); background:var(--mc-wait-surface); color:var(--mc-wait); }
+  #|.mc-tab-btn { flex:1; appearance:none; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:600; padding:0.375rem; }
+  #|.mc-tab-btn.active { color:var(--rui-foreground); border-bottom-color:var(--mc-brand); }
+  #|.mc-code-block { padding:0.75rem 0.875rem; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--mc-code-bg); font-family:var(--mc-mono); font-size:0.75rem; line-height:1.6; overflow:auto; white-space:pre-wrap; }
+  #|.mc-settings-page { position:absolute; inset:0; z-index:30; display:flex; background:var(--rui-background); overflow:hidden; }
+  #|.mc-settings-rail { width:14.5rem; flex:none; display:flex; flex-direction:column; gap:0.2rem; padding:0.75rem 0.625rem; border-right:1px solid var(--rui-border); background:var(--rui-card); overflow:auto; }
+  #|.mc-settings-main { flex:1; min-width:0; overflow:auto; padding:1.25rem 1.75rem 2rem; }
+  #|@media (max-width:48rem) {
+  #|  .mc-settings-page { flex-direction:column; overflow-y:auto; }
+  #|  .mc-settings-rail { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); max-height:13rem; }
+  #|  .mc-settings-main { flex:none; overflow:visible; padding:1rem; }
+  #|}
+  #|.mc-set-nav { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.45rem 0.625rem; border-radius:0.5rem; border:1px solid transparent; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:550; width:100%; }
+  #|.mc-set-nav:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+  #|.mc-set-nav.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--rui-foreground); font-weight:650; }
+  #|.mc-mockup-chip { display:inline-flex; align-items:center; gap:0.3rem; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:650; padding:0.0625rem 0.5rem; border-radius:999px; background:var(--mc-wait-surface); color:var(--mc-wait); border:1px solid var(--mc-wait); }
 
 ///|
 /// The UI. `surface` is the kind of this view, and `instance` gave its page.
-/// `primary_sidebar` is the state that the browser kept. `mac` is true on macOS, which
-/// has other shortcuts. The UI runs the connection.
+/// `primary_sidebar`, `color_scheme`, and `appearance` are the values kept by
+/// the browser. `mac` is true on macOS, which has other shortcuts. The UI runs
+/// the connection.
 pub fn app(
   connection : Connection,
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
   primary_sidebar~ : PrimarySidebar,
   mac~ : Bool,
+  color_scheme~ : ColorScheme = Moonrockz,
+  appearance~ : Appearance = System,
 ) -> @rabbita.Val[@html.Html] {
   let client = connection.client
   // `rui` gives the command that closes the sheet only to the view of the sidebar.
@@ -211,6 +308,8 @@ pub fn app(
           instance~,
           primary_sidebar~,
           window=window_size(),
+          color_scheme~,
+          appearance~,
         ),
         run_connection(connection, emit),
       )
@@ -336,24 +435,50 @@ fn screen(
   let body = match
     EndText::of_view(model.connection, model.surface, model.instance) {
     Some(text) => end_view(text)
-    None =>
-      @html.div(style=["display:flex;flex:1;min-width:0;min-height:0"], [
-        match model.primary_sidebar {
-          Shown => project_sidebar(scope, model, emit, mac~, mobile=false)
-          Hidden => @html.nothing
-        },
-        project_sidebar(scope, model, emit, mac~, mobile=true),
-        main_area(scope, model, emit, mac~),
-      ])
+    None => {
+      let settings_open = model.settings is Open(_)
+      let workspace_attrs = if settings_open {
+        @html.Attrs::build().aria_hidden("true").attribute("inert", "")
+      } else {
+        @html.Attrs::build()
+      }
+      @html.div(
+        style=["position:relative;display:flex;flex:1;min-width:0;min-height:0"],
+        [
+          @html.div(
+            style=["display:flex;flex:1;min-width:0;min-height:0"],
+            attrs=workspace_attrs,
+            [
+              match model.primary_sidebar {
+                Shown => project_sidebar(scope, model, emit, mac~, mobile=false)
+                Hidden => @html.nothing
+              },
+              project_sidebar(scope, model, emit, mac~, mobile=true),
+              main_area(scope, model, emit, mac~),
+            ],
+          ),
+          match model.settings {
+            Open(tab) => settings_overlay(model, tab, emit)
+            Closed => @html.nothing
+          },
+        ],
+      )
+    }
   }
-  @html.fragment([
-    body,
-    status_bar(model),
-    // A dialog must be in the page before a command opens it.
-    add_dialog(model, emit),
-    stop_dialog(model, emit),
-    palette(model, emit, mac~),
-  ])
+  @html.div(
+    class="mc-shell-root",
+    attrs=@html.Attrs::build()
+      .data_set("scheme", model.color_scheme.stored())
+      .data_set("appearance", model.appearance.stored()),
+    [
+      body,
+      status_bar(model),
+      // A dialog must be in the page before a command opens it.
+      add_dialog(model, emit),
+      stop_dialog(model, emit),
+      palette(model, emit, mac~),
+    ],
+  )
 }
 
 ///|
@@ -479,25 +604,6 @@ fn primary_sidebar_button(
       "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18",
     ),
   )
-}
-
-///|
-/// The bar over the main area while the primary sidebar is hidden. The bar has its own
-/// space, so its control covers no text. A small window does not show it.
-fn hidden_primary_sidebar_bar(
-  model : Model,
-  emit : @cmd.Emit[Msg],
-  mac~ : Bool,
-) -> @html.Html {
-  match model.primary_sidebar {
-    Shown => @html.nothing
-    Hidden =>
-      @html.div(
-        class="mc-hidden-primary-sidebar",
-        style=["flex:none;padding:0.5rem 1rem 0"],
-        primary_sidebar_button(Shown, emit, mac~),
-      )
-  }
 }
 
 ///|
@@ -643,7 +749,7 @@ fn main_area(
           ),
         ],
       ),
-      hidden_primary_sidebar_bar(model, emit, mac~),
+      shell_top_bar(model, emit, mac~),
       match model.notice {
         Some(text) => notice(text, emit)
         None => @html.nothing
@@ -682,7 +788,7 @@ fn notice(text : String, emit : @cmd.Emit[Msg]) -> @html.Html {
 ///|
 fn main_content(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   match (model.open_project(), model.projects) {
-    (Some(project), _) => project_view(project, model, emit)
+    (Some(project), _) => shell_project_view(project, model, emit)
     (None, None) =>
       message_view(
         if model.connection is Connected {
@@ -756,68 +862,6 @@ fn main_title(text : String) -> @html.Html {
 let text_style : String = "margin:0;color:var(--rui-muted-foreground);font-size:0.875rem;line-height:1.375rem;text-wrap:pretty"
 
 ///|
-fn project_view(
-  project : @app.Project,
-  model : Model,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  let remove = RemoveProject(project)
-  let missing = match project.folder {
-    Missing =>
-      @html.p(
-        class="mc-warning",
-        style=["margin:0;font-size:0.875rem;line-height:1.375rem"],
-        [
-          @html.span(style=["font-weight:600"], folder_not_found),
-          @html.span(
-            ". Put the folder back at this path, or remove the project from the list.",
-          ),
-        ],
-      )
-    Present => @html.nothing
-  }
-  @html.div(
-    style=[
-      "display:flex;flex-direction:column;gap:0.75rem;max-width:48rem;padding:1.5rem",
-    ],
-    [
-      main_title(project.name),
-      @html.p(
-        style=[
-          text_style, "font-family:var(--mc-mono);font-size:0.8125rem;overflow-wrap:anywhere;white-space:pre-wrap",
-        ],
-        project.path,
-      ),
-      missing,
-      @html.div(
-        style=[
-          "display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 0.75rem;margin-top:0.5rem",
-        ],
-        Map([
-          (
-            remove.id().key(),
-            @rui.button(
-              variant=Outline,
-              size=Sm,
-              attrs=action_attrs(remove, model),
-              on_click=emit(ActionChosen(remove)),
-              remove.title(),
-            ),
-          ),
-          (
-            "note",
-            @html.span(
-              style=[text_style, "font-size:0.8125rem"],
-              "The files in the folder do not change.",
-            ),
-          ),
-        ]),
-      ),
-    ],
-  )
-}
-
-///|
 /// The only thing of a view that ended.
 fn end_view(text : EndText) -> @html.Html {
   @html.main_(
@@ -885,6 +929,11 @@ fn status_bar(model : Model) -> @html.Html {
         ],
       ),
       instance,
+      @html.span(
+        class="mc-mockup-chip",
+        title="Workspace flows, scorecards, and studio views use local preview data over the live project list.",
+        "Mockup",
+      ),
       @html.span(style=["flex:1"], @html.nothing),
       @html.span(surface_text(model.surface)),
       version,

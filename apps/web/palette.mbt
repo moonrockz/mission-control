@@ -176,7 +176,8 @@ fn palette_content(
 ) -> @html.Html {
   let actions = actions(model)
   let results = model.results(query)
-  let note = if actions.iter().all(action => action.enabled(model)) {
+  let note = if model.connection is Connected ||
+    actions.iter().all(action => action.enabled(model)) {
     ""
   } else {
     "\{connection_text(model.connection)} The disabled commands need the server."
@@ -346,8 +347,16 @@ fn palette_entry(
 ) -> @html.Html {
   let id = action.id()
   let attrs = action_attrs(action, model)
-  if action is SetPrimarySidebar(_) {
-    attrs.aria_keyshortcuts(ChangePrimarySidebar.aria(mac~)) |> ignore
+  match action {
+    SetPrimarySidebar(_) =>
+      attrs.aria_keyshortcuts(ChangePrimarySidebar.aria(mac~)) |> ignore
+    SetPerspective(perspective) =>
+      attrs.aria_keyshortcuts(SwitchPerspective(perspective).aria(mac~))
+      |> ignore
+    NavigateBack => attrs.aria_keyshortcuts(GoBack.aria(mac~)) |> ignore
+    NavigateForward => attrs.aria_keyshortcuts(GoForward.aria(mac~)) |> ignore
+    OpenProject(_) | RemoveProject(_) | AddProject | OpenSettings | StopApp =>
+      ()
   }
   @html.div(
     id=id.element(),
@@ -374,12 +383,24 @@ fn palette_entry(
           style=["display:flex;flex-direction:column;gap:0.125rem;min-width:0"],
           [@html.span(action.title()), project_line(project)],
         )
+      SetPerspective(perspective) =>
+        @html.fragment([
+          @html.span(action.title()),
+          shortcut_hint(SwitchPerspective(perspective), mac~),
+        ])
+      NavigateBack =>
+        @html.fragment([@html.span(action.title()), shortcut_hint(GoBack, mac~)])
+      NavigateForward =>
+        @html.fragment([
+          @html.span(action.title()),
+          shortcut_hint(GoForward, mac~),
+        ])
       SetPrimarySidebar(_) =>
         @html.fragment([
           @html.span(action.title()),
           shortcut_hint(ChangePrimarySidebar, mac~),
         ])
-      AddProject | StopApp => @html.span(action.title())
+      AddProject | OpenSettings | StopApp => @html.span(action.title())
     },
   )
 }

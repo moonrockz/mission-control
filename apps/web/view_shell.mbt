@@ -1,0 +1,1651 @@
+// Unified adaptive shell top bar and the Plan, Build, and Review perspectives
+// rendered over live `@app.Project` entries and isolated `MockupWorkspace` data.
+
+///|
+fn grade_class(grade : Grade) -> String {
+  match grade {
+    A | B => "mc-grade mc-grade-good"
+    C => "mc-grade mc-grade-warn"
+    D | F => "mc-grade mc-grade-bad"
+  }
+}
+
+///|
+fn stage_accent(stage : StageId) -> String {
+  match stage {
+    Explore | Propose => "var(--mc-cobalt)"
+    Implement => "var(--mc-brand)"
+    SecurityGate | VerifyGate => "var(--mc-wait)"
+    Archived => "var(--mc-good)"
+  }
+}
+
+///|
+/// The single invariant top bar of the adaptive shell.
+fn shell_top_bar(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  mac~ : Bool,
+) -> @html.Html {
+  let back_btn = @rui.button(
+    variant=Ghost,
+    size=IconSm,
+    title="\{NavigateBack.title()} (\{GoBack.text(mac~)})",
+    attrs=action_attrs(NavigateBack, model)
+      .aria_label(NavigateBack.title())
+      .aria_keyshortcuts(GoBack.aria(mac~)),
+    on_click=emit(ActionChosen(NavigateBack)),
+    icon("M15 18l-6-6 6-6"),
+  )
+  let fwd_btn = @rui.button(
+    variant=Ghost,
+    size=IconSm,
+    title="\{NavigateForward.title()} (\{GoForward.text(mac~)})",
+    attrs=action_attrs(NavigateForward, model)
+      .aria_label(NavigateForward.title())
+      .aria_keyshortcuts(GoForward.aria(mac~)),
+    on_click=emit(ActionChosen(NavigateForward)),
+    icon("M9 18l6-6-6-6"),
+  )
+  let sidebar_toggle = match model.primary_sidebar {
+    Shown => @html.nothing
+    Hidden =>
+      @html.span(
+        class="mc-hidden-primary-sidebar",
+        primary_sidebar_button(Shown, emit, mac~),
+      )
+  }
+  let perspectives = match model.open_project() {
+    Some(_) =>
+      @html.div(
+        class="mc-persp-switch",
+        attrs=@html.Attrs::build()
+          .role("tablist")
+          .aria_label("Activity perspective"),
+        [
+          perspective_button(Plan, "1", model, emit, mac~),
+          perspective_button(Build, "2", model, emit, mac~),
+          perspective_button(Review, "3", model, emit, mac~),
+        ],
+      )
+    None => @html.nothing
+  }
+  let find_btn = match model.primary_sidebar {
+    Shown => @html.nothing
+    Hidden =>
+      @rui.button(
+        variant=Ghost,
+        size=Sm,
+        title="Find… (\{OpenPalette.text(mac~)})",
+        attrs=@html.Attrs::build().aria_keyshortcuts(OpenPalette.aria(mac~)),
+        on_click=emit(PaletteOpened),
+        [
+          icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4 4"),
+          @html.span("Find…"),
+        ],
+      )
+  }
+  let settings_btn = @rui.button(
+    variant=Ghost,
+    size=Sm,
+    title=OpenSettings.title(),
+    attrs=action_attrs(OpenSettings, model).aria_label(OpenSettings.title()),
+    on_click=emit(ActionChosen(OpenSettings)),
+    [
+      icon(
+        "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z",
+      ),
+      @html.span("Settings"),
+    ],
+  )
+  let crumb = match model.open_project() {
+    Some(project) => {
+      let ws = model.active_mockup()
+      let grade = ws.rollup_grade()
+      @rui.button(
+        variant=Ghost,
+        size=Sm,
+        title="Switch project (\{OpenPalette.text(mac~)})",
+        attrs=@html.Attrs::build().aria_label("Switch project \{project.name}"),
+        on_click=emit(PaletteOpened),
+        style=[
+          "display:flex;align-items:center;gap:0.5rem;min-width:0;max-width:16rem;overflow:hidden;padding-inline:0.5rem",
+        ],
+        [
+          @html.span(
+            class="mc-cut",
+            style=[
+              "font-size:0.8125rem;font-weight:600;color:var(--rui-foreground)",
+            ],
+            project.name,
+          ),
+          @html.span(
+            class=grade_class(grade),
+            title="Preview workspace rollup scorecard",
+            grade.label(),
+          ),
+        ],
+      )
+    }
+    None => @html.nothing
+  }
+  @html.header(class="mc-shell-bar", [
+    @html.div(
+      style=["display:flex;align-items:center;gap:0.375rem;min-width:0"],
+      [sidebar_toggle, back_btn, fwd_btn, crumb],
+    ),
+    @html.div(
+      style=["display:flex;align-items:center;justify-content:center"],
+      perspectives,
+    ),
+    @html.div(
+      style=[
+        "display:flex;align-items:center;justify-content:flex-end;gap:0.375rem",
+      ],
+      [find_btn, settings_btn],
+    ),
+  ])
+}
+
+///|
+fn perspective_button(
+  perspective : Perspective,
+  key : String,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  mac~ : Bool,
+) -> @html.Html {
+  let action = SetPerspective(perspective)
+  let active = model.perspective == perspective
+  @html.button(
+    class=if active { "mc-persp-btn active" } else { "mc-persp-btn" },
+    attrs=action_attrs(action, model)
+      .role("tab")
+      .aria_selected(active.to_string())
+      .aria_label(action.title())
+      .aria_keyshortcuts(SwitchPerspective(perspective).aria(mac~)),
+    on_click=emit(ActionChosen(action)),
+    [
+      @html.span(perspective.label()),
+      @html.span(
+        class="mc-persp-key",
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        key,
+      ),
+    ],
+  )
+}
+
+///|
+/// The adaptive shell canvas for an open live `@app.Project`.
+fn shell_project_view(
+  project : @app.Project,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let ws = model.active_mockup()
+  let remove = RemoveProject(project)
+  let missing = match project.folder {
+    Missing =>
+      @html.p(
+        class="mc-warning",
+        style=["margin:0;font-size:0.8125rem;line-height:1.25rem"],
+        [
+          @html.span(style=["font-weight:600"], folder_not_found),
+          @html.span(
+            ". Put the folder back at this path, or remove the project from the list.",
+          ),
+        ],
+      )
+    Present => @html.nothing
+  }
+  let project_strip = @html.div(class="mc-project-strip", [
+    @html.div(
+      style=[
+        "display:flex;flex-direction:column;gap:0.125rem;min-width:0;flex:1",
+      ],
+      [
+        @html.div(
+          style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
+          [
+            main_title(project.name),
+            @html.span(class="mc-pill-brand", ws.preset().title()),
+            @html.span(
+              class="mc-pill-warn",
+              "Floor >= \{ws.min_scorecard().value()}",
+            ),
+          ],
+        ),
+        @html.p(
+          style=[
+            text_style, "font-family:var(--mc-mono);font-size:0.75rem;overflow-wrap:anywhere;white-space:pre-wrap",
+          ],
+          project.path,
+        ),
+        missing,
+      ],
+    ),
+    @html.div(
+      style=[
+        "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;flex:none",
+      ],
+      Map([
+        (
+          "view-toggle",
+          match model.perspective {
+            Plan => plan_view_switch(model.plan_view, emit)
+            Build =>
+              @html.span(
+                style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+                "Click any row to inspect gates",
+              )
+            Review => read_mode_switch(model.read_mode, emit)
+          },
+        ),
+        (
+          remove.id().key(),
+          @rui.button(
+            variant=Outline,
+            size=Sm,
+            attrs=action_attrs(remove, model),
+            on_click=emit(ActionChosen(remove)),
+            remove.title(),
+          ),
+        ),
+      ]),
+    ),
+  ])
+  let body = match model.perspective {
+    Plan => plan_perspective(project, ws, model.plan_view, emit)
+    Build => build_perspective(ws, emit)
+    Review => review_perspective(ws, model.review_doc, model.read_mode, emit)
+  }
+  let inspector = if ws.inspector_open() && model.perspective != Review {
+    floating_inspector(ws, emit)
+  } else {
+    @html.nothing
+  }
+  @html.div(
+    style=[
+      "position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden",
+    ],
+    [project_strip, body, inspector],
+  )
+}
+
+///|
+fn plan_view_switch(current : PlanView, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let item = (view : PlanView, label : String) => {
+    @html.button(
+      class=if current == view { "mc-seg-btn active" } else { "mc-seg-btn" },
+      on_click=emit(PlanViewChosen(view)),
+      label,
+    )
+  }
+  @html.div(class="mc-seg", [
+    item(Board, "Board"),
+    item(StateMachine, "State Machine"),
+    item(Bpmn, "BPMN 2.0"),
+  ])
+}
+
+///|
+fn read_mode_switch(current : ReadMode, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let item = (mode : ReadMode, label : String) => {
+    @html.button(
+      class=if current == mode { "mc-seg-btn active" } else { "mc-seg-btn" },
+      on_click=emit(ReadModeChosen(mode)),
+      label,
+    )
+  }
+  @html.div(class="mc-seg", [
+    item(Structured, "Structured"),
+    item(Preview, "Preview"),
+    item(Source, "Source"),
+  ])
+}
+
+///|
+/// Plan perspective: workflow stage board and full-width State Machine or BPMN
+/// preview.
+fn plan_perspective(
+  project : @app.Project,
+  ws : MockupWorkspace,
+  view : PlanView,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let content = match view {
+    Board => {
+      let cols = ws
+        .stages()
+        .iter()
+        .map(stage => {
+          let cards = ws.items().filter(item => item.stage == stage.id)
+          let out_hint = match stage.outputs.get(0) {
+            Some(first) => "Out: \{first}"
+            None => ""
+          }
+          @html.div(
+            class="mc-zen-col",
+            style=["--col-accent:\{stage_accent(stage.id)}"],
+            [
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;gap:0.375rem",
+                ],
+                [
+                  @html.span(style=["font-size:0.8125rem;font-weight:650"], [
+                    @html.text(stage.id.label()),
+                    @html.span(
+                      style=[
+                        "margin-inline-start:0.375rem;color:var(--rui-muted-foreground);font-weight:500",
+                      ],
+                      "\{cards.length()}",
+                    ),
+                  ]),
+                  if stage.id.is_gate() {
+                    @html.span(class="mc-pill-warn", "Gate")
+                  } else {
+                    @html.nothing
+                  },
+                ],
+              ),
+              @html.div(
+                style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+                out_hint,
+              ),
+              @html.div(
+                style=["display:flex;flex-direction:column;gap:0.5rem"],
+                cards.iter().map(card => zen_card(card, ws, emit)).to_array(),
+              ),
+            ],
+          )
+        })
+        .to_array()
+      @html.div(class="mc-zen-board", cols)
+    }
+    StateMachine => workflow_diagram_card(project.name, ws, is_bpmn=false, emit)
+    Bpmn => workflow_diagram_card(project.name, ws, is_bpmn=true, emit)
+  }
+  @html.div(
+    style=[
+      "flex:1;min-height:0;overflow:auto;padding:1rem 1.25rem 1.5rem;display:flex;flex-direction:column;gap:1rem",
+    ],
+    content,
+  )
+}
+
+///|
+fn zen_card(
+  card : WorkflowItem,
+  ws : MockupWorkspace,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let eval = ws.evaluate_gates(card)
+  let ready = eval.target is Some(_) && eval.all_passed()
+  let clean_count = card.artifacts.iter().filter(a => a.status == Clean).count()
+  let selected = card.id == ws.selected_item() && ws.inspector_open()
+  let status_text = match eval.target {
+    None => "Synced & archived"
+    Some(next) =>
+      if ready {
+        "Ready -> \{next.label()}"
+      } else {
+        "\{eval.open_count()} gates open"
+      }
+  }
+  let status_color = if card.stage == Archived {
+    "var(--rui-muted-foreground)"
+  } else if ready {
+    "var(--mc-good)"
+  } else {
+    "var(--mc-wait)"
+  }
+  let kind_label = match card.kind {
+    Change => "CHANGE"
+    Intent => "INTENT"
+  }
+  let kind_color = match card.kind {
+    Change => "var(--mc-cobalt)"
+    Intent => "var(--mc-brand)"
+  }
+  let segments = card.artifacts
+    .iter()
+    .map(art => {
+      let cls = match art.status {
+        Clean => "mc-seg-ok"
+        Warning => "mc-seg-warn"
+        Missing => "mc-seg-miss"
+      }
+      @html.span(class=cls, title="\{art.kind.label()}", @html.nothing)
+    })
+    .to_array()
+  @html.button(
+    class=if selected { "mc-zen-card selected" } else { "mc-zen-card" },
+    on_click=emit(ItemSelected(card.id)),
+    [
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;gap:0.375rem;width:100%",
+        ],
+        [
+          @html.span(
+            style=[
+              "font-size:0.625rem;font-weight:700;letter-spacing:0.05em;color:\{kind_color}",
+            ],
+            "• \{kind_label}",
+          ),
+          @html.span(
+            class=grade_class(card.grade()),
+            "\{card.grade().label()} · \{card.score.value()}",
+          ),
+        ],
+      ),
+      @html.div(
+        style=[
+          "font-size:0.8125rem;font-weight:650;line-height:1.3;text-align:left",
+        ],
+        card.title,
+      ),
+      @html.div(
+        style=[
+          "font-size:0.6875rem;color:var(--rui-muted-foreground);text-align:left",
+        ],
+        card.intent,
+      ),
+      @html.div(class="mc-seg-bar", segments),
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;font-size:0.6875rem;color:var(--rui-muted-foreground);width:100%",
+        ],
+        [
+          @html.span(
+            "\{clean_count}/\{card.artifacts.length()} artifacts clean",
+          ),
+          if card.progress.total() > 0 {
+            @html.span("\{card.progress.done()}/\{card.progress.total()} tasks")
+          } else {
+            @html.nothing
+          },
+        ],
+      ),
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;padding-top:0.375rem;border-top:1px solid var(--rui-border);font-size:0.6875rem;width:100%",
+        ],
+        [
+          @html.span(
+            style=["font-weight:600;color:\{status_color}"],
+            status_text,
+          ),
+          @html.span(
+            style=["color:var(--rui-muted-foreground);font-size:0.625rem"],
+            card.adapter.label(),
+          ),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
+/// Interactive pure SVG State Machine / BPMN preview (previewing moonrockz/diagrams.mbt).
+fn workflow_diagram_card(
+  project_name : String,
+  ws : MockupWorkspace,
+  is_bpmn~ : Bool,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let stages = ws.stages()
+  let active_item = ws.selected()
+  let active_stage_id = match active_item {
+    Some(item) => item.stage
+    None => Explore
+  }
+  let count = stages.length()
+  let step_x = if count > 1 { 820 / count } else { 200 }
+  let svg_children : Array[@svg.Svg] = []
+  if is_bpmn {
+    svg_children.push(
+      @svg.rect(
+        x=12,
+        y=12,
+        width=936,
+        height=216,
+        rx=10,
+        fill="none",
+        stroke="var(--rui-border)",
+        attrs=@svg.Attrs::build().stroke_dasharray("5 4"),
+      ),
+    )
+    svg_children.push(
+      @svg.svg_text(
+        x=24,
+        y=30,
+        text="LANE: \{project_name} · \{ws.preset().id()}",
+        fill="var(--rui-muted-foreground)",
+        attrs=@svg.Attrs::build().font_size("10"),
+      ),
+    )
+  }
+  svg_children.push(
+    @svg.circle(
+      cx=28,
+      cy=120,
+      r=if is_bpmn { 9 } else { 7 },
+      fill=if is_bpmn { "var(--rui-card)" } else { "var(--mc-brand)" },
+      stroke=if is_bpmn { "var(--mc-good)" } else { "none" },
+      stroke_width=2,
+    ),
+  )
+  for idx = 0; idx < count; idx = idx + 1 {
+    let stage = stages[idx]
+    let cx = 96 + idx * step_x
+    let items_in = ws.items().iter().filter(i => i.stage == stage.id).count()
+    let has_active = active_stage_id == stage.id
+    let stroke = if has_active {
+      "var(--mc-brand)"
+    } else {
+      stage_accent(stage.id)
+    }
+    let fill = if has_active {
+      "var(--mc-brand-surface)"
+    } else {
+      "var(--rui-background)"
+    }
+    if idx == 0 {
+      svg_children.push(
+        @svg.line(
+          x1=37,
+          y1=120,
+          x2=cx - 56,
+          y2=120,
+          stroke="var(--mc-cobalt)",
+          stroke_width=2,
+        ),
+      )
+    }
+    if idx < count - 1 {
+      let next_cx = 96 + (idx + 1) * step_x
+      let start_x = cx + (if is_bpmn && stage.id.is_gate() { 40 } else { 54 })
+      let end_x = next_cx -
+        (if is_bpmn && stages[idx + 1].id.is_gate() { 42 } else { 56 })
+      svg_children.push(
+        @svg.line(
+          x1=start_x,
+          y1=120,
+          x2=end_x,
+          y2=120,
+          stroke="var(--mc-cobalt)",
+          stroke_width=2,
+        ),
+      )
+    }
+    if stage.id.is_gate() && idx > 0 {
+      let prev_cx = 96 + (idx - 1) * step_x
+      svg_children.push(
+        @svg.path(
+          d="M \{cx} 156 C \{cx} 202, \{prev_cx} 202, \{prev_cx} 156",
+          fill="none",
+          stroke="var(--mc-wait)",
+          stroke_width=2,
+          attrs=@svg.Attrs::build().stroke_dasharray("4 3"),
+        ),
+      )
+      svg_children.push(
+        @svg.svg_text(
+          x=(cx + prev_cx) / 2,
+          y=204,
+          text="gate_failed (Score < \{ws.min_scorecard().value()})",
+          fill="var(--mc-wait)",
+          attrs=@svg.Attrs::build().font_size("10").text_anchor("middle"),
+        ),
+      )
+    }
+    if is_bpmn && stage.id.is_gate() {
+      svg_children.push(
+        @svg.polygon(
+          points=[(cx, 84), (cx + 42, 120), (cx, 156), (cx - 42, 120)],
+          fill~,
+          stroke~,
+          stroke_width=if has_active { 3 } else { 2 },
+        ),
+      )
+      svg_children.push(
+        @svg.svg_text(
+          x=cx,
+          y=116,
+          text="×",
+          fill="var(--mc-wait)",
+          attrs=@svg.Attrs::build()
+            .font_size("13")
+            .font_weight("700")
+            .text_anchor("middle"),
+        ),
+      )
+      svg_children.push(
+        @svg.svg_text(
+          x=cx,
+          y=132,
+          text="\{stage.id.label()} (\{items_in})",
+          fill="var(--rui-foreground)",
+          attrs=@svg.Attrs::build().font_size("10").text_anchor("middle"),
+        ),
+      )
+    } else {
+      svg_children.push(
+        @svg.rect(
+          x=cx - 54,
+          y=88,
+          width=108,
+          height=64,
+          rx=if is_bpmn { 6 } else { 12 },
+          fill~,
+          stroke~,
+          stroke_width=if has_active { 3 } else { 2 },
+        ),
+      )
+      svg_children.push(
+        @svg.svg_text(
+          x=cx,
+          y=114,
+          text=stage.id.label(),
+          fill="var(--rui-foreground)",
+          attrs=@svg.Attrs::build()
+            .font_size("11")
+            .font_weight("700")
+            .text_anchor("middle"),
+        ),
+      )
+      svg_children.push(
+        @svg.svg_text(
+          x=cx,
+          y=132,
+          text="\{items_in} item(s) · \{stage.outputs.length()} out",
+          fill="var(--rui-muted-foreground)",
+          attrs=@svg.Attrs::build().font_size("10").text_anchor("middle"),
+        ),
+      )
+    }
+  }
+  let stage_buttons = stages
+    .iter()
+    .map(stage => {
+      let maybe_item = ws.items().iter().find_first(i => i.stage == stage.id)
+      @html.button(
+        class="mc-chip-btn",
+        on_click=match maybe_item {
+          Some(item) => emit(ItemSelected(item.id))
+          None => @cmd.none
+        },
+        "\{stage.id.label()} (\{ws.items().iter().filter(i => i.stage == stage.id).count()})",
+      )
+    })
+    .to_array()
+  let active_stage = ws.stage_spec(active_stage_id)
+  let active_label = match active_item {
+    Some(item) => "Active: \{item.title} (\{item.stage.label()})"
+    None => "Active: none"
+  }
+  @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+    @html.div(class="mc-surface-card", [
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;padding:0.625rem 0.875rem;border-bottom:1px solid var(--rui-border);font-size:0.75rem;flex-wrap:wrap;gap:0.5rem",
+        ],
+        [
+          @html.div(style=["display:flex;align-items:center;gap:0.5rem"], [
+            @html.strong("moonrockz/diagrams.mbt preview"),
+            @html.span(
+              style=["color:var(--rui-muted-foreground)"],
+              if is_bpmn {
+                "moonrockz/bpmn + diagrams-svg"
+              } else {
+                "diagrams-mermaid + diagrams-svg"
+              },
+            ),
+          ]),
+          @html.span(
+            style=["color:var(--mc-brand);font-weight:600"],
+            active_label,
+          ),
+        ],
+      ),
+      @svg.svg(
+        view_box="0 0 960 236",
+        style=["width:100%;height:15rem;display:block"],
+        svg_children,
+      ),
+      @html.div(
+        style=[
+          "display:flex;flex-wrap:wrap;gap:0.375rem;padding:0.625rem 0.875rem;border-top:1px solid var(--rui-border)",
+        ],
+        stage_buttons,
+      ),
+    ]),
+    @html.div(
+      style=[
+        "display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:0.75rem",
+      ],
+      [
+        @html.div(
+          class="mc-surface-card",
+          style=[
+            "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.375rem",
+          ],
+          [
+            @html.span(
+              class="mc-kicker",
+              "State Contract: \{active_stage.id.label()} — Required Inputs",
+            ),
+            @html.fragment(
+              active_stage.inputs
+              .iter()
+              .map(inp => @html.div(style=["font-size:0.8125rem"], "• \{inp}"))
+              .to_array(),
+            ),
+          ],
+        ),
+        @html.div(
+          class="mc-surface-card",
+          style=[
+            "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.375rem",
+          ],
+          [
+            @html.span(
+              class="mc-kicker",
+              "State Contract: \{active_stage.id.label()} — Expected Outputs",
+            ),
+            @html.fragment(
+              active_stage.outputs
+              .iter()
+              .map(out => @html.div(style=["font-size:0.8125rem"], "• \{out}"))
+              .to_array(),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// Build perspective: grouped delivery pipeline list.
+fn build_perspective(ws : MockupWorkspace, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let in_flight = ws.items().iter().filter(i => i.stage != Archived).count()
+  let groups = ws
+    .stages()
+    .iter()
+    .map(stage => {
+      let stage_items = ws.items().filter(i => i.stage == stage.id)
+      let outs = stage.outputs.iter().to_array().join(", ")
+      @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
+        @html.div(
+          style=[
+            "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.125rem 0.25rem;font-size:0.75rem",
+          ],
+          [
+            @html.div(style=["display:flex;align-items:center;gap:0.5rem"], [
+              @html.span(
+                style=[
+                  "width:0.5rem;height:0.5rem;border-radius:50%;background:\{stage_accent(stage.id)};display:inline-block",
+                ],
+                @html.nothing,
+              ),
+              @html.strong(stage.id.label()),
+              @html.span(
+                style=["color:var(--rui-muted-foreground)"],
+                "\{stage_items.length()}",
+              ),
+            ]),
+            @html.span(
+              style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+              "out: \{outs}",
+            ),
+          ],
+        ),
+        @html.div(
+          style=["display:flex;flex-direction:column;gap:0.375rem"],
+          stage_items
+          .iter()
+          .map(item => {
+            let eval = ws.evaluate_gates(item)
+            let ready = eval.target is Some(_) && eval.all_passed()
+            let clean = item.artifacts
+              .iter()
+              .filter(a => a.status == Clean)
+              .count()
+            let selected = item.id == ws.selected_item() && ws.inspector_open()
+            let kind = match item.kind {
+              Change => "CHG"
+              Intent => "INT"
+            }
+            let status_text = match eval.target {
+              None => "Archived"
+              Some(next) =>
+                if ready {
+                  "Ready -> \{next.label()}"
+                } else {
+                  "\{eval.open_count()} gates open"
+                }
+            }
+            let status_color = if item.stage == Archived {
+              "var(--rui-muted-foreground)"
+            } else if ready {
+              "var(--mc-good)"
+            } else {
+              "var(--mc-wait)"
+            }
+            @html.button(
+              class=if selected {
+                "mc-pipe-row selected"
+              } else {
+                "mc-pipe-row"
+              },
+              on_click=emit(ItemSelected(item.id)),
+              [
+                @html.span(
+                  style=[
+                    "width:0.45rem;height:0.45rem;border-radius:50%;background:\{if ready || item.stage == Archived { "var(--mc-good)" } else { "var(--mc-wait)" }}",
+                  ],
+                  @html.nothing,
+                ),
+                @html.span(
+                  style=[
+                    "font-family:var(--mc-mono);font-size:0.625rem;color:var(--rui-muted-foreground)",
+                  ],
+                  kind,
+                ),
+                @html.span(
+                  class="mc-cut",
+                  style=["font-weight:600;font-size:0.8125rem;text-align:left"],
+                  item.title,
+                ),
+                @html.span(
+                  class="mc-cut",
+                  style=[
+                    "font-size:0.75rem;color:var(--rui-muted-foreground);text-align:left",
+                  ],
+                  item.intent,
+                ),
+                @html.span(
+                  style=[
+                    "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                  ],
+                  "\{clean}/\{item.artifacts.length()} art",
+                ),
+                @html.span(
+                  class=grade_class(item.grade()),
+                  item.grade().label(),
+                ),
+                @html.span(
+                  style=[
+                    "font-size:0.75rem;font-weight:600;text-align:right;color:\{status_color}",
+                  ],
+                  status_text,
+                ),
+              ],
+            )
+          })
+          .to_array(),
+        ),
+      ])
+    })
+    .to_array()
+  @html.div(
+    style=[
+      "flex:1;min-height:0;overflow:auto;padding:1rem 1.5rem 2rem;display:flex;flex-direction:column;gap:1rem",
+    ],
+    [
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;color:var(--rui-muted-foreground);flex-wrap:wrap;gap:0.5rem",
+        ],
+        [
+          @html.span(
+            "\{in_flight} in flight · \{ws.items().length() - in_flight} archived · Verify floor: Score >= \{ws.min_scorecard().value()}",
+          ),
+          @rui.button(
+            variant=Outline,
+            size=Sm,
+            on_click=emit(ActionChosen(SetPerspective(Review))),
+            "Open Reading Packet ->",
+          ),
+        ],
+      ),
+      @html.fragment(groups),
+    ],
+  )
+}
+
+///|
+/// Review perspective: reading packet outline, 68ch document reader, and
+/// Reading Companion.
+fn review_perspective(
+  ws : MockupWorkspace,
+  active_doc_id : ReviewDocId,
+  read_mode : ReadMode,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  guard ws.selected() is Some(active_item) else { @html.nothing }
+  let docs = ws.docs()
+  let doc = match ws.doc(active_doc_id) {
+    Some(found) => found
+    None =>
+      match docs.get(0) {
+        Some(first) => first
+        None => return @html.nothing
+      }
+  }
+  let fixed = active_item.warnings.is_zero()
+  let read_count = docs.iter().filter(d => d.read).count()
+  let concept = concept_card(ws.active_concept())
+  let content = doc_content(doc.id, active_item)
+  let eval = ws.evaluate_gates(active_item)
+  let can_approve = eval.target is Some(_) && eval.all_passed()
+  let can_send_back = ws.stage_spec(active_item.stage).back is Some(_)
+  let outline_rows = docs
+    .iter()
+    .map(d => {
+      let sc = if d.id == Spec && fixed { Score::clamped(94) } else { d.score }
+      let gr = sc.grade()
+      let active = d.id == doc.id
+      @html.button(
+        class=if active { "mc-out-item active" } else { "mc-out-item" },
+        on_click=emit(ReviewDocChosen(d.id)),
+        [
+          @html.span(
+            class=if d.read { "mc-out-num read" } else { "mc-out-num" },
+            if d.read {
+              "✓"
+            } else {
+              "\{d.step.value()}"
+            },
+          ),
+          @html.span(
+            style=[
+              "display:flex;flex-direction:column;gap:0.125rem;min-width:0;flex:1;text-align:left",
+            ],
+            [
+              @html.span(
+                class="mc-cut",
+                style=["font-size:0.75rem;font-weight:600"],
+                d.title,
+              ),
+              @html.span(
+                style=["font-size:0.625rem;color:var(--rui-muted-foreground)"],
+                "\{d.kind.label()} · \{gr.label()} (\{sc.value()})",
+              ),
+            ],
+          ),
+        ],
+      )
+    })
+    .to_array()
+
+  let doc_body = match read_mode {
+    Source => {
+      let numbered = content.source_lines
+        .iter()
+        .mapi((idx, line) => {
+          @html.div(
+            style=[
+              "display:grid;grid-template-columns:2.25rem minmax(0,1fr);gap:0.75rem;align-items:baseline",
+            ],
+            [
+              @html.span(
+                style=[
+                  "text-align:right;user-select:none;color:var(--rui-muted-foreground);opacity:0.65",
+                ],
+                "\{idx + 1}",
+              ),
+              @html.span(
+                style=["white-space:pre-wrap;overflow-wrap:anywhere"],
+                if line.is_empty() {
+                  " "
+                } else {
+                  line
+                },
+              ),
+            ],
+          )
+        })
+        .to_array()
+      @html.div(
+        class="mc-code-block",
+        attrs=@html.Attrs::build().aria_label("Line-numbered document source"),
+        numbered,
+      )
+    }
+    Preview =>
+      @html.div(style=["display:flex;flex-direction:column;gap:1rem"], [
+        @html.p(
+          style=[
+            "margin:0;font-size:0.875rem;font-style:italic;color:var(--rui-muted-foreground)",
+          ],
+          content.summary,
+        ),
+        @html.fragment(
+          content.preview_paragraphs
+          .iter()
+          .map(para => {
+            @html.p(
+              style=[
+                "margin:0;font-size:0.9375rem;line-height:1.8;color:var(--rui-foreground)",
+              ],
+              para,
+            )
+          })
+          .to_array(),
+        ),
+        @html.div(
+          style=[
+            "display:flex;align-items:center;flex-wrap:wrap;gap:0.5rem;padding-top:0.75rem;border-top:1px solid var(--rui-border);font-size:0.8125rem",
+          ],
+          [
+            @html.span(
+              style=["color:var(--rui-muted-foreground)"],
+              "Referenced dictionary terms:",
+            ),
+            @html.button(
+              class="mc-dict-term",
+              on_click=emit(ConceptSelected(Pan)),
+              "Credit Card Number",
+            ),
+            if !fixed {
+              @html.button(
+                class="mc-dict-term deprecated",
+                on_click=emit(ConceptSelected(DeprecatedCc)),
+                "CC#",
+              )
+            } else {
+              @html.nothing
+            },
+            @html.button(
+              class="mc-dict-term",
+              on_click=emit(ConceptSelected(AuditEvent)),
+              "Redaction Audit Event",
+            ),
+          ],
+        ),
+      ])
+    Structured =>
+      match doc.id {
+        Spec =>
+          @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+            @html.p(
+              style=[
+                "margin:0;font-size:0.875rem;line-height:1.7;color:var(--rui-foreground)",
+              ],
+              "This document belongs to \{active_item.title} (\{active_item.intent}). Select any underlined Data Dictionary term to inspect its RDF definition in the Reading Companion.",
+            ),
+            @html.div(class="mc-delta-block", [
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;font-family:var(--mc-mono);font-size:0.6875rem",
+                ],
+                [
+                  @html.strong(
+                    style=["color:var(--mc-cobalt)"],
+                    "MODIFIED · LOG-014",
+                  ),
+                  @html.span(
+                    style=["color:var(--rui-muted-foreground)"],
+                    "EARS: Event-Driven",
+                  ),
+                ],
+              ),
+              @html.div(
+                class="mc-diff-old",
+                "WHEN a payment retry fails, the Gateway Logger SHALL emit the full upstream payload.",
+              ),
+              @html.div(class="mc-diff-new", [
+                @html.span(class="mc-ears-kw", "WHEN "),
+                @html.text("a payment retry fails, the Gateway Logger "),
+                @html.span(class="mc-ears-kw", "SHALL "),
+                @html.text("mask every "),
+                @html.button(
+                  class="mc-dict-term",
+                  on_click=emit(ConceptSelected(Pan)),
+                  "Credit Card Number",
+                ),
+                @html.text(" to its last four digits before emitting a "),
+                @html.button(
+                  class="mc-dict-term",
+                  on_click=emit(ConceptSelected(AuditEvent)),
+                  "Structured Audit Event",
+                ),
+                @html.text("."),
+              ]),
+            ]),
+            @html.div(
+              class=if fixed {
+                "mc-delta-block added"
+              } else {
+                "mc-delta-block warn"
+              },
+              [
+                @html.div(
+                  style=[
+                    "display:flex;justify-content:space-between;font-family:var(--mc-mono);font-size:0.6875rem",
+                  ],
+                  [
+                    @html.strong(
+                      style=[
+                        "color:\{if fixed { "var(--mc-good)" } else { "var(--mc-wait)" }}",
+                      ],
+                      "ADDED · LOG-019",
+                    ),
+                    @html.span(
+                      style=["color:var(--rui-muted-foreground)"],
+                      "EARS: Unwanted Behavior",
+                    ),
+                  ],
+                ),
+                @html.p(
+                  style=["margin:0;font-size:0.875rem;line-height:1.65"],
+                  [
+                    @html.span(class="mc-ears-kw", "IF "),
+                    @html.text("an unparsed "),
+                    if fixed {
+                      @html.button(
+                        class="mc-dict-term",
+                        on_click=emit(ConceptSelected(Pan)),
+                        "Credit Card Number",
+                      )
+                    } else {
+                      @html.button(
+                        class="mc-dict-term deprecated",
+                        on_click=emit(ConceptSelected(DeprecatedCc)),
+                        "CC#",
+                      )
+                    },
+                    @html.text(" matches the Luhn pattern, "),
+                    @html.span(class="mc-ears-kw", "THEN "),
+                    @html.text("the Sanitizer "),
+                    @html.span(class="mc-ears-kw", "SHALL "),
+                    @html.text("replace the match with [REDACTED-PAN]."),
+                  ],
+                ),
+                if fixed {
+                  @html.div(
+                    style=[
+                      "font-size:0.75rem;font-weight:600;color:var(--mc-good)",
+                    ],
+                    "✓ Normalized & Rego passing — live state updated across Plan and Build.",
+                  )
+                } else {
+                  @html.div(
+                    style=["font-size:0.75rem;color:var(--mc-wait)"],
+                    "! \{active_item.warnings.count()} findings blocking Verify Gate — normalize CC# in the Reading Companion.",
+                  )
+                },
+              ],
+            ),
+          ])
+        Proposal | Design | Adr | Kb | Tasks =>
+          @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+            @html.div(
+              class="mc-surface-card",
+              style=[
+                "padding:0.75rem 1rem;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.75rem",
+              ],
+              [
+                @html.strong("\{doc.kind.label()} · \{active_item.title}"),
+                @html.span(
+                  class=grade_class(doc.score.grade()),
+                  "Grade \{doc.score.grade().label()} · \{doc.score.value()}",
+                ),
+              ],
+            ),
+            @html.p(
+              style=[
+                "margin:0;font-size:0.875rem;line-height:1.7;color:var(--rui-muted-foreground)",
+              ],
+              content.summary,
+            ),
+            @html.fragment(
+              content.preview_paragraphs
+              .iter()
+              .mapi((idx, para) => {
+                @html.div(class="mc-delta-block added", [
+                  @html.span(
+                    style=[
+                      "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--mc-cobalt)",
+                    ],
+                    "SECTION \{idx + 1}",
+                  ),
+                  @html.p(
+                    style=[
+                      "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
+                    ],
+                    para,
+                  ),
+                ])
+              })
+              .to_array(),
+            ),
+          ])
+      }
+  }
+
+  let companion_body = match ws.review_tab() {
+    ConceptPeek =>
+      @html.div(style=["display:flex;flex-direction:column;gap:0.625rem"], [
+        @html.span(class="mc-kicker", "RDF Data Dictionary Peek"),
+        @html.div(
+          class="mc-surface-card",
+          style=[
+            "padding:0.75rem;display:flex;flex-direction:column;gap:0.375rem",
+          ],
+          [
+            @html.div(
+              style=[
+                "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
+              ],
+              [
+                @html.strong(style=["font-size:0.8125rem"], concept.label),
+                @html.span(
+                  class=if concept.deprecated {
+                    "mc-pill-warn"
+                  } else {
+                    "mc-pill-good"
+                  },
+                  if concept.deprecated {
+                    "Deprecated"
+                  } else {
+                    "Active"
+                  },
+                ),
+              ],
+            ),
+            @html.span(
+              style=[
+                "font-family:var(--mc-mono);font-size:0.625rem;color:var(--mc-cobalt);overflow-wrap:anywhere",
+              ],
+              "<\{concept.iri.as_str()}>",
+            ),
+            @html.p(
+              style=[
+                "margin:0;font-size:0.75rem;line-height:1.5;color:var(--rui-foreground)",
+              ],
+              concept.definition,
+            ),
+            @html.div(
+              style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+              "Graph: \{concept.graph}",
+            ),
+            @html.div(
+              style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+              "SHACL: \{concept.shacl}",
+            ),
+            if concept.deprecated && !fixed {
+              @rui.button(
+                size=Sm,
+                on_click=emit(NormalizeDeprecatedTerm),
+                "Normalize CC# -> Credit Card Number",
+              )
+            } else {
+              @html.nothing
+            },
+          ],
+        ),
+      ])
+    ScoreReview =>
+      @html.div(style=["display:flex;flex-direction:column;gap:0.625rem"], [
+        @html.span(class="mc-kicker", "Packet Scorecard & Gates"),
+        @html.div(
+          style=[
+            "display:flex;justify-content:space-between;align-items:center",
+          ],
+          [
+            @html.strong("Scorecard"),
+            @html.span(
+              class=grade_class(active_item.grade()),
+              "Grade \{active_item.grade().label()} · \{active_item.score.value()}/100",
+            ),
+          ],
+        ),
+        @html.div(
+          style=["display:flex;flex-direction:column;gap:0.375rem"],
+          eval.checks
+          .iter()
+          .map(check => {
+            @html.div(
+              class=if check.passed {
+                "mc-gate-row pass"
+              } else {
+                "mc-gate-row fail"
+              },
+              [
+                @html.strong(
+                  style=[
+                    "color:\{if check.passed { "var(--mc-good)" } else { "var(--mc-wait)" }}",
+                  ],
+                  if check.passed {
+                    "✓"
+                  } else {
+                    "!"
+                  },
+                ),
+                @html.span(check.label),
+              ],
+            )
+          })
+          .to_array(),
+        ),
+      ])
+  }
+
+  let decision_text = match ws.review_decision().banner() {
+    Some(text) => text
+    None =>
+      if can_approve {
+        "Ready to Approve"
+      } else if eval.target is None {
+        "Terminal Stage"
+      } else {
+        "Blocked"
+      }
+  }
+
+  @html.div(class="mc-review-grid", [
+    @html.aside(class="mc-review-outline", [
+      @html.div(
+        style=[
+          "padding:0.75rem;border-bottom:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.25rem",
+        ],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;font-size:0.625rem;font-weight:700;text-transform:uppercase;color:var(--rui-muted-foreground)",
+            ],
+            [
+              @html.span("Reading Packet"),
+              @html.span("\{read_count}/\{docs.length()} read"),
+            ],
+          ),
+          @html.strong(style=["font-size:0.8125rem"], active_item.title),
+        ],
+      ),
+      @html.div(
+        style=[
+          "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
+        ],
+        outline_rows,
+      ),
+    ]),
+    @html.div(
+      class="mc-review-canvas",
+      @html.article(
+        style=[
+          "max-width:42rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
+        ],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;padding-bottom:0.75rem;border-bottom:1px solid var(--rui-border)",
+            ],
+            [
+              @html.div(
+                style=["display:flex;flex-direction:column;gap:0.25rem"],
+                [
+                  @html.span(
+                    style=[
+                      "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                    ],
+                    "Step \{doc.step.value()} of \{docs.length()} · \{doc.file}",
+                  ),
+                  @html.h2(
+                    style=["margin:0;font-size:1.25rem;font-weight:700"],
+                    doc.title,
+                  ),
+                ],
+              ),
+              @rui.button(
+                variant=Outline,
+                size=Sm,
+                on_click=emit(ToggleDocRead(doc.id)),
+                if doc.read {
+                  "✓ Marked as Read"
+                } else {
+                  "Mark as Read"
+                },
+              ),
+            ],
+          ),
+          doc_body,
+        ],
+      ),
+    ),
+    @html.aside(class="mc-review-companion", [
+      @html.div(
+        style=[
+          "display:flex;border-bottom:1px solid var(--rui-border);padding:0.375rem 0.5rem 0;gap:0.25rem",
+        ],
+        [
+          @html.button(
+            class=if ws.review_tab() == ConceptPeek {
+              "mc-tab-btn active"
+            } else {
+              "mc-tab-btn"
+            },
+            on_click=emit(ReviewTabChosen(ConceptPeek)),
+            "Concept Peek",
+          ),
+          @html.button(
+            class=if ws.review_tab() == ScoreReview {
+              "mc-tab-btn active"
+            } else {
+              "mc-tab-btn"
+            },
+            on_click=emit(ReviewTabChosen(ScoreReview)),
+            "Score & Review",
+          ),
+        ],
+      ),
+      @html.div(style=["flex:1;overflow:auto;padding:0.75rem"], companion_body),
+      @html.div(
+        style=[
+          "padding:0.75rem;border-top:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.5rem",
+        ],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;font-size:0.6875rem",
+            ],
+            [
+              @html.span(
+                style=["color:var(--rui-muted-foreground)"],
+                "Verify Gate (\{active_item.score.value()}/\{ws.min_scorecard().value()})",
+              ),
+              @html.strong(
+                style=[
+                  "color:\{if can_approve { "var(--mc-good)" } else { "var(--mc-wait)" }}",
+                ],
+                decision_text,
+              ),
+            ],
+          ),
+          @html.div(style=["display:flex;gap:0.375rem"], [
+            @rui.button(
+              size=Sm,
+              attrs=enabled_attrs(can_approve),
+              style=["flex:1"],
+              on_click=emit(ReviewApproved),
+              "Approve ->",
+            ),
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              attrs=enabled_attrs(can_send_back),
+              style=["flex:1"],
+              on_click=emit(ReviewRequestedChanges),
+              "Request Changes",
+            ),
+          ]),
+        ],
+      ),
+    ]),
+  ])
+}
+
+///|
+/// On-demand floating Gate Inspector sheet shown in Plan and Build perspectives.
+fn floating_inspector(
+  ws : MockupWorkspace,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  guard ws.selected() is Some(item) else { @html.nothing }
+  let stage = ws.stage_spec(item.stage)
+  let eval = ws.evaluate_gates(item)
+  let all_passed = eval.all_passed()
+  @html.aside(
+    class="mc-float-sheet",
+    attrs=@html.Attrs::build().aria_label("Transition gate inspector"),
+    [
+      @html.div(
+        style=[
+          "padding:0.75rem 0.875rem;border-bottom:1px solid var(--rui-border);display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem",
+        ],
+        [
+          @html.div(style=["display:flex;flex-direction:column;gap:0.25rem"], [
+            @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
+              @html.span(
+                class=grade_class(item.grade()),
+                "Grade \{item.grade().label()} · \{item.score.value()}",
+              ),
+              @html.span(
+                style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+                stage.id.label(),
+              ),
+            ]),
+            @html.strong(style=["font-size:0.875rem"], item.title),
+          ]),
+          @rui.button(
+            variant=Ghost,
+            size=IconSm,
+            attrs=@html.Attrs::build().aria_label("Close gate inspector"),
+            on_click=emit(CloseInspector),
+            icon("M6 6l12 12M18 6L6 18"),
+          ),
+        ],
+      ),
+      @html.div(
+        style=[
+          "flex:1;overflow:auto;padding:0.75rem 0.875rem;display:flex;flex-direction:column;gap:0.75rem",
+        ],
+        [
+          @html.div(
+            class="mc-surface-card",
+            style=[
+              "padding:0.625rem 0.75rem;font-size:0.75rem;display:flex;flex-direction:column;gap:0.25rem",
+            ],
+            [
+              @html.div(
+                "Required In: \{stage.inputs.iter().to_array().join(" · ")}",
+              ),
+              @html.div(
+                "Expected Out: \{stage.outputs.iter().to_array().join(" · ")}",
+              ),
+            ],
+          ),
+          @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
+            @html.span(
+              class="mc-kicker",
+              match eval.target {
+                Some(next) => "Transition Gates -> \{next.label()}"
+                None => "Terminal State"
+              },
+            ),
+            @html.fragment(
+              eval.checks
+              .iter()
+              .map(check => {
+                @html.div(
+                  class=if check.passed {
+                    "mc-gate-row pass"
+                  } else {
+                    "mc-gate-row fail"
+                  },
+                  [
+                    @html.strong(
+                      style=[
+                        "color:\{if check.passed { "var(--mc-good)" } else { "var(--mc-wait)" }}",
+                      ],
+                      if check.passed {
+                        "✓"
+                      } else {
+                        "!"
+                      },
+                    ),
+                    @html.div(
+                      style=["display:flex;flex-direction:column;gap:0.125rem"],
+                      [
+                        @html.span(check.label),
+                        @html.span(
+                          style=[
+                            "font-size:0.625rem;color:var(--rui-muted-foreground)",
+                          ],
+                          check.source.label(),
+                        ),
+                      ],
+                    ),
+                  ],
+                )
+              })
+              .to_array(),
+            ),
+          ]),
+        ],
+      ),
+      @html.div(
+        style=[
+          "padding:0.75rem 0.875rem;border-top:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.5rem",
+        ],
+        [
+          @rui.button(
+            variant=Outline,
+            size=Sm,
+            on_click=emit(ActionChosen(SetPerspective(Review))),
+            "Open Reading & Review Packet ->",
+          ),
+          if !all_passed && eval.target is Some(_) {
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              on_click=emit(ResolveOpenGates(item.id)),
+              "Simulate Resolving Open Gates",
+            )
+          } else {
+            @html.nothing
+          },
+          @html.div(style=["display:flex;gap:0.5rem"], [
+            match stage.back {
+              Some(prev) =>
+                @rui.button(
+                  variant=Outline,
+                  size=Sm,
+                  style=["flex:1"],
+                  on_click=emit(SendBackWorkflowItem(item.id)),
+                  "<- \{prev.label()}",
+                )
+              None => @html.nothing
+            },
+            match eval.target {
+              Some(next) =>
+                @rui.button(
+                  size=Sm,
+                  style=["flex:1.4"],
+                  attrs=enabled_attrs(all_passed),
+                  on_click=emit(AdvanceWorkflowItem(item.id)),
+                  "Advance -> \{next.label()}",
+                )
+              None => @html.nothing
+            },
+          ]),
+        ],
+      ),
+    ],
+  )
+}
