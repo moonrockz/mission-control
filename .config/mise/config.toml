@@ -25,8 +25,8 @@ zig = "0.17.0"
 # OPA CLI pinned as the Rego v1 compatibility oracle for specs and fixtures
 "aqua:open-policy-agent/opa" = "1.23.0"
 
-# Spec-driven change proposals under openspec/; needs Node.js 20.19 or later
-"npm:@fission-ai/openspec" = "1.14.3"
+# Spec-driven change proposals under openspec/; needs Node.js 22.20 or later
+"npm:@fission-ai/openspec" = "2.3.0"
 
 # Browser test runner for the OKF browser store and the UI (tests/okf-browser, tests/launch-browser);
 # `mise run test:browser`
@@ -296,7 +296,7 @@ description = "Check the html-design fixture and its ownership lock against the 
 run = "moon run -q apps/tools -- openspec check --bundle tests/openspec-ext-fixtures"
 
 [tasks."openspec:setup"]
-description = "Check the mission-control OpenSpec schema and regenerate the core agent skills"
+description = "Check the moonrockz-design OpenSpec schema and regenerate the core agent skills"
 run = "moonx scripts/openspec-setup.mbtx"
 
 [tasks."rego:oracle"]

@@ -39,7 +39,7 @@ import {
 /// one `desktop.json` from the three lists, and adds the files to `checksums.txt`.
 ///
 /// A second argument `tools` selects the tools CLI (`apps/tools`) in place of the main CLI. Its outputs are the
-/// five `mission-control-tools-*` archives and `checksums.txt` in `dist-tools/`. It has no wasm files: its wasm
+/// five `mission-control-tools-*` archives, `moonrockz-design.zip` and `checksums.txt` in `dist-tools/`. It has no wasm files: its wasm
 /// build runs only under `moonrun`, which supplies the file system host, so consumers need a native binary. It makes
 /// no connection, so its one binary for Linux x64 is static.
 ///
@@ -293,13 +293,16 @@ fn binary_name(product : Product, target : DistTarget) -> String {
 }
 
 ///|
-/// The names of the files that the dist directory must hold: ten for the CLI, six for the tools. `version` is
+/// The names of the files that the dist directory must hold: ten for the CLI, seven for the tools. `version` is
 /// the version of the root `moon.mod`.
 fn expected_outputs(product : Product, version : String) -> Array[String] {
   let names = product.targets().map(t => archive_name(product, t))
   if product.has_wasm() {
     names.push(wasm_name)
     names.push(engine_name(version))
+  }
+  if product is Tools {
+    names.push(design_archive_name)
   }
   names.push(checksums_name)
   names
@@ -552,6 +555,30 @@ fn zip_file(name : String, data : Bytes) -> Bytes raise {
 }
 
 ///|
+let design_archive_name : String = "moonrockz-design.zip"
+
+///|
+/// Package the schema that Mission Control uses so consumers install the same files.
+async fn design_archive() -> Bytes {
+  let mut archive = @zipc.Archive::empty()
+  for file in [
+    "LICENSE", "NOTICE", "schema.yaml", "templates/design.md", "templates/proposal.md",
+    "templates/spec.md", "templates/tasks.md",
+  ] {
+    let path = "moonrockz-design/\{file}"
+    let bytes = read_bytes("openspec/schemas/\{path}")
+    archive = archive.add(
+      @zipc.Member::make(
+        path,
+        @zipc.MemberKind::File(@zipc.File::deflate_from_bytes(bytes)),
+        mode=0o644,
+      ),
+    )
+  }
+  archive.to_bytes()
+}
+
+///|
 fn cross_pattern(product : Product, target : DistTarget) -> String {
   "_build/cross/\{build_folder(product, target)}/native/release/build/**/\{product.exe_stem()}.exe"
 }
@@ -687,6 +714,9 @@ async fn pack(product : Product) -> Unit {
   if product.has_wasm() {
     written.push((wasm_name, read_bytes(wasm_output(product, Wasm))))
     written.push((engine_name(version), read_bytes(single_match(engine_path))))
+  }
+  if product is Tools {
+    written.push((design_archive_name, design_archive()))
   }
   for file in written {
     @fs.write_file("\{dist_dir}/\{file.0}", file.1)

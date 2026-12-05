@@ -169,10 +169,13 @@ mission-control/
 
 ## Shared OpenSpec setup
 
-[OpenSpec extensions](apps/openspec-ext/README.md) owns the portable `html-design`
-bundle for other repositories. Mission Control writes its own designs in Markdown with the
-`mission-control` schema in `openspec/schemas/`. `mise run openspec:setup` checks that schema and
-regenerates the core agent skills.
+Mission Control writes its designs in Markdown with the `moonrockz-design` schema in `openspec/schemas/`.
+The tools release includes `moonrockz-design.zip` for other repositories. The
+[tools guide](apps/tools/README.md#use-the-markdown-schema) explains how to install it.
+`mise run openspec:setup` checks the schema and regenerates the core agent skills.
+
+[OpenSpec extensions](apps/openspec-ext/README.md) owns the portable `html-design` bundle for repositories
+that use HTML designs.
 
 An installed copy of the bundle is in `tests/openspec-ext-fixtures/`. Run `mise run openspec:check` to
 check it and `mise run openspec:install` to update it. These two tasks run the tools CLI from source.

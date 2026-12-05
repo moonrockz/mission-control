@@ -89,14 +89,14 @@ Feature: Release the tools CLI
     When the release steps run with no release
     Then the steps are:
       """
-      release create tools-v0.1.0 --target abc --title mission-control-tools 0.1.0 --notes-file notes.md --latest=false dist-tools/mission-control-tools-linux-x64.tar.gz dist-tools/mission-control-tools-linux-arm64.tar.gz dist-tools/mission-control-tools-darwin-arm64.tar.gz dist-tools/mission-control-tools-darwin-x64.tar.gz dist-tools/mission-control-tools-windows-x64.zip dist-tools/checksums.txt
+      release create tools-v0.1.0 --target abc --title mission-control-tools 0.1.0 --notes-file notes.md --latest=false dist-tools/mission-control-tools-linux-x64.tar.gz dist-tools/mission-control-tools-linux-arm64.tar.gz dist-tools/mission-control-tools-darwin-arm64.tar.gz dist-tools/mission-control-tools-darwin-x64.tar.gz dist-tools/mission-control-tools-windows-x64.zip dist-tools/moonrockz-design.zip dist-tools/checksums.txt
       """
 
   Scenario: A re-run uploads only the missing assets
     When the release steps run with the remote assets "mission-control-tools-linux-x64.tar.gz,mission-control-tools-linux-arm64.tar.gz,mission-control-tools-darwin-arm64.tar.gz,mission-control-tools-darwin-x64.tar.gz"
     Then the steps are:
       """
-      release upload tools-v0.1.0 dist-tools/mission-control-tools-windows-x64.zip dist-tools/checksums.txt --clobber
+      release upload tools-v0.1.0 dist-tools/mission-control-tools-windows-x64.zip dist-tools/moonrockz-design.zip dist-tools/checksums.txt --clobber
       """
 
   Scenario: The notes give the Renovate-friendly mise entry

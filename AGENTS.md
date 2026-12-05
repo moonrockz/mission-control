@@ -127,9 +127,9 @@ skill. Report these as problems:
   | --- | --- | --- |
   | Claude Code | `.claude/skills/` | `/openspec-propose` |
   | Codex | `.agents/skills/` | `$openspec-propose` |
-  | Cursor | `.cursor/skills/` | `/openspec-propose` |
+  | Cursor | `.agents/skills/` | `/openspec-propose` |
   | Grok Build | `.grok/skills/` | `/openspec-propose` |
-  | GitHub Copilot | `.github/skills/`, `.github/agents/openspec.agent.md` | `/openspec-propose` |
+  | GitHub Copilot | `.agents/skills/`, `.github/agents/openspec.agent.md` | `/openspec-propose` |
   | Muse | `.agents/skills/` | the `openspec-propose` skill |
 
 - The Copilot coding agent runs `.github/workflows/copilot-setup-steps.yml`, which installs the pinned toolchain with the shared setup action.
@@ -137,7 +137,7 @@ skill. Report these as problems:
 - Do not edit the generated skill files. To upgrade OpenSpec, change its version in `.config/mise/config.toml` and run `mise install`. Then run `openspec update`, which regenerates the files for every agent.
 - Run `mise run validate:openspec` before you push a change to `openspec/`. `mise run validate` includes it.
 - Write each requirement sentence in EARS form, such as `WHEN <trigger>, the <system> SHALL <response>`. The OKF OpenSpec profile checks this (`openspec-requirement-not-ears`) in `tests/okf-openspec-acceptance`. When a requirement names its subject without a determiner, such as `Text comparison SHALL ...`, add the system noun to `openspec/ears.yaml`.
-- Write designs in Markdown, as `design.md`. The schema is `mission-control`, in `openspec/schemas/mission-control/`. It has the guidance of the shared `html-design` schema, but its design is Markdown. When you change guidance that fits both, change both. Some archived changes have a `design.html` from the earlier `html-design` schema. Keep those files as they are.
+- Write designs in Markdown, as `design.md`. The schema is `moonrockz-design`, in `openspec/schemas/moonrockz-design/`. The tools release packages this directory for other projects. When you change guidance that fits both this schema and `html-design`, change both. Some archived changes have a `design.html` from the earlier `html-design` schema. Keep those files as they are.
 
 ## Shared OpenSpec extension
 
@@ -187,7 +187,7 @@ Mission Control publishes to mooncakes.io and GitHub Releases, and records every
 - **Re-run failed jobs.** After a transient failure, use "Re-run failed jobs" on the run. `publish` skips a version that is already published. `release` uploads only the missing assets.
 - Write commit and pull request titles for the changelog: the squash-merge title is the changelog line.
 
-The tools CLI (`apps/tools`) is released separately, as binaries only (not on mooncakes.io):
+The tools CLI (`apps/tools`) has its own GitHub releases. They include native binaries and the `moonrockz-design.zip` schema archive:
 
 - Its version is in `apps/tools/moon.mod`, not the root. `mise run validate:versions` checks both families; `moonx scripts/versions.mbtx set` does not change the tools family, and `set-tools X.Y.Z` changes only that family.
 - Its tags are `tools-vX.Y.Z` and its changelog is `apps/tools/CHANGELOG.md`. A merge that changes either file on main runs `.github/workflows/release-tools.yml`, which releases a version that has a changelog section with highlights and no complete release. A tools release is never marked latest.
