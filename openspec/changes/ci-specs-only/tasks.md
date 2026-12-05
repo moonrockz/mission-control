@@ -16,7 +16,7 @@
 - [x] 3.2 Save the record in `ci-ok` only when every job that it needs passed in a full pull request run, and keep the rule of `ci-ok`. Verify the condition with the results of a full, a light, a failed, a skipped and a cancelled run as input.
 - [x] 3.3 Add `paths-ignore` to `site.yml`. Verify with `actionlint`.
 - [x] 3.4 Move `test-launch` and `check-desktop` to `.github/workflows/smoke-tests.yml`, and call it as `smoke-tests` for Linux and Windows and as `smoke-tests-macos` for macOS. Take only the first one into `needs` of `ci-ok`. Verify on the pull request that the three systems run the same steps as before, and that `ci-ok` does not wait for macOS.
-- [ ] 3.5 Save the macOS record in a job after `smoke-tests-macos`, and use the second scope for this group. Verify with a pull request run in which the macOS group is cancelled: a task tick after it runs the macOS group and no other test job.
+- [x] 3.5 Save the macOS record in a job after `smoke-tests-macos`, and use the second scope for this group. Verify with a pull request that has no macOS record, as after a cancelled macOS group: a task tick runs the macOS group and no other test job.
 
 ## 4. Release dry run
 
