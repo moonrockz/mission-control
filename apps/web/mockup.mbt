@@ -1487,17 +1487,49 @@ pub fn MockupWorkspace::with_studio_source(
 }
 
 ///|
-/// Resolves all open gate checks on `item_id` so transition guards pass.
+fn required_stage_artifacts(stage : StageId) -> Array[ArtifactKind] {
+  match stage {
+    Propose => [ProposalMd, DesignMd, SpecMd, TasksMd]
+    Explore => [ExploreMd]
+    SecurityGate | Implement | VerifyGate | Archived => []
+  }
+}
+
+///|
+fn ensure_clean_stage_artifacts(
+  stage : StageId,
+  existing : ReadOnlyArray[WorkflowArtifact],
+) -> ReadOnlyArray[WorkflowArtifact] {
+  let result : Array[WorkflowArtifact] = existing
+    .iter()
+    .map(a => { ..a, status: Clean, })
+    .to_array()
+  for kind in required_stage_artifacts(stage) {
+    if !result.iter().any(slot => slot.kind == kind) {
+      result.push({ kind, status: Clean, })
+    }
+  }
+  ReadOnlyArray::from_array(result)
+}
+
+///|
+/// Resolves all open gate checks on `item_id` so transition guards pass,
+/// creating any missing required stage artifacts as clean.
 pub fn MockupWorkspace::resolve_open_gates(
   self : MockupWorkspace,
   item_id : WorkflowItemId,
 ) -> MockupWorkspace {
+  let min_target = if self.min_scorecard.value() > 92 {
+    self.min_scorecard.value()
+  } else {
+    92
+  }
   let items = self.items.map(item => {
     if item.id != item_id {
       item
     } else {
-      let next_score = if item.score.value() < 92 {
-        Score::clamped(92)
+      let next_score = if item.score.value() < min_target {
+        Score::clamped(min_target)
       } else {
         item.score
       }
@@ -1506,7 +1538,7 @@ pub fn MockupWorkspace::resolve_open_gates(
         progress: item.progress.complete_all(),
         warnings: WarningCount::zero(),
         score: next_score,
-        artifacts: item.artifacts.map(a => { ..a, status: Clean, }),
+        artifacts: ensure_clean_stage_artifacts(item.stage, item.artifacts),
       }
     }
   })

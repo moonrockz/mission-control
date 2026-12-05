@@ -142,3 +142,23 @@ test "workflow studio parses valid diagram edits into stages and rejects invalid
   let bpmn_bad = bpmn_ok.with_studio_source("<broken/>")
   assert_true(bpmn_bad.studio_error() is Some(_))
 }
+
+///|
+test "resolving open gates materializes missing required Propose artifacts for Explore items" {
+  let ws = MockupWorkspace::seed().select_item(IntBmad).advance_item(IntBmad)
+  let proposed = ws.item(IntBmad).unwrap()
+  assert_eq(proposed.stage, Propose)
+  assert_false(ws.evaluate_gates(proposed).all_passed())
+
+  let resolved = ws.resolve_open_gates(IntBmad)
+  let ready_item = resolved.item(IntBmad).unwrap()
+  assert_true(resolved.evaluate_gates(ready_item).all_passed())
+  assert_true(
+    ready_item.artifacts.iter().any(a => a.kind == SpecMd && a.status == Clean),
+  )
+  assert_true(
+    ready_item.artifacts.iter().any(a => a.kind == TasksMd && a.status == Clean),
+  )
+  let implemented = resolved.advance_item(IntBmad)
+  assert_eq(implemented.item(IntBmad).unwrap().stage, Implement)
+}
