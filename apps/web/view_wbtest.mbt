@@ -565,3 +565,100 @@ test "all color schemes and appearances meet WCAG AA (>= 4.5:1) contrast for pri
     }
   }
 }
+
+///|
+test "live_available_mounts counts only Available resolved mounts and returns None when unloaded" {
+  let ws_id = @app.WorkspaceId("urn:mc:ws:payments-00000001")
+  let origin = @app.ConfigOrigin("/code/payments/mission-control.toml")
+  assert_eq(live_available_mounts(Idle), None)
+  assert_eq(live_available_mounts(Loading), None)
+  assert_eq(live_available_mounts(Failed("boom")), None)
+  let payload : @app.WorkspaceSources = {
+    workspace: ws_id,
+    sources: [
+      InTree({
+        id: @app.SourceId("urn:mc:src:openspec-11111111"),
+        name: @app.SourceName("openspec"),
+        adapter: @app.AdapterId::openspec(),
+        role: Intent,
+        location: Subpath(@app.TreePath("openspec")),
+        path: "/code/payments/openspec",
+        access: ReadWrite,
+        status: Available,
+      }),
+      Mounted(
+        Resolved({
+          id: @app.SourceId("urn:mc:src:org-kb-22222222"),
+          name: @app.SourceName("org-kb"),
+          kind: @app.MountKind::folder(),
+          role: KnowledgeBase,
+          target: "/org/pci-kb",
+          resolved_path: "/org/pci-kb",
+          access: ReadOnly,
+          trust: UserMount,
+          origin,
+          status: Available,
+        }),
+      ),
+      Mounted(
+        Resolved({
+          id: @app.SourceId("urn:mc:src:missing-kb-33333333"),
+          name: @app.SourceName("missing-kb"),
+          kind: @app.MountKind::folder(),
+          role: KnowledgeBase,
+          target: "/org/missing",
+          resolved_path: "/org/missing",
+          access: ReadOnly,
+          trust: UserMount,
+          origin,
+          status: Missing,
+        }),
+      ),
+      Mounted(
+        Refused({
+          id: @app.SourceId("urn:mc:src:escape-44444444"),
+          name: @app.SourceName("escape"),
+          kind: Some(@app.MountKind::folder()),
+          role: Some(Dictionary),
+          target: Some("../secrets"),
+          trust: ProjectMount,
+          origin,
+          reason: InvalidPath(
+            InvalidTreePath(text="../secrets", rule=PathTraversal),
+          ),
+        }),
+      ),
+    ],
+    problems: [],
+  }
+  assert_eq(live_available_mounts(Ready(payload)), Some(1))
+}
+
+///|
+test "mount_refusal_label and source_problem_summary describe every refusal and problem kind" {
+  let origin = @app.ConfigOrigin("/code/payments/mission-control.toml")
+  assert_eq(
+    mount_refusal_label(
+      InvalidPath(InvalidTreePath(text="../secrets", rule=PathTraversal)),
+    ),
+    "InvalidPath(PathTraversal)",
+  )
+  assert_eq(mount_refusal_label(EscapesWorkspace), "EscapesWorkspace")
+  assert_eq(mount_refusal_label(WriteAccessNotAllowed), "WriteAccessNotAllowed")
+  assert_eq(mount_refusal_label(ShadowsTrustedMount), "ShadowsTrustedMount")
+  assert_eq(
+    mount_refusal_label(UnknownMountKind(@app.MountKind("s3"))),
+    "UnknownMountKind(s3)",
+  )
+  let (p_origin, p_detail) = source_problem_summary(
+    ConfigParseFailed(origin~, reason="bad toml"),
+  )
+  assert_eq(p_origin, "/code/payments/mission-control.toml")
+  assert_true(p_detail.contains("bad toml"))
+  let (_, big_detail) = source_problem_summary(ConfigTooLarge(origin~))
+  assert_true(big_detail.contains("1 MiB"))
+  let (_, name_detail) = source_problem_summary(
+    InvalidMountName(origin~, name="Bad Name", rule=InvalidStart),
+  )
+  assert_true(name_detail.contains("Bad Name"))
+}

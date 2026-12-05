@@ -703,6 +703,9 @@ fn project_rows(
     } else {
       None
     }
+    let active_live_mounts = active_for_project.bind(ws => {
+      live_available_mounts(model.sources_load(ws.id))
+    })
     rows[open.id().key()] = project_row(
       project,
       is_open~,
@@ -712,6 +715,7 @@ fn project_rows(
       active_workspace=active_for_project,
       grade=if expanded { None } else { project_grade },
       summary=if expanded { None } else { project_summary },
+      live_mounts=if expanded { None } else { active_live_mounts },
       on_click=if has_multi { toggle(project.id) } else { act(open) },
     )
     if expanded {
@@ -719,11 +723,17 @@ fn project_rows(
         Some(set) =>
           for ws in set.workspaces() {
             let ws_action = OpenWorkspace(project, ws)
+            let is_active = active_ws_id == Some(ws.id)
             rows[ws_action.id().key()] = workspace_row(
               ws,
-              is_active=active_ws_id == Some(ws.id),
+              is_active~,
               grade=project_grade,
               summary=project_summary,
+              live_mounts=if is_active {
+                live_available_mounts(model.sources_load(ws.id))
+              } else {
+                None
+              },
               on_click=act(ws_action),
             )
           }
@@ -747,9 +757,28 @@ fn workspace_primary_label(workspace : @app.Workspace) -> String {
 }
 
 ///|
+/// Counts live available configured mounts when `sources` has loaded, or `None`
+/// while unloaded (never substituting fake preview mount counts on sibling cards).
+fn live_available_mounts(sources : SourcesLoad) -> Int32? {
+  match sources {
+    Ready(ws_sources) => {
+      let mut count = 0
+      for src in ws_sources.sources {
+        if src is Mounted(Resolved(m)) && m.status == Available {
+          count += 1
+        }
+      }
+      Some(count)
+    }
+    Idle | Loading | Failed(_) => None
+  }
+}
+
+///|
 /// Compact Row 3 telemetry strip shared by 3-row sidebar workspace and project cards.
 fn workspace_metrics_row(
   summary : WorkspaceSummary,
+  live_mounts~ : Int32? = None,
   indent~ : String = "0",
 ) -> @html.Html {
   let metrics : Array[@html.Html] = []
@@ -771,14 +800,18 @@ fn workspace_metrics_row(
       ),
     )
   }
-  if summary.mounted_sources > 0 {
-    metrics.push(
-      @html.span(
-        class="mc-ws-meta",
-        title="\{summary.mounted_sources} mounted knowledge sources (preview)",
-        [glyph(Link, size=Xs), @html.text("\{summary.mounted_sources} mounts")],
-      ),
-    )
+  match live_mounts {
+    Some(count) if count > 0 => {
+      let label = if count == 1 { "1 mount" } else { "\{count} mounts" }
+      metrics.push(
+        @html.span(
+          class="mc-ws-meta",
+          title="\{count} available mounted sources",
+          [glyph(Link, size=Xs), @html.text(label)],
+        ),
+      )
+    }
+    _ => ()
   }
   if metrics.is_empty() {
     @html.nothing
@@ -803,6 +836,7 @@ fn workspace_row(
   is_active~ : Bool,
   grade~ : Grade?,
   summary~ : WorkspaceSummary?,
+  live_mounts~ : Int32? = None,
   on_click~ : @cmd.Cmd,
 ) -> @html.Html {
   let attrs = @html.Attrs::build()
@@ -874,7 +908,7 @@ fn workspace_row(
       }
   }
   let metrics_row = match (workspace.folder, summary) {
-    (Present, Some(s)) => workspace_metrics_row(s)
+    (Present, Some(s)) => workspace_metrics_row(s, live_mounts~)
     _ => @html.nothing
   }
   let ws_weight = if is_active { "600" } else { "500" }
@@ -929,6 +963,7 @@ fn project_row(
   active_workspace~ : @app.Workspace?,
   grade~ : Grade?,
   summary~ : WorkspaceSummary?,
+  live_mounts~ : Int32? = None,
   on_click~ : @cmd.Cmd,
 ) -> @html.Html {
   let attrs = @html.Attrs::build()
@@ -1056,7 +1091,7 @@ fn project_row(
   }
   let metrics_row = match (project.folder, summary) {
     (Present, Some(s)) if !expanded =>
-      workspace_metrics_row(s, indent=sub_indent)
+      workspace_metrics_row(s, live_mounts~, indent=sub_indent)
     _ => @html.nothing
   }
   let proj_weight = if is_open { "600" } else { "500" }

@@ -896,11 +896,13 @@ test "live workspace switching, missing workspace hash fallback, and empty/unava
   assert_eq(view.model.active_workspace_id(), Some(w1.id))
   assert_eq(view.take_page(), [ReplaceHash(WorkspaceRoute(p1.id, w1.id))])
   assert_true(view.model.has_perspectives())
-  // Switching to peer workspace updates hash and calls open_workspace.
+  // Switching to peer workspace updates hash and calls open_workspace and list_workspace_sources.
   view.send(ActionChosen(OpenWorkspace(p1, w2)))
   assert_eq(view.model.active_workspace_id(), Some(w2.id))
   assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
-  assert_eq(view.waiting(), ["app:open_workspace"])
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:open_workspace", "app:list_workspace_sources",
+  ])
   // Empty workspace hides perspectives and clears workspace hash.
   view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
   assert_false(view.model.has_perspectives())
@@ -949,7 +951,7 @@ test "reconnecting refreshes workspaces in the background while keeping Ready vi
   view.send(HashChanged(ProjectRoute(p1.id)))
   view.reply("open_project", p1)
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
-  assert_eq(view.waiting(), [])
+  assert_eq(view.waiting(), ["app:list_workspace_sources"])
   view.send(ConnectionChanged(Reconnecting))
   view.send(ConnectionChanged(Connected))
   // Cached Ready workspaces remain visible while ReadWorkspaces refreshes in background.
@@ -1263,4 +1265,70 @@ test "Knowledge perspective navigates Dictionary and KB, adds local concepts, an
   assert_eq(view.model.perspective, Review)
   assert_eq(view.model.active_mockup().selected_item(), ChgRefund)
   assert_eq(view.model.review_doc, Spec)
+}
+
+///|
+test "workspace sources load on workspace activation and refetch on every open of Settings -> Mounts" {
+  let view = connected_view()
+  let p1 = project(1, "/code/payments")
+  let w1 = sample_workspace(1, "payments", "/code/payments", branch="main")
+  let w2 = sample_workspace(
+    2,
+    "payments-billing",
+    "/worktrees/payments-billing",
+    branch="feat/billing",
+  )
+  let set = @app.WorkspaceSet([w1, w2], default_id=w1.id)
+  let sample_sources : @app.WorkspaceSources = {
+    workspace: w1.id,
+    sources: [
+      InTree({
+        id: @app.SourceId("urn:mc:src:openspec-11111111"),
+        name: @app.SourceName("openspec"),
+        adapter: @app.AdapterId::openspec(),
+        role: Intent,
+        location: Subpath(@app.TreePath("openspec")),
+        path: "/code/payments/openspec",
+        access: ReadWrite,
+        status: Available,
+      }),
+      Mounted(
+        Resolved({
+          id: @app.SourceId("urn:mc:src:org-kb-22222222"),
+          name: @app.SourceName("org-kb"),
+          kind: @app.MountKind::folder(),
+          role: KnowledgeBase,
+          target: "/org/pci-kb",
+          resolved_path: "/org/pci-kb",
+          access: ReadOnly,
+          trust: UserMount,
+          origin: @app.ConfigOrigin(
+            "/home/ada/.config/mission-control/mission-control.toml",
+          ),
+          status: Available,
+        }),
+      ),
+    ],
+    problems: [],
+  }
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
+  assert_eq(view.model.active_sources_load(), Loading)
+  assert_eq(view.waiting(), ["app:list_workspace_sources"])
+  view.reply("list_workspace_sources", sample_sources)
+  assert_eq(view.model.active_sources_load(), Ready(sample_sources))
+  assert_eq(view.waiting(), [])
+  // Opening Settings -> Mounts refetches live sources while keeping Ready visible.
+  view.send(OpenSettingsTab(Mounts))
+  assert_eq(view.model.active_sources_load(), Ready(sample_sources))
+  assert_eq(view.waiting(), ["app:list_workspace_sources"])
+  view.reply("list_workspace_sources", sample_sources)
+  // Switching to Workflow and back to Mounts refetches again so edits appear immediately.
+  view.send(SettingsTabChosen(Workflow))
+  assert_eq(view.waiting(), [])
+  view.send(SettingsTabChosen(Mounts))
+  assert_eq(view.waiting(), ["app:list_workspace_sources"])
+  view.refuse("list_workspace_sources", "server error")
+  assert_eq(view.model.active_sources_load(), Failed("server error"))
 }

@@ -39,11 +39,29 @@ fn settings_overlay(
       ],
     )
   }
+  let mounts_badge = match model.active_workspace_value() {
+    None => "—"
+    Some(active_ws) =>
+      match model.sources_load(active_ws.id) {
+        Ready(loaded) => {
+          let n = loaded.sources.length()
+          if n == 1 {
+            "1 source"
+          } else {
+            "\{n} sources"
+          }
+        }
+        Loading => "Loading…"
+        Failed(_) => "Error"
+        Idle => "—"
+      }
+  }
   let body = match tab {
     Workflow => settings_workflow_tab(project_name, has_project~, ws, emit)
     Studio => settings_studio_tab(project_name, has_project~, ws, emit)
     Appearance => settings_appearance_tab(model, emit)
-    Adapters | Scorecards | Mounts | Perspectives =>
+    Mounts => settings_mounts_tab(model, emit)
+    Adapters | Scorecards | Perspectives =>
       settings_summary_tab(tab, project_name, ws)
   }
   @html.div(
@@ -71,7 +89,7 @@ fn settings_overlay(
             "Scorecards & Rego",
             ">=\{ws.min_scorecard().value()}",
           ),
-          rail_item(Mounts, "Mounts & Workspaces", "Preview"),
+          rail_item(Mounts, "Mounts & Workspaces", mounts_badge),
           @html.span(
             class="mc-kicker",
             style=["margin-top:0.75rem"],
@@ -737,6 +755,480 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         ],
       ),
     ],
+  )
+}
+
+///|
+fn trust_tier_label(tier : @app.TrustTier) -> String {
+  match tier {
+    ProjectMount => "Project"
+    LocalMount => "Local"
+    UserMount => "User"
+    SystemMount => "System"
+  }
+}
+
+///|
+fn mount_refusal_label(reason : @app.MountRefusalReason) -> String {
+  match reason {
+    InvalidPath(InvalidTreePath(rule~, ..)) => {
+      let rule_name = match rule {
+        Empty => "Empty"
+        TooLong => "TooLong"
+        BackslashNotAllowed => "BackslashNotAllowed"
+        ColonNotAllowed => "ColonNotAllowed"
+        AbsolutePath => "AbsolutePath"
+        PathTraversal => "PathTraversal"
+        DotSegment => "DotSegment"
+        EmptySegment => "EmptySegment"
+        ControlChar => "ControlChar"
+      }
+      "InvalidPath(\{rule_name})"
+    }
+    WriteAccessNotAllowed => "WriteAccessNotAllowed"
+    EscapesWorkspace => "EscapesWorkspace"
+    ShadowsTrustedMount => "ShadowsTrustedMount"
+    UnknownMountKind(kind) => "UnknownMountKind(\{kind})"
+    InvalidEntry(msg) => "InvalidEntry(\{msg})"
+  }
+}
+
+///|
+fn source_problem_summary(problem : @app.SourceProblem) -> (String, String) {
+  match problem {
+    ConfigReadFailed(origin~, reason~) =>
+      (origin.to_string(), "Cannot read configuration file: \{reason}")
+    ConfigParseFailed(origin~, reason~) =>
+      (origin.to_string(), "Cannot parse configuration file: \{reason}")
+    ConfigTooLarge(origin~) =>
+      (
+        origin.to_string(),
+        "Configuration file exceeds the 1 MiB read size limit.",
+      )
+    InvalidMountName(origin~, name~, ..) =>
+      (origin.to_string(), "Invalid mount name '\{name}'.")
+  }
+}
+
+///|
+let mount_example_toml : String =
+  #|[workspace.mounts.shared-glossary]
+  #|kind = "folder"
+  #|role = "dictionary"
+  #|path = "shared/glossary"
+  #|access = "read-only"
+
+///|
+fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let active_ws = model.active_workspace_value()
+  let header = @html.div(
+    style=[
+      "display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem",
+    ],
+    [
+      @html.div([
+        @html.h2(
+          style=["margin:0;font-size:1.125rem;font-weight:700"],
+          "Mounts & Workspaces",
+        ),
+        match active_ws {
+          Some(ws) =>
+            @html.p(
+              style=[text_style, "margin-top:0.25rem"],
+              "Live in-tree discovery and configured mounts for \{workspace_primary_label(ws)} (\{ws.path}).",
+            )
+          None =>
+            @html.p(
+              style=[text_style, "margin-top:0.25rem"],
+              "Open a project with an active workspace to inspect discovered sources and configured mounts.",
+            )
+        },
+      ]),
+      match active_ws {
+        Some(_) =>
+          @rui.button(
+            variant=Outline,
+            size=Sm,
+            on_click=emit(SettingsTabChosen(Mounts)),
+            "Refresh",
+          )
+        None => @html.nothing
+      },
+    ],
+  )
+  let content : @html.Html = match active_ws {
+    None =>
+      @html.div(
+        class="mc-surface-card",
+        style=[
+          "padding:1rem;display:flex;flex-direction:column;gap:0.5rem;font-size:0.8125rem",
+        ],
+        [
+          @html.strong("No open workspace"),
+          @html.p(
+            style=[text_style, "margin:0"],
+            "Open a project from the sidebar to inspect its in-tree OpenSpec, OKF, and dictionary folders together with configured mounts.",
+          ),
+        ],
+      )
+    Some(ws) =>
+      match model.sources_load(ws.id) {
+        Idle | Loading =>
+          @html.div(
+            class="mc-surface-card",
+            style=[
+              "padding:1rem;font-size:0.8125rem;color:var(--rui-muted-foreground)",
+            ],
+            "Loading workspace sources…",
+          )
+        Failed(msg) =>
+          @html.div(
+            class="mc-surface-card",
+            style=[
+              "padding:1rem;display:flex;flex-direction:column;gap:0.5rem;border-color:var(--mc-wait)",
+            ],
+            [
+              @html.strong(
+                class="mc-warning",
+                "Could not load workspace sources",
+              ),
+              @html.p(style=[text_style, "margin:0"], msg),
+              @html.div([
+                @rui.button(
+                  variant=Outline,
+                  size=Sm,
+                  on_click=emit(SettingsTabChosen(Mounts)),
+                  "Try again",
+                ),
+              ]),
+            ],
+          )
+        Ready(ws_sources) => {
+          let in_tree_items : Array[@app.InTreeSource] = []
+          let mount_items : Array[@app.MountedSource] = []
+          for src in ws_sources.sources {
+            match src {
+              InTree(it) => in_tree_items.push(it)
+              Mounted(m) => mount_items.push(m)
+            }
+          }
+          let problems_section : @html.Html = if ws_sources.problems.is_empty() {
+            @html.nothing
+          } else {
+            let problem_rows = ws_sources.problems
+              .iter()
+              .map(p => {
+                let (origin, detail) = source_problem_summary(p)
+                @html.div(
+                  style=[
+                    "display:flex;flex-direction:column;gap:0.2rem;padding:0.5rem 0.625rem;border-radius:0.45rem;background:var(--mc-wait-surface);border:1px solid var(--mc-wait)",
+                  ],
+                  [
+                    @html.span(
+                      class="mc-warning",
+                      style=["font-size:0.75rem;font-weight:600"],
+                      detail,
+                    ),
+                    @html.span(
+                      style=[
+                        "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                      ],
+                      origin,
+                    ),
+                  ],
+                )
+              })
+              .to_array()
+            @html.div(
+              class="mc-surface-card",
+              style=[
+                "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.625rem;border-color:var(--mc-wait)",
+              ],
+              [
+                @html.div(
+                  style=[
+                    "display:flex;align-items:center;justify-content:space-between;gap:0.5rem",
+                  ],
+                  [
+                    @html.strong(
+                      style=["font-size:0.8125rem"],
+                      "Configuration Problems",
+                    ),
+                    @html.span(
+                      class="mc-pill-warn",
+                      "\{ws_sources.problems.length()} problem(s)",
+                    ),
+                  ],
+                ),
+                @html.div(
+                  style=["display:flex;flex-direction:column;gap:0.45rem"],
+                  problem_rows,
+                ),
+              ],
+            )
+          }
+          let in_tree_body : @html.Html = if in_tree_items.is_empty() {
+            @html.p(
+              style=[text_style, "margin:0;font-size:0.75rem"],
+              "No recognized in-tree sources discovered (`openspec/`, OKF `index.md`, or `.mission-control/dictionary/`).",
+            )
+          } else {
+            let rows = in_tree_items
+              .iter()
+              .map(src => {
+                let (status_class, status_label) = match src.status {
+                  Available => ("mc-pill-good", "Available")
+                  EscapesWorkspace => ("mc-pill-warn", "Escapes workspace")
+                  Unavailable(reason) =>
+                    ("mc-pill-warn", "Unavailable: \{reason}")
+                }
+                @html.div(
+                  style=[
+                    "display:flex;flex-direction:column;gap:0.35rem;padding:0.625rem 0.75rem;border-radius:0.5rem;background:var(--rui-background);border:1px solid var(--rui-border)",
+                  ],
+                  [
+                    @html.div(
+                      style=[
+                        "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem",
+                      ],
+                      [
+                        @html.div(
+                          style=[
+                            "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
+                          ],
+                          [
+                            @html.strong(
+                              style=["font-size:0.8125rem"],
+                              src.name.to_string(),
+                            ),
+                            @html.span(
+                              class="mc-chip-tag",
+                              src.role.wire_name(),
+                            ),
+                            @html.span(
+                              class="mc-chip-tag",
+                              src.adapter.to_string(),
+                            ),
+                            @html.span(
+                              class="mc-chip-tag",
+                              src.access.wire_name(),
+                            ),
+                          ],
+                        ),
+                        @html.span(class=status_class, status_label),
+                      ],
+                    ),
+                    @html.span(
+                      style=[
+                        "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);word-break:break-all",
+                      ],
+                      src.path,
+                    ),
+                  ],
+                )
+              })
+              .to_array()
+            @html.div(
+              style=["display:flex;flex-direction:column;gap:0.5rem"],
+              rows,
+            )
+          }
+          let mounts_body : @html.Html = if mount_items.is_empty() {
+            @html.div(style=["display:flex;flex-direction:column;gap:0.5rem"], [
+              @html.p(
+                style=[text_style, "margin:0;font-size:0.75rem"],
+                "No configured mounts for this workspace. Add a mount in `mission-control.toml` to attach shared knowledge bases or dictionaries:",
+              ),
+              @html.pre(
+                class="mc-code-block",
+                style=["margin:0"],
+                mount_example_toml,
+              ),
+            ])
+          } else {
+            let rows = mount_items
+              .iter()
+              .map(m => {
+                match m {
+                  Resolved(r) => {
+                    let (status_class, status_label) = match r.status {
+                      Available => ("mc-pill-good", "Available")
+                      Missing => ("mc-pill-warn", "Missing")
+                      Unavailable(reason) =>
+                        ("mc-pill-warn", "Unavailable: \{reason}")
+                    }
+                    @html.div(
+                      style=[
+                        "display:flex;flex-direction:column;gap:0.35rem;padding:0.625rem 0.75rem;border-radius:0.5rem;background:var(--rui-background);border:1px solid var(--rui-border)",
+                      ],
+                      [
+                        @html.div(
+                          style=[
+                            "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem",
+                          ],
+                          [
+                            @html.div(
+                              style=[
+                                "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
+                              ],
+                              [
+                                @html.strong(
+                                  style=["font-size:0.8125rem"],
+                                  r.name.to_string(),
+                                ),
+                                @html.span(
+                                  class="mc-pill-brand",
+                                  trust_tier_label(r.trust),
+                                ),
+                                @html.span(
+                                  class="mc-chip-tag",
+                                  r.role.wire_name(),
+                                ),
+                                @html.span(
+                                  class="mc-chip-tag",
+                                  r.access.wire_name(),
+                                ),
+                              ],
+                            ),
+                            @html.span(class=status_class, status_label),
+                          ],
+                        ),
+                        @html.span(
+                          style=[
+                            "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-foreground);word-break:break-all",
+                          ],
+                          r.resolved_path,
+                        ),
+                        @html.span(
+                          style=[
+                            "font-family:var(--mc-mono);font-size:0.65rem;color:var(--rui-muted-foreground);word-break:break-all",
+                          ],
+                          "Origin: \{r.origin}",
+                        ),
+                      ],
+                    )
+                  }
+                  Refused(r) => {
+                    let reason_text = mount_refusal_label(r.reason)
+                    @html.div(
+                      style=[
+                        "display:flex;flex-direction:column;gap:0.35rem;padding:0.625rem 0.75rem;border-radius:0.5rem;background:var(--mc-wait-surface);border:1px solid var(--mc-wait)",
+                      ],
+                      [
+                        @html.div(
+                          style=[
+                            "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem",
+                          ],
+                          [
+                            @html.div(
+                              style=[
+                                "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
+                              ],
+                              [
+                                @html.strong(
+                                  style=["font-size:0.8125rem"],
+                                  r.name.to_string(),
+                                ),
+                                @html.span(
+                                  class="mc-pill-brand",
+                                  trust_tier_label(r.trust),
+                                ),
+                                match r.role {
+                                  Some(role) =>
+                                    @html.span(
+                                      class="mc-chip-tag",
+                                      role.wire_name(),
+                                    )
+                                  None => @html.nothing
+                                },
+                              ],
+                            ),
+                            @html.span(class="mc-pill-warn", "Refused"),
+                          ],
+                        ),
+                        @html.span(
+                          class="mc-warning",
+                          style=["font-size:0.75rem;font-weight:600"],
+                          "Refused: \{reason_text}",
+                        ),
+                        match r.target {
+                          Some(target) =>
+                            @html.span(
+                              style=[
+                                "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);word-break:break-all",
+                              ],
+                              "Target: \{target}",
+                            )
+                          None => @html.nothing
+                        },
+                        @html.span(
+                          style=[
+                            "font-family:var(--mc-mono);font-size:0.65rem;color:var(--rui-muted-foreground);word-break:break-all",
+                          ],
+                          "Origin: \{r.origin}",
+                        ),
+                      ],
+                    )
+                  }
+                }
+              })
+              .to_array()
+            @html.div(
+              style=["display:flex;flex-direction:column;gap:0.5rem"],
+              rows,
+            )
+          }
+          @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+            problems_section,
+            @html.div(
+              class="mc-surface-card",
+              style=[
+                "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.625rem",
+              ],
+              [
+                @html.div(
+                  style=[
+                    "display:flex;align-items:center;justify-content:space-between;gap:0.5rem",
+                  ],
+                  [
+                    @html.strong(
+                      style=["font-size:0.8125rem"],
+                      "In-Tree Sources",
+                    ),
+                    @html.span(class="mc-chip-tag", "\{in_tree_items.length()}"),
+                  ],
+                ),
+                in_tree_body,
+              ],
+            ),
+            @html.div(
+              class="mc-surface-card",
+              style=[
+                "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.625rem",
+              ],
+              [
+                @html.div(
+                  style=[
+                    "display:flex;align-items:center;justify-content:space-between;gap:0.5rem",
+                  ],
+                  [
+                    @html.strong(
+                      style=["font-size:0.8125rem"],
+                      "Configured Mounts",
+                    ),
+                    @html.span(class="mc-chip-tag", "\{mount_items.length()}"),
+                  ],
+                ),
+                mounts_body,
+              ],
+            ),
+          ])
+        }
+      }
+  }
+  @html.div(
+    style=["display:flex;flex-direction:column;gap:1rem;max-width:56rem"],
+    [header, content],
   )
 }
 

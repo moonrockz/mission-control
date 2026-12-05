@@ -177,6 +177,22 @@ pub extend WorkspaceLoad with Eq::{equal, not_equal}
 pub extend WorkspaceLoad with @debug.Debug::{to_repr}
 
 ///|
+/// Live composed workspace sources loading state for one workspace.
+#derive(Eq, Debug)
+pub(all) enum SourcesLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceSources)
+  Failed(String)
+}
+
+///|
+pub extend SourcesLoad with Eq::{equal, not_equal}
+
+///|
+pub extend SourcesLoad with @debug.Debug::{to_repr}
+
+///|
 /// The typed location parsed from the URL hash fragment.
 #derive(Eq, Debug)
 pub(all) enum Route {
@@ -227,6 +243,8 @@ pub struct Model {
   route : Route
   /// Live workspace loading state per project ID.
   workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
+  /// Live composed source loading state per workspace ID.
+  sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)]
   /// Multi-workspace projects whose nested workspace list is collapsed in the sidebar.
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
@@ -312,6 +330,7 @@ pub fn Model::Model(
     projects: None,
     route: NoRoute,
     workspaces: [],
+    sources: [],
     collapsed_projects: [],
     dialog: NoDialog,
     primary_sidebar,
@@ -466,6 +485,48 @@ fn Model::with_workspace_load(
 }
 
 ///|
+/// Returns the live composed source loading state for one workspace ID.
+pub fn Model::sources_load(self : Model, id : @app.WorkspaceId) -> SourcesLoad {
+  match self.sources.iter().find_first(pair => pair.0 == id) {
+    Some((_, load)) => load
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live composed source loading state for the active workspace, or
+/// `Idle` when no populated workspace is active.
+pub fn Model::active_sources_load(self : Model) -> SourcesLoad {
+  match self.active_workspace_value() {
+    Some(ws) => self.sources_load(ws.id)
+    None => Idle
+  }
+}
+
+///|
+/// Updates or inserts the composed source loading state for one workspace purely.
+fn Model::with_sources_load(
+  self : Model,
+  id : @app.WorkspaceId,
+  load : SourcesLoad,
+) -> Model {
+  let mut replaced = false
+  let next : Array[(@app.WorkspaceId, SourcesLoad)] = []
+  for pair in self.sources {
+    if pair.0 == id {
+      next.push((id, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((id, load))
+  }
+  { ..self, sources: ReadOnlyArray::from_array(next), }
+}
+
+///|
 /// Returns the isolated mockup workspace for the currently open project, or the
 /// default seed when no project-specific edits exist yet.
 pub fn Model::active_mockup(self : Model) -> MockupWorkspace {
@@ -611,6 +672,10 @@ pub(all) enum Msg {
   WorkspacesChanged(@app.WorkspacesChanged)
   /// Loading workspaces for one project failed.
   WorkspacesFailed(@app.ProjectId, @proton_client.ClientFailure)
+  /// The server returned live composed sources for one workspace.
+  SourcesListed(@app.WorkspaceId, @app.WorkspaceSources)
+  /// Loading composed sources for one workspace failed.
+  SourcesFailed(@app.WorkspaceId, @proton_client.ClientFailure)
   /// A program asks the views of one kind to show a project.
   ProjectShown(@app.ShownProject)
   /// The server stops.
@@ -770,6 +835,7 @@ priv enum ServerCall {
   ReadInfo
   ReadProjects
   ReadWorkspaces(@app.ProjectId)
+  ReadWorkspaceSources(@app.WorkspaceRef)
   Add(String)
   /// Records that the user opens the project.
   RecordOpen(@app.ProjectId)
@@ -867,6 +933,13 @@ fn ServerCall::start(
         workspaces => send(WorkspacesListed(project, workspaces)),
         error => send(WorkspacesFailed(project, error)),
       )
+    ReadWorkspaceSources(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_sources,
+        ws_ref,
+        sources => send(SourcesListed(ws_ref.workspace, sources)),
+        error => send(SourcesFailed(ws_ref.workspace, error)),
+      )
     Add(path) =>
       client.invoke_with_callbacks(
         @app.add_project,
@@ -956,6 +1029,43 @@ fn Model::ensure_workspaces(
 }
 
 ///|
+/// Ensures composed sources for `(project_id, workspace_id)` are requested when
+/// connected and the project is listed. Keeps any cached `Ready` snapshot
+/// visible while refetching when `force` is true.
+fn Model::ensure_sources(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.find(project_id) is Some(_) else {
+    return (self, [])
+  }
+  let call : Effect = Call(
+    ReadWorkspaceSources({ project: project_id, workspace: workspace_id, }),
+  )
+  match self.sources_load(workspace_id) {
+    Ready(_) if !force => (self, [])
+    Ready(_) => (self, [call])
+    Loading if !force => (self, [])
+    _ => (self.with_sources_load(workspace_id, Loading), [call])
+  }
+}
+
+///|
+/// Requests composed sources for the currently active populated workspace.
+fn Model::ensure_active_sources(
+  self : Model,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  match (self.open_id(), self.active_workspace_value()) {
+    (Some(project_id), Some(ws)) =>
+      self.ensure_sources(project_id, ws.id, force~)
+    _ => (self, [])
+  }
+}
+
+///|
 /// Applies a fresh workspace state for `id`, reconciling the active workspace and URL hash
 /// when `id` is the open project.
 fn Model::apply_workspaces(
@@ -968,7 +1078,8 @@ fn Model::apply_workspaces(
   match result {
     Populated(set) =>
       match updated.active_workspace_id() {
-        Some(ws_id) if set.get(ws_id) is Some(_) => (updated, [])
+        Some(ws_id) if set.get(ws_id) is Some(_) =>
+          updated.ensure_sources(id, ws_id)
         Some(_) => {
           // Hash named a workspace that no longer exists: fall back to the default
           // workspace and update the URL hash.
@@ -979,10 +1090,9 @@ fn Model::apply_workspaces(
             route: next_route,
           }
           let history = updated.history.replace_current(target)
-          (
-            { ..updated, route: next_route, history, },
-            [ReplaceHash(next_route)],
-          )
+          let next = { ..updated, route: next_route, history, }
+          let (next, src_effects) = next.ensure_sources(id, fallback)
+          (next, [ReplaceHash(next_route), ..src_effects])
         }
         None => {
           let def = set.default_id()
@@ -992,7 +1102,8 @@ fn Model::apply_workspaces(
             route: next_route,
           }
           let history = updated.history.replace_current(target)
-          ({ ..updated, route: next_route, history, }, [])
+          let next = { ..updated, route: next_route, history, }
+          next.ensure_sources(id, def)
         }
       }
     Empty | Unavailable(..) =>
@@ -1089,6 +1200,11 @@ fn Model::show_workspace(
   } else {
     (next, [])
   }
+  let (next, src_effects) = next.ensure_sources(
+    project_id,
+    workspace_id,
+    force=true,
+  )
   let effects : Array[Effect] = [PushHash(next_route)]
   if record && self.connection is Connected && self.find(project_id) is Some(_) {
     effects.push(
@@ -1098,6 +1214,7 @@ fn Model::show_workspace(
     )
   }
   effects.append(ws_effects)
+  effects.append(src_effects)
   if self.loses_control(next) {
     effects.push(KeepFocus)
   }
@@ -1175,6 +1292,9 @@ fn Model::apply_history(
         let (loaded, ws_effects) = final_model.ensure_workspaces(pid)
         final_model = loaded
         effects.append(ws_effects)
+        let (loaded, src_effects) = final_model.ensure_sources(pid, wid)
+        final_model = loaded
+        effects.append(src_effects)
       }
       ProjectRoute(pid) => {
         effects.append(self.record_open(pid))
@@ -1402,6 +1522,14 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
+    SourcesListed(workspace, sources) =>
+      (model.with_sources_load(workspace, Ready(sources)), [])
+    SourcesFailed(workspace, failure) =>
+      if model.connection is Connected {
+        (model.with_sources_load(workspace, Failed(failure_text(failure))), [])
+      } else {
+        (model, [])
+      }
     ProjectShown({ project, surface, }) =>
       if surface == model.surface {
         // The program that asks for it also records it.
@@ -1430,12 +1558,16 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       match resolved_route {
         WorkspaceRoute(pid, wid) =>
           match final_model.workspace_load(pid) {
-            Some(Ready(Populated(_))) =>
+            Some(Ready(Populated(_))) => {
               if model.connection is Connected && model.find(pid) is Some(_) {
                 effects.push(
                   Call(RecordOpenWorkspace({ project: pid, workspace: wid, })),
                 )
               }
+              let (loaded, src_effects) = final_model.ensure_sources(pid, wid)
+              final_model = loaded
+              effects.append(src_effects)
+            }
             _ => {
               if Some(pid) != model.open_id() {
                 effects.append(model.record_open(pid))
@@ -1767,13 +1899,23 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       (model.update_active_mockup(ws => ws.advance_item(item_id)), [])
     SendBackWorkflowItem(item_id) =>
       (model.update_active_mockup(ws => ws.send_back_item(item_id)), [])
-    OpenSettingsTab(tab) =>
-      (
-        { ..model, settings: Open(tab), brand_error: None, },
-        [FocusSettingsBack],
-      )
-    SettingsTabChosen(tab) =>
-      ({ ..model, settings: Open(tab), brand_error: None, }, [])
+    OpenSettingsTab(tab) => {
+      let base = { ..model, settings: Open(tab), brand_error: None, }
+      if tab == Mounts {
+        let (next, src_effects) = base.ensure_active_sources(force=true)
+        (next, [FocusSettingsBack, ..src_effects])
+      } else {
+        (base, [FocusSettingsBack])
+      }
+    }
+    SettingsTabChosen(tab) => {
+      let base = { ..model, settings: Open(tab), brand_error: None, }
+      if tab == Mounts {
+        base.ensure_active_sources(force=true)
+      } else {
+        (base, [])
+      }
+    }
     CloseSettings =>
       ({ ..model, settings: Closed, brand_error: None, }, [KeepFocus])
     AppearanceCycled => {
