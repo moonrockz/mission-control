@@ -6,6 +6,36 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.7.0] - 2026-12-05
+
+<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+
+### 🚀 Features
+
+- *(rego)* Run policies in OPA Wasm hosts ([#55](https://github.com/moonrockz/mission-control/pull/55)) by @DamianReeves
+- *(web)* Add unified adaptive workspace shell with mockup preview ([#60](https://github.com/moonrockz/mission-control/pull/60)) by @DamianReeves
+- *(openspec)* Publish the Moonrockz Markdown design schema ([#62](https://github.com/moonrockz/mission-control/pull/62)) by @DamianReeves
+- *(workspace)* Add workspace model, URN identities, TOML persistence, and live switching ([#63](https://github.com/moonrockz/mission-control/pull/63)) by @DamianReeves
+- *(workspace)* Live workspace platform with OpenSpec, RDF dictionary, Rego scorecards, worktree lifecycle, and CLI doctor ([#67](https://github.com/moonrockz/mission-control/pull/67)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(release)* Add the command for Windows on ARM ([#58](https://github.com/moonrockz/mission-control/pull/58)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Archive desktop-download ([#57](https://github.com/moonrockz/mission-control/pull/57)) by @DamianReeves
+- *(openspec)* Archive rego-wasm-abi and ci-specs-only ([#61](https://github.com/moonrockz/mission-control/pull/61)) by @DamianReeves
+- *(openspec)* Guide diagram use in designs ([#64](https://github.com/moonrockz/mission-control/pull/64)) by @DamianReeves
+- *(openspec)* Archive parallel-binaries ([#66](https://github.com/moonrockz/mission-control/pull/66)) by @DamianReeves
+
+### 🏗️ Build and CI
+
+- Skip the tests for a change of only requirements ([#59](https://github.com/moonrockz/mission-control/pull/59)) by @DamianReeves
+- Build each native binary in its own job ([#65](https://github.com/moonrockz/mission-control/pull/65)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.6.0...v0.7.0
+
 ## [0.6.0] - 2026-12-04
 
 The desktop app has a download now. `mission-control desktop install` gets the app

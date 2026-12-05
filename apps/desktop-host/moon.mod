@@ -1,11 +1,11 @@
 name = "moonrockz/mission-control-desktop-host"
 
-version = "0.6.0"
+version = "0.7.0"
 
 import {
-  "moonrockz/mission-control-contracts@0.6.0",
-  "moonrockz/mission-control-desktop@0.6.0",
-  "moonrockz/mission-control-server@0.6.0",
+  "moonrockz/mission-control-contracts@0.7.0",
+  "moonrockz/mission-control-desktop@0.7.0",
+  "moonrockz/mission-control-server@0.7.0",
   "moonbitlang/async@0.22.10",
   "moonbit-community/proton@0.11.1",
   "moonbit-community/proton_contract@0.11.1",
