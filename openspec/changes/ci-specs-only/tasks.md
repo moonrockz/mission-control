@@ -15,14 +15,14 @@
 - [x] 3.1 Add `.github/actions/scope` and use it in the lint job. Add the condition to each other job. Verify with `actionlint`, and with a script test that each job of `ci.yml` except `lint` and `ci-ok` has the condition, and that each job except the macOS group and its record is in `needs` of `ci-ok`.
 - [x] 3.2 Save the record in `ci-ok` only when every job that it needs passed in a full pull request run, and keep the rule of `ci-ok`. Verify the condition with the results of a full, a light, a failed, a skipped and a cancelled run as input.
 - [x] 3.3 Add `paths-ignore` to `site.yml`. Verify with `actionlint`.
-- [ ] 3.4 Move `test-launch` and `check-desktop` to `.github/workflows/smoke-tests.yml`, and call it as `smoke-tests` for Linux and Windows and as `smoke-tests-macos` for macOS. Take only the first one into `needs` of `ci-ok`. Verify on the pull request that the three systems run the same steps as before, and that `ci-ok` does not wait for macOS.
+- [x] 3.4 Move `test-launch` and `check-desktop` to `.github/workflows/smoke-tests.yml`, and call it as `smoke-tests` for Linux and Windows and as `smoke-tests-macos` for macOS. Take only the first one into `needs` of `ci-ok`. Verify on the pull request that the three systems run the same steps as before, and that `ci-ok` does not wait for macOS.
 - [ ] 3.5 Save the macOS record in a job after `smoke-tests-macos`, and use the second scope for this group. Verify with a pull request run in which the macOS group is cancelled: a task tick after it runs the macOS group and no other test job.
 
 ## 4. Release dry run
 
 - [x] 4.1 Use the action in the plan job of `release.yml` for pull requests only, and add the job `dry-run-ok`. Verify with the scenarios of `scripts/features/release.feature` that a push, a tag and a run by hand have the same plan as before.
 
-- [ ] 4.2 Call `smoke-tests.yml` for macOS and Windows in `release.yml`, for a release and for a dry run by hand, and add it to `needs` of `publish`. Verify with `actionlint` and with a dry run by hand.
+- [x] 4.2 Call `smoke-tests.yml` for macOS and Windows in `release.yml`, for a release and for a dry run by hand, and add it to `needs` of `publish`. Verify with `actionlint` and with a dry run by hand.
 
 ## 5. Check on GitHub
 
