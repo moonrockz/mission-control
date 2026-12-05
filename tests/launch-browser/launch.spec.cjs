@@ -363,7 +363,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toBeVisible();
 
   // Plan perspective opens the floating gate inspector, returns focus on Escape, and switches diagram previews.
-  const maskCard = page.getByRole("button", { name: /mask-card-numbers-in-logs/ });
+  const maskCard = page.getByRole("main").getByRole("button", { name: /mask-card-numbers-in-logs/ });
   await maskCard.click();
   await expect(page.getByRole("complementary", { name: "Transition gate inspector" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -386,7 +386,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await expect(page.getByRole("button", { name: /mask-card-numbers-in-logs.*Ready -> Verify Gate/ })).toBeVisible();
 
   // Selecting another item in Build opens its own isolated Review packet.
-  await page.getByRole("button", { name: /idempotent-refund-posting/ }).click();
+  await page.getByRole("main").getByRole("button", { name: /idempotent-refund-posting/ }).click();
   await page.getByRole("button", { name: "Open Reading & Review Packet ->" }).click();
   await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("openspec/changes/idempotent-refund-posting/specs/refunds/spec.md")).toBeVisible();
@@ -462,10 +462,12 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
   await open(page, link, `#/projects/${projId}`);
   await title(page, "payments");
 
-  // Multi-workspace project expands nested minimal workspace cards with grade badges and Line 2 telemetry.
+  // Multi-workspace project expands nested 3-row workspace cards (branch + grade, active context, telemetry).
   const billingCard = row(page, /feat\/billing.*mask-card-numbers-in-logs/);
   await expect(billingCard).toBeVisible();
   await expect(billingCard.locator(".mc-grade")).toBeVisible();
+  await expect(billingCard.locator(".mc-ws-row-context")).toHaveText("mask-card-numbers-in-logs");
+  await expect(billingCard.locator(".mc-ws-row-metrics")).toContainText("active");
   await expect(billingCard.locator(".mc-ws-meta").first()).toBeVisible();
   await expect(billingCard).toHaveAttribute("title", /payments-billing/);
   await billingCard.click();

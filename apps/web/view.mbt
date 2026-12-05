@@ -698,6 +698,11 @@ fn project_rows(
     } else {
       None
     }
+    let project_summary = if is_open && model.has_perspectives() {
+      Some(model.active_mockup().summary())
+    } else {
+      None
+    }
     rows[open.id().key()] = project_row(
       project,
       is_open~,
@@ -706,27 +711,22 @@ fn project_rows(
       workspace_count=ws_count,
       active_workspace=active_for_project,
       grade=if expanded { None } else { project_grade },
+      summary=if expanded { None } else { project_summary },
       on_click=if has_multi { toggle(project.id) } else { act(open) },
     )
     if expanded {
       match loaded_set {
-        Some(set) => {
-          let ws_summary = if is_open && model.has_perspectives() {
-            Some(model.active_mockup().summary())
-          } else {
-            None
-          }
+        Some(set) =>
           for ws in set.workspaces() {
             let ws_action = OpenWorkspace(project, ws)
             rows[ws_action.id().key()] = workspace_row(
               ws,
               is_active=active_ws_id == Some(ws.id),
               grade=project_grade,
-              summary=ws_summary,
+              summary=project_summary,
               on_click=act(ws_action),
             )
           }
-        }
         None => ()
       }
     }
@@ -747,7 +747,57 @@ fn workspace_primary_label(workspace : @app.Workspace) -> String {
 }
 
 ///|
-/// A compact minimal card for one peer workspace inside the sidebar tree rail.
+/// Compact Row 3 telemetry strip shared by 3-row sidebar workspace and project cards.
+fn workspace_metrics_row(
+  summary : WorkspaceSummary,
+  indent~ : String = "0",
+) -> @html.Html {
+  let metrics : Array[@html.Html] = []
+  if summary.in_flight > 0 {
+    metrics.push(
+      @html.span(
+        class="mc-ws-meta",
+        title="\{summary.in_flight} items in flight (preview)",
+        [glyph(Layers, size=Xs), @html.text("\{summary.in_flight} active")],
+      ),
+    )
+  }
+  if summary.open_warnings > 0 {
+    metrics.push(
+      @html.span(
+        class="mc-ws-meta warn",
+        title="\{summary.open_warnings} open review findings (preview)",
+        [glyph(Warning, size=Xs), @html.text("\{summary.open_warnings} warn")],
+      ),
+    )
+  }
+  if summary.mounted_sources > 0 {
+    metrics.push(
+      @html.span(
+        class="mc-ws-meta",
+        title="\{summary.mounted_sources} mounted knowledge sources (preview)",
+        [glyph(Link, size=Xs), @html.text("\{summary.mounted_sources} mounts")],
+      ),
+    )
+  }
+  if metrics.is_empty() {
+    @html.nothing
+  } else {
+    @html.span(
+      class="mc-ws-row-metrics",
+      style=[
+        "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;min-width:0;padding-inline-start:\{indent}",
+      ],
+      metrics,
+    )
+  }
+}
+
+///|
+/// A 3-row minimal card for one peer workspace inside the sidebar tree rail:
+/// Row 1: branch/position + grade + active dot
+/// Row 2: active workflow item context
+/// Row 3: compact preview telemetry strip
 fn workspace_row(
   workspace : @app.Workspace,
   is_active~ : Bool,
@@ -803,7 +853,7 @@ fn workspace_row(
       )
   }
   let primary_label = workspace_primary_label(workspace)
-  let secondary_line = match workspace.folder {
+  let context_row = match workspace.folder {
     Missing =>
       @html.span(
         class="mc-warning",
@@ -812,56 +862,20 @@ fn workspace_row(
       )
     Present =>
       match summary {
-        Some(s) => {
-          let metrics : Array[@html.Html] = []
-          if s.in_flight > 0 {
-            metrics.push(
-              @html.span(
-                class="mc-ws-meta",
-                title="\{s.in_flight} items in flight (preview)",
-                [glyph(Layers, size=Xs), @html.text("\{s.in_flight}")],
-              ),
-            )
-          }
-          if s.open_warnings > 0 {
-            metrics.push(
-              @html.span(
-                class="mc-ws-meta warn",
-                title="\{s.open_warnings} open review findings (preview)",
-                [glyph(Warning, size=Xs), @html.text("\{s.open_warnings}")],
-              ),
-            )
-          }
-          if s.mounted_sources > 0 {
-            metrics.push(
-              @html.span(
-                class="mc-ws-meta",
-                title="\{s.mounted_sources} mounted knowledge sources (preview)",
-                [glyph(Link, size=Xs), @html.text("\{s.mounted_sources}")],
-              ),
-            )
-          }
+        Some(s) =>
           @html.span(
+            class="mc-cut mc-ws-row-context",
             style=[
-              "display:flex;align-items:center;gap:0.35rem;min-width:0;font-size:0.6875rem;line-height:1rem;color:var(--rui-muted-foreground)",
+              "font-size:0.6875rem;line-height:1rem;color:var(--rui-muted-foreground)",
             ],
-            [
-              @html.span(
-                class="mc-cut",
-                style=["flex:1 1 auto"],
-                s.active_item_title,
-              ),
-              @html.span(
-                style=[
-                  "display:inline-flex;align-items:center;gap:0.4rem;flex:none",
-                ],
-                metrics,
-              ),
-            ],
+            s.active_item_title,
           )
-        }
         None => @html.nothing
       }
+  }
+  let metrics_row = match (workspace.folder, summary) {
+    (Present, Some(s)) => workspace_metrics_row(s)
+    _ => @html.nothing
   }
   let ws_weight = if is_active { "600" } else { "500" }
   @rui.sidebar_menu_item(
@@ -873,7 +887,7 @@ fn workspace_row(
       attrs~,
       on_click~,
       style=[
-        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.2rem;height:auto;padding:0.425rem 0.55rem",
+        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.2rem;height:auto;padding:0.45rem 0.55rem",
       ],
       @html.span(
         style=["display:flex;flex-direction:column;gap:0.2rem;min-width:0"],
@@ -895,7 +909,8 @@ fn workspace_row(
               trailing,
             ],
           ),
-          secondary_line,
+          context_row,
+          metrics_row,
         ],
       ),
     ),
@@ -903,7 +918,8 @@ fn workspace_row(
 }
 
 ///|
-/// A compact minimal card or expandable tree header for one project in the sidebar.
+/// A 3-row minimal card (when open and collapsed or single-workspace) or
+/// expandable tree header for one project in the sidebar.
 fn project_row(
   project : @app.Project,
   is_open~ : Bool,
@@ -912,6 +928,7 @@ fn project_row(
   workspace_count~ : Int32?,
   active_workspace~ : @app.Workspace?,
   grade~ : Grade?,
+  summary~ : WorkspaceSummary?,
   on_click~ : @cmd.Cmd,
 ) -> @html.Html {
   let attrs = @html.Attrs::build()
@@ -1016,8 +1033,16 @@ fn project_row(
           )
         }
         _ =>
-          match project.caption {
-            Some(caption) =>
+          match (summary, project.caption) {
+            (Some(s), _) if !expanded =>
+              @html.span(
+                class="mc-cut mc-ws-row-context",
+                style=[
+                  "font-size:0.6875rem;line-height:1rem;color:var(--rui-muted-foreground);padding-inline-start:\{sub_indent}",
+                ],
+                s.active_item_title,
+              )
+            (_, Some(caption)) =>
               @html.span(
                 class="mc-cut",
                 style=[
@@ -1025,9 +1050,14 @@ fn project_row(
                 ],
                 caption.to_string(),
               )
-            None => @html.nothing
+            (_, None) => @html.nothing
           }
       }
+  }
+  let metrics_row = match (project.folder, summary) {
+    (Present, Some(s)) if !expanded =>
+      workspace_metrics_row(s, indent=sub_indent)
+    _ => @html.nothing
   }
   let proj_weight = if is_open { "600" } else { "500" }
   @rui.sidebar_menu_item(
@@ -1038,10 +1068,10 @@ fn project_row(
       attrs~,
       on_click~,
       style=[
-        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.175rem;height:auto;padding:0.45rem 0.55rem",
+        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.2rem;height:auto;padding:0.45rem 0.55rem",
       ],
       @html.span(
-        style=["display:flex;flex-direction:column;gap:0.175rem;min-width:0"],
+        style=["display:flex;flex-direction:column;gap:0.2rem;min-width:0"],
         [
           @html.span(
             style=["display:flex;align-items:center;gap:0.4rem;min-width:0"],
@@ -1073,6 +1103,7 @@ fn project_row(
             ],
           ),
           subtitle,
+          metrics_row,
         ],
       ),
     ),
