@@ -223,15 +223,16 @@ let page_styles : String = [
     #|.mc-gate-row.fail { background:var(--mc-wait-surface); border-color:var(--mc-wait); }
     #|.mc-gate-row.pass { border-color:var(--mc-good); }
     #|.mc-review-grid { display:flex; flex:1; min-height:0; overflow:hidden; }
-    #|.mc-review-outline { width:14.5rem; flex:none; display:flex; flex-direction:column; border-right:1px solid var(--rui-border); background:var(--rui-card); }
-    #|.mc-review-canvas { flex:1; min-width:0; overflow:auto; padding:1.5rem 2rem 2.5rem; background:var(--rui-background); }
-    #|.mc-review-companion { width:17.5rem; flex:none; display:flex; flex-direction:column; border-left:1px solid var(--rui-border); background:var(--rui-card); }
+    #|.mc-review-outline { width:14.5rem; flex:none; min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; }
+    #|.mc-review-canvas { flex:1; min-width:0; min-height:0; overflow:auto; padding:1.5rem 2rem 2.5rem; background:var(--rui-background); }
+    #|.mc-review-companion { width:17.5rem; flex:none; min-height:0; display:flex; flex-direction:column; border-left:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; }
     #|.mc-mobile-peek { display:none; }
     #|@container (max-width:60rem) {
     #|  .mc-review-grid { flex-direction:column; overflow-y:auto; overflow-x:hidden; }
-    #|  .mc-review-outline { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); max-height:14rem; }
+    #|  .mc-review-outline { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); flex:none; overflow:visible; }
+    #|  .mc-review-outline > :nth-child(2) { max-height:11rem; }
     #|  .mc-review-canvas { flex:none; overflow:visible; padding:1rem 1rem 1.5rem; }
-    #|  .mc-review-companion { width:100%; border-left:0; border-top:1px solid var(--rui-border); }
+    #|  .mc-review-companion { width:100%; border-left:0; border-top:1px solid var(--rui-border); flex:none; overflow:visible; }
     #|  .mc-mobile-peek { display:flex; flex-direction:column; gap:0.45rem; }
     #|}
     #|.mc-out-item { display:flex; align-items:flex-start; gap:0.5rem; padding:0.45rem 0.5rem; border-radius:0.5rem; border:1px solid transparent; background:transparent; color:var(--rui-muted-foreground); font:inherit; width:100%; }

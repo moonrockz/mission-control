@@ -536,3 +536,59 @@ test("bare Git repository shows guided empty-workspace state and keeps Settings 
   await page.getByRole("button", { name: "Open Settings" }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
 });
+
+test("Knowledge perspective supports Data Dictionary inspection, local concept authoring, Prose Term Audit, Knowledge Base, and Review jump", async ({ page, machine }) => {
+  const repo = machine.gitRepo("payments");
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("payments");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "payments");
+
+  // Shortcut 4 switches directly to Knowledge (Data Dictionary).
+  await page.keyboard.press("4");
+  await expect(page.getByRole("tab", { name: "Switch to Knowledge" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Data Dictionary", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  // Named Graph filter and live search narrow concepts cleanly.
+  await page.getByRole("button", { name: "Local Payments", exact: true }).click();
+  await page.getByRole("textbox", { name: "Filter dictionary concepts" }).fill("Idempotency");
+  const idemBtn = page.locator(".mc-review-outline .mc-out-item", { hasText: "Idempotency Key" });
+  await expect(idemBtn).toBeVisible();
+  await idemBtn.click();
+
+  // Serialization switch shows valid Turtle and JSON-LD.
+  await page.getByRole("button", { name: "Turtle", exact: true }).click();
+  await expect(page.getByLabel("Concept Turtle source")).toContainText("@prefix skos:");
+  await expect(page.getByLabel("Concept Turtle source")).toContainText("Idempotency Key");
+  await page.getByRole("button", { name: "JSON-LD", exact: true }).click();
+  await expect(page.getByLabel("Concept JSON-LD source")).toContainText("\"@type\": \"skos:Concept\"");
+  await page.getByRole("button", { name: "Structured", exact: true }).click();
+
+  // Adding a local concept clears the search/graph filter visibility and selects the new term.
+  await page.getByRole("textbox", { name: "Filter dictionary concepts" }).fill("");
+  await page.getByRole("textbox", { name: "New concept label" }).fill("Merchant Account");
+  await page.getByRole("textbox", { name: "New concept definition" }).fill("Settlement account assigned to a registered merchant.");
+  await page.getByRole("button", { name: "+ Add local concept" }).click();
+  await expect(page.getByRole("heading", { name: "Merchant Account" })).toBeVisible();
+
+  // Resolving a Prose Term Audit item marks it resolved.
+  await page.getByRole("button", { name: "Accept link -> Idempotency Key" }).click();
+  await expect(page.getByText("✓ Resolved in workspace").first()).toBeVisible();
+
+  // Switching to Knowledge Base lets the user filter docs and jump from inline terms into Data Dictionary.
+  await page.getByRole("button", { name: "Knowledge Base", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Knowledge Base", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Mounted RO", exact: true }).click();
+  await page.locator(".mc-review-outline .mc-out-item", { hasText: "PCI Log Redaction Runbook" }).click();
+  await page.getByRole("button", { name: "Masked PAN", exact: true }).first().click();
+  await expect(page.getByRole("button", { name: "Data Dictionary", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Masked PAN" })).toBeVisible();
+
+  // Jumping from Review Concept Peek opens the active concept in Knowledge -> Data Dictionary.
+  await page.keyboard.press("3");
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  await page.locator(".mc-review-companion").getByRole("button", { name: "Open in Dictionary" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Knowledge" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Data Dictionary", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
