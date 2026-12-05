@@ -1004,3 +1004,31 @@ test "adding a checkout via the add-project dialog records open_workspace for th
     "{\"project\":\"\{existing.id.to_string()}\",\"workspace\":\"\{target_ws.to_string()}\"}",
   )
 }
+
+///|
+test "clicking an open multi-workspace project collapses and expands its sidebar tree" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  assert_false(view.model.is_project_collapsed(p1.id))
+  let expanded_rows = project_rows(view.model, _ => @cmd.none)
+  assert_true(expanded_rows.contains(OpenWorkspace(p1, w2).id().key()))
+  // Clicking the already-open multi-workspace project collapses its nested cards.
+  view.send(ActionChosen(OpenProject(p1)))
+  assert_true(view.model.is_project_collapsed(p1.id))
+  let collapsed_rows = project_rows(view.model, _ => @cmd.none)
+  assert_false(collapsed_rows.contains(OpenWorkspace(p1, w2).id().key()))
+  // Clicking it again expands the nested cards back.
+  view.send(ActionChosen(OpenProject(p1)))
+  assert_false(view.model.is_project_collapsed(p1.id))
+  let reopened_rows = project_rows(view.model, _ => @cmd.none)
+  assert_true(reopened_rows.contains(OpenWorkspace(p1, w2).id().key()))
+}

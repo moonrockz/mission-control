@@ -227,6 +227,8 @@ pub struct Model {
   route : Route
   /// Live workspace loading state per project ID.
   workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
+  /// Multi-workspace projects whose nested workspace list is collapsed in the sidebar.
+  collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   /// The choice of the user for a wide window. It stays while the window is small.
   primary_sidebar : PrimarySidebar
@@ -283,6 +285,7 @@ pub fn Model::Model(
     projects: None,
     route: NoRoute,
     workspaces: [],
+    collapsed_projects: [],
     dialog: NoDialog,
     primary_sidebar,
     window,
@@ -320,6 +323,39 @@ fn Model::nav_target(self : Model) -> NavTarget {
     plan_view=self.plan_view,
     review_doc=self.review_doc,
   )
+}
+
+///|
+/// Returns true when the project's nested workspace tree is collapsed in the sidebar.
+pub fn Model::is_project_collapsed(self : Model, id : @app.ProjectId) -> Bool {
+  self.collapsed_projects.contains(id)
+}
+
+///|
+/// Returns a new model with the project's sidebar collapse state flipped.
+fn Model::toggle_project_collapsed(self : Model, id : @app.ProjectId) -> Model {
+  let next : Array[@app.ProjectId] = []
+  let mut removed = false
+  for item in self.collapsed_projects {
+    if item == id {
+      removed = true
+    } else {
+      next.push(item)
+    }
+  }
+  if !removed {
+    next.push(id)
+  }
+  { ..self, collapsed_projects: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// Returns true when the given project is currently open and has more than one
+/// loaded workspace.
+fn Model::is_open_multi_workspace(self : Model, id : @app.ProjectId) -> Bool {
+  self.open_id() == Some(id) &&
+  self.workspace_load(id) is Some(Ready(Populated(set))) &&
+  set.length() > 1
 }
 
 ///|
@@ -1134,7 +1170,12 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
 fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
   guard action.enabled(self) else { (self, []) }
   match self.dialog {
-    NoDialog => self.do_action(action)
+    NoDialog =>
+      match action {
+        OpenProject(project) if self.is_open_multi_workspace(project.id) =>
+          (self.toggle_project_collapsed(project.id), [])
+        _ => self.do_action(action)
+      }
     Palette(..) => {
       // The palette closes first, so it gives the focus back before a dialog takes it.
       // The title gets the focus last, only if the action has no better place for it.

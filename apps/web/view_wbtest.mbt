@@ -232,3 +232,40 @@ test "only a desktop window has a button for the folder dialog of the system" {
     assert_eq(buttons, expected)
   }
 }
+
+///|
+test "workspace primary label leads with branch or detached ref and falls back to name" {
+  let ws_main = sample_workspace(
+    1,
+    "mission-control",
+    "/code/mc",
+    branch="main",
+  )
+  let ws_wt = sample_workspace(
+    2,
+    "t3-6e30a9f7",
+    "/wt/t3-6e30a9f7",
+    branch="t3/verify-main-pr63",
+  )
+  let ws_detached : @app.Workspace = {
+    ..ws_main,
+    name: @app.WorkspaceName("check-desktop"),
+    position: Detached(
+      revision=@app.RevisionId("50fa9add9db46112dd5f7b9f70de3e088e94beb8"),
+    ),
+  }
+  let ws_unborn : @app.Workspace = {
+    ..ws_main,
+    position: Unborn(line=@app.LineName("main")),
+  }
+  let ws_plain : @app.Workspace = {
+    ..ws_main,
+    name: @app.WorkspaceName("notes"),
+    position: Unversioned,
+  }
+  assert_eq(workspace_primary_label(ws_main), "main")
+  assert_eq(workspace_primary_label(ws_wt), "t3/verify-main-pr63")
+  assert_eq(workspace_primary_label(ws_detached), "detached · 50fa9add")
+  assert_eq(workspace_primary_label(ws_unborn), "main (unborn)")
+  assert_eq(workspace_primary_label(ws_plain), "notes")
+}

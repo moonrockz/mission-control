@@ -101,15 +101,28 @@ fn shell_top_bar(
   let crumb = match model.open_project() {
     Some(project) => {
       let ws = model.active_mockup()
-      let grade = ws.rollup_grade()
+      let score = ws.rollup_score()
+      let grade = score.grade()
       let title_text = project.title.to_string()
       let workspace_pill = match model.active_workspace_value() {
-        Some(active_ws) =>
+        Some(active_ws) => {
+          let pill_glyph_class = match active_ws.position {
+            OnLine(..) | Unborn(..) => "mc-tree-glyph mc-glyph-branch"
+            Detached(..) => "mc-tree-glyph mc-glyph-warn"
+            Unversioned => "mc-tree-glyph"
+          }
           @html.span(
-            class="mc-chip-tag",
-            title="Active workspace: \{active_ws.path}",
-            "\{active_ws.name} · \{workspace_position_label(active_ws.position)}",
+            class="mc-ws-pill",
+            title="Active workspace: \{active_ws.name} — \{active_ws.path}",
+            [
+              @html.span(
+                class=pill_glyph_class,
+                position_glyph(active_ws.position, size=Sm),
+              ),
+              @html.span(class="mc-cut", workspace_primary_label(active_ws)),
+            ],
           )
+        }
         None => @html.nothing
       }
       @rui.button(
@@ -121,13 +134,13 @@ fn shell_top_bar(
         ),
         on_click=emit(PaletteOpened),
         style=[
-          "display:flex;align-items:center;gap:0.5rem;min-width:0;max-width:24rem;overflow:hidden;padding-inline:0.5rem",
+          "display:flex;align-items:center;gap:0.45rem;min-width:0;max-width:100%;overflow:hidden;padding-inline:0.45rem",
         ],
         [
           @html.span(
             class="mc-cut",
             style=[
-              "font-size:0.8125rem;font-weight:600;color:var(--rui-foreground)",
+              "flex:0 1 auto;font-size:0.8125rem;font-weight:600;color:var(--rui-foreground)",
             ],
             title_text,
           ),
@@ -135,7 +148,7 @@ fn shell_top_bar(
           if model.has_perspectives() {
             @html.span(
               class=grade_class(grade),
-              title="Preview workspace rollup scorecard",
+              title="Preview workspace rollup scorecard: Grade \{grade.label()} (\{score.value()}/100)",
               grade.label(),
             )
           } else {
@@ -390,13 +403,31 @@ fn shell_project_view(
           [
             main_title(project.title.to_string()),
             match active_ws {
-              Some(live) =>
+              Some(live) => {
+                let pill_glyph_class = match live.position {
+                  OnLine(..) | Unborn(..) => "mc-tree-glyph mc-glyph-branch"
+                  Detached(..) => "mc-tree-glyph mc-glyph-warn"
+                  Unversioned => "mc-tree-glyph"
+                }
                 @html.span(
-                  class="mc-chip-tag",
-                  "\{live.name} · \{workspace_position_label(live.position)}",
+                  class="mc-ws-pill",
+                  title="Active workspace: \{live.name} — \{live.path}",
+                  [
+                    @html.span(
+                      class=pill_glyph_class,
+                      position_glyph(live.position, size=Sm),
+                    ),
+                    @html.span(class="mc-cut", workspace_primary_label(live)),
+                  ],
                 )
+              }
               None => @html.nothing
             },
+            @html.span(
+              class=grade_class(ws.rollup_grade()),
+              title="Preview workspace rollup scorecard",
+              "Grade \{ws.rollup_grade().label()} · \{ws.rollup_score().value()}",
+            ),
             @html.span(class="mc-pill-brand", ws.preset().title()),
             @html.span(
               class="mc-pill-warn",

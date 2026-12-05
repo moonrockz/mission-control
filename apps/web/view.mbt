@@ -202,7 +202,7 @@ let page_styles : String =
   #|  .mc-hidden-primary-sidebar { display:none; }
   #|}
   #|/* Adaptive Shell Styles */
-  #|.mc-shell-bar { height:3rem; flex:none; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:0.5rem; padding:0 0.875rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
+  #|.mc-shell-bar { height:3rem; flex:none; display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:0.625rem; padding:0 0.875rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
   #|.mc-persp-switch { display:inline-flex; align-items:center; gap:2px; padding:3px; border-radius:999px; border:1px solid var(--rui-border); background:var(--rui-background); }
   #|.mc-persp-btn { appearance:none; border:0; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:550; padding:0.25rem 0.75rem; border-radius:999px; display:inline-flex; align-items:center; gap:0.35rem; }
   #|.mc-persp-btn:hover { color:var(--rui-foreground); }
@@ -213,8 +213,8 @@ let page_styles : String =
   #|.mc-seg-btn { appearance:none; border:0; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:500; padding:0.25rem 0.625rem; border-radius:calc(var(--rui-radius) - 3px); }
   #|.mc-seg-btn:hover { color:var(--rui-foreground); }
   #|.mc-seg-btn.active { background:var(--mc-brand-surface); color:var(--mc-brand); box-shadow:inset 0 0 0 1px var(--mc-brand-border); font-weight:600; }
-  #|.mc-zen-board { display:grid; grid-template-columns:repeat(auto-fit,minmax(12.5rem,1fr)); gap:0.75rem; align-items:start; }
-  #|.mc-zen-col { position:relative; display:flex; flex-direction:column; gap:0.625rem; padding:0.75rem 0.6875rem; border-radius:0.6875rem; background:var(--rui-card); border:1px solid var(--rui-border); overflow:hidden; }
+  #|.mc-zen-board { display:grid; grid-template-columns:repeat(auto-fit,minmax(12.5rem,1fr)); gap:0.75rem; align-items:stretch; flex:1 1 auto; min-height:100%; }
+  #|.mc-zen-col { position:relative; display:flex; flex-direction:column; gap:0.625rem; padding:0.75rem 0.6875rem; border-radius:0.6875rem; background:var(--rui-card); border:1px solid var(--rui-border); overflow:hidden; min-height:14rem; }
   #|.mc-zen-col::before { content:""; position:absolute; top:0; left:0; right:0; height:2.5px; background:var(--col-accent,var(--mc-cobalt)); opacity:0.85; }
   #|.mc-zen-card { display:flex; flex-direction:column; gap:0.5rem; padding:0.75rem; border-radius:0.5625rem; border:1px solid var(--rui-border); background:var(--rui-background); color:var(--rui-foreground); font:inherit; text-align:left; width:100%; }
   #|.mc-zen-card:hover { background:var(--rui-accent); }
@@ -229,7 +229,7 @@ let page_styles : String =
   #|.mc-pipe-row.selected { border-color:var(--mc-brand-border); background:var(--mc-brand-surface); }
   #|.mc-surface-card { border-radius:0.625rem; border:1px solid var(--rui-border); background:var(--rui-card); }
   #|.mc-kicker { font-size:0.625rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--rui-muted-foreground); }
-  #|.mc-grade { display:inline-flex; align-items:center; justify-content:center; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:700; padding:0.125rem 0.45rem; border-radius:0.35rem; }
+  #|.mc-grade { display:inline-flex; flex:none; align-items:center; justify-content:center; white-space:nowrap; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:700; padding:0.125rem 0.45rem; border-radius:0.35rem; }
   #|.mc-grade-good { background:var(--mc-good-surface); color:var(--mc-good); }
   #|.mc-grade-warn { background:var(--mc-wait-surface); color:var(--mc-wait); }
   #|.mc-grade-bad { background:var(--rui-destructive-subtle); color:var(--rui-destructive); }
@@ -282,6 +282,26 @@ let page_styles : String =
   #|.mc-set-nav:hover { background:var(--rui-accent); color:var(--rui-foreground); }
   #|.mc-set-nav.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--rui-foreground); font-weight:650; }
   #|.mc-mockup-chip { display:inline-flex; align-items:center; gap:0.3rem; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:650; padding:0.0625rem 0.5rem; border-radius:999px; background:var(--mc-wait-surface); color:var(--mc-wait); border:1px solid var(--mc-wait); }
+  #|/* Minimal Card Tree Sidebar */
+  #|.mc-tree-card { --rui-sidebar-item-base-bg:transparent; --rui-sidebar-item-base-border:transparent; border-radius:0.5rem; }
+  #|.mc-tree-card:hover { --rui-sidebar-item-bg:var(--rui-accent); --rui-sidebar-item-border:var(--rui-border); }
+  #|.mc-tree-card.mc-tree-active { --rui-sidebar-item-base-bg:var(--mc-brand-surface); --rui-sidebar-item-base-border:var(--mc-brand-border); --rui-sidebar-item-bg:var(--mc-brand-surface); --rui-sidebar-item-border:var(--mc-brand-border); }
+  #|.mc-tree-card.mc-tree-group { --rui-sidebar-item-base-bg:transparent; --rui-sidebar-item-base-border:transparent; }
+  #|.mc-tree-card.mc-tree-group:hover { --rui-sidebar-item-bg:var(--rui-accent); --rui-sidebar-item-border:transparent; }
+  #|.mc-tree-glyph { display:inline-flex; align-items:center; justify-content:center; flex:none; color:var(--rui-muted-foreground); }
+  #|.mc-tree-glyph.mc-glyph-brand { color:var(--mc-brand); }
+  #|.mc-tree-glyph.mc-glyph-branch { color:var(--mc-cobalt); }
+  #|.mc-tree-glyph.mc-glyph-warn { color:var(--mc-wait); }
+  #|.mc-tree-glyph.mc-glyph-danger { color:var(--rui-destructive); }
+  #|.mc-tree-count { flex:none; font-family:var(--mc-mono); font-size:0.625rem; font-weight:650; line-height:1; padding:0.15rem 0.375rem; border-radius:999px; background:var(--rui-muted); color:var(--rui-muted-foreground); border:1px solid var(--rui-border); }
+  #|.mc-ws-rail { position:relative; padding-inline-start:0.875rem; }
+  #|.mc-ws-rail::before { content:""; position:absolute; inset-block:0; inset-inline-start:0.45rem; width:1px; background:var(--rui-border); }
+  #|.mc-ws-card { position:relative; --rui-sidebar-item-base-bg:var(--rui-card); --rui-sidebar-item-base-border:var(--rui-border); border-radius:0.5rem; }
+  #|.mc-ws-card:hover { --rui-sidebar-item-bg:var(--rui-accent); --rui-sidebar-item-border:var(--mc-brand-border); }
+  #|.mc-ws-card[aria-current="true"] { --rui-sidebar-item-base-bg:var(--mc-brand-surface); --rui-sidebar-item-base-border:var(--mc-brand-border); --rui-sidebar-item-bg:var(--mc-brand-surface); --rui-sidebar-item-border:var(--mc-brand-border); }
+  #|.mc-ws-card[aria-current="true"]::before { content:""; position:absolute; inset-block:0.35rem; inset-inline-start:0; width:2.5px; border-radius:2px; background:var(--mc-brand); }
+  #|.mc-ws-dot { width:0.42rem; height:0.42rem; flex:none; border-radius:50%; background:var(--mc-brand); box-shadow:0 0 0 2px var(--mc-brand-surface); }
+  #|.mc-ws-pill { display:inline-flex; flex:0 1 auto; align-items:center; gap:0.35rem; min-width:0; max-width:13rem; overflow:hidden; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:550; padding:0.175rem 0.5rem; border-radius:0.375rem; background:var(--rui-background); border:1px solid var(--rui-border); color:var(--rui-foreground); }
 
 ///|
 /// The UI. `surface` is the kind of this view, and `instance` gave its page.
@@ -571,7 +591,7 @@ fn sidebar_parts(
           icon("M12 5v14M5 12h14"),
         ),
         @rui.sidebar_group_content(
-          @rui.sidebar_menu(style=["gap:0.125rem"], project_rows(model, act)),
+          @rui.sidebar_menu(style=["gap:0.25rem"], project_rows(model, act)),
         ),
       ]),
     ),
@@ -634,27 +654,76 @@ fn palette_button(on_click : @cmd.Cmd, mac~ : Bool) -> @html.Html {
 
 ///|
 /// The rows of the projects, with the keys of their actions. When an open project has
-/// more than one peer workspace, nested workspace rows expand directly below it.
+/// more than one peer workspace and is not collapsed, nested minimal workspace cards
+/// expand directly below it.
 fn project_rows(
   model : Model,
   act : (Action) -> @cmd.Cmd,
 ) -> Map[String, @html.Html] {
   let rows : Map[String, @html.Html] = Map([])
-  let active_ws_id = model.active_workspace_value().map(ws => ws.id)
+  let active_ws = model.active_workspace_value()
+  let active_ws_id = active_ws.map(ws => ws.id)
   for project in model.projects.unwrap_or([]) {
     let open = OpenProject(project)
     let is_open = model.open_id() == Some(project.id)
-    rows[open.id().key()] = project_row(project, is_open~, on_click=act(open))
-    if is_open &&
-      model.workspace_load(project.id) is Some(Ready(Populated(set))) &&
-      set.length() > 1 {
-      for ws in set.workspaces() {
-        let ws_action = OpenWorkspace(project, ws)
-        rows[ws_action.id().key()] = workspace_row(
-          ws,
-          is_active=active_ws_id == Some(ws.id),
-          on_click=act(ws_action),
-        )
+    let loaded_set = if is_open &&
+      model.workspace_load(project.id) is Some(Ready(Populated(set))) {
+      Some(set)
+    } else {
+      None
+    }
+    let has_multi = match loaded_set {
+      Some(set) => set.length() > 1
+      None => false
+    }
+    let expanded = has_multi && !model.is_project_collapsed(project.id)
+    let active_for_project = if is_open {
+      match active_ws {
+        Some(ws) => Some(ws)
+        None =>
+          match loaded_set {
+            Some(set) => Some(set.default_workspace())
+            None => None
+          }
+      }
+    } else {
+      None
+    }
+    let ws_count = match loaded_set {
+      Some(set) if set.length() > 1 => Some(set.length())
+      _ => None
+    }
+    let project_grade = if is_open && model.has_perspectives() {
+      Some(model.active_mockup().rollup_grade())
+    } else {
+      None
+    }
+    rows[open.id().key()] = project_row(
+      project,
+      is_open~,
+      has_multi~,
+      expanded~,
+      workspace_count=ws_count,
+      active_workspace=active_for_project,
+      grade=if expanded { None } else { project_grade },
+      on_click=act(open),
+    )
+    if expanded {
+      match loaded_set {
+        Some(set) => {
+          let default_id = set.default_id()
+          for ws in set.workspaces() {
+            let ws_action = OpenWorkspace(project, ws)
+            rows[ws_action.id().key()] = workspace_row(
+              ws,
+              is_active=active_ws_id == Some(ws.id),
+              is_default=ws.id == default_id,
+              grade=project_grade,
+              on_click=act(ws_action),
+            )
+          }
+        }
+        None => ()
       }
     }
   }
@@ -662,51 +731,335 @@ fn project_rows(
 }
 
 ///|
+/// The primary scannable label for one workspace: its Git branch or detached
+/// revision when versioned, or its workspace name for plain folders.
+fn workspace_primary_label(workspace : @app.Workspace) -> String {
+  match workspace.position {
+    OnLine(line~, ..) => line.to_string()
+    Unborn(line~) => "\{line} (unborn)"
+    Detached(revision~) => "detached · \{revision.short()}"
+    Unversioned => workspace.name.to_string()
+  }
+}
+
+///|
+/// A compact minimal card for one peer workspace inside the sidebar tree rail.
 fn workspace_row(
   workspace : @app.Workspace,
   is_active~ : Bool,
+  is_default~ : Bool,
+  grade~ : Grade?,
   on_click~ : @cmd.Cmd,
 ) -> @html.Html {
   let attrs = @html.Attrs::build()
   if is_active {
     attrs.aria_current("true") |> ignore
   }
+  let pos_class = if is_active {
+    "mc-tree-glyph mc-glyph-brand"
+  } else {
+    match workspace.position {
+      OnLine(..) | Unborn(..) => "mc-tree-glyph mc-glyph-branch"
+      Detached(..) => "mc-tree-glyph mc-glyph-warn"
+      Unversioned => "mc-tree-glyph"
+    }
+  }
+  let grade_badge = match (workspace.folder, grade) {
+    (Present, Some(g)) =>
+      @html.span(
+        class=grade_class(g),
+        style=["font-size:0.625rem;padding:0.0625rem 0.35rem"],
+        title="Preview workspace grade: \{g.label()}",
+        g.label(),
+      )
+    _ => @html.nothing
+  }
+  let trailing = match workspace.folder {
+    Missing =>
+      @html.span(
+        class="mc-tree-glyph mc-glyph-danger",
+        title=folder_not_found,
+        glyph(Warning, size=Sm),
+      )
+    Present =>
+      @html.span(
+        style=["display:inline-flex;align-items:center;gap:0.35rem;flex:none"],
+        [
+          grade_badge,
+          if is_active {
+            @html.span(
+              class="mc-ws-dot",
+              title="Active workspace",
+              @html.nothing,
+            )
+          } else {
+            @html.nothing
+          },
+        ],
+      )
+  }
+  let primary_label = workspace_primary_label(workspace)
+  let folder_label = workspace.name.to_string()
+  let secondary_line = match workspace.position {
+    Unversioned =>
+      match workspace.folder {
+        Missing =>
+          @html.span(
+            class="mc-warning",
+            style=["font-size:0.6875rem;line-height:1rem;font-weight:450"],
+            folder_not_found,
+          )
+        Present => @html.nothing
+      }
+    _ =>
+      if folder_label == primary_label && workspace.folder is Present {
+        @html.nothing
+      } else {
+        let dir_glyph = if is_default { Home } else { Folder }
+        @html.span(
+          style=[
+            "display:flex;align-items:center;gap:0.35rem;min-width:0;font-size:0.6875rem;line-height:1rem;color:var(--rui-muted-foreground)",
+          ],
+          [
+            @html.span(
+              class="mc-tree-glyph",
+              title=if is_default {
+                "Primary workspace"
+              } else {
+                "Worktree folder"
+              },
+              glyph(dir_glyph, size=Xs),
+            ),
+            @html.span(
+              class="mc-cut",
+              style=["flex:1 1 auto;font-family:var(--mc-mono)"],
+              folder_label,
+            ),
+            match workspace.folder {
+              Missing =>
+                @html.span(
+                  class="mc-warning",
+                  style=["flex:none;font-weight:500"],
+                  "Missing",
+                )
+              Present => @html.nothing
+            },
+          ],
+        )
+      }
+  }
+  let ws_weight = if is_active { "600" } else { "500" }
   @rui.sidebar_menu_item(
+    class="mc-ws-rail",
     @rui.sidebar_menu_button(
       is_active~,
-      class="mc-row",
+      class="mc-ws-card",
       title=workspace.path,
       attrs~,
       on_click~,
       style=[
-        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.125rem;height:auto;padding-block:0.3rem;padding-inline:1.25rem 0.625rem",
+        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.2rem;height:auto;padding:0.425rem 0.55rem",
       ],
-      workspace_lines(workspace),
+      @html.span(
+        style=["display:flex;flex-direction:column;gap:0.2rem;min-width:0"],
+        [
+          @html.span(
+            style=["display:flex;align-items:center;gap:0.4rem;min-width:0"],
+            [
+              @html.span(
+                class=pos_class,
+                position_glyph(workspace.position, size=Md),
+              ),
+              @html.span(
+                class="mc-cut",
+                style=[
+                  "flex:1 1 auto;font-size:0.78125rem;line-height:1.125rem;font-weight:\{ws_weight}",
+                ],
+                primary_label,
+              ),
+              trailing,
+            ],
+          ),
+          secondary_line,
+        ],
+      ),
     ),
   )
 }
 
 ///|
+/// A compact minimal card or expandable tree header for one project in the sidebar.
 fn project_row(
   project : @app.Project,
   is_open~ : Bool,
+  has_multi~ : Bool,
+  expanded~ : Bool,
+  workspace_count~ : Int32?,
+  active_workspace~ : @app.Workspace?,
+  grade~ : Grade?,
   on_click~ : @cmd.Cmd,
 ) -> @html.Html {
   let attrs = @html.Attrs::build()
   if is_open {
     attrs.aria_current("true") |> ignore
   }
+  if has_multi {
+    attrs.aria_expanded(if expanded { "true" } else { "false" }) |> ignore
+  }
+  let card_class = if expanded {
+    "mc-tree-card mc-tree-group"
+  } else if is_open {
+    "mc-row mc-tree-card mc-tree-active"
+  } else {
+    "mc-row mc-tree-card"
+  }
+  let backend_glyph_class = if is_open {
+    "mc-tree-glyph mc-glyph-brand"
+  } else {
+    "mc-tree-glyph"
+  }
+  let chevron = if has_multi {
+    @html.span(
+      class="mc-tree-glyph",
+      glyph(if expanded { ChevronDown } else { ChevronRight }, size=Sm),
+    )
+  } else {
+    @html.nothing
+  }
+  let grade_badge = match (project.folder, grade) {
+    (Present, Some(g)) =>
+      @html.span(
+        class=grade_class(g),
+        style=["font-size:0.625rem;padding:0.0625rem 0.35rem"],
+        title="Preview workspace grade: \{g.label()}",
+        g.label(),
+      )
+    _ => @html.nothing
+  }
+  let trailing = match (workspace_count, project.folder) {
+    (_, Missing) =>
+      @html.span(
+        class="mc-tree-glyph mc-glyph-danger",
+        title=folder_not_found,
+        glyph(Warning, size=Md),
+      )
+    (Some(count), Present) =>
+      @html.span(
+        style=["display:inline-flex;align-items:center;gap:0.35rem;flex:none"],
+        [
+          grade_badge,
+          @html.span(
+            class="mc-tree-count",
+            title="\{count} workspaces",
+            count.to_string(),
+          ),
+        ],
+      )
+    (None, Present) =>
+      if is_open {
+        @html.span(
+          style=["display:inline-flex;align-items:center;gap:0.35rem;flex:none"],
+          [
+            grade_badge,
+            @html.span(class="mc-ws-dot", title="Open project", @html.nothing),
+          ],
+        )
+      } else {
+        @html.nothing
+      }
+  }
+  let sub_indent = if has_multi { "2.2rem" } else { "1.3rem" }
+  let subtitle : @html.Html = match project.folder {
+    Missing =>
+      @html.span(
+        class="mc-warning",
+        style=[
+          "font-size:0.6875rem;line-height:1rem;font-weight:450;padding-inline-start:\{sub_indent}",
+        ],
+        folder_not_found,
+      )
+    Present =>
+      match active_workspace {
+        Some(ws) if !expanded && !(ws.position is Unversioned) => {
+          let pos_class = match ws.position {
+            OnLine(..) | Unborn(..) => "mc-tree-glyph mc-glyph-branch"
+            Detached(..) => "mc-tree-glyph mc-glyph-warn"
+            Unversioned => "mc-tree-glyph"
+          }
+          @html.span(
+            style=[
+              "display:flex;align-items:center;gap:0.35rem;min-width:0;padding-inline-start:\{sub_indent};font-size:0.6875rem;line-height:1rem;color:var(--rui-muted-foreground)",
+            ],
+            [
+              @html.span(class=pos_class, position_glyph(ws.position, size=Xs)),
+              @html.span(
+                class="mc-cut",
+                style=["font-family:var(--mc-mono)"],
+                workspace_primary_label(ws),
+              ),
+            ],
+          )
+        }
+        _ =>
+          match project.caption {
+            Some(caption) =>
+              @html.span(
+                class="mc-cut",
+                style=[
+                  "font-size:0.6875rem;line-height:1rem;color:var(--rui-muted-foreground);padding-inline-start:\{sub_indent}",
+                ],
+                caption.to_string(),
+              )
+            None => @html.nothing
+          }
+      }
+  }
+  let proj_weight = if is_open { "600" } else { "500" }
   @rui.sidebar_menu_item(
     @rui.sidebar_menu_button(
-      is_active=is_open,
-      class="mc-row",
+      is_active=is_open && !expanded,
+      class=card_class,
       title=project.path,
       attrs~,
       on_click~,
       style=[
-        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.125rem;height:auto;padding-block:0.375rem;padding-inline:0.625rem",
+        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.175rem;height:auto;padding:0.45rem 0.55rem",
       ],
-      project_lines(project),
+      @html.span(
+        style=["display:flex;flex-direction:column;gap:0.175rem;min-width:0"],
+        [
+          @html.span(
+            style=["display:flex;align-items:center;gap:0.4rem;min-width:0"],
+            [
+              chevron,
+              @html.span(
+                class=backend_glyph_class,
+                project_backend_glyph(project.backend, size=Lg),
+              ),
+              @html.span(
+                class="mc-cut",
+                style=[
+                  "flex:1 1 auto;font-size:0.8125rem;line-height:1.15rem;font-weight:\{proj_weight}",
+                ],
+                project.title.to_string(),
+              ),
+              match project.parent {
+                Some(parent) =>
+                  @html.span(
+                    class="mc-cut",
+                    style=[
+                      "flex:0 3 auto;font-size:0.75rem;color:var(--rui-muted-foreground)",
+                    ],
+                    parent,
+                  )
+                None => @html.nothing
+              },
+              trailing,
+            ],
+          ),
+          subtitle,
+        ],
+      ),
     ),
   )
 }
@@ -1152,18 +1505,110 @@ fn stop_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
-/// An icon of 24 by 24 units, as one line. The text near it, or the label of its
-/// button, has the meaning.
-fn icon(line : String) -> @html.Html {
+/// Closed set of vector glyphs rendered inside sidebar cards, pills, and indicators.
+priv enum Glyph {
+  Folder
+  Repo
+  Branch
+  Commit
+  Home
+  ChevronDown
+  ChevronRight
+  Warning
+}
+
+///|
+fn Glyph::path(self : Glyph) -> String {
+  match self {
+    Folder =>
+      "M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"
+    Repo =>
+      "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"
+    Branch =>
+      "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9"
+    Commit => "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 12h6M15 12h6"
+    Home => "M3 10.5L12 3l9 7.5M5 9.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"
+    ChevronDown => "M6 9l6 6 6-6"
+    ChevronRight => "M9 6l6 6-6 6"
+    Warning =>
+      "M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"
+  }
+}
+
+///|
+/// Closed set of pixel sizes for vector glyphs in the workspace shell.
+priv enum GlyphSize {
+  Xs
+  Sm
+  Md
+  Lg
+  Icon
+}
+
+///|
+fn GlyphSize::px(self : GlyphSize) -> Int32 {
+  match self {
+    Xs => 11
+    Sm => 12
+    Md => 13
+    Lg => 14
+    Icon => 16
+  }
+}
+
+///|
+/// Renders an SVG stroke path of 24 by 24 units at a typed size.
+fn svg_stroke(line : String, size~ : GlyphSize) -> @html.Html {
+  let px = size.px()
   @html.span(
-    style=["display:contents"],
+    style=[
+      "display:inline-flex;align-items:center;justify-content:center;flex:none",
+    ],
     attrs=@html.Attrs::build().aria_hidden("true"),
     @svg.svg(
-      width=16,
-      height=16,
+      width=px,
+      height=px,
       view_box="0 0 24 24",
       attrs=@svg.Attrs::build().stroke_linecap("round").stroke_linejoin("round"),
       [@svg.path(d=line, fill="none", stroke="currentColor", stroke_width=2)],
     ),
   )
+}
+
+///|
+/// An icon of 24 by 24 units, as one line. The text near it, or the label of its
+/// button, has the meaning.
+fn icon(line : String) -> @html.Html {
+  svg_stroke(line, size=Icon)
+}
+
+///|
+/// A typed 24x24 vector glyph for sidebar cards, pills, and compact indicators.
+fn glyph(kind : Glyph, size~ : GlyphSize) -> @html.Html {
+  svg_stroke(kind.path(), size~)
+}
+
+///|
+/// The backend glyph for a project card: a repository icon for VCS-backed
+/// projects and a folder icon for plain-folder projects.
+fn project_backend_glyph(
+  backend : @app.BackendId,
+  size~ : GlyphSize,
+) -> @html.Html {
+  if backend == @app.BackendId::folder() {
+    glyph(Folder, size~)
+  } else {
+    glyph(Repo, size~)
+  }
+}
+
+///|
+/// The position glyph for a workspace card or pill: branch, detached commit,
+/// or plain folder.
+fn position_glyph(position : @app.Position, size~ : GlyphSize) -> @html.Html {
+  match position {
+    OnLine(..) | Unborn(..) => glyph(Branch, size~)
+    Detached(..) => glyph(Commit, size~)
+    Unversioned => glyph(Folder, size~)
+  }
 }

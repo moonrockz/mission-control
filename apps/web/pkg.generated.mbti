@@ -439,6 +439,7 @@ pub struct Model {
   projects : ReadOnlyArray[@app.Project]?
   route : Route
   workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
+  collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   primary_sidebar : PrimarySidebar
   window : WindowSize
@@ -460,6 +461,7 @@ pub fn Model::active_workspace_value(Self) -> @app.Workspace?
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::is_over(Self) -> Bool
+pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
 pub fn Model::not_equal(Self, Self) -> Bool
 pub fn Model::open_id(Self) -> @app.ProjectId?
 pub fn Model::open_project(Self) -> @app.Project?
