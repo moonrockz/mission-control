@@ -1,23 +1,28 @@
 ---
 name: code-review
-description: Review a Mission Control diff, branch or pull request against the repository practices in AGENTS.md. Checks domain types (no primitive obsession; parse, do not validate; smart constructors that make invalid states unrepresentable), pure domain code, I/O boundaries, OpenSpec agreement, targets and warnings. Use after a change and before a pull request. Reports findings and does not edit files.
+description: Review a Mission Control diff, branch or pull request against CODING_STANDARDS.md and AGENTS.md. Enforces domain types (no primitive obsession; parse, do not validate; smart constructors; discriminated unions and typestate; separation of serializable DTOs and core business types; open-closed traits), pure domain code, I/O boundaries, property-based laws, OpenSpec agreement, targets and warnings. Use after a change and before a pull request. Reports findings and does not edit files.
 ---
 
 # Code review
 
 Use this skill to review a change to Mission Control, a MoonBit monorepo of
-libraries (`moonrockz/mdc`, `moonrockz/ears`, `moonrockz/okf`), shared contracts,
-a server, a CLI, a web UI and a desktop shell. The review does not edit files. It reports
-findings that the author can act on.
+libraries (`moonrockz/mdc`, `moonrockz/ears`, `moonrockz/okf`, `moonrockz/rego`),
+shared contracts, a server, a CLI, a web UI and a desktop shell. The review does
+not edit files. It reports actionable findings that enforce `CODING_STANDARDS.md`
+and `AGENTS.md`.
 
-This file is the one checklist for every agent tool. The tool wrappers in
-`.claude/agents/`, `.cursor/agents/`, `.codex/agents/` and `.github/agents/` only
-point here. Change the checklist here, not in a wrapper.
+This file is the one checklist for every agent tool. The reviewer agents in
+`.claude/agents/`, `.cursor/agents/`, `.codex/agents/`, `.github/agents/`, and
+`.opencode/agents/`, and the per-tool `code-review` skill wrappers in
+`.claude/skills/`, `.cursor/skills/`, `.github/skills/`, `.grok/skills/`,
+`.gemini/skills/`, and `.opencode/skills/`, only point here. Change the checklist
+here, not in a wrapper.
 
 ## Start
 
-1. Read `AGENTS.md`. Its rules are the standard for the review. When this file and
-   `AGENTS.md` disagree, `AGENTS.md` wins.
+1. Read `CODING_STANDARDS.md` and `AGENTS.md`. Those files are the authoritative
+   standard for the review. When this file and `CODING_STANDARDS.md` or
+   `AGENTS.md` disagree, `CODING_STANDARDS.md` and `AGENTS.md` win.
 2. Find the change. Use the target that the caller gives. Else review
    `git diff origin/main...HEAD` and the uncommitted changes.
 3. When the change belongs to an OpenSpec change, read its `proposal.md`,
@@ -33,87 +38,103 @@ commands that write to the repository, push, or change the tracker.
 
 ## Checklist
 
-### Domain types (highest priority)
+### 1. Domain types and functional modeling (highest priority)
 
-The owner practice: no primitive obsession; parse, do not validate; make invalid
-states unrepresentable.
+Enforce *Domain Modeling Made Functional*: no primitive obsession; parse, do not
+validate; make invalid states unrepresentable.
 
 - A public function, field or step that takes or holds a raw `String`, `Int`,
-  `Array` or `Map` for a value with rules. Look for names such as `name`, `label`,
-  `key`, `path`, `dir`, `id`, `url`, `level`, `limit`, `width`, `code`, `version`,
-  `type` and `rule`. Ask: does the value have rules (not empty, a character set, a
-  range, a format, a fixed set)? If yes, it needs a type.
+  `Array` or `Map` for a value with rules. Look for names such as `name`, `title`,
+  `caption`, `label`, `key`, `path`, `dir`, `id`, `urn`, `url`, `level`, `limit`,
+  `width`, `code`, `version`, `type`, `revision` and `rule`. If the value has
+  rules (non-empty, character set, range, format, fixed set), it needs a type.
 - A `pub(all)` struct, a public tuple struct or public fields that let a caller
   make a value that breaks its rules, for example a negative limit or an empty name.
-- A smart constructor that is missing or can be bypassed: the type must have
-  private fields and one constructor, `fn T::T(...) -> T raise SomeError`, that
-  raises a typed `suberror`.
+- A smart constructor that is missing, uses `::new` on an API we own instead of
+  MoonBit's `fn T::T(...) -> T raise SomeError`, or can be bypassed.
 - Validation in place of a parse: a `Bool` check such as `is_valid_*` or
   `validate_*`, `is_empty()` or `trim()` checks far from the boundary, or the same
-  rule checked at more than one place.
-- A raw value that goes past the boundary after a parse already made the type.
-- A string or an integer code where an enum fits.
-- A parse error that is not typed or does not name the input and the broken rule.
-- A missing test for each rule of a smart constructor, on each side of the limit.
+  rule checked in more than one place.
+- A raw value that crosses past the boundary after a parse already made the type.
+- Flat structs with nullable fields or boolean flag combinations where a
+  discriminated union (`enum` with payloads) or typestate makes invalid states
+  unrepresentable.
+- A string or an integer code where a closed `enum` fits, or a closed `enum`
+  switch on an open-ended axis where a validated open ID and `pub(open) trait` fit.
+- Core business model types carrying wire JSON or file persistence serialization
+  concerns (`ToJson`, `FromJson`, TOML/YAML layout assumptions) instead of keeping
+  boundary DTOs distinct with explicit `to_domain` / `from_domain` / `to_wire`
+  mappers, or persisting redundant derived fields that can contradict truth on disk.
+- A parse error that is not a typed `suberror` naming the input and broken rule.
+- Free text without rules kept as `String` without a doc comment when the choice
+  is not obvious.
 
-Free text without rules, such as a title, a description, a message or the clause
-text of an EARS requirement, can stay a `String`.
+### 2. Purity, boundaries and immutability
 
-### Purity and boundaries
+- I/O outside boundary code (`scripts/`, `apps/` entrypoints, OKF store packages,
+  `pkgs/server` excluding `core` and `backends/*`, and `tests/`). Library cores
+  and pure sub-packages must stay pure.
+- Domain functions that read hidden state (process environment, clock, working
+  directory) instead of explicit inputs, providers, or pure decision trees.
+- Public values that can mutate after construction, or a mutable `Array` or `Map`
+  escaping a domain value (missing `ReadOnlyArray` or defensive copy). Transitions
+  must return a new value and leave the earlier value unchanged.
 
-- I/O outside the boundary code. The boundary code is the task scripts in
-  `scripts/`, the apps in `apps/`, the OKF store packages (`moonrockz/okf/fs`,
-  `fs/node`, `fs/browser` and later stores), `pkgs/server` without its package
-  `core`, and tests. Library cores stay pure.
-- Domain functions that read hidden state, such as the process environment, the
-  clock or the working directory, in place of explicit inputs or providers.
-- Public values that can change after construction, or a mutable map or array that
-  escapes a domain value. Transitions must give a new value and leave the earlier
-  value unchanged.
+### 3. Testing and property-based laws
 
-### Public API
+- Missing boundary tests on both sides of each limit for a smart constructor.
+- Independent assertions not grouped with `expect_all` / `s.expect` where
+  appropriate, or prerequisite checks placed inside `expect_all`.
+- New domain models, state transitions, codecs or parsers lacking property-based
+  laws under `tests/<area>-laws/` (QuickCheck + `for_all`, valid-by-construction
+  generators, validity-preserving shrinkers, explicit seeds, case counts and size
+  limits).
+- Acceptance tests mutating shared state outside a scenario `World` or reaching
+  into private internals instead of public APIs.
+
+### 4. Public API, targets, warnings and errors
 
 - A public item without a doc comment, or a doc comment that disagrees with the
   behavior.
-- An API that disagrees with the design or spec of its OpenSpec change.
-
-### Targets and warnings
-
+- An error matched by its message text instead of a typed `suberror`, or an
+  `abort` / `panic` reachable from external or caller input.
 - Library code that does not build and test on `wasm`, `wasm-gc`, `js` and
-  `native`, unless the package limits its targets on purpose with a comment in
-  `moon.pkg` that gives the reason.
-- Per-target code that does not use `options(targets: ...)` or a `#cfg` attribute.
-- A `warnings` override in `moon.pkg` without a comment that gives the reason and
-  the condition to remove it, or one that is wider than the problem.
+  `native` without a comment in `moon.pkg` giving the reason for the target limit.
+- Per-target code that does not use `options(targets: ...)` or `#cfg`.
+- A `warnings` override in `moon.pkg` without a comment stating the reason and
+  removal condition, or wider than necessary.
 
-### Errors
+### 5. Task scripts (`.mbtx`)
 
-- An error matched by its message text. Errors must be typed values.
-- An `abort` or `panic` for a fault that an input can cause.
+- New automation written in bash or PowerShell instead of a `.mbtx` script under
+  `scripts/`.
+- Unfenced `import { ... }` blocks outside frontmatter `----`, unpinned import
+  versions, shebang lines, raw CLI argument handling without parsing into types,
+  or exit codes that bypass `ExitCode` (1 for failure, 2 for usage error).
 
-### Specs, tasks and docs
+### 6. Specs, tasks, docs and commits
 
-- Behavior, a public API or a requirement that changes without an OpenSpec change.
+- Behavior, a public API or a requirement changing without an OpenSpec change,
+  or code disagreeing with its spec, design or ticked tasks.
 - A ticked task in `tasks.md` whose behavior or test is missing.
-- Files under `.dev/` that are staged or committed.
-- Documentation, comments, specs and commit messages that do not use ASD-STE100
-  Simplified Technical English, or README examples that disagree with the API.
-
-### Commits
-
-- A commit message that is not a Conventional Commit, or one with an AI
-  attribution line.
+- Files under `.dev/` staged or committed.
+- Documentation, comments, specs or commit messages not written in ASD-STE100
+  Simplified Technical English, or README examples disagreeing with the API.
+- A commit message that is not a Conventional Commit, or contains AI attribution
+  or `Co-Authored-By` lines.
 
 ## Report
 
-Give findings in order of severity. For each finding give:
+Give findings in order of severity (`P0` / `P1` / `P2` / `P3`). For each finding
+give:
 
 - `path:line`
-- The rule from the checklist or from `AGENTS.md`
+- The rule from `CODING_STANDARDS.md`, `AGENTS.md`, or this checklist
 - The problem in one sentence, and a concrete case where it fails or misleads
-- The fix, for example the type and smart constructor to add
+- The fix, for example the domain type, discriminated union, or smart constructor
+  to add
 
-Mark each finding as confirmed (you read the code or ran the check) or as a
-question (you need the author's intent). Do not praise and do not list style
+Mark each finding as **confirmed** (you read the code or ran the check) or as a
+**question** (you need the author's intent). Do not praise and do not list style
 points that the formatter or the linter already checks. If you find nothing, say
 so in one line.

@@ -2,24 +2,31 @@
 
 This is a [MoonBit](https://docs.moonbitlang.com) monorepo for Mission Control. Read [README.md](README.md) for the layout.
 
+## Read on demand (progressive disclosure)
+
+Keep context focused by reading these references when your task enters their area:
+
+| When your task involves | Read |
+| --- | --- |
+| Writing, designing, or refactoring MoonBit code, tests, or `.mbtx` scripts | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
+| Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) |
+| Repository layout and module overview | [README.md](README.md) |
+| Server trial runs and web UI architecture | [docs/guides/web-ui.md](docs/guides/web-ui.md) |
+| Desktop shell builds and trials | [apps/desktop-host/README.md](apps/desktop-host/README.md) |
+| Tools CLI release and consumer migration | [apps/tools/README.md](apps/tools/README.md) |
+
 ## Toolchain
 
 - `mise` installs and pins every tool (`.config/mise/config.toml`). Run `mise trust` and then `mise install` once.
 - The MoonBit version is pinned there. Change it in the version field and in each URL together.
 - `moon.work` lists the workspace members. `moon build`, `moon test`, `moon check` and `moon fmt` at the root act on all of them.
 
-## Task scripts
+## Coding standards and task scripts
 
-Write task and automation scripts in MoonBit, as standalone `.mbtx` scripts, not as bash or PowerShell. One script then works on every platform, and it uses the toolchain that mise already installs.
+All MoonBit architecture, domain modeling, error handling, testing, property-based law, and `.mbtx` script rules live in [CODING_STANDARDS.md](CODING_STANDARDS.md). Read it before designing or writing code.
 
-- Put the script in `scripts/` and run it with `moonx scripts/<name>.mbtx`.
-- Declare its mise task in `.config/mise/config.toml`: `run = "moonx scripts/<name>.mbtx"`.
-- Pin the version of each import: `"moonbitlang/async@0.22.10/process"`. Use `moonbitlang/async` for processes (`@process.run`, `@process.collect_output`), files (`@fs`) and `@stdio`; `moonbitlang/core/env` for `@env.args()`, environment variables and `@env.exit`.
-- `@env.args()` has the script binary at index 0. Task arguments start at index 1 (`mise run task -- arg`).
-- Put the `import { ... }` block in frontmatter, between two `----` lines at the start of the file, and put the doc comment after it. MoonBit 0.10.18 warns (`unfenced_import`) about an import block outside frontmatter, and `--deny-warn` makes the warning an error. Frontmatter needs MoonBit 0.10.17+d971670cd or later.
-- A `.mbtx` file cannot start with a shebang line, so a mise file task cannot be a `.mbtx` file. Keep the toml task declaration.
-- Exit with 1 for a failure and 2 for a usage error, through the script's copy of the `ExitCode` enum. Do not print and continue. `scripts/test-scripts.mbtx` checks that every copy of `ExitCode` is the same.
-- Parse arguments and inputs once into types, such as a backend or a release trigger, and stop with a usage error for an argument that the script does not know.
+- **Core principles (summary):** Functional core / imperative shell; Domain Modeling Made Functional (no primitive obsession; parse, do not validate; smart constructors; discriminated unions and typestate; keep serializable wire/persistence DTOs distinct from core business types; open-closed traits); MoonBit custom constructors (`fn Foo::Foo(...)`); immutable value graphs; property-based laws under `tests/<area>-laws/` and Gherkin acceptance tests under `tests/<area>-acceptance/`.
+- **Task scripts:** Write task and automation scripts in MoonBit as standalone `.mbtx` files under `scripts/` (never bash or PowerShell), run via `moonx scripts/<name>.mbtx`, and declared in `.config/mise/config.toml`. Follow the `.mbtx` rules in [CODING_STANDARDS.md](CODING_STANDARDS.md#4-task-scripts).
 
 ## Pre-push checks
 
@@ -43,67 +50,21 @@ Write task and automation scripts in MoonBit, as standalone `.mbtx` scripts, not
 - Run `mise run format` before you commit MoonBit code.
 - Production modules go under `pkgs/` for libraries or `apps/` for executables. Acceptance and law suites go under `tests/`. Add every module to `moon.work`.
 
-## Development style
+## Standards enforcement and code review
 
-- Prioritize functional programming. Use a functional core for domain rules and transformations, with an imperative shell for I/O, external services and orchestration. Pass dependencies and inputs explicitly; return values and decisions from the core for the shell to act on.
-- Model the domain with meaningful types, as the Domain types section below requires.
-- Prefer immutable domain values and public contracts. Hide representations and use smart constructors to establish invariants. Validate external data at boundaries, then pass validated values through the core.
-- Use MoonBit's custom constructor functions for APIs we own: `fn Foo::Foo(...) -> Foo`, or `fn Fallible::Fallible(...) -> Fallible raise MyErrorType` for fallible construction. Prefer these over `::new`; call them as `Foo(...)` or `Foo::Foo(...)` when qualification is needed. Keep smart constructor validation and representation hiding in place. Use dependency APIs as provided.
-- Protect immutability through the whole value graph. Do not expose mutable maps, arrays or other aliases that let callers invalidate a domain value. Use immutable views or defensive copies where needed.
-- Avoid shared mutable state in the core. Express state changes as explicit transitions that produce new values; keep ownership and data flow clear.
-- Use functional domain modeling and algebraic data types. Represent alternatives with enums and related data with structs. Make invalid states unrepresentable and handle alternatives with exhaustive pattern matching.
-- Use typestate when operations depend on lifecycle or validation state. Give states distinct types and expose valid transitions through their APIs, so the compiler enforces operation order. Avoid boolean flag combinations and repeated runtime guards for facts already established by a type. Keep runtime checks for conditions that types cannot guarantee.
-- Imperative algorithms and local mutation are allowed inside implementations for performance. Keep that mutation encapsulated, prevent mutable aliases from escaping, and preserve the observable behavior and invariants of the functional API.
+Review each change against [CODING_STANDARDS.md](CODING_STANDARDS.md) and this file before opening a pull request. The single source of truth for the review checklist is [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md). Every agent wrapper and per-tool skill only points to it; change rules only in `CODING_STANDARDS.md` and `.agents/skills/code-review/SKILL.md`.
 
-## Domain types
-
-Do not use primitive obsession. Parse, do not validate. Make invalid states
-unrepresentable. These rules come before convenience, and the `code-reviewer`
-agents check them first.
-
-- When a value has rules, make a type for it. Do not use a raw `String`, `Int`,
-  `Array` or `Map` for it. Examples: names, labels, keys, paths, identifiers, limits,
-  levels, durations and exit codes.
-- Give each type a smart constructor in this repository's constructor style, for
-  example `fn AppName::AppName(text : String) -> AppName raise NameError`. Keep the
-  fields private, so the constructor is the only way to make a value. Do not use a
-  `pub(all)` struct or a public tuple struct for a value that has rules.
-- Parse one time, at the boundary where the raw value enters. After the parse, pass
-  the type, not the raw value. Do not check the same rules again later.
-- Use an enum for a fixed set of cases, not a string or an integer code.
-- When a value is valid by construction, give a constructor that cannot fail, for
-  example a constant (`ExitCode::success()`) or a value derived from another valid
-  value.
-- A parse failure is a typed `suberror` that names the input and the rule it breaks.
-- Test each rule of a smart constructor with values on each side of the limit.
-- Free text that has no rules, such as a title, a description or a message, can stay
-  a `String`. Say so in the doc comment when the choice is not obvious.
-
-## Testing style
-
-- Write acceptance tests with `moonrockz/moonspec`, using Gherkin features and step definitions under `tests/<area>-acceptance/`. Exercise public APIs and describe observable behavior. Keep scenario state local to each World.
-- Use `moonrockz/expect` for assertions. Group related independent assertions with `expect_all` and use the supplied scope's `s.expect` so one failure does not hide the others. Keep prerequisite checks outside the soft assertion group when later checks require their values.
-- Establish domain and traversal laws with property-based tests under `tests/<area>-laws/`, using Expect's `for_all` and MoonBit QuickCheck. Generate valid domain inputs by construction, supply shrinkers that preserve validity, and set explicit seeds, case counts and size limits so failures are reproducible.
-- Keep focused unit and implementation regression tests beside the package. Acceptance tests and laws belong to the unpublished `tests` workspace module. Declare target restrictions per package in `moon.pkg`; the test task discovers packages recursively.
-
-## Review guidelines
-
-Review each change against this file. The full checklist is the skill
-`.agents/skills/code-review/SKILL.md`. It is the one source for every agent tool:
-the `code-reviewer` agents in `.claude/agents/`, `.cursor/agents/`, `.codex/agents/`
-and `.github/agents/` only point to it. A tool without one of these formats, such as
-Grok Build or Muse, reads the skill file directly. Change the checklist only in the
-skill. Report these as problems:
-
-- A raw primitive for a domain value that has rules, a check that repeats rules after
-  a parse, or a public way to make a value that breaks its rules (Domain types).
-- I/O outside the boundary code (task scripts, apps, the OKF store packages,
-  `pkgs/server` without its package `core`, and tests), or mutable public state.
-- Behavior, a public API or a requirement that changes without an OpenSpec change,
-  or code that disagrees with the spec, the design or the ticked tasks.
-- Library code that does not build and test on `wasm`, `wasm-gc`, `js` and `native`
-  without a comment in `moon.pkg` that gives the reason for its target limit, or a
-  `warnings` override without a comment that gives the reason and when to remove it.
+| Agent | Reviewer agent | Review skill |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/code-reviewer.md` | `.claude/skills/code-review/SKILL.md` |
+| Codex | `.codex/agents/code-reviewer.toml` | `.agents/skills/code-review/SKILL.md` |
+| Cursor | `.cursor/agents/code-reviewer.md` | `.cursor/skills/code-review/SKILL.md` |
+| GitHub Copilot | `.github/agents/code-reviewer.agent.md` | `.github/skills/code-review/SKILL.md` |
+| Antigravity | `code-review` skill (read-only subagent) | `.agents/skills/code-review/SKILL.md` |
+| Gemini CLI | `code-review` skill | `.gemini/skills/code-review/SKILL.md` |
+| Grok Build | `code-review` skill | `.grok/skills/code-review/SKILL.md` |
+| OpenCode | `.opencode/agents/code-reviewer.md` | `.opencode/skills/code-review/SKILL.md` |
+| Muse | `code-review` skill | `.agents/skills/code-review/SKILL.md` |
 
 ## Working documents
 
@@ -121,16 +82,19 @@ skill. Report these as problems:
 `openspec/` holds the committed requirements (`openspec/specs/`) and change proposals (`openspec/changes/`). mise pins the OpenSpec CLI. `openspec/config.yaml` gives the project context and the rules for each artifact. Use OpenSpec for requirements and design that the team keeps. Use `.dev/` only for scratch work.
 
 - Start a change with the `openspec-propose` skill, then use `openspec-apply-change` and `openspec-archive-change`. The other skills are `openspec-explore`, `openspec-update-change` and `openspec-sync-specs`.
-- Each agent reads the skills from its own folder:
+- Each agent reads skills from its own folder:
 
   | Agent | Skills | Start a change |
   | --- | --- | --- |
+  | Antigravity | `.agents/skills/` | the `openspec-propose` skill |
   | Claude Code | `.claude/skills/` | `/openspec-propose` |
   | Codex | `.agents/skills/` | `$openspec-propose` |
   | Cursor | `.cursor/skills/` | `/openspec-propose` |
-  | Grok Build | `.grok/skills/` | `/openspec-propose` |
+  | Gemini CLI | `.gemini/skills/` | the `openspec-propose` skill |
   | GitHub Copilot | `.github/skills/`, `.github/agents/openspec.agent.md` | `/openspec-propose` |
+  | Grok Build | `.grok/skills/` | `/openspec-propose` |
   | Muse | `.agents/skills/` | the `openspec-propose` skill |
+  | OpenCode | `.opencode/skills/` | the `openspec-propose` skill |
 
 - The Copilot coding agent runs `.github/workflows/copilot-setup-steps.yml`, which installs the pinned toolchain with the shared setup action.
 - `mise run openspec:setup` checks the schema and regenerates the core agent skills with isolated global preferences.
@@ -143,13 +107,9 @@ skill. Report these as problems:
 
 Other repositories use this extension. Mission Control does not use it for its own changes.
 
-- `apps/openspec-ext` owns the portable html-design schema and templates. Edit `bundle.mbt`, then run
-  `mise run openspec:install`, which updates the installed copy in `tests/openspec-ext-fixtures/`. Do not edit the
-  managed files there.
-- `mise run openspec:check` verifies the lock and the files of that copy. Both tasks run `apps/tools` from
-  source. See `apps/openspec-ext/README.md`.
-- `apps/tools` (`moonrockz/mission-control-tools`) is the `mission-control-tools` command that consumers pin
-  with mise. Its migration guide for consumers is `apps/tools/README.md`.
+- `apps/openspec-ext` owns the portable html-design schema and templates. Edit `bundle.mbt`, then run `mise run openspec:install`, which updates the installed copy in `tests/openspec-ext-fixtures/`. Do not edit the managed files there.
+- `mise run openspec:check` verifies the lock and the files of that copy. Both tasks run `apps/tools` from source. See `apps/openspec-ext/README.md`.
+- `apps/tools` (`moonrockz/mission-control-tools`) is the `mission-control-tools` command that consumers pin with mise. Its migration guide for consumers is `apps/tools/README.md`.
 - Repository tracking policy belongs in this file and project config, not the shared bundle.
 
 ## Product layout
@@ -162,11 +122,9 @@ Other repositories use this extension. Mission Control does not use it for its o
 - `pkgs/okf` (`moonrockz/okf`) reads, queries, validates and edits OKF v0.3 bundles (with v0.2 compatibility) on top of `moonrockz/mdc`. The core is pure and synchronous; storage, index and search providers are async traits in `moonrockz/okf/provider`, with in-memory, file system (`fs`, native and wasm), Node.js (`fs/node`), browser (`fs/browser`) and IndexedDB (`idb`) stores. Producer conventions go in profiles; `moonrockz/okf/openspec` is the shipped OpenSpec profile. The morphir profile exists only in `tests/okf-acceptance`.
 - `tests` (`moonrockz/mission-control-tests`) contains acceptance suites and property laws. It is a workspace member and is excluded from both publish lists.
 - `apps/cli` (`moonrockz/mission-control-cli`) is the `mission-control` command. `preferred_target` is `wasm`, so `moonx` runs it. Its packages `command`, `request` and `output` are pure: `command` gets the server and the desktop app through the trait `Launcher`. The module imports `apps/desktop` for the arguments of the app, and it does not import Proton. Its package `downloads` makes each connection for a download, with the proxy and the certificates of the user. Write to standard output and standard error with `moonbitlang/core/async/stdio`, because the log uses it too, and `moonbitlang/async/stdio` has another lock. Its package `archives` installs the desktop app from the archives of a release (`ArchiveProvider`). It is boundary code, and the rules are in `apps/desktop`. The name of the package has no `install`, `setup` or `update`, because Windows asks for administrator rights for a test program with such a name.
-- `apps/web` (`moonrockz/mission-control-web`) is the Rabbita page. It is JavaScript only and mounts into the element `app`. The server has its script in `pkgs/server/ui/bundle.mbt` (`mise run web:bundle`).
+- `apps/web` (`moonrockz/mission-control-web`) is the Rabbita page. It is JavaScript only (`supported_targets = "js"` in `moon.mod` and `moon.pkg`) and mounts into the element `app`. The server has its script in `pkgs/server/ui/bundle.mbt` (`mise run web:bundle`).
 - `apps/desktop` (`moonrockz/mission-control-desktop`) has the pure rules of the desktop app: the arguments, the file that names the instance of an installed app, the identifier, the title, the list of a release, and the traits `DesktopProvider` and `ReleaseSource`. It builds on four targets and does not import Proton.
 - `apps/desktop-host` (`moonrockz/mission-control-desktop-host`) is the desktop app: a Proton window on the server, which it starts with its own executable and `serve`. It is not published and is not in the root `moon.work`, because a member with Proton makes each build need the CEF SDK. It has its own `moon.work`. `mise run format`, `mise run lint` and `mise run validate:versions` include it, `moon build`, `moon test` and `moon check` at the root do not. The type check needs no CEF SDK with `PROTON_CEF_SETUP_BOOTSTRAP=1`. `mise run desktop:package` builds the app and writes the files of a release. `mise run desktop:install` does the same and installs them with `mission-control desktop install --from`, for the instance `dev` or for another one with `-- --instance NAME`, in `desktop/<instance>` below the base folder (on macOS in `~/Applications`, with a link there). `mission-control desktop` starts it. On Linux, the task does not make a package of Proton: the apps share one engine in `desktop/_engine.<name>`, and Proton has an engine for x64 only. Put each rule that a test can check in `apps/desktop`. For a trial, use a temporary `MISSION_CONTROL_HOME` and also an instance with its own name, because the app has one window for each instance name. Start it from a terminal: the Explorer does not give it the variables of the terminal, so it would use the real base folder. See `apps/desktop-host/README.md`.
-
-`apps/web` sets `supported_targets = "js"` in `moon.mod` and in `moon.pkg`. `scripts/test.mbtx` reads the `moon.pkg` line and skips the package on other targets.
 
 ## Release process
 
