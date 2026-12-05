@@ -1168,8 +1168,34 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   const overlayImg = overlay.locator("img.mc-diagram-img");
   await expect.poll(async () => overlayImg.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
   await expect(overlay.getByRole("button", { name: "Toggle fullscreen diagram" })).toBeVisible();
-  await overlay.getByRole("slider", { name: "Diagram zoom level" }).fill("150");
-  await expect(overlay).toHaveAttribute("data-diagram-zoom", "150%");
+  await overlay.getByRole("slider", { name: "Diagram zoom level" }).fill("300");
+  await expect(overlay).toHaveAttribute("data-diagram-zoom", "300%");
+
+  // Spatial navigation when zoomed in: keyboard arrows + Home/End and mouse drag pan the viewport.
+  const overlayCanvas = overlay.locator("#mc-diagram-overlay-canvas");
+  await expect.poll(async () => overlayCanvas.evaluate((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)).toBe(true);
+  await overlayCanvas.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  const afterArrows = await overlayCanvas.evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }));
+  expect(afterArrows.left + afterArrows.top).toBeGreaterThan(0);
+
+  // Dragging with the mouse pans spatially in the opposite direction of pointer travel.
+  const box = await overlayCanvas.boundingBox();
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx - 80, cy - 60, { steps: 6 });
+  await page.mouse.up();
+  const afterDrag = await overlayCanvas.evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }));
+  expect(afterDrag.left + afterDrag.top).toBeGreaterThan(afterArrows.left + afterArrows.top);
+
+  // Home returns to origin (0, 0) and 0 resets zoom back to Fit via keyboard.
+  await page.keyboard.press("Home");
+  await expect.poll(async () => overlayCanvas.evaluate((el) => el.scrollLeft + el.scrollTop)).toBe(0);
+  await page.keyboard.press("0");
+  await expect(overlay).toHaveAttribute("data-diagram-zoom", "Fit");
 
   // Sending the diagram to its own browser tab opens a standalone blob: SVG page.
   const [diagramTab] = await Promise.all([

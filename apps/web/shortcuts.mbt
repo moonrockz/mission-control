@@ -145,6 +145,7 @@ fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
     ChangePrimarySidebar => {
       let action = SetPrimarySidebar(self.primary_sidebar.other())
       guard self.dialog is NoDialog &&
+        self.diagram_overlay is None &&
         self.settings is Closed &&
         action.enabled(self) else {
         None
@@ -153,6 +154,7 @@ fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
     }
     GoBack => {
       guard self.dialog is NoDialog &&
+        self.diagram_overlay is None &&
         self.settings is Closed &&
         NavigateBack.enabled(self) else {
         None
@@ -161,6 +163,7 @@ fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
     }
     GoForward => {
       guard self.dialog is NoDialog &&
+        self.diagram_overlay is None &&
         self.settings is Closed &&
         NavigateForward.enabled(self) else {
         None
@@ -169,6 +172,7 @@ fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
     }
     SwitchPerspective(perspective) => {
       guard self.dialog is NoDialog &&
+        self.diagram_overlay is None &&
         self.settings is Closed &&
         SetPerspective(perspective).enabled(self) else {
         None

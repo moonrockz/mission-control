@@ -2873,7 +2873,10 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, diagram_zooms: ReadOnlyArray::from_array(next), }, [])
     }
     DiagramOverlayOpened(overlay) =>
-      ({ ..model, diagram_overlay: Some(overlay), }, [])
+      (
+        { ..model, diagram_overlay: Some(overlay), },
+        [FocusElementId(DiagramOverlayCanvasId)],
+      )
     DiagramOverlayClosed => ({ ..model, diagram_overlay: None, }, [])
     DiagramOverlayZoomChanged(zoom) =>
       match model.diagram_overlay {
@@ -3070,5 +3073,6 @@ pub fn update(
   let cmds = effects.map(effect => effect.command(emit, connection))
   cmds.push(sync_studio_editor_cmd(next, emit))
   cmds.push(sync_sidebar_splitter_cmd(emit))
+  cmds.push(sync_diagram_pan_cmd())
   (next, @cmd.batch(cmds))
 }

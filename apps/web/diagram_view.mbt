@@ -261,7 +261,82 @@ const DiagramZoomSliderStep : Int32 = 5
 const DiagramOverlayPanelId : String = "mc-diagram-overlay-panel"
 
 ///|
+const DiagramOverlayCanvasId : String = "mc-diagram-overlay-canvas"
+
+///|
 const DiagramOverlayImgId : String = "mc-diagram-overlay-img"
+
+///|
+const DiagramPanStepPx : Int32 = 64
+
+///|
+const DiagramPanFastStepPx : Int32 = 192
+
+///|
+/// Pure spatial navigation action derived from a keyboard press on a focused
+/// diagram viewport.
+#derive(Eq, Debug)
+pub(all) enum DiagramPanAction {
+  PanBy(Int32, Int32)
+  PanToStart
+  PanToEnd
+  TriggerZoomIn
+  TriggerZoomOut
+  TriggerFit
+}
+
+///|
+pub extend DiagramPanAction with Eq::{equal, not_equal}
+
+///|
+pub extend DiagramPanAction with @debug.Debug::{to_repr}
+
+///|
+/// Maps a keyboard event on a focused diagram canvas into a typed spatial
+/// navigation or zoom action. Ignores modified browser shortcuts (`Ctrl`,
+/// `Meta`, `Alt`).
+pub fn DiagramPanAction::of_key(
+  key~ : String,
+  shift~ : Bool,
+  ctrl~ : Bool,
+  meta~ : Bool,
+  alt~ : Bool,
+  view_w~ : Int32 = 400,
+  view_h~ : Int32 = 300,
+) -> DiagramPanAction? {
+  guard !ctrl && !meta && !alt else { return None }
+  let step = if shift { DiagramPanFastStepPx } else { DiagramPanStepPx }
+  let page_y = {
+    let v = view_h * 4 / 5
+    if v < 80 {
+      80
+    } else {
+      v
+    }
+  }
+  let page_x = {
+    let v = view_w * 4 / 5
+    if v < 80 {
+      80
+    } else {
+      v
+    }
+  }
+  match key {
+    "ArrowLeft" => Some(PanBy(-step, 0))
+    "ArrowRight" => Some(PanBy(step, 0))
+    "ArrowUp" => Some(PanBy(0, -step))
+    "ArrowDown" => Some(PanBy(0, step))
+    "PageUp" => Some(if shift { PanBy(-page_x, 0) } else { PanBy(0, -page_y) })
+    "PageDown" => Some(if shift { PanBy(page_x, 0) } else { PanBy(0, page_y) })
+    "Home" => Some(PanToStart)
+    "End" => Some(PanToEnd)
+    "+" | "=" => Some(TriggerZoomIn)
+    "-" | "_" => Some(TriggerZoomOut)
+    "0" => Some(TriggerFit)
+    _ => None
+  }
+}
 
 ///|
 /// Large modal overlay state for inspecting a single rendered diagram.
@@ -559,6 +634,171 @@ extern "js" fn open_svg_in_new_tab(svg : String) -> Unit =
   #| }
 
 ///|
+/// Binds mouse drag-to-pan and keyboard spatial navigation to every rendered
+/// diagram viewport (`[data-diagram-pan="true"]`) after each render.
+extern "js" fn bind_diagram_pan_canvases(
+  handle_key : (
+    String,
+    Bool,
+    Bool,
+    Bool,
+    Bool,
+    Int32,
+    Int32,
+    (Int32, Int32, Int32) -> Unit,
+  ) -> Unit,
+) -> Unit =
+  #| (handleKey) => {
+  #|   if (typeof document === "undefined") return;
+  #|   const updatePannable = (el) => {
+  #|     const canPan =
+  #|       el.scrollWidth > el.clientWidth + 1 ||
+  #|       el.scrollHeight > el.clientHeight + 1;
+  #|     el.dataset.pannable = canPan ? "true" : "false";
+  #|     return canPan;
+  #|   };
+  #|   const canvases = document.querySelectorAll('[data-diagram-pan="true"]');
+  #|   for (const el of canvases) {
+  #|     updatePannable(el);
+  #|     if (typeof requestAnimationFrame === "function") {
+  #|       requestAnimationFrame(() => updatePannable(el));
+  #|     }
+  #|     if (el._mcPanBound) continue;
+  #|     el._mcPanBound = true;
+  #|     let dragging = false;
+  #|     let moved = false;
+  #|     let pointerId = null;
+  #|     let startX = 0;
+  #|     let startY = 0;
+  #|     let startLeft = 0;
+  #|     let startTop = 0;
+  #|     const endDrag = () => {
+  #|       if (!dragging) return;
+  #|       dragging = false;
+  #|       if (moved) {
+  #|         el._mcSuppressClick = true;
+  #|         setTimeout(() => { el._mcSuppressClick = false; }, 0);
+  #|       }
+  #|       moved = false;
+  #|       delete el.dataset.panning;
+  #|       if (pointerId !== null) {
+  #|         try { el.releasePointerCapture(pointerId); } catch {}
+  #|         pointerId = null;
+  #|       }
+  #|     };
+  #|     el.addEventListener("pointerenter", () => updatePannable(el));
+  #|     el.addEventListener("load", () => updatePannable(el), true);
+  #|     el.addEventListener("click", (e) => {
+  #|       if (el._mcSuppressClick) {
+  #|         el._mcSuppressClick = false;
+  #|         e.preventDefault();
+  #|         e.stopPropagation();
+  #|       }
+  #|     }, true);
+  #|     el.addEventListener("pointerdown", (e) => {
+  #|       if (e.button !== 0) return;
+  #|       if (!updatePannable(el)) return;
+  #|       dragging = true;
+  #|       moved = false;
+  #|       pointerId = e.pointerId;
+  #|       startX = e.clientX;
+  #|       startY = e.clientY;
+  #|       startLeft = el.scrollLeft;
+  #|       startTop = el.scrollTop;
+  #|     });
+  #|     el.addEventListener("pointermove", (e) => {
+  #|       if (!dragging || e.pointerId !== pointerId) return;
+  #|       const dx = e.clientX - startX;
+  #|       const dy = e.clientY - startY;
+  #|       if (!moved && Math.hypot(dx, dy) > 4) {
+  #|         moved = true;
+  #|         el.dataset.panning = "true";
+  #|         try { el.setPointerCapture(pointerId); } catch {}
+  #|         try { el.focus({ preventScroll: true }); } catch {}
+  #|       }
+  #|       if (moved) {
+  #|         el.scrollLeft = startLeft - dx;
+  #|         el.scrollTop = startTop - dy;
+  #|       }
+  #|     });
+  #|     el.addEventListener("pointerup", endDrag);
+  #|     el.addEventListener("pointercancel", endDrag);
+  #|     el.addEventListener("keydown", (e) => {
+  #|       const target = e.target;
+  #|       if (target && target.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+  #|         return;
+  #|       }
+  #|       handleKey(
+  #|         e.key,
+  #|         !!e.shiftKey,
+  #|         !!e.ctrlKey,
+  #|         !!e.metaKey,
+  #|         !!e.altKey,
+  #|         Math.max(1, Math.round(el.clientWidth || 400)),
+  #|         Math.max(1, Math.round(el.clientHeight || 300)),
+  #|         (kind, dx, dy) => {
+  #|           if (kind === 0) return;
+  #|           e.preventDefault();
+  #|           if (kind === 1) {
+  #|             el.scrollLeft += dx;
+  #|             el.scrollTop += dy;
+  #|           } else if (kind === 2) {
+  #|             el.scrollLeft = 0;
+  #|             el.scrollTop = 0;
+  #|           } else if (kind === 3) {
+  #|             el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+  #|             el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+  #|           } else {
+  #|             const host = el.closest(".mc-diagram-card, .mc-diagram-overlay-panel");
+  #|             if (!host) return;
+  #|             const label =
+  #|               kind === 4
+  #|                 ? "Zoom in diagram"
+  #|                 : kind === 5
+  #|                   ? "Zoom out diagram"
+  #|                   : "Fit diagram to panel";
+  #|             host.querySelector(`[aria-label="${label}"]`)?.click();
+  #|           }
+  #|         },
+  #|       );
+  #|     });
+  #|   }
+  #| }
+
+///|
+fn dispatch_pan_action_for_js(
+  key : String,
+  shift : Bool,
+  ctrl : Bool,
+  meta : Bool,
+  alt : Bool,
+  view_w : Int32,
+  view_h : Int32,
+  apply : (Int32, Int32, Int32) -> Unit,
+) -> Unit {
+  match
+    DiagramPanAction::of_key(key~, shift~, ctrl~, meta~, alt~, view_w~, view_h~) {
+    None => apply(0, 0, 0)
+    Some(PanBy(dx, dy)) => apply(1, dx, dy)
+    Some(PanToStart) => apply(2, 0, 0)
+    Some(PanToEnd) => apply(3, 0, 0)
+    Some(TriggerZoomIn) => apply(4, 0, 0)
+    Some(TriggerZoomOut) => apply(5, 0, 0)
+    Some(TriggerFit) => apply(6, 0, 0)
+  }
+}
+
+///|
+/// Post-render command that binds mouse drag-pan and keyboard spatial
+/// navigation on all mounted diagram viewports.
+fn sync_diagram_pan_cmd() -> @cmd.Cmd {
+  @cmd.custom_cmd(
+    _ => bind_diagram_pan_canvases(dispatch_pan_action_for_js),
+    kind=@cmd.after_render,
+  )
+}
+
+///|
 /// Shared zoom control cluster (`−`, range slider, `+`, readout, `Fit`, `100%`)
 /// used by both inline diagram cards and the large diagram overlay.
 fn diagram_zoom_controls(
@@ -700,6 +940,7 @@ fn diagram_block_view(
             class="mc-diagram-img fit",
             src=svg_data_uri(svg),
             alt="Rendered \{lang_label} diagram",
+            attrs=@html.Attrs::build().attribute("draggable", "false"),
           )
         Percent(pct) => {
           let raw_w = (nat_w * pct.to_double() / 100.0).to_int()
@@ -710,6 +951,7 @@ fn diagram_block_view(
             style=["width:\{scaled_w}px"],
             src=svg_data_uri(svg),
             alt="Rendered \{lang_label} diagram",
+            attrs=@html.Attrs::build().attribute("draggable", "false"),
           )
         }
       }
@@ -779,11 +1021,18 @@ fn diagram_block_view(
             } else {
               "mc-diagram-canvas zoomed"
             },
+            attrs=@html.Attrs::build()
+              .data_set("diagram-pan", "true")
+              .role("region")
+              .aria_label(
+                "\{lang_label} diagram viewport — drag or use arrow keys to pan",
+              )
+              .tabindex(0),
             [
               @html.button(
                 class="mc-diagram-img-trigger",
                 type_="button",
-                title="Click to inspect full diagram",
+                title="Click to inspect full diagram, or drag to pan when zoomed",
                 attrs=@html.Attrs::build().aria_label(
                   "Inspect \{lang_label} diagram in overlay",
                 ),
@@ -792,6 +1041,14 @@ fn diagram_block_view(
               ),
             ],
           ),
+          if !is_fit {
+            @html.div(
+              class="mc-diagram-nav-hint",
+              "Drag or use Arrow keys to pan · Shift+Arrows faster · + / − zoom · 0 fit",
+            )
+          } else {
+            @html.nothing
+          },
           @html.details(class="mc-diagram-source", [
             @html.summary(
               class="mc-diagram-source-summary",
@@ -857,6 +1114,7 @@ fn diagram_overlay_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         class="mc-diagram-img overlay-fit",
         src=svg_data_uri(overlay.svg),
         alt="Rendered \{lang_label} diagram",
+        attrs=@html.Attrs::build().attribute("draggable", "false"),
       )
     Percent(pct) => {
       let raw_w = (nat_w * pct.to_double() / 100.0).to_int()
@@ -867,6 +1125,7 @@ fn diagram_overlay_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         style=["width:\{scaled_w}px"],
         src=svg_data_uri(overlay.svg),
         alt="Rendered \{lang_label} diagram",
+        attrs=@html.Attrs::build().attribute("draggable", "false"),
       )
     }
   }
@@ -946,12 +1205,24 @@ fn diagram_overlay_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           ]),
         ]),
         @html.div(
+          id=DiagramOverlayCanvasId,
           class=if is_fit {
             "mc-diagram-overlay-canvas fit"
           } else {
             "mc-diagram-overlay-canvas zoomed"
           },
+          attrs=@html.Attrs::build()
+            .data_set("diagram-pan", "true")
+            .role("region")
+            .aria_label(
+              "\{lang_label} diagram viewer canvas — drag or use arrow keys to pan",
+            )
+            .tabindex(0),
           [img_node],
+        ),
+        @html.div(
+          class="mc-diagram-nav-hint",
+          "Drag or use Arrow keys to pan · Shift+Arrows faster · + / − zoom · 0 fit · Esc close",
         ),
       ],
     ),

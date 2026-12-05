@@ -525,6 +525,20 @@ pub fn DiagramOverlay::not_equal(Self, Self) -> Bool
 pub fn DiagramOverlay::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DiagramPanAction {
+  PanBy(Int32, Int32)
+  PanToStart
+  PanToEnd
+  TriggerZoomIn
+  TriggerZoomOut
+  TriggerFit
+}
+pub fn DiagramPanAction::equal(Self, Self) -> Bool
+pub fn DiagramPanAction::not_equal(Self, Self) -> Bool
+pub fn DiagramPanAction::of_key(key~ : String, shift~ : Bool, ctrl~ : Bool, meta~ : Bool, alt~ : Bool, view_w? : Int32, view_h? : Int32) -> Self?
+pub fn DiagramPanAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DiagramRenderOutcome {
   RenderedSvg(String)
   RenderFailed(Array[String])

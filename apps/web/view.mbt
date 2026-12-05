@@ -311,22 +311,27 @@ let page_styles : String = [
     #|.mc-diagram-zoom-btn:disabled { opacity:0.4; cursor:not-allowed; }
     #|.mc-diagram-zoom-slider { width:5.5rem; height:1rem; margin:0 0.1rem; accent-color:var(--mc-brand); cursor:pointer; }
     #|.mc-diagram-zoom-readout { font-family:var(--mc-mono); font-size:0.625rem; font-weight:600; color:var(--rui-muted-foreground); min-width:2.5rem; text-align:center; }
-    #|.mc-diagram-canvas { padding:1rem; overflow:auto; background:var(--rui-background); display:block; }
+    #|.mc-diagram-canvas { padding:1rem; overflow:auto; background:var(--rui-background); display:block; outline:none; }
+    #|.mc-diagram-canvas:focus-visible, .mc-diagram-overlay-canvas:focus-visible { box-shadow:inset 0 0 0 2px var(--rui-ring); }
     #|.mc-diagram-canvas.fit { max-height:26rem; }
     #|.mc-diagram-canvas.zoomed { max-height:36rem; }
+    #|.mc-diagram-canvas[data-pannable="true"], .mc-diagram-overlay-canvas[data-pannable="true"] { cursor:grab; }
+    #|.mc-diagram-canvas[data-pannable="true"] .mc-diagram-img-trigger { cursor:grab; }
+    #|.mc-diagram-canvas[data-panning="true"], .mc-diagram-overlay-canvas[data-panning="true"], .mc-diagram-canvas[data-panning="true"] .mc-diagram-img-trigger { cursor:grabbing !important; user-select:none; -webkit-user-select:none; }
     #|.mc-diagram-img-trigger { appearance:none; border:0; background:transparent; padding:0; margin:0 auto; display:block; max-width:100%; cursor:zoom-in; border-radius:0.375rem; }
     #|.mc-diagram-canvas.zoomed .mc-diagram-img-trigger { max-width:none; }
     #|.mc-diagram-img-trigger:focus-visible { outline:2px solid var(--rui-ring); outline-offset:4px; }
-    #|.mc-diagram-img { display:block; margin:0 auto; }
+    #|.mc-diagram-img { display:block; margin:0 auto; user-select:none; -webkit-user-select:none; -webkit-user-drag:none; }
     #|.mc-diagram-img.fit { max-width:100%; max-height:22rem; width:auto; height:auto; }
-    #|.mc-diagram-img.overlay-fit { max-width:100%; max-height:calc(88vh - 5rem); width:auto; height:auto; }
+    #|.mc-diagram-img.overlay-fit { max-width:100%; max-height:calc(88vh - 6.5rem); width:auto; height:auto; }
     #|.mc-diagram-img.zoomed { max-width:none; max-height:none; height:auto; }
+    #|.mc-diagram-nav-hint { padding:0.28rem 0.75rem; border-top:1px solid var(--rui-border); background:var(--rui-card); font-family:var(--mc-mono); font-size:0.625rem; color:var(--rui-muted-foreground); text-align:right; }
     #|.mc-diagram-overlay-root { position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:1.25rem; }
     #|.mc-diagram-overlay-backdrop { position:absolute; inset:0; background:rgba(8,14,28,0.68); backdrop-filter:blur(4px); }
     #|.mc-diagram-overlay-panel { position:relative; z-index:1; display:flex; flex-direction:column; width:min(94vw, 88rem); height:min(90vh, 64rem); border-radius:0.75rem; border:1px solid var(--rui-border); background:var(--rui-card); box-shadow:0 24px 64px rgba(0,0,0,0.38); overflow:hidden; }
     #|.mc-diagram-overlay-panel:fullscreen, .mc-diagram-overlay-panel:-webkit-full-screen { width:100vw; height:100vh; max-width:none; max-height:none; border-radius:0; border:0; }
-    #|.mc-diagram-overlay-panel:fullscreen .mc-diagram-img.overlay-fit, .mc-diagram-overlay-panel:-webkit-full-screen .mc-diagram-img.overlay-fit { max-height:calc(100vh - 5rem); }
-    #|.mc-diagram-overlay-canvas { flex:1; min-height:0; padding:1.25rem; overflow:auto; background:var(--rui-background); display:flex; }
+    #|.mc-diagram-overlay-panel:fullscreen .mc-diagram-img.overlay-fit, .mc-diagram-overlay-panel:-webkit-full-screen .mc-diagram-img.overlay-fit { max-height:calc(100vh - 6.5rem); }
+    #|.mc-diagram-overlay-canvas { flex:1; min-height:0; padding:1.25rem; overflow:auto; background:var(--rui-background); display:flex; outline:none; }
     #|.mc-diagram-overlay-canvas.fit { align-items:center; justify-content:center; }
     #|.mc-diagram-overlay-canvas.zoomed { display:block; }
     #|.mc-diagram-source { border-top:1px solid var(--rui-border); background:var(--rui-card); }
@@ -537,6 +542,7 @@ pub fn app(
         @cmd.batch([
           run_connection(connection, emit),
           sync_sidebar_splitter_cmd(emit),
+          sync_diagram_pan_cmd(),
         ]),
       )
     },

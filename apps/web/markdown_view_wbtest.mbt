@@ -197,3 +197,122 @@ test "parse_svg_dimensions reads width/height attributes and falls back to viewB
     (720.0, 480.0),
   )
 }
+
+///|
+test "DiagramPanAction maps spatial arrow, Shift+arrow, Page, Home/End, and zoom keys cleanly" {
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="ArrowRight",
+      shift=false,
+      ctrl=false,
+      meta=false,
+      alt=false,
+    ),
+    Some(PanBy(64, 0)),
+  )
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="ArrowDown",
+      shift=true,
+      ctrl=false,
+      meta=false,
+      alt=false,
+    ),
+    Some(PanBy(0, 192)),
+  )
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="PageDown",
+      shift=false,
+      ctrl=false,
+      meta=false,
+      alt=false,
+      view_w=500,
+      view_h=400,
+    ),
+    Some(PanBy(0, 320)),
+  )
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="PageUp",
+      shift=true,
+      ctrl=false,
+      meta=false,
+      alt=false,
+      view_w=500,
+      view_h=400,
+    ),
+    Some(PanBy(-400, 0)),
+  )
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="Home",
+      shift=false,
+      ctrl=false,
+      meta=false,
+      alt=false,
+    ),
+    Some(PanToStart),
+  )
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="End",
+      shift=false,
+      ctrl=false,
+      meta=false,
+      alt=false,
+    ),
+    Some(PanToEnd),
+  )
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="+",
+      shift=true,
+      ctrl=false,
+      meta=false,
+      alt=false,
+    ),
+    Some(TriggerZoomIn),
+  )
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="-",
+      shift=false,
+      ctrl=false,
+      meta=false,
+      alt=false,
+    ),
+    Some(TriggerZoomOut),
+  )
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="0",
+      shift=false,
+      ctrl=false,
+      meta=false,
+      alt=false,
+    ),
+    Some(TriggerFit),
+  )
+  // Modified browser shortcuts (Ctrl/Meta/Alt) are never intercepted.
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="ArrowLeft",
+      shift=false,
+      ctrl=false,
+      meta=false,
+      alt=true,
+    ),
+    None,
+  )
+  assert_eq(
+    DiagramPanAction::of_key(
+      key="+",
+      shift=false,
+      ctrl=false,
+      meta=true,
+      alt=false,
+    ),
+    None,
+  )
+}
