@@ -360,6 +360,8 @@ fn empty_workspace_view(
             lang=Shell,
             label="Git worktree creation command",
             copy_id="mc-copy-worktree-cmd",
+            word_wrap=model.word_wrap,
+            on_toggle_wrap=emit(WordWrapToggled),
             compact=true,
           ),
           @html.div(style=["display:flex;gap:0.5rem;flex-wrap:wrap"], [
@@ -1637,6 +1639,8 @@ fn review_perspective(
         lang=Markdown,
         label="Line-numbered document source",
         copy_id="mc-copy-review-source",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
     Preview =>

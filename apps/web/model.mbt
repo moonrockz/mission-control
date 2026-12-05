@@ -366,6 +366,8 @@ pub struct Model {
   color_scheme : ColorScheme
   /// Persisted light/dark/system appearance override.
   appearance : Appearance
+  /// Persisted word-wrap preference for code viewers and editors.
+  word_wrap : WordWrap
   /// Persisted configurable brand mark and display title.
   brand : BrandConfig
   /// Validation feedback from custom brand inputs or uploads.
@@ -397,6 +399,7 @@ pub fn Model::Model(
   window~ : WindowSize,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
+  word_wrap~ : WordWrap = WordWrap::default(),
   brand~ : BrandConfig = BrandConfig::default(),
 ) -> Model {
   let initial_target = NavTarget(
@@ -449,6 +452,7 @@ pub fn Model::Model(
     kb_read_mode: KbPreview,
     color_scheme,
     appearance,
+    word_wrap,
     brand,
     brand_error: None,
     settings: Closed,
@@ -1172,6 +1176,10 @@ pub(all) enum Msg {
   SecondarySidebarResized(SecondarySidebarWidth)
   /// Collapses or expands the right companion panel in Review and Knowledge.
   CompanionPanelToggled
+  /// Toggles word wrap across all code viewers and editors and persists it.
+  WordWrapToggled
+  /// Sets word wrap explicitly across all code viewers and editors and persists it.
+  WordWrapChosen(WordWrap)
 }
 
 ///|
@@ -1259,6 +1267,8 @@ priv enum Effect {
   StoreColorScheme(ColorScheme)
   /// Keeps the appearance choice for the next page of the same browser.
   StoreAppearance(Appearance)
+  /// Keeps the word-wrap preference for the next page of the same browser.
+  StoreWordWrap(WordWrap)
   /// Keeps the configurable brand identity for the next page of the same browser.
   StoreBrand(BrandConfig)
   /// Ends the connection for good. It does not know why the server went away.
@@ -2826,6 +2836,16 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let companion_panel = model.companion_panel.other()
       ({ ..model, companion_panel, }, [StoreCompanionPanel(companion_panel)])
     }
+    WordWrapToggled => {
+      let word_wrap = model.word_wrap.other()
+      ({ ..model, word_wrap, }, [StoreWordWrap(word_wrap)])
+    }
+    WordWrapChosen(word_wrap) =>
+      if word_wrap == model.word_wrap {
+        (model, [])
+      } else {
+        ({ ..model, word_wrap, }, [StoreWordWrap(word_wrap)])
+      }
   }
 }
 
@@ -2932,6 +2952,8 @@ fn Effect::command(
       @cmd.custom_cmd(_ => store_text(color_scheme_key, scheme.stored()))
     StoreAppearance(appearance) =>
       @cmd.custom_cmd(_ => store_text(appearance_key, appearance.stored()))
+    StoreWordWrap(word_wrap) =>
+      @cmd.custom_cmd(_ => store_text(word_wrap_key, word_wrap.stored()))
     StoreBrand(brand) =>
       @cmd.custom_cmd(_ => store_text(brand_key, brand.stored()))
     EndConnection => @cmd.custom_cmd(_ => (connection.stopped)())

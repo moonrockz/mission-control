@@ -57,12 +57,20 @@ fn settings_overlay(
       }
   }
   let body = match tab {
-    Workflow => settings_workflow_tab(project_name, has_project~, ws, emit)
+    Workflow =>
+      settings_workflow_tab(
+        project_name,
+        has_project~,
+        ws,
+        word_wrap=model.word_wrap,
+        emit,
+      )
     Studio =>
       settings_studio_tab(
         project_name,
         has_project~,
         ws,
+        word_wrap=model.word_wrap,
         live_intent=model.active_live_intent(),
         live_sdlc=model.active_live_sdlc(),
         emit,
@@ -136,6 +144,7 @@ fn settings_workflow_tab(
   project_name : String,
   has_project~ : Bool,
   ws : MockupWorkspace,
+  word_wrap~ : WordWrap,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   let preset_cards = WorkflowPreset::all()
@@ -246,6 +255,8 @@ fn settings_workflow_tab(
           lang=Yaml,
           label="Effective project configuration YAML",
           copy_id="mc-copy-config-yaml",
+          word_wrap~,
+          on_toggle_wrap=emit(WordWrapToggled),
         ),
       ]),
     ],
@@ -257,6 +268,7 @@ fn settings_studio_tab(
   project_name : String,
   has_project~ : Bool,
   ws : MockupWorkspace,
+  word_wrap~ : WordWrap,
   live_intent~ : @app.WorkspaceIntent? = None,
   live_sdlc~ : @app.WorkspaceSdlc? = None,
   emit : @cmd.Emit[Msg],
@@ -461,14 +473,22 @@ fn settings_studio_tab(
                   style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
                   "Editable Diagram Source",
                 ),
-                @html.div(class="mc-seg", [
-                  fmt_btn(Mermaid, "Mermaid"),
-                  fmt_btn(BpmnXml, "BPMN XML"),
-                  fmt_btn(ArtifactYaml, "Artifact YAML"),
-                ]),
+                @html.div(
+                  style=[
+                    "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap",
+                  ],
+                  [
+                    word_wrap_toggle_btn(word_wrap, emit(WordWrapToggled)),
+                    @html.div(class="mc-seg", [
+                      fmt_btn(Mermaid, "Mermaid"),
+                      fmt_btn(BpmnXml, "BPMN XML"),
+                      fmt_btn(ArtifactYaml, "Artifact YAML"),
+                    ]),
+                  ],
+                ),
               ],
             ),
-            studio_editor_host_view(editable=has_project),
+            studio_editor_host_view(editable=has_project, word_wrap~),
           ],
         ),
       ]),
@@ -519,6 +539,18 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         attrs=@html.Attrs::build().aria_pressed(active.to_string()),
         on_click=emit(AppearanceChosen(appearance)),
         appearance.label(),
+      )
+    })
+    .to_array()
+  let wrap_btns = [WordWrap::NoWrap, Wrap]
+    .iter()
+    .map(mode => {
+      let active = model.word_wrap == mode
+      @html.button(
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=@html.Attrs::build().aria_pressed(active.to_string()),
+        on_click=emit(WordWrapChosen(mode)),
+        mode.label(),
       )
     })
     .to_array()
@@ -640,6 +672,21 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                 ),
               ]),
               @html.div(class="mc-seg", app_btns),
+            ],
+          ),
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
+            ],
+            [
+              @html.div([
+                @html.strong("Code Word Wrap"),
+                @html.p(
+                  style=[text_style, "font-size:0.75rem"],
+                  "Wrap long lines in code viewers and editors. Kept in this browser.",
+                ),
+              ]),
+              @html.div(class="mc-seg", wrap_btns),
             ],
           ),
         ],
@@ -1025,6 +1072,8 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                 lang=Toml,
                 label="Example mission-control.toml mount configuration",
                 copy_id="mc-copy-mount-toml",
+                word_wrap=model.word_wrap,
+                on_toggle_wrap=emit(WordWrapToggled),
                 compact=true,
               ),
             ])

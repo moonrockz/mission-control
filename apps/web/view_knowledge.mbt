@@ -510,6 +510,8 @@ fn dictionary_workbench(
         lang=Turtle,
         label="Concept Turtle source",
         copy_id="mc-copy-concept-turtle",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
     DictJsonLd =>
@@ -518,6 +520,8 @@ fn dictionary_workbench(
         lang=JsonLd,
         label="Concept JSON-LD source",
         copy_id="mc-copy-concept-jsonld",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
   }
@@ -920,6 +924,8 @@ fn kb_workbench(
         lang=Markdown,
         label="Line-numbered knowledge base source",
         copy_id="mc-copy-kb-source",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
   }

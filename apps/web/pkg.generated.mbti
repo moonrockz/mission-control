@@ -15,7 +15,7 @@ import {
 // Values
 pub fn actions(Model) -> ReadOnlyArray[Action]
 
-pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
+pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, word_wrap? : WordWrap, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
@@ -865,13 +865,14 @@ pub struct Model {
   kb_read_mode : KbReadMode
   color_scheme : ColorScheme
   appearance : Appearance
+  word_wrap : WordWrap
   brand : BrandConfig
   brand_error : String?
   settings : SettingsSurface
   history : NavHistory
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, word_wrap? : WordWrap, brand? : BrandConfig) -> Self
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
 pub fn Model::active_intent_load(Self) -> IntentLoad
 pub fn Model::active_live_dictionary(Self) -> @app.WorkspaceDictionary?
@@ -1010,6 +1011,8 @@ pub(all) enum Msg {
   SecondarySidebarToggled
   SecondarySidebarResized(SecondarySidebarWidth)
   CompanionPanelToggled
+  WordWrapToggled
+  WordWrapChosen(WordWrap)
 }
 
 #derive(Eq, @debug.Debug)
@@ -1478,6 +1481,21 @@ pub(all) enum WindowSize {
 pub fn WindowSize::equal(Self, Self) -> Bool
 pub fn WindowSize::not_equal(Self, Self) -> Bool
 pub fn WindowSize::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WordWrap {
+  NoWrap
+  Wrap
+}
+pub fn WordWrap::default() -> Self
+pub fn WordWrap::equal(Self, Self) -> Bool
+pub fn WordWrap::is_wrapped(Self) -> Bool
+pub fn WordWrap::label(Self) -> String
+pub fn WordWrap::not_equal(Self, Self) -> Bool
+pub fn WordWrap::of_stored(String) -> Self
+pub fn WordWrap::other(Self) -> Self
+pub fn WordWrap::stored(Self) -> String
+pub fn WordWrap::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkflowAdapter {

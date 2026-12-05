@@ -245,6 +245,8 @@ fn live_dictionary_workbench(
             lang=Turtle,
             label="Concept Turtle source",
             copy_id="mc-copy-live-dict-ttl",
+            word_wrap=model.word_wrap,
+            on_toggle_wrap=emit(WordWrapToggled),
             fill=true,
           )
         DictJsonLd =>
@@ -253,6 +255,8 @@ fn live_dictionary_workbench(
             lang=CodeLanguage::JsonLd,
             label="Concept JSON-LD source",
             copy_id="mc-copy-live-dict-jsonld",
+            word_wrap=model.word_wrap,
+            on_toggle_wrap=emit(WordWrapToggled),
             fill=true,
           )
         DictStructured =>

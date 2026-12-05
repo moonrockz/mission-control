@@ -979,3 +979,66 @@ test("Review reading packet keeps docs visible with many active changes and show
   await page.getByRole("button", { name: "Source", exact: true }).click();
   await expect(canvas.getByRole("button", { name: "Copy Markdown snippet" })).toBeVisible();
 });
+
+test("Word wrap toggle updates code viewers and Workflow Studio CodeMirror and persists across reload", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("wrap-demo");
+  const chgDir = path.join(repo, "openspec", "changes", "long-line-proposal");
+  fs.mkdirSync(chgDir, { recursive: true });
+  const longLine = "See https://example.invalid/" + "very-long-segment/".repeat(16) + "proposal.md for full details.";
+  fs.writeFileSync(path.join(chgDir, "proposal.md"), `# Long Line Proposal\n\n${longLine}\n`);
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("wrap-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "wrap-demo");
+
+  // Open Review -> Source code viewer; default word wrap is off.
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  const root = page.locator(".mc-shell-root");
+  const viewer = page.locator(".mc-review-canvas .mc-code-viewer");
+  await expect(root).toHaveAttribute("data-word-wrap", "off");
+  await expect(viewer).toHaveAttribute("data-word-wrap", "off");
+  const enableWrap = viewer.getByRole("button", { name: "Enable word wrap" });
+  await expect(enableWrap).toHaveAttribute("aria-pressed", "false");
+  await expect(viewer.locator(".moonbit-code").first()).toHaveCSS("white-space", "pre");
+
+  // Toggle word wrap on from the code viewer header bar.
+  await enableWrap.click();
+  await expect(root).toHaveAttribute("data-word-wrap", "on");
+  await expect(viewer).toHaveAttribute("data-word-wrap", "on");
+  await expect(viewer.getByRole("button", { name: "Disable word wrap" })).toHaveAttribute("aria-pressed", "true");
+  await expect(viewer.locator(".moonbit-code").first()).toHaveCSS("white-space", "pre-wrap");
+
+  // Open Settings -> Workflow Studio and verify CodeMirror reflects lineWrapping=true.
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  const settingsNav = page.getByRole("navigation", { name: "Settings sections" });
+  await settingsNav.getByRole("button", { name: /Workflow Studio/ }).click();
+  const studioHost = page.locator("#mc-studio-editor-host");
+  const studioCm = page.locator("#mc-studio-editor-host .CodeMirror");
+  await expect(studioHost).toHaveAttribute("data-word-wrap", "on");
+  await expect(studioCm).toHaveClass(/CodeMirror-wrap/);
+
+  // Toggle word wrap off from the Workflow Studio editor bar and verify CodeMirror drops CodeMirror-wrap.
+  await page.getByRole("button", { name: "Disable word wrap" }).click();
+  await expect(root).toHaveAttribute("data-word-wrap", "off");
+  await expect(studioHost).toHaveAttribute("data-word-wrap", "off");
+  await expect(studioCm).not.toHaveClass(/CodeMirror-wrap/);
+
+  // Turn word wrap back on from Settings -> Appearance & Theme, reload, and verify persistence.
+  await settingsNav.getByRole("button", { name: /Appearance & Theme/ }).click();
+  await page.getByRole("button", { name: "Wrap", exact: true }).click();
+  await expect(root).toHaveAttribute("data-word-wrap", "on");
+
+  await page.reload();
+  await connected(page);
+  await title(page, "wrap-demo");
+  await expect(root).toHaveAttribute("data-word-wrap", "on");
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(viewer).toHaveAttribute("data-word-wrap", "on");
+  await expect(viewer.getByRole("button", { name: "Disable word wrap" })).toHaveAttribute("aria-pressed", "true");
+  await expect(viewer.locator(".moonbit-code").first()).toHaveCSS("white-space", "pre-wrap");
+});

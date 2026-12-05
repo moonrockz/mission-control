@@ -347,6 +347,10 @@ let page_styles : String = [
     #|.mc-code-meta { font-family:var(--mc-mono); font-size:0.625rem; color:var(--rui-muted-foreground); }
     #|.mc-code-copy-btn { appearance:none; border:1px solid var(--rui-border); border-radius:0.3rem; background:transparent; color:var(--rui-muted-foreground); font-family:var(--mc-mono); font-size:0.625rem; font-weight:600; padding:0.15rem 0.45rem; cursor:pointer; }
     #|.mc-code-copy-btn:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+    #|.mc-code-tool-btn { appearance:none; display:inline-flex; align-items:center; gap:0.25rem; border:1px solid var(--rui-border); border-radius:0.3rem; background:transparent; color:var(--rui-muted-foreground); font-family:var(--mc-mono); font-size:0.625rem; font-weight:600; padding:0.15rem 0.45rem; cursor:pointer; line-height:1.35; }
+    #|.mc-code-tool-btn:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+    #|.mc-code-tool-btn.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--mc-brand-fg); }
+    #|.mc-code-tool-btn:focus-visible { outline:2px solid var(--rui-ring); outline-offset:1px; }
     #|.mc-code-viewer-body { padding:0.5rem 0; overflow:auto; font-family:var(--mc-mono); font-size:0.8125rem; line-height:1.65; color:var(--vscode-editor-foreground); outline:none; }
     #|.mc-code-viewer.fill .mc-code-viewer-body { flex:1; min-height:0; }
     #|.mc-code-viewer-body:focus-visible { box-shadow:inset 0 0 0 2px var(--rui-ring); }
@@ -355,6 +359,9 @@ let page_styles : String = [
     #|.moonbit-line:hover { background:color-mix(in srgb,var(--rui-foreground) 4%,transparent); }
     #|.moonbit-gutter { position:sticky; left:0; z-index:1; padding:0 0.75rem 0 0.625rem; text-align:right; white-space:pre; user-select:none; -webkit-user-select:none; color:var(--vscode-editorLineNumber-foreground); opacity:0.65; background:var(--mc-code-bg); border-right:1px solid var(--rui-border); }
     #|.moonbit-code { padding:0 1rem 0 0.875rem; white-space:pre; font-family:inherit; font-size:inherit; }
+    #|.mc-code-viewer[data-word-wrap="on"] .mc-code-viewer-body, .mc-shell-root[data-word-wrap="on"] .mc-code-viewer-body { overflow-x:hidden; overflow-y:auto; }
+    #|.mc-code-viewer[data-word-wrap="on"] .moonbit-line, .mc-shell-root[data-word-wrap="on"] .moonbit-line { width:100%; min-width:0; align-items:stretch; }
+    #|.mc-code-viewer[data-word-wrap="on"] .moonbit-code, .mc-shell-root[data-word-wrap="on"] .moonbit-code { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
     #|.moonbit-skip { color:var(--rui-muted-foreground); font-style:italic; }
     #|/* Interactive CodeMirror 5 editor host & mechanics */
     #|.mc-studio-split { display:grid; grid-template-columns:minmax(18rem,1fr) minmax(28rem,1.85fr); gap:0.875rem; flex:1; min-height:24rem; }
@@ -464,6 +471,7 @@ pub fn app(
   mac~ : Bool,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
+  word_wrap~ : WordWrap = WordWrap::default(),
   brand~ : BrandConfig = BrandConfig::default(),
 ) -> @rabbita.Val[@html.Html] {
   let client = connection.client
@@ -483,6 +491,7 @@ pub fn app(
           window=window_size(),
           color_scheme~,
           appearance~,
+          word_wrap~,
           brand~,
         ),
         @cmd.batch([
@@ -660,7 +669,8 @@ fn screen(
     ],
     attrs=@html.Attrs::build()
       .data_set("scheme", model.color_scheme.stored())
-      .data_set("appearance", model.appearance.stored()),
+      .data_set("appearance", model.appearance.stored())
+      .data_set("word-wrap", model.word_wrap.stored()),
     [
       body,
       status_bar(model, emit),
@@ -2168,6 +2178,7 @@ priv enum Glyph {
   ChevronDown
   ChevronRight
   Warning
+  WrapText
 }
 
 ///|
@@ -2191,6 +2202,7 @@ fn Glyph::path(self : Glyph) -> String {
     ChevronRight => "M9 6l6 6-6 6"
     Warning =>
       "M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"
+    WrapText => "M3 6h18M3 12h15a3 3 0 1 1 0 6h-4M16 16l-2 2 2 2M3 18h7"
   }
 }
 

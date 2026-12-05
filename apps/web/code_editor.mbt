@@ -18,6 +18,7 @@ priv struct StudioEditorHost {
   mut editor : @cm_core.Editor?
   mut mode : String
   mut read_only : Bool
+  mut line_wrapping : Bool
   mut syncing : Bool
 }
 
@@ -28,6 +29,7 @@ let studio_editor_host : StudioEditorHost = {
   editor: None,
   mode: "",
   read_only: false,
+  line_wrapping: false,
   syncing: false,
 }
 
@@ -78,6 +80,7 @@ fn detach_studio_editor() -> Unit {
   studio_editor_host.editor = None
   studio_editor_host.mode = ""
   studio_editor_host.read_only = false
+  studio_editor_host.line_wrapping = false
   studio_editor_host.syncing = false
 }
 
@@ -101,6 +104,7 @@ fn sync_studio_editor(model : Model, dispatch : (Msg) -> Unit) -> Unit {
   let desired_source = ws.studio_source()
   let desired_mode = CodeLanguage::of_studio_format(ws.studio_format).cm_mode()
   let desired_read_only = !has_project
+  let desired_wrapping = model.word_wrap.is_wrapped()
   ensure_cm_modes_registered()
   let already_mounted = match
     (studio_editor_host.container, studio_editor_host.editor) {
@@ -114,7 +118,7 @@ fn sync_studio_editor(model : Model, dispatch : (Msg) -> Unit) -> Unit {
       "mode": Json::string(desired_mode),
       "theme": Json::string("mc-theme"),
       "lineNumbers": Json::boolean(true),
-      "lineWrapping": Json::boolean(true),
+      "lineWrapping": Json::boolean(desired_wrapping),
       "tabSize": Json::number(2.0),
       "indentUnit": Json::number(2.0),
       "readOnly": Json::boolean(desired_read_only),
@@ -137,6 +141,7 @@ fn sync_studio_editor(model : Model, dispatch : (Msg) -> Unit) -> Unit {
     studio_editor_host.editor = Some(cm)
     studio_editor_host.mode = desired_mode
     studio_editor_host.read_only = desired_read_only
+    studio_editor_host.line_wrapping = desired_wrapping
     ignore(@cm_js.request_animation_frame(() => cm.refresh()))
     return
   }
@@ -148,6 +153,11 @@ fn sync_studio_editor(model : Model, dispatch : (Msg) -> Unit) -> Unit {
   if studio_editor_host.read_only != desired_read_only {
     studio_editor_host.read_only = desired_read_only
     cm.set_option("readOnly", Json::boolean(desired_read_only))
+  }
+  if studio_editor_host.line_wrapping != desired_wrapping {
+    studio_editor_host.line_wrapping = desired_wrapping
+    cm.set_option("lineWrapping", Json::boolean(desired_wrapping))
+    ignore(@cm_js.request_animation_frame(() => cm.refresh()))
   }
   if cm.get_value() != desired_source {
     studio_editor_host.syncing = true
@@ -169,18 +179,16 @@ fn sync_studio_editor_cmd(model : Model, emit : @cmd.Emit[Msg]) -> @cmd.Cmd {
 ///|
 /// Stable, never-diffed empty host container for the Workflow Studio
 /// CodeMirror editor.
-fn studio_editor_host_view(editable~ : Bool) -> @html.Html {
+fn studio_editor_host_view(
+  editable~ : Bool,
+  word_wrap~ : WordWrap,
+) -> @html.Html {
   @html.div(
     id=StudioEditorHostId,
     class=if editable { "mc-cm-host" } else { "mc-cm-host readonly" },
-    attrs=@html.Attrs::build().data_set(
-      "editable",
-      if editable {
-        "true"
-      } else {
-        "false"
-      },
-    ),
+    attrs=@html.Attrs::build()
+      .data_set("editable", if editable { "true" } else { "false" })
+      .data_set("word-wrap", word_wrap.stored()),
     @html.nothing,
   )
 }

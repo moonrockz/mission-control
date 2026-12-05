@@ -445,6 +445,8 @@ fn render_md_block(
   block : MdBlock,
   copy_prefix : String,
   idx : Int32,
+  word_wrap : WordWrap,
+  on_toggle_wrap : @cmd.Cmd,
 ) -> @html.Html {
   match block {
     Heading(level~, text~) =>
@@ -472,6 +474,8 @@ fn render_md_block(
         lang=code_lang_of_fence(lang),
         label=if lang.is_empty() { "Code block" } else { "\{lang} code block" },
         copy_id="\{copy_prefix}-code-\{idx}",
+        word_wrap~,
+        on_toggle_wrap~,
         fill=false,
       )
     Table(headers~, rows~) =>
@@ -511,6 +515,8 @@ fn render_md_block(
 fn render_md_structured(
   lines : ReadOnlyArray[String],
   copy_prefix : String,
+  word_wrap~ : WordWrap = WordWrap::default(),
+  on_toggle_wrap~ : @cmd.Cmd = @cmd.none,
 ) -> @html.Html {
   let sections = split_md_sections(lines)
   if sections.is_empty() {
@@ -524,7 +530,9 @@ fn render_md_structured(
   for sec in sections {
     let body_nodes : Array[@html.Html] = []
     for blk in sec.blocks {
-      body_nodes.push(render_md_block(blk, copy_prefix, block_seq))
+      body_nodes.push(
+        render_md_block(blk, copy_prefix, block_seq, word_wrap, on_toggle_wrap),
+      )
       block_seq = block_seq + 1
     }
     cards.push(
@@ -543,6 +551,8 @@ fn render_md_structured(
 fn render_md_preview(
   lines : ReadOnlyArray[String],
   copy_prefix : String,
+  word_wrap~ : WordWrap = WordWrap::default(),
+  on_toggle_wrap~ : @cmd.Cmd = @cmd.none,
 ) -> @html.Html {
   let blocks = parse_md_blocks(lines)
   let nodes : Array[@html.Html] = []
@@ -552,7 +562,10 @@ fn render_md_preview(
     match blk {
       Heading(level=1, ..) if !skipped_h1 && nodes.is_empty() =>
         skipped_h1 = true
-      _ => nodes.push(render_md_block(blk, copy_prefix, idx))
+      _ =>
+        nodes.push(
+          render_md_block(blk, copy_prefix, idx, word_wrap, on_toggle_wrap),
+        )
     }
   }
   @html.article(class="mc-md-preview", nodes)

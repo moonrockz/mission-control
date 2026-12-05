@@ -758,9 +758,17 @@ fn live_main_specs_review(
         lang=Markdown,
         label="Line-numbered document source",
         copy_id="mc-copy-live-spec-source",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
-    Preview => render_md_preview(doc.source_lines, "mc-live-spec-prev")
+    Preview =>
+      render_md_preview(
+        doc.source_lines,
+        "mc-live-spec-prev",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
+      )
     Structured =>
       if !doc.requirements.is_empty() {
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
@@ -820,7 +828,12 @@ fn live_main_specs_review(
           ),
         ])
       } else {
-        render_md_structured(doc.source_lines, "mc-live-spec-struct")
+        render_md_structured(
+          doc.source_lines,
+          "mc-live-spec-struct",
+          word_wrap=model.word_wrap,
+          on_toggle_wrap=emit(WordWrapToggled),
+        )
       }
   }
   let secondary_shown = model.secondary_sidebar is SecondaryShown
@@ -1289,9 +1302,17 @@ fn live_review_perspective(
         lang=Markdown,
         label="Line-numbered document source",
         copy_id="mc-copy-live-review-source",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
-    Preview => render_md_preview(doc.source_lines, "mc-live-review-prev")
+    Preview =>
+      render_md_preview(
+        doc.source_lines,
+        "mc-live-review-prev",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
+      )
     Structured =>
       if !doc.requirements.is_empty() {
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
@@ -1403,7 +1424,12 @@ fn live_review_perspective(
           ),
         ])
       } else {
-        render_md_structured(doc.source_lines, "mc-live-review-struct")
+        render_md_structured(
+          doc.source_lines,
+          "mc-live-review-struct",
+          word_wrap=model.word_wrap,
+          on_toggle_wrap=emit(WordWrapToggled),
+        )
       }
   }
 
