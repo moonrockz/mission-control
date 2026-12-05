@@ -30,3 +30,107 @@ test "split_md_sections omits generic leading H1 and groups H2 sections cleanly"
   assert_true(sections[1].blocks[0] is BulletList(_))
   assert_true(sections[1].blocks[1] is CodeBlock(lang="json", ..))
 }
+
+///|
+test "split_spec_narrative_sections keeps Purpose before requirements and trailing sections after" {
+  let lines : ReadOnlyArray[String] = [
+    "# Payments Specification", "", "## Purpose", "", "Process payment intents safely.",
+    "", "```mermaid", "flowchart LR", "  Client --> Gateway", "```", "", "## Requirements",
+    "", "### Requirement: Validate amount", "The system SHALL reject negative amounts.",
+    "", "## Architecture", "", "Layered verification boundary.",
+  ]
+  let (before, after) = split_spec_narrative_sections(lines)
+  assert_eq(before.length(), 1)
+  assert_eq(before[0].title, "Purpose")
+  assert_eq(before[0].blocks.length(), 2)
+  assert_true(before[0].blocks[0] is Paragraph(_))
+  assert_true(before[0].blocks[1] is CodeBlock(lang="mermaid", ..))
+  assert_eq(after.length(), 1)
+  assert_eq(after[0].title, "Architecture")
+}
+
+///|
+test "DiagramFenceKind classifies supported diagram languages and ignores code fences" {
+  assert_eq(DiagramFenceKind::of_fence("mermaid"), Some(Mermaid))
+  assert_eq(DiagramFenceKind::of_fence("MERMAID title=Flow"), Some(Mermaid))
+  assert_eq(DiagramFenceKind::of_fence("mmd"), Some(Mermaid))
+  assert_eq(DiagramFenceKind::of_fence("zenuml"), Some(Mermaid))
+  assert_eq(DiagramFenceKind::of_fence("plantuml"), Some(PlantUml))
+  assert_eq(DiagramFenceKind::of_fence("puml"), Some(PlantUml))
+  assert_eq(DiagramFenceKind::of_fence("bpmn"), Some(Bpmn))
+  assert_eq(DiagramFenceKind::of_fence("json"), None)
+  assert_eq(DiagramFenceKind::of_fence("moonbit"), None)
+  assert_eq(DiagramFenceKind::of_fence(""), None)
+}
+
+///|
+test "render_fenced_diagram renders Mermaid, PlantUML, and BPMN to SVG via diagrams.mbt" {
+  let mmd_flow = render_fenced_diagram(
+    Mermaid,
+    "flowchart LR\n  A[Start] --> B[Done]",
+    appearance=Light,
+    id_prefix="test-flow",
+  )
+  match mmd_flow {
+    RenderedSvg(svg) => {
+      assert_true(svg.has_prefix("<svg "))
+      assert_true(svg.contains("http://www.w3.org/2000/svg"))
+      assert_true(svg.contains("Start"))
+      assert_true(svg.contains("Done"))
+    }
+    RenderFailed(errs) =>
+      fail("expected Mermaid flowchart SVG, got " + errs.join("; "))
+  }
+
+  let mmd_seq = render_fenced_diagram(
+    Mermaid,
+    "sequenceDiagram\n  Client->>Server: Redeem\n  Server-->>Client: Session",
+    appearance=Dark,
+    id_prefix="test-seq",
+  )
+  match mmd_seq {
+    RenderedSvg(svg) => assert_true(svg.contains("Redeem"))
+    RenderFailed(errs) =>
+      fail("expected Mermaid sequence SVG, got " + errs.join("; "))
+  }
+
+  let puml = render_fenced_diagram(
+    PlantUml,
+    "@startuml\n[*] --> Active\nActive --> [*]\n@enduml",
+    appearance=System,
+    id_prefix="test-puml",
+  )
+  match puml {
+    RenderedSvg(svg) => assert_true(svg.contains("Active"))
+    RenderFailed(errs) =>
+      fail("expected PlantUML state SVG, got " + errs.join("; "))
+  }
+
+  // Bare PlantUML without @startuml envelope also renders cleanly.
+  let puml_bare = render_fenced_diagram(
+    PlantUml,
+    "[*] --> Ready\nReady --> [*]",
+    appearance=System,
+    id_prefix="test-puml-bare",
+  )
+  match puml_bare {
+    RenderedSvg(svg) => assert_true(svg.contains("Ready"))
+    RenderFailed(errs) =>
+      fail("expected bare PlantUML SVG, got " + errs.join("; "))
+  }
+
+  let invalid = render_fenced_diagram(Mermaid, "not a valid diagram")
+  assert_true(invalid is RenderFailed(_))
+}
+
+///|
+test "svg_data_uri percent-encodes reserved characters and UTF-8 bytes" {
+  let uri = svg_data_uri("<svg fill=\"#fff\">A → B</svg>")
+  assert_true(uri.has_prefix("data:image/svg+xml;charset=utf-8,"))
+  assert_false(uri.contains("#"))
+  assert_false(uri.contains("<"))
+  assert_false(uri.contains("\""))
+  assert_true(uri.contains("%23fff"))
+  // U+2192 RIGHTWARDS ARROW in UTF-8 is E2 86 92.
+  assert_true(uri.contains("%E2%86%92"))
+}

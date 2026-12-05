@@ -41,9 +41,13 @@ pub fn parse_route(String) -> Route
 
 pub fn project_of_hash(String) -> @app.ProjectId?
 
+pub fn render_fenced_diagram(DiagramFenceKind, String, appearance? : Appearance, id_prefix? : String) -> DiagramRenderOutcome
+
 pub fn retry_delay(Int32) -> Int32
 
 pub fn spans_plain_text(ReadOnlyArray[ProseSpan]) -> String
+
+pub fn svg_data_uri(String) -> String
 
 pub fn tokenize_mermaid_line(String) -> Array[@tokenizer.Span]
 
@@ -491,6 +495,29 @@ pub(all) enum ConnectionState {
 pub fn ConnectionState::equal(Self, Self) -> Bool
 pub fn ConnectionState::not_equal(Self, Self) -> Bool
 pub fn ConnectionState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagramFenceKind {
+  Mermaid
+  PlantUml
+  Bpmn
+}
+pub fn DiagramFenceKind::code_language(Self) -> CodeLanguage
+pub fn DiagramFenceKind::data_value(Self) -> String
+pub fn DiagramFenceKind::equal(Self, Self) -> Bool
+pub fn DiagramFenceKind::label(Self) -> String
+pub fn DiagramFenceKind::not_equal(Self, Self) -> Bool
+pub fn DiagramFenceKind::of_fence(String) -> Self?
+pub fn DiagramFenceKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagramRenderOutcome {
+  RenderedSvg(String)
+  RenderFailed(Array[String])
+}
+pub fn DiagramRenderOutcome::equal(Self, Self) -> Bool
+pub fn DiagramRenderOutcome::not_equal(Self, Self) -> Bool
+pub fn DiagramRenderOutcome::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Dialog {

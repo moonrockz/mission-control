@@ -395,15 +395,53 @@ fn split_md_sections(lines : ReadOnlyArray[String]) -> Array[MdSection] {
 }
 
 ///|
+/// Returns `true` when a `##` heading opens a requirements list that is
+/// rendered by the dedicated structured requirement cards.
+fn is_requirements_section_heading(title : String) -> Bool {
+  match title.trim().to_lower() {
+    "requirements"
+    | "added requirements"
+    | "modified requirements"
+    | "removed requirements"
+    | "renamed requirements" => true
+    _ => false
+  }
+}
+
+///|
+/// Splits non-requirement narrative sections of a spec document (such as
+/// `## Purpose`, `## Overview`, `## Architecture`, or `## Diagrams`) into
+/// sections appearing before the requirements block and sections after it.
+fn split_spec_narrative_sections(
+  lines : ReadOnlyArray[String],
+) -> (Array[MdSection], Array[MdSection]) {
+  let sections = split_md_sections(lines)
+  let before : Array[MdSection] = []
+  let after : Array[MdSection] = []
+  let mut seen_requirements = false
+  for sec in sections {
+    if is_requirements_section_heading(sec.title) {
+      seen_requirements = true
+    } else if seen_requirements {
+      after.push(sec)
+    } else {
+      before.push(sec)
+    }
+  }
+  (before, after)
+}
+
+///|
 fn code_lang_of_fence(lang : String) -> CodeLanguage {
-  match lang.to_lower() {
+  match fence_lang_token(lang) {
     "yaml" | "yml" => Yaml
-    "xml" | "bpmn" | "html" | "svg" => Xml
+    "xml" | "bpmn" | "bpmn2" | "html" | "svg" => Xml
     "ttl" | "turtle" => Turtle
     "json" | "jsonld" | "json-ld" => JsonLd
     "toml" => Toml
     "sh" | "bash" | "zsh" | "shell" => Shell
-    "mermaid" => Mermaid
+    "mermaid" | "mmd" | "zenuml" => Mermaid
+    "mbt" | "moonbit" => MoonBit
     _ => Markdown
   }
 }
@@ -447,6 +485,7 @@ fn render_md_block(
   idx : Int32,
   word_wrap : WordWrap,
   on_toggle_wrap : @cmd.Cmd,
+  appearance : Appearance,
 ) -> @html.Html {
   match block {
     Heading(level~, text~) =>
@@ -469,15 +508,31 @@ fn render_md_block(
     Blockquote(inlines) =>
       @html.blockquote(class="mc-md-quote", render_inline_nodes(inlines))
     CodeBlock(lang~, code~) =>
-      code_viewer(
-        code,
-        lang=code_lang_of_fence(lang),
-        label=if lang.is_empty() { "Code block" } else { "\{lang} code block" },
-        copy_id="\{copy_prefix}-code-\{idx}",
-        word_wrap~,
-        on_toggle_wrap~,
-        fill=false,
-      )
+      match DiagramFenceKind::of_fence(lang) {
+        Some(kind) =>
+          diagram_block_view(
+            kind,
+            code,
+            copy_id="\{copy_prefix}-diag-\{idx}",
+            word_wrap~,
+            on_toggle_wrap~,
+            appearance~,
+          )
+        None =>
+          code_viewer(
+            code,
+            lang=code_lang_of_fence(lang),
+            label=if lang.is_empty() {
+              "Code block"
+            } else {
+              "\{lang} code block"
+            },
+            copy_id="\{copy_prefix}-code-\{idx}",
+            word_wrap~,
+            on_toggle_wrap~,
+            fill=false,
+          )
+      }
     Table(headers~, rows~) =>
       @html.div(
         class="mc-md-table-wrap",
@@ -510,6 +565,54 @@ fn render_md_block(
 }
 
 ///|
+/// Renders an array of `MdSection` entries as structured semantic section cards,
+/// highlighting `Purpose` sections so spec goals stand out cleanly.
+fn render_md_section_cards(
+  sections : Array[MdSection],
+  copy_prefix : String,
+  word_wrap~ : WordWrap = WordWrap::default(),
+  on_toggle_wrap~ : @cmd.Cmd = @cmd.none,
+  appearance~ : Appearance = System,
+) -> Array[@html.Html] {
+  let cards : Array[@html.Html] = []
+  let mut block_seq = 0
+  for sec in sections {
+    let body_nodes : Array[@html.Html] = []
+    for blk in sec.blocks {
+      body_nodes.push(
+        render_md_block(
+          blk, copy_prefix, block_seq, word_wrap, on_toggle_wrap, appearance,
+        ),
+      )
+      block_seq = block_seq + 1
+    }
+    let is_purpose = sec.title.trim().to_lower() == "purpose"
+    let heading : @html.Html = if is_purpose {
+      @html.div(class="mc-struct-heading-row", [
+        @html.h3(
+          class="mc-struct-heading-title",
+          render_md_inline_text(sec.title),
+        ),
+        @html.span(class="mc-pill-brand", "PURPOSE"),
+      ])
+    } else {
+      @html.h3(class="mc-struct-heading", render_md_inline_text(sec.title))
+    }
+    cards.push(
+      @html.section(
+        class=if is_purpose {
+          "mc-struct-section purpose"
+        } else {
+          "mc-struct-section"
+        },
+        [heading, @html.div(class="mc-struct-body", body_nodes)],
+      ),
+    )
+  }
+  cards
+}
+
+///|
 /// Renders a prose Markdown document as structured semantic section cards
 /// (for Review's `Structured` mode on proposals, designs, and narrative specs).
 fn render_md_structured(
@@ -517,6 +620,7 @@ fn render_md_structured(
   copy_prefix : String,
   word_wrap~ : WordWrap = WordWrap::default(),
   on_toggle_wrap~ : @cmd.Cmd = @cmd.none,
+  appearance~ : Appearance = System,
 ) -> @html.Html {
   let sections = split_md_sections(lines)
   if sections.is_empty() {
@@ -525,24 +629,16 @@ fn render_md_structured(
       "This document has no readable content.",
     )
   }
-  let cards : Array[@html.Html] = []
-  let mut block_seq = 0
-  for sec in sections {
-    let body_nodes : Array[@html.Html] = []
-    for blk in sec.blocks {
-      body_nodes.push(
-        render_md_block(blk, copy_prefix, block_seq, word_wrap, on_toggle_wrap),
-      )
-      block_seq = block_seq + 1
-    }
-    cards.push(
-      @html.section(class="mc-struct-section", [
-        @html.h3(class="mc-struct-heading", render_md_inline_text(sec.title)),
-        @html.div(class="mc-struct-body", body_nodes),
-      ]),
-    )
-  }
-  @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], cards)
+  @html.div(
+    style=["display:flex;flex-direction:column;gap:0.875rem"],
+    render_md_section_cards(
+      sections,
+      copy_prefix,
+      word_wrap~,
+      on_toggle_wrap~,
+      appearance~,
+    ),
+  )
 }
 
 ///|
@@ -553,6 +649,7 @@ fn render_md_preview(
   copy_prefix : String,
   word_wrap~ : WordWrap = WordWrap::default(),
   on_toggle_wrap~ : @cmd.Cmd = @cmd.none,
+  appearance~ : Appearance = System,
 ) -> @html.Html {
   let blocks = parse_md_blocks(lines)
   let nodes : Array[@html.Html] = []
@@ -564,7 +661,9 @@ fn render_md_preview(
         skipped_h1 = true
       _ =>
         nodes.push(
-          render_md_block(blk, copy_prefix, idx, word_wrap, on_toggle_wrap),
+          render_md_block(
+            blk, copy_prefix, idx, word_wrap, on_toggle_wrap, appearance,
+          ),
         )
     }
   }

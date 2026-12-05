@@ -1042,3 +1042,123 @@ test("Word wrap toggle updates code viewers and Workflow Studio CodeMirror and p
   await expect(viewer.getByRole("button", { name: "Disable word wrap" })).toHaveAttribute("aria-pressed", "true");
   await expect(viewer.locator(".moonbit-code").first()).toHaveCSS("white-space", "pre-wrap");
 });
+
+test("Spec structured view includes Purpose and renders fenced diagrams in Structured and Preview modes", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("spec-diagrams");
+  const mainSpecDir = path.join(repo, "openspec", "specs", "payments");
+  fs.mkdirSync(mainSpecDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(mainSpecDir, "spec.md"),
+    [
+      "# Payments Specification",
+      "",
+      "## Purpose",
+      "",
+      "Guarantee deterministic settlement and auditability for every payment intent.",
+      "",
+      "```mermaid",
+      "flowchart LR",
+      "  Intent[Payment Intent] --> Ledger[Settlement Ledger]",
+      "```",
+      "",
+      "## Requirements",
+      "",
+      "### Requirement: Validate amount",
+      "The system SHALL reject negative payment amounts.",
+      "",
+      "#### Scenario: Negative amount",
+      "- **WHEN** a payment intent carries a negative amount",
+      "- **THEN** the system rejects it before authorization",
+      "",
+    ].join("\n"),
+  );
+  const chgDir = path.join(repo, "openspec", "changes", "add-settlement-flow");
+  fs.mkdirSync(chgDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(chgDir, "proposal.md"),
+    "# Add Settlement Flow\n\n## Why\nAdd visual settlement workflows.\n",
+  );
+  fs.writeFileSync(
+    path.join(chgDir, "design.md"),
+    [
+      "# Design",
+      "",
+      "## Sequence Flow",
+      "",
+      "```mermaid",
+      "sequenceDiagram",
+      "  Client->>Gateway: Authorize",
+      "  Gateway-->>Client: Approved",
+      "```",
+      "",
+      "## State Machine",
+      "",
+      "```plantuml",
+      "@startuml",
+      "[*] --> Pending",
+      "Pending --> Settled",
+      "@enduml",
+      "```",
+      "",
+      "## Invalid Fallback",
+      "",
+      "```mermaid",
+      "not a valid diagram syntax",
+      "```",
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("spec-diagrams");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "spec-diagrams");
+
+  // Open Review -> Active Change Design doc first; verify Mermaid + PlantUML render as images in Structured and Preview.
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  const outline = page.getByRole("complementary", { name: "Reading Packet" });
+  await outline.locator(".mc-out-item", { hasText: "Design" }).click();
+  const canvas = page.locator(".mc-review-canvas");
+
+  const assertLoadedDiagrams = async () => {
+    const mermaidImg = canvas.locator('.mc-diagram-card[data-diagram-kind="mermaid"] img.mc-diagram-img').first();
+    await expect(mermaidImg).toBeVisible();
+    await expect.poll(async () => mermaidImg.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
+    const pumlImg = canvas.locator('.mc-diagram-card[data-diagram-kind="plantuml"] img.mc-diagram-img').first();
+    await expect(pumlImg).toBeVisible();
+    await expect.poll(async () => pumlImg.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
+    await expect(canvas.locator(".mc-diagram-fallback-note")).toContainText("Mermaid diagram preview unavailable");
+  };
+
+  await assertLoadedDiagrams();
+  // Expandable source viewer works inside rendered diagram cards.
+  await canvas.locator(".mc-diagram-source-summary").first().click();
+  await expect(canvas.locator(".mc-diagram-source .mc-code-viewer").first()).toBeVisible();
+
+  // Preview mode also renders both diagrams as loaded SVG images.
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await assertLoadedDiagrams();
+
+  // Source mode shows raw line-numbered Markdown without rendered diagram cards.
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(canvas.locator(".mc-diagram-card")).toHaveCount(0);
+
+  // Switch back to Structured and inspect a Main Specification (via Spec Delta or main spec without active changes).
+  // Remove the active change so Review opens Main Specifications directly and verify Purpose + diagram + requirement cards.
+  fs.rmSync(chgDir, { recursive: true, force: true });
+  await page.reload();
+  await connected(page);
+  await title(page, "spec-diagrams");
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: "Structured", exact: true }).click();
+  const purposeCard = canvas.locator(".mc-struct-section.purpose");
+  await expect(purposeCard).toBeVisible();
+  await expect(purposeCard).toContainText("PURPOSE");
+  await expect(purposeCard).toContainText("Guarantee deterministic settlement and auditability for every payment intent.");
+  const purposeImg = purposeCard.locator('.mc-diagram-card[data-diagram-kind="mermaid"] img.mc-diagram-img');
+  await expect(purposeImg).toBeVisible();
+  await expect.poll(async () => purposeImg.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await expect(canvas.locator(".mc-delta-block", { hasText: "Validate amount" })).toBeVisible();
+});

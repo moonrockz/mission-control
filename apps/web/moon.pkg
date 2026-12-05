@@ -31,6 +31,12 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/editor/syntax" @ed_syntax,
   "moonbitlang/editor/viewer/html" @ed_html,
+  "moonrockz/diagrams",
+  "moonrockz/diagrams-bpmn" @diagrams_bpmn,
+  "moonrockz/diagrams-mermaid" @diagrams_mermaid,
+  "moonrockz/diagrams-plantuml" @diagrams_plantuml,
+  "moonrockz/diagrams-svg" @diagrams_svg,
+  "moonrockz/diagrams/render" @diagrams_render,
   "moonrockz/signalr",
   "moonrockz/signalr/client",
 }

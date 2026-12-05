@@ -768,10 +768,29 @@ fn live_main_specs_review(
         "mc-live-spec-prev",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
+        appearance=model.appearance,
       )
     Structured =>
       if !doc.requirements.is_empty() {
+        let (before_reqs, after_reqs) = split_spec_narrative_sections(
+          doc.source_lines,
+        )
+        let before_cards = render_md_section_cards(
+          before_reqs,
+          "mc-live-spec-pre",
+          word_wrap=model.word_wrap,
+          on_toggle_wrap=emit(WordWrapToggled),
+          appearance=model.appearance,
+        )
+        let after_cards = render_md_section_cards(
+          after_reqs,
+          "mc-live-spec-post",
+          word_wrap=model.word_wrap,
+          on_toggle_wrap=emit(WordWrapToggled),
+          appearance=model.appearance,
+        )
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+          @html.fragment(before_cards),
           @html.fragment(
             doc.requirements
             .iter()
@@ -826,6 +845,7 @@ fn live_main_specs_review(
             })
             .to_array(),
           ),
+          @html.fragment(after_cards),
         ])
       } else {
         render_md_structured(
@@ -833,6 +853,7 @@ fn live_main_specs_review(
           "mc-live-spec-struct",
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
+          appearance=model.appearance,
         )
       }
   }
@@ -1312,10 +1333,29 @@ fn live_review_perspective(
         "mc-live-review-prev",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
+        appearance=model.appearance,
       )
     Structured =>
       if !doc.requirements.is_empty() {
+        let (before_reqs, after_reqs) = split_spec_narrative_sections(
+          doc.source_lines,
+        )
+        let before_cards = render_md_section_cards(
+          before_reqs,
+          "mc-live-review-pre",
+          word_wrap=model.word_wrap,
+          on_toggle_wrap=emit(WordWrapToggled),
+          appearance=model.appearance,
+        )
+        let after_cards = render_md_section_cards(
+          after_reqs,
+          "mc-live-review-post",
+          word_wrap=model.word_wrap,
+          on_toggle_wrap=emit(WordWrapToggled),
+          appearance=model.appearance,
+        )
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+          @html.fragment(before_cards),
           @html.fragment(
             doc.requirements
             .iter()
@@ -1376,6 +1416,7 @@ fn live_review_perspective(
             })
             .to_array(),
           ),
+          @html.fragment(after_cards),
         ])
       } else if !doc.tasks.is_empty() {
         @html.div(style=["display:flex;flex-direction:column;gap:0.5rem"], [
@@ -1429,6 +1470,7 @@ fn live_review_perspective(
           "mc-live-review-struct",
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
+          appearance=model.appearance,
         )
       }
   }
