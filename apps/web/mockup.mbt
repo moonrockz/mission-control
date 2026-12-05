@@ -535,11 +535,69 @@ pub extend ReadDoc with Eq::{equal, not_equal}
 pub extend ReadDoc with @debug.Debug::{to_repr}
 
 ///|
+/// Inline segment of prose or requirement text shared across Review modes.
+#derive(Eq, Debug)
+pub(all) enum ProseSpan {
+  Plain(String)
+  Keyword(String)
+  Term(ConceptId, String, deprecated~ : Bool)
+}
+
+///|
+pub extend ProseSpan with Eq::{equal, not_equal}
+
+///|
+pub extend ProseSpan with @debug.Debug::{to_repr}
+
+///|
+/// Plain text of one prose span.
+pub fn ProseSpan::text(self : ProseSpan) -> String {
+  match self {
+    Plain(s) | Keyword(s) | Term(_, s, ..) => s
+  }
+}
+
+///|
+/// Renders a sequence of prose spans into plain text.
+pub fn spans_plain_text(spans : ReadOnlyArray[ProseSpan]) -> String {
+  let buf = StringBuilder()
+  for span in spans {
+    buf.write_string(span.text())
+  }
+  buf.to_string()
+}
+
+///|
+/// One structured EARS requirement delta shared by Structured, Preview, and Source modes.
+#derive(Eq, Debug)
+pub struct RequirementClause {
+  id : String
+  change_kind : String
+  ears_kind : String
+  previous : String?
+  spans : ReadOnlyArray[ProseSpan]
+  warn : Bool
+}
+
+///|
+pub extend RequirementClause with Eq::{equal, not_equal}
+
+///|
+pub extend RequirementClause with @debug.Debug::{to_repr}
+
+///|
+/// Plain requirement text projected directly from this clause's shared spans.
+pub fn RequirementClause::plain_text(self : RequirementClause) -> String {
+  spans_plain_text(self.spans)
+}
+
+///|
 /// Per-document reading body for Structured, Preview, and Source modes.
 #derive(Eq, Debug)
 pub struct DocContent {
   summary : String
-  preview_paragraphs : ReadOnlyArray[String]
+  preview_paragraphs : ReadOnlyArray[ReadOnlyArray[ProseSpan]]
+  clauses : ReadOnlyArray[RequirementClause]
   source_lines : ReadOnlyArray[String]
 }
 
@@ -568,7 +626,7 @@ pub struct MockupWorkspace {
   priv selected_item : WorkflowItemId
   priv inspector_open : Bool
   priv items : ReadOnlyArray[WorkflowItem]
-  priv docs : ReadOnlyArray[ReadDoc]
+  priv docs_by_item : ReadOnlyArray[(WorkflowItemId, ReadOnlyArray[ReadDoc])]
   priv active_concept : ConceptId
   priv review_tab : ReviewTab
   priv review_decisions : ReadOnlyArray[(WorkflowItemId, ReviewDecision)]
@@ -693,61 +751,239 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
         ],
       },
     ],
-    docs: [
-      {
-        id: Proposal,
-        step: seed_step(1),
-        title: "Proposal: Why & Scope",
-        kind: ProposalDoc,
-        file: "openspec/changes/mask-card-numbers-in-logs/proposal.md",
-        score: Score::clamped(92),
-        read: true,
-      },
-      {
-        id: Design,
-        step: seed_step(2),
-        title: "Design: Token Boundary",
-        kind: DesignDoc,
-        file: "openspec/changes/mask-card-numbers-in-logs/design.md",
-        score: Score::clamped(88),
-        read: true,
-      },
-      {
-        id: Spec,
-        step: seed_step(3),
-        title: "Spec Delta: Log Redaction (EARS)",
-        kind: SpecDeltaDoc,
-        file: "openspec/changes/mask-card-numbers-in-logs/specs/logging/spec.md",
-        score: Score::clamped(74),
-        read: false,
-      },
-      {
-        id: Adr,
-        step: seed_step(4),
-        title: "ADR-0015: Tokenize Before Log",
-        kind: AdrDoc,
-        file: "intent/decisions/ADR-0015-tokenize-before-log.md",
-        score: Score::clamped(95),
-        read: false,
-      },
-      {
-        id: Kb,
-        step: seed_step(5),
-        title: "KB: PCI Logging Runbook",
-        kind: MountedKbDoc,
-        file: "mounted://platform-runbooks/pci-logging.md",
-        score: Score::clamped(91),
-        read: false,
-      },
-      {
-        id: Tasks,
-        step: seed_step(6),
-        title: "Tasks & Verification",
-        kind: TasksDoc,
-        file: "openspec/changes/mask-card-numbers-in-logs/tasks.md",
-        score: Score::clamped(82),
-        read: false,
-      },
+    docs_by_item: [
+      (
+        ChgMask,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Proposal: Why & Scope",
+            kind: ProposalDoc,
+            file: "openspec/changes/mask-card-numbers-in-logs/proposal.md",
+            score: Score::clamped(92),
+            read: true,
+          },
+          {
+            id: Design,
+            step: seed_step(2),
+            title: "Design: Token Boundary",
+            kind: DesignDoc,
+            file: "openspec/changes/mask-card-numbers-in-logs/design.md",
+            score: Score::clamped(88),
+            read: true,
+          },
+          {
+            id: Spec,
+            step: seed_step(3),
+            title: "Spec Delta: Log Redaction (EARS)",
+            kind: SpecDeltaDoc,
+            file: "openspec/changes/mask-card-numbers-in-logs/specs/logging/spec.md",
+            score: Score::clamped(74),
+            read: false,
+          },
+          {
+            id: Adr,
+            step: seed_step(4),
+            title: "ADR-0015: Tokenize Before Log",
+            kind: AdrDoc,
+            file: "intent/decisions/ADR-0015-tokenize-before-log.md",
+            score: Score::clamped(95),
+            read: false,
+          },
+          {
+            id: Kb,
+            step: seed_step(5),
+            title: "KB: PCI Logging Runbook",
+            kind: MountedKbDoc,
+            file: "mounted://platform-runbooks/pci-logging.md",
+            score: Score::clamped(91),
+            read: false,
+          },
+          {
+            id: Tasks,
+            step: seed_step(6),
+            title: "Tasks & Verification",
+            kind: TasksDoc,
+            file: "openspec/changes/mask-card-numbers-in-logs/tasks.md",
+            score: Score::clamped(82),
+            read: false,
+          },
+        ],
+      ),
+      (
+        ChgRefund,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Proposal: Idempotent Refund Posting",
+            kind: ProposalDoc,
+            file: "openspec/changes/idempotent-refund-posting/proposal.md",
+            score: Score::clamped(95),
+            read: true,
+          },
+          {
+            id: Design,
+            step: seed_step(2),
+            title: "Design: Ledger Deduplication Key",
+            kind: DesignDoc,
+            file: "openspec/changes/idempotent-refund-posting/design.md",
+            score: Score::clamped(94),
+            read: true,
+          },
+          {
+            id: Spec,
+            step: seed_step(3),
+            title: "Spec Delta: Refund Ledger (EARS)",
+            kind: SpecDeltaDoc,
+            file: "openspec/changes/idempotent-refund-posting/specs/refunds/spec.md",
+            score: Score::clamped(94),
+            read: true,
+          },
+          {
+            id: Adr,
+            step: seed_step(4),
+            title: "ADR-0018: Deterministic Refund Keys",
+            kind: AdrDoc,
+            file: "intent/decisions/ADR-0018-deterministic-refund-keys.md",
+            score: Score::clamped(93),
+            read: false,
+          },
+          {
+            id: Kb,
+            step: seed_step(5),
+            title: "KB: Ledger Reconciliation Guide",
+            kind: MountedKbDoc,
+            file: "mounted://platform-runbooks/ledger-reconciliation.md",
+            score: Score::clamped(92),
+            read: false,
+          },
+          {
+            id: Tasks,
+            step: seed_step(6),
+            title: "Tasks & Verification",
+            kind: TasksDoc,
+            file: "openspec/changes/idempotent-refund-posting/tasks.md",
+            score: Score::clamped(96),
+            read: true,
+          },
+        ],
+      ),
+      (
+        Int3ds,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Proposal: 3DS2 Challenge Flow",
+            kind: ProposalDoc,
+            file: "intent/3ds2-challenge-orchestration/proposal.md",
+            score: Score::clamped(89),
+            read: true,
+          },
+          {
+            id: Design,
+            step: seed_step(2),
+            title: "Design: Frictionless Fallback",
+            kind: DesignDoc,
+            file: "intent/3ds2-challenge-orchestration/design.md",
+            score: Score::clamped(86),
+            read: false,
+          },
+          {
+            id: Spec,
+            step: seed_step(3),
+            title: "Spec Draft: SCA Challenge (EARS)",
+            kind: SpecDeltaDoc,
+            file: "intent/3ds2-challenge-orchestration/specs/sca/spec.md",
+            score: Score::clamped(84),
+            read: false,
+          },
+          {
+            id: Tasks,
+            step: seed_step(4),
+            title: "Tasks & Verification",
+            kind: TasksDoc,
+            file: "intent/3ds2-challenge-orchestration/tasks.md",
+            score: Score::clamped(82),
+            read: false,
+          },
+        ],
+      ),
+      (
+        IntBmad,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Explore Note: BMAD Adapter Spike",
+            kind: ProposalDoc,
+            file: "intent/q3-bmad-migration-spike/explore.md",
+            score: Score::clamped(76),
+            read: false,
+          },
+          {
+            id: Spec,
+            step: seed_step(2),
+            title: "Draft Requirements: SDD Portability",
+            kind: SpecDeltaDoc,
+            file: "intent/q3-bmad-migration-spike/specs/portability/spec.md",
+            score: Score::clamped(72),
+            read: false,
+          },
+          {
+            id: Tasks,
+            step: seed_step(3),
+            title: "Spike Checklist",
+            kind: TasksDoc,
+            file: "intent/q3-bmad-migration-spike/tasks.md",
+            score: Score::clamped(74),
+            read: false,
+          },
+        ],
+      ),
+      (
+        ChgVault,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Proposal: PCI Vault Bootstrap",
+            kind: ProposalDoc,
+            file: "openspec/changes/archive/pci-vault-bootstrap/proposal.md",
+            score: Score::clamped(97),
+            read: true,
+          },
+          {
+            id: Spec,
+            step: seed_step(2),
+            title: "Synced Spec: Vault Storage (EARS)",
+            kind: SpecDeltaDoc,
+            file: "openspec/specs/vault/spec.md",
+            score: Score::clamped(96),
+            read: true,
+          },
+          {
+            id: Adr,
+            step: seed_step(3),
+            title: "ADR-0014: Isolated Vault Keys",
+            kind: AdrDoc,
+            file: "intent/decisions/ADR-0014-isolated-vault-keys.md",
+            score: Score::clamped(96),
+            read: true,
+          },
+          {
+            id: Tasks,
+            step: seed_step(4),
+            title: "Archived Verification Log",
+            kind: TasksDoc,
+            file: "openspec/changes/archive/pci-vault-bootstrap/tasks.md",
+            score: Score::clamped(96),
+            read: true,
+          },
+        ],
+      ),
     ],
     active_concept: DeprecatedCc,
     review_tab: ConceptPeek,
@@ -820,9 +1056,28 @@ pub fn MockupWorkspace::items(
 }
 
 ///|
-/// Returns the immutable list of reading packet documents.
+/// Returns the immutable list of reading packet documents for the selected workflow item.
 pub fn MockupWorkspace::docs(self : MockupWorkspace) -> ReadOnlyArray[ReadDoc] {
-  self.docs
+  match
+    self.docs_by_item.iter().find_first(pair => pair.0 == self.selected_item) {
+    Some((_, docs)) => docs
+    None => []
+  }
+}
+
+///|
+fn MockupWorkspace::update_item_docs(
+  self : MockupWorkspace,
+  item_id : WorkflowItemId,
+  f : (ReadDoc) -> ReadDoc,
+) -> ReadOnlyArray[(WorkflowItemId, ReadOnlyArray[ReadDoc])] {
+  self.docs_by_item.map(pair => {
+    if pair.0 == item_id {
+      (pair.0, pair.1.map(f))
+    } else {
+      pair
+    }
+  })
 }
 
 ///|
@@ -983,7 +1238,7 @@ pub fn MockupWorkspace::doc(
   self : MockupWorkspace,
   id : ReviewDocId,
 ) -> ReadDoc? {
-  self.docs.iter().find_first(doc => doc.id == id)
+  self.docs().iter().find_first(doc => doc.id == id)
 }
 
 ///|
@@ -1182,107 +1437,342 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
 }
 
 ///|
-/// Returns distinct Structured, Preview, and Source content for a reading
-/// packet document.
-pub fn doc_content(doc_id : ReviewDocId, item : WorkflowItem) -> DocContent {
+fn item_spec_clauses(item : WorkflowItem) -> ReadOnlyArray[RequirementClause] {
   let clean = item.warnings.is_zero()
+  match item.id {
+    ChgMask =>
+      [
+        {
+          id: "LOG-014",
+          change_kind: "MODIFIED",
+          ears_kind: "EARS: Event-Driven",
+          previous: Some(
+            "WHEN a payment retry fails, the Gateway Logger SHALL emit the full upstream payload.",
+          ),
+          spans: [
+            Keyword("WHEN "),
+            Plain("a payment retry fails, the Gateway Logger "),
+            Keyword("SHALL "),
+            Plain("mask every "),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(" to its last four digits before emitting a "),
+            Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+            Plain("."),
+          ],
+          warn: false,
+        },
+        {
+          id: "LOG-019",
+          change_kind: "ADDED",
+          ears_kind: "EARS: Unwanted Behavior",
+          previous: None,
+          spans: [
+            Keyword("IF "),
+            Plain("an unparsed "),
+            if clean {
+              Term(Pan, "Credit Card Number", deprecated=false)
+            } else {
+              Term(DeprecatedCc, "CC#", deprecated=true)
+            },
+            Plain(" matches the Luhn pattern, "),
+            Keyword("THEN "),
+            Plain("the Sanitizer "),
+            Keyword("SHALL "),
+            Plain("replace the match with [REDACTED-PAN]."),
+          ],
+          warn: !clean,
+        },
+      ]
+    ChgRefund =>
+      [
+        {
+          id: "REF-004",
+          change_kind: "ADDED",
+          ears_kind: "EARS: Event-Driven",
+          previous: None,
+          spans: [
+            Keyword("WHEN "),
+            Plain(
+              "a duplicate refund request arrives with the same idempotency key, the Refund Ledger ",
+            ),
+            Keyword("SHALL "),
+            Plain("return the original posting receipt and emit a "),
+            Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+            Plain(" without posting twice."),
+          ],
+          warn: false,
+        },
+      ]
+    Int3ds =>
+      [
+        {
+          id: "SCA-002",
+          change_kind: "ADDED",
+          ears_kind: "EARS: State-Driven",
+          previous: None,
+          spans: [
+            Keyword("WHILE "),
+            Plain("a 3DS2 challenge is pending for a "),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(", the Orchestrator "),
+            Keyword("SHALL "),
+            Plain("hold capture until issuer authentication completes."),
+          ],
+          warn: false,
+        },
+      ]
+    IntBmad =>
+      [
+        {
+          id: "SDD-001",
+          change_kind: "ADDED",
+          ears_kind: "EARS: Ubiquitous",
+          previous: None,
+          spans: [
+            Plain("The BMAD adapter "),
+            Keyword("SHALL "),
+            Plain(
+              "project native story files into canonical OKF intent documents while preserving source paths.",
+            ),
+          ],
+          warn: false,
+        },
+      ]
+    ChgVault =>
+      [
+        {
+          id: "VLT-001",
+          change_kind: "ADDED",
+          ears_kind: "EARS: Ubiquitous",
+          previous: None,
+          spans: [
+            Plain("The Vault boundary "),
+            Keyword("SHALL "),
+            Plain("encrypt every stored "),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(" using isolated per-tenant data keys and log a "),
+            Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+            Plain(" on rotation."),
+          ],
+          warn: false,
+        },
+      ]
+  }
+}
+
+///|
+/// Returns distinct Structured, Preview, and Source content for a reading
+/// packet document, derived from one shared clause and span model per item.
+pub fn doc_content(doc_id : ReviewDocId, item : WorkflowItem) -> DocContent {
   match doc_id {
-    Proposal =>
+    Proposal => {
+      let summary = "Scope and motivation for \{item.title} under \{item.intent}."
+      let p1 : ReadOnlyArray[ProseSpan] = match item.id {
+        ChgMask =>
+          [
+            Plain("This change prevents unmasked "),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(
+              " payloads from appearing in application logs across retry paths.",
+            ),
+          ]
+        ChgRefund =>
+          [
+            Plain(
+              "This change guarantees exactly-once refund posting using deterministic ledger keys and emits a ",
+            ),
+            Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+            Plain(" for duplicate submissions."),
+          ]
+        Int3ds =>
+          [
+            Plain(
+              "This intent coordinates PSD2 Strong Customer Authentication challenges for ",
+            ),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(" payments."),
+          ]
+        IntBmad =>
+          [
+            Plain(
+              "This exploration spike maps BMAD artifacts onto the canonical OKF intent model without duplicating source files.",
+            ),
+          ]
+        ChgVault =>
+          [
+            Plain(
+              "This archived change bootstrapped isolated envelope encryption for stored ",
+            ),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(" tokens."),
+          ]
+      }
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Adapter source: \{item.adapter.label()} · Current stage: \{item.stage.label()} · Scorecard \{item.score.value()} (Grade \{item.grade().label()}).",
+        ),
+      ]
       {
-        summary: "Scope and motivation for \{item.title} under \{item.intent}.",
-        preview_paragraphs: [
-          "Payment gateway log streams must eliminate raw Credit Card Number values before export to centralized telemetry.",
-          "This proposal scopes changes to the HTTP middleware boundary and adds a deterministic redaction audit event.",
-        ],
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
           "# Proposal: \{item.title}",
           "",
           "## Why",
-          "Raw payment card digits must not appear in application logs.",
+          spans_plain_text(p1),
           "",
-          "## Capabilities",
-          "- `logging`: redact Credit Card Number payloads at the gateway edge.",
+          "## Status",
+          spans_plain_text(p2),
         ],
       }
-    Design =>
-      {
-        summary: "Architecture boundary for tokenization and redaction middleware.",
-        preview_paragraphs: [
-          "All inbound payloads pass through a single redaction filter before structured log serialization.",
-          "Every matched field emits a Redaction Audit Event carrying policy version and field path, never raw digits.",
-        ],
-        source_lines: [
-          "# Design: Token Boundary", "", "## Decisions", "- Intercept fields before JSON serialization.",
-          "- Emit Redaction Audit Event with rule version only.",
-        ],
+    }
+    Design => {
+      let summary = "Architecture boundary and key trade-offs for \{item.title}."
+      let p1 : ReadOnlyArray[ProseSpan] = match item.id {
+        ChgRefund =>
+          [
+            Plain(
+              "Refund requests compute a deterministic key before ledger mutation so retries short-circuit cleanly.",
+            ),
+          ]
+        Int3ds =>
+          [
+            Plain(
+              "Challenge state transitions run inside a pure state machine before calling the issuer ACS gateway.",
+            ),
+          ]
+        _ =>
+          [
+            Plain(
+              "All inbound payloads pass through one pure redaction boundary before structured log serialization.",
+            ),
+          ]
       }
-    Spec =>
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain("Every guarded action emits a "),
+        Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+        Plain(" carrying policy version and field path, never raw "),
+        Term(Pan, "Credit Card Number", deprecated=false),
+        Plain(" digits."),
+      ]
       {
-        summary: "EARS requirements for gateway log redaction and audit emission.",
-        preview_paragraphs: [
-          "LOG-014: When a gateway handler logs an HTTP payload that contains a Credit Card Number, the redaction middleware shall replace raw digits with a Vault token before log emission.",
-          if clean {
-            "LOG-019: When a Redaction Audit Event records a blocked Credit Card Number field, the audit entry shall include the field path and policy version without storing digits."
-          } else {
-            "LOG-019: When a Redaction Audit Event records a blocked CC# field, the audit entry shall include the field path and policy version without storing digits."
-          },
-        ],
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
-          "### Requirement: LOG-014 — Gateway Log Redaction",
-          "WHEN a gateway handler logs an HTTP payload containing a Credit Card Number,",
-          "THE redaction middleware SHALL replace raw digits with a Vault token.",
+          "# Design: \{item.title}",
           "",
-          "### Requirement: LOG-019 — Audit Event Emission",
-          if clean {
-            "WHEN a Redaction Audit Event records a blocked Credit Card Number field,"
-          } else {
-            "WHEN a Redaction Audit Event records a blocked CC# field,"
-          },
-          "THE audit entry SHALL include the field path and policy version.",
+          "## Decisions",
+          "- \{spans_plain_text(p1)}",
+          "- \{spans_plain_text(p2)}",
         ],
       }
-    Adr =>
+    }
+    Spec => {
+      let clauses = item_spec_clauses(item)
+      let preview_paragraphs : Array[ReadOnlyArray[ProseSpan]] = []
+      let source_lines : Array[String] = []
+      for i, clause in clauses {
+        let preview_line : Array[ProseSpan] = [
+          Keyword("\{clause.id}: "),
+          ..clause.spans,
+        ]
+        preview_paragraphs.push(ReadOnlyArray::from_array(preview_line))
+        if i > 0 {
+          source_lines.push("")
+        }
+        source_lines.push(
+          "### Requirement: \{clause.id} (\{clause.change_kind} · \{clause.ears_kind})",
+        )
+        source_lines.push(clause.plain_text())
+      }
       {
-        summary: "ADR-0015 records why tokenization occurs before structured log writes.",
-        preview_paragraphs: [
-          "Tokenizing at the ingress boundary guarantees that downstream log shippers never observe raw Credit Card Number values.",
-          "Alternative post-processing collectors were rejected because crash dumps could still leak unmasked payloads.",
-        ],
+        summary: "EARS requirements for \{item.title} (\{item.intent}).",
+        preview_paragraphs: ReadOnlyArray::from_array(preview_paragraphs),
+        clauses,
+        source_lines: ReadOnlyArray::from_array(source_lines),
+      }
+    }
+    Adr => {
+      let summary = "Architectural decision record linked to \{item.title}."
+      let p1 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Enforcing semantic boundaries before persistence guarantees downstream stores never observe raw ",
+        ),
+        Term(Pan, "Credit Card Number", deprecated=false),
+        Plain(" values."),
+      ]
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Post-hoc log scrubbers were rejected because crash dumps could still expose unmasked payloads before collection.",
+        ),
+      ]
+      {
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
-          "# ADR-0015: Tokenize Before Log", "", "Status: Accepted", "Decision: Replace raw Credit Card Number digits before logging.",
+          "# ADR for \{item.title}",
+          "",
+          "Status: Accepted",
+          "Decision: \{spans_plain_text(p1)}",
         ],
       }
-    Kb =>
+    }
+    Kb => {
+      let summary = "Mounted platform runbook referenced by \{item.title}."
+      let p1 : ReadOnlyArray[ProseSpan] = [
+        Plain("Operators must verify zero raw "),
+        Term(Pan, "Credit Card Number", deprecated=false),
+        Plain(" matches in staging telemetry before promoting a release."),
+      ]
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain("Every redaction or deduplication trigger must emit a "),
+        Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+        Plain(" to the security index."),
+      ]
       {
-        summary: "Mounted platform runbook for PCI-DSS 4.0 log handling.",
-        preview_paragraphs: [
-          "Operators must verify zero raw Credit Card Number matches in staging logs before promoting a release.",
-          "Any redaction trigger must emit a Redaction Audit Event to the security index.",
-        ],
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
-          "# PCI Logging Runbook", "", "1. Confirm zero Credit Card Number patterns in log samples.",
-          "2. Confirm Redaction Audit Event records arrive in the audit index.",
+          "# Platform Runbook (\{item.title})",
+          "",
+          "1. \{spans_plain_text(p1)}",
+          "2. \{spans_plain_text(p2)}",
         ],
       }
-    Tasks =>
+    }
+    Tasks => {
+      let summary = "Implementation and verification checklist (\{item.progress.done()}/\{item.progress.total()} complete)."
+      let p1 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Checklist status for \{item.title}: \{item.progress.done()} of \{item.progress.total()} tasks completed with score \{item.score.value()} (Grade \{item.grade().label()}).",
+        ),
+      ]
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Resolve all open Rego or Data Dictionary findings before Verify Gate approval.",
+        ),
+      ]
       {
-        summary: "Implementation and verification checklist (\{item.progress.done()}/\{item.progress.total()} complete).",
-        preview_paragraphs: [
-          "Current checklist status: \{item.progress.done()} of \{item.progress.total()} tasks completed with score \{item.score.value()} (Grade \{item.grade().label()}).",
-          "Complete all remaining tasks and resolve open Rego or dictionary warnings before Verify Gate approval.",
-        ],
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
           "# Tasks: \{item.title}",
           "",
-          "- [x] 1.1 Add gateway redaction middleware",
-          "- [x] 1.2 Emit Redaction Audit Event on match",
+          "- [x] 1.1 Implement pure boundary rules",
+          "- [x] 1.2 Record structured audit telemetry",
           if item.progress.is_complete() {
-            "- [x] 1.3 Run PCI log verification suite"
+            "- [x] 1.3 Run verification suite"
           } else {
-            "- [ ] 1.3 Run PCI log verification suite"
+            "- [ ] 1.3 Run verification suite"
           },
         ],
       }
+    }
   }
 }
 
@@ -1542,23 +2032,24 @@ pub fn MockupWorkspace::resolve_open_gates(
       }
     }
   })
-  let docs = if item_id == ChgMask {
-    self.docs.map(doc => {
-      if doc.id == Spec {
-        { ..doc, score: Score::clamped(94), read: true, }
+  let docs_by_item = self.update_item_docs(item_id, doc => {
+    if doc.id == Spec {
+      let next_doc_score = if doc.score.value() < min_target {
+        Score::clamped(min_target)
       } else {
-        doc
+        doc.score
       }
-    })
-  } else {
-    self.docs
-  }
-  { ..self, items, docs, }
+      { ..doc, score: next_doc_score, read: true, }
+    } else {
+      doc
+    }
+  })
+  { ..self, items, docs_by_item, }
 }
 
 ///|
-/// Normalizes the deprecated `CC#` term on the active item (or `ChgMask`),
-/// clearing warnings and raising its spec score.
+/// Normalizes the deprecated `CC#` term on the active item, clearing warnings
+/// and raising its spec score.
 pub fn MockupWorkspace::normalize_deprecated_term(
   self : MockupWorkspace,
 ) -> MockupWorkspace {
@@ -1577,34 +2068,34 @@ pub fn MockupWorkspace::normalize_deprecated_term(
         warnings: WarningCount::zero(),
         score: next_score,
         progress: item.progress.complete_all(),
-        artifacts: item.artifacts.map(a => { ..a, status: Clean, }),
+        artifacts: ensure_clean_stage_artifacts(item.stage, item.artifacts),
       }
     }
   })
-  let docs = self.docs.map(doc => {
+  let docs_by_item = self.update_item_docs(target, doc => {
     if doc.id == Spec {
       { ..doc, score: Score::clamped(94), read: true, }
     } else {
       doc
     }
   })
-  { ..self, items, docs, active_concept: Pan, }
+  { ..self, items, docs_by_item, active_concept: Pan, }
 }
 
 ///|
-/// Marks a reading packet document as read or unread.
+/// Marks a reading packet document as read or unread for the selected item only.
 pub fn MockupWorkspace::toggle_doc_read(
   self : MockupWorkspace,
   doc_id : ReviewDocId,
 ) -> MockupWorkspace {
-  let docs = self.docs.map(doc => {
+  let docs_by_item = self.update_item_docs(self.selected_item, doc => {
     if doc.id == doc_id {
       { ..doc, read: !doc.read, }
     } else {
       doc
     }
   })
-  { ..self, docs, }
+  { ..self, docs_by_item, }
 }
 
 ///|

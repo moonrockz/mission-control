@@ -162,3 +162,41 @@ test "resolving open gates materializes missing required Propose artifacts for E
   let implemented = resolved.advance_item(IntBmad)
   assert_eq(implemented.item(IntBmad).unwrap().stage, Implement)
 }
+
+///|
+test "review reading packets and read flags are scoped per workflow item and modes share clauses" {
+  let ws = MockupWorkspace::seed()
+  let mask_spec_file = ws.doc(Spec).unwrap().file
+  assert_true(mask_spec_file.contains("mask-card-numbers-in-logs"))
+  assert_false(ws.doc(Spec).unwrap().read)
+
+  // Toggling read on ChgMask does not alter ChgRefund's packet or paths.
+  let mask_read = ws.toggle_doc_read(Spec)
+  assert_true(mask_read.doc(Spec).unwrap().read)
+  let refund = mask_read.select_item(ChgRefund)
+  let refund_spec = refund.doc(Spec).unwrap()
+  assert_true(refund_spec.file.contains("idempotent-refund-posting"))
+  let refund_adr = refund.doc(Adr).unwrap()
+  assert_false(refund_adr.read)
+  assert_false(
+    refund.toggle_doc_read(Adr).select_item(ChgMask).doc(Adr).unwrap().read,
+  )
+
+  // Structured, Preview, and Source share the exact same LOG-014 requirement text.
+  let mask_item = ws.item(ChgMask).unwrap()
+  let content = doc_content(Spec, mask_item)
+  let log014 = content.clauses[0]
+  assert_eq(log014.id, "LOG-014")
+  assert_true(log014.plain_text().contains("last four digits"))
+  assert_true(
+    spans_plain_text(content.preview_paragraphs[0]).contains(
+      log014.plain_text(),
+    ),
+  )
+  assert_true(content.source_lines.contains(log014.plain_text()))
+  assert_true(
+    content.preview_paragraphs[0]
+    .iter()
+    .any(span => span is Term(Pan, "Credit Card Number", deprecated=false)),
+  )
+}

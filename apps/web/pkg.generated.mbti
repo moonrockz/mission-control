@@ -31,6 +31,8 @@ pub fn project_of_hash(String) -> @app.ProjectId?
 
 pub fn retry_delay(Int32) -> Int32
 
+pub fn spans_plain_text(ReadOnlyArray[ProseSpan]) -> String
+
 pub fn update(Model, Msg, @cmd.Emit[Msg], Connection) -> (Model, @cmd.Cmd)
 
 pub fn workspace_position_label(@app.Position) -> String
@@ -292,7 +294,8 @@ pub fn Direction::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct DocContent {
   summary : String
-  preview_paragraphs : ReadOnlyArray[String]
+  preview_paragraphs : ReadOnlyArray[ReadOnlyArray[ProseSpan]]
+  clauses : ReadOnlyArray[RequirementClause]
   source_lines : ReadOnlyArray[String]
 }
 pub fn DocContent::equal(Self, Self) -> Bool
@@ -596,6 +599,17 @@ pub fn PrimarySidebar::not_equal(Self, Self) -> Bool
 pub fn PrimarySidebar::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProseSpan {
+  Plain(String)
+  Keyword(String)
+  Term(ConceptId, String, deprecated~ : Bool)
+}
+pub fn ProseSpan::equal(Self, Self) -> Bool
+pub fn ProseSpan::not_equal(Self, Self) -> Bool
+pub fn ProseSpan::text(Self) -> String
+pub fn ProseSpan::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ReadDoc {
   id : ReviewDocId
   step : StepNumber
@@ -618,6 +632,20 @@ pub(all) enum ReadMode {
 pub fn ReadMode::equal(Self, Self) -> Bool
 pub fn ReadMode::not_equal(Self, Self) -> Bool
 pub fn ReadMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RequirementClause {
+  id : String
+  change_kind : String
+  ears_kind : String
+  previous : String?
+  spans : ReadOnlyArray[ProseSpan]
+  warn : Bool
+}
+pub fn RequirementClause::equal(Self, Self) -> Bool
+pub fn RequirementClause::not_equal(Self, Self) -> Bool
+pub fn RequirementClause::plain_text(Self) -> String
+pub fn RequirementClause::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ReviewDecision {

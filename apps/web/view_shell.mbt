@@ -1139,6 +1139,33 @@ fn build_perspective(ws : MockupWorkspace, emit : @cmd.Emit[Msg]) -> @html.Html 
 }
 
 ///|
+/// Renders shared prose spans with inline clickable dictionary terms.
+fn render_prose_spans(
+  spans : ReadOnlyArray[ProseSpan],
+  emit : @cmd.Emit[Msg],
+) -> Array[@html.Html] {
+  spans
+  .iter()
+  .map(span => {
+    match span {
+      Plain(text) => @html.text(text)
+      Keyword(kw) => @html.span(class="mc-ears-kw", kw)
+      Term(concept, label, deprecated~) =>
+        @html.button(
+          class=if deprecated {
+            "mc-dict-term deprecated"
+          } else {
+            "mc-dict-term"
+          },
+          on_click=emit(ConceptSelected(concept)),
+          label,
+        )
+    }
+  })
+  .to_array()
+}
+
+///|
 /// Review perspective: reading packet outline, 68ch document reader, and
 /// Reading Companion.
 fn review_perspective(
@@ -1248,45 +1275,15 @@ fn review_perspective(
         @html.fragment(
           content.preview_paragraphs
           .iter()
-          .map(para => {
+          .map(spans => {
             @html.p(
               style=[
                 "margin:0;font-size:0.9375rem;line-height:1.8;color:var(--rui-foreground)",
               ],
-              para,
+              render_prose_spans(spans, emit),
             )
           })
           .to_array(),
-        ),
-        @html.div(
-          style=[
-            "display:flex;align-items:center;flex-wrap:wrap;gap:0.5rem;padding-top:0.75rem;border-top:1px solid var(--rui-border);font-size:0.8125rem",
-          ],
-          [
-            @html.span(
-              style=["color:var(--rui-muted-foreground)"],
-              "Referenced dictionary terms:",
-            ),
-            @html.button(
-              class="mc-dict-term",
-              on_click=emit(ConceptSelected(Pan)),
-              "Credit Card Number",
-            ),
-            if !fixed {
-              @html.button(
-                class="mc-dict-term deprecated",
-                on_click=emit(ConceptSelected(DeprecatedCc)),
-                "CC#",
-              )
-            } else {
-              @html.nothing
-            },
-            @html.button(
-              class="mc-dict-term",
-              on_click=emit(ConceptSelected(AuditEvent)),
-              "Redaction Audit Event",
-            ),
-          ],
         ),
       ])
     Structured =>
@@ -1299,108 +1296,76 @@ fn review_perspective(
               ],
               "This document belongs to \{active_item.title} (\{active_item.intent}). Select any underlined Data Dictionary term to inspect its RDF definition in the Reading Companion.",
             ),
-            @html.div(class="mc-delta-block", [
-              @html.div(
-                style=[
-                  "display:flex;justify-content:space-between;font-family:var(--mc-mono);font-size:0.6875rem",
-                ],
-                [
-                  @html.strong(
-                    style=["color:var(--mc-cobalt)"],
-                    "MODIFIED · LOG-014",
-                  ),
-                  @html.span(
-                    style=["color:var(--rui-muted-foreground)"],
-                    "EARS: Event-Driven",
-                  ),
-                ],
-              ),
-              @html.div(
-                class="mc-diff-old",
-                "WHEN a payment retry fails, the Gateway Logger SHALL emit the full upstream payload.",
-              ),
-              @html.div(class="mc-diff-new", [
-                @html.span(class="mc-ears-kw", "WHEN "),
-                @html.text("a payment retry fails, the Gateway Logger "),
-                @html.span(class="mc-ears-kw", "SHALL "),
-                @html.text("mask every "),
-                @html.button(
-                  class="mc-dict-term",
-                  on_click=emit(ConceptSelected(Pan)),
-                  "Credit Card Number",
-                ),
-                @html.text(" to its last four digits before emitting a "),
-                @html.button(
-                  class="mc-dict-term",
-                  on_click=emit(ConceptSelected(AuditEvent)),
-                  "Structured Audit Event",
-                ),
-                @html.text("."),
-              ]),
-            ]),
-            @html.div(
-              class=if fixed {
-                "mc-delta-block added"
-              } else {
-                "mc-delta-block warn"
-              },
-              [
-                @html.div(
-                  style=[
-                    "display:flex;justify-content:space-between;font-family:var(--mc-mono);font-size:0.6875rem",
-                  ],
-                  [
-                    @html.strong(
-                      style=[
-                        "color:\{if fixed { "var(--mc-good)" } else { "var(--mc-wait)" }}",
-                      ],
-                      "ADDED · LOG-019",
-                    ),
-                    @html.span(
-                      style=["color:var(--rui-muted-foreground)"],
-                      "EARS: Unwanted Behavior",
-                    ),
-                  ],
-                ),
-                @html.p(
-                  style=["margin:0;font-size:0.875rem;line-height:1.65"],
-                  [
-                    @html.span(class="mc-ears-kw", "IF "),
-                    @html.text("an unparsed "),
-                    if fixed {
-                      @html.button(
-                        class="mc-dict-term",
-                        on_click=emit(ConceptSelected(Pan)),
-                        "Credit Card Number",
-                      )
-                    } else {
-                      @html.button(
-                        class="mc-dict-term deprecated",
-                        on_click=emit(ConceptSelected(DeprecatedCc)),
-                        "CC#",
-                      )
-                    },
-                    @html.text(" matches the Luhn pattern, "),
-                    @html.span(class="mc-ears-kw", "THEN "),
-                    @html.text("the Sanitizer "),
-                    @html.span(class="mc-ears-kw", "SHALL "),
-                    @html.text("replace the match with [REDACTED-PAN]."),
-                  ],
-                ),
-                if fixed {
+            @html.fragment(
+              content.clauses
+              .iter()
+              .map(clause => {
+                let block_class = if clause.warn {
+                  "mc-delta-block warn"
+                } else if clause.change_kind == "ADDED" {
+                  "mc-delta-block added"
+                } else {
+                  "mc-delta-block"
+                }
+                let heading_color = if clause.warn {
+                  "var(--mc-wait)"
+                } else if clause.change_kind == "ADDED" {
+                  "var(--mc-good)"
+                } else {
+                  "var(--mc-cobalt)"
+                }
+                let body_node = match clause.previous {
+                  Some(prev) =>
+                    @html.fragment([
+                      @html.div(class="mc-diff-old", prev),
+                      @html.div(
+                        class="mc-diff-new",
+                        render_prose_spans(clause.spans, emit),
+                      ),
+                    ])
+                  None =>
+                    @html.p(
+                      style=["margin:0;font-size:0.875rem;line-height:1.65"],
+                      render_prose_spans(clause.spans, emit),
+                    )
+                }
+                @html.div(class=block_class, [
                   @html.div(
                     style=[
-                      "font-size:0.75rem;font-weight:600;color:var(--mc-good)",
+                      "display:flex;justify-content:space-between;font-family:var(--mc-mono);font-size:0.6875rem",
                     ],
-                    "✓ Normalized & Rego passing — live state updated across Plan and Build.",
-                  )
-                } else {
-                  @html.div(
-                    style=["font-size:0.75rem;color:var(--mc-wait)"],
-                    "! \{active_item.warnings.count()} findings blocking Verify Gate — normalize CC# in the Reading Companion.",
-                  )
-                },
-              ],
+                    [
+                      @html.strong(
+                        style=["color:\{heading_color}"],
+                        "\{clause.change_kind} · \{clause.id}",
+                      ),
+                      @html.span(
+                        style=["color:var(--rui-muted-foreground)"],
+                        clause.ears_kind,
+                      ),
+                    ],
+                  ),
+                  body_node,
+                  if clause.id == "LOG-019" {
+                    if fixed {
+                      @html.div(
+                        style=[
+                          "font-size:0.75rem;font-weight:600;color:var(--mc-good)",
+                        ],
+                        "✓ Normalized & Rego passing — live state updated across Plan and Build.",
+                      )
+                    } else {
+                      @html.div(
+                        style=["font-size:0.75rem;color:var(--mc-wait)"],
+                        "! \{active_item.warnings.count()} findings blocking Verify Gate — normalize CC# in the Reading Companion.",
+                      )
+                    }
+                  } else {
+                    @html.nothing
+                  },
+                ])
+              })
+              .to_array(),
             ),
           ])
         Proposal | Design | Adr | Kb | Tasks =>
@@ -1427,7 +1392,7 @@ fn review_perspective(
             @html.fragment(
               content.preview_paragraphs
               .iter()
-              .mapi((idx, para) => {
+              .mapi((idx, spans) => {
                 @html.div(class="mc-delta-block added", [
                   @html.span(
                     style=[
@@ -1439,7 +1404,7 @@ fn review_perspective(
                     style=[
                       "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
                     ],
-                    para,
+                    render_prose_spans(spans, emit),
                   ),
                 ])
               })
