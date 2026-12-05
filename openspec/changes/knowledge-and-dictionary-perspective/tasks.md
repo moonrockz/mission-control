@@ -11,5 +11,5 @@
 
 ## 3. Bundle, browser tests, review, and archive
 
-- [ ] 3.1 Run `mise run format`, `mise exec -- moon info apps/web --target js`, and `mise run web:bundle` to update `apps/web/pkg.generated.mbti` and `pkgs/server/ui/bundle.mbt`, and verify `mise run lint` and `mise run validate` pass.
+- [x] 3.1 Run `mise run format`, `mise exec -- moon info apps/web --target js`, and `mise run web:bundle` to update `apps/web/pkg.generated.mbti` and `pkgs/server/ui/bundle.mbt`, and verify `mise run lint` and `mise run validate` pass.
 - [ ] 3.2 Expand `tests/launch-browser/launch.spec.cjs` to cover switching to `Knowledge` (`4`), filtering and inspecting Data Dictionary concepts (`Turtle`/`JSON-LD`), adding a local concept, jumping from Review Concept Peek to Dictionary, resolving Prose Term Audit items, and browsing Knowledge Base documents, and verify `mise run test -- js` and `mise run test:browser` pass.
