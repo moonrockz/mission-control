@@ -18,10 +18,13 @@ keywords = [ "mission-control", "rabbita", "web", "ui" ]
 
 import {
   "moonrockz/mission-control-contracts@0.6.0",
-  "moonbit-community/rabbita@0.17.2",
+  "moonbit-community/rabbita@0.18.0",
   "moonbit-community/rui@0.5.3",
   "moonbit-community/proton_client@0.11.1",
   "moonbit-community/proton_contract@0.11.1",
   "moonbit-community/proton_rabbita@0.11.1",
   "moonrockz/signalr@0.15.0",
+  "moonbitlang/editor@0.4.6",
+  "bobzhang/codemirror@0.3.0",
+  "bobzhang/codemirror-lang@0.1.1",
 }

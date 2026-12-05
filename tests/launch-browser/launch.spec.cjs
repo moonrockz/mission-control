@@ -407,12 +407,21 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await page.getByRole("button", { name: "Navigate Forward" }).click();
   await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
 
-  // Full-page Settings opens Workflow Studio, closes on Escape even from the textarea, and persists theme.
+  // Full-page Settings opens Workflow Studio with CodeMirror, closes on Escape from the editor, and persists theme.
   await page.getByRole("button", { name: "Open Settings" }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
   await page.getByRole("button", { name: /Workflow Studio/ }).first().click();
   await page.getByRole("button", { name: "+ Add Security Gate" }).click();
   await expect(page.getByText("Valid workflow · 6 states · 0 errors")).toBeVisible();
+  const studioCm = page.locator("#mc-studio-editor-host .CodeMirror");
+  await expect(studioCm).toBeVisible();
+  await expect(studioCm.locator(".CodeMirror-code .CodeMirror-linenumber").first()).toHaveText("1");
+  await expect(studioCm.locator(".cm-keyword").first()).toBeVisible();
+  await page.getByRole("button", { name: "BPMN XML", exact: true }).click();
+  await expect(studioCm.locator(".cm-tag").first()).toBeVisible();
+  await page.getByRole("button", { name: "Artifact YAML", exact: true }).click();
+  await expect(studioCm.locator(".cm-atom, .cm-string").first()).toBeVisible();
+  await page.getByRole("button", { name: "Mermaid", exact: true }).last().click();
   const studioSource = page.getByRole("textbox", { name: "Workflow Studio diagram source" });
   await studioSource.focus();
   await page.keyboard.press("Escape");
@@ -559,12 +568,17 @@ test("Knowledge perspective supports Data Dictionary inspection, local concept a
   await expect(idemBtn).toBeVisible();
   await idemBtn.click();
 
-  // Serialization switch shows valid Turtle and JSON-LD.
+  // Serialization switch shows syntax-highlighted Turtle and JSON-LD via moonbitlang/editor.
   await page.getByRole("button", { name: "Turtle", exact: true }).click();
-  await expect(page.getByLabel("Concept Turtle source")).toContainText("@prefix skos:");
-  await expect(page.getByLabel("Concept Turtle source")).toContainText("Idempotency Key");
+  const turtleView = page.getByLabel("Concept Turtle source");
+  await expect(turtleView).toContainText("@prefix skos:");
+  await expect(turtleView).toContainText("Idempotency Key");
+  await expect(turtleView.locator(".moonbit-gutter").first()).toBeVisible();
+  await expect(turtleView.locator(".mtk3, .mtk5, .mtk9").first()).toBeVisible();
   await page.getByRole("button", { name: "JSON-LD", exact: true }).click();
-  await expect(page.getByLabel("Concept JSON-LD source")).toContainText("\"@type\": \"skos:Concept\"");
+  const jsonLdView = page.getByLabel("Concept JSON-LD source");
+  await expect(jsonLdView).toContainText("\"@type\": \"skos:Concept\"");
+  await expect(jsonLdView.locator(".mtk5").first()).toBeVisible();
   await page.getByRole("button", { name: "Structured", exact: true }).click();
 
   // Adding a local concept while a search query is active clears the query and reveals the new term.

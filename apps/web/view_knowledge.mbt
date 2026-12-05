@@ -353,18 +353,18 @@ fn dictionary_workbench(
         ),
       ])
     DictTurtle =>
-      @html.pre(
-        class="mc-code-block",
-        style=["margin:0"],
-        attrs=@html.Attrs::build().aria_label("Concept Turtle source"),
+      code_viewer(
         concept.to_turtle(lookup),
+        lang=Turtle,
+        label="Concept Turtle source",
+        copy_id="mc-copy-concept-turtle",
       )
     DictJsonLd =>
-      @html.pre(
-        class="mc-code-block",
-        style=["margin:0"],
-        attrs=@html.Attrs::build().aria_label("Concept JSON-LD source"),
+      code_viewer(
         concept.to_json_ld(lookup),
+        lang=JsonLd,
+        label="Concept JSON-LD source",
+        copy_id="mc-copy-concept-jsonld",
       )
   }
 
@@ -748,41 +748,13 @@ fn kb_workbench(
           .to_array(),
         ),
       ])
-    KbSource => {
-      let numbered = doc.source_lines
-        .iter()
-        .mapi((idx, line) => {
-          @html.div(
-            style=[
-              "display:grid;grid-template-columns:2.25rem minmax(0,1fr);gap:0.75rem;align-items:baseline",
-            ],
-            [
-              @html.span(
-                style=[
-                  "text-align:right;user-select:none;color:var(--rui-muted-foreground);opacity:0.65",
-                ],
-                "\{idx + 1}",
-              ),
-              @html.span(
-                style=["white-space:pre-wrap;overflow-wrap:anywhere"],
-                if line.is_empty() {
-                  " "
-                } else {
-                  line
-                },
-              ),
-            ],
-          )
-        })
-        .to_array()
-      @html.div(
-        class="mc-code-block",
-        attrs=@html.Attrs::build().aria_label(
-          "Line-numbered knowledge base source",
-        ),
-        numbered,
+    KbSource =>
+      code_viewer(
+        doc.source_lines.iter().join("\n"),
+        lang=Markdown,
+        label="Line-numbered knowledge base source",
+        copy_id="mc-copy-kb-source",
       )
-    }
   }
 
   let incoming = all_docs.filter(other => {

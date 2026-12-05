@@ -235,7 +235,13 @@ fn settings_workflow_tab(
               ),
             ],
           ),
-          @html.pre(class="mc-code-block", style=["margin:0"], ws.config_yaml()),
+          code_viewer(
+            ws.config_yaml(),
+            lang=Yaml,
+            label="Effective project configuration YAML",
+            copy_id="mc-copy-config-yaml",
+            compact=true,
+          ),
         ],
       ),
     ],
@@ -450,19 +456,7 @@ fn settings_studio_tab(
                 ]),
               ],
             ),
-            @html.textarea(
-              class="mc-code-block",
-              style=[
-                "margin:0;border:0;border-radius:0;flex:1;min-height:11rem;resize:vertical;outline:none;color:var(--rui-foreground)",
-              ],
-              value=ws.studio_source(),
-              read_only=!has_project,
-              attrs=enabled_attrs(has_project)
-                .aria_label("Workflow Studio diagram source")
-                .spellcheck(false),
-              on_input=@cmd.Emit(text => emit(StudioSourceEdited(text))),
-              @html.nothing,
-            ),
+            studio_editor_host_view(editable=has_project),
           ],
         ),
       ],
@@ -1014,10 +1008,12 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                 style=[text_style, "margin:0;font-size:0.75rem"],
                 "No configured mounts for this workspace. Add a mount in `mission-control.toml` to attach shared knowledge bases or dictionaries:",
               ),
-              @html.pre(
-                class="mc-code-block",
-                style=["margin:0"],
+              code_viewer(
                 mount_example_toml,
+                lang=Toml,
+                label="Example mission-control.toml mount configuration",
+                copy_id="mc-copy-mount-toml",
+                compact=true,
               ),
             ])
           } else {

@@ -342,6 +342,20 @@ fn build_theme_tokens() -> String {
     "--mc-wait-surface:\{light_dark_rgba(l.wait, l.wait_surface_alpha, d.wait, d.wait_surface_alpha)}",
     "--mc-bad-fg:\{light_dark_rgb(l.bad_fg, d.bad_fg)}",
     "--mc-code-bg:\{light_dark_rgb(l.code_bg, d.code_bg)}",
+    "--vscode-editor-foreground:var(--rui-foreground)",
+    "--vscode-editor-background:var(--mc-code-bg)",
+    "--vscode-editorLineNumber-foreground:var(--rui-muted-foreground)",
+    "--vscode-token-keyword:light-dark(#af00db,#c586c0)",
+    "--vscode-token-variable:light-dark(#001080,#9cdcfe)",
+    "--vscode-token-string:light-dark(#a31515,#ce9178)",
+    "--vscode-token-number:light-dark(#098658,#b5cea8)",
+    "--vscode-token-comment:light-dark(#008000,#6a9955)",
+    "--vscode-token-punctuation:light-dark(#3b4252,#d4d4d4)",
+    "--vscode-token-type:light-dark(#267f99,#4ec9b0)",
+    "--vscode-token-function:light-dark(#795e26,#dcdcaa)",
+    "--vscode-token-string-escape:light-dark(#ee0000,#d7ba7d)",
+    "--vscode-token-regexp:light-dark(#811f3f,#d16969)",
+    "--vscode-token-invalid:light-dark(#cd3131,#f44747)",
   ].join(";")
 }
 

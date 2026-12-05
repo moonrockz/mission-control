@@ -343,7 +343,13 @@ fn empty_workspace_view(
             style=[text_style],
             "This repository has no attached workspaces yet. Add an existing checkout folder or create a new Git worktree to open Plan, Build, Review, and Knowledge perspectives.",
           ),
-          @html.pre(class="mc-code-block", command_hint),
+          code_viewer(
+            command_hint,
+            lang=Shell,
+            label="Git worktree creation command",
+            copy_id="mc-copy-worktree-cmd",
+            compact=true,
+          ),
           @html.div(style=["display:flex;gap:0.5rem;flex-wrap:wrap"], [
             @rui.button(
               size=Sm,
@@ -1442,39 +1448,13 @@ fn review_perspective(
     .to_array()
 
   let doc_body = match read_mode {
-    Source => {
-      let numbered = content.source_lines
-        .iter()
-        .mapi((idx, line) => {
-          @html.div(
-            style=[
-              "display:grid;grid-template-columns:2.25rem minmax(0,1fr);gap:0.75rem;align-items:baseline",
-            ],
-            [
-              @html.span(
-                style=[
-                  "text-align:right;user-select:none;color:var(--rui-muted-foreground);opacity:0.65",
-                ],
-                "\{idx + 1}",
-              ),
-              @html.span(
-                style=["white-space:pre-wrap;overflow-wrap:anywhere"],
-                if line.is_empty() {
-                  " "
-                } else {
-                  line
-                },
-              ),
-            ],
-          )
-        })
-        .to_array()
-      @html.div(
-        class="mc-code-block",
-        attrs=@html.Attrs::build().aria_label("Line-numbered document source"),
-        numbered,
+    Source =>
+      code_viewer(
+        content.source_lines.iter().join("\n"),
+        lang=Markdown,
+        label="Line-numbered document source",
+        copy_id="mc-copy-review-source",
       )
-    }
     Preview =>
       @html.div(style=["display:flex;flex-direction:column;gap:1rem"], [
         @html.p(

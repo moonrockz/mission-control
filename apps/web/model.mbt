@@ -2193,5 +2193,7 @@ pub fn update(
   connection : Connection,
 ) -> (Model, @cmd.Cmd) {
   let (next, effects) = step(model, msg)
-  (next, @cmd.batch(effects.map(effect => effect.command(emit, connection))))
+  let cmds = effects.map(effect => effect.command(emit, connection))
+  cmds.push(sync_studio_editor_cmd(next, emit))
+  (next, @cmd.batch(cmds))
 }
