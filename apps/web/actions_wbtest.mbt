@@ -57,8 +57,8 @@ test "the actions are the projects of the list and then the commands" {
   view.send(HashChanged(ProjectRoute(id(2))))
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
-    "Switch to Build", "Switch to Review", "-Navigate Back", "-Navigate Forward",
-    "Open Settings", "Hide primary sidebar", "Stop Mission Control",
+    "Switch to Build", "Switch to Review", "Switch to Knowledge", "-Navigate Back",
+    "-Navigate Forward", "Open Settings", "Hide primary sidebar", "Stop Mission Control",
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(ProjectRoute(id(99))))
@@ -73,16 +73,16 @@ test "an action that needs the server is disabled with no connection" {
     view.send(ConnectionChanged(state))
     assert_eq(titles(view), [
       "research", "docs", "-Add project…", "-Remove project from list", "Switch to Plan",
-      "Switch to Build", "Switch to Review", "-Navigate Back", "-Navigate Forward",
-      "Open Settings", "Hide primary sidebar", "-Stop Mission Control",
+      "Switch to Build", "Switch to Review", "Switch to Knowledge", "-Navigate Back",
+      "-Navigate Forward", "Open Settings", "Hide primary sidebar", "-Stop Mission Control",
     ])
   }
   view.send(ConnectionChanged(Connected))
   // Back and Forward stay disabled until navigation history has entries.
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
-    "Switch to Build", "Switch to Review", "-Navigate Back", "-Navigate Forward",
-    "Open Settings", "Hide primary sidebar", "Stop Mission Control",
+    "Switch to Build", "Switch to Review", "Switch to Knowledge", "-Navigate Back",
+    "-Navigate Forward", "Open Settings", "Hide primary sidebar", "Stop Mission Control",
   ])
 }
 
@@ -93,6 +93,7 @@ test "the projects and the commands are two groups" {
   assert_eq(actions(view.model).map(Action::group), [
     Projects,
     Projects,
+    Commands,
     Commands,
     Commands,
     Commands,

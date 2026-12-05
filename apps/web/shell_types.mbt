@@ -12,6 +12,8 @@ pub(all) enum Perspective {
   Build
   /// Editorial reader with inline concept peek and sign-off.
   Review
+  /// Data Dictionary (RDF/SKOS/SHACL) and Knowledge Base workbench.
+  Knowledge
 }
 
 ///|
@@ -27,7 +29,171 @@ pub fn Perspective::label(self : Perspective) -> String {
     Plan => "Plan"
     Build => "Build"
     Review => "Review"
+    Knowledge => "Knowledge"
   }
+}
+
+///|
+/// Active sub-view inside the Knowledge perspective.
+#derive(Eq, Debug)
+pub(all) enum KnowledgeView {
+  Dictionary
+  KnowledgeBase
+}
+
+///|
+pub extend KnowledgeView with Eq::{equal, not_equal}
+
+///|
+pub extend KnowledgeView with @debug.Debug::{to_repr}
+
+///|
+/// Display format for one Data Dictionary concept in Knowledge.
+#derive(Eq, Debug)
+pub(all) enum DictFormat {
+  DictStructured
+  DictTurtle
+  DictJsonLd
+}
+
+///|
+pub extend DictFormat with Eq::{equal, not_equal}
+
+///|
+pub extend DictFormat with @debug.Debug::{to_repr}
+
+///|
+/// Named graph filter inside the Data Dictionary view.
+#derive(Eq, Debug)
+pub(all) enum NamedGraphFilter {
+  AllGraphs
+  MountedPciGraph
+  LocalPaymentsGraph
+}
+
+///|
+pub extend NamedGraphFilter with Eq::{equal, not_equal}
+
+///|
+pub extend NamedGraphFilter with @debug.Debug::{to_repr}
+
+///|
+pub fn NamedGraphFilter::label(self : NamedGraphFilter) -> String {
+  match self {
+    AllGraphs => "All Graphs"
+    MountedPciGraph => "Mounted PCI (RO)"
+    LocalPaymentsGraph => "Local Payments"
+  }
+}
+
+///|
+/// Whether a named graph is mounted read-only or writable in the workspace.
+#derive(Eq, Debug)
+pub(all) enum GraphAccess {
+  ReadOnly
+  LocalWritable
+}
+
+///|
+pub extend GraphAccess with Eq::{equal, not_equal}
+
+///|
+pub extend GraphAccess with @debug.Debug::{to_repr}
+
+///|
+/// Source filter inside the Knowledge Base browser.
+#derive(Eq, Debug)
+pub(all) enum KbSourceFilter {
+  AllKbSources
+  LocalOkf
+  MountedRo
+}
+
+///|
+pub extend KbSourceFilter with Eq::{equal, not_equal}
+
+///|
+pub extend KbSourceFilter with @debug.Debug::{to_repr}
+
+///|
+pub fn KbSourceFilter::label(self : KbSourceFilter) -> String {
+  match self {
+    AllKbSources => "All Sources"
+    LocalOkf => "Local OKF"
+    MountedRo => "Mounted RO"
+  }
+}
+
+///|
+/// Reading mode for a Knowledge Base document.
+#derive(Eq, Debug)
+pub(all) enum KbReadMode {
+  KbPreview
+  KbSource
+}
+
+///|
+pub extend KbReadMode with Eq::{equal, not_equal}
+
+///|
+pub extend KbReadMode with @debug.Debug::{to_repr}
+
+///|
+/// A validated preferred label for a local SKOS concept (1..=60 printable chars).
+#derive(Eq, Debug)
+pub struct ConceptLabel {
+  priv text : String
+}
+
+///|
+pub extend ConceptLabel with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptLabel with @debug.Debug::{to_repr}
+
+///|
+pub fn ConceptLabel::parse(raw : String) -> ConceptLabel? {
+  let trimmed = raw.trim().to_owned()
+  let count = trimmed.iter().count()
+  if count < 1 || count > 60 || has_control_char(trimmed) {
+    None
+  } else {
+    Some({ text: trimmed, })
+  }
+}
+
+///|
+pub fn ConceptLabel::as_str(self : ConceptLabel) -> String {
+  self.text
+}
+
+///|
+/// A validated definition for a local SKOS concept (1..=240 printable chars).
+#derive(Eq, Debug)
+pub struct ConceptDefinition {
+  priv text : String
+}
+
+///|
+pub extend ConceptDefinition with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptDefinition with @debug.Debug::{to_repr}
+
+///|
+pub fn ConceptDefinition::parse(raw : String) -> ConceptDefinition? {
+  let trimmed = raw.trim().to_owned()
+  let count = trimmed.iter().count()
+  if count < 1 || count > 240 || has_control_char(trimmed) {
+    None
+  } else {
+    Some({ text: trimmed, })
+  }
+}
+
+///|
+pub fn ConceptDefinition::as_str(self : ConceptDefinition) -> String {
+  self.text
 }
 
 ///|
@@ -869,6 +1035,7 @@ pub struct NavTarget {
   perspective : Perspective
   plan_view : PlanView
   review_doc : ReviewDocId
+  knowledge_view : KnowledgeView
 }
 
 ///|
@@ -884,8 +1051,9 @@ pub fn NavTarget::NavTarget(
   perspective~ : Perspective,
   plan_view~ : PlanView,
   review_doc~ : ReviewDocId,
+  knowledge_view~ : KnowledgeView = Dictionary,
 ) -> NavTarget {
-  { route, perspective, plan_view, review_doc, }
+  { route, perspective, plan_view, review_doc, knowledge_view, }
 }
 
 ///|

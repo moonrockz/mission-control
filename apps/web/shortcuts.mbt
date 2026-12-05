@@ -73,6 +73,7 @@ pub fn Shortcut::of_key(
         "1" => Some(SwitchPerspective(Plan))
         "2" => Some(SwitchPerspective(Build))
         "3" => Some(SwitchPerspective(Review))
+        "4" => Some(SwitchPerspective(Knowledge))
         _ => None
       }
     }
@@ -102,6 +103,7 @@ fn Shortcut::text(self : Shortcut, mac~ : Bool) -> String {
     (SwitchPerspective(Plan), _) => "1"
     (SwitchPerspective(Build), _) => "2"
     (SwitchPerspective(Review), _) => "3"
+    (SwitchPerspective(Knowledge), _) => "4"
     (DismissOverlay, _) => "Esc"
   }
 }
@@ -119,6 +121,7 @@ fn Shortcut::aria(self : Shortcut, mac~ : Bool) -> String {
     (SwitchPerspective(Plan), _) => "1"
     (SwitchPerspective(Build), _) => "2"
     (SwitchPerspective(Review), _) => "3"
+    (SwitchPerspective(Knowledge), _) => "4"
     (DismissOverlay, _) => "Escape"
   }
 }

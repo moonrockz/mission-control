@@ -10,6 +10,7 @@ fn Perspective::tab_id(self : Perspective) -> String {
     Plan => "mc-tab-plan"
     Build => "mc-tab-build"
     Review => "mc-tab-review"
+    Knowledge => "mc-tab-knowledge"
   }
 }
 
@@ -22,19 +23,21 @@ fn Perspective::move_tab(self : Perspective, key : String) -> Perspective? {
         match self {
           Plan => Build
           Build => Review
-          Review => Plan
+          Review => Knowledge
+          Knowledge => Plan
         },
       )
     "ArrowLeft" =>
       Some(
         match self {
-          Plan => Review
+          Plan => Knowledge
           Build => Plan
           Review => Build
+          Knowledge => Review
         },
       )
     "Home" => Some(Plan)
-    "End" => Some(Review)
+    "End" => Some(Knowledge)
     _ => None
   }
 }
@@ -56,6 +59,7 @@ fn workflow_item_trigger_id(
       }
     Build => "build"
     Review => "review"
+    Knowledge => "knowledge"
   }
   "mc-item-\{view_key}-\{item_id.key()}"
 }
@@ -124,6 +128,7 @@ fn shell_top_bar(
         perspective_button(Plan, "1", model, emit, mac~),
         perspective_button(Build, "2", model, emit, mac~),
         perspective_button(Review, "3", model, emit, mac~),
+        perspective_button(Knowledge, "4", model, emit, mac~),
       ],
     )
   } else {
@@ -559,6 +564,7 @@ fn shell_project_view(
                 "Click any row to inspect gates",
               )
             Review => read_mode_switch(model.read_mode, emit)
+            Knowledge => @html.nothing
           },
         ),
         (
@@ -578,8 +584,11 @@ fn shell_project_view(
     Plan => plan_perspective(project, ws, model.plan_view, emit)
     Build => build_perspective(ws, emit)
     Review => review_perspective(ws, model.review_doc, model.read_mode, emit)
+    Knowledge => @html.nothing
   }
-  let inspector = if ws.inspector_open() && model.perspective != Review {
+  let inspector = if ws.inspector_open() &&
+    model.perspective != Review &&
+    model.perspective != Knowledge {
     floating_inspector(ws, emit)
   } else {
     @html.nothing

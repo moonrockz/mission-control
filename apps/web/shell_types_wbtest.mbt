@@ -286,6 +286,29 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
   )
   assert_eq(
     Shortcut::of_key(
+      key="4",
+      code="Digit4",
+      ctrl=false,
+      alt=false,
+      meta=false,
+      shift=false,
+      composing=false,
+      mac=false,
+    ),
+    Some(SwitchPerspective(Knowledge)),
+  )
+  assert_eq(ConceptLabel::parse(""), None)
+  assert_eq(
+    ConceptLabel::parse("  Merchant Id  ").map(l => l.as_str()),
+    Some("Merchant Id"),
+  )
+  assert_eq(ConceptDefinition::parse("   "), None)
+  assert_eq(
+    ConceptDefinition::parse("Unique processor identifier.").map(d => d.as_str()),
+    Some("Unique processor identifier."),
+  )
+  assert_eq(
+    Shortcut::of_key(
       key="1",
       code="Digit1",
       ctrl=false,

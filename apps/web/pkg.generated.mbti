@@ -308,6 +308,16 @@ pub fn ConceptCard::not_equal(Self, Self) -> Bool
 pub fn ConceptCard::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct ConceptDefinition {
+  // private fields
+}
+pub fn ConceptDefinition::as_str(Self) -> String
+pub fn ConceptDefinition::equal(Self, Self) -> Bool
+pub fn ConceptDefinition::not_equal(Self, Self) -> Bool
+pub fn ConceptDefinition::parse(String) -> Self?
+pub fn ConceptDefinition::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ConceptId {
   Pan
   DeprecatedCc
@@ -326,6 +336,16 @@ pub fn ConceptIri::as_str(Self) -> String
 pub fn ConceptIri::equal(Self, Self) -> Bool
 pub fn ConceptIri::not_equal(Self, Self) -> Bool
 pub fn ConceptIri::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ConceptLabel {
+  // private fields
+}
+pub fn ConceptLabel::as_str(Self) -> String
+pub fn ConceptLabel::equal(Self, Self) -> Bool
+pub fn ConceptLabel::not_equal(Self, Self) -> Bool
+pub fn ConceptLabel::parse(String) -> Self?
+pub fn ConceptLabel::to_repr(Self) -> @debug.Repr
 
 pub struct Connection {
   client : @proton_client.Client
@@ -368,6 +388,16 @@ pub(all) enum DialogElement {
 pub fn DialogElement::equal(Self, Self) -> Bool
 pub fn DialogElement::not_equal(Self, Self) -> Bool
 pub fn DialogElement::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DictFormat {
+  DictStructured
+  DictTurtle
+  DictJsonLd
+}
+pub fn DictFormat::equal(Self, Self) -> Bool
+pub fn DictFormat::not_equal(Self, Self) -> Bool
+pub fn DictFormat::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Direction {
@@ -476,6 +506,44 @@ pub fn Grade::equal(Self, Self) -> Bool
 pub fn Grade::label(Self) -> String
 pub fn Grade::not_equal(Self, Self) -> Bool
 pub fn Grade::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphAccess {
+  ReadOnly
+  LocalWritable
+}
+pub fn GraphAccess::equal(Self, Self) -> Bool
+pub fn GraphAccess::not_equal(Self, Self) -> Bool
+pub fn GraphAccess::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KbReadMode {
+  KbPreview
+  KbSource
+}
+pub fn KbReadMode::equal(Self, Self) -> Bool
+pub fn KbReadMode::not_equal(Self, Self) -> Bool
+pub fn KbReadMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KbSourceFilter {
+  AllKbSources
+  LocalOkf
+  MountedRo
+}
+pub fn KbSourceFilter::equal(Self, Self) -> Bool
+pub fn KbSourceFilter::label(Self) -> String
+pub fn KbSourceFilter::not_equal(Self, Self) -> Bool
+pub fn KbSourceFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KnowledgeView {
+  Dictionary
+  KnowledgeBase
+}
+pub fn KnowledgeView::equal(Self, Self) -> Bool
+pub fn KnowledgeView::not_equal(Self, Self) -> Bool
+pub fn KnowledgeView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct MockupWorkspace {
@@ -646,6 +714,17 @@ pub(all) enum Msg {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum NamedGraphFilter {
+  AllGraphs
+  MountedPciGraph
+  LocalPaymentsGraph
+}
+pub fn NamedGraphFilter::equal(Self, Self) -> Bool
+pub fn NamedGraphFilter::label(Self) -> String
+pub fn NamedGraphFilter::not_equal(Self, Self) -> Bool
+pub fn NamedGraphFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct NavHistory {
   // private fields
 }
@@ -671,8 +750,9 @@ pub struct NavTarget {
   perspective : Perspective
   plan_view : PlanView
   review_doc : ReviewDocId
+  knowledge_view : KnowledgeView
 }
-pub fn NavTarget::NavTarget(route~ : Route, perspective~ : Perspective, plan_view~ : PlanView, review_doc~ : ReviewDocId) -> Self
+pub fn NavTarget::NavTarget(route~ : Route, perspective~ : Perspective, plan_view~ : PlanView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
 pub fn NavTarget::equal(Self, Self) -> Bool
 pub fn NavTarget::not_equal(Self, Self) -> Bool
 pub fn NavTarget::project(Self) -> @app.ProjectId?
@@ -684,6 +764,7 @@ pub(all) enum Perspective {
   Plan
   Build
   Review
+  Knowledge
 }
 pub fn Perspective::equal(Self, Self) -> Bool
 pub fn Perspective::label(Self) -> String
