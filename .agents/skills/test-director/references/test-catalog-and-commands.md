@@ -96,9 +96,43 @@ MISSION_CONTROL_TEST_CLI="$(pwd)/_build/native/release/build/moonrockz/mission-c
 mise exec -- playwright test -c tests/launch-browser/playwright.config.cjs --project=chromium -g "<pattern>"
 ```
 
+## Capability-focused commands (`Focused` mode)
+
+Use these commands after the user explicitly opts into `Focused` mode for a selected capability set (full unit, boundary, multi-target law, and in-process acceptance rigor for that capability without full integration or E2E):
+
+```shell
+# Verify a multi-target library capability (example: OKF + EARS)
+for target in wasm wasm-gc js native; do
+  mise exec -- moon check pkgs/ears pkgs/okf/core --deny-warn --target "$target"
+  mise exec -- moon test pkgs/ears pkgs/okf/core tests/ears-laws tests/okf-laws --target "$target"
+done
+for target in js native; do
+  mise exec -- moon test tests/ears-acceptance tests/okf-acceptance --target "$target"
+done
+
+# Verify the web UI state, theme, assets, and views capability (without Playwright E2E)
+mise exec -- moon check apps/web apps/web/theme apps/web/assets apps/web/ui apps/web/diagrams apps/web/state apps/web/chrome apps/web/plan apps/web/build apps/web/review apps/web/knowledge apps/web/settings --deny-warn --target js
+mise exec -- moon test apps/web/theme apps/web/assets apps/web/state tests/web-laws --target js
+mise run validate:web-assets
+
+# Verify workspace & server core capability (without real-process launch or browser E2E)
+for target in wasm wasm-gc js native; do
+  mise exec -- moon test pkgs/contracts/app pkgs/server/core tests/workspace-laws tests/launch-laws --target "$target"
+done
+mise exec -- moon test tests/workspace-acceptance --target native
+
+# Verify CLI command parsing & JSONL contract capability (without real-process launch E2E)
+for target in js native; do
+  mise exec -- moon test apps/cli/command apps/cli/request apps/cli/output tests/cli-laws tests/cli-acceptance --target "$target"
+done
+
+# Verify OpenSpec changes for the selected capability (when specs changed)
+mise run validate:openspec
+```
+
 ## Strict mode and CI parity commands
 
-Use these commands for default `Strict` verification, pre-push checks, and graduation from `Rapid Prototyping`:
+Use these commands for default `Strict` verification, pre-push checks, and graduation from `Focused` or `Rapid Prototyping`:
 
 ```shell
 # Refresh embedded web SVG/CSS assets and server UI bundle (when apps/web or its deps changed)

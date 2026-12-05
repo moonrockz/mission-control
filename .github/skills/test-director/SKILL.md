@@ -1,6 +1,6 @@
 ---
 name: test-director
-description: Directs Mission Control testing strategy, verification mode selection (Strict default vs. opt-in Rapid Prototyping), and test execution discipline.
+description: Directs Mission Control testing strategy, verification mode selection (Strict default vs. opt-in Focused or Rapid Prototyping), and test execution discipline.
 ---
 
 # Test director

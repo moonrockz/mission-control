@@ -1,6 +1,6 @@
 # Non-Negotiable Testing Invariants
 
-These rules apply in **every** verification mode (`Strict`, `Rapid Prototyping`, and any future mode). Never relax them for speed or convenience.
+These rules apply in **every** verification mode (`Strict`, `Focused`, `Rapid Prototyping`, and any future mode). Never relax them for speed or convenience.
 
 ## 1. Real behavioral correctness
 
@@ -41,6 +41,6 @@ These rules apply in **every** verification mode (`Strict`, `Rapid Prototyping`,
 ## 6. Explicit mode signaling and graduation
 
 - `Strict` is always the default mode.
-- Enter `Rapid Prototyping` only on an explicit user signal. Agents must never silently downgrade the verification level on their own.
-- When working in `Rapid Prototyping` mode, explicitly list the narrowed checks you ran and every check you deferred.
+- Enter `Focused` or `Rapid Prototyping` only on an explicit user signal. Agents must never silently downgrade the verification level on their own.
+- When working in `Focused` or `Rapid Prototyping` mode, explicitly list the selected capability set or slice, the checks you ran, and every check you deferred.
 - Graduate back to `Strict` mode before pushing to a pull request, merging, or ticking an OpenSpec task complete.

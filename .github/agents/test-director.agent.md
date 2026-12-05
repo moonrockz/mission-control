@@ -1,6 +1,6 @@
 ---
 name: test-director
-description: Directs Mission Control testing strategy, verification mode selection (Strict default vs. opt-in Rapid Prototyping), and test execution, following CODING_STANDARDS.md, AGENTS.md, and .agents/skills/test-director/SKILL.md.
+description: Directs Mission Control testing strategy, verification mode selection (Strict default vs. opt-in Focused or Rapid Prototyping), and test execution, following CODING_STANDARDS.md, AGENTS.md, and .agents/skills/test-director/SKILL.md.
 tools: ["read", "edit", "search", "execute"]
 ---
 

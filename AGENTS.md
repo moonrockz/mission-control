@@ -11,7 +11,7 @@ Keep context focused by reading these references when your task enters their are
 | Writing, designing, or refactoring MoonBit code, tests, or `.mbtx` scripts | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 | MoonBit language syntax, `moon` / `moon ide` tooling, or `.mbt.md` / `.mbtx` conventions | [.agents/skills/moonbit-agent-guide/SKILL.md](.agents/skills/moonbit-agent-guide/SKILL.md) |
 | Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) |
-| Planning or running tests, choosing Strict vs. Rapid Prototyping mode, or locating test suites | [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) |
+| Planning or running tests, choosing verification modes (Strict, Focused, Rapid Prototyping), or locating test suites | [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) |
 | Working inside `apps/web/` (Rabbita UI sub-packages, purity, SVG assets, bundle) | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
 | Visual direction, typography, and aesthetic craft for web UI | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
@@ -93,7 +93,7 @@ For web UI work in `apps/web/`, read [apps/web/AGENTS.md](apps/web/AGENTS.md) an
 
 ## Test director agent
 
-For testing strategy, mode selection, and verification commands, read [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md). `Strict` mode is always the default; `Rapid Prototyping` mode requires an explicit user signal and must graduate back to `Strict` mode before a pull request, merge, or ticked OpenSpec task. `.agents/skills/test-director/` is the single source of truth for Mission Control testing discipline (routing non-negotiable invariants, Strict mode gates, Rapid Prototyping inner-loop rules, and the suite/command catalog to `.agents/skills/test-director/references/*`). Every agent wrapper and per-tool skill only points to those files; change rules only under `.agents/skills/test-director/`.
+For testing strategy, mode selection, and verification commands, read [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md). `Strict` mode is always the default; opt-in `Focused` mode (selected capability set without full integration/E2E) and `Rapid Prototyping` mode (fast inner loop) require an explicit user signal and must graduate back to `Strict` mode before a pull request, merge, or ticked OpenSpec task. `.agents/skills/test-director/` is the single source of truth for Mission Control testing discipline (routing non-negotiable invariants, Strict mode gates, Focused capability rules, Rapid Prototyping inner-loop rules, and the suite/command catalog to `.agents/skills/test-director/references/*`). Every agent wrapper and per-tool skill only points to those files; change rules only under `.agents/skills/test-director/`.
 
 | Agent | Test director agent | Test director skill |
 | --- | --- | --- |
