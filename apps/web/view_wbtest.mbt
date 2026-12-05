@@ -209,13 +209,23 @@ test "each button uses the action list" {
 test "perspectives and full-page settings render across all tabs without failing" {
   let view = connected_view()
   view.send(HashChanged(ProjectRoute(id(1))))
-  for perspective in [Perspective::Plan, Build, Review] {
+  for perspective in [Perspective::Plan, Build, Review, Knowledge] {
     view.send(ActionChosen(SetPerspective(perspective)))
     main_content(view.model, @cmd.Emit(_ => @cmd.none)) |> ignore
   }
   for pv in [PlanView::Board, StateMachine, Bpmn] {
     view.send(ActionChosen(SetPerspective(Plan)))
     view.send(PlanViewChosen(pv))
+    main_content(view.model, @cmd.Emit(_ => @cmd.none)) |> ignore
+  }
+  view.send(ActionChosen(SetPerspective(Knowledge)))
+  for fmt in [DictFormat::DictStructured, DictTurtle, DictJsonLd] {
+    view.send(DictFormatChosen(fmt))
+    main_content(view.model, @cmd.Emit(_ => @cmd.none)) |> ignore
+  }
+  view.send(KnowledgeViewChosen(KnowledgeBase))
+  for mode in [KbReadMode::KbPreview, KbSource] {
+    view.send(KbReadModeChosen(mode))
     main_content(view.model, @cmd.Emit(_ => @cmd.none)) |> ignore
   }
   for
@@ -230,6 +240,64 @@ test "perspectives and full-page settings render across all tabs without failing
     ] {
     settings_overlay(view.model, tab, @cmd.Emit(_ => @cmd.none)) |> ignore
   }
+}
+
+///|
+test "Review Concept Peek and Knowledge views wire dictionary and KB navigation messages" {
+  let view = connected_view()
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(ActionChosen(SetPerspective(Review)))
+  let mut review_open_dict = 0
+  main_content(
+    view.model,
+    @cmd.Emit(msg => {
+      if msg is OpenConceptInDictionary(_) {
+        review_open_dict += 1
+      }
+      @cmd.none
+    }),
+  )
+  |> ignore
+  assert_true(review_open_dict > 0)
+
+  view.send(ActionChosen(SetPerspective(Knowledge)))
+  let mut dict_submit = 0
+  let mut dict_audit = 0
+  let mut dict_backlink = 0
+  main_content(
+    view.model,
+    @cmd.Emit(msg => {
+      match msg {
+        DictConceptSubmitted => dict_submit += 1
+        TermAuditResolved(_) => dict_audit += 1
+        OpenBacklinkInReview(_, _) => dict_backlink += 1
+        _ => ()
+      }
+      @cmd.none
+    }),
+  )
+  |> ignore
+  assert_eq(dict_submit, 1)
+  assert_true(dict_audit >= 3)
+  assert_true(dict_backlink > 0)
+
+  view.send(KnowledgeViewChosen(KnowledgeBase))
+  let mut kb_term_jump = 0
+  let mut kb_doc_select = 0
+  main_content(
+    view.model,
+    @cmd.Emit(msg => {
+      match msg {
+        OpenConceptInDictionary(_) => kb_term_jump += 1
+        KbDocChosen(_) => kb_doc_select += 1
+        _ => ()
+      }
+      @cmd.none
+    }),
+  )
+  |> ignore
+  assert_true(kb_term_jump > 0)
+  assert_true(kb_doc_select > 0)
 }
 
 ///|

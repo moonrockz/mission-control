@@ -7,7 +7,7 @@
 
 ## 2. Knowledge perspective UI (`Data Dictionary` & `Knowledge Base`) and Review jump (`KD-4`)
 
-- [ ] 2.1 Create `apps/web/view_knowledge.mbt` rendering the 3-pane `Data Dictionary` workbench (Named Graph selector, search, SKOS concept tree, `+ Add local concept` form, `Structured | Turtle | JSON-LD` inspector, backlinks to Review, and live Prose Term Audit companion) and `Knowledge Base` browser (source filter, search, `Preview | Source` reader with clickable inline terms, and Link Neighborhood), wire `Knowledge` tab, `knowledge_view_switch`, and Review Concept Peek's `Open in Dictionary` button in `apps/web/view_shell.mbt`, add render tests in `apps/web/view_wbtest.mbt`, and verify with `mise exec -- moon test apps/web --target js`.
+- [x] 2.1 Create `apps/web/view_knowledge.mbt` rendering the 3-pane `Data Dictionary` workbench (Named Graph selector, search, SKOS concept tree, `+ Add local concept` form, `Structured | Turtle | JSON-LD` inspector, backlinks to Review, and live Prose Term Audit companion) and `Knowledge Base` browser (source filter, search, `Preview | Source` reader with clickable inline terms, and Link Neighborhood), wire `Knowledge` tab, `knowledge_view_switch`, and Review Concept Peek's `Open in Dictionary` button in `apps/web/view_shell.mbt`, add render tests in `apps/web/view_wbtest.mbt`, and verify with `mise exec -- moon test apps/web --target js`.
 
 ## 3. Bundle, browser tests, review, and archive
 

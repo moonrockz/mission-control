@@ -564,7 +564,7 @@ fn shell_project_view(
                 "Click any row to inspect gates",
               )
             Review => read_mode_switch(model.read_mode, emit)
-            Knowledge => @html.nothing
+            Knowledge => knowledge_view_switch(model.knowledge_view, emit)
           },
         ),
         (
@@ -584,7 +584,7 @@ fn shell_project_view(
     Plan => plan_perspective(project, ws, model.plan_view, emit)
     Build => build_perspective(ws, emit)
     Review => review_perspective(ws, model.review_doc, model.read_mode, emit)
-    Knowledge => @html.nothing
+    Knowledge => knowledge_perspective(model, ws, emit)
   }
   let inspector = if ws.inspector_open() &&
     model.perspective != Review &&
@@ -1335,9 +1335,9 @@ fn build_perspective(ws : MockupWorkspace, emit : @cmd.Emit[Msg]) -> @html.Html 
 
 ///|
 /// Renders shared prose spans with inline clickable dictionary terms.
-fn render_prose_spans(
+fn render_prose_spans_with(
   spans : ReadOnlyArray[ProseSpan],
-  emit : @cmd.Emit[Msg],
+  on_term : (ConceptId) -> @cmd.Cmd,
 ) -> Array[@html.Html] {
   spans
   .iter()
@@ -1352,12 +1352,21 @@ fn render_prose_spans(
           } else {
             "mc-dict-term"
           },
-          on_click=emit(ConceptSelected(concept)),
+          on_click=on_term(concept),
           label,
         )
     }
   })
   .to_array()
+}
+
+///|
+/// Renders shared prose spans in Review, selecting terms in Concept Peek.
+fn render_prose_spans(
+  spans : ReadOnlyArray[ProseSpan],
+  emit : @cmd.Emit[Msg],
+) -> Array[@html.Html] {
+  render_prose_spans_with(spans, concept => emit(ConceptSelected(concept)))
 }
 
 ///|
@@ -1381,7 +1390,7 @@ fn review_perspective(
   }
   let fixed = active_item.warnings.is_zero()
   let read_count = docs.iter().filter(d => d.read).count()
-  let concept = concept_card(ws.active_concept())
+  let concept = ws.concept(ws.active_concept()).unwrap_or(concept_card(Pan))
   let content = doc_content(doc.id, active_item)
   let eval = ws.evaluate_gates(active_item)
   let can_approve = eval.target is Some(_) && eval.all_passed()
@@ -1667,6 +1676,12 @@ fn review_perspective(
             } else {
               @html.nothing
             },
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              on_click=emit(OpenConceptInDictionary(concept.id)),
+              "Open in Dictionary",
+            ),
           ],
         ),
       ])
@@ -1833,6 +1848,12 @@ fn review_perspective(
                     "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
                   ],
                   "\{concept.graph} · \{concept.shacl}",
+                ),
+                @rui.button(
+                  variant=Outline,
+                  size=Sm,
+                  on_click=emit(OpenConceptInDictionary(concept.id)),
+                  "Open in Dictionary",
                 ),
               ],
             )

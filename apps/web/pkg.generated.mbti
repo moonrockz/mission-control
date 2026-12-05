@@ -432,6 +432,7 @@ pub(all) enum DictFormat {
   DictJsonLd
 }
 pub fn DictFormat::equal(Self, Self) -> Bool
+pub fn DictFormat::label(Self) -> String
 pub fn DictFormat::not_equal(Self, Self) -> Bool
 pub fn DictFormat::to_repr(Self) -> @debug.Repr
 
@@ -549,6 +550,7 @@ pub(all) enum GraphAccess {
   LocalWritable
 }
 pub fn GraphAccess::equal(Self, Self) -> Bool
+pub fn GraphAccess::label(Self) -> String
 pub fn GraphAccess::not_equal(Self, Self) -> Bool
 pub fn GraphAccess::to_repr(Self) -> @debug.Repr
 
@@ -599,6 +601,7 @@ pub(all) enum KbReadMode {
   KbSource
 }
 pub fn KbReadMode::equal(Self, Self) -> Bool
+pub fn KbReadMode::label(Self) -> String
 pub fn KbReadMode::not_equal(Self, Self) -> Bool
 pub fn KbReadMode::to_repr(Self) -> @debug.Repr
 
@@ -619,6 +622,7 @@ pub(all) enum KnowledgeView {
   KnowledgeBase
 }
 pub fn KnowledgeView::equal(Self, Self) -> Bool
+pub fn KnowledgeView::label(Self) -> String
 pub fn KnowledgeView::not_equal(Self, Self) -> Bool
 pub fn KnowledgeView::to_repr(Self) -> @debug.Repr
 

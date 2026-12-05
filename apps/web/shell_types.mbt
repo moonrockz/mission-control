@@ -48,6 +48,14 @@ pub extend KnowledgeView with Eq::{equal, not_equal}
 pub extend KnowledgeView with @debug.Debug::{to_repr}
 
 ///|
+pub fn KnowledgeView::label(self : KnowledgeView) -> String {
+  match self {
+    Dictionary => "Data Dictionary"
+    KnowledgeBase => "Knowledge Base"
+  }
+}
+
+///|
 /// Display format for one Data Dictionary concept in Knowledge.
 #derive(Eq, Debug)
 pub(all) enum DictFormat {
@@ -61,6 +69,15 @@ pub extend DictFormat with Eq::{equal, not_equal}
 
 ///|
 pub extend DictFormat with @debug.Debug::{to_repr}
+
+///|
+pub fn DictFormat::label(self : DictFormat) -> String {
+  match self {
+    DictStructured => "Structured"
+    DictTurtle => "Turtle"
+    DictJsonLd => "JSON-LD"
+  }
+}
 
 ///|
 /// Named graph filter inside the Data Dictionary view.
@@ -101,6 +118,14 @@ pub extend GraphAccess with Eq::{equal, not_equal}
 pub extend GraphAccess with @debug.Debug::{to_repr}
 
 ///|
+pub fn GraphAccess::label(self : GraphAccess) -> String {
+  match self {
+    ReadOnly => "Read-only"
+    LocalWritable => "Local writable"
+  }
+}
+
+///|
 /// Source filter inside the Knowledge Base browser.
 #derive(Eq, Debug)
 pub(all) enum KbSourceFilter {
@@ -137,6 +162,14 @@ pub extend KbReadMode with Eq::{equal, not_equal}
 
 ///|
 pub extend KbReadMode with @debug.Debug::{to_repr}
+
+///|
+pub fn KbReadMode::label(self : KbReadMode) -> String {
+  match self {
+    KbPreview => "Preview"
+    KbSource => "Source"
+  }
+}
 
 ///|
 /// A validated preferred label for a local SKOS concept (1..=60 printable chars).
