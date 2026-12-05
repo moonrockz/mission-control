@@ -370,6 +370,8 @@ pub struct Model {
   word_wrap : WordWrap
   /// Per-diagram zoom levels keyed by diagram block ID (`Fit` when absent).
   diagram_zooms : ReadOnlyArray[(String, DiagramZoom)]
+  /// Active full-viewport diagram lightbox overlay, if open.
+  diagram_overlay : DiagramOverlay?
   /// Persisted configurable brand mark and display title.
   brand : BrandConfig
   /// Validation feedback from custom brand inputs or uploads.
@@ -456,6 +458,7 @@ pub fn Model::Model(
     appearance,
     word_wrap,
     diagram_zooms: [],
+    diagram_overlay: None,
     brand,
     brand_error: None,
     settings: Closed,
@@ -1185,6 +1188,12 @@ pub(all) enum Msg {
   WordWrapChosen(WordWrap)
   /// Updates the zoom level for a single rendered diagram card.
   DiagramZoomChanged(String, DiagramZoom)
+  /// Opens the large lightbox overlay for a rendered diagram.
+  DiagramOverlayOpened(DiagramOverlay)
+  /// Closes the diagram lightbox overlay.
+  DiagramOverlayClosed
+  /// Updates the zoom level inside the open diagram lightbox overlay.
+  DiagramOverlayZoomChanged(DiagramZoom)
 }
 
 ///|
@@ -2863,6 +2872,15 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
       ({ ..model, diagram_zooms: ReadOnlyArray::from_array(next), }, [])
     }
+    DiagramOverlayOpened(overlay) =>
+      ({ ..model, diagram_overlay: Some(overlay), }, [])
+    DiagramOverlayClosed => ({ ..model, diagram_overlay: None, }, [])
+    DiagramOverlayZoomChanged(zoom) =>
+      match model.diagram_overlay {
+        Some(overlay) =>
+          ({ ..model, diagram_overlay: Some({ ..overlay, zoom, }), }, [])
+        None => (model, [])
+      }
   }
 }
 

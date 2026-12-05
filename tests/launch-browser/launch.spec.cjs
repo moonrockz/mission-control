@@ -1133,14 +1133,25 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   };
 
   await assertLoadedDiagrams();
-  // Verify diagram zoom controls: default Fit, zoom in/out buttons, slider, 100%, and reset to Fit.
+  // Verify diagram zoom controls: default Fit, fit-relative +/- stepping, slider, 100%, and reset to Fit.
   const firstCard = canvas.locator('.mc-diagram-card[data-diagram-kind="mermaid"]').first();
+  const firstImg = firstCard.locator("img.mc-diagram-img");
   await expect(firstCard).toHaveAttribute("data-diagram-zoom", "Fit");
   await expect(firstCard.getByRole("button", { name: "Fit diagram to panel" })).toHaveAttribute("aria-pressed", "true");
+  const fitWidth = await firstImg.evaluate((el) => el.getBoundingClientRect().width);
+  await firstCard.getByRole("button", { name: "Zoom out diagram" }).click();
+  await expect(firstCard).not.toHaveAttribute("data-diagram-zoom", "Fit");
+  const zoomedOutWidth = await firstImg.evaluate((el) => el.getBoundingClientRect().width);
+  expect(zoomedOutWidth).toBeLessThan(fitWidth);
+
+  await firstCard.getByRole("button", { name: "Fit diagram to panel" }).click();
+  await expect(firstCard).toHaveAttribute("data-diagram-zoom", "Fit");
   await firstCard.getByRole("button", { name: "Zoom in diagram" }).click();
-  await expect(firstCard).toHaveAttribute("data-diagram-zoom", "125%");
+  await expect(firstCard).not.toHaveAttribute("data-diagram-zoom", "Fit");
+  const zoomedInWidth = await firstImg.evaluate((el) => el.getBoundingClientRect().width);
+  expect(zoomedInWidth).toBeGreaterThan(fitWidth);
+
   const slider = firstCard.getByRole("slider", { name: "Diagram zoom level" });
-  await expect(slider).toHaveValue("125");
   await slider.fill("175");
   await expect(firstCard).toHaveAttribute("data-diagram-zoom", "175%");
   await firstCard.getByRole("button", { name: "Zoom out diagram" }).click();
@@ -1149,6 +1160,30 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   await expect(firstCard).toHaveAttribute("data-diagram-zoom", "100%");
   await firstCard.getByRole("button", { name: "Fit diagram to panel" }).click();
   await expect(firstCard).toHaveAttribute("data-diagram-zoom", "Fit");
+
+  // Clicking the diagram opens the large lightbox overlay with zoom, fullscreen, new-tab, and Escape close.
+  await firstCard.locator(".mc-diagram-img-trigger").click();
+  const overlay = page.getByRole("dialog", { name: "Diagram viewer" });
+  await expect(overlay).toBeVisible();
+  const overlayImg = overlay.locator("img.mc-diagram-img");
+  await expect.poll(async () => overlayImg.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await expect(overlay.getByRole("button", { name: "Toggle fullscreen diagram" })).toBeVisible();
+  await overlay.getByRole("slider", { name: "Diagram zoom level" }).fill("150");
+  await expect(overlay).toHaveAttribute("data-diagram-zoom", "150%");
+
+  // Sending the diagram to its own browser tab opens a standalone blob: SVG page.
+  const [diagramTab] = await Promise.all([
+    page.waitForEvent("popup"),
+    overlay.getByRole("button", { name: "Open diagram in new tab" }).click(),
+  ]);
+  await diagramTab.waitForLoadState("domcontentloaded");
+  expect(diagramTab.url()).toMatch(/^blob:/);
+  await expect(diagramTab.locator("svg")).toBeVisible();
+  await diagramTab.close();
+
+  // Escape dismisses the diagram overlay.
+  await page.keyboard.press("Escape");
+  await expect(overlay).toHaveCount(0);
 
   // Expandable source viewer works inside rendered diagram cards.
   await canvas.locator(".mc-diagram-source-summary").first().click();

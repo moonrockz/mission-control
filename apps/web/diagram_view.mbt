@@ -246,7 +246,7 @@ pub fn svg_data_uri(svg : String) -> String {
 }
 
 ///|
-const DiagramZoomMin : Int32 = 25
+const DiagramZoomMin : Int32 = 10
 
 ///|
 const DiagramZoomMax : Int32 = 300
@@ -256,6 +256,29 @@ const DiagramZoomStep : Int32 = 25
 
 ///|
 const DiagramZoomSliderStep : Int32 = 5
+
+///|
+const DiagramOverlayPanelId : String = "mc-diagram-overlay-panel"
+
+///|
+const DiagramOverlayImgId : String = "mc-diagram-overlay-img"
+
+///|
+/// Large modal overlay state for inspecting a single rendered diagram.
+#derive(Eq, Debug)
+pub struct DiagramOverlay {
+  id : String
+  kind : DiagramFenceKind
+  source : String
+  svg : String
+  zoom : DiagramZoom
+}
+
+///|
+pub extend DiagramOverlay with Eq::{equal, not_equal}
+
+///|
+pub extend DiagramOverlay with @debug.Debug::{to_repr}
 
 ///|
 /// Per-diagram zoom mode: `Fit` bounds the diagram cleanly inside the reading
@@ -332,9 +355,37 @@ pub fn DiagramZoom::label(self : DiagramZoom) -> String {
 }
 
 ///|
+/// Steps zoom up cleanly relative to an actual measured rendered percentage
+/// (e.g. when stepping out of `Fit` mode where the image may be scaled to 45%).
+pub fn DiagramZoom::step_in_from(current_pct : Int32) -> DiagramZoom {
+  let raw = current_pct + DiagramZoomStep
+  let snapped = (raw + 2) / DiagramZoomSliderStep * DiagramZoomSliderStep
+  let ensured = if snapped <= current_pct {
+    current_pct + DiagramZoomSliderStep
+  } else {
+    snapped
+  }
+  DiagramZoom::percent(ensured)
+}
+
+///|
+/// Steps zoom down cleanly relative to an actual measured rendered percentage
+/// (e.g. when stepping out of `Fit` mode so `-` always shrinks the diagram).
+pub fn DiagramZoom::step_out_from(current_pct : Int32) -> DiagramZoom {
+  let raw = current_pct - DiagramZoomStep
+  let snapped = (raw + 2) / DiagramZoomSliderStep * DiagramZoomSliderStep
+  let ensured = if snapped >= current_pct {
+    current_pct - DiagramZoomSliderStep
+  } else {
+    snapped
+  }
+  DiagramZoom::percent(ensured)
+}
+
+///|
 pub fn DiagramZoom::zoom_out(self : DiagramZoom) -> DiagramZoom {
   match self {
-    Fit => Percent(75)
+    Fit => DiagramZoom::step_out_from(100)
     Percent(p) => DiagramZoom::percent(p - DiagramZoomStep)
   }
 }
@@ -342,7 +393,7 @@ pub fn DiagramZoom::zoom_out(self : DiagramZoom) -> DiagramZoom {
 ///|
 pub fn DiagramZoom::zoom_in(self : DiagramZoom) -> DiagramZoom {
   match self {
-    Fit => Percent(125)
+    Fit => DiagramZoom::step_in_from(100)
     Percent(p) => DiagramZoom::percent(p + DiagramZoomStep)
   }
 }
@@ -454,9 +505,169 @@ pub fn parse_svg_dimensions(svg : String) -> (Double, Double) {
 }
 
 ///|
+/// Measures the actual rendered zoom percentage of a diagram `<img>` relative to
+/// its intrinsic SVG width so `+` / `−` from `Fit` step from the real visual
+/// scale rather than jumping relative to 100%.
+extern "js" fn measured_diagram_zoom_percent(
+  img_id : String,
+  nat_w : Double,
+) -> Int32 =
+  #| (imgId, natW) => {
+  #|   if (typeof document === "undefined" || !(natW > 0)) return 100;
+  #|   const el = document.getElementById(imgId);
+  #|   if (!el) return 100;
+  #|   const rect = el.getBoundingClientRect();
+  #|   if (!(rect.width > 0)) return 100;
+  #|   return Math.max(1, Math.round((rect.width / natW) * 100));
+  #| }
+
+///|
+/// Toggles browser Fullscreen API synchronously on the target element ID.
+extern "js" fn toggle_fullscreen_element(el_id : String) -> Unit =
+  #| (elId) => {
+  #|   if (typeof document === "undefined") return;
+  #|   const el = document.getElementById(elId);
+  #|   if (!el) return;
+  #|   const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  #|   if (fsEl === el) {
+  #|     const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  #|     if (exit) { try { exit.call(document); } catch {} }
+  #|     return;
+  #|   }
+  #|   const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  #|   if (req) { try { req.call(el); } catch {} }
+  #| }
+
+///|
+/// Opens a standalone script-free SVG document in its own dedicated browser tab
+/// via a `blob:` URL (avoiding browser blocks on top-level `data:` navigation).
+extern "js" fn open_svg_in_new_tab(svg : String) -> Unit =
+  #| (svg) => {
+  #|   if (typeof Blob === "undefined" || typeof URL === "undefined" || typeof document === "undefined") return;
+  #|   try {
+  #|     const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  #|     const url = URL.createObjectURL(blob);
+  #|     const a = document.createElement("a");
+  #|     a.href = url;
+  #|     a.target = "_blank";
+  #|     a.rel = "noopener noreferrer";
+  #|     a.style.display = "none";
+  #|     document.body.appendChild(a);
+  #|     a.click();
+  #|     a.remove();
+  #|   } catch {}
+  #| }
+
+///|
+/// Shared zoom control cluster (`−`, range slider, `+`, readout, `Fit`, `100%`)
+/// used by both inline diagram cards and the large diagram overlay.
+fn diagram_zoom_controls(
+  img_id : String,
+  nat_w : Double,
+  zoom : DiagramZoom,
+  on_zoom : (DiagramZoom) -> @cmd.Cmd,
+) -> @html.Html {
+  let is_fit = zoom is Fit
+  let is_100 = zoom == Percent(100)
+  let zoom_out_attrs = if zoom.can_zoom_out() {
+    @html.Attrs::build().aria_label("Zoom out diagram").title("Zoom out")
+  } else {
+    @html.Attrs::build()
+    .aria_label("Zoom out diagram")
+    .title("Minimum zoom reached")
+    .disabled(true)
+  }
+  let zoom_in_attrs = if zoom.can_zoom_in() {
+    @html.Attrs::build().aria_label("Zoom in diagram").title("Zoom in")
+  } else {
+    @html.Attrs::build()
+    .aria_label("Zoom in diagram")
+    .title("Maximum zoom reached")
+    .disabled(true)
+  }
+  let on_zoom_out = match zoom {
+    Fit =>
+      @cmd.custom_cmd(scheduler => {
+        let pct = measured_diagram_zoom_percent(img_id, nat_w)
+        scheduler.add(on_zoom(DiagramZoom::step_out_from(pct)))
+      })
+    Percent(_) => on_zoom(zoom.zoom_out())
+  }
+  let on_zoom_in = match zoom {
+    Fit =>
+      @cmd.custom_cmd(scheduler => {
+        let pct = measured_diagram_zoom_percent(img_id, nat_w)
+        scheduler.add(on_zoom(DiagramZoom::step_in_from(pct)))
+      })
+    Percent(_) => on_zoom(zoom.zoom_in())
+  }
+  @html.div(
+    class="mc-diagram-zoom-group",
+    attrs=@html.Attrs::build().role("group").aria_label("Diagram zoom controls"),
+    [
+      @html.button(
+        class="mc-code-tool-btn mc-diagram-zoom-btn",
+        type_="button",
+        attrs=zoom_out_attrs,
+        on_click=on_zoom_out,
+        "−",
+      ),
+      @html.input(
+        input_type=Range,
+        class="mc-diagram-zoom-slider",
+        min=DiagramZoomMin,
+        max=DiagramZoomMax,
+        step=DiagramZoomSliderStep,
+        value=zoom.slider_value().to_string(),
+        title="Zoom (\{zoom.label()})",
+        attrs=@html.Attrs::build().aria_label("Diagram zoom level"),
+        on_input=@cmd.Emit(val => on_zoom(DiagramZoom::of_slider(val))),
+      ),
+      @html.button(
+        class="mc-code-tool-btn mc-diagram-zoom-btn",
+        type_="button",
+        attrs=zoom_in_attrs,
+        on_click=on_zoom_in,
+        "+",
+      ),
+      @html.span(class="mc-diagram-zoom-readout", zoom.label()),
+      @html.button(
+        class=if is_fit {
+          "mc-code-tool-btn active"
+        } else {
+          "mc-code-tool-btn"
+        },
+        type_="button",
+        attrs=@html.Attrs::build()
+          .aria_pressed(is_fit.to_string())
+          .aria_label("Fit diagram to panel")
+          .title("Fit diagram to panel"),
+        on_click=on_zoom(Fit),
+        "Fit",
+      ),
+      @html.button(
+        class=if is_100 {
+          "mc-code-tool-btn active"
+        } else {
+          "mc-code-tool-btn"
+        },
+        type_="button",
+        attrs=@html.Attrs::build()
+          .aria_pressed(is_100.to_string())
+          .aria_label("Reset diagram zoom to 100%")
+          .title("Actual size (100%)"),
+        on_click=on_zoom(Percent(100)),
+        "100%",
+      ),
+    ],
+  )
+}
+
+///|
 /// Renders a fenced diagram block as an inline SVG card (with zoom controls,
-/// Copy, and expandable source viewer), or falls back cleanly to a diagnostic
-/// banner + code viewer when the diagram cannot be rendered.
+/// click-to-enlarge overlay, fullscreen, open in new tab, Copy, and expandable
+/// source viewer), or falls back cleanly to a diagnostic banner + code viewer
+/// when the diagram cannot be rendered.
 fn diagram_block_view(
   kind : DiagramFenceKind,
   source : String,
@@ -466,32 +677,26 @@ fn diagram_block_view(
   appearance~ : Appearance,
   zoom~ : DiagramZoom,
   on_zoom~ : (DiagramZoom) -> @cmd.Cmd,
+  on_open_overlay~ : (DiagramOverlay) -> @cmd.Cmd,
 ) -> @html.Html {
   let lang_label = kind.label()
   match render_fenced_diagram(kind, source, appearance~, id_prefix=copy_id) {
     RenderedSvg(svg) => {
       let (nat_w, _) = parse_svg_dimensions(svg)
       let is_fit = zoom is Fit
-      let is_100 = zoom == Percent(100)
-      let zoom_out_attrs = if zoom.can_zoom_out() {
-        @html.Attrs::build().aria_label("Zoom out diagram").title("Zoom out")
-      } else {
-        @html.Attrs::build()
-        .aria_label("Zoom out diagram")
-        .title("Minimum zoom reached")
-        .disabled(true)
-      }
-      let zoom_in_attrs = if zoom.can_zoom_in() {
-        @html.Attrs::build().aria_label("Zoom in diagram").title("Zoom in")
-      } else {
-        @html.Attrs::build()
-        .aria_label("Zoom in diagram")
-        .title("Maximum zoom reached")
-        .disabled(true)
-      }
+      let card_id = "\{copy_id}-card"
+      let img_id = "\{copy_id}-img"
+      let open_overlay_cmd = on_open_overlay({
+        id: copy_id,
+        kind,
+        source,
+        svg,
+        zoom: Fit,
+      })
       let img_node = match zoom {
         Fit =>
           @html.img(
+            id=img_id,
             class="mc-diagram-img fit",
             src=svg_data_uri(svg),
             alt="Rendered \{lang_label} diagram",
@@ -500,6 +705,7 @@ fn diagram_block_view(
           let raw_w = (nat_w * pct.to_double() / 100.0).to_int()
           let scaled_w = if raw_w < 80 { 80 } else { raw_w }
           @html.img(
+            id=img_id,
             class="mc-diagram-img zoomed",
             style=["width:\{scaled_w}px"],
             src=svg_data_uri(svg),
@@ -508,6 +714,7 @@ fn diagram_block_view(
         }
       }
       @html.figure(
+        id=card_id,
         class="mc-diagram-card",
         attrs=@html.Attrs::build()
           .data_set("diagram-kind", kind.data_value())
@@ -522,80 +729,48 @@ fn diagram_block_view(
               ],
             ),
             @html.div(class="mc-diagram-controls", [
-              @html.div(
-                class="mc-diagram-zoom-group",
-                attrs=@html.Attrs::build()
-                  .role("group")
-                  .aria_label("Diagram zoom controls"),
-                [
-                  @html.button(
-                    class="mc-code-tool-btn mc-diagram-zoom-btn",
-                    type_="button",
-                    attrs=zoom_out_attrs,
-                    on_click=on_zoom(zoom.zoom_out()),
-                    "−",
-                  ),
-                  @html.input(
-                    input_type=Range,
-                    class="mc-diagram-zoom-slider",
-                    min=DiagramZoomMin,
-                    max=DiagramZoomMax,
-                    step=DiagramZoomSliderStep,
-                    value=zoom.slider_value().to_string(),
-                    title="Zoom (\{zoom.label()})",
-                    attrs=@html.Attrs::build().aria_label("Diagram zoom level"),
-                    on_input=@cmd.Emit(val => {
-                      on_zoom(DiagramZoom::of_slider(val))
-                    }),
-                  ),
-                  @html.button(
-                    class="mc-code-tool-btn mc-diagram-zoom-btn",
-                    type_="button",
-                    attrs=zoom_in_attrs,
-                    on_click=on_zoom(zoom.zoom_in()),
-                    "+",
-                  ),
-                  @html.span(class="mc-diagram-zoom-readout", zoom.label()),
-                  @html.button(
-                    class=if is_fit {
-                      "mc-code-tool-btn active"
-                    } else {
-                      "mc-code-tool-btn"
-                    },
-                    type_="button",
-                    attrs=@html.Attrs::build()
-                      .aria_pressed(is_fit.to_string())
-                      .aria_label("Fit diagram to panel")
-                      .title("Fit diagram to panel"),
-                    on_click=on_zoom(Fit),
-                    "Fit",
-                  ),
-                  @html.button(
-                    class=if is_100 {
-                      "mc-code-tool-btn active"
-                    } else {
-                      "mc-code-tool-btn"
-                    },
-                    type_="button",
-                    attrs=@html.Attrs::build()
-                      .aria_pressed(is_100.to_string())
-                      .aria_label("Reset diagram zoom to 100%")
-                      .title("Actual size (100%)"),
-                    on_click=on_zoom(Percent(100)),
-                    "100%",
-                  ),
-                ],
-              ),
-              @html.button(
-                id=copy_id,
-                class="mc-code-copy-btn mc-code-tool-btn",
-                type_="button",
-                attrs=@html.Attrs::build().aria_label(
-                  "Copy \{lang_label} diagram source",
+              diagram_zoom_controls(img_id, nat_w, zoom, on_zoom),
+              @html.div(class="mc-diagram-action-group", [
+                @html.button(
+                  class="mc-code-tool-btn",
+                  type_="button",
+                  attrs=@html.Attrs::build()
+                    .aria_label("Open diagram in overlay")
+                    .title("Open large diagram overlay"),
+                  on_click=open_overlay_cmd,
+                  "Expand",
                 ),
-                on_click=@cmd.custom_cmd(_ => copy_code_text(source, copy_id)),
-                "Copy",
-              ),
+                @html.button(
+                  class="mc-code-tool-btn",
+                  type_="button",
+                  attrs=@html.Attrs::build()
+                    .aria_label("Toggle fullscreen diagram")
+                    .title("Toggle fullscreen"),
+                  on_click=@cmd.custom_cmd(_ => {
+                    toggle_fullscreen_element(card_id)
+                  }),
+                  "Fullscreen",
+                ),
+                @html.button(
+                  class="mc-code-tool-btn",
+                  type_="button",
+                  attrs=@html.Attrs::build()
+                    .aria_label("Open diagram in new tab")
+                    .title("Open standalone SVG in new tab"),
+                  on_click=@cmd.custom_cmd(_ => open_svg_in_new_tab(svg)),
+                  "New tab",
+                ),
+                @html.button(
+                  id=copy_id,
+                  class="mc-code-copy-btn mc-code-tool-btn",
+                  type_="button",
+                  attrs=@html.Attrs::build().aria_label(
+                    "Copy \{lang_label} diagram source",
+                  ),
+                  on_click=@cmd.custom_cmd(_ => copy_code_text(source, copy_id)),
+                  "Copy",
+                ),
+              ]),
             ]),
           ]),
           @html.div(
@@ -604,7 +779,18 @@ fn diagram_block_view(
             } else {
               "mc-diagram-canvas zoomed"
             },
-            [img_node],
+            [
+              @html.button(
+                class="mc-diagram-img-trigger",
+                type_="button",
+                title="Click to inspect full diagram",
+                attrs=@html.Attrs::build().aria_label(
+                  "Inspect \{lang_label} diagram in overlay",
+                ),
+                on_click=open_overlay_cmd,
+                [img_node],
+              ),
+            ],
           ),
           @html.details(class="mc-diagram-source", [
             @html.summary(
@@ -653,4 +839,121 @@ fn diagram_block_view(
       )
     }
   }
+}
+
+///|
+/// Large modal lightbox overlay showing a rendered diagram at full viewport
+/// scale with its own zoom controls, Fullscreen toggle, Open in new tab, Copy,
+/// and Close / Escape dismissal.
+fn diagram_overlay_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  guard model.diagram_overlay is Some(overlay) else { return @html.nothing }
+  let lang_label = overlay.kind.label()
+  let (nat_w, _) = parse_svg_dimensions(overlay.svg)
+  let is_fit = overlay.zoom is Fit
+  let img_node = match overlay.zoom {
+    Fit =>
+      @html.img(
+        id=DiagramOverlayImgId,
+        class="mc-diagram-img overlay-fit",
+        src=svg_data_uri(overlay.svg),
+        alt="Rendered \{lang_label} diagram",
+      )
+    Percent(pct) => {
+      let raw_w = (nat_w * pct.to_double() / 100.0).to_int()
+      let scaled_w = if raw_w < 80 { 80 } else { raw_w }
+      @html.img(
+        id=DiagramOverlayImgId,
+        class="mc-diagram-img zoomed",
+        style=["width:\{scaled_w}px"],
+        src=svg_data_uri(overlay.svg),
+        alt="Rendered \{lang_label} diagram",
+      )
+    }
+  }
+  let copy_id = "mc-diagram-overlay-copy"
+  @html.div(class="mc-diagram-overlay-root", [
+    @html.div(
+      class="mc-diagram-overlay-backdrop",
+      attrs=@html.Attrs::build().aria_hidden("true"),
+      on_click=emit(DiagramOverlayClosed),
+      @html.nothing,
+    ),
+    @html.div(
+      id=DiagramOverlayPanelId,
+      class="mc-diagram-overlay-panel",
+      attrs=@html.Attrs::build()
+        .role("dialog")
+        .aria_modal("true")
+        .aria_label("Diagram viewer")
+        .data_set("diagram-kind", overlay.kind.data_value())
+        .data_set("diagram-zoom", overlay.zoom.label()),
+      [
+        @html.div(class="mc-diagram-card-bar", [
+          @html.div(
+            style=["display:flex;align-items:center;gap:0.5rem;min-width:0"],
+            [
+              @html.span(class="mc-code-lang-pill", lang_label),
+              @html.span(class="mc-code-meta", "Diagram viewer"),
+            ],
+          ),
+          @html.div(class="mc-diagram-controls", [
+            diagram_zoom_controls(DiagramOverlayImgId, nat_w, overlay.zoom, z => {
+              emit(DiagramOverlayZoomChanged(z))
+            }),
+            @html.div(class="mc-diagram-action-group", [
+              @html.button(
+                class="mc-code-tool-btn",
+                type_="button",
+                attrs=@html.Attrs::build()
+                  .aria_label("Toggle fullscreen diagram")
+                  .title("Toggle fullscreen"),
+                on_click=@cmd.custom_cmd(_ => {
+                  toggle_fullscreen_element(DiagramOverlayPanelId)
+                }),
+                "Fullscreen",
+              ),
+              @html.button(
+                class="mc-code-tool-btn",
+                type_="button",
+                attrs=@html.Attrs::build()
+                  .aria_label("Open diagram in new tab")
+                  .title("Open standalone SVG in new tab"),
+                on_click=@cmd.custom_cmd(_ => open_svg_in_new_tab(overlay.svg)),
+                "New tab",
+              ),
+              @html.button(
+                id=copy_id,
+                class="mc-code-copy-btn mc-code-tool-btn",
+                type_="button",
+                attrs=@html.Attrs::build().aria_label(
+                  "Copy \{lang_label} diagram source",
+                ),
+                on_click=@cmd.custom_cmd(_ => {
+                  copy_code_text(overlay.source, copy_id)
+                }),
+                "Copy",
+              ),
+              @html.button(
+                class="mc-code-tool-btn",
+                type_="button",
+                attrs=@html.Attrs::build()
+                  .aria_label("Close diagram overlay")
+                  .title("Close (Esc)"),
+                on_click=emit(DiagramOverlayClosed),
+                "Close",
+              ),
+            ]),
+          ]),
+        ]),
+        @html.div(
+          class=if is_fit {
+            "mc-diagram-overlay-canvas fit"
+          } else {
+            "mc-diagram-overlay-canvas zoomed"
+          },
+          [img_node],
+        ),
+      ],
+    ),
+  ])
 }

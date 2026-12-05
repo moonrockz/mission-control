@@ -513,6 +513,18 @@ pub fn DiagramFenceKind::of_fence(String) -> Self?
 pub fn DiagramFenceKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct DiagramOverlay {
+  id : String
+  kind : DiagramFenceKind
+  source : String
+  svg : String
+  zoom : DiagramZoom
+}
+pub fn DiagramOverlay::equal(Self, Self) -> Bool
+pub fn DiagramOverlay::not_equal(Self, Self) -> Bool
+pub fn DiagramOverlay::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DiagramRenderOutcome {
   RenderedSvg(String)
   RenderFailed(Array[String])
@@ -535,6 +547,8 @@ pub fn DiagramZoom::not_equal(Self, Self) -> Bool
 pub fn DiagramZoom::of_slider(String) -> Self
 pub fn DiagramZoom::percent(Int32) -> Self
 pub fn DiagramZoom::slider_value(Self) -> Int32
+pub fn DiagramZoom::step_in_from(Int32) -> Self
+pub fn DiagramZoom::step_out_from(Int32) -> Self
 pub fn DiagramZoom::to_repr(Self) -> @debug.Repr
 pub fn DiagramZoom::zoom_in(Self) -> Self
 pub fn DiagramZoom::zoom_out(Self) -> Self
@@ -914,6 +928,7 @@ pub struct Model {
   appearance : Appearance
   word_wrap : WordWrap
   diagram_zooms : ReadOnlyArray[(String, DiagramZoom)]
+  diagram_overlay : DiagramOverlay?
   brand : BrandConfig
   brand_error : String?
   settings : SettingsSurface
@@ -1062,6 +1077,9 @@ pub(all) enum Msg {
   WordWrapToggled
   WordWrapChosen(WordWrap)
   DiagramZoomChanged(String, DiagramZoom)
+  DiagramOverlayOpened(DiagramOverlay)
+  DiagramOverlayClosed
+  DiagramOverlayZoomChanged(DiagramZoom)
 }
 
 #derive(Eq, @debug.Debug)

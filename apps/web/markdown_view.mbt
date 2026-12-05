@@ -488,6 +488,7 @@ fn render_md_block(
   appearance : Appearance,
   diagram_zoom : (String) -> DiagramZoom,
   on_diagram_zoom : (String, DiagramZoom) -> @cmd.Cmd,
+  on_diagram_overlay : (DiagramOverlay) -> @cmd.Cmd,
 ) -> @html.Html {
   match block {
     Heading(level~, text~) =>
@@ -522,6 +523,7 @@ fn render_md_block(
             appearance~,
             zoom=diagram_zoom(diagram_id),
             on_zoom=z => on_diagram_zoom(diagram_id, z),
+            on_open_overlay=on_diagram_overlay,
           )
         }
         None =>
@@ -581,6 +583,7 @@ fn render_md_section_cards(
   appearance~ : Appearance = System,
   diagram_zoom~ : (String) -> DiagramZoom = _ => Fit,
   on_diagram_zoom~ : (String, DiagramZoom) -> @cmd.Cmd = (_, _) => @cmd.none,
+  on_diagram_overlay~ : (DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
 ) -> Array[@html.Html] {
   let cards : Array[@html.Html] = []
   let mut block_seq = 0
@@ -590,7 +593,7 @@ fn render_md_section_cards(
       body_nodes.push(
         render_md_block(
           blk, copy_prefix, block_seq, word_wrap, on_toggle_wrap, appearance, diagram_zoom,
-          on_diagram_zoom,
+          on_diagram_zoom, on_diagram_overlay,
         ),
       )
       block_seq = block_seq + 1
@@ -632,6 +635,7 @@ fn render_md_structured(
   appearance~ : Appearance = System,
   diagram_zoom~ : (String) -> DiagramZoom = _ => Fit,
   on_diagram_zoom~ : (String, DiagramZoom) -> @cmd.Cmd = (_, _) => @cmd.none,
+  on_diagram_overlay~ : (DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
 ) -> @html.Html {
   let sections = split_md_sections(lines)
   if sections.is_empty() {
@@ -650,6 +654,7 @@ fn render_md_structured(
       appearance~,
       diagram_zoom~,
       on_diagram_zoom~,
+      on_diagram_overlay~,
     ),
   )
 }
@@ -665,6 +670,7 @@ fn render_md_preview(
   appearance~ : Appearance = System,
   diagram_zoom~ : (String) -> DiagramZoom = _ => Fit,
   on_diagram_zoom~ : (String, DiagramZoom) -> @cmd.Cmd = (_, _) => @cmd.none,
+  on_diagram_overlay~ : (DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
 ) -> @html.Html {
   let blocks = parse_md_blocks(lines)
   let nodes : Array[@html.Html] = []
@@ -678,7 +684,7 @@ fn render_md_preview(
         nodes.push(
           render_md_block(
             blk, copy_prefix, idx, word_wrap, on_toggle_wrap, appearance, diagram_zoom,
-            on_diagram_zoom,
+            on_diagram_zoom, on_diagram_overlay,
           ),
         )
     }

@@ -300,9 +300,13 @@ let page_styles : String = [
     #|.mc-struct-body { display:flex; flex-direction:column; gap:0.625rem; width:100%; }
     #|.mc-struct-body > .mc-md-p, .mc-struct-body > .mc-md-list, .mc-struct-body > .mc-md-quote { max-width:52rem; }
     #|.mc-diagram-card { margin:0; display:flex; flex-direction:column; width:100%; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; min-width:0; }
+    #|.mc-diagram-card:fullscreen, .mc-diagram-card:-webkit-full-screen { border-radius:0; border:0; width:100vw; height:100vh; max-height:100vh; background:var(--rui-background); }
+    #|.mc-diagram-card:fullscreen .mc-diagram-canvas, .mc-diagram-card:-webkit-full-screen .mc-diagram-canvas { flex:1; max-height:none; }
+    #|.mc-diagram-card:fullscreen .mc-diagram-img.fit, .mc-diagram-card:-webkit-full-screen .mc-diagram-img.fit { max-height:calc(100vh - 7rem); }
     #|.mc-diagram-card-bar { display:flex; flex:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; padding:0.35rem 0.75rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
-    #|.mc-diagram-controls { display:flex; align-items:center; flex-wrap:wrap; gap:0.4rem; }
+    #|.mc-diagram-controls { display:flex; align-items:center; flex-wrap:wrap; gap:0.5rem; }
     #|.mc-diagram-zoom-group { display:inline-flex; align-items:center; gap:0.25rem; }
+    #|.mc-diagram-action-group { display:inline-flex; align-items:center; gap:0.25rem; padding-left:0.5rem; border-left:1px solid var(--rui-border); }
     #|.mc-diagram-zoom-btn { min-width:1.4rem; justify-content:center; padding:0.15rem 0.35rem; }
     #|.mc-diagram-zoom-btn:disabled { opacity:0.4; cursor:not-allowed; }
     #|.mc-diagram-zoom-slider { width:5.5rem; height:1rem; margin:0 0.1rem; accent-color:var(--mc-brand); cursor:pointer; }
@@ -310,9 +314,21 @@ let page_styles : String = [
     #|.mc-diagram-canvas { padding:1rem; overflow:auto; background:var(--rui-background); display:block; }
     #|.mc-diagram-canvas.fit { max-height:26rem; }
     #|.mc-diagram-canvas.zoomed { max-height:36rem; }
+    #|.mc-diagram-img-trigger { appearance:none; border:0; background:transparent; padding:0; margin:0 auto; display:block; max-width:100%; cursor:zoom-in; border-radius:0.375rem; }
+    #|.mc-diagram-canvas.zoomed .mc-diagram-img-trigger { max-width:none; }
+    #|.mc-diagram-img-trigger:focus-visible { outline:2px solid var(--rui-ring); outline-offset:4px; }
     #|.mc-diagram-img { display:block; margin:0 auto; }
     #|.mc-diagram-img.fit { max-width:100%; max-height:22rem; width:auto; height:auto; }
+    #|.mc-diagram-img.overlay-fit { max-width:100%; max-height:calc(88vh - 5rem); width:auto; height:auto; }
     #|.mc-diagram-img.zoomed { max-width:none; max-height:none; height:auto; }
+    #|.mc-diagram-overlay-root { position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:1.25rem; }
+    #|.mc-diagram-overlay-backdrop { position:absolute; inset:0; background:rgba(8,14,28,0.68); backdrop-filter:blur(4px); }
+    #|.mc-diagram-overlay-panel { position:relative; z-index:1; display:flex; flex-direction:column; width:min(94vw, 88rem); height:min(90vh, 64rem); border-radius:0.75rem; border:1px solid var(--rui-border); background:var(--rui-card); box-shadow:0 24px 64px rgba(0,0,0,0.38); overflow:hidden; }
+    #|.mc-diagram-overlay-panel:fullscreen, .mc-diagram-overlay-panel:-webkit-full-screen { width:100vw; height:100vh; max-width:none; max-height:none; border-radius:0; border:0; }
+    #|.mc-diagram-overlay-panel:fullscreen .mc-diagram-img.overlay-fit, .mc-diagram-overlay-panel:-webkit-full-screen .mc-diagram-img.overlay-fit { max-height:calc(100vh - 5rem); }
+    #|.mc-diagram-overlay-canvas { flex:1; min-height:0; padding:1.25rem; overflow:auto; background:var(--rui-background); display:flex; }
+    #|.mc-diagram-overlay-canvas.fit { align-items:center; justify-content:center; }
+    #|.mc-diagram-overlay-canvas.zoomed { display:block; }
     #|.mc-diagram-source { border-top:1px solid var(--rui-border); background:var(--rui-card); }
     #|.mc-diagram-source-summary { cursor:pointer; list-style:none; padding:0.4rem 0.75rem; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:600; color:var(--rui-muted-foreground); user-select:none; }
     #|.mc-diagram-source-summary:hover { color:var(--rui-foreground); background:var(--rui-accent); }
@@ -702,6 +718,7 @@ fn screen(
       add_dialog(model, emit),
       stop_dialog(model, emit),
       reconnect_dialog(model, emit),
+      diagram_overlay_view(model, emit),
       palette(model, emit, mac~),
     ],
   )

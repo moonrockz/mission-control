@@ -177,7 +177,9 @@ fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
     }
     DismissOverlay =>
       if self.dialog is NoDialog {
-        if self.settings is Open(_) {
+        if self.diagram_overlay is Some(_) {
+          Some(DiagramOverlayClosed)
+        } else if self.settings is Open(_) {
           Some(CloseSettings)
         } else if self.active_mockup().inspector_open() {
           Some(CloseInspector)

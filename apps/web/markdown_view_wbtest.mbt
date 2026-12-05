@@ -136,17 +136,21 @@ test "svg_data_uri percent-encodes reserved characters and UTF-8 bytes" {
 }
 
 ///|
-test "DiagramZoom clamps bounds, steps cleanly, and updates per-diagram model state" {
+test "DiagramZoom clamps bounds, steps relative to actual fit size, and updates overlay state" {
   assert_eq(DiagramZoom::default(), Fit)
   assert_eq(DiagramZoom::Fit.zoom_out(), Percent(75))
   assert_eq(DiagramZoom::Fit.zoom_in(), Percent(125))
-  assert_eq(DiagramZoom::percent(10), Percent(25))
+  assert_eq(DiagramZoom::step_in_from(47), Percent(70))
+  assert_eq(DiagramZoom::step_out_from(47), Percent(20))
+  assert_eq(DiagramZoom::step_in_from(17), Percent(40))
+  assert_eq(DiagramZoom::step_out_from(17), Percent(10))
+  assert_eq(DiagramZoom::percent(5), Percent(10))
   assert_eq(DiagramZoom::percent(500), Percent(300))
   assert_eq(DiagramZoom::of_slider("150"), Percent(150))
-  assert_eq(DiagramZoom::of_slider("10"), Percent(25))
+  assert_eq(DiagramZoom::of_slider("5"), Percent(10))
   assert_eq(DiagramZoom::of_slider("999"), Percent(300))
   assert_eq(DiagramZoom::of_slider("invalid"), Fit)
-  assert_false(DiagramZoom::Percent(25).can_zoom_out())
+  assert_false(DiagramZoom::Percent(10).can_zoom_out())
   assert_false(DiagramZoom::Percent(300).can_zoom_in())
 
   let view = TestView()
@@ -158,6 +162,24 @@ test "DiagramZoom clamps bounds, steps cleanly, and updates per-diagram model st
   view.send(DiagramZoomChanged("d1", Fit))
   assert_eq(view.model.diagram_zoom("d1"), Fit)
   assert_eq(view.model.diagram_zooms.length(), 0)
+
+  // Diagram lightbox overlay opens, zooms independently, and closes on Escape.
+  let ov : DiagramOverlay = {
+    id: "d1",
+    kind: Mermaid,
+    source: "flowchart LR\nA-->B",
+    svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\"></svg>",
+    zoom: Fit,
+  }
+  view.send(DiagramOverlayOpened(ov))
+  assert_eq(view.model.diagram_overlay, Some(ov))
+  view.send(DiagramOverlayZoomChanged(Percent(175)))
+  assert_eq(view.model.diagram_overlay.map(x => x.zoom), Some(Percent(175)))
+  assert_true(
+    view.model.shortcut_msg(DismissOverlay) is Some(DiagramOverlayClosed),
+  )
+  view.send(DiagramOverlayClosed)
+  assert_eq(view.model.diagram_overlay, None)
 }
 
 ///|

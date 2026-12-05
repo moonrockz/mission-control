@@ -771,6 +771,7 @@ fn live_main_specs_review(
         appearance=model.appearance,
         diagram_zoom=id => model.diagram_zoom(id),
         on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+        on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
       )
     Structured =>
       if !doc.requirements.is_empty() {
@@ -785,6 +786,7 @@ fn live_main_specs_review(
           appearance=model.appearance,
           diagram_zoom=id => model.diagram_zoom(id),
           on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+          on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
         )
         let after_cards = render_md_section_cards(
           after_reqs,
@@ -794,6 +796,7 @@ fn live_main_specs_review(
           appearance=model.appearance,
           diagram_zoom=id => model.diagram_zoom(id),
           on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+          on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
         )
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
           @html.fragment(before_cards),
@@ -862,6 +865,7 @@ fn live_main_specs_review(
           appearance=model.appearance,
           diagram_zoom=id => model.diagram_zoom(id),
           on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+          on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
         )
       }
   }
@@ -1344,6 +1348,7 @@ fn live_review_perspective(
         appearance=model.appearance,
         diagram_zoom=id => model.diagram_zoom(id),
         on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+        on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
       )
     Structured =>
       if !doc.requirements.is_empty() {
@@ -1358,6 +1363,7 @@ fn live_review_perspective(
           appearance=model.appearance,
           diagram_zoom=id => model.diagram_zoom(id),
           on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+          on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
         )
         let after_cards = render_md_section_cards(
           after_reqs,
@@ -1367,6 +1373,7 @@ fn live_review_perspective(
           appearance=model.appearance,
           diagram_zoom=id => model.diagram_zoom(id),
           on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+          on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
         )
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
           @html.fragment(before_cards),
@@ -1487,6 +1494,7 @@ fn live_review_perspective(
           appearance=model.appearance,
           diagram_zoom=id => model.diagram_zoom(id),
           on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+          on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
         )
       }
   }
