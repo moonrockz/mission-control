@@ -142,6 +142,115 @@ fn live_plan_card(
 }
 
 ///|
+/// Clean status/empty panel for a live workspace while loading or reporting errors.
+fn live_intent_status_view(title : String, detail : String) -> @html.Html {
+  @html.div(
+    style=[
+      "flex:1;min-height:0;overflow:auto;padding:2rem 1.5rem;display:flex;align-items:flex-start;justify-content:center",
+    ],
+    [
+      @html.div(
+        class="mc-surface-card",
+        style=[
+          "max-width:34rem;width:100%;padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:0.5rem",
+        ],
+        [
+          @html.span(class="mc-kicker", "Live Workspace"),
+          @html.h2(style=["margin:0;font-size:1rem;font-weight:650"], title),
+          @html.p(
+            style=[
+              "margin:0;font-size:0.8125rem;line-height:1.5;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+            ],
+            detail,
+          ),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
+fn live_main_specs_section(
+  specs : ReadOnlyArray[@app.WirePacketDocument],
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  if specs.is_empty() {
+    return @html.nothing
+  }
+  let cards : Array[@html.Html] = []
+  for idx = 0; idx < specs.length(); idx = idx + 1 {
+    let spec = specs[idx]
+    let req_count = spec.requirements.length()
+    cards.push(
+      @html.button(
+        class="mc-surface-card",
+        style=[
+          "padding:0.75rem 0.875rem;display:flex;flex-direction:column;gap:0.35rem;text-align:left;cursor:pointer;border:1px solid var(--rui-border)",
+        ],
+        on_click=emit(LiveSpecOpened(idx)),
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;width:100%",
+            ],
+            [
+              @html.span(
+                class="mc-cut",
+                style=["font-size:0.8125rem;font-weight:600"],
+                spec.title,
+              ),
+              if req_count > 0 {
+                @html.span(class="mc-pill-good", "\{req_count} req")
+              } else {
+                @html.span(class="mc-pill-brand", "Spec")
+              },
+            ],
+          ),
+          @html.span(
+            class="mc-cut",
+            style=[
+              "font-size:0.6875rem;font-family:var(--mc-mono);color:var(--rui-muted-foreground);width:100%",
+            ],
+            spec.path,
+          ),
+          if !spec.summary.is_empty() {
+            @html.span(
+              class="mc-cut",
+              style=[
+                "font-size:0.75rem;color:var(--rui-muted-foreground);width:100%",
+              ],
+              spec.summary,
+            )
+          } else {
+            @html.nothing
+          },
+        ],
+      ),
+    )
+  }
+  @html.div(style=["display:flex;flex-direction:column;gap:0.625rem"], [
+    @html.div(
+      style=[
+        "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
+      ],
+      [
+        @html.span(class="mc-kicker", "Main Specifications (\{specs.length()})"),
+        @html.span(
+          style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+          "Select any specification to open it in Review",
+        ),
+      ],
+    ),
+    @html.div(
+      style=[
+        "display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:0.625rem",
+      ],
+      cards,
+    ),
+  ])
+}
+
+///|
 /// Live Plan perspective board displaying real OpenSpec changes from the server.
 fn live_plan_perspective(
   project : @app.Project,
@@ -223,17 +332,46 @@ fn live_plan_perspective(
           @html.span(
             "Live OpenSpec adapter · \{intent.items.length()} active change(s) · \{intent.specs.length()} main spec(s)",
           ),
-          @rui.button(
-            variant=Outline,
-            size=Sm,
-            on_click=emit(ActionChosen(SetPerspective(Review))),
-            "Open Reading Packet ->",
-          ),
+          if !intent.items.is_empty() || !intent.specs.is_empty() {
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              on_click=emit(ActionChosen(SetPerspective(Review))),
+              if intent.items.is_empty() {
+                "Browse Main Specs in Review ->"
+              } else {
+                "Open Reading Packet ->"
+              },
+            )
+          } else {
+            @html.nothing
+          },
         ],
       )
-      @html.div(style=["display:flex;flex-direction:column;gap:0.75rem"], [
+      let empty_notice = if intent.items.is_empty() {
+        @html.div(
+          class="mc-surface-card",
+          style=[
+            "padding:1rem 1.25rem;display:flex;flex-direction:column;gap:0.35rem",
+          ],
+          [
+            @html.span(class="mc-kicker", "No Active Changes"),
+            @html.p(
+              style=[
+                "margin:0;font-size:0.8125rem;color:var(--rui-muted-foreground)",
+              ],
+              "This workspace currently has no unarchived changes under openspec/changes/. Propose a new change to track it on the SDLC board.",
+            ),
+          ],
+        )
+      } else {
+        @html.nothing
+      }
+      @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
         summary_bar,
+        empty_notice,
         @html.div(class="mc-zen-board", cols),
+        live_main_specs_section(intent.specs, emit),
       ])
     }
     StateMachine =>
@@ -380,21 +518,393 @@ fn live_build_perspective(
           @html.span(
             "Live OpenSpec delivery pipeline · \{intent.items.length()} active change(s) · \{intent.specs.length()} main spec(s)",
           ),
-          @rui.button(
-            variant=Outline,
-            size=Sm,
-            on_click=emit(ActionChosen(SetPerspective(Review))),
-            "Open Reading Packet ->",
-          ),
+          if !intent.items.is_empty() || !intent.specs.is_empty() {
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              on_click=emit(ActionChosen(SetPerspective(Review))),
+              if intent.items.is_empty() {
+                "Browse Main Specs in Review ->"
+              } else {
+                "Open Reading Packet ->"
+              },
+            )
+          } else {
+            @html.nothing
+          },
         ],
       ),
+      if intent.items.is_empty() {
+        @html.div(
+          class="mc-surface-card",
+          style=[
+            "padding:1rem 1.25rem;display:flex;flex-direction:column;gap:0.35rem",
+          ],
+          [
+            @html.span(class="mc-kicker", "Delivery Pipeline Idle"),
+            @html.p(
+              style=[
+                "margin:0;font-size:0.8125rem;color:var(--rui-muted-foreground)",
+              ],
+              "No active OpenSpec changes are in flight for this workspace. Active changes under openspec/changes/<slug>/ appear in their delivery stage below.",
+            ),
+          ],
+        )
+      } else {
+        @html.nothing
+      },
       @html.fragment(groups),
     ],
   )
 }
 
 ///|
-/// Live Review perspective displaying the selected live OpenSpec reading packet.
+/// Renders the Review reader for main `openspec/specs/` documents when a live
+/// workspace has no active changes.
+fn live_main_specs_review(
+  model : Model,
+  intent : @app.WorkspaceIntent,
+  read_mode : ReadMode,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let docs = intent.specs
+  if docs.is_empty() {
+    return live_intent_status_view(
+      "No OpenSpec changes or specifications found", "Add an active change under openspec/changes/<slug>/ or a specification under openspec/specs/<domain>/spec.md to inspect it in Review.",
+    )
+  }
+  let doc_idx = if model.selected_live_doc >= 0 &&
+    model.selected_live_doc < docs.length() {
+    model.selected_live_doc
+  } else {
+    0
+  }
+  guard docs.get(doc_idx) is Some(doc) else { return @html.nothing }
+  let outline_rows : Array[@html.Html] = []
+  for idx = 0; idx < docs.length(); idx = idx + 1 {
+    let d = docs[idx]
+    let active = idx == doc_idx
+    outline_rows.push(
+      @html.button(
+        class=if active { "mc-out-item active" } else { "mc-out-item" },
+        attrs=if active {
+          @html.Attrs::build().aria_current("true")
+        } else {
+          @html.Attrs::build()
+        },
+        on_click=emit(LiveDocSelected(idx)),
+        [
+          @html.span(class="mc-out-num", "\{idx + 1}"),
+          @html.span(
+            style=[
+              "display:flex;flex-direction:column;gap:0.125rem;min-width:0;flex:1;text-align:left",
+            ],
+            [
+              @html.span(
+                class="mc-cut",
+                style=["font-size:0.75rem;font-weight:600"],
+                d.title,
+              ),
+              @html.span(
+                class="mc-cut",
+                style=[
+                  "font-size:0.625rem;font-family:var(--mc-mono);color:var(--rui-muted-foreground)",
+                ],
+                d.path,
+              ),
+            ],
+          ),
+        ],
+      ),
+    )
+  }
+  let doc_body : @html.Html = match read_mode {
+    Source =>
+      code_viewer(
+        doc.source_lines.iter().join("\n"),
+        lang=Markdown,
+        label="Line-numbered document source",
+        copy_id="mc-copy-live-spec-source",
+        fill=true,
+      )
+    Preview =>
+      @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+        if !doc.summary.is_empty() {
+          @html.p(
+            style=[
+              "margin:0;font-size:0.875rem;font-style:italic;color:var(--rui-muted-foreground)",
+            ],
+            doc.summary,
+          )
+        } else {
+          @html.nothing
+        },
+        @html.div(
+          style=[
+            "display:flex;flex-direction:column;gap:0.375rem;font-size:0.9rem;line-height:1.7",
+          ],
+          doc.source_lines
+          .iter()
+          .filter(line => !line.trim().is_empty())
+          .map(line => @html.p(style=["margin:0"], line))
+          .to_array(),
+        ),
+      ])
+    Structured =>
+      if !doc.requirements.is_empty() {
+        @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+          @html.fragment(
+            doc.requirements
+            .iter()
+            .map(req => {
+              @html.div(class="mc-delta-block", [
+                @html.div(
+                  style=[
+                    "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.375rem",
+                  ],
+                  [
+                    @html.strong(style=["font-size:0.8125rem"], req.title),
+                    @html.span(class="mc-pill-good", "SPEC"),
+                  ],
+                ),
+                @html.p(
+                  style=[
+                    "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
+                  ],
+                  req.text,
+                ),
+                if !req.scenarios.is_empty() {
+                  @html.div(
+                    style=[
+                      "margin-top:0.5rem;display:flex;flex-direction:column;gap:0.375rem",
+                    ],
+                    req.scenarios
+                    .iter()
+                    .map(sc => {
+                      @html.div(
+                        style=[
+                          "padding:0.4rem 0.6rem;border-radius:0.375rem;background:var(--rui-muted);font-size:0.75rem",
+                        ],
+                        [
+                          @html.strong(sc.title),
+                          @html.div("WHEN \{sc.when_text}"),
+                          @html.div("THEN \{sc.then_text}"),
+                        ],
+                      )
+                    })
+                    .to_array(),
+                  )
+                } else {
+                  @html.nothing
+                },
+              ])
+            })
+            .to_array(),
+          ),
+        ])
+      } else {
+        @html.div(style=["display:flex;flex-direction:column;gap:0.75rem"], [
+          if !doc.summary.is_empty() {
+            @html.p(
+              style=[
+                "margin:0;font-size:0.9rem;line-height:1.7;color:var(--rui-foreground)",
+              ],
+              doc.summary,
+            )
+          } else {
+            @html.nothing
+          },
+          code_viewer(
+            doc.source_lines.iter().join("\n"),
+            lang=Markdown,
+            label="Specification source",
+            copy_id="mc-copy-live-spec-structured",
+            fill=false,
+          ),
+        ])
+      }
+  }
+  let secondary_shown = model.secondary_sidebar is SecondaryShown
+  let companion_shown = model.companion_panel is CompanionShown
+  let grid_class = match (secondary_shown, companion_shown) {
+    (true, true) => "mc-review-grid"
+    (false, true) => "mc-review-grid secondary-collapsed"
+    (true, false) => "mc-review-grid companion-collapsed"
+    (false, false) => "mc-review-grid secondary-collapsed companion-collapsed"
+  }
+  let outline_panel = if secondary_shown {
+    @html.aside(
+      class="mc-review-outline",
+      attrs=@html.Attrs::build().aria_label("Main Specifications"),
+      [
+        @html.div(
+          style=[
+            "display:flex;justify-content:space-between;align-items:center;gap:0.375rem",
+          ],
+          [
+            @html.span(class="mc-kicker", "Main Specifications"),
+            @rui.button(
+              variant=Ghost,
+              size=IconSm,
+              title="Collapse Reading Packet sidebar",
+              attrs=@html.Attrs::build().aria_label(
+                "Collapse Reading Packet sidebar",
+              ),
+              on_click=emit(SecondarySidebarToggled),
+              icon("M15 18l-6-6 6-6"),
+            ),
+          ],
+        ),
+        @html.div(
+          style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+          "0 active changes · \{docs.length()} main specs",
+        ),
+        @html.div(
+          style=["display:flex;flex-direction:column;gap:0.25rem"],
+          outline_rows,
+        ),
+      ],
+    )
+  } else {
+    @html.nothing
+  }
+  let splitter = if secondary_shown {
+    secondary_splitter_view(model.secondary_sidebar_width, emit)
+  } else {
+    @html.nothing
+  }
+  let companion = if companion_shown {
+    @html.aside(
+      class="mc-companion",
+      attrs=@html.Attrs::build().aria_label("Reading Companion"),
+      [
+        @html.div(
+          style=[
+            "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
+          ],
+          [
+            @html.span(class="mc-kicker", "Specification Metadata"),
+            @rui.button(
+              variant=Ghost,
+              size=IconSm,
+              title="Collapse Reading Companion",
+              attrs=@html.Attrs::build().aria_label(
+                "Collapse Reading Companion",
+              ),
+              on_click=emit(CompanionPanelToggled),
+              icon("M9 18l6-6-6-6"),
+            ),
+          ],
+        ),
+        @html.div(
+          class="mc-surface-card",
+          style=[
+            "padding:0.75rem;display:flex;flex-direction:column;gap:0.45rem;font-size:0.75rem",
+          ],
+          [
+            @html.div([@html.strong("Role: "), @html.span(doc.role.label())]),
+            @html.div([
+              @html.strong("Path: "),
+              @html.span(style=["font-family:var(--mc-mono)"], doc.path),
+            ]),
+            @html.div([
+              @html.strong("Requirements: "),
+              @html.span("\{doc.requirements.length()}"),
+            ]),
+            @html.div([
+              @html.strong("Lines: "),
+              @html.span("\{doc.source_lines.length()}"),
+            ]),
+          ],
+        ),
+      ],
+    )
+  } else {
+    @html.nothing
+  }
+  @html.div(
+    class=grid_class,
+    style=["--mc-secondary-w:\{model.secondary_sidebar_width.pixels()}px"],
+    [
+      outline_panel,
+      splitter,
+      @html.div(
+        class=if read_mode is Source {
+          "mc-review-canvas code-mode"
+        } else {
+          "mc-review-canvas"
+        },
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
+            ],
+            [
+              @html.div(
+                style=["display:flex;align-items:center;gap:0.375rem"],
+                [
+                  if !secondary_shown {
+                    @rui.button(
+                      variant=Ghost,
+                      size=Sm,
+                      title="Expand Reading Packet sidebar",
+                      attrs=@html.Attrs::build().aria_label(
+                        "Expand Reading Packet sidebar",
+                      ),
+                      on_click=emit(SecondarySidebarToggled),
+                      [icon("M9 18l6-6-6-6"), @html.span("Specs")],
+                    )
+                  } else {
+                    @html.nothing
+                  },
+                  @html.span(class="mc-kicker", doc.role.label()),
+                  @html.span(class="mc-pill-good", "Live OpenSpec"),
+                ],
+              ),
+              @html.div(
+                style=["display:flex;align-items:center;gap:0.375rem"],
+                [
+                  @html.span(
+                    style=[
+                      "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
+                    ],
+                    doc.path,
+                  ),
+                  if !companion_shown {
+                    @rui.button(
+                      variant=Ghost,
+                      size=Sm,
+                      title="Expand Reading Companion",
+                      attrs=@html.Attrs::build().aria_label(
+                        "Expand Reading Companion",
+                      ),
+                      on_click=emit(CompanionPanelToggled),
+                      [icon("M15 18l-6-6 6-6"), @html.span("Companion")],
+                    )
+                  } else {
+                    @html.nothing
+                  },
+                ],
+              ),
+            ],
+          ),
+          @html.h2(
+            style=[
+              "margin:0;font-size:1.35rem;font-weight:700;letter-spacing:-0.02em",
+            ],
+            doc.title,
+          ),
+          doc_body,
+        ],
+      ),
+      companion,
+    ],
+  )
+}
+
+///|
+/// Live Review perspective displaying the selected live OpenSpec reading packet,
+/// or browsing live Main Specifications when there are no active changes.
 fn live_review_perspective(
   model : Model,
   intent : @app.WorkspaceIntent,
@@ -402,7 +912,7 @@ fn live_review_perspective(
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   guard model.selected_live_intent_item(intent) is Some(active_item) else {
-    return @html.nothing
+    return live_main_specs_review(model, intent, read_mode, emit)
   }
   let docs = active_item.packet.documents
   let doc_idx = if model.selected_live_doc >= 0 &&

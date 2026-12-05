@@ -611,18 +611,48 @@ fn shell_project_view(
       ]),
     ),
   ])
-  let live_intent = model.active_live_intent()
-  let body = match (model.perspective, live_intent) {
-    (Plan, Some(intent)) =>
-      live_plan_perspective(project, ws, intent, model, model.plan_view, emit)
-    (Plan, None) => plan_perspective(project, ws, model.plan_view, emit)
-    (Build, Some(intent)) => live_build_perspective(ws, intent, model, emit)
-    (Build, None) => build_perspective(ws, emit)
-    (Review, Some(intent)) =>
-      live_review_perspective(model, intent, model.read_mode, emit)
-    (Review, None) =>
-      review_perspective(model, ws, model.review_doc, model.read_mode, emit)
-    (Knowledge, _) => knowledge_perspective(model, ws, emit)
+  let body = match model.perspective {
+    Knowledge => knowledge_perspective(model, ws, emit)
+    Plan | Build | Review =>
+      match (active_ws, model.active_intent_load()) {
+        (_, Ready(intent)) =>
+          match model.perspective {
+            Plan =>
+              live_plan_perspective(
+                project,
+                ws,
+                intent,
+                model,
+                model.plan_view,
+                emit,
+              )
+            Build => live_build_perspective(ws, intent, model, emit)
+            Review =>
+              live_review_perspective(model, intent, model.read_mode, emit)
+            Knowledge => @html.nothing
+          }
+        (Some(live), Loading | Idle) =>
+          live_intent_status_view(
+            "Loading workspace OpenSpec intent…",
+            "Inspecting \{live.path} for active changes and specifications.",
+          )
+        (Some(_), Failed(err)) =>
+          live_intent_status_view("Could not load workspace intent", err)
+        (None, _) =>
+          match model.perspective {
+            Plan => plan_perspective(project, ws, model.plan_view, emit)
+            Build => build_perspective(ws, emit)
+            Review =>
+              review_perspective(
+                model,
+                ws,
+                model.review_doc,
+                model.read_mode,
+                emit,
+              )
+            Knowledge => @html.nothing
+          }
+      }
   }
   let inspector = if ws.inspector_open() &&
     model.perspective != Review &&

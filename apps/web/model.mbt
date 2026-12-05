@@ -630,12 +630,13 @@ pub fn Model::active_intent_load(self : Model) -> IntentLoad {
 }
 
 ///|
-/// Returns the live `WorkspaceIntent` of the active workspace when it has at
-/// least one real intent item.
+/// Returns the live `WorkspaceIntent` of the active workspace once loaded
+/// (including empty workspaces so real workspaces never fall back to fake
+/// mockup items).
 pub fn Model::active_live_intent(self : Model) -> @app.WorkspaceIntent? {
   match self.active_intent_load() {
-    Ready(intent) if !intent.items.is_empty() => Some(intent)
-    _ => None
+    Ready(intent) => Some(intent)
+    Idle | Loading | Failed(_) => None
   }
 }
 
@@ -964,6 +965,8 @@ pub(all) enum Msg {
   LiveIntentSelected(String)
   /// Selects a 0-based document index inside the active live reading packet.
   LiveDocSelected(Int32)
+  /// Selects a 0-based live main specification and switches to Review.
+  LiveSpecOpened(Int32)
   /// The server returned live RDF Data Dictionary state for one workspace.
   DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
   /// Loading the live RDF Data Dictionary failed.
@@ -1994,6 +1997,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         [],
       )
     LiveDocSelected(doc_idx) => ({ ..model, selected_live_doc: doc_idx, }, [])
+    LiveSpecOpened(doc_idx) =>
+      ({ ..model, selected_live_doc: doc_idx, perspective: Review, }, [])
     DictionaryListed(workspace, dict) =>
       (model.with_dictionary_load(workspace, Ready(dict)), [])
     DictionaryFailed(workspace, failure) =>
