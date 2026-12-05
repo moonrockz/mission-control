@@ -1133,6 +1133,23 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   };
 
   await assertLoadedDiagrams();
+  // Verify diagram zoom controls: default Fit, zoom in/out buttons, slider, 100%, and reset to Fit.
+  const firstCard = canvas.locator('.mc-diagram-card[data-diagram-kind="mermaid"]').first();
+  await expect(firstCard).toHaveAttribute("data-diagram-zoom", "Fit");
+  await expect(firstCard.getByRole("button", { name: "Fit diagram to panel" })).toHaveAttribute("aria-pressed", "true");
+  await firstCard.getByRole("button", { name: "Zoom in diagram" }).click();
+  await expect(firstCard).toHaveAttribute("data-diagram-zoom", "125%");
+  const slider = firstCard.getByRole("slider", { name: "Diagram zoom level" });
+  await expect(slider).toHaveValue("125");
+  await slider.fill("175");
+  await expect(firstCard).toHaveAttribute("data-diagram-zoom", "175%");
+  await firstCard.getByRole("button", { name: "Zoom out diagram" }).click();
+  await expect(firstCard).toHaveAttribute("data-diagram-zoom", "150%");
+  await firstCard.getByRole("button", { name: "Reset diagram zoom to 100%" }).click();
+  await expect(firstCard).toHaveAttribute("data-diagram-zoom", "100%");
+  await firstCard.getByRole("button", { name: "Fit diagram to panel" }).click();
+  await expect(firstCard).toHaveAttribute("data-diagram-zoom", "Fit");
+
   // Expandable source viewer works inside rendered diagram cards.
   await canvas.locator(".mc-diagram-source-summary").first().click();
   await expect(canvas.locator(".mc-diagram-source .mc-code-viewer").first()).toBeVisible();

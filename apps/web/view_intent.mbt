@@ -769,6 +769,8 @@ fn live_main_specs_review(
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
         appearance=model.appearance,
+        diagram_zoom=id => model.diagram_zoom(id),
+        on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
       )
     Structured =>
       if !doc.requirements.is_empty() {
@@ -781,6 +783,8 @@ fn live_main_specs_review(
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
+          diagram_zoom=id => model.diagram_zoom(id),
+          on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
         )
         let after_cards = render_md_section_cards(
           after_reqs,
@@ -788,6 +792,8 @@ fn live_main_specs_review(
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
+          diagram_zoom=id => model.diagram_zoom(id),
+          on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
         )
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
           @html.fragment(before_cards),
@@ -854,6 +860,8 @@ fn live_main_specs_review(
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
+          diagram_zoom=id => model.diagram_zoom(id),
+          on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
         )
       }
   }
@@ -1334,6 +1342,8 @@ fn live_review_perspective(
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
         appearance=model.appearance,
+        diagram_zoom=id => model.diagram_zoom(id),
+        on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
       )
     Structured =>
       if !doc.requirements.is_empty() {
@@ -1346,6 +1356,8 @@ fn live_review_perspective(
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
+          diagram_zoom=id => model.diagram_zoom(id),
+          on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
         )
         let after_cards = render_md_section_cards(
           after_reqs,
@@ -1353,6 +1365,8 @@ fn live_review_perspective(
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
+          diagram_zoom=id => model.diagram_zoom(id),
+          on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
         )
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
           @html.fragment(before_cards),
@@ -1471,6 +1485,8 @@ fn live_review_perspective(
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
+          diagram_zoom=id => model.diagram_zoom(id),
+          on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
         )
       }
   }

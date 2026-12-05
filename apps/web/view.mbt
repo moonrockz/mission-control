@@ -300,9 +300,19 @@ let page_styles : String = [
     #|.mc-struct-body { display:flex; flex-direction:column; gap:0.625rem; width:100%; }
     #|.mc-struct-body > .mc-md-p, .mc-struct-body > .mc-md-list, .mc-struct-body > .mc-md-quote { max-width:52rem; }
     #|.mc-diagram-card { margin:0; display:flex; flex-direction:column; width:100%; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; min-width:0; }
-    #|.mc-diagram-card-bar { display:flex; flex:none; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.35rem 0.75rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
-    #|.mc-diagram-canvas { padding:1rem; overflow-x:auto; background:var(--rui-background); display:flex; justify-content:center; }
-    #|.mc-diagram-img { display:block; max-width:100%; height:auto; margin:0 auto; }
+    #|.mc-diagram-card-bar { display:flex; flex:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; padding:0.35rem 0.75rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
+    #|.mc-diagram-controls { display:flex; align-items:center; flex-wrap:wrap; gap:0.4rem; }
+    #|.mc-diagram-zoom-group { display:inline-flex; align-items:center; gap:0.25rem; }
+    #|.mc-diagram-zoom-btn { min-width:1.4rem; justify-content:center; padding:0.15rem 0.35rem; }
+    #|.mc-diagram-zoom-btn:disabled { opacity:0.4; cursor:not-allowed; }
+    #|.mc-diagram-zoom-slider { width:5.5rem; height:1rem; margin:0 0.1rem; accent-color:var(--mc-brand); cursor:pointer; }
+    #|.mc-diagram-zoom-readout { font-family:var(--mc-mono); font-size:0.625rem; font-weight:600; color:var(--rui-muted-foreground); min-width:2.5rem; text-align:center; }
+    #|.mc-diagram-canvas { padding:1rem; overflow:auto; background:var(--rui-background); display:block; }
+    #|.mc-diagram-canvas.fit { max-height:26rem; }
+    #|.mc-diagram-canvas.zoomed { max-height:36rem; }
+    #|.mc-diagram-img { display:block; margin:0 auto; }
+    #|.mc-diagram-img.fit { max-width:100%; max-height:22rem; width:auto; height:auto; }
+    #|.mc-diagram-img.zoomed { max-width:none; max-height:none; height:auto; }
     #|.mc-diagram-source { border-top:1px solid var(--rui-border); background:var(--rui-card); }
     #|.mc-diagram-source-summary { cursor:pointer; list-style:none; padding:0.4rem 0.75rem; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:600; color:var(--rui-muted-foreground); user-select:none; }
     #|.mc-diagram-source-summary:hover { color:var(--rui-foreground); background:var(--rui-accent); }

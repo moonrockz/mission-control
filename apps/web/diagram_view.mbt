@@ -246,9 +246,217 @@ pub fn svg_data_uri(svg : String) -> String {
 }
 
 ///|
-/// Renders a fenced diagram block as an inline SVG card (with Copy + expandable
-/// source viewer), or falls back cleanly to a diagnostic banner + code viewer
-/// when the diagram cannot be rendered.
+const DiagramZoomMin : Int32 = 25
+
+///|
+const DiagramZoomMax : Int32 = 300
+
+///|
+const DiagramZoomStep : Int32 = 25
+
+///|
+const DiagramZoomSliderStep : Int32 = 5
+
+///|
+/// Per-diagram zoom mode: `Fit` bounds the diagram cleanly inside the reading
+/// card, while `Percent` scales the vector SVG to an exact clamped percentage.
+#derive(Eq, Debug)
+pub(all) enum DiagramZoom {
+  Fit
+  Percent(Int32)
+}
+
+///|
+pub extend DiagramZoom with Eq::{equal, not_equal}
+
+///|
+pub extend DiagramZoom with @debug.Debug::{to_repr}
+
+///|
+pub fn DiagramZoom::default() -> DiagramZoom {
+  Fit
+}
+
+///|
+pub fn DiagramZoom::percent(value : Int32) -> DiagramZoom {
+  let clamped = if value < DiagramZoomMin {
+    DiagramZoomMin
+  } else if value > DiagramZoomMax {
+    DiagramZoomMax
+  } else {
+    value
+  }
+  Percent(clamped)
+}
+
+///|
+pub fn DiagramZoom::of_slider(text : String) -> DiagramZoom {
+  let trimmed = text.trim().to_owned()
+  if trimmed.is_empty() {
+    return Fit
+  }
+  let mut acc = 0
+  let mut has_digit = false
+  for ch in trimmed {
+    if ch is ('0'..<='9') {
+      has_digit = true
+      acc = acc * 10 + (ch.to_int() - '0'.to_int())
+      if acc > DiagramZoomMax {
+        return Percent(DiagramZoomMax)
+      }
+    } else {
+      return Fit
+    }
+  }
+  if has_digit {
+    DiagramZoom::percent(acc)
+  } else {
+    Fit
+  }
+}
+
+///|
+pub fn DiagramZoom::slider_value(self : DiagramZoom) -> Int32 {
+  match self {
+    Fit => 100
+    Percent(p) => p
+  }
+}
+
+///|
+pub fn DiagramZoom::label(self : DiagramZoom) -> String {
+  match self {
+    Fit => "Fit"
+    Percent(p) => "\{p}%"
+  }
+}
+
+///|
+pub fn DiagramZoom::zoom_out(self : DiagramZoom) -> DiagramZoom {
+  match self {
+    Fit => Percent(75)
+    Percent(p) => DiagramZoom::percent(p - DiagramZoomStep)
+  }
+}
+
+///|
+pub fn DiagramZoom::zoom_in(self : DiagramZoom) -> DiagramZoom {
+  match self {
+    Fit => Percent(125)
+    Percent(p) => DiagramZoom::percent(p + DiagramZoomStep)
+  }
+}
+
+///|
+pub fn DiagramZoom::can_zoom_out(self : DiagramZoom) -> Bool {
+  match self {
+    Fit => true
+    Percent(p) => p > DiagramZoomMin
+  }
+}
+
+///|
+pub fn DiagramZoom::can_zoom_in(self : DiagramZoom) -> Bool {
+  match self {
+    Fit => true
+    Percent(p) => p < DiagramZoomMax
+  }
+}
+
+///|
+fn parse_positive_number(raw : String) -> Double? {
+  let trimmed = raw.trim().to_owned()
+  let clean = match trimmed.strip_suffix("px") {
+    Some(r) => r.trim().to_owned()
+    None => trimmed
+  }
+  if clean.is_empty() {
+    return None
+  }
+  let mut int_part = 0.0
+  let mut frac_part = 0.0
+  let mut frac_div = 1.0
+  let mut in_frac = false
+  let mut digits = 0
+  for ch in clean {
+    if ch is ('0'..<='9') {
+      digits = digits + 1
+      let d = (ch.to_int() - '0'.to_int()).to_double()
+      if in_frac {
+        frac_div = frac_div * 10.0
+        frac_part = frac_part + d / frac_div
+      } else {
+        int_part = int_part * 10.0 + d
+      }
+    } else if ch == '.' && !in_frac {
+      in_frac = true
+    } else {
+      return None
+    }
+  }
+  let val = int_part + frac_part
+  if digits > 0 && val > 0.0 {
+    Some(val)
+  } else {
+    None
+  }
+}
+
+///|
+fn extract_svg_attr(open_tag : String, attr_name : String) -> String? {
+  let needle = " \{attr_name}=\""
+  match open_tag.find(needle) {
+    Some(idx) => {
+      let start = idx + needle.length()
+      let rest = open_tag[start:].to_owned()
+      match rest.find("\"") {
+        Some(end) => Some(rest[:end].to_owned())
+        None => None
+      }
+    }
+    None => None
+  }
+}
+
+///|
+/// Extracts intrinsic `(width, height)` from a standalone `<svg ...>` header,
+/// checking explicit `width`/`height` attributes and falling back to `viewBox`.
+pub fn parse_svg_dimensions(svg : String) -> (Double, Double) {
+  let open_tag = match svg.find(">") {
+    Some(end) => svg[:end + 1].to_owned()
+    None => svg
+  }
+  match
+    (
+      extract_svg_attr(open_tag, "width").bind(parse_positive_number),
+      extract_svg_attr(open_tag, "height").bind(parse_positive_number),
+    ) {
+    (Some(w), Some(h)) => return (w, h)
+    _ => ()
+  }
+  if extract_svg_attr(open_tag, "viewBox") is Some(vb) {
+    let nums : Array[Double] = []
+    for tok in vb.split(" ") {
+      let t = tok.trim().to_owned()
+      if !t.is_empty() {
+        if parse_positive_number(t) is Some(v) {
+          nums.push(v)
+        } else if t == "0" {
+          nums.push(0.0)
+        }
+      }
+    }
+    if nums.length() >= 4 && nums[2] > 0.0 && nums[3] > 0.0 {
+      return (nums[2], nums[3])
+    }
+  }
+  (640.0, 360.0)
+}
+
+///|
+/// Renders a fenced diagram block as an inline SVG card (with zoom controls,
+/// Copy, and expandable source viewer), or falls back cleanly to a diagnostic
+/// banner + code viewer when the diagram cannot be rendered.
 fn diagram_block_view(
   kind : DiagramFenceKind,
   source : String,
@@ -256,13 +464,54 @@ fn diagram_block_view(
   word_wrap~ : WordWrap,
   on_toggle_wrap~ : @cmd.Cmd,
   appearance~ : Appearance,
+  zoom~ : DiagramZoom,
+  on_zoom~ : (DiagramZoom) -> @cmd.Cmd,
 ) -> @html.Html {
   let lang_label = kind.label()
   match render_fenced_diagram(kind, source, appearance~, id_prefix=copy_id) {
-    RenderedSvg(svg) =>
+    RenderedSvg(svg) => {
+      let (nat_w, _) = parse_svg_dimensions(svg)
+      let is_fit = zoom is Fit
+      let is_100 = zoom == Percent(100)
+      let zoom_out_attrs = if zoom.can_zoom_out() {
+        @html.Attrs::build().aria_label("Zoom out diagram").title("Zoom out")
+      } else {
+        @html.Attrs::build()
+        .aria_label("Zoom out diagram")
+        .title("Minimum zoom reached")
+        .disabled(true)
+      }
+      let zoom_in_attrs = if zoom.can_zoom_in() {
+        @html.Attrs::build().aria_label("Zoom in diagram").title("Zoom in")
+      } else {
+        @html.Attrs::build()
+        .aria_label("Zoom in diagram")
+        .title("Maximum zoom reached")
+        .disabled(true)
+      }
+      let img_node = match zoom {
+        Fit =>
+          @html.img(
+            class="mc-diagram-img fit",
+            src=svg_data_uri(svg),
+            alt="Rendered \{lang_label} diagram",
+          )
+        Percent(pct) => {
+          let raw_w = (nat_w * pct.to_double() / 100.0).to_int()
+          let scaled_w = if raw_w < 80 { 80 } else { raw_w }
+          @html.img(
+            class="mc-diagram-img zoomed",
+            style=["width:\{scaled_w}px"],
+            src=svg_data_uri(svg),
+            alt="Rendered \{lang_label} diagram",
+          )
+        }
+      }
       @html.figure(
         class="mc-diagram-card",
-        attrs=@html.Attrs::build().data_set("diagram-kind", kind.data_value()),
+        attrs=@html.Attrs::build()
+          .data_set("diagram-kind", kind.data_value())
+          .data_set("diagram-zoom", zoom.label()),
         [
           @html.div(class="mc-diagram-card-bar", [
             @html.div(
@@ -272,24 +521,91 @@ fn diagram_block_view(
                 @html.span(class="mc-code-meta", "Diagram"),
               ],
             ),
-            @html.button(
-              id=copy_id,
-              class="mc-code-copy-btn mc-code-tool-btn",
-              type_="button",
-              attrs=@html.Attrs::build().aria_label(
-                "Copy \{lang_label} diagram source",
+            @html.div(class="mc-diagram-controls", [
+              @html.div(
+                class="mc-diagram-zoom-group",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label("Diagram zoom controls"),
+                [
+                  @html.button(
+                    class="mc-code-tool-btn mc-diagram-zoom-btn",
+                    type_="button",
+                    attrs=zoom_out_attrs,
+                    on_click=on_zoom(zoom.zoom_out()),
+                    "−",
+                  ),
+                  @html.input(
+                    input_type=Range,
+                    class="mc-diagram-zoom-slider",
+                    min=DiagramZoomMin,
+                    max=DiagramZoomMax,
+                    step=DiagramZoomSliderStep,
+                    value=zoom.slider_value().to_string(),
+                    title="Zoom (\{zoom.label()})",
+                    attrs=@html.Attrs::build().aria_label("Diagram zoom level"),
+                    on_input=@cmd.Emit(val => {
+                      on_zoom(DiagramZoom::of_slider(val))
+                    }),
+                  ),
+                  @html.button(
+                    class="mc-code-tool-btn mc-diagram-zoom-btn",
+                    type_="button",
+                    attrs=zoom_in_attrs,
+                    on_click=on_zoom(zoom.zoom_in()),
+                    "+",
+                  ),
+                  @html.span(class="mc-diagram-zoom-readout", zoom.label()),
+                  @html.button(
+                    class=if is_fit {
+                      "mc-code-tool-btn active"
+                    } else {
+                      "mc-code-tool-btn"
+                    },
+                    type_="button",
+                    attrs=@html.Attrs::build()
+                      .aria_pressed(is_fit.to_string())
+                      .aria_label("Fit diagram to panel")
+                      .title("Fit diagram to panel"),
+                    on_click=on_zoom(Fit),
+                    "Fit",
+                  ),
+                  @html.button(
+                    class=if is_100 {
+                      "mc-code-tool-btn active"
+                    } else {
+                      "mc-code-tool-btn"
+                    },
+                    type_="button",
+                    attrs=@html.Attrs::build()
+                      .aria_pressed(is_100.to_string())
+                      .aria_label("Reset diagram zoom to 100%")
+                      .title("Actual size (100%)"),
+                    on_click=on_zoom(Percent(100)),
+                    "100%",
+                  ),
+                ],
               ),
-              on_click=@cmd.custom_cmd(_ => copy_code_text(source, copy_id)),
-              "Copy",
-            ),
+              @html.button(
+                id=copy_id,
+                class="mc-code-copy-btn mc-code-tool-btn",
+                type_="button",
+                attrs=@html.Attrs::build().aria_label(
+                  "Copy \{lang_label} diagram source",
+                ),
+                on_click=@cmd.custom_cmd(_ => copy_code_text(source, copy_id)),
+                "Copy",
+              ),
+            ]),
           ]),
-          @html.div(class="mc-diagram-canvas", [
-            @html.img(
-              class="mc-diagram-img",
-              src=svg_data_uri(svg),
-              alt="Rendered \{lang_label} diagram",
-            ),
-          ]),
+          @html.div(
+            class=if is_fit {
+              "mc-diagram-canvas fit"
+            } else {
+              "mc-diagram-canvas zoomed"
+            },
+            [img_node],
+          ),
           @html.details(class="mc-diagram-source", [
             @html.summary(
               class="mc-diagram-source-summary",
@@ -309,6 +625,7 @@ fn diagram_block_view(
           ]),
         ],
       )
+    }
     RenderFailed(diagnostics) => {
       let reason = if diagnostics.is_empty() {
         "Unable to render diagram preview; showing source instead."

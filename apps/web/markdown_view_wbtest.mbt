@@ -134,3 +134,44 @@ test "svg_data_uri percent-encodes reserved characters and UTF-8 bytes" {
   // U+2192 RIGHTWARDS ARROW in UTF-8 is E2 86 92.
   assert_true(uri.contains("%E2%86%92"))
 }
+
+///|
+test "DiagramZoom clamps bounds, steps cleanly, and updates per-diagram model state" {
+  assert_eq(DiagramZoom::default(), Fit)
+  assert_eq(DiagramZoom::Fit.zoom_out(), Percent(75))
+  assert_eq(DiagramZoom::Fit.zoom_in(), Percent(125))
+  assert_eq(DiagramZoom::percent(10), Percent(25))
+  assert_eq(DiagramZoom::percent(500), Percent(300))
+  assert_eq(DiagramZoom::of_slider("150"), Percent(150))
+  assert_eq(DiagramZoom::of_slider("10"), Percent(25))
+  assert_eq(DiagramZoom::of_slider("999"), Percent(300))
+  assert_eq(DiagramZoom::of_slider("invalid"), Fit)
+  assert_false(DiagramZoom::Percent(25).can_zoom_out())
+  assert_false(DiagramZoom::Percent(300).can_zoom_in())
+
+  let view = TestView()
+  assert_eq(view.model.diagram_zoom("d1"), Fit)
+  view.send(DiagramZoomChanged("d1", Percent(150)))
+  assert_eq(view.model.diagram_zoom("d1"), Percent(150))
+  assert_eq(view.model.diagram_zoom("d2"), Fit)
+  // Returning to Fit prunes the entry back to default.
+  view.send(DiagramZoomChanged("d1", Fit))
+  assert_eq(view.model.diagram_zoom("d1"), Fit)
+  assert_eq(view.model.diagram_zooms.length(), 0)
+}
+
+///|
+test "parse_svg_dimensions reads width/height attributes and falls back to viewBox" {
+  assert_eq(
+    parse_svg_dimensions(
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 800 400\" width=\"304\" height=\"192\"></svg>",
+    ),
+    (304.0, 192.0),
+  )
+  assert_eq(
+    parse_svg_dimensions(
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 720 480\"></svg>",
+    ),
+    (720.0, 480.0),
+  )
+}

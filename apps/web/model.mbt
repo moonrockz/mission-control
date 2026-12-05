@@ -368,6 +368,8 @@ pub struct Model {
   appearance : Appearance
   /// Persisted word-wrap preference for code viewers and editors.
   word_wrap : WordWrap
+  /// Per-diagram zoom levels keyed by diagram block ID (`Fit` when absent).
+  diagram_zooms : ReadOnlyArray[(String, DiagramZoom)]
   /// Persisted configurable brand mark and display title.
   brand : BrandConfig
   /// Validation feedback from custom brand inputs or uploads.
@@ -453,6 +455,7 @@ pub fn Model::Model(
     color_scheme,
     appearance,
     word_wrap,
+    diagram_zooms: [],
     brand,
     brand_error: None,
     settings: Closed,
@@ -1180,6 +1183,8 @@ pub(all) enum Msg {
   WordWrapToggled
   /// Sets word wrap explicitly across all code viewers and editors and persists it.
   WordWrapChosen(WordWrap)
+  /// Updates the zoom level for a single rendered diagram card.
+  DiagramZoomChanged(String, DiagramZoom)
 }
 
 ///|
@@ -2846,7 +2851,30 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         ({ ..model, word_wrap, }, [StoreWordWrap(word_wrap)])
       }
+    DiagramZoomChanged(diagram_id, zoom) => {
+      let next : Array[(String, DiagramZoom)] = []
+      for pair in model.diagram_zooms {
+        if pair.0 != diagram_id {
+          next.push(pair)
+        }
+      }
+      if !(zoom is Fit) {
+        next.push((diagram_id, zoom))
+      }
+      ({ ..model, diagram_zooms: ReadOnlyArray::from_array(next), }, [])
+    }
   }
+}
+
+///|
+/// Returns the active zoom level for a rendered diagram block (`Fit` by default).
+fn Model::diagram_zoom(self : Model, diagram_id : String) -> DiagramZoom {
+  for pair in self.diagram_zooms {
+    if pair.0 == diagram_id {
+      return pair.1
+    }
+  }
+  Fit
 }
 
 ///|

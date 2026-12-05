@@ -486,6 +486,8 @@ fn render_md_block(
   word_wrap : WordWrap,
   on_toggle_wrap : @cmd.Cmd,
   appearance : Appearance,
+  diagram_zoom : (String) -> DiagramZoom,
+  on_diagram_zoom : (String, DiagramZoom) -> @cmd.Cmd,
 ) -> @html.Html {
   match block {
     Heading(level~, text~) =>
@@ -509,15 +511,19 @@ fn render_md_block(
       @html.blockquote(class="mc-md-quote", render_inline_nodes(inlines))
     CodeBlock(lang~, code~) =>
       match DiagramFenceKind::of_fence(lang) {
-        Some(kind) =>
+        Some(kind) => {
+          let diagram_id = "\{copy_prefix}-diag-\{idx}"
           diagram_block_view(
             kind,
             code,
-            copy_id="\{copy_prefix}-diag-\{idx}",
+            copy_id=diagram_id,
             word_wrap~,
             on_toggle_wrap~,
             appearance~,
+            zoom=diagram_zoom(diagram_id),
+            on_zoom=z => on_diagram_zoom(diagram_id, z),
           )
+        }
         None =>
           code_viewer(
             code,
@@ -573,6 +579,8 @@ fn render_md_section_cards(
   word_wrap~ : WordWrap = WordWrap::default(),
   on_toggle_wrap~ : @cmd.Cmd = @cmd.none,
   appearance~ : Appearance = System,
+  diagram_zoom~ : (String) -> DiagramZoom = _ => Fit,
+  on_diagram_zoom~ : (String, DiagramZoom) -> @cmd.Cmd = (_, _) => @cmd.none,
 ) -> Array[@html.Html] {
   let cards : Array[@html.Html] = []
   let mut block_seq = 0
@@ -581,7 +589,8 @@ fn render_md_section_cards(
     for blk in sec.blocks {
       body_nodes.push(
         render_md_block(
-          blk, copy_prefix, block_seq, word_wrap, on_toggle_wrap, appearance,
+          blk, copy_prefix, block_seq, word_wrap, on_toggle_wrap, appearance, diagram_zoom,
+          on_diagram_zoom,
         ),
       )
       block_seq = block_seq + 1
@@ -621,6 +630,8 @@ fn render_md_structured(
   word_wrap~ : WordWrap = WordWrap::default(),
   on_toggle_wrap~ : @cmd.Cmd = @cmd.none,
   appearance~ : Appearance = System,
+  diagram_zoom~ : (String) -> DiagramZoom = _ => Fit,
+  on_diagram_zoom~ : (String, DiagramZoom) -> @cmd.Cmd = (_, _) => @cmd.none,
 ) -> @html.Html {
   let sections = split_md_sections(lines)
   if sections.is_empty() {
@@ -637,6 +648,8 @@ fn render_md_structured(
       word_wrap~,
       on_toggle_wrap~,
       appearance~,
+      diagram_zoom~,
+      on_diagram_zoom~,
     ),
   )
 }
@@ -650,6 +663,8 @@ fn render_md_preview(
   word_wrap~ : WordWrap = WordWrap::default(),
   on_toggle_wrap~ : @cmd.Cmd = @cmd.none,
   appearance~ : Appearance = System,
+  diagram_zoom~ : (String) -> DiagramZoom = _ => Fit,
+  on_diagram_zoom~ : (String, DiagramZoom) -> @cmd.Cmd = (_, _) => @cmd.none,
 ) -> @html.Html {
   let blocks = parse_md_blocks(lines)
   let nodes : Array[@html.Html] = []
@@ -662,7 +677,8 @@ fn render_md_preview(
       _ =>
         nodes.push(
           render_md_block(
-            blk, copy_prefix, idx, word_wrap, on_toggle_wrap, appearance,
+            blk, copy_prefix, idx, word_wrap, on_toggle_wrap, appearance, diagram_zoom,
+            on_diagram_zoom,
           ),
         )
     }
