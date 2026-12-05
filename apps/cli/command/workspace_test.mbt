@@ -196,6 +196,133 @@ async test "workspace alone prints the help of the noun" {
   assert_true(text.contains("Usage: mission-control workspace <command>"))
   assert_true(text.contains("workspace list"))
   assert_true(text.contains("workspace show"))
+  assert_true(text.contains("workspace sources"))
+}
+
+///|
+fn sample_workspace_sources() -> @app.WorkspaceSources {
+  let ws_id = wid("payments-a1b2c3d4")
+  let origin = @app.ConfigOrigin("/code/payments/mission-control.toml") catch {
+    _ => panic()
+  }
+  let user_origin = @app.ConfigOrigin(
+    "/home/ada/.config/mission-control/mission-control.toml",
+  ) catch {
+    _ => panic()
+  }
+  {
+    workspace: ws_id,
+    sources: [
+      InTree({
+        id: @app.SourceId("urn:mc:src:openspec-11111111") catch {
+          _ => panic()
+        },
+        name: @app.SourceName("openspec") catch {
+          _ => panic()
+        },
+        adapter: @app.AdapterId::openspec(),
+        role: Intent,
+        location: Subpath(@app.TreePath("openspec") catch { _ => panic() }),
+        path: "/code/payments/openspec",
+        access: ReadWrite,
+        status: Available,
+      }),
+      Mounted(
+        Resolved({
+          id: @app.SourceId("urn:mc:src:org-kb-22222222") catch {
+            _ => panic()
+          },
+          name: @app.SourceName("org-kb") catch {
+            _ => panic()
+          },
+          kind: @app.MountKind::folder(),
+          role: KnowledgeBase,
+          target: "/org/pci-kb",
+          resolved_path: "/org/pci-kb",
+          access: ReadOnly,
+          trust: UserMount,
+          origin: user_origin,
+          status: Available,
+        }),
+      ),
+      Mounted(
+        Refused({
+          id: @app.SourceId("urn:mc:src:escape-33333333") catch {
+            _ => panic()
+          },
+          name: @app.SourceName("escape") catch {
+            _ => panic()
+          },
+          kind: Some(@app.MountKind::folder()),
+          role: Some(Dictionary),
+          target: Some("../secrets"),
+          trust: ProjectMount,
+          origin,
+          reason: InvalidPath(
+            InvalidTreePath(text="../secrets", rule=PathTraversal),
+          ),
+        }),
+      ),
+    ],
+    problems: [ConfigParseFailed(origin~, reason="unexpected token at line 4")],
+  }
+}
+
+///|
+async test "workspace sources prints sources on stdout and problems on stderr in text mode and exits 0" {
+  let (proj, workspaces) = sample_git_project()
+  let ws_sources = sample_workspace_sources()
+  let sources : Map[String, @app.WorkspaceSources] = Map([
+    (ws_sources.workspace.to_string(), ws_sources),
+  ])
+  let outcome = @command.execute(
+    ["workspace", "sources"],
+    launcher(projects=[proj], workspaces~, sources~).host(
+      working_dir="/code/payments",
+    ),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  let out_text = stdout(outcome).join("\n")
+  assert_true(out_text.contains("openspec"))
+  assert_true(out_text.contains("org-kb"))
+  assert_true(out_text.contains("available"))
+  assert_true(out_text.contains("refused"))
+  assert_true(out_text.contains("InvalidPath(PathTraversal)"))
+  let err_text = stderr(outcome).join("\n")
+  assert_true(err_text.contains("/code/payments/mission-control.toml"))
+  assert_true(err_text.contains("unexpected token"))
+}
+
+///|
+async test "workspace sources emits workspace.source and workspace.source.problem JSONL records" {
+  let (proj, workspaces) = sample_git_project()
+  let ws_sources = sample_workspace_sources()
+  let sources : Map[String, @app.WorkspaceSources] = Map([
+    (ws_sources.workspace.to_string(), ws_sources),
+  ])
+  let outcome = @command.execute(
+    ["workspace", "sources", "payments/payments-a1b2c3d4", "--format", "jsonl"],
+    launcher(projects=[proj], workspaces~, sources~).host(),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(stderr(outcome), [])
+  let recs = records(outcome)
+  assert_eq(recs.length(), 4)
+  assert_true(recs[0] is WorkspaceSource(_))
+  assert_true(recs[1] is WorkspaceSource(_))
+  assert_true(recs[2] is WorkspaceSource(_))
+  assert_true(recs[3] is WorkspaceSourceProblem(_))
+}
+
+///|
+async test "workspace sources unknown workspace names the argument and exits with 1" {
+  let (proj, workspaces) = sample_git_project()
+  let outcome = @command.execute(
+    ["workspace", "sources", "nope"],
+    launcher(projects=[proj], workspaces~).host(working_dir="/code/payments"),
+  )
+  assert_eq(outcome.exit.to_int(), 1)
+  assert_true(stderr(outcome)[0].contains("'nope'"))
 }
 
 ///|

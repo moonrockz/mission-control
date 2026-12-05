@@ -22,6 +22,23 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
   setup.given2("the file {string}:", (path : String, doc : @moonspec.DocString) => {
     world.files.push(("w/" + path, doc.content))
   })
+  setup.given2("the absolute file {string}:", (
+    path : String,
+    doc : @moonspec.DocString,
+  ) => {
+    let store_path = match path.strip_prefix("/") {
+      Some(rest) => rest.to_owned()
+      None => path
+    }
+    world.files.push((store_path, doc.content))
+  })
+  setup.given1("the folder {string} exists", (path : String) => {
+    world.folders.push(path)
+  })
+  setup.given2("the environment variable {string} is {string}", (
+    name : String,
+    value : String,
+  ) => world.env_vars.push((name, value)))
   setup.given1("standard input:", (doc : @moonspec.DocString) => {
     world.stdin = doc.content
   })
@@ -36,6 +53,8 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
     }
     let inputs : Inputs = {
       files: world.files.copy(),
+      folders: world.folders.copy(),
+      env_vars: world.env_vars.copy(),
       stdin: world.stdin,
       args: rest.to_owned(),
     }
@@ -127,5 +146,22 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
       .iter()
       .any(r => r is Setting(s) && s.key == key && s.origin == origin)
     @expect.expect(found).to_equal(true)
+  })
+  setup.then1("standard output mentions {string}", (text : String) => {
+    guard world.result() is Some(o) else { return }
+    @expect.expect(stdout_lines(o).join("\n").contains(text), label=text).to_equal(
+      true,
+    )
+  })
+  setup.then1("standard output does not mention {string}", (text : String) => {
+    guard world.result() is Some(o) else { return }
+    @expect.expect(stdout_lines(o).join("\n").contains(text), label=text).to_equal(
+      false,
+    )
+  })
+  setup.then1("JSONL records include a {string} record", (key : String) => {
+    guard world.result() is Some(o) else { return }
+    let found = records_of(o).iter().any(r => r.record_type().key() == key)
+    @expect.expect(found, label=key).to_equal(true)
   })
 }

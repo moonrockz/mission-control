@@ -186,6 +186,8 @@ pub(all) enum Record {
   Project(ProjectRecord)
   ProjectRemoved(ProjectRemovedRecord)
   Workspace(WorkspaceRecord)
+  WorkspaceSource(WorkspaceSourceRecord)
+  WorkspaceSourceProblem(WorkspaceSourceProblemRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -211,6 +213,8 @@ pub(all) enum RecordType {
   ProjectType
   ProjectRemovedType
   WorkspaceType
+  WorkspaceSourceType
+  WorkspaceSourceProblemType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool
@@ -347,6 +351,24 @@ pub(all) struct WorkspaceRecord {
 pub fn WorkspaceRecord::equal(Self, Self) -> Bool
 pub fn WorkspaceRecord::not_equal(Self, Self) -> Bool
 pub fn WorkspaceRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceSourceProblemRecord {
+  workspace : @app.WorkspaceId
+  problem : @app.SourceProblem
+}
+pub fn WorkspaceSourceProblemRecord::equal(Self, Self) -> Bool
+pub fn WorkspaceSourceProblemRecord::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSourceProblemRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceSourceRecord {
+  workspace : @app.WorkspaceId
+  source : @app.WorkspaceSource
+}
+pub fn WorkspaceSourceRecord::equal(Self, Self) -> Bool
+pub fn WorkspaceSourceRecord::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSourceRecord::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

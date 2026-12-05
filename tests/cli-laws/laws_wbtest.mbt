@@ -366,7 +366,7 @@ fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 15) {
+  match self.pick(0, 17) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -522,6 +522,121 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         },
         is_default: self.pick(11, 2) == 0,
       })
+    14 => {
+      let ws_id = self.workspace_id(1)
+      let src_id = @app.SourceId("urn:mc:src:openspec-a1b2c3d4") catch {
+        _ => panic()
+      }
+      let name = @app.SourceName("org-kb") catch { _ => panic() }
+      let origin = @app.ConfigOrigin("/code/payments/mission-control.toml") catch {
+        _ => panic()
+      }
+      let source : @app.WorkspaceSource = match self.pick(2, 3) {
+        0 =>
+          InTree({
+            id: src_id,
+            name,
+            adapter: @app.AdapterId::openspec(),
+            role: Intent,
+            location: if self.pick(3, 2) == 0 {
+              WorkspaceRoot
+            } else {
+              Subpath(@app.TreePath("openspec") catch { _ => panic() })
+            },
+            path: "/code/payments/openspec",
+            access: ReadWrite,
+            status: match self.pick(4, 3) {
+              0 => Available
+              1 => EscapesWorkspace
+              _ => Unavailable(self.text(5))
+            },
+          })
+        1 =>
+          Mounted(
+            Resolved({
+              id: src_id,
+              name,
+              kind: @app.MountKind::folder(),
+              role: KnowledgeBase,
+              target: "/org/pci-kb",
+              resolved_path: "/org/pci-kb",
+              access: if self.pick(3, 2) == 0 {
+                ReadOnly
+              } else {
+                ReadWrite
+              },
+              trust: match self.pick(4, 4) {
+                0 => ProjectMount
+                1 => LocalMount
+                2 => UserMount
+                _ => SystemMount
+              },
+              origin,
+              status: match self.pick(5, 3) {
+                0 => Available
+                1 => Missing
+                _ => Unavailable(self.text(6))
+              },
+            }),
+          )
+        _ =>
+          Mounted(
+            Refused({
+              id: src_id,
+              name,
+              kind: if self.pick(3, 2) == 0 {
+                None
+              } else {
+                Some(@app.MountKind::folder())
+              },
+              role: if self.pick(4, 2) == 0 {
+                None
+              } else {
+                Some(Dictionary)
+              },
+              target: self.text_opt(5),
+              trust: ProjectMount,
+              origin,
+              reason: match self.pick(6, 6) {
+                0 =>
+                  InvalidPath(
+                    InvalidTreePath(text="../secrets", rule=PathTraversal),
+                  )
+                1 => WriteAccessNotAllowed
+                2 => EscapesWorkspace
+                3 => ShadowsTrustedMount
+                4 =>
+                  UnknownMountKind(@app.MountKind("s3") catch { _ => panic() })
+                _ => InvalidEntry(self.text(7))
+              },
+            }),
+          )
+      }
+      WorkspaceSource({ workspace: ws_id, source, })
+    }
+    15 => {
+      let ws_id = self.workspace_id(1)
+      let origin = @app.ConfigOrigin("/code/payments/mission-control.toml") catch {
+        _ => panic()
+      }
+      let problem : @app.SourceProblem = match self.pick(2, 4) {
+        0 => ConfigReadFailed(origin~, reason=self.text(3))
+        1 => ConfigParseFailed(origin~, reason=self.text(3))
+        2 => ConfigTooLarge(origin~)
+        _ =>
+          InvalidMountName(
+            origin~,
+            name="Bad Name",
+            rule=match self.pick(3, 4) {
+              0 => Empty
+              1 => TooLong
+              2 => InvalidStart
+              _ => InvalidChar
+            },
+          )
+      }
+      WorkspaceSourceProblem({ workspace: ws_id, problem, })
+    }
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }
 }

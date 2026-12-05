@@ -267,6 +267,22 @@ pub(all) struct WorkspaceRecord {
 }
 
 ///|
+/// One composed source attached to a workspace.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceSourceRecord {
+  workspace : @app.WorkspaceId
+  source : @app.WorkspaceSource
+}
+
+///|
+/// One configuration problem encountered while composing workspace sources.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceSourceProblemRecord {
+  workspace : @app.WorkspaceId
+  problem : @app.SourceProblem
+}
+
+///|
 /// A failure that stopped a command.
 #derive(Eq, Debug)
 pub(all) struct ErrorRecord {
@@ -294,6 +310,8 @@ pub(all) enum Record {
   Project(ProjectRecord)
   ProjectRemoved(ProjectRemovedRecord)
   Workspace(WorkspaceRecord)
+  WorkspaceSource(WorkspaceSourceRecord)
+  WorkspaceSourceProblem(WorkspaceSourceProblemRecord)
   Error(ErrorRecord)
 }
 
@@ -315,6 +333,8 @@ pub(all) enum RecordType {
   ProjectType
   ProjectRemovedType
   WorkspaceType
+  WorkspaceSourceType
+  WorkspaceSourceProblemType
   ErrorType
 }
 
@@ -335,6 +355,8 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   ProjectType,
   ProjectRemovedType,
   WorkspaceType,
+  WorkspaceSourceType,
+  WorkspaceSourceProblemType,
   ErrorType,
 ]
 
@@ -356,6 +378,8 @@ pub fn RecordType::key(self : RecordType) -> String {
     ProjectType => "project"
     ProjectRemovedType => "project.removed"
     WorkspaceType => "workspace"
+    WorkspaceSourceType => "workspace.source"
+    WorkspaceSourceProblemType => "workspace.source.problem"
     ErrorType => "error"
   }
 }
@@ -384,6 +408,8 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ProjectType
     | ProjectRemovedType
     | WorkspaceType
+    | WorkspaceSourceType
+    | WorkspaceSourceProblemType
     | ErrorType => RecordVersion::initial()
   }
 }
@@ -405,6 +431,8 @@ pub fn Record::record_type(self : Record) -> RecordType {
     Project(_) => ProjectType
     ProjectRemoved(_) => ProjectRemovedType
     Workspace(_) => WorkspaceType
+    WorkspaceSource(_) => WorkspaceSourceType
+    WorkspaceSourceProblem(_) => WorkspaceSourceProblemType
     Error(_) => ErrorType
   }
 }
@@ -542,6 +570,18 @@ pub extend WorkspaceRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceSourceRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceSourceRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceSourceProblemRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceSourceProblemRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with Eq::{not_equal, equal}
