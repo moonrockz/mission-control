@@ -1242,3 +1242,71 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   await expect.poll(async () => purposeImg.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
   await expect(canvas.locator(".mc-delta-block", { hasText: "Validate amount" })).toBeVisible();
 });
+
+test("Diagnostics Monitor streams live server RPCs and client actions, filters errors, pauses/resumes, and redacts credentials", async ({ page, machine }) => {
+  const link = machine.link("diag-demo");
+  const projId = machine.projectId("diag-demo");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "diag-demo");
+
+  // Issue a real 8-digit access code so auth diagnostics are recorded without leaking the secret.
+  const issuedCode = machine.run("token", "--no-copy");
+  expect(issuedCode).toMatch(/^\d{4}-\d{4}$/);
+  const issuedDigits = issuedCode.replace("-", "");
+
+  // Open Diagnostics Monitor from the status bar.
+  const trigger = page.locator("#mc-diagnostics-trigger");
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  const drawer = page.getByRole("region", { name: "Diagnostics Monitor" });
+  await expect(drawer).toBeVisible();
+
+  // Server snapshot RPC entries (e.g., list_projects) and auth event are visible.
+  await expect(drawer.locator(".mc-diag-row", { hasText: "list_projects" }).first()).toBeVisible();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "code_issued" }).first()).toBeVisible();
+
+  // Trigger a live client action (switch to Build) and verify it appears.
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "Switch to Build" }).first()).toBeVisible();
+
+  // Trigger a refused RPC error (Add project with non-existent path) and verify Errors filter & status badge.
+  await page.getByRole("button", { name: "Add project…" }).click();
+  const addDialog = page.getByRole("dialog", { name: "Add a project" });
+  await addDialog.getByRole("textbox", { name: "Folder path" }).fill("/nonexistent/mc-diag-missing-folder");
+  await addDialog.getByRole("button", { name: "Add project", exact: true }).click();
+  await expect(addDialog.locator("#add-path-error")).toBeVisible();
+  await addDialog.getByRole("button", { name: "Cancel" }).click();
+
+  await expect(trigger.locator(".mc-diag-error-badge")).toBeVisible();
+  await drawer.getByRole("button", { name: "Errors", exact: true }).click();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "add_project" }).first()).toBeVisible();
+  await drawer.getByRole("button", { name: "All", exact: true }).click();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "list_projects" }).first()).toBeVisible();
+
+  // Pause freezes visible rows while new actions still buffer underneath until Resume.
+  await drawer.locator("#mc-diag-pause").click();
+  await expect(drawer.getByText("Paused", { exact: true })).toBeVisible();
+  const pausedCount = await drawer.locator(".mc-diag-row").count();
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await expect(drawer.locator(".mc-diag-row")).toHaveCount(pausedCount);
+  await drawer.locator("#mc-diag-pause").click();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "Switch to Review" }).first()).toBeVisible();
+
+  // Confirm raw access code and view key never appear in diagnostic text.
+  const viewKey = await page.evaluate(() => sessionStorage.getItem("mission-control-view-key") || "");
+  const drawerText = await drawer.innerText();
+  expect(drawerText).not.toContain(issuedCode);
+  expect(drawerText).not.toContain(issuedDigits);
+  if (viewKey) {
+    expect(drawerText).not.toContain(viewKey);
+  }
+
+  // Escape closes the Diagnostics drawer, and Command Palette can toggle it back open.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  const paletteDialog = page.getByRole("dialog", { name: "Command palette" });
+  await paletteDialog.getByRole("combobox").fill("diagnostics");
+  await page.keyboard.press("Enter");
+  await expect(drawer).toBeVisible();
+});

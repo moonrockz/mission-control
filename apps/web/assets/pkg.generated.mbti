@@ -91,6 +91,13 @@ pub(all) enum Icon {
   Check
   Maximize
   ExternalLink
+  Activity
+  Pause
+  Play
+  Refresh
+  Trash
+  Pencil
+  RotateCcw
 }
 pub fn Icon::all() -> ReadOnlyArray[Self]
 pub fn Icon::equal(Self, Self) -> Bool
@@ -145,22 +152,29 @@ pub struct IconsFixture {
   link_svg : String
   menu_svg : String
   moon_svg : String
+  play_svg : String
   plus_svg : String
   repo_svg : String
   check_svg : String
   close_svg : String
+  pause_svg : String
   power_svg : String
+  trash_svg : String
   branch_svg : String
   commit_svg : String
   folder_svg : String
   layers_svg : String
+  pencil_svg : String
   search_svg : String
   monitor_svg : String
+  refresh_svg : String
   warning_svg : String
+  activity_svg : String
   maximize_svg : String
   settings_svg : String
   wrap_text_svg : String
   chevron_up_svg : String
+  rotate_ccw_svg : String
   chevron_down_svg : String
   chevron_left_svg : String
   chevron_right_svg : String

@@ -265,7 +265,9 @@ test "each button uses the action list" {
       Hidden => actual_sheet
     }
     let main = sent_actions(emit => main_content(model, emit) |> ignore)
-    let buttons = [..sidebar, ..top, ..main].filter_map(action => action)
+    let status = sent_actions(emit => status_bar(model, emit) |> ignore)
+    let buttons = [..sidebar, ..top, ..main, ..status].filter_map(action =>
+      action)
     assert_true(
       acts
       .iter()

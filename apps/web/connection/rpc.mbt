@@ -125,6 +125,13 @@ pub fn start_server_call(
         _ => send(@state.ProjectRemoved(id)),
         error => send(@state.RemoveFailed(id, failure_text(error))),
       )
+    ReadDiagnostics =>
+      client.invoke_with_callbacks(
+        @app.list_diagnostics,
+        @proton_contract.EmptyRequest::{ },
+        snapshot => send(@state.DiagnosticsLoaded(snapshot)),
+        error => send(@state.DiagnosticsFailed(failure_text(error))),
+      )
     Stop =>
       client.invoke_with_callbacks(
         @app.stop_app,
@@ -199,6 +206,12 @@ pub fn server_subscriptions(
     @proton_rabbita.subscribe(
       @app.app_stopping,
       _ => emit(@state.AppStopping),
+      failed,
+      client~,
+    ),
+    @proton_rabbita.subscribe(
+      @app.diagnostic_recorded,
+      entry => emit(@state.DiagnosticRecorded(entry)),
       failed,
       client~,
     ),

@@ -89,6 +89,13 @@ pub(all) enum Icon {
   Check
   Maximize
   ExternalLink
+  Activity
+  Pause
+  Play
+  Refresh
+  Trash
+  Pencil
+  RotateCcw
 }
 
 ///|
@@ -127,6 +134,13 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     Check,
     Maximize,
     ExternalLink,
+    Activity,
+    Pause,
+    Play,
+    Refresh,
+    Trash,
+    Pencil,
+    RotateCcw,
   ]
 }
 
@@ -161,6 +175,13 @@ pub fn Icon::svg_source(self : Icon) -> String {
     Check => svg.icons.check_svg
     Maximize => svg.icons.maximize_svg
     ExternalLink => svg.icons.external_link_svg
+    Activity => svg.icons.activity_svg
+    Pause => svg.icons.pause_svg
+    Play => svg.icons.play_svg
+    Refresh => svg.icons.refresh_svg
+    Trash => svg.icons.trash_svg
+    Pencil => svg.icons.pencil_svg
+    RotateCcw => svg.icons.rotate_ccw_svg
   }
 }
 

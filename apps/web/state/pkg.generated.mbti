@@ -37,9 +37,15 @@ pub fn concept_matches_filter(ConceptCard, NamedGraphFilter, String) -> Bool
 
 pub fn default_concept_card() -> ConceptCard
 
+pub let default_diagnostic_capacity : Int32
+
 pub let default_secondary_width : Int32
 
 pub let default_sidebar_width : Int32
+
+pub fn diagnostic_severity_label(@app.DiagnosticSeverity) -> String
+
+pub fn diagnostic_source_label(@app.DiagnosticSource) -> String
 
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
@@ -202,6 +208,7 @@ pub(all) enum Action {
   NavigateBack
   NavigateForward
   OpenSettings
+  ToggleDiagnostics(Bool)
   SetPrimarySidebar(PrimarySidebar)
   StopApp
 }
@@ -234,6 +241,7 @@ pub(all) enum ActionId {
   NavigateBackId
   NavigateForwardId
   SettingsId
+  DiagnosticsId
   PrimarySidebarId
   StopId
 }
@@ -388,6 +396,19 @@ pub fn ClauseFinding::not_equal(Self, Self) -> Bool
 pub fn ClauseFinding::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct ClientDiagnosticLog {
+  // private fields
+}
+pub fn ClientDiagnosticLog::capacity(Self) -> Int32
+pub fn ClientDiagnosticLog::clear(Self) -> Self
+pub fn ClientDiagnosticLog::empty(capacity? : Int32) -> Self
+pub fn ClientDiagnosticLog::entries(Self) -> ReadOnlyArray[@app.DiagnosticEntry]
+pub fn ClientDiagnosticLog::equal(Self, Self) -> Bool
+pub fn ClientDiagnosticLog::not_equal(Self, Self) -> Bool
+pub fn ClientDiagnosticLog::record(Self, timestamp_ms~ : Int64, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : String, summary~ : String, duration_ms? : Int32?, ok? : Bool) -> Self
+pub fn ClientDiagnosticLog::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CompanionPanel {
   CompanionShown
   CompanionHidden
@@ -498,6 +519,69 @@ pub(all) enum ConnectionState {
 pub fn ConnectionState::equal(Self, Self) -> Bool
 pub fn ConnectionState::not_equal(Self, Self) -> Bool
 pub fn ConnectionState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticFilter {
+  All
+  Rpc
+  Events
+  Actions
+  Auth
+  Errors
+}
+pub fn DiagnosticFilter::all() -> ReadOnlyArray[Self]
+pub fn DiagnosticFilter::equal(Self, Self) -> Bool
+pub fn DiagnosticFilter::label(Self) -> String
+pub fn DiagnosticFilter::matches(Self, @app.DiagnosticEntry) -> Bool
+pub fn DiagnosticFilter::not_equal(Self, Self) -> Bool
+pub fn DiagnosticFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticOrigin {
+  Server
+  Client
+}
+pub fn DiagnosticOrigin::equal(Self, Self) -> Bool
+pub fn DiagnosticOrigin::not_equal(Self, Self) -> Bool
+pub fn DiagnosticOrigin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DiagnosticRow {
+  key : String
+  origin : DiagnosticOrigin
+  entry : @app.DiagnosticEntry
+}
+pub fn DiagnosticRow::equal(Self, Self) -> Bool
+pub fn DiagnosticRow::not_equal(Self, Self) -> Bool
+pub fn DiagnosticRow::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DiagnosticsState {
+  open : Bool
+  loading : Bool
+  paused : Bool
+  filter : DiagnosticFilter
+  query : String
+  active_views : Int32
+  server_capacity : Int32
+  last_timestamp_ms : Int64
+  server_entries : ReadOnlyArray[@app.DiagnosticEntry]
+  client_log : ClientDiagnosticLog
+  frozen_rows : ReadOnlyArray[DiagnosticRow]?
+}
+pub fn DiagnosticsState::apply_snapshot(Self, @app.DiagnosticsSnapshot) -> Self
+pub fn DiagnosticsState::clear_client(Self) -> Self
+pub fn DiagnosticsState::equal(Self, Self) -> Bool
+pub fn DiagnosticsState::error_count(Self) -> Int32
+pub fn DiagnosticsState::initial() -> Self
+pub fn DiagnosticsState::merged_rows(Self) -> ReadOnlyArray[DiagnosticRow]
+pub fn DiagnosticsState::not_equal(Self, Self) -> Bool
+pub fn DiagnosticsState::record_client(Self, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : String, summary~ : String, ok? : Bool) -> Self
+pub fn DiagnosticsState::record_server(Self, @app.DiagnosticEntry) -> Self
+pub fn DiagnosticsState::to_repr(Self) -> @debug.Repr
+pub fn DiagnosticsState::toggle_pause(Self) -> Self
+pub fn DiagnosticsState::total_count(Self) -> Int32
+pub fn DiagnosticsState::visible_rows(Self) -> ReadOnlyArray[DiagnosticRow]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Dialog {
@@ -933,6 +1017,7 @@ pub struct Model {
   settings : SettingsSurface
   history : NavHistory
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
+  diagnostics : DiagnosticsState
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, brand? : BrandConfig) -> Self
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
@@ -1087,6 +1172,15 @@ pub(all) enum Msg {
   DiagramOverlayZoomChanged(@diagrams.DiagramZoom)
   PickBrandImageRequested
   CopyCodeRequested(String, String)
+  DiagnosticsLoaded(@app.DiagnosticsSnapshot)
+  DiagnosticsFailed(String)
+  DiagnosticRecorded(@app.DiagnosticEntry)
+  DiagnosticsClosed
+  DiagnosticsRefreshRequested
+  DiagnosticsFilterChosen(DiagnosticFilter)
+  DiagnosticsQueryChanged(String)
+  DiagnosticsPauseToggled
+  DiagnosticsCleared
 }
 
 #derive(Eq, @debug.Debug)
@@ -1343,6 +1437,7 @@ pub(all) enum ServerCall {
   RecordOpen(@app.ProjectId)
   RecordOpenWorkspace(@app.WorkspaceRef)
   Remove(@app.ProjectId)
+  ReadDiagnostics
   Stop
 }
 pub fn ServerCall::equal(Self, Self) -> Bool

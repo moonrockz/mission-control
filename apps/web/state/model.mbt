@@ -423,6 +423,8 @@ pub struct Model {
   history : NavHistory
   /// Isolated local preview state per project ID.
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
+  /// Bounded server/client diagnostics monitor state.
+  diagnostics : DiagnosticsState
 }
 
 ///|
@@ -510,6 +512,7 @@ pub fn Model::Model(
     settings: Closed,
     history: NavHistory(initial_target),
     mockups: [],
+    diagnostics: DiagnosticsState::initial(),
   }
 }
 
@@ -1265,6 +1268,24 @@ pub(all) enum Msg {
   PickBrandImageRequested
   /// Requests copying code text to the clipboard with feedback on `button_id`.
   CopyCodeRequested(String, String)
+  /// The server returned a `list_diagnostics` snapshot.
+  DiagnosticsLoaded(@app.DiagnosticsSnapshot)
+  /// Loading the server diagnostics snapshot failed.
+  DiagnosticsFailed(String)
+  /// The server pushed a live `diagnostic_recorded` entry.
+  DiagnosticRecorded(@app.DiagnosticEntry)
+  /// Closes the Diagnostics Monitor drawer.
+  DiagnosticsClosed
+  /// Requests a fresh server diagnostics snapshot.
+  DiagnosticsRefreshRequested
+  /// Selects a filter category inside the Diagnostics Monitor drawer.
+  DiagnosticsFilterChosen(DiagnosticFilter)
+  /// Updates the text search query inside the Diagnostics Monitor drawer.
+  DiagnosticsQueryChanged(String)
+  /// Pauses or resumes live rendering inside the Diagnostics Monitor drawer.
+  DiagnosticsPauseToggled
+  /// Clears client-side diagnostic entries.
+  DiagnosticsCleared
 }
 
 ///|
@@ -1286,6 +1307,7 @@ pub(all) enum ServerCall {
   /// Records that the user opens a specific peer workspace.
   RecordOpenWorkspace(@app.WorkspaceRef)
   Remove(@app.ProjectId)
+  ReadDiagnostics
   Stop
 }
 
@@ -1903,6 +1925,26 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         [FocusSettingsBack],
       )
     }
+    ToggleDiagnostics(open) =>
+      if open {
+        let should_fetch = self.connection is Connected
+        let next_diag : DiagnosticsState = {
+          ..self.diagnostics,
+          open: true,
+          loading: should_fetch,
+        }
+        let effects : Array[Effect] = if should_fetch {
+          [Call(ReadDiagnostics)]
+        } else {
+          []
+        }
+        ({ ..self, diagnostics: next_diag, }, effects)
+      } else {
+        (
+          { ..self, diagnostics: { ..self.diagnostics, open: false, }, },
+          [KeepFocus],
+        )
+      }
     SetPrimarySidebar(state) => {
       guard state != self.primary_sidebar else { (self, []) }
       (
@@ -1950,10 +1992,251 @@ fn is_reconnect_msg(msg : Msg) -> Bool {
 }
 
 ///|
+fn is_diagnostics_msg(msg : Msg) -> Bool {
+  match msg {
+    ActionChosen(ToggleDiagnostics(_))
+    | DiagnosticsLoaded(_)
+    | DiagnosticsFailed(_)
+    | DiagnosticRecorded(_)
+    | DiagnosticsClosed
+    | DiagnosticsRefreshRequested
+    | DiagnosticsFilterChosen(_)
+    | DiagnosticsQueryChanged(_)
+    | DiagnosticsPauseToggled
+    | DiagnosticsCleared => true
+    _ => false
+  }
+}
+
+///|
+fn connection_state_label(state : ConnectionState) -> String {
+  match state {
+    Connecting => "Connecting"
+    Connected => "Connected"
+    Reconnecting => "Reconnecting"
+    Restarted => "Restarted"
+    Stopped => "Stopped"
+  }
+}
+
+///|
+/// Appends a bounded high-signal client diagnostic entry for semantic state
+/// transitions, skipping per-keystroke input messages and disabled no-op actions,
+/// and never recording raw credentials or tokens.
+fn record_client_diagnostic(
+  before : Model,
+  next : Model,
+  effects : Array[Effect],
+  msg : Msg,
+) -> Model {
+  let changed = next != before || !effects.is_empty()
+  guard changed else { return next }
+  let diag = match msg {
+    ConnectionChanged(state) =>
+      if state != before.connection {
+        let severity : @app.DiagnosticSeverity = match state {
+          Connected | Connecting => Info
+          Reconnecting => Warn
+          Restarted | Stopped => Error
+        }
+        let label = connection_state_label(state)
+        Some(
+          next.diagnostics.record_client(
+            source=ClientConnection,
+            severity~,
+            name="connection.\{lower_case(label)}",
+            summary="Connection state changed to \{label}",
+            ok=!(state is (Restarted | Stopped)),
+          ),
+        )
+      } else {
+        None
+      }
+    ConnectionFailed(err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientConnection,
+          severity=Error,
+          name="connection.failed",
+          summary=err,
+          ok=false,
+        ),
+      )
+    ActionChosen(action) =>
+      if action.enabled(before) && before.dialog is (NoDialog | Palette(..)) {
+        Some(
+          next.diagnostics.record_client(
+            source=ClientAction,
+            severity=Info,
+            name="action.\{action.id().key()}",
+            summary=action.title(),
+          ),
+        )
+      } else {
+        None
+      }
+    CallFailed(err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.failed",
+          summary=err,
+          ok=false,
+        ),
+      )
+    AddFailed(err, ..) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.add_project",
+          summary=err,
+          ok=false,
+        ),
+      )
+    RemoveFailed(_, err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.remove_project",
+          summary=err,
+          ok=false,
+        ),
+      )
+    WorkspacesFailed(_, err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.list_workspaces",
+          summary=err,
+          ok=false,
+        ),
+      )
+    SourcesFailed(_, err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.list_workspace_sources",
+          summary=err,
+          ok=false,
+        ),
+      )
+    IntentFailed(_, err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.list_workspace_intent",
+          summary=err,
+          ok=false,
+        ),
+      )
+    DictionaryFailed(_, err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.list_workspace_dictionary",
+          summary=err,
+          ok=false,
+        ),
+      )
+    SdlcFailed(_, err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.evaluate_workspace_sdlc",
+          summary=err,
+          ok=false,
+        ),
+      )
+    LiveConceptAddFailed(err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.add_dictionary_concept",
+          summary=err,
+          ok=false,
+        ),
+      )
+    DiagnosticsFailed(err) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Error,
+          name="rpc.list_diagnostics",
+          summary=err,
+          ok=false,
+        ),
+      )
+    ReconnectOpened =>
+      Some(
+        next.diagnostics.record_client(
+          source=AuthSession,
+          severity=Info,
+          name="auth.reconnect_opened",
+          summary="Opened reconnect dialog",
+        ),
+      )
+    ReconnectSubmitted =>
+      Some(
+        next.diagnostics.record_client(
+          source=AuthSession,
+          severity=Info,
+          name="auth.reconnect_submitted",
+          summary="Submitted reconnect credentials",
+        ),
+      )
+    ReconnectFailed(_) =>
+      Some(
+        next.diagnostics.record_client(
+          source=AuthSession,
+          severity=Error,
+          name="auth.reconnect_failed",
+          summary="Reconnect credentials were rejected",
+          ok=false,
+        ),
+      )
+    LiveIntentSelected(item_id) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Info,
+          name="ui.select_intent",
+          summary="Selected change \{item_id}",
+        ),
+      )
+    LiveSpecOpened(doc_idx) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Info,
+          name="ui.open_main_spec",
+          summary="Opened main specification #\{doc_idx + 1}",
+        ),
+      )
+    _ => None
+  }
+  match diag {
+    Some(diagnostics) => { ..next, diagnostics, }
+    None => next
+  }
+}
+
+///|
 /// The model after a message, and what the step asks of the server and the page.
 pub fn step(model : Model, msg : Msg) -> (Model, ReadOnlyArray[Effect]) {
-  guard !model.is_over() || is_reconnect_msg(msg) else { (model, []) }
+  guard !model.is_over() || is_reconnect_msg(msg) || is_diagnostics_msg(msg) else {
+    (model, [])
+  }
   let (next, effects) = step_alone(model, msg)
+  let next = record_client_diagnostic(model, next, effects, msg)
   let (next, show) = next.keep_selection(before=model)
   (next, ReadOnlyArray::from_array([..effects, ..show]))
 }
@@ -1967,14 +2250,33 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         ReconnectDialog(_) => model.close_dialog()
         _ => (model, [])
       }
-      let next = { ..base, connection: Connected, }
+      let next = {
+        ..base,
+        connection: Connected,
+        diagnostics: if base.diagnostics.open {
+          { ..base.diagnostics, loading: true, }
+        } else {
+          base.diagnostics
+        },
+      }
       let (next, ws_effects) = match next.open_id() {
         Some(id) => next.ensure_workspaces(id, force=true)
         None => (next, [])
       }
+      let diag_effects : Array[Effect] = if next.diagnostics.open {
+        [Call(ReadDiagnostics)]
+      } else {
+        []
+      }
       (
         next,
-        [..close_effects, Call(ReadInfo), Call(ReadProjects), ..ws_effects],
+        [
+          ..close_effects,
+          Call(ReadInfo),
+          Call(ReadProjects),
+          ..ws_effects,
+          ..diag_effects,
+        ],
       )
     }
     ConnectionChanged(Restarted | Stopped as state) => model.end(state)
@@ -2862,6 +3164,41 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     PickBrandImageRequested => (model, [PickBrandImage])
     CopyCodeRequested(text, btn_id) => (model, [CopyText(text, btn_id)])
+    DiagnosticsLoaded(snapshot) =>
+      (
+        { ..model, diagnostics: model.diagnostics.apply_snapshot(snapshot), },
+        [],
+      )
+    DiagnosticsFailed(_) =>
+      ({ ..model, diagnostics: { ..model.diagnostics, loading: false, }, }, [])
+    DiagnosticRecorded(entry) =>
+      ({ ..model, diagnostics: model.diagnostics.record_server(entry), }, [])
+    DiagnosticsClosed =>
+      if model.diagnostics.open {
+        (
+          { ..model, diagnostics: { ..model.diagnostics, open: false, }, },
+          [KeepFocus],
+        )
+      } else {
+        (model, [])
+      }
+    DiagnosticsRefreshRequested =>
+      if model.connection is Connected {
+        (
+          { ..model, diagnostics: { ..model.diagnostics, loading: true, }, },
+          [Call(ReadDiagnostics)],
+        )
+      } else {
+        (model, [])
+      }
+    DiagnosticsFilterChosen(filter) =>
+      ({ ..model, diagnostics: { ..model.diagnostics, filter, }, }, [])
+    DiagnosticsQueryChanged(query) =>
+      ({ ..model, diagnostics: { ..model.diagnostics, query, }, }, [])
+    DiagnosticsPauseToggled =>
+      ({ ..model, diagnostics: model.diagnostics.toggle_pause(), }, [])
+    DiagnosticsCleared =>
+      ({ ..model, diagnostics: model.diagnostics.clear_client(), }, [])
   }
 }
 

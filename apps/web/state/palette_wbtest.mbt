@@ -335,6 +335,7 @@ test "the arrow keys go through the results and around" {
     NavigateBackId,
     NavigateForwardId,
     SettingsId,
+    DiagnosticsId,
     PrimarySidebarId,
     StopId,
     OpenId(id(1)),
@@ -558,6 +559,6 @@ test "each entry has its own element" {
     "palette-open-p-00000001", "palette-open-p-00000002", "palette-add", "palette-remove-p-00000001",
     "palette-perspective-plan", "palette-perspective-build", "palette-perspective-review",
     "palette-perspective-knowledge", "palette-nav-back", "palette-nav-forward", "palette-settings",
-    "palette-primary-sidebar", "palette-stop",
+    "palette-diagnostics", "palette-primary-sidebar", "palette-stop",
   ])
 }

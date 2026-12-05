@@ -154,6 +154,7 @@ pub fn screen(
       .data_set("word-wrap", model.word_wrap.stored()),
     [
       body,
+      diagnostics_drawer(model, emit),
       status_bar(model, emit),
       // A dialog must be in the page before a command opens it.
       add_dialog(model, emit),
@@ -1205,6 +1206,7 @@ fn status_bar(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     [
       status_indicator,
       instance,
+      diagnostics_status_trigger(model, emit),
       @html.span(style=["flex:1"], @html.nothing),
       @html.span(surface_text(model.surface)),
       version,

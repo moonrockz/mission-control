@@ -169,6 +169,8 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(CloseSettings)
         } else if self.active_mockup().inspector_open() {
           Some(CloseInspector)
+        } else if self.diagnostics.open {
+          Some(DiagnosticsClosed)
         } else {
           None
         }

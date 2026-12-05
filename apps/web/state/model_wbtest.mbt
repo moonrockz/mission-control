@@ -182,6 +182,17 @@ fn TestApp::record_call(
         success: _ => send(ProjectRemoved(id)),
         failure: msg => send(RemoveFailed(id, msg)),
       })
+    ReadDiagnostics =>
+      self.calls.push({
+        route: @app.wire_name("list_diagnostics"),
+        request: "{}",
+        success: raw => {
+          decode_or_fail(raw, v => send(DiagnosticsLoaded(v)), msg => {
+            send(DiagnosticsFailed(msg))
+          })
+        },
+        failure: msg => send(DiagnosticsFailed(msg)),
+      })
     Stop =>
       self.calls.push({
         route: @app.wire_name("stop_app"),

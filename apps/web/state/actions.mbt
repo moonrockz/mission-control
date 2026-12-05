@@ -19,6 +19,8 @@ pub(all) enum Action {
   NavigateForward
   /// Opens the full-page Settings overlay.
   OpenSettings
+  /// Opens or closes the in-app Diagnostics Monitor drawer.
+  ToggleDiagnostics(Bool)
   /// Gives the primary sidebar this state.
   SetPrimarySidebar(PrimarySidebar)
   /// Opens the dialog that asks before the stop.
@@ -44,6 +46,7 @@ pub(all) enum ActionId {
   NavigateBackId
   NavigateForwardId
   SettingsId
+  DiagnosticsId
   PrimarySidebarId
   StopId
 }
@@ -67,6 +70,7 @@ pub fn Action::id(self : Action) -> ActionId {
     NavigateBack => NavigateBackId
     NavigateForward => NavigateForwardId
     OpenSettings => SettingsId
+    ToggleDiagnostics(_) => DiagnosticsId
     SetPrimarySidebar(_) => PrimarySidebarId
     StopApp => StopId
   }
@@ -91,6 +95,7 @@ pub fn ActionId::key(self : ActionId) -> String {
     NavigateBackId => "nav-back"
     NavigateForwardId => "nav-forward"
     SettingsId => "settings"
+    DiagnosticsId => "diagnostics"
     PrimarySidebarId => "primary-sidebar"
     StopId => "stop"
   }
@@ -117,6 +122,7 @@ fn look_same(
       | NavigateBack
       | NavigateForward
       | OpenSettings
+      | ToggleDiagnostics(_)
       | SetPrimarySidebar(_)
       | StopApp => action
     }
@@ -175,6 +181,7 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   commands.push(NavigateBack)
   commands.push(NavigateForward)
   commands.push(OpenSettings)
+  commands.push(ToggleDiagnostics(!model.diagnostics.open))
   if model.window is Wide {
     commands.push(SetPrimarySidebar(model.primary_sidebar.other()))
   }
@@ -204,6 +211,8 @@ pub fn Action::title(self : Action) -> String {
     NavigateBack => "Navigate Back"
     NavigateForward => "Navigate Forward"
     OpenSettings => "Open Settings"
+    ToggleDiagnostics(true) => "Open Diagnostics"
+    ToggleDiagnostics(false) => "Close Diagnostics"
     SetPrimarySidebar(Hidden) => "Hide primary sidebar"
     SetPrimarySidebar(Shown) => "Show primary sidebar"
     StopApp => "Stop Mission Control"
@@ -222,6 +231,7 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | NavigateBack
     | NavigateForward
     | OpenSettings
+    | ToggleDiagnostics(_)
     | SetPrimarySidebar(_)
     | StopApp => Commands
   }
@@ -267,6 +277,8 @@ pub fn Action::search_words(self : Action) -> Array[String] {
     NavigateBack => ["history", "previous", "back"]
     NavigateForward => ["history", "next", "forward"]
     OpenSettings => ["preferences", "workflow", "studio", "theme", "appearance"]
+    ToggleDiagnostics(_) =>
+      ["diagnostics", "logs", "rpc", "events", "monitor", "debug", "trace"]
     SetPrimarySidebar(_) =>
       ["toggle", "collapse", "expand", "panel", "side bar"]
     StopApp => ["quit", "exit", "close"]
@@ -283,6 +295,7 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     NavigateBack => model.history.can_go_back()
     NavigateForward => model.history.can_go_forward()
     OpenSettings => true
+    ToggleDiagnostics(_) => true
     SetPrimarySidebar(_) => model.window is Wide
     AddProject | RemoveProject(_) | StopApp => model.connection is Connected
   }

@@ -14,8 +14,8 @@
 
 ## 4. Web UI Diagnostics Monitor drawer and E2E verification (`moonbase-wry.3`, `DIAG-3`, `DIAG-4`)
 
-- [ ] 4.1 Add the pure bounded client diagnostic buffer, `list_diagnostics`/`diagnostic_recorded` subscription, status-bar `Diagnostics` trigger, Command Palette toggle, and filterable/searchable/pausable Diagnostics Monitor drawer in `apps/web`, rebuild `pkgs/server/ui/bundle.mbt` via `mise run web:bundle`, and verify with web unit tests.
-- [ ] 4.2 Add a Playwright browser scenario in `tests/launch-browser/launch.spec.cjs` opening the Diagnostics Monitor from the status bar, observing live client actions and server RPCs, filtering errors, pausing/resuming, and confirming no access code/view key appears in diagnostic text; verify with `mise run check` and `mise run test:browser`.
+- [x] 4.1 Add the pure bounded client diagnostic buffer, `list_diagnostics`/`diagnostic_recorded` subscription, status-bar `Diagnostics` trigger, Command Palette toggle, and filterable/searchable/pausable Diagnostics Monitor drawer in `apps/web`, rebuild `pkgs/server/ui/bundle.mbt` via `mise run web:bundle`, and verify with web unit tests.
+- [x] 4.2 Add a Playwright browser scenario in `tests/launch-browser/launch.spec.cjs` opening the Diagnostics Monitor from the status bar, observing live client actions and server RPCs, filtering errors, pausing/resuming, and confirming no access code/view key appears in diagnostic text; verify with `mise run check` and `mise run test:browser`.
 
 ## Workflow follow-up
 

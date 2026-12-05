@@ -245,6 +245,7 @@ fn palette_entry(
     | RemoveProject(_)
     | AddProject
     | OpenSettings
+    | ToggleDiagnostics(_)
     | StopApp => ()
   }
   @html.div(
@@ -290,7 +291,8 @@ fn palette_entry(
           @html.span(action.title()),
           shortcut_hint(ChangePrimarySidebar, mac~),
         ])
-      AddProject | OpenSettings | StopApp => @html.span(action.title())
+      AddProject | OpenSettings | ToggleDiagnostics(_) | StopApp =>
+        @html.span(action.title())
     },
   )
 }
