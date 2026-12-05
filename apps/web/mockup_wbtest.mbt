@@ -190,6 +190,24 @@ test "resolving open gates materializes missing required Propose artifacts for E
 }
 
 ///|
+test "workspace summary reflects active item, in-flight items, and live warning resolution" {
+  let ws = MockupWorkspace::seed()
+  let initial = ws.summary()
+  assert_eq(initial.active_item_title, "mask-card-numbers-in-logs")
+  assert_eq(initial.in_flight, 4)
+  assert_eq(initial.open_warnings, 2)
+  assert_eq(initial.mounted_sources, 2)
+
+  // Selecting another item updates the active context immediately.
+  let switched = ws.select_item(ChgRefund)
+  assert_eq(switched.summary().active_item_title, "idempotent-refund-posting")
+
+  // Normalizing the deprecated CC# term clears open warnings in the summary.
+  let clean = ws.normalize_deprecated_term()
+  assert_eq(clean.summary().open_warnings, 0)
+}
+
+///|
 test "review reading packets and read flags are scoped per workflow item and modes share clauses" {
   let ws = MockupWorkspace::seed()
   let mask_spec_file = ws.doc(Spec).unwrap().file

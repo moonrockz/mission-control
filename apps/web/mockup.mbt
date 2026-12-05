@@ -2531,6 +2531,40 @@ pub fn MockupWorkspace::studio_source(self : MockupWorkspace) -> String {
 }
 
 ///|
+/// Compact preview telemetry displayed on Line 2 of a sidebar workspace card.
+#derive(Eq, Debug)
+pub struct WorkspaceSummary {
+  active_item_title : String
+  in_flight : Int32
+  open_warnings : Int32
+  mounted_sources : Int32
+}
+
+///|
+pub extend WorkspaceSummary with Eq::{equal, not_equal}
+
+///|
+pub extend WorkspaceSummary with @debug.Debug::{to_repr}
+
+///|
+/// Projects the active preview context and compact telemetry counts for one workspace.
+pub fn MockupWorkspace::summary(self : MockupWorkspace) -> WorkspaceSummary {
+  let active_item_title = match self.selected() {
+    Some(item) => item.title
+    None => "No active change"
+  }
+  let mut in_flight : Int32 = 0
+  let mut open_warnings : Int32 = 0
+  for item in self.items {
+    if item.stage != Archived {
+      in_flight += 1
+    }
+    open_warnings += item.warnings.count()
+  }
+  { active_item_title, in_flight, open_warnings, mounted_sources: 2, }
+}
+
+///|
 /// Generates the preview `.mission-control/workspace.yaml` excerpt shown in
 /// Project Settings.
 pub fn MockupWorkspace::config_yaml(self : MockupWorkspace) -> String {

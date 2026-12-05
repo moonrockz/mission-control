@@ -453,6 +453,7 @@ pub fn MockupWorkspace::studio_error(Self) -> String?
 pub fn MockupWorkspace::studio_format(Self) -> StudioFormat
 pub fn MockupWorkspace::studio_source(Self) -> String
 pub fn MockupWorkspace::studio_stage(Self) -> StageId
+pub fn MockupWorkspace::summary(Self) -> WorkspaceSummary
 pub fn MockupWorkspace::to_repr(Self) -> @debug.Repr
 pub fn MockupWorkspace::toggle_doc_read(Self, ReviewDocId) -> Self
 pub fn MockupWorkspace::toggle_extra_input(Self, StageId, ExtraArtifactInput) -> Self
@@ -969,6 +970,17 @@ pub(all) enum WorkspaceLoad {
 pub fn WorkspaceLoad::equal(Self, Self) -> Bool
 pub fn WorkspaceLoad::not_equal(Self, Self) -> Bool
 pub fn WorkspaceLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkspaceSummary {
+  active_item_title : String
+  in_flight : Int32
+  open_warnings : Int32
+  mounted_sources : Int32
+}
+pub fn WorkspaceSummary::equal(Self, Self) -> Bool
+pub fn WorkspaceSummary::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSummary::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 
