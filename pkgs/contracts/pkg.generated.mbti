@@ -178,6 +178,7 @@ pub impl @json.ToJson for Version
 pub(all) enum WorkspaceCommand {
   List
   Show
+  Sources
 }
 pub fn WorkspaceCommand::equal(Self, Self) -> Bool
 pub fn WorkspaceCommand::not_equal(Self, Self) -> Bool

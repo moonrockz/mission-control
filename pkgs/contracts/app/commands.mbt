@@ -142,6 +142,13 @@ pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace] = @pr
 )
 
 ///|
+/// Lists the composed in-tree and mounted sources of one peer workspace.
+pub let list_workspace_sources : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceSources,
+] = @proton_contract.command("list_workspace_sources")
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -191,6 +198,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   show_project.name(),
   list_workspaces.name(),
   open_workspace.name(),
+  list_workspace_sources.name(),
   stop_app.name(),
 ]
 

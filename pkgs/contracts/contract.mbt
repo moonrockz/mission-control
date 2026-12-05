@@ -74,6 +74,7 @@ pub(all) enum ProjectCommand {
 pub(all) enum WorkspaceCommand {
   List
   Show
+  Sources
 }
 
 ///|
@@ -127,6 +128,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Project(Show),
   Workspace(List),
   Workspace(Show),
+  Workspace(Sources),
   Web,
   Desktop(Open),
   Desktop(Install),
@@ -231,6 +233,7 @@ pub fn Command::parse(
         None => raise MissingVerb(Workspace)
         Some("list") => (Workspace(List), args[2:])
         Some("show") => (Workspace(Show), args[2:])
+        Some("sources") => (Workspace(Sources), args[2:])
         Some(_) => raise unknown(2)
       }
     Some(_) => raise unknown(1)
@@ -281,6 +284,7 @@ pub fn Command::path(self : Command) -> Array[String] {
         match verb {
           List => "list"
           Show => "show"
+          Sources => "sources"
         },
       ]
     Web => ["web"]
@@ -342,6 +346,8 @@ pub fn Command::description(self : Command) -> String {
     Project(Show) => "Show the details of one project"
     Workspace(List) => "List the peer workspaces of a project"
     Workspace(Show) => "Show the details of one workspace"
+    Workspace(Sources) =>
+      "List the composed sources and mounts of one workspace"
     Web => "Open Mission Control in the browser"
     Desktop(Open) => "Open Mission Control in a window"
     Desktop(Install) => "Install the desktop app"

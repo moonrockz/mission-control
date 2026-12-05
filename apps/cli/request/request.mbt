@@ -193,6 +193,8 @@ pub(all) enum Request {
   WorkspaceList(String?, InstanceRequest)
   /// No workspace is the workspace of the current folder.
   WorkspaceShow(String?, InstanceRequest)
+  /// No workspace is the workspace of the current folder.
+  WorkspaceSources(String?, InstanceRequest)
   Web(WebRequest)
   Desktop(DesktopRequest)
   DesktopInstall(DesktopInstallRequest)
@@ -223,6 +225,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | ProjectShow(_, r)
     | WorkspaceList(_, r)
     | WorkspaceShow(_, r)
+    | WorkspaceSources(_, r)
     | Status(r)
     | Stop(r) => r.format
     Serve(r) => r.format

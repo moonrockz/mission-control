@@ -270,6 +270,7 @@ pub fn Request::parse(
     Project(Show) => parse_project_show(args)
     Workspace(List) => parse_workspace_list(args)
     Workspace(Show) => parse_workspace_show(args)
+    Workspace(Sources) => parse_workspace_sources(args)
     Web => Web(parse_web(args))
     Desktop(Open) => Desktop(parse_desktop(args))
     Desktop(Install) => DesktopInstall(parse_desktop_install(args))

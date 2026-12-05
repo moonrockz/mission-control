@@ -147,6 +147,7 @@ pub(all) enum Request {
   ProjectShow(String?, InstanceRequest)
   WorkspaceList(String?, InstanceRequest)
   WorkspaceShow(String?, InstanceRequest)
+  WorkspaceSources(String?, InstanceRequest)
   Web(WebRequest)
   Desktop(DesktopRequest)
   DesktopInstall(DesktopInstallRequest)

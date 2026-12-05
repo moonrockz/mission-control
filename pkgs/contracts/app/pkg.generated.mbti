@@ -19,6 +19,8 @@ pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, 
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
+pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
+
 pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
 
 pub let open_project : @proton_contract.Command[ProjectId, Project]
@@ -43,6 +45,16 @@ pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged]
 
 // Errors
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror AdapterIdError {
+  InvalidAdapterId(text~ : String, rule~ : OpenIdRule)
+}
+pub fn AdapterIdError::equal(Self, Self) -> Bool
+pub fn AdapterIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AdapterIdError::not_equal(Self, Self) -> Bool
+pub fn AdapterIdError::to_json(Self) -> @json.Json
+pub fn AdapterIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror BackendIdError {
   InvalidBackendId(text~ : String, rule~ : BackendIdRule)
 }
@@ -51,6 +63,16 @@ pub fn BackendIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn BackendIdError::not_equal(Self, Self) -> Bool
 pub fn BackendIdError::to_json(Self) -> @json.Json
 pub fn BackendIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror ConfigOriginError {
+  InvalidConfigOrigin(text~ : String, rule~ : SingleLineRule)
+}
+pub fn ConfigOriginError::equal(Self, Self) -> Bool
+pub fn ConfigOriginError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConfigOriginError::not_equal(Self, Self) -> Bool
+pub fn ConfigOriginError::to_json(Self) -> @json.Json
+pub fn ConfigOriginError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror InstanceNameError {
@@ -71,6 +93,16 @@ pub fn LineNameError::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn LineNameError::not_equal(Self, Self) -> Bool
 pub fn LineNameError::to_json(Self) -> @json.Json
 pub fn LineNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror MountKindError {
+  InvalidMountKind(text~ : String, rule~ : OpenIdRule)
+}
+pub fn MountKindError::equal(Self, Self) -> Bool
+pub fn MountKindError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MountKindError::not_equal(Self, Self) -> Bool
+pub fn MountKindError::to_json(Self) -> @json.Json
+pub fn MountKindError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror ProjectCaptionError {
@@ -111,6 +143,36 @@ pub fn RevisionIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn RevisionIdError::not_equal(Self, Self) -> Bool
 pub fn RevisionIdError::to_json(Self) -> @json.Json
 pub fn RevisionIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror SourceIdError {
+  InvalidSourceId(text~ : String, rule~ : UrnRule)
+}
+pub fn SourceIdError::equal(Self, Self) -> Bool
+pub fn SourceIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SourceIdError::not_equal(Self, Self) -> Bool
+pub fn SourceIdError::to_json(Self) -> @json.Json
+pub fn SourceIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror SourceNameError {
+  InvalidSourceName(text~ : String, rule~ : SourceNameRule)
+}
+pub fn SourceNameError::equal(Self, Self) -> Bool
+pub fn SourceNameError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SourceNameError::not_equal(Self, Self) -> Bool
+pub fn SourceNameError::to_json(Self) -> @json.Json
+pub fn SourceNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror TreePathError {
+  InvalidTreePath(text~ : String, rule~ : TreePathRule)
+}
+pub fn TreePathError::equal(Self, Self) -> Bool
+pub fn TreePathError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TreePathError::not_equal(Self, Self) -> Bool
+pub fn TreePathError::to_json(Self) -> @json.Json
+pub fn TreePathError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror UnixMillisError {
@@ -155,6 +217,30 @@ pub fn WorkspaceSetError::to_json(Self) -> @json.Json
 pub fn WorkspaceSetError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+type AdapterId
+pub fn AdapterId::AdapterId(String) -> Self raise AdapterIdError
+pub fn AdapterId::compare(Self, Self) -> Int32
+pub fn AdapterId::dictionary() -> Self
+pub fn AdapterId::equal(Self, Self) -> Bool
+pub fn AdapterId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AdapterId::hash(Self) -> Int32
+pub fn AdapterId::hash_combine(Self, Hasher) -> Unit
+pub fn AdapterId::not_equal(Self, Self) -> Bool
+pub fn AdapterId::okf() -> Self
+pub fn AdapterId::op_ge(Self, Self) -> Bool
+pub fn AdapterId::op_gt(Self, Self) -> Bool
+pub fn AdapterId::op_le(Self, Self) -> Bool
+pub fn AdapterId::op_lt(Self, Self) -> Bool
+pub fn AdapterId::openspec() -> Self
+pub fn AdapterId::output(Self, &Logger) -> Unit
+pub fn AdapterId::to_json(Self) -> @json.Json
+pub fn AdapterId::to_repr(Self) -> @debug.Repr
+pub fn AdapterId::to_string(Self) -> String
+pub impl Show for AdapterId
+pub impl @json.FromJson for AdapterId
+pub impl @json.ToJson for AdapterId
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct AddProject {
   path : String
@@ -265,6 +351,27 @@ pub fn ChosenFolder::to_json(Self) -> @json.Json
 pub fn ChosenFolder::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ChosenFolder
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+type ConfigOrigin
+pub fn ConfigOrigin::ConfigOrigin(String) -> Self raise ConfigOriginError
+pub fn ConfigOrigin::compare(Self, Self) -> Int32
+pub fn ConfigOrigin::equal(Self, Self) -> Bool
+pub fn ConfigOrigin::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConfigOrigin::hash(Self) -> Int32
+pub fn ConfigOrigin::hash_combine(Self, Hasher) -> Unit
+pub fn ConfigOrigin::not_equal(Self, Self) -> Bool
+pub fn ConfigOrigin::op_ge(Self, Self) -> Bool
+pub fn ConfigOrigin::op_gt(Self, Self) -> Bool
+pub fn ConfigOrigin::op_le(Self, Self) -> Bool
+pub fn ConfigOrigin::op_lt(Self, Self) -> Bool
+pub fn ConfigOrigin::output(Self, &Logger) -> Unit
+pub fn ConfigOrigin::to_json(Self) -> @json.Json
+pub fn ConfigOrigin::to_repr(Self) -> @debug.Repr
+pub fn ConfigOrigin::to_string(Self) -> String
+pub impl Show for ConfigOrigin
+pub impl @json.FromJson for ConfigOrigin
+pub impl @json.ToJson for ConfigOrigin
+
 #derive(Eq, @debug.Debug)
 pub(all) enum FolderState {
   Present
@@ -277,6 +384,51 @@ pub fn FolderState::to_json(Self) -> @json.Json
 pub fn FolderState::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for FolderState
 pub impl @json.ToJson for FolderState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InTreeLocation {
+  WorkspaceRoot
+  Subpath(TreePath)
+}
+pub fn InTreeLocation::equal(Self, Self) -> Bool
+pub fn InTreeLocation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InTreeLocation::key(Self) -> String
+pub fn InTreeLocation::not_equal(Self, Self) -> Bool
+pub fn InTreeLocation::to_json(Self) -> @json.Json
+pub fn InTreeLocation::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for InTreeLocation
+pub impl @json.ToJson for InTreeLocation
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct InTreeSource {
+  id : SourceId
+  name : SourceName
+  adapter : AdapterId
+  role : SourceRole
+  location : InTreeLocation
+  path : String
+  access : SourceAccess
+  status : InTreeStatus
+}
+pub fn InTreeSource::equal(Self, Self) -> Bool
+pub fn InTreeSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InTreeSource::not_equal(Self, Self) -> Bool
+pub fn InTreeSource::to_json(Self) -> @json.Json
+pub fn InTreeSource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InTreeStatus {
+  Available
+  EscapesWorkspace
+  Unavailable(String)
+}
+pub fn InTreeStatus::equal(Self, Self) -> Bool
+pub fn InTreeStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InTreeStatus::not_equal(Self, Self) -> Bool
+pub fn InTreeStatus::to_json(Self) -> @json.Json
+pub fn InTreeStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for InTreeStatus
+pub impl @json.ToJson for InTreeStatus
 
 #derive(Eq, @debug.Debug)
 type InstanceName
@@ -340,6 +492,72 @@ pub fn LineNameRule::to_json(Self) -> @json.Json
 pub fn LineNameRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for LineNameRule
 pub impl @json.ToJson for LineNameRule
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type MountKind
+pub fn MountKind::MountKind(String) -> Self raise MountKindError
+pub fn MountKind::compare(Self, Self) -> Int32
+pub fn MountKind::equal(Self, Self) -> Bool
+pub fn MountKind::folder() -> Self
+pub fn MountKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MountKind::hash(Self) -> Int32
+pub fn MountKind::hash_combine(Self, Hasher) -> Unit
+pub fn MountKind::not_equal(Self, Self) -> Bool
+pub fn MountKind::op_ge(Self, Self) -> Bool
+pub fn MountKind::op_gt(Self, Self) -> Bool
+pub fn MountKind::op_le(Self, Self) -> Bool
+pub fn MountKind::op_lt(Self, Self) -> Bool
+pub fn MountKind::output(Self, &Logger) -> Unit
+pub fn MountKind::to_json(Self) -> @json.Json
+pub fn MountKind::to_repr(Self) -> @debug.Repr
+pub fn MountKind::to_string(Self) -> String
+pub impl Show for MountKind
+pub impl @json.FromJson for MountKind
+pub impl @json.ToJson for MountKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MountRefusalReason {
+  InvalidPath(TreePathError)
+  WriteAccessNotAllowed
+  EscapesWorkspace
+  ShadowsTrustedMount
+  UnknownMountKind(MountKind)
+  InvalidEntry(String)
+}
+pub fn MountRefusalReason::equal(Self, Self) -> Bool
+pub fn MountRefusalReason::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MountRefusalReason::not_equal(Self, Self) -> Bool
+pub fn MountRefusalReason::to_json(Self) -> @json.Json
+pub fn MountRefusalReason::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MountRefusalReason
+pub impl @json.ToJson for MountRefusalReason
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MountedSource {
+  Resolved(ResolvedMount)
+  Refused(RefusedMount)
+}
+pub fn MountedSource::equal(Self, Self) -> Bool
+pub fn MountedSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MountedSource::not_equal(Self, Self) -> Bool
+pub fn MountedSource::to_json(Self) -> @json.Json
+pub fn MountedSource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MountedSource
+pub impl @json.ToJson for MountedSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OpenIdRule {
+  Length
+  FirstCharacter
+  Characters
+}
+pub fn OpenIdRule::equal(Self, Self) -> Bool
+pub fn OpenIdRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn OpenIdRule::not_equal(Self, Self) -> Bool
+pub fn OpenIdRule::to_json(Self) -> @json.Json
+pub fn OpenIdRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for OpenIdRule
+pub impl @json.ToJson for OpenIdRule
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Position {
@@ -455,6 +673,24 @@ pub impl @json.FromJson for ProjectWorkspaces
 pub impl @json.ToJson for ProjectWorkspaces
 
 #derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RefusedMount {
+  id : SourceId
+  name : SourceName
+  kind : MountKind?
+  role : SourceRole?
+  target : String?
+  trust : TrustTier
+  origin : ConfigOrigin
+  reason : MountRefusalReason
+}
+pub fn RefusedMount::equal(Self, Self) -> Bool
+pub fn RefusedMount::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RefusedMount::not_equal(Self, Self) -> Bool
+pub fn RefusedMount::to_json(Self) -> @json.Json
+pub fn RefusedMount::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RefusedMount
+
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct RememberedWorkspace {
   id : WorkspaceId
   name : WorkspaceName
@@ -467,6 +703,39 @@ pub fn RememberedWorkspace::not_equal(Self, Self) -> Bool
 pub fn RememberedWorkspace::to_json(Self) -> @json.Json
 pub fn RememberedWorkspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for RememberedWorkspace
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ResolvedMount {
+  id : SourceId
+  name : SourceName
+  kind : MountKind
+  role : SourceRole
+  target : String
+  resolved_path : String
+  access : SourceAccess
+  trust : TrustTier
+  origin : ConfigOrigin
+  status : ResolvedMountStatus
+}
+pub fn ResolvedMount::equal(Self, Self) -> Bool
+pub fn ResolvedMount::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ResolvedMount::not_equal(Self, Self) -> Bool
+pub fn ResolvedMount::to_json(Self) -> @json.Json
+pub fn ResolvedMount::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResolvedMountStatus {
+  Available
+  Missing
+  Unavailable(String)
+}
+pub fn ResolvedMountStatus::equal(Self, Self) -> Bool
+pub fn ResolvedMountStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ResolvedMountStatus::not_equal(Self, Self) -> Bool
+pub fn ResolvedMountStatus::to_json(Self) -> @json.Json
+pub fn ResolvedMountStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ResolvedMountStatus
+pub impl @json.ToJson for ResolvedMountStatus
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type RevisionId
@@ -529,6 +798,111 @@ pub fn SingleLineRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for SingleLineRule
 pub impl @json.ToJson for SingleLineRule
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SourceAccess {
+  ReadOnly
+  ReadWrite
+}
+pub fn SourceAccess::equal(Self, Self) -> Bool
+pub fn SourceAccess::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SourceAccess::not_equal(Self, Self) -> Bool
+pub fn SourceAccess::of_wire_name(String) -> Self?
+pub fn SourceAccess::to_json(Self) -> @json.Json
+pub fn SourceAccess::to_repr(Self) -> @debug.Repr
+pub fn SourceAccess::wire_name(Self) -> String
+pub impl @json.FromJson for SourceAccess
+pub impl @json.ToJson for SourceAccess
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type SourceId
+pub fn SourceId::SourceId(String) -> Self raise SourceIdError
+pub fn SourceId::compare(Self, Self) -> Int32
+pub fn SourceId::equal(Self, Self) -> Bool
+pub fn SourceId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SourceId::hash(Self) -> Int32
+pub fn SourceId::hash_combine(Self, Hasher) -> Unit
+pub fn SourceId::not_equal(Self, Self) -> Bool
+pub fn SourceId::op_ge(Self, Self) -> Bool
+pub fn SourceId::op_gt(Self, Self) -> Bool
+pub fn SourceId::op_le(Self, Self) -> Bool
+pub fn SourceId::op_lt(Self, Self) -> Bool
+pub fn SourceId::output(Self, &Logger) -> Unit
+pub fn SourceId::short_id(Self) -> String
+pub fn SourceId::to_json(Self) -> @json.Json
+pub fn SourceId::to_repr(Self) -> @debug.Repr
+pub fn SourceId::to_string(Self) -> String
+pub impl Show for SourceId
+pub impl @json.FromJson for SourceId
+pub impl @json.ToJson for SourceId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type SourceName
+pub fn SourceName::SourceName(String) -> Self raise SourceNameError
+pub fn SourceName::compare(Self, Self) -> Int32
+pub fn SourceName::equal(Self, Self) -> Bool
+pub fn SourceName::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SourceName::hash(Self) -> Int32
+pub fn SourceName::hash_combine(Self, Hasher) -> Unit
+pub fn SourceName::not_equal(Self, Self) -> Bool
+pub fn SourceName::op_ge(Self, Self) -> Bool
+pub fn SourceName::op_gt(Self, Self) -> Bool
+pub fn SourceName::op_le(Self, Self) -> Bool
+pub fn SourceName::op_lt(Self, Self) -> Bool
+pub fn SourceName::output(Self, &Logger) -> Unit
+pub fn SourceName::to_json(Self) -> @json.Json
+pub fn SourceName::to_repr(Self) -> @debug.Repr
+pub fn SourceName::to_string(Self) -> String
+pub impl Show for SourceName
+pub impl @json.FromJson for SourceName
+pub impl @json.ToJson for SourceName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SourceNameRule {
+  Empty
+  TooLong
+  InvalidStart
+  InvalidChar
+}
+pub fn SourceNameRule::equal(Self, Self) -> Bool
+pub fn SourceNameRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SourceNameRule::not_equal(Self, Self) -> Bool
+pub fn SourceNameRule::to_json(Self) -> @json.Json
+pub fn SourceNameRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SourceNameRule
+pub impl @json.ToJson for SourceNameRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SourceProblem {
+  ConfigReadFailed(origin~ : ConfigOrigin, reason~ : String)
+  ConfigParseFailed(origin~ : ConfigOrigin, reason~ : String)
+  ConfigTooLarge(origin~ : ConfigOrigin)
+  InvalidMountName(origin~ : ConfigOrigin, name~ : String, rule~ : SourceNameRule)
+}
+pub fn SourceProblem::equal(Self, Self) -> Bool
+pub fn SourceProblem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SourceProblem::not_equal(Self, Self) -> Bool
+pub fn SourceProblem::to_json(Self) -> @json.Json
+pub fn SourceProblem::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SourceProblem
+pub impl @json.ToJson for SourceProblem
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SourceRole {
+  Intent
+  KnowledgeBase
+  Dictionary
+  Policy
+}
+pub fn SourceRole::equal(Self, Self) -> Bool
+pub fn SourceRole::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SourceRole::not_equal(Self, Self) -> Bool
+pub fn SourceRole::of_wire_name(String) -> Self?
+pub fn SourceRole::to_json(Self) -> @json.Json
+pub fn SourceRole::to_repr(Self) -> @debug.Repr
+pub fn SourceRole::wire_name(Self) -> String
+pub impl @json.FromJson for SourceRole
+pub impl @json.ToJson for SourceRole
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Stopping {
 }
@@ -551,6 +925,65 @@ pub fn Surface::to_json(Self) -> @json.Json
 pub fn Surface::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Surface
 pub impl @json.ToJson for Surface
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TreePath
+pub fn TreePath::TreePath(String) -> Self raise TreePathError
+pub fn TreePath::compare(Self, Self) -> Int32
+pub fn TreePath::equal(Self, Self) -> Bool
+pub fn TreePath::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TreePath::hash(Self) -> Int32
+pub fn TreePath::hash_combine(Self, Hasher) -> Unit
+pub fn TreePath::not_equal(Self, Self) -> Bool
+pub fn TreePath::op_ge(Self, Self) -> Bool
+pub fn TreePath::op_gt(Self, Self) -> Bool
+pub fn TreePath::op_le(Self, Self) -> Bool
+pub fn TreePath::op_lt(Self, Self) -> Bool
+pub fn TreePath::output(Self, &Logger) -> Unit
+pub fn TreePath::segments(Self) -> ReadOnlyArray[String]
+pub fn TreePath::to_json(Self) -> @json.Json
+pub fn TreePath::to_repr(Self) -> @debug.Repr
+pub fn TreePath::to_string(Self) -> String
+pub impl Show for TreePath
+pub impl @json.FromJson for TreePath
+pub impl @json.ToJson for TreePath
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TreePathRule {
+  Empty
+  TooLong
+  ControlChar
+  BackslashNotAllowed
+  ColonNotAllowed
+  AbsolutePath
+  EmptySegment
+  DotSegment
+  PathTraversal
+}
+pub fn TreePathRule::equal(Self, Self) -> Bool
+pub fn TreePathRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TreePathRule::not_equal(Self, Self) -> Bool
+pub fn TreePathRule::to_json(Self) -> @json.Json
+pub fn TreePathRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for TreePathRule
+pub impl @json.ToJson for TreePathRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TrustTier {
+  ProjectMount
+  LocalMount
+  UserMount
+  SystemMount
+}
+pub fn TrustTier::equal(Self, Self) -> Bool
+pub fn TrustTier::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TrustTier::is_trusted_host(Self) -> Bool
+pub fn TrustTier::not_equal(Self, Self) -> Bool
+pub fn TrustTier::to_json(Self) -> @json.Json
+pub fn TrustTier::to_repr(Self) -> @debug.Repr
+pub fn TrustTier::wire_name(Self) -> String
+pub impl @json.FromJson for TrustTier
+pub impl @json.ToJson for TrustTier
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UnavailableReason {
@@ -688,6 +1121,33 @@ pub fn WorkspaceSet::to_repr(Self) -> @debug.Repr
 pub fn WorkspaceSet::workspaces(Self) -> ReadOnlyArray[Workspace]
 pub impl @json.FromJson for WorkspaceSet
 pub impl @json.ToJson for WorkspaceSet
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceSource {
+  InTree(InTreeSource)
+  Mounted(MountedSource)
+}
+pub fn WorkspaceSource::equal(Self, Self) -> Bool
+pub fn WorkspaceSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceSource::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSource::to_json(Self) -> @json.Json
+pub fn WorkspaceSource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceSource
+pub impl @json.ToJson for WorkspaceSource
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceSources {
+  workspace : WorkspaceId
+  sources : ReadOnlyArray[WorkspaceSource]
+  problems : ReadOnlyArray[SourceProblem]
+}
+pub fn WorkspaceSources::equal(Self, Self) -> Bool
+pub fn WorkspaceSources::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceSources::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSources::to_json(Self) -> @json.Json
+pub fn WorkspaceSources::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceSources
+pub impl @json.ToJson for WorkspaceSources
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WorkspacesChanged {

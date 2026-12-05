@@ -109,3 +109,11 @@ fn parse_workspace_show(args : ArrayView[String]) -> Request raise UsageError {
   let (workspace, request) = parse_single_argument(args)
   WorkspaceShow(workspace, request)
 }
+
+///|
+fn parse_workspace_sources(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let (workspace, request) = parse_single_argument(args)
+  WorkspaceSources(workspace, request)
+}

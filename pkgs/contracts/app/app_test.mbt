@@ -681,7 +681,8 @@ test "a field that is not optional must have a value" {
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
-    "show_project", "list_workspaces", "open_workspace", "stop_app",
+    "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
+    "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -691,6 +692,7 @@ test "names of the commands and events" {
   assert_eq(@app.show_project.name(), "show_project")
   assert_eq(@app.list_workspaces.name(), "list_workspaces")
   assert_eq(@app.open_workspace.name(), "open_workspace")
+  assert_eq(@app.list_workspace_sources.name(), "list_workspace_sources")
   assert_eq(@app.stop_app.name(), "stop_app")
   assert_eq(@app.choose_folder.name(), "choose_folder")
   assert_eq(@app.projects_changed.name(), "projects_changed")
@@ -714,4 +716,198 @@ test "the wire name is the name that Proton uses" {
     @app.wire_name(@app.workspaces_changed.name()),
     @app.workspaces_changed.contract_route().operation_name(),
   )
+}
+
+///|
+test "workspace source identifiers and TreePath enforce all boundary rules" {
+  // SourceId URN rules
+  let sid = @app.SourceId::SourceId("urn:mc:src:openspec-1a2b3c4d")
+  assert_eq(sid.to_string(), "urn:mc:src:openspec-1a2b3c4d")
+  assert_eq(sid.short_id(), "openspec-1a2b3c4d")
+  let sid_rule = (text : String) => {
+    try @app.SourceId::SourceId(text) catch {
+      InvalidSourceId(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(sid_rule("urn:mc:ws:openspec-1a2b3c4d"), Some(Prefix))
+  assert_eq(sid_rule("urn:mc:src:"), Some(Length))
+  assert_eq(sid_rule("urn:mc:src:" + "a".repeat(129)), Some(Length))
+  assert_eq(sid_rule("urn:mc:src:-bad"), Some(FirstCharacter))
+  assert_eq(sid_rule("urn:mc:src:good_bad"), Some(Characters))
+
+  // SourceName rules (1..64 of a-z, 0-9, '.', '_', '-', starting with a-z/0-9)
+  assert_eq(@app.SourceName::SourceName("a").to_string(), "a")
+  assert_eq(
+    @app.SourceName::SourceName("org_kb.v2-main").to_string(),
+    "org_kb.v2-main",
+  )
+  assert_eq(
+    @app.SourceName::SourceName("a".repeat(64)).to_string(),
+    "a".repeat(64),
+  )
+  let name_rule = (text : String) => {
+    try @app.SourceName::SourceName(text) catch {
+      InvalidSourceName(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(name_rule(""), Some(Empty))
+  assert_eq(name_rule("a".repeat(65)), Some(TooLong))
+  assert_eq(name_rule("-bad"), Some(InvalidStart))
+  assert_eq(name_rule(".bad"), Some(InvalidStart))
+  assert_eq(name_rule("Bad Name"), Some(InvalidStart))
+  assert_eq(name_rule("bad Name"), Some(InvalidChar))
+
+  // AdapterId and MountKind rules
+  assert_eq(@app.AdapterId::openspec().to_string(), "openspec")
+  assert_eq(@app.AdapterId::okf().to_string(), "okf")
+  assert_eq(@app.AdapterId::dictionary().to_string(), "dictionary")
+  assert_eq(@app.MountKind::folder().to_string(), "folder")
+  let kind_rule = (text : String) => {
+    try @app.MountKind::MountKind(text) catch {
+      InvalidMountKind(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(kind_rule(""), Some(Length))
+  assert_eq(kind_rule("a".repeat(65)), Some(Length))
+  assert_eq(kind_rule("-s3"), Some(FirstCharacter))
+  assert_eq(kind_rule("s3_bucket"), Some(Characters))
+
+  // TreePath rules: 1..256 Unicode scalar values, no \, :, leading /, ., .., //, control chars
+  let tp = @app.TreePath::TreePath("shared/glossary")
+  assert_eq(tp.to_string(), "shared/glossary")
+  assert_eq(tp.segments().iter().collect(), ["shared", "glossary"])
+  // Exactly 256 Unicode scalar values (multi-byte UTF-8) passes; 257 fails.
+  let tp_256 = "é".repeat(256)
+  assert_eq(@app.TreePath::TreePath(tp_256).to_string(), tp_256)
+  let tp_rule = (text : String) => {
+    try @app.TreePath::TreePath(text) catch {
+      InvalidTreePath(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(tp_rule(""), Some(Empty))
+  assert_eq(tp_rule("é".repeat(257)), Some(TooLong))
+  assert_eq(tp_rule("a\nb"), Some(ControlChar))
+  assert_eq(tp_rule("shared\\..\\..\\secrets"), Some(BackslashNotAllowed))
+  assert_eq(tp_rule("\\etc\\passwd"), Some(BackslashNotAllowed))
+  assert_eq(tp_rule("C:shared"), Some(ColonNotAllowed))
+  assert_eq(tp_rule("foo:bar"), Some(ColonNotAllowed))
+  assert_eq(tp_rule("/etc/passwd"), Some(AbsolutePath))
+  assert_eq(tp_rule("shared//glossary"), Some(EmptySegment))
+  assert_eq(tp_rule("shared/"), Some(EmptySegment))
+  assert_eq(tp_rule("."), Some(DotSegment))
+  assert_eq(tp_rule("shared/./glossary"), Some(DotSegment))
+  assert_eq(tp_rule(".."), Some(PathTraversal))
+  assert_eq(tp_rule("shared/../secrets"), Some(PathTraversal))
+
+  // ConfigOrigin rules (1..512 Unicode scalar values)
+  let origin = @app.ConfigOrigin::ConfigOrigin(
+    "/code/payments/mission-control.toml",
+  )
+  assert_eq(origin.to_string(), "/code/payments/mission-control.toml")
+  assert_eq(
+    @app.ConfigOrigin::ConfigOrigin("a".repeat(512)).to_string(),
+    "a".repeat(512),
+  )
+  let origin_rule = (text : String) => {
+    try @app.ConfigOrigin::ConfigOrigin(text) catch {
+      InvalidConfigOrigin(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(origin_rule(""), Some(Empty))
+  assert_eq(origin_rule(" /etc"), Some(Padding))
+  assert_eq(origin_rule("a\nb"), Some(ControlCharacter))
+  assert_eq(origin_rule("a".repeat(513)), Some(TooLong))
+}
+
+///|
+test "WorkspaceSources JSON round-trip preserves in-tree, resolved, refused, and problems" {
+  let origin = @app.ConfigOrigin::ConfigOrigin(
+    "/code/payments/mission-control.toml",
+  )
+  let user_origin = @app.ConfigOrigin::ConfigOrigin(
+    "/home/ada/.config/mission-control/mission-control.toml",
+  )
+  let reply : @app.WorkspaceSources = {
+    workspace: main_ws_id(),
+    sources: [
+      InTree({
+        id: @app.SourceId::SourceId("urn:mc:src:openspec-11111111"),
+        name: @app.SourceName::SourceName("openspec"),
+        adapter: @app.AdapterId::openspec(),
+        role: Intent,
+        location: Subpath(@app.TreePath::TreePath("openspec")),
+        path: "/code/payments/openspec",
+        access: ReadWrite,
+        status: Available,
+      }),
+      InTree({
+        id: @app.SourceId::SourceId("urn:mc:src:root-okf-22222222"),
+        name: @app.SourceName::SourceName("root-okf"),
+        adapter: @app.AdapterId::okf(),
+        role: KnowledgeBase,
+        location: WorkspaceRoot,
+        path: "/code/payments",
+        access: ReadWrite,
+        status: EscapesWorkspace,
+      }),
+      Mounted(
+        Resolved({
+          id: @app.SourceId::SourceId("urn:mc:src:org-kb-33333333"),
+          name: @app.SourceName::SourceName("org-kb"),
+          kind: @app.MountKind::folder(),
+          role: KnowledgeBase,
+          target: "/org/pci-kb",
+          resolved_path: "/org/pci-kb",
+          access: ReadOnly,
+          trust: UserMount,
+          origin: user_origin,
+          status: Available,
+        }),
+      ),
+      Mounted(
+        Refused({
+          id: @app.SourceId::SourceId("urn:mc:src:escape-44444444"),
+          name: @app.SourceName::SourceName("escape"),
+          kind: Some(@app.MountKind::folder()),
+          role: Some(Policy),
+          target: Some("../secrets"),
+          trust: ProjectMount,
+          origin,
+          reason: InvalidPath(
+            InvalidTreePath(text="../secrets", rule=PathTraversal),
+          ),
+        }),
+      ),
+      Mounted(
+        Refused({
+          id: @app.SourceId::SourceId("urn:mc:src:org-kb-55555555"),
+          name: @app.SourceName::SourceName("org-kb"),
+          kind: None,
+          role: None,
+          target: None,
+          trust: ProjectMount,
+          origin,
+          reason: ShadowsTrustedMount,
+        }),
+      ),
+    ],
+    problems: [
+      ConfigParseFailed(origin~, reason="unexpected token"),
+      ConfigTooLarge(origin=user_origin),
+      InvalidMountName(origin~, name="Bad Name", rule=InvalidStart),
+    ],
+  }
+  let encoded = reply.to_json().stringify()
+  let decoded : @app.WorkspaceSources = @json.from_json(@json.parse(encoded))
+  assert_eq(decoded, reply)
 }

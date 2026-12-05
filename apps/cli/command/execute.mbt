@@ -72,6 +72,11 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       workspace_show(host, workspace, r) catch {
         e => usage_failure(command, e)
       }
+    WorkspaceSources(_, _) =>
+      {
+        lines: [Stderr("workspace sources is not yet wired to the server")],
+        exit: ExitCode::failure(),
+      }
     Web(r) => web(host, r) catch { e => usage_failure(command, e) }
     Desktop(r) => desktop(host, r) catch { e => usage_failure(command, e) }
     DesktopInstall(r) =>

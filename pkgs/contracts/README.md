@@ -18,7 +18,7 @@ single words. The other commands are a noun and a verb:
 | `kb profiles list`, `show` | `Kb(Profiles(List))`, ... |
 | `config show` | `Config(Show)` |
 | `project add`, `remove`, `list`, `show` | `Project(Add)`, ... |
-| `workspace list`, `show` | `Workspace(List)`, ... |
+| `workspace list`, `show`, `sources` | `Workspace(List)`, ... |
 
 `Command::Command(path)` reads a path such as `kb validate`, or an alias such as
 `--version`. `Command::parse(args)` reads the command at the start of the

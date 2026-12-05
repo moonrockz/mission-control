@@ -102,6 +102,7 @@ fn options_of(
     Project(Show) => ("[PROJECT]", [instance, format])
     Workspace(List) => ("[PROJECT]", [instance, format])
     Workspace(Show) => ("[WORKSPACE]", [instance, format])
+    Workspace(Sources) => ("[WORKSPACE]", [instance, format])
     Web =>
       (
         "[FOLDER]",
