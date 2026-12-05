@@ -160,11 +160,31 @@ fn perspective_body(
               )
             Knowledge => @html.nothing
           }
-        (Some(live), Loading | Idle) =>
-          @ui.status_notice_card(
-            "Loading workspace OpenSpec intent…",
-            "Inspecting \{live.path} for active changes and specifications.",
-          )
+        (Some(live), Loading | Idle) => {
+          let stages = model.workspace_loading_stages(live.id)
+          match model.connection {
+            Connected =>
+              @ui.loading_progress_card(
+                "Loading workspace OpenSpec intent…",
+                "Inspecting \{live.path} for active changes and specifications.",
+                stages~,
+              )
+            Connecting | Reconnecting =>
+              @ui.loading_progress_card(
+                "Reconnecting to Mission Control…",
+                "Connection was interrupted while loading \{live.path}. Loading will resume automatically once reconnected.",
+                stages~,
+                interrupted=true,
+              )
+            Restarted | Stopped =>
+              @ui.loading_progress_card(
+                "Server disconnected",
+                "Mission Control is no longer connected, so \{live.path} could not finish loading. Reconnect from the status bar to continue.",
+                stages~,
+                interrupted=true,
+              )
+          }
+        }
         (Some(_), Failed(err)) =>
           @ui.status_notice_card("Could not load workspace intent", err)
         (None, _) =>

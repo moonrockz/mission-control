@@ -1087,6 +1087,7 @@ pub fn Model::shortcut_msg(Self, Shortcut) -> Msg?
 pub fn Model::sources_load(Self, @app.WorkspaceId) -> SourcesLoad
 pub fn Model::to_repr(Self) -> @debug.Repr
 pub fn Model::workspace_load(Self, @app.ProjectId) -> WorkspaceLoad?
+pub fn Model::workspace_loading_stages(Self, @app.WorkspaceId) -> ReadOnlyArray[@ui.LoadingStage]
 
 pub(all) enum Msg {
   ConnectionChanged(ConnectionState)

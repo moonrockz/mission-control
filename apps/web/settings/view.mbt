@@ -881,7 +881,13 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             style=[
               "padding:1rem;font-size:0.8125rem;color:var(--rui-muted-foreground)",
             ],
-            "Loading workspace sources…",
+            if model.connection is Connected {
+              @ui.loading_inline("Loading workspace sources…")
+            } else {
+              @html.span(
+                "Waiting for server connection to load workspace sources…",
+              )
+            },
           )
         Failed(msg) =>
           @html.div(

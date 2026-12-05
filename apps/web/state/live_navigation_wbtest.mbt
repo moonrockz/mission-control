@@ -101,3 +101,44 @@ test "live inspector clears on perspective switch, Settings open, workspace fall
   view.send(ConnectionChanged(Restarted))
   assert_false(view.model.is_live_inspector_open())
 }
+
+///|
+test "disconnect clears in-flight workspace loads and reconnect resumes them with accurate stage progress" {
+  let git_proj = git_project(2, "/code/payments")
+  let main_ws = git_ws(1, "payments", "/code/payments", "main")
+  let set = @app.WorkspaceSet([main_ws], default_id=main_ws.id)
+
+  let view = TestView()
+  view.send(ConnectionChanged(Connected))
+  view.send(ProjectsListed([git_proj]))
+  view.send(ActionChosen(OpenProject(git_proj)))
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
+
+  // All four workspace loading stages are actively in flight.
+  assert_eq(view.model.sources_load(main_ws.id), Loading)
+  assert_eq(view.model.intent_load(main_ws.id), Loading)
+  assert_eq(view.model.sdlc_load(main_ws.id), Loading)
+  assert_eq(view.model.dictionary_load(main_ws.id), Loading)
+  let active_stages = view.model.workspace_loading_stages(main_ws.id)
+  assert_eq(active_stages.length(), 4)
+  assert_true(active_stages.iter().all(st => st.status is StageActive))
+
+  // Connection drops while loads are in flight: none remain stuck in `Loading`.
+  view.send(ConnectionChanged(Reconnecting))
+  assert_eq(view.model.sources_load(main_ws.id), Idle)
+  assert_eq(view.model.intent_load(main_ws.id), Idle)
+  assert_eq(view.model.sdlc_load(main_ws.id), Idle)
+  assert_eq(view.model.dictionary_load(main_ws.id), Idle)
+  let paused_stages = view.model.workspace_loading_stages(main_ws.id)
+  assert_true(paused_stages.iter().all(st => st.status is StagePending))
+
+  // Reconnecting immediately resumes all four interrupted workspace loads.
+  ignore(view.waiting())
+  view.send(ConnectionChanged(Connected))
+  let resumed = view.waiting()
+  assert_true(resumed.contains("app:list_workspaces"))
+  assert_true(resumed.contains("app:read_workspace_sources"))
+  assert_true(resumed.contains("app:read_workspace_intent"))
+  assert_true(resumed.contains("app:read_workspace_dictionary"))
+  assert_true(resumed.contains("app:evaluate_workspace_sdlc"))
+}

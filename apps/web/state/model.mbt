@@ -774,6 +774,64 @@ pub fn Model::live_inspector_item_id(self : Model) -> String? {
 }
 
 ///|
+/// Returns the four concrete loading stages for a workspace so loading cards
+/// can display determinate progress (`done / 4`) instead of a static message.
+pub fn Model::workspace_loading_stages(
+  self : Model,
+  workspace_id : @app.WorkspaceId,
+) -> ReadOnlyArray[@ui.LoadingStage] {
+  let src_status : @ui.LoadingStageStatus = match
+    self.sources_load(workspace_id) {
+    Idle => StagePending
+    Loading => StageActive
+    Ready(_) => StageDone
+    Failed(_) => StageFailed
+  }
+  let intent_status : @ui.LoadingStageStatus = match
+    self.intent_load(workspace_id) {
+    Idle => StagePending
+    Loading => StageActive
+    Ready(_) => StageDone
+    Failed(_) => StageFailed
+  }
+  let sdlc_status : @ui.LoadingStageStatus = match
+    self.sdlc_load(workspace_id) {
+    Idle => StagePending
+    Loading => StageActive
+    Ready(_) => StageDone
+    Failed(_) => StageFailed
+  }
+  let dict_status : @ui.LoadingStageStatus = match
+    self.dictionary_load(workspace_id) {
+    Idle => StagePending
+    Loading => StageActive
+    Ready(_) => StageDone
+    Failed(_) => StageFailed
+  }
+  [
+    { label: "Workspace sources", status: src_status, },
+    { label: "OpenSpec intent", status: intent_status, },
+    { label: "SDLC gates", status: sdlc_status, },
+    { label: "Data Dictionary", status: dict_status, },
+  ]
+}
+
+///|
+/// Clears any in-flight `Loading` flags when the server connection is lost so
+/// reconnecting never skips re-issuing interrupted RPCs.
+fn Model::clear_in_flight_loads(self : Model) -> Model {
+  {
+    ..self,
+    workspaces: self.workspaces.filter(pair => !(pair.1 is Loading)),
+    sources: self.sources.filter(pair => !(pair.1 is Loading)),
+    intents: self.intents.filter(pair => !(pair.1 is Loading)),
+    dictionaries: self.dictionaries.filter(pair => !(pair.1 is Loading)),
+    sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
+    diagnostics: { ..self.diagnostics, loading: false, },
+  }
+}
+
+///|
 /// Returns the selected live `WireIntentItem`, falling back to the first item.
 pub fn Model::selected_live_intent_item(
   self : Model,
@@ -1969,7 +2027,7 @@ fn Model::end(
   }
   (
     {
-      ..model,
+      ..model.clear_in_flight_loads(),
       connection,
       notice: None,
       diagram_overlay: None,
@@ -2466,6 +2524,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         Some(id) => next.ensure_workspaces(id, force=true)
         None => (next, [])
       }
+      let (next, src_effects) = next.ensure_active_sources()
       let diag_effects : Array[Effect] = if next.diagnostics.open {
         [Call(ReadDiagnostics)]
       } else {
@@ -2478,13 +2537,14 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           Call(ReadInfo),
           Call(ReadProjects),
           ..ws_effects,
+          ..src_effects,
           ..diag_effects,
         ],
       )
     }
     ConnectionChanged(Restarted | Stopped as state) => model.end(state)
     ConnectionChanged(Connecting | Reconnecting as connection) =>
-      ({ ..model, connection, }, [])
+      ({ ..model.clear_in_flight_loads(), connection, }, [])
     ConnectionFailed(text) => ({ ..model, notice: Some(text), }, [])
     AppStopping => {
       let (model, effects) = model.end(Stopped)

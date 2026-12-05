@@ -130,7 +130,16 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     @html.nothing
   }
   let loading_chip = if diag.loading {
-    @html.span(class="mc-diag-meta", "Syncing…")
+    @html.span(
+      class="mc-diag-meta",
+      style=["display:inline-flex;align-items:center;gap:0.35rem"],
+      [
+        @rui.spinner(label="Syncing diagnostics", style=[
+          "width:0.75rem;height:0.75rem;flex-shrink:0",
+        ]),
+        @html.span("Syncing…"),
+      ],
+    )
   } else {
     @html.nothing
   }
