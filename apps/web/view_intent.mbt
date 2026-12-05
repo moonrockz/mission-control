@@ -760,29 +760,7 @@ fn live_main_specs_review(
         copy_id="mc-copy-live-spec-source",
         fill=true,
       )
-    Preview =>
-      @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
-        if !doc.summary.is_empty() {
-          @html.p(
-            style=[
-              "margin:0;font-size:0.875rem;font-style:italic;color:var(--rui-muted-foreground)",
-            ],
-            doc.summary,
-          )
-        } else {
-          @html.nothing
-        },
-        @html.div(
-          style=[
-            "display:flex;flex-direction:column;gap:0.375rem;font-size:0.9rem;line-height:1.7",
-          ],
-          doc.source_lines
-          .iter()
-          .filter(line => !line.trim().is_empty())
-          .map(line => @html.p(style=["margin:0"], line))
-          .to_array(),
-        ),
-      ])
+    Preview => render_md_preview(doc.source_lines, "mc-live-spec-prev")
     Structured =>
       if !doc.requirements.is_empty() {
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
@@ -804,7 +782,7 @@ fn live_main_specs_review(
                   style=[
                     "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
                   ],
-                  req.text,
+                  render_md_inline_text(req.text),
                 ),
                 if !req.scenarios.is_empty() {
                   @html.div(
@@ -820,8 +798,14 @@ fn live_main_specs_review(
                         ],
                         [
                           @html.strong(sc.title),
-                          @html.div("WHEN \{sc.when_text}"),
-                          @html.div("THEN \{sc.then_text}"),
+                          @html.div([
+                            @html.text("WHEN "),
+                            render_md_inline_text(sc.when_text),
+                          ]),
+                          @html.div([
+                            @html.text("THEN "),
+                            render_md_inline_text(sc.then_text),
+                          ]),
                         ],
                       )
                     })
@@ -836,25 +820,7 @@ fn live_main_specs_review(
           ),
         ])
       } else {
-        @html.div(style=["display:flex;flex-direction:column;gap:0.75rem"], [
-          if !doc.summary.is_empty() {
-            @html.p(
-              style=[
-                "margin:0;font-size:0.9rem;line-height:1.7;color:var(--rui-foreground)",
-              ],
-              doc.summary,
-            )
-          } else {
-            @html.nothing
-          },
-          code_viewer(
-            doc.source_lines.iter().join("\n"),
-            lang=Markdown,
-            label="Specification source",
-            copy_id="mc-copy-live-spec-structured",
-            fill=false,
-          ),
-        ])
+        render_md_structured(doc.source_lines, "mc-live-spec-struct")
       }
   }
   let secondary_shown = model.secondary_sidebar is SecondaryShown
@@ -1325,29 +1291,7 @@ fn live_review_perspective(
         copy_id="mc-copy-live-review-source",
         fill=true,
       )
-    Preview =>
-      @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
-        if !doc.summary.is_empty() {
-          @html.p(
-            style=[
-              "margin:0;font-size:0.875rem;font-style:italic;color:var(--rui-muted-foreground)",
-            ],
-            doc.summary,
-          )
-        } else {
-          @html.nothing
-        },
-        @html.div(
-          style=[
-            "display:flex;flex-direction:column;gap:0.375rem;font-size:0.9rem;line-height:1.7",
-          ],
-          doc.source_lines
-          .iter()
-          .filter(line => !line.trim().is_empty())
-          .map(line => @html.p(style=["margin:0"], line))
-          .to_array(),
-        ),
-      ])
+    Preview => render_md_preview(doc.source_lines, "mc-live-review-prev")
     Structured =>
       if !doc.requirements.is_empty() {
         @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
@@ -1375,7 +1319,7 @@ fn live_review_perspective(
                   style=[
                     "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
                   ],
-                  req.text,
+                  render_md_inline_text(req.text),
                 ),
                 if !req.scenarios.is_empty() {
                   @html.div(
@@ -1391,8 +1335,14 @@ fn live_review_perspective(
                         ],
                         [
                           @html.strong(sc.title),
-                          @html.div("WHEN \{sc.when_text}"),
-                          @html.div("THEN \{sc.then_text}"),
+                          @html.div([
+                            @html.text("WHEN "),
+                            render_md_inline_text(sc.when_text),
+                          ]),
+                          @html.div([
+                            @html.text("THEN "),
+                            render_md_inline_text(sc.then_text),
+                          ]),
                         ],
                       )
                     })
@@ -1445,7 +1395,7 @@ fn live_review_perspective(
                   } else {
                     @html.nothing
                   },
-                  @html.span(task.label),
+                  @html.span(render_md_inline_text(task.label)),
                 ],
               )
             })
@@ -1453,25 +1403,7 @@ fn live_review_perspective(
           ),
         ])
       } else {
-        @html.div(style=["display:flex;flex-direction:column;gap:0.75rem"], [
-          if !doc.summary.is_empty() {
-            @html.p(
-              style=[
-                "margin:0;font-size:0.9rem;line-height:1.7;color:var(--rui-foreground)",
-              ],
-              doc.summary,
-            )
-          } else {
-            @html.nothing
-          },
-          code_viewer(
-            doc.source_lines.iter().join("\n"),
-            lang=Markdown,
-            label="Document source",
-            copy_id="mc-copy-live-structured-source",
-            fill=false,
-          ),
-        ])
+        render_md_structured(doc.source_lines, "mc-live-review-struct")
       }
   }
 

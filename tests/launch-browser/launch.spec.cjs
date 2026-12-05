@@ -967,4 +967,15 @@ test("Review reading packet keeps docs visible with many active changes and show
   await expect(outline.getByRole("button", { name: /Switch active change: Compile Document Tree \(3 of 5\)/ })).toBeVisible();
   await expect(outline.getByRole("textbox", { name: "Filter active changes" })).toHaveCount(0);
   await expect(docItems.nth(0)).toContainText("Scoped work for compile-document-tree.");
+
+  // Proposal renders structured section cards in Structured mode (never raw Markdown source),
+  // formatted prose in Preview mode, and raw line-numbered Markdown only in Source mode.
+  const canvas = page.locator(".mc-review-canvas");
+  await expect(canvas.locator(".mc-struct-section", { hasText: "Why" })).toBeVisible();
+  await expect(canvas.getByRole("button", { name: "Copy Markdown snippet" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(canvas.locator(".mc-md-preview")).toBeVisible();
+  await expect(canvas.getByRole("button", { name: "Copy Markdown snippet" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(canvas.getByRole("button", { name: "Copy Markdown snippet" })).toBeVisible();
 });

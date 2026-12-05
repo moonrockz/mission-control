@@ -292,6 +292,23 @@ let page_styles : String = [
     #|.mc-change-opt.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); }
     #|.mc-review-filter { width:100%; box-sizing:border-box; height:1.875rem; padding:0 0.5rem; border-radius:0.375rem; border:1px solid var(--rui-border); background:var(--rui-card); color:var(--rui-foreground); font:inherit; font-size:0.75rem; }
     #|.mc-review-filter:focus { outline:none; border-color:var(--mc-brand); }
+    #|.mc-struct-section { padding:1rem 1.125rem; border-radius:0.625rem; border:1px solid var(--rui-border); background:var(--rui-card); display:flex; flex-direction:column; gap:0.625rem; }
+    #|.mc-struct-heading { margin:0; font-size:0.9375rem; font-weight:680; letter-spacing:-0.01em; color:var(--rui-foreground); padding-bottom:0.45rem; border-bottom:1px solid var(--rui-border); }
+    #|.mc-struct-body { display:flex; flex-direction:column; gap:0.625rem; max-width:52rem; }
+    #|.mc-md-preview { display:flex; flex-direction:column; gap:0.75rem; max-width:50rem; }
+    #|.mc-md-h2 { margin:0.5rem 0 0; font-size:1.0625rem; font-weight:700; letter-spacing:-0.015em; color:var(--rui-foreground); }
+    #|.mc-md-h3 { margin:0.35rem 0 0; font-size:0.9375rem; font-weight:650; color:var(--rui-foreground); }
+    #|.mc-md-h4 { margin:0.25rem 0 0; font-size:0.875rem; font-weight:620; color:var(--rui-muted-foreground); }
+    #|.mc-md-p { margin:0; font-size:0.875rem; line-height:1.7; color:var(--rui-foreground); overflow-wrap:anywhere; }
+    #|.mc-md-list { margin:0; padding-inline-start:1.25rem; display:flex; flex-direction:column; gap:0.4rem; font-size:0.875rem; line-height:1.65; color:var(--rui-foreground); }
+    #|.mc-md-code { font-family:var(--mc-mono); font-size:0.8125em; padding:0.1rem 0.32rem; border-radius:0.25rem; background:var(--rui-muted); color:var(--rui-foreground); }
+    #|.mc-md-link { color:var(--mc-brand-fg); text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
+    #|.mc-md-quote { margin:0; padding:0.5rem 0.875rem; border-left:3px solid var(--mc-brand-border); background:var(--rui-muted); border-radius:0 0.375rem 0.375rem 0; font-size:0.875rem; line-height:1.65; color:var(--rui-muted-foreground); }
+    #|.mc-md-hr { border:0; border-top:1px solid var(--rui-border); margin:0.5rem 0; }
+    #|.mc-md-table-wrap { overflow-x:auto; border:1px solid var(--rui-border); border-radius:0.5rem; }
+    #|.mc-md-table { width:100%; border-collapse:collapse; font-size:0.8125rem; }
+    #|.mc-md-table th, .mc-md-table td { text-align:left; padding:0.45rem 0.65rem; border-bottom:1px solid var(--rui-border); }
+    #|.mc-md-table th { background:var(--rui-muted); font-weight:620; }
     #|.mc-delta-block { border-left:3px solid var(--mc-cobalt); padding:0.75rem 0.875rem; border-radius:0 0.5rem 0.5rem 0; background:var(--rui-card); display:flex; flex-direction:column; gap:0.5rem; }
     #|.mc-delta-block.warn { border-left-color:var(--mc-wait); }
     #|.mc-delta-block.added { border-left-color:var(--mc-good); }
