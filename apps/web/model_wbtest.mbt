@@ -901,7 +901,8 @@ test "live workspace switching, missing workspace hash fallback, and empty/unava
   assert_eq(view.model.active_workspace_id(), Some(w2.id))
   assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
   assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:open_workspace", "app:list_workspace_sources",
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:open_workspace",
+    "app:list_workspace_sources", "app:list_workspace_intent",
   ])
   // Empty workspace hides perspectives and clears workspace hash.
   view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
@@ -951,7 +952,9 @@ test "reconnecting refreshes workspaces in the background while keeping Ready vi
   view.send(HashChanged(ProjectRoute(p1.id)))
   view.reply("open_project", p1)
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
-  assert_eq(view.waiting(), ["app:list_workspace_sources"])
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:list_workspace_intent",
+  ])
   view.send(ConnectionChanged(Reconnecting))
   view.send(ConnectionChanged(Connected))
   // Cached Ready workspaces remain visible while ReadWorkspaces refreshes in background.
@@ -1315,20 +1318,95 @@ test "workspace sources load on workspace activation and refetch on every open o
   view.reply("open_project", p1)
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
   assert_eq(view.model.active_sources_load(), Loading)
-  assert_eq(view.waiting(), ["app:list_workspace_sources"])
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:list_workspace_intent",
+  ])
   view.reply("list_workspace_sources", sample_sources)
+  let empty_intent : @app.WorkspaceIntent = {
+    workspace: w1.id,
+    items: [],
+    specs: [],
+    diagnostics: [],
+  }
+  view.reply("list_workspace_intent", empty_intent)
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
   assert_eq(view.waiting(), [])
   // Opening Settings -> Mounts refetches live sources while keeping Ready visible.
   view.send(OpenSettingsTab(Mounts))
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
-  assert_eq(view.waiting(), ["app:list_workspace_sources"])
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:list_workspace_intent",
+  ])
   view.reply("list_workspace_sources", sample_sources)
+  view.reply("list_workspace_intent", empty_intent)
   // Switching to Workflow and back to Mounts refetches again so edits appear immediately.
   view.send(SettingsTabChosen(Workflow))
   assert_eq(view.waiting(), [])
   view.send(SettingsTabChosen(Mounts))
-  assert_eq(view.waiting(), ["app:list_workspace_sources"])
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:list_workspace_intent",
+  ])
   view.refuse("list_workspace_sources", "server error")
   assert_eq(view.model.active_sources_load(), Failed("server error"))
+}
+
+///|
+test "live workspace intent loads and selects live items and documents" {
+  let view = connected_view()
+  let p1 = project(1, "/code/payments")
+  let w1 = sample_workspace(1, "main", "/code/payments", branch="main")
+  let set = @app.WorkspaceSet([w1], default_id=w1.id)
+  let sample_intent : @app.WorkspaceIntent = {
+    workspace: w1.id,
+    items: [
+      {
+        id: "urn:mc:intent:add-audit-11111111",
+        slug: "add-audit",
+        title: "Add Audit Trail",
+        adapter: @app.AdapterId::openspec(),
+        stage: "implement",
+        status: Active,
+        origin_path: "openspec/changes/add-audit",
+        task_progress: { completed: 1, total: 2, },
+        packet: {
+          documents: [
+            {
+              step: 1,
+              role: Proposal,
+              title: "Add Audit Trail",
+              path: "openspec/changes/add-audit/proposal.md",
+              summary: "Record audit events.",
+              source_lines: ["# Add Audit Trail"],
+              requirements: [],
+              tasks: [],
+            },
+            {
+              step: 2,
+              role: Tasks,
+              title: "Tasks",
+              path: "openspec/changes/add-audit/tasks.md",
+              summary: "1/2 tasks completed",
+              source_lines: ["- [x] 1.1 Wire", "- [ ] 1.2 Test"],
+              requirements: [],
+              tasks: [
+                { code: "1.1", label: "Wire", completed: true, },
+                { code: "1.2", label: "Test", completed: false, },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    specs: [],
+    diagnostics: [],
+  }
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
+  assert_eq(view.model.active_intent_load(), Loading)
+  view.reply("list_workspace_intent", sample_intent)
+  assert_eq(view.model.active_live_intent(), Some(sample_intent))
+  view.send(LiveIntentSelected("urn:mc:intent:add-audit-11111111"))
+  view.send(LiveDocSelected(1))
+  assert_eq(view.model.selected_live_doc, 1)
 }

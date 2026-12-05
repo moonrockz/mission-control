@@ -61,7 +61,7 @@ WHEN the CLI calls an app command, the server SHALL use the same definition, the
 - **THEN** both give the same message
 
 ### Requirement: Shared app commands
-The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange, including workspace commands (`list_workspaces`, `open_workspace` and `list_workspace_sources`) and the `workspaces_changed` event. Each definition SHALL have a name, and a request type with a reply type or a payload type.
+The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange, including workspace commands (`list_workspaces`, `open_workspace`, `list_workspace_sources`, and `list_workspace_intent`) and the `workspaces_changed` event. Each definition SHALL have a name, and a request type with a reply type or a payload type.
 
 #### Scenario: JSON form
 - **WHEN** the server writes a reply as JSON and the UI reads it
@@ -77,4 +77,8 @@ The contracts SHALL give one typed definition of each command and each event tha
 
 #### Scenario: Workspace sources reply round-trip
 - **WHEN** the server encodes a `WorkspaceSources` reply containing an in-tree source, a resolved mount, a refused mount, and a config problem as JSON and the UI decodes it
+- **THEN** the decoded value equals the server value
+
+#### Scenario: Workspace intent reply round-trip
+- **WHEN** the server encodes a `WorkspaceIntent` reply containing live intent items, reading packet documents, requirement deltas, tasks, and diagnostics as JSON and the UI decodes it
 - **THEN** the decoded value equals the server value

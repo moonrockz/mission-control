@@ -19,6 +19,8 @@ pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, 
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
+pub let list_workspace_intent : @proton_contract.Command[WorkspaceRef, WorkspaceIntent]
+
 pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
 
 pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
@@ -1036,6 +1038,167 @@ pub fn UrnRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for UrnRule
 pub impl @json.ToJson for UrnRule
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WireArtifactRole {
+  Proposal
+  Design
+  SpecDelta
+  Tasks
+  MainSpec
+  Custom(String)
+}
+pub fn WireArtifactRole::equal(Self, Self) -> Bool
+pub fn WireArtifactRole::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireArtifactRole::label(Self) -> String
+pub fn WireArtifactRole::not_equal(Self, Self) -> Bool
+pub fn WireArtifactRole::to_json(Self) -> @json.Json
+pub fn WireArtifactRole::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireArtifactRole
+pub impl @json.ToJson for WireArtifactRole
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WireIntentDiagnostic {
+  kind : String
+  path : String?
+  message : String
+}
+pub fn WireIntentDiagnostic::equal(Self, Self) -> Bool
+pub fn WireIntentDiagnostic::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireIntentDiagnostic::not_equal(Self, Self) -> Bool
+pub fn WireIntentDiagnostic::to_json(Self) -> @json.Json
+pub fn WireIntentDiagnostic::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireIntentDiagnostic
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireIntentItem {
+  id : String
+  slug : String
+  title : String
+  adapter : AdapterId
+  stage : String
+  status : WireIntentStatus
+  origin_path : String
+  task_progress : WireTaskProgress
+  packet : WireReadingPacket
+}
+pub fn WireIntentItem::equal(Self, Self) -> Bool
+pub fn WireIntentItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireIntentItem::not_equal(Self, Self) -> Bool
+pub fn WireIntentItem::to_json(Self) -> @json.Json
+pub fn WireIntentItem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireIntentStatus {
+  Active
+  ReadyToVerify
+  Archived
+  Blocked(String)
+}
+pub fn WireIntentStatus::equal(Self, Self) -> Bool
+pub fn WireIntentStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireIntentStatus::not_equal(Self, Self) -> Bool
+pub fn WireIntentStatus::to_json(Self) -> @json.Json
+pub fn WireIntentStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireIntentStatus
+pub impl @json.ToJson for WireIntentStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WirePacketDocument {
+  step : Int32
+  role : WireArtifactRole
+  title : String
+  path : String
+  summary : String
+  source_lines : ReadOnlyArray[String]
+  requirements : ReadOnlyArray[WireRequirementDelta]
+  tasks : ReadOnlyArray[WireTaskItem]
+}
+pub fn WirePacketDocument::equal(Self, Self) -> Bool
+pub fn WirePacketDocument::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePacketDocument::not_equal(Self, Self) -> Bool
+pub fn WirePacketDocument::to_json(Self) -> @json.Json
+pub fn WirePacketDocument::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePacketDocument
+pub impl @json.ToJson for WirePacketDocument
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireReadingPacket {
+  documents : ReadOnlyArray[WirePacketDocument]
+}
+pub fn WireReadingPacket::equal(Self, Self) -> Bool
+pub fn WireReadingPacket::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireReadingPacket::not_equal(Self, Self) -> Bool
+pub fn WireReadingPacket::to_json(Self) -> @json.Json
+pub fn WireReadingPacket::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireReadingPacket
+pub impl @json.ToJson for WireReadingPacket
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireRequirementDelta {
+  kind : WireRequirementDeltaKind
+  title : String
+  text : String
+  scenarios : ReadOnlyArray[WireScenario]
+}
+pub fn WireRequirementDelta::equal(Self, Self) -> Bool
+pub fn WireRequirementDelta::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireRequirementDelta::not_equal(Self, Self) -> Bool
+pub fn WireRequirementDelta::to_json(Self) -> @json.Json
+pub fn WireRequirementDelta::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireRequirementDelta
+pub impl @json.ToJson for WireRequirementDelta
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireRequirementDeltaKind {
+  Added
+  Modified
+  Removed
+  Renamed
+}
+pub fn WireRequirementDeltaKind::equal(Self, Self) -> Bool
+pub fn WireRequirementDeltaKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireRequirementDeltaKind::not_equal(Self, Self) -> Bool
+pub fn WireRequirementDeltaKind::to_json(Self) -> @json.Json
+pub fn WireRequirementDeltaKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireRequirementDeltaKind
+pub impl @json.ToJson for WireRequirementDeltaKind
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireScenario {
+  title : String
+  when_text : String
+  then_text : String
+}
+pub fn WireScenario::equal(Self, Self) -> Bool
+pub fn WireScenario::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScenario::not_equal(Self, Self) -> Bool
+pub fn WireScenario::to_json(Self) -> @json.Json
+pub fn WireScenario::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireTaskItem {
+  code : String
+  label : String
+  completed : Bool
+}
+pub fn WireTaskItem::equal(Self, Self) -> Bool
+pub fn WireTaskItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireTaskItem::not_equal(Self, Self) -> Bool
+pub fn WireTaskItem::to_json(Self) -> @json.Json
+pub fn WireTaskItem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireTaskProgress {
+  completed : Int32
+  total : Int32
+}
+pub fn WireTaskProgress::equal(Self, Self) -> Bool
+pub fn WireTaskProgress::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireTaskProgress::not_equal(Self, Self) -> Bool
+pub fn WireTaskProgress::percent(Self) -> Int32
+pub fn WireTaskProgress::to_json(Self) -> @json.Json
+pub fn WireTaskProgress::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Workspace {
   id : WorkspaceId
@@ -1074,6 +1237,21 @@ pub fn WorkspaceId::to_string(Self) -> String
 pub impl Show for WorkspaceId
 pub impl @json.FromJson for WorkspaceId
 pub impl @json.ToJson for WorkspaceId
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceIntent {
+  workspace : WorkspaceId
+  items : ReadOnlyArray[WireIntentItem]
+  specs : ReadOnlyArray[WirePacketDocument]
+  diagnostics : ReadOnlyArray[WireIntentDiagnostic]
+}
+pub fn WorkspaceIntent::equal(Self, Self) -> Bool
+pub fn WorkspaceIntent::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceIntent::not_equal(Self, Self) -> Bool
+pub fn WorkspaceIntent::to_json(Self) -> @json.Json
+pub fn WorkspaceIntent::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceIntent
+pub impl @json.ToJson for WorkspaceIntent
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type WorkspaceName

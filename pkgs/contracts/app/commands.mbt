@@ -149,6 +149,14 @@ pub let list_workspace_sources : @proton_contract.Command[
 ] = @proton_contract.command("list_workspace_sources")
 
 ///|
+/// Lists the live canonical intent items, main specs, and diagnostics of one
+/// peer workspace.
+pub let list_workspace_intent : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceIntent,
+] = @proton_contract.command("list_workspace_intent")
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -199,6 +207,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_workspaces.name(),
   open_workspace.name(),
   list_workspace_sources.name(),
+  list_workspace_intent.name(),
   stop_app.name(),
 ]
 

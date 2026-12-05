@@ -586,12 +586,18 @@ fn shell_project_view(
       ]),
     ),
   ])
-  let body = match model.perspective {
-    Plan => plan_perspective(project, ws, model.plan_view, emit)
-    Build => build_perspective(ws, emit)
-    Review =>
+  let live_intent = model.active_live_intent()
+  let body = match (model.perspective, live_intent) {
+    (Plan, Some(intent)) =>
+      live_plan_perspective(project, ws, intent, model, model.plan_view, emit)
+    (Plan, None) => plan_perspective(project, ws, model.plan_view, emit)
+    (Build, Some(intent)) => live_build_perspective(ws, intent, model, emit)
+    (Build, None) => build_perspective(ws, emit)
+    (Review, Some(intent)) =>
+      live_review_perspective(model, intent, model.read_mode, emit)
+    (Review, None) =>
       review_perspective(model, ws, model.review_doc, model.read_mode, emit)
-    Knowledge => knowledge_perspective(model, ws, emit)
+    (Knowledge, _) => knowledge_perspective(model, ws, emit)
   }
   let inspector = if ws.inspector_open() &&
     model.perspective != Review &&

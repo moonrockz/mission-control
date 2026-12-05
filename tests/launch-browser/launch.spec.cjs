@@ -707,3 +707,47 @@ test("primary and secondary sidebars resize via draggable splitters and collapse
   await page.getByRole("button", { name: "Expand Prose term audit panel" }).click();
   await expect(page.locator(".mc-review-companion")).toBeVisible();
 });
+
+test("Live OpenSpec workspace projects real changes and reading packets into Plan, Build, and Review", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("audit-svc");
+  const changeDir = path.join(repo, "openspec", "changes", "add-live-audit");
+  fs.mkdirSync(path.join(changeDir, "specs", "audit"), { recursive: true });
+  fs.writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    "# Change Proposal: Live Audit Trail\n\nRecord real workspace mutations.\n",
+  );
+  fs.writeFileSync(
+    path.join(changeDir, "specs", "audit", "spec.md"),
+    "# Audit Spec\n\n## ADDED Requirements\n\n### Requirement: Emit audit event\nThe server SHALL emit an audit record.\n\n#### Scenario: Write succeeded\n- **WHEN** a write succeeds\n- **THEN** an audit entry is appended\n",
+  );
+  fs.writeFileSync(
+    path.join(changeDir, "tasks.md"),
+    "# Tasks\n\n- [x] 1.1 Define audit DTO\n- [ ] 1.2 Wire server handler\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("audit-svc");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "audit-svc");
+
+  // Plan renders the live OpenSpec change card.
+  await expect(page.getByText("Live OpenSpec adapter")).toBeVisible();
+  await expect(page.getByText("Live Audit Trail")).toBeVisible();
+  await expect(page.getByText("1/2 tasks")).toBeVisible();
+
+  // Build renders the live OpenSpec delivery pipeline.
+  await page.keyboard.press("2");
+  await expect(page.getByText("Live OpenSpec delivery pipeline")).toBeVisible();
+  await expect(page.getByText("openspec/changes/add-live-audit")).toBeVisible();
+
+  // Review renders the live reading packet, structured deltas, and tasks.
+  await page.keyboard.press("3");
+  await expect(page.getByText("Live OpenSpec", { exact: true })).toBeVisible();
+  await page.locator(".mc-review-outline .mc-out-item", { hasText: "Audit Spec" }).click();
+  await expect(page.getByText("Emit audit event")).toBeVisible();
+  await page.locator(".mc-review-outline .mc-out-item", { hasText: "Tasks" }).click();
+  await expect(page.getByText("Define audit DTO")).toBeVisible();
+  await expect(page.getByText("Wire server handler")).toBeVisible();
+});

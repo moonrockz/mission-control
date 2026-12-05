@@ -13,6 +13,7 @@ keywords = [ "mission-control", "server", "instance" ]
 readme = "README.md"
 
 import {
+  "moonrockz/intent@0.6.0",
   "moonrockz/mission-control-contracts@0.6.0",
   "moonrockz/moon-lander-config@0.17.0",
   "moonbit-community/proton_contract@0.11.1",

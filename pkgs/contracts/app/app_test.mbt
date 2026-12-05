@@ -688,7 +688,7 @@ test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
-    "stop_app",
+    "list_workspace_intent", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -699,6 +699,7 @@ test "names of the commands and events" {
   assert_eq(@app.list_workspaces.name(), "list_workspaces")
   assert_eq(@app.open_workspace.name(), "open_workspace")
   assert_eq(@app.list_workspace_sources.name(), "list_workspace_sources")
+  assert_eq(@app.list_workspace_intent.name(), "list_workspace_intent")
   assert_eq(@app.stop_app.name(), "stop_app")
   assert_eq(@app.choose_folder.name(), "choose_folder")
   assert_eq(@app.projects_changed.name(), "projects_changed")
@@ -915,5 +916,97 @@ test "WorkspaceSources JSON round-trip preserves in-tree, resolved, refused, and
   }
   let encoded = reply.to_json().stringify()
   let decoded : @app.WorkspaceSources = @json.from_json(@json.parse(encoded))
+  assert_eq(decoded, reply)
+}
+
+///|
+test "workspace intent reply round-trips through JSON" {
+  let reply : @app.WorkspaceIntent = {
+    workspace: main_ws_id(),
+    items: [
+      {
+        id: "urn:mc:intent:add-audit-1a2b3c4d",
+        slug: "add-audit",
+        title: "Add Audit Trail",
+        adapter: @app.AdapterId::openspec(),
+        stage: "implement",
+        status: Active,
+        origin_path: "openspec/changes/add-audit",
+        task_progress: { completed: 1, total: 2, },
+        packet: {
+          documents: [
+            {
+              step: 1,
+              role: Proposal,
+              title: "Add Audit Trail",
+              path: "openspec/changes/add-audit/proposal.md",
+              summary: "Record audit events.",
+              source_lines: ["# Add Audit Trail", "Record audit events."],
+              requirements: [],
+              tasks: [],
+            },
+            {
+              step: 2,
+              role: SpecDelta,
+              title: "Audit Spec Delta",
+              path: "openspec/changes/add-audit/specs/audit/spec.md",
+              summary: "Adds audit log requirements.",
+              source_lines: ["## ADDED Requirements"],
+              requirements: [
+                {
+                  kind: Added,
+                  title: "Audit logging",
+                  text: "The system SHALL log writes.",
+                  scenarios: [
+                    {
+                      title: "Write logged",
+                      when_text: "a write succeeds",
+                      then_text: "an audit entry is emitted",
+                    },
+                  ],
+                },
+              ],
+              tasks: [],
+            },
+            {
+              step: 3,
+              role: Tasks,
+              title: "Tasks",
+              path: "openspec/changes/add-audit/tasks.md",
+              summary: "2 tasks",
+              source_lines: ["- [x] 1.1 Wire logger", "- [ ] 1.2 Add tests"],
+              requirements: [],
+              tasks: [
+                { code: "1.1", label: "Wire logger", completed: true, },
+                { code: "1.2", label: "Add tests", completed: false, },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    specs: [
+      {
+        step: 1,
+        role: MainSpec,
+        title: "CLI Version",
+        path: "openspec/specs/cli/version/spec.md",
+        summary: "Version printing.",
+        source_lines: ["# CLI Version"],
+        requirements: [],
+        tasks: [],
+      },
+    ],
+    diagnostics: [
+      {
+        kind: "missing_artifact",
+        path: Some("openspec/changes/add-audit/design.md"),
+        message: "Missing Design artifact",
+      },
+    ],
+  }
+  assert_eq(reply.items[0].task_progress.percent(), 50)
+  let encoded = reply.to_json().stringify()
+  let decoded : @app.WorkspaceIntent = @json.from_json(@json.parse(encoded))
   assert_eq(decoded, reply)
 }

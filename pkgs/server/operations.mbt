@@ -144,6 +144,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_workspaces, App::list_workspaces),
   on(@app.open_workspace, App::open_workspace),
   on(@app.list_workspace_sources, App::list_workspace_sources),
+  on(@app.list_workspace_intent, App::list_workspace_intent),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 
@@ -386,16 +387,16 @@ async fn App::open_workspace(
 }
 
 ///|
-/// Composes and returns the live in-tree and configured mounted sources of one
-/// peer workspace, together with any configuration problems encountered.
-async fn App::list_workspace_sources(
+/// Resolves the root folder of a peer workspace (live or remembered), refusing
+/// unknown project or workspace IDs.
+async fn App::resolve_workspace_root(
   self : App,
   target : @app.WorkspaceRef,
-) -> @app.WorkspaceSources raise Refusal {
+) -> @core.FolderPath raise Refusal {
   let entry = self.entry_of(target.project)
   let obs = answer(self.backends.observe(entry.anchor), self.machine)
   let (_, domain_ws, _) = entry.reconcile(obs)
-  let ws_root : @core.FolderPath = match domain_ws {
+  match domain_ws {
     Populated(set) =>
       match set.get(target.workspace) {
         Some(ws) => ws.root
@@ -420,6 +421,16 @@ async fn App::list_workspace_sources(
         "No workspace has the ID \{target.workspace.to_string()} in project \{target.project.to_string()}.",
       )
   }
+}
+
+///|
+/// Composes and returns the live in-tree and configured mounted sources of one
+/// peer workspace, together with any configuration problems encountered.
+async fn App::list_workspace_sources(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.WorkspaceSources raise Refusal {
+  let ws_root = self.resolve_workspace_root(target)
   let cfg = answer(
     @core.load_workspace_mounts(
       Some(target.workspace),
@@ -440,6 +451,20 @@ async fn App::list_workspace_sources(
     self.machine,
   )
   composed.to_wire()
+}
+
+///|
+/// Inspects the live OpenSpec intent items, main specifications, and
+/// diagnostics of one peer workspace.
+async fn App::list_workspace_intent(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.WorkspaceIntent raise Refusal {
+  let ws_root = self.resolve_workspace_root(target)
+  answer(
+    @core.inspect_workspace_intent(target.workspace, ws_root),
+    self.machine,
+  )
 }
 
 ///|

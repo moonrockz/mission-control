@@ -3,6 +3,7 @@ package "moonrockz/mission-control-server/core"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/intent",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-config",
@@ -10,6 +11,8 @@ import {
 
 // Values
 pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem]) -> Inquiry[DomainWorkspaceSources]
+
+pub fn default_intent_adapters() -> Array[&@intent.IntentAdapter]
 
 pub fn default_mount_providers() -> MountProviders
 
@@ -28,6 +31,10 @@ pub let desktop_variable : String
 pub fn fnv1a_32_hex(String) -> String
 
 pub fn format_utc_timestamp(@app.UnixMillis) -> String
+
+pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[&@intent.IntentAdapter]) -> Inquiry[@app.WorkspaceIntent]
+
+pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> @app.WorkspaceIntent
 
 pub fn is_workspace_mount_key(String) -> Bool
 
@@ -644,6 +651,13 @@ pub fn OkfSourceAdapter::OkfSourceAdapter() -> Self
 pub fn OkfSourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
 pub fn OkfSourceAdapter::id(Self) -> @app.AdapterId
 pub impl SourceAdapter for OkfSourceAdapter
+
+pub struct OpenSpecIntentAdapter {
+}
+pub fn OpenSpecIntentAdapter::OpenSpecIntentAdapter() -> Self
+pub fn OpenSpecIntentAdapter::adapter_id(Self) -> @intent.AdapterId
+pub fn OpenSpecIntentAdapter::project(Self, workspace_urn~ : String, ReadOnlyArray[(@intent.DocumentPath, String)]) -> @intent.IntentProjection
+pub impl @intent.IntentAdapter for OpenSpecIntentAdapter
 
 pub struct OpenSpecSourceAdapter {
 }

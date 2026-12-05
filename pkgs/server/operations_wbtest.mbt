@@ -1068,3 +1068,84 @@ async test "list_workspace_sources skips in-tree discovery and returns trusted m
     })
   })
 }
+
+///|
+async test "list_workspace_intent parses live openspec changes and specs from disk" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("live-intent")
+    let os_dir = below(ws_dir, "openspec")
+    let changes_dir = below(os_dir, "changes")
+    let chg_dir = below(changes_dir, "add-live-audit")
+    let specs_sub = below(chg_dir, "specs")
+    let audit_spec = below(specs_sub, "audit")
+    let main_specs = below(os_dir, "specs")
+    let cli_spec = below(main_specs, "cli")
+    @fs.mkdir(os_dir)
+    @fs.mkdir(changes_dir)
+    @fs.mkdir(chg_dir)
+    @fs.mkdir(specs_sub)
+    @fs.mkdir(audit_spec)
+    @fs.mkdir(main_specs)
+    @fs.mkdir(cli_spec)
+    @fs.write_file(
+      below(chg_dir, "proposal.md"),
+      "# Change Proposal: Live Audit Trail\n\nRecord real workspace changes.\n",
+    )
+    @fs.write_file(
+      below(chg_dir, "design.md"),
+      "# Design: Live Audit\n\nPure event log.\n",
+    )
+    @fs.write_file(
+      below(audit_spec, "spec.md"),
+      "# Audit Spec\n\n## ADDED Requirements\n\n### Requirement: Log mutations\nThe server SHALL log mutations.\n\n#### Scenario: Mutation logged\n- **WHEN** a user edits a document\n- **THEN** an entry is written\n",
+    )
+    @fs.write_file(
+      below(chg_dir, "tasks.md"),
+      "# Tasks\n\n- [x] 1.1 Add core type\n- [ ] 1.2 Add UI view\n",
+    )
+    @fs.write_file(
+      below(cli_spec, "spec.md"),
+      "# CLI Spec\n\n## Requirements\n\n### Requirement: Help\nThe CLI SHALL print help.\n",
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("live-intent"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let req : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let reply : @app.WorkspaceIntent = @json.from_json(
+        app.call(@app.list_workspace_intent.name(), req.to_json()),
+      )
+      assert_eq(reply.workspace, ws_id)
+      assert_eq(reply.items.length(), 1)
+      let item = reply.items[0]
+      assert_eq(item.slug, "add-live-audit")
+      assert_eq(item.title, "Live Audit Trail")
+      assert_eq(item.stage, "implement")
+      assert_eq(item.task_progress.completed, 1)
+      assert_eq(item.task_progress.total, 2)
+      assert_eq(item.packet.documents.length(), 4)
+      assert_eq(reply.specs.length(), 1)
+      assert_eq(reply.specs[0].title, "CLI Spec")
+    })
+  })
+}
