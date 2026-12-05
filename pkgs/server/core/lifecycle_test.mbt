@@ -62,3 +62,30 @@ test "git_create_worktree and git_rename_worktree reject invalid branch names" {
   )
   assert_true(bad_rename is Refused(_))
 }
+
+///|
+test "git_create_worktree rejects option injection in path, start_point, and ref chars" {
+  let store = @core.FolderPath("/repo/.git", Linux)
+  let bad_path = run_lifecycle_fake(
+    @core.git_create_worktree(store, "--detach", "feat/ok"),
+    _ => Exited(code=0, stdout="", stderr=""),
+  )
+  assert_true(bad_path is Refused(_))
+
+  let bad_start = run_lifecycle_fake(
+    @core.git_create_worktree(
+      store,
+      "/repo-wt",
+      "feat/ok",
+      start_point=Some("--force"),
+    ),
+    _ => Exited(code=0, stdout="", stderr=""),
+  )
+  assert_true(bad_start is Refused(_))
+
+  let bad_ref = run_lifecycle_fake(
+    @core.git_create_worktree(store, "/repo-wt", "feat@{1}"),
+    _ => Exited(code=0, stdout="", stderr=""),
+  )
+  assert_true(bad_ref is Refused(_))
+}

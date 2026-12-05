@@ -186,3 +186,37 @@ test "inspect_workspace_dictionary loads local and mounted RDF graphs and runs p
   assert_eq(dict.findings[0].term, "CC#")
   assert_eq(dict.findings[0].suggested_label, "Credit Card Number (PAN)")
 }
+
+///|
+test "merge_local_concept_turtle prevents slug collisions between distinct labels" {
+  let ttl1 = @core.merge_local_concept_turtle(
+    "",
+    pref_label="Order ID",
+    definition="Space-separated order identifier.",
+  )
+  let ttl2 = @core.merge_local_concept_turtle(
+    ttl1,
+    pref_label="Order-ID",
+    definition="Hyphenated order identifier.",
+  )
+  let ds = @rdf.parse_turtle(ttl2)
+  let concepts = @rdf.extract_skos_concepts(ds)
+  assert_eq(concepts.length(), 2)
+  assert_true(concepts.iter().any(c => c.pref_label() == "Order ID"))
+  assert_true(concepts.iter().any(c => c.pref_label() == "Order-ID"))
+
+  // Updating the exact same label replaces it in place without duplicating.
+  let ttl3 = @core.merge_local_concept_turtle(
+    ttl2,
+    pref_label="Order ID",
+    definition="Updated space-separated order identifier.",
+  )
+  let ds3 = @rdf.parse_turtle(ttl3)
+  let concepts3 = @rdf.extract_skos_concepts(ds3)
+  assert_eq(concepts3.length(), 2)
+  assert_true(
+    concepts3
+    .iter()
+    .any(c => c.definition() == "Updated space-separated order identifier."),
+  )
+}

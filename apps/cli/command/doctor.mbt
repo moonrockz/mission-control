@@ -158,15 +158,28 @@ async fn doctor_run(host : Host, request : @request.DoctorRequest) -> Outcome {
     })
   }
 
-  // 4. Repair mode acknowledgement when `--fix` is requested.
+  // 4. Repair mode reporting when `--fix` is requested.
   if request.fix {
-    checks.push({
-      id: "auto-fix",
-      category: "repair",
-      status: Pass,
-      summary: "Safe non-destructive repair pass completed; no stale artifacts required removal.",
-      remediation: None,
-    })
+    let has_failures = checks.iter().any(c => c.status is Fail)
+    if has_failures {
+      checks.push({
+        id: "auto-fix",
+        category: "repair",
+        status: Warn,
+        summary: "No automatic repair is available for the reported configuration errors; manual edits are required.",
+        remediation: Some(
+          "Fix the failing configuration files reported above and re-run `mission-control doctor`.",
+        ),
+      })
+    } else {
+      checks.push({
+        id: "auto-fix",
+        category: "repair",
+        status: Pass,
+        summary: "No automatic repairs were needed; all diagnostic checks are healthy.",
+        remediation: None,
+      })
+    }
   }
 
   let mut passed = 0

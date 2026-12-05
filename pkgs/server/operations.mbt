@@ -31,6 +31,8 @@ priv struct App {
   /// A call holds the lock only while it changes the list, writes the file and
   /// sends the event. It never waits for the state of a folder with the lock.
   lock : @async.Mutex
+  /// Per-workspace locks serializing local dictionary read-modify-write calls.
+  dictionary_locks : Map[@app.WorkspaceId, @async.Mutex]
   /// The list that is in the file. Only `App::save` changes it.
   mut projects : @core.ProjectList
   /// The states of the folders. Each folder in `projects` has a known state when
@@ -88,6 +90,7 @@ fn App::App(
     stop,
     now,
     lock: @async.Mutex(),
+    dictionary_locks: Map([]),
     projects,
     states,
     machine,
@@ -526,6 +529,22 @@ async fn ensure_folder(path : String) -> Unit {
 }
 
 ///|
+/// Returns the workspace-scoped mutex serializing dictionary file mutations.
+fn App::dictionary_lock_for(
+  self : App,
+  workspace : @app.WorkspaceId,
+) -> @async.Mutex {
+  match self.dictionary_locks.get(workspace) {
+    Some(mutex) => mutex
+    None => {
+      let mutex = @async.Mutex()
+      self.dictionary_locks[workspace] = mutex
+      mutex
+    }
+  }
+}
+
+///|
 /// Validates and appends a new local SKOS concept into
 /// `<workspace>/.mission-control/dictionary/local.ttl`, enforcing workspace
 /// symlink containment, and returns the refreshed `WorkspaceDictionary`.
@@ -534,6 +553,9 @@ async fn App::add_dictionary_concept(
   request : @app.AddDictionaryConcept,
 ) -> @app.WorkspaceDictionary raise Refusal {
   let ws_root = self.resolve_workspace_root(request.workspace)
+  let dict_lock = self.dictionary_lock_for(request.workspace.workspace)
+  dict_lock.acquire()
+  defer dict_lock.release()
   let real_root = match self.machine.real_path(ws_root) {
     Resolved(r) => r
     Missing =>
@@ -557,6 +579,56 @@ async fn App::add_dictionary_concept(
   let mc_dir = ws_root.join_tree(mc_tp)
   let dict_dir = ws_root.join_tree(dict_tp)
   let local_ttl = ws_root.join_tree(ttl_tp)
+  // Verify symlink confinement for existing ancestors and target file BEFORE any read or mkdir.
+  match self.machine.real_path(mc_dir) {
+    Resolved(real_mc) =>
+      if !real_root.contains(real_mc) {
+        raise Refusal(
+          "Refused to access outside workspace root: .mission-control escapes workspace.",
+        )
+      }
+    Missing => ()
+    TimedOut =>
+      raise Refusal("Timed out verifying canonical path of .mission-control.")
+    Failed(reason) =>
+      raise Refusal(
+        "Could not verify canonical path of .mission-control: \{reason}.",
+      )
+  }
+  match self.machine.real_path(dict_dir) {
+    Resolved(real_dict) =>
+      if !real_root.contains(real_dict) {
+        raise Refusal(
+          "Refused to access outside workspace root: .mission-control/dictionary escapes workspace.",
+        )
+      }
+    Missing => ()
+    TimedOut =>
+      raise Refusal(
+        "Timed out verifying canonical path of .mission-control/dictionary.",
+      )
+    Failed(reason) =>
+      raise Refusal(
+        "Could not verify canonical path of .mission-control/dictionary: \{reason}.",
+      )
+  }
+  match self.machine.real_path(local_ttl) {
+    Resolved(real_ttl) =>
+      if !real_root.contains(real_ttl) {
+        raise Refusal(
+          "Refused to access outside workspace root: local.ttl escapes workspace.",
+        )
+      }
+    Missing => ()
+    TimedOut =>
+      raise Refusal(
+        "Timed out verifying canonical path of .mission-control/dictionary/local.ttl.",
+      )
+    Failed(reason) =>
+      raise Refusal(
+        "Could not verify canonical path of .mission-control/dictionary/local.ttl: \{reason}.",
+      )
+  }
   let existing_ttl : String = match self.machine.read_file(local_ttl) {
     Found(content) => content
     Missing => ""
@@ -579,6 +651,16 @@ async fn App::add_dictionary_concept(
       raise Refusal(
         "Could not create .mission-control folder: \{reason_of(err)}",
       )
+  }
+  match self.machine.real_path(mc_dir) {
+    Resolved(real_mc) =>
+      if !real_root.contains(real_mc) {
+        raise Refusal(
+          "Refused to write outside workspace root: .mission-control escapes workspace.",
+        )
+      }
+    Missing | TimedOut | Failed(_) =>
+      raise Refusal("Could not verify canonical path of .mission-control.")
   }
   ensure_folder(dict_dir.to_string()) catch {
     err =>

@@ -105,9 +105,9 @@ async fn Started::spawn(
   let pid = spawn_server(options.folder, starter)
   // On macOS, moonbitlang/async allows only one concurrent wait_pid per PID
   // (kqueue map guard), and `start` already calls wait_for_end(pid) while
-  // waiting for readiness. Keep the eager watcher on Windows only, where
-  // waiting after exit on wasm traps.
-  let end = if @async.platform is Windows {
+  // waiting for readiness. On Linux (pidfd) and Windows (OpenProcess), keep
+  // the eager watcher because opening a PID handle after exit traps on wasm.
+  let end = if !(@async.platform is MacOS) {
     Some(self.group.spawn(no_wait=true, () => wait_for_end(pid)))
   } else {
     None

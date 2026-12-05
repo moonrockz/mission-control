@@ -305,7 +305,12 @@ fn parse_workspace_reset(args : ArrayView[String]) -> Request raise UsageError {
   while r.next() is Some((arg, inline)) {
     match arg {
       "--to" => target = Some(r.value(arg, inline))
-      "--hard" => hard = true
+      "--hard" => {
+        if inline is Some(v) {
+          raise UnexpectedArgument("\{arg}=\{v}")
+        }
+        hard = true
+      }
       "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
       "--format" => format = parse_format(r.value(arg, inline))
       _ if arg.has_prefix("-") => raise UnknownOption(arg)
@@ -328,7 +333,12 @@ fn parse_workspace_delete(args : ArrayView[String]) -> Request raise UsageError 
   let mut format = Text
   while r.next() is Some((arg, inline)) {
     match arg {
-      "--force" => force = true
+      "--force" => {
+        if inline is Some(v) {
+          raise UnexpectedArgument("\{arg}=\{v}")
+        }
+        force = true
+      }
       "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
       "--format" => format = parse_format(r.value(arg, inline))
       _ if arg.has_prefix("-") => raise UnknownOption(arg)

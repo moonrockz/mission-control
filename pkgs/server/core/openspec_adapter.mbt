@@ -158,11 +158,7 @@ fn extract_summary(lines : Array[String]) -> String {
     }
   }
   let text = buf.to_string()
-  if text.length() > 240 {
-    text[0:237].to_owned() + "..."
-  } else {
-    text
-  }
+  truncate_chars(text, 240)
 }
 
 ///|

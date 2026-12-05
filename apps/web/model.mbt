@@ -2316,12 +2316,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       match (label_res, def_res) {
         (Ok(label), Ok(definition)) =>
           match
-            (
-              model.active_live_dictionary(),
-              model.open_id(),
-              model.active_workspace_value(),
-            ) {
-            (Some(_), Some(project_id), Some(active_ws)) =>
+            (model.connection, model.open_id(), model.active_workspace_value()) {
+            (Connected, Some(project_id), Some(active_ws)) =>
               (
                 { ..model, dict_draft_error: None, },
                 [

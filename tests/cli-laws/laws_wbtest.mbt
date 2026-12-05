@@ -366,7 +366,7 @@ fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 17) {
+  match self.pick(0, 19) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -636,6 +636,24 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
           )
       }
       WorkspaceSourceProblem({ workspace: ws_id, problem, })
+    }
+    16 =>
+      DoctorCheck({
+        id: self.text(1),
+        category: self.text(2),
+        status: match self.pick(3, 3) {
+          0 => Pass
+          1 => Warn
+          _ => Fail
+        },
+        summary: self.text(4),
+        remediation: self.text_opt(5),
+      })
+    17 => {
+      let passed = @output.Count::of_length(Array::make(self.pick(1, 20), 0))
+      let warned = @output.Count::of_length(Array::make(self.pick(2, 20), 0))
+      let failed = @output.Count::of_length(Array::make(self.pick(3, 20), 0))
+      DoctorSummary({ passed, warned, failed, ok: self.pick(4, 2) == 0, })
     }
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }

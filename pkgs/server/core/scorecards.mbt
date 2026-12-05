@@ -95,15 +95,13 @@ pub fn parse_workflow_toml(
     _ => def.preset
   }
   let min_scorecard = match wf_table.get("min_scorecard") {
-    Some(TomlInteger(n)) => {
-      let v = n.to_int()
-      if v >= 0 && v <= 100 {
-        v
+    Some(TomlInteger(n)) =>
+      if n >= 0L && n <= 100L {
+        n.to_int()
       } else {
-        notes.push("Ignored out-of-range min_scorecard \{v} in \{origin}")
+        notes.push("Ignored out-of-range min_scorecard \{n} in \{origin}")
         def.min_scorecard
       }
-    }
     _ => def.min_scorecard
   }
   let require_security_gate = match wf_table.get("require_security_gate") {

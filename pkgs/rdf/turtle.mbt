@@ -326,9 +326,18 @@ fn TurtleLexer::read_string_literal(
           Some('n') => buf.write_char('\n')
           Some('r') => buf.write_char('\r')
           Some('t') => buf.write_char('\t')
+          Some('b') => buf.write_char('\u{08}')
+          Some('f') => buf.write_char('\u{0C}')
           Some('"') => buf.write_char('"')
+          Some('\'') => buf.write_char('\'')
           Some('\\') => buf.write_char('\\')
-          Some(other) => buf.write_char(other)
+          Some('u') => buf.write_char(self.read_unicode_escape(4, start_line))
+          Some('U') => buf.write_char(self.read_unicode_escape(8, start_line))
+          Some(other) =>
+            raise InvalidTerm(
+              line=start_line,
+              detail="unsupported Turtle string escape: \\\{other}",
+            )
           None =>
             raise UnexpectedEnd(line=start_line, expected="escape character")
         }
@@ -339,6 +348,50 @@ fn TurtleLexer::read_string_literal(
     }
   }
   raise UnexpectedEnd(line=start_line, expected="closing quote")
+}
+
+///|
+fn TurtleLexer::read_unicode_escape(
+  self : TurtleLexer,
+  digits : Int32,
+  line : Int32,
+) -> Char raise TurtleParseError {
+  let mut code = 0
+  for _ in 0..<digits {
+    match self.advance() {
+      Some(ch) => {
+        let nibble = if ch >= '0' && ch <= '9' {
+          ch.to_int() - '0'.to_int()
+        } else if ch >= 'a' && ch <= 'f' {
+          10 + (ch.to_int() - 'a'.to_int())
+        } else if ch >= 'A' && ch <= 'F' {
+          10 + (ch.to_int() - 'A'.to_int())
+        } else {
+          raise InvalidTerm(
+            line~,
+            detail="invalid hex digit '\{ch}' in Turtle Unicode escape",
+          )
+        }
+        code = (code << 4) | nibble
+      }
+      None =>
+        raise UnexpectedEnd(line~, expected="\{digits} hex digits in escape")
+    }
+  }
+  if code < 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF) {
+    raise InvalidTerm(
+      line~,
+      detail="invalid Unicode scalar value U+\{code} in Turtle escape",
+    )
+  }
+  match code.to_char() {
+    Some(ch) => ch
+    None =>
+      raise InvalidTerm(
+        line~,
+        detail="invalid Unicode scalar value U+\{code} in Turtle escape",
+      )
+  }
 }
 
 ///|

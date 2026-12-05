@@ -32,18 +32,52 @@ fn git_error_text(answer : ToolAnswer, action : String) -> String {
 }
 
 ///|
-fn validate_branch_name(raw : String) -> @app.LineName? {
+fn has_control_or_whitespace(text : String) -> Bool {
+  for ch in text {
+    let code = ch.to_int()
+    if code <= 0x20 || code == 0x7F {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn parse_git_branch_name(raw : String) -> @app.LineName? {
   let trimmed = raw.trim().to_owned()
   guard !trimmed.is_empty() &&
     !trimmed.has_prefix("-") &&
+    !trimmed.has_prefix("/") &&
+    !trimmed.has_suffix("/") &&
+    !trimmed.has_suffix(".") &&
+    !trimmed.has_suffix(".lock") &&
     !trimmed.contains("..") &&
-    !trimmed.contains(" ") &&
-    !trimmed.contains("\t") else {
+    !trimmed.contains("//") &&
+    !trimmed.contains("@{") &&
+    !trimmed.contains("~") &&
+    !trimmed.contains("^") &&
+    !trimmed.contains(":") &&
+    !trimmed.contains("?") &&
+    !trimmed.contains("*") &&
+    !trimmed.contains("[") &&
+    !trimmed.contains("\\") &&
+    !has_control_or_whitespace(trimmed) else {
     return None
   }
   Some(@app.LineName::LineName(trimmed)) catch {
     _ => None
   }
+}
+
+///|
+fn parse_git_rev_arg(raw : String) -> String? {
+  let trimmed = raw.trim().to_owned()
+  guard !trimmed.is_empty() &&
+    !trimmed.has_prefix("-") &&
+    !has_control_or_whitespace(trimmed) else {
+    return None
+  }
+  Some(trimmed)
 }
 
 ///|
@@ -60,8 +94,22 @@ pub fn git_create_worktree(
   guard !clean_path.is_empty() else {
     return Done(Refused("Target worktree path must not be empty."))
   }
-  guard validate_branch_name(branch) is Some(line) else {
+  guard !clean_path.has_prefix("-") else {
+    return Done(
+      Refused("Target worktree path must not start with '-': '\{clean_path}'."),
+    )
+  }
+  guard parse_git_branch_name(branch) is Some(line) else {
     return Done(Refused("Invalid Git branch name '\{branch}'."))
+  }
+  let valid_start_point : String? = match start_point {
+    None => None
+    Some(sp) if sp.trim().is_empty() => None
+    Some(sp) =>
+      match parse_git_rev_arg(sp) {
+        Some(v) => Some(v)
+        None => return Done(Refused("Invalid Git start point '\{sp}'."))
+      }
   }
   let branch_name = line.to_string()
   let check_call : ToolCall = {
@@ -75,19 +123,11 @@ pub fn git_create_worktree(
       _ => false
     }
     let add_args : Array[String] = if branch_exists {
-      ["worktree", "add", clean_path, branch_name]
+      ["worktree", "add", "--", clean_path, branch_name]
     } else {
-      match start_point {
-        Some(sp) if !sp.trim().is_empty() =>
-          [
-            "worktree",
-            "add",
-            "-b",
-            branch_name,
-            clean_path,
-            sp.trim().to_owned(),
-          ]
-        _ => ["worktree", "add", "-b", branch_name, clean_path]
+      match valid_start_point {
+        Some(sp) => ["worktree", "add", "-b", branch_name, "--", clean_path, sp]
+        None => ["worktree", "add", "-b", branch_name, "--", clean_path]
       }
     }
     Run(
@@ -117,12 +157,16 @@ pub fn git_rename_worktree(
   ws_root : FolderPath,
   new_branch : String,
 ) -> Inquiry[LifecycleOutcome] {
-  guard validate_branch_name(new_branch) is Some(line) else {
+  guard parse_git_branch_name(new_branch) is Some(line) else {
     return Done(Refused("Invalid Git branch name '\{new_branch}'."))
   }
   let name = line.to_string()
   Run(
-    { program: ToolName::git(), args: ["branch", "-m", name], cwd: ws_root, },
+    {
+      program: ToolName::git(),
+      args: ["branch", "-m", "--", name],
+      cwd: ws_root,
+    },
     ans => {
       match ans {
         Exited(code=0, ..) => Done(Succeeded("Renamed branch to \{name}."))
@@ -141,17 +185,18 @@ pub fn git_reset_worktree(
   hard~ : Bool = false,
 ) -> Inquiry[LifecycleOutcome] {
   let reset_target = match target {
-    Some(t) if !t.trim().is_empty() => t.trim().to_owned()
+    Some(t) if !t.trim().is_empty() =>
+      match parse_git_rev_arg(t) {
+        Some(v) => v
+        None => return Done(Refused("Invalid reset target '\{t}'."))
+      }
     _ => "HEAD"
-  }
-  if reset_target.has_prefix("-") {
-    return Done(Refused("Invalid reset target '\{reset_target}'."))
   }
   let do_reset = () => {
     Run(
       {
         program: ToolName::git(),
-        args: ["reset", "--hard", reset_target],
+        args: ["reset", "--hard", reset_target, "--"],
         cwd: ws_root,
       },
       ans => {

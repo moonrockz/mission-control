@@ -76,3 +76,34 @@ test "parse_turtle reports undeclared prefix with 1-based line number" {
   }
   @expect.expect(err_line).to_equal(Some(2))
 }
+
+///|
+test "parse_turtle decodes \\u and \\U Unicode escapes and rejects invalid escapes" {
+  let ttl =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|@prefix ex: <https://example.org/> .
+    #|ex:acc a skos:Concept ;
+    #|  skos:prefLabel "\u0041ccount \U0001F680" ;
+    #|  skos:definition "Line\nBreak" .
+  let ds = parse_turtle(ttl)
+  let concepts = extract_skos_concepts(ds)
+  assert_eq(concepts.length(), 1)
+  assert_eq(concepts[0].pref_label(), "Account 🚀")
+  assert_eq(concepts[0].definition(), "Line\nBreak")
+
+  let bad_escape : Result[Dataset, TurtleParseError] = Ok(
+    parse_turtle("@prefix ex: <https://example.org/> .\nex:a ex:p \"\\z\" .\n"),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(bad_escape is Err(InvalidTerm(..)))
+
+  let bad_surrogate : Result[Dataset, TurtleParseError] = Ok(
+    parse_turtle(
+      "@prefix ex: <https://example.org/> .\nex:a ex:p \"\\uD800\" .\n",
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(bad_surrogate is Err(InvalidTerm(..)))
+}

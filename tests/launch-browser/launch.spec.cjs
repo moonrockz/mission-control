@@ -581,13 +581,6 @@ test("Knowledge perspective supports Data Dictionary inspection, local concept a
   await expect(jsonLdView.locator(".mtk5").first()).toBeVisible();
   await page.getByRole("button", { name: "Structured", exact: true }).click();
 
-  // Adding a local concept while a search query is active clears the query and reveals the new term.
-  await page.getByRole("textbox", { name: "New concept label" }).fill("Merchant Account");
-  await page.getByRole("textbox", { name: "New concept definition" }).fill("Settlement account assigned to a registered merchant.");
-  await page.getByRole("button", { name: "+ Add local concept" }).click();
-  await expect(page.getByRole("heading", { name: "Merchant Account" })).toBeVisible();
-  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Merchant Account" })).toHaveAttribute("aria-current", "true");
-
   // Resolving a Prose Term Audit item marks it resolved.
   await page.getByRole("button", { name: "Accept link -> Idempotency Key" }).click();
   await expect(page.getByText("✓ Resolved in workspace").first()).toBeVisible();
@@ -600,6 +593,18 @@ test("Knowledge perspective supports Data Dictionary inspection, local concept a
   await page.getByRole("button", { name: "Masked PAN", exact: true }).first().click();
   await expect(page.getByRole("button", { name: "Data Dictionary", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Masked PAN" })).toBeVisible();
+
+  // Adding a local concept even when no .mission-control/dictionary/ exists yet persists it to disk.
+  await page.getByRole("textbox", { name: "New concept label" }).fill("Merchant Account");
+  await page.getByRole("textbox", { name: "New concept definition" }).fill("Settlement account assigned to a registered merchant.");
+  await page.getByRole("button", { name: "+ Add local concept" }).click();
+  await expect(page.getByRole("heading", { name: "Merchant Account" })).toBeVisible();
+  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Merchant Account" })).toHaveAttribute("aria-current", "true");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const createdTtl = path.join(repo, ".mission-control", "dictionary", "local.ttl");
+  await expect.poll(() => fs.existsSync(createdTtl)).toBe(true);
+  expect(fs.readFileSync(createdTtl, "utf8")).toContain("Merchant Account");
 
   // Jumping from Review Concept Peek opens the active concept in Knowledge -> Data Dictionary.
   await page.keyboard.press("3");

@@ -58,12 +58,37 @@ pub fn merge_local_concept_turtle(
       err => raise ExistingTurtleInvalid(@debug.to_string(err))
     }
   }
-  let slug = slug_of(clean_label, "concept")
-  let concept_iri = @rdf.Iri("https://mission-control.local/dict/\{slug}") catch {
-    _ =>
-      @rdf.Iri("https://mission-control.local/dict/concept") catch {
-        _ => abort("fallback concept IRI is valid")
+  let existing_concepts = @rdf.extract_skos_concepts(existing)
+  let existing_iri_for_label : @rdf.Iri? = existing_concepts
+    .iter()
+    .find_first(c => c.pref_label() == clean_label)
+    .map(c => c.iri())
+  let concept_iri : @rdf.Iri = match existing_iri_for_label {
+    Some(iri) => iri
+    None => {
+      let occupied : Map[String, Bool] = Map([])
+      for q in existing.quads() {
+        match q.subject() {
+          IriSubject(iri) => occupied[iri.as_str()] = true
+          BlankSubject(_) => ()
+        }
       }
+      let base_slug = slug_of(clean_label, "concept")
+      let mut candidate_slug = base_slug
+      let mut suffix = 2
+      while occupied.contains(
+              "https://mission-control.local/dict/\{candidate_slug}",
+            ) {
+        candidate_slug = "\{base_slug}-\{suffix}"
+        suffix += 1
+      }
+      @rdf.Iri("https://mission-control.local/dict/\{candidate_slug}") catch {
+        _ =>
+          @rdf.Iri("https://mission-control.local/dict/concept") catch {
+            _ => abort("fallback concept IRI is valid")
+          }
+      }
+    }
   }
   let clean_alts : Array[String] = []
   for raw in alt_labels {
@@ -195,11 +220,7 @@ pub fn audit_intent_prose(
                     suggested_label,
                     suggested_iri,
                     document_path: doc.path,
-                    excerpt: if trimmed.length() > 160 {
-                      trimmed[0:157].to_owned() + "..."
-                    } else {
-                      trimmed
-                    },
+                    excerpt: truncate_chars(trimmed, 160),
                   })
                   seq += 1
                 }
@@ -225,11 +246,7 @@ pub fn audit_intent_prose(
                     suggested_label: c.pref_label,
                     suggested_iri: c.iri,
                     document_path: doc.path,
-                    excerpt: if trimmed.length() > 160 {
-                      trimmed[0:157].to_owned() + "..."
-                    } else {
-                      trimmed
-                    },
+                    excerpt: truncate_chars(trimmed, 160),
                   })
                   seq += 1
                 }
@@ -342,12 +359,40 @@ fn read_graph_files(
               )
               read_graph_files(spec, entries, idx + 1, dataset, problems)
             }
-          Missing | TimedOut | Failed(_) =>
+          Missing => read_graph_files(spec, entries, idx + 1, dataset, problems)
+          TimedOut => {
+            problems.push(
+              "\{spec.name}/\{name}: timed out verifying canonical path",
+            )
             read_graph_files(spec, entries, idx + 1, dataset, problems)
+          }
+          Failed(reason) => {
+            problems.push(
+              "\{spec.name}/\{name}: failed verifying canonical path (\{reason})",
+            )
+            read_graph_files(spec, entries, idx + 1, dataset, problems)
+          }
         }
       })
     None => read_and_merge()
   }
+}
+
+///|
+fn truncate_chars(text : String, max_chars : Int32) -> String {
+  let chars = text.iter().collect()
+  if chars.length() <= max_chars {
+    return text
+  }
+  let keep = if max_chars > 3 { max_chars - 3 } else { max_chars }
+  let buf = StringBuilder()
+  for i in 0..<keep {
+    buf.write_char(chars[i])
+  }
+  if max_chars > 3 {
+    buf.write_string("...")
+  }
+  buf.to_string()
 }
 
 ///|
@@ -362,50 +407,95 @@ fn load_graph_specs(
     return Done(())
   }
   let spec = specs[idx]
-  Names(spec.folder, listing => {
-    match listing {
-      Entries(raw_entries) => {
-        let filtered : Array[String] = []
-        for entry in raw_entries {
-          if !entry.has_prefix(".") &&
-            (entry.has_suffix(".ttl") || entry.has_suffix(".jsonld")) {
-            filtered.push(entry)
+  let read_dir = () => {
+    Names(spec.folder, listing => {
+      match listing {
+        Entries(raw_entries) => {
+          let filtered : Array[String] = []
+          for entry in raw_entries {
+            if !entry.has_prefix(".") &&
+              (entry.has_suffix(".ttl") || entry.has_suffix(".jsonld")) {
+              filtered.push(entry)
+            }
           }
-        }
-        filtered.sort_by((a, b) => a.lexical_compare(b))
-        let capped : Array[String] = []
-        for entry in filtered {
-          if capped.length() < max_dictionary_files_per_graph {
-            capped.push(entry)
+          filtered.sort_by((a, b) => a.lexical_compare(b))
+          let capped : Array[String] = []
+          for entry in filtered {
+            if capped.length() < max_dictionary_files_per_graph {
+              capped.push(entry)
+            }
           }
+          read_graph_files(spec, capped, 0, @rdf.Dataset::empty(), problems).then(ds => {
+              let skos_list = @rdf.extract_skos_concepts(ds)
+              for c in skos_list {
+                concepts_acc.push(
+                  render_concept_wire(
+                    c,
+                    graph_id=spec.id,
+                    graph_name=spec.name,
+                    access=spec.access,
+                  ),
+                )
+              }
+              graphs_acc.push({
+                id: spec.id,
+                name: spec.name,
+                access: spec.access,
+                origin_path: spec.origin_path,
+                concept_count: skos_list.length(),
+              })
+              load_graph_specs(
+                specs,
+                idx + 1,
+                graphs_acc,
+                concepts_acc,
+                problems,
+              )
+            },
+          )
         }
-        read_graph_files(spec, capped, 0, @rdf.Dataset::empty(), problems).then(ds => {
-            let skos_list = @rdf.extract_skos_concepts(ds)
-            for c in skos_list {
-              concepts_acc.push(
-                render_concept_wire(
-                  c,
-                  graph_id=spec.id,
-                  graph_name=spec.name,
-                  access=spec.access,
-                ),
+        Missing | Failed(_) =>
+          load_graph_specs(specs, idx + 1, graphs_acc, concepts_acc, problems)
+      }
+    })
+  }
+  match spec.confine_to_root {
+    Some(real_root) =>
+      RealPath(spec.folder, dir_ans => {
+        match dir_ans {
+          Resolved(real_dir) =>
+            if real_root.contains(real_dir) {
+              read_dir()
+            } else {
+              problems.push(
+                "\{spec.name}: skipped dictionary folder escaping workspace root",
+              )
+              load_graph_specs(
+                specs,
+                idx + 1,
+                graphs_acc,
+                concepts_acc,
+                problems,
               )
             }
-            graphs_acc.push({
-              id: spec.id,
-              name: spec.name,
-              access: spec.access,
-              origin_path: spec.origin_path,
-              concept_count: skos_list.length(),
-            })
+          Missing =>
             load_graph_specs(specs, idx + 1, graphs_acc, concepts_acc, problems)
-          },
-        )
-      }
-      Missing | Failed(_) =>
-        load_graph_specs(specs, idx + 1, graphs_acc, concepts_acc, problems)
-    }
-  })
+          TimedOut => {
+            problems.push(
+              "\{spec.name}: timed out verifying canonical dictionary folder path",
+            )
+            load_graph_specs(specs, idx + 1, graphs_acc, concepts_acc, problems)
+          }
+          Failed(reason) => {
+            problems.push(
+              "\{spec.name}: failed verifying canonical dictionary folder path (\{reason})",
+            )
+            load_graph_specs(specs, idx + 1, graphs_acc, concepts_acc, problems)
+          }
+        }
+      })
+    None => read_dir()
+  }
 }
 
 ///|
@@ -419,23 +509,48 @@ pub fn inspect_workspace_dictionary(
   intent : @app.WorkspaceIntent,
 ) -> Inquiry[@app.WorkspaceDictionary] {
   RealPath(workspace_root, root_ans => {
+    let problems : Array[String] = []
     let real_root_opt : FolderPath? = match root_ans {
       Resolved(real_root) => Some(real_root)
-      Missing | TimedOut | Failed(_) => None
+      Missing => {
+        problems.push(
+          "Workspace root missing while verifying dictionary confinement.",
+        )
+        None
+      }
+      TimedOut => {
+        problems.push(
+          "Timed out resolving workspace root for dictionary confinement.",
+        )
+        None
+      }
+      Failed(reason) => {
+        problems.push(
+          "Failed resolving workspace root for dictionary confinement: \{reason}",
+        )
+        None
+      }
     }
     let specs : Array[DictGraphSpec] = []
     for src in sources.sources {
       match src {
         InTree(in_tree) if in_tree.role is Dictionary &&
           in_tree.status is Available =>
-          specs.push({
-            id: "urn:mc:dict:local",
-            name: "Local Dictionary",
-            access: ReadWrite,
-            origin_path: in_tree.location.key(),
-            folder: in_tree.path,
-            confine_to_root: real_root_opt,
-          })
+          match real_root_opt {
+            Some(real_root) =>
+              specs.push({
+                id: "urn:mc:dict:local",
+                name: "Local Dictionary",
+                access: ReadWrite,
+                origin_path: in_tree.location.key(),
+                folder: in_tree.path,
+                confine_to_root: Some(real_root),
+              })
+            None =>
+              problems.push(
+                "Local Dictionary: skipped because workspace root canonical path could not be verified.",
+              )
+          }
         Mounted(Resolved(mount)) if mount.role is Dictionary &&
           mount.status is Available =>
           specs.push({
@@ -451,7 +566,6 @@ pub fn inspect_workspace_dictionary(
     }
     let graphs_acc : Array[@app.WireDictionaryGraph] = []
     let concepts_acc : Array[@app.WireDictionaryConcept] = []
-    let problems : Array[String] = []
     load_graph_specs(specs, 0, graphs_acc, concepts_acc, problems).map(_ => {
       concepts_acc.sort_by((a, b) => a.pref_label.lexical_compare(b.pref_label))
       let ro_concepts = ReadOnlyArray::from_array(concepts_acc)
