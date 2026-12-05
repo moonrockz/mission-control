@@ -8,7 +8,18 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.7.0] - 2026-12-05
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+Mission Control 0.7.0 introduces the live workspace platform across the web UI,
+server, CLI, and MoonBit libraries. Workspaces now have deterministic URN
+identities, peer Git worktree discovery and lifecycle commands
+(`mission-control workspace list|show|sources|create|rename|reset|delete`), and
+layered read-only/read-write workspace mounts. The unified adaptive workspace
+shell projects live OpenSpec changes into Plan, Build, and Review, manages a
+multi-graph RDF/SKOS Data Dictionary with Prose Term Audit and persistent
+Turtle authoring, and evaluates live document scorecards and Rego v1 transition
+gates backed by `.mission-control/workflow.toml`. This release also adds
+`mission-control doctor` diagnostics, OPA Wasm ABI 1.3 execution for
+`moonrockz/rego`, Windows ARM64 binaries, and publishes `moonrockz/intent`,
+`moonrockz/rdf`, and `moonrockz/rego` to mooncakes.io.
 
 ### 🚀 Features
 
