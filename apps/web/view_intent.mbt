@@ -570,6 +570,113 @@ fn live_build_perspective(
 }
 
 ///|
+/// Strips `openspec/changes/<slug>/specs/` or `openspec/specs/` and `/spec.md`
+/// to show a concise specification domain label such as `cli/launch`.
+fn short_spec_domain(path : String) -> String {
+  let trimmed = match path.strip_prefix("openspec/specs/") {
+    Some(rest) => rest.to_owned()
+    None =>
+      match path.split_once("/specs/") {
+        Some((_, rest)) => rest.to_owned()
+        None => path
+      }
+  }
+  match trimmed.strip_suffix("/spec.md") {
+    Some(rest) => rest.to_owned()
+    None =>
+      match trimmed.strip_suffix(".md") {
+        Some(rest) => rest.to_owned()
+        None => trimmed
+      }
+  }
+}
+
+///|
+/// Computes a distinct primary label and non-redundant context subtitle for a
+/// reading packet document row.
+fn packet_doc_presentation(
+  doc : @app.WirePacketDocument,
+  item_title : String,
+) -> (String, String) {
+  let line_count = doc.source_lines.length()
+  let trimmed_summary = doc.summary.trim().to_owned()
+  match doc.role {
+    Proposal => {
+      let label = if doc.title == item_title ||
+        doc.title.to_lower() == "proposal" {
+        "Proposal"
+      } else {
+        doc.title
+      }
+      let meta = if !trimmed_summary.is_empty() {
+        trimmed_summary
+      } else {
+        "proposal.md · \{line_count} lines"
+      }
+      (label, meta)
+    }
+    Design => {
+      let default_design = "Design: \{item_title}"
+      let label = if doc.title == default_design ||
+        doc.title.to_lower() == "design" {
+        "Design"
+      } else {
+        doc.title
+      }
+      let meta = if !trimmed_summary.is_empty() {
+        trimmed_summary
+      } else {
+        "design.md · \{line_count} lines"
+      }
+      (label, meta)
+    }
+    SpecDelta => {
+      let domain = short_spec_domain(doc.path)
+      let req_count = doc.requirements.length()
+      let meta = if req_count > 0 {
+        "\{req_count} req · \{domain}"
+      } else {
+        "Spec delta · \{domain}"
+      }
+      (doc.title, meta)
+    }
+    Tasks => {
+      let total = doc.tasks.length()
+      let meta = if total > 0 {
+        let done = doc.tasks.iter().filter(t => t.completed).count()
+        "\{done}/\{total} tasks done"
+      } else {
+        "tasks.md · \{line_count} lines"
+      }
+      ("Tasks", meta)
+    }
+    MainSpec | Custom(_) => {
+      let domain = short_spec_domain(doc.path)
+      let req_count = doc.requirements.length()
+      let meta = if req_count > 0 {
+        "\{req_count} req · \{domain}"
+      } else {
+        domain
+      }
+      (doc.title, meta)
+    }
+  }
+}
+
+///|
+/// Formats a compact stage + task/doc context string for a live intent item.
+fn live_change_context_line(item : @app.WireIntentItem) -> String {
+  let stage = live_stage_of(item.stage).label()
+  let docs = item.packet.documents.length()
+  let doc_word = if docs == 1 { "1 doc" } else { "\{docs} docs" }
+  if item.task_progress.total > 0 {
+    "\{stage} · \{item.task_progress.completed}/\{item.task_progress.total} tasks · \{doc_word}"
+  } else {
+    "\{stage} · \{doc_word}"
+  }
+}
+
+///|
 /// Renders the Review reader for main `openspec/specs/` documents when a live
 /// workspace has no active changes.
 fn live_main_specs_review(
@@ -591,13 +698,28 @@ fn live_main_specs_review(
     0
   }
   guard docs.get(doc_idx) is Some(doc) else { return @html.nothing }
+  let q = model.review_change_query.trim().to_owned().to_lower()
   let outline_rows : Array[@html.Html] = []
   for idx = 0; idx < docs.length(); idx = idx + 1 {
     let d = docs[idx]
+    let domain = short_spec_domain(d.path)
+    let matches_query = q.is_empty() ||
+      d.title.to_lower().contains(q) ||
+      domain.to_lower().contains(q)
+    if !matches_query {
+      continue
+    }
     let active = idx == doc_idx
+    let req_count = d.requirements.length()
+    let meta = if req_count > 0 {
+      "\{req_count} req · \{domain}"
+    } else {
+      domain
+    }
     outline_rows.push(
       @html.button(
         class=if active { "mc-out-item active" } else { "mc-out-item" },
+        title="\{d.path}",
         attrs=if active {
           @html.Attrs::build().aria_current("true")
         } else {
@@ -621,7 +743,7 @@ fn live_main_specs_review(
                 style=[
                   "font-size:0.625rem;font-family:var(--mc-mono);color:var(--rui-muted-foreground)",
                 ],
-                d.path,
+                meta,
               ),
             ],
           ),
@@ -748,31 +870,51 @@ fn live_main_specs_review(
       class="mc-review-outline",
       attrs=@html.Attrs::build().aria_label("Main Specifications"),
       [
-        @html.div(
-          style=[
-            "display:flex;justify-content:space-between;align-items:center;gap:0.375rem",
-          ],
-          [
-            @html.span(class="mc-kicker", "Main Specifications"),
-            @rui.button(
-              variant=Ghost,
-              size=IconSm,
-              title="Collapse Reading Packet sidebar",
-              attrs=@html.Attrs::build().aria_label(
-                "Collapse Reading Packet sidebar",
+        @html.div(class="mc-pane-header", [
+          @html.div(class="mc-pane-head-row", [
+            @html.span(class="mc-pane-title", "Main Specifications"),
+            @html.div(style=["display:flex;align-items:center;gap:0.25rem"], [
+              @html.span(class="mc-pane-count", "\{docs.length()}"),
+              @html.button(
+                type_="button",
+                class="mc-pane-toggle-btn",
+                title="Collapse Reading Packet sidebar",
+                attrs=@html.Attrs::build().aria_label(
+                  "Collapse Reading Packet sidebar",
+                ),
+                on_click=emit(SecondarySidebarToggled),
+                icon("M15 18l-6-6 6-6"),
               ),
-              on_click=emit(SecondarySidebarToggled),
-              icon("M15 18l-6-6 6-6"),
-            ),
-          ],
-        ),
+            ]),
+          ]),
+          if docs.length() >= 6 {
+            @html.input(
+              class="mc-review-filter",
+              value=model.review_change_query,
+              placeholder="Filter \{docs.length()} specs…",
+              attrs=@html.Attrs::build()
+                .aria_label("Filter main specifications")
+                .spellcheck(false),
+              on_input=@cmd.Emit(text => emit(ReviewChangeQueryTyped(text))),
+            )
+          } else {
+            @html.nothing
+          },
+        ]),
         @html.div(
-          style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
-          "0 active changes · \{docs.length()} main specs",
-        ),
-        @html.div(
-          style=["display:flex;flex-direction:column;gap:0.25rem"],
-          outline_rows,
+          class="mc-review-packet-body",
+          if outline_rows.is_empty() {
+            [
+              @html.span(
+                style=[
+                  "font-size:0.75rem;color:var(--rui-muted-foreground);padding:0.5rem 0.25rem",
+                ],
+                "No specifications match \"\{model.review_change_query}\".",
+              ),
+            ]
+          } else {
+            outline_rows
+          },
         ),
       ],
     )
@@ -934,31 +1076,194 @@ fn live_review_perspective(
   }
   guard docs.get(doc_idx) is Some(doc) else { return @html.nothing }
 
-  let item_switcher = if intent.items.length() > 1 {
+  let live_sdlc = model.active_live_sdlc()
+  let item_eval = live_eval_for(live_sdlc, active_item.id)
+  let total_changes = intent.items.length()
+  let mut active_change_idx = 0
+  for i = 0; i < total_changes; i = i + 1 {
+    if intent.items[i].id == active_item.id {
+      active_change_idx = i
+      break
+    }
+  }
+  let change_step_controls = if total_changes > 1 {
+    let prev_idx = if active_change_idx == 0 {
+      total_changes - 1
+    } else {
+      active_change_idx - 1
+    }
+    let next_idx = (active_change_idx + 1) % total_changes
+    @html.fragment([
+      @html.button(
+        type_="button",
+        class="mc-pane-toggle-btn",
+        title="Previous active change",
+        attrs=@html.Attrs::build().aria_label("Previous active change"),
+        on_click=emit(LiveIntentSelected(intent.items[prev_idx].id)),
+        icon("M15 18l-6-6 6-6"),
+      ),
+      @html.button(
+        type_="button",
+        class="mc-pane-toggle-btn",
+        title="Next active change",
+        attrs=@html.Attrs::build().aria_label("Next active change"),
+        on_click=emit(LiveIntentSelected(intent.items[next_idx].id)),
+        icon("M9 18l6-6-6-6"),
+      ),
+    ])
+  } else {
+    @html.nothing
+  }
+  let active_grade_badge = match item_eval {
+    Some(ev) => @html.span(class=live_grade_class(ev.grade), "\{ev.grade}")
+    None => @html.nothing
+  }
+  let trigger_content = [
     @html.div(
       style=[
-        "display:flex;flex-direction:column;gap:0.25rem;padding-bottom:0.5rem;border-bottom:1px solid var(--rui-border)",
+        "display:flex;align-items:center;justify-content:space-between;gap:0.375rem;width:100%",
       ],
       [
-        @html.span(class="mc-kicker", "Active Changes"),
-        @html.fragment(
-          intent.items
-          .iter()
-          .map(item => {
-            let is_cur = item.id == active_item.id
-            @html.button(
-              class=if is_cur { "mc-out-item active" } else { "mc-out-item" },
-              on_click=emit(LiveIntentSelected(item.id)),
+        @html.span(
+          class="mc-cut",
+          style=["font-size:0.8125rem;font-weight:650"],
+          active_item.title,
+        ),
+        @html.span(
+          style=["display:inline-flex;align-items:center;gap:0.25rem;flex:none"],
+          [
+            active_grade_badge,
+            if total_changes > 1 {
+              icon(
+                if model.review_change_picker_open {
+                  "M18 15l-6-6-6 6"
+                } else {
+                  "M6 9l6 6 6-6"
+                },
+              )
+            } else {
+              @html.nothing
+            },
+          ],
+        ),
+      ],
+    ),
+    @html.span(
+      class="mc-cut",
+      style=[
+        "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);width:100%",
+      ],
+      active_item.slug,
+    ),
+    @html.span(
+      class="mc-cut",
+      style=["font-size:0.6875rem;color:var(--rui-muted-foreground);width:100%"],
+      live_change_context_line(active_item),
+    ),
+  ]
+  let change_selector = if total_changes > 1 {
+    @html.button(
+      type_="button",
+      class="mc-change-trigger",
+      title="Switch active change (\{active_item.slug})",
+      attrs=@html.Attrs::build()
+        .aria_expanded(model.review_change_picker_open.to_string())
+        .aria_label(
+          "Switch active change: \{active_item.title} (\{active_change_idx + 1} of \{total_changes})",
+        ),
+      on_click=emit(ReviewChangePickerToggled),
+      trigger_content,
+    )
+  } else {
+    @html.div(class="mc-change-trigger", trigger_content)
+  }
+  let change_picker_drawer = if total_changes > 1 &&
+    model.review_change_picker_open {
+    let q = model.review_change_query.trim().to_owned().to_lower()
+    let options : Array[@html.Html] = []
+    for item in intent.items {
+      let stage_label = live_stage_of(item.stage).label()
+      let matches_q = q.is_empty() ||
+        item.title.to_lower().contains(q) ||
+        item.slug.to_lower().contains(q) ||
+        stage_label.to_lower().contains(q)
+      if !matches_q {
+        continue
+      }
+      let is_cur = item.id == active_item.id
+      let opt_grade = match live_eval_for(live_sdlc, item.id) {
+        Some(ev) => @html.span(class=live_grade_class(ev.grade), "\{ev.grade}")
+        None => @html.nothing
+      }
+      options.push(
+        @html.button(
+          type_="button",
+          class=if is_cur { "mc-change-opt active" } else { "mc-change-opt" },
+          title="\{item.title} (\{item.slug})",
+          attrs=if is_cur {
+            @html.Attrs::build().aria_current("true")
+          } else {
+            @html.Attrs::build()
+          },
+          on_click=emit(LiveIntentSelected(item.id)),
+          [
+            @html.div(
+              style=[
+                "display:flex;align-items:center;justify-content:space-between;gap:0.375rem;width:100%",
+              ],
               [
                 @html.span(
                   class="mc-cut",
-                  style=["font-size:0.75rem;font-weight:600;text-align:left"],
+                  style=["font-size:0.75rem;font-weight:600"],
                   item.title,
                 ),
+                opt_grade,
               ],
-            )
-          })
-          .to_array(),
+            ),
+            @html.span(
+              class="mc-cut",
+              style=[
+                "font-family:var(--mc-mono);font-size:0.625rem;color:var(--rui-muted-foreground);width:100%",
+              ],
+              "\{item.slug} · \{live_change_context_line(item)}",
+            ),
+          ],
+        ),
+      )
+    }
+    @html.div(
+      class="mc-change-picker",
+      attrs=@html.Attrs::build()
+        .role("region")
+        .aria_label("Active changes list"),
+      [
+        if total_changes >= 4 {
+          @html.input(
+            class="mc-review-filter",
+            value=model.review_change_query,
+            placeholder="Filter \{total_changes} changes…",
+            attrs=@html.Attrs::build()
+              .aria_label("Filter active changes")
+              .spellcheck(false),
+            on_input=@cmd.Emit(text => emit(ReviewChangeQueryTyped(text))),
+          )
+        } else {
+          @html.nothing
+        },
+        @html.div(
+          class="mc-change-list",
+          if options.is_empty() {
+            [
+              @html.span(
+                style=[
+                  "font-size:0.75rem;color:var(--rui-muted-foreground);padding:0.375rem",
+                ],
+                "No changes match \"\{model.review_change_query}\".",
+              ),
+            ]
+          } else {
+            options
+          },
         ),
       ],
     )
@@ -970,9 +1275,17 @@ fn live_review_perspective(
   for idx = 0; idx < docs.length(); idx = idx + 1 {
     let d = docs[idx]
     let active = idx == doc_idx
+    let (doc_label, doc_meta) = packet_doc_presentation(d, active_item.title)
+    let tooltip = if !d.summary.is_empty() {
+      "\{d.path} — \{d.summary}"
+    } else {
+      d.path
+    }
     outline_rows.push(
       @html.button(
+        type_="button",
         class=if active { "mc-out-item active" } else { "mc-out-item" },
+        title=tooltip,
         attrs=if active {
           @html.Attrs::build().aria_current("true")
         } else {
@@ -983,17 +1296,18 @@ fn live_review_perspective(
           @html.span(class="mc-out-num", "\{d.step}"),
           @html.span(
             style=[
-              "display:flex;flex-direction:column;gap:0.125rem;min-width:0;flex:1;text-align:left",
+              "display:flex;flex-direction:column;gap:0.15rem;min-width:0;flex:1;text-align:left",
             ],
             [
               @html.span(
                 class="mc-cut",
                 style=["font-size:0.75rem;font-weight:600"],
-                d.title,
+                doc_label,
               ),
               @html.span(
-                style=["font-size:0.625rem;color:var(--rui-muted-foreground)"],
-                d.role.label(),
+                class="mc-cut",
+                style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+                doc_meta,
               ),
             ],
           ),
@@ -1171,37 +1485,55 @@ fn live_review_perspective(
   }
   let (status_text, status_color) = live_status_label(active_item.status)
   let outline_panel = if secondary_shown {
+    let header_title = if total_changes > 1 {
+      "Change \{active_change_idx + 1} of \{total_changes}"
+    } else {
+      "Active Change"
+    }
+    let doc_count_label = if docs.length() == 1 {
+      "1 doc"
+    } else {
+      "\{docs.length()} docs"
+    }
     @html.aside(
       class="mc-review-outline",
       attrs=@html.Attrs::build().aria_label("Reading Packet"),
       [
-        @html.div(
-          style=[
-            "display:flex;justify-content:space-between;align-items:center;gap:0.375rem",
-          ],
-          [
-            @html.span(class="mc-kicker", "Reading Packet"),
-            @rui.button(
-              variant=Ghost,
-              size=IconSm,
-              title="Collapse Reading Packet sidebar",
-              attrs=@html.Attrs::build().aria_label(
-                "Collapse Reading Packet sidebar",
+        @html.div(class="mc-pane-header", [
+          @html.div(class="mc-pane-head-row", [
+            @html.span(class="mc-pane-title", header_title),
+            @html.div(style=["display:flex;align-items:center;gap:0.125rem"], [
+              change_step_controls,
+              @html.button(
+                type_="button",
+                class="mc-pane-toggle-btn",
+                title="Collapse Reading Packet sidebar",
+                attrs=@html.Attrs::build().aria_label(
+                  "Collapse Reading Packet sidebar",
+                ),
+                on_click=emit(SecondarySidebarToggled),
+                icon("M15 18l-6-6 6-6"),
               ),
-              on_click=emit(SecondarySidebarToggled),
-              icon("M15 18l-6-6 6-6"),
-            ),
-          ],
-        ),
-        item_switcher,
-        @html.div(
-          style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
-          "\{active_item.title} · \{docs.length()} docs",
-        ),
-        @html.div(
-          style=["display:flex;flex-direction:column;gap:0.25rem"],
-          outline_rows,
-        ),
+            ]),
+          ]),
+          change_selector,
+          change_picker_drawer,
+        ]),
+        @html.div(class="mc-review-packet-body", [
+          @html.div(
+            style=[
+              "display:flex;align-items:center;justify-content:space-between;padding-inline:0.25rem;margin-bottom:0.125rem",
+            ],
+            [
+              @html.span(class="mc-kicker", "Reading Packet"),
+              @html.span(class="mc-pane-count", doc_count_label),
+            ],
+          ),
+          @html.div(
+            style=["display:flex;flex-direction:column;gap:0.25rem"],
+            outline_rows,
+          ),
+        ]),
       ],
     )
   } else {
@@ -1212,8 +1544,6 @@ fn live_review_perspective(
   } else {
     @html.nothing
   }
-  let live_sdlc = model.active_live_sdlc()
-  let item_eval = live_eval_for(live_sdlc, active_item.id)
   let rego_gate_card = match item_eval {
     Some(ev) =>
       @html.div(

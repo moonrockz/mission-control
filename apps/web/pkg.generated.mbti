@@ -833,6 +833,8 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   selected_live_intent : String?
   selected_live_doc : Int32
+  review_change_picker_open : Bool
+  review_change_query : String
   dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
   selected_live_concept : String?
   selected_live_dict_graph : String?
@@ -912,6 +914,8 @@ pub(all) enum Msg {
   LiveIntentSelected(String)
   LiveDocSelected(Int32)
   LiveSpecOpened(Int32)
+  ReviewChangePickerToggled
+  ReviewChangeQueryTyped(String)
   DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
   DictionaryFailed(@app.WorkspaceId, @proton_client.ClientFailure)
   LiveConceptAdded(@app.WorkspaceId, String, @app.WorkspaceDictionary)

@@ -907,3 +907,64 @@ test("clicking Reconnecting opens floating 8-digit access code dialog and reconn
   await connected(page);
   await title(page, "reconnect-demo");
 });
+
+test("Review reading packet keeps docs visible with many active changes and shows meaningful titles", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("many-changes");
+  const slugs = [
+    "add-extension-packages",
+    "compile-document-tree",
+    "bounded-model-access",
+    "review-orders-scale",
+    "update-openspec-versions",
+  ];
+  for (const slug of slugs) {
+    const dir = path.join(repo, "openspec", "changes", slug);
+    fs.mkdirSync(path.join(dir, "specs", "extensions", slug), { recursive: true });
+    // Generic `# Proposal` / `# Spec Delta` / `# Tasks` headings like real OpenSpec repos.
+    fs.writeFileSync(path.join(dir, "proposal.md"), `# Proposal\n\n## Why\nScoped work for ${slug}.\n`);
+    fs.writeFileSync(
+      path.join(dir, "specs", "extensions", slug, "spec.md"),
+      `# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: Handle ${slug}\nThe system SHALL support ${slug}.\n`,
+    );
+    fs.writeFileSync(path.join(dir, "tasks.md"), `# Tasks\n\n- [x] 1.1 First task\n- [ ] 1.2 Second task\n`);
+  }
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("many-changes");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "many-changes");
+
+  // Open Review perspective.
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  const outline = page.getByRole("complementary", { name: "Reading Packet" });
+  await expect(outline).toBeVisible();
+
+  // Active change switcher shows humanized title and slug, NOT generic "Proposal".
+  const trigger = outline.getByRole("button", { name: /Switch active change: Review Orders Scale \(1 of 5\)/ });
+  await expect(trigger).toBeVisible();
+  await expect(trigger).toContainText("review-orders-scale");
+
+  // Reading packet docs are immediately visible in canonical order with meaningful context.
+  const docItems = outline.locator(".mc-out-item");
+  await expect(docItems).toHaveCount(3);
+  await expect(docItems.nth(0)).toContainText("Proposal");
+  await expect(docItems.nth(0)).toContainText("Scoped work for review-orders-scale.");
+  await expect(docItems.nth(1)).toContainText("Extensions / Review Orders Scale");
+  await expect(docItems.nth(1)).toContainText("1 req · extensions/review-orders-scale");
+  await expect(docItems.nth(2)).toContainText("Tasks");
+  await expect(docItems.nth(2)).toContainText("1/2 tasks done");
+
+  // Expanding the Change Picker lets the user filter and switch changes, then collapses back to the packet.
+  await trigger.click();
+  const filter = outline.getByRole("textbox", { name: "Filter active changes" });
+  await expect(filter).toBeVisible();
+  await filter.fill("compile");
+  const compileOpt = outline.locator(".mc-change-opt", { hasText: "Compile Document Tree" });
+  await expect(compileOpt).toBeVisible();
+  await compileOpt.click();
+  await expect(outline.getByRole("button", { name: /Switch active change: Compile Document Tree \(3 of 5\)/ })).toBeVisible();
+  await expect(outline.getByRole("textbox", { name: "Filter active changes" })).toHaveCount(0);
+  await expect(docItems.nth(0)).toContainText("Scoped work for compile-document-tree.");
+});

@@ -281,6 +281,17 @@ let page_styles : String = [
     #|.mc-out-item.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--rui-foreground); }
     #|.mc-out-num { width:1.125rem; height:1.125rem; flex:none; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-family:var(--mc-mono); font-size:0.625rem; font-weight:700; border:1px solid var(--rui-border); }
     #|.mc-out-num.read { background:var(--mc-good-surface); color:var(--mc-good-fg); border-color:var(--mc-good); }
+    #|.mc-review-packet-body { flex:1; min-height:0; overflow-y:auto; padding:0.625rem 0.625rem 0.875rem; display:flex; flex-direction:column; gap:0.375rem; }
+    #|.mc-change-trigger { width:100%; text-align:left; padding:0.55rem 0.625rem; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--rui-background); color:var(--rui-foreground); font:inherit; display:flex; flex-direction:column; gap:0.2rem; }
+    #|button.mc-change-trigger:hover { border-color:var(--mc-brand-border); background:var(--rui-accent); }
+    #|button.mc-change-trigger[aria-expanded="true"] { border-color:var(--mc-brand); background:var(--mc-brand-surface); }
+    #|.mc-change-picker { display:flex; flex-direction:column; gap:0.375rem; padding:0.5rem; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--rui-background); }
+    #|.mc-change-list { display:flex; flex-direction:column; gap:0.2rem; max-height:14rem; overflow-y:auto; }
+    #|.mc-change-opt { width:100%; text-align:left; padding:0.4rem 0.5rem; border-radius:0.375rem; border:1px solid transparent; background:transparent; color:var(--rui-foreground); font:inherit; display:flex; flex-direction:column; gap:0.15rem; }
+    #|.mc-change-opt:hover { background:var(--rui-accent); }
+    #|.mc-change-opt.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); }
+    #|.mc-review-filter { width:100%; box-sizing:border-box; height:1.875rem; padding:0 0.5rem; border-radius:0.375rem; border:1px solid var(--rui-border); background:var(--rui-card); color:var(--rui-foreground); font:inherit; font-size:0.75rem; }
+    #|.mc-review-filter:focus { outline:none; border-color:var(--mc-brand); }
     #|.mc-delta-block { border-left:3px solid var(--mc-cobalt); padding:0.75rem 0.875rem; border-radius:0 0.5rem 0.5rem 0; background:var(--rui-card); display:flex; flex-direction:column; gap:0.5rem; }
     #|.mc-delta-block.warn { border-left-color:var(--mc-wait); }
     #|.mc-delta-block.added { border-left-color:var(--mc-good); }

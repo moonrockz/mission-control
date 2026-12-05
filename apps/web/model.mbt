@@ -304,6 +304,10 @@ pub struct Model {
   selected_live_intent : String?
   /// Currently selected 0-based document index inside the focused live reading packet.
   selected_live_doc : Int32
+  /// Whether the inline active-change picker drawer is expanded in Review.
+  review_change_picker_open : Bool
+  /// Filter text for narrowing active changes or main specifications in Review.
+  review_change_query : String
   /// Live RDF/SKOS Data Dictionary loading state per workspace ID.
   dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
   /// Currently selected live dictionary concept IRI.
@@ -413,6 +417,8 @@ pub fn Model::Model(
     intents: [],
     selected_live_intent: None,
     selected_live_doc: 0,
+    review_change_picker_open: false,
+    review_change_query: "",
     dictionaries: [],
     selected_live_concept: None,
     selected_live_dict_graph: None,
@@ -972,6 +978,10 @@ pub(all) enum Msg {
   LiveDocSelected(Int32)
   /// Selects a 0-based live main specification and switches to Review.
   LiveSpecOpened(Int32)
+  /// Toggles the inline active-change picker drawer in Review.
+  ReviewChangePickerToggled
+  /// Updates the filter query for active changes or main specifications in Review.
+  ReviewChangeQueryTyped(String)
   /// The server returned live RDF Data Dictionary state for one workspace.
   DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
   /// Loading the live RDF Data Dictionary failed.
@@ -2053,12 +2063,33 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     LiveIntentSelected(item_id) =>
       (
-        { ..model, selected_live_intent: Some(item_id), selected_live_doc: 0, },
+        {
+          ..model,
+          selected_live_intent: Some(item_id),
+          selected_live_doc: 0,
+          review_change_picker_open: false,
+          review_change_query: "",
+        },
         [],
       )
     LiveDocSelected(doc_idx) => ({ ..model, selected_live_doc: doc_idx, }, [])
     LiveSpecOpened(doc_idx) =>
       ({ ..model, selected_live_doc: doc_idx, perspective: Review, }, [])
+    ReviewChangePickerToggled =>
+      (
+        {
+          ..model,
+          review_change_picker_open: !model.review_change_picker_open,
+          review_change_query: if model.review_change_picker_open {
+            ""
+          } else {
+            model.review_change_query
+          },
+        },
+        [],
+      )
+    ReviewChangeQueryTyped(query) =>
+      ({ ..model, review_change_query: query, }, [])
     DictionaryListed(workspace, dict) =>
       (model.with_dictionary_load(workspace, Ready(dict)), [])
     DictionaryFailed(workspace, failure) =>
