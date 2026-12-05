@@ -594,3 +594,51 @@ test("Knowledge perspective supports Data Dictionary inspection, local concept a
   await expect(page.getByRole("tab", { name: "Switch to Knowledge" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Data Dictionary", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
+
+test("Settings Mounts & Workspaces shows live in-tree sources, valid/refused mounts, and live rail badge", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("payments");
+  fs.mkdirSync(path.join(repo, "openspec"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "shared", "glossary"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    [
+      "[workspace.mounts.glossary]",
+      'kind = "folder"',
+      'role = "dictionary"',
+      'path = "shared/glossary"',
+      "",
+      "[workspace.mounts.escape]",
+      'kind = "folder"',
+      'role = "knowledge-base"',
+      'path = "../secrets"',
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("payments");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "payments");
+
+  // Active single-workspace project card displays live available mount count (1 mount).
+  const activeCard = row(page, /^payments/);
+  await expect(activeCard.locator(".mc-ws-row-metrics")).toContainText("1 mount");
+
+  // Open Settings -> Mounts & Workspaces and verify live rail badge and composed source details.
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  const settings = page.getByRole("region", { name: "Settings" });
+  await expect(settings).toBeVisible();
+  const mountsNav = settings.getByRole("button", { name: /Mounts & Workspaces/ });
+  await expect(mountsNav).toContainText("3 sources");
+  await expect(mountsNav).not.toContainText("Preview");
+  await mountsNav.click();
+
+  await expect(settings.getByText("In-Tree Sources", { exact: true })).toBeVisible();
+  await expect(settings.getByText("openspec", { exact: true }).first()).toBeVisible();
+  await expect(settings.getByText("Configured Mounts", { exact: true })).toBeVisible();
+  await expect(settings.getByText("glossary", { exact: true })).toBeVisible();
+  await expect(settings.getByText("escape", { exact: true })).toBeVisible();
+  await expect(settings.getByText("Refused: InvalidPath(PathTraversal)")).toBeVisible();
+});
