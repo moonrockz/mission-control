@@ -3,7 +3,7 @@
 ## 1. Minimal Card Tree sidebar, typed glyphs, and project disclosure (`UI-1`, `UI-2`)
 
 - [x] 1.1 Replace raw SVG path strings, raw `Int32` sizes, and `backend.to_string() == "folder"` in `apps/web/view.mbt` with closed `Glyph` and `GlyphSize` enums and `@app.BackendId::folder()`, style sidebar project and workspace cards through `--rui-sidebar-item-*` variables, hide redundant Line 2 folder names when equal to the primary branch label, and verify with `mise exec -- moon test apps/web --target js`.
-- [ ] 1.2 Add `Msg::ProjectTreeToggled(@app.ProjectId)` in `apps/web/model.mbt`, keep the mobile project sheet open on disclosure, prune removed project IDs from `collapsed_projects` in `ProjectsListed`, add unit tests in `apps/web/model_wbtest.mbt` and `apps/web/view_wbtest.mbt` covering expanded/collapsed desktop and mobile disclosure plus remove/re-add pruning, and verify with `mise exec -- moon test apps/web --target js`.
+- [x] 1.2 Add `Msg::ProjectTreeToggled(@app.ProjectId)` in `apps/web/model.mbt`, keep the mobile project sheet open on disclosure, prune removed project IDs from `collapsed_projects` in `ProjectsListed`, add unit tests in `apps/web/model_wbtest.mbt` and `apps/web/view_wbtest.mbt` covering expanded/collapsed desktop and mobile disclosure plus remove/re-add pruning, and verify with `mise exec -- moon test apps/web --target js`.
 
 ## 2. Top bar, Plan board, and responsive shell layouts (`UI-3`)
 

@@ -136,12 +136,21 @@ test "each button uses the action list" {
     let sidebar_items = actions
       .iter()
       .filter(action => {
-        action.group() == Projects || action.group() == Workspaces
+        match action {
+          OpenProject(project) => !model.is_open_multi_workspace(project.id)
+          OpenWorkspace(project, _) => !model.is_project_collapsed(project.id)
+          _ => false
+        }
       })
+    let disclosure_slots : Array[Action?] = match model.open_project() {
+      Some(project) if model.is_open_multi_workspace(project.id) => [None]
+      _ => []
+    }
     let sheet : Array[Action?] = [
-      // This button opens the palette, and it is the only one with no action.
+      // This button opens the palette, and it is the only command with no action.
       None,
       Some(AddProject),
+      ..disclosure_slots,
       ..sidebar_items.map(action => Some(action)),
       Some(StopApp),
     ]
@@ -165,9 +174,22 @@ test "each button uses the action list" {
       Hidden => actual_sheet
     }
     let main = sent_actions(emit => main_content(model, emit) |> ignore)
-    // Each action has a button, and each button has an action of the list.
+    // Each visible button has an action in the list, and every non-disclosure action
+    // (or open multi-workspace project row, which toggles disclosure) is represented.
     let buttons = [..sidebar, ..top, ..main].filter_map(action => action)
-    assert_true(actions.iter().all(action => buttons.contains(action)))
+    assert_true(
+      actions
+      .iter()
+      .all(action => {
+        match action {
+          OpenProject(project) if model.is_open_multi_workspace(project.id) =>
+            true
+          OpenWorkspace(project, _) if model.is_project_collapsed(project.id) =>
+            true
+          _ => buttons.contains(action)
+        }
+      }),
+    )
     assert_true(buttons.iter().all(action => actions.contains(action)))
   }
 }
@@ -268,4 +290,33 @@ test "workspace primary label leads with branch or detached ref and falls back t
   assert_eq(workspace_primary_label(ws_detached), "detached · 50fa9add")
   assert_eq(workspace_primary_label(ws_unborn), "main (unborn)")
   assert_eq(workspace_primary_label(ws_plain), "notes")
+}
+
+///|
+test "mobile sheet disclosure emits ProjectTreeToggled without closing the sheet" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  let closed = Ref(false)
+  let close_cmd = @cmd.custom_cmd(_ => closed.val = true)
+  let toggles : Array[@app.ProjectId] = []
+  let rows = project_rows(
+    view.model,
+    action => @cmd.batch([close_cmd, @cmd.Emit(_ => @cmd.none)(action)]),
+    toggle=id => {
+      toggles.push(id)
+      @cmd.none
+    },
+  )
+  assert_true(rows.contains(OpenProject(p1).id().key()))
+  assert_eq(toggles, [p1.id])
+  assert_false(closed.val)
 }

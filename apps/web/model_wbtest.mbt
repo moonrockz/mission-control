@@ -1006,9 +1006,10 @@ test "adding a checkout via the add-project dialog records open_workspace for th
 }
 
 ///|
-test "clicking an open multi-workspace project collapses and expands its sidebar tree" {
+test "toggling an open multi-workspace project collapses and expands its sidebar tree and prunes removed projects" {
   let view = connected_view()
   let p1 = project(1, "/code/research")
+  let p2 = project(2, "/work/docs")
   let w1 = sample_workspace(1, "main", "/code/research", branch="main")
   let w2 = sample_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
   view.send(HashChanged(ProjectRoute(p1.id)))
@@ -1019,16 +1020,36 @@ test "clicking an open multi-workspace project collapses and expands its sidebar
     ),
   )
   assert_false(view.model.is_project_collapsed(p1.id))
-  let expanded_rows = project_rows(view.model, _ => @cmd.none)
+  let expanded_rows = project_rows(view.model, _ => @cmd.none, toggle=_ => {
+    @cmd.none
+  })
   assert_true(expanded_rows.contains(OpenWorkspace(p1, w2).id().key()))
-  // Clicking the already-open multi-workspace project collapses its nested cards.
-  view.send(ActionChosen(OpenProject(p1)))
+  // Toggling disclosure collapses the nested workspace cards.
+  view.send(ProjectTreeToggled(p1.id))
   assert_true(view.model.is_project_collapsed(p1.id))
-  let collapsed_rows = project_rows(view.model, _ => @cmd.none)
+  let collapsed_rows = project_rows(view.model, _ => @cmd.none, toggle=_ => {
+    @cmd.none
+  })
   assert_false(collapsed_rows.contains(OpenWorkspace(p1, w2).id().key()))
-  // Clicking it again expands the nested cards back.
-  view.send(ActionChosen(OpenProject(p1)))
+  // Removing and re-adding the project prunes its stale collapsed state.
+  view.send(ProjectsListed([p2]))
   assert_false(view.model.is_project_collapsed(p1.id))
-  let reopened_rows = project_rows(view.model, _ => @cmd.none)
+  view.send(ProjectsListed([p1, p2]))
+  assert_false(view.model.is_project_collapsed(p1.id))
+  // Re-opening and toggling expands back cleanly.
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  view.send(ProjectTreeToggled(p1.id))
+  assert_true(view.model.is_project_collapsed(p1.id))
+  view.send(ProjectTreeToggled(p1.id))
+  assert_false(view.model.is_project_collapsed(p1.id))
+  let reopened_rows = project_rows(view.model, _ => @cmd.none, toggle=_ => {
+    @cmd.none
+  })
   assert_true(reopened_rows.contains(OpenWorkspace(p1, w2).id().key()))
 }

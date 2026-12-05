@@ -591,7 +591,10 @@ fn sidebar_parts(
           icon("M12 5v14M5 12h14"),
         ),
         @rui.sidebar_group_content(
-          @rui.sidebar_menu(style=["gap:0.25rem"], project_rows(model, act)),
+          @rui.sidebar_menu(
+            style=["gap:0.25rem"],
+            project_rows(model, act, toggle=id => emit(ProjectTreeToggled(id))),
+          ),
         ),
       ]),
     ),
@@ -659,6 +662,7 @@ fn palette_button(on_click : @cmd.Cmd, mac~ : Bool) -> @html.Html {
 fn project_rows(
   model : Model,
   act : (Action) -> @cmd.Cmd,
+  toggle~ : (@app.ProjectId) -> @cmd.Cmd,
 ) -> Map[String, @html.Html] {
   let rows : Map[String, @html.Html] = Map([])
   let active_ws = model.active_workspace_value()
@@ -706,7 +710,7 @@ fn project_rows(
       workspace_count=ws_count,
       active_workspace=active_for_project,
       grade=if expanded { None } else { project_grade },
-      on_click=act(open),
+      on_click=if has_multi { toggle(project.id) } else { act(open) },
     )
     if expanded {
       match loaded_set {

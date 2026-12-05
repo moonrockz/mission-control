@@ -483,6 +483,7 @@ pub(all) enum Msg {
   HashChanged(Route)
   WindowResized(WindowSize)
   ActionChosen(Action)
+  ProjectTreeToggled(@app.ProjectId)
   PaletteOpened
   PaletteTyped(String)
   PaletteMoved(Direction)

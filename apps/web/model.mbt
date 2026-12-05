@@ -581,6 +581,9 @@ pub(all) enum Msg {
   /// The user selects an action, with a control on the screen, in the palette or with
   /// its shortcut.
   ActionChosen(Action)
+  /// Toggles the expanded/collapsed state of an open multi-workspace project's
+  /// sidebar tree without closing the mobile project sheet.
+  ProjectTreeToggled(@app.ProjectId)
   /// The user presses a shortcut of the palette, or its control.
   PaletteOpened
   /// The user changed the text in the palette.
@@ -1170,12 +1173,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
 fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
   guard action.enabled(self) else { (self, []) }
   match self.dialog {
-    NoDialog =>
-      match action {
-        OpenProject(project) if self.is_open_multi_workspace(project.id) =>
-          (self.toggle_project_collapsed(project.id), [])
-        _ => self.do_action(action)
-      }
+    NoDialog => self.do_action(action)
     Palette(..) => {
       // The palette closes first, so it gives the focus back before a dialog takes it.
       // The title gets the focus last, only if the action has no better place for it.
@@ -1226,12 +1224,16 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let workspaces = model.workspaces.filter(pair => {
         projects.iter().any(project => project.id == pair.0)
       })
+      let collapsed_projects = model.collapsed_projects.filter(id => {
+        projects.iter().any(project => project.id == id)
+      })
       let next = {
         ..model,
         projects: Some(projects),
         history,
         mockups,
         workspaces,
+        collapsed_projects,
       }
       let (next, ws_effects) = match next.open_id() {
         Some(id) => next.ensure_workspaces(id)
@@ -1339,6 +1341,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     }
     WindowResized(window) => ({ ..model, window, }, [])
     ActionChosen(action) => model.choose(action)
+    ProjectTreeToggled(id) =>
+      if model.is_open_multi_workspace(id) {
+        (model.toggle_project_collapsed(id), [])
+      } else {
+        (model, [])
+      }
     PaletteOpened => model.open_palette()
     PaletteTyped(query) => model.search(query)
     PaletteMoved(direction) => model.move_selection(direction)
