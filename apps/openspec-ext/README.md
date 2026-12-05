@@ -4,6 +4,9 @@
 `html-design` bundle: proposal, capability specs, an offline `design.html`, and tasks. Repository context,
 tracking and approval rules stay in each consumer's `AGENTS.md` and `openspec/config.yaml`.
 
+For Markdown designs, the tools release publishes the separate `moonrockz-design.zip` archive.
+See the [tools guide](../tools/README.md#use-the-markdown-schema).
+
 Consumers do not use this module directly. They pin the released `mission-control-tools` binary; see
 [apps/tools/README.md](../tools/README.md) for the install entry, the commands and the migration from the
 old `scripts/openspec-ext.mbtx` copy.

@@ -9,7 +9,7 @@ import {
 ----
 
 ///|
-/// Check the `mission-control` OpenSpec schema and regenerate the core agent skills.
+/// Check the `moonrockz-design` OpenSpec schema and regenerate the core agent skills.
 ///
 /// Usage: `mise run openspec:setup`, or `moonx scripts/openspec-setup.mbtx`.
 ///
@@ -74,10 +74,10 @@ async fn setup() -> Int {
   defer @fs.rmdir(home, recursive=true)
   @fs.mkdir("\{home}/openspec")
   @fs.write_file("\{home}/openspec/config.json", preferences.stringify())
-  let code = openspec(home, ["schema", "validate", "mission-control"])
+  let code = openspec(home, ["schema", "validate", "moonrockz-design"])
   guard code == 0 else { return code }
   openspec(home, [
-    "init", "--tools", agents, "--profile", "core", "--no-animation",
+    "init", "--scope", "project", "--tools", agents, "--profile", "core", "--no-animation",
   ])
 }
 

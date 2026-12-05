@@ -55,18 +55,19 @@ fn Support::text(self : Support) -> String {
 
 ///|
 /// The OpenSpec CLI versions that setup supports. 1.14.3, 1.16.0, 1.16.1 and 2.2.0 were tested
-/// with the managed html-design files. Later 1.16 and 2.2 patch releases are accepted without that
+/// with the managed html-design files. Later 1.16, 2.2 and 2.3 patch releases are accepted without that
 /// test (see the archived changes support-openspec-1-16-setup, decision VER-2, and
 /// support-openspec-2-2-setup).
 let supported : ReadOnlyArray[Support] = [
   Exact(1, 14, 3),
   Series(1, 16),
   Series(2, 2),
+  Series(2, 3),
 ]
 
 ///|
 /// The supported versions as the messages name them, made from the support table:
-/// `1.14.3, 1.16.x or 2.2.x`.
+/// `1.14.3, 1.16.x, 2.2.x or 2.3.x`.
 pub let supported_openspec : String = {
   let texts = supported.iter().map(Support::text).collect()
   match texts.length() {

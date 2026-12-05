@@ -490,7 +490,7 @@ async test "setup refuses another OpenSpec version and runs no init" {
       Some("1.15.0"),
       Some("1.17.0"),
       Some("2.1.1"),
-      Some("2.3.0"),
+      Some("2.4.0"),
       Some("1.16"),
       Some("1.16.1-beta.1"),
       None,
@@ -508,7 +508,7 @@ async test "setup refuses another OpenSpec version and runs no init" {
     @expect.expect_all(s => {
       s
       .expect(refused)
-      .to_equal("Setup requires OpenSpec 1.14.3, 1.16.x or 2.2.x")
+      .to_equal("Setup requires OpenSpec 1.14.3, 1.16.x, 2.2.x or 2.3.x")
       s.expect(runs).to_equal(0)
     })
   }
@@ -535,6 +535,8 @@ async test "setup runs init for OpenSpec 1.14.3, 1.16 and 2.2 patch releases" {
       ("1.16.1", in_place),
       ("2.2.0", in_project),
       ("2.2.1", in_project),
+      ("2.3.0", in_project),
+      ("2.3.1", in_project),
     ] {
     let (version, expected) = case
     let mut seen_root = ""

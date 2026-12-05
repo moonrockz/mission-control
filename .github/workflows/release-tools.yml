@@ -9,8 +9,8 @@
 #   validate       runs lint, the tools tests and the version check of the tools family.
 #   build-windows  builds the windows-x64 executable natively. A cross-built Windows binary reads its
 #                  arguments wrongly.
-#   build          cross-builds the other four, packs dist-tools/ and attests the six assets.
-#   smoke          verifies the attestation of each archive and runs it on a runner of its OS.
+#   build          cross-builds the other four, packs dist-tools/ and attests the seven assets.
+#   smoke          verifies each binary on its OS, and checks the Markdown schema on Linux.
 #   release        creates the GitHub release tools-vX.Y.Z from the dist-tools artifact. It is never
 #                  marked as the latest release, so releases/latest stays on the main CLI.
 #
@@ -168,11 +168,12 @@ jobs:
         run: mise run build:tools
 
       # A dry run attests too, so the dry run proves this step. Each attestation names its run.
-      - name: Attest the five archives and checksums.txt
+      - name: Attest the release archives and checksums.txt
         uses: actions/attest@v4
         with:
           subject-path: |
             dist-tools/mission-control-tools-*
+            dist-tools/moonrockz-design.zip
             dist-tools/checksums.txt
 
       - name: Upload dist-tools/
@@ -183,8 +184,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # These runners only verify and run the binaries. They never build, so they need no mise. Each one
-  # checks out the repository, so the binary can check the real Mission Control snapshot.
+  # Each runner verifies and runs its binary. Linux x64 also uses the pinned OpenSpec CLI to
+  # verify that a consumer can load the Markdown schema without the Mission Control checkout.
   smoke:
     name: Smoke (${{ matrix.asset }})
     runs-on: ${{ matrix.runner }}
@@ -264,6 +265,33 @@ jobs:
           fi
           "$bin" openspec check --bundle tests/openspec-ext-fixtures
           "$bin" openspec check --json tests/openspec-ext-fixtures
+
+      - name: Install mise and the pinned toolchain
+        if: matrix.asset == 'linux-x64'
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify the Markdown schema archive in a separate project
+        if: matrix.asset == 'linux-x64'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENSPEC_TELEMETRY: '0'
+        run: |
+          set -euo pipefail
+          gh attestation verify dist-tools/moonrockz-design.zip --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-tools.yml"
+          openspec_bin="$(mise which openspec)"
+          export PATH="$(dirname "$(mise which node)"):$PATH"
+          consumer="$(mktemp -d)"
+          mkdir -p "$consumer/openspec/schemas"
+          unzip -q dist-tools/moonrockz-design.zip -d "$consumer/openspec/schemas"
+          cd "$consumer"
+          test -s openspec/schemas/moonrockz-design/LICENSE
+          test -s openspec/schemas/moonrockz-design/NOTICE
+          printf 'schema: moonrockz-design\n' > openspec/config.yaml
+          "$openspec_bin" schema validate moonrockz-design
 
   release:
     name: GitHub release

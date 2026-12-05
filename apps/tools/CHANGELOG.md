@@ -5,6 +5,12 @@ with its highlights written releases that version when it reaches main (see `app
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-04
+
+The tools release includes `moonrockz-design.zip`, the shared Markdown design schema that Mission Control
+uses. It is a standalone download for any OpenSpec project. The release includes its checksum and
+build provenance attestation. The tools setup command also supports OpenSpec 2.3.x.
+
 ## [0.1.3] - 2026-11-25
 
 `openspec setup` now works in repositories that pin OpenSpec 2.2. Before, it accepted only 1.14.3 and
