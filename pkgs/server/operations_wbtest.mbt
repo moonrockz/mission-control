@@ -1149,3 +1149,111 @@ async test "list_workspace_intent parses live openspec changes and specs from di
     })
   })
 }
+
+///|
+async test "list_workspace_dictionary and add_dictionary_concept persist Turtle and audit prose" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("live-dict")
+    let org_dict = case.make("org-dict")
+    @fs.write_file(
+      below(org_dict, "org.ttl"),
+      (
+        #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+        #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+        #|@prefix org: <https://org.example/dict/> .
+        #|org:pan a skos:Concept ;
+        #|  skos:prefLabel "Credit Card Number (PAN)" ;
+        #|  skos:definition "Primary Account Number." .
+        #|org:cc-old a skos:Concept ;
+        #|  skos:prefLabel "CC#" ;
+        #|  owl:deprecated true ;
+        #|  skos:related org:pan .
+      ),
+    )
+    let user_cfg_dir = case.make("user-cfg")
+    @fs.write_file(
+      below(user_cfg_dir, "mission-control.toml"),
+      (
+        $|[workspace.mounts.org-dict]
+        $|kind = "folder"
+        $|role = "dictionary"
+        $|path = "\{org_dict.replace_all(old="\\", new="\\\\")}"
+        $|
+      ),
+    )
+    let chg_dir = below(below(below(ws_dir, "openspec"), "changes"), "redact")
+    @fs.mkdir(below(ws_dir, "openspec"))
+    @fs.mkdir(below(below(ws_dir, "openspec"), "changes"))
+    @fs.mkdir(chg_dir)
+    @fs.write_file(
+      below(chg_dir, "proposal.md"),
+      "# Redact Logs\n\nNever print raw CC# values.\n",
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("live-dict"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: Some(
+        @core.FolderPath::FolderPath(user_cfg_dir, platform),
+      ),
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let ws_ref : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let initial : @app.WorkspaceDictionary = @json.from_json(
+        app.call(@app.list_workspace_dictionary.name(), ws_ref.to_json()),
+      )
+      assert_eq(initial.graphs.length(), 1)
+      assert_eq(initial.graphs[0].access, ReadOnly)
+      assert_eq(initial.concepts.length(), 2)
+      assert_eq(initial.findings.length(), 1)
+      assert_eq(initial.findings[0].term, "CC#")
+      // Add a new local concept and verify it persists to .mission-control/dictionary/local.ttl.
+      let add_req : @app.AddDictionaryConcept = {
+        workspace: ws_ref,
+        pref_label: "Merchant Account",
+        definition: "Settlement account for a registered merchant.",
+        alt_labels: ["Merchant ID"],
+      }
+      let after_add : @app.WorkspaceDictionary = @json.from_json(
+        app.call(@app.add_dictionary_concept.name(), add_req.to_json()),
+      )
+      assert_eq(after_add.graphs.length(), 2)
+      assert_eq(after_add.concepts.length(), 3)
+      assert_true(
+        after_add.concepts.iter().any(c => c.pref_label == "Merchant Account"),
+      )
+      assert_true(
+        @fs.exists(
+          below(
+            below(below(ws_dir, ".mission-control"), "dictionary"),
+            "local.ttl",
+          ),
+        ),
+      )
+    })
+  })
+}

@@ -751,3 +751,58 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   await expect(page.getByText("Define audit DTO")).toBeVisible();
   await expect(page.getByText("Wire server handler")).toBeVisible();
 });
+
+test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and persists new concepts to disk", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("dict-live");
+  const dictDir = path.join(repo, ".mission-control", "dictionary");
+  fs.mkdirSync(dictDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dictDir, "local.ttl"),
+    [
+      "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
+      "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+      "@prefix local: <https://mission-control.local/dict/> .",
+      "local:pan a skos:Concept ;",
+      "  skos:prefLabel \"Primary Account Number\" ;",
+      "  skos:definition \"Cardholder primary account number.\" .",
+      "local:cc-old a skos:Concept ;",
+      "  skos:prefLabel \"CC#\" ;",
+      "  owl:deprecated true ;",
+      "  skos:related local:pan .",
+      "",
+    ].join("\n"),
+  );
+  const chgDir = path.join(repo, "openspec", "changes", "mask-pan");
+  fs.mkdirSync(chgDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(chgDir, "proposal.md"),
+    "# Mask PAN\n\nNever log raw CC# values.\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("dict-live");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "dict-live");
+
+  await page.keyboard.press("4");
+  await expect(page.getByText("Live RDF", { exact: true })).toBeVisible();
+  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Primary Account Number" })).toBeVisible();
+  // Live Prose Term Audit flags CC# from openspec/changes/mask-pan/proposal.md.
+  await expect(page.locator(".mc-review-companion")).toContainText("CC#");
+  await expect(page.locator(".mc-review-companion")).toContainText("openspec/changes/mask-pan/proposal.md");
+
+  // Author a new local concept and verify it persists to .mission-control/dictionary/local.ttl across reload.
+  await page.getByRole("textbox", { name: "New concept label" }).fill("Settlement Ledger");
+  await page.getByRole("textbox", { name: "New concept definition" }).fill("Immutable ledger tracking merchant payouts.");
+  await page.getByRole("button", { name: "+ Add local concept" }).click();
+  await expect(page.getByRole("heading", { name: "Settlement Ledger" })).toBeVisible();
+
+  await page.reload();
+  await connected(page);
+  await page.keyboard.press("4");
+  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Settlement Ledger" })).toBeVisible();
+  const savedTtl = fs.readFileSync(path.join(dictDir, "local.ttl"), "utf8");
+  expect(savedTtl).toContain("Settlement Ledger");
+});

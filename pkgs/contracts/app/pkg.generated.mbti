@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub let add_dictionary_concept : @proton_contract.Command[AddDictionaryConcept, WorkspaceDictionary]
+
 pub let add_project : @proton_contract.Command[AddProject, AddedProject]
 
 pub let app_info : @proton_contract.Command[@proton_contract.EmptyRequest, AppInfo]
@@ -18,6 +20,8 @@ pub let app_stopping : @proton_contract.Event[Stopping]
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
+
+pub let list_workspace_dictionary : @proton_contract.Command[WorkspaceRef, WorkspaceDictionary]
 
 pub let list_workspace_intent : @proton_contract.Command[WorkspaceRef, WorkspaceIntent]
 
@@ -242,6 +246,21 @@ pub fn AdapterId::to_string(Self) -> String
 pub impl Show for AdapterId
 pub impl @json.FromJson for AdapterId
 pub impl @json.ToJson for AdapterId
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AddDictionaryConcept {
+  workspace : WorkspaceRef
+  pref_label : String
+  definition : String
+  alt_labels : ReadOnlyArray[String]
+}
+pub fn AddDictionaryConcept::equal(Self, Self) -> Bool
+pub fn AddDictionaryConcept::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AddDictionaryConcept::not_equal(Self, Self) -> Bool
+pub fn AddDictionaryConcept::to_json(Self) -> @json.Json
+pub fn AddDictionaryConcept::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AddDictionaryConcept
+pub impl @json.ToJson for AddDictionaryConcept
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct AddProject {
@@ -1056,6 +1075,47 @@ pub fn WireArtifactRole::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireArtifactRole
 pub impl @json.ToJson for WireArtifactRole
 
+#derive(Eq, @debug.Debug)
+pub(all) struct WireDictionaryConcept {
+  iri : String
+  graph_id : String
+  graph_name : String
+  access : SourceAccess
+  pref_label : String
+  definition : String
+  alt_labels : ReadOnlyArray[String]
+  deprecated : Bool
+  broader : ReadOnlyArray[String]
+  narrower : ReadOnlyArray[String]
+  related : ReadOnlyArray[String]
+  constraints : ReadOnlyArray[String]
+  turtle : String
+  jsonld : String
+}
+pub fn WireDictionaryConcept::equal(Self, Self) -> Bool
+pub fn WireDictionaryConcept::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDictionaryConcept::not_equal(Self, Self) -> Bool
+pub fn WireDictionaryConcept::to_json(Self) -> @json.Json
+pub fn WireDictionaryConcept::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDictionaryConcept
+pub impl @json.ToJson for WireDictionaryConcept
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireDictionaryGraph {
+  id : String
+  name : String
+  access : SourceAccess
+  origin_path : String
+  concept_count : Int32
+}
+pub fn WireDictionaryGraph::equal(Self, Self) -> Bool
+pub fn WireDictionaryGraph::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDictionaryGraph::not_equal(Self, Self) -> Bool
+pub fn WireDictionaryGraph::to_json(Self) -> @json.Json
+pub fn WireDictionaryGraph::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDictionaryGraph
+pub impl @json.ToJson for WireDictionaryGraph
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WireIntentDiagnostic {
   kind : String
@@ -1199,6 +1259,22 @@ pub fn WireTaskProgress::percent(Self) -> Int32
 pub fn WireTaskProgress::to_json(Self) -> @json.Json
 pub fn WireTaskProgress::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireTermAuditFinding {
+  id : String
+  kind : String
+  term : String
+  suggested_label : String
+  suggested_iri : String
+  document_path : String
+  excerpt : String
+}
+pub fn WireTermAuditFinding::equal(Self, Self) -> Bool
+pub fn WireTermAuditFinding::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireTermAuditFinding::not_equal(Self, Self) -> Bool
+pub fn WireTermAuditFinding::to_json(Self) -> @json.Json
+pub fn WireTermAuditFinding::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Workspace {
   id : WorkspaceId
@@ -1215,6 +1291,22 @@ pub fn Workspace::not_equal(Self, Self) -> Bool
 pub fn Workspace::to_json(Self) -> @json.Json
 pub fn Workspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Workspace
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceDictionary {
+  workspace : WorkspaceId
+  graphs : ReadOnlyArray[WireDictionaryGraph]
+  concepts : ReadOnlyArray[WireDictionaryConcept]
+  findings : ReadOnlyArray[WireTermAuditFinding]
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceDictionary::equal(Self, Self) -> Bool
+pub fn WorkspaceDictionary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceDictionary::not_equal(Self, Self) -> Bool
+pub fn WorkspaceDictionary::to_json(Self) -> @json.Json
+pub fn WorkspaceDictionary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceDictionary
+pub impl @json.ToJson for WorkspaceDictionary
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type WorkspaceId

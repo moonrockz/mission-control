@@ -526,6 +526,17 @@ pub fn DictFormat::not_equal(Self, Self) -> Bool
 pub fn DictFormat::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DictionaryLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceDictionary)
+  Failed(String)
+}
+pub fn DictionaryLoad::equal(Self, Self) -> Bool
+pub fn DictionaryLoad::not_equal(Self, Self) -> Bool
+pub fn DictionaryLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Direction {
   Up
   Down
@@ -820,6 +831,9 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   selected_live_intent : String?
   selected_live_doc : Int32
+  dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
+  selected_live_concept : String?
+  selected_live_dict_graph : String?
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   primary_sidebar : PrimarySidebar
@@ -853,12 +867,15 @@ pub struct Model {
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> Self
+pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
 pub fn Model::active_intent_load(Self) -> IntentLoad
+pub fn Model::active_live_dictionary(Self) -> @app.WorkspaceDictionary?
 pub fn Model::active_live_intent(Self) -> @app.WorkspaceIntent?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
 pub fn Model::active_sources_load(Self) -> SourcesLoad
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
 pub fn Model::active_workspace_value(Self) -> @app.Workspace?
+pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
@@ -888,6 +905,12 @@ pub(all) enum Msg {
   IntentFailed(@app.WorkspaceId, @proton_client.ClientFailure)
   LiveIntentSelected(String)
   LiveDocSelected(Int32)
+  DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
+  DictionaryFailed(@app.WorkspaceId, @proton_client.ClientFailure)
+  LiveConceptAdded(@app.WorkspaceId, String, @app.WorkspaceDictionary)
+  LiveConceptAddFailed(@proton_client.ClientFailure)
+  LiveConceptSelected(String)
+  LiveDictGraphSelected(String?)
   ProjectShown(@app.ShownProject)
   AppStopping
   HashChanged(Route)

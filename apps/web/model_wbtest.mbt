@@ -901,8 +901,9 @@ test "live workspace switching, missing workspace hash fallback, and empty/unava
   assert_eq(view.model.active_workspace_id(), Some(w2.id))
   assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
   assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent", "app:open_workspace",
-    "app:list_workspace_sources", "app:list_workspace_intent",
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
+    "app:open_workspace", "app:list_workspace_sources", "app:list_workspace_intent",
+    "app:list_workspace_dictionary",
   ])
   // Empty workspace hides perspectives and clears workspace hash.
   view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
@@ -953,7 +954,7 @@ test "reconnecting refreshes workspaces in the background while keeping Ready vi
   view.reply("open_project", p1)
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
   assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent",
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
   ])
   view.send(ConnectionChanged(Reconnecting))
   view.send(ConnectionChanged(Connected))
@@ -1319,7 +1320,7 @@ test "workspace sources load on workspace activation and refetch on every open o
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
   assert_eq(view.model.active_sources_load(), Loading)
   assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent",
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
   ])
   view.reply("list_workspace_sources", sample_sources)
   let empty_intent : @app.WorkspaceIntent = {
@@ -1328,23 +1329,32 @@ test "workspace sources load on workspace activation and refetch on every open o
     specs: [],
     diagnostics: [],
   }
+  let empty_dict : @app.WorkspaceDictionary = {
+    workspace: w1.id,
+    graphs: [],
+    concepts: [],
+    findings: [],
+    problems: [],
+  }
   view.reply("list_workspace_intent", empty_intent)
+  view.reply("list_workspace_dictionary", empty_dict)
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
   assert_eq(view.waiting(), [])
   // Opening Settings -> Mounts refetches live sources while keeping Ready visible.
   view.send(OpenSettingsTab(Mounts))
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
   assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent",
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
   ])
   view.reply("list_workspace_sources", sample_sources)
   view.reply("list_workspace_intent", empty_intent)
+  view.reply("list_workspace_dictionary", empty_dict)
   // Switching to Workflow and back to Mounts refetches again so edits appear immediately.
   view.send(SettingsTabChosen(Workflow))
   assert_eq(view.waiting(), [])
   view.send(SettingsTabChosen(Mounts))
   assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent",
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
   ])
   view.refuse("list_workspace_sources", "server error")
   assert_eq(view.model.active_sources_load(), Failed("server error"))

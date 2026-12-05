@@ -157,6 +157,22 @@ pub let list_workspace_intent : @proton_contract.Command[
 ] = @proton_contract.command("list_workspace_intent")
 
 ///|
+/// Lists the live RDF/SKOS Data Dictionary named graphs, concepts, and Prose
+/// Term Audit findings of one peer workspace.
+pub let list_workspace_dictionary : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceDictionary,
+] = @proton_contract.command("list_workspace_dictionary")
+
+///|
+/// Adds a local SKOS concept to `.mission-control/dictionary/local.ttl` inside
+/// a peer workspace and returns the refreshed `WorkspaceDictionary`.
+pub let add_dictionary_concept : @proton_contract.Command[
+  AddDictionaryConcept,
+  WorkspaceDictionary,
+] = @proton_contract.command("add_dictionary_concept")
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -208,6 +224,8 @@ pub let server_commands : ReadOnlyArray[String] = [
   open_workspace.name(),
   list_workspace_sources.name(),
   list_workspace_intent.name(),
+  list_workspace_dictionary.name(),
+  add_dictionary_concept.name(),
   stop_app.name(),
 ]
 

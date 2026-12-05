@@ -688,7 +688,8 @@ test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
-    "list_workspace_intent", "stop_app",
+    "list_workspace_intent", "list_workspace_dictionary", "add_dictionary_concept",
+    "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -700,6 +701,8 @@ test "names of the commands and events" {
   assert_eq(@app.open_workspace.name(), "open_workspace")
   assert_eq(@app.list_workspace_sources.name(), "list_workspace_sources")
   assert_eq(@app.list_workspace_intent.name(), "list_workspace_intent")
+  assert_eq(@app.list_workspace_dictionary.name(), "list_workspace_dictionary")
+  assert_eq(@app.add_dictionary_concept.name(), "add_dictionary_concept")
   assert_eq(@app.stop_app.name(), "stop_app")
   assert_eq(@app.choose_folder.name(), "choose_folder")
   assert_eq(@app.projects_changed.name(), "projects_changed")
@@ -1009,4 +1012,63 @@ test "workspace intent reply round-trips through JSON" {
   let encoded = reply.to_json().stringify()
   let decoded : @app.WorkspaceIntent = @json.from_json(@json.parse(encoded))
   assert_eq(decoded, reply)
+}
+
+///|
+test "workspace dictionary reply and add request round-trip through JSON" {
+  let reply : @app.WorkspaceDictionary = {
+    workspace: main_ws_id(),
+    graphs: [
+      {
+        id: "urn:mc:dict:local",
+        name: "Local Dictionary",
+        access: ReadWrite,
+        origin_path: ".mission-control/dictionary",
+        concept_count: 1,
+      },
+    ],
+    concepts: [
+      {
+        iri: "https://mission-control.local/dict/merchant-account",
+        graph_id: "urn:mc:dict:local",
+        graph_name: "Local Dictionary",
+        access: ReadWrite,
+        pref_label: "Merchant Account",
+        definition: "Settlement account for a merchant.",
+        alt_labels: ["Merchant ID"],
+        deprecated: false,
+        broader: [],
+        narrower: [],
+        related: [],
+        constraints: ["minLength >= 8"],
+        turtle: "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
+        jsonld: "{\"@graph\":[]}",
+      },
+    ],
+    findings: [
+      {
+        id: "finding-1",
+        kind: "deprecated_synonym",
+        term: "CC#",
+        suggested_label: "Credit Card Number (PAN)",
+        suggested_iri: "https://org.example/dict/pan",
+        document_path: "openspec/changes/x/proposal.md",
+        excerpt: "Never log CC# values.",
+      },
+    ],
+    problems: [],
+  }
+  let encoded = reply.to_json().stringify()
+  let decoded : @app.WorkspaceDictionary = @json.from_json(@json.parse(encoded))
+  assert_eq(decoded, reply)
+  let req : @app.AddDictionaryConcept = {
+    workspace: { project: research_id(), workspace: main_ws_id(), },
+    pref_label: "Merchant Account",
+    definition: "Settlement account for a merchant.",
+    alt_labels: ["MA"],
+  }
+  let req_decoded : @app.AddDictionaryConcept = @json.from_json(
+    @json.parse(req.to_json().stringify()),
+  )
+  assert_eq(req_decoded, req)
 }

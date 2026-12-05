@@ -209,6 +209,22 @@ pub extend IntentLoad with Eq::{equal, not_equal}
 pub extend IntentLoad with @debug.Debug::{to_repr}
 
 ///|
+/// Live RDF/SKOS Data Dictionary loading state for one workspace.
+#derive(Eq, Debug)
+pub(all) enum DictionaryLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceDictionary)
+  Failed(String)
+}
+
+///|
+pub extend DictionaryLoad with Eq::{equal, not_equal}
+
+///|
+pub extend DictionaryLoad with @debug.Debug::{to_repr}
+
+///|
 /// The typed location parsed from the URL hash fragment.
 #derive(Eq, Debug)
 pub(all) enum Route {
@@ -267,6 +283,12 @@ pub struct Model {
   selected_live_intent : String?
   /// Currently selected 0-based document index inside the focused live reading packet.
   selected_live_doc : Int32
+  /// Live RDF/SKOS Data Dictionary loading state per workspace ID.
+  dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
+  /// Currently selected live dictionary concept IRI.
+  selected_live_concept : String?
+  /// Active live dictionary named graph ID filter (`None` = All graphs).
+  selected_live_dict_graph : String?
   /// Multi-workspace projects whose nested workspace list is collapsed in the sidebar.
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
@@ -368,6 +390,9 @@ pub fn Model::Model(
     intents: [],
     selected_live_intent: None,
     selected_live_doc: 0,
+    dictionaries: [],
+    selected_live_concept: None,
+    selected_live_dict_graph: None,
     collapsed_projects: [],
     dialog: NoDialog,
     primary_sidebar,
@@ -635,6 +660,61 @@ fn Model::with_intent_load(
 }
 
 ///|
+/// Returns the live RDF Data Dictionary loading state for one workspace ID.
+pub fn Model::dictionary_load(
+  self : Model,
+  id : @app.WorkspaceId,
+) -> DictionaryLoad {
+  match self.dictionaries.iter().find_first(pair => pair.0 == id) {
+    Some((_, load)) => load
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live RDF Data Dictionary loading state for the active workspace.
+pub fn Model::active_dictionary_load(self : Model) -> DictionaryLoad {
+  match self.active_workspace_value() {
+    Some(ws) => self.dictionary_load(ws.id)
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live `WorkspaceDictionary` of the active workspace when it has
+/// at least one real graph or concept on disk.
+pub fn Model::active_live_dictionary(self : Model) -> @app.WorkspaceDictionary? {
+  match self.active_dictionary_load() {
+    Ready(dict) if !dict.graphs.is_empty() || !dict.concepts.is_empty() =>
+      Some(dict)
+    _ => None
+  }
+}
+
+///|
+/// Updates or inserts the live RDF Data Dictionary loading state purely.
+fn Model::with_dictionary_load(
+  self : Model,
+  id : @app.WorkspaceId,
+  load : DictionaryLoad,
+) -> Model {
+  let mut replaced = false
+  let next : Array[(@app.WorkspaceId, DictionaryLoad)] = []
+  for pair in self.dictionaries {
+    if pair.0 == id {
+      next.push((id, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((id, load))
+  }
+  { ..self, dictionaries: ReadOnlyArray::from_array(next), }
+}
+
+///|
 /// Returns the isolated mockup workspace for the currently open project, or the
 /// default seed when no project-specific edits exist yet.
 pub fn Model::active_mockup(self : Model) -> MockupWorkspace {
@@ -792,6 +872,18 @@ pub(all) enum Msg {
   LiveIntentSelected(String)
   /// Selects a 0-based document index inside the active live reading packet.
   LiveDocSelected(Int32)
+  /// The server returned live RDF Data Dictionary state for one workspace.
+  DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
+  /// Loading the live RDF Data Dictionary failed.
+  DictionaryFailed(@app.WorkspaceId, @proton_client.ClientFailure)
+  /// Adding a local concept to `.mission-control/dictionary/local.ttl` succeeded.
+  LiveConceptAdded(@app.WorkspaceId, String, @app.WorkspaceDictionary)
+  /// Adding a local concept failed on the server.
+  LiveConceptAddFailed(@proton_client.ClientFailure)
+  /// Selects one live dictionary concept by IRI.
+  LiveConceptSelected(String)
+  /// Filters live dictionary concepts by named graph ID (`None` = All).
+  LiveDictGraphSelected(String?)
   /// A program asks the views of one kind to show a project.
   ProjectShown(@app.ShownProject)
   /// The server stops.
@@ -961,6 +1053,8 @@ priv enum ServerCall {
   ReadWorkspaces(@app.ProjectId)
   ReadWorkspaceSources(@app.WorkspaceRef)
   ReadWorkspaceIntent(@app.WorkspaceRef)
+  ReadWorkspaceDictionary(@app.WorkspaceRef)
+  CreateDictionaryConcept(@app.AddDictionaryConcept)
   Add(String)
   /// Records that the user opens the project.
   RecordOpen(@app.ProjectId)
@@ -1080,6 +1174,22 @@ fn ServerCall::start(
         intent => send(IntentListed(ws_ref.workspace, intent)),
         error => send(IntentFailed(ws_ref.workspace, error)),
       )
+    ReadWorkspaceDictionary(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_dictionary,
+        ws_ref,
+        dict => send(DictionaryListed(ws_ref.workspace, dict)),
+        error => send(DictionaryFailed(ws_ref.workspace, error)),
+      )
+    CreateDictionaryConcept(req) =>
+      client.invoke_with_callbacks(
+        @app.add_dictionary_concept,
+        req,
+        dict => {
+          send(LiveConceptAdded(req.workspace.workspace, req.pref_label, dict))
+        },
+        error => send(LiveConceptAddFailed(error)),
+      )
     Add(path) =>
       client.invoke_with_callbacks(
         @app.add_project,
@@ -1190,9 +1300,29 @@ fn Model::ensure_intent(
 }
 
 ///|
-/// Ensures composed sources and live canonical intent for `(project_id, workspace_id)`
-/// are requested when connected and the project is listed. Keeps any cached `Ready`
-/// snapshot visible while refetching when `force` is true.
+fn Model::ensure_dictionary(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.find(project_id) is Some(_) else {
+    return (self, [])
+  }
+  let call : Effect = Call(
+    ReadWorkspaceDictionary({ project: project_id, workspace: workspace_id, }),
+  )
+  match self.dictionary_load(workspace_id) {
+    Ready(_) if !force => (self, [])
+    Ready(_) => (self, [call])
+    Loading if !force => (self, [])
+    _ => (self.with_dictionary_load(workspace_id, Loading), [call])
+  }
+}
+
+///|
+/// Ensures composed sources, live canonical intent, and live RDF dictionary for
+/// `(project_id, workspace_id)` are requested when connected and the project is listed.
 fn Model::ensure_sources(
   self : Model,
   project_id : @app.ProjectId,
@@ -1218,7 +1348,13 @@ fn Model::ensure_sources(
     force~,
   )
   effects.append(intent_effects)
-  (after_intent, effects)
+  let (after_dict, dict_effects) = after_intent.ensure_dictionary(
+    project_id,
+    workspace_id,
+    force~,
+  )
+  effects.append(dict_effects)
+  (after_dict, effects)
 }
 
 ///|
@@ -1719,6 +1855,42 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         [],
       )
     LiveDocSelected(doc_idx) => ({ ..model, selected_live_doc: doc_idx, }, [])
+    DictionaryListed(workspace, dict) =>
+      (model.with_dictionary_load(workspace, Ready(dict)), [])
+    DictionaryFailed(workspace, failure) =>
+      if model.connection is Connected {
+        (
+          model.with_dictionary_load(workspace, Failed(failure_text(failure))),
+          [],
+        )
+      } else {
+        (model, [])
+      }
+    LiveConceptAdded(workspace, pref_label, dict) => {
+      let chosen_iri = dict.concepts
+        .iter()
+        .find_first(c => c.pref_label == pref_label)
+        .map(c => c.iri)
+      let next = model.with_dictionary_load(workspace, Ready(dict))
+      (
+        {
+          ..next,
+          selected_live_concept: chosen_iri,
+          selected_live_dict_graph: None,
+          dict_query: "",
+          dict_draft_label: "",
+          dict_draft_def: "",
+          dict_draft_error: None,
+        },
+        [],
+      )
+    }
+    LiveConceptAddFailed(failure) =>
+      ({ ..model, dict_draft_error: Some(failure_text(failure)), }, [])
+    LiveConceptSelected(iri) =>
+      ({ ..model, selected_live_concept: Some(iri), }, [])
+    LiveDictGraphSelected(graph_id) =>
+      ({ ..model, selected_live_dict_graph: graph_id, }, [])
     ProjectShown({ project, surface, }) =>
       if surface == model.surface {
         // The program that asks for it also records it.
@@ -1973,27 +2145,52 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           Err("Concept definition cannot contain control characters.")
       }
       match (label_res, def_res) {
-        (Ok(label), Ok(definition)) => {
-          let next = model.update_active_mockup(ws => {
-            ws.add_local_concept(label, definition)
-          })
-          let next_graph = if next.dict_graph.matches(LocalPayments) {
-            next.dict_graph
-          } else {
-            AllGraphs
+        (Ok(label), Ok(definition)) =>
+          match
+            (
+              model.active_live_dictionary(),
+              model.open_id(),
+              model.active_workspace_value(),
+            ) {
+            (Some(_), Some(project_id), Some(active_ws)) =>
+              (
+                { ..model, dict_draft_error: None, },
+                [
+                  Call(
+                    CreateDictionaryConcept({
+                      workspace: {
+                        project: project_id,
+                        workspace: active_ws.id,
+                      },
+                      pref_label: label.as_str(),
+                      definition: definition.as_str(),
+                      alt_labels: [],
+                    }),
+                  ),
+                ],
+              )
+            _ => {
+              let next = model.update_active_mockup(ws => {
+                ws.add_local_concept(label, definition)
+              })
+              let next_graph = if next.dict_graph.matches(LocalPayments) {
+                next.dict_graph
+              } else {
+                AllGraphs
+              }
+              (
+                {
+                  ..next,
+                  dict_graph: next_graph,
+                  dict_query: "",
+                  dict_draft_label: "",
+                  dict_draft_def: "",
+                  dict_draft_error: None,
+                },
+                [],
+              )
+            }
           }
-          (
-            {
-              ..next,
-              dict_graph: next_graph,
-              dict_query: "",
-              dict_draft_label: "",
-              dict_draft_def: "",
-              dict_draft_error: None,
-            },
-            [],
-          )
-        }
         (Err(msg), _) => ({ ..model, dict_draft_error: Some(msg), }, [])
         (_, Err(msg)) => ({ ..model, dict_draft_error: Some(msg), }, [])
       }

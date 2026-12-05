@@ -31,7 +31,11 @@ fn knowledge_perspective(
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   match model.knowledge_view {
-    Dictionary => dictionary_workbench(model, ws, emit)
+    Dictionary =>
+      match model.active_live_dictionary() {
+        Some(dict) => live_dictionary_workbench(model, dict, emit)
+        None => dictionary_workbench(model, ws, emit)
+      }
     KnowledgeBase => kb_workbench(model, ws, emit)
   }
 }

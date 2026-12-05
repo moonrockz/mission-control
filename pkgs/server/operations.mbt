@@ -145,6 +145,8 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.open_workspace, App::open_workspace),
   on(@app.list_workspace_sources, App::list_workspace_sources),
   on(@app.list_workspace_intent, App::list_workspace_intent),
+  on(@app.list_workspace_dictionary, App::list_workspace_dictionary),
+  on(@app.add_dictionary_concept, App::add_dictionary_concept),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 
@@ -465,6 +467,136 @@ async fn App::list_workspace_intent(
     @core.inspect_workspace_intent(target.workspace, ws_root),
     self.machine,
   )
+}
+
+///|
+/// Composes and returns the live RDF/SKOS Data Dictionary (named graphs,
+/// concepts, and Prose Term Audit findings) for one peer workspace.
+async fn App::list_workspace_dictionary(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.WorkspaceDictionary raise Refusal {
+  let ws_root = self.resolve_workspace_root(target)
+  let cfg = answer(
+    @core.load_workspace_mounts(
+      Some(target.workspace),
+      Some(ws_root),
+      self.host_env,
+    ),
+    self.machine,
+  )
+  let composed = answer(
+    @core.compose_workspace_sources(
+      target.workspace,
+      ws_root,
+      self.source_adapters,
+      self.mount_providers,
+      cfg.mounts,
+      cfg.problems,
+    ),
+    self.machine,
+  )
+  let intent = answer(
+    @core.inspect_workspace_intent(target.workspace, ws_root),
+    self.machine,
+  )
+  answer(
+    @core.inspect_workspace_dictionary(
+      target.workspace,
+      ws_root,
+      composed,
+      intent,
+    ),
+    self.machine,
+  )
+}
+
+///|
+async fn ensure_folder(path : String) -> Unit {
+  @fs.mkdir(path, permission=0o755) catch {
+    @os_error.OSError(_) as err if err.is_EEXIST() => ()
+    err => raise err
+  }
+}
+
+///|
+/// Validates and appends a new local SKOS concept into
+/// `<workspace>/.mission-control/dictionary/local.ttl`, enforcing workspace
+/// symlink containment, and returns the refreshed `WorkspaceDictionary`.
+async fn App::add_dictionary_concept(
+  self : App,
+  request : @app.AddDictionaryConcept,
+) -> @app.WorkspaceDictionary raise Refusal {
+  let ws_root = self.resolve_workspace_root(request.workspace)
+  let real_root = match self.machine.real_path(ws_root) {
+    Resolved(r) => r
+    Missing =>
+      raise Refusal("Workspace folder is missing: \{ws_root.to_string()}.")
+    TimedOut =>
+      raise Refusal(
+        "Timed out resolving workspace folder: \{ws_root.to_string()}.",
+      )
+    Failed(reason) =>
+      raise Refusal("Cannot access workspace folder: \{reason}.")
+  }
+  let mc_tp = @app.TreePath(".mission-control") catch {
+    _ => abort(".mission-control is a valid TreePath")
+  }
+  let dict_tp = @app.TreePath(".mission-control/dictionary") catch {
+    _ => abort(".mission-control/dictionary is a valid TreePath")
+  }
+  let ttl_tp = @app.TreePath(".mission-control/dictionary/local.ttl") catch {
+    _ => abort(".mission-control/dictionary/local.ttl is a valid TreePath")
+  }
+  let mc_dir = ws_root.join_tree(mc_tp)
+  let dict_dir = ws_root.join_tree(dict_tp)
+  let local_ttl = ws_root.join_tree(ttl_tp)
+  let existing_ttl : String = match self.machine.read_file(local_ttl) {
+    Found(content) => content
+    Missing => ""
+    TooLarge =>
+      raise Refusal("Local dictionary file exceeds 1 MiB and cannot be edited.")
+    TimedOut => raise Refusal("Timed out reading local dictionary file.")
+    Failed(reason) =>
+      raise Refusal("Failed reading local dictionary file: \{reason}.")
+  }
+  let updated_ttl = @core.merge_local_concept_turtle(
+    existing_ttl,
+    pref_label=request.pref_label,
+    definition=request.definition,
+    alt_labels=request.alt_labels,
+  ) catch {
+    err => raise Refusal(err.message())
+  }
+  ensure_folder(mc_dir.to_string()) catch {
+    err =>
+      raise Refusal(
+        "Could not create .mission-control folder: \{reason_of(err)}",
+      )
+  }
+  ensure_folder(dict_dir.to_string()) catch {
+    err =>
+      raise Refusal(
+        "Could not create .mission-control/dictionary folder: \{reason_of(err)}",
+      )
+  }
+  match self.machine.real_path(dict_dir) {
+    Resolved(real_dict) =>
+      if !real_root.contains(real_dict) {
+        raise Refusal(
+          "Refused to write outside workspace root: .mission-control/dictionary escapes workspace.",
+        )
+      }
+    Missing | TimedOut | Failed(_) =>
+      raise Refusal(
+        "Could not verify canonical path of .mission-control/dictionary.",
+      )
+  }
+  write_private(local_ttl.to_string(), updated_ttl) catch {
+    err =>
+      raise Refusal("Failed writing local dictionary Turtle: \{reason_of(err)}")
+  }
+  self.list_workspace_dictionary(request.workspace)
 }
 
 ///|

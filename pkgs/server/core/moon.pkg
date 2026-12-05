@@ -1,5 +1,6 @@
 import {
   "moonrockz/intent",
+  "moonrockz/rdf",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-config" @config,
