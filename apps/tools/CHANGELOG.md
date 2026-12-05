@@ -5,6 +5,10 @@ with its highlights written releases that version when it reaches main (see `app
 
 ## [Unreleased]
 
+The `html-design` bundle and `moonrockz-design.zip` guide authors in choosing state, sequence, data
+flow, and BPMN diagrams. Designs explain the behavior in prose and link figures to the text they
+support.
+
 ## [0.1.4] - 2026-12-04
 
 The tools release includes `moonrockz-design.zip`, the shared Markdown design schema that Mission Control

@@ -24,8 +24,11 @@ build runs under `moonrun` (`moon run`), which supplies the file system host.
 ## Narrative designs
 
 The bundle guides authors through a concrete user or system journey. A running example connects the
-stages; each decision explains the constraint, choice, reason and alternatives. Diagrams clarify flow,
-boundaries or state transitions. Significant failures and recovery belong in the journey too.
+stages. Each decision explains the constraint, choice, reason and alternatives. The prose explains
+the behavior even when diagrams are hidden. Use state diagrams for state machines, sequence diagrams
+for ordered interactions, flow diagrams for data flow, and BPMN for business processes. Give each
+inline SVG figure a caption and link to it from the relevant prose. Include significant failures and
+recovery in the journey.
 
 Scale the narrative to the change. A short paragraph and one example can be enough. Do not force personas,
 diagram quotas or repeated motivation. Separate observed behavior, proposed interfaces and assumptions.
