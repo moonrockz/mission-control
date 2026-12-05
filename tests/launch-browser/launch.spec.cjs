@@ -364,9 +364,13 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await expect(page.getByText("pci-vault-bootstrap")).toHaveCount(0);
   await expect(page.getByRole("main")).toContainText("No Active Changes");
 
-  // Plan perspective switches diagram previews cleanly.
+  // Plan perspective switches State Machine and BPMN 2.0 diagrams using live counts (0 items, no fake mask-card-numbers-in-logs).
+  await page.getByRole("button", { name: "State Machine", exact: true }).click();
+  await expect(page.getByText("Active: none")).toBeVisible();
+  await expect(page.getByText("mask-card-numbers-in-logs")).toHaveCount(0);
   await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
   await expect(page.getByText("moonrockz/bpmn + diagrams-svg")).toBeVisible();
+  await expect(page.getByText("Active: none")).toBeVisible();
 
   // Review perspective remains usable on a narrow 375px viewport with clean empty state.
   await page.setViewportSize({ width: 375, height: 812 });
@@ -480,6 +484,16 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
   await expect(billingCard.locator(".mc-grade")).toBeVisible();
   await expect(billingCard.locator(".mc-ws-row-context")).toHaveText("billing-ledger");
   await expect(billingCard.locator(".mc-ws-row-metrics")).toContainText("1 active");
+
+  // State Machine and BPMN 2.0 diagrams reflect the live feat/billing change rather than mockup items.
+  await page.getByRole("button", { name: "State Machine", exact: true }).click();
+  await expect(page.getByText(/Active: Billing Ledger \(Verify Gate\)/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Verify Gate (1)", exact: true })).toBeVisible();
+  await expect(page.getByText("mask-card-numbers-in-logs")).toHaveCount(0);
+  await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
+  await expect(page.getByText(/Active: Billing Ledger \(Verify Gate\)/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Verify Gate (1)", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Board", exact: true }).click();
 
   // Top-bar workspace switcher shows the live grade badge without overlapping perspective tabs.
   await page.setViewportSize({ width: 1000, height: 800 });
@@ -696,7 +710,7 @@ test("primary and secondary sidebars resize via draggable splitters and collapse
   // Collapsed rail states persist across reload and expand cleanly.
   await page.reload();
   await connected(page);
-  await page.keyboard.press("4");
+  await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
   await expect(page.getByRole("button", { name: "Expand Data dictionary sidebar" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Expand Prose term audit panel" })).toBeVisible();
   await page.getByRole("button", { name: "Expand Data dictionary sidebar" }).click();
@@ -798,7 +812,8 @@ test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and pe
 
   await page.reload();
   await connected(page);
-  await page.keyboard.press("4");
+  await title(page, "dict-live");
+  await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
   await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Settlement Ledger" })).toBeVisible();
   const savedTtl = fs.readFileSync(path.join(dictDir, "local.ttl"), "utf8");
   expect(savedTtl).toContain("Settlement Ledger");

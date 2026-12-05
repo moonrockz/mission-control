@@ -265,8 +265,7 @@ fn live_plan_perspective(
   let live_sdlc = model.active_live_sdlc()
   let content = match view {
     Board => {
-      let cols = ws
-        .stages()
+      let cols = workflow_stages_for_live(ws, live_sdlc)
         .iter()
         .map(stage => {
           let cards = intent.items
@@ -380,10 +379,22 @@ fn live_plan_perspective(
         ws,
         is_bpmn=false,
         mode=PlanMode,
+        live_intent=Some(intent),
+        live_sdlc~,
+        selected_live_id=selected_item.map(i => i.id),
         emit,
       )
     Bpmn =>
-      workflow_diagram_card(project.name, ws, is_bpmn=true, mode=PlanMode, emit)
+      workflow_diagram_card(
+        project.name,
+        ws,
+        is_bpmn=true,
+        mode=PlanMode,
+        live_intent=Some(intent),
+        live_sdlc~,
+        selected_live_id=selected_item.map(i => i.id),
+        emit,
+      )
   }
   @html.div(
     style=[
@@ -405,8 +416,8 @@ fn live_build_perspective(
     .selected_live_intent_item(intent)
     .map(i => i.id)
     .unwrap_or("")
-  let groups = ws
-    .stages()
+  let live_sdlc = model.active_live_sdlc()
+  let groups = workflow_stages_for_live(ws, live_sdlc)
     .iter()
     .map(stage => {
       let stage_items = intent.items

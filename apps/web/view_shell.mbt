@@ -925,23 +925,95 @@ priv enum DiagramCardMode {
 }
 
 ///|
-/// Interactive pure SVG State Machine / BPMN preview (previewing moonrockz/diagrams.mbt).
+/// Computes the ordered workflow stages for a live workspace from its evaluated
+/// workflow configuration, falling back to `ws.stages()` when no live SDLC
+/// projection is loaded yet.
+fn workflow_stages_for_live(
+  ws : MockupWorkspace,
+  live_sdlc : @app.WorkspaceSdlc?,
+) -> ReadOnlyArray[StageSpec] {
+  match live_sdlc {
+    Some(sdlc) => {
+      let preset : WorkflowPreset = match sdlc.workflow.preset {
+        "regulated-bpmn-v1" => RegulatedBpmnV1
+        "lightweight-rfc-v1" => LightweightRfcV1
+        "custom-file" => CustomProjectFile
+        _ => OpenSpecSdlcV1
+      }
+      let configured = ws.with_preset(preset)
+      let adjusted = if configured.has_security_gate() !=
+        sdlc.workflow.require_security_gate {
+        configured.toggle_security_gate()
+      } else {
+        configured
+      }
+      adjusted.stages()
+    }
+    None => ws.stages()
+  }
+}
+
+///|
+/// Interactive pure SVG State Machine / BPMN workflow view.
+/// When `live_intent` is `Some(intent)`, stage counts, active item selection,
+/// and (in `PlanMode`) stages, preset, and scorecard floor come strictly from
+/// live workspace state rather than `MockupWorkspace`.
 fn workflow_diagram_card(
   project_name : String,
   ws : MockupWorkspace,
   is_bpmn~ : Bool,
   mode~ : DiagramCardMode,
+  live_intent~ : @app.WorkspaceIntent? = None,
+  live_sdlc~ : @app.WorkspaceSdlc? = None,
+  selected_live_id~ : String? = None,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let stages = ws.stages()
-  let active_item = ws.selected()
-  let active_stage_id = match mode {
-    PlanMode =>
-      match active_item {
-        Some(item) => item.stage
-        None => Explore
+  let stages = match mode {
+    PlanMode => workflow_stages_for_live(ws, live_sdlc)
+    StudioMode(..) => ws.stages()
+  }
+  let preset_id = match (mode, live_sdlc) {
+    (PlanMode, Some(sdlc)) => sdlc.workflow.preset
+    _ => ws.preset().id()
+  }
+  let floor_val = match (mode, live_sdlc) {
+    (PlanMode, Some(sdlc)) => sdlc.workflow.min_scorecard
+    _ => ws.min_scorecard().value()
+  }
+  let live_active_item : @app.WireIntentItem? = match live_intent {
+    Some(intent) =>
+      match selected_live_id {
+        Some(id) =>
+          match intent.items.iter().find_first(i => i.id == id) {
+            Some(found) => Some(found)
+            None => intent.items.get(0)
+          }
+        None => intent.items.get(0)
       }
-    StudioMode(..) => ws.studio_stage()
+    None => None
+  }
+  let mock_active_item = ws.selected()
+  let active_stage_id : StageId? = match mode {
+    PlanMode =>
+      match live_intent {
+        Some(_) => live_active_item.map(item => live_stage_of(item.stage))
+        None =>
+          match mock_active_item {
+            Some(item) => Some(item.stage)
+            None => Some(Explore)
+          }
+      }
+    StudioMode(..) => Some(ws.studio_stage())
+  }
+  let count_for_stage = (stage_id : StageId) => {
+    match live_intent {
+      Some(intent) =>
+        intent.items
+        .iter()
+        .filter(i => live_stage_of(i.stage) == stage_id)
+        .count()
+      None => ws.items().iter().filter(i => i.stage == stage_id).count()
+    }
   }
   let count = stages.length()
   let step_x = if count > 1 { 820 / count } else { 200 }
@@ -963,7 +1035,7 @@ fn workflow_diagram_card(
       @svg.svg_text(
         x=24,
         y=30,
-        text="LANE: \{project_name} · \{ws.preset().id()}",
+        text="LANE: \{project_name} · \{preset_id}",
         fill="var(--rui-muted-foreground)",
         attrs=@svg.Attrs::build().font_size("10"),
       ),
@@ -982,8 +1054,8 @@ fn workflow_diagram_card(
   for idx = 0; idx < count; idx = idx + 1 {
     let stage = stages[idx]
     let cx = 96 + idx * step_x
-    let items_in = ws.items().iter().filter(i => i.stage == stage.id).count()
-    let has_active = active_stage_id == stage.id
+    let items_in = count_for_stage(stage.id)
+    let has_active = active_stage_id == Some(stage.id)
     let stroke = if has_active {
       "var(--mc-brand)"
     } else {
@@ -1037,7 +1109,7 @@ fn workflow_diagram_card(
         @svg.svg_text(
           x=(cx + prev_cx) / 2,
           y=204,
-          text="gate_failed (Score < \{ws.min_scorecard().value()})",
+          text="gate_failed (Score < \{floor_val})",
           fill="var(--mc-wait-fg)",
           attrs=@svg.Attrs::build().font_size("10").text_anchor("middle"),
         ),
@@ -1112,34 +1184,64 @@ fn workflow_diagram_card(
   let stage_buttons = stages
     .iter()
     .map(stage => {
-      let count_in = ws.items().iter().filter(i => i.stage == stage.id).count()
+      let count_in = count_for_stage(stage.id)
       match mode {
         PlanMode =>
-          match ws.items().iter().find_first(i => i.stage == stage.id) {
-            Some(item) => {
-              let diagram_view : PlanView = if is_bpmn {
-                Bpmn
-              } else {
-                StateMachine
+          match live_intent {
+            Some(intent) =>
+              match
+                intent.items
+                .iter()
+                .find_first(i => live_stage_of(i.stage) == stage.id) {
+                Some(item) => {
+                  let is_selected = active_stage_id == Some(stage.id)
+                  @html.button(
+                    class=if is_selected {
+                      "mc-chip-btn active"
+                    } else {
+                      "mc-chip-btn"
+                    },
+                    attrs=@html.Attrs::build().aria_pressed(
+                      is_selected.to_string(),
+                    ),
+                    on_click=emit(LiveIntentSelected(item.id)),
+                    "\{stage.id.label()} (\{count_in})",
+                  )
+                }
+                None =>
+                  @html.span(
+                    class="mc-chip-tag",
+                    style=["opacity:0.65"],
+                    "\{stage.id.label()} (0)",
+                  )
               }
-              let is_selected = item.id == ws.selected_item() &&
-                ws.inspector_open()
-              @html.button(
-                id=workflow_item_trigger_id(Plan, diagram_view, item.id),
-                class="mc-chip-btn",
-                attrs=@html.Attrs::build().aria_expanded(
-                  is_selected.to_string(),
-                ),
-                on_click=emit(ItemSelected(item.id)),
-                "\{stage.id.label()} (\{count_in})",
-              )
-            }
             None =>
-              @html.span(
-                class="mc-chip-tag",
-                style=["opacity:0.65"],
-                "\{stage.id.label()} (0)",
-              )
+              match ws.items().iter().find_first(i => i.stage == stage.id) {
+                Some(item) => {
+                  let diagram_view : PlanView = if is_bpmn {
+                    Bpmn
+                  } else {
+                    StateMachine
+                  }
+                  let is_selected = item.id == ws.selected_item() &&
+                    ws.inspector_open()
+                  @html.button(
+                    id=workflow_item_trigger_id(Plan, diagram_view, item.id),
+                    class="mc-chip-btn",
+                    attrs=@html.Attrs::build().aria_expanded(
+                      is_selected.to_string(),
+                    ),
+                    on_click=emit(ItemSelected(item.id)),
+                    "\{stage.id.label()} (\{count_in})",
+                  )
+                }
+                None =>
+                  @html.span(
+                    class="mc-chip-tag",
+                    style=["opacity:0.65"],
+                    "\{stage.id.label()} (0)",
+                  )
+              }
           }
         StudioMode(enabled~) => {
           let is_selected = ws.studio_stage() == stage.id
@@ -1157,12 +1259,30 @@ fn workflow_diagram_card(
       }
     })
     .to_array()
-  let active_stage = ws.stage_spec(active_stage_id)
+  let desired_stage_id = active_stage_id.unwrap_or(Explore)
+  let active_stage = stages
+    .iter()
+    .find_first(s => s.id == desired_stage_id)
+    .unwrap_or_else(() => ws.stage_spec(desired_stage_id))
   let active_label = match mode {
     PlanMode =>
-      match active_item {
-        Some(item) => "Active: \{item.title} (\{item.stage.label()})"
-        None => "Active: none"
+      match live_intent {
+        Some(intent) =>
+          match live_active_item {
+            Some(item) =>
+              "Active: \{item.title} (\{live_stage_of(item.stage).label()})"
+            None =>
+              if !intent.specs.is_empty() {
+                "Active: none (\{intent.specs.length()} main specs)"
+              } else {
+                "Active: none"
+              }
+          }
+        None =>
+          match mock_active_item {
+            Some(item) => "Active: \{item.title} (\{item.stage.label()})"
+            None => "Active: none"
+          }
       }
     StudioMode(..) => "Editing stage: \{ws.studio_stage().label()}"
   }

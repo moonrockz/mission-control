@@ -58,7 +58,15 @@ fn settings_overlay(
   }
   let body = match tab {
     Workflow => settings_workflow_tab(project_name, has_project~, ws, emit)
-    Studio => settings_studio_tab(project_name, has_project~, ws, emit)
+    Studio =>
+      settings_studio_tab(
+        project_name,
+        has_project~,
+        ws,
+        live_intent=model.active_live_intent(),
+        live_sdlc=model.active_live_sdlc(),
+        emit,
+      )
     Appearance => settings_appearance_tab(model, emit)
     Mounts => settings_mounts_tab(model, emit)
     Adapters | Scorecards | Perspectives =>
@@ -249,6 +257,8 @@ fn settings_studio_tab(
   project_name : String,
   has_project~ : Bool,
   ws : MockupWorkspace,
+  live_intent~ : @app.WorkspaceIntent? = None,
+  live_sdlc~ : @app.WorkspaceSdlc? = None,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   let stages = ws.stages()
@@ -382,6 +392,8 @@ fn settings_studio_tab(
         ws,
         is_bpmn~,
         mode=StudioMode(enabled=has_project),
+        live_intent~,
+        live_sdlc~,
         emit,
       ),
       @html.div(class="mc-studio-split", [
