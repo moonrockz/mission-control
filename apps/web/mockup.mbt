@@ -356,12 +356,16 @@ pub extend ReviewTab with Eq::{equal, not_equal}
 pub extend ReviewTab with @debug.Debug::{to_repr}
 
 ///|
-/// Preview RDF Data Dictionary concepts referenced in prose.
+/// Preview RDF Data Dictionary concepts referenced in prose and the Knowledge workbench.
 #derive(Eq, Debug)
 pub(all) enum ConceptId {
   Pan
+  MaskedPan
+  PaymentMethod
   DeprecatedCc
   AuditEvent
+  IdempotencyKey
+  LocalConcept(Int32)
 }
 
 ///|
@@ -497,7 +501,22 @@ pub fn GateEvaluation::open_count(self : GateEvaluation) -> Int32 {
 }
 
 ///|
-/// An RDF concept summary displayed in the Review Reading Companion.
+/// Backlink connecting a dictionary concept to a workflow item and Review document.
+#derive(Eq, Debug)
+pub struct ConceptBacklink {
+  item : WorkflowItemId
+  doc : ReviewDocId
+  label : String
+}
+
+///|
+pub extend ConceptBacklink with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptBacklink with @debug.Debug::{to_repr}
+
+///|
+/// An RDF concept displayed in Review's Concept Peek and the Knowledge Data Dictionary.
 #derive(Eq, Debug)
 pub struct ConceptCard {
   id : ConceptId
@@ -505,8 +524,15 @@ pub struct ConceptCard {
   deprecated : Bool
   iri : ConceptIri
   graph : String
+  graph_filter : NamedGraphFilter
+  access : GraphAccess
+  alt_labels : ReadOnlyArray[String]
+  broader : ReadOnlyArray[ConceptId]
+  narrower : ReadOnlyArray[ConceptId]
+  related : ReadOnlyArray[ConceptId]
   shacl : String
   definition : String
+  backlinks : ReadOnlyArray[ConceptBacklink]
 }
 
 ///|
@@ -514,6 +540,119 @@ pub extend ConceptCard with Eq::{equal, not_equal}
 
 ///|
 pub extend ConceptCard with @debug.Debug::{to_repr}
+
+///|
+/// Identifier of a Prose Term Audit finding in the Data Dictionary workbench.
+#derive(Eq, Debug)
+pub(all) enum TermAuditId {
+  AuditDeprecatedCc
+  AuditUnlinkedMaskedPan
+  AuditUnlinkedIdempotency
+}
+
+///|
+pub extend TermAuditId with Eq::{equal, not_equal}
+
+///|
+pub extend TermAuditId with @debug.Debug::{to_repr}
+
+///|
+/// Classification of a Prose Term Audit item.
+#derive(Eq, Debug)
+pub(all) enum AuditKind {
+  DeprecatedSynonym(target~ : ConceptId)
+  UnlinkedMention(target~ : ConceptId)
+}
+
+///|
+pub extend AuditKind with Eq::{equal, not_equal}
+
+///|
+pub extend AuditKind with @debug.Debug::{to_repr}
+
+///|
+/// One Prose Term Audit item surfaced in the Data Dictionary companion.
+#derive(Eq, Debug)
+pub struct TermAuditItem {
+  id : TermAuditId
+  mention : String
+  location : String
+  item : WorkflowItemId
+  doc : ReviewDocId
+  kind : AuditKind
+  resolved : Bool
+}
+
+///|
+pub extend TermAuditItem with Eq::{equal, not_equal}
+
+///|
+pub extend TermAuditItem with @debug.Debug::{to_repr}
+
+///|
+/// Identifier of a preview OKF Knowledge Base document.
+#derive(Eq, Debug)
+pub(all) enum KbDocId {
+  KbPciRunbook
+  KbAdrMasking
+  KbLedgerSpec
+  KbSddPolicy
+}
+
+///|
+pub extend KbDocId with Eq::{equal, not_equal}
+
+///|
+pub extend KbDocId with @debug.Debug::{to_repr}
+
+///|
+/// Classification of a Knowledge Base document.
+#derive(Eq, Debug)
+pub(all) enum KbDocKind {
+  KbRunbook
+  KbAdr
+  KbSpec
+  KbPolicy
+}
+
+///|
+pub extend KbDocKind with Eq::{equal, not_equal}
+
+///|
+pub extend KbDocKind with @debug.Debug::{to_repr}
+
+///|
+pub fn KbDocKind::label(self : KbDocKind) -> String {
+  match self {
+    KbRunbook => "Runbook"
+    KbAdr => "ADR"
+    KbSpec => "Spec"
+    KbPolicy => "Policy"
+  }
+}
+
+///|
+/// One local or mounted OKF Knowledge Base document.
+#derive(Eq, Debug)
+pub struct KbDocument {
+  id : KbDocId
+  title : String
+  path : String
+  kind : KbDocKind
+  source : KbSourceFilter
+  trust_tier : String
+  summary : String
+  paragraphs : ReadOnlyArray[ReadOnlyArray[ProseSpan]]
+  source_lines : ReadOnlyArray[String]
+  links : ReadOnlyArray[KbDocId]
+  concepts : ReadOnlyArray[ConceptId]
+}
+
+///|
+pub extend KbDocument with Eq::{equal, not_equal}
+
+///|
+pub extend KbDocument with @debug.Debug::{to_repr}
 
 ///|
 /// A document inside the Review narrative reading packet.
@@ -692,6 +831,8 @@ pub struct MockupWorkspace {
   priv active_concept : ConceptId
   priv review_tab : ReviewTab
   priv review_decisions : ReadOnlyArray[(WorkflowItemId, ReviewDecision)]
+  priv local_concepts : ReadOnlyArray[ConceptCard]
+  priv accepted_audits : ReadOnlyArray[TermAuditId]
 }
 
 ///|
@@ -1050,6 +1191,8 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
     active_concept: DeprecatedCc,
     review_tab: ConceptPeek,
     review_decisions: [],
+    local_concepts: [],
+    accepted_audits: [],
   }
 }
 
@@ -1462,7 +1605,7 @@ fn seed_iri(text : String) -> ConceptIri {
 }
 
 ///|
-/// Returns RDF concept metadata for inline dictionary inspection in Review.
+/// Returns RDF concept metadata for built-in concepts.
 pub fn concept_card(id : ConceptId) -> ConceptCard {
   match id {
     Pan =>
@@ -1471,30 +1614,527 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
         label: "Credit Card Number (PAN)",
         deprecated: false,
         iri: seed_iri("https://org.example/dict#CreditCardNumber"),
-        graph: "org-finance-v2.ttl · PCI Restricted",
-        shacl: "Must be tokenized via Vault before logging or telemetry export.",
+        graph: "<urn:acme:pci:v2> · PCI Restricted",
+        graph_filter: MountedPciGraph,
+        access: ReadOnly,
+        alt_labels: ["Primary Account Number", "PAN"],
+        broader: [PaymentMethod],
+        narrower: [MaskedPan],
+        related: [AuditEvent],
+        shacl: "Must be tokenized via Vault or masked to last 4 digits before logging or telemetry export.",
         definition: "Primary Account Number identifying a payment card. Raw PAN digits must never appear in logs.",
+        backlinks: [
+          {
+            item: ChgMask,
+            doc: Spec,
+            label: "mask-card-numbers-in-logs · LOG-014",
+          },
+          {
+            item: Int3ds,
+            doc: Spec,
+            label: "3ds2-challenge-orchestration · SCA-002",
+          },
+          {
+            item: ChgVault,
+            doc: Spec,
+            label: "pci-vault-bootstrap · VLT-001",
+          },
+        ],
+      }
+    MaskedPan =>
+      {
+        id: MaskedPan,
+        label: "Masked PAN",
+        deprecated: false,
+        iri: seed_iri("https://org.example/dict#MaskedPan"),
+        graph: "<urn:acme:pci:v2> · PCI Restricted",
+        graph_filter: MountedPciGraph,
+        access: ReadOnly,
+        alt_labels: ["Last-4 PAN", "Redacted PAN"],
+        broader: [Pan],
+        narrower: [],
+        related: [AuditEvent],
+        shacl: "Pattern ^\\*{12}[0-9]{4}$ or [REDACTED-PAN] literal; never stores BIN + trailing digits together.",
+        definition: "Non-reversible representation of a Credit Card Number retaining at most the final four digits for support diagnostics.",
+        backlinks: [
+          {
+            item: ChgMask,
+            doc: Adr,
+            label: "mask-card-numbers-in-logs · ADR-0015",
+          },
+        ],
+      }
+    PaymentMethod =>
+      {
+        id: PaymentMethod,
+        label: "Payment Method",
+        deprecated: false,
+        iri: seed_iri("https://org.example/dict#PaymentMethod"),
+        graph: "<urn:acme:pci:v2> · PCI Restricted",
+        graph_filter: MountedPciGraph,
+        access: ReadOnly,
+        alt_labels: ["Funding Instrument"],
+        broader: [],
+        narrower: [Pan],
+        related: [IdempotencyKey],
+        shacl: "Every payment instrument must declare PCI sensitivity tier and tokenization strategy.",
+        definition: "Customer-authorized instrument used to settle or refund a payment transaction.",
+        backlinks: [
+          {
+            item: ChgRefund,
+            doc: Proposal,
+            label: "idempotent-refund-posting · Proposal",
+          },
+        ],
       }
     DeprecatedCc =>
       {
         id: DeprecatedCc,
         label: "CC# (Deprecated Alias)",
         deprecated: true,
-        iri: seed_iri("https://org.example/dict#CreditCardNumber"),
-        graph: "skos:altLabel · deprecated -> Credit Card Number",
+        iri: seed_iri("https://org.example/dict#DeprecatedCcAlias"),
+        graph: "<urn:acme:pci:v2> · skos:altLabel (deprecated)",
+        graph_filter: MountedPciGraph,
+        access: ReadOnly,
+        alt_labels: ["CC#", "Card #"],
+        broader: [],
+        narrower: [],
+        related: [Pan],
         shacl: "Rego rule org/pci-dict flags 'CC#' and offers a one-click fix to canonical 'Credit Card Number'.",
         definition: "Legacy shorthand replaced by Credit Card Number (PAN) in Data Dictionary v2.1.",
+        backlinks: [
+          {
+            item: ChgMask,
+            doc: Spec,
+            label: "mask-card-numbers-in-logs · LOG-019",
+          },
+        ],
       }
     AuditEvent =>
       {
         id: AuditEvent,
         label: "Redaction Audit Event",
         deprecated: false,
-        iri: seed_iri("https://org.example/dict#RedactionAuditEvent"),
-        graph: "org-sec-v1.ttl · Audit Trail",
+        iri: seed_iri("https://org.example/local/payments#RedactionAuditEvent"),
+        graph: "<urn:mc:local:payments> · Local Turtle",
+        graph_filter: LocalPaymentsGraph,
+        access: LocalWritable,
+        alt_labels: ["Sanitization Event"],
+        broader: [],
+        narrower: [],
+        related: [Pan, MaskedPan],
         shacl: "Structured log event recording field path and redaction policy version without sensitive payload.",
         definition: "Tamper-evident record emitted whenever the gateway intercepts a PCI-classified token.",
+        backlinks: [
+          {
+            item: ChgMask,
+            doc: Spec,
+            label: "mask-card-numbers-in-logs · LOG-014",
+          },
+          {
+            item: ChgRefund,
+            doc: Spec,
+            label: "idempotent-refund-posting · REF-004",
+          },
+        ],
       }
+    IdempotencyKey =>
+      {
+        id: IdempotencyKey,
+        label: "Idempotency Key",
+        deprecated: false,
+        iri: seed_iri("https://org.example/local/payments#IdempotencyKey"),
+        graph: "<urn:mc:local:payments> · Local Turtle",
+        graph_filter: LocalPaymentsGraph,
+        access: LocalWritable,
+        alt_labels: ["Deduplication Key"],
+        broader: [],
+        narrower: [],
+        related: [PaymentMethod, AuditEvent],
+        shacl: "UUIDv7 or 32..64 hex token scoped per merchant + endpoint, retained for >= 24 hours.",
+        definition: "Client-supplied key ensuring retried refund or capture commands execute at most once.",
+        backlinks: [
+          {
+            item: ChgRefund,
+            doc: Spec,
+            label: "idempotent-refund-posting · REF-004",
+          },
+        ],
+      }
+    LocalConcept(n) =>
+      {
+        id: LocalConcept(n),
+        label: "Local Concept \{n}",
+        deprecated: false,
+        iri: seed_iri("https://org.example/local/payments#local-\{n}"),
+        graph: "<urn:mc:local:payments> · Local Turtle",
+        graph_filter: LocalPaymentsGraph,
+        access: LocalWritable,
+        alt_labels: [],
+        broader: [],
+        narrower: [],
+        related: [],
+        shacl: "Local workspace concept (no org SHACL override).",
+        definition: "User-defined local workspace concept.",
+        backlinks: [],
+      }
+  }
+}
+
+///|
+fn slugify_concept_label(label : String) -> String {
+  let buf = StringBuilder()
+  let mut last_dash = false
+  for ch in label {
+    if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
+      buf.write_char(ch)
+      last_dash = false
+    } else if ch >= 'A' && ch <= 'Z' {
+      buf.write_char(Int32::unsafe_to_char(ch.to_int() + 32))
+      last_dash = false
+    } else if !last_dash && buf.to_string().length() > 0 {
+      buf.write_char('-')
+      last_dash = true
+    }
+  }
+  let raw = buf.to_string().trim_end(chars="-").to_owned()
+  if raw.is_empty() {
+    "concept"
+  } else {
+    raw
+  }
+}
+
+///|
+fn escape_rdf_literal(text : String) -> String {
+  text.replace_all(old="\\", new="\\\\").replace_all(old="\"", new="\\\"")
+}
+
+///|
+/// Serializes one dictionary concept into valid Turtle (TTL).
+pub fn ConceptCard::to_turtle(
+  self : ConceptCard,
+  lookup : (ConceptId) -> ConceptCard?,
+) -> String {
+  let lines : Array[String] = [
+    "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+    "@prefix sh: <http://www.w3.org/ns/shacl#> .",
+    "",
+    "# Graph: \{self.graph}",
+    "<\{self.iri.as_str()}> a skos:Concept ;",
+    "  skos:prefLabel \"\{escape_rdf_literal(self.label)}\"@en ;",
+    "  skos:definition \"\{escape_rdf_literal(self.definition)}\"@en ;",
+  ]
+  for alt in self.alt_labels {
+    lines.push("  skos:altLabel \"\{escape_rdf_literal(alt)}\"@en ;")
+  }
+  for b in self.broader {
+    if lookup(b) is Some(target) {
+      lines.push("  skos:broader <\{target.iri.as_str()}> ;")
+    }
+  }
+  for n in self.narrower {
+    if lookup(n) is Some(target) {
+      lines.push("  skos:narrower <\{target.iri.as_str()}> ;")
+    }
+  }
+  for r in self.related {
+    if lookup(r) is Some(target) {
+      lines.push("  skos:related <\{target.iri.as_str()}> ;")
+    }
+  }
+  if self.deprecated {
+    lines.push("  owl:deprecated true ;")
+  }
+  lines.push("  sh:description \"\{escape_rdf_literal(self.shacl)}\"@en .")
+  lines.join("\n")
+}
+
+///|
+/// Serializes one dictionary concept into JSON-LD.
+pub fn ConceptCard::to_json_ld(
+  self : ConceptCard,
+  lookup : (ConceptId) -> ConceptCard?,
+) -> String {
+  let related_iris = self.related
+    .iter()
+    .filter_map(id => lookup(id).map(c => "\"\{c.iri.as_str()}\""))
+    .to_array()
+    .join(", ")
+  let lines : Array[String] = [
+    "{",
+    "  \"@context\": {",
+    "    \"skos\": \"http://www.w3.org/2004/02/skos/core#\",",
+    "    \"sh\": \"http://www.w3.org/ns/shacl#\",",
+    "    \"owl\": \"http://www.w3.org/2002/07/owl#\"",
+    "  },",
+    "  \"@id\": \"\{self.iri.as_str()}\",",
+    "  \"@type\": \"skos:Concept\",",
+    "  \"skos:prefLabel\": \"\{escape_rdf_literal(self.label)}\",",
+    "  \"skos:definition\": \"\{escape_rdf_literal(self.definition)}\",",
+    "  \"owl:deprecated\": \{self.deprecated},",
+    "  \"sh:description\": \"\{escape_rdf_literal(self.shacl)}\",",
+    "  \"skos:related\": [\{related_iris}]",
+    "}",
+  ]
+  lines.join("\n")
+}
+
+///|
+/// All seeded plus user-authored local concepts in this workspace.
+pub fn MockupWorkspace::all_concepts(
+  self : MockupWorkspace,
+) -> ReadOnlyArray[ConceptCard] {
+  let seeded : Array[ConceptCard] = [
+    concept_card(Pan),
+    concept_card(MaskedPan),
+    concept_card(PaymentMethod),
+    concept_card(DeprecatedCc),
+    concept_card(AuditEvent),
+    concept_card(IdempotencyKey),
+  ]
+  for local_c in self.local_concepts {
+    seeded.push(local_c)
+  }
+  ReadOnlyArray::from_array(seeded)
+}
+
+///|
+/// Looks up a concept card by ID, including local workspace concepts.
+pub fn MockupWorkspace::concept(
+  self : MockupWorkspace,
+  id : ConceptId,
+) -> ConceptCard? {
+  self.all_concepts().iter().find_first(c => c.id == id)
+}
+
+///|
+/// Adds a validated local concept to `<urn:mc:local:payments>` and focuses it.
+pub fn MockupWorkspace::add_local_concept(
+  self : MockupWorkspace,
+  label : ConceptLabel,
+  definition : ConceptDefinition,
+) -> MockupWorkspace {
+  let next_idx = self.local_concepts.length() + 1
+  let id = LocalConcept(next_idx)
+  let slug = slugify_concept_label(label.as_str())
+  let iri = seed_iri("https://org.example/local/payments#\{slug}-\{next_idx}")
+  let card : ConceptCard = {
+    id,
+    label: label.as_str(),
+    deprecated: false,
+    iri,
+    graph: "<urn:mc:local:payments> · Local Turtle",
+    graph_filter: LocalPaymentsGraph,
+    access: LocalWritable,
+    alt_labels: [],
+    broader: [],
+    narrower: [],
+    related: [AuditEvent],
+    shacl: "Local workspace SKOS term authored in preview state.",
+    definition: definition.as_str(),
+    backlinks: [],
+  }
+  {
+    ..self,
+    local_concepts: ReadOnlyArray::from_array([..self.local_concepts, card]),
+    active_concept: id,
+  }
+}
+
+///|
+/// Returns the live Prose Term Audit items synced with workspace findings.
+pub fn MockupWorkspace::term_audits(
+  self : MockupWorkspace,
+) -> ReadOnlyArray[TermAuditItem] {
+  let cc_fixed = match self.item(ChgMask) {
+    Some(item) => item.warnings.is_zero()
+    None => true
+  }
+  let accepted = (id : TermAuditId) => self.accepted_audits.contains(id)
+  [
+    {
+      id: AuditDeprecatedCc,
+      mention: "CC#",
+      location: "mask-card-numbers-in-logs · LOG-019",
+      item: ChgMask,
+      doc: Spec,
+      kind: DeprecatedSynonym(target=Pan),
+      resolved: cc_fixed,
+    },
+    {
+      id: AuditUnlinkedMaskedPan,
+      mention: "last four digits",
+      location: "mask-card-numbers-in-logs · ADR-0015",
+      item: ChgMask,
+      doc: Adr,
+      kind: UnlinkedMention(target=MaskedPan),
+      resolved: accepted(AuditUnlinkedMaskedPan),
+    },
+    {
+      id: AuditUnlinkedIdempotency,
+      mention: "idempotency key",
+      location: "idempotent-refund-posting · REF-004",
+      item: ChgRefund,
+      doc: Spec,
+      kind: UnlinkedMention(target=IdempotencyKey),
+      resolved: accepted(AuditUnlinkedIdempotency),
+    },
+  ]
+}
+
+///|
+/// Resolves one Prose Term Audit item (normalizing `CC#` across all perspectives
+/// or accepting an unlinked term mention).
+pub fn MockupWorkspace::resolve_term_audit(
+  self : MockupWorkspace,
+  audit_id : TermAuditId,
+) -> MockupWorkspace {
+  match audit_id {
+    AuditDeprecatedCc => self.select_item(ChgMask).normalize_deprecated_term()
+    AuditUnlinkedMaskedPan | AuditUnlinkedIdempotency =>
+      if self.accepted_audits.contains(audit_id) {
+        self
+      } else {
+        {
+          ..self,
+          accepted_audits: ReadOnlyArray::from_array(
+            [..self.accepted_audits, audit_id],
+          ),
+        }
+      }
+  }
+}
+
+///|
+/// Returns the seeded OKF Knowledge Base documents (local + mounted read-only).
+pub fn kb_documents() -> ReadOnlyArray[KbDocument] {
+  let pci_p1 : ReadOnlyArray[ProseSpan] = [
+    Plain("PCI-DSS 3.4 prohibits storing raw "),
+    Term(Pan, "Credit Card Number", deprecated=false),
+    Plain(" values in application or gateway logs. Services must emit a "),
+    Term(MaskedPan, "Masked PAN", deprecated=false),
+    Plain(" alongside a "),
+    Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+    Plain("."),
+  ]
+  let adr_p1 : ReadOnlyArray[ProseSpan] = [
+    Plain("ADR-0015 standardizes "),
+    Term(MaskedPan, "Masked PAN", deprecated=false),
+    Plain(
+      " rendering (`************4242`) so on-call engineers correlate gateway retries without exposing ",
+    ),
+    Term(Pan, "Credit Card Number", deprecated=false),
+    Plain(" digits."),
+  ]
+  let ledger_p1 : ReadOnlyArray[ProseSpan] = [
+    Plain("Refund postings require a merchant-scoped "),
+    Term(IdempotencyKey, "Idempotency Key", deprecated=false),
+    Plain(" bound to the original "),
+    Term(PaymentMethod, "Payment Method", deprecated=false),
+    Plain(" and audited via "),
+    Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+    Plain("."),
+  ]
+  let policy_p1 : ReadOnlyArray[ProseSpan] = [
+    Plain(
+      "Policy pack `org/pci-dict` enforces canonical terminology from `<urn:acme:pci:v2>`, flagging legacy ",
+    ),
+    Term(DeprecatedCc, "CC#", deprecated=true),
+    Plain(" aliases in EARS specs before Verify Gate sign-off."),
+  ]
+  [
+    {
+      id: KbPciRunbook,
+      title: "PCI Log Redaction Runbook",
+      path: "mounts/org-kb/pci-log-redaction.md",
+      kind: KbRunbook,
+      source: MountedRo,
+      trust_tier: "Mounted Org (RO)",
+      summary: "Operational standard for sanitizing payment card telemetry across gateway services.",
+      paragraphs: [pci_p1],
+      source_lines: [
+        "---",
+        "id: KB-PCI-34",
+        "source: urn:acme:kb:pci-v2",
+        "trust: mounted-readonly",
+        "---",
+        "# PCI Log Redaction Runbook",
+        "",
+        spans_plain_text(pci_p1),
+      ],
+      links: [KbAdrMasking, KbSddPolicy],
+      concepts: [Pan, MaskedPan, AuditEvent],
+    },
+    {
+      id: KbAdrMasking,
+      title: "ADR-0015: Last-4 PAN Masking",
+      path: "intent/decisions/ADR-0015-last4-masking.md",
+      kind: KbAdr,
+      source: LocalOkf,
+      trust_tier: "Local OKF (Verified)",
+      summary: "Records why gateway logs retain last-4 masked PAN tokens rather than opaque hashes.",
+      paragraphs: [adr_p1],
+      source_lines: [
+        "---",
+        "id: ADR-0015",
+        "status: accepted",
+        "---",
+        "# ADR-0015: Last-4 PAN Masking",
+        "",
+        spans_plain_text(adr_p1),
+      ],
+      links: [KbPciRunbook],
+      concepts: [MaskedPan, Pan],
+    },
+    {
+      id: KbLedgerSpec,
+      title: "Idempotent Refund Ledger Spec",
+      path: "openspec/changes/idempotent-refund-posting/specs/refunds/spec.md",
+      kind: KbSpec,
+      source: LocalOkf,
+      trust_tier: "Local OKF (In Review)",
+      summary: "Exactly-once refund posting invariants keyed by Idempotency Key.",
+      paragraphs: [ledger_p1],
+      source_lines: [
+        "---",
+        "id: SPEC-REFUND-004",
+        "status: verify-gate",
+        "---",
+        "# Idempotent Refund Ledger Spec",
+        "",
+        spans_plain_text(ledger_p1),
+      ],
+      links: [KbSddPolicy],
+      concepts: [IdempotencyKey, PaymentMethod, AuditEvent],
+    },
+    {
+      id: KbSddPolicy,
+      title: "Org SDD & Rego Policy Pack",
+      path: "mounts/org-policy/pci-dict.rego",
+      kind: KbPolicy,
+      source: MountedRo,
+      trust_tier: "Mounted Policy (RO)",
+      summary: "Enforces EARS compliance, Scorecard floor >= 85, and canonical SKOS dictionary terms.",
+      paragraphs: [policy_p1],
+      source_lines: [
+        "package org.pci_dict",
+        "",
+        "# \{spans_plain_text(policy_p1)}",
+        "deny[msg] { contains(input.text, \"CC#\") }",
+      ],
+      links: [KbPciRunbook, KbLedgerSpec],
+      concepts: [DeprecatedCc, Pan],
+    },
+  ]
+}
+
+///|
+pub fn kb_document(id : KbDocId) -> KbDocument {
+  match kb_documents().iter().find_first(doc => doc.id == id) {
+    Some(doc) => doc
+    None => kb_documents()[0]
   }
 }
 

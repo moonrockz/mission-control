@@ -243,6 +243,28 @@ pub struct Model {
   read_mode : ReadMode
   /// Active document ID inside the Review reading packet.
   review_doc : ReviewDocId
+  /// Active view inside the Knowledge perspective (`Dictionary` or `KnowledgeBase`).
+  knowledge_view : KnowledgeView
+  /// Active named graph filter in Data Dictionary.
+  dict_graph : NamedGraphFilter
+  /// Active serialization display format in Data Dictionary.
+  dict_format : DictFormat
+  /// Search query in Data Dictionary.
+  dict_query : String
+  /// Draft label for adding a local SKOS concept.
+  dict_draft_label : String
+  /// Draft definition for adding a local SKOS concept.
+  dict_draft_def : String
+  /// Validation message for the local concept form, if any.
+  dict_draft_error : String?
+  /// Active source filter in Knowledge Base.
+  kb_source : KbSourceFilter
+  /// Search query in Knowledge Base.
+  kb_query : String
+  /// Selected document in Knowledge Base.
+  kb_doc : KbDocId
+  /// Reading mode in Knowledge Base (`KbPreview` or `KbSource`).
+  kb_read_mode : KbReadMode
   /// Persisted color scheme.
   color_scheme : ColorScheme
   /// Persisted light/dark/system appearance override.
@@ -299,6 +321,17 @@ pub fn Model::Model(
     plan_view: Board,
     read_mode: Structured,
     review_doc: Spec,
+    knowledge_view: Dictionary,
+    dict_graph: AllGraphs,
+    dict_format: DictStructured,
+    dict_query: "",
+    dict_draft_label: "",
+    dict_draft_def: "",
+    dict_draft_error: None,
+    kb_source: AllKbSources,
+    kb_query: "",
+    kb_doc: KbPciRunbook,
+    kb_read_mode: KbPreview,
     color_scheme,
     appearance,
     brand,
@@ -329,6 +362,7 @@ fn Model::nav_target(self : Model) -> NavTarget {
     perspective=self.perspective,
     plan_view=self.plan_view,
     review_doc=self.review_doc,
+    knowledge_view=self.knowledge_view,
   )
 }
 
@@ -637,6 +671,34 @@ pub(all) enum Msg {
   ReadModeChosen(ReadMode)
   /// Selects a document in the Review reading packet.
   ReviewDocChosen(ReviewDocId)
+  /// Switches between Data Dictionary and Knowledge Base inside Knowledge.
+  KnowledgeViewChosen(KnowledgeView)
+  /// Filters Data Dictionary concepts by named graph.
+  DictGraphChosen(NamedGraphFilter)
+  /// Switches Data Dictionary reader format (`Structured`, `Turtle`, `JSON-LD`).
+  DictFormatChosen(DictFormat)
+  /// Updates the Data Dictionary concept search filter.
+  DictQueryChanged(String)
+  /// Updates the local concept draft label input.
+  DictDraftLabelChanged(String)
+  /// Updates the local concept draft definition input.
+  DictDraftDefChanged(String)
+  /// Validates and creates a new local SKOS concept in preview state.
+  DictConceptSubmitted
+  /// Resolves a Prose Term Audit item (normalizing `CC#` or accepting an unlinked term).
+  TermAuditResolved(TermAuditId)
+  /// Jumps straight to `Knowledge -> Data Dictionary` focused on one concept.
+  OpenConceptInDictionary(ConceptId)
+  /// Jumps from a Dictionary backlink straight to the workflow item and document in Review.
+  OpenBacklinkInReview(WorkflowItemId, ReviewDocId)
+  /// Filters Knowledge Base documents by source (`All`, `Local OKF`, `Mounted RO`).
+  KbSourceChosen(KbSourceFilter)
+  /// Updates the Knowledge Base search query.
+  KbQueryChanged(String)
+  /// Selects a Knowledge Base document.
+  KbDocChosen(KbDocId)
+  /// Switches Knowledge Base document reading mode (`Preview` or `Source`).
+  KbReadModeChosen(KbReadMode)
   /// Toggles the read marker on a Review reading packet document.
   ToggleDocRead(ReviewDocId)
   /// Switches the right Reading Companion tab in Review.
@@ -1089,6 +1151,7 @@ fn Model::apply_history(
     perspective: target.perspective,
     plan_view: target.plan_view,
     review_doc: target.review_doc,
+    knowledge_view: target.knowledge_view,
     settings: Closed,
     history: next_history,
   }
@@ -1551,6 +1614,109 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let history = model.history.push(target)
       ({ ..model, review_doc, history, }, [])
     }
+    KnowledgeViewChosen(knowledge_view) => {
+      let target : NavTarget = { ..model.nav_target(), knowledge_view, }
+      let history = model.history.push(target)
+      ({ ..model, knowledge_view, history, }, [])
+    }
+    DictGraphChosen(dict_graph) => ({ ..model, dict_graph, }, [])
+    DictFormatChosen(dict_format) => ({ ..model, dict_format, }, [])
+    DictQueryChanged(dict_query) => ({ ..model, dict_query, }, [])
+    DictDraftLabelChanged(dict_draft_label) =>
+      ({ ..model, dict_draft_label, dict_draft_error: None, }, [])
+    DictDraftDefChanged(dict_draft_def) =>
+      ({ ..model, dict_draft_def, dict_draft_error: None, }, [])
+    DictConceptSubmitted =>
+      match
+        (
+          ConceptLabel::parse(model.dict_draft_label),
+          ConceptDefinition::parse(model.dict_draft_def),
+        ) {
+        (Some(label), Some(definition)) => {
+          let next = model.update_active_mockup(ws => {
+            ws.add_local_concept(label, definition)
+          })
+          let next_graph = if next.dict_graph == MountedPciGraph {
+            AllGraphs
+          } else {
+            next.dict_graph
+          }
+          (
+            {
+              ..next,
+              dict_graph: next_graph,
+              dict_draft_label: "",
+              dict_draft_def: "",
+              dict_draft_error: None,
+            },
+            [],
+          )
+        }
+        (None, _) =>
+          (
+            {
+              ..model,
+              dict_draft_error: Some(
+                "Enter a concept label (1–60 characters).",
+              ),
+            },
+            [],
+          )
+        (_, None) =>
+          (
+            {
+              ..model,
+              dict_draft_error: Some(
+                "Enter a concept definition (1–240 characters).",
+              ),
+            },
+            [],
+          )
+      }
+    TermAuditResolved(audit_id) =>
+      (model.update_active_mockup(ws => ws.resolve_term_audit(audit_id)), [])
+    OpenConceptInDictionary(concept_id) => {
+      let base = model.update_active_mockup(ws => {
+        ws.close_inspector().select_concept(concept_id)
+      })
+      let target : NavTarget = {
+        ..base.nav_target(),
+        perspective: Knowledge,
+        knowledge_view: Dictionary,
+      }
+      let history = base.history.push(target)
+      (
+        {
+          ..base,
+          perspective: Knowledge,
+          knowledge_view: Dictionary,
+          dict_graph: AllGraphs,
+          dict_query: "",
+          settings: Closed,
+          history,
+        },
+        [],
+      )
+    }
+    OpenBacklinkInReview(item_id, review_doc) => {
+      let base = model.update_active_mockup(ws => {
+        ws.close_inspector().select_item(item_id)
+      })
+      let target : NavTarget = {
+        ..base.nav_target(),
+        perspective: Review,
+        review_doc,
+      }
+      let history = base.history.push(target)
+      (
+        { ..base, perspective: Review, review_doc, settings: Closed, history, },
+        [],
+      )
+    }
+    KbSourceChosen(kb_source) => ({ ..model, kb_source, }, [])
+    KbQueryChanged(kb_query) => ({ ..model, kb_query, }, [])
+    KbDocChosen(kb_doc) => ({ ..model, kb_doc, }, [])
+    KbReadModeChosen(kb_read_mode) => ({ ..model, kb_read_mode, }, [])
     ToggleDocRead(doc_id) =>
       (model.update_active_mockup(ws => ws.toggle_doc_read(doc_id)), [])
     ReviewTabChosen(review_tab) =>

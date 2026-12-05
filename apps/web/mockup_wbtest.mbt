@@ -208,6 +208,47 @@ test "workspace summary reflects active item, in-flight items, and live warning 
 }
 
 ///|
+test "data dictionary supports local concepts, RDF serialization, and live Prose Term Audit" {
+  let ws = MockupWorkspace::seed()
+  assert_eq(ws.all_concepts().length(), 6)
+
+  let pan = ws.concept(Pan).unwrap()
+  let ttl = pan.to_turtle(id => ws.concept(id))
+  assert_true(ttl.contains("@prefix skos:"))
+  assert_true(ttl.contains("skos:prefLabel \"Credit Card Number (PAN)\"@en"))
+  assert_true(
+    ttl.contains("skos:broader <https://org.example/dict#PaymentMethod>"),
+  )
+  let jsonld = pan.to_json_ld(id => ws.concept(id))
+  assert_true(jsonld.contains("\"@type\": \"skos:Concept\""))
+  assert_true(
+    jsonld.contains("\"skos:prefLabel\": \"Credit Card Number (PAN)\""),
+  )
+
+  // Authoring a local concept appends it to the local graph and focuses it.
+  let added = ws.add_local_concept(
+    ConceptLabel::parse("Merchant Account").unwrap(),
+    ConceptDefinition::parse("Settlement account for card captures.").unwrap(),
+  )
+  assert_eq(added.all_concepts().length(), 7)
+  assert_eq(added.active_concept(), LocalConcept(1))
+  let created = added.concept(LocalConcept(1)).unwrap()
+  assert_eq(created.label, "Merchant Account")
+  assert_eq(created.access, LocalWritable)
+  assert_true(created.iri.as_str().contains("merchant-account"))
+
+  // Resolving AuditDeprecatedCc clears warnings across the workspace.
+  assert_false(ws.term_audits()[0].resolved)
+  let audited = ws
+    .resolve_term_audit(AuditDeprecatedCc)
+    .resolve_term_audit(AuditUnlinkedMaskedPan)
+  assert_true(audited.term_audits()[0].resolved)
+  assert_true(audited.term_audits()[1].resolved)
+  assert_eq(audited.summary().open_warnings, 0)
+  assert_eq(kb_documents().length(), 4)
+}
+
+///|
 test "review reading packets and read flags are scoped per workflow item and modes share clauses" {
   let ws = MockupWorkspace::seed()
   let mask_spec_file = ws.doc(Spec).unwrap().file

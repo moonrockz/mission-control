@@ -1197,3 +1197,44 @@ test "brand customization and quick appearance cycling emit storage effects and 
   assert_eq(view.model.brand_error, None)
   assert_eq(view.take_page(), [StoreBrand(BrandConfig::default())])
 }
+
+///|
+test "Knowledge perspective navigates Dictionary and KB, adds local concepts, and links with Review" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  ignore(view.take("list_workspaces"))
+
+  // Jump from Review Concept Peek straight into Knowledge -> Data Dictionary.
+  view.send(OpenConceptInDictionary(Pan))
+  assert_eq(view.model.perspective, Knowledge)
+  assert_eq(view.model.knowledge_view, Dictionary)
+  assert_eq(view.model.active_mockup().active_concept(), Pan)
+
+  // Validation rejects empty local concept submission; valid input appends and clears draft.
+  view.send(DictConceptSubmitted)
+  assert_true(view.model.dict_draft_error is Some(_))
+  view.send(DictDraftLabelChanged("Chargeback Window"))
+  view.send(
+    DictDraftDefChanged(
+      "Time window during which an issuer may dispute a capture.",
+    ),
+  )
+  view.send(DictConceptSubmitted)
+  assert_eq(view.model.dict_draft_error, None)
+  assert_eq(view.model.dict_draft_label, "")
+  assert_eq(view.model.active_mockup().active_concept(), LocalConcept(1))
+
+  // Switch to Knowledge Base and navigate Back to Dictionary cleanly.
+  view.send(KnowledgeViewChosen(KnowledgeBase))
+  assert_eq(view.model.knowledge_view, KnowledgeBase)
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.knowledge_view, Dictionary)
+
+  // Jump from a Dictionary backlink into Review for the target item and doc.
+  view.send(OpenBacklinkInReview(ChgRefund, Spec))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.model.active_mockup().selected_item(), ChgRefund)
+  assert_eq(view.model.review_doc, Spec)
+}
