@@ -11,6 +11,9 @@ release in `CHANGELOG.md`.
 The published modules are:
 
 - `moonrockz/mission-control-contracts`
+- `moonrockz/intent`
+- `moonrockz/rdf`
+- `moonrockz/rego`
 - `moonrockz/mission-control-server`
 - `moonrockz/mdc`
 - `moonrockz/ears`
