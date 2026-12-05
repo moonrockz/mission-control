@@ -1,0 +1,43 @@
+---
+name: ui-design
+description: Design, build, refactor, or review Mission Control web UI screens and components in MoonBit, Rabbita, and rui. Routes visual craft to frontend-design, architecture to apps/web/AGENTS.md, and deep Rabbita/rui, accessibility, and SVG/styling idioms to on-demand reference files.
+---
+
+# Mission Control UI Design (`ui-design`)
+
+This skill is the single source of truth for designing, shaping, and implementing user interfaces in `apps/web/` (`moonrockz/mission-control-web`). Keep context focused by reading only the reference files your task needs.
+
+## Progressive disclosure map
+
+Read on demand before designing or editing UI code:
+
+| When your task involves | Read |
+| --- | --- |
+| Visual direction, typography, spatial hierarchy, and aesthetic craft | `.agents/skills/frontend-design/SKILL.md` |
+| Web UI sub-package DAG, purity boundaries, and build/bundle commands | `apps/web/AGENTS.md` |
+| MoonBit DMMF, smart constructors, immutability, and property-based laws | `CODING_STANDARDS.md` |
+| Rabbita TEA patterns, `@rui` components, event types, post-render hooks, and pitfalls | `.agents/skills/ui-design/references/rabbita-rui-guide.md` |
+| Keyboard navigation, ARIA roles, `<dialog>` focus traps, focus recovery, and mobile sheets | `.agents/skills/ui-design/references/accessibility-and-focus.md` |
+| Reusable SVG icons (`apps/web/assets`), CSS theme tokens (`apps/web/theme`), WCAG AA contrast, and `@rui` style overrides | `.agents/skills/ui-design/references/svg-and-styling.md` |
+
+## Design & implementation workflow
+
+1. **Establish visual intent first.** When creating a new screen or reshaping an existing surface, read `.agents/skills/frontend-design/SKILL.md` to choose an intentional visual direction that fits Mission Control's three persisted themes (`Moonrockz`, `Minimal`, `WarmEditorial`) in both `Light` and `Dark` appearances.
+2. **Respect the 6-layer DAG in `apps/web/AGENTS.md`.**
+   - Put tokens and styles in `apps/web/theme`.
+   - Put icons and vector primitives in `apps/web/assets` (never inline raw `icon("M...")` paths in views).
+   - Put reusable components in `apps/web/ui` and diagram views in `apps/web/diagrams`.
+   - Put state, messages, declarative effects, and pure transitions in `apps/web/state` (`step(Model, Msg) -> (Model, ReadOnlyArray[Effect])`).
+   - Put screen views in `plan`, `build`, `review`, `knowledge`, `settings`, or `chrome` with zero `extern "js"`.
+   - Put DOM, storage, pointer drag, clipboard, file picker, and CodeMirror adapters in `apps/web/browser`, and SignalR/Proton RPCs in `apps/web/connection`.
+3. **Keep every user operation unified.** If a control triggers an operation that also belongs in the command palette or keyboard shortcuts, add a variant to `@state.Action`, compute availability once in `Action::enabled`, and dispatch `ActionChosen(action)`.
+4. **Verify accessibility and contrast.**
+   - Every icon is either explicitly decorative (`@assets.decorative_icon`) or labeled with a validated `@assets.AccessibleLabel` (`@assets.labeled_icon`).
+   - Every foreground/background token pair satisfies WCAG AA `>= 4.5:1` across all six `(ColorScheme, Appearance)` pairs.
+   - Every dialog, overlay, splitter, and perspective tab supports full keyboard navigation and predictable focus restoration.
+5. **Verify builds, laws, bundle, and browsers.**
+   - Run `mise exec -- moon check apps/web --deny-warn --target js`.
+   - Run `mise exec -- moon test apps/web --target js` and `mise exec -- moon test tests/web-laws --target js`.
+   - Regenerate and verify the server bundle with `mise run web:bundle` and `mise run validate:web-bundle`.
+   - Run `mise run test:browser` for interactive changes before opening a pull request.
+   - Review the diff against `.agents/skills/code-review/SKILL.md`.

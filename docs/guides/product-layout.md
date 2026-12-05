@@ -111,12 +111,21 @@ The `mission-control` command.
 
 ### `apps/web` (`moonrockz/mission-control-web`)
 
-The Rabbita page.
+The Rabbita web UI module.
 
-- It is JavaScript only (`supported_targets = "js"` in `moon.mod` and
-  `moon.pkg`) and mounts into the element `app`.
-- The server has its script in `pkgs/server/ui/bundle.mbt`
-  (`mise run web:bundle`).
+- It is JavaScript only (`supported_targets = "js"` in `moon.mod` and in every
+  sub-package `moon.pkg`) and mounts into the element `app`.
+- Pure domain, asset, and view sub-packages (`theme`, `assets`, `diagrams`,
+  `ui`, `reconnect`, `state`, `plan`, `build`, `review`, `knowledge`,
+  `settings`, `chrome`) contain zero `extern "js"` bindings.
+- Imperative boundaries live exclusively in `connection` (sole owner of
+  SignalR, Proton, and HTTP) and `browser` (DOM, `localStorage`, focus,
+  clipboard, drag splitters, shortcuts, CodeMirror host, file picker, and token
+  redemption).
+- The root package (`apps/web`) is a thin executable shell wiring `main.mbt`
+  and `app.mbt`; property-based domain laws live in `tests/web-laws/`.
+- The server embeds its minified script in `pkgs/server/ui/bundle.mbt`
+  (`mise run web:bundle`). See [apps/web/AGENTS.md](../../apps/web/AGENTS.md).
 
 ### `apps/desktop` (`moonrockz/mission-control-desktop`)
 

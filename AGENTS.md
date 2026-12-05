@@ -11,7 +11,9 @@ Keep context focused by reading these references when your task enters their are
 | Writing, designing, or refactoring MoonBit code, tests, or `.mbtx` scripts | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 | MoonBit language syntax, `moon` / `moon ide` tooling, or `.mbt.md` / `.mbtx` conventions | [.agents/skills/moonbit-agent-guide/SKILL.md](.agents/skills/moonbit-agent-guide/SKILL.md) |
 | Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) |
-| Designing or reshaping web UI, visual layout, or typography | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
+| Working inside `apps/web/` (Rabbita UI sub-packages, purity, SVG assets, bundle) | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
+| Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
+| Visual direction, typography, and aesthetic craft for web UI | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
 | Repository layout and module overview | [README.md](README.md) |
 | Module responsibilities, target rules, ports, and workspace boundaries | [docs/guides/product-layout.md](docs/guides/product-layout.md) |
 | Releases, versioning, publish lists, and tools CLI releases | [docs/guides/release-process.md](docs/guides/release-process.md) |
@@ -35,6 +37,8 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 ## Pre-push checks
 
 `mise run lint` and `mise run validate` must pass before a push. `mise run test:browser` runs the OKF browser store checks, the checks of the web UI and the Rego policy modules in headless Chromium, WebKit and Firefox (`-- --install` installs the three browsers first). `mise run test:launch` runs the launch scenarios with the real `mission-control` command, native and wasm; `mise run test` does not run them. `mise run test:rego-wasm` runs Rego policy modules in the OPA SDKs for npm and Java and compares them with `opa build`; `mise run test` does not run it. The git hooks are managed by [lefthook](https://lefthook.dev/) and defined in `lefthook.yml`. Install them once with `mise run hooks:install`. The pre-commit hook runs `moon fmt --check` and `moon check --deny-warn`. The pre-push hook runs lint, validate and test. `mise run check` runs lint, validate, test, test:launch, test:rego-wasm and build, which is what CI runs.
+
+`apps/web/assets/svg.generated.mbt` and `apps/web/theme/page_css.generated.mbt` embed the real `.svg` and `.css` source files (`apps/web/assets/svg/` and `apps/web/theme/styles/page.css`) via `moonbit-community/embed@0.1.7`. Run `mise run web:assets` after changing those source files (`mise run web:bundle` runs it automatically, and `mise run validate` checks freshness via `mise run validate:web-assets`). Do not edit the `.generated.mbt` files by hand.
 
 `pkgs/server/ui/bundle.mbt` is the minified script of `apps/web`. `mise run web:bundle` makes it. Run it after each change of `apps/web`, of a package that it uses, or of the MoonBit or Bun version, and commit the file with the change. `mise run validate` fails when the file is old. A comment can also change the script, because it has the line numbers of some calls. Do not edit the file, and do not merge it by hand: run the task again. The task also writes the page icon into `pkgs/server/ui/icon.mbt`, from `docs/assets/brand/icons/favicon-32.png`.
 
@@ -69,6 +73,22 @@ Review each change against [CODING_STANDARDS.md](CODING_STANDARDS.md) and this f
 | Grok Build | `code-review` skill | `.grok/skills/code-review/SKILL.md` |
 | OpenCode | `.opencode/agents/code-reviewer.md` | `.opencode/skills/code-review/SKILL.md` |
 | Muse | `code-review` skill | `.agents/skills/code-review/SKILL.md` |
+
+## UI design agent
+
+For web UI work in `apps/web/`, read [apps/web/AGENTS.md](apps/web/AGENTS.md) and [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md). `.agents/skills/ui-design/SKILL.md` is the single source of truth for Mission Control UI engineering (routing visual craft to `.agents/skills/frontend-design/SKILL.md` and deep Rabbita/`@rui`, accessibility, and SVG/styling guidance to `.agents/skills/ui-design/references/*`). Every agent wrapper and per-tool skill only points to those files; change rules only in `apps/web/AGENTS.md` and `.agents/skills/ui-design/`.
+
+| Agent | UI designer agent | UI design skill |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/ui-designer.md` | `.claude/skills/ui-design/SKILL.md` |
+| Codex | `.codex/agents/ui-designer.toml` | `.agents/skills/ui-design/SKILL.md` |
+| Cursor | `.cursor/agents/ui-designer.md` | `.cursor/skills/ui-design/SKILL.md` |
+| GitHub Copilot | `.github/agents/ui-designer.agent.md` | `.github/skills/ui-design/SKILL.md` |
+| Antigravity | `ui-design` skill | `.agents/skills/ui-design/SKILL.md` |
+| Gemini CLI | `ui-design` skill | `.gemini/skills/ui-design/SKILL.md` |
+| Grok Build | `ui-design` skill | `.grok/skills/ui-design/SKILL.md` |
+| OpenCode | `.opencode/agents/ui-designer.md` | `.opencode/skills/ui-design/SKILL.md` |
+| Muse | `ui-design` skill | `.agents/skills/ui-design/SKILL.md` |
 
 ## Working documents
 
