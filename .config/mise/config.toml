@@ -168,15 +168,19 @@ run = [
 ]
 
 [tasks."build:release"]
-description = "Build the release outputs (4 cross-built native binaries, 2 wasm files) and pack them into dist/. Pack needs the windows-x64 binary from build:windows"
+description = "Build the release outputs (5 native binaries with zig, 2 wasm files) and pack them into dist/. Pack needs the windows-x64 binary from build:windows in _build/binaries/"
 run = "moonx scripts/dist.mbtx"
 
+[tasks."build:binary"]
+description = "Build the native binary of one target into _build/binaries/TARGET/ (args: TARGET [tools]; windows-x64 on a Windows host only)"
+run = "moonx scripts/dist.mbtx build-binary"
+
 [tasks."build:windows"]
-description = "Build the windows-x64 binary natively (Windows host only)"
-run = "moonx scripts/dist.mbtx build-windows"
+description = "Build the windows-x64 binary natively into _build/binaries/ (Windows host only)"
+run = "moonx scripts/dist.mbtx build-binary windows-x64"
 
 [tasks."release:assets"]
-description = "Pack the built release outputs into dist/ (archives, the CLI and the Rego engine as wasm files, checksums.txt)"
+description = "Pack the built release outputs into dist/ (archives of the binaries in _build/binaries/, the CLI and the Rego engine as wasm files, checksums.txt)"
 run = "moonx scripts/dist.mbtx pack"
 
 [tasks."release:desktop"]
@@ -264,12 +268,12 @@ description = "Run the published moonx CLI with bounded retries for registry ass
 run = "moonx scripts/publish.mbtx verify-cli"
 
 [tasks."build:tools"]
-description = "Build the tools CLI release outputs (4 cross-built native binaries) and pack them into dist-tools/. Pack needs the windows-x64 binary from build:tools-windows"
+description = "Build the tools CLI release outputs (4 native binaries with zig) and pack them into dist-tools/. Pack needs the windows-x64 binary from build:tools-windows in _build/binaries/"
 run = "moonx scripts/dist.mbtx tools"
 
 [tasks."build:tools-windows"]
-description = "Build the windows-x64 binary of the tools CLI natively (Windows host only)"
-run = "moonx scripts/dist.mbtx build-windows tools"
+description = "Build the windows-x64 binary of the tools CLI natively into _build/binaries/ (Windows host only)"
+run = "moonx scripts/dist.mbtx build-binary windows-x64 tools"
 
 [tasks."release:tools-plan"]
 description = "Decide what the tools release workflow does (reads GITHUB_EVENT_NAME, GITHUB_REF_TYPE, GITHUB_REF_NAME, DRY_RUN; writes GITHUB_OUTPUT)"

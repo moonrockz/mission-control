@@ -136,7 +136,8 @@ mise run desktop:install       # build the desktop app and install it for the in
 mise run test                  # all targets
 mise run build                 # all targets
 mise run build:native          # native release build
-mise run build:release         # 4 native binaries (zig), 2 wasm files, dist/
+mise run build:release         # 5 native binaries (zig), 2 wasm files, dist/
+mise run build:binary -- darwin-x64 # one native binary, into _build/binaries/
 mise run release:status        # main, tags, GitHub release and mooncakes.io agree
 mise run hooks:install         # git hooks (lefthook)
 ```
