@@ -1197,14 +1197,16 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   await page.keyboard.press("0");
   await expect(overlay).toHaveAttribute("data-diagram-zoom", "Fit");
 
-  // Sending the diagram to its own browser tab opens a standalone blob: SVG page.
+  // Sending the diagram to its own browser tab opens a CSP-isolated blob: page rendering the SVG image.
   const [diagramTab] = await Promise.all([
     page.waitForEvent("popup"),
     overlay.getByRole("button", { name: "Open diagram in new tab" }).click(),
   ]);
   await diagramTab.waitForLoadState("domcontentloaded");
   expect(diagramTab.url()).toMatch(/^blob:/);
-  await expect(diagramTab.locator("svg")).toBeVisible();
+  const tabImg = diagramTab.locator("img");
+  await expect(tabImg).toBeVisible();
+  await expect.poll(async () => tabImg.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
   await diagramTab.close();
 
   // Escape dismisses the diagram overlay.

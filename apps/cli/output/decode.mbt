@@ -452,7 +452,12 @@ fn decode_record(
         instance: f.instance(),
         version: f.version(),
         address: f.address(),
-        code: f.text("code"),
+        code: {
+          let raw = f.text("code")
+          @core.AccessCode(raw) catch {
+            _ => raise f.fail("code", "is not an 8-digit access code")
+          }
+        },
         expires_in_seconds: f.count("expires_in_seconds"),
         copied: f.bool("copied"),
       })

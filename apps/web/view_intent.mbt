@@ -751,6 +751,7 @@ fn live_main_specs_review(
       ),
     )
   }
+  let spec_doc_key = sanitize_svg_id_prefix(doc.path)
   let doc_body : @html.Html = match read_mode {
     Source =>
       code_viewer(
@@ -765,7 +766,7 @@ fn live_main_specs_review(
     Preview =>
       render_md_preview(
         doc.source_lines,
-        "mc-live-spec-prev",
+        "mc-live-spec-prev-\{spec_doc_key}",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
         appearance=model.appearance,
@@ -780,7 +781,7 @@ fn live_main_specs_review(
         )
         let before_cards = render_md_section_cards(
           before_reqs,
-          "mc-live-spec-pre",
+          "mc-live-spec-pre-\{spec_doc_key}",
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
@@ -790,7 +791,7 @@ fn live_main_specs_review(
         )
         let after_cards = render_md_section_cards(
           after_reqs,
-          "mc-live-spec-post",
+          "mc-live-spec-post-\{spec_doc_key}",
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
@@ -859,7 +860,7 @@ fn live_main_specs_review(
       } else {
         render_md_structured(
           doc.source_lines,
-          "mc-live-spec-struct",
+          "mc-live-spec-struct-\{spec_doc_key}",
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
@@ -1328,6 +1329,7 @@ fn live_review_perspective(
     )
   }
 
+  let review_doc_key = sanitize_svg_id_prefix(doc.path)
   let doc_body : @html.Html = match read_mode {
     Source =>
       code_viewer(
@@ -1342,7 +1344,7 @@ fn live_review_perspective(
     Preview =>
       render_md_preview(
         doc.source_lines,
-        "mc-live-review-prev",
+        "mc-live-review-prev-\{review_doc_key}",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
         appearance=model.appearance,
@@ -1357,7 +1359,7 @@ fn live_review_perspective(
         )
         let before_cards = render_md_section_cards(
           before_reqs,
-          "mc-live-review-pre",
+          "mc-live-review-pre-\{review_doc_key}",
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
@@ -1367,7 +1369,7 @@ fn live_review_perspective(
         )
         let after_cards = render_md_section_cards(
           after_reqs,
-          "mc-live-review-post",
+          "mc-live-review-post-\{review_doc_key}",
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,
@@ -1488,7 +1490,7 @@ fn live_review_perspective(
       } else {
         render_md_structured(
           doc.source_lines,
-          "mc-live-review-struct",
+          "mc-live-review-struct-\{review_doc_key}",
           word_wrap=model.word_wrap,
           on_toggle_wrap=emit(WordWrapToggled),
           appearance=model.appearance,

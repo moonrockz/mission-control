@@ -1088,7 +1088,7 @@ async test "token issues an access code, copies to clipboard by default, and sup
   guard line.record() is TokenIssued(rec) else {
     fail("expected TokenIssued JSONL record")
   }
-  assert_eq(rec.code, "4829-1037")
+  assert_eq(rec.code.to_text(), "4829-1037")
   assert_eq(rec.expires_in_seconds.to_int(), 300)
   assert_eq(rec.copied, false)
 

@@ -15,7 +15,7 @@ import {
 // Values
 pub fn actions(Model) -> ReadOnlyArray[Action]
 
-pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, word_wrap? : WordWrap, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
+pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, word_wrap? : WordWrap, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
@@ -50,6 +50,8 @@ pub fn render_fenced_diagram(DiagramFenceKind, String, appearance? : Appearance,
 pub fn retry_delay(Int32) -> Int32
 
 pub fn spans_plain_text(ReadOnlyArray[ProseSpan]) -> String
+
+pub fn standalone_diagram_tab_html(String, String) -> String
 
 pub fn svg_data_uri(String) -> String
 
@@ -352,6 +354,7 @@ pub fn ClauseFinding::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum CodeLanguage {
   Mermaid
+  BpmnXml
   Xml
   Yaml
   Turtle
@@ -519,7 +522,6 @@ pub struct DiagramOverlay {
   id : String
   kind : DiagramFenceKind
   source : String
-  svg : String
   zoom : DiagramZoom
 }
 pub fn DiagramOverlay::equal(Self, Self) -> Bool
@@ -543,7 +545,7 @@ pub fn DiagramPanAction::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum DiagramRenderOutcome {
   RenderedSvg(String)
-  RenderFailed(Array[String])
+  RenderFailed(ReadOnlyArray[String])
 }
 pub fn DiagramRenderOutcome::equal(Self, Self) -> Bool
 pub fn DiagramRenderOutcome::not_equal(Self, Self) -> Bool
@@ -552,7 +554,7 @@ pub fn DiagramRenderOutcome::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum DiagramZoom {
   Fit
-  Percent(Int32)
+  Percent(ZoomPercent)
 }
 pub fn DiagramZoom::can_zoom_in(Self) -> Bool
 pub fn DiagramZoom::can_zoom_out(Self) -> Bool
@@ -837,6 +839,16 @@ pub fn LocalConceptId::to_repr(Self) -> @debug.Repr
 pub fn LocalConceptId::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
+pub struct LocalLaunchUrl {
+  // private fields
+}
+pub fn LocalLaunchUrl::as_str(Self) -> String
+pub fn LocalLaunchUrl::equal(Self, Self) -> Bool
+pub fn LocalLaunchUrl::not_equal(Self, Self) -> Bool
+pub fn LocalLaunchUrl::parse(String) -> Self?
+pub fn LocalLaunchUrl::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct MockupWorkspace {
   // private fields
 }
@@ -902,6 +914,7 @@ pub struct Model {
   connection : ConnectionState
   surface : @app.Surface
   instance : @app.InstanceName
+  origin : String
   info : @app.AppInfo?
   projects : ReadOnlyArray[@app.Project]?
   route : Route
@@ -951,7 +964,7 @@ pub struct Model {
   history : NavHistory
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, word_wrap? : WordWrap, brand? : BrandConfig) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, word_wrap? : WordWrap, brand? : BrandConfig) -> Self
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
 pub fn Model::active_intent_load(Self) -> IntentLoad
 pub fn Model::active_live_dictionary(Self) -> @app.WorkspaceDictionary?
@@ -1223,20 +1236,24 @@ pub fn ReadMode::not_equal(Self, Self) -> Bool
 pub fn ReadMode::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ReconnectDraft {
-  mode : ReconnectMode
-  digits : ReadOnlyArray[String]
-  raw_token : String
-  state : ReconnectState
+pub struct ReconnectDraft {
+  // private fields
 }
+pub fn ReconnectDraft::digits(Self) -> ReadOnlyArray[String]
 pub fn ReconnectDraft::empty() -> Self
 pub fn ReconnectDraft::equal(Self, Self) -> Bool
 pub fn ReconnectDraft::formatted_code(Self) -> String?
+pub fn ReconnectDraft::mode(Self) -> ReconnectMode
 pub fn ReconnectDraft::not_equal(Self, Self) -> Bool
+pub fn ReconnectDraft::raw_token(Self) -> String
+pub fn ReconnectDraft::state(Self) -> ReconnectState
 pub fn ReconnectDraft::submission(Self, String) -> ReconnectSubmission?
 pub fn ReconnectDraft::to_repr(Self) -> @debug.Repr
 pub fn ReconnectDraft::with_backspace(Self, Int32) -> (Self, Int32?)
 pub fn ReconnectDraft::with_digit_input(Self, Int32, String) -> (Self, Int32?)
+pub fn ReconnectDraft::with_mode(Self, ReconnectMode) -> Self
+pub fn ReconnectDraft::with_raw_token(Self, String) -> Self
+pub fn ReconnectDraft::with_state(Self, ReconnectState) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ReconnectMode {
@@ -1260,7 +1277,7 @@ pub fn ReconnectState::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ReconnectSubmission {
   RedeemOnOrigin(String)
-  NavigateToLocalUrl(String)
+  NavigateToLocalUrl(LocalLaunchUrl)
 }
 pub fn ReconnectSubmission::equal(Self, Self) -> Bool
 pub fn ReconnectSubmission::not_equal(Self, Self) -> Bool
@@ -1677,6 +1694,16 @@ pub struct WorkspaceSummary {
 pub fn WorkspaceSummary::equal(Self, Self) -> Bool
 pub fn WorkspaceSummary::not_equal(Self, Self) -> Bool
 pub fn WorkspaceSummary::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ZoomPercent {
+  // private fields
+}
+pub fn ZoomPercent::clamped(Int32) -> Self
+pub fn ZoomPercent::equal(Self, Self) -> Bool
+pub fn ZoomPercent::not_equal(Self, Self) -> Bool
+pub fn ZoomPercent::to_repr(Self) -> @debug.Repr
+pub fn ZoomPercent::value(Self) -> Int32
 
 // Type aliases
 

@@ -369,7 +369,7 @@ pub(all) struct TokenIssuedRecord {
   instance : @app.InstanceName
   version : @mission-control-contracts.Version
   address : @core.ServerAddress
-  code : String
+  code : @core.AccessCode
   expires_in_seconds : Count
   copied : Bool
 }

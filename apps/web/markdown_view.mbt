@@ -435,7 +435,8 @@ fn split_spec_narrative_sections(
 fn code_lang_of_fence(lang : String) -> CodeLanguage {
   match fence_lang_token(lang) {
     "yaml" | "yml" => Yaml
-    "xml" | "bpmn" | "bpmn2" | "html" | "svg" => Xml
+    "bpmn" | "bpmn2" => BpmnXml
+    "xml" | "html" | "svg" => Xml
     "ttl" | "turtle" => Turtle
     "json" | "jsonld" | "json-ld" => JsonLd
     "toml" => Toml

@@ -134,7 +134,11 @@ pub async fn RunningServer::code(
   let code = @core.AccessCode(code_text) catch {
     _ => raise BadReply("The server gave an invalid access code.")
   }
-  { code, expires_in_seconds: seconds.to_int(), }
+  let expires = seconds.to_int()
+  if seconds < 0.0 || expires < 0 || expires.to_double() != seconds {
+    raise BadReply("The server gave an invalid access code lifetime.")
+  }
+  { code, expires_in_seconds: expires, }
 }
 
 ///|

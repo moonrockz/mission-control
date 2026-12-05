@@ -660,7 +660,9 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         instance: self.instance(1),
         version: self.server_version(2),
         address: self.address(5),
-        code: "4829-1037",
+        code: @core.AccessCode("4829-1037") catch {
+          _ => abort("valid access code")
+        },
         expires_in_seconds: @output.Count::of_length(
           Array::make(self.pick(6, 50), 0),
         ),

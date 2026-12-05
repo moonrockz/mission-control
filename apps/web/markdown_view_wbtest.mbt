@@ -138,25 +138,25 @@ test "svg_data_uri percent-encodes reserved characters and UTF-8 bytes" {
 ///|
 test "DiagramZoom clamps bounds, steps relative to actual fit size, and updates overlay state" {
   assert_eq(DiagramZoom::default(), Fit)
-  assert_eq(DiagramZoom::Fit.zoom_out(), Percent(75))
-  assert_eq(DiagramZoom::Fit.zoom_in(), Percent(125))
-  assert_eq(DiagramZoom::step_in_from(47), Percent(70))
-  assert_eq(DiagramZoom::step_out_from(47), Percent(20))
-  assert_eq(DiagramZoom::step_in_from(17), Percent(40))
-  assert_eq(DiagramZoom::step_out_from(17), Percent(10))
-  assert_eq(DiagramZoom::percent(5), Percent(10))
-  assert_eq(DiagramZoom::percent(500), Percent(300))
-  assert_eq(DiagramZoom::of_slider("150"), Percent(150))
-  assert_eq(DiagramZoom::of_slider("5"), Percent(10))
-  assert_eq(DiagramZoom::of_slider("999"), Percent(300))
+  assert_eq(DiagramZoom::Fit.zoom_out(), DiagramZoom::percent(75))
+  assert_eq(DiagramZoom::Fit.zoom_in(), DiagramZoom::percent(125))
+  assert_eq(DiagramZoom::step_in_from(47), DiagramZoom::percent(70))
+  assert_eq(DiagramZoom::step_out_from(47), DiagramZoom::percent(20))
+  assert_eq(DiagramZoom::step_in_from(17), DiagramZoom::percent(40))
+  assert_eq(DiagramZoom::step_out_from(17), DiagramZoom::percent(10))
+  assert_eq(DiagramZoom::percent(5), DiagramZoom::percent(10))
+  assert_eq(DiagramZoom::percent(500), DiagramZoom::percent(300))
+  assert_eq(DiagramZoom::of_slider("150"), DiagramZoom::percent(150))
+  assert_eq(DiagramZoom::of_slider("5"), DiagramZoom::percent(10))
+  assert_eq(DiagramZoom::of_slider("999"), DiagramZoom::percent(300))
   assert_eq(DiagramZoom::of_slider("invalid"), Fit)
-  assert_false(DiagramZoom::Percent(10).can_zoom_out())
-  assert_false(DiagramZoom::Percent(300).can_zoom_in())
+  assert_false(DiagramZoom::percent(10).can_zoom_out())
+  assert_false(DiagramZoom::percent(300).can_zoom_in())
 
   let view = TestView()
   assert_eq(view.model.diagram_zoom("d1"), Fit)
-  view.send(DiagramZoomChanged("d1", Percent(150)))
-  assert_eq(view.model.diagram_zoom("d1"), Percent(150))
+  view.send(DiagramZoomChanged("d1", DiagramZoom::percent(150)))
+  assert_eq(view.model.diagram_zoom("d1"), DiagramZoom::percent(150))
   assert_eq(view.model.diagram_zoom("d2"), Fit)
   // Returning to Fit prunes the entry back to default.
   view.send(DiagramZoomChanged("d1", Fit))
@@ -168,13 +168,15 @@ test "DiagramZoom clamps bounds, steps relative to actual fit size, and updates 
     id: "d1",
     kind: Mermaid,
     source: "flowchart LR\nA-->B",
-    svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\"></svg>",
     zoom: Fit,
   }
   view.send(DiagramOverlayOpened(ov))
   assert_eq(view.model.diagram_overlay, Some(ov))
-  view.send(DiagramOverlayZoomChanged(Percent(175)))
-  assert_eq(view.model.diagram_overlay.map(x => x.zoom), Some(Percent(175)))
+  view.send(DiagramOverlayZoomChanged(DiagramZoom::percent(175)))
+  assert_eq(
+    view.model.diagram_overlay.map(x => x.zoom),
+    Some(DiagramZoom::percent(175)),
+  )
   assert_true(
     view.model.shortcut_msg(DismissOverlay) is Some(DiagramOverlayClosed),
   )
@@ -196,6 +198,38 @@ test "parse_svg_dimensions reads width/height attributes and falls back to viewB
     ),
     (720.0, 480.0),
   )
+  assert_eq(
+    parse_svg_dimensions(
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-20, 0.0, 720, 480\"></svg>",
+    ),
+    (720.0, 480.0),
+  )
+}
+
+///|
+test "standalone_diagram_tab_html isolates SVG in an image element under a strict CSP" {
+  let data_uri = svg_data_uri(
+    "<svg xmlns=\"http://www.w3.org/2000/svg\"><text>A &amp; B</text></svg>",
+  )
+  let html = standalone_diagram_tab_html(data_uri, "Mermaid <script> \"x\"")
+  assert_true(
+    html.contains(
+      "content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\"",
+    ),
+  )
+  assert_true(html.contains("<img src=\"data:image/svg+xml;charset=utf-8,"))
+  assert_true(html.contains("&quot;x&quot;"))
+  assert_false(html.contains("<script>"))
+}
+
+///|
+test "diversify_diagram_node_colors handles nested groups and preserves node label text" {
+  let sample = "<svg><g class=\"flowchart-node\" data-id=\"A\"><g class=\"inner\"><rect fill=\"var(--backend-fill)\" stroke=\"var(--backend-stroke)\"/></g><text>var(--backend-fill)</text></g><g class=\"flowchart-node\" data-id=\"B\"><rect fill=\"var(--backend-fill)\" stroke=\"var(--backend-stroke)\"/><text>Second</text></g><g class=\"flowchart-node\" data-id=\"C\"><rect fill=\"var(--backend-fill)\" stroke=\"var(--backend-stroke)\"/><text>Third</text></g></svg>"
+  let out = diversify_diagram_node_colors(sample, System)
+  assert_true(out.contains("fill=\"var(--frontend-fill)\""))
+  assert_true(out.contains("<text>var(--backend-fill)</text>"))
+  assert_true(out.contains("fill=\"var(--backend-fill)\""))
+  assert_true(out.contains("fill=\"var(--database-fill)\""))
 }
 
 ///|

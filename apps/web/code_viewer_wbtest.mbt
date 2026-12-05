@@ -57,8 +57,10 @@ test "line tokenizer bridge covers YAML, XML, Turtle, JSON-LD, Markdown, TOML, a
 ///|
 test "code language labels and studio format mapping" {
   assert_eq(CodeLanguage::of_studio_format(Mermaid), Mermaid)
-  assert_eq(CodeLanguage::of_studio_format(BpmnXml), Xml)
+  assert_eq(CodeLanguage::of_studio_format(BpmnXml), BpmnXml)
   assert_eq(CodeLanguage::of_studio_format(ArtifactYaml), Yaml)
+  assert_eq(CodeLanguage::BpmnXml.label(), "BPMN XML")
+  assert_eq(CodeLanguage::Xml.label(), "XML")
   assert_eq(CodeLanguage::Turtle.label(), "Turtle")
   assert_eq(CodeLanguage::JsonLd.label(), "JSON-LD")
 }

@@ -56,7 +56,8 @@ extern "js" fn is_mac() -> Bool =
 fn main {
   // The first page of the server kept the view key.
   let key = stored_text("mission-control-view-key")
-  let connection = page_connection(page_origin(), key)
+  let origin = page_origin()
+  let connection = page_connection(origin, key)
   let surface = surface_of_mark(surface_mark())
   let instance = instance_of_mark(instance_mark())
   let primary_sidebar = PrimarySidebar::of_stored(
@@ -81,6 +82,7 @@ fn main {
       connection,
       surface~,
       instance~,
+      origin~,
       primary_sidebar~,
       sidebar_width~,
       secondary_sidebar~,

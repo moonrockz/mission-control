@@ -423,12 +423,22 @@ fn no_session_page(instance : @app.InstanceName) -> Reply raise NoRandomBytes {
     $|      if (raw.startsWith("http://127.0.0.1:") || raw.startsWith("http://localhost:")) {
     $|        try {
     $|          const u = new URL(raw);
-    $|          const q = u.searchParams.get("access_token");
-    $|          if (u.origin === location.origin && q) {
-    $|            token = q;
+    $|          const isLoopback =
+    $|            u.protocol === "http:" &&
+    $|            (u.hostname === "127.0.0.1" || u.hostname === "localhost") &&
+    $|            u.username === "" &&
+    $|            u.password === "" &&
+    $|            u.port !== "";
+    $|          if (isLoopback) {
+    $|            const q = u.searchParams.get("access_token");
+    $|            if (u.origin === location.origin && q) {
+    $|              token = q;
+    $|            } else {
+    $|              location.assign(u.href);
+    $|              return;
+    $|            }
     $|          } else {
-    $|            location.assign(raw);
-    $|            return;
+    $|            token = raw;
     $|          }
     $|        } catch {
     $|          token = raw;

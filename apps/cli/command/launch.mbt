@@ -343,7 +343,7 @@ async fn token(
       instance: server.instance,
       version: server.version,
       address: server.port.address(),
-      code: code_text,
+      code: issued.code,
       expires_in_seconds: expires,
       copied,
     }),

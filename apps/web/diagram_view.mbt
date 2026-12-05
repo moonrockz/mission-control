@@ -46,6 +46,7 @@ pub fn DiagramFenceKind::of_fence(lang : String) -> DiagramFenceKind? {
 }
 
 ///|
+/// Returns the human-readable badge label for a diagram language.
 pub fn DiagramFenceKind::label(self : DiagramFenceKind) -> String {
   match self {
     Mermaid => "Mermaid"
@@ -55,15 +56,17 @@ pub fn DiagramFenceKind::label(self : DiagramFenceKind) -> String {
 }
 
 ///|
+/// Maps a diagram language to the syntax-highlighting mode for its source view.
 pub fn DiagramFenceKind::code_language(self : DiagramFenceKind) -> CodeLanguage {
   match self {
     Mermaid => CodeLanguage::Mermaid
     PlantUml => CodeLanguage::Markdown
-    Bpmn => CodeLanguage::Xml
+    Bpmn => CodeLanguage::BpmnXml
   }
 }
 
 ///|
+/// Returns the lowercase `data-diagram-kind` attribute value.
 pub fn DiagramFenceKind::data_value(self : DiagramFenceKind) -> String {
   match self {
     Mermaid => "mermaid"
@@ -77,7 +80,7 @@ pub fn DiagramFenceKind::data_value(self : DiagramFenceKind) -> String {
 #derive(Eq, Debug)
 pub(all) enum DiagramRenderOutcome {
   RenderedSvg(String)
-  RenderFailed(Array[String])
+  RenderFailed(ReadOnlyArray[String])
 }
 
 ///|
@@ -116,7 +119,7 @@ fn sanitize_svg_id_prefix(raw : String) -> String {
 ///|
 fn collect_diagram_diagnostics(
   diagnostics : ReadOnlyArray[@diagrams.Diagnostic],
-) -> Array[String] {
+) -> ReadOnlyArray[String] {
   let out : Array[String] = []
   for d in diagnostics {
     let msg = d.message.trim().to_owned()
@@ -127,7 +130,7 @@ fn collect_diagram_diagnostics(
       }
     }
   }
-  out
+  ReadOnlyArray::from_array(out)
 }
 
 ///|
@@ -179,6 +182,66 @@ fn find_next_node_group(svg : String, from : Int32) -> Int32? {
     }
   }
   best
+}
+
+///|
+fn find_next_g_open(svg : String, from : Int32) -> Int32? {
+  let len = svg.length()
+  let mut pos = from
+  while pos < len {
+    let rest = svg[pos:].to_owned()
+    match rest.find("<g") {
+      None => return None
+      Some(rel) => {
+        let abs = pos + rel
+        let after = abs + 2
+        if after < len {
+          let ch = svg.code_unit_at(after)
+          if ch == ' ' || ch == '>' || ch == '\n' || ch == '\t' || ch == '/' {
+            return Some(abs)
+          }
+        }
+        pos = after
+      }
+    }
+  }
+  None
+}
+
+///|
+/// Finds the end offset (exclusive, just past `</g>`) of the `<g ...>` group
+/// starting at `start`, tracking nested `<g` / `</g>` depth so inner groups do
+/// not truncate the outer node.
+fn find_balanced_group_end(svg : String, start : Int32) -> Int32? {
+  let mut depth = 0
+  let mut cursor = start
+  let len = svg.length()
+  while cursor < len {
+    let next_open = find_next_g_open(svg, cursor)
+    let next_close : Int32? = svg[cursor:]
+      .to_owned()
+      .find("</g>")
+      .map(rel => cursor + rel)
+    match (next_open, next_close) {
+      (Some(o), Some(c)) if o < c => {
+        depth = depth + 1
+        cursor = o + 2
+      }
+      (_, Some(c)) => {
+        depth = depth - 1
+        cursor = c + 4
+        if depth <= 0 {
+          return Some(cursor)
+        }
+      }
+      (Some(o), None) => {
+        depth = depth + 1
+        cursor = o + 2
+      }
+      (None, None) => return None
+    }
+  }
+  None
 }
 
 ///|
@@ -234,8 +297,9 @@ fn family_tokens_for(
 ///|
 /// Distributes generic rectangular flowchart, state, and swimlane nodes across
 /// `diagrams-svg`'s archify theme families (`frontend` cyan, `backend` emerald,
-/// `database` violet, `cloud` amber, `messagebus` orange, `security` rose) so
-/// every box is visually distinct while preserving special shapes and contrast.
+/// `database` violet, `cloud` amber, `messagebus` orange, `security` rose).
+/// Only SVG presentation attributes (`fill="..."`, `stroke="..."`) are updated
+/// so visible `<text>` labels are never mutated.
 pub fn diversify_diagram_node_colors(
   svg : String,
   appearance : Appearance,
@@ -244,6 +308,9 @@ pub fn diversify_diagram_node_colors(
     appearance,
     Backend,
   )
+  let base_fill_attr = "fill=\"\{base_fill}\""
+  let base_stroke_attr = "stroke=\"\{base_stroke}\""
+  let base_ink_attr = "fill=\"\{base_ink}\""
   let buf = StringBuilder()
   let mut cursor = 0
   let mut color_idx = 0
@@ -255,18 +322,16 @@ pub fn diversify_diagram_node_colors(
       }
       Some(start) => {
         buf.write_string(svg[cursor:start].to_owned())
-        let tail = svg[start:].to_owned()
-        match tail.find("</g>") {
+        match find_balanced_group_end(svg, start) {
           None => {
-            buf.write_string(tail)
+            buf.write_string(svg[start:].to_owned())
             break
           }
-          Some(rel_end) => {
-            let group_end = start + rel_end + 4
+          Some(group_end) => {
             let group = svg[start:group_end].to_owned()
             if is_diversifiable_node_open(group) &&
-              group.contains(base_fill) &&
-              group.contains(base_stroke) {
+              group.contains(base_fill_attr) &&
+              group.contains(base_stroke_attr) {
               let fam = diagram_node_families[color_idx %
                 diagram_node_families.length()]
               color_idx = color_idx + 1
@@ -278,12 +343,16 @@ pub fn diversify_diagram_node_colors(
                 )
                 let recolored = replace_all_text(
                   replace_all_text(
-                    replace_all_text(group, base_fill, next_fill),
-                    base_stroke,
-                    next_stroke,
+                    replace_all_text(
+                      group,
+                      base_fill_attr,
+                      "fill=\"\{next_fill}\"",
+                    ),
+                    base_stroke_attr,
+                    "stroke=\"\{next_stroke}\"",
                   ),
-                  base_ink,
-                  next_ink,
+                  base_ink_attr,
+                  "fill=\"\{next_ink}\"",
                 )
                 buf.write_string(recolored)
               }
@@ -432,6 +501,38 @@ const DiagramPanStepPx : Int32 = 64
 const DiagramPanFastStepPx : Int32 = 192
 
 ///|
+/// Smart-constructed diagram zoom percentage clamped to `[10, 300]`.
+#derive(Eq, Debug)
+pub struct ZoomPercent {
+  priv value : Int32
+}
+
+///|
+pub extend ZoomPercent with Eq::{equal, not_equal}
+
+///|
+pub extend ZoomPercent with @debug.Debug::{to_repr}
+
+///|
+/// Clamps a raw integer zoom percentage into the valid `[10, 300]` range.
+pub fn ZoomPercent::clamped(raw : Int32) -> ZoomPercent {
+  let value = if raw < DiagramZoomMin {
+    DiagramZoomMin
+  } else if raw > DiagramZoomMax {
+    DiagramZoomMax
+  } else {
+    raw
+  }
+  { value, }
+}
+
+///|
+/// Returns the clamped integer zoom percentage (`10..=300`).
+pub fn ZoomPercent::value(self : ZoomPercent) -> Int32 {
+  self.value
+}
+
+///|
 /// Pure spatial navigation action derived from a keyboard press on a focused
 /// diagram viewport.
 #derive(Eq, Debug)
@@ -499,12 +600,12 @@ pub fn DiagramPanAction::of_key(
 
 ///|
 /// Large modal overlay state for inspecting a single rendered diagram.
+/// Stores source inputs rather than cached SVG so appearance changes update live.
 #derive(Eq, Debug)
 pub struct DiagramOverlay {
   id : String
   kind : DiagramFenceKind
   source : String
-  svg : String
   zoom : DiagramZoom
 }
 
@@ -520,7 +621,7 @@ pub extend DiagramOverlay with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub(all) enum DiagramZoom {
   Fit
-  Percent(Int32)
+  Percent(ZoomPercent)
 }
 
 ///|
@@ -530,23 +631,20 @@ pub extend DiagramZoom with Eq::{equal, not_equal}
 pub extend DiagramZoom with @debug.Debug::{to_repr}
 
 ///|
+/// Returns the default diagram zoom mode (`Fit`).
 pub fn DiagramZoom::default() -> DiagramZoom {
   Fit
 }
 
 ///|
+/// Constructs a clamped explicit percentage zoom mode (`10..=300`).
 pub fn DiagramZoom::percent(value : Int32) -> DiagramZoom {
-  let clamped = if value < DiagramZoomMin {
-    DiagramZoomMin
-  } else if value > DiagramZoomMax {
-    DiagramZoomMax
-  } else {
-    value
-  }
-  Percent(clamped)
+  Percent(ZoomPercent::clamped(value))
 }
 
 ///|
+/// Parses a range slider string into a clamped `DiagramZoom`, falling back to
+/// `Fit` when unparseable.
 pub fn DiagramZoom::of_slider(text : String) -> DiagramZoom {
   let trimmed = text.trim().to_owned()
   if trimmed.is_empty() {
@@ -559,7 +657,7 @@ pub fn DiagramZoom::of_slider(text : String) -> DiagramZoom {
       has_digit = true
       acc = acc * 10 + (ch.to_int() - '0'.to_int())
       if acc > DiagramZoomMax {
-        return Percent(DiagramZoomMax)
+        return DiagramZoom::percent(DiagramZoomMax)
       }
     } else {
       return Fit
@@ -573,18 +671,20 @@ pub fn DiagramZoom::of_slider(text : String) -> DiagramZoom {
 }
 
 ///|
+/// Returns the numeric position of the range slider (`100` while in `Fit`).
 pub fn DiagramZoom::slider_value(self : DiagramZoom) -> Int32 {
   match self {
     Fit => 100
-    Percent(p) => p
+    Percent(p) => p.value()
   }
 }
 
 ///|
+/// Returns the human-readable zoom badge text (`"Fit"` or `"<N>%"`).
 pub fn DiagramZoom::label(self : DiagramZoom) -> String {
   match self {
     Fit => "Fit"
-    Percent(p) => "\{p}%"
+    Percent(p) => "\{p.value()}%"
   }
 }
 
@@ -617,39 +717,43 @@ pub fn DiagramZoom::step_out_from(current_pct : Int32) -> DiagramZoom {
 }
 
 ///|
+/// Decreases zoom by one step (`25%`), clamping at the minimum.
 pub fn DiagramZoom::zoom_out(self : DiagramZoom) -> DiagramZoom {
   match self {
     Fit => DiagramZoom::step_out_from(100)
-    Percent(p) => DiagramZoom::percent(p - DiagramZoomStep)
+    Percent(p) => DiagramZoom::percent(p.value() - DiagramZoomStep)
   }
 }
 
 ///|
+/// Increases zoom by one step (`25%`), clamping at the maximum.
 pub fn DiagramZoom::zoom_in(self : DiagramZoom) -> DiagramZoom {
   match self {
     Fit => DiagramZoom::step_in_from(100)
-    Percent(p) => DiagramZoom::percent(p + DiagramZoomStep)
+    Percent(p) => DiagramZoom::percent(p.value() + DiagramZoomStep)
   }
 }
 
 ///|
+/// Returns `true` when the zoom level can decrease further.
 pub fn DiagramZoom::can_zoom_out(self : DiagramZoom) -> Bool {
   match self {
     Fit => true
-    Percent(p) => p > DiagramZoomMin
+    Percent(p) => p.value() > DiagramZoomMin
   }
 }
 
 ///|
+/// Returns `true` when the zoom level can increase further.
 pub fn DiagramZoom::can_zoom_in(self : DiagramZoom) -> Bool {
   match self {
     Fit => true
-    Percent(p) => p < DiagramZoomMax
+    Percent(p) => p.value() < DiagramZoomMax
   }
 }
 
 ///|
-fn parse_positive_number(raw : String) -> Double? {
+fn parse_signed_number(raw : String) -> Double? {
   let trimmed = raw.trim().to_owned()
   let clean = match trimmed.strip_suffix("px") {
     Some(r) => r.trim().to_owned()
@@ -658,12 +762,20 @@ fn parse_positive_number(raw : String) -> Double? {
   if clean.is_empty() {
     return None
   }
+  let (sign, digits_str) = match clean.strip_prefix("-") {
+    Some(r) => (-1.0, r.to_owned())
+    None =>
+      match clean.strip_prefix("+") {
+        Some(r) => (1.0, r.to_owned())
+        None => (1.0, clean)
+      }
+  }
   let mut int_part = 0.0
   let mut frac_part = 0.0
   let mut frac_div = 1.0
   let mut in_frac = false
   let mut digits = 0
-  for ch in clean {
+  for ch in digits_str {
     if ch is ('0'..<='9') {
       digits = digits + 1
       let d = (ch.to_int() - '0'.to_int()).to_double()
@@ -679,11 +791,18 @@ fn parse_positive_number(raw : String) -> Double? {
       return None
     }
   }
-  let val = int_part + frac_part
-  if digits > 0 && val > 0.0 {
-    Some(val)
+  if digits > 0 {
+    Some(sign * (int_part + frac_part))
   } else {
     None
+  }
+}
+
+///|
+fn parse_positive_number(raw : String) -> Double? {
+  match parse_signed_number(raw) {
+    Some(v) if v > 0.0 => Some(v)
+    _ => None
   }
 }
 
@@ -705,11 +824,16 @@ fn extract_svg_attr(open_tag : String, attr_name : String) -> String? {
 
 ///|
 /// Extracts intrinsic `(width, height)` from a standalone `<svg ...>` header,
-/// checking explicit `width`/`height` attributes and falling back to `viewBox`.
+/// skipping any XML prolog and checking `width`/`height` before falling back
+/// to space- or comma-separated `viewBox`.
 pub fn parse_svg_dimensions(svg : String) -> (Double, Double) {
-  let open_tag = match svg.find(">") {
-    Some(end) => svg[:end + 1].to_owned()
+  let from_svg = match svg.find("<svg") {
+    Some(start) => svg[start:].to_owned()
     None => svg
+  }
+  let open_tag = match from_svg.find(">") {
+    Some(end) => from_svg[:end + 1].to_owned()
+    None => from_svg
   }
   match
     (
@@ -720,14 +844,13 @@ pub fn parse_svg_dimensions(svg : String) -> (Double, Double) {
     _ => ()
   }
   if extract_svg_attr(open_tag, "viewBox") is Some(vb) {
+    let normalized = replace_all_text(vb, ",", " ")
     let nums : Array[Double] = []
-    for tok in vb.split(" ") {
+    for tok in normalized.split(" ") {
       let t = tok.trim().to_owned()
       if !t.is_empty() {
-        if parse_positive_number(t) is Some(v) {
+        if parse_signed_number(t) is Some(v) {
           nums.push(v)
-        } else if t == "0" {
-          nums.push(0.0)
         }
       }
     }
@@ -773,13 +896,34 @@ extern "js" fn toggle_fullscreen_element(el_id : String) -> Unit =
   #| }
 
 ///|
-/// Opens a standalone script-free SVG document in its own dedicated browser tab
-/// via a `blob:` URL (avoiding browser blocks on top-level `data:` navigation).
-extern "js" fn open_svg_in_new_tab(svg : String) -> Unit =
-  #| (svg) => {
+/// Builds a minimal, strict-CSP standalone HTML page wrapping an SVG `data:`
+/// image so opening a diagram in its own browser tab never runs scripts in
+/// Mission Control's origin.
+pub fn standalone_diagram_tab_html(data_uri : String, title : String) -> String {
+  let safe_title = replace_all_text(
+    replace_all_text(
+      replace_all_text(replace_all_text(title, "&", "&amp;"), "<", "&lt;"),
+      ">",
+      "&gt;",
+    ),
+    "\"",
+    "&quot;",
+  )
+  "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">" +
+  "<title>\{safe_title}</title>" +
+  "<style>html,body{margin:0;padding:1.5rem;min-height:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:#f4f5f7;color-scheme:light dark}@media(prefers-color-scheme:dark){html,body{background:#020617}}img{display:block;max-width:none;height:auto}</style>" +
+  "</head><body><img src=\"\{data_uri}\" alt=\"\{safe_title}\"></body></html>"
+}
+
+///|
+/// Opens a CSP-isolated HTML wrapper containing the SVG `data:` image in a new
+/// browser tab and schedules `URL.revokeObjectURL` cleanup.
+extern "js" fn open_diagram_tab_html_js(html : String) -> Unit =
+  #| (html) => {
   #|   if (typeof Blob === "undefined" || typeof URL === "undefined" || typeof document === "undefined") return;
   #|   try {
-  #|     const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  #|     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   #|     const url = URL.createObjectURL(blob);
   #|     const a = document.createElement("a");
   #|     a.href = url;
@@ -789,6 +933,7 @@ extern "js" fn open_svg_in_new_tab(svg : String) -> Unit =
   #|     document.body.appendChild(a);
   #|     a.click();
   #|     a.remove();
+  #|     setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 60000);
   #|   } catch {}
   #| }
 
@@ -967,7 +1112,7 @@ fn diagram_zoom_controls(
   on_zoom : (DiagramZoom) -> @cmd.Cmd,
 ) -> @html.Html {
   let is_fit = zoom is Fit
-  let is_100 = zoom == Percent(100)
+  let is_100 = zoom == DiagramZoom::percent(100)
   let zoom_out_attrs = if zoom.can_zoom_out() {
     @html.Attrs::build().aria_label("Zoom out diagram").title("Zoom out")
   } else {
@@ -1055,7 +1200,7 @@ fn diagram_zoom_controls(
           .aria_pressed(is_100.to_string())
           .aria_label("Reset diagram zoom to 100%")
           .title("Actual size (100%)"),
-        on_click=on_zoom(Percent(100)),
+        on_click=on_zoom(DiagramZoom::percent(100)),
         "100%",
       ),
     ],
@@ -1085,11 +1230,15 @@ fn diagram_block_view(
       let is_fit = zoom is Fit
       let card_id = "\{copy_id}-card"
       let img_id = "\{copy_id}-img"
+      let data_uri = svg_data_uri(svg)
+      let tab_html = standalone_diagram_tab_html(
+        data_uri,
+        "\{lang_label} diagram",
+      )
       let open_overlay_cmd = on_open_overlay({
         id: copy_id,
         kind,
         source,
-        svg,
         zoom: Fit,
       })
       let img_node = match zoom {
@@ -1097,18 +1246,18 @@ fn diagram_block_view(
           @html.img(
             id=img_id,
             class="mc-diagram-img fit",
-            src=svg_data_uri(svg),
+            src=data_uri,
             alt="Rendered \{lang_label} diagram",
             attrs=@html.Attrs::build().attribute("draggable", "false"),
           )
         Percent(pct) => {
-          let raw_w = (nat_w * pct.to_double() / 100.0).to_int()
+          let raw_w = (nat_w * pct.value().to_double() / 100.0).to_int()
           let scaled_w = if raw_w < 80 { 80 } else { raw_w }
           @html.img(
             id=img_id,
             class="mc-diagram-img zoomed",
             style=["width:\{scaled_w}px"],
-            src=svg_data_uri(svg),
+            src=data_uri,
             alt="Rendered \{lang_label} diagram",
             attrs=@html.Attrs::build().attribute("draggable", "false"),
           )
@@ -1157,8 +1306,10 @@ fn diagram_block_view(
                   type_="button",
                   attrs=@html.Attrs::build()
                     .aria_label("Open diagram in new tab")
-                    .title("Open standalone SVG in new tab"),
-                  on_click=@cmd.custom_cmd(_ => open_svg_in_new_tab(svg)),
+                    .title("Open standalone diagram in new tab"),
+                  on_click=@cmd.custom_cmd(_ => {
+                    open_diagram_tab_html_js(tab_html)
+                  }),
                   "New tab",
                 ),
                 @html.button(
@@ -1264,25 +1415,36 @@ fn diagram_block_view(
 fn diagram_overlay_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   guard model.diagram_overlay is Some(overlay) else { return @html.nothing }
   let lang_label = overlay.kind.label()
-  let (nat_w, _) = parse_svg_dimensions(overlay.svg)
+  guard render_fenced_diagram(
+      overlay.kind,
+      overlay.source,
+      appearance=model.appearance,
+      id_prefix="\{overlay.id}-overlay",
+    )
+    is RenderedSvg(svg) else {
+    return @html.nothing
+  }
+  let (nat_w, _) = parse_svg_dimensions(svg)
   let is_fit = overlay.zoom is Fit
+  let data_uri = svg_data_uri(svg)
+  let tab_html = standalone_diagram_tab_html(data_uri, "\{lang_label} diagram")
   let img_node = match overlay.zoom {
     Fit =>
       @html.img(
         id=DiagramOverlayImgId,
         class="mc-diagram-img overlay-fit",
-        src=svg_data_uri(overlay.svg),
+        src=data_uri,
         alt="Rendered \{lang_label} diagram",
         attrs=@html.Attrs::build().attribute("draggable", "false"),
       )
     Percent(pct) => {
-      let raw_w = (nat_w * pct.to_double() / 100.0).to_int()
+      let raw_w = (nat_w * pct.value().to_double() / 100.0).to_int()
       let scaled_w = if raw_w < 80 { 80 } else { raw_w }
       @html.img(
         id=DiagramOverlayImgId,
         class="mc-diagram-img zoomed",
         style=["width:\{scaled_w}px"],
-        src=svg_data_uri(overlay.svg),
+        src=data_uri,
         alt="Rendered \{lang_label} diagram",
         attrs=@html.Attrs::build().attribute("draggable", "false"),
       )
@@ -1335,8 +1497,8 @@ fn diagram_overlay_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                 type_="button",
                 attrs=@html.Attrs::build()
                   .aria_label("Open diagram in new tab")
-                  .title("Open standalone SVG in new tab"),
-                on_click=@cmd.custom_cmd(_ => open_svg_in_new_tab(overlay.svg)),
+                  .title("Open standalone diagram in new tab"),
+                on_click=@cmd.custom_cmd(_ => open_diagram_tab_html_js(tab_html)),
                 "New tab",
               ),
               @html.button(

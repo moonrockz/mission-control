@@ -508,6 +508,7 @@ pub fn app(
   connection : Connection,
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
+  origin~ : String = "",
   primary_sidebar~ : PrimarySidebar,
   sidebar_width~ : SidebarWidth = SidebarWidth::default(),
   secondary_sidebar~ : SecondarySidebar = SecondaryShown,
@@ -528,6 +529,7 @@ pub fn app(
         Model::Model(
           surface~,
           instance~,
+          origin~,
           primary_sidebar~,
           sidebar_width~,
           secondary_sidebar~,
@@ -1835,10 +1837,10 @@ fn reconnect_form(
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   let cmd = token_command(model.instance)
-  let busy = draft.state is Submitting
-  let failed = draft.state is Failed(_)
-  let can_submit = !busy && draft.submission(current_origin_js()) is Some(_)
-  let note = match draft.state {
+  let busy = draft.state() is Submitting
+  let failed = draft.state() is Failed(_)
+  let can_submit = !busy && draft.submission(model.origin) is Some(_)
+  let note = match draft.state() {
     Failed(text) =>
       @rui.field_error(
         id="reconnect-error",
@@ -1849,7 +1851,7 @@ fn reconnect_form(
       @rui.field_description(
         id="reconnect-help",
         style=["text-align:center"],
-        match draft.mode {
+        match draft.mode() {
           CodeBoxes =>
             "Tip: paste the 8-digit code from your clipboard directly into the first box."
           RawToken =>
@@ -1857,19 +1859,16 @@ fn reconnect_form(
         },
       )
   }
-  let input_area = match draft.mode {
+  let input_area = match draft.mode() {
     CodeBoxes => {
+      let digits = draft.digits()
       let first_group : Array[@html.Html] = []
       for i = 0; i < 4; i = i + 1 {
-        first_group.push(
-          reconnect_digit_box(i, draft.digits[i], busy, failed, emit),
-        )
+        first_group.push(reconnect_digit_box(i, digits[i], busy, failed, emit))
       }
       let second_group : Array[@html.Html] = []
       for i = 4; i < 8; i = i + 1 {
-        second_group.push(
-          reconnect_digit_box(i, draft.digits[i], busy, failed, emit),
-        )
+        second_group.push(reconnect_digit_box(i, digits[i], busy, failed, emit))
       }
       @html.div(
         class="mc-otp-row",
@@ -1890,7 +1889,7 @@ fn reconnect_form(
     RawToken =>
       @rui.input(
         id=reconnect_raw_input_id,
-        value=draft.raw_token,
+        value=draft.raw_token(),
         placeholder="Access token or http://127.0.0.1:…/?access_token=…",
         read_only=busy,
         invalid=failed,
@@ -1933,26 +1932,26 @@ fn reconnect_form(
             [
               @html.button(
                 type_="button",
-                class=if draft.mode is CodeBoxes {
+                class=if draft.mode() is CodeBoxes {
                   "mc-seg-btn active"
                 } else {
                   "mc-seg-btn"
                 },
                 attrs=enabled_attrs(!busy).aria_pressed(
-                  (draft.mode is CodeBoxes).to_string(),
+                  (draft.mode() is CodeBoxes).to_string(),
                 ),
                 on_click=emit(ReconnectModeChosen(CodeBoxes)),
                 "Access code",
               ),
               @html.button(
                 type_="button",
-                class=if draft.mode is RawToken {
+                class=if draft.mode() is RawToken {
                   "mc-seg-btn active"
                 } else {
                   "mc-seg-btn"
                 },
                 attrs=enabled_attrs(!busy).aria_pressed(
-                  (draft.mode is RawToken).to_string(),
+                  (draft.mode() is RawToken).to_string(),
                 ),
                 on_click=emit(ReconnectModeChosen(RawToken)),
                 "Token or link",

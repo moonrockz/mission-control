@@ -33,15 +33,72 @@ pub extend ReconnectState with Eq::{equal, not_equal}
 pub extend ReconnectState with @debug.Debug::{to_repr}
 
 ///|
-/// Immutable draft state for the floating Reconnect dialog.
+/// Validated local loopback HTTP launch URL (`http://127.0.0.1:<port>...` or
+/// `http://localhost:<port>...`) with no userinfo or control characters.
 #derive(Eq, Debug)
-pub(all) struct ReconnectDraft {
-  mode : ReconnectMode
-  /// Eight single-digit slots (`""` or `"0"`..`"9"`).
-  digits : ReadOnlyArray[String]
-  /// Raw token or launch URL text when in `RawToken` mode.
-  raw_token : String
-  state : ReconnectState
+pub struct LocalLaunchUrl {
+  priv url : String
+}
+
+///|
+pub extend LocalLaunchUrl with Eq::{equal, not_equal}
+
+///|
+pub extend LocalLaunchUrl with @debug.Debug::{to_repr}
+
+///|
+/// Parses a local loopback Mission Control HTTP URL, rejecting userinfo (`@`),
+/// non-loopback hosts, invalid ports, whitespace, and control characters.
+pub fn LocalLaunchUrl::parse(raw : String) -> LocalLaunchUrl? {
+  let trimmed = raw.trim().to_owned()
+  let after_host = match trimmed.strip_prefix("http://127.0.0.1:") {
+    Some(rest) => rest.to_owned()
+    None =>
+      match trimmed.strip_prefix("http://localhost:") {
+        Some(rest) => rest.to_owned()
+        None => return None
+      }
+  }
+  for ch in trimmed {
+    let cp = ch.to_int()
+    if cp <= 0x20 || cp == 0x7f {
+      return None
+    }
+  }
+  let chars = after_host.to_array()
+  let mut i = 0
+  let mut port = 0
+  while i < chars.length() && chars[i] is ('0'..<='9') {
+    port = port * 10 + (chars[i].to_int() - '0'.to_int())
+    if port > 65535 {
+      return None
+    }
+    i = i + 1
+  }
+  guard i > 0 && port >= 1 && port <= 65535 else { return None }
+  // The authority must terminate right after the numeric port — never `@` (userinfo).
+  if i < chars.length() {
+    let delim = chars[i]
+    guard delim == '/' || delim == '?' || delim == '#' else { return None }
+  }
+  Some({ url: trimmed, })
+}
+
+///|
+/// Returns the validated loopback launch URL string.
+pub fn LocalLaunchUrl::as_str(self : LocalLaunchUrl) -> String {
+  self.url
+}
+
+///|
+/// Immutable draft state for the floating Reconnect dialog. Fields are private
+/// so `digits` always holds exactly 8 single-digit slots.
+#derive(Eq, Debug)
+pub struct ReconnectDraft {
+  priv mode : ReconnectMode
+  priv digits : ReadOnlyArray[String]
+  priv raw_token : String
+  priv state : ReconnectState
 }
 
 ///|
@@ -56,8 +113,8 @@ pub extend ReconnectDraft with @debug.Debug::{to_repr}
 pub(all) enum ReconnectSubmission {
   /// Exchange an 8-digit access code or raw link token on the current origin.
   RedeemOnOrigin(String)
-  /// Navigate directly to a localhost launch URL on another port.
-  NavigateToLocalUrl(String)
+  /// Navigate directly to a validated localhost launch URL on another port.
+  NavigateToLocalUrl(LocalLaunchUrl)
 }
 
 ///|
@@ -75,6 +132,57 @@ pub fn ReconnectDraft::empty() -> ReconnectDraft {
     raw_token: "",
     state: Idle,
   }
+}
+
+///|
+/// Returns the active input mode (`CodeBoxes` or `RawToken`).
+pub fn ReconnectDraft::mode(self : ReconnectDraft) -> ReconnectMode {
+  self.mode
+}
+
+///|
+/// Returns the eight digit slots (`""` or `"0"`..`"9"`).
+pub fn ReconnectDraft::digits(self : ReconnectDraft) -> ReadOnlyArray[String] {
+  self.digits
+}
+
+///|
+/// Returns the raw token or link text entered in `RawToken` mode.
+pub fn ReconnectDraft::raw_token(self : ReconnectDraft) -> String {
+  self.raw_token
+}
+
+///|
+/// Returns the current submission lifecycle state.
+pub fn ReconnectDraft::state(self : ReconnectDraft) -> ReconnectState {
+  self.state
+}
+
+///|
+/// Switches the draft input mode and clears any prior failure state.
+pub fn ReconnectDraft::with_mode(
+  self : ReconnectDraft,
+  mode : ReconnectMode,
+) -> ReconnectDraft {
+  { ..self, mode, state: Idle, }
+}
+
+///|
+/// Updates the raw token text and clears any prior failure state.
+pub fn ReconnectDraft::with_raw_token(
+  self : ReconnectDraft,
+  raw_token : String,
+) -> ReconnectDraft {
+  { ..self, raw_token, state: Idle, }
+}
+
+///|
+/// Updates the submission lifecycle state.
+pub fn ReconnectDraft::with_state(
+  self : ReconnectDraft,
+  state : ReconnectState,
+) -> ReconnectDraft {
+  { ..self, state, }
 }
 
 ///|
@@ -124,6 +232,13 @@ fn extract_digits(text : String) -> Array[String] {
     }
   }
   out
+}
+
+///|
+/// Returns `true` when `slot` contains exactly one ASCII digit (`'0'`..`'9'`).
+fn is_single_ascii_digit(slot : String) -> Bool {
+  let chars = slot.to_array()
+  chars.length() == 1 && chars[0] is ('0'..<='9')
 }
 
 ///|
@@ -229,13 +344,13 @@ pub fn ReconnectDraft::with_backspace(
 }
 
 ///|
-/// Returns the formatted `XXXX-XXXX` code when all 8 boxes contain a digit.
+/// Returns the formatted `XXXX-XXXX` code when all 8 boxes contain ASCII digits.
 pub fn ReconnectDraft::formatted_code(self : ReconnectDraft) -> String? {
   guard self.digits.length() == 8 else { return None }
   let buf = StringBuilder()
   for i = 0; i < 8; i = i + 1 {
     let slot = self.digits[i]
-    guard slot.length() == 1 else { return None }
+    guard is_single_ascii_digit(slot) else { return None }
     if i == 4 {
       buf.write_char('-')
     }
@@ -266,12 +381,6 @@ fn extract_query_access_token(url : String) -> String? {
 }
 
 ///|
-/// Returns `true` when `url` targets a local loopback Mission Control address.
-fn is_local_http_url(url : String) -> Bool {
-  url.has_prefix("http://127.0.0.1:") || url.has_prefix("http://localhost:")
-}
-
-///|
 /// Resolves the draft into a concrete redemption action, or `None` when
 /// incomplete.
 pub fn ReconnectDraft::submission(
@@ -283,18 +392,23 @@ pub fn ReconnectDraft::submission(
     RawToken => {
       let trimmed = self.raw_token.trim().to_owned()
       guard !trimmed.is_empty() else { return None }
-      if is_local_http_url(trimmed) {
-        if !current_origin.is_empty() &&
-          trimmed.has_prefix(current_origin + "/") {
-          match extract_query_access_token(trimmed) {
-            Some(tok) => Some(RedeemOnOrigin(tok))
-            None => Some(NavigateToLocalUrl(trimmed))
+      match LocalLaunchUrl::parse(trimmed) {
+        Some(local_url) =>
+          if !current_origin.is_empty() &&
+            (
+              local_url.as_str() == current_origin ||
+              local_url.as_str().has_prefix(current_origin + "/") ||
+              local_url.as_str().has_prefix(current_origin + "?") ||
+              local_url.as_str().has_prefix(current_origin + "#")
+            ) {
+            match extract_query_access_token(local_url.as_str()) {
+              Some(tok) => Some(RedeemOnOrigin(tok))
+              None => Some(NavigateToLocalUrl(local_url))
+            }
+          } else {
+            Some(NavigateToLocalUrl(local_url))
           }
-        } else {
-          Some(NavigateToLocalUrl(trimmed))
-        }
-      } else {
-        Some(RedeemOnOrigin(trimmed))
+        None => Some(RedeemOnOrigin(trimmed))
       }
     }
   }
@@ -332,11 +446,6 @@ extern "js" fn redeem_token_js(
   #| }
 
 ///|
-/// Navigates the tab to a local Mission Control launch URL on another port.
+/// Navigates the tab to a validated local loopback Mission Control launch URL.
 extern "js" fn navigate_to_url_js(url : String) -> Unit =
   #| (url) => { location.assign(url); }
-
-///|
-/// Returns the current browser origin (or empty string outside a browser).
-extern "js" fn current_origin_js() -> String =
-  #| () => (typeof location !== "undefined" && location.origin) ? location.origin : ""

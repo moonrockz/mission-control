@@ -132,7 +132,7 @@ pub fn Record::payload(self : Record) -> Json {
       fields["instance"] = t.instance.to_json()
       fields["version"] = t.version.to_json()
       fields["address"] = Json::string(t.address.to_string())
-      fields["code"] = Json::string(t.code)
+      fields["code"] = Json::string(t.code.to_text())
       fields["expires_in_seconds"] = int_json(t.expires_in_seconds.to_int())
       fields["copied"] = Json::boolean(t.copied)
     }

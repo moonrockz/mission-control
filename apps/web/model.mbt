@@ -286,6 +286,9 @@ pub struct Model {
   surface : @app.Surface
   /// The instance whose server gave the page.
   instance : @app.InstanceName
+  /// The HTTP origin of the loaded page (e.g. `http://127.0.0.1:3090`), captured
+  /// once at the imperative shell boundary.
+  origin : String
   /// What the server tells about itself, after the first connection.
   info : @app.AppInfo?
   /// The list of the server, or `None` before the first one. It stays while the
@@ -395,6 +398,7 @@ pub extend Model with @debug.Debug::{to_repr}
 pub fn Model::Model(
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
+  origin~ : String = "",
   primary_sidebar~ : PrimarySidebar,
   sidebar_width~ : SidebarWidth = SidebarWidth::default(),
   secondary_sidebar~ : SecondarySidebar = SecondaryShown,
@@ -416,6 +420,7 @@ pub fn Model::Model(
     connection: Connecting,
     surface,
     instance,
+    origin,
     info: None,
     projects: None,
     route: NoRoute,
@@ -1653,7 +1658,13 @@ fn Model::show(
     Some(_) => self.history.push(target)
     None => self.history.replace_current(target)
   }
-  let next = { ..self, route: resolved_route, settings: Closed, history, }
+  let next = {
+    ..self,
+    route: resolved_route,
+    settings: Closed,
+    diagram_overlay: None,
+    history,
+  }
   let (next, ws_effects) = next.ensure_workspaces(id, force=true)
   let hash_route : Route = match workspace {
     Some(w) => WorkspaceRoute(id, w)
@@ -1700,7 +1711,13 @@ fn Model::show_workspace(
     Some(_) => self.history.push(target)
     None => self.history.replace_current(target)
   }
-  let next = { ..self, route: next_route, settings: Closed, history, }
+  let next = {
+    ..self,
+    route: next_route,
+    settings: Closed,
+    diagram_overlay: None,
+    history,
+  }
   let (next, ws_effects) = if self.open_id() != Some(project_id) {
     next.ensure_workspaces(project_id, force=true)
   } else {
@@ -1776,6 +1793,7 @@ fn Model::apply_history(
     review_doc: target.review_doc,
     knowledge_view: target.knowledge_view,
     settings: Closed,
+    diagram_overlay: None,
     history: next_history,
   }
   let effects : Array[Effect] = []
@@ -1940,7 +1958,10 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         Some(_) => Workflow
         None => Appearance
       }
-      ({ ..self, settings: Open(initial_tab), }, [FocusSettingsBack])
+      (
+        { ..self, settings: Open(initial_tab), diagram_overlay: None, },
+        [FocusSettingsBack],
+      )
     }
     SetPrimarySidebar(state) => {
       guard state != self.primary_sidebar else { (self, []) }
@@ -2199,7 +2220,13 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         Some(_) => model.history.push(target)
         None => model.history.replace_current(target)
       }
-      let next = { ..model, route: resolved_route, settings: Closed, history, }
+      let next = {
+        ..model,
+        route: resolved_route,
+        settings: Closed,
+        diagram_overlay: None,
+        history,
+      }
       let effects : Array[Effect] = []
       let mut final_model = next
       if reconciled && route is WorkspaceRoute(_, _) {
@@ -2273,16 +2300,13 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     ReconnectModeChosen(mode) =>
       match model.dialog {
-        ReconnectDialog(draft) if !(draft.state is Submitting) => {
+        ReconnectDialog(draft) if !(draft.state() is Submitting) => {
           let target = match mode {
             CodeBoxes => reconnect_digit_id(0)
             RawToken => reconnect_raw_input_id
           }
           (
-            {
-              ..model,
-              dialog: ReconnectDialog({ ..draft, mode, state: Idle, }),
-            },
+            { ..model, dialog: ReconnectDialog(draft.with_mode(mode)), },
             [FocusElementId(target)],
           )
         }
@@ -2290,9 +2314,9 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     ReconnectDigitTyped(index, text) =>
       match model.dialog {
-        ReconnectDialog(draft) if !(draft.state is Submitting) => {
+        ReconnectDialog(draft) if !(draft.state() is Submitting) => {
           let (next_draft, next_focus) = draft.with_digit_input(index, text)
-          let effects : Array[Effect] = match next_draft.mode {
+          let effects : Array[Effect] = match next_draft.mode() {
             RawToken => [FocusElementId(reconnect_raw_input_id)]
             CodeBoxes =>
               match next_focus {
@@ -2306,7 +2330,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     ReconnectDigitBackspace(index) =>
       match model.dialog {
-        ReconnectDialog(draft) if !(draft.state is Submitting) => {
+        ReconnectDialog(draft) if !(draft.state() is Submitting) => {
           let (next_draft, next_focus) = draft.with_backspace(index)
           let effects : Array[Effect] = match next_focus {
             Some(slot) => [FocusElementId(reconnect_digit_id(slot))]
@@ -2324,11 +2348,11 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     ReconnectRawTyped(raw_token) =>
       match model.dialog {
-        ReconnectDialog(draft) if !(draft.state is Submitting) =>
+        ReconnectDialog(draft) if !(draft.state() is Submitting) =>
           (
             {
               ..model,
-              dialog: ReconnectDialog({ ..draft, raw_token, state: Idle, }),
+              dialog: ReconnectDialog(draft.with_raw_token(raw_token)),
             },
             [],
           )
@@ -2336,13 +2360,13 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     ReconnectSubmitted =>
       match model.dialog {
-        ReconnectDialog(draft) if !(draft.state is Submitting) =>
-          match draft.submission(current_origin_js()) {
+        ReconnectDialog(draft) if !(draft.state() is Submitting) =>
+          match draft.submission(model.origin) {
             Some(submission) =>
               (
                 {
                   ..model,
-                  dialog: ReconnectDialog({ ..draft, state: Submitting, }),
+                  dialog: ReconnectDialog(draft.with_state(Submitting)),
                 },
                 [RedeemReconnect(submission)],
               )
@@ -2350,12 +2374,11 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
               (
                 {
                   ..model,
-                  dialog: ReconnectDialog({
-                    ..draft,
-                    state: Failed(
-                      "Enter all 8 digits or paste an access token.",
+                  dialog: ReconnectDialog(
+                    draft.with_state(
+                      Failed("Enter all 8 digits or paste an access token."),
                     ),
-                  }),
+                  ),
                 },
                 [],
               )
@@ -2368,7 +2391,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           (
             {
               ..model,
-              dialog: ReconnectDialog({ ..draft, state: Failed(error), }),
+              dialog: ReconnectDialog(draft.with_state(Failed(error))),
             },
             [],
           )
@@ -2690,7 +2713,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     SendBackWorkflowItem(item_id) =>
       (model.update_active_mockup(ws => ws.send_back_item(item_id)), [])
     OpenSettingsTab(tab) => {
-      let base = { ..model, settings: Open(tab), brand_error: None, }
+      let base = {
+        ..model,
+        settings: Open(tab),
+        diagram_overlay: None,
+        brand_error: None,
+      }
       if tab == Mounts {
         let (next, src_effects) = base.ensure_active_sources(force=true)
         (next, [FocusSettingsBack, ..src_effects])
@@ -2977,7 +3005,7 @@ fn Effect::command(
         redeem_token_js(token, err => scheduler.add(emit(ReconnectFailed(err))))
       })
     RedeemReconnect(NavigateToLocalUrl(url)) =>
-      @cmd.custom_cmd(_ => navigate_to_url_js(url))
+      @cmd.custom_cmd(_ => navigate_to_url_js(url.as_str()))
     Focus(target) =>
       @cmd.custom_cmd(
         _ => focus_element_or_fallback(target.id(), main_title_id),

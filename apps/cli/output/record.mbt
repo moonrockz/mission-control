@@ -174,7 +174,7 @@ pub(all) struct TokenIssuedRecord {
   /// The address of the server, such as `http://127.0.0.1:3090`.
   address : @core.ServerAddress
   /// The formatted 8-digit access code (`XXXX-XXXX`).
-  code : String
+  code : @core.AccessCode
   /// Lifetime of the code in seconds.
   expires_in_seconds : Count
   /// True when copied to the system clipboard.
