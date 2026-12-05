@@ -49,7 +49,7 @@ Add pure fields to `Model` (rather than conflating selection with visibility):
 
 ### UI-2. Live Change & Gate Inspector sheet
 
-Reuse the existing `.mc-float-sheet` right-hand drawer styling (including narrow-viewport anchoring below the project strip so it never covers the header) to render `live_change_inspector(item, eval, emit)`:
+Reuse the existing `.mc-float-sheet` right-hand drawer styling (including narrow-viewport anchoring below the project strip so it never covers the header) to render `live_change_inspector(model, intent, emit)` in `apps/web/chrome/shell.mbt`, triggered from `apps/web/plan/view.mbt` and `apps/web/build/view.mbt`:
 - Header: live rollup grade badge (`A`–`F` + numeric score when `WireItemEvaluation` is loaded, or `Live` pill), workflow stage label, change title, monospace slug, and Close button (`aria-label="Close change inspector"`).
 - Body:
   - Task progress summary (`completed/total tasks`) and origin path.

@@ -57,10 +57,10 @@ Add `pkgs/server/core/diagnostics.mbt`:
 
 ### DIAG-3. Client action buffer and merged timeline
 
-In `apps/web`, keep a pure bounded `ClientDiagnosticLog` (capacity `200`) updated in `step` for meaningful high-signal events (avoiding noisy per-keystroke input spam like `PaletteTyped` or `ReviewChangeQueryTyped`):
-- Records `ConnectionChanged`, `ConnectionFailed`, `ActionChosen`, `CallFailed`, `WorkspaceMutated`, `ReconnectOpened`/`ReconnectFailed`, and outgoing `ServerCall` names/failures.
-- Merges server entries (loaded once on opening Diagnostics via `list_diagnostics`, then appended live via `diagnostic_recorded` deduplicated by `id`) with client entries sorted by timestamp.
-- When `paused == true`, incoming entries still accumulate in the ring buffer (so nothing is lost) while the rendered view holds a frozen snapshot until `Resume`.
+In `apps/web/state/diagnostics.mbt` (Layer 3, pure) and `apps/web/connection/rpc.mbt` (Layer 5), keep a pure bounded `ClientDiagnosticLog` (capacity `200`, verified by QuickCheck laws in `tests/web-laws/laws_wbtest.mbt`) updated in `step` for meaningful high-signal events (avoiding noisy per-keystroke input spam like `PaletteTyped` or `ReviewChangeQueryTyped`):
+- Records `ConnectionChanged`, `ConnectionFailed`, `ActionChosen`, `CallFailed`, `WorkspaceMutated`, `WorkspaceMutationFailed`, `LiveIntentOpened`/`LivePacketOpened`, and `ReconnectOpened`/`ReconnectSubmitted`/`ReconnectFailed` (omitting raw credentials).
+- Merges server entries (loaded once on opening Diagnostics via `list_diagnostics`, then appended live via `diagnostic_recorded` deduplicated by `id`) with client entries sorted newest-first using pure `lower_case` (`moonbit-community/casefold`) for case-insensitive search.
+- When `paused == true`, incoming entries still accumulate in the ring buffer (so nothing is lost) while the rendered view in `apps/web/chrome/diagnostics.mbt` holds a frozen snapshot until `Resume`.
 
 ### DIAG-4. Non-intrusive Diagnostics drawer and status-bar trigger
 

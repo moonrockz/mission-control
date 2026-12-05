@@ -2,7 +2,7 @@
 
 ## Context
 
-See [proposal.md](proposal.md) for motivation. The server already exposes `create_workspace`, `rename_workspace`, `reset_workspace`, and `delete_workspace` (`pkgs/contracts/app/lifecycle.mbt`, `pkgs/server/operations.mbt`) and publishes `workspaces_changed` after every mutation. `apps/web` currently renders nested peer workspace rows in the primary sidebar (`project_rows`) and supports opening them (`OpenWorkspace`), but has no UI dialogs or `ServerCall` variants for the four mutation commands.
+See [proposal.md](proposal.md) for motivation. The server already exposes `create_workspace`, `rename_workspace`, `reset_workspace`, and `delete_workspace` (`pkgs/contracts/app/lifecycle.mbt`, `pkgs/server/operations.mbt`) and publishes `workspaces_changed` after every mutation. Following `modularize-web-ui` (7-layer `apps/web/` DAG), pure workspace dialog state lives in `apps/web/state/`, modal and sidebar views live in `apps/web/chrome/`, RPC dispatch lives in `apps/web/connection/`, and hover viewport measurement lives in `apps/web/browser/`.
 
 ## Goals / Non-Goals
 
@@ -41,8 +41,8 @@ Extend `Dialog` with a dedicated `WorkspaceLifecycleDialog(WorkspaceDialogState)
   - `RenameBranch(project~ : @app.Project, workspace~ : @app.Workspace, new_branch~ : String)`
   - `ResetWorktree(project~ : @app.Project, workspace~ : @app.Workspace, target~ : String, hard~ : Bool)`
   - `DeleteWorktree(project~ : @app.Project, workspace~ : @app.Workspace, force~ : Bool)`
-- `WorkspaceDialogPhase`: `Editing | Submitting | Refused(String)` (matching `AddState`).
-- All field updates reject edits while `Submitting`, clear `Refused(_)` back to `Editing`, and keep `hard` / `force` explicitly unchecked on dialog open.
+- `WorkspaceDialogPhase`: `WsEditing | WsSubmitting | WsRefused(String)` (distinct from `AddState` to avoid constructor collisions).
+- All field updates reject edits while `WsSubmitting`, clear `WsRefused(_)` back to `WsEditing`, and keep `hard` / `force` explicitly unchecked on dialog open.
 - **Alternatives considered:** Adding four separate `<dialog>` elements was rejected to keep DOM dialog focus management and `DialogElement` routing simple and uniform.
 
 ### UI-2. Idempotent workspace reconciliation and route updates
@@ -54,10 +54,10 @@ Add four `ServerCall` variants (`CreateWorkspace`, `RenameWorkspace`, `ResetWork
 
 ### UI-3. Primary sidebar hover popover, quick-action overlay, and command palette triggers
 
-- Expose four `Action` variants (`CreateWorkspaceAction`, `RenameWorkspaceAction`, `ResetWorkspaceAction`, `DeleteWorkspaceAction`) with `Action::enabled(model)` enforcing `Connected`, open Git project/workspace (`ws.backend == @app.BackendId::git()`), and `!ws.is_default` for deletion.
+- Expose four `Action` variants (`CreateWorkspaceAction`, `RenameWorkspaceAction`, `ResetWorkspaceAction`, `DeleteWorkspaceAction`) with `Action::enabled(model)` enforcing `Connected`, Git project/workspace (`ws.backend == @app.BackendId::git()`), and `!model.is_default_workspace(project.id, ws.id)` for deletion. Note that both the server (`pkgs/server/operations.mbt`) and UI identify the protected primary/default Git checkout as `set.workspaces()[0]` rather than the most-recently-opened `set.default_id()`, so opening a peer worktree never prevents deleting that peer worktree or exposes deletion on the primary checkout.
 - **Hover detail popover (`SidebarHoverPopover`):**
-  - Track the hovered/focused sidebar target (`HoveredProject(@app.ProjectId, top_px : Int32, left_px : Int32)` or `HoveredWorkspace(@app.ProjectId, @app.WorkspaceId, top_px : Int32, left_px : Int32)`) in `Model` (or `None` when dismissed on mouse leave, blur, scroll, Escape, or dialog open).
-  - Measure the card's viewport bounding rect at the thin JS boundary so the popover renders in `.mc-shell-root` with `position: fixed; left: <sidebar_right + 8>px; top: <clamped_y>px; z-index: 40` and `pointer-events: none` (never clipped by the sidebar's `overflow: auto` scroll container and never blocking clicks).
+  - Track the hovered/focused sidebar target (`HoveredProject(@app.ProjectId)` or `HoveredWorkspace(@app.ProjectId, @app.WorkspaceId)`) with measured `(top_px, left_px)` in `Model.sidebar_hover` (cleared on mouse leave, blur, scroll, Escape, Settings open, or dialog open).
+  - Measure the card's viewport bounding rect in Layer 5 (`apps/web/browser/dom.mbt::sync_sidebar_hover_cmd`) so `apps/web/chrome/` stays 100% pure and renders `#mc-sidebar-hover-popover` inside `.mc-shell-root` with `position: fixed; left: <sidebar_right + 8>px; top: <clamped_y>px; z-index: 40` and `pointer-events: none` (never clipped by the sidebar's `overflow: auto` scroll container and never blocking clicks).
   - Displays the full title, workspace grade badge, full monospace path, Git branch + short commit revision (or `Plain folder` / `Folder missing`), active OpenSpec change count + active slug, main spec count, open warnings, and available mounted sources.
 - **Hover quick-action overlay:**
   - Wrap each primary sidebar `project_row` and `workspace_row` inside a `position: relative` container (`.mc-card-wrap`) whose sibling `.mc-card-hover-actions` overlay sits anchored on the top-right with a subtle background fade scrim:
@@ -72,4 +72,4 @@ Add four `ServerCall` variants (`CreateWorkspace`, `RenameWorkspace`, `ResetWork
 | Risk | Mitigation |
 | --- | --- |
 | User accidentally discards uncommitted work via Reset or Delete. | `hard` and `force` always default to `false`; the server refuses dirty worktrees unless the user explicitly checks the confirmation box and resubmits. |
-| Active `modularize-web-ui` refactor on another branch touches `apps/web/` files. | Keep `workspace-lifecycle-ui` state types and dialog views isolated in a dedicated `workspace_lifecycle.mbt` file (or land after `modularize-web-ui` merges) to minimize merge friction. |
+| Opening a linked peer worktree changes `WorkspaceSet::default_id()` (most-recently-opened). | Both `pkgs/server/operations.mbt` and `Model::is_default_workspace` protect the primary Git checkout (`set.workspaces()[0]`) so opening a peer worktree never locks out deleting it or exposes deleting the primary checkout. |
