@@ -639,6 +639,12 @@ test "JSON of errors" {
     "[\"InvalidProjectId\",{\"text\":\"0\",\"rule\":\"prefix\"}]",
   )
   assert_json(@app.UnixMillisError::BelowZero(-1L), "[\"BelowZero\",\"-1\"]")
+  assert_json(
+    @app.MountRefusalReason::InvalidPath(
+      InvalidTreePath(text="../secrets", rule=PathTraversal),
+    ),
+    "{\"kind\":\"invalid_path\",\"error\":{\"text\":\"../secrets\",\"rule\":\"path_traversal\"}}",
+  )
 }
 
 ///|

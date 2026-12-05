@@ -425,10 +425,13 @@ test "law: untrusted project or local mount never overrides trusted system or us
           return
         }
         s
-        .expect(trusted_spec.trust, label="trusted tier preserved")
+        .expect(trusted_spec.trust(), label="trusted tier preserved")
         .to_equal(expected_trusted_tier)
         s
-        .expect(trusted_spec.target.display(), label="trusted target preserved")
+        .expect(
+          trusted_spec.target().display(),
+          label="trusted target preserved",
+        )
         .to_equal("/org/trusted-kb")
         s
         .expect(refused_entry.trust, label="untrusted tier preserved")
@@ -438,7 +441,7 @@ test "law: untrusted project or local mount never overrides trusted system or us
         .to_equal(ShadowsTrustedMount)
         let trusted_id = @core.source_id_mounted(
           ws_id,
-          trusted_spec.trust,
+          trusted_spec.trust(),
           Some(trusted_spec.kind),
           trusted_spec.name,
         )

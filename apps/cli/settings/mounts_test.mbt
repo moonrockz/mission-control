@@ -111,3 +111,15 @@ async test "WorkspaceMountsConfig reports validation errors for invalid role" {
   assert_eq(errors[0].key, "workspace.mounts.shared.role")
   assert_eq(errors[0].origin, Some("/w/mission-control.toml"))
 }
+
+///|
+async test "WorkspaceMountsConfig surfaces oversized config files as errors instead of dropping mounts silently" {
+  let place = linux("/w")
+  let big = String::make(1024 * 1024 + 32, 'a')
+  let files : MapConfigFiles = MapConfigFiles({ "/w/mission-control.toml": big })
+  let mounts = @settings.WorkspaceMountsConfig::load(files, place)
+  let (errors, _) = mounts.problems()
+  assert_eq(errors.length(), 1)
+  assert_eq(errors[0].origin, Some("/w/mission-control.toml"))
+  assert_true(errors[0].message.contains("1 MiB"))
+}

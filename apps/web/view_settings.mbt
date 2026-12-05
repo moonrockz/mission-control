@@ -769,31 +769,6 @@ fn trust_tier_label(tier : @app.TrustTier) -> String {
 }
 
 ///|
-fn mount_refusal_label(reason : @app.MountRefusalReason) -> String {
-  match reason {
-    InvalidPath(InvalidTreePath(rule~, ..)) => {
-      let rule_name = match rule {
-        Empty => "Empty"
-        TooLong => "TooLong"
-        BackslashNotAllowed => "BackslashNotAllowed"
-        ColonNotAllowed => "ColonNotAllowed"
-        AbsolutePath => "AbsolutePath"
-        PathTraversal => "PathTraversal"
-        DotSegment => "DotSegment"
-        EmptySegment => "EmptySegment"
-        ControlChar => "ControlChar"
-      }
-      "InvalidPath(\{rule_name})"
-    }
-    WriteAccessNotAllowed => "WriteAccessNotAllowed"
-    EscapesWorkspace => "EscapesWorkspace"
-    ShadowsTrustedMount => "ShadowsTrustedMount"
-    UnknownMountKind(kind) => "UnknownMountKind(\{kind})"
-    InvalidEntry(msg) => "InvalidEntry(\{msg})"
-  }
-}
-
-///|
 fn source_problem_summary(problem : @app.SourceProblem) -> (String, String) {
   match problem {
     ConfigReadFailed(origin~, reason~) =>
@@ -1109,7 +1084,7 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                     )
                   }
                   Refused(r) => {
-                    let reason_text = mount_refusal_label(r.reason)
+                    let reason_text = r.reason.summary()
                     @html.div(
                       style=[
                         "display:flex;flex-direction:column;gap:0.35rem;padding:0.625rem 0.75rem;border-radius:0.5rem;background:var(--mc-wait-surface);border:1px solid var(--mc-wait)",
@@ -1241,9 +1216,8 @@ fn settings_summary_tab(
   let heading = match tab {
     Adapters => "Intent & SDD Adapter"
     Scorecards => "Scorecards & Rego"
-    Mounts => "Mounts & Workspaces"
     Perspectives => "Perspectives & Keyboard Shortcuts"
-    Workflow | Studio | Appearance => "Settings"
+    Workflow | Studio | Mounts | Appearance => "Settings"
   }
   @html.div(
     style=["display:flex;flex-direction:column;gap:0.875rem;max-width:46rem"],

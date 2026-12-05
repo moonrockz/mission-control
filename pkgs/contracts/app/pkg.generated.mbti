@@ -527,6 +527,7 @@ pub(all) enum MountRefusalReason {
 pub fn MountRefusalReason::equal(Self, Self) -> Bool
 pub fn MountRefusalReason::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn MountRefusalReason::not_equal(Self, Self) -> Bool
+pub fn MountRefusalReason::summary(Self) -> String
 pub fn MountRefusalReason::to_json(Self) -> @json.Json
 pub fn MountRefusalReason::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for MountRefusalReason

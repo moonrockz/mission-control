@@ -48,16 +48,109 @@ pub fn MountTarget::display(self : MountTarget) -> String {
 }
 
 ///|
+/// Untrusted workspace-level mount trust tier (`ProjectMount` or `LocalMount`).
+#derive(Eq, Debug)
+pub(all) enum ConfinedTier {
+  Project
+  Local
+}
+
+///|
+/// Converts a `ConfinedTier` to its wire `TrustTier`.
+pub fn ConfinedTier::to_trust_tier(self : ConfinedTier) -> @app.TrustTier {
+  match self {
+    Project => ProjectMount
+    Local => LocalMount
+  }
+}
+
+///|
+/// Trusted host-level mount trust tier (`UserMount` or `SystemMount`).
+#derive(Eq, Debug)
+pub(all) enum TrustedTier {
+  User
+  System
+}
+
+///|
+/// Converts a `TrustedTier` to its wire `TrustTier`.
+pub fn TrustedTier::to_trust_tier(self : TrustedTier) -> @app.TrustTier {
+  match self {
+    User => UserMount
+    System => SystemMount
+  }
+}
+
+///|
+/// Validated trust, target, and access grant of a mount specification.
+/// Illegal combinations (such as a `ProjectMount` or `LocalMount` with an
+/// external `HostPath` or `ReadWrite` access) are unrepresentable by construction.
+#derive(Eq, Debug)
+pub(all) enum MountGrant {
+  /// Workspace-confined mount: always relative (`TreePath`) and `ReadOnly`.
+  Confined(tier~ : ConfinedTier, target~ : @app.TreePath)
+  /// Trusted host mount: may use a relative or host path and either access mode.
+  Trusted(
+    tier~ : TrustedTier,
+    target~ : MountTarget,
+    access~ : @app.SourceAccess,
+  )
+}
+
+///|
+/// Returns the wire `TrustTier` of this mount grant.
+pub fn MountGrant::trust(self : MountGrant) -> @app.TrustTier {
+  match self {
+    Confined(tier~, ..) => tier.to_trust_tier()
+    Trusted(tier~, ..) => tier.to_trust_tier()
+  }
+}
+
+///|
+/// Returns the `MountTarget` of this mount grant.
+pub fn MountGrant::target(self : MountGrant) -> MountTarget {
+  match self {
+    Confined(target~, ..) => Relative(target)
+    Trusted(target~, ..) => target
+  }
+}
+
+///|
+/// Returns the effective `SourceAccess` of this mount grant.
+pub fn MountGrant::access(self : MountGrant) -> @app.SourceAccess {
+  match self {
+    Confined(..) => ReadOnly
+    Trusted(access~, ..) => access
+  }
+}
+
+///|
 /// Validated mount specification ready to be resolved by a `MountProvider`.
 #derive(Eq, Debug)
 pub(all) struct MountSpec {
   name : @app.SourceName
   kind : @app.MountKind
   role : @app.SourceRole
-  target : MountTarget
-  access : @app.SourceAccess
-  trust : @app.TrustTier
+  grant : MountGrant
   origin : @app.ConfigOrigin
+}
+
+///|
+/// The wire `TrustTier` of this mount specification.
+pub fn MountSpec::trust(self : MountSpec) -> @app.TrustTier {
+  self.grant.trust()
+}
+
+///|
+/// The validated target of this mount specification.
+pub fn MountSpec::target(self : MountSpec) -> MountTarget {
+  self.grant.target()
+}
+
+///|
+/// The effective access mode of this mount specification.
+pub fn MountSpec::access(self : MountSpec) -> @app.SourceAccess {
+  self.grant.access()
 }
 
 ///|
@@ -464,31 +557,38 @@ fn probe_okf_subdirs(
       Look(index_path, looked => {
         match looked {
           File =>
-            check_in_tree_containment(dir_path, real_root).then(status => {
-              let name = source_name_of_slug(entry, "kb")
-              let location = @app.InTreeLocation::Subpath(tp)
-              let id = source_id_in_tree(
-                workspace_id, adapter_id, name, location,
-              )
-              acc.push({
-                id,
-                name,
-                adapter: adapter_id,
-                role: KnowledgeBase,
-                location,
-                path: dir_path,
-                access: ReadWrite,
-                status,
+            check_in_tree_containment(dir_path, real_root).then(dir_status => {
+              let final_status_step : Inquiry[@app.InTreeStatus] = match
+                dir_status {
+                Available => check_in_tree_containment(index_path, real_root)
+                other => Done(other)
+              }
+              final_status_step.then(status => {
+                let name = source_name_of_slug(entry, "kb")
+                let location = @app.InTreeLocation::Subpath(tp)
+                let id = source_id_in_tree(
+                  workspace_id, adapter_id, name, location,
+                )
+                acc.push({
+                  id,
+                  name,
+                  adapter: adapter_id,
+                  role: KnowledgeBase,
+                  location,
+                  path: dir_path,
+                  access: ReadWrite,
+                  status,
+                })
+                probe_okf_subdirs(
+                  adapter_id,
+                  workspace_id,
+                  workspace_root,
+                  real_root,
+                  names,
+                  idx + 1,
+                  acc,
+                )
               })
-              probe_okf_subdirs(
-                adapter_id,
-                workspace_id,
-                workspace_root,
-                real_root,
-                names,
-                idx + 1,
-                acc,
-              )
             })
           Folder | Missing | TimedOut | Failed(_) =>
             probe_okf_subdirs(
@@ -653,10 +753,10 @@ fn probe_folder_mount(
         name: spec.name,
         kind: spec.kind,
         role: spec.role,
-        target: spec.target,
+        target: spec.target(),
         resolved_root: target_path,
-        access: spec.access,
-        trust: spec.trust,
+        access: spec.access(),
+        trust: spec.trust(),
         origin: spec.origin,
         status,
       }),
@@ -671,33 +771,12 @@ pub impl MountProvider for LocalFolderMountProvider with fn resolve(
   workspace_root,
   spec,
 ) {
-  let id = source_id_mounted(
-    workspace_id,
-    spec.trust,
-    Some(spec.kind),
-    spec.name,
-  )
-  match spec.target {
-    HostPath(host_path) =>
-      if spec.trust.is_trusted_host() {
-        probe_folder_mount(id, spec, host_path)
-      } else {
-        Done(
-          Refused({
-            id,
-            name: spec.name,
-            kind: Some(spec.kind),
-            role: Some(spec.role),
-            target: Some(host_path.to_string()),
-            trust: spec.trust,
-            origin: spec.origin,
-            reason: InvalidPath(
-              InvalidTreePath(text=host_path.to_string(), rule=AbsolutePath),
-            ),
-          }),
-        )
-      }
-    Relative(tree_path) =>
+  let trust = spec.trust()
+  let id = source_id_mounted(workspace_id, trust, Some(spec.kind), spec.name)
+  match spec.grant {
+    Trusted(target=HostPath(host_path), ..) =>
+      probe_folder_mount(id, spec, host_path)
+    Trusted(target=Relative(tree_path), ..) =>
       match workspace_root {
         Missing(root~) =>
           Done(
@@ -706,10 +785,10 @@ pub impl MountProvider for LocalFolderMountProvider with fn resolve(
               name: spec.name,
               kind: spec.kind,
               role: spec.role,
-              target: spec.target,
+              target: spec.target(),
               resolved_root: root.join_tree(tree_path),
-              access: spec.access,
-              trust: spec.trust,
+              access: spec.access(),
+              trust,
               origin: spec.origin,
               status: Missing,
             }),
@@ -721,169 +800,120 @@ pub impl MountProvider for LocalFolderMountProvider with fn resolve(
               name: spec.name,
               kind: spec.kind,
               role: spec.role,
-              target: spec.target,
+              target: spec.target(),
               resolved_root: root.join_tree(tree_path),
-              access: spec.access,
-              trust: spec.trust,
+              access: spec.access(),
+              trust,
+              origin: spec.origin,
+              status: Unavailable(reason),
+            }),
+          )
+        Present(root~, ..) =>
+          probe_folder_mount(id, spec, root.join_tree(tree_path))
+      }
+    Confined(target=tree_path, ..) =>
+      match workspace_root {
+        Missing(root~) =>
+          Done(
+            Resolved({
+              id,
+              name: spec.name,
+              kind: spec.kind,
+              role: spec.role,
+              target: Relative(tree_path),
+              resolved_root: root.join_tree(tree_path),
+              access: ReadOnly,
+              trust,
+              origin: spec.origin,
+              status: Missing,
+            }),
+          )
+        Unavailable(root~, reason~) =>
+          Done(
+            Resolved({
+              id,
+              name: spec.name,
+              kind: spec.kind,
+              role: spec.role,
+              target: Relative(tree_path),
+              resolved_root: root.join_tree(tree_path),
+              access: ReadOnly,
+              trust,
               origin: spec.origin,
               status: Unavailable(reason),
             }),
           )
         Present(root~, real~) => {
           let lexical = root.join_tree(tree_path)
-          if spec.trust.is_trusted_host() {
-            probe_folder_mount(id, spec, lexical)
-          } else {
-            // Confined ProjectMount / LocalMount: enforce canonical symlink containment.
-            Look(lexical, looked => {
-              match looked {
-                Missing =>
+          // Resolve RealPath BEFORE Look so symlinks to external files (e.g.
+          // `/etc/passwd`) are refused as EscapesWorkspace without leaking a
+          // file-vs-folder oracle on host paths.
+          RealPath(lexical, rp => {
+            match rp {
+              Missing =>
+                Done(
+                  Resolved({
+                    id,
+                    name: spec.name,
+                    kind: spec.kind,
+                    role: spec.role,
+                    target: Relative(tree_path),
+                    resolved_root: lexical,
+                    access: ReadOnly,
+                    trust,
+                    origin: spec.origin,
+                    status: Missing,
+                  }),
+                )
+              TimedOut =>
+                Done(
+                  Resolved({
+                    id,
+                    name: spec.name,
+                    kind: spec.kind,
+                    role: spec.role,
+                    target: Relative(tree_path),
+                    resolved_root: lexical,
+                    access: ReadOnly,
+                    trust,
+                    origin: spec.origin,
+                    status: Unavailable("resolving mount real path timed out"),
+                  }),
+                )
+              Failed(reason) =>
+                Done(
+                  Resolved({
+                    id,
+                    name: spec.name,
+                    kind: spec.kind,
+                    role: spec.role,
+                    target: Relative(tree_path),
+                    resolved_root: lexical,
+                    access: ReadOnly,
+                    trust,
+                    origin: spec.origin,
+                    status: Unavailable(reason),
+                  }),
+                )
+              Resolved(real_target) =>
+                if !real.contains(real_target) {
                   Done(
-                    Resolved({
+                    Refused({
                       id,
                       name: spec.name,
-                      kind: spec.kind,
-                      role: spec.role,
-                      target: spec.target,
-                      resolved_root: lexical,
-                      access: spec.access,
-                      trust: spec.trust,
+                      kind: Some(spec.kind),
+                      role: Some(spec.role),
+                      target: Some(tree_path.to_string()),
+                      trust,
                       origin: spec.origin,
-                      status: Missing,
+                      reason: EscapesWorkspace,
                     }),
                   )
-                File =>
-                  Done(
-                    Resolved({
-                      id,
-                      name: spec.name,
-                      kind: spec.kind,
-                      role: spec.role,
-                      target: spec.target,
-                      resolved_root: lexical,
-                      access: spec.access,
-                      trust: spec.trust,
-                      origin: spec.origin,
-                      status: Unavailable(
-                        "mount target is a file, not a folder",
-                      ),
-                    }),
-                  )
-                TimedOut =>
-                  Done(
-                    Resolved({
-                      id,
-                      name: spec.name,
-                      kind: spec.kind,
-                      role: spec.role,
-                      target: spec.target,
-                      resolved_root: lexical,
-                      access: spec.access,
-                      trust: spec.trust,
-                      origin: spec.origin,
-                      status: Unavailable("probing mount target timed out"),
-                    }),
-                  )
-                Failed(reason) =>
-                  Done(
-                    Resolved({
-                      id,
-                      name: spec.name,
-                      kind: spec.kind,
-                      role: spec.role,
-                      target: spec.target,
-                      resolved_root: lexical,
-                      access: spec.access,
-                      trust: spec.trust,
-                      origin: spec.origin,
-                      status: Unavailable(reason),
-                    }),
-                  )
-                Folder =>
-                  RealPath(lexical, rp => {
-                    match rp {
-                      Resolved(real_target) =>
-                        if real.contains(real_target) {
-                          Done(
-                            Resolved({
-                              id,
-                              name: spec.name,
-                              kind: spec.kind,
-                              role: spec.role,
-                              target: spec.target,
-                              resolved_root: real_target,
-                              access: spec.access,
-                              trust: spec.trust,
-                              origin: spec.origin,
-                              status: Available,
-                            }),
-                          )
-                        } else {
-                          Done(
-                            Refused({
-                              id,
-                              name: spec.name,
-                              kind: Some(spec.kind),
-                              role: Some(spec.role),
-                              target: Some(tree_path.to_string()),
-                              trust: spec.trust,
-                              origin: spec.origin,
-                              reason: EscapesWorkspace,
-                            }),
-                          )
-                        }
-                      Missing =>
-                        Done(
-                          Resolved({
-                            id,
-                            name: spec.name,
-                            kind: spec.kind,
-                            role: spec.role,
-                            target: spec.target,
-                            resolved_root: lexical,
-                            access: spec.access,
-                            trust: spec.trust,
-                            origin: spec.origin,
-                            status: Missing,
-                          }),
-                        )
-                      TimedOut =>
-                        Done(
-                          Resolved({
-                            id,
-                            name: spec.name,
-                            kind: spec.kind,
-                            role: spec.role,
-                            target: spec.target,
-                            resolved_root: lexical,
-                            access: spec.access,
-                            trust: spec.trust,
-                            origin: spec.origin,
-                            status: Unavailable(
-                              "resolving mount real path timed out",
-                            ),
-                          }),
-                        )
-                      Failed(reason) =>
-                        Done(
-                          Resolved({
-                            id,
-                            name: spec.name,
-                            kind: spec.kind,
-                            role: spec.role,
-                            target: spec.target,
-                            resolved_root: lexical,
-                            access: spec.access,
-                            trust: spec.trust,
-                            origin: spec.origin,
-                            status: Unavailable(reason),
-                          }),
-                        )
-                    }
-                  })
-              }
-            })
-          }
+                } else {
+                  probe_folder_mount(id, spec, real_target)
+                }
+            }
+          })
         }
       }
   }
@@ -953,9 +983,10 @@ fn run_mounts(
     Accepted(spec) =>
       match providers.find(spec.kind) {
         None => {
+          let trust = spec.trust()
           let id = source_id_mounted(
             workspace_id,
-            spec.trust,
+            trust,
             Some(spec.kind),
             spec.name,
           )
@@ -966,8 +997,8 @@ fn run_mounts(
                 name: spec.name,
                 kind: Some(spec.kind),
                 role: Some(spec.role),
-                target: Some(spec.target.display()),
-                trust: spec.trust,
+                target: Some(spec.target().display()),
+                trust,
                 origin: spec.origin,
                 reason: UnknownMountKind(spec.kind),
               }),
@@ -1054,6 +1085,24 @@ pub extend MountTarget with Eq::{not_equal, equal}
 
 ///|
 pub extend MountTarget with @debug.Debug::{to_repr}
+
+///|
+pub extend ConfinedTier with Eq::{not_equal, equal}
+
+///|
+pub extend ConfinedTier with @debug.Debug::{to_repr}
+
+///|
+pub extend TrustedTier with Eq::{not_equal, equal}
+
+///|
+pub extend TrustedTier with @debug.Debug::{to_repr}
+
+///|
+pub extend MountGrant with Eq::{not_equal, equal}
+
+///|
+pub extend MountGrant with @debug.Debug::{to_repr}
 
 ///|
 pub extend MountSpec with Eq::{not_equal, equal}

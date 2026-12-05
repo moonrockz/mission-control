@@ -106,14 +106,35 @@ async fn read_text_path(path : @core.FolderPath) -> @core.FileText noraise {
   try {
     let file = @fs.open(path.to_string(), mode=ReadOnly)
     defer file.close()
+    guard file.kind() is Regular else {
+      return Failed("path is not a regular file")
+    }
     if file.size() > max_machine_file_bytes {
       return TooLarge
     }
-    let data = file.read_all()
-    if data.binary().length().to_int64() > max_machine_file_bytes {
-      return TooLarge
+    let chunks : Array[Bytes] = []
+    let mut total : Int64 = 0L
+    while true {
+      match file.read_some(max_len=16384) {
+        None => break
+        Some(chunk) => {
+          total += chunk.length().to_int64()
+          if total > max_machine_file_bytes {
+            return TooLarge
+          }
+          chunks.push(chunk)
+        }
+      }
     }
-    let text = @utf8.decode_lossy(data.binary()[:])
+    let out = FixedArray::make(total.to_int(), b'\x00')
+    let mut offset = 0
+    for chunk in chunks {
+      for i in 0..<chunk.length() {
+        out[offset + i] = chunk[i]
+      }
+      offset += chunk.length()
+    }
+    let text = @utf8.decode_lossy(Bytes::from_array(out)[:])
     Found(text)
   } catch {
     error if is_missing(error) => Missing

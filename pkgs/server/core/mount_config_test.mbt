@@ -149,9 +149,9 @@ test "load_workspace_mounts isolates trust layers, maps UserOverride to LocalMou
   guard user_org is Some(Accepted(org_spec)) else {
     fail("expected Accepted UserMount org-kb")
   }
-  assert_eq(org_spec.trust, UserMount)
-  assert_eq(org_spec.access, ReadWrite)
-  assert_eq(org_spec.target.display(), "/org/pci-kb")
+  assert_eq(org_spec.trust(), UserMount)
+  assert_eq(org_spec.access(), ReadWrite)
+  assert_eq(org_spec.target().display(), "/org/pci-kb")
   // ProjectMount org-kb is separately refused as ShadowsTrustedMount.
   let shadowed_org = res.mounts
     .iter()
@@ -341,5 +341,5 @@ test "load_workspace_mounts does not misclassify user config in HOME when worksp
   guard res.mounts[0] is Accepted(spec) else {
     fail("expected single Accepted UserMount")
   }
-  assert_eq(spec.trust, UserMount)
+  assert_eq(spec.trust(), UserMount)
 }

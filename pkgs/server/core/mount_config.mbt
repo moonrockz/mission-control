@@ -21,27 +21,7 @@ pub fn is_workspace_mount_key(key : String) -> Bool {
 ///|
 /// Human-readable summary of a `MountRefusalReason` for CLI and `config show`.
 pub fn mount_refusal_summary(reason : @app.MountRefusalReason) -> String {
-  match reason {
-    InvalidPath(InvalidTreePath(rule~, ..)) => {
-      let rule_name = match rule {
-        Empty => "Empty"
-        TooLong => "TooLong"
-        BackslashNotAllowed => "BackslashNotAllowed"
-        ColonNotAllowed => "ColonNotAllowed"
-        AbsolutePath => "AbsolutePath"
-        PathTraversal => "PathTraversal"
-        DotSegment => "DotSegment"
-        EmptySegment => "EmptySegment"
-        ControlChar => "ControlChar"
-      }
-      "InvalidPath(\{rule_name})"
-    }
-    WriteAccessNotAllowed => "WriteAccessNotAllowed"
-    EscapesWorkspace => "EscapesWorkspace"
-    ShadowsTrustedMount => "ShadowsTrustedMount"
-    UnknownMountKind(kind) => "UnknownMountKind(\{kind})"
-    InvalidEntry(msg) => "InvalidEntry(\{msg})"
-  }
+  reason.summary()
 }
 
 ///|
@@ -754,6 +734,10 @@ fn extract_file_mounts(
     // Enforce trust-tier rules on valid entry fields.
     let evaluated : EvaluatedMount = match tier {
       ProjectMount | LocalMount => {
+        let confined_tier : ConfinedTier = match tier {
+          ProjectMount => Project
+          LocalMount | UserMount | SystemMount => Local
+        }
         let tp_res : Result[@app.TreePath, @app.TreePathError] = Ok(
           @app.TreePath::TreePath(raw_path),
         ) catch {
@@ -788,15 +772,17 @@ fn extract_file_mounts(
                 name,
                 kind,
                 role: mount_role,
-                target: Relative(tp),
-                access,
-                trust: tier,
+                grant: Confined(tier=confined_tier, target=tp),
                 origin,
               })
             }
         }
       }
       UserMount | SystemMount => {
+        let trusted_tier : TrustedTier = match tier {
+          SystemMount => System
+          UserMount | ProjectMount | LocalMount => User
+        }
         let host_fp : FolderPath? = Some(
           FolderPath::FolderPath(raw_path, platform),
         ) catch {
@@ -808,9 +794,7 @@ fn extract_file_mounts(
               name,
               kind,
               role: mount_role,
-              target: HostPath(fp),
-              access,
-              trust: tier,
+              grant: Trusted(tier=trusted_tier, target=HostPath(fp), access~),
               origin,
             })
           None => {
@@ -825,9 +809,11 @@ fn extract_file_mounts(
                   name,
                   kind,
                   role: mount_role,
-                  target: Relative(tp),
-                  access,
-                  trust: tier,
+                  grant: Trusted(
+                    tier=trusted_tier,
+                    target=Relative(tp),
+                    access~,
+                  ),
                   origin,
                 })
               Err(err) =>
@@ -893,8 +879,8 @@ fn refuse_as_shadowing(
         name=spec.name,
         kind=Some(spec.kind),
         role=Some(spec.role),
-        target=Some(spec.target.display()),
-        trust=spec.trust,
+        target=Some(spec.target().display()),
+        trust=spec.trust(),
         origin=spec.origin,
         reason=ShadowsTrustedMount,
       )

@@ -1492,6 +1492,11 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let workspaces = model.workspaces.filter(pair => {
         projects.iter().any(project => project.id == pair.0)
       })
+      let sources = prune_removed_sources(
+        model.workspaces,
+        workspaces,
+        model.sources,
+      )
       let collapsed_projects = model.collapsed_projects.filter(id => {
         projects.iter().any(project => project.id == id)
       })
@@ -1501,6 +1506,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         history,
         mockups,
         workspaces,
+        sources,
         collapsed_projects,
       }
       let (next, ws_effects) = match next.open_id() {
@@ -1684,6 +1690,11 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let history = model.history.prune_project(id)
       let mockups = model.mockups.filter(pair => pair.0 != id)
       let workspaces = model.workspaces.filter(pair => pair.0 != id)
+      let sources = prune_removed_sources(
+        model.workspaces,
+        workspaces,
+        model.sources,
+      )
       let collapsed_projects = model.collapsed_projects.filter(pid => pid != id)
       if model.open_id() == Some(id) {
         (
@@ -1695,6 +1706,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             history,
             mockups,
             workspaces,
+            sources,
             collapsed_projects,
           },
           [ReplaceHash(NoRoute), KeepFocus],
@@ -1707,6 +1719,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             history,
             mockups,
             workspaces,
+            sources,
             collapsed_projects,
           },
           [KeepFocus],
@@ -2025,6 +2038,30 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, color_scheme, }, [StoreColorScheme(color_scheme)])
     AppearanceChosen(appearance) =>
       ({ ..model, appearance, }, [StoreAppearance(appearance)])
+  }
+}
+
+///|
+/// Drops cached `SourcesLoad` entries whose owning project was removed from `workspaces`.
+fn prune_removed_sources(
+  before : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)],
+  after : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)],
+  sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)],
+) -> ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)] {
+  let dropped : Array[@app.WorkspaceId] = []
+  for pair in before {
+    if !after.iter().any(kept => kept.0 == pair.0) {
+      if pair.1 is Ready(Populated(set)) {
+        for ws in set.workspaces() {
+          dropped.push(ws.id)
+        }
+      }
+    }
+  }
+  if dropped.is_empty() {
+    sources
+  } else {
+    sources.filter(pair => !dropped.contains(pair.0))
   }
 }
 

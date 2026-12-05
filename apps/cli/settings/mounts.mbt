@@ -118,9 +118,9 @@ pub fn WorkspaceMountsConfig::settings(
         let value = Json::object({
           "kind": spec.kind.to_json(),
           "role": spec.role.to_json(),
-          "path": Json::string(spec.target.display()),
-          "access": spec.access.to_json(),
-          "trust": spec.trust.to_json(),
+          "path": Json::string(spec.target().display()),
+          "access": spec.access().to_json(),
+          "trust": spec.trust().to_json(),
         })
         out.push((key, value, spec.origin.to_string()))
       }
@@ -151,19 +151,36 @@ pub fn WorkspaceMountsConfig::settings(
 }
 
 ///|
-/// Validation errors and unknown-key warnings from `workspace.mounts`.
+/// Validation errors and unknown-key warnings from `workspace.mounts`, including
+/// file-level size or read problems so `config show` never drops mounts silently.
 pub fn WorkspaceMountsConfig::problems(
   self : WorkspaceMountsConfig,
 ) -> (ReadOnlyArray[SettingProblem], ReadOnlyArray[SettingProblem]) {
-  let errors = ReadOnlyArray::from_iter(
-    self.result.errors
+  let errors : Array[SettingProblem] = self.result.errors
     .iter()
     .map(d => SettingProblem::{
       key: d.key,
       origin: Some(d.origin.to_string()),
       message: d.message,
-    }),
-  )
+    })
+    .collect()
+  for problem in self.result.problems {
+    match problem {
+      ConfigTooLarge(origin~) =>
+        errors.push({
+          key: "workspace.mounts",
+          origin: Some(origin.to_string()),
+          message: "configuration file exceeds the 1 MiB mount config size limit.",
+        })
+      ConfigReadFailed(origin~, reason~) =>
+        errors.push({
+          key: "workspace.mounts",
+          origin: Some(origin.to_string()),
+          message: "cannot read mount configuration file: \{reason}",
+        })
+      ConfigParseFailed(..) | InvalidMountName(..) => ()
+    }
+  }
   let warnings = ReadOnlyArray::from_iter(
     self.result.warnings
     .iter()
@@ -173,7 +190,7 @@ pub fn WorkspaceMountsConfig::problems(
       message: d.message,
     }),
   )
-  (errors, warnings)
+  (ReadOnlyArray::from_array(errors), warnings)
 }
 
 ///|

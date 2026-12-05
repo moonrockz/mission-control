@@ -849,12 +849,42 @@ pub(all) enum MountRefusalReason {
 }
 
 ///|
+/// Human-readable summary of a `MountRefusalReason` shared across server core,
+/// CLI, `config show`, and web UI.
+pub fn MountRefusalReason::summary(self : MountRefusalReason) -> String {
+  match self {
+    InvalidPath(InvalidTreePath(rule~, ..)) => {
+      let rule_name = match rule {
+        Empty => "Empty"
+        TooLong => "TooLong"
+        BackslashNotAllowed => "BackslashNotAllowed"
+        ColonNotAllowed => "ColonNotAllowed"
+        AbsolutePath => "AbsolutePath"
+        PathTraversal => "PathTraversal"
+        DotSegment => "DotSegment"
+        EmptySegment => "EmptySegment"
+        ControlChar => "ControlChar"
+      }
+      "InvalidPath(\{rule_name})"
+    }
+    WriteAccessNotAllowed => "WriteAccessNotAllowed"
+    EscapesWorkspace => "EscapesWorkspace"
+    ShadowsTrustedMount => "ShadowsTrustedMount"
+    UnknownMountKind(kind) => "UnknownMountKind(\{kind})"
+    InvalidEntry(msg) => "InvalidEntry(\{msg})"
+  }
+}
+
+///|
 pub impl ToJson for MountRefusalReason with fn to_json(self) {
   match self {
-    InvalidPath(err) =>
+    InvalidPath(InvalidTreePath(text~, rule~)) =>
       Json::object({
         "kind": Json::string("invalid_path"),
-        "error": err.to_json(),
+        "error": Json::object({
+          "text": Json::string(text),
+          "rule": rule.to_json(),
+        }),
       })
     WriteAccessNotAllowed =>
       Json::object({ "kind": Json::string("write_access_not_allowed") })
@@ -879,7 +909,13 @@ pub impl ToJson for MountRefusalReason with fn to_json(self) {
 pub impl @json.FromJson for MountRefusalReason with fn from_json(json, path) {
   let kind : String = required_field(json, path, "kind")
   match kind {
-    "invalid_path" => InvalidPath(required_field(json, path, "error"))
+    "invalid_path" => {
+      let err_json : Json = required_field(json, path, "error")
+      let err_path = path.add_key("error")
+      let text : String = required_field(err_json, err_path, "text")
+      let rule : TreePathRule = required_field(err_json, err_path, "rule")
+      InvalidPath(InvalidTreePath(text~, rule~))
+    }
     "write_access_not_allowed" => WriteAccessNotAllowed
     "escapes_workspace" => EscapesWorkspace
     "shadows_trusted_mount" => ShadowsTrustedMount
