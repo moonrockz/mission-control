@@ -822,7 +822,7 @@ fn workspace_row(
     (Present, Some(g)) =>
       @html.span(
         class=grade_class(g),
-        style=["font-size:0.625rem;padding:0.0625rem 0.35rem"],
+        style=["font-size:0.625rem;padding:0.0625rem 0.35rem;min-width:1.35rem"],
         title="Preview workspace grade: \{g.label()}",
         g.label(),
       )
@@ -839,7 +839,6 @@ fn workspace_row(
       @html.span(
         style=["display:inline-flex;align-items:center;gap:0.35rem;flex:none"],
         [
-          grade_badge,
           if is_active {
             @html.span(
               class="mc-ws-dot",
@@ -849,6 +848,7 @@ fn workspace_row(
           } else {
             @html.nothing
           },
+          grade_badge,
         ],
       )
   }
@@ -962,7 +962,7 @@ fn project_row(
     (Present, Some(g)) =>
       @html.span(
         class=grade_class(g),
-        style=["font-size:0.625rem;padding:0.0625rem 0.35rem"],
+        style=["font-size:0.625rem;padding:0.0625rem 0.35rem;min-width:1.35rem"],
         title="Preview workspace grade: \{g.label()}",
         g.label(),
       )
@@ -979,12 +979,12 @@ fn project_row(
       @html.span(
         style=["display:inline-flex;align-items:center;gap:0.35rem;flex:none"],
         [
-          grade_badge,
           @html.span(
             class="mc-tree-count",
             title="\{count} workspaces",
             count.to_string(),
           ),
+          grade_badge,
         ],
       )
     (None, Present) =>
@@ -992,8 +992,8 @@ fn project_row(
         @html.span(
           style=["display:inline-flex;align-items:center;gap:0.35rem;flex:none"],
           [
-            grade_badge,
             @html.span(class="mc-ws-dot", title="Open project", @html.nothing),
+            grade_badge,
           ],
         )
       } else {
