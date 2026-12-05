@@ -189,6 +189,34 @@ pub let save_workspace_workflow : @proton_contract.Command[
 ] = @proton_contract.command("save_workspace_workflow")
 
 ///|
+/// Creates a new Git worktree workspace for a project.
+pub let create_workspace : @proton_contract.Command[
+  CreateWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("create_workspace")
+
+///|
+/// Renames the active Git branch of a workspace.
+pub let rename_workspace : @proton_contract.Command[
+  RenameWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("rename_workspace")
+
+///|
+/// Resets a Git workspace to a target commit or `HEAD`.
+pub let reset_workspace : @proton_contract.Command[
+  ResetWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("reset_workspace")
+
+///|
+/// Removes a non-default Git worktree workspace.
+pub let delete_workspace : @proton_contract.Command[
+  DeleteWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("delete_workspace")
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -244,6 +272,10 @@ pub let server_commands : ReadOnlyArray[String] = [
   add_dictionary_concept.name(),
   evaluate_workspace_sdlc.name(),
   save_workspace_workflow.name(),
+  create_workspace.name(),
+  rename_workspace.name(),
+  reset_workspace.name(),
+  delete_workspace.name(),
   stop_app.name(),
 ]
 

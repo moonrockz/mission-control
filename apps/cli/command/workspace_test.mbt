@@ -364,3 +364,27 @@ async test "workspace show rejects malformed urn:mc:ws: syntax without querying 
     msg=fake.calls.join("\n"),
   )
 }
+
+///|
+async test "workspace lifecycle commands print help and validate required arguments" {
+  let fake = launcher()
+  let h1 = @command.execute(["workspace", "create", "--help"], fake.host())
+  assert_eq(h1.exit.to_int(), 0)
+  assert_true(stdout(h1).join("\n").contains("--branch BRANCH"))
+  let h2 = @command.execute(["workspace", "rename", "--help"], fake.host())
+  assert_eq(h2.exit.to_int(), 0)
+  assert_true(stdout(h2).join("\n").contains("BRANCH [WORKSPACE]"))
+  let h3 = @command.execute(["workspace", "reset", "--help"], fake.host())
+  assert_eq(h3.exit.to_int(), 0)
+  assert_true(stdout(h3).join("\n").contains("--hard"))
+  let h4 = @command.execute(["workspace", "delete", "--help"], fake.host())
+  assert_eq(h4.exit.to_int(), 0)
+  assert_true(stdout(h4).join("\n").contains("--force"))
+  let missing_branch = @command.execute(
+    ["workspace", "create", "/tmp/wt"],
+    fake.host(),
+  )
+  assert_eq(missing_branch.exit.to_int(), 2)
+  let missing_ws = @command.execute(["workspace", "delete"], fake.host())
+  assert_eq(missing_ws.exit.to_int(), 2)
+}

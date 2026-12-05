@@ -81,15 +81,20 @@ test "project is a noun with four verbs" {
 }
 
 ///|
-test "workspace is a noun with three verbs" {
+test "workspace is a noun with seven verbs" {
   let verbs : Array[Command] = [
     Workspace(List),
     Workspace(Show),
     Workspace(Sources),
+    Workspace(Create),
+    Workspace(Rename),
+    Workspace(Reset),
+    Workspace(Delete),
   ]
   assert_eq(Noun::Workspace.commands(), verbs)
   assert_eq(verbs.map(command => command.path_text()), [
-    "workspace list", "workspace show", "workspace sources",
+    "workspace list", "workspace show", "workspace sources", "workspace create",
+    "workspace rename", "workspace reset", "workspace delete",
   ])
   inspect(
     Command::Command("workspace list").proton_id(),
@@ -102,6 +107,22 @@ test "workspace is a noun with three verbs" {
   inspect(
     Command::Command("workspace sources").proton_id(),
     content="mission-control.workspace.sources",
+  )
+  inspect(
+    Command::Command("workspace create").proton_id(),
+    content="mission-control.workspace.create",
+  )
+  inspect(
+    Command::Command("workspace rename").proton_id(),
+    content="mission-control.workspace.rename",
+  )
+  inspect(
+    Command::Command("workspace reset").proton_id(),
+    content="mission-control.workspace.reset",
+  )
+  inspect(
+    Command::Command("workspace delete").proton_id(),
+    content="mission-control.workspace.delete",
   )
   let (command, rest) = Command::parse(["workspace", "show", "billing"])
   assert_eq(command, Workspace(Show))

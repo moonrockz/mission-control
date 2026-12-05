@@ -32,7 +32,7 @@ The contracts SHALL parse a command path, which is a noun and a verb such as `kb
 - **THEN** the parse raises the unknown command error with the path `kb nope`
 
 ### Requirement: Command tree
-The contracts SHALL list the commands as a tree: the noun `kb` with the verbs `validate`, `rules list`, `rules show`, `rules check`, `rules test`, `profiles list` and `profiles show`, the noun `config` with the verb `show`, the noun `project` with `add`, `remove`, `list` and `show`, the noun `workspace` with `list`, `show` and `sources`, the command `desktop`, which also has the verbs `install` and `update`, and the single commands `web`, `status`, `stop`, `serve`, `help` and `version`.
+The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, and `workspace` nouns (including `workspace create`, `rename`, `reset`, and `delete`), the `desktop` command with `install` and `update`, and the single commands `web`, `status`, `stop`, `serve`, `help`, and `version`.
 
 #### Scenario: Help lists the nouns
 - **WHEN** the CLI prints its help text
@@ -43,8 +43,8 @@ The contracts SHALL list the commands as a tree: the noun `kb` with the verbs `v
 - **THEN** the results are the command that opens the window, the install command, and two times the update command, whose CLI path is `desktop update`
 
 #### Scenario: Workspace commands
-- **WHEN** a caller parses the command paths `workspace list`, `workspace show` and `workspace sources`
-- **THEN** the Proton IDs are `mission-control.workspace.list`, `mission-control.workspace.show` and `mission-control.workspace.sources`
+- **WHEN** a caller parses the command paths `workspace list`, `workspace show`, `workspace sources`, `workspace create`, `workspace rename`, `workspace reset`, and `workspace delete`
+- **THEN** the Proton IDs are `mission-control.workspace.list`, `mission-control.workspace.show`, `mission-control.workspace.sources`, `mission-control.workspace.create`, `mission-control.workspace.rename`, `mission-control.workspace.reset`, and `mission-control.workspace.delete`
 
 ### Requirement: Build channel
 The contracts SHALL give the channel of the build as a channel value: `stable`, `insiders` or `nightly`. The channel of a build from the repository SHALL be `stable`.
@@ -61,7 +61,7 @@ WHEN the CLI calls an app command, the server SHALL use the same definition, the
 - **THEN** both give the same message
 
 ### Requirement: Shared app commands
-The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange, including workspace commands (`list_workspaces`, `open_workspace`, `list_workspace_sources`, `list_workspace_intent`, `list_workspace_dictionary`, `add_dictionary_concept`, `evaluate_workspace_sdlc`, and `save_workspace_workflow`) and the `workspaces_changed` event. Each definition SHALL have a name, and a request type with a reply type or a payload type.
+The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange, including workspace inspection, lifecycle mutation (`create_workspace`, `rename_workspace`, `reset_workspace`, `delete_workspace`), intent, dictionary, and SDLC commands plus the `workspaces_changed` event.
 
 #### Scenario: JSON form
 - **WHEN** the server writes a reply as JSON and the UI reads it
@@ -89,4 +89,8 @@ The contracts SHALL give one typed definition of each command and each event tha
 
 #### Scenario: Workspace SDLC reply round-trip
 - **WHEN** the server encodes a `WorkspaceSdlc` reply containing rollup score, workflow configuration, document scorecards, and Rego gate checks as JSON and the UI decodes it
+- **THEN** the decoded value equals the server value
+
+#### Scenario: Workspace mutation reply round-trip
+- **WHEN** the server encodes a `WorkspaceMutation` reply as JSON and a client decodes it
 - **THEN** the decoded value equals the server value

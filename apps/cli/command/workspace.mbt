@@ -600,3 +600,147 @@ async fn workspace_sources(
   }
   command.writer.done(ExitCode::success())
 }
+
+///|
+fn write_mutation_result(
+  command : ProjectCommand,
+  project : @app.Project,
+  mutation : @app.WorkspaceMutation,
+) -> Outcome {
+  match mutation.workspaces {
+    Populated(set) => {
+      let rows = set
+        .workspaces()
+        .iter()
+        .map(ws => {
+          [
+            ws.id.short_id(),
+            ws.backend.to_string(),
+            list_position_text(ws.position),
+            ws.path,
+          ]
+        })
+        .collect()
+      let lines = columns(rows)
+      for i, ws in set.workspaces() {
+        command.writer.record(workspace_record(project, set, ws), lines[i])
+      }
+    }
+    Empty | Unavailable(..) => command.writer.message(mutation.detail)
+  }
+  command.writer.done(ExitCode::success())
+}
+
+///|
+/// `workspace create`: creates a linked Git worktree for a project through the
+/// instance server.
+async fn workspace_create(
+  host : Host,
+  request : @request.WorkspaceCreateRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let project = match request.project {
+    Some(arg) =>
+      host.find_project(projects, arg) catch {
+        error => return command.no_project(arg, error)
+      }
+    None => {
+      let current = host.current_project_workspaces(server, projects) catch {
+        failure => return command.launch_failure(failure)
+      }
+      match current {
+        Some((p, _)) => p
+        None =>
+          return command.writer.fail(
+            "no project contains \{host.working_dir}. Pass --project <project> or run inside a Git project.",
+          )
+      }
+    }
+  }
+  let resolved_path = host.folder(request.path).to_string()
+  let mutation = host.call(server, @app.create_workspace, {
+    project: project.id,
+    path: resolved_path,
+    branch: request.branch,
+    start_point: request.start_point,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
+}
+
+///|
+/// `workspace rename`: renames the active Git branch of a workspace.
+async fn workspace_rename(
+  host : Host,
+  request : @request.WorkspaceRenameRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let (project, ws) = match
+    command.resolve_workspace(host, server, projects, request.workspace) {
+    Target(project, _, ws) => (project, ws)
+    Failed(outcome) => return outcome
+  }
+  let mutation = host.call(server, @app.rename_workspace, {
+    workspace: { project: project.id, workspace: ws.id, },
+    new_branch: request.new_branch,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
+}
+
+///|
+/// `workspace reset`: resets a Git workspace to a target ref or HEAD.
+async fn workspace_reset(
+  host : Host,
+  request : @request.WorkspaceResetRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let (project, ws) = match
+    command.resolve_workspace(host, server, projects, request.workspace) {
+    Target(project, _, ws) => (project, ws)
+    Failed(outcome) => return outcome
+  }
+  let mutation = host.call(server, @app.reset_workspace, {
+    workspace: { project: project.id, workspace: ws.id, },
+    target: request.target,
+    hard: request.hard,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
+}
+
+///|
+/// `workspace delete`: removes a non-default Git worktree workspace.
+async fn workspace_delete(
+  host : Host,
+  request : @request.WorkspaceDeleteRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let (project, ws) = match
+    command.resolve_workspace(host, server, projects, Some(request.workspace)) {
+    Target(project, _, ws) => (project, ws)
+    Failed(outcome) => return outcome
+  }
+  let mutation = host.call(server, @app.delete_workspace, {
+    workspace: { project: project.id, workspace: ws.id, },
+    force: request.force,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
+}

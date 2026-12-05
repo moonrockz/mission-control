@@ -149,6 +149,10 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.add_dictionary_concept, App::add_dictionary_concept),
   on(@app.evaluate_workspace_sdlc, App::evaluate_workspace_sdlc),
   on(@app.save_workspace_workflow, App::save_workspace_workflow),
+  on(@app.create_workspace, App::create_workspace),
+  on(@app.rename_workspace, App::rename_workspace),
+  on(@app.reset_workspace, App::reset_workspace),
+  on(@app.delete_workspace, App::delete_workspace),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 
@@ -677,6 +681,192 @@ async fn App::save_workspace_workflow(
       )
   }
   self.evaluate_workspace_sdlc(request.workspace)
+}
+
+///|
+/// Re-observes a project after a workspace lifecycle mutation, saves updated
+/// `projects.toml` if needed, publishes `workspaces_changed`, and returns the
+/// fresh wire `ProjectWorkspaces`.
+async fn App::refresh_after_mutation(
+  self : App,
+  project_id : @app.ProjectId,
+) -> @app.ProjectWorkspaces raise Refusal {
+  let entry = self.entry_of(project_id)
+  let obs = answer(self.backends.observe(entry.anchor), self.machine)
+  self.lock.acquire()
+  defer self.lock.release()
+  let current = self.projects.entry(project_id) catch {
+    UnknownProject(missing) => raise no_project(missing)
+  }
+  let (updated, domain_ws, _) = current.reconcile(obs)
+  let wire_ws = domain_ws.to_wire()
+  if updated != current {
+    self.save(self.projects.replace_entry(updated)) |> ignore
+  }
+  self.publish_workspaces(project_id, wire_ws, force=true)
+  wire_ws
+}
+
+///|
+/// Requires that `entry` is anchored at a Git repository store, returning that
+/// store path or raising a clear `Refusal`.
+fn require_git_store(entry : @core.Entry) -> @core.FolderPath raise Refusal {
+  match entry.anchor {
+    Repository(backend~, store~, ..) if backend == @app.BackendId::git() =>
+      store
+    _ =>
+      raise Refusal(
+        "Workspace lifecycle operations require a Git repository project.",
+      )
+  }
+}
+
+///|
+/// Creates a new linked Git worktree for a Git project and publishes
+/// `workspaces_changed`.
+async fn App::create_workspace(
+  self : App,
+  request : @app.CreateWorkspace,
+) -> @app.WorkspaceMutation raise Refusal {
+  let entry = self.entry_of(request.project)
+  let store = require_git_store(entry)
+  let outcome = answer(
+    @core.git_create_worktree(
+      store,
+      request.path,
+      request.branch,
+      start_point=request.start_point,
+    ),
+    self.machine,
+  )
+  let detail = match outcome {
+    Succeeded(msg) => msg
+    Refused(msg) => raise Refusal(msg)
+  }
+  let workspaces = self.refresh_after_mutation(request.project)
+  let created_id : @app.WorkspaceId? = match workspaces {
+    Populated(set) =>
+      set
+      .workspaces()
+      .iter()
+      .find_first(ws => {
+        ws.path == request.path ||
+        (ws.position is OnLine(line~, ..) && line.to_string() == request.branch)
+      })
+      .map(ws => ws.id)
+    _ => None
+  }
+  {
+    project: request.project,
+    workspace: created_id,
+    action: "create",
+    detail,
+    workspaces,
+  }
+}
+
+///|
+/// Renames the active Git branch of a workspace and publishes `workspaces_changed`.
+async fn App::rename_workspace(
+  self : App,
+  request : @app.RenameWorkspace,
+) -> @app.WorkspaceMutation raise Refusal {
+  let entry = self.entry_of(request.workspace.project)
+  let _ = require_git_store(entry)
+  let ws_root = self.resolve_workspace_root(request.workspace)
+  let outcome = answer(
+    @core.git_rename_worktree(ws_root, request.new_branch),
+    self.machine,
+  )
+  let detail = match outcome {
+    Succeeded(msg) => msg
+    Refused(msg) => raise Refusal(msg)
+  }
+  let workspaces = self.refresh_after_mutation(request.workspace.project)
+  {
+    project: request.workspace.project,
+    workspace: Some(request.workspace.workspace),
+    action: "rename",
+    detail,
+    workspaces,
+  }
+}
+
+///|
+/// Resets a Git workspace to a target commit or `HEAD`, refusing dirty trees
+/// unless `hard = true`, and publishes `workspaces_changed`.
+async fn App::reset_workspace(
+  self : App,
+  request : @app.ResetWorkspace,
+) -> @app.WorkspaceMutation raise Refusal {
+  let entry = self.entry_of(request.workspace.project)
+  let _ = require_git_store(entry)
+  let ws_root = self.resolve_workspace_root(request.workspace)
+  let outcome = answer(
+    @core.git_reset_worktree(ws_root, target=request.target, hard=request.hard),
+    self.machine,
+  )
+  let detail = match outcome {
+    Succeeded(msg) => msg
+    Refused(msg) => raise Refusal(msg)
+  }
+  let workspaces = self.refresh_after_mutation(request.workspace.project)
+  {
+    project: request.workspace.project,
+    workspace: Some(request.workspace.workspace),
+    action: "reset",
+    detail,
+    workspaces,
+  }
+}
+
+///|
+/// Removes a non-default linked Git worktree and publishes `workspaces_changed`.
+/// Refuses deleting the default/main workspace.
+async fn App::delete_workspace(
+  self : App,
+  request : @app.DeleteWorkspace,
+) -> @app.WorkspaceMutation raise Refusal {
+  let entry = self.entry_of(request.workspace.project)
+  let store = require_git_store(entry)
+  let obs = answer(self.backends.observe(entry.anchor), self.machine)
+  let (_, domain_ws, _) = entry.reconcile(obs)
+  let ws_root : @core.FolderPath = match domain_ws {
+    Populated(set) => {
+      if set.default_id() == request.workspace.workspace {
+        raise Refusal(
+          "Refused to delete the default workspace of this repository.",
+        )
+      }
+      match set.get(request.workspace.workspace) {
+        Some(ws) => ws.root
+        None =>
+          raise Refusal(
+            "No workspace has the ID \{request.workspace.workspace.to_string()} in project \{request.workspace.project.to_string()}.",
+          )
+      }
+    }
+    _ =>
+      raise Refusal(
+        "No workspace has the ID \{request.workspace.workspace.to_string()} in project \{request.workspace.project.to_string()}.",
+      )
+  }
+  let outcome = answer(
+    @core.git_delete_worktree(store, ws_root, force=request.force),
+    self.machine,
+  )
+  let detail = match outcome {
+    Succeeded(msg) => msg
+    Refused(msg) => raise Refusal(msg)
+  }
+  let workspaces = self.refresh_after_mutation(request.workspace.project)
+  {
+    project: request.workspace.project,
+    workspace: None,
+    action: "delete",
+    detail,
+    workspaces,
+  }
 }
 
 ///|

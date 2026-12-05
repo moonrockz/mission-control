@@ -689,7 +689,8 @@ test "names of the commands and events" {
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
     "list_workspace_intent", "list_workspace_dictionary", "add_dictionary_concept",
-    "evaluate_workspace_sdlc", "save_workspace_workflow", "stop_app",
+    "evaluate_workspace_sdlc", "save_workspace_workflow", "create_workspace", "rename_workspace",
+    "reset_workspace", "delete_workspace", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -705,6 +706,10 @@ test "names of the commands and events" {
   assert_eq(@app.add_dictionary_concept.name(), "add_dictionary_concept")
   assert_eq(@app.evaluate_workspace_sdlc.name(), "evaluate_workspace_sdlc")
   assert_eq(@app.save_workspace_workflow.name(), "save_workspace_workflow")
+  assert_eq(@app.create_workspace.name(), "create_workspace")
+  assert_eq(@app.rename_workspace.name(), "rename_workspace")
+  assert_eq(@app.reset_workspace.name(), "reset_workspace")
+  assert_eq(@app.delete_workspace.name(), "delete_workspace")
   assert_eq(@app.stop_app.name(), "stop_app")
   assert_eq(@app.choose_folder.name(), "choose_folder")
   assert_eq(@app.projects_changed.name(), "projects_changed")
@@ -1137,4 +1142,27 @@ test "workspace sdlc reply and save workflow request round-trip through JSON" {
     @json.parse(save_req.to_json().stringify()),
   )
   assert_eq(save_decoded, save_req)
+}
+
+///|
+test "workspace lifecycle requests and mutation reply round-trip through JSON" {
+  let ws = sample_workspace(
+    main_ws_id(),
+    "main",
+    "/code/payments",
+    Unversioned,
+    None,
+  )
+  let set = @app.WorkspaceSet([ws], default_id=ws.id)
+  let mutation : @app.WorkspaceMutation = {
+    project: research_id(),
+    workspace: Some(ws.id),
+    action: "create",
+    detail: "Created worktree at /code/payments-wt on feat/demo",
+    workspaces: Populated(set),
+  }
+  let decoded : @app.WorkspaceMutation = @json.from_json(
+    @json.parse(mutation.to_json().stringify()),
+  )
+  assert_eq(decoded, mutation)
 }

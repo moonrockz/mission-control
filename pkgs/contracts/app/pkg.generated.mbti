@@ -19,6 +19,10 @@ pub let app_stopping : @proton_contract.Event[Stopping]
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
+pub let create_workspace : @proton_contract.Command[CreateWorkspace, WorkspaceMutation]
+
+pub let delete_workspace : @proton_contract.Command[DeleteWorkspace, WorkspaceMutation]
+
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
@@ -40,6 +44,10 @@ pub let project_shown : @proton_contract.Event[ShownProject]
 pub let projects_changed : @proton_contract.Event[Array[Project]]
 
 pub let remove_project : @proton_contract.Command[ProjectId, Project]
+
+pub let rename_workspace : @proton_contract.Command[RenameWorkspace, WorkspaceMutation]
+
+pub let reset_workspace : @proton_contract.Command[ResetWorkspace, WorkspaceMutation]
 
 pub let save_workspace_workflow : @proton_contract.Command[SaveWorkspaceWorkflow, WorkspaceSdlc]
 
@@ -397,6 +405,31 @@ pub impl Show for ConfigOrigin
 pub impl @json.FromJson for ConfigOrigin
 pub impl @json.ToJson for ConfigOrigin
 
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct CreateWorkspace {
+  project : ProjectId
+  path : String
+  branch : String
+  start_point : String?
+}
+pub fn CreateWorkspace::equal(Self, Self) -> Bool
+pub fn CreateWorkspace::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CreateWorkspace::not_equal(Self, Self) -> Bool
+pub fn CreateWorkspace::to_json(Self) -> @json.Json
+pub fn CreateWorkspace::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CreateWorkspace
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DeleteWorkspace {
+  workspace : WorkspaceRef
+  force : Bool
+}
+pub fn DeleteWorkspace::equal(Self, Self) -> Bool
+pub fn DeleteWorkspace::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DeleteWorkspace::not_equal(Self, Self) -> Bool
+pub fn DeleteWorkspace::to_json(Self) -> @json.Json
+pub fn DeleteWorkspace::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum FolderState {
   Present
@@ -729,6 +762,30 @@ pub fn RememberedWorkspace::not_equal(Self, Self) -> Bool
 pub fn RememberedWorkspace::to_json(Self) -> @json.Json
 pub fn RememberedWorkspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for RememberedWorkspace
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RenameWorkspace {
+  workspace : WorkspaceRef
+  new_branch : String
+}
+pub fn RenameWorkspace::equal(Self, Self) -> Bool
+pub fn RenameWorkspace::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RenameWorkspace::not_equal(Self, Self) -> Bool
+pub fn RenameWorkspace::to_json(Self) -> @json.Json
+pub fn RenameWorkspace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ResetWorkspace {
+  workspace : WorkspaceRef
+  target : String?
+  hard : Bool
+}
+pub fn ResetWorkspace::equal(Self, Self) -> Bool
+pub fn ResetWorkspace::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ResetWorkspace::not_equal(Self, Self) -> Bool
+pub fn ResetWorkspace::to_json(Self) -> @json.Json
+pub fn ResetWorkspace::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ResetWorkspace
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ResolvedMount {
@@ -1436,6 +1493,21 @@ pub fn WorkspaceIntent::to_json(Self) -> @json.Json
 pub fn WorkspaceIntent::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkspaceIntent
 pub impl @json.ToJson for WorkspaceIntent
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WorkspaceMutation {
+  project : ProjectId
+  workspace : WorkspaceId?
+  action : String
+  detail : String
+  workspaces : ProjectWorkspaces
+}
+pub fn WorkspaceMutation::equal(Self, Self) -> Bool
+pub fn WorkspaceMutation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceMutation::not_equal(Self, Self) -> Bool
+pub fn WorkspaceMutation::to_json(Self) -> @json.Json
+pub fn WorkspaceMutation::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceMutation
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type WorkspaceName

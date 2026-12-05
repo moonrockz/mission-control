@@ -76,6 +76,22 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       workspace_sources(host, workspace, r) catch {
         e => usage_failure(command, e)
       }
+    WorkspaceCreate(r) =>
+      workspace_create(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkspaceRename(r) =>
+      workspace_rename(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkspaceReset(r) =>
+      workspace_reset(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkspaceDelete(r) =>
+      workspace_delete(host, r) catch {
+        e => usage_failure(command, e)
+      }
     Web(r) => web(host, r) catch { e => usage_failure(command, e) }
     Desktop(r) => desktop(host, r) catch { e => usage_failure(command, e) }
     DesktopInstall(r) =>

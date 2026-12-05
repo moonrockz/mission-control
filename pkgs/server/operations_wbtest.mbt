@@ -1329,3 +1329,114 @@ async test "evaluate_workspace_sdlc and save_workspace_workflow evaluate Rego ga
     })
   })
 }
+
+///|
+async test "create_workspace, rename_workspace, reset_workspace, and delete_workspace manage real Git worktrees" {
+  with_case(async fn(case) {
+    let repo_dir = case.make("lifecycle-repo")
+    let run_git = async fn(args : Array[String]) {
+      let (code, _, _) = @process.collect_output("git", args, cwd=repo_dir)
+      assert_eq(code, 0)
+    }
+    run_git(["init", "-b", "main"])
+    run_git(["config", "user.email", "test@example.com"])
+    run_git(["config", "user.name", "Test User"])
+    @fs.write_file(below(repo_dir, "README.md"), "# Lifecycle Repo\n")
+    run_git(["add", "README.md"])
+    run_git(["commit", "-m", "init"])
+    let wt_dir = below(case.folder, "lifecycle-wt")
+    @async.with_task_group(async fn(group) {
+      let events : Array[(String, Json)] = []
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        @core.ProjectList::empty(),
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        publish=(name, payload) => events.push((name, payload)),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let add_req : @app.AddProject = {
+        path: repo_dir,
+        title: None,
+        caption: None,
+      }
+      let added : @app.AddedProject = @json.from_json(
+        app.call(@app.add_project.name(), add_req.to_json()),
+      )
+      let proj_id = added.project.id
+      // Create linked worktree on feat/billing.
+      let create_req : @app.CreateWorkspace = {
+        project: proj_id,
+        path: wt_dir,
+        branch: "feat/billing",
+        start_point: None,
+      }
+      let created : @app.WorkspaceMutation = @json.from_json(
+        app.call(@app.create_workspace.name(), create_req.to_json()),
+      )
+      assert_eq(created.action, "create")
+      guard created.workspace is Some(wt_id) else {
+        fail("expected created workspace ID")
+      }
+      // Rename branch to feat/billing-v2.
+      let rename_req : @app.RenameWorkspace = {
+        workspace: { project: proj_id, workspace: wt_id, },
+        new_branch: "feat/billing-v2",
+      }
+      let renamed : @app.WorkspaceMutation = @json.from_json(
+        app.call(@app.rename_workspace.name(), rename_req.to_json()),
+      )
+      assert_eq(renamed.action, "rename")
+      // Dirty reset without hard=true is refused.
+      @fs.write_file(below(wt_dir, "README.md"), "# Dirty Edit\n")
+      let soft_reset : @app.ResetWorkspace = {
+        workspace: { project: proj_id, workspace: wt_id, },
+        target: None,
+        hard: false,
+      }
+      let refused_soft : Result[Json, Error] = Ok(
+        app.call(@app.reset_workspace.name(), soft_reset.to_json()),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(refused_soft is Err(Refusal(_)))
+      // Hard reset succeeds and restores file.
+      let hard_reset : @app.ResetWorkspace = {
+        workspace: { project: proj_id, workspace: wt_id, },
+        target: None,
+        hard: true,
+      }
+      let reset_ok : @app.WorkspaceMutation = @json.from_json(
+        app.call(@app.reset_workspace.name(), hard_reset.to_json()),
+      )
+      assert_eq(reset_ok.action, "reset")
+      // Deleting the default workspace is refused.
+      guard reset_ok.workspaces is Populated(set) else {
+        fail("expected Populated workspaces")
+      }
+      let bad_del : @app.DeleteWorkspace = {
+        workspace: { project: proj_id, workspace: set.default_id(), },
+        force: false,
+      }
+      let refused_default : Result[Json, Error] = Ok(
+        app.call(@app.delete_workspace.name(), bad_del.to_json()),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(refused_default is Err(Refusal(_)))
+      // Deleting the linked worktree succeeds.
+      let del_req : @app.DeleteWorkspace = {
+        workspace: { project: proj_id, workspace: wt_id, },
+        force: false,
+      }
+      let deleted : @app.WorkspaceMutation = @json.from_json(
+        app.call(@app.delete_workspace.name(), del_req.to_json()),
+      )
+      assert_eq(deleted.action, "delete")
+      assert_true(events.iter().any(e => e.0 == "workspaces_changed"))
+    })
+  })
+}

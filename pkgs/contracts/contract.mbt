@@ -68,13 +68,17 @@ pub(all) enum ProjectCommand {
 }
 
 ///|
-/// A verb of the `workspace` noun, which lists and shows peer workspaces of a
-/// project.
+/// A verb of the `workspace` noun, which lists, inspects, and manages peer
+/// workspaces of a project.
 #derive(Eq, Debug)
 pub(all) enum WorkspaceCommand {
   List
   Show
   Sources
+  Create
+  Rename
+  Reset
+  Delete
 }
 
 ///|
@@ -129,6 +133,10 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(List),
   Workspace(Show),
   Workspace(Sources),
+  Workspace(Create),
+  Workspace(Rename),
+  Workspace(Reset),
+  Workspace(Delete),
   Web,
   Desktop(Open),
   Desktop(Install),
@@ -234,6 +242,10 @@ pub fn Command::parse(
         Some("list") => (Workspace(List), args[2:])
         Some("show") => (Workspace(Show), args[2:])
         Some("sources") => (Workspace(Sources), args[2:])
+        Some("create") => (Workspace(Create), args[2:])
+        Some("rename") => (Workspace(Rename), args[2:])
+        Some("reset") => (Workspace(Reset), args[2:])
+        Some("delete") => (Workspace(Delete), args[2:])
         Some(_) => raise unknown(2)
       }
     Some(_) => raise unknown(1)
@@ -285,6 +297,10 @@ pub fn Command::path(self : Command) -> Array[String] {
           List => "list"
           Show => "show"
           Sources => "sources"
+          Create => "create"
+          Rename => "rename"
+          Reset => "reset"
+          Delete => "delete"
         },
       ]
     Web => ["web"]
@@ -348,6 +364,10 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Show) => "Show the details of one workspace"
     Workspace(Sources) =>
       "List the composed sources and mounts of one workspace"
+    Workspace(Create) => "Create a new Git worktree workspace for a project"
+    Workspace(Rename) => "Rename the active branch of a Git workspace"
+    Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
+    Workspace(Delete) => "Remove a non-default Git worktree workspace"
     Web => "Open Mission Control in the browser"
     Desktop(Open) => "Open Mission Control in a window"
     Desktop(Install) => "Install the desktop app"

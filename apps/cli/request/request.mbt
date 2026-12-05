@@ -163,6 +163,45 @@ pub(all) struct ProjectAddRequest {
 }
 
 ///|
+/// `workspace create`: target path, branch name, optional project and start point.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceCreateRequest {
+  path : TargetPath
+  branch : String
+  project : String?
+  start_point : String?
+  instance : InstanceRequest
+}
+
+///|
+/// `workspace rename`: new branch name and optional workspace target.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceRenameRequest {
+  new_branch : String
+  workspace : String?
+  instance : InstanceRequest
+}
+
+///|
+/// `workspace reset`: optional workspace target, optional commit/ref, and `--hard` flag.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceResetRequest {
+  workspace : String?
+  target : String?
+  hard : Bool
+  instance : InstanceRequest
+}
+
+///|
+/// `workspace delete`: workspace target and `--force` flag.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceDeleteRequest {
+  workspace : String
+  force : Bool
+  instance : InstanceRequest
+}
+
+///|
 /// A parsed command line.
 #derive(Eq, Debug)
 pub(all) enum Request {
@@ -195,6 +234,10 @@ pub(all) enum Request {
   WorkspaceShow(String?, InstanceRequest)
   /// No workspace is the workspace of the current folder.
   WorkspaceSources(String?, InstanceRequest)
+  WorkspaceCreate(WorkspaceCreateRequest)
+  WorkspaceRename(WorkspaceRenameRequest)
+  WorkspaceReset(WorkspaceResetRequest)
+  WorkspaceDelete(WorkspaceDeleteRequest)
   Web(WebRequest)
   Desktop(DesktopRequest)
   DesktopInstall(DesktopInstallRequest)
@@ -220,6 +263,10 @@ pub fn Request::format(self : Request) -> OutputFormat {
     DesktopInstall(r) => r.format
     DesktopUpdate(r) => r.format
     ProjectAdd(r) => r.instance.format
+    WorkspaceCreate(r) => r.instance.format
+    WorkspaceRename(r) => r.instance.format
+    WorkspaceReset(r) => r.instance.format
+    WorkspaceDelete(r) => r.instance.format
     ProjectRemove(_, r)
     | ProjectList(r)
     | ProjectShow(_, r)
@@ -288,6 +335,30 @@ pub extend ValidateRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend ProjectAddRequest with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceCreateRequest with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceCreateRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceRenameRequest with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceRenameRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceResetRequest with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceResetRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceDeleteRequest with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceDeleteRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend ProjectAddRequest with @debug.Debug::{to_repr}
