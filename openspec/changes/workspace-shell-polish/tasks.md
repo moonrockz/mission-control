@@ -23,7 +23,7 @@
 
 ## 5. Integration, UI bundle, browser suite, and macOS desktop verification
 
-- [ ] 5.1 Run `mise run format`, `mise exec -- moon info apps/web --target js`, and `mise run web:bundle` to update `apps/web/pkg.generated.mbti` and `pkgs/server/ui/bundle.mbt`, and verify `mise run lint` and `mise run validate` pass.
+- [x] 5.1 Run `mise run format`, `mise exec -- moon info apps/web --target js`, and `mise run web:bundle` to update `apps/web/pkg.generated.mbti` and `pkgs/server/ui/bundle.mbt`, and verify `mise run lint` and `mise run validate` pass.
 - [ ] 5.2 Expand `tests/launch-browser/launch.spec.cjs` to cover Minimal Card Tree sidebar cards, desktop and mobile-sheet project collapse/expand, non-overlapping top-bar switcher and visible grade badge, per-item Review packet isolation, and Escape from Workflow Studio, and verify `mise run test` and `mise run test:browser` pass.
 - [ ] 5.3 Rebuild and inspect the macOS `desk-trial` desktop app (`MISSION_CONTROL_HOME=/tmp/mc-pr63-trial`), verify sidebar card styling, disclosure, grade badges, and full-height board lanes, and stop/clean up `desk-trial` before opening the PR.
 
