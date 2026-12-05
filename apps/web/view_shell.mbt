@@ -95,7 +95,7 @@ fn shell_top_bar(
       icon(
         "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z",
       ),
-      @html.span("Settings"),
+      @html.span(class="mc-settings-label", "Settings"),
     ],
   )
   let crumb = match model.open_project() {
@@ -134,13 +134,13 @@ fn shell_top_bar(
         ),
         on_click=emit(PaletteOpened),
         style=[
-          "display:flex;align-items:center;gap:0.45rem;min-width:0;max-width:100%;overflow:hidden;padding-inline:0.45rem",
+          "display:flex;flex:0 1 auto;flex-shrink:1;align-items:center;gap:0.45rem;min-width:0;max-width:100%;overflow:hidden;padding-inline:0.45rem",
         ],
         [
           @html.span(
             class="mc-cut",
             style=[
-              "flex:0 1 auto;font-size:0.8125rem;font-weight:600;color:var(--rui-foreground)",
+              "flex:0 1 auto;min-width:0;font-size:0.8125rem;font-weight:600;color:var(--rui-foreground)",
             ],
             title_text,
           ),
@@ -160,20 +160,11 @@ fn shell_top_bar(
     None => @html.nothing
   }
   @html.header(class="mc-shell-bar", [
-    @html.div(
-      style=["display:flex;align-items:center;gap:0.375rem;min-width:0"],
-      [sidebar_toggle, back_btn, fwd_btn, crumb],
-    ),
-    @html.div(
-      style=["display:flex;align-items:center;justify-content:center"],
-      perspectives,
-    ),
-    @html.div(
-      style=[
-        "display:flex;align-items:center;justify-content:flex-end;gap:0.375rem",
-      ],
-      [find_btn, settings_btn],
-    ),
+    @html.div(class="mc-shell-bar-left", [
+      sidebar_toggle, back_btn, fwd_btn, crumb,
+    ]),
+    @html.div(class="mc-shell-bar-persp", perspectives),
+    @html.div(class="mc-shell-bar-right", [find_btn, settings_btn]),
   ])
 }
 
@@ -494,9 +485,9 @@ fn shell_project_view(
   }
   @html.div(
     style=[
-      "position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden",
+      "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden",
     ],
-    [project_strip, body, inspector],
+    [project_strip, @html.div(class="mc-perspective-stage", [body, inspector])],
   )
 }
 
@@ -1084,18 +1075,19 @@ fn build_perspective(ws : MockupWorkspace, emit : @cmd.Emit[Msg]) -> @html.Html 
                   kind,
                 ),
                 @html.span(
-                  class="mc-cut",
+                  class="mc-cut mc-pipe-title",
                   style=["font-weight:600;font-size:0.8125rem;text-align:left"],
                   item.title,
                 ),
                 @html.span(
-                  class="mc-cut",
+                  class="mc-cut mc-pipe-intent",
                   style=[
                     "font-size:0.75rem;color:var(--rui-muted-foreground);text-align:left",
                   ],
                   item.intent,
                 ),
                 @html.span(
+                  class="mc-pipe-meta",
                   style=[
                     "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
                   ],
@@ -1106,6 +1098,7 @@ fn build_perspective(ws : MockupWorkspace, emit : @cmd.Emit[Msg]) -> @html.Html 
                   item.grade().label(),
                 ),
                 @html.span(
+                  class="mc-pipe-status",
                   style=[
                     "font-size:0.75rem;font-weight:600;text-align:right;color:\{status_color}",
                   ],
@@ -1641,6 +1634,51 @@ fn review_perspective(
               ),
             ],
           ),
+          if ws.review_tab() == ConceptPeek {
+            @html.div(
+              class="mc-surface-card mc-mobile-peek",
+              style=["padding:0.75rem"],
+              [
+                @html.div(
+                  style=[
+                    "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
+                  ],
+                  [
+                    @html.span(
+                      class="mc-kicker",
+                      "Concept Peek · \{concept.label}",
+                    ),
+                    @html.span(
+                      class=if concept.deprecated {
+                        "mc-pill-warn"
+                      } else {
+                        "mc-pill-good"
+                      },
+                      if concept.deprecated {
+                        "Deprecated"
+                      } else {
+                        "Active"
+                      },
+                    ),
+                  ],
+                ),
+                @html.p(
+                  style=[
+                    "margin:0;font-size:0.75rem;line-height:1.5;color:var(--rui-foreground)",
+                  ],
+                  concept.definition,
+                ),
+                @html.span(
+                  style=[
+                    "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                  ],
+                  "\{concept.graph} · \{concept.shacl}",
+                ),
+              ],
+            )
+          } else {
+            @html.nothing
+          },
           doc_body,
         ],
       ),

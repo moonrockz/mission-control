@@ -7,7 +7,7 @@
 
 ## 2. Top bar, Plan board, and responsive shell layouts (`UI-3`)
 
-- [ ] 2.1 Fix `.mc-shell-bar` and the workspace switcher in `apps/web/view.mbt` and `apps/web/view_shell.mbt` so long project and branch names never overlap perspective tabs or clip the rollup grade badge across 320–1440 px, keep full-height `.mc-zen-board` lanes, stack Build `.mc-pipe-row` cleanly on narrow screens, anchor `.mc-float-sheet` below `.mc-project-strip`, switch Review to `@container (max-width: 60rem)` with reachable mobile Concept Peek, wrap Workflow Studio grids and segmented controls cleanly at 320 px, and verify with `mise exec -- moon test apps/web --target js`.
+- [x] 2.1 Fix `.mc-shell-bar` and the workspace switcher in `apps/web/view.mbt` and `apps/web/view_shell.mbt` so long project and branch names never overlap perspective tabs or clip the rollup grade badge across 320–1440 px, keep full-height `.mc-zen-board` lanes, stack Build `.mc-pipe-row` cleanly on narrow screens, anchor `.mc-float-sheet` below `.mc-project-strip`, switch Review to `@container (max-width: 60rem)` with reachable mobile Concept Peek, wrap Workflow Studio grids and segmented controls cleanly at 320 px, and verify with `mise exec -- moon test apps/web --target js`.
 
 ## 3. Preview workflow fidelity across Build, Review, and Workflow Studio (`UI-4`)
 

@@ -202,14 +202,26 @@ let page_styles : String =
   #|  .mc-hidden-primary-sidebar { display:none; }
   #|}
   #|/* Adaptive Shell Styles */
-  #|.mc-shell-bar { height:3rem; flex:none; display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:0.625rem; padding:0 0.875rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
+  #|.mc-shell-bar { min-height:3rem; flex:none; display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:0.5rem; padding:0.375rem 0.875rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
+  #|.mc-shell-bar-left { display:flex; align-items:center; gap:0.35rem; min-width:0; overflow:hidden; }
+  #|.mc-shell-bar-persp { display:flex; align-items:center; justify-content:center; flex:none; }
+  #|.mc-shell-bar-right { display:flex; align-items:center; justify-content:flex-end; gap:0.35rem; flex:none; }
+  #|@media (max-width:44rem) {
+  #|  .mc-shell-bar { grid-template-columns:minmax(0,1fr) auto; row-gap:0.375rem; padding:0.375rem 0.625rem; }
+  #|  .mc-shell-bar-persp { grid-column:1 / -1; grid-row:2; }
+  #|  .mc-shell-bar-right { grid-column:2; grid-row:1; }
+  #|}
+  #|@media (max-width:26rem) {
+  #|  .mc-settings-label { display:none; }
+  #|}
+  #|.mc-perspective-stage { position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; container-type:inline-size; }
   #|.mc-persp-switch { display:inline-flex; align-items:center; gap:2px; padding:3px; border-radius:999px; border:1px solid var(--rui-border); background:var(--rui-background); }
   #|.mc-persp-btn { appearance:none; border:0; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:550; padding:0.25rem 0.75rem; border-radius:999px; display:inline-flex; align-items:center; gap:0.35rem; }
   #|.mc-persp-btn:hover { color:var(--rui-foreground); }
   #|.mc-persp-btn.active { background:var(--mc-brand-surface); color:var(--mc-brand); box-shadow:inset 0 0 0 1px var(--mc-brand-border); font-weight:650; }
   #|.mc-persp-key { font-family:var(--mc-mono); font-size:0.625rem; opacity:0.6; }
   #|.mc-project-strip { flex:none; display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; padding:0.75rem 1.25rem; border-bottom:1px solid var(--rui-border); background:var(--rui-background); }
-  #|.mc-seg { display:inline-flex; gap:2px; padding:2px; border-radius:var(--rui-radius); border:1px solid var(--rui-border); background:var(--rui-card); }
+  #|.mc-seg { display:inline-flex; flex-wrap:wrap; max-width:100%; gap:2px; padding:2px; border-radius:var(--rui-radius); border:1px solid var(--rui-border); background:var(--rui-card); }
   #|.mc-seg-btn { appearance:none; border:0; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:500; padding:0.25rem 0.625rem; border-radius:calc(var(--rui-radius) - 3px); }
   #|.mc-seg-btn:hover { color:var(--rui-foreground); }
   #|.mc-seg-btn.active { background:var(--mc-brand-surface); color:var(--mc-brand); box-shadow:inset 0 0 0 1px var(--mc-brand-border); font-weight:600; }
@@ -224,9 +236,16 @@ let page_styles : String =
   #|.mc-seg-ok { background:var(--mc-good); }
   #|.mc-seg-warn { background:var(--mc-wait); }
   #|.mc-seg-miss { background:var(--rui-destructive); }
-  #|.mc-pipe-row { display:grid; grid-template-columns:0.75rem 2.5rem minmax(8rem,1.4fr) minmax(6rem,1fr) 4.5rem 2.25rem 8.5rem; align-items:center; gap:0.625rem; padding:0.625rem 0.875rem; border-radius:0.5625rem; border:1px solid var(--rui-border); background:var(--rui-card); color:var(--rui-foreground); font:inherit; width:100%; }
+  #|.mc-pipe-row { display:grid; grid-template-columns:0.75rem 2.5rem minmax(8rem,1.4fr) minmax(6rem,1fr) 4.5rem 2.25rem 8.5rem; align-items:center; gap:0.625rem; padding:0.625rem 0.875rem; border-radius:0.5625rem; border:1px solid var(--rui-border); background:var(--rui-card); color:var(--rui-foreground); font:inherit; width:100%; box-sizing:border-box; }
   #|.mc-pipe-row:hover { background:var(--rui-accent); }
   #|.mc-pipe-row.selected { border-color:var(--mc-brand-border); background:var(--mc-brand-surface); }
+  #|@container (max-width:46rem) {
+  #|  .mc-pipe-row { display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem 0.55rem; padding:0.625rem 0.75rem; }
+  #|  .mc-pipe-title { flex:1 1 10rem; }
+  #|  .mc-pipe-intent { flex:1 1 100%; padding-inline-start:1.25rem; }
+  #|  .mc-pipe-meta { flex:0 0 auto; }
+  #|  .mc-pipe-status { margin-inline-start:auto; }
+  #|}
   #|.mc-surface-card { border-radius:0.625rem; border:1px solid var(--rui-border); background:var(--rui-card); }
   #|.mc-kicker { font-size:0.625rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--rui-muted-foreground); }
   #|.mc-grade { display:inline-flex; flex:none; align-items:center; justify-content:center; white-space:nowrap; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:700; padding:0.125rem 0.45rem; border-radius:0.35rem; }
@@ -247,11 +266,13 @@ let page_styles : String =
   #|.mc-review-outline { width:14.5rem; flex:none; display:flex; flex-direction:column; border-right:1px solid var(--rui-border); background:var(--rui-card); }
   #|.mc-review-canvas { flex:1; min-width:0; overflow:auto; padding:1.5rem 2rem 2.5rem; background:var(--rui-background); }
   #|.mc-review-companion { width:17.5rem; flex:none; display:flex; flex-direction:column; border-left:1px solid var(--rui-border); background:var(--rui-card); }
-  #|@media (max-width:64rem) {
+  #|.mc-mobile-peek { display:none; }
+  #|@container (max-width:60rem) {
   #|  .mc-review-grid { flex-direction:column; overflow-y:auto; overflow-x:hidden; }
   #|  .mc-review-outline { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); max-height:14rem; }
   #|  .mc-review-canvas { flex:none; overflow:visible; padding:1rem 1rem 1.5rem; }
   #|  .mc-review-companion { width:100%; border-left:0; border-top:1px solid var(--rui-border); }
+  #|  .mc-mobile-peek { display:flex; flex-direction:column; gap:0.45rem; }
   #|}
   #|.mc-out-item { display:flex; align-items:flex-start; gap:0.5rem; padding:0.45rem 0.5rem; border-radius:0.5rem; border:1px solid transparent; background:transparent; color:var(--rui-muted-foreground); font:inherit; width:100%; }
   #|.mc-out-item:hover { background:var(--rui-accent); color:var(--rui-foreground); }
@@ -301,7 +322,7 @@ let page_styles : String =
   #|.mc-ws-card[aria-current="true"] { --rui-sidebar-item-base-bg:var(--mc-brand-surface); --rui-sidebar-item-base-border:var(--mc-brand-border); --rui-sidebar-item-bg:var(--mc-brand-surface); --rui-sidebar-item-border:var(--mc-brand-border); }
   #|.mc-ws-card[aria-current="true"]::before { content:""; position:absolute; inset-block:0.35rem; inset-inline-start:0; width:2.5px; border-radius:2px; background:var(--mc-brand); }
   #|.mc-ws-dot { width:0.42rem; height:0.42rem; flex:none; border-radius:50%; background:var(--mc-brand); box-shadow:0 0 0 2px var(--mc-brand-surface); }
-  #|.mc-ws-pill { display:inline-flex; flex:0 1 auto; align-items:center; gap:0.35rem; min-width:0; max-width:13rem; overflow:hidden; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:550; padding:0.175rem 0.5rem; border-radius:0.375rem; background:var(--rui-background); border:1px solid var(--rui-border); color:var(--rui-foreground); }
+  #|.mc-ws-pill { display:inline-flex; flex:0 2 auto; align-items:center; gap:0.35rem; min-width:0; max-width:12rem; overflow:hidden; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:550; padding:0.175rem 0.5rem; border-radius:0.375rem; background:var(--rui-background); border:1px solid var(--rui-border); color:var(--rui-foreground); }
 
 ///|
 /// The UI. `surface` is the kind of this view, and `instance` gave its page.

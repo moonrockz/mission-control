@@ -336,13 +336,13 @@ fn settings_studio_tab(
     workflow_diagram_card(project_name, ws, is_bpmn~, emit),
     @html.div(
       style=[
-        "display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:0.875rem",
+        "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));gap:0.875rem",
       ],
       [
         @html.div(
           class="mc-surface-card",
           style=[
-            "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.75rem",
+            "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.75rem;min-width:0",
           ],
           [
             @html.div(
@@ -390,11 +390,13 @@ fn settings_studio_tab(
         ),
         @html.div(
           class="mc-surface-card",
-          style=["display:flex;flex-direction:column;overflow:hidden"],
+          style=[
+            "display:flex;flex-direction:column;overflow:hidden;min-width:0",
+          ],
           [
             @html.div(
               style=[
-                "display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0.75rem;border-bottom:1px solid var(--rui-border)",
+                "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;padding:0.5rem 0.75rem;border-bottom:1px solid var(--rui-border)",
               ],
               [
                 @html.span(
