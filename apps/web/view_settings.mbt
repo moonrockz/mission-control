@@ -98,7 +98,7 @@ fn no_project_settings_notice(has_project : Bool) -> @html.Html {
     @html.div(
       class="mc-surface-card",
       style=[
-        "padding:0.75rem 1rem;font-size:0.8125rem;color:var(--mc-wait);border-color:var(--mc-wait)",
+        "padding:0.75rem 1rem;font-size:0.8125rem;color:var(--mc-wait-fg);border-color:var(--mc-wait)",
       ],
       "Open a project to change project workflow settings.",
     )

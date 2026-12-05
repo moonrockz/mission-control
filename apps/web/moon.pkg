@@ -27,6 +27,7 @@ import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/js_async",
   "moonbitlang/core/debug",
+  "moonbitlang/core/math",
 } for "wbtest"
 
 supported_targets = "js"

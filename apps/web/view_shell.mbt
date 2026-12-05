@@ -736,9 +736,9 @@ fn zen_card(
   let status_color = if card.stage == Archived {
     "var(--rui-muted-foreground)"
   } else if ready {
-    "var(--mc-good)"
+    "var(--mc-good-fg)"
   } else {
-    "var(--mc-wait)"
+    "var(--mc-wait-fg)"
   }
   let kind_label = match card.kind {
     Change => "CHANGE"
@@ -746,7 +746,7 @@ fn zen_card(
   }
   let kind_color = match card.kind {
     Change => "var(--mc-cobalt)"
-    Intent => "var(--mc-brand)"
+    Intent => "var(--mc-brand-fg)"
   }
   let segments = card.artifacts
     .iter()
@@ -1098,7 +1098,7 @@ fn workflow_diagram_card(
             ),
           ]),
           @html.span(
-            style=["color:var(--mc-brand);font-weight:600"],
+            style=["color:var(--mc-brand-fg);font-weight:600"],
             active_label,
           ),
         ],
@@ -1224,9 +1224,9 @@ fn build_perspective(ws : MockupWorkspace, emit : @cmd.Emit[Msg]) -> @html.Html 
             let status_color = if item.stage == Archived {
               "var(--rui-muted-foreground)"
             } else if ready {
-              "var(--mc-good)"
+              "var(--mc-good-fg)"
             } else {
-              "var(--mc-wait)"
+              "var(--mc-wait-fg)"
             }
             @html.button(
               id=workflow_item_trigger_id(Build, Board, item.id),
@@ -1489,9 +1489,9 @@ fn review_perspective(
                   "mc-delta-block"
                 }
                 let heading_color = if clause.warn {
-                  "var(--mc-wait)"
+                  "var(--mc-wait-fg)"
                 } else if clause.change_kind == "ADDED" {
-                  "var(--mc-good)"
+                  "var(--mc-good-fg)"
                 } else {
                   "var(--mc-cobalt)"
                 }
@@ -1531,13 +1531,13 @@ fn review_perspective(
                     if fixed {
                       @html.div(
                         style=[
-                          "font-size:0.75rem;font-weight:600;color:var(--mc-good)",
+                          "font-size:0.75rem;font-weight:600;color:var(--mc-good-fg)",
                         ],
                         "✓ Normalized & Rego passing — live state updated across Plan and Build.",
                       )
                     } else {
                       @html.div(
-                        style=["font-size:0.75rem;color:var(--mc-wait)"],
+                        style=["font-size:0.75rem;color:var(--mc-wait-fg)"],
                         "! \{active_item.warnings.count()} findings blocking Verify Gate — normalize CC# in the Reading Companion.",
                       )
                     }
@@ -1686,7 +1686,7 @@ fn review_perspective(
               [
                 @html.strong(
                   style=[
-                    "color:\{if check.passed { "var(--mc-good)" } else { "var(--mc-wait)" }}",
+                    "color:\{if check.passed { "var(--mc-good-fg)" } else { "var(--mc-wait-fg)" }}",
                   ],
                   if check.passed {
                     "✓"
@@ -1882,7 +1882,7 @@ fn review_perspective(
               ),
               @html.strong(
                 style=[
-                  "color:\{if can_approve { "var(--mc-good)" } else { "var(--mc-wait)" }}",
+                  "color:\{if can_approve { "var(--mc-good-fg)" } else { "var(--mc-wait-fg)" }}",
                 ],
                 decision_text,
               ),
@@ -1992,7 +1992,7 @@ fn floating_inspector(
                   [
                     @html.strong(
                       style=[
-                        "color:\{if check.passed { "var(--mc-good)" } else { "var(--mc-wait)" }}",
+                        "color:\{if check.passed { "var(--mc-good-fg)" } else { "var(--mc-wait-fg)" }}",
                       ],
                       if check.passed {
                         "✓"

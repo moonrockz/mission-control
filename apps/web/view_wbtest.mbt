@@ -360,3 +360,91 @@ test "perspective tablist keyboard movement wraps cleanly and maps deterministic
     "mc-item-build-chg-refund",
   )
 }
+
+///|
+fn blend_over(fg : Rgb, alpha : Double, bg : Rgb) -> Rgb {
+  let mix = (a : Int32, b : Int32) => {
+    let v = a.to_double() * alpha + b.to_double() * (1.0 - alpha)
+    v.round().to_int()
+  }
+  Rgb::rgb(mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b))
+}
+
+///|
+fn srgb_channel_luminance(channel : Int32) -> Double {
+  let c = channel.to_double() / 255.0
+  if c <= 0.03928 {
+    c / 12.92
+  } else {
+    @math.pow((c + 0.055) / 1.055, 2.4)
+  }
+}
+
+///|
+fn relative_luminance(color : Rgb) -> Double {
+  0.2126 * srgb_channel_luminance(color.r) +
+  0.7152 * srgb_channel_luminance(color.g) +
+  0.0722 * srgb_channel_luminance(color.b)
+}
+
+///|
+fn wcag_contrast_ratio(fg : Rgb, bg : Rgb) -> Double {
+  let l1 = relative_luminance(fg)
+  let l2 = relative_luminance(bg)
+  let lighter = if l1 >= l2 { l1 } else { l2 }
+  let darker = if l1 >= l2 { l2 } else { l1 }
+  (lighter + 0.05) / (darker + 0.05)
+}
+
+///|
+test "all color schemes and appearances meet WCAG AA (>= 4.5:1) contrast for primary buttons, badges, and text" {
+  let schemes : Array[ColorScheme] = [Moonrockz, Minimal, WarmEditorial]
+  let modes : Array[Bool] = [false, true]
+  for scheme in schemes {
+    for dark in modes {
+      let t = SchemeTokens::of(scheme, dark~)
+      let tag = "\{scheme.stored()}/\{if dark { "dark" } else { "light" }}"
+      // Primary button text on primary button fill.
+      assert_true(
+        wcag_contrast_ratio(t.primary_foreground, t.primary) >= 4.5,
+        msg="\{tag} primary button",
+      )
+      // Main and muted text on background and card surfaces.
+      for surface in [t.background, t.card] {
+        assert_true(
+          wcag_contrast_ratio(t.foreground, surface) >= 4.5,
+          msg="\{tag} foreground",
+        )
+        assert_true(
+          wcag_contrast_ratio(t.muted_foreground, surface) >= 4.5,
+          msg="\{tag} muted_foreground",
+        )
+        // Brand, success, warning, and error badges on their tinted surfaces over both canvas & card.
+        let brand_bg = blend_over(t.brand, t.brand_surface_alpha, surface)
+        assert_true(
+          wcag_contrast_ratio(t.brand_fg, brand_bg) >= 4.5,
+          msg="\{tag} brand badge",
+        )
+        let good_bg = blend_over(t.good, t.good_surface_alpha, surface)
+        assert_true(
+          wcag_contrast_ratio(t.good_fg, good_bg) >= 4.5,
+          msg="\{tag} good badge",
+        )
+        let wait_bg = blend_over(t.wait, t.wait_surface_alpha, surface)
+        assert_true(
+          wcag_contrast_ratio(t.wait_fg, wait_bg) >= 4.5,
+          msg="\{tag} wait badge",
+        )
+        let bad_bg = blend_over(
+          t.destructive,
+          t.destructive_surface_alpha,
+          surface,
+        )
+        assert_true(
+          wcag_contrast_ratio(t.bad_fg, bad_bg) >= 4.5,
+          msg="\{tag} bad badge",
+        )
+      }
+    }
+  }
+}
