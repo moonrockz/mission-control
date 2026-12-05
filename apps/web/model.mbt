@@ -701,13 +701,13 @@ pub fn Model::active_dictionary_load(self : Model) -> DictionaryLoad {
 }
 
 ///|
-/// Returns the live `WorkspaceDictionary` of the active workspace when it has
-/// at least one real graph or concept on disk.
+/// Returns the live `WorkspaceDictionary` of the active workspace once loaded
+/// (including empty dictionaries so real workspaces never fall back to fake
+/// mockup concepts).
 pub fn Model::active_live_dictionary(self : Model) -> @app.WorkspaceDictionary? {
   match self.active_dictionary_load() {
-    Ready(dict) if !dict.graphs.is_empty() || !dict.concepts.is_empty() =>
-      Some(dict)
-    _ => None
+    Ready(dict) => Some(dict)
+    Idle | Loading | Failed(_) => None
   }
 }
 

@@ -157,13 +157,85 @@ fn live_dictionary_workbench(
     .to_array(),
   )
 
+  let secondary_shown = model.secondary_sidebar is SecondaryShown
+  let companion_shown = model.companion_panel is CompanionShown
+  let grid_class = match (secondary_shown, companion_shown) {
+    (true, true) => "mc-review-grid"
+    (false, true) => "mc-review-grid secondary-collapsed"
+    (true, false) => "mc-review-grid companion-collapsed"
+    (false, false) => "mc-review-grid secondary-collapsed companion-collapsed"
+  }
+  let rail_expand_bar = if !secondary_shown || !companion_shown {
+    @html.div(
+      style=[
+        "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
+      ],
+      [
+        if !secondary_shown {
+          @rui.button(
+            variant=Ghost,
+            size=Sm,
+            title="Expand Data dictionary sidebar",
+            attrs=@html.Attrs::build().aria_label(
+              "Expand Data dictionary sidebar",
+            ),
+            on_click=emit(SecondarySidebarToggled),
+            [icon("M9 18l6-6-6-6"), @html.span("Dictionary")],
+          )
+        } else {
+          @html.span("")
+        },
+        if !companion_shown {
+          @rui.button(
+            variant=Ghost,
+            size=Sm,
+            title="Expand Prose term audit panel",
+            attrs=@html.Attrs::build().aria_label(
+              "Expand Prose term audit panel",
+            ),
+            on_click=emit(CompanionPanelToggled),
+            [icon("M15 18l-6-6 6-6"), @html.span("Term Audit")],
+          )
+        } else {
+          @html.nothing
+        },
+      ],
+    )
+  } else {
+    @html.nothing
+  }
   let detail_canvas : @html.Html = match active_concept {
     None =>
       @html.div(
         style=[
-          "padding:1.5rem;color:var(--rui-muted-foreground);font-size:0.875rem",
+          "display:flex;flex-direction:column;gap:0.875rem;padding:0.5rem 0",
         ],
-        "Select a concept or add a new local concept to .mission-control/dictionary/local.ttl.",
+        [
+          rail_expand_bar,
+          @html.div(
+            class="mc-surface-card",
+            style=[
+              "padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:0.5rem;max-width:34rem",
+            ],
+            [
+              @html.span(class="mc-kicker", "Live RDF Data Dictionary"),
+              @html.h2(
+                style=["margin:0;font-size:1rem;font-weight:650"],
+                if dict.concepts.is_empty() {
+                  "No dictionary concepts in this workspace yet"
+                } else {
+                  "No concepts match the active filter"
+                },
+              ),
+              @html.p(
+                style=[
+                  "margin:0;font-size:0.8125rem;line-height:1.5;color:var(--rui-muted-foreground)",
+                ],
+                "Use the form in the left panel to add a local SKOS concept to .mission-control/dictionary/local.ttl, or mount a shared dictionary under Settings -> Mounts & Workspaces.",
+              ),
+            ],
+          ),
+        ],
       )
     Some(c) => {
       let body : @html.Html = match model.dict_format {
@@ -251,6 +323,7 @@ fn live_dictionary_workbench(
           "display:flex;flex-direction:column;gap:0.875rem;flex:1;min-height:0",
         ],
         [
+          rail_expand_bar,
           @html.div(
             style=[
               "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
@@ -375,15 +448,8 @@ fn live_dictionary_workbench(
     .to_array()
   }
 
-  let secondary_shown = model.secondary_sidebar is SecondaryShown
-  let companion_shown = model.companion_panel is CompanionShown
-  let grid_class = match (secondary_shown, companion_shown) {
-    (true, true) => "mc-review-grid"
-    (false, true) => "mc-review-grid secondary-collapsed"
-    (true, false) => "mc-review-grid companion-collapsed"
-    (false, false) => "mc-review-grid secondary-collapsed companion-collapsed"
-  }
-  let code_mode = model.dict_format is (DictTurtle | DictJsonLd)
+  let code_mode = model.dict_format is (DictTurtle | DictJsonLd) &&
+    active_concept is Some(_)
 
   @html.div(
     class=grid_class,
