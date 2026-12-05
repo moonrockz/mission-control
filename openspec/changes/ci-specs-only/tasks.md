@@ -27,7 +27,7 @@
 ## 5. Check on GitHub
 
 - [x] 5.1 Document the light run in `AGENTS.md`, with the advice to push a task tick after the checks pass. Document that `ci-ok` does not include macOS, that a release does, and how an administrator merges without `ci-ok`.
-- [ ] 5.2 Verify on the pull request of this change that the first run is full, and that a push with only a task tick after the macOS group passed runs `lint` and `ci-ok` and no other CI job, and only `plan` of the Release workflow. Record both times in the pull request.
+- [x] 5.2 Verify on the pull request of this change that the first run is full, and that a push with only a task tick after the macOS group passed runs `lint` and `ci-ok` and no other CI job, and only `plan` of the Release workflow. Record both times in the pull request.
 
 ## Workflow follow-up
 
