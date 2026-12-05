@@ -498,6 +498,7 @@ pub(all) enum Dialog {
   AddDialog(path~ : String, state~ : AddState)
   ConfirmStop
   Palette(query~ : String, selected~ : ActionId?)
+  ReconnectDialog(ReconnectDraft)
 }
 pub fn Dialog::add() -> Self
 pub fn Dialog::equal(Self, Self) -> Bool
@@ -509,6 +510,7 @@ pub(all) enum DialogElement {
   AddElement
   StopElement
   PaletteElement
+  ReconnectElement
 }
 pub fn DialogElement::equal(Self, Self) -> Bool
 pub fn DialogElement::not_equal(Self, Self) -> Bool
@@ -931,6 +933,14 @@ pub(all) enum Msg {
   PaletteEntered(seen~ : ReadOnlyArray[Action])
   CloseDialog
   DialogClosed(DialogElement)
+  ReconnectOpened
+  ReconnectModeChosen(ReconnectMode)
+  ReconnectDigitTyped(Int32, String)
+  ReconnectDigitBackspace(Int32)
+  ReconnectDigitFocused(Int32)
+  ReconnectRawTyped(String)
+  ReconnectSubmitted
+  ReconnectFailed(String)
   PathTyped(String)
   BrowseChosen
   FolderChosen(@app.ChosenFolder)
@@ -1121,6 +1131,50 @@ pub(all) enum ReadMode {
 pub fn ReadMode::equal(Self, Self) -> Bool
 pub fn ReadMode::not_equal(Self, Self) -> Bool
 pub fn ReadMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReconnectDraft {
+  mode : ReconnectMode
+  digits : ReadOnlyArray[String]
+  raw_token : String
+  state : ReconnectState
+}
+pub fn ReconnectDraft::empty() -> Self
+pub fn ReconnectDraft::equal(Self, Self) -> Bool
+pub fn ReconnectDraft::formatted_code(Self) -> String?
+pub fn ReconnectDraft::not_equal(Self, Self) -> Bool
+pub fn ReconnectDraft::submission(Self, String) -> ReconnectSubmission?
+pub fn ReconnectDraft::to_repr(Self) -> @debug.Repr
+pub fn ReconnectDraft::with_backspace(Self, Int32) -> (Self, Int32?)
+pub fn ReconnectDraft::with_digit_input(Self, Int32, String) -> (Self, Int32?)
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconnectMode {
+  CodeBoxes
+  RawToken
+}
+pub fn ReconnectMode::equal(Self, Self) -> Bool
+pub fn ReconnectMode::not_equal(Self, Self) -> Bool
+pub fn ReconnectMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconnectState {
+  Idle
+  Submitting
+  Failed(String)
+}
+pub fn ReconnectState::equal(Self, Self) -> Bool
+pub fn ReconnectState::not_equal(Self, Self) -> Bool
+pub fn ReconnectState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconnectSubmission {
+  RedeemOnOrigin(String)
+  NavigateToLocalUrl(String)
+}
+pub fn ReconnectSubmission::equal(Self, Self) -> Bool
+pub fn ReconnectSubmission::not_equal(Self, Self) -> Bool
+pub fn ReconnectSubmission::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct RequirementClause {

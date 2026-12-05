@@ -34,6 +34,8 @@ pub(all) enum Dialog {
   /// The command palette, with the text of the user and the selected action. `step`
   /// keeps the selection in the results. Without a result it is `None`.
   Palette(query~ : String, selected~ : ActionId?)
+  /// Floating access code / token entry dialog for reconnecting to the server.
+  ReconnectDialog(ReconnectDraft)
 }
 
 ///|
@@ -55,6 +57,7 @@ pub(all) enum DialogElement {
   AddElement
   StopElement
   PaletteElement
+  ReconnectElement
 }
 
 ///|
@@ -70,6 +73,7 @@ fn DialogElement::id(self : DialogElement) -> String {
     AddElement => "add-project-dialog"
     StopElement => "stop-dialog"
     PaletteElement => "palette"
+    ReconnectElement => "reconnect-dialog"
   }
 }
 
@@ -89,6 +93,7 @@ fn Dialog::element(self : Dialog) -> DialogElement? {
     AddDialog(..) => Some(AddElement)
     ConfirmStop => Some(StopElement)
     Palette(..) => Some(PaletteElement)
+    ReconnectDialog(_) => Some(ReconnectElement)
   }
 }
 
@@ -1013,6 +1018,22 @@ pub(all) enum Msg {
   /// The browser closed the element, because the user pressed Escape or because the
   /// view closed it. The browser tells it late: another dialog can be open.
   DialogClosed(DialogElement)
+  /// Opens the floating Reconnect access code dialog when disconnected or reconnecting.
+  ReconnectOpened
+  /// Switches between segmented 8-digit code entry and raw access token / link input.
+  ReconnectModeChosen(ReconnectMode)
+  /// User typed or pasted into segmented digit slot `index` (`0`..`7`).
+  ReconnectDigitTyped(Int32, String)
+  /// User pressed Backspace inside segmented digit slot `index` (`0`..`7`).
+  ReconnectDigitBackspace(Int32)
+  /// User moved keyboard focus to segmented digit slot `index` (`0`..`7`).
+  ReconnectDigitFocused(Int32)
+  /// User edited the raw access token / launch URL field.
+  ReconnectRawTyped(String)
+  /// User submitted the Reconnect dialog.
+  ReconnectSubmitted
+  /// Reconnect code/token redemption failed with a message for the user.
+  ReconnectFailed(String)
   /// The user changed the text of the path.
   PathTyped(String)
   /// The user asks for the folder dialog of the system.
@@ -1203,6 +1224,10 @@ priv enum Effect {
   FocusPath
   /// Puts the focus in the Back to Workspace button when Settings opens.
   FocusSettingsBack
+  /// Moves focus to a DOM element by ID after render.
+  FocusElementId(String)
+  /// Redeems an access code/token on this origin or navigates to a local launch URL.
+  RedeemReconnect(ReconnectSubmission)
   /// Moves focus to a typed control target after render, falling back to `main_title_id`.
   Focus(FocusTarget)
   /// Puts the focus in the title of the main area, if the control that had it is gone.
@@ -1796,14 +1821,25 @@ fn Model::close_dialog(self : Model) -> (Model, Array[Effect]) {
 }
 
 ///|
-/// The model of a view that ended.
+/// The model of a view that ended. Keeps an already-open `ReconnectDialog` open
+/// so typing a code is not interrupted when the session check completes.
 fn Model::end(
   self : Model,
   connection : ConnectionState,
 ) -> (Model, Array[Effect]) {
-  let (model, effects) = self.close_dialog()
-  // The controls of the page go away, also without a dialog.
-  let effects = if effects.is_empty() { [KeepFocus] } else { effects }
+  let (model, effects) = match self.dialog {
+    ReconnectDialog(_) => (self, [])
+    _ => {
+      let (closed, close_effects) = self.close_dialog()
+      // The controls of the page go away, also without a dialog.
+      let effects = if close_effects.is_empty() {
+        [KeepFocus]
+      } else {
+        close_effects
+      }
+      (closed, effects)
+    }
+  }
   ({ ..model, connection, notice: None, }, effects)
 }
 
@@ -1897,14 +1933,31 @@ fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
       (next, [HideDialog(PaletteElement), ..effects, KeepFocus])
     }
     // These dialogs are over each control.
-    AddDialog(..) | ConfirmStop => (self, [])
+    AddDialog(..) | ConfirmStop | ReconnectDialog(_) => (self, [])
+  }
+}
+
+///|
+fn is_reconnect_msg(msg : Msg) -> Bool {
+  match msg {
+    ReconnectOpened
+    | ReconnectModeChosen(_)
+    | ReconnectDigitTyped(_, _)
+    | ReconnectDigitBackspace(_)
+    | ReconnectDigitFocused(_)
+    | ReconnectRawTyped(_)
+    | ReconnectSubmitted
+    | ReconnectFailed(_)
+    | CloseDialog
+    | DialogClosed(ReconnectElement) => true
+    _ => false
   }
 }
 
 ///|
 /// The model after a message, and what the step asks of the server and the page.
 fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
-  guard !model.is_over() else { (model, []) }
+  guard !model.is_over() || is_reconnect_msg(msg) else { (model, []) }
   let (next, effects) = step_alone(model, msg)
   let (next, show) = next.keep_selection(before=model)
   (next, [..effects, ..show])
@@ -1915,12 +1968,19 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
 fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
   match msg {
     ConnectionChanged(Connected) => {
-      let next = { ..model, connection: Connected, }
+      let (base, close_effects) = match model.dialog {
+        ReconnectDialog(_) => model.close_dialog()
+        _ => (model, [])
+      }
+      let next = { ..base, connection: Connected, }
       let (next, ws_effects) = match next.open_id() {
         Some(id) => next.ensure_workspaces(id, force=true)
         None => (next, [])
       }
-      (next, [Call(ReadInfo), Call(ReadProjects), ..ws_effects])
+      (
+        next,
+        [..close_effects, Call(ReadInfo), Call(ReadProjects), ..ws_effects],
+      )
     }
     ConnectionChanged(Restarted | Stopped as state) => model.end(state)
     ConnectionChanged(Connecting | Reconnecting as connection) =>
@@ -2146,6 +2206,118 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         model.close_dialog()
       } else {
         (model, [])
+      }
+    ReconnectOpened =>
+      if !(model.connection is Connected) && model.dialog is NoDialog {
+        (
+          { ..model, dialog: ReconnectDialog(ReconnectDraft::empty()), },
+          [ShowDialog(ReconnectElement), FocusElementId(reconnect_digit_id(0))],
+        )
+      } else {
+        (model, [])
+      }
+    ReconnectModeChosen(mode) =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state is Submitting) => {
+          let target = match mode {
+            CodeBoxes => reconnect_digit_id(0)
+            RawToken => reconnect_raw_input_id
+          }
+          (
+            {
+              ..model,
+              dialog: ReconnectDialog({ ..draft, mode, state: Idle, }),
+            },
+            [FocusElementId(target)],
+          )
+        }
+        _ => (model, [])
+      }
+    ReconnectDigitTyped(index, text) =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state is Submitting) => {
+          let (next_draft, next_focus) = draft.with_digit_input(index, text)
+          let effects : Array[Effect] = match next_draft.mode {
+            RawToken => [FocusElementId(reconnect_raw_input_id)]
+            CodeBoxes =>
+              match next_focus {
+                Some(slot) => [FocusElementId(reconnect_digit_id(slot))]
+                None => []
+              }
+          }
+          ({ ..model, dialog: ReconnectDialog(next_draft), }, effects)
+        }
+        _ => (model, [])
+      }
+    ReconnectDigitBackspace(index) =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state is Submitting) => {
+          let (next_draft, next_focus) = draft.with_backspace(index)
+          let effects : Array[Effect] = match next_focus {
+            Some(slot) => [FocusElementId(reconnect_digit_id(slot))]
+            None => []
+          }
+          ({ ..model, dialog: ReconnectDialog(next_draft), }, effects)
+        }
+        _ => (model, [])
+      }
+    ReconnectDigitFocused(index) =>
+      match model.dialog {
+        ReconnectDialog(_) if index >= 0 && index < 8 =>
+          (model, [FocusElementId(reconnect_digit_id(index))])
+        _ => (model, [])
+      }
+    ReconnectRawTyped(raw_token) =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state is Submitting) =>
+          (
+            {
+              ..model,
+              dialog: ReconnectDialog({ ..draft, raw_token, state: Idle, }),
+            },
+            [],
+          )
+        _ => (model, [])
+      }
+    ReconnectSubmitted =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state is Submitting) =>
+          match draft.submission(current_origin_js()) {
+            Some(submission) =>
+              (
+                {
+                  ..model,
+                  dialog: ReconnectDialog({ ..draft, state: Submitting, }),
+                },
+                [RedeemReconnect(submission)],
+              )
+            None =>
+              (
+                {
+                  ..model,
+                  dialog: ReconnectDialog({
+                    ..draft,
+                    state: Failed(
+                      "Enter all 8 digits or paste an access token.",
+                    ),
+                  }),
+                },
+                [],
+              )
+          }
+        _ => (model, [])
+      }
+    ReconnectFailed(error) =>
+      match model.dialog {
+        ReconnectDialog(draft) =>
+          (
+            {
+              ..model,
+              dialog: ReconnectDialog({ ..draft, state: Failed(error), }),
+            },
+            [],
+          )
+        _ => (model, [])
       }
     PathTyped(path) =>
       match model.dialog {
@@ -2698,6 +2870,14 @@ fn Effect::command(
         _ => focus_element(settings_back_id),
         kind=@cmd.after_render,
       )
+    FocusElementId(id) =>
+      @cmd.custom_cmd(_ => focus_element(id), kind=@cmd.after_render)
+    RedeemReconnect(RedeemOnOrigin(token)) =>
+      @cmd.custom_cmd(scheduler => {
+        redeem_token_js(token, err => scheduler.add(emit(ReconnectFailed(err))))
+      })
+    RedeemReconnect(NavigateToLocalUrl(url)) =>
+      @cmd.custom_cmd(_ => navigate_to_url_js(url))
     Focus(target) =>
       @cmd.custom_cmd(
         _ => focus_element_or_fallback(target.id(), main_title_id),

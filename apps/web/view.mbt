@@ -150,6 +150,21 @@ let page_styles : String = [
     #|.mc-dot { width:0.5rem; height:0.5rem; flex:none; border-radius:50%; background:var(--rui-muted-foreground); }
     #|.mc-dot[data-state="good"] { background:var(--mc-good); }
     #|.mc-dot[data-state="wait"] { background:var(--mc-wait); animation:mc-wait 1.6s ease-in-out infinite; }
+    #|.mc-status-trigger { appearance:none; border:0; background:transparent; padding:0.125rem 0.25rem; margin-inline:-0.25rem; border-radius:0.25rem; color:inherit; font:inherit; display:inline-flex; align-items:center; gap:0.5rem; cursor:pointer; }
+    #|.mc-status-trigger:hover { color:var(--rui-foreground); background:var(--rui-accent); }
+    #|.mc-status-trigger-text { text-decoration:underline dotted; text-underline-offset:2px; }
+    #|.mc-otp-row { display:flex; align-items:center; justify-content:center; gap:0.625rem; margin-block:0.375rem; }
+    #|.mc-otp-group { display:flex; align-items:center; gap:0.375rem; }
+    #|.mc-otp-dash { font-family:var(--mc-mono); font-size:1.125rem; font-weight:700; color:var(--rui-muted-foreground); user-select:none; -webkit-user-select:none; }
+    #|.mc-otp-box { width:2.5rem; height:3rem; box-sizing:border-box; text-align:center; font-family:var(--mc-mono); font-size:1.25rem; font-weight:700; border-radius:0.5rem; border:1.5px solid var(--rui-border); background:var(--rui-background); color:var(--rui-foreground); caret-color:var(--mc-brand); transition:border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease; }
+    #|.mc-otp-box:focus { border-color:var(--mc-brand); box-shadow:0 0 0 3px color-mix(in oklch, var(--mc-brand) 22%, transparent); outline:none !important; }
+    #|.mc-otp-box[data-filled="true"] { border-color:color-mix(in oklch, var(--mc-brand) 55%, var(--rui-border)); background:var(--mc-brand-surface); }
+    #|.mc-otp-box[aria-invalid="true"] { border-color:var(--rui-destructive); }
+    #|@media (max-width:28rem) {
+    #|  .mc-otp-row { gap:0.375rem; }
+    #|  .mc-otp-group { gap:0.25rem; }
+    #|  .mc-otp-box { width:2rem; height:2.5rem; font-size:1.0625rem; }
+    #|}
     #|@keyframes mc-wait { 50% { opacity:0.35; } }
     #|@media (prefers-reduced-motion:reduce) { .mc-page *, .mc-page *::before { animation:none !important; transition:none !important; } }
     #|.mc-top { display:none; }
@@ -574,7 +589,7 @@ fn screen(
 ) -> @html.Html {
   let body = match
     EndText::of_view(model.connection, model.surface, model.instance) {
-    Some(text) => end_view(text)
+    Some(text) => end_view(text, emit)
     None => {
       let settings_open = model.settings is Open(_)
       let workspace_attrs = if settings_open {
@@ -620,10 +635,11 @@ fn screen(
       .data_set("appearance", model.appearance.stored()),
     [
       body,
-      status_bar(model),
+      status_bar(model, emit),
       // A dialog must be in the page before a command opens it.
       add_dialog(model, emit),
       stop_dialog(model, emit),
+      reconnect_dialog(model, emit),
       palette(model, emit, mac~),
     ],
   )
@@ -1560,12 +1576,12 @@ let text_style : String = "margin:0;color:var(--rui-muted-foreground);font-size:
 
 ///|
 /// The only thing of a view that ended.
-fn end_view(text : EndText) -> @html.Html {
+fn end_view(text : EndText, emit : @cmd.Emit[Msg]) -> @html.Html {
   @html.main_(
     style=["display:flex;flex:1;min-height:0;overflow:auto"],
     @html.div(
       style=[
-        "display:flex;flex-direction:column;align-items:center;gap:0.5rem;margin:auto;padding:2rem 1.5rem;text-align:center",
+        "display:flex;flex-direction:column;align-items:center;gap:0.75rem;margin:auto;padding:2rem 1.5rem;text-align:center",
       ],
       attrs=@html.Attrs::build().role("alert"),
       [
@@ -1580,13 +1596,19 @@ fn end_view(text : EndText) -> @html.Html {
           ),
           @html.text(text.after),
         ]),
+        @rui.button(
+          variant=Outline,
+          size=Sm,
+          on_click=emit(ReconnectOpened),
+          "Enter access code",
+        ),
       ],
     ),
   )
 }
 
 ///|
-fn status_bar(model : Model) -> @html.Html {
+fn status_bar(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let state = match model.connection {
     Connected => "good"
     Connecting | Reconnecting => "wait"
@@ -1606,11 +1628,8 @@ fn status_bar(model : Model) -> @html.Html {
     Some(info) => @html.span(info.version.to_string())
     None => @html.nothing
   }
-  @html.footer(
-    style=[
-      "display:flex;flex:none;align-items:center;gap:1rem;min-width:0;height:1.75rem;padding-inline:0.75rem;border-top:1px solid var(--rui-border);background:var(--rui-sidebar);color:var(--rui-muted-foreground);font-size:0.75rem;white-space:nowrap",
-    ],
-    [
+  let status_indicator = match model.connection {
+    Connected =>
       @html.span(
         style=["display:flex;align-items:center;gap:0.5rem"],
         attrs=@html.Attrs::build().role("status").aria_live("polite"),
@@ -1624,13 +1643,260 @@ fn status_bar(model : Model) -> @html.Html {
           ),
           @html.span(connection_text(model.connection)),
         ],
-      ),
+      )
+    Connecting | Reconnecting | Restarted | Stopped =>
+      @html.span(
+        style=["display:flex;align-items:center"],
+        attrs=@html.Attrs::build().role("status").aria_live("polite"),
+        [
+          @html.button(
+            type_="button",
+            class="mc-status-trigger",
+            title="Click to enter an access code or token to reconnect",
+            on_click=emit(ReconnectOpened),
+            [
+              @html.span(
+                class="mc-dot",
+                attrs=@html.Attrs::build()
+                  .aria_hidden("true")
+                  .data_set("state", state),
+                @html.nothing,
+              ),
+              @html.span(
+                class="mc-status-trigger-text",
+                connection_text(model.connection),
+              ),
+            ],
+          ),
+        ],
+      )
+  }
+  @html.footer(
+    style=[
+      "display:flex;flex:none;align-items:center;gap:1rem;min-width:0;height:1.75rem;padding-inline:0.75rem;border-top:1px solid var(--rui-border);background:var(--rui-sidebar);color:var(--rui-muted-foreground);font-size:0.75rem;white-space:nowrap",
+    ],
+    [
+      status_indicator,
       instance,
       @html.span(style=["flex:1"], @html.nothing),
       @html.span(surface_text(model.surface)),
       version,
     ],
   )
+}
+
+///|
+/// Floating dialog for reconnecting with an 8-digit GitHub-style access code
+/// or a pasted access token / launch link.
+fn reconnect_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @rui.dialog(
+    id=ReconnectElement.id(),
+    closedby="closerequest",
+    on_close=@cmd.Emit(_ => emit(DialogClosed(ReconnectElement))),
+    attrs=@html.Attrs::build().aria_labelledby("reconnect-title"),
+    style=["width:min(calc(100% - 2rem),31rem)"],
+    match model.dialog {
+      ReconnectDialog(draft) => reconnect_form(draft, model, emit)
+      _ => @html.nothing
+    },
+  )
+}
+
+///|
+fn reconnect_digit_box(
+  index : Int32,
+  value : String,
+  busy : Bool,
+  invalid : Bool,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let attrs = @html.Attrs::build()
+    .aria_label("Access code digit \{index + 1} of 8")
+    .attribute("inputmode", "numeric")
+    .attribute("autocomplete", if index == 0 { "one-time-code" } else { "off" })
+    .data_set("filled", (!value.is_empty()).to_string())
+    .aria_invalid(invalid.to_string())
+    .spellcheck(false)
+    .on_keydown(event => {
+      let key = event.key()
+      if key == "Backspace" {
+        event.prevent_default()
+        emit(ReconnectDigitBackspace(index))
+      } else if key == "ArrowLeft" && index > 0 {
+        event.prevent_default()
+        emit(ReconnectDigitFocused(index - 1))
+      } else if key == "ArrowRight" && index < 7 {
+        event.prevent_default()
+        emit(ReconnectDigitFocused(index + 1))
+      } else {
+        @cmd.none
+      }
+    })
+  @html.input(
+    id=reconnect_digit_id(index),
+    class="mc-otp-box",
+    value~,
+    read_only=busy,
+    autofocus=index == 0,
+    attrs~,
+    on_input=@cmd.Emit(text => emit(ReconnectDigitTyped(index, text))),
+  )
+}
+
+///|
+fn reconnect_form(
+  draft : ReconnectDraft,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let cmd = token_command(model.instance)
+  let busy = draft.state is Submitting
+  let failed = draft.state is Failed(_)
+  let can_submit = !busy && draft.submission(current_origin_js()) is Some(_)
+  let note = match draft.state {
+    Failed(text) =>
+      @rui.field_error(
+        id="reconnect-error",
+        style=["overflow-wrap:anywhere;text-align:center"],
+        text,
+      )
+    Idle | Submitting =>
+      @rui.field_description(
+        id="reconnect-help",
+        style=["text-align:center"],
+        match draft.mode {
+          CodeBoxes =>
+            "Tip: paste the 8-digit code from your clipboard directly into the first box."
+          RawToken =>
+            "Paste an access token or full http://127.0.0.1:…/?access_token=… link."
+        },
+      )
+  }
+  let input_area = match draft.mode {
+    CodeBoxes => {
+      let first_group : Array[@html.Html] = []
+      for i = 0; i < 4; i = i + 1 {
+        first_group.push(
+          reconnect_digit_box(i, draft.digits[i], busy, failed, emit),
+        )
+      }
+      let second_group : Array[@html.Html] = []
+      for i = 4; i < 8; i = i + 1 {
+        second_group.push(
+          reconnect_digit_box(i, draft.digits[i], busy, failed, emit),
+        )
+      }
+      @html.div(
+        class="mc-otp-row",
+        attrs=@html.Attrs::build()
+          .role("group")
+          .aria_label("8-digit access code"),
+        [
+          @html.div(class="mc-otp-group", first_group),
+          @html.span(
+            class="mc-otp-dash",
+            attrs=@html.Attrs::build().aria_hidden("true"),
+            "—",
+          ),
+          @html.div(class="mc-otp-group", second_group),
+        ],
+      )
+    }
+    RawToken =>
+      @rui.input(
+        id=reconnect_raw_input_id,
+        value=draft.raw_token,
+        placeholder="Access token or http://127.0.0.1:…/?access_token=…",
+        read_only=busy,
+        invalid=failed,
+        autofocus=true,
+        auto_complete="off",
+        on_input=@cmd.Emit(text => emit(ReconnectRawTyped(text))),
+        attrs=@html.Attrs::build()
+          .aria_label("Access token or launch link")
+          .spellcheck(false)
+          .autocapitalize("off"),
+        style=["width:100%;font-family:var(--mc-mono);font-size:0.8125rem"],
+      )
+  }
+  @html.form(on_submit=emit(ReconnectSubmitted), [
+    @rui.dialog_header([
+      @rui.dialog_title(id="reconnect-title", "Reconnect to Mission Control"),
+      @rui.dialog_description([
+        @html.text("Run "),
+        @html.code(
+          style=[
+            "padding:0.125rem 0.375rem;border-radius:0.25rem;background:var(--rui-muted);color:var(--rui-foreground);font-family:var(--mc-mono);font-size:0.75rem;white-space:nowrap",
+          ],
+          cmd,
+        ),
+        @html.text(" to generate and copy an 8-digit access code."),
+      ]),
+    ]),
+    @html.div(
+      style=[
+        "display:flex;flex-direction:column;gap:0.75rem;padding-block:0.25rem",
+      ],
+      [
+        @html.div(
+          style=["display:flex;justify-content:center"],
+          @html.div(
+            class="mc-seg",
+            attrs=@html.Attrs::build()
+              .role("group")
+              .aria_label("Reconnect input mode"),
+            [
+              @html.button(
+                type_="button",
+                class=if draft.mode is CodeBoxes {
+                  "mc-seg-btn active"
+                } else {
+                  "mc-seg-btn"
+                },
+                attrs=enabled_attrs(!busy).aria_pressed(
+                  (draft.mode is CodeBoxes).to_string(),
+                ),
+                on_click=emit(ReconnectModeChosen(CodeBoxes)),
+                "Access code",
+              ),
+              @html.button(
+                type_="button",
+                class=if draft.mode is RawToken {
+                  "mc-seg-btn active"
+                } else {
+                  "mc-seg-btn"
+                },
+                attrs=enabled_attrs(!busy).aria_pressed(
+                  (draft.mode is RawToken).to_string(),
+                ),
+                on_click=emit(ReconnectModeChosen(RawToken)),
+                "Token or link",
+              ),
+            ],
+          ),
+        ),
+        input_area,
+        note,
+      ],
+    ),
+    @rui.dialog_footer([
+      @rui.button(
+        type_="button",
+        variant=Outline,
+        on_click=emit(CloseDialog),
+        "Cancel",
+      ),
+      @rui.button(
+        type_="submit",
+        attrs=enabled_attrs(can_submit),
+        if busy {
+          "Reconnecting…"
+        } else {
+          "Reconnect"
+        },
+      ),
+    ]),
+  ])
 }
 
 ///|
