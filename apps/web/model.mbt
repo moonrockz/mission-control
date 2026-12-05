@@ -622,6 +622,8 @@ pub(all) enum Msg {
   CallFailed(@proton_client.ClientFailure)
   /// The user closes the notice.
   NoticeDismissed
+  /// Switches perspective via tablist keyboard navigation and moves focus to the chosen tab.
+  PerspectiveTabMoved(Perspective)
   /// Switches the view inside the Plan perspective.
   PlanViewChosen(PlanView)
   /// Switches document reading mode inside Review.
@@ -713,6 +715,8 @@ priv enum Effect {
   FocusPath
   /// Puts the focus in the Back to Workspace button when Settings opens.
   FocusSettingsBack
+  /// Moves focus to a specific element ID after render, falling back to `main_title_id`.
+  FocusElement(String)
   /// Puts the focus in the title of the main area, if the control that had it is gone.
   KeepFocus
   /// Puts the focus in the control that the user sees in this state of the primary
@@ -1503,6 +1507,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     CallFailed(failure) => (model.show_failure(failure), [])
     NoticeDismissed => model.dismiss_notice()
+    PerspectiveTabMoved(perspective) => {
+      let action = SetPerspective(perspective)
+      guard action.enabled(model) else { (model, []) }
+      let (next, effects) = model.do_action(action)
+      (next, [..effects, FocusElement(perspective.tab_id())])
+    }
     PlanViewChosen(plan_view) => {
       let target : NavTarget = { ..model.nav_target(), plan_view, }
       let history = model.history.push(target)
@@ -1531,8 +1541,19 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       )
     ItemSelected(item_id) =>
       (model.update_active_mockup(ws => ws.open_inspector(item_id)), [])
-    CloseInspector =>
-      (model.update_active_mockup(ws => ws.close_inspector()), [])
+    CloseInspector => {
+      let ws = model.active_mockup()
+      guard ws.inspector_open() else { (model, []) }
+      let trigger_id = workflow_item_trigger_id(
+        model.perspective,
+        model.plan_view,
+        ws.selected_item(),
+      )
+      (
+        model.update_active_mockup(ws => ws.close_inspector()),
+        [FocusElement(trigger_id)],
+      )
+    }
     ResolveOpenGates(item_id) =>
       (model.update_active_mockup(ws => ws.resolve_open_gates(item_id)), [])
     AdvanceWorkflowItem(item_id) =>
@@ -1621,6 +1642,11 @@ fn Effect::command(
         _ => focus_element(settings_back_id),
         kind=@cmd.after_render,
       )
+    FocusElement(id) =>
+      @cmd.custom_cmd(
+        _ => focus_element_or_fallback(id, main_title_id),
+        kind=@cmd.after_render,
+      )
     KeepFocus => keep_focus(main_title_id)
     FocusPrimarySidebarControl(state) => keep_focus(state.control_id())
     StorePrimarySidebar(state) =>
@@ -1636,6 +1662,16 @@ fn Effect::command(
 ///|
 extern "js" fn focus_element(id : String) -> Unit =
   #| (id) => { document.getElementById(id)?.focus(); }
+
+///|
+extern "js" fn focus_element_or_fallback(
+  id : String,
+  fallback : String,
+) -> Unit =
+  #| (id, fallback) => {
+  #|   const target = document.getElementById(id) ?? document.getElementById(fallback);
+  #|   target?.focus({ preventScroll: true });
+  #| }
 
 ///|
 /// Scrolls the list around the element, and only if a part of it is not visible.

@@ -1096,3 +1096,42 @@ test "navigating back reconciles a disappeared workspace URN to the cached defau
   let open_call = view.take("open_workspace")
   assert_true(open_call.request.contains(w1.id.to_string()))
 }
+
+///|
+test "closing the gate inspector restores focus to its trigger and Escape yields to native dialogs" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  ignore(view.take("list_workspaces"))
+  view.take_page() |> ignore
+
+  // Open and close inspector in Plan Board -> restores focus to board card trigger.
+  view.send(ItemSelected(ChgMask))
+  assert_true(view.model.active_mockup().inspector_open())
+  assert_true(view.model.shortcut_msg(DismissOverlay) is Some(CloseInspector))
+  view.send(CloseInspector)
+  assert_false(view.model.active_mockup().inspector_open())
+  assert_eq(view.take_page(), [FocusElement("mc-item-plan-board-chg-mask")])
+  // Closing when already closed emits no effect.
+  view.send(CloseInspector)
+  assert_eq(view.take_page(), [])
+
+  // Open and close inspector in Build -> restores focus to pipeline row trigger.
+  view.send(ActionChosen(SetPerspective(Build)))
+  view.send(ItemSelected(ChgRefund))
+  view.take_page() |> ignore
+  view.send(CloseInspector)
+  assert_eq(view.take_page(), [FocusElement("mc-item-build-chg-refund")])
+
+  // When a native dialog is open, DismissOverlay returns None so the browser handles Escape.
+  view.send(ActionChosen(AddProject))
+  assert_true(view.model.shortcut_msg(DismissOverlay) is None)
+  view.send(CloseDialog)
+  view.take_page() |> ignore
+
+  // Perspective tablist keyboard navigation updates perspective and focuses the active tab.
+  view.send(PerspectiveTabMoved(Review))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.take_page(), [FocusElement("mc-tab-review")])
+}

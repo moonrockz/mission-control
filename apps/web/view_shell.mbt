@@ -2,6 +2,72 @@
 // rendered over live `@app.Project` entries and isolated `MockupWorkspace` data.
 
 ///|
+let perspective_panel_id : String = "mc-perspective-panel"
+
+///|
+fn Perspective::tab_id(self : Perspective) -> String {
+  match self {
+    Plan => "mc-tab-plan"
+    Build => "mc-tab-build"
+    Review => "mc-tab-review"
+  }
+}
+
+///|
+/// Computes the next perspective for WAI-ARIA tablist keyboard navigation.
+fn Perspective::move_tab(self : Perspective, key : String) -> Perspective? {
+  match key {
+    "ArrowRight" =>
+      Some(
+        match self {
+          Plan => Build
+          Build => Review
+          Review => Plan
+        },
+      )
+    "ArrowLeft" =>
+      Some(
+        match self {
+          Plan => Review
+          Build => Plan
+          Review => Build
+        },
+      )
+    "Home" => Some(Plan)
+    "End" => Some(Review)
+    _ => None
+  }
+}
+
+///|
+/// Deterministic DOM ID for the card, diagram chip, or pipeline row that opens
+/// the floating gate inspector so focus returns cleanly when it closes.
+fn workflow_item_trigger_id(
+  perspective : Perspective,
+  plan_view : PlanView,
+  item_id : WorkflowItemId,
+) -> String {
+  let item_key = match item_id {
+    ChgMask => "chg-mask"
+    ChgRefund => "chg-refund"
+    Int3ds => "int-3ds"
+    IntBmad => "int-bmad"
+    ChgVault => "chg-vault"
+  }
+  let view_key = match perspective {
+    Plan =>
+      match plan_view {
+        Board => "plan-board"
+        StateMachine => "plan-state"
+        Bpmn => "plan-bpmn"
+      }
+    Build => "build"
+    Review => "review"
+  }
+  "mc-item-\{view_key}-\{item_key}"
+}
+
+///|
 fn grade_class(grade : Grade) -> String {
   match grade {
     A | B => "mc-grade mc-grade-good"
@@ -179,12 +245,31 @@ fn perspective_button(
   let action = SetPerspective(perspective)
   let active = model.perspective == perspective
   @html.button(
+    id=perspective.tab_id(),
     class=if active { "mc-persp-btn active" } else { "mc-persp-btn" },
     attrs=action_attrs(action, model)
       .role("tab")
       .aria_selected(active.to_string())
+      .aria_controls(perspective_panel_id)
+      .tabindex(if active { 0 } else { -1 })
       .aria_label(action.title())
-      .aria_keyshortcuts(SwitchPerspective(perspective).aria(mac~)),
+      .aria_keyshortcuts(SwitchPerspective(perspective).aria(mac~))
+      .on_keydown(event => {
+        guard !event.is_composing() &&
+          !event.ctrl_key() &&
+          !event.alt_key() &&
+          !event.meta_key() &&
+          !event.shift_key() else {
+          @cmd.none
+        }
+        match perspective.move_tab(event.key()) {
+          Some(next) => {
+            event.prevent_default()
+            emit(PerspectiveTabMoved(next))
+          }
+          None => @cmd.none
+        }
+      }),
     on_click=emit(ActionChosen(action)),
     [
       @html.span(perspective.label()),
@@ -493,40 +578,62 @@ fn shell_project_view(
     style=[
       "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden",
     ],
-    [project_strip, @html.div(class="mc-perspective-stage", [body, inspector])],
+    [
+      project_strip,
+      @html.div(
+        id=perspective_panel_id,
+        class="mc-perspective-stage",
+        attrs=@html.Attrs::build()
+          .role("tabpanel")
+          .aria_labelledby(model.perspective.tab_id()),
+        [body, inspector],
+      ),
+    ],
   )
 }
 
 ///|
 fn plan_view_switch(current : PlanView, emit : @cmd.Emit[Msg]) -> @html.Html {
   let item = (view : PlanView, label : String) => {
+    let active = current == view
     @html.button(
-      class=if current == view { "mc-seg-btn active" } else { "mc-seg-btn" },
+      class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+      attrs=@html.Attrs::build().aria_pressed(active.to_string()),
       on_click=emit(PlanViewChosen(view)),
       label,
     )
   }
-  @html.div(class="mc-seg", [
-    item(Board, "Board"),
-    item(StateMachine, "State Machine"),
-    item(Bpmn, "BPMN 2.0"),
-  ])
+  @html.div(
+    class="mc-seg",
+    attrs=@html.Attrs::build().role("group").aria_label("Plan view"),
+    [
+      item(Board, "Board"),
+      item(StateMachine, "State Machine"),
+      item(Bpmn, "BPMN 2.0"),
+    ],
+  )
 }
 
 ///|
 fn read_mode_switch(current : ReadMode, emit : @cmd.Emit[Msg]) -> @html.Html {
   let item = (mode : ReadMode, label : String) => {
+    let active = current == mode
     @html.button(
-      class=if current == mode { "mc-seg-btn active" } else { "mc-seg-btn" },
+      class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+      attrs=@html.Attrs::build().aria_pressed(active.to_string()),
       on_click=emit(ReadModeChosen(mode)),
       label,
     )
   }
-  @html.div(class="mc-seg", [
-    item(Structured, "Structured"),
-    item(Preview, "Preview"),
-    item(Source, "Source"),
-  ])
+  @html.div(
+    class="mc-seg",
+    attrs=@html.Attrs::build().role("group").aria_label("Reading mode"),
+    [
+      item(Structured, "Structured"),
+      item(Preview, "Preview"),
+      item(Source, "Source"),
+    ],
+  )
 }
 
 ///|
@@ -653,7 +760,9 @@ fn zen_card(
     })
     .to_array()
   @html.button(
+    id=workflow_item_trigger_id(Plan, Board, card.id),
     class=if selected { "mc-zen-card selected" } else { "mc-zen-card" },
+    attrs=@html.Attrs::build().aria_expanded(selected.to_string()),
     on_click=emit(ItemSelected(card.id)),
     [
       @html.div(
@@ -920,12 +1029,24 @@ fn workflow_diagram_card(
       match mode {
         PlanMode =>
           match ws.items().iter().find_first(i => i.stage == stage.id) {
-            Some(item) =>
+            Some(item) => {
+              let diagram_view : PlanView = if is_bpmn {
+                Bpmn
+              } else {
+                StateMachine
+              }
+              let is_selected = item.id == ws.selected_item() &&
+                ws.inspector_open()
               @html.button(
+                id=workflow_item_trigger_id(Plan, diagram_view, item.id),
                 class="mc-chip-btn",
+                attrs=@html.Attrs::build().aria_expanded(
+                  is_selected.to_string(),
+                ),
                 on_click=emit(ItemSelected(item.id)),
                 "\{stage.id.label()} (\{count_in})",
               )
+            }
             None =>
               @html.span(
                 class="mc-chip-tag",
@@ -1108,11 +1229,13 @@ fn build_perspective(ws : MockupWorkspace, emit : @cmd.Emit[Msg]) -> @html.Html 
               "var(--mc-wait)"
             }
             @html.button(
+              id=workflow_item_trigger_id(Build, Board, item.id),
               class=if selected {
                 "mc-pipe-row selected"
               } else {
                 "mc-pipe-row"
               },
+              attrs=@html.Attrs::build().aria_expanded(selected.to_string()),
               on_click=emit(ItemSelected(item.id)),
               [
                 @html.span(
@@ -1252,6 +1375,11 @@ fn review_perspective(
       let active = d.id == doc.id
       @html.button(
         class=if active { "mc-out-item active" } else { "mc-out-item" },
+        attrs=if active {
+          @html.Attrs::build().aria_current("true")
+        } else {
+          @html.Attrs::build()
+        },
         on_click=emit(ReviewDocChosen(d.id)),
         [
           @html.span(
@@ -1643,6 +1771,7 @@ fn review_perspective(
               @rui.button(
                 variant=Outline,
                 size=Sm,
+                attrs=@html.Attrs::build().aria_pressed(doc.read.to_string()),
                 on_click=emit(ToggleDocRead(doc.id)),
                 if doc.read {
                   "✓ Marked as Read"
@@ -1706,6 +1835,9 @@ fn review_perspective(
         style=[
           "display:flex;border-bottom:1px solid var(--rui-border);padding:0.375rem 0.5rem 0;gap:0.25rem",
         ],
+        attrs=@html.Attrs::build()
+          .role("tablist")
+          .aria_label("Reading companion"),
         [
           @html.button(
             class=if ws.review_tab() == ConceptPeek {
@@ -1713,6 +1845,9 @@ fn review_perspective(
             } else {
               "mc-tab-btn"
             },
+            attrs=@html.Attrs::build()
+              .role("tab")
+              .aria_selected((ws.review_tab() == ConceptPeek).to_string()),
             on_click=emit(ReviewTabChosen(ConceptPeek)),
             "Concept Peek",
           ),
@@ -1722,6 +1857,9 @@ fn review_perspective(
             } else {
               "mc-tab-btn"
             },
+            attrs=@html.Attrs::build()
+              .role("tab")
+              .aria_selected((ws.review_tab() == ScoreReview).to_string()),
             on_click=emit(ReviewTabChosen(ScoreReview)),
             "Score & Review",
           ),

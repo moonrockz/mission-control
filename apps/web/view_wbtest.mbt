@@ -333,3 +333,30 @@ test "empty workspace view includes AddProject alongside RemoveProject" {
   assert_true(main_actions.contains(Some(AddProject)))
   assert_true(main_actions.contains(Some(RemoveProject(p1))))
 }
+
+///|
+test "perspective tablist keyboard movement wraps cleanly and maps deterministic IDs" {
+  assert_eq(Perspective::Plan.move_tab("ArrowRight"), Some(Build))
+  assert_eq(Perspective::Build.move_tab("ArrowRight"), Some(Review))
+  assert_eq(Perspective::Review.move_tab("ArrowRight"), Some(Plan))
+  assert_eq(Perspective::Plan.move_tab("ArrowLeft"), Some(Review))
+  assert_eq(Perspective::Review.move_tab("ArrowLeft"), Some(Build))
+  assert_eq(Perspective::Build.move_tab("Home"), Some(Plan))
+  assert_eq(Perspective::Plan.move_tab("End"), Some(Review))
+  assert_eq(Perspective::Plan.move_tab("Enter"), None)
+  assert_eq(Perspective::Plan.tab_id(), "mc-tab-plan")
+  assert_eq(Perspective::Build.tab_id(), "mc-tab-build")
+  assert_eq(Perspective::Review.tab_id(), "mc-tab-review")
+  assert_eq(
+    workflow_item_trigger_id(Plan, Board, ChgMask),
+    "mc-item-plan-board-chg-mask",
+  )
+  assert_eq(
+    workflow_item_trigger_id(Plan, Bpmn, IntBmad),
+    "mc-item-plan-bpmn-int-bmad",
+  )
+  assert_eq(
+    workflow_item_trigger_id(Build, Board, ChgRefund),
+    "mc-item-build-chg-refund",
+  )
+}

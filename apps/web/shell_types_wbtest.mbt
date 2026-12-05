@@ -244,6 +244,34 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
   )
   assert_eq(
     Shortcut::of_key(
+      key="ArrowLeft",
+      code="ArrowLeft",
+      ctrl=false,
+      alt=true,
+      meta=false,
+      shift=false,
+      composing=false,
+      mac=true,
+      typing=true,
+    ),
+    None,
+  )
+  assert_eq(
+    Shortcut::of_key(
+      key="ArrowRight",
+      code="ArrowRight",
+      ctrl=false,
+      alt=true,
+      meta=false,
+      shift=false,
+      composing=false,
+      mac=true,
+      typing=true,
+    ),
+    None,
+  )
+  assert_eq(
+    Shortcut::of_key(
       key="Escape",
       code="Escape",
       ctrl=false,
@@ -254,7 +282,7 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
       mac=false,
       typing=true,
     ),
-    None,
+    Some(DismissOverlay),
   )
 }
 

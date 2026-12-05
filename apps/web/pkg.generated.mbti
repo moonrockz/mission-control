@@ -506,6 +506,7 @@ pub(all) enum Msg {
   StopConfirmed
   CallFailed(@proton_client.ClientFailure)
   NoticeDismissed
+  PerspectiveTabMoved(Perspective)
   PlanViewChosen(PlanView)
   ReadModeChosen(ReadMode)
   ReviewDocChosen(ReviewDocId)

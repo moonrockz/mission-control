@@ -17,8 +17,14 @@ fn settings_overlay(
   }
   let ws = model.active_mockup()
   let rail_item = (target : SettingsTab, label : String, badge : String) => {
+    let active = tab == target
     @html.button(
-      class=if tab == target { "mc-set-nav active" } else { "mc-set-nav" },
+      class=if active { "mc-set-nav active" } else { "mc-set-nav" },
+      attrs=if active {
+        @html.Attrs::build().aria_current("page")
+      } else {
+        @html.Attrs::build()
+      },
       on_click=emit(SettingsTabChosen(target)),
       [
         @html.span(label),
@@ -112,7 +118,7 @@ fn settings_workflow_tab(
       let selected = ws.preset() == preset
       @html.button(
         class=if selected { "mc-zen-card selected" } else { "mc-zen-card" },
-        attrs=enabled_attrs(has_project),
+        attrs=enabled_attrs(has_project).aria_pressed(selected.to_string()),
         on_click=emit(PresetChosen(preset)),
         [
           @html.div(
@@ -147,7 +153,7 @@ fn settings_workflow_tab(
       let active = ws.min_scorecard().value() == score
       @html.button(
         class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
-        attrs=enabled_attrs(!locked),
+        attrs=enabled_attrs(!locked).aria_pressed(active.to_string()),
         on_click=emit(MinScorecardChosen(Score::clamped(score))),
         "\{score}",
       )
@@ -231,13 +237,10 @@ fn settings_studio_tab(
   let stage_chips = stages
     .iter()
     .map(st => {
+      let active = st.id == sel_stage.id
       @html.button(
-        class=if st.id == sel_stage.id {
-          "mc-seg-btn active"
-        } else {
-          "mc-seg-btn"
-        },
-        attrs=enabled_attrs(has_project),
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=enabled_attrs(has_project).aria_pressed(active.to_string()),
         on_click=emit(StudioStageChosen(st.id)),
         st.id.label(),
       )
@@ -253,7 +256,7 @@ fn settings_studio_tab(
       let active = ws.has_extra_input(sel_stage.id, extra)
       @html.button(
         class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
-        attrs=enabled_attrs(has_project),
+        attrs=enabled_attrs(has_project).aria_pressed(active.to_string()),
         on_click=emit(StudioExtraInputToggled(sel_stage.id, extra)),
         if active {
           "✓ \{extra.label()}"
@@ -264,13 +267,10 @@ fn settings_studio_tab(
     })
     .to_array()
   let fmt_btn = (fmt : StudioFormat, label : String) => {
+    let active = ws.studio_format() == fmt
     @html.button(
-      class=if ws.studio_format() == fmt {
-        "mc-seg-btn active"
-      } else {
-        "mc-seg-btn"
-      },
-      attrs=enabled_attrs(has_project),
+      class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+      attrs=enabled_attrs(has_project).aria_pressed(active.to_string()),
       on_click=emit(StudioFormatChosen(fmt)),
       label,
     )
@@ -307,7 +307,9 @@ fn settings_studio_tab(
             @rui.button(
               variant=Outline,
               size=Sm,
-              attrs=enabled_attrs(has_project),
+              attrs=enabled_attrs(has_project).aria_pressed(
+                ws.has_security_gate().to_string(),
+              ),
               on_click=emit(ToggleSecurityGate),
               if ws.has_security_gate() {
                 "Remove Security Gate"
@@ -315,20 +317,34 @@ fn settings_studio_tab(
                 "+ Add Security Gate"
               },
             ),
-            @html.div(class="mc-seg", [
-              @html.button(
-                class=if !is_bpmn { "mc-seg-btn active" } else { "mc-seg-btn" },
-                attrs=enabled_attrs(has_project),
-                on_click=emit(StudioDiagramChosen(MermaidState)),
-                "Mermaid",
-              ),
-              @html.button(
-                class=if is_bpmn { "mc-seg-btn active" } else { "mc-seg-btn" },
-                attrs=enabled_attrs(has_project),
-                on_click=emit(StudioDiagramChosen(BpmnFlow)),
-                "BPMN 2.0",
-              ),
-            ]),
+            @html.div(
+              class="mc-seg",
+              attrs=@html.Attrs::build()
+                .role("group")
+                .aria_label("Studio diagram kind"),
+              [
+                @html.button(
+                  class=if !is_bpmn {
+                    "mc-seg-btn active"
+                  } else {
+                    "mc-seg-btn"
+                  },
+                  attrs=enabled_attrs(has_project).aria_pressed(
+                    (!is_bpmn).to_string(),
+                  ),
+                  on_click=emit(StudioDiagramChosen(MermaidState)),
+                  "Mermaid",
+                ),
+                @html.button(
+                  class=if is_bpmn { "mc-seg-btn active" } else { "mc-seg-btn" },
+                  attrs=enabled_attrs(has_project).aria_pressed(
+                    is_bpmn.to_string(),
+                  ),
+                  on_click=emit(StudioDiagramChosen(BpmnFlow)),
+                  "BPMN 2.0",
+                ),
+              ],
+            ),
           ],
         ),
       ],
@@ -440,12 +456,10 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let scheme_btns = [ColorScheme::Moonrockz, Minimal, WarmEditorial]
     .iter()
     .map(scheme => {
+      let active = model.color_scheme == scheme
       @html.button(
-        class=if model.color_scheme == scheme {
-          "mc-seg-btn active"
-        } else {
-          "mc-seg-btn"
-        },
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=@html.Attrs::build().aria_pressed(active.to_string()),
         on_click=emit(ColorSchemeChosen(scheme)),
         scheme.label(),
       )
@@ -454,12 +468,10 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let app_btns = [Appearance::System, Light, Dark]
     .iter()
     .map(appearance => {
+      let active = model.appearance == appearance
       @html.button(
-        class=if model.appearance == appearance {
-          "mc-seg-btn active"
-        } else {
-          "mc-seg-btn"
-        },
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=@html.Attrs::build().aria_pressed(active.to_string()),
         on_click=emit(AppearanceChosen(appearance)),
         appearance.label(),
       )

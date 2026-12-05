@@ -367,8 +367,8 @@ pub fn app(
             shortcut => {
               match model.shortcut_msg(shortcut) {
                 // The sheet closes before a dialog opens over the page.
-                Some(msg) => @cmd.batch([close_sheet.val, emit(msg)])
-                None => @cmd.none
+                Some(msg) => Some(@cmd.batch([close_sheet.val, emit(msg)]))
+                None => None
               }
             },
             mac~,
