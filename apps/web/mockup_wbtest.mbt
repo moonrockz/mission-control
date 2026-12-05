@@ -176,6 +176,17 @@ test "resolving open gates materializes missing required Propose artifacts for E
   )
   let implemented = resolved.advance_item(IntBmad)
   assert_eq(implemented.item(IntBmad).unwrap().stage, Implement)
+  // Resolving gates in Implement completes non-zero tasks so IntBmad advances to VerifyGate.
+  let ready_verify = implemented.resolve_open_gates(IntBmad)
+  assert_true(
+    ready_verify
+    .evaluate_gates(ready_verify.item(IntBmad).unwrap())
+    .all_passed(),
+  )
+  assert_eq(
+    ready_verify.advance_item(IntBmad).item(IntBmad).unwrap().stage,
+    VerifyGate,
+  )
 }
 
 ///|

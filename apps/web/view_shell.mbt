@@ -47,13 +47,6 @@ fn workflow_item_trigger_id(
   plan_view : PlanView,
   item_id : WorkflowItemId,
 ) -> String {
-  let item_key = match item_id {
-    ChgMask => "chg-mask"
-    ChgRefund => "chg-refund"
-    Int3ds => "int-3ds"
-    IntBmad => "int-bmad"
-    ChgVault => "chg-vault"
-  }
   let view_key = match perspective {
     Plan =>
       match plan_view {
@@ -64,7 +57,7 @@ fn workflow_item_trigger_id(
     Build => "build"
     Review => "review"
   }
-  "mc-item-\{view_key}-\{item_key}"
+  "mc-item-\{view_key}-\{item_id.key()}"
 }
 
 ///|
@@ -951,7 +944,7 @@ fn workflow_diagram_card(
           x=(cx + prev_cx) / 2,
           y=204,
           text="gate_failed (Score < \{ws.min_scorecard().value()})",
-          fill="var(--mc-wait)",
+          fill="var(--mc-wait-fg)",
           attrs=@svg.Attrs::build().font_size("10").text_anchor("middle"),
         ),
       )
@@ -970,7 +963,7 @@ fn workflow_diagram_card(
           x=cx,
           y=116,
           text="×",
-          fill="var(--mc-wait)",
+          fill="var(--mc-wait-fg)",
           attrs=@svg.Attrs::build()
             .font_size("13")
             .font_weight("700")
@@ -1370,7 +1363,7 @@ fn review_perspective(
   let outline_rows = docs
     .iter()
     .map(d => {
-      let sc = if d.id == Spec && fixed { Score::clamped(94) } else { d.score }
+      let sc = d.score
       let gr = sc.grade()
       let active = d.id == doc.id
       @html.button(
@@ -1481,30 +1474,26 @@ fn review_perspective(
               content.clauses
               .iter()
               .map(clause => {
-                let block_class = if clause.warn {
-                  "mc-delta-block warn"
-                } else if clause.change_kind == "ADDED" {
-                  "mc-delta-block added"
-                } else {
-                  "mc-delta-block"
+                let block_class = match (clause.finding, clause.change) {
+                  (DeprecatedTermOpen, _) => "mc-delta-block warn"
+                  (_, Added) => "mc-delta-block added"
+                  (_, Modified(..)) => "mc-delta-block"
                 }
-                let heading_color = if clause.warn {
-                  "var(--mc-wait-fg)"
-                } else if clause.change_kind == "ADDED" {
-                  "var(--mc-good-fg)"
-                } else {
-                  "var(--mc-cobalt)"
+                let heading_color = match (clause.finding, clause.change) {
+                  (DeprecatedTermOpen, _) => "var(--mc-wait-fg)"
+                  (_, Added) => "var(--mc-good-fg)"
+                  (_, Modified(..)) => "var(--mc-cobalt)"
                 }
-                let body_node = match clause.previous {
-                  Some(prev) =>
+                let body_node = match clause.change {
+                  Modified(previous~) =>
                     @html.fragment([
-                      @html.div(class="mc-diff-old", prev),
+                      @html.div(class="mc-diff-old", previous),
                       @html.div(
                         class="mc-diff-new",
                         render_prose_spans(clause.spans, emit),
                       ),
                     ])
-                  None =>
+                  Added =>
                     @html.p(
                       style=["margin:0;font-size:0.875rem;line-height:1.65"],
                       render_prose_spans(clause.spans, emit),
@@ -1518,31 +1507,29 @@ fn review_perspective(
                     [
                       @html.strong(
                         style=["color:\{heading_color}"],
-                        "\{clause.change_kind} · \{clause.id}",
+                        "\{clause.change.label()} · \{clause.id}",
                       ),
                       @html.span(
                         style=["color:var(--rui-muted-foreground)"],
-                        clause.ears_kind,
+                        clause.ears_kind.label(),
                       ),
                     ],
                   ),
                   body_node,
-                  if clause.id == "LOG-019" {
-                    if fixed {
+                  match clause.finding {
+                    DeprecatedTermResolved =>
                       @html.div(
                         style=[
                           "font-size:0.75rem;font-weight:600;color:var(--mc-good-fg)",
                         ],
                         "✓ Normalized & Rego passing — live state updated across Plan and Build.",
                       )
-                    } else {
+                    DeprecatedTermOpen =>
                       @html.div(
                         style=["font-size:0.75rem;color:var(--mc-wait-fg)"],
                         "! \{active_item.warnings.count()} findings blocking Verify Gate — normalize CC# in the Reading Companion.",
                       )
-                    }
-                  } else {
-                    @html.nothing
+                    NoFinding => @html.nothing
                   },
                 ])
               })

@@ -194,6 +194,26 @@ pub fn ArtifactStatus::not_equal(Self, Self) -> Bool
 pub fn ArtifactStatus::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ClauseChange {
+  Added
+  Modified(previous~ : String)
+}
+pub fn ClauseChange::equal(Self, Self) -> Bool
+pub fn ClauseChange::label(Self) -> String
+pub fn ClauseChange::not_equal(Self, Self) -> Bool
+pub fn ClauseChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClauseFinding {
+  NoFinding
+  DeprecatedTermOpen
+  DeprecatedTermResolved
+}
+pub fn ClauseFinding::equal(Self, Self) -> Bool
+pub fn ClauseFinding::not_equal(Self, Self) -> Bool
+pub fn ClauseFinding::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ColorScheme {
   Moonrockz
   Minimal
@@ -315,6 +335,18 @@ pub fn DocKind::equal(Self, Self) -> Bool
 pub fn DocKind::label(Self) -> String
 pub fn DocKind::not_equal(Self, Self) -> Bool
 pub fn DocKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EarsKind {
+  Ubiquitous
+  EventDriven
+  StateDriven
+  UnwantedBehavior
+}
+pub fn EarsKind::equal(Self, Self) -> Bool
+pub fn EarsKind::label(Self) -> String
+pub fn EarsKind::not_equal(Self, Self) -> Bool
+pub fn EarsKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ExtraArtifactInput {
@@ -637,11 +669,10 @@ pub fn ReadMode::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct RequirementClause {
   id : String
-  change_kind : String
-  ears_kind : String
-  previous : String?
+  change : ClauseChange
+  ears_kind : EarsKind
   spans : ReadOnlyArray[ProseSpan]
-  warn : Bool
+  finding : ClauseFinding
 }
 pub fn RequirementClause::equal(Self, Self) -> Bool
 pub fn RequirementClause::not_equal(Self, Self) -> Bool

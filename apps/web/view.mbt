@@ -160,16 +160,17 @@ let page_styles : String = [
     #|  .mc-hidden-primary-sidebar { display:none; }
     #|}
     #|/* Adaptive Shell Styles */
+    #|.mc-shell-main { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:auto; container-type:inline-size; }
     #|.mc-shell-bar { min-height:3rem; flex:none; display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:0.5rem; padding:0.375rem 0.875rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
     #|.mc-shell-bar-left { display:flex; align-items:center; gap:0.35rem; min-width:0; overflow:hidden; }
     #|.mc-shell-bar-persp { display:flex; align-items:center; justify-content:center; flex:none; }
     #|.mc-shell-bar-right { display:flex; align-items:center; justify-content:flex-end; gap:0.35rem; flex:none; }
-    #|@media (max-width:44rem) {
+    #|@container (max-width:44rem) {
     #|  .mc-shell-bar { grid-template-columns:minmax(0,1fr) auto; row-gap:0.375rem; padding:0.375rem 0.625rem; }
     #|  .mc-shell-bar-persp { grid-column:1 / -1; grid-row:2; }
     #|  .mc-shell-bar-right { grid-column:2; grid-row:1; }
     #|}
-    #|@media (max-width:26rem) {
+    #|@container (max-width:26rem) {
     #|  .mc-settings-label { display:none; }
     #|}
     #|.mc-perspective-stage { position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; container-type:inline-size; }
@@ -215,6 +216,7 @@ let page_styles : String = [
     #|.mc-pill-good { font-size:0.6875rem; font-weight:600; padding:0.125rem 0.5rem; border-radius:999px; background:var(--mc-good-surface); color:var(--mc-good-fg); }
     #|.mc-chip-btn { appearance:none; border:1px solid var(--rui-border); background:var(--rui-background); color:var(--rui-foreground); font:inherit; font-size:0.75rem; padding:0.25rem 0.625rem; border-radius:999px; }
     #|.mc-chip-btn:hover { border-color:var(--mc-brand-border); }
+    #|.mc-chip-btn.active { background:var(--mc-brand-surface); color:var(--mc-brand-fg); border-color:var(--mc-brand-border); font-weight:600; }
     #|.mc-chip-tag { font-family:var(--mc-mono); font-size:0.6875rem; padding:0.2rem 0.5rem; border-radius:0.375rem; background:var(--rui-background); border:1px solid var(--rui-border); }
     #|.mc-float-sheet { position:absolute; top:0.75rem; right:0.875rem; bottom:0.875rem; width:min(23rem,calc(100% - 1.75rem)); z-index:20; background:var(--rui-card); border:1px solid var(--rui-outline-border); border-radius:0.75rem; box-shadow:0 18px 46px rgba(0,0,0,0.4); display:flex; flex-direction:column; overflow:hidden; }
     #|.mc-gate-row { display:flex; align-items:flex-start; gap:0.5rem; padding:0.5rem 0.625rem; border-radius:0.45rem; background:var(--rui-background); border:1px solid var(--rui-border); font-size:0.75rem; }
@@ -1116,37 +1118,32 @@ fn main_area(
   emit : @cmd.Emit[Msg],
   mac~ : Bool,
 ) -> @html.Html {
-  @html.main_(
-    style=[
-      "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:auto",
-    ],
-    [
-      @html.div(
-        class="mc-top",
-        style=[
-          "align-items:center;gap:0.5rem;padding:0.5rem 0.75rem;border-bottom:1px solid var(--rui-border)",
-        ],
-        [
-          @rui.sidebar_trigger(
-            scope,
-            mobile=true,
-            aria_label="Show the project list",
-            icon("M4 7h16M4 12h16M4 17h16"),
-          ),
-          @html.span(
-            style=["font-size:0.875rem;font-weight:600"],
-            "Mission Control",
-          ),
-        ],
-      ),
-      shell_top_bar(model, emit, mac~),
-      match model.notice {
-        Some(text) => notice(text, emit)
-        None => @html.nothing
-      },
-      main_content(model, emit),
-    ],
-  )
+  @html.main_(class="mc-shell-main", [
+    @html.div(
+      class="mc-top",
+      style=[
+        "align-items:center;gap:0.5rem;padding:0.5rem 0.75rem;border-bottom:1px solid var(--rui-border)",
+      ],
+      [
+        @rui.sidebar_trigger(
+          scope,
+          mobile=true,
+          aria_label="Show the project list",
+          icon("M4 7h16M4 12h16M4 17h16"),
+        ),
+        @html.span(
+          style=["font-size:0.875rem;font-weight:600"],
+          "Mission Control",
+        ),
+      ],
+    ),
+    shell_top_bar(model, emit, mac~),
+    match model.notice {
+      Some(text) => notice(text, emit)
+      None => @html.nothing
+    },
+    main_content(model, emit),
+  ])
 }
 
 ///|

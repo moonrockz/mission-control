@@ -438,6 +438,7 @@ fn settings_studio_tab(
                 "margin:0;border:0;border-radius:0;flex:1;min-height:11rem;resize:vertical;outline:none;color:var(--rui-foreground)",
               ],
               value=ws.studio_source(),
+              read_only=!has_project,
               attrs=enabled_attrs(has_project)
                 .aria_label("Workflow Studio diagram source")
                 .spellcheck(false),

@@ -695,6 +695,23 @@ priv enum ServerCall {
 }
 
 ///|
+/// Closed set of page controls that receive explicit focus after render.
+#derive(Eq, Debug)
+priv enum FocusTarget {
+  PerspectiveTab(Perspective)
+  WorkflowItemTrigger(Perspective, PlanView, WorkflowItemId)
+}
+
+///|
+fn FocusTarget::id(self : FocusTarget) -> String {
+  match self {
+    PerspectiveTab(perspective) => perspective.tab_id()
+    WorkflowItemTrigger(perspective, plan_view, item_id) =>
+      workflow_item_trigger_id(perspective, plan_view, item_id)
+  }
+}
+
+///|
 /// What a step asks of the server and of the page.
 // Only the tests compare effects and write them as text.
 #warnings("-unused_value")
@@ -715,8 +732,8 @@ priv enum Effect {
   FocusPath
   /// Puts the focus in the Back to Workspace button when Settings opens.
   FocusSettingsBack
-  /// Moves focus to a specific element ID after render, falling back to `main_title_id`.
-  FocusElement(String)
+  /// Moves focus to a typed control target after render, falling back to `main_title_id`.
+  Focus(FocusTarget)
   /// Puts the focus in the title of the main area, if the control that had it is gone.
   KeepFocus
   /// Puts the focus in the control that the user sees in this state of the primary
@@ -1310,15 +1327,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let unchanged = open == model.open_id() &&
         (ws is None || ws == model.active_workspace_id())
       guard !unchanged else { (model, []) }
-      let resolved_route : Route = match route {
-        NoRoute => NoRoute
-        WorkspaceRoute(pid, wid) => WorkspaceRoute(pid, wid)
-        ProjectRoute(pid) =>
-          match model.workspace_load(pid) {
-            Some(Ready(Populated(set))) => WorkspaceRoute(pid, set.default_id())
-            _ => ProjectRoute(pid)
-          }
-      }
+      let (resolved_route, reconciled) = model.reconcile_route(route)
       let target : NavTarget = { ..model.nav_target(), route: resolved_route, }
       let history = match model.open_id() {
         Some(_) => model.history.push(target)
@@ -1327,39 +1336,18 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let next = { ..model, route: resolved_route, settings: Closed, history, }
       let effects : Array[Effect] = []
       let mut final_model = next
-      match route {
+      if reconciled && route is WorkspaceRoute(_, _) {
+        effects.push(ReplaceHash(resolved_route))
+      }
+      match resolved_route {
         WorkspaceRoute(pid, wid) =>
-          // If workspaces are already loaded and the hash names a missing workspace
-          // or an Empty/Unavailable project, reconcile immediately and replace the hash.
           match final_model.workspace_load(pid) {
-            Some(Ready(Populated(set))) if set.get(wid) is None => {
-              let (reconciled, replace_effects) = final_model.apply_workspaces(
-                pid,
-                Populated(set),
-              )
-              final_model = reconciled
-              effects.append(replace_effects)
-            }
             Some(Ready(Populated(_))) =>
               if model.connection is Connected && model.find(pid) is Some(_) {
                 effects.push(
                   Call(RecordOpenWorkspace({ project: pid, workspace: wid, })),
                 )
               }
-            Some(Ready(Empty as empty_ws)) => {
-              let (reconciled, replace_effects) = final_model.apply_workspaces(
-                pid, empty_ws,
-              )
-              final_model = reconciled
-              effects.append(replace_effects)
-            }
-            Some(Ready(Unavailable(..) as unavail_ws)) => {
-              let (reconciled, replace_effects) = final_model.apply_workspaces(
-                pid, unavail_ws,
-              )
-              final_model = reconciled
-              effects.append(replace_effects)
-            }
             _ => {
               if Some(pid) != model.open_id() {
                 effects.append(model.record_open(pid))
@@ -1370,7 +1358,9 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             }
           }
         ProjectRoute(pid) => {
-          effects.append(model.record_open(pid))
+          if Some(pid) != model.open_id() {
+            effects.append(model.record_open(pid))
+          }
           let (loaded, ws_effects) = final_model.ensure_workspaces(pid)
           final_model = loaded
           effects.append(ws_effects)
@@ -1474,6 +1464,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let history = model.history.prune_project(id)
       let mockups = model.mockups.filter(pair => pair.0 != id)
       let workspaces = model.workspaces.filter(pair => pair.0 != id)
+      let collapsed_projects = model.collapsed_projects.filter(pid => pid != id)
       if model.open_id() == Some(id) {
         (
           {
@@ -1484,11 +1475,22 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             history,
             mockups,
             workspaces,
+            collapsed_projects,
           },
           [ReplaceHash(NoRoute), KeepFocus],
         )
       } else {
-        ({ ..model, projects, history, mockups, workspaces, }, [KeepFocus])
+        (
+          {
+            ..model,
+            projects,
+            history,
+            mockups,
+            workspaces,
+            collapsed_projects,
+          },
+          [KeepFocus],
+        )
       }
     }
     RemoveFailed(id, failure) =>
@@ -1511,7 +1513,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let action = SetPerspective(perspective)
       guard action.enabled(model) else { (model, []) }
       let (next, effects) = model.do_action(action)
-      (next, [..effects, FocusElement(perspective.tab_id())])
+      (next, [..effects, Focus(PerspectiveTab(perspective))])
     }
     PlanViewChosen(plan_view) => {
       let target : NavTarget = { ..model.nav_target(), plan_view, }
@@ -1544,15 +1546,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     CloseInspector => {
       let ws = model.active_mockup()
       guard ws.inspector_open() else { (model, []) }
-      let trigger_id = workflow_item_trigger_id(
+      let target = WorkflowItemTrigger(
         model.perspective,
         model.plan_view,
         ws.selected_item(),
       )
-      (
-        model.update_active_mockup(ws => ws.close_inspector()),
-        [FocusElement(trigger_id)],
-      )
+      (model.update_active_mockup(ws => ws.close_inspector()), [Focus(target)])
     }
     ResolveOpenGates(item_id) =>
       (model.update_active_mockup(ws => ws.resolve_open_gates(item_id)), [])
@@ -1642,9 +1641,9 @@ fn Effect::command(
         _ => focus_element(settings_back_id),
         kind=@cmd.after_render,
       )
-    FocusElement(id) =>
+    Focus(target) =>
       @cmd.custom_cmd(
-        _ => focus_element_or_fallback(id, main_title_id),
+        _ => focus_element_or_fallback(target.id(), main_title_id),
         kind=@cmd.after_render,
       )
     KeepFocus => keep_focus(main_title_id)

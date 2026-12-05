@@ -116,6 +116,15 @@ fn views_with_controls() -> Array[Model] raise {
       @app.WorkspaceSet([w1, w2], default_id=w1.id),
     ),
   )
+  let multi_ws_collapsed = connected_view()
+  multi_ws_collapsed.send(HashChanged(ProjectRoute(p1.id)))
+  multi_ws_collapsed.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  multi_ws_collapsed.send(ProjectTreeToggled(p1.id))
   let empty_ws = connected_view()
   empty_ws.send(HashChanged(ProjectRoute(p1.id)))
   empty_ws.reply("list_workspaces", @app.ProjectWorkspaces::Empty)
@@ -124,9 +133,10 @@ fn views_with_controls() -> Array[Model] raise {
   offline.send(ConnectionChanged(Reconnecting))
   let hidden = connected_view()
   hidden.send(ActionChosen(SetPrimarySidebar(Hidden)))
-  [empty, closed, open, multi_ws, empty_ws, offline, hidden].map(view => {
-    view.model
-  })
+  [empty, closed, open, multi_ws, multi_ws_collapsed, empty_ws, offline, hidden].map(view => {
+      view.model
+    },
+  )
 }
 
 ///|
@@ -305,18 +315,21 @@ test "mobile sheet disclosure emits ProjectTreeToggled without closing the sheet
       @app.WorkspaceSet([w1, w2], default_id=w1.id),
     ),
   )
+  let toggles : Array[@app.ProjectId] = []
   let closed = Ref(false)
   let close_cmd = @cmd.custom_cmd(_ => closed.val = true)
-  let toggles : Array[@app.ProjectId] = []
-  let rows = project_rows(
+  sidebar_parts(
     view.model,
-    action => @cmd.batch([close_cmd, @cmd.Emit(_ => @cmd.none)(action)]),
-    toggle=id => {
-      toggles.push(id)
+    @cmd.Emit(msg => {
+      if msg is ProjectTreeToggled(pid) {
+        toggles.push(pid)
+      }
       @cmd.none
-    },
+    }),
+    mac=false,
+    close_sheet=Some(close_cmd),
   )
-  assert_true(rows.contains(OpenProject(p1).id().key()))
+  |> ignore
   assert_eq(toggles, [p1.id])
   assert_false(closed.val)
 }

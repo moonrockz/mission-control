@@ -1112,7 +1112,7 @@ test "closing the gate inspector restores focus to its trigger and Escape yields
   assert_true(view.model.shortcut_msg(DismissOverlay) is Some(CloseInspector))
   view.send(CloseInspector)
   assert_false(view.model.active_mockup().inspector_open())
-  assert_eq(view.take_page(), [FocusElement("mc-item-plan-board-chg-mask")])
+  assert_eq(view.take_page(), [Focus(WorkflowItemTrigger(Plan, Board, ChgMask))])
   // Closing when already closed emits no effect.
   view.send(CloseInspector)
   assert_eq(view.take_page(), [])
@@ -1122,7 +1122,9 @@ test "closing the gate inspector restores focus to its trigger and Escape yields
   view.send(ItemSelected(ChgRefund))
   view.take_page() |> ignore
   view.send(CloseInspector)
-  assert_eq(view.take_page(), [FocusElement("mc-item-build-chg-refund")])
+  assert_eq(view.take_page(), [
+    Focus(WorkflowItemTrigger(Build, Board, ChgRefund)),
+  ])
 
   // When a native dialog is open, DismissOverlay returns None so the browser handles Escape.
   view.send(ActionChosen(AddProject))
@@ -1133,5 +1135,21 @@ test "closing the gate inspector restores focus to its trigger and Escape yields
   // Perspective tablist keyboard navigation updates perspective and focuses the active tab.
   view.send(PerspectiveTabMoved(Review))
   assert_eq(view.model.perspective, Review)
-  assert_eq(view.take_page(), [FocusElement("mc-tab-review")])
+  assert_eq(view.take_page(), [Focus(PerspectiveTab(Review))])
+
+  // ProjectRemoved prunes collapsed_projects immediately.
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  view.send(
+    WorkspacesChanged({
+      project: p1.id,
+      workspaces: @app.ProjectWorkspaces::Populated(
+        @app.WorkspaceSet([w1, w2], default_id=w1.id),
+      ),
+    }),
+  )
+  view.send(ProjectTreeToggled(p1.id))
+  assert_true(view.model.is_project_collapsed(p1.id))
+  view.send(ProjectRemoved(p1.id))
+  assert_false(view.model.is_project_collapsed(p1.id))
 }

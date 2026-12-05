@@ -568,15 +568,77 @@ pub fn spans_plain_text(spans : ReadOnlyArray[ProseSpan]) -> String {
 }
 
 ///|
+/// Whether a requirement delta clause is newly added or modifies an earlier clause.
+#derive(Eq, Debug)
+pub(all) enum ClauseChange {
+  Added
+  Modified(previous~ : String)
+}
+
+///|
+pub extend ClauseChange with Eq::{equal, not_equal}
+
+///|
+pub extend ClauseChange with @debug.Debug::{to_repr}
+
+///|
+pub fn ClauseChange::label(self : ClauseChange) -> String {
+  match self {
+    Added => "ADDED"
+    Modified(..) => "MODIFIED"
+  }
+}
+
+///|
+/// Closed set of EARS requirement pattern classifications.
+#derive(Eq, Debug)
+pub(all) enum EarsKind {
+  Ubiquitous
+  EventDriven
+  StateDriven
+  UnwantedBehavior
+}
+
+///|
+pub extend EarsKind with Eq::{equal, not_equal}
+
+///|
+pub extend EarsKind with @debug.Debug::{to_repr}
+
+///|
+pub fn EarsKind::label(self : EarsKind) -> String {
+  match self {
+    Ubiquitous => "EARS: Ubiquitous"
+    EventDriven => "EARS: Event-Driven"
+    StateDriven => "EARS: State-Driven"
+    UnwantedBehavior => "EARS: Unwanted Behavior"
+  }
+}
+
+///|
+/// Whether a requirement clause carries an active or resolved policy finding banner.
+#derive(Eq, Debug)
+pub(all) enum ClauseFinding {
+  NoFinding
+  DeprecatedTermOpen
+  DeprecatedTermResolved
+}
+
+///|
+pub extend ClauseFinding with Eq::{equal, not_equal}
+
+///|
+pub extend ClauseFinding with @debug.Debug::{to_repr}
+
+///|
 /// One structured EARS requirement delta shared by Structured, Preview, and Source modes.
 #derive(Eq, Debug)
 pub struct RequirementClause {
   id : String
-  change_kind : String
-  ears_kind : String
-  previous : String?
+  change : ClauseChange
+  ears_kind : EarsKind
   spans : ReadOnlyArray[ProseSpan]
-  warn : Bool
+  finding : ClauseFinding
 }
 
 ///|
@@ -1444,11 +1506,10 @@ fn item_spec_clauses(item : WorkflowItem) -> ReadOnlyArray[RequirementClause] {
       [
         {
           id: "LOG-014",
-          change_kind: "MODIFIED",
-          ears_kind: "EARS: Event-Driven",
-          previous: Some(
-            "WHEN a payment retry fails, the Gateway Logger SHALL emit the full upstream payload.",
+          change: Modified(
+            previous="WHEN a payment retry fails, the Gateway Logger SHALL emit the full upstream payload.",
           ),
+          ears_kind: EventDriven,
           spans: [
             Keyword("WHEN "),
             Plain("a payment retry fails, the Gateway Logger "),
@@ -1459,13 +1520,12 @@ fn item_spec_clauses(item : WorkflowItem) -> ReadOnlyArray[RequirementClause] {
             Term(AuditEvent, "Redaction Audit Event", deprecated=false),
             Plain("."),
           ],
-          warn: false,
+          finding: NoFinding,
         },
         {
           id: "LOG-019",
-          change_kind: "ADDED",
-          ears_kind: "EARS: Unwanted Behavior",
-          previous: None,
+          change: Added,
+          ears_kind: UnwantedBehavior,
           spans: [
             Keyword("IF "),
             Plain("an unparsed "),
@@ -1480,16 +1540,19 @@ fn item_spec_clauses(item : WorkflowItem) -> ReadOnlyArray[RequirementClause] {
             Keyword("SHALL "),
             Plain("replace the match with [REDACTED-PAN]."),
           ],
-          warn: !clean,
+          finding: if clean {
+            DeprecatedTermResolved
+          } else {
+            DeprecatedTermOpen
+          },
         },
       ]
     ChgRefund =>
       [
         {
           id: "REF-004",
-          change_kind: "ADDED",
-          ears_kind: "EARS: Event-Driven",
-          previous: None,
+          change: Added,
+          ears_kind: EventDriven,
           spans: [
             Keyword("WHEN "),
             Plain(
@@ -1500,16 +1563,15 @@ fn item_spec_clauses(item : WorkflowItem) -> ReadOnlyArray[RequirementClause] {
             Term(AuditEvent, "Redaction Audit Event", deprecated=false),
             Plain(" without posting twice."),
           ],
-          warn: false,
+          finding: NoFinding,
         },
       ]
     Int3ds =>
       [
         {
           id: "SCA-002",
-          change_kind: "ADDED",
-          ears_kind: "EARS: State-Driven",
-          previous: None,
+          change: Added,
+          ears_kind: StateDriven,
           spans: [
             Keyword("WHILE "),
             Plain("a 3DS2 challenge is pending for a "),
@@ -1518,16 +1580,15 @@ fn item_spec_clauses(item : WorkflowItem) -> ReadOnlyArray[RequirementClause] {
             Keyword("SHALL "),
             Plain("hold capture until issuer authentication completes."),
           ],
-          warn: false,
+          finding: NoFinding,
         },
       ]
     IntBmad =>
       [
         {
           id: "SDD-001",
-          change_kind: "ADDED",
-          ears_kind: "EARS: Ubiquitous",
-          previous: None,
+          change: Added,
+          ears_kind: Ubiquitous,
           spans: [
             Plain("The BMAD adapter "),
             Keyword("SHALL "),
@@ -1535,16 +1596,15 @@ fn item_spec_clauses(item : WorkflowItem) -> ReadOnlyArray[RequirementClause] {
               "project native story files into canonical OKF intent documents while preserving source paths.",
             ),
           ],
-          warn: false,
+          finding: NoFinding,
         },
       ]
     ChgVault =>
       [
         {
           id: "VLT-001",
-          change_kind: "ADDED",
-          ears_kind: "EARS: Ubiquitous",
-          previous: None,
+          change: Added,
+          ears_kind: Ubiquitous,
           spans: [
             Plain("The Vault boundary "),
             Keyword("SHALL "),
@@ -1554,7 +1614,7 @@ fn item_spec_clauses(item : WorkflowItem) -> ReadOnlyArray[RequirementClause] {
             Term(AuditEvent, "Redaction Audit Event", deprecated=false),
             Plain(" on rotation."),
           ],
-          warn: false,
+          finding: NoFinding,
         },
       ]
   }
@@ -1683,7 +1743,7 @@ pub fn doc_content(doc_id : ReviewDocId, item : WorkflowItem) -> DocContent {
           source_lines.push("")
         }
         source_lines.push(
-          "### Requirement: \{clause.id} (\{clause.change_kind} · \{clause.ears_kind})",
+          "### Requirement: \{clause.id} (\{clause.change.label()} · \{clause.ears_kind.label()})",
         )
         source_lines.push(clause.plain_text())
       }
@@ -1911,24 +1971,36 @@ pub fn MockupWorkspace::toggle_extra_input(
 }
 
 ///|
-fn is_known_mermaid_state(token : String) -> Bool {
+priv enum MermaidNode {
+  Boundary
+  Stage(StageId)
+}
+
+///|
+fn parse_mermaid_node(token : String) -> MermaidNode? {
   match token {
-    "[*]"
-    | "Explore"
-    | "Propose"
-    | "SecurityGate"
-    | "Implement"
-    | "VerifyGate"
-    | "Archived" => true
-    _ => false
+    "[*]" => Some(Boundary)
+    "Explore" => Some(Stage(Explore))
+    "Propose" => Some(Stage(Propose))
+    "SecurityGate" => Some(Stage(SecurityGate))
+    "Implement" => Some(Stage(Implement))
+    "VerifyGate" => Some(Stage(VerifyGate))
+    "Archived" => Some(Stage(Archived))
+    _ => None
   }
+}
+
+///|
+priv struct StudioParseResult {
+  has_security_gate : Bool
+  include_verify : Bool
 }
 
 ///|
 fn parse_studio_draft(
   format : StudioFormat,
   source : String,
-) -> Result[(Bool, Bool), String] {
+) -> Result[StudioParseResult, String] {
   let trimmed = source.trim()
   if trimmed.is_empty() {
     return Err("source is empty")
@@ -1940,8 +2012,8 @@ fn parse_studio_draft(
       let mut has_propose = false
       let mut has_implement = false
       let mut has_archived = false
-      let mut has_security = false
-      let mut has_verify = false
+      let mut has_security_gate = false
+      let mut include_verify = false
       for raw_line in trimmed.split("\n") {
         let line = raw_line.trim().to_owned()
         if line.is_empty() || line.has_prefix("%%") {
@@ -1961,23 +2033,25 @@ fn parse_studio_draft(
         match edge_part.split_once("-->") {
           None => return Err("invalid transition line `\{line}`")
           Some((lhs_view, rhs_view)) => {
-            let lhs = lhs_view.trim().to_owned()
-            let rhs = rhs_view.trim().to_owned()
-            if !is_known_mermaid_state(lhs) {
-              return Err("unknown state `\{lhs}`")
+            let lhs_raw = lhs_view.trim().to_owned()
+            let rhs_raw = rhs_view.trim().to_owned()
+            let lhs = match parse_mermaid_node(lhs_raw) {
+              Some(node) => node
+              None => return Err("unknown state `\{lhs_raw}`")
             }
-            if !is_known_mermaid_state(rhs) {
-              return Err("unknown state `\{rhs}`")
+            let rhs = match parse_mermaid_node(rhs_raw) {
+              Some(node) => node
+              None => return Err("unknown state `\{rhs_raw}`")
             }
-            for state in [lhs, rhs] {
-              match state {
-                "Explore" => has_explore = true
-                "Propose" => has_propose = true
-                "Implement" => has_implement = true
-                "Archived" => has_archived = true
-                "SecurityGate" => has_security = true
-                "VerifyGate" => has_verify = true
-                _ => ()
+            for node in [lhs, rhs] {
+              match node {
+                Stage(Explore) => has_explore = true
+                Stage(Propose) => has_propose = true
+                Stage(Implement) => has_implement = true
+                Stage(Archived) => has_archived = true
+                Stage(SecurityGate) => has_security_gate = true
+                Stage(VerifyGate) => include_verify = true
+                Boundary => ()
               }
             }
           }
@@ -1991,7 +2065,7 @@ fn parse_studio_draft(
           "Mermaid workflow requires Explore, Propose, Implement, and Archived transitions",
         )
       }
-      Ok((has_security, has_verify))
+      Ok({ has_security_gate, include_verify, })
     }
     BpmnXml => {
       if !trimmed.has_prefix("<process") || !trimmed.has_suffix("</process>") {
@@ -2014,12 +2088,10 @@ fn parse_studio_draft(
           "BPMN process requires Explore, Propose, Implement, and Archived elements",
         )
       }
-      Ok(
-        (
-          trimmed.contains("id=\"SecurityGate\""),
-          trimmed.contains("id=\"VerifyGate\""),
-        ),
-      )
+      Ok({
+        has_security_gate: trimmed.contains("id=\"SecurityGate\""),
+        include_verify: trimmed.contains("id=\"VerifyGate\""),
+      })
     }
     ArtifactYaml => {
       for raw_line in trimmed.split("\n") {
@@ -2037,7 +2109,10 @@ fn parse_studio_draft(
       if !trimmed.contains("propose:") || !trimmed.contains("implement:") {
         return Err("Artifact YAML requires `propose:` and `implement:` stages")
       }
-      Ok((trimmed.contains("security_gate:"), trimmed.contains("verify_gate:")))
+      Ok({
+        has_security_gate: trimmed.contains("security_gate:"),
+        include_verify: trimmed.contains("verify_gate:"),
+      })
     }
   }
 }
@@ -2073,7 +2148,7 @@ pub fn MockupWorkspace::with_studio_source(
 ) -> MockupWorkspace {
   let studio_drafts = self.with_draft_for(self.studio_format, source)
   match parse_studio_draft(self.studio_format, source) {
-    Ok((has_security_gate, include_verify)) =>
+    Ok({ has_security_gate, include_verify, }) =>
       {
         ..self,
         has_security_gate,
@@ -2133,9 +2208,18 @@ pub fn MockupWorkspace::resolve_open_gates(
       } else {
         item.score
       }
+      let next_progress = if item.progress.total() > 0 {
+        item.progress.complete_all()
+      } else {
+        match item.stage {
+          Propose => seed_progress(0, 3)
+          Implement | SecurityGate | VerifyGate => seed_progress(3, 3)
+          Explore | Archived => item.progress
+        }
+      }
       {
         ..item,
-        progress: item.progress.complete_all(),
+        progress: next_progress,
         warnings: WarningCount::zero(),
         score: next_score,
         artifacts: ensure_clean_stage_artifacts(item.stage, item.artifacts),
