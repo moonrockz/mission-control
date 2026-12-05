@@ -167,6 +167,7 @@ random bytes, and gives them to the package.
 - `ProjectRef::ProjectRef(text, current)` reads a project URN (`urn:mc:proj:...`), path (`./docs`), unique short ID, display title or folder name. `find` gives the matching project, or raises `NoMatch` or `Ambiguous`.
 - `to_file_text` and `of_file_text` write and read `projects.toml` (`format = 1`, native TOML RFC 3339 UTC offset datetime timestamps, private persistence DTOs). A file that this version cannot read raises `Damaged` or `NewerFormat`.
 - `Inquiry[T]`, `VcsBackend`, `Backends`, `MetadataDeriver`, and `MetadataDerivers` provide pure 4-target extension points answered by the single async `Machine` boundary (`RealMachine` / `FakeMachine`) in the root package. `pkgs/server/backends/git` implements `GitBackend` and `GitMetadataDeriver`.
+- `SourceAdapter`, `SourceAdapters`, `MountProvider`, `MountProviders`, `compose_workspace_sources`, and `load_workspace_mounts` provide pure 4-target workspace source discovery and trust-isolated `workspace.mounts` resolution answered by `Machine::look`, `Machine::names`, `Machine::read_file` (1 MiB cap), and `Machine::real_path`. `serve` captures an explicit `HostEnv` snapshot once at startup for `list_workspace_sources`.
 
 ### Login rules
 

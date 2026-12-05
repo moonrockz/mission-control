@@ -858,3 +858,213 @@ async test "list_workspaces publishes workspaces_changed on branch or availabili
     })
   })
 }
+
+///|
+async test "list_workspace_sources composes real in-tree and configured mounts and refuses unknown IDs" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("payments")
+    @fs.mkdir(below(ws_dir, "openspec"))
+    let shared_dir = below(ws_dir, "shared")
+    @fs.mkdir(shared_dir)
+    @fs.mkdir(below(shared_dir, "glossary"))
+    let org_kb = case.make("org-kb")
+    let user_cfg_dir = case.make("user-cfg")
+    @fs.write_file(
+      below(user_cfg_dir, "mission-control.toml"),
+      (
+        $|[workspace.mounts.org-kb]
+        $|kind = "folder"
+        $|role = "knowledge-base"
+        $|path = "\{org_kb.replace_all(old="\\", new="\\\\")}"
+        $|
+      ),
+    )
+    @fs.write_file(
+      below(ws_dir, "mission-control.toml"),
+      (
+        #|[workspace.mounts.glossary]
+        #|kind = "folder"
+        #|role = "dictionary"
+        #|path = "shared/glossary"
+        #|
+        #|[workspace.mounts.escape]
+        #|kind = "folder"
+        #|role = "knowledge-base"
+        #|path = "../secrets"
+      ),
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("payments"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: Some(
+        @core.FolderPath::FolderPath(user_cfg_dir, platform),
+      ),
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let req : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let reply : @app.WorkspaceSources = @json.from_json(
+        app.call(@app.list_workspace_sources.name(), req.to_json()),
+      )
+      assert_eq(reply.workspace, ws_id)
+      assert_eq(reply.problems.length(), 0)
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is InTree(src) &&
+          src.name.to_string() == "openspec" &&
+          src.status == Available
+        }),
+      )
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Mounted(Resolved(m)) &&
+          m.name.to_string() == "org-kb" &&
+          m.status == Available
+        }),
+      )
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Mounted(Resolved(m)) &&
+          m.name.to_string() == "glossary" &&
+          m.status == Available
+        }),
+      )
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Mounted(Refused(m)) &&
+          m.name.to_string() == "escape" &&
+          m.reason is InvalidPath(InvalidTreePath(rule=PathTraversal, ..))
+        }),
+      )
+      // Unknown workspace URN is refused naming the URN.
+      let unknown_ws = @app.WorkspaceId::WorkspaceId("urn:mc:ws:nope-deadbeef")
+      let bad_ws_req : @app.WorkspaceRef = {
+        project: proj_id,
+        workspace: unknown_ws,
+      }
+      let ws_err : Result[Json, Error] = Ok(
+        app.call(@app.list_workspace_sources.name(), bad_ws_req.to_json()),
+      ) catch {
+        err => Err(err)
+      }
+      guard ws_err is Err(Refusal(msg)) else {
+        fail("expected Refusal for unknown workspace")
+      }
+      assert_true(msg.contains("urn:mc:ws:nope-deadbeef"))
+      // Unknown project URN is refused naming the URN.
+      let unknown_proj = @app.ProjectId::ProjectId("urn:mc:proj:nope-deadbeef")
+      let bad_proj_req : @app.WorkspaceRef = {
+        project: unknown_proj,
+        workspace: ws_id,
+      }
+      let proj_err : Result[Json, Error] = Ok(
+        app.call(@app.list_workspace_sources.name(), bad_proj_req.to_json()),
+      ) catch {
+        err => Err(err)
+      }
+      guard proj_err is Err(Refusal(pmsg)) else {
+        fail("expected Refusal for unknown project")
+      }
+      assert_true(pmsg.contains("urn:mc:proj:nope-deadbeef"))
+    })
+  })
+}
+
+///|
+async test "list_workspace_sources skips in-tree discovery and returns trusted mounts when workspace is missing" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let missing_dir = below(case.folder, "vanished")
+    let org_kb = case.make("org-kb")
+    let user_cfg_dir = case.make("user-cfg")
+    @fs.write_file(
+      below(user_cfg_dir, "mission-control.toml"),
+      (
+        $|[workspace.mounts.org-kb]
+        $|kind = "folder"
+        $|role = "knowledge-base"
+        $|path = "\{org_kb.replace_all(old="\\", new="\\\\")}"
+        $|
+      ),
+    )
+    let ws_path = @core.FolderPath::FolderPath(missing_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("vanished"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: Some(
+        @core.FolderPath::FolderPath(user_cfg_dir, platform),
+      ),
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let req : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let reply : @app.WorkspaceSources = @json.from_json(
+        app.call(@app.list_workspace_sources.name(), req.to_json()),
+      )
+      assert_false(reply.sources.iter().any(s => s is InTree(_)))
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Mounted(Resolved(m)) &&
+          m.name.to_string() == "org-kb" &&
+          m.status == Available
+        }),
+      )
+    })
+  })
+}

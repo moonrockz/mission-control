@@ -43,6 +43,12 @@ priv struct App {
   backends : @core.Backends
   /// Registered metadata derivers (`GitMetadataDeriver`, `FolderPathDeriver`).
   derivers : @core.MetadataDerivers
+  /// Registered in-tree workspace source adapters.
+  source_adapters : @core.SourceAdapters
+  /// Registered configured mount providers.
+  mount_providers : @core.MountProviders
+  /// Explicit host environment snapshot captured at server startup.
+  host_env : @core.HostEnv
   /// Last observed wire workspace state per project ID so branch, revision,
   /// folder-availability, and unavailable-state transitions publish
   /// `workspaces_changed` even when the persisted `Entry` did not change.
@@ -66,6 +72,9 @@ fn App::App(
   machine~ : &Machine,
   backends~ : @core.Backends = default_backends(),
   derivers~ : @core.MetadataDerivers = default_derivers(),
+  source_adapters~ : @core.SourceAdapters = @core.default_source_adapters(),
+  mount_providers~ : @core.MountProviders = @core.default_mount_providers(),
+  host_env~ : @core.HostEnv = @core.HostEnv::empty(machine_platform()),
   publish~ : (String, Json) -> Unit,
   has_view~ : (@app.Surface) -> Bool,
   stop~ : () -> Unit,
@@ -84,6 +93,9 @@ fn App::App(
     machine,
     backends,
     derivers,
+    source_adapters,
+    mount_providers,
+    host_env,
     observed_workspaces: Map([]),
     waiting: @core.WaitingProject::none(),
     stopping: false,
@@ -131,6 +143,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.show_project, App::show_project),
   on(@app.list_workspaces, App::list_workspaces),
   on(@app.open_workspace, App::open_workspace),
+  on(@app.list_workspace_sources, App::list_workspace_sources),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 
@@ -370,6 +383,63 @@ async fn App::open_workspace(
   self.save(next_list) |> ignore
   self.publish_workspaces(target.project, domain_ws.to_wire(), force=true)
   updated_ws.to_wire()
+}
+
+///|
+/// Composes and returns the live in-tree and configured mounted sources of one
+/// peer workspace, together with any configuration problems encountered.
+async fn App::list_workspace_sources(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.WorkspaceSources raise Refusal {
+  let entry = self.entry_of(target.project)
+  let obs = answer(self.backends.observe(entry.anchor), self.machine)
+  let (_, domain_ws, _) = entry.reconcile(obs)
+  let ws_root : @core.FolderPath = match domain_ws {
+    Populated(set) =>
+      match set.get(target.workspace) {
+        Some(ws) => ws.root
+        None =>
+          raise Refusal(
+            "No workspace has the ID \{target.workspace.to_string()} in project \{target.project.to_string()}.",
+          )
+      }
+    Unavailable(remembered~, ..) =>
+      match
+        remembered
+        .iter()
+        .find_first(r => @core.workspace_id_of(r.root) == target.workspace) {
+        Some(seen) => seen.root
+        None =>
+          raise Refusal(
+            "No workspace has the ID \{target.workspace.to_string()} in project \{target.project.to_string()}.",
+          )
+      }
+    Empty =>
+      raise Refusal(
+        "No workspace has the ID \{target.workspace.to_string()} in project \{target.project.to_string()}.",
+      )
+  }
+  let cfg = answer(
+    @core.load_workspace_mounts(
+      Some(target.workspace),
+      Some(ws_root),
+      self.host_env,
+    ),
+    self.machine,
+  )
+  let composed = answer(
+    @core.compose_workspace_sources(
+      target.workspace,
+      ws_root,
+      self.source_adapters,
+      self.mount_providers,
+      cfg.mounts,
+      cfg.problems,
+    ),
+    self.machine,
+  )
+  composed.to_wire()
 }
 
 ///|

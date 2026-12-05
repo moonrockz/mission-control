@@ -28,6 +28,9 @@ priv struct ServerRuntime {
   machine : &Machine
   backends : @core.Backends
   derivers : @core.MetadataDerivers
+  source_adapters : @core.SourceAdapters
+  mount_providers : @core.MountProviders
+  host_env : @core.HostEnv
   now : () -> @app.UnixMillis
   /// Writes a line of the log.
   log : async (String) -> Unit noraise
@@ -84,12 +87,26 @@ pub async fn[X] serve(
     machine: RealMachine::RealMachine(reads) as &Machine,
     backends: default_backends(),
     derivers: default_derivers(),
+    source_adapters: @core.default_source_adapters(),
+    mount_providers: @core.default_mount_providers(),
+    host_env: host_env_snapshot(),
     now: system_time,
     log: write_log,
     lock_limit: Duration(1000),
     drain_limit: Duration(5000),
   }
   serve_with(options, runtime, ready)
+}
+
+///|
+/// Snapshots the host platform and environment variables once at server startup.
+fn host_env_snapshot() -> @core.HostEnv {
+  {
+    platform: machine_platform(),
+    system_config_dir: None,
+    user_config_dir: None,
+    env_vars: ReadOnlyArray::from_iter(@env.get_env_vars().iter()),
+  }
 }
 
 ///|
@@ -247,6 +264,9 @@ async fn open_server(
     machine=machine.machine,
     backends=machine.backends,
     derivers=machine.derivers,
+    source_adapters=machine.source_adapters,
+    mount_providers=machine.mount_providers,
+    host_env=machine.host_env,
     publish=(name, payload) => views.publish(name, payload),
     has_view=surface => views.has(surface),
     stop=() => stop.request(),

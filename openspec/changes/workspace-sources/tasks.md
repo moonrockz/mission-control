@@ -13,7 +13,7 @@
 
 ## 3. Server RPC, CLI `workspace sources`, and JSONL schemas (`SRC-4`, `moonbase-149.1`)
 
-- [ ] 3.1 Add explicit `HostEnv` to `ServerRuntime` (`pkgs/server/serve.mbt`), wire the `list_workspace_sources` RPC handler in `pkgs/server/operations.mbt`, and update `pkgs/server/README.md`; verify `pkgs/server` tests on `wasm` and `native` (excluding only `start_wbtest` on macOS while open Beads bug `moonbase-bpt` remains open) and `mise exec -- moon check --deny-warn pkgs/server`.
+- [x] 3.1 Add explicit `HostEnv` to `ServerRuntime` (`pkgs/server/serve.mbt`), wire the `list_workspace_sources` RPC handler in `pkgs/server/operations.mbt`, and update `pkgs/server/README.md`; verify `pkgs/server` tests on `wasm` and `native` (excluding only `start_wbtest` on macOS while open Beads bug `moonbase-bpt` remains open) and `mise exec -- moon check --deny-warn pkgs/server`.
 - [ ] 3.2 Implement `mission-control workspace sources [<workspace>]` (text output with problems on stderr, and `--format jsonl` writing `workspace.source` and `workspace.source.problem` records) in `apps/cli`, add `apps/cli/schemas/workspace.source/0.1.json` and `apps/cli/schemas/workspace.source.problem/0.1.json`, extend `tests/cli-laws/` schema checks, update `apps/cli/README.md`, and add acceptance tests in `tests/cli-acceptance/` covering in-tree sources, valid/missing/refused mounts, problems on stderr and JSONL, `config show`, and unknown workspaces; verify with `mise exec -- moon test apps/cli --target native`, `mise exec -- moon test tests/cli-laws --target js`, and `mise exec -- moon test tests/cli-acceptance --target native`.
 
 ## 4. Live Mounts & Workspaces UI and integration checks (`SRC-5`, `moonbase-149.1`)
