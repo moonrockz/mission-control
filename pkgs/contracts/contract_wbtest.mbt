@@ -142,7 +142,7 @@ test "the commands without a noun end the help" {
     .collect(),
     [
       "web", "desktop", "desktop install", "desktop update", "status", "stop", "serve",
-      "help", "version",
+      "doctor", "help", "version",
     ],
   )
 }

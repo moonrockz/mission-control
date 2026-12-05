@@ -20,6 +20,8 @@ pub(all) enum Command {
   Stop
   /// Runs the server of an instance in the foreground.
   Serve
+  /// Checks host environment, configuration layers, mounts, and workspace readiness.
+  Doctor
 }
 
 ///|
@@ -144,6 +146,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Status,
   Stop,
   Serve,
+  Doctor,
   Help,
   Version,
 ]
@@ -199,6 +202,7 @@ pub fn Command::parse(
     Some("status") => (Status, args[1:])
     Some("stop") => (Stop, args[1:])
     Some("serve") => (Serve, args[1:])
+    Some("doctor") => (Doctor, args[1:])
     Some("kb") =>
       match verb(1) {
         None => raise MissingVerb(Kb)
@@ -310,6 +314,7 @@ pub fn Command::path(self : Command) -> Array[String] {
     Status => ["status"]
     Stop => ["stop"]
     Serve => ["serve"]
+    Doctor => ["doctor"]
   }
 }
 
@@ -324,7 +329,7 @@ pub fn Command::path_text(self : Command) -> String {
 /// `desktop` with its verbs is no noun, because it is also a command.
 pub fn Command::noun(self : Command) -> Noun? {
   match self {
-    Help | Version | Web | Desktop(_) | Status | Stop | Serve => None
+    Help | Version | Web | Desktop(_) | Status | Stop | Serve | Doctor => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
     Kb(Profiles(_)) => Some(KbProfiles)
@@ -375,6 +380,7 @@ pub fn Command::description(self : Command) -> String {
     Status => "Show the instances of Mission Control that run"
     Stop => "Stop Mission Control"
     Serve => "Run the server of Mission Control in this terminal"
+    Doctor => "Diagnose environment, configuration, mounts, and workspace setup"
   }
 }
 

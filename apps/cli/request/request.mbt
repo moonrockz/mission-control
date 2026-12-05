@@ -202,6 +202,14 @@ pub(all) struct WorkspaceDeleteRequest {
 }
 
 ///|
+/// `doctor`: optional `--fix` flag and output format.
+#derive(Eq, Debug)
+pub(all) struct DoctorRequest {
+  fix : Bool
+  format : OutputFormat
+}
+
+///|
 /// A parsed command line.
 #derive(Eq, Debug)
 pub(all) enum Request {
@@ -245,6 +253,7 @@ pub(all) enum Request {
   Status(InstanceRequest)
   Stop(InstanceRequest)
   Serve(ServeRequest)
+  Doctor(DoctorRequest)
 }
 
 ///|
@@ -276,6 +285,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | Status(r)
     | Stop(r) => r.format
     Serve(r) => r.format
+    Doctor(r) => r.format
   }
 }
 
@@ -359,6 +369,12 @@ pub extend WorkspaceDeleteRequest with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceDeleteRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend DoctorRequest with Eq::{not_equal, equal}
+
+///|
+pub extend DoctorRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend ProjectAddRequest with @debug.Debug::{to_repr}

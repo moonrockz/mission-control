@@ -170,6 +170,8 @@ fn options_of(
     Status => ("", [("--instance NAME", "Show this instance only"), format])
     Stop => ("", [instance, format])
     Serve => ("", [instance, port, format])
+    Doctor =>
+      ("", [("--fix", "Run safe non-destructive setup repairs"), format])
     Help | Version => ("", [])
   }
 }

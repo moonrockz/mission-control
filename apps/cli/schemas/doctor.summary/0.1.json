@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/doctor.summary/0.1.json",
+  "title": "doctor.summary record, version 0.1",
+  "description": "Aggregate counts emitted at the end of mission-control doctor. The object under the key \"doctor.summary\" of a JSONL line with v 0.1.x.",
+  "type": "object",
+  "required": [
+    "passed",
+    "warned",
+    "failed",
+    "ok"
+  ],
+  "properties": {
+    "passed": {
+      "description": "Number of checks that passed.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "warned": {
+      "description": "Number of checks that warned.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "failed": {
+      "description": "Number of checks that failed.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "ok": {
+      "description": "True when failed is 0.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    }
+  }
+}

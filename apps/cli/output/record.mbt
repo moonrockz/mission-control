@@ -283,6 +283,46 @@ pub(all) struct WorkspaceSourceProblemRecord {
 }
 
 ///|
+/// Status of a single `mission-control doctor` diagnostic check.
+#derive(Eq, Debug)
+pub(all) enum DoctorCheckStatus {
+  Pass
+  Warn
+  Fail
+}
+
+///|
+/// Machine string for a `DoctorCheckStatus` (`pass`, `warn`, or `fail`).
+pub fn DoctorCheckStatus::wire_name(self : DoctorCheckStatus) -> String {
+  match self {
+    Pass => "pass"
+    Warn => "warn"
+    Fail => "fail"
+  }
+}
+
+///|
+/// One diagnostic check emitted by `mission-control doctor`.
+#derive(Eq, Debug)
+pub(all) struct DoctorCheckRecord {
+  id : String
+  category : String
+  status : DoctorCheckStatus
+  summary : String
+  remediation : String?
+}
+
+///|
+/// Aggregate diagnostic summary emitted at the end of `mission-control doctor`.
+#derive(Eq, Debug)
+pub(all) struct DoctorSummaryRecord {
+  passed : Count
+  warned : Count
+  failed : Count
+  ok : Bool
+}
+
+///|
 /// A failure that stopped a command.
 #derive(Eq, Debug)
 pub(all) struct ErrorRecord {
@@ -312,6 +352,8 @@ pub(all) enum Record {
   Workspace(WorkspaceRecord)
   WorkspaceSource(WorkspaceSourceRecord)
   WorkspaceSourceProblem(WorkspaceSourceProblemRecord)
+  DoctorCheck(DoctorCheckRecord)
+  DoctorSummary(DoctorSummaryRecord)
   Error(ErrorRecord)
 }
 
@@ -335,6 +377,8 @@ pub(all) enum RecordType {
   WorkspaceType
   WorkspaceSourceType
   WorkspaceSourceProblemType
+  DoctorCheckType
+  DoctorSummaryType
   ErrorType
 }
 
@@ -357,6 +401,8 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WorkspaceType,
   WorkspaceSourceType,
   WorkspaceSourceProblemType,
+  DoctorCheckType,
+  DoctorSummaryType,
   ErrorType,
 ]
 
@@ -380,6 +426,8 @@ pub fn RecordType::key(self : RecordType) -> String {
     WorkspaceType => "workspace"
     WorkspaceSourceType => "workspace.source"
     WorkspaceSourceProblemType => "workspace.source.problem"
+    DoctorCheckType => "doctor.check"
+    DoctorSummaryType => "doctor.summary"
     ErrorType => "error"
   }
 }
@@ -410,6 +458,8 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WorkspaceType
     | WorkspaceSourceType
     | WorkspaceSourceProblemType
+    | DoctorCheckType
+    | DoctorSummaryType
     | ErrorType => RecordVersion::initial()
   }
 }
@@ -433,6 +483,8 @@ pub fn Record::record_type(self : Record) -> RecordType {
     Workspace(_) => WorkspaceType
     WorkspaceSource(_) => WorkspaceSourceType
     WorkspaceSourceProblem(_) => WorkspaceSourceProblemType
+    DoctorCheck(_) => DoctorCheckType
+    DoctorSummary(_) => DoctorSummaryType
     Error(_) => ErrorType
   }
 }
@@ -477,6 +529,24 @@ pub fn Line::record(self : Line) -> Record {
 
 ///|
 pub extend Subject with Eq::{not_equal, equal}
+
+///|
+pub extend DoctorCheckStatus with Eq::{not_equal, equal}
+
+///|
+pub extend DoctorCheckStatus with @debug.Debug::{to_repr}
+
+///|
+pub extend DoctorCheckRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DoctorCheckRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DoctorSummaryRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DoctorSummaryRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend Subject with @debug.Debug::{to_repr}

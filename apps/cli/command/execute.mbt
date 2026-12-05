@@ -105,6 +105,7 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
     Stop(r) => stop(host, r) catch { e => usage_failure(command, e) }
     Serve(r) => serve(host, r) catch { e => usage_failure(command, e) }
     Status(r) => status(host, r)
+    Doctor(r) => doctor_run(host, r)
   }
 }
 

@@ -344,6 +344,27 @@ fn parse_workspace_delete(args : ArrayView[String]) -> Request raise UsageError 
 }
 
 ///|
+fn parse_doctor(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut fix = false
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--fix" => {
+        if inline is Some(v) {
+          raise UnexpectedArgument("\{arg}=\{v}")
+        }
+        fix = true
+      }
+      "--format" => format = parse_format(r.value(arg, inline))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  Doctor({ fix, format, })
+}
+
+///|
 /// Parses the arguments after a command into its request.
 pub fn Request::parse(
   command : @contracts.Command,
@@ -398,5 +419,6 @@ pub fn Request::parse(
     Status => Status(parse_instance_only(args))
     Stop => Stop(parse_instance_only(args))
     Serve => Serve(parse_serve(args))
+    Doctor => parse_doctor(args)
   }
 }

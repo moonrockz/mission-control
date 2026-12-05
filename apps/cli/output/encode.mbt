@@ -272,6 +272,19 @@ pub fn Record::payload(self : Record) -> Json {
         }
       }
     }
+    DoctorCheck(d) => {
+      fields["id"] = Json::string(d.id)
+      fields["category"] = Json::string(d.category)
+      fields["status"] = Json::string(d.status.wire_name())
+      fields["summary"] = Json::string(d.summary)
+      put_some(fields, "remediation", d.remediation.map(Json::string))
+    }
+    DoctorSummary(s) => {
+      fields["passed"] = int_json(s.passed.to_int())
+      fields["warned"] = int_json(s.warned.to_int())
+      fields["failed"] = int_json(s.failed.to_int())
+      fields["ok"] = Json::boolean(s.ok)
+    }
     Error(e) => {
       fields["message"] = Json::string(e.message)
       put_some(fields, "path", e.path.map(Json::string))

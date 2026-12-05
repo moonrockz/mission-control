@@ -688,6 +688,28 @@ fn decode_record(
       }
       WorkspaceSourceProblem({ workspace, problem, })
     }
+    DoctorCheckType => {
+      let status : DoctorCheckStatus = match f.text("status") {
+        "pass" => Pass
+        "warn" => Warn
+        "fail" => Fail
+        other => raise f.fail("status", "`\{other}` is not pass, warn or fail")
+      }
+      DoctorCheck({
+        id: f.text("id"),
+        category: f.text("category"),
+        status,
+        summary: f.text("summary"),
+        remediation: f.text_opt("remediation"),
+      })
+    }
+    DoctorSummaryType =>
+      DoctorSummary({
+        passed: f.count("passed"),
+        warned: f.count("warned"),
+        failed: f.count("failed"),
+        ok: f.bool("ok"),
+      })
     ErrorType =>
       Error({ message: f.text("message"), path: f.text_opt("path"), })
   }

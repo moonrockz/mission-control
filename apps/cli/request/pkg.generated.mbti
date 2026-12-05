@@ -82,6 +82,15 @@ pub fn DesktopUpdateRequest::not_equal(Self, Self) -> Bool
 pub fn DesktopUpdateRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DoctorRequest {
+  fix : Bool
+  format : OutputFormat
+}
+pub fn DoctorRequest::equal(Self, Self) -> Bool
+pub fn DoctorRequest::not_equal(Self, Self) -> Bool
+pub fn DoctorRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct InstanceRequest {
   instance : @app.InstanceName?
   format : OutputFormat
@@ -159,6 +168,7 @@ pub(all) enum Request {
   Status(InstanceRequest)
   Stop(InstanceRequest)
   Serve(ServeRequest)
+  Doctor(DoctorRequest)
 }
 pub fn Request::equal(Self, Self) -> Bool
 pub fn Request::format(Self) -> OutputFormat
