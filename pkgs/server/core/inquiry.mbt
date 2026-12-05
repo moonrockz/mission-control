@@ -100,13 +100,36 @@ pub(all) enum Listing {
 }
 
 ///|
-/// Pure decision tree describing questions a VCS backend or metadata deriver
-/// asks the host machine, answered by `Machine` in `pkgs/server`.
+/// The answer returned by `Machine::read_file` for one text file read (capped at 1 MiB).
+#derive(Eq, Debug)
+pub(all) enum FileText {
+  Found(String)
+  Missing
+  TooLarge
+  TimedOut
+  Failed(String)
+}
+
+///|
+/// The answer returned by `Machine::real_path` for canonical symlink resolution.
+#derive(Eq, Debug)
+pub(all) enum RealPathAnswer {
+  Resolved(FolderPath)
+  Missing
+  TimedOut
+  Failed(String)
+}
+
+///|
+/// Pure decision tree describing questions a VCS backend, metadata deriver,
+/// source adapter, or mount provider asks the host machine, answered by `Machine`.
 pub(all) enum Inquiry[T] {
   Done(T)
   Run(ToolCall, (ToolAnswer) -> Inquiry[T])
   Look(FolderPath, (Looked) -> Inquiry[T])
   Names(FolderPath, (Listing) -> Inquiry[T])
+  ReadFile(FolderPath, (FileText) -> Inquiry[T])
+  RealPath(FolderPath, (RealPathAnswer) -> Inquiry[T])
 }
 
 ///|
@@ -121,6 +144,10 @@ pub fn[T, U] Inquiry::then(
     Look(path, resume_fn) => Look(path, answer => resume_fn(answer).then(next))
     Names(path, resume_fn) =>
       Names(path, answer => resume_fn(answer).then(next))
+    ReadFile(path, resume_fn) =>
+      ReadFile(path, answer => resume_fn(answer).then(next))
+    RealPath(path, resume_fn) =>
+      RealPath(path, answer => resume_fn(answer).then(next))
   }
 }
 
@@ -399,6 +426,18 @@ pub extend Listing with Eq::{not_equal, equal}
 
 ///|
 pub extend Listing with @debug.Debug::{to_repr}
+
+///|
+pub extend FileText with Eq::{not_equal, equal}
+
+///|
+pub extend FileText with @debug.Debug::{to_repr}
+
+///|
+pub extend RealPathAnswer with Eq::{not_equal, equal}
+
+///|
+pub extend RealPathAnswer with @debug.Debug::{to_repr}
 
 ///|
 pub extend DuplicateBackend with Eq::{not_equal, equal}

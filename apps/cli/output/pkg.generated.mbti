@@ -90,6 +90,40 @@ pub fn DesktopStartedRecord::not_equal(Self, Self) -> Bool
 pub fn DesktopStartedRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DoctorCheckRecord {
+  id : String
+  category : String
+  status : DoctorCheckStatus
+  summary : String
+  remediation : String?
+}
+pub fn DoctorCheckRecord::equal(Self, Self) -> Bool
+pub fn DoctorCheckRecord::not_equal(Self, Self) -> Bool
+pub fn DoctorCheckRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DoctorCheckStatus {
+  Pass
+  Warn
+  Fail
+}
+pub fn DoctorCheckStatus::equal(Self, Self) -> Bool
+pub fn DoctorCheckStatus::not_equal(Self, Self) -> Bool
+pub fn DoctorCheckStatus::to_repr(Self) -> @debug.Repr
+pub fn DoctorCheckStatus::wire_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DoctorSummaryRecord {
+  passed : Count
+  warned : Count
+  failed : Count
+  ok : Bool
+}
+pub fn DoctorSummaryRecord::equal(Self, Self) -> Bool
+pub fn DoctorSummaryRecord::not_equal(Self, Self) -> Bool
+pub fn DoctorSummaryRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ErrorRecord {
   message : String
   path : String?
@@ -186,6 +220,10 @@ pub(all) enum Record {
   Project(ProjectRecord)
   ProjectRemoved(ProjectRemovedRecord)
   Workspace(WorkspaceRecord)
+  WorkspaceSource(WorkspaceSourceRecord)
+  WorkspaceSourceProblem(WorkspaceSourceProblemRecord)
+  DoctorCheck(DoctorCheckRecord)
+  DoctorSummary(DoctorSummaryRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -211,6 +249,10 @@ pub(all) enum RecordType {
   ProjectType
   ProjectRemovedType
   WorkspaceType
+  WorkspaceSourceType
+  WorkspaceSourceProblemType
+  DoctorCheckType
+  DoctorSummaryType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool
@@ -347,6 +389,24 @@ pub(all) struct WorkspaceRecord {
 pub fn WorkspaceRecord::equal(Self, Self) -> Bool
 pub fn WorkspaceRecord::not_equal(Self, Self) -> Bool
 pub fn WorkspaceRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceSourceProblemRecord {
+  workspace : @app.WorkspaceId
+  problem : @app.SourceProblem
+}
+pub fn WorkspaceSourceProblemRecord::equal(Self, Self) -> Bool
+pub fn WorkspaceSourceProblemRecord::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSourceProblemRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceSourceRecord {
+  workspace : @app.WorkspaceId
+  source : @app.WorkspaceSource
+}
+pub fn WorkspaceSourceRecord::equal(Self, Self) -> Bool
+pub fn WorkspaceSourceRecord::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSourceRecord::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

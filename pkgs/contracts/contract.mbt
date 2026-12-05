@@ -20,6 +20,8 @@ pub(all) enum Command {
   Stop
   /// Runs the server of an instance in the foreground.
   Serve
+  /// Checks host environment, configuration layers, mounts, and workspace readiness.
+  Doctor
 }
 
 ///|
@@ -68,12 +70,17 @@ pub(all) enum ProjectCommand {
 }
 
 ///|
-/// A verb of the `workspace` noun, which lists and shows peer workspaces of a
-/// project.
+/// A verb of the `workspace` noun, which lists, inspects, and manages peer
+/// workspaces of a project.
 #derive(Eq, Debug)
 pub(all) enum WorkspaceCommand {
   List
   Show
+  Sources
+  Create
+  Rename
+  Reset
+  Delete
 }
 
 ///|
@@ -127,6 +134,11 @@ pub let commands : ReadOnlyArray[Command] = [
   Project(Show),
   Workspace(List),
   Workspace(Show),
+  Workspace(Sources),
+  Workspace(Create),
+  Workspace(Rename),
+  Workspace(Reset),
+  Workspace(Delete),
   Web,
   Desktop(Open),
   Desktop(Install),
@@ -134,6 +146,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Status,
   Stop,
   Serve,
+  Doctor,
   Help,
   Version,
 ]
@@ -189,6 +202,7 @@ pub fn Command::parse(
     Some("status") => (Status, args[1:])
     Some("stop") => (Stop, args[1:])
     Some("serve") => (Serve, args[1:])
+    Some("doctor") => (Doctor, args[1:])
     Some("kb") =>
       match verb(1) {
         None => raise MissingVerb(Kb)
@@ -231,6 +245,11 @@ pub fn Command::parse(
         None => raise MissingVerb(Workspace)
         Some("list") => (Workspace(List), args[2:])
         Some("show") => (Workspace(Show), args[2:])
+        Some("sources") => (Workspace(Sources), args[2:])
+        Some("create") => (Workspace(Create), args[2:])
+        Some("rename") => (Workspace(Rename), args[2:])
+        Some("reset") => (Workspace(Reset), args[2:])
+        Some("delete") => (Workspace(Delete), args[2:])
         Some(_) => raise unknown(2)
       }
     Some(_) => raise unknown(1)
@@ -281,6 +300,11 @@ pub fn Command::path(self : Command) -> Array[String] {
         match verb {
           List => "list"
           Show => "show"
+          Sources => "sources"
+          Create => "create"
+          Rename => "rename"
+          Reset => "reset"
+          Delete => "delete"
         },
       ]
     Web => ["web"]
@@ -290,6 +314,7 @@ pub fn Command::path(self : Command) -> Array[String] {
     Status => ["status"]
     Stop => ["stop"]
     Serve => ["serve"]
+    Doctor => ["doctor"]
   }
 }
 
@@ -304,7 +329,7 @@ pub fn Command::path_text(self : Command) -> String {
 /// `desktop` with its verbs is no noun, because it is also a command.
 pub fn Command::noun(self : Command) -> Noun? {
   match self {
-    Help | Version | Web | Desktop(_) | Status | Stop | Serve => None
+    Help | Version | Web | Desktop(_) | Status | Stop | Serve | Doctor => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
     Kb(Profiles(_)) => Some(KbProfiles)
@@ -342,6 +367,12 @@ pub fn Command::description(self : Command) -> String {
     Project(Show) => "Show the details of one project"
     Workspace(List) => "List the peer workspaces of a project"
     Workspace(Show) => "Show the details of one workspace"
+    Workspace(Sources) =>
+      "List the composed sources and mounts of one workspace"
+    Workspace(Create) => "Create a new Git worktree workspace for a project"
+    Workspace(Rename) => "Rename the active branch of a Git workspace"
+    Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
+    Workspace(Delete) => "Remove a non-default Git worktree workspace"
     Web => "Open Mission Control in the browser"
     Desktop(Open) => "Open Mission Control in a window"
     Desktop(Install) => "Install the desktop app"
@@ -349,6 +380,7 @@ pub fn Command::description(self : Command) -> String {
     Status => "Show the instances of Mission Control that run"
     Stop => "Stop Mission Control"
     Serve => "Run the server of Mission Control in this terminal"
+    Doctor => "Diagnose environment, configuration, mounts, and workspace setup"
   }
 }
 

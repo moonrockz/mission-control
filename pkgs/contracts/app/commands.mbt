@@ -142,6 +142,81 @@ pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace] = @pr
 )
 
 ///|
+/// Lists the composed in-tree and mounted sources of one peer workspace.
+pub let list_workspace_sources : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceSources,
+] = @proton_contract.command("list_workspace_sources")
+
+///|
+/// Lists the live canonical intent items, main specs, and diagnostics of one
+/// peer workspace.
+pub let list_workspace_intent : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceIntent,
+] = @proton_contract.command("list_workspace_intent")
+
+///|
+/// Lists the live RDF/SKOS Data Dictionary named graphs, concepts, and Prose
+/// Term Audit findings of one peer workspace.
+pub let list_workspace_dictionary : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceDictionary,
+] = @proton_contract.command("list_workspace_dictionary")
+
+///|
+/// Adds a local SKOS concept to `.mission-control/dictionary/local.ttl` inside
+/// a peer workspace and returns the refreshed `WorkspaceDictionary`.
+pub let add_dictionary_concept : @proton_contract.Command[
+  AddDictionaryConcept,
+  WorkspaceDictionary,
+] = @proton_contract.command("add_dictionary_concept")
+
+///|
+/// Evaluates live document scorecards and Rego transition gates for one peer
+/// workspace.
+pub let evaluate_workspace_sdlc : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceSdlc,
+] = @proton_contract.command("evaluate_workspace_sdlc")
+
+///|
+/// Persists `.mission-control/workflow.toml` for one peer workspace and
+/// returns the re-evaluated `WorkspaceSdlc`.
+pub let save_workspace_workflow : @proton_contract.Command[
+  SaveWorkspaceWorkflow,
+  WorkspaceSdlc,
+] = @proton_contract.command("save_workspace_workflow")
+
+///|
+/// Creates a new Git worktree workspace for a project.
+pub let create_workspace : @proton_contract.Command[
+  CreateWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("create_workspace")
+
+///|
+/// Renames the active Git branch of a workspace.
+pub let rename_workspace : @proton_contract.Command[
+  RenameWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("rename_workspace")
+
+///|
+/// Resets a Git workspace to a target commit or `HEAD`.
+pub let reset_workspace : @proton_contract.Command[
+  ResetWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("reset_workspace")
+
+///|
+/// Removes a non-default Git worktree workspace.
+pub let delete_workspace : @proton_contract.Command[
+  DeleteWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("delete_workspace")
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -191,6 +266,16 @@ pub let server_commands : ReadOnlyArray[String] = [
   show_project.name(),
   list_workspaces.name(),
   open_workspace.name(),
+  list_workspace_sources.name(),
+  list_workspace_intent.name(),
+  list_workspace_dictionary.name(),
+  add_dictionary_concept.name(),
+  evaluate_workspace_sdlc.name(),
+  save_workspace_workflow.name(),
+  create_workspace.name(),
+  rename_workspace.name(),
+  reset_workspace.name(),
+  delete_workspace.name(),
   stop_app.name(),
 ]
 

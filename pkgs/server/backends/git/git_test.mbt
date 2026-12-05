@@ -11,6 +11,8 @@ fn[T] run_inquiry(
       Run(call, next) => step = next(on_run(call))
       Look(path, next) => step = next(on_look(path))
       Names(_, next) => step = next(Missing)
+      ReadFile(_, next) => step = next(Missing)
+      RealPath(path, next) => step = next(Resolved(path))
     }
   }
   panic()

@@ -228,6 +228,153 @@ fn no_paths(args : ArrayView[String]) -> OutputFormat raise UsageError {
 }
 
 ///|
+fn parse_workspace_create(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut path : TargetPath? = None
+  let mut branch : String? = None
+  let mut project : String? = None
+  let mut start_point : String? = None
+  let mut instance : @app.InstanceName? = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--branch" | "-b" => branch = Some(r.value(arg, inline))
+      "--project" => project = Some(r.value(arg, inline))
+      "--from" => start_point = Some(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ =>
+        match path {
+          None => path = Some(TargetPath::TargetPath(arg))
+          Some(_) => raise UnexpectedArgument(arg)
+        }
+    }
+  }
+  guard path is Some(target_path) else { raise MissingArgument("PATH") }
+  guard branch is Some(br) else { raise MissingArgument("--branch") }
+  WorkspaceCreate({
+    path: target_path,
+    branch: br,
+    project,
+    start_point,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_workspace_rename(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let pos : Array[String] = []
+  let mut instance : @app.InstanceName? = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ => pos.push(arg)
+    }
+  }
+  match pos {
+    [new_branch] =>
+      WorkspaceRename({
+        new_branch,
+        workspace: None,
+        instance: { instance, format, },
+      })
+    [new_branch, workspace] =>
+      WorkspaceRename({
+        new_branch,
+        workspace: Some(workspace),
+        instance: { instance, format, },
+      })
+    [] => raise MissingArgument("BRANCH")
+    [_, _, extra, ..] => raise UnexpectedArgument(extra)
+  }
+}
+
+///|
+fn parse_workspace_reset(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut workspace : String? = None
+  let mut target : String? = None
+  let mut hard = false
+  let mut instance : @app.InstanceName? = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--to" => target = Some(r.value(arg, inline))
+      "--hard" => {
+        if inline is Some(v) {
+          raise UnexpectedArgument("\{arg}=\{v}")
+        }
+        hard = true
+      }
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ =>
+        match workspace {
+          None => workspace = Some(arg)
+          Some(_) => raise UnexpectedArgument(arg)
+        }
+    }
+  }
+  WorkspaceReset({ workspace, target, hard, instance: { instance, format, }, })
+}
+
+///|
+fn parse_workspace_delete(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut workspace : String? = None
+  let mut force = false
+  let mut instance : @app.InstanceName? = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--force" => {
+        if inline is Some(v) {
+          raise UnexpectedArgument("\{arg}=\{v}")
+        }
+        force = true
+      }
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ =>
+        match workspace {
+          None => workspace = Some(arg)
+          Some(_) => raise UnexpectedArgument(arg)
+        }
+    }
+  }
+  guard workspace is Some(ws) else { raise MissingArgument("WORKSPACE") }
+  WorkspaceDelete({ workspace: ws, force, instance: { instance, format, }, })
+}
+
+///|
+fn parse_doctor(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut fix = false
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--fix" => {
+        if inline is Some(v) {
+          raise UnexpectedArgument("\{arg}=\{v}")
+        }
+        fix = true
+      }
+      "--format" => format = parse_format(r.value(arg, inline))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  Doctor({ fix, format, })
+}
+
+///|
 /// Parses the arguments after a command into its request.
 pub fn Request::parse(
   command : @contracts.Command,
@@ -270,6 +417,11 @@ pub fn Request::parse(
     Project(Show) => parse_project_show(args)
     Workspace(List) => parse_workspace_list(args)
     Workspace(Show) => parse_workspace_show(args)
+    Workspace(Sources) => parse_workspace_sources(args)
+    Workspace(Create) => parse_workspace_create(args)
+    Workspace(Rename) => parse_workspace_rename(args)
+    Workspace(Reset) => parse_workspace_reset(args)
+    Workspace(Delete) => parse_workspace_delete(args)
     Web => Web(parse_web(args))
     Desktop(Open) => Desktop(parse_desktop(args))
     Desktop(Install) => DesktopInstall(parse_desktop_install(args))
@@ -277,5 +429,6 @@ pub fn Request::parse(
     Status => Status(parse_instance_only(args))
     Stop => Stop(parse_instance_only(args))
     Serve => Serve(parse_serve(args))
+    Doctor => parse_doctor(args)
   }
 }

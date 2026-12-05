@@ -86,6 +86,7 @@ fn ActionId::key(self : ActionId) -> String {
     PerspectiveId(Plan) => "perspective-plan"
     PerspectiveId(Build) => "perspective-build"
     PerspectiveId(Review) => "perspective-review"
+    PerspectiveId(Knowledge) => "perspective-knowledge"
     NavigateBackId => "nav-back"
     NavigateForwardId => "nav-forward"
     SettingsId => "settings"
@@ -161,6 +162,7 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
       commands.push(SetPerspective(Plan))
       commands.push(SetPerspective(Build))
       commands.push(SetPerspective(Review))
+      commands.push(SetPerspective(Knowledge))
     }
     if model.open_workspaces() is Some(Ready(Populated(set))) &&
       set.length() > 1 {
@@ -197,6 +199,7 @@ pub fn Action::title(self : Action) -> String {
     SetPerspective(Plan) => "Switch to Plan"
     SetPerspective(Build) => "Switch to Build"
     SetPerspective(Review) => "Switch to Review"
+    SetPerspective(Knowledge) => "Switch to Knowledge"
     NavigateBack => "Navigate Back"
     NavigateForward => "Navigate Forward"
     OpenSettings => "Open Settings"
@@ -255,6 +258,10 @@ pub fn Action::search_words(self : Action) -> Array[String] {
     SetPerspective(Build) => ["linear", "pipeline", "delivery", "perspective"]
     SetPerspective(Review) =>
       ["read", "reader", "editorial", "docs", "perspective"]
+    SetPerspective(Knowledge) =>
+      [
+        "dictionary", "rdf", "skos", "knowledge", "kb", "ontology", "perspective",
+      ]
     NavigateBack => ["history", "previous", "back"]
     NavigateForward => ["history", "next", "forward"]
     OpenSettings => ["preferences", "workflow", "studio", "theme", "appearance"]

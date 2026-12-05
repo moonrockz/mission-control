@@ -150,6 +150,18 @@ pub async fn StoreFiles::list(Self, @moon-lander-config.FileTreePath) -> Array[@
 pub async fn StoreFiles::read(Self, @moon-lander-config.FileTreePath) -> String? noraise
 pub impl ConfigFiles for StoreFiles
 
+#derive(Eq, @debug.Debug)
+pub struct WorkspaceMountsConfig {
+  result : @core.MountConfigResult
+}
+pub fn WorkspaceMountsConfig::equal(Self, Self) -> Bool
+pub async fn WorkspaceMountsConfig::load(&ConfigFiles, SearchPlace) -> Self noraise
+pub fn WorkspaceMountsConfig::not_equal(Self, Self) -> Bool
+pub fn WorkspaceMountsConfig::problems(Self) -> (ReadOnlyArray[SettingProblem], ReadOnlyArray[SettingProblem])
+pub fn WorkspaceMountsConfig::result(Self) -> @core.MountConfigResult
+pub fn WorkspaceMountsConfig::settings(Self) -> ReadOnlyArray[(String, @json.Json, String)]
+pub fn WorkspaceMountsConfig::to_repr(Self) -> @debug.Repr
+
 // Type aliases
 
 // Traits

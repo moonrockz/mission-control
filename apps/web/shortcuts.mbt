@@ -13,7 +13,7 @@ pub(all) enum Shortcut {
   GoBack
   /// Alt+Right moves forward in shell navigation history.
   GoForward
-  /// Plain `1`, `2`, or `3` switches perspective when no dialog or text field has focus.
+  /// Plain `1`, `2`, `3`, or `4` switches perspective when no dialog or text field has focus.
   SwitchPerspective(Perspective)
   /// Plain `Escape` dismisses the Settings overlay or floating gate inspector.
   DismissOverlay
@@ -57,20 +57,25 @@ pub fn Shortcut::of_key(
       _ => None
     }
   }
-  if alt && !ctrl && !meta && !shift {
+  if alt && !ctrl && !meta && !shift && !typing {
     return match key {
       "ArrowLeft" => Some(GoBack)
       "ArrowRight" => Some(GoForward)
       _ => None
     }
   }
-  if !ctrl && !alt && !meta && !shift && !typing {
-    return match key {
-      "1" => Some(SwitchPerspective(Plan))
-      "2" => Some(SwitchPerspective(Build))
-      "3" => Some(SwitchPerspective(Review))
-      "Escape" => Some(DismissOverlay)
-      _ => None
+  if !ctrl && !alt && !meta && !shift {
+    if key == "Escape" {
+      return Some(DismissOverlay)
+    }
+    if !typing {
+      return match key {
+        "1" => Some(SwitchPerspective(Plan))
+        "2" => Some(SwitchPerspective(Build))
+        "3" => Some(SwitchPerspective(Review))
+        "4" => Some(SwitchPerspective(Knowledge))
+        _ => None
+      }
     }
   }
   None
@@ -98,6 +103,7 @@ fn Shortcut::text(self : Shortcut, mac~ : Bool) -> String {
     (SwitchPerspective(Plan), _) => "1"
     (SwitchPerspective(Build), _) => "2"
     (SwitchPerspective(Review), _) => "3"
+    (SwitchPerspective(Knowledge), _) => "4"
     (DismissOverlay, _) => "Esc"
   }
 }
@@ -115,6 +121,7 @@ fn Shortcut::aria(self : Shortcut, mac~ : Bool) -> String {
     (SwitchPerspective(Plan), _) => "1"
     (SwitchPerspective(Build), _) => "2"
     (SwitchPerspective(Review), _) => "3"
+    (SwitchPerspective(Knowledge), _) => "4"
     (DismissOverlay, _) => "Escape"
   }
 }
@@ -194,14 +201,15 @@ extern "js" fn is_typing_target(event : @dom.KeyboardEvent) -> Bool =
 
 ///|
 priv suberror ShortcutKeys {
-  ShortcutKeys((Shortcut) -> @cmd.Cmd)
+  ShortcutKeys((Shortcut) -> @cmd.Cmd?)
 }
 
 ///|
-/// Sends the command of a shortcut when the user presses it. Modified shortcuts
-/// call `prevent_default()`. Plain keys (`1`/`2`/`3` and `Escape`) never call
-/// `prevent_default()` and are ignored when a text field has focus.
-fn on_shortcuts(command : (Shortcut) -> @cmd.Cmd, mac~ : Bool) -> @sub.Sub {
+/// Sends the command of a shortcut when the user presses it and the view handles it.
+/// Modified shortcuts call `prevent_default()` only when handled. Plain keys (`1`/`2`/`3`/`4`
+/// and `Escape`) never call `prevent_default()`, and `Alt+ArrowLeft`/`Alt+ArrowRight`
+/// yield to focused text fields.
+fn on_shortcuts(command : (Shortcut) -> @cmd.Cmd?, mac~ : Bool) -> @sub.Sub {
   @sub.custom_sub(
     "shortcuts",
     Local,
@@ -223,13 +231,14 @@ fn on_shortcuts(command : (Shortcut) -> @cmd.Cmd, mac~ : Bool) -> @sub.Sub {
             mac~,
             typing=is_typing_target(event),
           )
-          is Some(shortcut) {
-          // Only prevent browser default for modified shortcuts; plain Escape/1/2/3 stay non-destructive.
+          is Some(shortcut) &&
+          (current.val)(shortcut) is Some(cmd) {
+          // Only prevent browser default when the shortcut is handled and modified.
           if !(shortcut is (DismissOverlay | SwitchPerspective(_))) {
             event.prevent_default()
           }
           if !event.repeat() {
-            scheduler.add((current.val)(shortcut))
+            scheduler.add(cmd)
           }
         }
       }

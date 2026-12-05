@@ -1,0 +1,261 @@
+///|
+/// Wire DTO for one named graph loaded into the workspace Data Dictionary.
+#derive(Eq, Debug)
+pub(all) struct WireDictionaryGraph {
+  id : String
+  name : String
+  access : SourceAccess
+  origin_path : String
+  concept_count : Int32
+}
+
+///|
+pub impl ToJson for WireDictionaryGraph with fn to_json(self) {
+  Json::object({
+    "id": Json::string(self.id),
+    "name": Json::string(self.name),
+    "access": self.access.to_json(),
+    "origin_path": Json::string(self.origin_path),
+    "concept_count": @json.to_json(self.concept_count),
+  })
+}
+
+///|
+pub impl @json.FromJson for WireDictionaryGraph with fn from_json(json, path) {
+  {
+    id: required_field(json, path, "id"),
+    name: required_field(json, path, "name"),
+    access: required_field(json, path, "access"),
+    origin_path: required_field(json, path, "origin_path"),
+    concept_count: required_field(json, path, "concept_count"),
+  }
+}
+
+///|
+/// Wire DTO for one SKOS concept in the workspace Data Dictionary.
+#derive(Eq, Debug)
+pub(all) struct WireDictionaryConcept {
+  iri : String
+  graph_id : String
+  graph_name : String
+  access : SourceAccess
+  pref_label : String
+  definition : String
+  alt_labels : ReadOnlyArray[String]
+  deprecated : Bool
+  broader : ReadOnlyArray[String]
+  narrower : ReadOnlyArray[String]
+  related : ReadOnlyArray[String]
+  constraints : ReadOnlyArray[String]
+  turtle : String
+  jsonld : String
+}
+
+///|
+pub impl ToJson for WireDictionaryConcept with fn to_json(self) {
+  Json::object({
+    "iri": Json::string(self.iri),
+    "graph_id": Json::string(self.graph_id),
+    "graph_name": Json::string(self.graph_name),
+    "access": self.access.to_json(),
+    "pref_label": Json::string(self.pref_label),
+    "definition": Json::string(self.definition),
+    "alt_labels": Json::array(
+      self.alt_labels.iter().map(s => Json::string(s)).collect(),
+    ),
+    "deprecated": Json::boolean(self.deprecated),
+    "broader": Json::array(
+      self.broader.iter().map(s => Json::string(s)).collect(),
+    ),
+    "narrower": Json::array(
+      self.narrower.iter().map(s => Json::string(s)).collect(),
+    ),
+    "related": Json::array(
+      self.related.iter().map(s => Json::string(s)).collect(),
+    ),
+    "constraints": Json::array(
+      self.constraints.iter().map(s => Json::string(s)).collect(),
+    ),
+    "turtle": Json::string(self.turtle),
+    "jsonld": Json::string(self.jsonld),
+  })
+}
+
+///|
+pub impl @json.FromJson for WireDictionaryConcept with fn from_json(json, path) {
+  let alt_labels : Array[String] = required_field(json, path, "alt_labels")
+  let broader : Array[String] = required_field(json, path, "broader")
+  let narrower : Array[String] = required_field(json, path, "narrower")
+  let related : Array[String] = required_field(json, path, "related")
+  let constraints : Array[String] = required_field(json, path, "constraints")
+  {
+    iri: required_field(json, path, "iri"),
+    graph_id: required_field(json, path, "graph_id"),
+    graph_name: required_field(json, path, "graph_name"),
+    access: required_field(json, path, "access"),
+    pref_label: required_field(json, path, "pref_label"),
+    definition: required_field(json, path, "definition"),
+    alt_labels: ReadOnlyArray::from_array(alt_labels),
+    deprecated: required_field(json, path, "deprecated"),
+    broader: ReadOnlyArray::from_array(broader),
+    narrower: ReadOnlyArray::from_array(narrower),
+    related: ReadOnlyArray::from_array(related),
+    constraints: ReadOnlyArray::from_array(constraints),
+    turtle: required_field(json, path, "turtle"),
+    jsonld: required_field(json, path, "jsonld"),
+  }
+}
+
+///|
+/// Wire DTO for one Prose Term Audit finding against workspace intent documents.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct WireTermAuditFinding {
+  id : String
+  kind : String
+  term : String
+  suggested_label : String
+  suggested_iri : String
+  document_path : String
+  excerpt : String
+}
+
+///|
+/// Wire reply to `list_workspace_dictionary` and `add_dictionary_concept`.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceDictionary {
+  workspace : WorkspaceId
+  graphs : ReadOnlyArray[WireDictionaryGraph]
+  concepts : ReadOnlyArray[WireDictionaryConcept]
+  findings : ReadOnlyArray[WireTermAuditFinding]
+  problems : ReadOnlyArray[String]
+}
+
+///|
+pub impl ToJson for WorkspaceDictionary with fn to_json(self) {
+  Json::object({
+    "workspace": self.workspace.to_json(),
+    "graphs": Json::array(self.graphs.iter().map(g => g.to_json()).collect()),
+    "concepts": Json::array(
+      self.concepts.iter().map(c => c.to_json()).collect(),
+    ),
+    "findings": Json::array(
+      self.findings.iter().map(f => f.to_json()).collect(),
+    ),
+    "problems": Json::array(
+      self.problems.iter().map(p => Json::string(p)).collect(),
+    ),
+  })
+}
+
+///|
+pub impl @json.FromJson for WorkspaceDictionary with fn from_json(json, path) {
+  let graphs : Array[WireDictionaryGraph] = required_field(json, path, "graphs")
+  let concepts : Array[WireDictionaryConcept] = required_field(
+    json, path, "concepts",
+  )
+  let findings : Array[WireTermAuditFinding] = required_field(
+    json, path, "findings",
+  )
+  let problems : Array[String] = required_field(json, path, "problems")
+  {
+    workspace: required_field(json, path, "workspace"),
+    graphs: ReadOnlyArray::from_array(graphs),
+    concepts: ReadOnlyArray::from_array(concepts),
+    findings: ReadOnlyArray::from_array(findings),
+    problems: ReadOnlyArray::from_array(problems),
+  }
+}
+
+///|
+/// Wire request to `add_dictionary_concept`, adding a local SKOS concept to
+/// `.mission-control/dictionary/local.ttl`.
+#derive(Eq, Debug)
+pub(all) struct AddDictionaryConcept {
+  workspace : WorkspaceRef
+  pref_label : String
+  definition : String
+  alt_labels : ReadOnlyArray[String]
+}
+
+///|
+pub impl ToJson for AddDictionaryConcept with fn to_json(self) {
+  Json::object({
+    "workspace": self.workspace.to_json(),
+    "pref_label": Json::string(self.pref_label),
+    "definition": Json::string(self.definition),
+    "alt_labels": Json::array(
+      self.alt_labels.iter().map(s => Json::string(s)).collect(),
+    ),
+  })
+}
+
+///|
+pub impl @json.FromJson for AddDictionaryConcept with fn from_json(json, path) {
+  let alt_labels : Array[String] = required_field(json, path, "alt_labels")
+  {
+    workspace: required_field(json, path, "workspace"),
+    pref_label: required_field(json, path, "pref_label"),
+    definition: required_field(json, path, "definition"),
+    alt_labels: ReadOnlyArray::from_array(alt_labels),
+  }
+}
+
+///|
+pub extend WireDictionaryGraph with Eq::{not_equal, equal}
+
+///|
+pub extend WireDictionaryGraph with @debug.Debug::{to_repr}
+
+///|
+pub extend WireDictionaryGraph with ToJson::{to_json}
+
+///|
+pub extend WireDictionaryGraph with @json.FromJson::{from_json}
+
+///|
+pub extend WireDictionaryConcept with Eq::{not_equal, equal}
+
+///|
+pub extend WireDictionaryConcept with @debug.Debug::{to_repr}
+
+///|
+pub extend WireDictionaryConcept with ToJson::{to_json}
+
+///|
+pub extend WireDictionaryConcept with @json.FromJson::{from_json}
+
+///|
+pub extend WireTermAuditFinding with Eq::{not_equal, equal}
+
+///|
+pub extend WireTermAuditFinding with @debug.Debug::{to_repr}
+
+///|
+pub extend WireTermAuditFinding with ToJson::{to_json}
+
+///|
+pub extend WireTermAuditFinding with @json.FromJson::{from_json}
+
+///|
+pub extend WorkspaceDictionary with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceDictionary with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceDictionary with ToJson::{to_json}
+
+///|
+pub extend WorkspaceDictionary with @json.FromJson::{from_json}
+
+///|
+pub extend AddDictionaryConcept with Eq::{not_equal, equal}
+
+///|
+pub extend AddDictionaryConcept with @debug.Debug::{to_repr}
+
+///|
+pub extend AddDictionaryConcept with ToJson::{to_json}
+
+///|
+pub extend AddDictionaryConcept with @json.FromJson::{from_json}

@@ -47,10 +47,12 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 /// module. `scripts/release.mbtx` keeps the same list, and a scenario checks that the two are equal.
 let publish_list : Array[(String, String)] = [
   ("pkgs/contracts", "moonrockz/mission-control-contracts"),
+  ("pkgs/intent", "moonrockz/intent"),
+  ("pkgs/rdf", "moonrockz/rdf"),
+  ("pkgs/rego", "moonrockz/rego"),
   ("pkgs/server", "moonrockz/mission-control-server"),
   ("pkgs/mdc", "moonrockz/mdc"),
   ("pkgs/ears", "moonrockz/ears"),
-  ("pkgs/rego", "moonrockz/rego"),
   ("pkgs/okf", "moonrockz/okf"),
   ("apps/desktop", "moonrockz/mission-control-desktop"),
   ("apps/cli", "moonrockz/mission-control-cli"),

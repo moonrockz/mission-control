@@ -63,6 +63,9 @@ async fn with_place(
           machine: FakeMachine::FakeMachine() as &Machine,
           backends: default_backends(),
           derivers: default_derivers(),
+          source_adapters: @core.default_source_adapters(),
+          mount_providers: @core.default_mount_providers(),
+          host_env: @core.HostEnv::empty(test_platform()),
           now: () => {
             @app.UnixMillis::UnixMillis(clock.val) catch {
               _ => abort("not a time")

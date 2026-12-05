@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/doctor.check/0.1.json",
+  "title": "doctor.check record, version 0.1",
+  "description": "One diagnostic check emitted by mission-control doctor. The object under the key \"doctor.check\" of a JSONL line with v 0.1.x.",
+  "type": "object",
+  "required": [
+    "id",
+    "category",
+    "status",
+    "summary"
+  ],
+  "properties": {
+    "id": {
+      "description": "Stable machine identifier for the check.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "category": {
+      "description": "Diagnostic category such as environment, config, mounts, or workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "status": {
+      "description": "Outcome of the check: pass, warn, or fail.",
+      "type": "string",
+      "enum": [
+        "pass",
+        "warn",
+        "fail"
+      ],
+      "x-since": "0.1.0"
+    },
+    "summary": {
+      "description": "Human-readable check summary.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "remediation": {
+      "description": "Optional suggested fix or next step.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

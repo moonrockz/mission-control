@@ -504,6 +504,212 @@ fn decode_record(
         opened: f.text_opt("opened").map(t => f.time_of("opened", t)),
         is_default: f.bool("default"),
       })
+    WorkspaceSourceType => {
+      let workspace = f.workspace_id("workspace", f.text("workspace"))
+      let id_text = f.text("id")
+      let id = @app.SourceId::SourceId(id_text) catch {
+        _ => raise f.fail("id", "`\{id_text}` is not a source URN")
+      }
+      let name_text = f.text("name")
+      let name = @app.SourceName::SourceName(name_text) catch {
+        _ => raise f.fail("name", "`\{name_text}` is not a source name")
+      }
+      let origin_kind = f.text("origin_kind")
+      let status_text = f.text("status")
+      let source : @app.WorkspaceSource = match origin_kind {
+        "in_tree" => {
+          let adapter_text = f.text("adapter")
+          let adapter = @app.AdapterId::AdapterId(adapter_text) catch {
+            _ =>
+              raise f.fail("adapter", "`\{adapter_text}` is not an adapter ID")
+          }
+          let role_text = f.text("role")
+          let role : @app.SourceRole = match
+            @app.SourceRole::of_wire_name(role_text) {
+            Some(r) => r
+            None => raise f.fail("role", "`\{role_text}` is not a source role")
+          }
+          let access_text = f.text("access")
+          let access : @app.SourceAccess = match
+            @app.SourceAccess::of_wire_name(access_text) {
+            Some(a) => a
+            None =>
+              raise f.fail("access", "`\{access_text}` is not a source access")
+          }
+          let location : @app.InTreeLocation = match fields.get("location") {
+            Some(json) =>
+              @json.from_json(json) catch {
+                _ => raise f.fail("location", "is not an in-tree location")
+              }
+            None => raise f.fail("location", "is missing")
+          }
+          let status : @app.InTreeStatus = match status_text {
+            "available" => Available
+            "escapes_workspace" => EscapesWorkspace
+            "unavailable" => Unavailable(f.text("reason"))
+            other =>
+              raise f.fail("status", "`\{other}` is not an in-tree status")
+          }
+          InTree({
+            id,
+            name,
+            adapter,
+            role,
+            location,
+            path: f.text("path"),
+            access,
+            status,
+          })
+        }
+        "mounted" => {
+          let trust : @app.TrustTier = @json.from_json(
+            Json::string(f.text("trust")),
+          ) catch {
+            _ => raise f.fail("trust", "is not a trust tier")
+          }
+          let origin_text = f.text("origin")
+          let origin = @app.ConfigOrigin::ConfigOrigin(origin_text) catch {
+            _ =>
+              raise f.fail("origin", "`\{origin_text}` is not a config origin")
+          }
+          if status_text == "refused" {
+            let kind : @app.MountKind? = match f.text_opt("mount_kind") {
+              None => None
+              Some(k) =>
+                Some(
+                  @app.MountKind::MountKind(k) catch {
+                    _ =>
+                      raise f.fail("mount_kind", "`\{k}` is not a mount kind")
+                  },
+                )
+            }
+            let role : @app.SourceRole? = match f.text_opt("role") {
+              None => None
+              Some(r) =>
+                match @app.SourceRole::of_wire_name(r) {
+                  Some(v) => Some(v)
+                  None => raise f.fail("role", "`\{r}` is not a source role")
+                }
+            }
+            let reason : @app.MountRefusalReason = match fields.get("refusal") {
+              Some(json) =>
+                @json.from_json(json) catch {
+                  _ => raise f.fail("refusal", "is not a mount refusal reason")
+                }
+              None => raise f.fail("refusal", "is missing")
+            }
+            Mounted(
+              Refused({
+                id,
+                name,
+                kind,
+                role,
+                target: f.text_opt("target"),
+                trust,
+                origin,
+                reason,
+              }),
+            )
+          } else {
+            let kind_text = f.text("mount_kind")
+            let kind = @app.MountKind::MountKind(kind_text) catch {
+              _ =>
+                raise f.fail("mount_kind", "`\{kind_text}` is not a mount kind")
+            }
+            let role_text = f.text("role")
+            let role : @app.SourceRole = match
+              @app.SourceRole::of_wire_name(role_text) {
+              Some(r) => r
+              None =>
+                raise f.fail("role", "`\{role_text}` is not a source role")
+            }
+            let access_text = f.text("access")
+            let access : @app.SourceAccess = match
+              @app.SourceAccess::of_wire_name(access_text) {
+              Some(a) => a
+              None =>
+                raise f.fail(
+                  "access",
+                  "`\{access_text}` is not a source access",
+                )
+            }
+            let status : @app.ResolvedMountStatus = match status_text {
+              "available" => Available
+              "missing" => Missing
+              "unavailable" => Unavailable(f.text("reason"))
+              other =>
+                raise f.fail(
+                  "status",
+                  "`\{other}` is not a resolved mount status",
+                )
+            }
+            Mounted(
+              Resolved({
+                id,
+                name,
+                kind,
+                role,
+                target: f.text("target"),
+                resolved_path: f.text("path"),
+                access,
+                trust,
+                origin,
+                status,
+              }),
+            )
+          }
+        }
+        other =>
+          raise f.fail("origin_kind", "`\{other}` is not in_tree or mounted")
+      }
+      WorkspaceSource({ workspace, source, })
+    }
+    WorkspaceSourceProblemType => {
+      let workspace = f.workspace_id("workspace", f.text("workspace"))
+      let origin_text = f.text("origin")
+      let origin = @app.ConfigOrigin::ConfigOrigin(origin_text) catch {
+        _ => raise f.fail("origin", "`\{origin_text}` is not a config origin")
+      }
+      let problem : @app.SourceProblem = match f.text("kind") {
+        "config_read_failed" =>
+          ConfigReadFailed(origin~, reason=f.text("reason"))
+        "config_parse_failed" =>
+          ConfigParseFailed(origin~, reason=f.text("reason"))
+        "config_too_large" => ConfigTooLarge(origin~)
+        "invalid_mount_name" => {
+          let rule : @app.SourceNameRule = @json.from_json(
+            Json::string(f.text("rule")),
+          ) catch {
+            _ => raise f.fail("rule", "is not a source name rule")
+          }
+          InvalidMountName(origin~, name=f.text("name"), rule~)
+        }
+        other => raise f.fail("kind", "`\{other}` is not a source problem kind")
+      }
+      WorkspaceSourceProblem({ workspace, problem, })
+    }
+    DoctorCheckType => {
+      let status : DoctorCheckStatus = match f.text("status") {
+        "pass" => Pass
+        "warn" => Warn
+        "fail" => Fail
+        other => raise f.fail("status", "`\{other}` is not pass, warn or fail")
+      }
+      DoctorCheck({
+        id: f.text("id"),
+        category: f.text("category"),
+        status,
+        summary: f.text("summary"),
+        remediation: f.text_opt("remediation"),
+      })
+    }
+    DoctorSummaryType =>
+      DoctorSummary({
+        passed: f.count("passed"),
+        warned: f.count("warned"),
+        failed: f.count("failed"),
+        ok: f.bool("ok"),
+      })
     ErrorType =>
       Error({ message: f.text("message"), path: f.text_opt("path"), })
   }

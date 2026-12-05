@@ -141,4 +141,164 @@ test "workflow studio parses valid diagram edits into stages and rejects invalid
   assert_eq(bpmn_ok.stages().length(), 6)
   let bpmn_bad = bpmn_ok.with_studio_source("<broken/>")
   assert_true(bpmn_bad.studio_error() is Some(_))
+
+  // Broken Mermaid transition lines are rejected even when all stage names appear.
+  let bad_edge = ws.with_studio_source(
+    "stateDiagram-v2\n  Explore --> Propose\n  Propose BROKEN Implement\n  Implement --> Archived",
+  )
+  assert_true(bad_edge.studio_error() is Some(_))
+
+  // Switching formats and back preserves per-format drafts without discarding edits.
+  let custom_mermaid = "stateDiagram-v2\n  [*] --> Explore\n  Explore --> Propose\n  Propose --> SecurityGate\n  SecurityGate --> Implement\n  Implement --> Archived"
+  let roundtrip = ws
+    .with_studio_source(custom_mermaid)
+    .with_studio_format(ArtifactYaml)
+    .with_studio_format(Mermaid)
+  assert_eq(roundtrip.studio_source(), custom_mermaid)
+  assert_eq(roundtrip.studio_error(), None)
+}
+
+///|
+test "resolving open gates materializes missing required Propose artifacts for Explore items" {
+  let ws = MockupWorkspace::seed().select_item(IntBmad).advance_item(IntBmad)
+  let proposed = ws.item(IntBmad).unwrap()
+  assert_eq(proposed.stage, Propose)
+  assert_false(ws.evaluate_gates(proposed).all_passed())
+
+  let resolved = ws.resolve_open_gates(IntBmad)
+  let ready_item = resolved.item(IntBmad).unwrap()
+  assert_true(resolved.evaluate_gates(ready_item).all_passed())
+  assert_true(
+    ready_item.artifacts.iter().any(a => a.kind == SpecMd && a.status == Clean),
+  )
+  assert_true(
+    ready_item.artifacts.iter().any(a => a.kind == TasksMd && a.status == Clean),
+  )
+  let implemented = resolved.advance_item(IntBmad)
+  assert_eq(implemented.item(IntBmad).unwrap().stage, Implement)
+  // Resolving gates in Implement completes non-zero tasks so IntBmad advances to VerifyGate.
+  let ready_verify = implemented.resolve_open_gates(IntBmad)
+  assert_true(
+    ready_verify
+    .evaluate_gates(ready_verify.item(IntBmad).unwrap())
+    .all_passed(),
+  )
+  assert_eq(
+    ready_verify.advance_item(IntBmad).item(IntBmad).unwrap().stage,
+    VerifyGate,
+  )
+}
+
+///|
+test "workspace summary reflects active item, in-flight items, and live warning resolution" {
+  let ws = MockupWorkspace::seed()
+  let initial = ws.summary()
+  assert_eq(initial.active_item_title, "mask-card-numbers-in-logs")
+  assert_eq(initial.in_flight, 4)
+  assert_eq(initial.open_warnings, 2)
+  assert_eq(initial.mounted_sources, 2)
+
+  // Selecting another item updates the active context immediately.
+  let switched = ws.select_item(ChgRefund)
+  assert_eq(switched.summary().active_item_title, "idempotent-refund-posting")
+
+  // Normalizing the deprecated CC# term clears open warnings in the summary.
+  let clean = ws.normalize_deprecated_term()
+  assert_eq(clean.summary().open_warnings, 0)
+}
+
+///|
+test "data dictionary supports local concepts, RDF serialization, and live Prose Term Audit" {
+  let ws = MockupWorkspace::seed()
+  assert_eq(ws.all_concepts().length(), 6)
+
+  let pan = ws.concept(Pan).unwrap()
+  let ttl = pan.to_turtle(id => ws.concept(id))
+  assert_true(ttl.contains("@prefix skos:"))
+  assert_true(ttl.contains("skos:prefLabel \"Credit Card Number (PAN)\"@en"))
+  assert_true(
+    ttl.contains("skos:broader <https://org.example/dict#PaymentMethod>"),
+  )
+  let jsonld = pan.to_json_ld(id => ws.concept(id))
+  assert_true(jsonld.contains("\"@type\": \"skos:Concept\""))
+  assert_true(
+    jsonld.contains("\"skos:prefLabel\": \"Credit Card Number (PAN)\""),
+  )
+  assert_true(jsonld.contains("\"Primary Account Number\""))
+  assert_true(
+    jsonld.contains(
+      "\"skos:broader\": [\"https://org.example/dict#PaymentMethod\"]",
+    ),
+  )
+  assert_true(
+    jsonld.contains(
+      "\"skos:narrower\": [\"https://org.example/dict#MaskedPan\"]",
+    ),
+  )
+
+  // Built-in concept_card returns None for workspace-local IDs.
+  let local_one = try! LocalConceptId(1)
+  assert_eq(concept_card(LocalConcept(local_one)), None)
+
+  // Authoring a local concept appends it to the local graph and focuses it.
+  let added = ws.add_local_concept(
+    try! ConceptLabel("Merchant Account"),
+    try! ConceptDefinition("Settlement account for card captures."),
+  )
+  assert_eq(added.all_concepts().length(), 7)
+  assert_eq(added.active_concept(), LocalConcept(local_one))
+  let created = added.concept(LocalConcept(local_one)).unwrap()
+  assert_eq(created.label.as_str(), "Merchant Account")
+  assert_eq(created.access(), LocalWritable)
+  assert_true(created.iri.as_str().contains("merchant-account"))
+
+  // Resolving AuditDeprecatedCc clears warnings across the workspace without changing selected_item.
+  let on_refund = ws.select_item(ChgRefund)
+  assert_eq(on_refund.term_audits()[0].status, OpenAudit)
+  let audited = on_refund
+    .resolve_term_audit(AuditDeprecatedCc)
+    .resolve_term_audit(AuditUnlinkedMaskedPan)
+  assert_eq(audited.selected_item(), ChgRefund)
+  assert_eq(audited.term_audits()[0].status, ResolvedAudit)
+  assert_eq(audited.term_audits()[1].status, ResolvedAudit)
+  assert_eq(audited.summary().open_warnings, 0)
+  assert_eq(kb_documents().length(), 4)
+}
+
+///|
+test "review reading packets and read flags are scoped per workflow item and modes share clauses" {
+  let ws = MockupWorkspace::seed()
+  let mask_spec_file = ws.doc(Spec).unwrap().file
+  assert_true(mask_spec_file.contains("mask-card-numbers-in-logs"))
+  assert_false(ws.doc(Spec).unwrap().read)
+
+  // Toggling read on ChgMask does not alter ChgRefund's packet or paths.
+  let mask_read = ws.toggle_doc_read(Spec)
+  assert_true(mask_read.doc(Spec).unwrap().read)
+  let refund = mask_read.select_item(ChgRefund)
+  let refund_spec = refund.doc(Spec).unwrap()
+  assert_true(refund_spec.file.contains("idempotent-refund-posting"))
+  let refund_adr = refund.doc(Adr).unwrap()
+  assert_false(refund_adr.read)
+  assert_false(
+    refund.toggle_doc_read(Adr).select_item(ChgMask).doc(Adr).unwrap().read,
+  )
+
+  // Structured, Preview, and Source share the exact same LOG-014 requirement text.
+  let mask_item = ws.item(ChgMask).unwrap()
+  let content = doc_content(Spec, mask_item)
+  let log014 = content.clauses[0]
+  assert_eq(log014.id, "LOG-014")
+  assert_true(log014.plain_text().contains("last four digits"))
+  assert_true(
+    spans_plain_text(content.preview_paragraphs[0]).contains(
+      log014.plain_text(),
+    ),
+  )
+  assert_true(content.source_lines.contains(log014.plain_text()))
+  assert_true(
+    content.preview_paragraphs[0]
+    .iter()
+    .any(span => span is Term(Pan, "Credit Card Number", deprecated=false)),
+  )
 }

@@ -557,7 +557,7 @@ test "each entry has its own element" {
   assert_eq(actions(view.model).map(action => action.id().element()), [
     "palette-open-p-00000001", "palette-open-p-00000002", "palette-add", "palette-remove-p-00000001",
     "palette-perspective-plan", "palette-perspective-build", "palette-perspective-review",
-    "palette-nav-back", "palette-nav-forward", "palette-settings", "palette-primary-sidebar",
-    "palette-stop",
+    "palette-perspective-knowledge", "palette-nav-back", "palette-nav-forward", "palette-settings",
+    "palette-primary-sidebar", "palette-stop",
   ])
 }

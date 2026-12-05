@@ -19,6 +19,8 @@ let outcomes : Map[String, @command.Outcome] = Map([])
 /// The inputs of a command, recorded in the first pass.
 priv struct Inputs {
   files : Array[(String, String)]
+  folders : Array[String]
+  env_vars : Array[(String, String)]
   stdin : String
   args : Array[String]
 }
@@ -29,6 +31,8 @@ let recorded : Map[String, Inputs] = Map([])
 ///|
 fn Inputs::key(self : Inputs) -> String {
   let parts = self.files.map(f => f.0 + "\u{1}" + f.1)
+  parts.push("\u{6}" + self.folders.join("\u{4}"))
+  parts.push("\u{7}" + self.env_vars.map(e => e.0 + "=" + e.1).join("\u{4}"))
   parts.push("\u{2}" + self.stdin)
   parts.push("\u{3}" + self.args.join("\u{4}"))
   parts.join("\u{5}")
@@ -38,13 +42,15 @@ fn Inputs::key(self : Inputs) -> String {
 /// The scenario state of the CLI acceptance suite. Each scenario owns its World.
 struct CliWorld {
   files : Array[(String, String)]
+  folders : Array[String]
+  env_vars : Array[(String, String)]
   mut stdin : String
   mut outcome : @command.Outcome?
 }
 
 ///|
 fn CliWorld::CliWorld() -> CliWorld {
-  { files: [], stdin: "", outcome: None, }
+  { files: [], folders: [], env_vars: [], stdin: "", outcome: None, }
 }
 
 ///|
@@ -58,23 +64,141 @@ fn CliWorld::result(self : CliWorld) -> @command.Outcome? raise {
 }
 
 ///|
-/// The launcher of commands that start no server.
-struct NoLauncher {}
+/// In-memory launcher backed by the scenario's files and folders so `workspace
+/// sources` runs the real 4-target config loader and source composer in memory.
+struct AcceptanceLauncher {
+  files : Map[String, String]
+  folders : Map[String, Bool]
+  env_vars : ReadOnlyArray[(String, String)]
+}
 
 ///|
-/// The reason of each call of `NoLauncher`.
+fn[T] AcceptanceLauncher::run_inquiry(
+  self : AcceptanceLauncher,
+  inquiry : @core.Inquiry[T],
+) -> T {
+  let mut step = inquiry
+  for _ in 0..<4096 {
+    match step {
+      Done(value) => return value
+      Look(path, next) => {
+        let key = path.to_string()
+        let looked : @core.Looked = if self.folders.contains(key) {
+          Folder
+        } else if self.files.contains(key) {
+          File
+        } else {
+          Missing
+        }
+        step = next(looked)
+      }
+      Names(dir, next) => {
+        let dir_str = dir.to_string()
+        let prefix = if dir_str == "/" { "/" } else { dir_str + "/" }
+        let entries : Array[String] = []
+        fn add_from(p : String) {
+          guard p.has_prefix(prefix) else { return }
+          let rest = p[prefix.length():].to_owned()
+          let name = match rest.find("/") {
+            Some(at) => rest[:at].to_owned()
+            None => rest
+          }
+          if !name.is_empty() && !entries.contains(name) {
+            entries.push(name)
+          }
+        }
+        for p, _ in self.folders {
+          add_from(p)
+        }
+        for p, _ in self.files {
+          add_from(p)
+        }
+        step = next(
+          if entries.is_empty() {
+            Missing
+          } else {
+            Entries(ReadOnlyArray::from_array(entries))
+          },
+        )
+      }
+      ReadFile(path, next) =>
+        step = next(
+          match self.files.get(path.to_string()) {
+            Some(text) => Found(text)
+            None => Missing
+          },
+        )
+      RealPath(path, next) => {
+        let key = path.to_string()
+        step = next(
+          if self.folders.contains(key) || self.files.contains(key) {
+            Resolved(path)
+          } else {
+            Missing
+          },
+        )
+      }
+      Run(_, next) => step = next(NotInstalled)
+    }
+  }
+  panic()
+}
+
+///|
+fn acceptance_project() -> (@app.Project, @app.WorkspaceSet, @core.FolderPath) {
+  let root = @core.FolderPath::FolderPath("/w", Linux) catch { _ => panic() }
+  let proj_id = @core.project_id_of(Folder(root))
+  let ws_id = @core.workspace_id_of(root)
+  let proj : @app.Project = {
+    id: proj_id,
+    title: @app.ProjectTitle("payments") catch {
+      _ => panic()
+    },
+    caption: None,
+    name: "w",
+    parent: None,
+    backend: @app.BackendId::folder(),
+    path: "/w",
+    folder: Present,
+    added: @app.UnixMillis(1000L) catch {
+      _ => panic()
+    },
+    opened: None,
+  }
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("payments") catch {
+      _ => panic()
+    },
+    path: "/w",
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    position: Unversioned,
+    opened: None,
+  }
+  let set = @app.WorkspaceSet([ws], default_id=ws.id) catch { _ => panic() }
+  (proj, set, root)
+}
+
+///|
 let no_launcher : @command.LaunchFailure = NotReachable(
   "This suite has no server.",
 )
 
 ///|
-impl @command.Launcher for NoLauncher with fn start(_, _, _, late~) {
+impl @command.Launcher for AcceptanceLauncher with fn start(_, name, _, late~) {
   ignore(late)
-  raise no_launcher
+  {
+    instance: name,
+    version: @contracts.version(),
+    port: @core.Port(3090) catch {
+      _ => panic()
+    },
+  }
 }
 
 ///|
-impl @command.Launcher for NoLauncher with fn start_desktop(
+impl @command.Launcher for AcceptanceLauncher with fn start_desktop(
   _,
   _,
   folder~,
@@ -85,33 +209,68 @@ impl @command.Launcher for NoLauncher with fn start_desktop(
 }
 
 ///|
-impl @command.Launcher for NoLauncher with fn running(_, _) {
+impl @command.Launcher for AcceptanceLauncher with fn running(_, _) {
   raise no_launcher
 }
 
 ///|
-impl @command.Launcher for NoLauncher with fn link(_, _, _, _) {
+impl @command.Launcher for AcceptanceLauncher with fn link(_, _, _, _) {
   raise no_launcher
 }
 
 ///|
-impl @command.Launcher for NoLauncher with fn call(_, _, _, _) {
+impl @command.Launcher for AcceptanceLauncher with fn call(
+  self,
+  _,
+  name,
+  request,
+) {
+  let (proj, set, root) = acceptance_project()
+  let ws = set.default_workspace()
+  match (name, request) {
+    ("list_projects", _) => ToJson::to_json([proj])
+    ("list_workspaces", String(id)) if id == proj.id.to_string() =>
+      @app.ProjectWorkspaces::Populated(set).to_json()
+    ("list_workspace_sources", { "workspace": String(ws_id), .. }) if ws_id ==
+      ws.id.to_string() => {
+      let host_env : @core.HostEnv = {
+        platform: Linux,
+        system_config_dir: None,
+        user_config_dir: None,
+        env_vars: self.env_vars,
+      }
+      let cfg = self.run_inquiry(
+        @core.load_workspace_mounts(Some(ws.id), Some(root), host_env),
+      )
+      let composed = self.run_inquiry(
+        @core.compose_workspace_sources(
+          ws.id,
+          root,
+          @core.default_source_adapters(),
+          @core.default_mount_providers(),
+          cfg.mounts,
+          cfg.problems,
+        ),
+      )
+      composed.to_wire().to_json()
+    }
+    _ => raise Refused("unknown call")
+  }
+}
+
+///|
+impl @command.Launcher for AcceptanceLauncher with fn stop(_, _) {
   raise no_launcher
 }
 
 ///|
-impl @command.Launcher for NoLauncher with fn stop(_, _) {
-  raise no_launcher
-}
-
-///|
-impl @command.Launcher for NoLauncher with fn serve(_, _, _, ready~) {
+impl @command.Launcher for AcceptanceLauncher with fn serve(_, _, _, ready~) {
   ignore(ready)
   raise no_launcher
 }
 
 ///|
-impl @command.Launcher for NoLauncher with fn open_browser(_, _) {
+impl @command.Launcher for AcceptanceLauncher with fn open_browser(_, _) {
   NotOpened("this suite has no browser")
 }
 
@@ -119,19 +278,34 @@ impl @command.Launcher for NoLauncher with fn open_browser(_, _) {
 /// A host over an in-memory file system, working in `/w`.
 fn host_of(inputs : Inputs) -> @command.Host {
   let store = @memory.MemoryStore()
+  let file_map : Map[String, String] = Map([])
+  let folder_map : Map[String, Bool] = Map([("/w", true)])
   for file in inputs.files {
     store.put(@okf.StorePath(file.0) catch { _ => panic() }, file.1)
+    let abs = "/" + file.0
+    file_map[abs] = file.1
+  }
+  for folder in inputs.folders {
+    folder_map[folder] = true
+  }
+  let env_map : Map[String, String] = Map([])
+  for pair in inputs.env_vars {
+    env_map[pair.0] = pair.1
   }
   let stdin = inputs.stdin
   {
     store,
     config_files: @settings.StoreFiles(store),
     working_dir: "/w",
-    env_vars: Map([]),
+    env_vars: env_map,
     platform: Some(Linux),
     read_stdin: fn() { stdin },
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
-    launcher: NoLauncher::{ },
+    launcher: AcceptanceLauncher::{
+      files: file_map,
+      folders: folder_map,
+      env_vars: ReadOnlyArray::from_array(inputs.env_vars),
+    },
     desktop_app: (_, _) => {
       raise @desktop.ProviderError::Failed("This suite has no desktop app.")
     },

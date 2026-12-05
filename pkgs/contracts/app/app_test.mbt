@@ -639,6 +639,12 @@ test "JSON of errors" {
     "[\"InvalidProjectId\",{\"text\":\"0\",\"rule\":\"prefix\"}]",
   )
   assert_json(@app.UnixMillisError::BelowZero(-1L), "[\"BelowZero\",\"-1\"]")
+  assert_json(
+    @app.MountRefusalReason::InvalidPath(
+      InvalidTreePath(text="../secrets", rule=PathTraversal),
+    ),
+    "{\"kind\":\"invalid_path\",\"error\":{\"text\":\"../secrets\",\"rule\":\"path_traversal\"}}",
+  )
 }
 
 ///|
@@ -681,7 +687,10 @@ test "a field that is not optional must have a value" {
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
-    "show_project", "list_workspaces", "open_workspace", "stop_app",
+    "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
+    "list_workspace_intent", "list_workspace_dictionary", "add_dictionary_concept",
+    "evaluate_workspace_sdlc", "save_workspace_workflow", "create_workspace", "rename_workspace",
+    "reset_workspace", "delete_workspace", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -691,6 +700,16 @@ test "names of the commands and events" {
   assert_eq(@app.show_project.name(), "show_project")
   assert_eq(@app.list_workspaces.name(), "list_workspaces")
   assert_eq(@app.open_workspace.name(), "open_workspace")
+  assert_eq(@app.list_workspace_sources.name(), "list_workspace_sources")
+  assert_eq(@app.list_workspace_intent.name(), "list_workspace_intent")
+  assert_eq(@app.list_workspace_dictionary.name(), "list_workspace_dictionary")
+  assert_eq(@app.add_dictionary_concept.name(), "add_dictionary_concept")
+  assert_eq(@app.evaluate_workspace_sdlc.name(), "evaluate_workspace_sdlc")
+  assert_eq(@app.save_workspace_workflow.name(), "save_workspace_workflow")
+  assert_eq(@app.create_workspace.name(), "create_workspace")
+  assert_eq(@app.rename_workspace.name(), "rename_workspace")
+  assert_eq(@app.reset_workspace.name(), "reset_workspace")
+  assert_eq(@app.delete_workspace.name(), "delete_workspace")
   assert_eq(@app.stop_app.name(), "stop_app")
   assert_eq(@app.choose_folder.name(), "choose_folder")
   assert_eq(@app.projects_changed.name(), "projects_changed")
@@ -714,4 +733,436 @@ test "the wire name is the name that Proton uses" {
     @app.wire_name(@app.workspaces_changed.name()),
     @app.workspaces_changed.contract_route().operation_name(),
   )
+}
+
+///|
+test "workspace source identifiers and TreePath enforce all boundary rules" {
+  // SourceId URN rules
+  let sid = @app.SourceId::SourceId("urn:mc:src:openspec-1a2b3c4d")
+  assert_eq(sid.to_string(), "urn:mc:src:openspec-1a2b3c4d")
+  assert_eq(sid.short_id(), "openspec-1a2b3c4d")
+  let sid_rule = (text : String) => {
+    try @app.SourceId::SourceId(text) catch {
+      InvalidSourceId(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(sid_rule("urn:mc:ws:openspec-1a2b3c4d"), Some(Prefix))
+  assert_eq(sid_rule("urn:mc:src:"), Some(Length))
+  assert_eq(sid_rule("urn:mc:src:" + "a".repeat(129)), Some(Length))
+  assert_eq(sid_rule("urn:mc:src:-bad"), Some(FirstCharacter))
+  assert_eq(sid_rule("urn:mc:src:good_bad"), Some(Characters))
+
+  // SourceName rules (1..64 of a-z, 0-9, '.', '_', '-', starting with a-z/0-9)
+  assert_eq(@app.SourceName::SourceName("a").to_string(), "a")
+  assert_eq(
+    @app.SourceName::SourceName("org_kb.v2-main").to_string(),
+    "org_kb.v2-main",
+  )
+  assert_eq(
+    @app.SourceName::SourceName("a".repeat(64)).to_string(),
+    "a".repeat(64),
+  )
+  let name_rule = (text : String) => {
+    try @app.SourceName::SourceName(text) catch {
+      InvalidSourceName(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(name_rule(""), Some(Empty))
+  assert_eq(name_rule("a".repeat(65)), Some(TooLong))
+  assert_eq(name_rule("-bad"), Some(InvalidStart))
+  assert_eq(name_rule(".bad"), Some(InvalidStart))
+  assert_eq(name_rule("Bad Name"), Some(InvalidStart))
+  assert_eq(name_rule("bad Name"), Some(InvalidChar))
+
+  // AdapterId and MountKind rules
+  assert_eq(@app.AdapterId::openspec().to_string(), "openspec")
+  assert_eq(@app.AdapterId::okf().to_string(), "okf")
+  assert_eq(@app.AdapterId::dictionary().to_string(), "dictionary")
+  assert_eq(@app.MountKind::folder().to_string(), "folder")
+  let kind_rule = (text : String) => {
+    try @app.MountKind::MountKind(text) catch {
+      InvalidMountKind(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(kind_rule(""), Some(Length))
+  assert_eq(kind_rule("a".repeat(65)), Some(Length))
+  assert_eq(kind_rule("-s3"), Some(FirstCharacter))
+  assert_eq(kind_rule("s3_bucket"), Some(Characters))
+
+  // TreePath rules: 1..256 Unicode scalar values, no \, :, leading /, ., .., //, control chars
+  let tp = @app.TreePath::TreePath("shared/glossary")
+  assert_eq(tp.to_string(), "shared/glossary")
+  assert_eq(tp.segments().iter().collect(), ["shared", "glossary"])
+  // Exactly 256 Unicode scalar values (multi-byte UTF-8) passes; 257 fails.
+  let tp_256 = "é".repeat(256)
+  assert_eq(@app.TreePath::TreePath(tp_256).to_string(), tp_256)
+  let tp_rule = (text : String) => {
+    try @app.TreePath::TreePath(text) catch {
+      InvalidTreePath(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(tp_rule(""), Some(Empty))
+  assert_eq(tp_rule("é".repeat(257)), Some(TooLong))
+  assert_eq(tp_rule("a\nb"), Some(ControlChar))
+  assert_eq(tp_rule("shared\\..\\..\\secrets"), Some(BackslashNotAllowed))
+  assert_eq(tp_rule("\\etc\\passwd"), Some(BackslashNotAllowed))
+  assert_eq(tp_rule("C:shared"), Some(ColonNotAllowed))
+  assert_eq(tp_rule("foo:bar"), Some(ColonNotAllowed))
+  assert_eq(tp_rule("/etc/passwd"), Some(AbsolutePath))
+  assert_eq(tp_rule("shared//glossary"), Some(EmptySegment))
+  assert_eq(tp_rule("shared/"), Some(EmptySegment))
+  assert_eq(tp_rule("."), Some(DotSegment))
+  assert_eq(tp_rule("shared/./glossary"), Some(DotSegment))
+  assert_eq(tp_rule(".."), Some(PathTraversal))
+  assert_eq(tp_rule("shared/../secrets"), Some(PathTraversal))
+
+  // ConfigOrigin rules (1..512 Unicode scalar values)
+  let origin = @app.ConfigOrigin::ConfigOrigin(
+    "/code/payments/mission-control.toml",
+  )
+  assert_eq(origin.to_string(), "/code/payments/mission-control.toml")
+  assert_eq(
+    @app.ConfigOrigin::ConfigOrigin("a".repeat(512)).to_string(),
+    "a".repeat(512),
+  )
+  let origin_rule = (text : String) => {
+    try @app.ConfigOrigin::ConfigOrigin(text) catch {
+      InvalidConfigOrigin(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(origin_rule(""), Some(Empty))
+  assert_eq(origin_rule(" /etc"), Some(Padding))
+  assert_eq(origin_rule("a\nb"), Some(ControlCharacter))
+  assert_eq(origin_rule("a".repeat(513)), Some(TooLong))
+}
+
+///|
+test "WorkspaceSources JSON round-trip preserves in-tree, resolved, refused, and problems" {
+  let origin = @app.ConfigOrigin::ConfigOrigin(
+    "/code/payments/mission-control.toml",
+  )
+  let user_origin = @app.ConfigOrigin::ConfigOrigin(
+    "/home/ada/.config/mission-control/mission-control.toml",
+  )
+  let reply : @app.WorkspaceSources = {
+    workspace: main_ws_id(),
+    sources: [
+      InTree({
+        id: @app.SourceId::SourceId("urn:mc:src:openspec-11111111"),
+        name: @app.SourceName::SourceName("openspec"),
+        adapter: @app.AdapterId::openspec(),
+        role: Intent,
+        location: Subpath(@app.TreePath::TreePath("openspec")),
+        path: "/code/payments/openspec",
+        access: ReadWrite,
+        status: Available,
+      }),
+      InTree({
+        id: @app.SourceId::SourceId("urn:mc:src:root-okf-22222222"),
+        name: @app.SourceName::SourceName("root-okf"),
+        adapter: @app.AdapterId::okf(),
+        role: KnowledgeBase,
+        location: WorkspaceRoot,
+        path: "/code/payments",
+        access: ReadWrite,
+        status: EscapesWorkspace,
+      }),
+      Mounted(
+        Resolved({
+          id: @app.SourceId::SourceId("urn:mc:src:org-kb-33333333"),
+          name: @app.SourceName::SourceName("org-kb"),
+          kind: @app.MountKind::folder(),
+          role: KnowledgeBase,
+          target: "/org/pci-kb",
+          resolved_path: "/org/pci-kb",
+          access: ReadOnly,
+          trust: UserMount,
+          origin: user_origin,
+          status: Available,
+        }),
+      ),
+      Mounted(
+        Refused({
+          id: @app.SourceId::SourceId("urn:mc:src:escape-44444444"),
+          name: @app.SourceName::SourceName("escape"),
+          kind: Some(@app.MountKind::folder()),
+          role: Some(Policy),
+          target: Some("../secrets"),
+          trust: ProjectMount,
+          origin,
+          reason: InvalidPath(
+            InvalidTreePath(text="../secrets", rule=PathTraversal),
+          ),
+        }),
+      ),
+      Mounted(
+        Refused({
+          id: @app.SourceId::SourceId("urn:mc:src:org-kb-55555555"),
+          name: @app.SourceName::SourceName("org-kb"),
+          kind: None,
+          role: None,
+          target: None,
+          trust: ProjectMount,
+          origin,
+          reason: ShadowsTrustedMount,
+        }),
+      ),
+    ],
+    problems: [
+      ConfigParseFailed(origin~, reason="unexpected token"),
+      ConfigTooLarge(origin=user_origin),
+      InvalidMountName(origin~, name="Bad Name", rule=InvalidStart),
+    ],
+  }
+  let encoded = reply.to_json().stringify()
+  let decoded : @app.WorkspaceSources = @json.from_json(@json.parse(encoded))
+  assert_eq(decoded, reply)
+}
+
+///|
+test "workspace intent reply round-trips through JSON" {
+  let reply : @app.WorkspaceIntent = {
+    workspace: main_ws_id(),
+    items: [
+      {
+        id: "urn:mc:intent:add-audit-1a2b3c4d",
+        slug: "add-audit",
+        title: "Add Audit Trail",
+        adapter: @app.AdapterId::openspec(),
+        stage: "implement",
+        status: Active,
+        origin_path: "openspec/changes/add-audit",
+        task_progress: { completed: 1, total: 2, },
+        packet: {
+          documents: [
+            {
+              step: 1,
+              role: Proposal,
+              title: "Add Audit Trail",
+              path: "openspec/changes/add-audit/proposal.md",
+              summary: "Record audit events.",
+              source_lines: ["# Add Audit Trail", "Record audit events."],
+              requirements: [],
+              tasks: [],
+            },
+            {
+              step: 2,
+              role: SpecDelta,
+              title: "Audit Spec Delta",
+              path: "openspec/changes/add-audit/specs/audit/spec.md",
+              summary: "Adds audit log requirements.",
+              source_lines: ["## ADDED Requirements"],
+              requirements: [
+                {
+                  kind: Added,
+                  title: "Audit logging",
+                  text: "The system SHALL log writes.",
+                  scenarios: [
+                    {
+                      title: "Write logged",
+                      when_text: "a write succeeds",
+                      then_text: "an audit entry is emitted",
+                    },
+                  ],
+                },
+              ],
+              tasks: [],
+            },
+            {
+              step: 3,
+              role: Tasks,
+              title: "Tasks",
+              path: "openspec/changes/add-audit/tasks.md",
+              summary: "2 tasks",
+              source_lines: ["- [x] 1.1 Wire logger", "- [ ] 1.2 Add tests"],
+              requirements: [],
+              tasks: [
+                { code: "1.1", label: "Wire logger", completed: true, },
+                { code: "1.2", label: "Add tests", completed: false, },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    specs: [
+      {
+        step: 1,
+        role: MainSpec,
+        title: "CLI Version",
+        path: "openspec/specs/cli/version/spec.md",
+        summary: "Version printing.",
+        source_lines: ["# CLI Version"],
+        requirements: [],
+        tasks: [],
+      },
+    ],
+    diagnostics: [
+      {
+        kind: "missing_artifact",
+        path: Some("openspec/changes/add-audit/design.md"),
+        message: "Missing Design artifact",
+      },
+    ],
+  }
+  assert_eq(reply.items[0].task_progress.percent(), 50)
+  let encoded = reply.to_json().stringify()
+  let decoded : @app.WorkspaceIntent = @json.from_json(@json.parse(encoded))
+  assert_eq(decoded, reply)
+}
+
+///|
+test "workspace dictionary reply and add request round-trip through JSON" {
+  let reply : @app.WorkspaceDictionary = {
+    workspace: main_ws_id(),
+    graphs: [
+      {
+        id: "urn:mc:dict:local",
+        name: "Local Dictionary",
+        access: ReadWrite,
+        origin_path: ".mission-control/dictionary",
+        concept_count: 1,
+      },
+    ],
+    concepts: [
+      {
+        iri: "https://mission-control.local/dict/merchant-account",
+        graph_id: "urn:mc:dict:local",
+        graph_name: "Local Dictionary",
+        access: ReadWrite,
+        pref_label: "Merchant Account",
+        definition: "Settlement account for a merchant.",
+        alt_labels: ["Merchant ID"],
+        deprecated: false,
+        broader: [],
+        narrower: [],
+        related: [],
+        constraints: ["minLength >= 8"],
+        turtle: "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
+        jsonld: "{\"@graph\":[]}",
+      },
+    ],
+    findings: [
+      {
+        id: "finding-1",
+        kind: "deprecated_synonym",
+        term: "CC#",
+        suggested_label: "Credit Card Number (PAN)",
+        suggested_iri: "https://org.example/dict/pan",
+        document_path: "openspec/changes/x/proposal.md",
+        excerpt: "Never log CC# values.",
+      },
+    ],
+    problems: [],
+  }
+  let encoded = reply.to_json().stringify()
+  let decoded : @app.WorkspaceDictionary = @json.from_json(@json.parse(encoded))
+  assert_eq(decoded, reply)
+  let req : @app.AddDictionaryConcept = {
+    workspace: { project: research_id(), workspace: main_ws_id(), },
+    pref_label: "Merchant Account",
+    definition: "Settlement account for a merchant.",
+    alt_labels: ["MA"],
+  }
+  let req_decoded : @app.AddDictionaryConcept = @json.from_json(
+    @json.parse(req.to_json().stringify()),
+  )
+  assert_eq(req_decoded, req)
+}
+
+///|
+test "workspace sdlc reply and save workflow request round-trip through JSON" {
+  let reply : @app.WorkspaceSdlc = {
+    workspace: main_ws_id(),
+    rollup_score: 92,
+    rollup_grade: "A",
+    workflow: {
+      preset: "openspec-sdlc-v1",
+      min_scorecard: 85,
+      require_security_gate: false,
+      source_origin: ".mission-control/workflow.toml",
+    },
+    evaluations: [
+      {
+        item_id: "urn:mc:intent:audit-11111111",
+        slug: "audit",
+        stage: "implement",
+        score: 92,
+        grade: "A",
+        next_stage: Some("verify"),
+        gates_passed: true,
+        gates: [
+          {
+            name: "Scorecard Floor",
+            source: "Rego",
+            passed: true,
+            detail: "92 >= 85",
+          },
+        ],
+        documents: [
+          {
+            document_path: "openspec/changes/audit/proposal.md",
+            score: 92,
+            grade: "A",
+            findings: [
+              {
+                scorer: "structural",
+                severity: "info",
+                message: "All sections present",
+                document_path: Some("openspec/changes/audit/proposal.md"),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    policy_notes: ["Evaluated with Rego v1 package mc.gates"],
+  }
+  let decoded : @app.WorkspaceSdlc = @json.from_json(
+    @json.parse(reply.to_json().stringify()),
+  )
+  assert_eq(decoded, reply)
+  let save_req : @app.SaveWorkspaceWorkflow = {
+    workspace: { project: research_id(), workspace: main_ws_id(), },
+    preset: "regulated-bpmn-v1",
+    min_scorecard: 90,
+    require_security_gate: true,
+  }
+  let save_decoded : @app.SaveWorkspaceWorkflow = @json.from_json(
+    @json.parse(save_req.to_json().stringify()),
+  )
+  assert_eq(save_decoded, save_req)
+}
+
+///|
+test "workspace lifecycle requests and mutation reply round-trip through JSON" {
+  let ws = sample_workspace(
+    main_ws_id(),
+    "main",
+    "/code/payments",
+    Unversioned,
+    None,
+  )
+  let set = @app.WorkspaceSet([ws], default_id=ws.id)
+  let mutation : @app.WorkspaceMutation = {
+    project: research_id(),
+    workspace: Some(ws.id),
+    action: "create",
+    detail: "Created worktree at /code/payments-wt on feat/demo",
+    workspaces: Populated(set),
+  }
+  let decoded : @app.WorkspaceMutation = @json.from_json(
+    @json.parse(mutation.to_json().stringify()),
+  )
+  assert_eq(decoded, mutation)
 }

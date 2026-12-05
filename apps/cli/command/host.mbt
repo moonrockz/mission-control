@@ -109,6 +109,21 @@ fn Writer::message(self : Writer, text : String) -> Unit {
 }
 
 ///|
+/// A diagnostic record: written as JSONL on stdout in JSONL mode, or as text
+/// on stderr in text mode.
+fn Writer::stderr_record(
+  self : Writer,
+  record : @output.Record,
+  text : String,
+) -> Unit {
+  self.logger.warn("{Diagnostic}", [text])
+  match self.format {
+    Jsonl => self.lines.push(Stdout(@output.Line::Line(record).to_text()))
+    Text => self.lines.push(Stderr(text))
+  }
+}
+
+///|
 /// A failure after the command started: an `error` record as the last JSONL
 /// line, and a message.
 fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {

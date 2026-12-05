@@ -1,0 +1,370 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/intent"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn compose_projections(Array[IntentProjection]) -> IntentProjection
+
+pub fn run_adapters(Array[&IntentAdapter], workspace_urn~ : String, ReadOnlyArray[(DocumentPath, String)]) -> IntentProjection
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror AdapterIdError {
+  InvalidAdapterId(input~ : String, rule~ : SlugRule)
+}
+pub fn AdapterIdError::equal(Self, Self) -> Bool
+pub fn AdapterIdError::not_equal(Self, Self) -> Bool
+pub fn AdapterIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror DocumentPathError {
+  InvalidDocumentPath(input~ : String, rule~ : DocumentPathRule)
+}
+pub fn DocumentPathError::equal(Self, Self) -> Bool
+pub fn DocumentPathError::not_equal(Self, Self) -> Bool
+pub fn DocumentPathError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror IntentIdError {
+  InvalidIntentId(input~ : String, rule~ : IntentIdRule)
+}
+pub fn IntentIdError::equal(Self, Self) -> Bool
+pub fn IntentIdError::not_equal(Self, Self) -> Bool
+pub fn IntentIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror IntentTitleError {
+  InvalidIntentTitle(input~ : String, rule~ : IntentTitleRule)
+}
+pub fn IntentTitleError::equal(Self, Self) -> Bool
+pub fn IntentTitleError::not_equal(Self, Self) -> Bool
+pub fn IntentTitleError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror StageIdError {
+  InvalidStageId(input~ : String, rule~ : SlugRule)
+}
+pub fn StageIdError::equal(Self, Self) -> Bool
+pub fn StageIdError::not_equal(Self, Self) -> Bool
+pub fn StageIdError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct AdapterId {
+  // private fields
+}
+pub fn AdapterId::AdapterId(String) -> Self raise AdapterIdError
+pub fn AdapterId::as_str(Self) -> String
+pub fn AdapterId::compare(Self, Self) -> Int32
+pub fn AdapterId::equal(Self, Self) -> Bool
+pub fn AdapterId::hash_combine(Self, Hasher) -> Unit
+pub fn AdapterId::not_equal(Self, Self) -> Bool
+pub fn AdapterId::openspec() -> Self
+pub fn AdapterId::to_repr(Self) -> @debug.Repr
+pub impl Show for AdapterId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ArtifactRole {
+  Proposal
+  Design
+  SpecDelta
+  Tasks
+  MainSpec
+  Custom(AdapterId)
+}
+pub fn ArtifactRole::equal(Self, Self) -> Bool
+pub fn ArtifactRole::label(Self) -> String
+pub fn ArtifactRole::not_equal(Self, Self) -> Bool
+pub fn ArtifactRole::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DocumentInput {
+  // private fields
+}
+pub fn DocumentInput::DocumentInput(role~ : ArtifactRole, title~ : IntentTitle, path~ : DocumentPath, summary? : String, source_lines? : Array[String], requirements? : Array[RequirementDelta], tasks? : Array[TaskItem]) -> Self
+pub fn DocumentInput::equal(Self, Self) -> Bool
+pub fn DocumentInput::not_equal(Self, Self) -> Bool
+pub fn DocumentInput::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct DocumentPath {
+  // private fields
+}
+pub fn DocumentPath::DocumentPath(String) -> Self raise DocumentPathError
+pub fn DocumentPath::as_str(Self) -> String
+pub fn DocumentPath::compare(Self, Self) -> Int32
+pub fn DocumentPath::equal(Self, Self) -> Bool
+pub fn DocumentPath::hash_combine(Self, Hasher) -> Unit
+pub fn DocumentPath::not_equal(Self, Self) -> Bool
+pub fn DocumentPath::to_repr(Self) -> @debug.Repr
+pub impl Show for DocumentPath
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DocumentPathRule {
+  Empty
+  TooLong
+  ControlCharacter
+  BackslashNotAllowed
+  ColonNotAllowed
+  AbsolutePath
+  EmptySegment
+  DotSegment
+  PathTraversal
+}
+pub fn DocumentPathRule::equal(Self, Self) -> Bool
+pub fn DocumentPathRule::not_equal(Self, Self) -> Bool
+pub fn DocumentPathRule::to_repr(Self) -> @debug.Repr
+
+pub struct FnIntentAdapter {
+  // private fields
+}
+pub fn FnIntentAdapter::FnIntentAdapter(id~ : AdapterId, (String, ReadOnlyArray[(DocumentPath, String)]) -> IntentProjection) -> Self
+pub impl IntentAdapter for FnIntentAdapter
+
+#derive(Eq, @debug.Debug)
+pub struct IntentDiagnostic {
+  // private fields
+}
+pub fn IntentDiagnostic::IntentDiagnostic(kind~ : IntentDiagnosticKind, path? : DocumentPath?, message~ : String) -> Self
+pub fn IntentDiagnostic::equal(Self, Self) -> Bool
+pub fn IntentDiagnostic::kind(Self) -> IntentDiagnosticKind
+pub fn IntentDiagnostic::message(Self) -> String
+pub fn IntentDiagnostic::not_equal(Self, Self) -> Bool
+pub fn IntentDiagnostic::path(Self) -> DocumentPath?
+pub fn IntentDiagnostic::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IntentDiagnosticKind {
+  MissingArtifact(ArtifactRole)
+  ParseProblem(String)
+  EmptySpec
+  DuplicateId(IntentId)
+}
+pub fn IntentDiagnosticKind::equal(Self, Self) -> Bool
+pub fn IntentDiagnosticKind::not_equal(Self, Self) -> Bool
+pub fn IntentDiagnosticKind::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct IntentId {
+  // private fields
+}
+pub fn IntentId::IntentId(String) -> Self raise IntentIdError
+pub fn IntentId::as_str(Self) -> String
+pub fn IntentId::compare(Self, Self) -> Int32
+pub fn IntentId::equal(Self, Self) -> Bool
+pub fn IntentId::for_origin(workspace_urn~ : String, adapter~ : AdapterId, label~ : String, origin_key~ : String) -> Self
+pub fn IntentId::hash_combine(Self, Hasher) -> Unit
+pub fn IntentId::not_equal(Self, Self) -> Bool
+pub fn IntentId::to_repr(Self) -> @debug.Repr
+pub impl Show for IntentId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IntentIdRule {
+  MissingPrefix
+  MissingHashSuffix
+  InvalidSlug
+  InvalidHashHex
+}
+pub fn IntentIdRule::equal(Self, Self) -> Bool
+pub fn IntentIdRule::not_equal(Self, Self) -> Bool
+pub fn IntentIdRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct IntentItem {
+  // private fields
+}
+pub fn IntentItem::IntentItem(id~ : IntentId, slug~ : String, title~ : IntentTitle, adapter~ : AdapterId, stage~ : StageId, status~ : IntentStatus, origin_path~ : DocumentPath, packet~ : ReadingPacket) -> Self
+pub fn IntentItem::adapter(Self) -> AdapterId
+pub fn IntentItem::equal(Self, Self) -> Bool
+pub fn IntentItem::id(Self) -> IntentId
+pub fn IntentItem::not_equal(Self, Self) -> Bool
+pub fn IntentItem::origin_path(Self) -> DocumentPath
+pub fn IntentItem::packet(Self) -> ReadingPacket
+pub fn IntentItem::slug(Self) -> String
+pub fn IntentItem::stage(Self) -> StageId
+pub fn IntentItem::status(Self) -> IntentStatus
+pub fn IntentItem::task_progress(Self) -> TaskProgress
+pub fn IntentItem::title(Self) -> IntentTitle
+pub fn IntentItem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct IntentProjection {
+  // private fields
+}
+pub fn IntentProjection::IntentProjection(items? : Array[IntentItem], specs? : Array[PacketDocument], diagnostics? : Array[IntentDiagnostic]) -> Self
+pub fn IntentProjection::by_stage(Self, StageId) -> Array[IntentItem]
+pub fn IntentProjection::diagnostics(Self) -> ReadOnlyArray[IntentDiagnostic]
+pub fn IntentProjection::empty() -> Self
+pub fn IntentProjection::equal(Self, Self) -> Bool
+pub fn IntentProjection::find(Self, IntentId) -> IntentItem?
+pub fn IntentProjection::items(Self) -> ReadOnlyArray[IntentItem]
+pub fn IntentProjection::not_equal(Self, Self) -> Bool
+pub fn IntentProjection::specs(Self) -> ReadOnlyArray[PacketDocument]
+pub fn IntentProjection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IntentStatus {
+  Active
+  ReadyToVerify
+  Archived
+  Blocked(String)
+}
+pub fn IntentStatus::equal(Self, Self) -> Bool
+pub fn IntentStatus::not_equal(Self, Self) -> Bool
+pub fn IntentStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct IntentTitle {
+  // private fields
+}
+pub fn IntentTitle::IntentTitle(String) -> Self raise IntentTitleError
+pub fn IntentTitle::as_str(Self) -> String
+pub fn IntentTitle::compare(Self, Self) -> Int32
+pub fn IntentTitle::equal(Self, Self) -> Bool
+pub fn IntentTitle::not_equal(Self, Self) -> Bool
+pub fn IntentTitle::to_repr(Self) -> @debug.Repr
+pub impl Show for IntentTitle
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IntentTitleRule {
+  Empty
+  TooLong
+  ControlCharacter
+}
+pub fn IntentTitleRule::equal(Self, Self) -> Bool
+pub fn IntentTitleRule::not_equal(Self, Self) -> Bool
+pub fn IntentTitleRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct PacketDocument {
+  // private fields
+}
+pub fn PacketDocument::equal(Self, Self) -> Bool
+pub fn PacketDocument::not_equal(Self, Self) -> Bool
+pub fn PacketDocument::path(Self) -> DocumentPath
+pub fn PacketDocument::requirements(Self) -> ReadOnlyArray[RequirementDelta]
+pub fn PacketDocument::role(Self) -> ArtifactRole
+pub fn PacketDocument::source_lines(Self) -> ReadOnlyArray[String]
+pub fn PacketDocument::standalone(DocumentInput) -> Self
+pub fn PacketDocument::step(Self) -> Int32
+pub fn PacketDocument::summary(Self) -> String
+pub fn PacketDocument::tasks(Self) -> ReadOnlyArray[TaskItem]
+pub fn PacketDocument::title(Self) -> IntentTitle
+pub fn PacketDocument::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ReadingPacket {
+  // private fields
+}
+pub fn ReadingPacket::ReadingPacket(Array[DocumentInput]) -> Self
+pub fn ReadingPacket::document_at(Self, Int32) -> PacketDocument?
+pub fn ReadingPacket::document_by_role(Self, ArtifactRole) -> PacketDocument?
+pub fn ReadingPacket::documents(Self) -> ReadOnlyArray[PacketDocument]
+pub fn ReadingPacket::equal(Self, Self) -> Bool
+pub fn ReadingPacket::not_equal(Self, Self) -> Bool
+pub fn ReadingPacket::step_count(Self) -> Int32
+pub fn ReadingPacket::task_progress(Self) -> TaskProgress
+pub fn ReadingPacket::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RequirementDelta {
+  // private fields
+}
+pub fn RequirementDelta::RequirementDelta(kind~ : RequirementDeltaKind, title~ : IntentTitle, text~ : String, scenarios? : Array[ScenarioEntry]) -> Self
+pub fn RequirementDelta::equal(Self, Self) -> Bool
+pub fn RequirementDelta::kind(Self) -> RequirementDeltaKind
+pub fn RequirementDelta::not_equal(Self, Self) -> Bool
+pub fn RequirementDelta::scenarios(Self) -> ReadOnlyArray[ScenarioEntry]
+pub fn RequirementDelta::text(Self) -> String
+pub fn RequirementDelta::title(Self) -> IntentTitle
+pub fn RequirementDelta::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RequirementDeltaKind {
+  Added
+  Modified
+  Removed
+  Renamed
+}
+pub fn RequirementDeltaKind::equal(Self, Self) -> Bool
+pub fn RequirementDeltaKind::not_equal(Self, Self) -> Bool
+pub fn RequirementDeltaKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ScenarioEntry {
+  // private fields
+}
+pub fn ScenarioEntry::ScenarioEntry(title~ : IntentTitle, when_text~ : String, then_text~ : String) -> Self
+pub fn ScenarioEntry::equal(Self, Self) -> Bool
+pub fn ScenarioEntry::not_equal(Self, Self) -> Bool
+pub fn ScenarioEntry::then_text(Self) -> String
+pub fn ScenarioEntry::title(Self) -> IntentTitle
+pub fn ScenarioEntry::to_repr(Self) -> @debug.Repr
+pub fn ScenarioEntry::when_text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SlugRule {
+  Empty
+  TooLong
+  MustStartWithLowerLetter
+  InvalidCharacter
+  TrailingHyphen
+  DoubleHyphen
+}
+pub fn SlugRule::equal(Self, Self) -> Bool
+pub fn SlugRule::not_equal(Self, Self) -> Bool
+pub fn SlugRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct StageId {
+  // private fields
+}
+pub fn StageId::StageId(String) -> Self raise StageIdError
+pub fn StageId::as_str(Self) -> String
+pub fn StageId::compare(Self, Self) -> Int32
+pub fn StageId::equal(Self, Self) -> Bool
+pub fn StageId::explore() -> Self
+pub fn StageId::hash_combine(Self, Hasher) -> Unit
+pub fn StageId::implement() -> Self
+pub fn StageId::not_equal(Self, Self) -> Bool
+pub fn StageId::propose() -> Self
+pub fn StageId::release() -> Self
+pub fn StageId::to_repr(Self) -> @debug.Repr
+pub fn StageId::verify() -> Self
+pub impl Show for StageId
+
+#derive(Eq, @debug.Debug)
+pub struct TaskItem {
+  // private fields
+}
+pub fn TaskItem::TaskItem(code? : String, label~ : IntentTitle, completed~ : Bool) -> Self
+pub fn TaskItem::code(Self) -> String
+pub fn TaskItem::completed(Self) -> Bool
+pub fn TaskItem::equal(Self, Self) -> Bool
+pub fn TaskItem::label(Self) -> IntentTitle
+pub fn TaskItem::not_equal(Self, Self) -> Bool
+pub fn TaskItem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct TaskProgress {
+  // private fields
+}
+pub fn TaskProgress::all_done(Self) -> Bool
+pub fn TaskProgress::completed(Self) -> Int32
+pub fn TaskProgress::equal(Self, Self) -> Bool
+pub fn TaskProgress::from_tasks(Array[TaskItem]) -> Self
+pub fn TaskProgress::not_equal(Self, Self) -> Bool
+pub fn TaskProgress::percent(Self) -> Int32
+pub fn TaskProgress::to_repr(Self) -> @debug.Repr
+pub fn TaskProgress::total(Self) -> Int32
+
+// Type aliases
+
+// Traits
+pub(open) trait IntentAdapter {
+  fn adapter_id(Self) -> AdapterId
+  fn project(Self, workspace_urn~ : String, ReadOnlyArray[(DocumentPath, String)]) -> IntentProjection
+}

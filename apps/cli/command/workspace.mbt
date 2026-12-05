@@ -351,6 +351,136 @@ fn ProjectCommand::write_workspace_details(
 }
 
 ///|
+/// Outcome of resolving a workspace argument for `workspace show` or `workspace sources`.
+priv enum ResolvedWorkspace {
+  Target(@app.Project, @app.WorkspaceSet, @app.Workspace)
+  Failed(Outcome)
+}
+
+///|
+/// Resolves an optional workspace argument (`None` = current folder, `urn:mc:ws:...`,
+/// `<project>/<workspace>`, or `<workspace>` in the current project).
+async fn ProjectCommand::resolve_workspace(
+  self : ProjectCommand,
+  host : Host,
+  server : ServerInfo,
+  projects : ArrayView[@app.Project],
+  argument : String?,
+) -> ResolvedWorkspace noraise {
+  match argument {
+    None => {
+      guard host.working_folder() is Some(raw_current) else {
+        return Failed(
+          self.writer.fail(
+            "no project contains \{host.working_dir}. To add a project: mission-control project add\{self.selection.option} <folder>",
+          ),
+        )
+      }
+      let current = (host.real_folder)(raw_current)
+      let found = host.current_project_workspaces(server, projects) catch {
+        failure => return Failed(self.launch_failure(failure))
+      }
+      guard found is Some((project, result)) else {
+        return Failed(
+          self.writer.fail(
+            "no project contains \{host.working_dir}. To add a project: mission-control project add\{self.selection.option} <folder>",
+          ),
+        )
+      }
+      match result {
+        Populated(set) =>
+          match nearest_workspace_in_set(set, current) {
+            Some((ws, _)) => Target(project, set, ws)
+            None =>
+              Failed(
+                self.writer.fail(
+                  "no workspace in \{project.title} contains \{host.working_dir}. To see the workspaces: mission-control workspace list\{self.selection.option} \{project.id.short_id()}",
+                ),
+              )
+          }
+        Empty =>
+          Failed(
+            self.writer.fail(
+              "no workspaces in \{project.title}. \{empty_workspace_hint(project)}",
+            ),
+          )
+        Unavailable(reason~, remembered~) =>
+          Failed(
+            self.writer.fail(unavailable_message(project, reason, remembered)),
+          )
+      }
+    }
+    Some(argument) if argument.has_prefix("urn:mc:ws:") => {
+      let target_id = @app.WorkspaceId::WorkspaceId(argument) catch {
+        _ =>
+          return Failed(self.writer.fail("no workspace matches '\{argument}'."))
+      }
+      // A full workspace URN resolves across all projects.
+      for project in projects {
+        let result = host.call(server, @app.list_workspaces, project.id) catch {
+          failure => return Failed(self.launch_failure(failure))
+        }
+        if result is Populated(set) && set.get(target_id) is Some(ws) {
+          return Target(project, set, ws)
+        }
+      }
+      Failed(self.writer.fail("no workspace matches '\{argument}'."))
+    }
+    Some(argument) => {
+      let (project, workspace_arg, result) = match
+        split_project_workspace(argument) {
+        Some((project_arg, workspace_arg)) => {
+          let project = host.find_project(projects, project_arg) catch {
+            error => return Failed(self.no_project(project_arg, error))
+          }
+          let result = host.call(server, @app.list_workspaces, project.id) catch {
+            failure => return Failed(self.launch_failure(failure))
+          }
+          (project, workspace_arg, result)
+        }
+        None => {
+          let current = host.current_project_workspaces(server, projects) catch {
+            failure => return Failed(self.launch_failure(failure))
+          }
+          guard current is Some((project, result)) else {
+            return Failed(
+              self.writer.fail(
+                "no project contains \{host.working_dir}. Use '<project>/<workspace>' or run from inside a project.",
+              ),
+            )
+          }
+          (project, argument, result)
+        }
+      }
+      match result {
+        Populated(set) =>
+          match match_workspace(set, workspace_arg) {
+            Found(ws) => Target(project, set, ws)
+            Ambiguous(matches) =>
+              Failed(self.ambiguous_workspace(workspace_arg, matches))
+            Missing =>
+              Failed(
+                self.writer.fail(
+                  "no workspace matches '\{argument}' in \{project.title}. To see the workspaces: mission-control workspace list\{self.selection.option} \{project.id.short_id()}",
+                ),
+              )
+          }
+        Empty =>
+          Failed(
+            self.writer.fail(
+              "no workspace matches '\{argument}' because \{project.title} has no workspaces. \{empty_workspace_hint(project)}",
+            ),
+          )
+        Unavailable(reason~, remembered~) =>
+          Failed(
+            self.writer.fail(unavailable_message(project, reason, remembered)),
+          )
+      }
+    }
+  }
+}
+
+///|
 /// `workspace show`: prints the details of one workspace, or of the workspace containing
 /// the current directory.
 async fn workspace_show(
@@ -362,96 +492,255 @@ async fn workspace_show(
   let (server, projects) = command.projects() catch {
     failure => return command.launch_failure(failure)
   }
-  match argument {
-    None => {
-      guard host.working_folder() is Some(raw_current) else {
-        return command.writer.fail(
-          "no project contains \{host.working_dir}. To add a project: mission-control project add\{command.selection.option} <folder>",
-        )
+  match command.resolve_workspace(host, server, projects, argument) {
+    Target(project, set, ws) =>
+      command.write_workspace_details(project, set, ws)
+    Failed(outcome) => outcome
+  }
+}
+
+///|
+fn source_row(source : @app.WorkspaceSource) -> Array[String] {
+  match source {
+    InTree(src) => {
+      let status = match src.status {
+        Available => "available"
+        EscapesWorkspace => "escapes-workspace"
+        Unavailable(reason) => "unavailable (\{reason})"
       }
-      let current = (host.real_folder)(raw_current)
-      let found = host.current_project_workspaces(server, projects) catch {
+      [
+        src.id.short_id(),
+        src.name.to_string(),
+        src.role.wire_name(),
+        "in-tree",
+        src.access.wire_name(),
+        status,
+        src.path,
+      ]
+    }
+    Mounted(Resolved(m)) => {
+      let status = match m.status {
+        Available => "available"
+        Missing => "missing"
+        Unavailable(reason) => "unavailable (\{reason})"
+      }
+      [
+        m.id.short_id(),
+        m.name.to_string(),
+        m.role.wire_name(),
+        m.trust.wire_name(),
+        m.access.wire_name(),
+        status,
+        m.resolved_path,
+      ]
+    }
+    Mounted(Refused(m)) =>
+      [
+        m.id.short_id(),
+        m.name.to_string(),
+        m.role.map(r => r.wire_name()).unwrap_or("-"),
+        m.trust.wire_name(),
+        "-",
+        "refused",
+        "\{@core.mount_refusal_summary(m.reason)} (\{m.origin})",
+      ]
+  }
+}
+
+///|
+fn source_problem_text(problem : @app.SourceProblem) -> String {
+  match problem {
+    ConfigReadFailed(origin~, reason~) =>
+      "Problem: cannot read \{origin}: \{reason}"
+    ConfigParseFailed(origin~, reason~) =>
+      "Problem: cannot parse \{origin}: \{reason}"
+    ConfigTooLarge(origin~) =>
+      "Problem: \{origin} exceeds the 1 MiB configuration size limit"
+    InvalidMountName(origin~, name~, ..) =>
+      "Problem: invalid mount name '\{name}' in \{origin}"
+  }
+}
+
+///|
+/// `workspace sources`: lists the composed in-tree and mounted sources of one
+/// workspace, writing configuration problems to stderr (or `workspace.source.problem`
+/// JSONL records).
+async fn workspace_sources(
+  host : Host,
+  argument : String?,
+  request : @request.InstanceRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let (project, ws) = match
+    command.resolve_workspace(host, server, projects, argument) {
+    Target(project, _, ws) => (project, ws)
+    Failed(outcome) => return outcome
+  }
+  let reply = host.call(server, @app.list_workspace_sources, {
+    project: project.id,
+    workspace: ws.id,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  let rows = reply.sources.iter().map(source_row).collect()
+  for i, line in columns(rows) {
+    command.writer.record(
+      WorkspaceSource({ workspace: reply.workspace, source: reply.sources[i], }),
+      line,
+    )
+  }
+  for problem in reply.problems {
+    command.writer.stderr_record(
+      WorkspaceSourceProblem({ workspace: reply.workspace, problem, }),
+      source_problem_text(problem),
+    )
+  }
+  command.writer.done(ExitCode::success())
+}
+
+///|
+fn write_mutation_result(
+  command : ProjectCommand,
+  project : @app.Project,
+  mutation : @app.WorkspaceMutation,
+) -> Outcome {
+  match mutation.workspaces {
+    Populated(set) => {
+      let rows = set
+        .workspaces()
+        .iter()
+        .map(ws => {
+          [
+            ws.id.short_id(),
+            ws.backend.to_string(),
+            list_position_text(ws.position),
+            ws.path,
+          ]
+        })
+        .collect()
+      let lines = columns(rows)
+      for i, ws in set.workspaces() {
+        command.writer.record(workspace_record(project, set, ws), lines[i])
+      }
+    }
+    Empty | Unavailable(..) => command.writer.message(mutation.detail)
+  }
+  command.writer.done(ExitCode::success())
+}
+
+///|
+/// `workspace create`: creates a linked Git worktree for a project through the
+/// instance server.
+async fn workspace_create(
+  host : Host,
+  request : @request.WorkspaceCreateRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let project = match request.project {
+    Some(arg) =>
+      host.find_project(projects, arg) catch {
+        error => return command.no_project(arg, error)
+      }
+    None => {
+      let current = host.current_project_workspaces(server, projects) catch {
         failure => return command.launch_failure(failure)
       }
-      guard found is Some((project, result)) else {
-        return command.writer.fail(
-          "no project contains \{host.working_dir}. To add a project: mission-control project add\{command.selection.option} <folder>",
-        )
-      }
-      match result {
-        Populated(set) =>
-          match nearest_workspace_in_set(set, current) {
-            Some((ws, _)) => command.write_workspace_details(project, set, ws)
-            None =>
-              command.writer.fail(
-                "no workspace in \{project.title} contains \{host.working_dir}. To see the workspaces: mission-control workspace list\{command.selection.option} \{project.id.short_id()}",
-              )
-          }
-        Empty =>
-          command.writer.fail(
-            "no workspaces in \{project.title}. \{empty_workspace_hint(project)}",
+      match current {
+        Some((p, _)) => p
+        None =>
+          return command.writer.fail(
+            "no project contains \{host.working_dir}. Pass --project <project> or run inside a Git project.",
           )
-        Unavailable(reason~, remembered~) =>
-          command.writer.fail(unavailable_message(project, reason, remembered))
-      }
-    }
-    Some(argument) if argument.has_prefix("urn:mc:ws:") => {
-      let target_id = @app.WorkspaceId::WorkspaceId(argument) catch {
-        _ => return command.writer.fail("no workspace matches '\{argument}'.")
-      }
-      // A full workspace URN resolves across all projects.
-      for project in projects {
-        let result = host.call(server, @app.list_workspaces, project.id) catch {
-          failure => return command.launch_failure(failure)
-        }
-        if result is Populated(set) && set.get(target_id) is Some(ws) {
-          return command.write_workspace_details(project, set, ws)
-        }
-      }
-      command.writer.fail("no workspace matches '\{argument}'.")
-    }
-    Some(argument) => {
-      let (project, workspace_arg, result) = match
-        split_project_workspace(argument) {
-        Some((project_arg, workspace_arg)) => {
-          let project = host.find_project(projects, project_arg) catch {
-            error => return command.no_project(project_arg, error)
-          }
-          let result = host.call(server, @app.list_workspaces, project.id) catch {
-            failure => return command.launch_failure(failure)
-          }
-          (project, workspace_arg, result)
-        }
-        None => {
-          let current = host.current_project_workspaces(server, projects) catch {
-            failure => return command.launch_failure(failure)
-          }
-          guard current is Some((project, result)) else {
-            return command.writer.fail(
-              "no project contains \{host.working_dir}. Use '<project>/<workspace>' or run from inside a project.",
-            )
-          }
-          (project, argument, result)
-        }
-      }
-      match result {
-        Populated(set) =>
-          match match_workspace(set, workspace_arg) {
-            Found(ws) => command.write_workspace_details(project, set, ws)
-            Ambiguous(matches) =>
-              command.ambiguous_workspace(workspace_arg, matches)
-            Missing =>
-              command.writer.fail(
-                "no workspace matches '\{argument}' in \{project.title}. To see the workspaces: mission-control workspace list\{command.selection.option} \{project.id.short_id()}",
-              )
-          }
-        Empty =>
-          command.writer.fail(
-            "no workspace matches '\{argument}' because \{project.title} has no workspaces. \{empty_workspace_hint(project)}",
-          )
-        Unavailable(reason~, remembered~) =>
-          command.writer.fail(unavailable_message(project, reason, remembered))
       }
     }
   }
+  let resolved_path = host.folder(request.path).to_string()
+  let mutation = host.call(server, @app.create_workspace, {
+    project: project.id,
+    path: resolved_path,
+    branch: request.branch,
+    start_point: request.start_point,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
+}
+
+///|
+/// `workspace rename`: renames the active Git branch of a workspace.
+async fn workspace_rename(
+  host : Host,
+  request : @request.WorkspaceRenameRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let (project, ws) = match
+    command.resolve_workspace(host, server, projects, request.workspace) {
+    Target(project, _, ws) => (project, ws)
+    Failed(outcome) => return outcome
+  }
+  let mutation = host.call(server, @app.rename_workspace, {
+    workspace: { project: project.id, workspace: ws.id, },
+    new_branch: request.new_branch,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
+}
+
+///|
+/// `workspace reset`: resets a Git workspace to a target ref or HEAD.
+async fn workspace_reset(
+  host : Host,
+  request : @request.WorkspaceResetRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let (project, ws) = match
+    command.resolve_workspace(host, server, projects, request.workspace) {
+    Target(project, _, ws) => (project, ws)
+    Failed(outcome) => return outcome
+  }
+  let mutation = host.call(server, @app.reset_workspace, {
+    workspace: { project: project.id, workspace: ws.id, },
+    target: request.target,
+    hard: request.hard,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
+}
+
+///|
+/// `workspace delete`: removes a non-default Git worktree workspace.
+async fn workspace_delete(
+  host : Host,
+  request : @request.WorkspaceDeleteRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let (project, ws) = match
+    command.resolve_workspace(host, server, projects, Some(request.workspace)) {
+    Target(project, _, ws) => (project, ws)
+    Failed(outcome) => return outcome
+  }
+  let mutation = host.call(server, @app.delete_workspace, {
+    workspace: { project: project.id, workspace: ws.id, },
+    force: request.force,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
 }

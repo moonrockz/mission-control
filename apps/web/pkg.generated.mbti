@@ -2,22 +2,26 @@
 package "moonrockz/mission-control-web"
 
 import {
+  "bobzhang/codemirror-lang/tokenizer",
   "moonbit-community/proton_client",
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
   "moonbitlang/core/debug",
+  "moonbitlang/editor/syntax",
   "moonrockz/mission-control-contracts/app",
 }
 
 // Values
 pub fn actions(Model) -> ReadOnlyArray[Action]
 
-pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance) -> @rabbita.Val[@html.Html]
+pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
-pub fn concept_card(ConceptId) -> ConceptCard
+pub fn concept_card(ConceptId) -> ConceptCard?
+
+pub fn default_concept_card() -> ConceptCard
 
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
@@ -25,17 +29,39 @@ pub fn finds(String, String, Array[String]) -> Bool
 
 pub fn hash_of_project(@app.ProjectId?) -> String
 
+pub fn highlight_tag_of_cm_style(String?) -> @syntax.HighlightTag
+
+pub fn highlighted_numbered_source(String, CodeLanguage) -> @html.Html
+
+pub fn kb_document(KbDocId) -> KbDocument
+
+pub fn kb_documents() -> ReadOnlyArray[KbDocument]
+
 pub fn parse_route(String) -> Route
 
 pub fn project_of_hash(String) -> @app.ProjectId?
 
 pub fn retry_delay(Int32) -> Int32
 
+pub fn spans_plain_text(ReadOnlyArray[ProseSpan]) -> String
+
+pub fn tokenize_mermaid_line(String) -> Array[@tokenizer.Span]
+
 pub fn update(Model, Msg, @cmd.Emit[Msg], Connection) -> (Model, @cmd.Cmd)
 
 pub fn workspace_position_label(@app.Position) -> String
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub suberror ConceptDefinitionError {
+  Empty
+  TooLong(Int32)
+  ContainsControlChar(String)
+}
+pub fn ConceptDefinitionError::equal(Self, Self) -> Bool
+pub fn ConceptDefinitionError::not_equal(Self, Self) -> Bool
+pub fn ConceptDefinitionError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub suberror ConceptIriError {
   Empty
@@ -45,6 +71,24 @@ pub suberror ConceptIriError {
 pub fn ConceptIriError::equal(Self, Self) -> Bool
 pub fn ConceptIriError::not_equal(Self, Self) -> Bool
 pub fn ConceptIriError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror ConceptLabelError {
+  Empty
+  TooLong(Int32)
+  ContainsControlChar(String)
+}
+pub fn ConceptLabelError::equal(Self, Self) -> Bool
+pub fn ConceptLabelError::not_equal(Self, Self) -> Bool
+pub fn ConceptLabelError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror LocalConceptIdError {
+  NonPositive(Int32)
+}
+pub fn LocalConceptIdError::equal(Self, Self) -> Bool
+pub fn LocalConceptIdError::not_equal(Self, Self) -> Bool
+pub fn LocalConceptIdError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub suberror ScoreError {
@@ -160,6 +204,7 @@ pub(all) enum Appearance {
 }
 pub fn Appearance::equal(Self, Self) -> Bool
 pub fn Appearance::label(Self) -> String
+pub fn Appearance::next(Self) -> Self
 pub fn Appearance::not_equal(Self, Self) -> Bool
 pub fn Appearance::of_stored(String) -> Self
 pub fn Appearance::stored(Self) -> String
@@ -192,6 +237,129 @@ pub fn ArtifactStatus::not_equal(Self, Self) -> Bool
 pub fn ArtifactStatus::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AuditKind {
+  DeprecatedSynonym(target~ : ConceptId)
+  UnlinkedMention(target~ : ConceptId)
+}
+pub fn AuditKind::equal(Self, Self) -> Bool
+pub fn AuditKind::not_equal(Self, Self) -> Bool
+pub fn AuditKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuditStatus {
+  OpenAudit
+  ResolvedAudit
+}
+pub fn AuditStatus::equal(Self, Self) -> Bool
+pub fn AuditStatus::is_resolved(Self) -> Bool
+pub fn AuditStatus::not_equal(Self, Self) -> Bool
+pub fn AuditStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandConfig {
+  mark : BrandMark
+  title : BrandTitle
+}
+pub fn BrandConfig::default() -> Self
+pub fn BrandConfig::equal(Self, Self) -> Bool
+pub fn BrandConfig::not_equal(Self, Self) -> Bool
+pub fn BrandConfig::of_stored(String) -> Self
+pub fn BrandConfig::stored(Self) -> String
+pub fn BrandConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandEmoji {
+  // private fields
+}
+pub fn BrandEmoji::as_str(Self) -> String
+pub fn BrandEmoji::default() -> Self
+pub fn BrandEmoji::equal(Self, Self) -> Bool
+pub fn BrandEmoji::not_equal(Self, Self) -> Bool
+pub fn BrandEmoji::parse(String) -> Self?
+pub fn BrandEmoji::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandImageUrl {
+  // private fields
+}
+pub fn BrandImageUrl::as_str(Self) -> String
+pub fn BrandImageUrl::equal(Self, Self) -> Bool
+pub fn BrandImageUrl::not_equal(Self, Self) -> Bool
+pub fn BrandImageUrl::parse(String) -> Self?
+pub fn BrandImageUrl::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BrandMark {
+  Moonrockz
+  Monogram(BrandMonogram)
+  Emoji(BrandEmoji)
+  CustomImage(BrandImageUrl)
+}
+pub fn BrandMark::equal(Self, Self) -> Bool
+pub fn BrandMark::not_equal(Self, Self) -> Bool
+pub fn BrandMark::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandMonogram {
+  // private fields
+}
+pub fn BrandMonogram::as_str(Self) -> String
+pub fn BrandMonogram::default() -> Self
+pub fn BrandMonogram::equal(Self, Self) -> Bool
+pub fn BrandMonogram::not_equal(Self, Self) -> Bool
+pub fn BrandMonogram::parse(String) -> Self?
+pub fn BrandMonogram::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandTitle {
+  // private fields
+}
+pub fn BrandTitle::as_str(Self) -> String
+pub fn BrandTitle::default() -> Self
+pub fn BrandTitle::equal(Self, Self) -> Bool
+pub fn BrandTitle::not_equal(Self, Self) -> Bool
+pub fn BrandTitle::parse(String) -> Self?
+pub fn BrandTitle::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClauseChange {
+  Added
+  Modified(previous~ : String)
+}
+pub fn ClauseChange::equal(Self, Self) -> Bool
+pub fn ClauseChange::label(Self) -> String
+pub fn ClauseChange::not_equal(Self, Self) -> Bool
+pub fn ClauseChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClauseFinding {
+  NoFinding
+  DeprecatedTermOpen
+  DeprecatedTermResolved
+}
+pub fn ClauseFinding::equal(Self, Self) -> Bool
+pub fn ClauseFinding::not_equal(Self, Self) -> Bool
+pub fn ClauseFinding::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CodeLanguage {
+  Mermaid
+  Xml
+  Yaml
+  Turtle
+  JsonLd
+  Markdown
+  Toml
+  Shell
+  MoonBit
+}
+pub fn CodeLanguage::equal(Self, Self) -> Bool
+pub fn CodeLanguage::label(Self) -> String
+pub fn CodeLanguage::not_equal(Self, Self) -> Bool
+pub fn CodeLanguage::of_studio_format(StudioFormat) -> Self
+pub fn CodeLanguage::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ColorScheme {
   Moonrockz
   Minimal
@@ -205,24 +373,70 @@ pub fn ColorScheme::stored(Self) -> String
 pub fn ColorScheme::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CompanionPanel {
+  CompanionShown
+  CompanionHidden
+}
+pub fn CompanionPanel::equal(Self, Self) -> Bool
+pub fn CompanionPanel::not_equal(Self, Self) -> Bool
+pub fn CompanionPanel::of_stored(String) -> Self
+pub fn CompanionPanel::other(Self) -> Self
+pub fn CompanionPanel::stored(Self) -> String
+pub fn CompanionPanel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ConceptBacklink {
+  item : WorkflowItemId
+  doc : ReviewDocId
+  label : String
+}
+pub fn ConceptBacklink::equal(Self, Self) -> Bool
+pub fn ConceptBacklink::not_equal(Self, Self) -> Bool
+pub fn ConceptBacklink::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ConceptCard {
   id : ConceptId
-  label : String
-  deprecated : Bool
+  label : ConceptLabel
+  status : ConceptStatus
   iri : ConceptIri
-  graph : String
+  graph : NamedGraph
+  alt_labels : ReadOnlyArray[String]
+  broader : ReadOnlyArray[ConceptId]
+  narrower : ReadOnlyArray[ConceptId]
+  related : ReadOnlyArray[ConceptId]
   shacl : String
-  definition : String
+  definition : ConceptDefinition
+  backlinks : ReadOnlyArray[ConceptBacklink]
 }
+pub fn ConceptCard::access(Self) -> GraphAccess
 pub fn ConceptCard::equal(Self, Self) -> Bool
+pub fn ConceptCard::graph_display(Self) -> String
+pub fn ConceptCard::is_deprecated(Self) -> Bool
 pub fn ConceptCard::not_equal(Self, Self) -> Bool
+pub fn ConceptCard::to_json_ld(Self, (ConceptId) -> Self?) -> String
 pub fn ConceptCard::to_repr(Self) -> @debug.Repr
+pub fn ConceptCard::to_turtle(Self, (ConceptId) -> Self?) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ConceptDefinition {
+  // private fields
+}
+pub fn ConceptDefinition::ConceptDefinition(String) -> Self raise ConceptDefinitionError
+pub fn ConceptDefinition::as_str(Self) -> String
+pub fn ConceptDefinition::equal(Self, Self) -> Bool
+pub fn ConceptDefinition::not_equal(Self, Self) -> Bool
+pub fn ConceptDefinition::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ConceptId {
   Pan
+  MaskedPan
+  PaymentMethod
   DeprecatedCc
   AuditEvent
+  IdempotencyKey
+  LocalConcept(LocalConceptId)
 }
 pub fn ConceptId::equal(Self, Self) -> Bool
 pub fn ConceptId::not_equal(Self, Self) -> Bool
@@ -237,6 +451,26 @@ pub fn ConceptIri::as_str(Self) -> String
 pub fn ConceptIri::equal(Self, Self) -> Bool
 pub fn ConceptIri::not_equal(Self, Self) -> Bool
 pub fn ConceptIri::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ConceptLabel {
+  // private fields
+}
+pub fn ConceptLabel::ConceptLabel(String) -> Self raise ConceptLabelError
+pub fn ConceptLabel::as_str(Self) -> String
+pub fn ConceptLabel::equal(Self, Self) -> Bool
+pub fn ConceptLabel::not_equal(Self, Self) -> Bool
+pub fn ConceptLabel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConceptStatus {
+  ActiveConcept
+  DeprecatedConcept(replaced_by~ : ConceptId)
+}
+pub fn ConceptStatus::equal(Self, Self) -> Bool
+pub fn ConceptStatus::is_deprecated(Self) -> Bool
+pub fn ConceptStatus::not_equal(Self, Self) -> Bool
+pub fn ConceptStatus::to_repr(Self) -> @debug.Repr
 
 pub struct Connection {
   client : @proton_client.Client
@@ -281,6 +515,28 @@ pub fn DialogElement::not_equal(Self, Self) -> Bool
 pub fn DialogElement::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DictFormat {
+  DictStructured
+  DictTurtle
+  DictJsonLd
+}
+pub fn DictFormat::equal(Self, Self) -> Bool
+pub fn DictFormat::label(Self) -> String
+pub fn DictFormat::not_equal(Self, Self) -> Bool
+pub fn DictFormat::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DictionaryLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceDictionary)
+  Failed(String)
+}
+pub fn DictionaryLoad::equal(Self, Self) -> Bool
+pub fn DictionaryLoad::not_equal(Self, Self) -> Bool
+pub fn DictionaryLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Direction {
   Up
   Down
@@ -292,7 +548,8 @@ pub fn Direction::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct DocContent {
   summary : String
-  preview_paragraphs : ReadOnlyArray[String]
+  preview_paragraphs : ReadOnlyArray[ReadOnlyArray[ProseSpan]]
+  clauses : ReadOnlyArray[RequirementClause]
   source_lines : ReadOnlyArray[String]
 }
 pub fn DocContent::equal(Self, Self) -> Bool
@@ -312,6 +569,18 @@ pub fn DocKind::equal(Self, Self) -> Bool
 pub fn DocKind::label(Self) -> String
 pub fn DocKind::not_equal(Self, Self) -> Bool
 pub fn DocKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EarsKind {
+  Ubiquitous
+  EventDriven
+  StateDriven
+  UnwantedBehavior
+}
+pub fn EarsKind::equal(Self, Self) -> Bool
+pub fn EarsKind::label(Self) -> String
+pub fn EarsKind::not_equal(Self, Self) -> Bool
+pub fn EarsKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ExtraArtifactInput {
@@ -376,13 +645,129 @@ pub fn Grade::not_equal(Self, Self) -> Bool
 pub fn Grade::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum GraphAccess {
+  ReadOnly
+  LocalWritable
+}
+pub fn GraphAccess::equal(Self, Self) -> Bool
+pub fn GraphAccess::label(Self) -> String
+pub fn GraphAccess::not_equal(Self, Self) -> Bool
+pub fn GraphAccess::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IntentLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceIntent)
+  Failed(String)
+}
+pub fn IntentLoad::equal(Self, Self) -> Bool
+pub fn IntentLoad::not_equal(Self, Self) -> Bool
+pub fn IntentLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KbDocId {
+  KbPciRunbook
+  KbAdrMasking
+  KbLedgerSpec
+  KbSddPolicy
+}
+pub fn KbDocId::equal(Self, Self) -> Bool
+pub fn KbDocId::not_equal(Self, Self) -> Bool
+pub fn KbDocId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KbDocKind {
+  KbRunbook
+  KbAdr
+  KbSpec
+  KbPolicy
+}
+pub fn KbDocKind::equal(Self, Self) -> Bool
+pub fn KbDocKind::label(Self) -> String
+pub fn KbDocKind::not_equal(Self, Self) -> Bool
+pub fn KbDocKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct KbDocument {
+  id : KbDocId
+  title : String
+  path : String
+  kind : KbDocKind
+  source : KbSource
+  trust_tier : String
+  summary : String
+  paragraphs : ReadOnlyArray[ReadOnlyArray[ProseSpan]]
+  source_lines : ReadOnlyArray[String]
+  links : ReadOnlyArray[KbDocId]
+  concepts : ReadOnlyArray[ConceptId]
+}
+pub fn KbDocument::equal(Self, Self) -> Bool
+pub fn KbDocument::not_equal(Self, Self) -> Bool
+pub fn KbDocument::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KbReadMode {
+  KbPreview
+  KbSource
+}
+pub fn KbReadMode::equal(Self, Self) -> Bool
+pub fn KbReadMode::label(Self) -> String
+pub fn KbReadMode::not_equal(Self, Self) -> Bool
+pub fn KbReadMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KbSource {
+  LocalOkf
+  MountedRo
+}
+pub fn KbSource::equal(Self, Self) -> Bool
+pub fn KbSource::label(Self) -> String
+pub fn KbSource::not_equal(Self, Self) -> Bool
+pub fn KbSource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KbSourceFilter {
+  AllKbSources
+  Source(KbSource)
+}
+pub fn KbSourceFilter::equal(Self, Self) -> Bool
+pub fn KbSourceFilter::label(Self) -> String
+pub fn KbSourceFilter::matches(Self, KbSource) -> Bool
+pub fn KbSourceFilter::not_equal(Self, Self) -> Bool
+pub fn KbSourceFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KnowledgeView {
+  Dictionary
+  KnowledgeBase
+}
+pub fn KnowledgeView::equal(Self, Self) -> Bool
+pub fn KnowledgeView::label(Self) -> String
+pub fn KnowledgeView::not_equal(Self, Self) -> Bool
+pub fn KnowledgeView::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LocalConceptId {
+  // private fields
+}
+pub fn LocalConceptId::LocalConceptId(Int32) -> Self raise LocalConceptIdError
+pub fn LocalConceptId::equal(Self, Self) -> Bool
+pub fn LocalConceptId::not_equal(Self, Self) -> Bool
+pub fn LocalConceptId::to_repr(Self) -> @debug.Repr
+pub fn LocalConceptId::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
 pub struct MockupWorkspace {
   // private fields
 }
 pub fn MockupWorkspace::active_concept(Self) -> ConceptId
+pub fn MockupWorkspace::add_local_concept(Self, ConceptLabel, ConceptDefinition) -> Self
 pub fn MockupWorkspace::advance_item(Self, WorkflowItemId) -> Self
+pub fn MockupWorkspace::all_concepts(Self) -> ReadOnlyArray[ConceptCard]
 pub fn MockupWorkspace::approve_selected_review(Self) -> Self
 pub fn MockupWorkspace::close_inspector(Self) -> Self
+pub fn MockupWorkspace::concept(Self, ConceptId) -> ConceptCard?
 pub fn MockupWorkspace::config_yaml(Self) -> String
 pub fn MockupWorkspace::doc(Self, ReviewDocId) -> ReadDoc?
 pub fn MockupWorkspace::docs(Self) -> ReadOnlyArray[ReadDoc]
@@ -401,6 +786,7 @@ pub fn MockupWorkspace::policy_floor(Self) -> Score
 pub fn MockupWorkspace::preset(Self) -> WorkflowPreset
 pub fn MockupWorkspace::request_changes_selected_review(Self) -> Self
 pub fn MockupWorkspace::resolve_open_gates(Self, WorkflowItemId) -> Self
+pub fn MockupWorkspace::resolve_term_audit(Self, TermAuditId) -> Self
 pub fn MockupWorkspace::review_decision(Self) -> ReviewDecision
 pub fn MockupWorkspace::review_tab(Self) -> ReviewTab
 pub fn MockupWorkspace::rollup_grade(Self) -> Grade
@@ -418,6 +804,8 @@ pub fn MockupWorkspace::studio_error(Self) -> String?
 pub fn MockupWorkspace::studio_format(Self) -> StudioFormat
 pub fn MockupWorkspace::studio_source(Self) -> String
 pub fn MockupWorkspace::studio_stage(Self) -> StageId
+pub fn MockupWorkspace::summary(Self) -> WorkspaceSummary
+pub fn MockupWorkspace::term_audits(Self) -> ReadOnlyArray[TermAuditItem]
 pub fn MockupWorkspace::to_repr(Self) -> @debug.Repr
 pub fn MockupWorkspace::toggle_doc_read(Self, ReviewDocId) -> Self
 pub fn MockupWorkspace::toggle_extra_input(Self, StageId, ExtraArtifactInput) -> Self
@@ -439,32 +827,71 @@ pub struct Model {
   projects : ReadOnlyArray[@app.Project]?
   route : Route
   workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
+  sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)]
+  intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
+  selected_live_intent : String?
+  selected_live_doc : Int32
+  dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
+  selected_live_concept : String?
+  selected_live_dict_graph : String?
+  sdlc : ReadOnlyArray[(@app.WorkspaceId, SdlcLoad)]
+  collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   primary_sidebar : PrimarySidebar
+  sidebar_width : SidebarWidth
+  secondary_sidebar : SecondarySidebar
+  secondary_sidebar_width : SecondarySidebarWidth
+  companion_panel : CompanionPanel
   window : WindowSize
   notice : String?
   perspective : Perspective
   plan_view : PlanView
   read_mode : ReadMode
   review_doc : ReviewDocId
+  knowledge_view : KnowledgeView
+  dict_graph : NamedGraphFilter
+  dict_format : DictFormat
+  dict_query : String
+  dict_draft_label : String
+  dict_draft_def : String
+  dict_draft_error : String?
+  kb_source : KbSourceFilter
+  kb_query : String
+  kb_doc : KbDocId
+  kb_read_mode : KbReadMode
   color_scheme : ColorScheme
   appearance : Appearance
+  brand : BrandConfig
+  brand_error : String?
   settings : SettingsSurface
   history : NavHistory
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> Self
+pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
+pub fn Model::active_intent_load(Self) -> IntentLoad
+pub fn Model::active_live_dictionary(Self) -> @app.WorkspaceDictionary?
+pub fn Model::active_live_intent(Self) -> @app.WorkspaceIntent?
+pub fn Model::active_live_sdlc(Self) -> @app.WorkspaceSdlc?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
+pub fn Model::active_sdlc_load(Self) -> SdlcLoad
+pub fn Model::active_sources_load(Self) -> SourcesLoad
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
 pub fn Model::active_workspace_value(Self) -> @app.Workspace?
+pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
+pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
 pub fn Model::is_over(Self) -> Bool
+pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
 pub fn Model::not_equal(Self, Self) -> Bool
 pub fn Model::open_id(Self) -> @app.ProjectId?
 pub fn Model::open_project(Self) -> @app.Project?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
+pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
+pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
+pub fn Model::sources_load(Self, @app.WorkspaceId) -> SourcesLoad
 pub fn Model::to_repr(Self) -> @debug.Repr
 pub fn Model::workspace_load(Self, @app.ProjectId) -> WorkspaceLoad?
 
@@ -476,11 +903,26 @@ pub(all) enum Msg {
   WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
   WorkspacesChanged(@app.WorkspacesChanged)
   WorkspacesFailed(@app.ProjectId, @proton_client.ClientFailure)
+  SourcesListed(@app.WorkspaceId, @app.WorkspaceSources)
+  SourcesFailed(@app.WorkspaceId, @proton_client.ClientFailure)
+  IntentListed(@app.WorkspaceId, @app.WorkspaceIntent)
+  IntentFailed(@app.WorkspaceId, @proton_client.ClientFailure)
+  LiveIntentSelected(String)
+  LiveDocSelected(Int32)
+  DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
+  DictionaryFailed(@app.WorkspaceId, @proton_client.ClientFailure)
+  LiveConceptAdded(@app.WorkspaceId, String, @app.WorkspaceDictionary)
+  LiveConceptAddFailed(@proton_client.ClientFailure)
+  LiveConceptSelected(String)
+  LiveDictGraphSelected(String?)
+  SdlcEvaluated(@app.WorkspaceId, @app.WorkspaceSdlc)
+  SdlcFailed(@app.WorkspaceId, @proton_client.ClientFailure)
   ProjectShown(@app.ShownProject)
   AppStopping
   HashChanged(Route)
   WindowResized(WindowSize)
   ActionChosen(Action)
+  ProjectTreeToggled(@app.ProjectId)
   PaletteOpened
   PaletteTyped(String)
   PaletteMoved(Direction)
@@ -500,9 +942,24 @@ pub(all) enum Msg {
   StopConfirmed
   CallFailed(@proton_client.ClientFailure)
   NoticeDismissed
+  PerspectiveTabMoved(Perspective)
   PlanViewChosen(PlanView)
   ReadModeChosen(ReadMode)
   ReviewDocChosen(ReviewDocId)
+  KnowledgeViewChosen(KnowledgeView)
+  DictGraphChosen(NamedGraphFilter)
+  DictFormatChosen(DictFormat)
+  DictQueryChanged(String)
+  DictDraftLabelChanged(String)
+  DictDraftDefChanged(String)
+  DictConceptSubmitted
+  TermAuditResolved(TermAuditId)
+  OpenConceptInDictionary(ConceptId)
+  OpenBacklinkInReview(WorkflowItemId, ReviewDocId)
+  KbSourceChosen(KbSourceFilter)
+  KbQueryChanged(String)
+  KbDocChosen(KbDocId)
+  KbReadModeChosen(KbReadMode)
   ToggleDocRead(ReviewDocId)
   ReviewTabChosen(ReviewTab)
   ConceptSelected(ConceptId)
@@ -514,8 +971,16 @@ pub(all) enum Msg {
   ResolveOpenGates(WorkflowItemId)
   AdvanceWorkflowItem(WorkflowItemId)
   SendBackWorkflowItem(WorkflowItemId)
+  OpenSettingsTab(SettingsTab)
   SettingsTabChosen(SettingsTab)
   CloseSettings
+  AppearanceCycled
+  BrandTitleChanged(String)
+  BrandMarkChosen(BrandMark)
+  BrandMonogramChanged(String)
+  BrandEmojiChanged(String)
+  BrandImageSelected(String)
+  BrandReset
   PresetChosen(WorkflowPreset)
   MinScorecardChosen(Score)
   StudioDiagramChosen(StudioDiagramKind)
@@ -526,7 +991,34 @@ pub(all) enum Msg {
   ToggleSecurityGate
   ColorSchemeChosen(ColorScheme)
   AppearanceChosen(Appearance)
+  SidebarResized(SidebarWidth)
+  SecondarySidebarToggled
+  SecondarySidebarResized(SecondarySidebarWidth)
+  CompanionPanelToggled
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NamedGraph {
+  MountedPci
+  LocalPayments
+}
+pub fn NamedGraph::access(Self) -> GraphAccess
+pub fn NamedGraph::equal(Self, Self) -> Bool
+pub fn NamedGraph::label(Self) -> String
+pub fn NamedGraph::not_equal(Self, Self) -> Bool
+pub fn NamedGraph::to_repr(Self) -> @debug.Repr
+pub fn NamedGraph::uri_label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NamedGraphFilter {
+  AllGraphs
+  Graph(NamedGraph)
+}
+pub fn NamedGraphFilter::equal(Self, Self) -> Bool
+pub fn NamedGraphFilter::label(Self) -> String
+pub fn NamedGraphFilter::matches(Self, NamedGraph) -> Bool
+pub fn NamedGraphFilter::not_equal(Self, Self) -> Bool
+pub fn NamedGraphFilter::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct NavHistory {
@@ -554,8 +1046,9 @@ pub struct NavTarget {
   perspective : Perspective
   plan_view : PlanView
   review_doc : ReviewDocId
+  knowledge_view : KnowledgeView
 }
-pub fn NavTarget::NavTarget(route~ : Route, perspective~ : Perspective, plan_view~ : PlanView, review_doc~ : ReviewDocId) -> Self
+pub fn NavTarget::NavTarget(route~ : Route, perspective~ : Perspective, plan_view~ : PlanView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
 pub fn NavTarget::equal(Self, Self) -> Bool
 pub fn NavTarget::not_equal(Self, Self) -> Bool
 pub fn NavTarget::project(Self) -> @app.ProjectId?
@@ -567,6 +1060,7 @@ pub(all) enum Perspective {
   Plan
   Build
   Review
+  Knowledge
 }
 pub fn Perspective::equal(Self, Self) -> Bool
 pub fn Perspective::label(Self) -> String
@@ -593,6 +1087,17 @@ pub fn PrimarySidebar::not_equal(Self, Self) -> Bool
 pub fn PrimarySidebar::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProseSpan {
+  Plain(String)
+  Keyword(String)
+  Term(ConceptId, String, deprecated~ : Bool)
+}
+pub fn ProseSpan::equal(Self, Self) -> Bool
+pub fn ProseSpan::not_equal(Self, Self) -> Bool
+pub fn ProseSpan::text(Self) -> String
+pub fn ProseSpan::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ReadDoc {
   id : ReviewDocId
   step : StepNumber
@@ -615,6 +1120,19 @@ pub(all) enum ReadMode {
 pub fn ReadMode::equal(Self, Self) -> Bool
 pub fn ReadMode::not_equal(Self, Self) -> Bool
 pub fn ReadMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RequirementClause {
+  id : String
+  change : ClauseChange
+  ears_kind : EarsKind
+  spans : ReadOnlyArray[ProseSpan]
+  finding : ClauseFinding
+}
+pub fn RequirementClause::equal(Self, Self) -> Bool
+pub fn RequirementClause::not_equal(Self, Self) -> Bool
+pub fn RequirementClause::plain_text(Self) -> String
+pub fn RequirementClause::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ReviewDecision {
@@ -676,6 +1194,41 @@ pub fn Score::to_repr(Self) -> @debug.Repr
 pub fn Score::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SdlcLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceSdlc)
+  Failed(String)
+}
+pub fn SdlcLoad::equal(Self, Self) -> Bool
+pub fn SdlcLoad::not_equal(Self, Self) -> Bool
+pub fn SdlcLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SecondarySidebar {
+  SecondaryShown
+  SecondaryHidden
+}
+pub fn SecondarySidebar::equal(Self, Self) -> Bool
+pub fn SecondarySidebar::not_equal(Self, Self) -> Bool
+pub fn SecondarySidebar::of_stored(String) -> Self
+pub fn SecondarySidebar::other(Self) -> Self
+pub fn SecondarySidebar::stored(Self) -> String
+pub fn SecondarySidebar::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SecondarySidebarWidth(Int32)
+pub fn SecondarySidebarWidth::clamped(Int32) -> Self
+pub fn SecondarySidebarWidth::default() -> Self
+pub fn SecondarySidebarWidth::equal(Self, Self) -> Bool
+pub fn SecondarySidebarWidth::not_equal(Self, Self) -> Bool
+pub fn SecondarySidebarWidth::of_stored(String) -> Self
+pub fn SecondarySidebarWidth::pixels(Self) -> Int32
+pub fn SecondarySidebarWidth::step_by(Self, Int32) -> Self
+pub fn SecondarySidebarWidth::stored(Self) -> String
+pub fn SecondarySidebarWidth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SessionCheck {
   Valid
   Invalid
@@ -721,6 +1274,29 @@ pub fn Shortcut::equal(Self, Self) -> Bool
 pub fn Shortcut::not_equal(Self, Self) -> Bool
 pub fn Shortcut::of_key(key~ : String, code~ : String, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, composing~ : Bool, mac~ : Bool, typing? : Bool) -> Self?
 pub fn Shortcut::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SidebarWidth(Int32)
+pub fn SidebarWidth::clamped(Int32) -> Self
+pub fn SidebarWidth::default() -> Self
+pub fn SidebarWidth::equal(Self, Self) -> Bool
+pub fn SidebarWidth::not_equal(Self, Self) -> Bool
+pub fn SidebarWidth::of_stored(String) -> Self
+pub fn SidebarWidth::pixels(Self) -> Int32
+pub fn SidebarWidth::step_by(Self, Int32) -> Self
+pub fn SidebarWidth::stored(Self) -> String
+pub fn SidebarWidth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SourcesLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceSources)
+  Failed(String)
+}
+pub fn SourcesLoad::equal(Self, Self) -> Bool
+pub fn SourcesLoad::not_equal(Self, Self) -> Bool
+pub fn SourcesLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StageId {
@@ -791,6 +1367,30 @@ pub fn TaskProgress::is_complete(Self) -> Bool
 pub fn TaskProgress::not_equal(Self, Self) -> Bool
 pub fn TaskProgress::to_repr(Self) -> @debug.Repr
 pub fn TaskProgress::total(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TermAuditId {
+  AuditDeprecatedCc
+  AuditUnlinkedMaskedPan
+  AuditUnlinkedIdempotency
+}
+pub fn TermAuditId::equal(Self, Self) -> Bool
+pub fn TermAuditId::not_equal(Self, Self) -> Bool
+pub fn TermAuditId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct TermAuditItem {
+  id : TermAuditId
+  mention : String
+  location : String
+  item : WorkflowItemId
+  doc : ReviewDocId
+  kind : AuditKind
+  status : AuditStatus
+}
+pub fn TermAuditItem::equal(Self, Self) -> Bool
+pub fn TermAuditItem::not_equal(Self, Self) -> Bool
+pub fn TermAuditItem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type ViewKey
@@ -906,6 +1506,17 @@ pub(all) enum WorkspaceLoad {
 pub fn WorkspaceLoad::equal(Self, Self) -> Bool
 pub fn WorkspaceLoad::not_equal(Self, Self) -> Bool
 pub fn WorkspaceLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkspaceSummary {
+  active_item_title : String
+  in_flight : Int32
+  open_warnings : Int32
+  mounted_sources : Int32
+}
+pub fn WorkspaceSummary::equal(Self, Self) -> Bool
+pub fn WorkspaceSummary::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSummary::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

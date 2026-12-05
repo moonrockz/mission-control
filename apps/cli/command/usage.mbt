@@ -102,6 +102,38 @@ fn options_of(
     Project(Show) => ("[PROJECT]", [instance, format])
     Workspace(List) => ("[PROJECT]", [instance, format])
     Workspace(Show) => ("[WORKSPACE]", [instance, format])
+    Workspace(Sources) => ("[WORKSPACE]", [instance, format])
+    Workspace(Create) =>
+      (
+        "PATH --branch BRANCH",
+        [
+          ("--branch BRANCH", "Branch name for the new Git worktree"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          ("--from REF", "Starting commit or branch when creating a new branch"),
+          instance,
+          format,
+        ],
+      )
+    Workspace(Rename) => ("BRANCH [WORKSPACE]", [instance, format])
+    Workspace(Reset) =>
+      (
+        "[WORKSPACE]",
+        [
+          ("--to REF", "Target commit or branch to reset to (default HEAD)"),
+          ("--hard", "Discard uncommitted changes before resetting"),
+          instance,
+          format,
+        ],
+      )
+    Workspace(Delete) =>
+      (
+        "WORKSPACE",
+        [
+          ("--force", "Force removal even with uncommitted changes"),
+          instance,
+          format,
+        ],
+      )
     Web =>
       (
         "[FOLDER]",
@@ -138,6 +170,8 @@ fn options_of(
     Status => ("", [("--instance NAME", "Show this instance only"), format])
     Stop => ("", [instance, format])
     Serve => ("", [instance, port, format])
+    Doctor =>
+      ("", [("--fix", "Run safe non-destructive setup repairs"), format])
     Help | Version => ("", [])
   }
 }

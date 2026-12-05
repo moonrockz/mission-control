@@ -64,6 +64,7 @@ async fn config_show(host : Host, format : @request.OutputFormat) -> Outcome {
   } noraise {
     result => result
   }
+  let mounts = @settings.WorkspaceMountsConfig::load(host.config_files, place)
   for setting in @settings.shown_settings(config) {
     let (key, value, origin) = setting
     // A file of a project cannot set the app, so `app` has these sections.
@@ -75,8 +76,17 @@ async fn config_show(host : Host, format : @request.OutputFormat) -> Outcome {
     let (key, value, origin) = setting
     out.setting(key, value, place.shown(origin))
   }
-  let (errors, warnings) = app.problems()
-  out.warn(warnings, place)
+  for setting in mounts.settings() {
+    let (key, value, origin) = setting
+    out.setting(key, value, place.shown(origin))
+  }
+  let (app_errors, app_warnings) = app.problems()
+  let (mount_errors, mount_warnings) = mounts.problems()
+  out.warn(app_warnings, place)
+  out.warn(mount_warnings, place)
+  let errors : Array[@settings.SettingProblem] = []
+  errors.append(app_errors.iter().collect())
+  errors.append(mount_errors.iter().collect())
   if errors.is_empty() {
     out.done(ExitCode::success())
   } else {

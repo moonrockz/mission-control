@@ -2,6 +2,17 @@ pkgtype(kind: "executable")
 
 import {
   "moonrockz/mission-control-contracts/app",
+  "bobzhang/codemirror/core" @cm_core,
+  "bobzhang/codemirror/js" @cm_js,
+  "bobzhang/codemirror/mode" @cm_mode,
+  "bobzhang/codemirror/modes/xml" @cm_xml,
+  "bobzhang/codemirror/modes/yaml" @cm_yaml,
+  "bobzhang/codemirror-lang/modes/javascript" @lang_js,
+  "bobzhang/codemirror-lang/modes/markdown" @lang_md,
+  "bobzhang/codemirror-lang/modes/shell" @lang_shell,
+  "bobzhang/codemirror-lang/modes/toml" @lang_toml,
+  "bobzhang/codemirror-lang/modes/turtle" @lang_turtle,
+  "bobzhang/codemirror-lang/tokenizer" @cm_tok,
   "moonbit-community/proton_client",
   "moonbit-community/proton_contract",
   "moonbit-community/proton_rabbita",
@@ -18,6 +29,8 @@ import {
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/js_async",
   "moonbitlang/core/debug",
+  "moonbitlang/editor/syntax" @ed_syntax,
+  "moonbitlang/editor/viewer/html" @ed_html,
   "moonrockz/signalr",
   "moonrockz/signalr/client",
 }
@@ -27,6 +40,7 @@ import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/js_async",
   "moonbitlang/core/debug",
+  "moonbitlang/core/math",
 } for "wbtest"
 
 supported_targets = "js"

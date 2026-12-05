@@ -288,6 +288,15 @@ fn FolderPath::join(self : FolderPath, names : Array[String]) -> FolderPath {
 }
 
 ///|
+/// Appends a validated workspace-confined relative `TreePath` onto this folder path.
+pub fn FolderPath::join_tree(
+  self : FolderPath,
+  path : @app.TreePath,
+) -> FolderPath {
+  self.join(path.segments().iter().collect())
+}
+
+///|
 /// The clean text of the path.
 pub fn FolderPath::to_string(self : FolderPath) -> String {
   if self.names.is_empty() {

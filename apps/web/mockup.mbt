@@ -356,12 +356,16 @@ pub extend ReviewTab with Eq::{equal, not_equal}
 pub extend ReviewTab with @debug.Debug::{to_repr}
 
 ///|
-/// Preview RDF Data Dictionary concepts referenced in prose.
+/// Preview RDF Data Dictionary concepts referenced in prose and the Knowledge workbench.
 #derive(Eq, Debug)
 pub(all) enum ConceptId {
   Pan
+  MaskedPan
+  PaymentMethod
   DeprecatedCc
   AuditEvent
+  IdempotencyKey
+  LocalConcept(LocalConceptId)
 }
 
 ///|
@@ -497,16 +501,59 @@ pub fn GateEvaluation::open_count(self : GateEvaluation) -> Int32 {
 }
 
 ///|
-/// An RDF concept summary displayed in the Review Reading Companion.
+/// Backlink connecting a dictionary concept to a workflow item and Review document.
+#derive(Eq, Debug)
+pub struct ConceptBacklink {
+  item : WorkflowItemId
+  doc : ReviewDocId
+  label : String
+}
+
+///|
+pub extend ConceptBacklink with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptBacklink with @debug.Debug::{to_repr}
+
+///|
+/// Lifecycle status of a SKOS dictionary concept.
+#derive(Eq, Debug)
+pub(all) enum ConceptStatus {
+  ActiveConcept
+  DeprecatedConcept(replaced_by~ : ConceptId)
+}
+
+///|
+pub extend ConceptStatus with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptStatus with @debug.Debug::{to_repr}
+
+///|
+/// Reports whether a concept status marks the term as deprecated.
+pub fn ConceptStatus::is_deprecated(self : ConceptStatus) -> Bool {
+  match self {
+    ActiveConcept => false
+    DeprecatedConcept(..) => true
+  }
+}
+
+///|
+/// An RDF concept displayed in Review's Concept Peek and the Knowledge Data Dictionary.
 #derive(Eq, Debug)
 pub struct ConceptCard {
   id : ConceptId
-  label : String
-  deprecated : Bool
+  label : ConceptLabel
+  status : ConceptStatus
   iri : ConceptIri
-  graph : String
+  graph : NamedGraph
+  alt_labels : ReadOnlyArray[String]
+  broader : ReadOnlyArray[ConceptId]
+  narrower : ReadOnlyArray[ConceptId]
+  related : ReadOnlyArray[ConceptId]
   shacl : String
-  definition : String
+  definition : ConceptDefinition
+  backlinks : ReadOnlyArray[ConceptBacklink]
 }
 
 ///|
@@ -514,6 +561,164 @@ pub extend ConceptCard with Eq::{equal, not_equal}
 
 ///|
 pub extend ConceptCard with @debug.Debug::{to_repr}
+
+///|
+/// Reports whether this concept card is deprecated.
+pub fn ConceptCard::is_deprecated(self : ConceptCard) -> Bool {
+  self.status.is_deprecated()
+}
+
+///|
+/// Returns the access policy derived from this concept's named graph.
+pub fn ConceptCard::access(self : ConceptCard) -> GraphAccess {
+  self.graph.access()
+}
+
+///|
+/// Returns the formatted named graph line for display and Turtle headers.
+pub fn ConceptCard::graph_display(self : ConceptCard) -> String {
+  match self.status {
+    DeprecatedConcept(..) => "<urn:acme:pci:v2> · skos:altLabel (deprecated)"
+    ActiveConcept => self.graph.uri_label()
+  }
+}
+
+///|
+/// Identifier of a Prose Term Audit finding in the Data Dictionary workbench.
+#derive(Eq, Debug)
+pub(all) enum TermAuditId {
+  AuditDeprecatedCc
+  AuditUnlinkedMaskedPan
+  AuditUnlinkedIdempotency
+}
+
+///|
+pub extend TermAuditId with Eq::{equal, not_equal}
+
+///|
+pub extend TermAuditId with @debug.Debug::{to_repr}
+
+///|
+/// Classification of a Prose Term Audit item.
+#derive(Eq, Debug)
+pub(all) enum AuditKind {
+  DeprecatedSynonym(target~ : ConceptId)
+  UnlinkedMention(target~ : ConceptId)
+}
+
+///|
+pub extend AuditKind with Eq::{equal, not_equal}
+
+///|
+pub extend AuditKind with @debug.Debug::{to_repr}
+
+///|
+/// Lifecycle status of a Prose Term Audit finding.
+#derive(Eq, Debug)
+pub(all) enum AuditStatus {
+  OpenAudit
+  ResolvedAudit
+}
+
+///|
+pub extend AuditStatus with Eq::{equal, not_equal}
+
+///|
+pub extend AuditStatus with @debug.Debug::{to_repr}
+
+///|
+/// Reports whether an audit finding has been resolved.
+pub fn AuditStatus::is_resolved(self : AuditStatus) -> Bool {
+  match self {
+    OpenAudit => false
+    ResolvedAudit => true
+  }
+}
+
+///|
+/// One Prose Term Audit item surfaced in the Data Dictionary companion.
+#derive(Eq, Debug)
+pub struct TermAuditItem {
+  id : TermAuditId
+  mention : String
+  location : String
+  item : WorkflowItemId
+  doc : ReviewDocId
+  kind : AuditKind
+  status : AuditStatus
+}
+
+///|
+pub extend TermAuditItem with Eq::{equal, not_equal}
+
+///|
+pub extend TermAuditItem with @debug.Debug::{to_repr}
+
+///|
+/// Identifier of a preview OKF Knowledge Base document.
+#derive(Eq, Debug)
+pub(all) enum KbDocId {
+  KbPciRunbook
+  KbAdrMasking
+  KbLedgerSpec
+  KbSddPolicy
+}
+
+///|
+pub extend KbDocId with Eq::{equal, not_equal}
+
+///|
+pub extend KbDocId with @debug.Debug::{to_repr}
+
+///|
+/// Classification of a Knowledge Base document.
+#derive(Eq, Debug)
+pub(all) enum KbDocKind {
+  KbRunbook
+  KbAdr
+  KbSpec
+  KbPolicy
+}
+
+///|
+pub extend KbDocKind with Eq::{equal, not_equal}
+
+///|
+pub extend KbDocKind with @debug.Debug::{to_repr}
+
+///|
+/// Returns the short display label of a Knowledge Base document kind.
+pub fn KbDocKind::label(self : KbDocKind) -> String {
+  match self {
+    KbRunbook => "Runbook"
+    KbAdr => "ADR"
+    KbSpec => "Spec"
+    KbPolicy => "Policy"
+  }
+}
+
+///|
+/// One local or mounted OKF Knowledge Base document.
+#derive(Eq, Debug)
+pub struct KbDocument {
+  id : KbDocId
+  title : String
+  path : String
+  kind : KbDocKind
+  source : KbSource
+  trust_tier : String
+  summary : String
+  paragraphs : ReadOnlyArray[ReadOnlyArray[ProseSpan]]
+  source_lines : ReadOnlyArray[String]
+  links : ReadOnlyArray[KbDocId]
+  concepts : ReadOnlyArray[ConceptId]
+}
+
+///|
+pub extend KbDocument with Eq::{equal, not_equal}
+
+///|
+pub extend KbDocument with @debug.Debug::{to_repr}
 
 ///|
 /// A document inside the Review narrative reading packet.
@@ -535,11 +740,131 @@ pub extend ReadDoc with Eq::{equal, not_equal}
 pub extend ReadDoc with @debug.Debug::{to_repr}
 
 ///|
+/// Inline segment of prose or requirement text shared across Review modes.
+#derive(Eq, Debug)
+pub(all) enum ProseSpan {
+  Plain(String)
+  Keyword(String)
+  Term(ConceptId, String, deprecated~ : Bool)
+}
+
+///|
+pub extend ProseSpan with Eq::{equal, not_equal}
+
+///|
+pub extend ProseSpan with @debug.Debug::{to_repr}
+
+///|
+/// Plain text of one prose span.
+pub fn ProseSpan::text(self : ProseSpan) -> String {
+  match self {
+    Plain(s) | Keyword(s) | Term(_, s, ..) => s
+  }
+}
+
+///|
+/// Renders a sequence of prose spans into plain text.
+pub fn spans_plain_text(spans : ReadOnlyArray[ProseSpan]) -> String {
+  let buf = StringBuilder()
+  for span in spans {
+    buf.write_string(span.text())
+  }
+  buf.to_string()
+}
+
+///|
+/// Whether a requirement delta clause is newly added or modifies an earlier clause.
+#derive(Eq, Debug)
+pub(all) enum ClauseChange {
+  Added
+  Modified(previous~ : String)
+}
+
+///|
+pub extend ClauseChange with Eq::{equal, not_equal}
+
+///|
+pub extend ClauseChange with @debug.Debug::{to_repr}
+
+///|
+pub fn ClauseChange::label(self : ClauseChange) -> String {
+  match self {
+    Added => "ADDED"
+    Modified(..) => "MODIFIED"
+  }
+}
+
+///|
+/// Closed set of EARS requirement pattern classifications.
+#derive(Eq, Debug)
+pub(all) enum EarsKind {
+  Ubiquitous
+  EventDriven
+  StateDriven
+  UnwantedBehavior
+}
+
+///|
+pub extend EarsKind with Eq::{equal, not_equal}
+
+///|
+pub extend EarsKind with @debug.Debug::{to_repr}
+
+///|
+pub fn EarsKind::label(self : EarsKind) -> String {
+  match self {
+    Ubiquitous => "EARS: Ubiquitous"
+    EventDriven => "EARS: Event-Driven"
+    StateDriven => "EARS: State-Driven"
+    UnwantedBehavior => "EARS: Unwanted Behavior"
+  }
+}
+
+///|
+/// Whether a requirement clause carries an active or resolved policy finding banner.
+#derive(Eq, Debug)
+pub(all) enum ClauseFinding {
+  NoFinding
+  DeprecatedTermOpen
+  DeprecatedTermResolved
+}
+
+///|
+pub extend ClauseFinding with Eq::{equal, not_equal}
+
+///|
+pub extend ClauseFinding with @debug.Debug::{to_repr}
+
+///|
+/// One structured EARS requirement delta shared by Structured, Preview, and Source modes.
+#derive(Eq, Debug)
+pub struct RequirementClause {
+  id : String
+  change : ClauseChange
+  ears_kind : EarsKind
+  spans : ReadOnlyArray[ProseSpan]
+  finding : ClauseFinding
+}
+
+///|
+pub extend RequirementClause with Eq::{equal, not_equal}
+
+///|
+pub extend RequirementClause with @debug.Debug::{to_repr}
+
+///|
+/// Plain requirement text projected directly from this clause's shared spans.
+pub fn RequirementClause::plain_text(self : RequirementClause) -> String {
+  spans_plain_text(self.spans)
+}
+
+///|
 /// Per-document reading body for Structured, Preview, and Source modes.
 #derive(Eq, Debug)
 pub struct DocContent {
   summary : String
-  preview_paragraphs : ReadOnlyArray[String]
+  preview_paragraphs : ReadOnlyArray[ReadOnlyArray[ProseSpan]]
+  clauses : ReadOnlyArray[RequirementClause]
   source_lines : ReadOnlyArray[String]
 }
 
@@ -563,15 +888,17 @@ pub struct MockupWorkspace {
   priv studio_format : StudioFormat
   priv studio_stage : StageId
   priv extra_inputs : ReadOnlyArray[(StageId, ExtraArtifactInput)]
-  priv studio_override_source : String?
+  priv studio_drafts : ReadOnlyArray[(StudioFormat, String)]
   priv studio_parse_error : String?
   priv selected_item : WorkflowItemId
   priv inspector_open : Bool
   priv items : ReadOnlyArray[WorkflowItem]
-  priv docs : ReadOnlyArray[ReadDoc]
+  priv docs_by_item : ReadOnlyArray[(WorkflowItemId, ReadOnlyArray[ReadDoc])]
   priv active_concept : ConceptId
   priv review_tab : ReviewTab
   priv review_decisions : ReadOnlyArray[(WorkflowItemId, ReviewDecision)]
+  priv local_concepts : ReadOnlyArray[ConceptCard]
+  priv accepted_audits : ReadOnlyArray[TermAuditId]
 }
 
 ///|
@@ -608,7 +935,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
     studio_format: Mermaid,
     studio_stage: Implement,
     extra_inputs: [],
-    studio_override_source: None,
+    studio_drafts: [],
     studio_parse_error: None,
     selected_item: ChgMask,
     inspector_open: false,
@@ -693,65 +1020,245 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
         ],
       },
     ],
-    docs: [
-      {
-        id: Proposal,
-        step: seed_step(1),
-        title: "Proposal: Why & Scope",
-        kind: ProposalDoc,
-        file: "openspec/changes/mask-card-numbers-in-logs/proposal.md",
-        score: Score::clamped(92),
-        read: true,
-      },
-      {
-        id: Design,
-        step: seed_step(2),
-        title: "Design: Token Boundary",
-        kind: DesignDoc,
-        file: "openspec/changes/mask-card-numbers-in-logs/design.md",
-        score: Score::clamped(88),
-        read: true,
-      },
-      {
-        id: Spec,
-        step: seed_step(3),
-        title: "Spec Delta: Log Redaction (EARS)",
-        kind: SpecDeltaDoc,
-        file: "openspec/changes/mask-card-numbers-in-logs/specs/logging/spec.md",
-        score: Score::clamped(74),
-        read: false,
-      },
-      {
-        id: Adr,
-        step: seed_step(4),
-        title: "ADR-0015: Tokenize Before Log",
-        kind: AdrDoc,
-        file: "intent/decisions/ADR-0015-tokenize-before-log.md",
-        score: Score::clamped(95),
-        read: false,
-      },
-      {
-        id: Kb,
-        step: seed_step(5),
-        title: "KB: PCI Logging Runbook",
-        kind: MountedKbDoc,
-        file: "mounted://platform-runbooks/pci-logging.md",
-        score: Score::clamped(91),
-        read: false,
-      },
-      {
-        id: Tasks,
-        step: seed_step(6),
-        title: "Tasks & Verification",
-        kind: TasksDoc,
-        file: "openspec/changes/mask-card-numbers-in-logs/tasks.md",
-        score: Score::clamped(82),
-        read: false,
-      },
+    docs_by_item: [
+      (
+        ChgMask,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Proposal: Why & Scope",
+            kind: ProposalDoc,
+            file: "openspec/changes/mask-card-numbers-in-logs/proposal.md",
+            score: Score::clamped(92),
+            read: true,
+          },
+          {
+            id: Design,
+            step: seed_step(2),
+            title: "Design: Token Boundary",
+            kind: DesignDoc,
+            file: "openspec/changes/mask-card-numbers-in-logs/design.md",
+            score: Score::clamped(88),
+            read: true,
+          },
+          {
+            id: Spec,
+            step: seed_step(3),
+            title: "Spec Delta: Log Redaction (EARS)",
+            kind: SpecDeltaDoc,
+            file: "openspec/changes/mask-card-numbers-in-logs/specs/logging/spec.md",
+            score: Score::clamped(74),
+            read: false,
+          },
+          {
+            id: Adr,
+            step: seed_step(4),
+            title: "ADR-0015: Tokenize Before Log",
+            kind: AdrDoc,
+            file: "intent/decisions/ADR-0015-tokenize-before-log.md",
+            score: Score::clamped(95),
+            read: false,
+          },
+          {
+            id: Kb,
+            step: seed_step(5),
+            title: "KB: PCI Logging Runbook",
+            kind: MountedKbDoc,
+            file: "mounted://platform-runbooks/pci-logging.md",
+            score: Score::clamped(91),
+            read: false,
+          },
+          {
+            id: Tasks,
+            step: seed_step(6),
+            title: "Tasks & Verification",
+            kind: TasksDoc,
+            file: "openspec/changes/mask-card-numbers-in-logs/tasks.md",
+            score: Score::clamped(82),
+            read: false,
+          },
+        ],
+      ),
+      (
+        ChgRefund,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Proposal: Idempotent Refund Posting",
+            kind: ProposalDoc,
+            file: "openspec/changes/idempotent-refund-posting/proposal.md",
+            score: Score::clamped(95),
+            read: true,
+          },
+          {
+            id: Design,
+            step: seed_step(2),
+            title: "Design: Ledger Deduplication Key",
+            kind: DesignDoc,
+            file: "openspec/changes/idempotent-refund-posting/design.md",
+            score: Score::clamped(94),
+            read: true,
+          },
+          {
+            id: Spec,
+            step: seed_step(3),
+            title: "Spec Delta: Refund Ledger (EARS)",
+            kind: SpecDeltaDoc,
+            file: "openspec/changes/idempotent-refund-posting/specs/refunds/spec.md",
+            score: Score::clamped(94),
+            read: true,
+          },
+          {
+            id: Adr,
+            step: seed_step(4),
+            title: "ADR-0018: Deterministic Refund Keys",
+            kind: AdrDoc,
+            file: "intent/decisions/ADR-0018-deterministic-refund-keys.md",
+            score: Score::clamped(93),
+            read: false,
+          },
+          {
+            id: Kb,
+            step: seed_step(5),
+            title: "KB: Ledger Reconciliation Guide",
+            kind: MountedKbDoc,
+            file: "mounted://platform-runbooks/ledger-reconciliation.md",
+            score: Score::clamped(92),
+            read: false,
+          },
+          {
+            id: Tasks,
+            step: seed_step(6),
+            title: "Tasks & Verification",
+            kind: TasksDoc,
+            file: "openspec/changes/idempotent-refund-posting/tasks.md",
+            score: Score::clamped(96),
+            read: true,
+          },
+        ],
+      ),
+      (
+        Int3ds,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Proposal: 3DS2 Challenge Flow",
+            kind: ProposalDoc,
+            file: "intent/3ds2-challenge-orchestration/proposal.md",
+            score: Score::clamped(89),
+            read: true,
+          },
+          {
+            id: Design,
+            step: seed_step(2),
+            title: "Design: Frictionless Fallback",
+            kind: DesignDoc,
+            file: "intent/3ds2-challenge-orchestration/design.md",
+            score: Score::clamped(86),
+            read: false,
+          },
+          {
+            id: Spec,
+            step: seed_step(3),
+            title: "Spec Draft: SCA Challenge (EARS)",
+            kind: SpecDeltaDoc,
+            file: "intent/3ds2-challenge-orchestration/specs/sca/spec.md",
+            score: Score::clamped(84),
+            read: false,
+          },
+          {
+            id: Tasks,
+            step: seed_step(4),
+            title: "Tasks & Verification",
+            kind: TasksDoc,
+            file: "intent/3ds2-challenge-orchestration/tasks.md",
+            score: Score::clamped(82),
+            read: false,
+          },
+        ],
+      ),
+      (
+        IntBmad,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Explore Note: BMAD Adapter Spike",
+            kind: ProposalDoc,
+            file: "intent/q3-bmad-migration-spike/explore.md",
+            score: Score::clamped(76),
+            read: false,
+          },
+          {
+            id: Spec,
+            step: seed_step(2),
+            title: "Draft Requirements: SDD Portability",
+            kind: SpecDeltaDoc,
+            file: "intent/q3-bmad-migration-spike/specs/portability/spec.md",
+            score: Score::clamped(72),
+            read: false,
+          },
+          {
+            id: Tasks,
+            step: seed_step(3),
+            title: "Spike Checklist",
+            kind: TasksDoc,
+            file: "intent/q3-bmad-migration-spike/tasks.md",
+            score: Score::clamped(74),
+            read: false,
+          },
+        ],
+      ),
+      (
+        ChgVault,
+        [
+          {
+            id: Proposal,
+            step: seed_step(1),
+            title: "Proposal: PCI Vault Bootstrap",
+            kind: ProposalDoc,
+            file: "openspec/changes/archive/pci-vault-bootstrap/proposal.md",
+            score: Score::clamped(97),
+            read: true,
+          },
+          {
+            id: Spec,
+            step: seed_step(2),
+            title: "Synced Spec: Vault Storage (EARS)",
+            kind: SpecDeltaDoc,
+            file: "openspec/specs/vault/spec.md",
+            score: Score::clamped(96),
+            read: true,
+          },
+          {
+            id: Adr,
+            step: seed_step(3),
+            title: "ADR-0014: Isolated Vault Keys",
+            kind: AdrDoc,
+            file: "intent/decisions/ADR-0014-isolated-vault-keys.md",
+            score: Score::clamped(96),
+            read: true,
+          },
+          {
+            id: Tasks,
+            step: seed_step(4),
+            title: "Archived Verification Log",
+            kind: TasksDoc,
+            file: "openspec/changes/archive/pci-vault-bootstrap/tasks.md",
+            score: Score::clamped(96),
+            read: true,
+          },
+        ],
+      ),
     ],
     active_concept: DeprecatedCc,
     review_tab: ConceptPeek,
     review_decisions: [],
+    local_concepts: [],
+    accepted_audits: [],
   }
 }
 
@@ -820,9 +1327,28 @@ pub fn MockupWorkspace::items(
 }
 
 ///|
-/// Returns the immutable list of reading packet documents.
+/// Returns the immutable list of reading packet documents for the selected workflow item.
 pub fn MockupWorkspace::docs(self : MockupWorkspace) -> ReadOnlyArray[ReadDoc] {
-  self.docs
+  match
+    self.docs_by_item.iter().find_first(pair => pair.0 == self.selected_item) {
+    Some((_, docs)) => docs
+    None => []
+  }
+}
+
+///|
+fn MockupWorkspace::update_item_docs(
+  self : MockupWorkspace,
+  item_id : WorkflowItemId,
+  f : (ReadDoc) -> ReadDoc,
+) -> ReadOnlyArray[(WorkflowItemId, ReadOnlyArray[ReadDoc])] {
+  self.docs_by_item.map(pair => {
+    if pair.0 == item_id {
+      (pair.0, pair.1.map(f))
+    } else {
+      pair
+    }
+  })
 }
 
 ///|
@@ -983,7 +1509,7 @@ pub fn MockupWorkspace::doc(
   self : MockupWorkspace,
   id : ReviewDocId,
 ) -> ReadDoc? {
-  self.docs.iter().find_first(doc => doc.id == id)
+  self.docs().iter().find_first(doc => doc.id == id)
 }
 
 ///|
@@ -1145,144 +1671,885 @@ fn seed_iri(text : String) -> ConceptIri {
 }
 
 ///|
-/// Returns RDF concept metadata for inline dictionary inspection in Review.
-pub fn concept_card(id : ConceptId) -> ConceptCard {
+fn seed_concept_label(raw : String) -> ConceptLabel {
+  try! ConceptLabel(raw)
+}
+
+///|
+fn seed_concept_def(raw : String) -> ConceptDefinition {
+  try! ConceptDefinition(raw)
+}
+
+///|
+/// Returns the default fallback built-in concept (`Pan`).
+pub fn default_concept_card() -> ConceptCard {
+  {
+    id: Pan,
+    label: seed_concept_label("Credit Card Number (PAN)"),
+    status: ActiveConcept,
+    iri: seed_iri("https://org.example/dict#CreditCardNumber"),
+    graph: MountedPci,
+    alt_labels: ["Primary Account Number", "PAN"],
+    broader: [PaymentMethod],
+    narrower: [MaskedPan],
+    related: [AuditEvent],
+    shacl: "Must be tokenized via Vault or masked to last 4 digits before logging or telemetry export.",
+    definition: seed_concept_def(
+      "Primary Account Number identifying a payment card. Raw PAN digits must never appear in logs.",
+    ),
+    backlinks: [
+      {
+        item: ChgMask,
+        doc: Spec,
+        label: "mask-card-numbers-in-logs · LOG-014",
+      },
+      {
+        item: Int3ds,
+        doc: Spec,
+        label: "3ds2-challenge-orchestration · SCA-002",
+      },
+      { item: ChgVault, doc: Spec, label: "pci-vault-bootstrap · VLT-001", },
+    ],
+  }
+}
+
+///|
+/// Returns RDF concept metadata for built-in concepts, or `None` for workspace-local concepts.
+pub fn concept_card(id : ConceptId) -> ConceptCard? {
   match id {
-    Pan =>
-      {
-        id: Pan,
-        label: "Credit Card Number (PAN)",
-        deprecated: false,
-        iri: seed_iri("https://org.example/dict#CreditCardNumber"),
-        graph: "org-finance-v2.ttl · PCI Restricted",
-        shacl: "Must be tokenized via Vault before logging or telemetry export.",
-        definition: "Primary Account Number identifying a payment card. Raw PAN digits must never appear in logs.",
-      }
+    Pan => Some(default_concept_card())
+    MaskedPan =>
+      Some({
+        id: MaskedPan,
+        label: seed_concept_label("Masked PAN"),
+        status: ActiveConcept,
+        iri: seed_iri("https://org.example/dict#MaskedPan"),
+        graph: MountedPci,
+        alt_labels: ["Last-4 PAN", "Redacted PAN"],
+        broader: [Pan],
+        narrower: [],
+        related: [AuditEvent],
+        shacl: "Pattern ^\\*{12}[0-9]{4}$ or [REDACTED-PAN] literal; never stores BIN + trailing digits together.",
+        definition: seed_concept_def(
+          "Non-reversible representation of a Credit Card Number retaining at most the final four digits for support diagnostics.",
+        ),
+        backlinks: [
+          {
+            item: ChgMask,
+            doc: Adr,
+            label: "mask-card-numbers-in-logs · ADR-0015",
+          },
+        ],
+      })
+    PaymentMethod =>
+      Some({
+        id: PaymentMethod,
+        label: seed_concept_label("Payment Method"),
+        status: ActiveConcept,
+        iri: seed_iri("https://org.example/dict#PaymentMethod"),
+        graph: MountedPci,
+        alt_labels: ["Funding Instrument"],
+        broader: [],
+        narrower: [Pan],
+        related: [IdempotencyKey],
+        shacl: "Every payment instrument must declare PCI sensitivity tier and tokenization strategy.",
+        definition: seed_concept_def(
+          "Customer-authorized instrument used to settle or refund a payment transaction.",
+        ),
+        backlinks: [
+          {
+            item: ChgRefund,
+            doc: Proposal,
+            label: "idempotent-refund-posting · Proposal",
+          },
+        ],
+      })
     DeprecatedCc =>
-      {
+      Some({
         id: DeprecatedCc,
-        label: "CC# (Deprecated Alias)",
-        deprecated: true,
-        iri: seed_iri("https://org.example/dict#CreditCardNumber"),
-        graph: "skos:altLabel · deprecated -> Credit Card Number",
+        label: seed_concept_label("CC# (Deprecated Alias)"),
+        status: DeprecatedConcept(replaced_by=Pan),
+        iri: seed_iri("https://org.example/dict#DeprecatedCcAlias"),
+        graph: MountedPci,
+        alt_labels: ["CC#", "Card #"],
+        broader: [],
+        narrower: [],
+        related: [Pan],
         shacl: "Rego rule org/pci-dict flags 'CC#' and offers a one-click fix to canonical 'Credit Card Number'.",
-        definition: "Legacy shorthand replaced by Credit Card Number (PAN) in Data Dictionary v2.1.",
-      }
+        definition: seed_concept_def(
+          "Legacy shorthand replaced by Credit Card Number (PAN) in Data Dictionary v2.1.",
+        ),
+        backlinks: [
+          {
+            item: ChgMask,
+            doc: Spec,
+            label: "mask-card-numbers-in-logs · LOG-019",
+          },
+        ],
+      })
     AuditEvent =>
-      {
+      Some({
         id: AuditEvent,
-        label: "Redaction Audit Event",
-        deprecated: false,
-        iri: seed_iri("https://org.example/dict#RedactionAuditEvent"),
-        graph: "org-sec-v1.ttl · Audit Trail",
+        label: seed_concept_label("Redaction Audit Event"),
+        status: ActiveConcept,
+        iri: seed_iri("https://org.example/local/payments#RedactionAuditEvent"),
+        graph: LocalPayments,
+        alt_labels: ["Sanitization Event"],
+        broader: [],
+        narrower: [],
+        related: [Pan, MaskedPan],
         shacl: "Structured log event recording field path and redaction policy version without sensitive payload.",
-        definition: "Tamper-evident record emitted whenever the gateway intercepts a PCI-classified token.",
+        definition: seed_concept_def(
+          "Tamper-evident record emitted whenever the gateway intercepts a PCI-classified token.",
+        ),
+        backlinks: [
+          {
+            item: ChgMask,
+            doc: Spec,
+            label: "mask-card-numbers-in-logs · LOG-014",
+          },
+          {
+            item: ChgRefund,
+            doc: Spec,
+            label: "idempotent-refund-posting · REF-004",
+          },
+        ],
+      })
+    IdempotencyKey =>
+      Some({
+        id: IdempotencyKey,
+        label: seed_concept_label("Idempotency Key"),
+        status: ActiveConcept,
+        iri: seed_iri("https://org.example/local/payments#IdempotencyKey"),
+        graph: LocalPayments,
+        alt_labels: ["Deduplication Key"],
+        broader: [],
+        narrower: [],
+        related: [PaymentMethod, AuditEvent],
+        shacl: "UUIDv7 or 32..64 hex token scoped per merchant + endpoint, retained for >= 24 hours.",
+        definition: seed_concept_def(
+          "Client-supplied key ensuring retried refund or capture commands execute at most once.",
+        ),
+        backlinks: [
+          {
+            item: ChgRefund,
+            doc: Spec,
+            label: "idempotent-refund-posting · REF-004",
+          },
+        ],
+      })
+    LocalConcept(_) => None
+  }
+}
+
+///|
+fn slugify_concept_label(label : String) -> String {
+  let buf = StringBuilder()
+  let mut last_dash = false
+  for ch in label {
+    if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
+      buf.write_char(ch)
+      last_dash = false
+    } else if ch >= 'A' && ch <= 'Z' {
+      buf.write_char(Int32::unsafe_to_char(ch.to_int() + 32))
+      last_dash = false
+    } else if !last_dash && buf.to_string().length() > 0 {
+      buf.write_char('-')
+      last_dash = true
+    }
+  }
+  let raw = buf.to_string().trim_end(chars="-").to_owned()
+  if raw.is_empty() {
+    "concept"
+  } else {
+    raw
+  }
+}
+
+///|
+fn escape_rdf_literal(text : String) -> String {
+  text.replace_all(old="\\", new="\\\\").replace_all(old="\"", new="\\\"")
+}
+
+///|
+/// Serializes one dictionary concept into valid Turtle (TTL).
+pub fn ConceptCard::to_turtle(
+  self : ConceptCard,
+  lookup : (ConceptId) -> ConceptCard?,
+) -> String {
+  let lines : Array[String] = [
+    "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+    "@prefix sh: <http://www.w3.org/ns/shacl#> .",
+    "",
+    "# Graph: \{self.graph_display()}",
+    "<\{self.iri.as_str()}> a skos:Concept ;",
+    "  skos:prefLabel \"\{escape_rdf_literal(self.label.as_str())}\"@en ;",
+    "  skos:definition \"\{escape_rdf_literal(self.definition.as_str())}\"@en ;",
+  ]
+  for alt in self.alt_labels {
+    lines.push("  skos:altLabel \"\{escape_rdf_literal(alt)}\"@en ;")
+  }
+  for b in self.broader {
+    if lookup(b) is Some(target) {
+      lines.push("  skos:broader <\{target.iri.as_str()}> ;")
+    }
+  }
+  for n in self.narrower {
+    if lookup(n) is Some(target) {
+      lines.push("  skos:narrower <\{target.iri.as_str()}> ;")
+    }
+  }
+  for r in self.related {
+    if lookup(r) is Some(target) {
+      lines.push("  skos:related <\{target.iri.as_str()}> ;")
+    }
+  }
+  if self.is_deprecated() {
+    lines.push("  owl:deprecated true ;")
+  }
+  lines.push("  sh:description \"\{escape_rdf_literal(self.shacl)}\"@en .")
+  lines.join("\n")
+}
+
+///|
+/// Serializes one dictionary concept into JSON-LD matching the Structured and
+/// Turtle representations.
+pub fn ConceptCard::to_json_ld(
+  self : ConceptCard,
+  lookup : (ConceptId) -> ConceptCard?,
+) -> String {
+  let iri_array = (ids : ReadOnlyArray[ConceptId]) => {
+    ids
+    .iter()
+    .filter_map(id => lookup(id).map(c => "\"\{c.iri.as_str()}\""))
+    .to_array()
+    .join(", ")
+  }
+  let alt_literals = self.alt_labels
+    .iter()
+    .map(alt => "\"\{escape_rdf_literal(alt)}\"")
+    .to_array()
+    .join(", ")
+  let lines : Array[String] = [
+    "{",
+    "  \"@context\": {",
+    "    \"skos\": \"http://www.w3.org/2004/02/skos/core#\",",
+    "    \"sh\": \"http://www.w3.org/ns/shacl#\",",
+    "    \"owl\": \"http://www.w3.org/2002/07/owl#\"",
+    "  },",
+    "  \"@id\": \"\{self.iri.as_str()}\",",
+    "  \"@type\": \"skos:Concept\",",
+    "  \"skos:prefLabel\": \"\{escape_rdf_literal(self.label.as_str())}\",",
+    "  \"skos:definition\": \"\{escape_rdf_literal(self.definition.as_str())}\",",
+    "  \"skos:altLabel\": [\{alt_literals}],",
+    "  \"skos:broader\": [\{iri_array(self.broader)}],",
+    "  \"skos:narrower\": [\{iri_array(self.narrower)}],",
+    "  \"skos:related\": [\{iri_array(self.related)}],",
+    "  \"owl:deprecated\": \{self.is_deprecated()},",
+    "  \"sh:description\": \"\{escape_rdf_literal(self.shacl)}\"",
+    "}",
+  ]
+  lines.join("\n")
+}
+
+///|
+/// All seeded plus user-authored local concepts in this workspace.
+pub fn MockupWorkspace::all_concepts(
+  self : MockupWorkspace,
+) -> ReadOnlyArray[ConceptCard] {
+  let seeded : Array[ConceptCard] = [
+    Pan,
+    MaskedPan,
+    PaymentMethod,
+    DeprecatedCc,
+    AuditEvent,
+    IdempotencyKey,
+  ].filter_map(concept_card)
+  for local_c in self.local_concepts {
+    seeded.push(local_c)
+  }
+  ReadOnlyArray::from_array(seeded)
+}
+
+///|
+/// Looks up a concept card by ID, including local workspace concepts.
+pub fn MockupWorkspace::concept(
+  self : MockupWorkspace,
+  id : ConceptId,
+) -> ConceptCard? {
+  self.all_concepts().iter().find_first(c => c.id == id)
+}
+
+///|
+/// Adds a validated local concept to `<urn:mc:local:payments>` and focuses it.
+pub fn MockupWorkspace::add_local_concept(
+  self : MockupWorkspace,
+  label : ConceptLabel,
+  definition : ConceptDefinition,
+) -> MockupWorkspace {
+  let next_idx = self.local_concepts.length() + 1
+  let local_id = try! LocalConceptId(next_idx)
+  let id = LocalConcept(local_id)
+  let slug = slugify_concept_label(label.as_str())
+  let iri = seed_iri("https://org.example/local/payments#\{slug}-\{next_idx}")
+  let card : ConceptCard = {
+    id,
+    label,
+    status: ActiveConcept,
+    iri,
+    graph: LocalPayments,
+    alt_labels: [],
+    broader: [],
+    narrower: [],
+    related: [AuditEvent],
+    shacl: "Local workspace SKOS term authored in preview state.",
+    definition,
+    backlinks: [],
+  }
+  {
+    ..self,
+    local_concepts: ReadOnlyArray::from_array([..self.local_concepts, card]),
+    active_concept: id,
+  }
+}
+
+///|
+/// Returns the live Prose Term Audit items synced with workspace findings.
+pub fn MockupWorkspace::term_audits(
+  self : MockupWorkspace,
+) -> ReadOnlyArray[TermAuditItem] {
+  let cc_status : AuditStatus = match self.item(ChgMask) {
+    Some(item) if !item.warnings.is_zero() => OpenAudit
+    _ => ResolvedAudit
+  }
+  let accepted = (id : TermAuditId) => {
+    if self.accepted_audits.contains(id) {
+      AuditStatus::ResolvedAudit
+    } else {
+      OpenAudit
+    }
+  }
+  [
+    {
+      id: AuditDeprecatedCc,
+      mention: "CC#",
+      location: "mask-card-numbers-in-logs · LOG-019",
+      item: ChgMask,
+      doc: Spec,
+      kind: DeprecatedSynonym(target=Pan),
+      status: cc_status,
+    },
+    {
+      id: AuditUnlinkedMaskedPan,
+      mention: "last four digits",
+      location: "mask-card-numbers-in-logs · ADR-0015",
+      item: ChgMask,
+      doc: Adr,
+      kind: UnlinkedMention(target=MaskedPan),
+      status: accepted(AuditUnlinkedMaskedPan),
+    },
+    {
+      id: AuditUnlinkedIdempotency,
+      mention: "idempotency key",
+      location: "idempotent-refund-posting · REF-004",
+      item: ChgRefund,
+      doc: Spec,
+      kind: UnlinkedMention(target=IdempotencyKey),
+      status: accepted(AuditUnlinkedIdempotency),
+    },
+  ]
+}
+
+///|
+/// Resolves one Prose Term Audit item without changing the selected workflow item.
+pub fn MockupWorkspace::resolve_term_audit(
+  self : MockupWorkspace,
+  audit_id : TermAuditId,
+) -> MockupWorkspace {
+  match audit_id {
+    AuditDeprecatedCc => self.normalize_deprecated_term_for(ChgMask)
+    AuditUnlinkedMaskedPan | AuditUnlinkedIdempotency =>
+      if self.accepted_audits.contains(audit_id) {
+        self
+      } else {
+        {
+          ..self,
+          accepted_audits: ReadOnlyArray::from_array(
+            [..self.accepted_audits, audit_id],
+          ),
+        }
       }
   }
 }
 
 ///|
-/// Returns distinct Structured, Preview, and Source content for a reading
-/// packet document.
-pub fn doc_content(doc_id : ReviewDocId, item : WorkflowItem) -> DocContent {
+/// Returns the seeded OKF Knowledge Base documents (local + mounted read-only).
+pub fn kb_documents() -> ReadOnlyArray[KbDocument] {
+  let pci_p1 : ReadOnlyArray[ProseSpan] = [
+    Plain("PCI-DSS 3.4 prohibits storing raw "),
+    Term(Pan, "Credit Card Number", deprecated=false),
+    Plain(" values in application or gateway logs. Services must emit a "),
+    Term(MaskedPan, "Masked PAN", deprecated=false),
+    Plain(" alongside a "),
+    Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+    Plain("."),
+  ]
+  let adr_p1 : ReadOnlyArray[ProseSpan] = [
+    Plain("ADR-0015 standardizes "),
+    Term(MaskedPan, "Masked PAN", deprecated=false),
+    Plain(
+      " rendering (`************4242`) so on-call engineers correlate gateway retries without exposing ",
+    ),
+    Term(Pan, "Credit Card Number", deprecated=false),
+    Plain(" digits."),
+  ]
+  let ledger_p1 : ReadOnlyArray[ProseSpan] = [
+    Plain("Refund postings require a merchant-scoped "),
+    Term(IdempotencyKey, "Idempotency Key", deprecated=false),
+    Plain(" bound to the original "),
+    Term(PaymentMethod, "Payment Method", deprecated=false),
+    Plain(" and audited via "),
+    Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+    Plain("."),
+  ]
+  let policy_p1 : ReadOnlyArray[ProseSpan] = [
+    Plain(
+      "Policy pack `org/pci-dict` enforces canonical terminology from `<urn:acme:pci:v2>`, flagging legacy ",
+    ),
+    Term(DeprecatedCc, "CC#", deprecated=true),
+    Plain(" aliases in EARS specs before Verify Gate sign-off."),
+  ]
+  [
+    {
+      id: KbPciRunbook,
+      title: "PCI Log Redaction Runbook",
+      path: "mounts/org-kb/pci-log-redaction.md",
+      kind: KbRunbook,
+      source: MountedRo,
+      trust_tier: "Mounted Org (RO)",
+      summary: "Operational standard for sanitizing payment card telemetry across gateway services.",
+      paragraphs: [pci_p1],
+      source_lines: [
+        "---",
+        "id: KB-PCI-34",
+        "source: urn:acme:kb:pci-v2",
+        "trust: mounted-readonly",
+        "---",
+        "# PCI Log Redaction Runbook",
+        "",
+        spans_plain_text(pci_p1),
+      ],
+      links: [KbAdrMasking, KbSddPolicy],
+      concepts: [Pan, MaskedPan, AuditEvent],
+    },
+    {
+      id: KbAdrMasking,
+      title: "ADR-0015: Last-4 PAN Masking",
+      path: "intent/decisions/ADR-0015-last4-masking.md",
+      kind: KbAdr,
+      source: LocalOkf,
+      trust_tier: "Local OKF (Verified)",
+      summary: "Records why gateway logs retain last-4 masked PAN tokens rather than opaque hashes.",
+      paragraphs: [adr_p1],
+      source_lines: [
+        "---",
+        "id: ADR-0015",
+        "status: accepted",
+        "---",
+        "# ADR-0015: Last-4 PAN Masking",
+        "",
+        spans_plain_text(adr_p1),
+      ],
+      links: [KbPciRunbook],
+      concepts: [MaskedPan, Pan],
+    },
+    {
+      id: KbLedgerSpec,
+      title: "Idempotent Refund Ledger Spec",
+      path: "openspec/changes/idempotent-refund-posting/specs/refunds/spec.md",
+      kind: KbSpec,
+      source: LocalOkf,
+      trust_tier: "Local OKF (In Review)",
+      summary: "Exactly-once refund posting invariants keyed by Idempotency Key.",
+      paragraphs: [ledger_p1],
+      source_lines: [
+        "---",
+        "id: SPEC-REFUND-004",
+        "status: verify-gate",
+        "---",
+        "# Idempotent Refund Ledger Spec",
+        "",
+        spans_plain_text(ledger_p1),
+      ],
+      links: [KbSddPolicy],
+      concepts: [IdempotencyKey, PaymentMethod, AuditEvent],
+    },
+    {
+      id: KbSddPolicy,
+      title: "Org SDD & Rego Policy Pack",
+      path: "mounts/org-policy/pci-dict.rego",
+      kind: KbPolicy,
+      source: MountedRo,
+      trust_tier: "Mounted Policy (RO)",
+      summary: "Enforces EARS compliance, Scorecard floor >= 85, and canonical SKOS dictionary terms.",
+      paragraphs: [policy_p1],
+      source_lines: [
+        "package org.pci_dict",
+        "",
+        "# \{spans_plain_text(policy_p1)}",
+        "deny[msg] { contains(input.text, \"CC#\") }",
+      ],
+      links: [KbPciRunbook, KbLedgerSpec],
+      concepts: [DeprecatedCc, Pan],
+    },
+  ]
+}
+
+///|
+/// Returns the seeded Knowledge Base document matching `id`.
+pub fn kb_document(id : KbDocId) -> KbDocument {
+  match kb_documents().iter().find_first(doc => doc.id == id) {
+    Some(doc) => doc
+    None => kb_documents()[0]
+  }
+}
+
+///|
+fn item_spec_clauses(item : WorkflowItem) -> ReadOnlyArray[RequirementClause] {
   let clean = item.warnings.is_zero()
+  match item.id {
+    ChgMask =>
+      [
+        {
+          id: "LOG-014",
+          change: Modified(
+            previous="WHEN a payment retry fails, the Gateway Logger SHALL emit the full upstream payload.",
+          ),
+          ears_kind: EventDriven,
+          spans: [
+            Keyword("WHEN "),
+            Plain("a payment retry fails, the Gateway Logger "),
+            Keyword("SHALL "),
+            Plain("mask every "),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(" to its last four digits before emitting a "),
+            Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+            Plain("."),
+          ],
+          finding: NoFinding,
+        },
+        {
+          id: "LOG-019",
+          change: Added,
+          ears_kind: UnwantedBehavior,
+          spans: [
+            Keyword("IF "),
+            Plain("an unparsed "),
+            if clean {
+              Term(Pan, "Credit Card Number", deprecated=false)
+            } else {
+              Term(DeprecatedCc, "CC#", deprecated=true)
+            },
+            Plain(" matches the Luhn pattern, "),
+            Keyword("THEN "),
+            Plain("the Sanitizer "),
+            Keyword("SHALL "),
+            Plain("replace the match with [REDACTED-PAN]."),
+          ],
+          finding: if clean {
+            DeprecatedTermResolved
+          } else {
+            DeprecatedTermOpen
+          },
+        },
+      ]
+    ChgRefund =>
+      [
+        {
+          id: "REF-004",
+          change: Added,
+          ears_kind: EventDriven,
+          spans: [
+            Keyword("WHEN "),
+            Plain(
+              "a duplicate refund request arrives with the same idempotency key, the Refund Ledger ",
+            ),
+            Keyword("SHALL "),
+            Plain("return the original posting receipt and emit a "),
+            Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+            Plain(" without posting twice."),
+          ],
+          finding: NoFinding,
+        },
+      ]
+    Int3ds =>
+      [
+        {
+          id: "SCA-002",
+          change: Added,
+          ears_kind: StateDriven,
+          spans: [
+            Keyword("WHILE "),
+            Plain("a 3DS2 challenge is pending for a "),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(", the Orchestrator "),
+            Keyword("SHALL "),
+            Plain("hold capture until issuer authentication completes."),
+          ],
+          finding: NoFinding,
+        },
+      ]
+    IntBmad =>
+      [
+        {
+          id: "SDD-001",
+          change: Added,
+          ears_kind: Ubiquitous,
+          spans: [
+            Plain("The BMAD adapter "),
+            Keyword("SHALL "),
+            Plain(
+              "project native story files into canonical OKF intent documents while preserving source paths.",
+            ),
+          ],
+          finding: NoFinding,
+        },
+      ]
+    ChgVault =>
+      [
+        {
+          id: "VLT-001",
+          change: Added,
+          ears_kind: Ubiquitous,
+          spans: [
+            Plain("The Vault boundary "),
+            Keyword("SHALL "),
+            Plain("encrypt every stored "),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(" using isolated per-tenant data keys and log a "),
+            Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+            Plain(" on rotation."),
+          ],
+          finding: NoFinding,
+        },
+      ]
+  }
+}
+
+///|
+/// Returns distinct Structured, Preview, and Source content for a reading
+/// packet document, derived from one shared clause and span model per item.
+pub fn doc_content(doc_id : ReviewDocId, item : WorkflowItem) -> DocContent {
   match doc_id {
-    Proposal =>
+    Proposal => {
+      let summary = "Scope and motivation for \{item.title} under \{item.intent}."
+      let p1 : ReadOnlyArray[ProseSpan] = match item.id {
+        ChgMask =>
+          [
+            Plain("This change prevents unmasked "),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(
+              " payloads from appearing in application logs across retry paths.",
+            ),
+          ]
+        ChgRefund =>
+          [
+            Plain(
+              "This change guarantees exactly-once refund posting using deterministic ledger keys and emits a ",
+            ),
+            Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+            Plain(" for duplicate submissions."),
+          ]
+        Int3ds =>
+          [
+            Plain(
+              "This intent coordinates PSD2 Strong Customer Authentication challenges for ",
+            ),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(" payments."),
+          ]
+        IntBmad =>
+          [
+            Plain(
+              "This exploration spike maps BMAD artifacts onto the canonical OKF intent model without duplicating source files.",
+            ),
+          ]
+        ChgVault =>
+          [
+            Plain(
+              "This archived change bootstrapped isolated envelope encryption for stored ",
+            ),
+            Term(Pan, "Credit Card Number", deprecated=false),
+            Plain(" tokens."),
+          ]
+      }
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Adapter source: \{item.adapter.label()} · Current stage: \{item.stage.label()} · Scorecard \{item.score.value()} (Grade \{item.grade().label()}).",
+        ),
+      ]
       {
-        summary: "Scope and motivation for \{item.title} under \{item.intent}.",
-        preview_paragraphs: [
-          "Payment gateway log streams must eliminate raw Credit Card Number values before export to centralized telemetry.",
-          "This proposal scopes changes to the HTTP middleware boundary and adds a deterministic redaction audit event.",
-        ],
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
           "# Proposal: \{item.title}",
           "",
           "## Why",
-          "Raw payment card digits must not appear in application logs.",
+          spans_plain_text(p1),
           "",
-          "## Capabilities",
-          "- `logging`: redact Credit Card Number payloads at the gateway edge.",
+          "## Status",
+          spans_plain_text(p2),
         ],
       }
-    Design =>
-      {
-        summary: "Architecture boundary for tokenization and redaction middleware.",
-        preview_paragraphs: [
-          "All inbound payloads pass through a single redaction filter before structured log serialization.",
-          "Every matched field emits a Redaction Audit Event carrying policy version and field path, never raw digits.",
-        ],
-        source_lines: [
-          "# Design: Token Boundary", "", "## Decisions", "- Intercept fields before JSON serialization.",
-          "- Emit Redaction Audit Event with rule version only.",
-        ],
+    }
+    Design => {
+      let summary = "Architecture boundary and key trade-offs for \{item.title}."
+      let p1 : ReadOnlyArray[ProseSpan] = match item.id {
+        ChgRefund =>
+          [
+            Plain(
+              "Refund requests compute a deterministic key before ledger mutation so retries short-circuit cleanly.",
+            ),
+          ]
+        Int3ds =>
+          [
+            Plain(
+              "Challenge state transitions run inside a pure state machine before calling the issuer ACS gateway.",
+            ),
+          ]
+        _ =>
+          [
+            Plain(
+              "All inbound payloads pass through one pure redaction boundary before structured log serialization.",
+            ),
+          ]
       }
-    Spec =>
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain("Every guarded action emits a "),
+        Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+        Plain(" carrying policy version and field path, never raw "),
+        Term(Pan, "Credit Card Number", deprecated=false),
+        Plain(" digits."),
+      ]
       {
-        summary: "EARS requirements for gateway log redaction and audit emission.",
-        preview_paragraphs: [
-          "LOG-014: When a gateway handler logs an HTTP payload that contains a Credit Card Number, the redaction middleware shall replace raw digits with a Vault token before log emission.",
-          if clean {
-            "LOG-019: When a Redaction Audit Event records a blocked Credit Card Number field, the audit entry shall include the field path and policy version without storing digits."
-          } else {
-            "LOG-019: When a Redaction Audit Event records a blocked CC# field, the audit entry shall include the field path and policy version without storing digits."
-          },
-        ],
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
-          "### Requirement: LOG-014 — Gateway Log Redaction",
-          "WHEN a gateway handler logs an HTTP payload containing a Credit Card Number,",
-          "THE redaction middleware SHALL replace raw digits with a Vault token.",
+          "# Design: \{item.title}",
           "",
-          "### Requirement: LOG-019 — Audit Event Emission",
-          if clean {
-            "WHEN a Redaction Audit Event records a blocked Credit Card Number field,"
-          } else {
-            "WHEN a Redaction Audit Event records a blocked CC# field,"
-          },
-          "THE audit entry SHALL include the field path and policy version.",
+          "## Decisions",
+          "- \{spans_plain_text(p1)}",
+          "- \{spans_plain_text(p2)}",
         ],
       }
-    Adr =>
+    }
+    Spec => {
+      let clauses = item_spec_clauses(item)
+      let preview_paragraphs : Array[ReadOnlyArray[ProseSpan]] = []
+      let source_lines : Array[String] = []
+      for i, clause in clauses {
+        let preview_line : Array[ProseSpan] = [
+          Keyword("\{clause.id}: "),
+          ..clause.spans,
+        ]
+        preview_paragraphs.push(ReadOnlyArray::from_array(preview_line))
+        if i > 0 {
+          source_lines.push("")
+        }
+        source_lines.push(
+          "### Requirement: \{clause.id} (\{clause.change.label()} · \{clause.ears_kind.label()})",
+        )
+        source_lines.push(clause.plain_text())
+      }
       {
-        summary: "ADR-0015 records why tokenization occurs before structured log writes.",
-        preview_paragraphs: [
-          "Tokenizing at the ingress boundary guarantees that downstream log shippers never observe raw Credit Card Number values.",
-          "Alternative post-processing collectors were rejected because crash dumps could still leak unmasked payloads.",
-        ],
+        summary: "EARS requirements for \{item.title} (\{item.intent}).",
+        preview_paragraphs: ReadOnlyArray::from_array(preview_paragraphs),
+        clauses,
+        source_lines: ReadOnlyArray::from_array(source_lines),
+      }
+    }
+    Adr => {
+      let summary = "Architectural decision record linked to \{item.title}."
+      let p1 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Enforcing semantic boundaries before persistence guarantees downstream stores never observe raw ",
+        ),
+        Term(Pan, "Credit Card Number", deprecated=false),
+        Plain(" values."),
+      ]
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Post-hoc log scrubbers were rejected because crash dumps could still expose unmasked payloads before collection.",
+        ),
+      ]
+      {
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
-          "# ADR-0015: Tokenize Before Log", "", "Status: Accepted", "Decision: Replace raw Credit Card Number digits before logging.",
+          "# ADR for \{item.title}",
+          "",
+          "Status: Accepted",
+          "Decision: \{spans_plain_text(p1)}",
         ],
       }
-    Kb =>
+    }
+    Kb => {
+      let summary = "Mounted platform runbook referenced by \{item.title}."
+      let p1 : ReadOnlyArray[ProseSpan] = [
+        Plain("Operators must verify zero raw "),
+        Term(Pan, "Credit Card Number", deprecated=false),
+        Plain(" matches in staging telemetry before promoting a release."),
+      ]
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain("Every redaction or deduplication trigger must emit a "),
+        Term(AuditEvent, "Redaction Audit Event", deprecated=false),
+        Plain(" to the security index."),
+      ]
       {
-        summary: "Mounted platform runbook for PCI-DSS 4.0 log handling.",
-        preview_paragraphs: [
-          "Operators must verify zero raw Credit Card Number matches in staging logs before promoting a release.",
-          "Any redaction trigger must emit a Redaction Audit Event to the security index.",
-        ],
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
-          "# PCI Logging Runbook", "", "1. Confirm zero Credit Card Number patterns in log samples.",
-          "2. Confirm Redaction Audit Event records arrive in the audit index.",
+          "# Platform Runbook (\{item.title})",
+          "",
+          "1. \{spans_plain_text(p1)}",
+          "2. \{spans_plain_text(p2)}",
         ],
       }
-    Tasks =>
+    }
+    Tasks => {
+      let summary = "Implementation and verification checklist (\{item.progress.done()}/\{item.progress.total()} complete)."
+      let p1 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Checklist status for \{item.title}: \{item.progress.done()} of \{item.progress.total()} tasks completed with score \{item.score.value()} (Grade \{item.grade().label()}).",
+        ),
+      ]
+      let p2 : ReadOnlyArray[ProseSpan] = [
+        Plain(
+          "Resolve all open Rego or Data Dictionary findings before Verify Gate approval.",
+        ),
+      ]
       {
-        summary: "Implementation and verification checklist (\{item.progress.done()}/\{item.progress.total()} complete).",
-        preview_paragraphs: [
-          "Current checklist status: \{item.progress.done()} of \{item.progress.total()} tasks completed with score \{item.score.value()} (Grade \{item.grade().label()}).",
-          "Complete all remaining tasks and resolve open Rego or dictionary warnings before Verify Gate approval.",
-        ],
+        summary,
+        preview_paragraphs: [p1, p2],
+        clauses: [],
         source_lines: [
           "# Tasks: \{item.title}",
           "",
-          "- [x] 1.1 Add gateway redaction middleware",
-          "- [x] 1.2 Emit Redaction Audit Event on match",
+          "- [x] 1.1 Implement pure boundary rules",
+          "- [x] 1.2 Record structured audit telemetry",
           if item.progress.is_complete() {
-            "- [x] 1.3 Run PCI log verification suite"
+            "- [x] 1.3 Run verification suite"
           } else {
-            "- [ ] 1.3 Run PCI log verification suite"
+            "- [ ] 1.3 Run verification suite"
           },
         ],
       }
+    }
   }
 }
 
@@ -1341,18 +2608,54 @@ pub fn MockupWorkspace::with_studio_diagram(
 }
 
 ///|
-/// Switches the Workflow Studio source format and clears any custom source
-/// draft when switching formats.
+fn MockupWorkspace::draft_for(
+  self : MockupWorkspace,
+  format : StudioFormat,
+) -> String? {
+  match self.studio_drafts.iter().find_first(pair => pair.0 == format) {
+    Some((_, text)) => Some(text)
+    None => None
+  }
+}
+
+///|
+fn MockupWorkspace::with_draft_for(
+  self : MockupWorkspace,
+  format : StudioFormat,
+  source : String,
+) -> ReadOnlyArray[(StudioFormat, String)] {
+  let next : Array[(StudioFormat, String)] = []
+  let mut replaced = false
+  for pair in self.studio_drafts {
+    if pair.0 == format {
+      next.push((format, source))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((format, source))
+  }
+  ReadOnlyArray::from_array(next)
+}
+
+///|
+/// Switches the Workflow Studio source format while preserving per-format custom
+/// drafts and updating the validation status for the newly selected format.
 pub fn MockupWorkspace::with_studio_format(
   self : MockupWorkspace,
   format : StudioFormat,
 ) -> MockupWorkspace {
-  {
-    ..self,
-    studio_format: format,
-    studio_override_source: None,
-    studio_parse_error: None,
+  let studio_parse_error = match self.draft_for(format) {
+    Some(draft) =>
+      match parse_studio_draft(format, draft) {
+        Ok(_) => None
+        Err(msg) => Some(msg)
+      }
+    None => None
   }
+  { ..self, studio_format: format, studio_parse_error, }
 }
 
 ///|
@@ -1381,60 +2684,152 @@ pub fn MockupWorkspace::toggle_extra_input(
   } else {
     ReadOnlyArray::from_array([..self.extra_inputs, (stage, extra)])
   }
-  {
-    ..self,
-    extra_inputs: next,
-    studio_override_source: None,
-    studio_parse_error: None,
+  { ..self, extra_inputs: next, studio_drafts: [], studio_parse_error: None, }
+}
+
+///|
+priv enum MermaidNode {
+  Boundary
+  Stage(StageId)
+}
+
+///|
+fn parse_mermaid_node(token : String) -> MermaidNode? {
+  match token {
+    "[*]" => Some(Boundary)
+    "Explore" => Some(Stage(Explore))
+    "Propose" => Some(Stage(Propose))
+    "SecurityGate" => Some(Stage(SecurityGate))
+    "Implement" => Some(Stage(Implement))
+    "VerifyGate" => Some(Stage(VerifyGate))
+    "Archived" => Some(Stage(Archived))
+    _ => None
   }
+}
+
+///|
+priv struct StudioParseResult {
+  has_security_gate : Bool
+  include_verify : Bool
 }
 
 ///|
 fn parse_studio_draft(
   format : StudioFormat,
   source : String,
-) -> Result[(Bool, Bool), String] {
+) -> Result[StudioParseResult, String] {
   let trimmed = source.trim()
   if trimmed.is_empty() {
     return Err("source is empty")
   }
   match format {
     Mermaid => {
-      if !trimmed.has_prefix("stateDiagram-v2") {
+      let mut saw_header = false
+      let mut has_explore = false
+      let mut has_propose = false
+      let mut has_implement = false
+      let mut has_archived = false
+      let mut has_security_gate = false
+      let mut include_verify = false
+      for raw_line in trimmed.split("\n") {
+        let line = raw_line.trim().to_owned()
+        if line.is_empty() || line.has_prefix("%%") {
+          continue
+        }
+        if !saw_header {
+          if line != "stateDiagram-v2" {
+            return Err("expected Mermaid header `stateDiagram-v2`")
+          }
+          saw_header = true
+          continue
+        }
+        let edge_part = match line.split_once(":") {
+          Some((before, _)) => before.trim().to_owned()
+          None => line
+        }
+        match edge_part.split_once("-->") {
+          None => return Err("invalid transition line `\{line}`")
+          Some((lhs_view, rhs_view)) => {
+            let lhs_raw = lhs_view.trim().to_owned()
+            let rhs_raw = rhs_view.trim().to_owned()
+            let lhs = match parse_mermaid_node(lhs_raw) {
+              Some(node) => node
+              None => return Err("unknown state `\{lhs_raw}`")
+            }
+            let rhs = match parse_mermaid_node(rhs_raw) {
+              Some(node) => node
+              None => return Err("unknown state `\{rhs_raw}`")
+            }
+            for node in [lhs, rhs] {
+              match node {
+                Stage(Explore) => has_explore = true
+                Stage(Propose) => has_propose = true
+                Stage(Implement) => has_implement = true
+                Stage(Archived) => has_archived = true
+                Stage(SecurityGate) => has_security_gate = true
+                Stage(VerifyGate) => include_verify = true
+                Boundary => ()
+              }
+            }
+          }
+        }
+      }
+      if !saw_header {
         return Err("expected Mermaid header `stateDiagram-v2`")
       }
-      if !trimmed.contains("Explore") ||
-        !trimmed.contains("Propose") ||
-        !trimmed.contains("Implement") ||
-        !trimmed.contains("Archived") {
+      if !has_explore || !has_propose || !has_implement || !has_archived {
         return Err(
-          "Mermaid workflow requires Explore, Propose, Implement, and Archived states",
+          "Mermaid workflow requires Explore, Propose, Implement, and Archived transitions",
         )
       }
-      Ok((trimmed.contains("SecurityGate"), trimmed.contains("VerifyGate")))
+      Ok({ has_security_gate, include_verify, })
     }
     BpmnXml => {
-      if !trimmed.contains("<process") || !trimmed.contains("</process>") {
+      if !trimmed.has_prefix("<process") || !trimmed.has_suffix("</process>") {
         return Err("expected BPMN `<process>...</process>` block")
       }
-      if !trimmed.contains("Explore") ||
-        !trimmed.contains("Propose") ||
-        !trimmed.contains("Implement") ||
-        !trimmed.contains("Archived") {
+      for raw_line in trimmed.split("\n") {
+        let line = raw_line.trim().to_owned()
+        if line.is_empty() {
+          continue
+        }
+        if !line.has_prefix("<") || !line.has_suffix(">") {
+          return Err("malformed BPMN XML line `\{line}`")
+        }
+      }
+      if !trimmed.contains("id=\"Explore\"") ||
+        !trimmed.contains("id=\"Propose\"") ||
+        !trimmed.contains("id=\"Implement\"") ||
+        !trimmed.contains("id=\"Archived\"") {
         return Err(
           "BPMN process requires Explore, Propose, Implement, and Archived elements",
         )
       }
-      Ok((trimmed.contains("SecurityGate"), trimmed.contains("VerifyGate")))
+      Ok({
+        has_security_gate: trimmed.contains("id=\"SecurityGate\""),
+        include_verify: trimmed.contains("id=\"VerifyGate\""),
+      })
     }
     ArtifactYaml => {
+      for raw_line in trimmed.split("\n") {
+        let line = raw_line.trim().to_owned()
+        if line.is_empty() || line.has_prefix("#") {
+          continue
+        }
+        if !line.contains(":") && !line.has_prefix("- ") {
+          return Err("invalid YAML line `\{line}`")
+        }
+      }
       if !trimmed.contains("workflow:") || !trimmed.contains("stages:") {
         return Err("expected `workflow:` and `stages:` keys")
       }
       if !trimmed.contains("propose:") || !trimmed.contains("implement:") {
         return Err("Artifact YAML requires `propose:` and `implement:` stages")
       }
-      Ok((trimmed.contains("security_gate:"), trimmed.contains("verify_gate:")))
+      Ok({
+        has_security_gate: trimmed.contains("security_gate:"),
+        include_verify: trimmed.contains("verify_gate:"),
+      })
     }
   }
 }
@@ -1468,69 +2863,108 @@ pub fn MockupWorkspace::with_studio_source(
   self : MockupWorkspace,
   source : String,
 ) -> MockupWorkspace {
+  let studio_drafts = self.with_draft_for(self.studio_format, source)
   match parse_studio_draft(self.studio_format, source) {
-    Ok((has_security_gate, include_verify)) =>
+    Ok({ has_security_gate, include_verify, }) =>
       {
         ..self,
         has_security_gate,
         include_verify,
-        studio_override_source: Some(source),
+        studio_drafts,
         studio_parse_error: None,
       }.reconcile_stages()
     Err(message) =>
-      {
-        ..self,
-        studio_override_source: Some(source),
-        studio_parse_error: Some(message),
-      }
+      { ..self, studio_drafts, studio_parse_error: Some(message), }
   }
 }
 
 ///|
-/// Resolves all open gate checks on `item_id` so transition guards pass.
+fn required_stage_artifacts(stage : StageId) -> Array[ArtifactKind] {
+  match stage {
+    Propose => [ProposalMd, DesignMd, SpecMd, TasksMd]
+    Explore => [ExploreMd]
+    SecurityGate | Implement | VerifyGate | Archived => []
+  }
+}
+
+///|
+fn ensure_clean_stage_artifacts(
+  stage : StageId,
+  existing : ReadOnlyArray[WorkflowArtifact],
+) -> ReadOnlyArray[WorkflowArtifact] {
+  let result : Array[WorkflowArtifact] = existing
+    .iter()
+    .map(a => { ..a, status: Clean, })
+    .to_array()
+  for kind in required_stage_artifacts(stage) {
+    if !result.iter().any(slot => slot.kind == kind) {
+      result.push({ kind, status: Clean, })
+    }
+  }
+  ReadOnlyArray::from_array(result)
+}
+
+///|
+/// Resolves all open gate checks on `item_id` so transition guards pass,
+/// creating any missing required stage artifacts as clean.
 pub fn MockupWorkspace::resolve_open_gates(
   self : MockupWorkspace,
   item_id : WorkflowItemId,
 ) -> MockupWorkspace {
+  let min_target = if self.min_scorecard.value() > 92 {
+    self.min_scorecard.value()
+  } else {
+    92
+  }
   let items = self.items.map(item => {
     if item.id != item_id {
       item
     } else {
-      let next_score = if item.score.value() < 92 {
-        Score::clamped(92)
+      let next_score = if item.score.value() < min_target {
+        Score::clamped(min_target)
       } else {
         item.score
       }
+      let next_progress = if item.progress.total() > 0 {
+        item.progress.complete_all()
+      } else {
+        match item.stage {
+          Propose => seed_progress(0, 3)
+          Implement | SecurityGate | VerifyGate => seed_progress(3, 3)
+          Explore | Archived => item.progress
+        }
+      }
       {
         ..item,
-        progress: item.progress.complete_all(),
+        progress: next_progress,
         warnings: WarningCount::zero(),
         score: next_score,
-        artifacts: item.artifacts.map(a => { ..a, status: Clean, }),
+        artifacts: ensure_clean_stage_artifacts(item.stage, item.artifacts),
       }
     }
   })
-  let docs = if item_id == ChgMask {
-    self.docs.map(doc => {
-      if doc.id == Spec {
-        { ..doc, score: Score::clamped(94), read: true, }
+  let docs_by_item = self.update_item_docs(item_id, doc => {
+    if doc.id == Spec {
+      let next_doc_score = if doc.score.value() < min_target {
+        Score::clamped(min_target)
       } else {
-        doc
+        doc.score
       }
-    })
-  } else {
-    self.docs
-  }
-  { ..self, items, docs, }
+      { ..doc, score: next_doc_score, read: true, }
+    } else {
+      doc
+    }
+  })
+  { ..self, items, docs_by_item, }
 }
 
 ///|
-/// Normalizes the deprecated `CC#` term on the active item (or `ChgMask`),
-/// clearing warnings and raising its spec score.
-pub fn MockupWorkspace::normalize_deprecated_term(
+/// Normalizes the deprecated `CC#` term on `target`, clearing warnings and
+/// raising its spec score without altering `selected_item`.
+fn MockupWorkspace::normalize_deprecated_term_for(
   self : MockupWorkspace,
+  target : WorkflowItemId,
 ) -> MockupWorkspace {
-  let target = self.selected_item
   let items = self.items.map(item => {
     if item.id != target {
       item
@@ -1545,34 +2979,43 @@ pub fn MockupWorkspace::normalize_deprecated_term(
         warnings: WarningCount::zero(),
         score: next_score,
         progress: item.progress.complete_all(),
-        artifacts: item.artifacts.map(a => { ..a, status: Clean, }),
+        artifacts: ensure_clean_stage_artifacts(item.stage, item.artifacts),
       }
     }
   })
-  let docs = self.docs.map(doc => {
+  let docs_by_item = self.update_item_docs(target, doc => {
     if doc.id == Spec {
       { ..doc, score: Score::clamped(94), read: true, }
     } else {
       doc
     }
   })
-  { ..self, items, docs, active_concept: Pan, }
+  { ..self, items, docs_by_item, active_concept: Pan, }
 }
 
 ///|
-/// Marks a reading packet document as read or unread.
+/// Normalizes the deprecated `CC#` term on the active item, clearing warnings
+/// and raising its spec score.
+pub fn MockupWorkspace::normalize_deprecated_term(
+  self : MockupWorkspace,
+) -> MockupWorkspace {
+  self.normalize_deprecated_term_for(self.selected_item)
+}
+
+///|
+/// Marks a reading packet document as read or unread for the selected item only.
 pub fn MockupWorkspace::toggle_doc_read(
   self : MockupWorkspace,
   doc_id : ReviewDocId,
 ) -> MockupWorkspace {
-  let docs = self.docs.map(doc => {
+  let docs_by_item = self.update_item_docs(self.selected_item, doc => {
     if doc.id == doc_id {
       { ..doc, read: !doc.read, }
     } else {
       doc
     }
   })
-  { ..self, docs, }
+  { ..self, docs_by_item, }
 }
 
 ///|
@@ -1715,7 +3158,7 @@ pub fn MockupWorkspace::with_preset(
     has_security_gate,
     include_verify,
     studio_diagram,
-    studio_override_source: None,
+    studio_drafts: [],
     studio_parse_error: None,
   }.reconcile_stages()
 }
@@ -1735,7 +3178,7 @@ pub fn MockupWorkspace::with_min_scorecard(
   {
     ..self,
     min_scorecard: clamped,
-    studio_override_source: None,
+    studio_drafts: [],
     studio_parse_error: None,
   }
 }
@@ -1757,7 +3200,7 @@ pub fn MockupWorkspace::toggle_security_gate(
     ..self,
     has_security_gate: next,
     studio_stage,
-    studio_override_source: None,
+    studio_drafts: [],
     studio_parse_error: None,
   }.reconcile_stages()
 }
@@ -1766,7 +3209,7 @@ pub fn MockupWorkspace::toggle_security_gate(
 /// Generates or returns the editable Workflow Studio source text for the active
 /// format.
 pub fn MockupWorkspace::studio_source(self : MockupWorkspace) -> String {
-  match self.studio_override_source {
+  match self.draft_for(self.studio_format) {
     Some(custom) => custom
     None =>
       match self.studio_format {
@@ -1811,6 +3254,40 @@ pub fn MockupWorkspace::studio_source(self : MockupWorkspace) -> String {
         }
       }
   }
+}
+
+///|
+/// Compact preview telemetry displayed on Line 2 of a sidebar workspace card.
+#derive(Eq, Debug)
+pub struct WorkspaceSummary {
+  active_item_title : String
+  in_flight : Int32
+  open_warnings : Int32
+  mounted_sources : Int32
+}
+
+///|
+pub extend WorkspaceSummary with Eq::{equal, not_equal}
+
+///|
+pub extend WorkspaceSummary with @debug.Debug::{to_repr}
+
+///|
+/// Projects the active preview context and compact telemetry counts for one workspace.
+pub fn MockupWorkspace::summary(self : MockupWorkspace) -> WorkspaceSummary {
+  let active_item_title = match self.selected() {
+    Some(item) => item.title
+    None => "No active change"
+  }
+  let mut in_flight : Int32 = 0
+  let mut open_warnings : Int32 = 0
+  for item in self.items {
+    if item.stage != Archived {
+      in_flight += 1
+    }
+    open_warnings += item.warnings.count()
+  }
+  { active_item_title, in_flight, open_warnings, mounted_sources: 2, }
 }
 
 ///|

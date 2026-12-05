@@ -186,6 +186,105 @@ pub fn Record::payload(self : Record) -> Json {
       )
       fields["default"] = Json::boolean(w.is_default)
     }
+    WorkspaceSource(ws) => {
+      fields["workspace"] = Json::string(ws.workspace.to_string())
+      match ws.source {
+        InTree(src) => {
+          fields["id"] = Json::string(src.id.to_string())
+          fields["name"] = Json::string(src.name.to_string())
+          fields["origin_kind"] = Json::string("in_tree")
+          fields["role"] = src.role.to_json()
+          fields["adapter"] = Json::string(src.adapter.to_string())
+          fields["location"] = src.location.to_json()
+          fields["access"] = src.access.to_json()
+          fields["path"] = Json::string(src.path)
+          match src.status {
+            Available => fields["status"] = Json::string("available")
+            EscapesWorkspace =>
+              fields["status"] = Json::string("escapes_workspace")
+            Unavailable(reason) => {
+              fields["status"] = Json::string("unavailable")
+              fields["reason"] = Json::string(reason)
+            }
+          }
+        }
+        Mounted(Resolved(m)) => {
+          fields["id"] = Json::string(m.id.to_string())
+          fields["name"] = Json::string(m.name.to_string())
+          fields["origin_kind"] = Json::string("mounted")
+          fields["role"] = m.role.to_json()
+          fields["mount_kind"] = Json::string(m.kind.to_string())
+          fields["trust"] = m.trust.to_json()
+          fields["origin"] = Json::string(m.origin.to_string())
+          fields["access"] = m.access.to_json()
+          fields["target"] = Json::string(m.target)
+          fields["path"] = Json::string(m.resolved_path)
+          match m.status {
+            Available => fields["status"] = Json::string("available")
+            Missing => fields["status"] = Json::string("missing")
+            Unavailable(reason) => {
+              fields["status"] = Json::string("unavailable")
+              fields["reason"] = Json::string(reason)
+            }
+          }
+        }
+        Mounted(Refused(m)) => {
+          fields["id"] = Json::string(m.id.to_string())
+          fields["name"] = Json::string(m.name.to_string())
+          fields["origin_kind"] = Json::string("mounted")
+          put_some(fields, "role", m.role.map(r => r.to_json()))
+          put_some(
+            fields,
+            "mount_kind",
+            m.kind.map(k => Json::string(k.to_string())),
+          )
+          fields["trust"] = m.trust.to_json()
+          fields["origin"] = Json::string(m.origin.to_string())
+          put_some(fields, "target", m.target.map(Json::string))
+          fields["status"] = Json::string("refused")
+          fields["reason"] = Json::string(@core.mount_refusal_summary(m.reason))
+          fields["refusal"] = m.reason.to_json()
+        }
+      }
+    }
+    WorkspaceSourceProblem(wp) => {
+      fields["workspace"] = Json::string(wp.workspace.to_string())
+      match wp.problem {
+        ConfigReadFailed(origin~, reason~) => {
+          fields["kind"] = Json::string("config_read_failed")
+          fields["origin"] = Json::string(origin.to_string())
+          fields["reason"] = Json::string(reason)
+        }
+        ConfigParseFailed(origin~, reason~) => {
+          fields["kind"] = Json::string("config_parse_failed")
+          fields["origin"] = Json::string(origin.to_string())
+          fields["reason"] = Json::string(reason)
+        }
+        ConfigTooLarge(origin~) => {
+          fields["kind"] = Json::string("config_too_large")
+          fields["origin"] = Json::string(origin.to_string())
+        }
+        InvalidMountName(origin~, name~, rule~) => {
+          fields["kind"] = Json::string("invalid_mount_name")
+          fields["origin"] = Json::string(origin.to_string())
+          fields["name"] = Json::string(name)
+          fields["rule"] = rule.to_json()
+        }
+      }
+    }
+    DoctorCheck(d) => {
+      fields["id"] = Json::string(d.id)
+      fields["category"] = Json::string(d.category)
+      fields["status"] = Json::string(d.status.wire_name())
+      fields["summary"] = Json::string(d.summary)
+      put_some(fields, "remediation", d.remediation.map(Json::string))
+    }
+    DoctorSummary(s) => {
+      fields["passed"] = int_json(s.passed.to_int())
+      fields["warned"] = int_json(s.warned.to_int())
+      fields["failed"] = int_json(s.failed.to_int())
+      fields["ok"] = Json::boolean(s.ok)
+    }
     Error(e) => {
       fields["message"] = Json::string(e.message)
       put_some(fields, "path", e.path.map(Json::string))

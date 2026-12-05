@@ -1,0 +1,6 @@
+import {
+  "moonrockz/rdf",
+  "moonrockz/expect",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+} for "wbtest"

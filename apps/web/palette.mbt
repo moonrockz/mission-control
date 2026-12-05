@@ -428,7 +428,7 @@ fn project_line(project : @app.Project) -> @html.Html {
 
 ///|
 /// The name, position badge, missing-folder badge (when absent), and path of one
-/// peer workspace for the palette or sidebar.
+/// peer workspace for the command palette.
 fn workspace_lines(workspace : @app.Workspace) -> @html.Html {
   let missing_badge = match workspace.folder {
     Missing =>
@@ -439,21 +439,32 @@ fn workspace_lines(workspace : @app.Workspace) -> @html.Html {
       )
     Present => @html.nothing
   }
+  let pos_class = match workspace.position {
+    OnLine(..) | Unborn(..) => "mc-tree-glyph mc-glyph-branch"
+    Detached(..) => "mc-tree-glyph mc-glyph-warn"
+    Unversioned => "mc-tree-glyph"
+  }
   @html.span(
     style=["display:flex;flex-direction:column;gap:0.125rem;min-width:0"],
     [
       @html.span(
-        style=["display:flex;align-items:center;gap:0.5rem;min-width:0"],
+        style=["display:flex;align-items:center;gap:0.45rem;min-width:0"],
         [
+          @html.span(
+            class=pos_class,
+            position_glyph(workspace.position, size=Md),
+          ),
           @html.span(
             class="mc-cut",
             style=["flex:0 1 auto;font-weight:500"],
-            workspace.name.to_string(),
+            workspace_primary_label(workspace),
           ),
           @html.span(
-            class="mc-chip-tag",
-            style=["flex:none;font-size:0.6875rem;padding:0.0625rem 0.375rem"],
-            workspace_position_label(workspace.position),
+            class="mc-cut",
+            style=[
+              "flex:0 2 auto;font-family:var(--mc-mono);font-size:0.75rem;color:var(--rui-muted-foreground)",
+            ],
+            workspace.name.to_string(),
           ),
           missing_badge,
         ],

@@ -858,3 +858,585 @@ async test "list_workspaces publishes workspaces_changed on branch or availabili
     })
   })
 }
+
+///|
+async test "list_workspace_sources composes real in-tree and configured mounts and refuses unknown IDs" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("payments")
+    @fs.mkdir(below(ws_dir, "openspec"))
+    let shared_dir = below(ws_dir, "shared")
+    @fs.mkdir(shared_dir)
+    @fs.mkdir(below(shared_dir, "glossary"))
+    let org_kb = case.make("org-kb")
+    let user_cfg_dir = case.make("user-cfg")
+    @fs.write_file(
+      below(user_cfg_dir, "mission-control.toml"),
+      (
+        $|[workspace.mounts.org-kb]
+        $|kind = "folder"
+        $|role = "knowledge-base"
+        $|path = "\{org_kb.replace_all(old="\\", new="\\\\")}"
+        $|
+      ),
+    )
+    @fs.write_file(
+      below(ws_dir, "mission-control.toml"),
+      (
+        #|[workspace.mounts.glossary]
+        #|kind = "folder"
+        #|role = "dictionary"
+        #|path = "shared/glossary"
+        #|
+        #|[workspace.mounts.escape]
+        #|kind = "folder"
+        #|role = "knowledge-base"
+        #|path = "../secrets"
+      ),
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("payments"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: Some(
+        @core.FolderPath::FolderPath(user_cfg_dir, platform),
+      ),
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let req : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let reply : @app.WorkspaceSources = @json.from_json(
+        app.call(@app.list_workspace_sources.name(), req.to_json()),
+      )
+      assert_eq(reply.workspace, ws_id)
+      assert_eq(reply.problems.length(), 0)
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is InTree(src) &&
+          src.name.to_string() == "openspec" &&
+          src.status == Available
+        }),
+      )
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Mounted(Resolved(m)) &&
+          m.name.to_string() == "org-kb" &&
+          m.status == Available
+        }),
+      )
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Mounted(Resolved(m)) &&
+          m.name.to_string() == "glossary" &&
+          m.status == Available
+        }),
+      )
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Mounted(Refused(m)) &&
+          m.name.to_string() == "escape" &&
+          m.reason is InvalidPath(InvalidTreePath(rule=PathTraversal, ..))
+        }),
+      )
+      // Unknown workspace URN is refused naming the URN.
+      let unknown_ws = @app.WorkspaceId::WorkspaceId("urn:mc:ws:nope-deadbeef")
+      let bad_ws_req : @app.WorkspaceRef = {
+        project: proj_id,
+        workspace: unknown_ws,
+      }
+      let ws_err : Result[Json, Error] = Ok(
+        app.call(@app.list_workspace_sources.name(), bad_ws_req.to_json()),
+      ) catch {
+        err => Err(err)
+      }
+      guard ws_err is Err(Refusal(msg)) else {
+        fail("expected Refusal for unknown workspace")
+      }
+      assert_true(msg.contains("urn:mc:ws:nope-deadbeef"))
+      // Unknown project URN is refused naming the URN.
+      let unknown_proj = @app.ProjectId::ProjectId("urn:mc:proj:nope-deadbeef")
+      let bad_proj_req : @app.WorkspaceRef = {
+        project: unknown_proj,
+        workspace: ws_id,
+      }
+      let proj_err : Result[Json, Error] = Ok(
+        app.call(@app.list_workspace_sources.name(), bad_proj_req.to_json()),
+      ) catch {
+        err => Err(err)
+      }
+      guard proj_err is Err(Refusal(pmsg)) else {
+        fail("expected Refusal for unknown project")
+      }
+      assert_true(pmsg.contains("urn:mc:proj:nope-deadbeef"))
+    })
+  })
+}
+
+///|
+async test "list_workspace_sources skips in-tree discovery and returns trusted mounts when workspace is missing" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let missing_dir = below(case.folder, "vanished")
+    let org_kb = case.make("org-kb")
+    let user_cfg_dir = case.make("user-cfg")
+    @fs.write_file(
+      below(user_cfg_dir, "mission-control.toml"),
+      (
+        $|[workspace.mounts.org-kb]
+        $|kind = "folder"
+        $|role = "knowledge-base"
+        $|path = "\{org_kb.replace_all(old="\\", new="\\\\")}"
+        $|
+      ),
+    )
+    let ws_path = @core.FolderPath::FolderPath(missing_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("vanished"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: Some(
+        @core.FolderPath::FolderPath(user_cfg_dir, platform),
+      ),
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let req : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let reply : @app.WorkspaceSources = @json.from_json(
+        app.call(@app.list_workspace_sources.name(), req.to_json()),
+      )
+      assert_false(reply.sources.iter().any(s => s is InTree(_)))
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Mounted(Resolved(m)) &&
+          m.name.to_string() == "org-kb" &&
+          m.status == Available
+        }),
+      )
+    })
+  })
+}
+
+///|
+async test "list_workspace_intent parses live openspec changes and specs from disk" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("live-intent")
+    let os_dir = below(ws_dir, "openspec")
+    let changes_dir = below(os_dir, "changes")
+    let chg_dir = below(changes_dir, "add-live-audit")
+    let specs_sub = below(chg_dir, "specs")
+    let audit_spec = below(specs_sub, "audit")
+    let main_specs = below(os_dir, "specs")
+    let cli_spec = below(main_specs, "cli")
+    @fs.mkdir(os_dir)
+    @fs.mkdir(changes_dir)
+    @fs.mkdir(chg_dir)
+    @fs.mkdir(specs_sub)
+    @fs.mkdir(audit_spec)
+    @fs.mkdir(main_specs)
+    @fs.mkdir(cli_spec)
+    @fs.write_file(
+      below(chg_dir, "proposal.md"),
+      "# Change Proposal: Live Audit Trail\n\nRecord real workspace changes.\n",
+    )
+    @fs.write_file(
+      below(chg_dir, "design.md"),
+      "# Design: Live Audit\n\nPure event log.\n",
+    )
+    @fs.write_file(
+      below(audit_spec, "spec.md"),
+      "# Audit Spec\n\n## ADDED Requirements\n\n### Requirement: Log mutations\nThe server SHALL log mutations.\n\n#### Scenario: Mutation logged\n- **WHEN** a user edits a document\n- **THEN** an entry is written\n",
+    )
+    @fs.write_file(
+      below(chg_dir, "tasks.md"),
+      "# Tasks\n\n- [x] 1.1 Add core type\n- [ ] 1.2 Add UI view\n",
+    )
+    @fs.write_file(
+      below(cli_spec, "spec.md"),
+      "# CLI Spec\n\n## Requirements\n\n### Requirement: Help\nThe CLI SHALL print help.\n",
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("live-intent"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let req : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let reply : @app.WorkspaceIntent = @json.from_json(
+        app.call(@app.list_workspace_intent.name(), req.to_json()),
+      )
+      assert_eq(reply.workspace, ws_id)
+      assert_eq(reply.items.length(), 1)
+      let item = reply.items[0]
+      assert_eq(item.slug, "add-live-audit")
+      assert_eq(item.title, "Live Audit Trail")
+      assert_eq(item.stage, "implement")
+      assert_eq(item.task_progress.completed, 1)
+      assert_eq(item.task_progress.total, 2)
+      assert_eq(item.packet.documents.length(), 4)
+      assert_eq(reply.specs.length(), 1)
+      assert_eq(reply.specs[0].title, "CLI Spec")
+    })
+  })
+}
+
+///|
+async test "list_workspace_dictionary and add_dictionary_concept persist Turtle and audit prose" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("live-dict")
+    let org_dict = case.make("org-dict")
+    @fs.write_file(
+      below(org_dict, "org.ttl"),
+      (
+        #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+        #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+        #|@prefix org: <https://org.example/dict/> .
+        #|org:pan a skos:Concept ;
+        #|  skos:prefLabel "Credit Card Number (PAN)" ;
+        #|  skos:definition "Primary Account Number." .
+        #|org:cc-old a skos:Concept ;
+        #|  skos:prefLabel "CC#" ;
+        #|  owl:deprecated true ;
+        #|  skos:related org:pan .
+      ),
+    )
+    let user_cfg_dir = case.make("user-cfg")
+    @fs.write_file(
+      below(user_cfg_dir, "mission-control.toml"),
+      (
+        $|[workspace.mounts.org-dict]
+        $|kind = "folder"
+        $|role = "dictionary"
+        $|path = "\{org_dict.replace_all(old="\\", new="\\\\")}"
+        $|
+      ),
+    )
+    let chg_dir = below(below(below(ws_dir, "openspec"), "changes"), "redact")
+    @fs.mkdir(below(ws_dir, "openspec"))
+    @fs.mkdir(below(below(ws_dir, "openspec"), "changes"))
+    @fs.mkdir(chg_dir)
+    @fs.write_file(
+      below(chg_dir, "proposal.md"),
+      "# Redact Logs\n\nNever print raw CC# values.\n",
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("live-dict"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: Some(
+        @core.FolderPath::FolderPath(user_cfg_dir, platform),
+      ),
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let ws_ref : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let initial : @app.WorkspaceDictionary = @json.from_json(
+        app.call(@app.list_workspace_dictionary.name(), ws_ref.to_json()),
+      )
+      assert_eq(initial.graphs.length(), 1)
+      assert_eq(initial.graphs[0].access, ReadOnly)
+      assert_eq(initial.concepts.length(), 2)
+      assert_eq(initial.findings.length(), 1)
+      assert_eq(initial.findings[0].term, "CC#")
+      // Add a new local concept and verify it persists to .mission-control/dictionary/local.ttl.
+      let add_req : @app.AddDictionaryConcept = {
+        workspace: ws_ref,
+        pref_label: "Merchant Account",
+        definition: "Settlement account for a registered merchant.",
+        alt_labels: ["Merchant ID"],
+      }
+      let after_add : @app.WorkspaceDictionary = @json.from_json(
+        app.call(@app.add_dictionary_concept.name(), add_req.to_json()),
+      )
+      assert_eq(after_add.graphs.length(), 2)
+      assert_eq(after_add.concepts.length(), 3)
+      assert_true(
+        after_add.concepts.iter().any(c => c.pref_label == "Merchant Account"),
+      )
+      assert_true(
+        @fs.exists(
+          below(
+            below(below(ws_dir, ".mission-control"), "dictionary"),
+            "local.ttl",
+          ),
+        ),
+      )
+    })
+  })
+}
+
+///|
+async test "evaluate_workspace_sdlc and save_workspace_workflow evaluate Rego gates and persist workflow.toml" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("live-sdlc")
+    let chg_dir = below(
+      below(below(ws_dir, "openspec"), "changes"),
+      "add-audit",
+    )
+    @fs.mkdir(below(ws_dir, "openspec"))
+    @fs.mkdir(below(below(ws_dir, "openspec"), "changes"))
+    @fs.mkdir(chg_dir)
+    @fs.write_file(
+      below(chg_dir, "proposal.md"),
+      "# Add Audit\n\nRecord every event cleanly.\n\nDetails line.\n",
+    )
+    @fs.write_file(
+      below(chg_dir, "design.md"),
+      "# Design\n\nPure event log.\n\nDetails line.\n",
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("live-sdlc"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let ws_ref : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let eval1 : @app.WorkspaceSdlc = @json.from_json(
+        app.call(@app.evaluate_workspace_sdlc.name(), ws_ref.to_json()),
+      )
+      assert_eq(eval1.rollup_score, 100)
+      assert_eq(eval1.rollup_grade, "A")
+      assert_eq(eval1.evaluations.length(), 1)
+      assert_true(eval1.evaluations[0].gates_passed)
+
+      // Persist workflow.toml with regulated preset and floor 92.
+      let save_req : @app.SaveWorkspaceWorkflow = {
+        workspace: ws_ref,
+        preset: "regulated-bpmn-v1",
+        min_scorecard: 92,
+        require_security_gate: true,
+      }
+      let eval2 : @app.WorkspaceSdlc = @json.from_json(
+        app.call(@app.save_workspace_workflow.name(), save_req.to_json()),
+      )
+      assert_eq(eval2.workflow.preset, "regulated-bpmn-v1")
+      assert_eq(eval2.workflow.min_scorecard, 92)
+      assert_true(eval2.workflow.require_security_gate)
+      assert_true(
+        @fs.exists(below(below(ws_dir, ".mission-control"), "workflow.toml")),
+      )
+    })
+  })
+}
+
+///|
+async test "create_workspace, rename_workspace, reset_workspace, and delete_workspace manage real Git worktrees" {
+  with_case(async fn(case) {
+    let repo_dir = case.make("lifecycle-repo")
+    let run_git = async fn(args : Array[String]) {
+      let (code, _, _) = @process.collect_output("git", args, cwd=repo_dir)
+      assert_eq(code, 0)
+    }
+    run_git(["init", "-b", "main"])
+    run_git(["config", "user.email", "test@example.com"])
+    run_git(["config", "user.name", "Test User"])
+    @fs.write_file(below(repo_dir, "README.md"), "# Lifecycle Repo\n")
+    run_git(["add", "README.md"])
+    run_git(["commit", "-m", "init"])
+    let wt_dir = below(case.folder, "lifecycle-wt")
+    @async.with_task_group(async fn(group) {
+      let events : Array[(String, Json)] = []
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        @core.ProjectList::empty(),
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        publish=(name, payload) => events.push((name, payload)),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let add_req : @app.AddProject = {
+        path: repo_dir,
+        title: None,
+        caption: None,
+      }
+      let added : @app.AddedProject = @json.from_json(
+        app.call(@app.add_project.name(), add_req.to_json()),
+      )
+      let proj_id = added.project.id
+      // Create linked worktree on feat/billing.
+      let create_req : @app.CreateWorkspace = {
+        project: proj_id,
+        path: wt_dir,
+        branch: "feat/billing",
+        start_point: None,
+      }
+      let created : @app.WorkspaceMutation = @json.from_json(
+        app.call(@app.create_workspace.name(), create_req.to_json()),
+      )
+      assert_eq(created.action, "create")
+      guard created.workspace is Some(wt_id) else {
+        fail("expected created workspace ID")
+      }
+      // Rename branch to feat/billing-v2.
+      let rename_req : @app.RenameWorkspace = {
+        workspace: { project: proj_id, workspace: wt_id, },
+        new_branch: "feat/billing-v2",
+      }
+      let renamed : @app.WorkspaceMutation = @json.from_json(
+        app.call(@app.rename_workspace.name(), rename_req.to_json()),
+      )
+      assert_eq(renamed.action, "rename")
+      // Dirty reset without hard=true is refused.
+      @fs.write_file(below(wt_dir, "README.md"), "# Dirty Edit\n")
+      let soft_reset : @app.ResetWorkspace = {
+        workspace: { project: proj_id, workspace: wt_id, },
+        target: None,
+        hard: false,
+      }
+      let refused_soft : Result[Json, Error] = Ok(
+        app.call(@app.reset_workspace.name(), soft_reset.to_json()),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(refused_soft is Err(Refusal(_)))
+      // Hard reset succeeds and restores file.
+      let hard_reset : @app.ResetWorkspace = {
+        workspace: { project: proj_id, workspace: wt_id, },
+        target: None,
+        hard: true,
+      }
+      let reset_ok : @app.WorkspaceMutation = @json.from_json(
+        app.call(@app.reset_workspace.name(), hard_reset.to_json()),
+      )
+      assert_eq(reset_ok.action, "reset")
+      // Deleting the default workspace is refused.
+      guard reset_ok.workspaces is Populated(set) else {
+        fail("expected Populated workspaces")
+      }
+      let bad_del : @app.DeleteWorkspace = {
+        workspace: { project: proj_id, workspace: set.default_id(), },
+        force: false,
+      }
+      let refused_default : Result[Json, Error] = Ok(
+        app.call(@app.delete_workspace.name(), bad_del.to_json()),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(refused_default is Err(Refusal(_)))
+      // Deleting the linked worktree succeeds.
+      let del_req : @app.DeleteWorkspace = {
+        workspace: { project: proj_id, workspace: wt_id, },
+        force: false,
+      }
+      let deleted : @app.WorkspaceMutation = @json.from_json(
+        app.call(@app.delete_workspace.name(), del_req.to_json()),
+      )
+      assert_eq(deleted.action, "delete")
+      assert_true(events.iter().any(e => e.0 == "workspaces_changed"))
+    })
+  })
+}

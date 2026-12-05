@@ -81,11 +81,20 @@ test "project is a noun with four verbs" {
 }
 
 ///|
-test "workspace is a noun with two verbs" {
-  let verbs : Array[Command] = [Workspace(List), Workspace(Show)]
+test "workspace is a noun with seven verbs" {
+  let verbs : Array[Command] = [
+    Workspace(List),
+    Workspace(Show),
+    Workspace(Sources),
+    Workspace(Create),
+    Workspace(Rename),
+    Workspace(Reset),
+    Workspace(Delete),
+  ]
   assert_eq(Noun::Workspace.commands(), verbs)
   assert_eq(verbs.map(command => command.path_text()), [
-    "workspace list", "workspace show",
+    "workspace list", "workspace show", "workspace sources", "workspace create",
+    "workspace rename", "workspace reset", "workspace delete",
   ])
   inspect(
     Command::Command("workspace list").proton_id(),
@@ -95,9 +104,32 @@ test "workspace is a noun with two verbs" {
     Command::Command("workspace show").proton_id(),
     content="mission-control.workspace.show",
   )
+  inspect(
+    Command::Command("workspace sources").proton_id(),
+    content="mission-control.workspace.sources",
+  )
+  inspect(
+    Command::Command("workspace create").proton_id(),
+    content="mission-control.workspace.create",
+  )
+  inspect(
+    Command::Command("workspace rename").proton_id(),
+    content="mission-control.workspace.rename",
+  )
+  inspect(
+    Command::Command("workspace reset").proton_id(),
+    content="mission-control.workspace.reset",
+  )
+  inspect(
+    Command::Command("workspace delete").proton_id(),
+    content="mission-control.workspace.delete",
+  )
   let (command, rest) = Command::parse(["workspace", "show", "billing"])
   assert_eq(command, Workspace(Show))
   assert_eq(rest.iter().collect(), ["billing"])
+  let (src_cmd, src_rest) = Command::parse(["workspace", "sources", "billing"])
+  assert_eq(src_cmd, Workspace(Sources))
+  assert_eq(src_rest.iter().collect(), ["billing"])
 }
 
 ///|
@@ -110,7 +142,7 @@ test "the commands without a noun end the help" {
     .collect(),
     [
       "web", "desktop", "desktop install", "desktop update", "status", "stop", "serve",
-      "help", "version",
+      "doctor", "help", "version",
     ],
   )
 }

@@ -3,12 +3,28 @@ package "moonrockz/mission-control-server/core"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/intent",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/moon-lander-config",
 }
 
 // Values
+pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent) -> ReadOnlyArray[@app.WireTermAuditFinding]
+
+pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem]) -> Inquiry[DomainWorkspaceSources]
+
+pub fn default_document_scorers() -> Array[&DocumentScorer]
+
+pub fn default_intent_adapters() -> Array[&@intent.IntentAdapter]
+
+pub fn default_mount_providers() -> MountProviders
+
 pub fn default_project_title(Anchor) -> @app.ProjectTitle
+
+pub fn default_source_adapters() -> SourceAdapters
+
+pub fn default_workflow_config() -> @app.WireWorkflowConfig
 
 pub fn default_workspace_name(FolderPath) -> @app.WorkspaceName
 
@@ -18,23 +34,63 @@ pub fn desktop_program(FolderPath) -> FolderPath
 
 pub let desktop_variable : String
 
+pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.WorkspaceDictionary, @app.WireWorkflowConfig, scorers? : Array[&DocumentScorer], initial_notes? : Array[String]) -> @app.WorkspaceSdlc
+
 pub fn fnv1a_32_hex(String) -> String
 
 pub fn format_utc_timestamp(@app.UnixMillis) -> String
+
+pub fn git_create_worktree(FolderPath, String, String, start_point? : String?) -> Inquiry[LifecycleOutcome]
+
+pub fn git_delete_worktree(FolderPath, FolderPath, force? : Bool) -> Inquiry[LifecycleOutcome]
+
+pub fn git_rename_worktree(FolderPath, String) -> Inquiry[LifecycleOutcome]
+
+pub fn git_reset_worktree(FolderPath, target? : String?, hard? : Bool) -> Inquiry[LifecycleOutcome]
+
+pub fn inspect_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[@app.WorkspaceDictionary]
+
+pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[&@intent.IntentAdapter]) -> Inquiry[@app.WorkspaceIntent]
+
+pub fn inspect_workspace_sdlc(@app.WorkspaceId, FolderPath, @app.WorkspaceIntent, @app.WorkspaceDictionary) -> Inquiry[@app.WorkspaceSdlc]
+
+pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> @app.WorkspaceIntent
+
+pub fn is_workspace_mount_key(String) -> Bool
 
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
 pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
 
+pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
+
+pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : String, alt_labels? : ReadOnlyArray[String]) -> String raise DictionaryConceptError
+
+pub fn mount_refusal_summary(@app.MountRefusalReason) -> String
+
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
 
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
 
+pub fn parse_workflow_toml(String, origin? : String) -> (@app.WireWorkflowConfig, Array[String])
+
 pub fn project_id_of(Anchor) -> @app.ProjectId
+
+pub fn score_document(@app.WirePacketDocument, @app.WorkspaceDictionary, scorers? : Array[&DocumentScorer]) -> @app.WireDocumentScorecard
+
+pub fn score_to_grade(Int32) -> String
+
+pub fn serialize_workflow_toml(preset~ : String, min_scorecard~ : Int32, require_security_gate~ : Bool) -> String raise WorkflowConfigError
 
 pub fn set_cookie(CookieName, Secret) -> String
 
 pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
+
+pub fn source_id_in_tree(@app.WorkspaceId, @app.AdapterId, @app.SourceName, @app.InTreeLocation) -> @app.SourceId
+
+pub fn source_id_mounted(@app.WorkspaceId, @app.TrustTier, @app.MountKind?, @app.SourceName) -> @app.SourceId
+
+pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -52,12 +108,39 @@ pub(all) suberror BaseFolderError {
 pub fn BaseFolderError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror DictionaryConceptError {
+  EmptyLabel
+  EmptyDefinition
+  ExistingTurtleInvalid(String)
+}
+pub fn DictionaryConceptError::equal(Self, Self) -> Bool
+pub fn DictionaryConceptError::message(Self) -> String
+pub fn DictionaryConceptError::not_equal(Self, Self) -> Bool
+pub fn DictionaryConceptError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DuplicateAdapter {
+  DuplicateAdapter(@app.AdapterId)
+}
+pub fn DuplicateAdapter::equal(Self, Self) -> Bool
+pub fn DuplicateAdapter::not_equal(Self, Self) -> Bool
+pub fn DuplicateAdapter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror DuplicateBackend {
   DuplicateBackend(@app.BackendId)
 }
 pub fn DuplicateBackend::equal(Self, Self) -> Bool
 pub fn DuplicateBackend::not_equal(Self, Self) -> Bool
 pub fn DuplicateBackend::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DuplicateMountProvider {
+  DuplicateMountProvider(@app.MountKind)
+}
+pub fn DuplicateMountProvider::equal(Self, Self) -> Bool
+pub fn DuplicateMountProvider::not_equal(Self, Self) -> Bool
+pub fn DuplicateMountProvider::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror FolderPathError {
@@ -151,6 +234,16 @@ pub fn UnknownProject::equal(Self, Self) -> Bool
 pub fn UnknownProject::not_equal(Self, Self) -> Bool
 pub fn UnknownProject::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkflowConfigError {
+  InvalidPreset(String)
+  ScorecardOutOfRange(Int32)
+}
+pub fn WorkflowConfigError::equal(Self, Self) -> Bool
+pub fn WorkflowConfigError::message(Self) -> String
+pub fn WorkflowConfigError::not_equal(Self, Self) -> Bool
+pub fn WorkflowConfigError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum Admission {
@@ -203,6 +296,16 @@ pub fn Checkout::not_equal(Self, Self) -> Bool
 pub fn Checkout::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ConfinedTier {
+  Project
+  Local
+}
+pub fn ConfinedTier::equal(Self, Self) -> Bool
+pub fn ConfinedTier::not_equal(Self, Self) -> Bool
+pub fn ConfinedTier::to_repr(Self) -> @debug.Repr
+pub fn ConfinedTier::to_trust_tier(Self) -> @app.TrustTier
+
+#derive(Eq, @debug.Debug)
 type CookieName
 pub fn CookieName::CookieName(@app.InstanceName, Port) -> Self
 pub fn CookieName::equal(Self, Self) -> Bool
@@ -220,6 +323,18 @@ pub fn DerivedMetadata::not_equal(Self, Self) -> Bool
 pub fn DerivedMetadata::or_else(Self, Self) -> Self
 pub fn DerivedMetadata::to_repr(Self) -> @debug.Repr
 
+pub struct DictionaryHygieneScorer {
+}
+pub fn DictionaryHygieneScorer::DictionaryHygieneScorer() -> Self
+pub impl DocumentScorer for DictionaryHygieneScorer
+
+pub struct DictionarySourceAdapter {
+}
+pub fn DictionarySourceAdapter::DictionarySourceAdapter() -> Self
+pub fn DictionarySourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
+pub fn DictionarySourceAdapter::id(Self) -> @app.AdapterId
+pub impl SourceAdapter for DictionarySourceAdapter
+
 #derive(Eq, @debug.Debug)
 pub(all) enum DomainEvent {
   ProjectAdmitted(@app.ProjectId, @app.AddedTarget)
@@ -232,6 +347,32 @@ pub fn DomainEvent::not_equal(Self, Self) -> Bool
 pub fn DomainEvent::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DomainInTreeSource {
+  id : @app.SourceId
+  name : @app.SourceName
+  adapter : @app.AdapterId
+  role : @app.SourceRole
+  location : @app.InTreeLocation
+  path : FolderPath
+  access : @app.SourceAccess
+  status : @app.InTreeStatus
+}
+pub fn DomainInTreeSource::equal(Self, Self) -> Bool
+pub fn DomainInTreeSource::not_equal(Self, Self) -> Bool
+pub fn DomainInTreeSource::to_repr(Self) -> @debug.Repr
+pub fn DomainInTreeSource::to_wire(Self) -> @app.InTreeSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DomainMountedSource {
+  Resolved(DomainResolvedMount)
+  Refused(DomainRefusedMount)
+}
+pub fn DomainMountedSource::equal(Self, Self) -> Bool
+pub fn DomainMountedSource::not_equal(Self, Self) -> Bool
+pub fn DomainMountedSource::to_repr(Self) -> @debug.Repr
+pub fn DomainMountedSource::to_wire(Self) -> @app.MountedSource
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DomainProjectWorkspaces {
   Empty
   Populated(DomainWorkspaceSet)
@@ -241,6 +382,40 @@ pub fn DomainProjectWorkspaces::equal(Self, Self) -> Bool
 pub fn DomainProjectWorkspaces::not_equal(Self, Self) -> Bool
 pub fn DomainProjectWorkspaces::to_repr(Self) -> @debug.Repr
 pub fn DomainProjectWorkspaces::to_wire(Self) -> @app.ProjectWorkspaces
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DomainRefusedMount {
+  id : @app.SourceId
+  name : @app.SourceName
+  kind : @app.MountKind?
+  role : @app.SourceRole?
+  target : String?
+  trust : @app.TrustTier
+  origin : @app.ConfigOrigin
+  reason : @app.MountRefusalReason
+}
+pub fn DomainRefusedMount::equal(Self, Self) -> Bool
+pub fn DomainRefusedMount::not_equal(Self, Self) -> Bool
+pub fn DomainRefusedMount::to_repr(Self) -> @debug.Repr
+pub fn DomainRefusedMount::to_wire(Self) -> @app.RefusedMount
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DomainResolvedMount {
+  id : @app.SourceId
+  name : @app.SourceName
+  kind : @app.MountKind
+  role : @app.SourceRole
+  target : MountTarget
+  resolved_root : FolderPath
+  access : @app.SourceAccess
+  trust : @app.TrustTier
+  origin : @app.ConfigOrigin
+  status : @app.ResolvedMountStatus
+}
+pub fn DomainResolvedMount::equal(Self, Self) -> Bool
+pub fn DomainResolvedMount::not_equal(Self, Self) -> Bool
+pub fn DomainResolvedMount::to_repr(Self) -> @debug.Repr
+pub fn DomainResolvedMount::to_wire(Self) -> @app.ResolvedMount
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DomainWorkspace {
@@ -270,6 +445,32 @@ pub fn DomainWorkspaceSet::to_wire(Self) -> @app.WorkspaceSet
 pub fn DomainWorkspaceSet::workspaces(Self) -> ReadOnlyArray[DomainWorkspace]
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DomainWorkspaceSource {
+  InTree(DomainInTreeSource)
+  Mounted(DomainMountedSource)
+}
+pub fn DomainWorkspaceSource::equal(Self, Self) -> Bool
+pub fn DomainWorkspaceSource::not_equal(Self, Self) -> Bool
+pub fn DomainWorkspaceSource::to_repr(Self) -> @debug.Repr
+pub fn DomainWorkspaceSource::to_wire(Self) -> @app.WorkspaceSource
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DomainWorkspaceSources {
+  workspace : @app.WorkspaceId
+  sources : ReadOnlyArray[DomainWorkspaceSource]
+  problems : ReadOnlyArray[@app.SourceProblem]
+}
+pub fn DomainWorkspaceSources::equal(Self, Self) -> Bool
+pub fn DomainWorkspaceSources::not_equal(Self, Self) -> Bool
+pub fn DomainWorkspaceSources::to_repr(Self) -> @debug.Repr
+pub fn DomainWorkspaceSources::to_wire(Self) -> @app.WorkspaceSources
+
+pub struct EarsConformanceScorer {
+}
+pub fn EarsConformanceScorer::EarsConformanceScorer() -> Self
+pub impl DocumentScorer for EarsConformanceScorer
+
+#derive(Eq, @debug.Debug)
 pub struct Entry {
   id : @app.ProjectId
   anchor : Anchor
@@ -288,6 +489,27 @@ pub fn Entry::not_equal(Self, Self) -> Bool
 pub fn Entry::reconcile(Self, Observation) -> (Self, DomainProjectWorkspaces, ReadOnlyArray[DomainEvent])
 pub fn Entry::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum EvaluatedMount {
+  Accepted(MountSpec)
+  Refused(DomainRefusedMount)
+}
+pub fn EvaluatedMount::equal(Self, Self) -> Bool
+pub fn EvaluatedMount::not_equal(Self, Self) -> Bool
+pub fn EvaluatedMount::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FileText {
+  Found(String)
+  Missing
+  TooLarge
+  TimedOut
+  Failed(String)
+}
+pub fn FileText::equal(Self, Self) -> Bool
+pub fn FileText::not_equal(Self, Self) -> Bool
+pub fn FileText::to_repr(Self) -> @debug.Repr
+
 pub(all) struct FnMetadataDeriver((Located) -> Inquiry[DerivedMetadata])
 pub fn FnMetadataDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FnMetadataDeriver
@@ -298,6 +520,7 @@ pub fn FolderPath::FolderPath(String, Platform) -> Self raise FolderPathError
 pub fn FolderPath::canonical_key(Self) -> String
 pub fn FolderPath::contains(Self, Self) -> Bool
 pub fn FolderPath::equal(Self, Self) -> Bool
+pub fn FolderPath::join_tree(Self, @app.TreePath) -> Self
 pub fn FolderPath::name(Self) -> String
 pub fn FolderPath::not_equal(Self, Self) -> Bool
 pub fn FolderPath::parent(Self) -> Self?
@@ -322,11 +545,25 @@ pub fn Grant::equal(Self, Self) -> Bool
 pub fn Grant::not_equal(Self, Self) -> Bool
 pub fn Grant::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct HostEnv {
+  platform : Platform
+  system_config_dir : FolderPath?
+  user_config_dir : FolderPath?
+  env_vars : ReadOnlyArray[(String, String)]
+}
+pub fn HostEnv::empty(Platform) -> Self
+pub fn HostEnv::equal(Self, Self) -> Bool
+pub fn HostEnv::not_equal(Self, Self) -> Bool
+pub fn HostEnv::to_repr(Self) -> @debug.Repr
+
 pub(all) enum Inquiry[T] {
   Done(T)
   Run(ToolCall, (ToolAnswer) -> Inquiry[T])
   Look(FolderPath, (Looked) -> Inquiry[T])
   Names(FolderPath, (Listing) -> Inquiry[T])
+  ReadFile(FolderPath, (FileText) -> Inquiry[T])
+  RealPath(FolderPath, (RealPathAnswer) -> Inquiry[T])
 }
 pub fn[T, U] Inquiry::map(Self[T], (T) -> U) -> Self[U]
 pub fn[T, U] Inquiry::then(Self[T], (T) -> Self[U]) -> Self[U]
@@ -343,6 +580,15 @@ pub fn InstanceFolder::platform(Self) -> Platform
 pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LifecycleOutcome {
+  Succeeded(String)
+  Refused(String)
+}
+pub fn LifecycleOutcome::equal(Self, Self) -> Bool
+pub fn LifecycleOutcome::not_equal(Self, Self) -> Bool
+pub fn LifecycleOutcome::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type Links
@@ -362,6 +608,13 @@ pub(all) enum Listing {
 pub fn Listing::equal(Self, Self) -> Bool
 pub fn Listing::not_equal(Self, Self) -> Bool
 pub fn Listing::to_repr(Self) -> @debug.Repr
+
+pub struct LocalFolderMountProvider {
+}
+pub fn LocalFolderMountProvider::LocalFolderMountProvider() -> Self
+pub fn LocalFolderMountProvider::kind(Self) -> @app.MountKind
+pub fn LocalFolderMountProvider::resolve(Self, @app.WorkspaceId, WorkspaceRoot, MountSpec) -> Inquiry[DomainMountedSource]
+pub impl MountProvider for LocalFolderMountProvider
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Located {
@@ -392,6 +645,68 @@ pub fn MetadataDerivers::folder_only() -> Self
 pub fn MetadataDerivers::resolve(Self, Located, explicit~ : DerivedMetadata) -> Inquiry[(@app.ProjectTitle, @app.ProjectCaption?)]
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MountConfigDiagnostic {
+  key : String
+  origin : @app.ConfigOrigin
+  message : String
+}
+pub fn MountConfigDiagnostic::equal(Self, Self) -> Bool
+pub fn MountConfigDiagnostic::not_equal(Self, Self) -> Bool
+pub fn MountConfigDiagnostic::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MountConfigResult {
+  mounts : ReadOnlyArray[EvaluatedMount]
+  problems : ReadOnlyArray[@app.SourceProblem]
+  warnings : ReadOnlyArray[MountConfigDiagnostic]
+  errors : ReadOnlyArray[MountConfigDiagnostic]
+}
+pub fn MountConfigResult::equal(Self, Self) -> Bool
+pub fn MountConfigResult::not_equal(Self, Self) -> Bool
+pub fn MountConfigResult::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MountGrant {
+  Confined(tier~ : ConfinedTier, target~ : @app.TreePath)
+  Trusted(tier~ : TrustedTier, target~ : MountTarget, access~ : @app.SourceAccess)
+}
+pub fn MountGrant::access(Self) -> @app.SourceAccess
+pub fn MountGrant::equal(Self, Self) -> Bool
+pub fn MountGrant::not_equal(Self, Self) -> Bool
+pub fn MountGrant::target(Self) -> MountTarget
+pub fn MountGrant::to_repr(Self) -> @debug.Repr
+pub fn MountGrant::trust(Self) -> @app.TrustTier
+
+type MountProviders
+pub fn MountProviders::MountProviders(ArrayView[&MountProvider]) -> Self raise DuplicateMountProvider
+pub fn MountProviders::find(Self, @app.MountKind) -> &MountProvider?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MountSpec {
+  name : @app.SourceName
+  kind : @app.MountKind
+  role : @app.SourceRole
+  grant : MountGrant
+  origin : @app.ConfigOrigin
+}
+pub fn MountSpec::access(Self) -> @app.SourceAccess
+pub fn MountSpec::equal(Self, Self) -> Bool
+pub fn MountSpec::not_equal(Self, Self) -> Bool
+pub fn MountSpec::target(Self) -> MountTarget
+pub fn MountSpec::to_repr(Self) -> @debug.Repr
+pub fn MountSpec::trust(Self) -> @app.TrustTier
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MountTarget {
+  Relative(@app.TreePath)
+  HostPath(FolderPath)
+}
+pub fn MountTarget::display(Self) -> String
+pub fn MountTarget::equal(Self, Self) -> Bool
+pub fn MountTarget::not_equal(Self, Self) -> Bool
+pub fn MountTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Observation {
   Checkouts(ReadOnlyArray[Checkout])
   NoAnswer(@app.UnavailableReason)
@@ -399,6 +714,27 @@ pub(all) enum Observation {
 pub fn Observation::equal(Self, Self) -> Bool
 pub fn Observation::not_equal(Self, Self) -> Bool
 pub fn Observation::to_repr(Self) -> @debug.Repr
+
+pub struct OkfSourceAdapter {
+}
+pub fn OkfSourceAdapter::OkfSourceAdapter() -> Self
+pub fn OkfSourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
+pub fn OkfSourceAdapter::id(Self) -> @app.AdapterId
+pub impl SourceAdapter for OkfSourceAdapter
+
+pub struct OpenSpecIntentAdapter {
+}
+pub fn OpenSpecIntentAdapter::OpenSpecIntentAdapter() -> Self
+pub fn OpenSpecIntentAdapter::adapter_id(Self) -> @intent.AdapterId
+pub fn OpenSpecIntentAdapter::project(Self, workspace_urn~ : String, ReadOnlyArray[(@intent.DocumentPath, String)]) -> @intent.IntentProjection
+pub impl @intent.IntentAdapter for OpenSpecIntentAdapter
+
+pub struct OpenSpecSourceAdapter {
+}
+pub fn OpenSpecSourceAdapter::OpenSpecSourceAdapter() -> Self
+pub fn OpenSpecSourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
+pub fn OpenSpecSourceAdapter::id(Self) -> @app.AdapterId
+pub impl SourceAdapter for OpenSpecSourceAdapter
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Platform {
@@ -456,6 +792,17 @@ pub fn ProjectRef::equal(Self, Self) -> Bool
 pub fn ProjectRef::find(Self, ArrayView[@app.Project]) -> @app.Project raise ProjectRefError
 pub fn ProjectRef::not_equal(Self, Self) -> Bool
 pub fn ProjectRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RealPathAnswer {
+  Resolved(FolderPath)
+  Missing
+  TimedOut
+  Failed(String)
+}
+pub fn RealPathAnswer::equal(Self, Self) -> Bool
+pub fn RealPathAnswer::not_equal(Self, Self) -> Bool
+pub fn RealPathAnswer::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RecordDamage {
@@ -536,6 +883,10 @@ pub fn SiteDecision::equal(Self, Self) -> Bool
 pub fn SiteDecision::not_equal(Self, Self) -> Bool
 pub fn SiteDecision::to_repr(Self) -> @debug.Repr
 
+type SourceAdapters
+pub fn SourceAdapters::SourceAdapters(ArrayView[&SourceAdapter]) -> Self raise DuplicateAdapter
+pub fn SourceAdapters::all(Self) -> ReadOnlyArray[&SourceAdapter]
+
 #derive(Eq, @debug.Debug)
 pub(all) enum StartFailure {
   PortInUse(Port)
@@ -545,6 +896,11 @@ pub(all) enum StartFailure {
 pub fn StartFailure::equal(Self, Self) -> Bool
 pub fn StartFailure::not_equal(Self, Self) -> Bool
 pub fn StartFailure::to_repr(Self) -> @debug.Repr
+
+pub struct StructuralCompletenessScorer {
+}
+pub fn StructuralCompletenessScorer::StructuralCompletenessScorer() -> Self
+pub impl DocumentScorer for StructuralCompletenessScorer
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ToolAnswer {
@@ -596,6 +952,16 @@ pub fn ToolNameRule::not_equal(Self, Self) -> Bool
 pub fn ToolNameRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum TrustedTier {
+  User
+  System
+}
+pub fn TrustedTier::equal(Self, Self) -> Bool
+pub fn TrustedTier::not_equal(Self, Self) -> Bool
+pub fn TrustedTier::to_repr(Self) -> @debug.Repr
+pub fn TrustedTier::to_trust_tier(Self) -> @app.TrustTier
+
+#derive(Eq, @debug.Debug)
 pub(all) struct UnvalidatedFolderPath {
   raw : String
 }
@@ -621,11 +987,36 @@ pub fn WaitingProject::not_equal(Self, Self) -> Bool
 pub fn WaitingProject::take(Self, @app.UnixMillis) -> (@app.ProjectId?, Self)
 pub fn WaitingProject::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceRoot {
+  Present(root~ : FolderPath, real~ : FolderPath)
+  Missing(root~ : FolderPath)
+  Unavailable(root~ : FolderPath, reason~ : String)
+}
+pub fn WorkspaceRoot::equal(Self, Self) -> Bool
+pub fn WorkspaceRoot::not_equal(Self, Self) -> Bool
+pub fn WorkspaceRoot::to_repr(Self) -> @debug.Repr
+
 // Type aliases
 
 // Traits
+pub(open) trait DocumentScorer {
+  fn id(Self) -> String
+  fn evaluate(Self, @app.WirePacketDocument, @app.WorkspaceDictionary) -> (Int32, Array[@app.WireScoreFinding])
+}
+
 pub(open) trait MetadataDeriver {
   fn infer(Self, Located) -> Inquiry[DerivedMetadata]
+}
+
+pub(open) trait MountProvider {
+  fn kind(Self) -> @app.MountKind
+  fn resolve(Self, @app.WorkspaceId, WorkspaceRoot, MountSpec) -> Inquiry[DomainMountedSource]
+}
+
+pub(open) trait SourceAdapter {
+  fn id(Self) -> @app.AdapterId
+  fn discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
 }
 
 pub(open) trait VcsBackend {

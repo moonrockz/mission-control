@@ -80,11 +80,78 @@ async test "RealMachine::look and names time out without stalling on hung reads"
           }
           @core.Listing::Entries([])
         },
+        read_text: async fn(_) -> @core.FileText noraise {
+          while !done.val {
+            release.wait()
+          }
+          @core.FileText::Found("")
+        },
+        resolve_real: async fn(p) -> @core.RealPathAnswer noraise {
+          while !done.val {
+            release.wait()
+          }
+          @core.RealPathAnswer::Resolved(p)
+        },
       }
       assert_eq(machine.look(path), @core.Looked::TimedOut)
       assert_eq(machine.names(path), @core.Listing::Failed("listing timed out"))
+      assert_eq(machine.read_file(path), @core.FileText::TimedOut)
+      assert_eq(machine.real_path(path), @core.RealPathAnswer::TimedOut)
       done.val = true
       release.broadcast()
+    })
+  })
+}
+
+///|
+async test "RealMachine::read_file reads UTF-8 text, reports Missing, and rejects files over 1 MiB" {
+  with_limited_folder("mc-machine-read-", async fn(folder) {
+    let platform = test_platform()
+    let small = below(folder, "small.toml")
+    @fs.write_file(small, "key = 'value'\n")
+    let big = below(folder, "big.toml")
+    let buf = StringBuilder()
+    for _ in 0..<(1024 * 1024 + 16) {
+      buf.write_char('a')
+    }
+    @fs.write_file(big, buf.to_string())
+    let missing = below(folder, "missing.toml")
+    @async.with_task_group(async fn(reads) {
+      let machine = RealMachine::RealMachine(reads)
+      assert_eq(
+        machine.read_file(@core.FolderPath::FolderPath(small, platform)),
+        @core.FileText::Found("key = 'value'\n"),
+      )
+      assert_eq(
+        machine.read_file(@core.FolderPath::FolderPath(missing, platform)),
+        @core.FileText::Missing,
+      )
+      assert_eq(
+        machine.read_file(@core.FolderPath::FolderPath(big, platform)),
+        @core.FileText::TooLarge,
+      )
+    })
+  })
+}
+
+///|
+async test "RealMachine::real_path resolves canonical folders and reports Missing" {
+  with_limited_folder("mc-machine-real-", async fn(folder) {
+    let platform = test_platform()
+    let sub = below(folder, "sub")
+    @fs.mkdir(sub)
+    let missing = below(folder, "missing")
+    @async.with_task_group(async fn(reads) {
+      let machine = RealMachine::RealMachine(reads)
+      guard machine.real_path(@core.FolderPath::FolderPath(sub, platform))
+        is @core.RealPathAnswer::Resolved(resolved) else {
+        fail("expected Resolved real path")
+      }
+      assert_true(resolved.to_string().has_suffix("sub"))
+      assert_eq(
+        machine.real_path(@core.FolderPath::FolderPath(missing, platform)),
+        @core.RealPathAnswer::Missing,
+      )
     })
   })
 }

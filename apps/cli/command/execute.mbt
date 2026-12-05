@@ -72,6 +72,26 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       workspace_show(host, workspace, r) catch {
         e => usage_failure(command, e)
       }
+    WorkspaceSources(workspace, r) =>
+      workspace_sources(host, workspace, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkspaceCreate(r) =>
+      workspace_create(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkspaceRename(r) =>
+      workspace_rename(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkspaceReset(r) =>
+      workspace_reset(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkspaceDelete(r) =>
+      workspace_delete(host, r) catch {
+        e => usage_failure(command, e)
+      }
     Web(r) => web(host, r) catch { e => usage_failure(command, e) }
     Desktop(r) => desktop(host, r) catch { e => usage_failure(command, e) }
     DesktopInstall(r) =>
@@ -85,6 +105,7 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
     Stop(r) => stop(host, r) catch { e => usage_failure(command, e) }
     Serve(r) => serve(host, r) catch { e => usage_failure(command, e) }
     Status(r) => status(host, r)
+    Doctor(r) => doctor_run(host, r)
   }
 }
 

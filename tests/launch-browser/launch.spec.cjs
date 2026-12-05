@@ -354,19 +354,21 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await expect(show).toBeFocused();
 });
 
-test("a user flows across Plan, Build, Review, Back/Forward, and Settings with the Mockup chip", async ({ page, machine }) => {
+test("a user flows across Plan, Build, Review, Back/Forward, and Settings without a Mockup chip", async ({ page, machine }) => {
   const link = machine.link("payments-platform");
   await open(page, link, `#/projects/${machine.projectId("payments-platform")}`);
   await title(page, "payments-platform");
 
-  // The status bar identifies preview mockup data.
-  await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toBeVisible();
+  // The status bar no longer displays a Mockup chip.
+  await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toHaveCount(0);
 
-  // Plan perspective opens the floating gate inspector and switches diagram previews.
-  await page.getByRole("button", { name: /mask-card-numbers-in-logs/ }).click();
+  // Plan perspective opens the floating gate inspector, returns focus on Escape, and switches diagram previews.
+  const maskCard = page.getByRole("main").getByRole("button", { name: /mask-card-numbers-in-logs/ });
+  await maskCard.click();
   await expect(page.getByRole("complementary", { name: "Transition gate inspector" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("complementary", { name: "Transition gate inspector" })).toHaveCount(0);
+  await expect(maskCard).toBeFocused();
   await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
   await expect(page.getByText("moonrockz/bpmn + diagrams-svg")).toBeVisible();
 
@@ -383,6 +385,14 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: /mask-card-numbers-in-logs.*Ready -> Verify Gate/ })).toBeVisible();
 
+  // Selecting another item in Build opens its own isolated Review packet.
+  await page.getByRole("main").getByRole("button", { name: /idempotent-refund-posting/ }).click();
+  await page.getByRole("button", { name: "Open Reading & Review Packet ->" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("openspec/changes/idempotent-refund-posting/specs/refunds/spec.md")).toBeVisible();
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
+
   // Keyboard shortcuts switch perspectives and navigate Back/Forward.
   await page.keyboard.press("1");
   await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
@@ -397,23 +407,48 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await page.getByRole("button", { name: "Navigate Forward" }).click();
   await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
 
-  // Full-page Settings opens Workflow Studio and persists color scheme + appearance.
+  // Full-page Settings opens Workflow Studio with CodeMirror, closes on Escape from the editor, and persists theme.
   await page.getByRole("button", { name: "Open Settings" }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
   await page.getByRole("button", { name: /Workflow Studio/ }).first().click();
   await page.getByRole("button", { name: "+ Add Security Gate" }).click();
-  await expect(page.getByText("Valid CST · 6 states · 0 errors")).toBeVisible();
-  await page.getByRole("button", { name: /Appearance & Theme/ }).click();
-  await page.getByRole("button", { name: "Warm Editorial", exact: true }).click();
-  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await expect(page.getByText("Valid workflow · 6 states · 0 errors")).toBeVisible();
+  const studioCm = page.locator("#mc-studio-editor-host .CodeMirror");
+  await expect(studioCm).toBeVisible();
+  await expect(studioCm.locator(".CodeMirror-code .CodeMirror-linenumber").first()).toHaveText("1");
+  await expect(studioCm.locator(".cm-keyword").first()).toBeVisible();
+  await page.getByRole("button", { name: "BPMN XML", exact: true }).click();
+  await expect(studioCm.locator(".cm-tag").first()).toBeVisible();
+  await page.getByRole("button", { name: "Artifact YAML", exact: true }).click();
+  await expect(studioCm.locator(".cm-atom, .cm-string").first()).toBeVisible();
+  await page.getByRole("button", { name: "Mermaid", exact: true }).last().click();
+  const studioSource = page.getByRole("textbox", { name: "Workflow Studio diagram source" });
+  await studioSource.focus();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
 
-  // Persisted scheme and appearance survive reload.
+  // Clicking the sidebar brand emblem opens Appearance & Branding directly.
+  await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Warm Editorial", exact: true }).click();
+  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await page.getByRole("button", { name: "Monogram", exact: true }).click();
+  await page.getByRole("textbox", { name: "Brand monogram" }).fill("ac");
+  await page.getByRole("textbox", { name: "Brand display title" }).fill("Acme Control");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
+
+  // Quick appearance cycle button in the top bar flips Light -> Dark.
+  await page.getByRole("button", { name: /Cycle appearance/ }).click();
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "dark");
+
+  // Persisted scheme, appearance, and custom branding survive reload.
   await page.reload();
   await connected(page);
   await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-scheme", "warm-editorial");
-  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "light");
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "dark");
+  await expect(page.getByRole("button", { name: /Acme Control — Customize appearance and branding/ })).toBeVisible();
+  await expect(page.locator(".mc-brand-mark.monogram").first()).toHaveText("AC");
 });
 
 test("live Git worktree workspaces expand in sidebar, switch via URN hash, and recover from missing workspace hash", async ({ page, machine }) => {
@@ -436,9 +471,47 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
   await open(page, link, `#/projects/${projId}`);
   await title(page, "payments");
 
-  // Multi-workspace project expands nested peer workspace rows in the sidebar.
-  await expect(row(page, /payments-billing.*feat\/billing/)).toBeVisible();
-  await row(page, /payments-billing.*feat\/billing/).click();
+  // Multi-workspace project expands nested 3-row workspace cards (branch + grade, active context, telemetry).
+  const billingCard = row(page, /feat\/billing.*mask-card-numbers-in-logs/);
+  await expect(billingCard).toBeVisible();
+  await expect(billingCard.locator(".mc-grade")).toBeVisible();
+  await expect(billingCard.locator(".mc-ws-row-context")).toHaveText("mask-card-numbers-in-logs");
+  await expect(billingCard.locator(".mc-ws-row-metrics")).toContainText("active");
+  await expect(billingCard.locator(".mc-ws-meta").first()).toBeVisible();
+  await expect(billingCard).toHaveAttribute("title", /payments-billing/);
+  await billingCard.click();
+
+  // Top-bar workspace switcher shows a visible grade badge without overlapping perspective tabs.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  const switcher = page.getByRole("button", { name: /Switch project or workspace/ });
+  const tabs = page.getByRole("tablist", { name: "Activity perspective" });
+  await expect(switcher.locator(".mc-grade")).toBeVisible();
+  const switcherBox = await switcher.boundingBox();
+  const tabsBox = await tabs.boundingBox();
+  expect(switcherBox).toBeTruthy();
+  expect(tabsBox).toBeTruthy();
+  expect(switcherBox.x + switcherBox.width).toBeLessThanOrEqual(tabsBox.x + 1);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Clicking the open multi-workspace project row collapses and re-expands its workspace cards on desktop.
+  await row(page, /^payments/).click();
+  await expect(row(page, /feat\/billing.*mask-card-numbers-in-logs/)).toHaveCount(0);
+  await row(page, /^payments/).click();
+  await expect(row(page, /feat\/billing.*mask-card-numbers-in-logs/)).toBeVisible();
+
+  // On a narrow viewport, toggling disclosure inside the mobile Projects sheet keeps the sheet open.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Show the project list" }).click();
+  const sheet = page.getByRole("dialog", { name: "Projects" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /feat\/billing.*mask-card-numbers-in-logs/ })).toBeVisible();
+  await sheet.getByRole("button", { name: /^payments/ }).click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /feat\/billing.*mask-card-numbers-in-logs/ })).toHaveCount(0);
+  await sheet.getByRole("button", { name: /^payments/ }).click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /feat\/billing.*mask-card-numbers-in-logs/ })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // Selecting the peer workspace updates the URL hash and active workspace details.
   await expect(page).toHaveURL(new RegExp(`#/projects/${projId}/workspaces/${billingWs.id}$`));
@@ -466,10 +539,312 @@ test("bare Git repository shows guided empty-workspace state and keeps Settings 
   await open(page, link, `#/projects/${projId}`);
   await title(page, "bare");
   await expect(page.getByText("This repository has no attached workspaces yet.")).toBeVisible();
-  await expect(page.getByText(/git worktree add/)).toBeVisible();
+  await expect(page.getByText("git worktree add ../bare-worktree <branch>")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: "Add project…" })).toBeVisible();
   await expect(page.getByRole("tablist", { name: "Activity perspective" })).toHaveCount(0);
 
   // Settings remains accessible from the top bar.
   await page.getByRole("button", { name: "Open Settings" }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
+});
+
+test("Knowledge perspective supports Data Dictionary inspection, local concept authoring, Prose Term Audit, Knowledge Base, and Review jump", async ({ page, machine }) => {
+  const repo = machine.gitRepo("payments");
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("payments");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "payments");
+
+  // Shortcut 4 switches directly to Knowledge (Data Dictionary).
+  await page.keyboard.press("4");
+  await expect(page.getByRole("tab", { name: "Switch to Knowledge" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Data Dictionary", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  // Named Graph filter and live search narrow concepts cleanly.
+  await page.getByRole("button", { name: "Local Payments", exact: true }).click();
+  await page.getByRole("textbox", { name: "Filter dictionary concepts" }).fill("Idempotency");
+  const idemBtn = page.locator(".mc-review-outline .mc-out-item", { hasText: "Idempotency Key" });
+  await expect(idemBtn).toBeVisible();
+  await idemBtn.click();
+
+  // Serialization switch shows syntax-highlighted Turtle and JSON-LD via moonbitlang/editor.
+  await page.getByRole("button", { name: "Turtle", exact: true }).click();
+  const turtleView = page.getByLabel("Concept Turtle source");
+  await expect(turtleView).toContainText("@prefix skos:");
+  await expect(turtleView).toContainText("Idempotency Key");
+  await expect(turtleView.locator(".moonbit-gutter").first()).toBeVisible();
+  await expect(turtleView.locator(".mtk3, .mtk5, .mtk9").first()).toBeVisible();
+  await page.getByRole("button", { name: "JSON-LD", exact: true }).click();
+  const jsonLdView = page.getByLabel("Concept JSON-LD source");
+  await expect(jsonLdView).toContainText("\"@type\": \"skos:Concept\"");
+  await expect(jsonLdView.locator(".mtk5").first()).toBeVisible();
+  await page.getByRole("button", { name: "Structured", exact: true }).click();
+
+  // Resolving a Prose Term Audit item marks it resolved.
+  await page.getByRole("button", { name: "Accept link -> Idempotency Key" }).click();
+  await expect(page.getByText("✓ Resolved in workspace").first()).toBeVisible();
+
+  // Switching to Knowledge Base lets the user filter docs and jump from inline terms into Data Dictionary.
+  await page.getByRole("button", { name: "Knowledge Base", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Knowledge Base", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Mounted RO", exact: true }).click();
+  await page.locator(".mc-review-outline .mc-out-item", { hasText: "PCI Log Redaction Runbook" }).click();
+  await page.getByRole("button", { name: "Masked PAN", exact: true }).first().click();
+  await expect(page.getByRole("button", { name: "Data Dictionary", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Masked PAN" })).toBeVisible();
+
+  // Adding a local concept even when no .mission-control/dictionary/ exists yet persists it to disk.
+  await page.getByRole("textbox", { name: "New concept label" }).fill("Merchant Account");
+  await page.getByRole("textbox", { name: "New concept definition" }).fill("Settlement account assigned to a registered merchant.");
+  await page.getByRole("button", { name: "+ Add local concept" }).click();
+  await expect(page.getByRole("heading", { name: "Merchant Account" })).toBeVisible();
+  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Merchant Account" })).toHaveAttribute("aria-current", "true");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const createdTtl = path.join(repo, ".mission-control", "dictionary", "local.ttl");
+  await expect.poll(() => fs.existsSync(createdTtl)).toBe(true);
+  expect(fs.readFileSync(createdTtl, "utf8")).toContain("Merchant Account");
+
+  // Jumping from Review Concept Peek opens the active concept in Knowledge -> Data Dictionary.
+  await page.keyboard.press("3");
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  await page.locator(".mc-review-companion").getByRole("button", { name: "Open in Dictionary" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Knowledge" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Data Dictionary", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Settings Mounts & Workspaces shows live in-tree sources, valid/refused mounts, and live rail badge", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("payments");
+  fs.mkdirSync(path.join(repo, "openspec"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "shared", "glossary"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    [
+      "[workspace.mounts.glossary]",
+      'kind = "folder"',
+      'role = "dictionary"',
+      'path = "shared/glossary"',
+      "",
+      "[workspace.mounts.escape]",
+      'kind = "folder"',
+      'role = "knowledge-base"',
+      'path = "../secrets"',
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("payments");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "payments");
+
+  // Active single-workspace project card displays live available mount count (1 mount).
+  const activeCard = row(page, /^payments/);
+  await expect(activeCard.locator(".mc-ws-row-metrics")).toContainText("1 mount");
+
+  // Open Settings -> Mounts & Workspaces and verify live rail badge and composed source details.
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  const settings = page.getByRole("region", { name: "Settings" });
+  await expect(settings).toBeVisible();
+  const mountsNav = settings.getByRole("button", { name: /Mounts & Workspaces/ });
+  await expect(mountsNav).toContainText("3 sources");
+  await expect(mountsNav).not.toContainText("Preview");
+  await mountsNav.click();
+
+  await expect(settings.getByText("In-Tree Sources", { exact: true })).toBeVisible();
+  await expect(settings.getByText("openspec", { exact: true }).first()).toBeVisible();
+  await expect(settings.getByText("Configured Mounts", { exact: true })).toBeVisible();
+  await expect(settings.getByText("glossary", { exact: true })).toBeVisible();
+  await expect(settings.getByText("escape", { exact: true })).toBeVisible();
+  await expect(settings.getByText("Refused: InvalidPath(PathTraversal)")).toBeVisible();
+});
+
+test("primary and secondary sidebars resize via draggable splitters and collapse to vertical rails with persistence", async ({ page, machine }) => {
+  const link = machine.link("payments");
+  await open(page, link, `#/projects/${machine.projectId("payments")}`);
+  await title(page, "payments");
+
+  // Primary sidebar splitter drags wider, persists across reload, and resets on double-click.
+  const primarySplitter = page.getByRole("separator", { name: "Resize primary sidebar" });
+  await expect(primarySplitter).toBeVisible();
+  const box = await primarySplitter.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.move(box.x + box.width / 2, box.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 70, box.y + 80, { steps: 4 });
+  await page.mouse.up();
+  const resized = Number(await primarySplitter.getAttribute("aria-valuenow"));
+  expect(resized).toBeGreaterThanOrEqual(330);
+
+  await page.reload();
+  await connected(page);
+  await expect(page.getByRole("separator", { name: "Resize primary sidebar" })).toHaveAttribute("aria-valuenow", String(resized));
+
+  await page.getByRole("separator", { name: "Resize primary sidebar" }).dblclick();
+  await expect(page.getByRole("separator", { name: "Resize primary sidebar" })).toHaveAttribute("aria-valuenow", "272");
+
+  // Switch to Knowledge -> Data Dictionary and test secondary splitter + left/right rail collapse.
+  await page.keyboard.press("4");
+  const secondarySplitter = page.getByRole("separator", { name: "Resize secondary sidebar" });
+  await expect(secondarySplitter).toBeVisible();
+  await secondarySplitter.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(secondarySplitter).toHaveAttribute("aria-valuenow", "264");
+
+  await page.getByRole("button", { name: "Collapse Data dictionary sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Expand Data dictionary sidebar" })).toBeVisible();
+  await expect(secondarySplitter).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Collapse Prose term audit panel" }).click();
+  await expect(page.getByRole("button", { name: "Expand Prose term audit panel" })).toBeVisible();
+
+  // Collapsed rail states persist across reload and expand cleanly.
+  await page.reload();
+  await connected(page);
+  await page.keyboard.press("4");
+  await expect(page.getByRole("button", { name: "Expand Data dictionary sidebar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand Prose term audit panel" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand Data dictionary sidebar" }).click();
+  await expect(page.getByRole("separator", { name: "Resize secondary sidebar" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand Prose term audit panel" }).click();
+  await expect(page.locator(".mc-review-companion")).toBeVisible();
+});
+
+test("Live OpenSpec workspace projects real changes and reading packets into Plan, Build, and Review", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("audit-svc");
+  const changeDir = path.join(repo, "openspec", "changes", "add-live-audit");
+  fs.mkdirSync(path.join(changeDir, "specs", "audit"), { recursive: true });
+  fs.writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    "# Change Proposal: Live Audit Trail\n\nRecord real workspace mutations.\n",
+  );
+  fs.writeFileSync(
+    path.join(changeDir, "specs", "audit", "spec.md"),
+    "# Audit Spec\n\n## ADDED Requirements\n\n### Requirement: Emit audit event\nThe server SHALL emit an audit record.\n\n#### Scenario: Write succeeded\n- **WHEN** a write succeeds\n- **THEN** an audit entry is appended\n",
+  );
+  fs.writeFileSync(
+    path.join(changeDir, "tasks.md"),
+    "# Tasks\n\n- [x] 1.1 Define audit DTO\n- [ ] 1.2 Wire server handler\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("audit-svc");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "audit-svc");
+
+  // Plan renders the live OpenSpec change card.
+  await expect(page.getByText("Live OpenSpec adapter")).toBeVisible();
+  await expect(page.getByText("Live Audit Trail")).toBeVisible();
+  await expect(page.getByText("1/2 tasks")).toBeVisible();
+
+  // Build renders the live OpenSpec delivery pipeline.
+  await page.keyboard.press("2");
+  await expect(page.getByText("Live OpenSpec delivery pipeline")).toBeVisible();
+  await expect(page.getByText("openspec/changes/add-live-audit")).toBeVisible();
+
+  // Review renders the live reading packet, structured deltas, and tasks.
+  await page.keyboard.press("3");
+  await expect(page.getByText("Live OpenSpec", { exact: true })).toBeVisible();
+  await page.locator(".mc-review-outline .mc-out-item", { hasText: "Audit Spec" }).click();
+  await expect(page.getByText("Emit audit event")).toBeVisible();
+  await page.locator(".mc-review-outline .mc-out-item", { hasText: "Tasks" }).click();
+  await expect(page.getByText("Define audit DTO")).toBeVisible();
+  await expect(page.getByText("Wire server handler")).toBeVisible();
+});
+
+test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and persists new concepts to disk", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("dict-live");
+  const dictDir = path.join(repo, ".mission-control", "dictionary");
+  fs.mkdirSync(dictDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dictDir, "local.ttl"),
+    [
+      "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
+      "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+      "@prefix local: <https://mission-control.local/dict/> .",
+      "local:pan a skos:Concept ;",
+      "  skos:prefLabel \"Primary Account Number\" ;",
+      "  skos:definition \"Cardholder primary account number.\" .",
+      "local:cc-old a skos:Concept ;",
+      "  skos:prefLabel \"CC#\" ;",
+      "  owl:deprecated true ;",
+      "  skos:related local:pan .",
+      "",
+    ].join("\n"),
+  );
+  const chgDir = path.join(repo, "openspec", "changes", "mask-pan");
+  fs.mkdirSync(chgDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(chgDir, "proposal.md"),
+    "# Mask PAN\n\nNever log raw CC# values.\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("dict-live");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "dict-live");
+
+  await page.keyboard.press("4");
+  await expect(page.getByText("Live RDF", { exact: true })).toBeVisible();
+  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Primary Account Number" })).toBeVisible();
+  // Live Prose Term Audit flags CC# from openspec/changes/mask-pan/proposal.md.
+  await expect(page.locator(".mc-review-companion")).toContainText("CC#");
+  await expect(page.locator(".mc-review-companion")).toContainText("openspec/changes/mask-pan/proposal.md");
+
+  // Author a new local concept and verify it persists to .mission-control/dictionary/local.ttl across reload.
+  await page.getByRole("textbox", { name: "New concept label" }).fill("Settlement Ledger");
+  await page.getByRole("textbox", { name: "New concept definition" }).fill("Immutable ledger tracking merchant payouts.");
+  await page.getByRole("button", { name: "+ Add local concept" }).click();
+  await expect(page.getByRole("heading", { name: "Settlement Ledger" })).toBeVisible();
+
+  await page.reload();
+  await connected(page);
+  await page.keyboard.press("4");
+  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Settlement Ledger" })).toBeVisible();
+  const savedTtl = fs.readFileSync(path.join(dictDir, "local.ttl"), "utf8");
+  expect(savedTtl).toContain("Settlement Ledger");
+});
+
+test("Live scorecards, Rego gates, and persistent workflow.toml work end to end", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("sdlc-live");
+  const chgDir = path.join(repo, "openspec", "changes", "add-payments-gate");
+  fs.mkdirSync(chgDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(chgDir, "proposal.md"),
+    "# Add Payments Gate\n\nEnforce strict verification gates.\n\nIncludes full context.\n",
+  );
+  fs.writeFileSync(
+    path.join(chgDir, "design.md"),
+    "# Design\n\nEvaluated by Rego v1 policy engine.\n\nIncludes architecture details.\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("sdlc-live");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "sdlc-live");
+
+  // Status bar no longer renders a Mockup chip.
+  await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toHaveCount(0);
+
+  // Plan renders live Rego gate status and scorecard grade.
+  await expect(page.getByText("Rego Gates Passed")).toBeVisible();
+  await page.keyboard.press("3");
+  await expect(page.getByText("Scorecard & Rego Gates")).toBeVisible();
+
+  // Changing workflow preset in Settings persists .mission-control/workflow.toml.
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await page.getByRole("button", { name: /Regulated \/ PCI BPMN 2\.0/ }).click();
+  const wfPath = path.join(repo, ".mission-control", "workflow.toml");
+  await expect.poll(() => fs.existsSync(wfPath)).toBe(true);
+  const wfText = fs.readFileSync(wfPath, "utf8");
+  expect(wfText).toContain("regulated-bpmn-v1");
 });

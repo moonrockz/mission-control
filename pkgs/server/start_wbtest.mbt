@@ -73,17 +73,26 @@ priv struct Started {
 }
 
 ///|
-/// A process, and the task that ends when it ends.
+/// A process, and on Windows the task that ends when it ends.
 priv struct Process {
   pid : Int32
-  end : @async.Task[Bool]
+  end : @async.Task[Bool]?
+}
+
+///|
+/// Waits for the process to exit.
+async fn Process::wait_end(self : Process) -> Unit {
+  match self.end {
+    Some(end) => ignore(end.wait())
+    None => ignore(wait_for_end(self.pid))
+  }
 }
 
 ///|
 /// Ends the process as the system does for a program that does not answer.
 async fn Process::kill(self : Process) -> Unit {
   (@process.hard_cancel().0)(self.pid)
-  ignore(self.end.wait())
+  self.wait_end()
 }
 
 ///|
@@ -94,7 +103,15 @@ async fn Started::spawn(
   starter : Starter,
 ) -> Int32 raise StartError {
   let pid = spawn_server(options.folder, starter)
-  let end = self.group.spawn(no_wait=true, () => wait_for_end(pid))
+  // On macOS, moonbitlang/async allows only one concurrent wait_pid per PID
+  // (kqueue map guard), and `start` already calls wait_for_end(pid) while
+  // waiting for readiness. On Linux (pidfd) and Windows (OpenProcess), keep
+  // the eager watcher because opening a PID handle after exit traps on wasm.
+  let end = if !(@async.platform is MacOS) {
+    Some(self.group.spawn(no_wait=true, () => wait_for_end(pid)))
+  } else {
+    None
+  }
   self.processes.push({ pid, end, })
   pid
 }
@@ -177,7 +194,7 @@ async test "a command starts a server, and the next one finds it" {
     }
     running.stop()
     assert_stopped(options, running)
-    ignore(started.processes[0].end.wait())
+    started.processes[0].wait_end()
     assert_true(find(options.folder) is None)
   })
 }

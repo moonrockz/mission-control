@@ -105,9 +105,65 @@ test "appearance storage round-trips and falls back on unknown values" {
   for appearance in [Appearance::System, Light, Dark] {
     assert_eq(Appearance::of_stored(appearance.stored()), appearance)
   }
+  assert_eq(Appearance::System.next(), Light)
+  assert_eq(Appearance::Light.next(), Dark)
+  assert_eq(Appearance::Dark.next(), System)
   assert_eq(Appearance::of_stored(""), System)
   assert_eq(Appearance::of_stored(" light "), System)
   assert_eq(Appearance::of_stored("DARK"), System)
+}
+
+///|
+test "brand identity smart constructors validate, round-trip storage, and reject untrusted image URLs" {
+  assert_eq(BrandTitle::parse(""), None)
+  assert_eq(BrandTitle::parse("   "), None)
+  assert_eq(BrandTitle::parse("Line1\nLine2"), None)
+  assert_eq(
+    BrandTitle::parse("  Acme Control  ").map(t => t.as_str()),
+    Some("Acme Control"),
+  )
+
+  assert_eq(BrandMonogram::parse(""), None)
+  assert_eq(BrandMonogram::parse("ABCD"), None)
+  assert_eq(BrandMonogram::parse("A!"), None)
+  assert_eq(BrandMonogram::parse(" ac ").map(m => m.as_str()), Some("AC"))
+
+  assert_eq(BrandEmoji::parse(""), None)
+  assert_eq(BrandEmoji::parse("a\nb"), None)
+  assert_eq(BrandEmoji::parse("🚀").map(e => e.as_str()), Some("🚀"))
+
+  let png_data = "data:image/png;base64,iVBORw0KGgo="
+  assert_eq(BrandImageUrl::parse(png_data).map(u => u.as_str()), Some(png_data))
+  assert_eq(BrandImageUrl::parse("https://evil.example/a.png"), None)
+  assert_eq(BrandImageUrl::parse("javascript:alert(1)"), None)
+  assert_eq(BrandImageUrl::parse("data:image/svg+xml;base64,PHN2Zz4="), None)
+  assert_eq(BrandImageUrl::parse("data:image/png;base64,not valid!"), None)
+
+  let samples : Array[BrandConfig] = [
+    BrandConfig::default(),
+    {
+      mark: Monogram(BrandMonogram::parse("ac").unwrap()),
+      title: BrandTitle::parse("Acme Control").unwrap(),
+    },
+    {
+      mark: Emoji(BrandEmoji::parse("🛰️").unwrap()),
+      title: BrandTitle::parse("Orbital Ops").unwrap(),
+    },
+    {
+      mark: CustomImage(BrandImageUrl::parse(png_data).unwrap()),
+      title: BrandTitle::parse("Custom Lab").unwrap(),
+    },
+  ]
+  for config in samples {
+    assert_eq(BrandConfig::of_stored(config.stored()), config)
+  }
+  // Untrusted stored image URL falls back cleanly to Moonrockz mark while preserving valid title.
+  let untrusted = BrandConfig::of_stored(
+    "v1\nAcme Control\nimage\nhttps://evil.example/icon.png",
+  )
+  assert_eq(untrusted.mark, Moonrockz)
+  assert_eq(untrusted.title.as_str(), "Acme Control")
+  assert_eq(BrandConfig::of_stored("corrupt"), BrandConfig::default())
 }
 
 ///|
@@ -230,6 +286,86 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
   )
   assert_eq(
     Shortcut::of_key(
+      key="4",
+      code="Digit4",
+      ctrl=false,
+      alt=false,
+      meta=false,
+      shift=false,
+      composing=false,
+      mac=false,
+    ),
+    Some(SwitchPerspective(Knowledge)),
+  )
+  // LocalConceptId boundary checks (positive 1-based IDs only).
+  let bad_zero_id : Result[LocalConceptId, LocalConceptIdError] = Ok(
+    LocalConceptId(0),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(bad_zero_id, Err(NonPositive(0)))
+  let bad_neg_id : Result[LocalConceptId, LocalConceptIdError] = Ok(
+    LocalConceptId(-3),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(bad_neg_id, Err(NonPositive(-3)))
+  assert_eq((try! LocalConceptId(1)).value(), 1)
+
+  // ConceptLabel boundary checks: empty, 1 char, 60 chars, 61 chars, control chars.
+  let empty_label : Result[ConceptLabel, ConceptLabelError] = Ok(
+    ConceptLabel("   "),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(empty_label, Err(Empty))
+  assert_eq((try! ConceptLabel("A")).as_str(), "A")
+  assert_eq((try! ConceptLabel("  Merchant Id  ")).as_str(), "Merchant Id")
+  let label_60 = String::make(60, 'x')
+  assert_eq((try! ConceptLabel(label_60)).as_str(), label_60)
+  let label_61 : Result[ConceptLabel, ConceptLabelError] = Ok(
+    ConceptLabel(String::make(61, 'x')),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(label_61, Err(TooLong(61)))
+  for bad in ["Card\nNumber", "Card\tNumber", "Card\u{7f}Number"] {
+    let res : Result[ConceptLabel, ConceptLabelError] = Ok(ConceptLabel(bad)) catch {
+      e => Err(e)
+    }
+    assert_true(res is Err(ContainsControlChar(_)))
+  }
+
+  // ConceptDefinition boundary checks: empty, 1 char, 240 chars, 241 chars, control chars.
+  let empty_def : Result[ConceptDefinition, ConceptDefinitionError] = Ok(
+    ConceptDefinition("   "),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(empty_def, Err(Empty))
+  assert_eq((try! ConceptDefinition("X")).as_str(), "X")
+  assert_eq(
+    (try! ConceptDefinition("Unique processor identifier.")).as_str(),
+    "Unique processor identifier.",
+  )
+  let def_240 = String::make(240, 'd')
+  assert_eq((try! ConceptDefinition(def_240)).as_str(), def_240)
+  let def_241 : Result[ConceptDefinition, ConceptDefinitionError] = Ok(
+    ConceptDefinition(String::make(241, 'd')),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(def_241, Err(TooLong(241)))
+  for bad in ["Line1\nLine2", "Tab\there", "Del\u{7f}char"] {
+    let res : Result[ConceptDefinition, ConceptDefinitionError] = Ok(
+      ConceptDefinition(bad),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(res is Err(ContainsControlChar(_)))
+  }
+  assert_eq(
+    Shortcut::of_key(
       key="1",
       code="Digit1",
       ctrl=false,
@@ -238,6 +374,34 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
       shift=false,
       composing=false,
       mac=false,
+      typing=true,
+    ),
+    None,
+  )
+  assert_eq(
+    Shortcut::of_key(
+      key="ArrowLeft",
+      code="ArrowLeft",
+      ctrl=false,
+      alt=true,
+      meta=false,
+      shift=false,
+      composing=false,
+      mac=true,
+      typing=true,
+    ),
+    None,
+  )
+  assert_eq(
+    Shortcut::of_key(
+      key="ArrowRight",
+      code="ArrowRight",
+      ctrl=false,
+      alt=true,
+      meta=false,
+      shift=false,
+      composing=false,
+      mac=true,
       typing=true,
     ),
     None,
@@ -254,7 +418,7 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
       mac=false,
       typing=true,
     ),
-    None,
+    Some(DismissOverlay),
   )
 }
 

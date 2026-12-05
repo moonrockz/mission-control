@@ -896,11 +896,15 @@ test "live workspace switching, missing workspace hash fallback, and empty/unava
   assert_eq(view.model.active_workspace_id(), Some(w1.id))
   assert_eq(view.take_page(), [ReplaceHash(WorkspaceRoute(p1.id, w1.id))])
   assert_true(view.model.has_perspectives())
-  // Switching to peer workspace updates hash and calls open_workspace.
+  // Switching to peer workspace updates hash and calls open_workspace and list_workspace_sources.
   view.send(ActionChosen(OpenWorkspace(p1, w2)))
   assert_eq(view.model.active_workspace_id(), Some(w2.id))
   assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
-  assert_eq(view.waiting(), ["app:open_workspace"])
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
+    "app:evaluate_workspace_sdlc", "app:open_workspace", "app:list_workspace_sources",
+    "app:list_workspace_intent", "app:list_workspace_dictionary", "app:evaluate_workspace_sdlc",
+  ])
   // Empty workspace hides perspectives and clears workspace hash.
   view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
   assert_false(view.model.has_perspectives())
@@ -949,7 +953,10 @@ test "reconnecting refreshes workspaces in the background while keeping Ready vi
   view.send(HashChanged(ProjectRoute(p1.id)))
   view.reply("open_project", p1)
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
-  assert_eq(view.waiting(), [])
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
+    "app:evaluate_workspace_sdlc",
+  ])
   view.send(ConnectionChanged(Reconnecting))
   view.send(ConnectionChanged(Connected))
   // Cached Ready workspaces remain visible while ReadWorkspaces refreshes in background.
@@ -1003,4 +1010,432 @@ test "adding a checkout via the add-project dialog records open_workspace for th
     call.request,
     "{\"project\":\"\{existing.id.to_string()}\",\"workspace\":\"\{target_ws.to_string()}\"}",
   )
+}
+
+///|
+test "toggling an open multi-workspace project collapses and expands its sidebar tree and prunes removed projects" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  let p2 = project(2, "/work/docs")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  assert_false(view.model.is_project_collapsed(p1.id))
+  let expanded_rows = project_rows(view.model, _ => @cmd.none, toggle=_ => {
+    @cmd.none
+  })
+  assert_true(expanded_rows.contains(OpenWorkspace(p1, w2).id().key()))
+  // Toggling disclosure collapses the nested workspace cards.
+  view.send(ProjectTreeToggled(p1.id))
+  assert_true(view.model.is_project_collapsed(p1.id))
+  let collapsed_rows = project_rows(view.model, _ => @cmd.none, toggle=_ => {
+    @cmd.none
+  })
+  assert_false(collapsed_rows.contains(OpenWorkspace(p1, w2).id().key()))
+  // Removing and re-adding the project prunes its stale collapsed state.
+  view.send(ProjectsListed([p2]))
+  assert_false(view.model.is_project_collapsed(p1.id))
+  view.send(ProjectsListed([p1, p2]))
+  assert_false(view.model.is_project_collapsed(p1.id))
+  // Re-opening and toggling expands back cleanly.
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  view.send(ProjectTreeToggled(p1.id))
+  assert_true(view.model.is_project_collapsed(p1.id))
+  view.send(ProjectTreeToggled(p1.id))
+  assert_false(view.model.is_project_collapsed(p1.id))
+  let reopened_rows = project_rows(view.model, _ => @cmd.none, toggle=_ => {
+    @cmd.none
+  })
+  assert_true(reopened_rows.contains(OpenWorkspace(p1, w2).id().key()))
+}
+
+///|
+test "navigating back reconciles a disappeared workspace URN to the cached default workspace" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  let p2 = project(2, "/work/docs")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  // Visit w2, then switch to p2.
+  view.send(ActionChosen(OpenWorkspace(p1, w2)))
+  view.reply("open_workspace", w2)
+  view.send(ActionChosen(OpenProject(p2)))
+  view.reply("open_project", p2)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Empty)
+  view.take_page() |> ignore
+
+  // w2 disappears on p1 while p2 is open.
+  view.send(
+    WorkspacesChanged({
+      project: p1.id,
+      workspaces: @app.ProjectWorkspaces::Populated(
+        @app.WorkspaceSet([w1], default_id=w1.id),
+      ),
+    }),
+  )
+
+  // Navigating Back reconciles p1/w2 to p1/w1 and replaces the hash cleanly.
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.route, WorkspaceRoute(p1.id, w1.id))
+  assert_eq(view.take_page(), [
+    ReplaceHash(WorkspaceRoute(p1.id, w1.id)),
+    KeepFocus,
+  ])
+  let open_call = view.take("open_workspace")
+  assert_true(open_call.request.contains(w1.id.to_string()))
+}
+
+///|
+test "closing the gate inspector restores focus to its trigger and Escape yields to native dialogs" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  ignore(view.take("list_workspaces"))
+  view.take_page() |> ignore
+
+  // Open and close inspector in Plan Board -> restores focus to board card trigger.
+  view.send(ItemSelected(ChgMask))
+  assert_true(view.model.active_mockup().inspector_open())
+  assert_true(view.model.shortcut_msg(DismissOverlay) is Some(CloseInspector))
+  view.send(CloseInspector)
+  assert_false(view.model.active_mockup().inspector_open())
+  assert_eq(view.take_page(), [Focus(WorkflowItemTrigger(Plan, Board, ChgMask))])
+  // Closing when already closed emits no effect.
+  view.send(CloseInspector)
+  assert_eq(view.take_page(), [])
+
+  // Open and close inspector in Build -> restores focus to pipeline row trigger.
+  view.send(ActionChosen(SetPerspective(Build)))
+  view.send(ItemSelected(ChgRefund))
+  view.take_page() |> ignore
+  view.send(CloseInspector)
+  assert_eq(view.take_page(), [
+    Focus(WorkflowItemTrigger(Build, Board, ChgRefund)),
+  ])
+
+  // When a native dialog is open, DismissOverlay returns None so the browser handles Escape.
+  view.send(ActionChosen(AddProject))
+  assert_true(view.model.shortcut_msg(DismissOverlay) is None)
+  view.send(CloseDialog)
+  view.take_page() |> ignore
+
+  // Perspective tablist keyboard navigation updates perspective and focuses the active tab.
+  view.send(PerspectiveTabMoved(Review))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.take_page(), [Focus(PerspectiveTab(Review))])
+
+  // ProjectRemoved prunes collapsed_projects immediately.
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  view.send(
+    WorkspacesChanged({
+      project: p1.id,
+      workspaces: @app.ProjectWorkspaces::Populated(
+        @app.WorkspaceSet([w1, w2], default_id=w1.id),
+      ),
+    }),
+  )
+  view.send(ProjectTreeToggled(p1.id))
+  assert_true(view.model.is_project_collapsed(p1.id))
+  view.send(ProjectRemoved(p1.id))
+  assert_false(view.model.is_project_collapsed(p1.id))
+}
+
+///|
+test "brand customization and quick appearance cycling emit storage effects and validate inputs" {
+  let view = connected_view()
+  view.take_page() |> ignore
+
+  // Clicking the brand emblem opens Settings directly on Appearance.
+  view.send(OpenSettingsTab(Appearance))
+  assert_eq(view.model.settings, Open(Appearance))
+  assert_eq(view.take_page(), [FocusSettingsBack])
+
+  // Quick appearance cycle persists Light -> Dark -> System.
+  view.send(AppearanceCycled)
+  assert_eq(view.model.appearance, Light)
+  assert_eq(view.take_page(), [StoreAppearance(Light)])
+  view.send(AppearanceCycled)
+  assert_eq(view.model.appearance, Dark)
+  assert_eq(view.take_page(), [StoreAppearance(Dark)])
+
+  // Valid monogram and display title update brand and persist.
+  view.send(BrandMonogramChanged("ac"))
+  assert_eq(
+    view.model.brand.mark,
+    Monogram(BrandMonogram::parse("AC").unwrap()),
+  )
+  assert_eq(view.take_page(), [StoreBrand(view.model.brand)])
+
+  view.send(BrandTitleChanged("Acme Control"))
+  assert_eq(view.model.brand.title.as_str(), "Acme Control")
+  assert_eq(view.take_page(), [StoreBrand(view.model.brand)])
+
+  // Invalid custom image sets brand_error without overwriting saved brand.
+  let saved = view.model.brand
+  view.send(BrandImageSelected("https://evil.example/logo.png"))
+  assert_eq(view.model.brand, saved)
+  assert_true(view.model.brand_error is Some(_))
+  assert_eq(view.take_page(), [])
+
+  // Reset returns to Mission Control defaults and persists.
+  view.send(BrandReset)
+  assert_eq(view.model.brand, BrandConfig::default())
+  assert_eq(view.model.brand_error, None)
+  assert_eq(view.take_page(), [StoreBrand(BrandConfig::default())])
+}
+
+///|
+test "Knowledge perspective navigates Dictionary and KB, adds local concepts, and links with Review" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  ignore(view.take("list_workspaces"))
+
+  // Jump from Review Concept Peek straight into Knowledge -> Data Dictionary.
+  view.send(OpenConceptInDictionary(Pan))
+  assert_eq(view.model.perspective, Knowledge)
+  assert_eq(view.model.knowledge_view, Dictionary)
+  assert_eq(view.model.active_mockup().active_concept(), Pan)
+
+  // Validation rejects empty/overlong local concept submission; valid input clears query and reveals term.
+  view.send(DictGraphChosen(Graph(MountedPci)))
+  view.send(DictQueryChanged("Idempotency"))
+  view.send(DictConceptSubmitted)
+  assert_eq(view.model.dict_draft_error, Some("Enter a concept label."))
+  view.send(DictDraftLabelChanged(String::make(61, 'x')))
+  view.send(DictDraftDefChanged("Valid definition."))
+  view.send(DictConceptSubmitted)
+  assert_eq(
+    view.model.dict_draft_error,
+    Some("Concept label is too long (61/60 characters)."),
+  )
+  view.send(DictDraftLabelChanged("Chargeback Window"))
+  view.send(
+    DictDraftDefChanged(
+      "Time window during which an issuer may dispute a capture.",
+    ),
+  )
+  view.send(DictConceptSubmitted)
+  assert_eq(view.model.dict_draft_error, None)
+  assert_eq(view.model.dict_draft_label, "")
+  assert_eq(view.model.dict_query, "")
+  assert_eq(view.model.dict_graph, AllGraphs)
+  assert_eq(
+    view.model.active_mockup().active_concept(),
+    LocalConcept(try! LocalConceptId(1)),
+  )
+
+  // Selecting a filtered-out concept or KB document widens filters so the target is visible.
+  view.send(DictGraphChosen(Graph(LocalPayments)))
+  view.send(DictQueryChanged("Chargeback"))
+  view.send(ConceptSelected(Pan))
+  assert_eq(view.model.dict_graph, AllGraphs)
+  assert_eq(view.model.dict_query, "")
+
+  // Switch to Knowledge Base, verify filtered jump widens source/query, and navigate Back cleanly.
+  view.send(KnowledgeViewChosen(KnowledgeBase))
+  assert_eq(view.model.knowledge_view, KnowledgeBase)
+  view.send(KbSourceChosen(Source(MountedRo)))
+  view.send(KbQueryChanged("Runbook"))
+  view.send(KbDocChosen(KbAdrMasking))
+  assert_eq(view.model.kb_source, AllKbSources)
+  assert_eq(view.model.kb_query, "")
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.knowledge_view, Dictionary)
+
+  // Jump from a Dictionary backlink into Review for the target item and doc.
+  view.send(OpenBacklinkInReview(ChgRefund, Spec))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.model.active_mockup().selected_item(), ChgRefund)
+  assert_eq(view.model.review_doc, Spec)
+}
+
+///|
+test "workspace sources load on workspace activation and refetch on every open of Settings -> Mounts" {
+  let view = connected_view()
+  let p1 = project(1, "/code/payments")
+  let w1 = sample_workspace(1, "payments", "/code/payments", branch="main")
+  let w2 = sample_workspace(
+    2,
+    "payments-billing",
+    "/worktrees/payments-billing",
+    branch="feat/billing",
+  )
+  let set = @app.WorkspaceSet([w1, w2], default_id=w1.id)
+  let sample_sources : @app.WorkspaceSources = {
+    workspace: w1.id,
+    sources: [
+      InTree({
+        id: @app.SourceId("urn:mc:src:openspec-11111111"),
+        name: @app.SourceName("openspec"),
+        adapter: @app.AdapterId::openspec(),
+        role: Intent,
+        location: Subpath(@app.TreePath("openspec")),
+        path: "/code/payments/openspec",
+        access: ReadWrite,
+        status: Available,
+      }),
+      Mounted(
+        Resolved({
+          id: @app.SourceId("urn:mc:src:org-kb-22222222"),
+          name: @app.SourceName("org-kb"),
+          kind: @app.MountKind::folder(),
+          role: KnowledgeBase,
+          target: "/org/pci-kb",
+          resolved_path: "/org/pci-kb",
+          access: ReadOnly,
+          trust: UserMount,
+          origin: @app.ConfigOrigin(
+            "/home/ada/.config/mission-control/mission-control.toml",
+          ),
+          status: Available,
+        }),
+      ),
+    ],
+    problems: [],
+  }
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
+  assert_eq(view.model.active_sources_load(), Loading)
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
+    "app:evaluate_workspace_sdlc",
+  ])
+  view.reply("list_workspace_sources", sample_sources)
+  let empty_intent : @app.WorkspaceIntent = {
+    workspace: w1.id,
+    items: [],
+    specs: [],
+    diagnostics: [],
+  }
+  let empty_dict : @app.WorkspaceDictionary = {
+    workspace: w1.id,
+    graphs: [],
+    concepts: [],
+    findings: [],
+    problems: [],
+  }
+  let empty_sdlc : @app.WorkspaceSdlc = {
+    workspace: w1.id,
+    rollup_score: 100,
+    rollup_grade: "A",
+    workflow: {
+      preset: "openspec-sdlc-v1",
+      min_scorecard: 85,
+      require_security_gate: false,
+      source_origin: "default",
+    },
+    evaluations: [],
+    policy_notes: [],
+  }
+  view.reply("list_workspace_intent", empty_intent)
+  view.reply("list_workspace_dictionary", empty_dict)
+  view.reply("evaluate_workspace_sdlc", empty_sdlc)
+  assert_eq(view.model.active_sources_load(), Ready(sample_sources))
+  assert_eq(view.waiting(), [])
+  // Opening Settings -> Mounts refetches live sources while keeping Ready visible.
+  view.send(OpenSettingsTab(Mounts))
+  assert_eq(view.model.active_sources_load(), Ready(sample_sources))
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
+    "app:evaluate_workspace_sdlc",
+  ])
+  view.reply("list_workspace_sources", sample_sources)
+  view.reply("list_workspace_intent", empty_intent)
+  view.reply("list_workspace_dictionary", empty_dict)
+  view.reply("evaluate_workspace_sdlc", empty_sdlc)
+  // Switching to Workflow and back to Mounts refetches again so edits appear immediately.
+  view.send(SettingsTabChosen(Workflow))
+  assert_eq(view.waiting(), [])
+  view.send(SettingsTabChosen(Mounts))
+  assert_eq(view.waiting(), [
+    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
+    "app:evaluate_workspace_sdlc",
+  ])
+  view.refuse("list_workspace_sources", "server error")
+  assert_eq(view.model.active_sources_load(), Failed("server error"))
+}
+
+///|
+test "live workspace intent loads and selects live items and documents" {
+  let view = connected_view()
+  let p1 = project(1, "/code/payments")
+  let w1 = sample_workspace(1, "main", "/code/payments", branch="main")
+  let set = @app.WorkspaceSet([w1], default_id=w1.id)
+  let sample_intent : @app.WorkspaceIntent = {
+    workspace: w1.id,
+    items: [
+      {
+        id: "urn:mc:intent:add-audit-11111111",
+        slug: "add-audit",
+        title: "Add Audit Trail",
+        adapter: @app.AdapterId::openspec(),
+        stage: "implement",
+        status: Active,
+        origin_path: "openspec/changes/add-audit",
+        task_progress: { completed: 1, total: 2, },
+        packet: {
+          documents: [
+            {
+              step: 1,
+              role: Proposal,
+              title: "Add Audit Trail",
+              path: "openspec/changes/add-audit/proposal.md",
+              summary: "Record audit events.",
+              source_lines: ["# Add Audit Trail"],
+              requirements: [],
+              tasks: [],
+            },
+            {
+              step: 2,
+              role: Tasks,
+              title: "Tasks",
+              path: "openspec/changes/add-audit/tasks.md",
+              summary: "1/2 tasks completed",
+              source_lines: ["- [x] 1.1 Wire", "- [ ] 1.2 Test"],
+              requirements: [],
+              tasks: [
+                { code: "1.1", label: "Wire", completed: true, },
+                { code: "1.2", label: "Test", completed: false, },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    specs: [],
+    diagnostics: [],
+  }
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
+  assert_eq(view.model.active_intent_load(), Loading)
+  view.reply("list_workspace_intent", sample_intent)
+  assert_eq(view.model.active_live_intent(), Some(sample_intent))
+  view.send(LiveIntentSelected("urn:mc:intent:add-audit-11111111"))
+  view.send(LiveDocSelected(1))
+  assert_eq(view.model.selected_live_doc, 1)
 }

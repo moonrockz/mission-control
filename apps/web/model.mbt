@@ -177,6 +177,70 @@ pub extend WorkspaceLoad with Eq::{equal, not_equal}
 pub extend WorkspaceLoad with @debug.Debug::{to_repr}
 
 ///|
+/// Live composed workspace sources loading state for one workspace.
+#derive(Eq, Debug)
+pub(all) enum SourcesLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceSources)
+  Failed(String)
+}
+
+///|
+pub extend SourcesLoad with Eq::{equal, not_equal}
+
+///|
+pub extend SourcesLoad with @debug.Debug::{to_repr}
+
+///|
+/// Live canonical OpenSpec intent loading state for one workspace.
+#derive(Eq, Debug)
+pub(all) enum IntentLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceIntent)
+  Failed(String)
+}
+
+///|
+pub extend IntentLoad with Eq::{equal, not_equal}
+
+///|
+pub extend IntentLoad with @debug.Debug::{to_repr}
+
+///|
+/// Live RDF/SKOS Data Dictionary loading state for one workspace.
+#derive(Eq, Debug)
+pub(all) enum DictionaryLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceDictionary)
+  Failed(String)
+}
+
+///|
+pub extend DictionaryLoad with Eq::{equal, not_equal}
+
+///|
+pub extend DictionaryLoad with @debug.Debug::{to_repr}
+
+///|
+/// Live DocumentScorer and Rego SDLC gate evaluation state for one workspace.
+#derive(Eq, Debug)
+pub(all) enum SdlcLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceSdlc)
+  Failed(String)
+}
+
+///|
+pub extend SdlcLoad with Eq::{equal, not_equal}
+
+///|
+pub extend SdlcLoad with @debug.Debug::{to_repr}
+
+///|
 /// The typed location parsed from the URL hash fragment.
 #derive(Eq, Debug)
 pub(all) enum Route {
@@ -227,9 +291,35 @@ pub struct Model {
   route : Route
   /// Live workspace loading state per project ID.
   workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
+  /// Live composed source loading state per workspace ID.
+  sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)]
+  /// Live canonical intent loading state per workspace ID.
+  intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
+  /// Currently focused live intent item ID (when live OpenSpec items are loaded).
+  selected_live_intent : String?
+  /// Currently selected 0-based document index inside the focused live reading packet.
+  selected_live_doc : Int32
+  /// Live RDF/SKOS Data Dictionary loading state per workspace ID.
+  dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
+  /// Currently selected live dictionary concept IRI.
+  selected_live_concept : String?
+  /// Active live dictionary named graph ID filter (`None` = All graphs).
+  selected_live_dict_graph : String?
+  /// Live DocumentScorer & Rego SDLC gate evaluation per workspace ID.
+  sdlc : ReadOnlyArray[(@app.WorkspaceId, SdlcLoad)]
+  /// Multi-workspace projects whose nested workspace list is collapsed in the sidebar.
+  collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   /// The choice of the user for a wide window. It stays while the window is small.
   primary_sidebar : PrimarySidebar
+  /// Resized width of the desktop primary sidebar in pixels.
+  sidebar_width : SidebarWidth
+  /// Open/collapsed state of the secondary left sidebar in Review and Knowledge.
+  secondary_sidebar : SecondarySidebar
+  /// Resized width of the secondary left sidebar in pixels.
+  secondary_sidebar_width : SecondarySidebarWidth
+  /// Open/collapsed state of the right companion panel in Review and Knowledge.
+  companion_panel : CompanionPanel
   window : WindowSize
   /// A failure that has no other place, as text for the user.
   notice : String?
@@ -241,10 +331,36 @@ pub struct Model {
   read_mode : ReadMode
   /// Active document ID inside the Review reading packet.
   review_doc : ReviewDocId
+  /// Active view inside the Knowledge perspective (`Dictionary` or `KnowledgeBase`).
+  knowledge_view : KnowledgeView
+  /// Active named graph filter in Data Dictionary.
+  dict_graph : NamedGraphFilter
+  /// Active serialization display format in Data Dictionary.
+  dict_format : DictFormat
+  /// Search query in Data Dictionary.
+  dict_query : String
+  /// Draft label for adding a local SKOS concept.
+  dict_draft_label : String
+  /// Draft definition for adding a local SKOS concept.
+  dict_draft_def : String
+  /// Validation message for the local concept form, if any.
+  dict_draft_error : String?
+  /// Active source filter in Knowledge Base.
+  kb_source : KbSourceFilter
+  /// Search query in Knowledge Base.
+  kb_query : String
+  /// Selected document in Knowledge Base.
+  kb_doc : KbDocId
+  /// Reading mode in Knowledge Base (`KbPreview` or `KbSource`).
+  kb_read_mode : KbReadMode
   /// Persisted color scheme.
   color_scheme : ColorScheme
   /// Persisted light/dark/system appearance override.
   appearance : Appearance
+  /// Persisted configurable brand mark and display title.
+  brand : BrandConfig
+  /// Validation feedback from custom brand inputs or uploads.
+  brand_error : String?
   /// Full-page Settings overlay state.
   settings : SettingsSurface
   /// Immutable Back/Forward shell navigation history.
@@ -265,9 +381,14 @@ pub fn Model::Model(
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
   primary_sidebar~ : PrimarySidebar,
+  sidebar_width~ : SidebarWidth = SidebarWidth::default(),
+  secondary_sidebar~ : SecondarySidebar = SecondaryShown,
+  secondary_sidebar_width~ : SecondarySidebarWidth = SecondarySidebarWidth::default(),
+  companion_panel~ : CompanionPanel = CompanionShown,
   window~ : WindowSize,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
+  brand~ : BrandConfig = BrandConfig::default(),
 ) -> Model {
   let initial_target = NavTarget(
     route=NoRoute,
@@ -283,16 +404,42 @@ pub fn Model::Model(
     projects: None,
     route: NoRoute,
     workspaces: [],
+    sources: [],
+    intents: [],
+    selected_live_intent: None,
+    selected_live_doc: 0,
+    dictionaries: [],
+    selected_live_concept: None,
+    selected_live_dict_graph: None,
+    sdlc: [],
+    collapsed_projects: [],
     dialog: NoDialog,
     primary_sidebar,
+    sidebar_width,
+    secondary_sidebar,
+    secondary_sidebar_width,
+    companion_panel,
     window,
     notice: None,
     perspective: Plan,
     plan_view: Board,
     read_mode: Structured,
     review_doc: Spec,
+    knowledge_view: Dictionary,
+    dict_graph: AllGraphs,
+    dict_format: DictStructured,
+    dict_query: "",
+    dict_draft_label: "",
+    dict_draft_def: "",
+    dict_draft_error: None,
+    kb_source: AllKbSources,
+    kb_query: "",
+    kb_doc: KbPciRunbook,
+    kb_read_mode: KbPreview,
     color_scheme,
     appearance,
+    brand,
+    brand_error: None,
     settings: Closed,
     history: NavHistory(initial_target),
     mockups: [],
@@ -319,7 +466,41 @@ fn Model::nav_target(self : Model) -> NavTarget {
     perspective=self.perspective,
     plan_view=self.plan_view,
     review_doc=self.review_doc,
+    knowledge_view=self.knowledge_view,
   )
+}
+
+///|
+/// Returns true when the project's nested workspace tree is collapsed in the sidebar.
+pub fn Model::is_project_collapsed(self : Model, id : @app.ProjectId) -> Bool {
+  self.collapsed_projects.contains(id)
+}
+
+///|
+/// Returns a new model with the project's sidebar collapse state flipped.
+fn Model::toggle_project_collapsed(self : Model, id : @app.ProjectId) -> Model {
+  let next : Array[@app.ProjectId] = []
+  let mut removed = false
+  for item in self.collapsed_projects {
+    if item == id {
+      removed = true
+    } else {
+      next.push(item)
+    }
+  }
+  if !removed {
+    next.push(id)
+  }
+  { ..self, collapsed_projects: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// Returns true when the given project is currently open and has more than one
+/// loaded workspace.
+fn Model::is_open_multi_workspace(self : Model, id : @app.ProjectId) -> Bool {
+  self.open_id() == Some(id) &&
+  self.workspace_load(id) is Some(Ready(Populated(set))) &&
+  set.length() > 1
 }
 
 ///|
@@ -386,6 +567,243 @@ fn Model::with_workspace_load(
     next.push((id, load))
   }
   { ..self, workspaces: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// Returns the live composed source loading state for one workspace ID.
+pub fn Model::sources_load(self : Model, id : @app.WorkspaceId) -> SourcesLoad {
+  match self.sources.iter().find_first(pair => pair.0 == id) {
+    Some((_, load)) => load
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live composed source loading state for the active workspace, or
+/// `Idle` when no populated workspace is active.
+pub fn Model::active_sources_load(self : Model) -> SourcesLoad {
+  match self.active_workspace_value() {
+    Some(ws) => self.sources_load(ws.id)
+    None => Idle
+  }
+}
+
+///|
+/// Updates or inserts the composed source loading state for one workspace purely.
+fn Model::with_sources_load(
+  self : Model,
+  id : @app.WorkspaceId,
+  load : SourcesLoad,
+) -> Model {
+  let mut replaced = false
+  let next : Array[(@app.WorkspaceId, SourcesLoad)] = []
+  for pair in self.sources {
+    if pair.0 == id {
+      next.push((id, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((id, load))
+  }
+  { ..self, sources: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// Returns the live canonical intent loading state for one workspace ID.
+pub fn Model::intent_load(self : Model, id : @app.WorkspaceId) -> IntentLoad {
+  match self.intents.iter().find_first(pair => pair.0 == id) {
+    Some((_, load)) => load
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live canonical intent loading state for the active workspace.
+pub fn Model::active_intent_load(self : Model) -> IntentLoad {
+  match self.active_workspace_value() {
+    Some(ws) => self.intent_load(ws.id)
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live `WorkspaceIntent` of the active workspace when it has at
+/// least one real intent item.
+pub fn Model::active_live_intent(self : Model) -> @app.WorkspaceIntent? {
+  match self.active_intent_load() {
+    Ready(intent) if !intent.items.is_empty() => Some(intent)
+    _ => None
+  }
+}
+
+///|
+/// Returns the selected live `WireIntentItem`, falling back to the first item.
+pub fn Model::selected_live_intent_item(
+  self : Model,
+  intent : @app.WorkspaceIntent,
+) -> @app.WireIntentItem? {
+  match self.selected_live_intent {
+    Some(id) =>
+      match intent.items.iter().find_first(item => item.id == id) {
+        Some(found) => Some(found)
+        None => intent.items.get(0)
+      }
+    None => intent.items.get(0)
+  }
+}
+
+///|
+/// Updates or inserts the canonical intent loading state for one workspace purely.
+fn Model::with_intent_load(
+  self : Model,
+  id : @app.WorkspaceId,
+  load : IntentLoad,
+) -> Model {
+  let mut replaced = false
+  let next : Array[(@app.WorkspaceId, IntentLoad)] = []
+  for pair in self.intents {
+    if pair.0 == id {
+      next.push((id, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((id, load))
+  }
+  { ..self, intents: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// Returns the live RDF Data Dictionary loading state for one workspace ID.
+pub fn Model::dictionary_load(
+  self : Model,
+  id : @app.WorkspaceId,
+) -> DictionaryLoad {
+  match self.dictionaries.iter().find_first(pair => pair.0 == id) {
+    Some((_, load)) => load
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live RDF Data Dictionary loading state for the active workspace.
+pub fn Model::active_dictionary_load(self : Model) -> DictionaryLoad {
+  match self.active_workspace_value() {
+    Some(ws) => self.dictionary_load(ws.id)
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live `WorkspaceDictionary` of the active workspace when it has
+/// at least one real graph or concept on disk.
+pub fn Model::active_live_dictionary(self : Model) -> @app.WorkspaceDictionary? {
+  match self.active_dictionary_load() {
+    Ready(dict) if !dict.graphs.is_empty() || !dict.concepts.is_empty() =>
+      Some(dict)
+    _ => None
+  }
+}
+
+///|
+/// Updates or inserts the live RDF Data Dictionary loading state purely.
+fn Model::with_dictionary_load(
+  self : Model,
+  id : @app.WorkspaceId,
+  load : DictionaryLoad,
+) -> Model {
+  let mut replaced = false
+  let next : Array[(@app.WorkspaceId, DictionaryLoad)] = []
+  for pair in self.dictionaries {
+    if pair.0 == id {
+      next.push((id, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((id, load))
+  }
+  { ..self, dictionaries: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// Returns the live SDLC evaluation loading state for one workspace ID.
+pub fn Model::sdlc_load(self : Model, id : @app.WorkspaceId) -> SdlcLoad {
+  match self.sdlc.iter().find_first(pair => pair.0 == id) {
+    Some((_, load)) => load
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live SDLC evaluation loading state for the active workspace.
+pub fn Model::active_sdlc_load(self : Model) -> SdlcLoad {
+  match self.active_workspace_value() {
+    Some(ws) => self.sdlc_load(ws.id)
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live `WorkspaceSdlc` of the active workspace when loaded.
+pub fn Model::active_live_sdlc(self : Model) -> @app.WorkspaceSdlc? {
+  match self.active_sdlc_load() {
+    Ready(eval) => Some(eval)
+    _ => None
+  }
+}
+
+///|
+/// Builds a `PersistWorkspaceWorkflow` server call when connected with an active
+/// populated workspace so Settings workflow changes save to `.mission-control/workflow.toml`.
+fn Model::persist_workflow_effect(self : Model) -> Array[Effect] {
+  guard self.connection is Connected else { return [] }
+  match (self.open_id(), self.active_workspace_value()) {
+    (Some(project_id), Some(active_ws)) => {
+      let ws = self.active_mockup()
+      [
+        Call(
+          PersistWorkspaceWorkflow({
+            workspace: { project: project_id, workspace: active_ws.id, },
+            preset: ws.preset().id(),
+            min_scorecard: ws.min_scorecard().value(),
+            require_security_gate: ws.has_security_gate(),
+          }),
+        ),
+      ]
+    }
+    _ => []
+  }
+}
+
+///|
+/// Updates or inserts the live SDLC loading state purely.
+fn Model::with_sdlc_load(
+  self : Model,
+  id : @app.WorkspaceId,
+  load : SdlcLoad,
+) -> Model {
+  let mut replaced = false
+  let next : Array[(@app.WorkspaceId, SdlcLoad)] = []
+  for pair in self.sdlc {
+    if pair.0 == id {
+      next.push((id, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((id, load))
+  }
+  { ..self, sdlc: ReadOnlyArray::from_array(next), }
 }
 
 ///|
@@ -534,6 +952,34 @@ pub(all) enum Msg {
   WorkspacesChanged(@app.WorkspacesChanged)
   /// Loading workspaces for one project failed.
   WorkspacesFailed(@app.ProjectId, @proton_client.ClientFailure)
+  /// The server returned live composed sources for one workspace.
+  SourcesListed(@app.WorkspaceId, @app.WorkspaceSources)
+  /// Loading composed sources for one workspace failed.
+  SourcesFailed(@app.WorkspaceId, @proton_client.ClientFailure)
+  /// The server returned live canonical intent for one workspace.
+  IntentListed(@app.WorkspaceId, @app.WorkspaceIntent)
+  /// Loading canonical intent for one workspace failed.
+  IntentFailed(@app.WorkspaceId, @proton_client.ClientFailure)
+  /// Selects one live OpenSpec intent item by ID.
+  LiveIntentSelected(String)
+  /// Selects a 0-based document index inside the active live reading packet.
+  LiveDocSelected(Int32)
+  /// The server returned live RDF Data Dictionary state for one workspace.
+  DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
+  /// Loading the live RDF Data Dictionary failed.
+  DictionaryFailed(@app.WorkspaceId, @proton_client.ClientFailure)
+  /// Adding a local concept to `.mission-control/dictionary/local.ttl` succeeded.
+  LiveConceptAdded(@app.WorkspaceId, String, @app.WorkspaceDictionary)
+  /// Adding a local concept failed on the server.
+  LiveConceptAddFailed(@proton_client.ClientFailure)
+  /// Selects one live dictionary concept by IRI.
+  LiveConceptSelected(String)
+  /// Filters live dictionary concepts by named graph ID (`None` = All).
+  LiveDictGraphSelected(String?)
+  /// The server returned live DocumentScorer & Rego SDLC evaluation for one workspace.
+  SdlcEvaluated(@app.WorkspaceId, @app.WorkspaceSdlc)
+  /// Evaluating workspace SDLC failed on the server.
+  SdlcFailed(@app.WorkspaceId, @proton_client.ClientFailure)
   /// A program asks the views of one kind to show a project.
   ProjectShown(@app.ShownProject)
   /// The server stops.
@@ -545,6 +991,9 @@ pub(all) enum Msg {
   /// The user selects an action, with a control on the screen, in the palette or with
   /// its shortcut.
   ActionChosen(Action)
+  /// Toggles the expanded/collapsed state of an open multi-workspace project's
+  /// sidebar tree without closing the mobile project sheet.
+  ProjectTreeToggled(@app.ProjectId)
   /// The user presses a shortcut of the palette, or its control.
   PaletteOpened
   /// The user changed the text in the palette.
@@ -583,12 +1032,42 @@ pub(all) enum Msg {
   CallFailed(@proton_client.ClientFailure)
   /// The user closes the notice.
   NoticeDismissed
+  /// Switches perspective via tablist keyboard navigation and moves focus to the chosen tab.
+  PerspectiveTabMoved(Perspective)
   /// Switches the view inside the Plan perspective.
   PlanViewChosen(PlanView)
   /// Switches document reading mode inside Review.
   ReadModeChosen(ReadMode)
   /// Selects a document in the Review reading packet.
   ReviewDocChosen(ReviewDocId)
+  /// Switches between Data Dictionary and Knowledge Base inside Knowledge.
+  KnowledgeViewChosen(KnowledgeView)
+  /// Filters Data Dictionary concepts by named graph.
+  DictGraphChosen(NamedGraphFilter)
+  /// Switches Data Dictionary reader format (`Structured`, `Turtle`, `JSON-LD`).
+  DictFormatChosen(DictFormat)
+  /// Updates the Data Dictionary concept search filter.
+  DictQueryChanged(String)
+  /// Updates the local concept draft label input.
+  DictDraftLabelChanged(String)
+  /// Updates the local concept draft definition input.
+  DictDraftDefChanged(String)
+  /// Validates and creates a new local SKOS concept in preview state.
+  DictConceptSubmitted
+  /// Resolves a Prose Term Audit item (normalizing `CC#` or accepting an unlinked term).
+  TermAuditResolved(TermAuditId)
+  /// Jumps straight to `Knowledge -> Data Dictionary` focused on one concept.
+  OpenConceptInDictionary(ConceptId)
+  /// Jumps from a Dictionary backlink straight to the workflow item and document in Review.
+  OpenBacklinkInReview(WorkflowItemId, ReviewDocId)
+  /// Filters Knowledge Base documents by source (`All`, `Local OKF`, `Mounted RO`).
+  KbSourceChosen(KbSourceFilter)
+  /// Updates the Knowledge Base search query.
+  KbQueryChanged(String)
+  /// Selects a Knowledge Base document.
+  KbDocChosen(KbDocId)
+  /// Switches Knowledge Base document reading mode (`Preview` or `Source`).
+  KbReadModeChosen(KbReadMode)
   /// Toggles the read marker on a Review reading packet document.
   ToggleDocRead(ReviewDocId)
   /// Switches the right Reading Companion tab in Review.
@@ -611,10 +1090,26 @@ pub(all) enum Msg {
   AdvanceWorkflowItem(WorkflowItemId)
   /// Sends one workflow item back along its rework transition.
   SendBackWorkflowItem(WorkflowItemId)
+  /// Opens full-page Settings directly on a chosen section tab.
+  OpenSettingsTab(SettingsTab)
   /// Switches the active tab inside full-page Settings.
   SettingsTabChosen(SettingsTab)
   /// Closes the full-page Settings overlay.
   CloseSettings
+  /// Cycles appearance (`System -> Light -> Dark`) from the top-bar quick toggle.
+  AppearanceCycled
+  /// Updates the configurable brand display title when valid.
+  BrandTitleChanged(String)
+  /// Selects a brand mark (`Moonrockz`, `Monogram`, `Emoji`, or `CustomImage`).
+  BrandMarkChosen(BrandMark)
+  /// Updates the monogram letters when valid.
+  BrandMonogramChanged(String)
+  /// Updates the emoji mark when valid.
+  BrandEmojiChanged(String)
+  /// Validates and applies an uploaded custom raster `data:image/` URL.
+  BrandImageSelected(String)
+  /// Resets brand mark and display title back to Mission Control defaults.
+  BrandReset
   /// Picks a canned workflow preset for the active project preview.
   PresetChosen(WorkflowPreset)
   /// Updates the Verify Gate minimum scorecard floor.
@@ -635,6 +1130,14 @@ pub(all) enum Msg {
   ColorSchemeChosen(ColorScheme)
   /// Selects a light/dark/system appearance override and persists it.
   AppearanceChosen(Appearance)
+  /// Resizes the desktop primary sidebar and persists its pixel width.
+  SidebarResized(SidebarWidth)
+  /// Collapses or expands the secondary left sidebar in Review and Knowledge.
+  SecondarySidebarToggled
+  /// Resizes the secondary left sidebar and persists its pixel width.
+  SecondarySidebarResized(SecondarySidebarWidth)
+  /// Collapses or expands the right companion panel in Review and Knowledge.
+  CompanionPanelToggled
 }
 
 ///|
@@ -644,6 +1147,12 @@ priv enum ServerCall {
   ReadInfo
   ReadProjects
   ReadWorkspaces(@app.ProjectId)
+  ReadWorkspaceSources(@app.WorkspaceRef)
+  ReadWorkspaceIntent(@app.WorkspaceRef)
+  ReadWorkspaceDictionary(@app.WorkspaceRef)
+  CreateDictionaryConcept(@app.AddDictionaryConcept)
+  EvaluateWorkspaceSdlc(@app.WorkspaceRef)
+  PersistWorkspaceWorkflow(@app.SaveWorkspaceWorkflow)
   Add(String)
   /// Records that the user opens the project.
   RecordOpen(@app.ProjectId)
@@ -651,6 +1160,23 @@ priv enum ServerCall {
   RecordOpenWorkspace(@app.WorkspaceRef)
   Remove(@app.ProjectId)
   Stop
+}
+
+///|
+/// Closed set of page controls that receive explicit focus after render.
+#derive(Eq, Debug)
+priv enum FocusTarget {
+  PerspectiveTab(Perspective)
+  WorkflowItemTrigger(Perspective, PlanView, WorkflowItemId)
+}
+
+///|
+fn FocusTarget::id(self : FocusTarget) -> String {
+  match self {
+    PerspectiveTab(perspective) => perspective.tab_id()
+    WorkflowItemTrigger(perspective, plan_view, item_id) =>
+      workflow_item_trigger_id(perspective, plan_view, item_id)
+  }
 }
 
 ///|
@@ -674,6 +1200,8 @@ priv enum Effect {
   FocusPath
   /// Puts the focus in the Back to Workspace button when Settings opens.
   FocusSettingsBack
+  /// Moves focus to a typed control target after render, falling back to `main_title_id`.
+  Focus(FocusTarget)
   /// Puts the focus in the title of the main area, if the control that had it is gone.
   KeepFocus
   /// Puts the focus in the control that the user sees in this state of the primary
@@ -681,10 +1209,20 @@ priv enum Effect {
   FocusPrimarySidebarControl(PrimarySidebar)
   /// Keeps the state for the next page of the same browser.
   StorePrimarySidebar(PrimarySidebar)
+  /// Keeps the resized primary sidebar width for the next page of the same browser.
+  StoreSidebarWidth(SidebarWidth)
+  /// Keeps the secondary left sidebar open/collapsed state.
+  StoreSecondarySidebar(SecondarySidebar)
+  /// Keeps the resized secondary left sidebar width.
+  StoreSecondarySidebarWidth(SecondarySidebarWidth)
+  /// Keeps the right companion panel open/collapsed state.
+  StoreCompanionPanel(CompanionPanel)
   /// Keeps the color scheme for the next page of the same browser.
   StoreColorScheme(ColorScheme)
   /// Keeps the appearance choice for the next page of the same browser.
   StoreAppearance(Appearance)
+  /// Keeps the configurable brand identity for the next page of the same browser.
+  StoreBrand(BrandConfig)
   /// Ends the connection for good. It does not know why the server went away.
   EndConnection
 }
@@ -719,6 +1257,50 @@ fn ServerCall::start(
         project,
         workspaces => send(WorkspacesListed(project, workspaces)),
         error => send(WorkspacesFailed(project, error)),
+      )
+    ReadWorkspaceSources(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_sources,
+        ws_ref,
+        sources => send(SourcesListed(ws_ref.workspace, sources)),
+        error => send(SourcesFailed(ws_ref.workspace, error)),
+      )
+    ReadWorkspaceIntent(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_intent,
+        ws_ref,
+        intent => send(IntentListed(ws_ref.workspace, intent)),
+        error => send(IntentFailed(ws_ref.workspace, error)),
+      )
+    ReadWorkspaceDictionary(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_dictionary,
+        ws_ref,
+        dict => send(DictionaryListed(ws_ref.workspace, dict)),
+        error => send(DictionaryFailed(ws_ref.workspace, error)),
+      )
+    CreateDictionaryConcept(req) =>
+      client.invoke_with_callbacks(
+        @app.add_dictionary_concept,
+        req,
+        dict => {
+          send(LiveConceptAdded(req.workspace.workspace, req.pref_label, dict))
+        },
+        error => send(LiveConceptAddFailed(error)),
+      )
+    EvaluateWorkspaceSdlc(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.evaluate_workspace_sdlc,
+        ws_ref,
+        eval => send(SdlcEvaluated(ws_ref.workspace, eval)),
+        error => send(SdlcFailed(ws_ref.workspace, error)),
+      )
+    PersistWorkspaceWorkflow(req) =>
+      client.invoke_with_callbacks(
+        @app.save_workspace_workflow,
+        req,
+        eval => send(SdlcEvaluated(req.workspace.workspace, eval)),
+        error => send(SdlcFailed(req.workspace.workspace, error)),
       )
     Add(path) =>
       client.invoke_with_callbacks(
@@ -809,6 +1391,125 @@ fn Model::ensure_workspaces(
 }
 
 ///|
+fn Model::ensure_intent(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.find(project_id) is Some(_) else {
+    return (self, [])
+  }
+  let call : Effect = Call(
+    ReadWorkspaceIntent({ project: project_id, workspace: workspace_id, }),
+  )
+  match self.intent_load(workspace_id) {
+    Ready(_) if !force => (self, [])
+    Ready(_) => (self, [call])
+    Loading if !force => (self, [])
+    _ => (self.with_intent_load(workspace_id, Loading), [call])
+  }
+}
+
+///|
+fn Model::ensure_dictionary(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.find(project_id) is Some(_) else {
+    return (self, [])
+  }
+  let call : Effect = Call(
+    ReadWorkspaceDictionary({ project: project_id, workspace: workspace_id, }),
+  )
+  match self.dictionary_load(workspace_id) {
+    Ready(_) if !force => (self, [])
+    Ready(_) => (self, [call])
+    Loading if !force => (self, [])
+    _ => (self.with_dictionary_load(workspace_id, Loading), [call])
+  }
+}
+
+///|
+fn Model::ensure_sdlc(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.find(project_id) is Some(_) else {
+    return (self, [])
+  }
+  let call : Effect = Call(
+    EvaluateWorkspaceSdlc({ project: project_id, workspace: workspace_id, }),
+  )
+  match self.sdlc_load(workspace_id) {
+    Ready(_) if !force => (self, [])
+    Ready(_) => (self, [call])
+    Loading if !force => (self, [])
+    _ => (self.with_sdlc_load(workspace_id, Loading), [call])
+  }
+}
+
+///|
+/// Ensures composed sources, live canonical intent, live RDF dictionary, and
+/// live SDLC scorecards/Rego gates are requested for `(project_id, workspace_id)`.
+fn Model::ensure_sources(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.find(project_id) is Some(_) else {
+    return (self, [])
+  }
+  let call : Effect = Call(
+    ReadWorkspaceSources({ project: project_id, workspace: workspace_id, }),
+  )
+  let (after_src, effects) : (Model, Array[Effect]) = match
+    self.sources_load(workspace_id) {
+    Ready(_) if !force => (self, [])
+    Ready(_) => (self, [call])
+    Loading if !force => (self, [])
+    _ => (self.with_sources_load(workspace_id, Loading), [call])
+  }
+  let (after_intent, intent_effects) = after_src.ensure_intent(
+    project_id,
+    workspace_id,
+    force~,
+  )
+  effects.append(intent_effects)
+  let (after_dict, dict_effects) = after_intent.ensure_dictionary(
+    project_id,
+    workspace_id,
+    force~,
+  )
+  effects.append(dict_effects)
+  let (after_sdlc, sdlc_effects) = after_dict.ensure_sdlc(
+    project_id,
+    workspace_id,
+    force~,
+  )
+  effects.append(sdlc_effects)
+  (after_sdlc, effects)
+}
+
+///|
+/// Requests composed sources for the currently active populated workspace.
+fn Model::ensure_active_sources(
+  self : Model,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  match (self.open_id(), self.active_workspace_value()) {
+    (Some(project_id), Some(ws)) =>
+      self.ensure_sources(project_id, ws.id, force~)
+    _ => (self, [])
+  }
+}
+
+///|
 /// Applies a fresh workspace state for `id`, reconciling the active workspace and URL hash
 /// when `id` is the open project.
 fn Model::apply_workspaces(
@@ -821,7 +1522,8 @@ fn Model::apply_workspaces(
   match result {
     Populated(set) =>
       match updated.active_workspace_id() {
-        Some(ws_id) if set.get(ws_id) is Some(_) => (updated, [])
+        Some(ws_id) if set.get(ws_id) is Some(_) =>
+          updated.ensure_sources(id, ws_id)
         Some(_) => {
           // Hash named a workspace that no longer exists: fall back to the default
           // workspace and update the URL hash.
@@ -832,10 +1534,9 @@ fn Model::apply_workspaces(
             route: next_route,
           }
           let history = updated.history.replace_current(target)
-          (
-            { ..updated, route: next_route, history, },
-            [ReplaceHash(next_route)],
-          )
+          let next = { ..updated, route: next_route, history, }
+          let (next, src_effects) = next.ensure_sources(id, fallback)
+          (next, [ReplaceHash(next_route), ..src_effects])
         }
         None => {
           let def = set.default_id()
@@ -845,7 +1546,8 @@ fn Model::apply_workspaces(
             route: next_route,
           }
           let history = updated.history.replace_current(target)
-          ({ ..updated, route: next_route, history, }, [])
+          let next = { ..updated, route: next_route, history, }
+          next.ensure_sources(id, def)
         }
       }
     Empty | Unavailable(..) =>
@@ -942,6 +1644,11 @@ fn Model::show_workspace(
   } else {
     (next, [])
   }
+  let (next, src_effects) = next.ensure_sources(
+    project_id,
+    workspace_id,
+    force=true,
+  )
   let effects : Array[Effect] = [PushHash(next_route)]
   if record && self.connection is Connected && self.find(project_id) is Some(_) {
     effects.push(
@@ -951,6 +1658,7 @@ fn Model::show_workspace(
     )
   }
   effects.append(ws_effects)
+  effects.append(src_effects)
   if self.loses_control(next) {
     effects.push(KeepFocus)
   }
@@ -958,27 +1666,67 @@ fn Model::show_workspace(
 }
 
 ///|
-/// Applies a `NavTarget` popped from `NavHistory` (via Back or Forward).
+/// Reconciles `route` against cached workspaces so a disappeared workspace URN
+/// falls back to the project's default workspace (or `ProjectRoute` if empty or
+/// unavailable). Returns `(resolved_route, changed)`.
+fn Model::reconcile_route(self : Model, route : Route) -> (Route, Bool) {
+  match route {
+    NoRoute => (NoRoute, false)
+    ProjectRoute(pid) =>
+      match self.workspace_load(pid) {
+        Some(Ready(Populated(set))) =>
+          (WorkspaceRoute(pid, set.default_id()), true)
+        _ => (ProjectRoute(pid), false)
+      }
+    WorkspaceRoute(pid, wid) =>
+      match self.workspace_load(pid) {
+        Some(Ready(Populated(set))) =>
+          match set.get(wid) {
+            Some(_) => (route, false)
+            None => (WorkspaceRoute(pid, set.default_id()), true)
+          }
+        Some(Ready(Empty | Unavailable(..))) => (ProjectRoute(pid), true)
+        _ => (route, false)
+      }
+  }
+}
+
+///|
+/// Applies a `NavTarget` popped from `NavHistory` (via Back or Forward),
+/// reconciling stale workspace URNs against cached project workspaces.
 fn Model::apply_history(
   self : Model,
   history : NavHistory,
   target : NavTarget,
 ) -> (Model, Array[Effect]) {
-  let route_changed = target.route != self.route
+  let (resolved_route, reconciled) = self.reconcile_route(target.route)
+  let next_history = if reconciled {
+    history.replace_current({ ..target, route: resolved_route, })
+  } else {
+    history
+  }
+  let route_changed = resolved_route != self.route
   let next = {
     ..self,
-    route: target.route,
+    route: resolved_route,
     perspective: target.perspective,
     plan_view: target.plan_view,
     review_doc: target.review_doc,
+    knowledge_view: target.knowledge_view,
     settings: Closed,
-    history,
+    history: next_history,
   }
   let effects : Array[Effect] = []
   let mut final_model = next
   if route_changed {
-    effects.push(PushHash(target.route))
-    match target.route {
+    effects.push(
+      if reconciled {
+        ReplaceHash(resolved_route)
+      } else {
+        PushHash(resolved_route)
+      },
+    )
+    match resolved_route {
       WorkspaceRoute(pid, wid) => {
         if self.connection is Connected && self.find(pid) is Some(_) {
           effects.push(
@@ -988,6 +1736,9 @@ fn Model::apply_history(
         let (loaded, ws_effects) = final_model.ensure_workspaces(pid)
         final_model = loaded
         effects.append(ws_effects)
+        let (loaded, src_effects) = final_model.ensure_sources(pid, wid)
+        final_model = loaded
+        effects.append(src_effects)
       }
       ProjectRoute(pid) => {
         effects.append(self.record_open(pid))
@@ -1185,12 +1936,22 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let workspaces = model.workspaces.filter(pair => {
         projects.iter().any(project => project.id == pair.0)
       })
+      let sources = prune_removed_sources(
+        model.workspaces,
+        workspaces,
+        model.sources,
+      )
+      let collapsed_projects = model.collapsed_projects.filter(id => {
+        projects.iter().any(project => project.id == id)
+      })
       let next = {
         ..model,
         projects: Some(projects),
         history,
         mockups,
         workspaces,
+        sources,
+        collapsed_projects,
       }
       let (next, ws_effects) = match next.open_id() {
         Some(id) => next.ensure_workspaces(id)
@@ -1211,6 +1972,94 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
+    SourcesListed(workspace, sources) =>
+      (model.with_sources_load(workspace, Ready(sources)), [])
+    SourcesFailed(workspace, failure) =>
+      if model.connection is Connected {
+        (model.with_sources_load(workspace, Failed(failure_text(failure))), [])
+      } else {
+        (model, [])
+      }
+    IntentListed(workspace, intent) =>
+      (model.with_intent_load(workspace, Ready(intent)), [])
+    IntentFailed(workspace, failure) =>
+      if model.connection is Connected {
+        (model.with_intent_load(workspace, Failed(failure_text(failure))), [])
+      } else {
+        (model, [])
+      }
+    LiveIntentSelected(item_id) =>
+      (
+        { ..model, selected_live_intent: Some(item_id), selected_live_doc: 0, },
+        [],
+      )
+    LiveDocSelected(doc_idx) => ({ ..model, selected_live_doc: doc_idx, }, [])
+    DictionaryListed(workspace, dict) =>
+      (model.with_dictionary_load(workspace, Ready(dict)), [])
+    DictionaryFailed(workspace, failure) =>
+      if model.connection is Connected {
+        (
+          model.with_dictionary_load(workspace, Failed(failure_text(failure))),
+          [],
+        )
+      } else {
+        (model, [])
+      }
+    LiveConceptAdded(workspace, pref_label, dict) => {
+      let chosen_iri = dict.concepts
+        .iter()
+        .find_first(c => c.pref_label == pref_label)
+        .map(c => c.iri)
+      let next = model.with_dictionary_load(workspace, Ready(dict))
+      (
+        {
+          ..next,
+          selected_live_concept: chosen_iri,
+          selected_live_dict_graph: None,
+          dict_query: "",
+          dict_draft_label: "",
+          dict_draft_def: "",
+          dict_draft_error: None,
+        },
+        [],
+      )
+    }
+    LiveConceptAddFailed(failure) =>
+      ({ ..model, dict_draft_error: Some(failure_text(failure)), }, [])
+    LiveConceptSelected(iri) =>
+      ({ ..model, selected_live_concept: Some(iri), }, [])
+    LiveDictGraphSelected(graph_id) =>
+      ({ ..model, selected_live_dict_graph: graph_id, }, [])
+    SdlcEvaluated(workspace, eval) => {
+      let updated = model.with_sdlc_load(workspace, Ready(eval))
+      let hydrated = if eval.workflow.source_origin != "default" &&
+        updated.active_workspace_value().map(w => w.id) == Some(workspace) {
+        let preset : WorkflowPreset = match eval.workflow.preset {
+          "regulated-bpmn-v1" => RegulatedBpmnV1
+          "lightweight-rfc-v1" => LightweightRfcV1
+          "custom-file" => CustomProjectFile
+          _ => OpenSpecSdlcV1
+        }
+        let score = Score::clamped(eval.workflow.min_scorecard)
+        updated.update_active_mockup(ws => {
+          let w1 = ws.with_preset(preset).with_min_scorecard(score)
+          if w1.has_security_gate() != eval.workflow.require_security_gate {
+            w1.toggle_security_gate()
+          } else {
+            w1
+          }
+        })
+      } else {
+        updated
+      }
+      (hydrated, [])
+    }
+    SdlcFailed(workspace, failure) =>
+      if model.connection is Connected {
+        (model.with_sdlc_load(workspace, Failed(failure_text(failure))), [])
+      } else {
+        (model, [])
+      }
     ProjectShown({ project, surface, }) =>
       if surface == model.surface {
         // The program that asks for it also records it.
@@ -1224,15 +2073,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let unchanged = open == model.open_id() &&
         (ws is None || ws == model.active_workspace_id())
       guard !unchanged else { (model, []) }
-      let resolved_route : Route = match route {
-        NoRoute => NoRoute
-        WorkspaceRoute(pid, wid) => WorkspaceRoute(pid, wid)
-        ProjectRoute(pid) =>
-          match model.workspace_load(pid) {
-            Some(Ready(Populated(set))) => WorkspaceRoute(pid, set.default_id())
-            _ => ProjectRoute(pid)
-          }
-      }
+      let (resolved_route, reconciled) = model.reconcile_route(route)
       let target : NavTarget = { ..model.nav_target(), route: resolved_route, }
       let history = match model.open_id() {
         Some(_) => model.history.push(target)
@@ -1241,38 +2082,21 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let next = { ..model, route: resolved_route, settings: Closed, history, }
       let effects : Array[Effect] = []
       let mut final_model = next
-      match route {
+      if reconciled && route is WorkspaceRoute(_, _) {
+        effects.push(ReplaceHash(resolved_route))
+      }
+      match resolved_route {
         WorkspaceRoute(pid, wid) =>
-          // If workspaces are already loaded and the hash names a missing workspace
-          // or an Empty/Unavailable project, reconcile immediately and replace the hash.
           match final_model.workspace_load(pid) {
-            Some(Ready(Populated(set))) if set.get(wid) is None => {
-              let (reconciled, replace_effects) = final_model.apply_workspaces(
-                pid,
-                Populated(set),
-              )
-              final_model = reconciled
-              effects.append(replace_effects)
-            }
-            Some(Ready(Populated(_))) =>
+            Some(Ready(Populated(_))) => {
               if model.connection is Connected && model.find(pid) is Some(_) {
                 effects.push(
                   Call(RecordOpenWorkspace({ project: pid, workspace: wid, })),
                 )
               }
-            Some(Ready(Empty as empty_ws)) => {
-              let (reconciled, replace_effects) = final_model.apply_workspaces(
-                pid, empty_ws,
-              )
-              final_model = reconciled
-              effects.append(replace_effects)
-            }
-            Some(Ready(Unavailable(..) as unavail_ws)) => {
-              let (reconciled, replace_effects) = final_model.apply_workspaces(
-                pid, unavail_ws,
-              )
-              final_model = reconciled
-              effects.append(replace_effects)
+              let (loaded, src_effects) = final_model.ensure_sources(pid, wid)
+              final_model = loaded
+              effects.append(src_effects)
             }
             _ => {
               if Some(pid) != model.open_id() {
@@ -1284,7 +2108,9 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             }
           }
         ProjectRoute(pid) => {
-          effects.append(model.record_open(pid))
+          if Some(pid) != model.open_id() {
+            effects.append(model.record_open(pid))
+          }
           let (loaded, ws_effects) = final_model.ensure_workspaces(pid)
           final_model = loaded
           effects.append(ws_effects)
@@ -1298,6 +2124,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     }
     WindowResized(window) => ({ ..model, window, }, [])
     ActionChosen(action) => model.choose(action)
+    ProjectTreeToggled(id) =>
+      if model.is_open_multi_workspace(id) {
+        (model.toggle_project_collapsed(id), [])
+      } else {
+        (model, [])
+      }
     PaletteOpened => model.open_palette()
     PaletteTyped(query) => model.search(query)
     PaletteMoved(direction) => model.move_selection(direction)
@@ -1382,6 +2214,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let history = model.history.prune_project(id)
       let mockups = model.mockups.filter(pair => pair.0 != id)
       let workspaces = model.workspaces.filter(pair => pair.0 != id)
+      let sources = prune_removed_sources(
+        model.workspaces,
+        workspaces,
+        model.sources,
+      )
+      let collapsed_projects = model.collapsed_projects.filter(pid => pid != id)
       if model.open_id() == Some(id) {
         (
           {
@@ -1392,11 +2230,24 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             history,
             mockups,
             workspaces,
+            sources,
+            collapsed_projects,
           },
           [ReplaceHash(NoRoute), KeepFocus],
         )
       } else {
-        ({ ..model, projects, history, mockups, workspaces, }, [KeepFocus])
+        (
+          {
+            ..model,
+            projects,
+            history,
+            mockups,
+            workspaces,
+            sources,
+            collapsed_projects,
+          },
+          [KeepFocus],
+        )
       }
     }
     RemoveFailed(id, failure) =>
@@ -1415,6 +2266,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     CallFailed(failure) => (model.show_failure(failure), [])
     NoticeDismissed => model.dismiss_notice()
+    PerspectiveTabMoved(perspective) => {
+      let action = SetPerspective(perspective)
+      guard action.enabled(model) else { (model, []) }
+      let (next, effects) = model.do_action(action)
+      (next, [..effects, Focus(PerspectiveTab(perspective))])
+    }
     PlanViewChosen(plan_view) => {
       let target : NavTarget = { ..model.nav_target(), plan_view, }
       let history = model.history.push(target)
@@ -1426,12 +2283,153 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let history = model.history.push(target)
       ({ ..model, review_doc, history, }, [])
     }
+    KnowledgeViewChosen(knowledge_view) => {
+      let target : NavTarget = { ..model.nav_target(), knowledge_view, }
+      let history = model.history.push(target)
+      ({ ..model, knowledge_view, history, }, [])
+    }
+    DictGraphChosen(dict_graph) => ({ ..model, dict_graph, }, [])
+    DictFormatChosen(dict_format) => ({ ..model, dict_format, }, [])
+    DictQueryChanged(dict_query) => ({ ..model, dict_query, }, [])
+    DictDraftLabelChanged(dict_draft_label) =>
+      ({ ..model, dict_draft_label, dict_draft_error: None, }, [])
+    DictDraftDefChanged(dict_draft_def) =>
+      ({ ..model, dict_draft_def, dict_draft_error: None, }, [])
+    DictConceptSubmitted => {
+      let label_res : Result[ConceptLabel, String] = Ok(
+        ConceptLabel(model.dict_draft_label),
+      ) catch {
+        Empty => Err("Enter a concept label.")
+        TooLong(len) => Err("Concept label is too long (\{len}/60 characters).")
+        ContainsControlChar(_) =>
+          Err("Concept label cannot contain control characters.")
+      }
+      let def_res : Result[ConceptDefinition, String] = Ok(
+        ConceptDefinition(model.dict_draft_def),
+      ) catch {
+        Empty => Err("Enter a concept definition.")
+        TooLong(len) =>
+          Err("Concept definition is too long (\{len}/240 characters).")
+        ContainsControlChar(_) =>
+          Err("Concept definition cannot contain control characters.")
+      }
+      match (label_res, def_res) {
+        (Ok(label), Ok(definition)) =>
+          match
+            (model.connection, model.open_id(), model.active_workspace_value()) {
+            (Connected, Some(project_id), Some(active_ws)) =>
+              (
+                { ..model, dict_draft_error: None, },
+                [
+                  Call(
+                    CreateDictionaryConcept({
+                      workspace: {
+                        project: project_id,
+                        workspace: active_ws.id,
+                      },
+                      pref_label: label.as_str(),
+                      definition: definition.as_str(),
+                      alt_labels: [],
+                    }),
+                  ),
+                ],
+              )
+            _ => {
+              let next = model.update_active_mockup(ws => {
+                ws.add_local_concept(label, definition)
+              })
+              let next_graph = if next.dict_graph.matches(LocalPayments) {
+                next.dict_graph
+              } else {
+                AllGraphs
+              }
+              (
+                {
+                  ..next,
+                  dict_graph: next_graph,
+                  dict_query: "",
+                  dict_draft_label: "",
+                  dict_draft_def: "",
+                  dict_draft_error: None,
+                },
+                [],
+              )
+            }
+          }
+        (Err(msg), _) => ({ ..model, dict_draft_error: Some(msg), }, [])
+        (_, Err(msg)) => ({ ..model, dict_draft_error: Some(msg), }, [])
+      }
+    }
+    TermAuditResolved(audit_id) =>
+      (model.update_active_mockup(ws => ws.resolve_term_audit(audit_id)), [])
+    OpenConceptInDictionary(concept_id) => {
+      let base = model.update_active_mockup(ws => {
+        ws.close_inspector().select_concept(concept_id)
+      })
+      let target : NavTarget = {
+        ..base.nav_target(),
+        perspective: Knowledge,
+        knowledge_view: Dictionary,
+      }
+      let history = base.history.push(target)
+      (
+        {
+          ..base,
+          perspective: Knowledge,
+          knowledge_view: Dictionary,
+          dict_graph: AllGraphs,
+          dict_query: "",
+          settings: Closed,
+          history,
+        },
+        [],
+      )
+    }
+    OpenBacklinkInReview(item_id, review_doc) => {
+      let base = model.update_active_mockup(ws => {
+        ws.close_inspector().select_item(item_id)
+      })
+      let target : NavTarget = {
+        ..base.nav_target(),
+        perspective: Review,
+        review_doc,
+      }
+      let history = base.history.push(target)
+      (
+        { ..base, perspective: Review, review_doc, settings: Closed, history, },
+        [],
+      )
+    }
+    KbSourceChosen(kb_source) => ({ ..model, kb_source, }, [])
+    KbQueryChanged(kb_query) => ({ ..model, kb_query, }, [])
+    KbDocChosen(kb_doc) => {
+      let doc = kb_document(kb_doc)
+      if kb_doc_matches_filter(doc, model.kb_source, model.kb_query) {
+        ({ ..model, kb_doc, }, [])
+      } else {
+        ({ ..model, kb_doc, kb_source: AllKbSources, kb_query: "", }, [])
+      }
+    }
+    KbReadModeChosen(kb_read_mode) => ({ ..model, kb_read_mode, }, [])
     ToggleDocRead(doc_id) =>
       (model.update_active_mockup(ws => ws.toggle_doc_read(doc_id)), [])
     ReviewTabChosen(review_tab) =>
       (model.update_active_mockup(ws => ws.with_review_tab(review_tab)), [])
-    ConceptSelected(active_concept) =>
-      (model.update_active_mockup(ws => ws.select_concept(active_concept)), [])
+    ConceptSelected(active_concept) => {
+      let next = model.update_active_mockup(ws => {
+        ws.select_concept(active_concept)
+      })
+      let visible = match next.active_mockup().concept(active_concept) {
+        Some(card) =>
+          concept_matches_filter(card, next.dict_graph, next.dict_query)
+        None => true
+      }
+      if visible {
+        (next, [])
+      } else {
+        ({ ..next, dict_graph: AllGraphs, dict_query: "", }, [])
+      }
+    }
     NormalizeDeprecatedTerm =>
       (model.update_active_mockup(ws => ws.normalize_deprecated_term()), [])
     ReviewApproved =>
@@ -1443,20 +2441,129 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       )
     ItemSelected(item_id) =>
       (model.update_active_mockup(ws => ws.open_inspector(item_id)), [])
-    CloseInspector =>
-      (model.update_active_mockup(ws => ws.close_inspector()), [])
+    CloseInspector => {
+      let ws = model.active_mockup()
+      guard ws.inspector_open() else { (model, []) }
+      let target = WorkflowItemTrigger(
+        model.perspective,
+        model.plan_view,
+        ws.selected_item(),
+      )
+      (model.update_active_mockup(ws => ws.close_inspector()), [Focus(target)])
+    }
     ResolveOpenGates(item_id) =>
       (model.update_active_mockup(ws => ws.resolve_open_gates(item_id)), [])
     AdvanceWorkflowItem(item_id) =>
       (model.update_active_mockup(ws => ws.advance_item(item_id)), [])
     SendBackWorkflowItem(item_id) =>
       (model.update_active_mockup(ws => ws.send_back_item(item_id)), [])
-    SettingsTabChosen(tab) => ({ ..model, settings: Open(tab), }, [])
-    CloseSettings => ({ ..model, settings: Closed, }, [KeepFocus])
-    PresetChosen(preset) =>
-      (model.update_active_mockup(ws => ws.with_preset(preset)), [])
-    MinScorecardChosen(score) =>
-      (model.update_active_mockup(ws => ws.with_min_scorecard(score)), [])
+    OpenSettingsTab(tab) => {
+      let base = { ..model, settings: Open(tab), brand_error: None, }
+      if tab == Mounts {
+        let (next, src_effects) = base.ensure_active_sources(force=true)
+        (next, [FocusSettingsBack, ..src_effects])
+      } else {
+        (base, [FocusSettingsBack])
+      }
+    }
+    SettingsTabChosen(tab) => {
+      let base = { ..model, settings: Open(tab), brand_error: None, }
+      if tab == Mounts {
+        base.ensure_active_sources(force=true)
+      } else {
+        (base, [])
+      }
+    }
+    CloseSettings =>
+      ({ ..model, settings: Closed, brand_error: None, }, [KeepFocus])
+    AppearanceCycled => {
+      let appearance = model.appearance.next()
+      ({ ..model, appearance, }, [StoreAppearance(appearance)])
+    }
+    BrandTitleChanged(raw) =>
+      match BrandTitle::parse(raw) {
+        Some(title) => {
+          let brand : BrandConfig = { ..model.brand, title, }
+          ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+        }
+        None =>
+          (
+            {
+              ..model,
+              brand_error: Some(
+                "Enter a single-line title between 1 and 40 characters.",
+              ),
+            },
+            [],
+          )
+      }
+    BrandMarkChosen(mark) => {
+      let brand : BrandConfig = { ..model.brand, mark, }
+      ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+    }
+    BrandMonogramChanged(raw) =>
+      match BrandMonogram::parse(raw) {
+        Some(mono) => {
+          let brand : BrandConfig = { ..model.brand, mark: Monogram(mono), }
+          ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+        }
+        None =>
+          (
+            {
+              ..model,
+              brand_error: Some("Monogram must be 1 to 3 letters or digits."),
+            },
+            [],
+          )
+      }
+    BrandEmojiChanged(raw) =>
+      match BrandEmoji::parse(raw) {
+        Some(emoji) => {
+          let brand : BrandConfig = { ..model.brand, mark: Emoji(emoji), }
+          ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+        }
+        None =>
+          (
+            {
+              ..model,
+              brand_error: Some(
+                "Enter an emoji or short symbol (1 to 8 chars).",
+              ),
+            },
+            [],
+          )
+      }
+    BrandImageSelected(raw) =>
+      match BrandImageUrl::parse(raw) {
+        Some(img) => {
+          let brand : BrandConfig = { ..model.brand, mark: CustomImage(img), }
+          ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+        }
+        None =>
+          (
+            {
+              ..model,
+              brand_error: Some(
+                "Choose a PNG, JPEG, WebP, or GIF image up to 96 KB.",
+              ),
+            },
+            [],
+          )
+      }
+    BrandReset => {
+      let brand = BrandConfig::default()
+      ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+    }
+    PresetChosen(preset) => {
+      let next = model.update_active_mockup(ws => ws.with_preset(preset))
+      let effects = next.persist_workflow_effect()
+      (next, effects)
+    }
+    MinScorecardChosen(score) => {
+      let next = model.update_active_mockup(ws => ws.with_min_scorecard(score))
+      let effects = next.persist_workflow_effect()
+      (next, effects)
+    }
     StudioDiagramChosen(studio_diagram) =>
       (
         model.update_active_mockup(ws => ws.with_studio_diagram(studio_diagram)),
@@ -1476,12 +2583,65 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       )
     StudioSourceEdited(source) =>
       (model.update_active_mockup(ws => ws.with_studio_source(source)), [])
-    ToggleSecurityGate =>
-      (model.update_active_mockup(ws => ws.toggle_security_gate()), [])
+    ToggleSecurityGate => {
+      let next = model.update_active_mockup(ws => ws.toggle_security_gate())
+      let effects = next.persist_workflow_effect()
+      (next, effects)
+    }
     ColorSchemeChosen(color_scheme) =>
       ({ ..model, color_scheme, }, [StoreColorScheme(color_scheme)])
     AppearanceChosen(appearance) =>
       ({ ..model, appearance, }, [StoreAppearance(appearance)])
+    SidebarResized(sidebar_width) =>
+      if sidebar_width == model.sidebar_width {
+        (model, [])
+      } else {
+        ({ ..model, sidebar_width, }, [StoreSidebarWidth(sidebar_width)])
+      }
+    SecondarySidebarToggled => {
+      let secondary_sidebar = model.secondary_sidebar.other()
+      (
+        { ..model, secondary_sidebar, },
+        [StoreSecondarySidebar(secondary_sidebar)],
+      )
+    }
+    SecondarySidebarResized(secondary_sidebar_width) =>
+      if secondary_sidebar_width == model.secondary_sidebar_width {
+        (model, [])
+      } else {
+        (
+          { ..model, secondary_sidebar_width, },
+          [StoreSecondarySidebarWidth(secondary_sidebar_width)],
+        )
+      }
+    CompanionPanelToggled => {
+      let companion_panel = model.companion_panel.other()
+      ({ ..model, companion_panel, }, [StoreCompanionPanel(companion_panel)])
+    }
+  }
+}
+
+///|
+/// Drops cached `SourcesLoad` entries whose owning project was removed from `workspaces`.
+fn prune_removed_sources(
+  before : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)],
+  after : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)],
+  sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)],
+) -> ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)] {
+  let dropped : Array[@app.WorkspaceId] = []
+  for pair in before {
+    if !after.iter().any(kept => kept.0 == pair.0) {
+      if pair.1 is Ready(Populated(set)) {
+        for ws in set.workspaces() {
+          dropped.push(ws.id)
+        }
+      }
+    }
+  }
+  if dropped.is_empty() {
+    sources
+  } else {
+    sources.filter(pair => !dropped.contains(pair.0))
   }
 }
 
@@ -1533,14 +2693,31 @@ fn Effect::command(
         _ => focus_element(settings_back_id),
         kind=@cmd.after_render,
       )
+    Focus(target) =>
+      @cmd.custom_cmd(
+        _ => focus_element_or_fallback(target.id(), main_title_id),
+        kind=@cmd.after_render,
+      )
     KeepFocus => keep_focus(main_title_id)
     FocusPrimarySidebarControl(state) => keep_focus(state.control_id())
     StorePrimarySidebar(state) =>
       @cmd.custom_cmd(_ => store_text(primary_sidebar_key, state.stored()))
+    StoreSidebarWidth(width) =>
+      @cmd.custom_cmd(_ => store_text(sidebar_width_key, width.stored()))
+    StoreSecondarySidebar(state) =>
+      @cmd.custom_cmd(_ => store_text(secondary_sidebar_key, state.stored()))
+    StoreSecondarySidebarWidth(width) =>
+      @cmd.custom_cmd(_ => {
+        store_text(secondary_sidebar_width_key, width.stored())
+      })
+    StoreCompanionPanel(state) =>
+      @cmd.custom_cmd(_ => store_text(companion_panel_key, state.stored()))
     StoreColorScheme(scheme) =>
       @cmd.custom_cmd(_ => store_text(color_scheme_key, scheme.stored()))
     StoreAppearance(appearance) =>
       @cmd.custom_cmd(_ => store_text(appearance_key, appearance.stored()))
+    StoreBrand(brand) =>
+      @cmd.custom_cmd(_ => store_text(brand_key, brand.stored()))
     EndConnection => @cmd.custom_cmd(_ => (connection.stopped)())
   }
 }
@@ -1548,6 +2725,16 @@ fn Effect::command(
 ///|
 extern "js" fn focus_element(id : String) -> Unit =
   #| (id) => { document.getElementById(id)?.focus(); }
+
+///|
+extern "js" fn focus_element_or_fallback(
+  id : String,
+  fallback : String,
+) -> Unit =
+  #| (id, fallback) => {
+  #|   const target = document.getElementById(id) ?? document.getElementById(fallback);
+  #|   target?.focus({ preventScroll: true });
+  #| }
 
 ///|
 /// Scrolls the list around the element, and only if a part of it is not visible.
@@ -1596,5 +2783,8 @@ pub fn update(
   connection : Connection,
 ) -> (Model, @cmd.Cmd) {
   let (next, effects) = step(model, msg)
-  (next, @cmd.batch(effects.map(effect => effect.command(emit, connection))))
+  let cmds = effects.map(effect => effect.command(emit, connection))
+  cmds.push(sync_studio_editor_cmd(next, emit))
+  cmds.push(sync_sidebar_splitter_cmd(emit))
+  (next, @cmd.batch(cmds))
 }

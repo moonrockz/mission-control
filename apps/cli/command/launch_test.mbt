@@ -10,6 +10,7 @@ priv struct FakeLauncher {
   refusal : String?
   projects : Array[@app.Project]
   workspaces : Map[String, @app.ProjectWorkspaces]
+  sources : Map[String, @app.WorkspaceSources]
   browser : @command.BrowserOutcome
   stopped : @command.StopOutcome
   is_late : Bool
@@ -192,6 +193,18 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
           }
         _ => raise Refused("No workspace has the ID \{ws_id}.")
       }
+    ("list_workspace_sources", { "workspace": String(ws_id), .. }) =>
+      match self.sources.get(ws_id) {
+        Some(ws_sources) => ws_sources.to_json()
+        None =>
+          @app.WorkspaceSources::{
+            workspace: @app.WorkspaceId(ws_id) catch {
+              _ => panic()
+            },
+            sources: [],
+            problems: [],
+          }.to_json()
+      }
     _ => raise Refused("unknown call")
   }
 }
@@ -281,6 +294,7 @@ fn launcher(
   refusal? : String,
   projects~ : Array[@app.Project] = [],
   workspaces~ : Map[String, @app.ProjectWorkspaces] = Map([]),
+  sources~ : Map[String, @app.WorkspaceSources] = Map([]),
   browser~ : @command.BrowserOutcome = Opened,
   stopped~ : @command.StopOutcome = WasStopped,
   is_late~ : Bool = false,
@@ -293,6 +307,7 @@ fn launcher(
     refusal,
     projects,
     workspaces,
+    sources,
     browser,
     stopped,
     is_late,

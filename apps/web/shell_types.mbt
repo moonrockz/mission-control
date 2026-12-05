@@ -12,6 +12,8 @@ pub(all) enum Perspective {
   Build
   /// Editorial reader with inline concept peek and sign-off.
   Review
+  /// Data Dictionary (RDF/SKOS/SHACL) and Knowledge Base workbench.
+  Knowledge
 }
 
 ///|
@@ -27,7 +29,385 @@ pub fn Perspective::label(self : Perspective) -> String {
     Plan => "Plan"
     Build => "Build"
     Review => "Review"
+    Knowledge => "Knowledge"
   }
+}
+
+///|
+/// Active sub-view inside the Knowledge perspective.
+#derive(Eq, Debug)
+pub(all) enum KnowledgeView {
+  Dictionary
+  KnowledgeBase
+}
+
+///|
+pub extend KnowledgeView with Eq::{equal, not_equal}
+
+///|
+pub extend KnowledgeView with @debug.Debug::{to_repr}
+
+///|
+/// Returns the display label of a Knowledge sub-view.
+pub fn KnowledgeView::label(self : KnowledgeView) -> String {
+  match self {
+    Dictionary => "Data Dictionary"
+    KnowledgeBase => "Knowledge Base"
+  }
+}
+
+///|
+/// Display format for one Data Dictionary concept in Knowledge.
+#derive(Eq, Debug)
+pub(all) enum DictFormat {
+  DictStructured
+  DictTurtle
+  DictJsonLd
+}
+
+///|
+pub extend DictFormat with Eq::{equal, not_equal}
+
+///|
+pub extend DictFormat with @debug.Debug::{to_repr}
+
+///|
+/// Returns the display label of a dictionary serialization format.
+pub fn DictFormat::label(self : DictFormat) -> String {
+  match self {
+    DictStructured => "Structured"
+    DictTurtle => "Turtle"
+    DictJsonLd => "JSON-LD"
+  }
+}
+
+///|
+/// Whether a named graph is mounted read-only or writable in the workspace.
+#derive(Eq, Debug)
+pub(all) enum GraphAccess {
+  ReadOnly
+  LocalWritable
+}
+
+///|
+pub extend GraphAccess with Eq::{equal, not_equal}
+
+///|
+pub extend GraphAccess with @debug.Debug::{to_repr}
+
+///|
+/// Returns the display label of a graph access mode.
+pub fn GraphAccess::label(self : GraphAccess) -> String {
+  match self {
+    ReadOnly => "Read-only"
+    LocalWritable => "Local writable"
+  }
+}
+
+///|
+/// Concrete RDF named graph owning a dictionary concept.
+#derive(Eq, Debug)
+pub(all) enum NamedGraph {
+  MountedPci
+  LocalPayments
+}
+
+///|
+pub extend NamedGraph with Eq::{equal, not_equal}
+
+///|
+pub extend NamedGraph with @debug.Debug::{to_repr}
+
+///|
+/// Returns the short display label of a concrete named graph.
+pub fn NamedGraph::label(self : NamedGraph) -> String {
+  match self {
+    MountedPci => "Mounted PCI (RO)"
+    LocalPayments => "Local Payments"
+  }
+}
+
+///|
+/// Returns the full URN and description of a concrete named graph.
+pub fn NamedGraph::uri_label(self : NamedGraph) -> String {
+  match self {
+    MountedPci => "<urn:acme:pci:v2> · PCI Restricted"
+    LocalPayments => "<urn:mc:local:payments> · Local Turtle"
+  }
+}
+
+///|
+/// Returns the access policy derived from a concrete named graph.
+pub fn NamedGraph::access(self : NamedGraph) -> GraphAccess {
+  match self {
+    MountedPci => ReadOnly
+    LocalPayments => LocalWritable
+  }
+}
+
+///|
+/// Named graph filter inside the Data Dictionary view.
+#derive(Eq, Debug)
+pub(all) enum NamedGraphFilter {
+  AllGraphs
+  Graph(NamedGraph)
+}
+
+///|
+pub extend NamedGraphFilter with Eq::{equal, not_equal}
+
+///|
+pub extend NamedGraphFilter with @debug.Debug::{to_repr}
+
+///|
+/// Returns the display label of a named graph filter chip.
+pub fn NamedGraphFilter::label(self : NamedGraphFilter) -> String {
+  match self {
+    AllGraphs => "All Graphs"
+    Graph(graph) => graph.label()
+  }
+}
+
+///|
+/// Reports whether this filter includes `graph`.
+pub fn NamedGraphFilter::matches(
+  self : NamedGraphFilter,
+  graph : NamedGraph,
+) -> Bool {
+  match self {
+    AllGraphs => true
+    Graph(target) => target == graph
+  }
+}
+
+///|
+/// Concrete storage origin of a Knowledge Base document.
+#derive(Eq, Debug)
+pub(all) enum KbSource {
+  LocalOkf
+  MountedRo
+}
+
+///|
+pub extend KbSource with Eq::{equal, not_equal}
+
+///|
+pub extend KbSource with @debug.Debug::{to_repr}
+
+///|
+/// Returns the display label of a concrete Knowledge Base source.
+pub fn KbSource::label(self : KbSource) -> String {
+  match self {
+    LocalOkf => "Local OKF"
+    MountedRo => "Mounted RO"
+  }
+}
+
+///|
+/// Source filter inside the Knowledge Base browser.
+#derive(Eq, Debug)
+pub(all) enum KbSourceFilter {
+  AllKbSources
+  Source(KbSource)
+}
+
+///|
+pub extend KbSourceFilter with Eq::{equal, not_equal}
+
+///|
+pub extend KbSourceFilter with @debug.Debug::{to_repr}
+
+///|
+/// Returns the display label of a Knowledge Base source filter chip.
+pub fn KbSourceFilter::label(self : KbSourceFilter) -> String {
+  match self {
+    AllKbSources => "All Sources"
+    Source(source) => source.label()
+  }
+}
+
+///|
+/// Reports whether this filter includes `source`.
+pub fn KbSourceFilter::matches(
+  self : KbSourceFilter,
+  source : KbSource,
+) -> Bool {
+  match self {
+    AllKbSources => true
+    Source(target) => target == source
+  }
+}
+
+///|
+/// Reading mode for a Knowledge Base document.
+#derive(Eq, Debug)
+pub(all) enum KbReadMode {
+  KbPreview
+  KbSource
+}
+
+///|
+pub extend KbReadMode with Eq::{equal, not_equal}
+
+///|
+pub extend KbReadMode with @debug.Debug::{to_repr}
+
+///|
+/// Returns the display label of a Knowledge Base reading mode.
+pub fn KbReadMode::label(self : KbReadMode) -> String {
+  match self {
+    KbPreview => "Preview"
+    KbSource => "Source"
+  }
+}
+
+///|
+/// Error returned when a local concept sequence identifier is not positive.
+#derive(Eq, Debug)
+pub suberror LocalConceptIdError {
+  NonPositive(Int32)
+}
+
+///|
+pub extend LocalConceptIdError with Eq::{equal, not_equal}
+
+///|
+pub extend LocalConceptIdError with @debug.Debug::{to_repr}
+
+///|
+/// A validated positive 1-based identifier for a user-authored local concept.
+#derive(Eq, Debug)
+pub struct LocalConceptId {
+  priv value : Int32
+}
+
+///|
+pub extend LocalConceptId with Eq::{equal, not_equal}
+
+///|
+pub extend LocalConceptId with @debug.Debug::{to_repr}
+
+///|
+/// Constructs a `LocalConceptId` when `value >= 1`.
+pub fn LocalConceptId::LocalConceptId(
+  value : Int32,
+) -> LocalConceptId raise LocalConceptIdError {
+  if value < 1 {
+    raise NonPositive(value)
+  }
+  { value, }
+}
+
+///|
+/// Returns the positive integer sequence value of a local concept identifier.
+pub fn LocalConceptId::value(self : LocalConceptId) -> Int32 {
+  self.value
+}
+
+///|
+/// Error returned when text is not a valid SKOS concept label.
+#derive(Eq, Debug)
+pub suberror ConceptLabelError {
+  Empty
+  TooLong(Int32)
+  ContainsControlChar(String)
+}
+
+///|
+pub extend ConceptLabelError with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptLabelError with @debug.Debug::{to_repr}
+
+///|
+/// A validated preferred label for a local SKOS concept (1..=60 printable chars).
+#derive(Eq, Debug)
+pub struct ConceptLabel {
+  priv text : String
+}
+
+///|
+pub extend ConceptLabel with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptLabel with @debug.Debug::{to_repr}
+
+///|
+/// Parses a trimmed SKOS concept label of 1 to 60 printable characters.
+pub fn ConceptLabel::ConceptLabel(
+  raw : String,
+) -> ConceptLabel raise ConceptLabelError {
+  let trimmed = raw.trim().to_owned()
+  let count = trimmed.iter().count()
+  if count < 1 {
+    raise Empty
+  }
+  if has_control_char(trimmed) {
+    raise ContainsControlChar(trimmed)
+  }
+  if count > 60 {
+    raise TooLong(count)
+  }
+  { text: trimmed, }
+}
+
+///|
+/// Returns the validated concept label text.
+pub fn ConceptLabel::as_str(self : ConceptLabel) -> String {
+  self.text
+}
+
+///|
+/// Error returned when text is not a valid SKOS concept definition.
+#derive(Eq, Debug)
+pub suberror ConceptDefinitionError {
+  Empty
+  TooLong(Int32)
+  ContainsControlChar(String)
+}
+
+///|
+pub extend ConceptDefinitionError with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptDefinitionError with @debug.Debug::{to_repr}
+
+///|
+/// A validated definition for a local SKOS concept (1..=240 printable chars).
+#derive(Eq, Debug)
+pub struct ConceptDefinition {
+  priv text : String
+}
+
+///|
+pub extend ConceptDefinition with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptDefinition with @debug.Debug::{to_repr}
+
+///|
+/// Parses a trimmed SKOS concept definition of 1 to 240 printable characters.
+pub fn ConceptDefinition::ConceptDefinition(
+  raw : String,
+) -> ConceptDefinition raise ConceptDefinitionError {
+  let trimmed = raw.trim().to_owned()
+  let count = trimmed.iter().count()
+  if count < 1 {
+    raise Empty
+  }
+  if has_control_char(trimmed) {
+    raise ContainsControlChar(trimmed)
+  }
+  if count > 240 {
+    raise TooLong(count)
+  }
+  { text: trimmed, }
+}
+
+///|
+/// Returns the validated concept definition text.
+pub fn ConceptDefinition::as_str(self : ConceptDefinition) -> String {
+  self.text
 }
 
 ///|
@@ -554,6 +934,279 @@ pub fn Appearance::label(self : Appearance) -> String {
 }
 
 ///|
+/// Cycles appearance in order: `System -> Light -> Dark -> System`.
+pub fn Appearance::next(self : Appearance) -> Appearance {
+  match self {
+    System => Light
+    Light => Dark
+    Dark => System
+  }
+}
+
+///|
+/// The browser storage key for custom brand identity.
+let brand_key : String = "mission-control-brand"
+
+///|
+let brand_title_max : Int32 = 40
+
+///|
+let brand_image_max : Int32 = 131_072
+
+///|
+fn has_control_char(text : String) -> Bool {
+  text.iter().any(c => c < ' ' || c == '\u{7f}')
+}
+
+///|
+/// A validated display title for the Mission Control header (1..=40 printable chars).
+#derive(Eq, Debug)
+pub struct BrandTitle {
+  priv text : String
+}
+
+///|
+pub extend BrandTitle with Eq::{equal, not_equal}
+
+///|
+pub extend BrandTitle with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandTitle::default() -> BrandTitle {
+  { text: "Mission Control", }
+}
+
+///|
+/// Parses a trimmed single-line brand title, returning `None` when empty,
+/// longer than 40 characters, or containing control characters.
+pub fn BrandTitle::parse(raw : String) -> BrandTitle? {
+  let trimmed = raw.trim().to_owned()
+  let count = trimmed.iter().count()
+  if count < 1 || count > brand_title_max || has_control_char(trimmed) {
+    None
+  } else {
+    Some({ text: trimmed, })
+  }
+}
+
+///|
+pub fn BrandTitle::as_str(self : BrandTitle) -> String {
+  self.text
+}
+
+///|
+/// A validated 1..=3 character uppercase ASCII alphanumeric monogram badge.
+#derive(Eq, Debug)
+pub struct BrandMonogram {
+  priv text : String
+}
+
+///|
+pub extend BrandMonogram with Eq::{equal, not_equal}
+
+///|
+pub extend BrandMonogram with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandMonogram::default() -> BrandMonogram {
+  { text: "MC", }
+}
+
+///|
+/// Parses 1..=3 ASCII letters or digits, normalizing lowercase letters to uppercase.
+pub fn BrandMonogram::parse(raw : String) -> BrandMonogram? {
+  let trimmed = raw.trim().to_owned()
+  let buf = StringBuilder()
+  let mut count : Int32 = 0
+  for ch in trimmed {
+    let upper = if ch >= 'a' && ch <= 'z' {
+      Int32::unsafe_to_char(ch.to_int() - 32)
+    } else if (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') {
+      ch
+    } else {
+      return None
+    }
+    count += 1
+    if count > 3 {
+      return None
+    }
+    buf.write_char(upper)
+  }
+  if count < 1 {
+    None
+  } else {
+    Some({ text: buf.to_string(), })
+  }
+}
+
+///|
+pub fn BrandMonogram::as_str(self : BrandMonogram) -> String {
+  self.text
+}
+
+///|
+/// A validated concise emoji or symbol brand mark (1..=8 non-control chars).
+#derive(Eq, Debug)
+pub struct BrandEmoji {
+  priv text : String
+}
+
+///|
+pub extend BrandEmoji with Eq::{equal, not_equal}
+
+///|
+pub extend BrandEmoji with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandEmoji::default() -> BrandEmoji {
+  { text: "🚀", }
+}
+
+///|
+pub fn BrandEmoji::parse(raw : String) -> BrandEmoji? {
+  let trimmed = raw.trim().to_owned()
+  let count = trimmed.iter().count()
+  if count < 1 || count > 8 || has_control_char(trimmed) {
+    None
+  } else {
+    Some({ text: trimmed, })
+  }
+}
+
+///|
+pub fn BrandEmoji::as_str(self : BrandEmoji) -> String {
+  self.text
+}
+
+///|
+/// A validated raster `data:image/*;base64,...` URI allowed under the server's
+/// `img-src data:` CSP and capped at 128 KB.
+#derive(Eq, Debug)
+pub struct BrandImageUrl {
+  priv url : String
+}
+
+///|
+pub extend BrandImageUrl with Eq::{equal, not_equal}
+
+///|
+pub extend BrandImageUrl with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandImageUrl::parse(raw : String) -> BrandImageUrl? {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.length() > brand_image_max || has_control_char(trimmed) {
+    return None
+  }
+  let prefixes = [
+    "data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,",
+    "data:image/gif;base64,",
+  ]
+  for prefix in prefixes {
+    if trimmed.has_prefix(prefix) {
+      let payload = trimmed[prefix.length():]
+      if payload.length() > 0 &&
+        payload
+        .iter()
+        .all(ch => {
+          (ch >= 'A' && ch <= 'Z') ||
+          (ch >= 'a' && ch <= 'z') ||
+          (ch >= '0' && ch <= '9') ||
+          ch == '+' ||
+          ch == '/' ||
+          ch == '='
+        }) {
+        return Some({ url: trimmed, })
+      }
+      return None
+    }
+  }
+  None
+}
+
+///|
+pub fn BrandImageUrl::as_str(self : BrandImageUrl) -> String {
+  self.url
+}
+
+///|
+/// Closed set of configurable brand marks shown in the sidebar header and mobile bar.
+#derive(Eq, Debug)
+pub(all) enum BrandMark {
+  Moonrockz
+  Monogram(BrandMonogram)
+  Emoji(BrandEmoji)
+  CustomImage(BrandImageUrl)
+}
+
+///|
+pub extend BrandMark with Eq::{equal, not_equal}
+
+///|
+pub extend BrandMark with @debug.Debug::{to_repr}
+
+///|
+/// Complete persisted brand identity for this browser's Mission Control instance.
+#derive(Eq, Debug)
+pub struct BrandConfig {
+  mark : BrandMark
+  title : BrandTitle
+}
+
+///|
+pub extend BrandConfig with Eq::{equal, not_equal}
+
+///|
+pub extend BrandConfig with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandConfig::default() -> BrandConfig {
+  { mark: Moonrockz, title: BrandTitle::default(), }
+}
+
+///|
+/// Encodes brand identity into a newline-delimited string for `localStorage`.
+/// Every field is validated to contain no control characters or newlines.
+pub fn BrandConfig::stored(self : BrandConfig) -> String {
+  let title = self.title.as_str()
+  match self.mark {
+    Moonrockz => "v1\n\{title}\nmoonrockz"
+    Monogram(mono) => "v1\n\{title}\nmonogram\n\{mono.as_str()}"
+    Emoji(emoji) => "v1\n\{title}\nemoji\n\{emoji.as_str()}"
+    CustomImage(img) => "v1\n\{title}\nimage\n\{img.as_str()}"
+  }
+}
+
+///|
+/// Parses stored brand identity text, falling back to defaults on unknown,
+/// malformed, or untrusted data.
+pub fn BrandConfig::of_stored(text : String) -> BrandConfig {
+  let lines = text.split("\n").map(part => part.to_owned()).to_array()
+  guard lines.length() >= 3 && lines[0] == "v1" else { BrandConfig::default() }
+  let title = BrandTitle::parse(lines[1]).unwrap_or(BrandTitle::default())
+  let mark : BrandMark = match lines[2] {
+    "moonrockz" => Moonrockz
+    "monogram" =>
+      match lines.get(3).bind(BrandMonogram::parse) {
+        Some(mono) => Monogram(mono)
+        None => Moonrockz
+      }
+    "emoji" =>
+      match lines.get(3).bind(BrandEmoji::parse) {
+        Some(emoji) => Emoji(emoji)
+        None => Moonrockz
+      }
+    "image" =>
+      match lines.get(3).bind(BrandImageUrl::parse) {
+        Some(img) => CustomImage(img)
+        None => Moonrockz
+      }
+    _ => Moonrockz
+  }
+  { mark, title, }
+}
+
+///|
 /// A section of the full-page Settings overlay.
 #derive(Eq, Debug)
 pub(all) enum SettingsTab {
@@ -596,6 +1249,7 @@ pub struct NavTarget {
   perspective : Perspective
   plan_view : PlanView
   review_doc : ReviewDocId
+  knowledge_view : KnowledgeView
 }
 
 ///|
@@ -611,8 +1265,9 @@ pub fn NavTarget::NavTarget(
   perspective~ : Perspective,
   plan_view~ : PlanView,
   review_doc~ : ReviewDocId,
+  knowledge_view~ : KnowledgeView = Dictionary,
 ) -> NavTarget {
-  { route, perspective, plan_view, review_doc, }
+  { route, perspective, plan_view, review_doc, knowledge_view, }
 }
 
 ///|

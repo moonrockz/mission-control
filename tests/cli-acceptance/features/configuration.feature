@@ -200,3 +200,48 @@ Feature: Configuration
       """
     When I run "mission-control config show --format jsonl"
     Then the setting "kb.severity.link-broken" comes from "/w/mission-control.toml"
+
+  Scenario: Workspace mount settings shown with origin and env vars ignored
+    Given the environment variable "HOME" is "/home/ada"
+    And the environment variable "XDG_CONFIG_HOME" is "/home/ada/.config"
+    And the environment variable "MISSION_CONTROL__WORKSPACE__MOUNTS__EVIL__PATH" is "/etc"
+    And the absolute file "/home/ada/.config/mission-control/mission-control.toml":
+      """
+      [workspace.mounts.org-kb]
+      kind = "folder"
+      role = "knowledge-base"
+      path = "/org/pci-kb"
+      branch = "main"
+      """
+    When I run "mission-control config show --format jsonl"
+    Then the exit code is 0
+    And the setting "workspace.mounts.org-kb" comes from "/home/ada/.config/mission-control/mission-control.toml"
+    And standard output does not mention "workspace.mounts.evil"
+    And standard error mentions "workspace.mounts.org-kb.branch"
+
+  Scenario: Refused project mount shown in config show
+    Given the file "mission-control.toml":
+      """
+      [workspace.mounts.host]
+      kind = "folder"
+      role = "knowledge-base"
+      path = "/etc"
+      """
+    When I run "mission-control config show"
+    Then the exit code is 0
+    And standard output mentions "workspace.mounts.host"
+    And standard output mentions "AbsolutePath"
+    And standard output mentions "/w/mission-control.toml"
+
+  Scenario: Invalid mount role fails config show
+    Given the file "mission-control.toml":
+      """
+      [workspace.mounts.shared]
+      kind = "folder"
+      role = "unknown"
+      path = "docs"
+      """
+    When I run "mission-control config show"
+    Then the exit code is 1
+    And standard error mentions "workspace.mounts.shared.role"
+    And standard error mentions "/w/mission-control.toml"

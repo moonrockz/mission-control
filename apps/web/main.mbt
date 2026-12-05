@@ -62,17 +62,33 @@ fn main {
   let primary_sidebar = PrimarySidebar::of_stored(
     stored_text(primary_sidebar_key),
   )
+  let sidebar_width = SidebarWidth::of_stored(stored_text(sidebar_width_key))
+  let secondary_sidebar = SecondarySidebar::of_stored(
+    stored_text(secondary_sidebar_key),
+  )
+  let secondary_sidebar_width = SecondarySidebarWidth::of_stored(
+    stored_text(secondary_sidebar_width_key),
+  )
+  let companion_panel = CompanionPanel::of_stored(
+    stored_text(companion_panel_key),
+  )
   let color_scheme = ColorScheme::of_stored(stored_text(color_scheme_key))
   let appearance = Appearance::of_stored(stored_text(appearance_key))
+  let brand = BrandConfig::of_stored(stored_text(brand_key))
   @rabbita.new(() => {
     app(
       connection,
       surface~,
       instance~,
       primary_sidebar~,
+      sidebar_width~,
+      secondary_sidebar~,
+      secondary_sidebar_width~,
+      companion_panel~,
       mac=is_mac(),
       color_scheme~,
       appearance~,
+      brand~,
     )
   }).mount("app")
 }

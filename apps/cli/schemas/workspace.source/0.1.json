@@ -1,0 +1,186 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workspace.source/0.1.json",
+  "title": "workspace.source record, version 0.1",
+  "description": "One composed in-tree or mounted source attached to a workspace. The object under the key \"workspace.source\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "id",
+    "name",
+    "origin_kind",
+    "status"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the owning workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "id": {
+      "description": "The deterministic workspace-scoped and trust-scoped URN identifier of the source.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "name": {
+      "description": "The validated name of the source or mount.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "origin_kind": {
+      "description": "Whether the source was discovered in-tree or declared as a configured mount.",
+      "type": "string",
+      "enum": [
+        "in_tree",
+        "mounted"
+      ],
+      "x-since": "0.1.0"
+    },
+    "role": {
+      "description": "The domain role of the source. Absent only on a refused mount whose role was invalid or missing.",
+      "type": "string",
+      "enum": [
+        "intent",
+        "knowledge-base",
+        "dictionary",
+        "policy"
+      ],
+      "x-since": "0.1.0"
+    },
+    "adapter": {
+      "description": "The adapter identifier for an in-tree source, such as openspec, okf, or dictionary.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "location": {
+      "description": "Where an in-tree source lives inside the workspace checkout.",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "workspace_root",
+            "subpath"
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "mount_kind": {
+      "description": "The configured mount kind, such as folder.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "trust": {
+      "description": "The trust tier of the configuration file that declared a mounted source.",
+      "type": "string",
+      "enum": [
+        "project_mount",
+        "local_mount",
+        "user_mount",
+        "system_mount"
+      ],
+      "x-since": "0.1.0"
+    },
+    "origin": {
+      "description": "The configuration file path that declared a mounted source.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "access": {
+      "description": "Effective access mode of an in-tree or resolved mounted source.",
+      "type": "string",
+      "enum": [
+        "read-only",
+        "read-write"
+      ],
+      "x-since": "0.1.0"
+    },
+    "target": {
+      "description": "The raw configured path target of a mounted source.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "path": {
+      "description": "The lexical in-tree path or canonical resolved mount path. Absent for refused mounts.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "status": {
+      "description": "Availability or refusal status of the source.",
+      "type": "string",
+      "enum": [
+        "available",
+        "missing",
+        "escapes_workspace",
+        "unavailable",
+        "refused"
+      ],
+      "x-since": "0.1.0"
+    },
+    "reason": {
+      "description": "Human-readable reason when status is unavailable or refused.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "refusal": {
+      "description": "Structured refusal details when status is refused.",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "invalid_path",
+            "write_access_not_allowed",
+            "escapes_workspace",
+            "shadows_trusted_mount",
+            "unknown_mount_kind",
+            "invalid_entry"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "required": [
+            "text",
+            "rule"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "rule": {
+              "type": "string",
+              "enum": [
+                "empty",
+                "too_long",
+                "control_char",
+                "backslash_not_allowed",
+                "colon_not_allowed",
+                "absolute_path",
+                "empty_segment",
+                "dot_segment",
+                "path_traversal"
+              ]
+            }
+          }
+        },
+        "mount_kind": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}

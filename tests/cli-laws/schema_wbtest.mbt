@@ -136,3 +136,188 @@ test "the schema check finds a wrong field" {
     "summary: extra is not in the schema",
   ])
 }
+
+///|
+test "every workspace.source and workspace.source.problem variant matches its 0.1 schema" {
+  let ws_id = @app.WorkspaceId("urn:mc:ws:payments-a1b2c3d4")
+  let src_id = @app.SourceId("urn:mc:src:openspec-a1b2c3d4")
+  let name = @app.SourceName("shared")
+  let origin = @app.ConfigOrigin("/code/payments/mission-control.toml")
+  let source_schema = schema_of(WorkspaceSourceType)
+  let problem_schema = schema_of(WorkspaceSourceProblemType)
+  let source_cases : Array[@app.WorkspaceSource] = [
+    InTree({
+      id: src_id,
+      name,
+      adapter: @app.AdapterId::openspec(),
+      role: Intent,
+      location: Subpath(@app.TreePath("openspec")),
+      path: "/code/payments/openspec",
+      access: ReadWrite,
+      status: Available,
+    }),
+    InTree({
+      id: src_id,
+      name,
+      adapter: @app.AdapterId::okf(),
+      role: KnowledgeBase,
+      location: WorkspaceRoot,
+      path: "/code/payments",
+      access: ReadWrite,
+      status: EscapesWorkspace,
+    }),
+    InTree({
+      id: src_id,
+      name,
+      adapter: @app.AdapterId::dictionary(),
+      role: Dictionary,
+      location: Subpath(@app.TreePath(".mission-control/dictionary")),
+      path: "/code/payments/.mission-control/dictionary",
+      access: ReadWrite,
+      status: Unavailable("timed out"),
+    }),
+    Mounted(
+      Resolved({
+        id: src_id,
+        name,
+        kind: @app.MountKind::folder(),
+        role: KnowledgeBase,
+        target: "/org/pci-kb",
+        resolved_path: "/org/pci-kb",
+        access: ReadOnly,
+        trust: UserMount,
+        origin,
+        status: Available,
+      }),
+    ),
+    Mounted(
+      Resolved({
+        id: src_id,
+        name,
+        kind: @app.MountKind::folder(),
+        role: Policy,
+        target: "/org/missing",
+        resolved_path: "/org/missing",
+        access: ReadWrite,
+        trust: SystemMount,
+        origin,
+        status: Missing,
+      }),
+    ),
+    Mounted(
+      Resolved({
+        id: src_id,
+        name,
+        kind: @app.MountKind::folder(),
+        role: Dictionary,
+        target: "shared/glossary",
+        resolved_path: "/code/payments/shared/glossary",
+        access: ReadOnly,
+        trust: ProjectMount,
+        origin,
+        status: Unavailable("is a file"),
+      }),
+    ),
+    Mounted(
+      Refused({
+        id: src_id,
+        name,
+        kind: Some(@app.MountKind::folder()),
+        role: Some(KnowledgeBase),
+        target: Some("../secrets"),
+        trust: ProjectMount,
+        origin,
+        reason: InvalidPath(
+          InvalidTreePath(text="../secrets", rule=PathTraversal),
+        ),
+      }),
+    ),
+    Mounted(
+      Refused({
+        id: src_id,
+        name,
+        kind: Some(@app.MountKind::folder()),
+        role: Some(Dictionary),
+        target: Some("docs"),
+        trust: LocalMount,
+        origin,
+        reason: WriteAccessNotAllowed,
+      }),
+    ),
+    Mounted(
+      Refused({
+        id: src_id,
+        name,
+        kind: Some(@app.MountKind::folder()),
+        role: Some(Dictionary),
+        target: Some("shared/link"),
+        trust: ProjectMount,
+        origin,
+        reason: EscapesWorkspace,
+      }),
+    ),
+    Mounted(
+      Refused({
+        id: src_id,
+        name,
+        kind: Some(@app.MountKind::folder()),
+        role: Some(KnowledgeBase),
+        target: Some("local-kb"),
+        trust: ProjectMount,
+        origin,
+        reason: ShadowsTrustedMount,
+      }),
+    ),
+    Mounted(
+      Refused({
+        id: src_id,
+        name,
+        kind: Some(@app.MountKind("s3")),
+        role: Some(Policy),
+        target: Some("policy"),
+        trust: ProjectMount,
+        origin,
+        reason: UnknownMountKind(@app.MountKind("s3")),
+      }),
+    ),
+    Mounted(
+      Refused({
+        id: src_id,
+        name,
+        kind: None,
+        role: None,
+        target: None,
+        trust: ProjectMount,
+        origin,
+        reason: InvalidEntry("missing kind"),
+      }),
+    ),
+  ]
+  for source in source_cases {
+    let rec = @output.Record::WorkspaceSource({ workspace: ws_id, source, })
+    let line = @output.Line::Line(rec)
+    assert_eq(
+      schema_problems(source_schema, rec.payload(), "workspace.source"),
+      [],
+    )
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
+  let problem_cases : Array[@app.SourceProblem] = [
+    ConfigReadFailed(origin~, reason="permission denied"),
+    ConfigParseFailed(origin~, reason="syntax error"),
+    ConfigTooLarge(origin~),
+    InvalidMountName(origin~, name="Bad Name", rule=InvalidStart),
+  ]
+  for problem in problem_cases {
+    let rec = @output.Record::WorkspaceSourceProblem({
+      workspace: ws_id,
+      problem,
+    })
+    let line = @output.Line::Line(rec)
+    assert_eq(
+      schema_problems(problem_schema, rec.payload(), "workspace.source.problem"),
+      [],
+    )
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
+}
