@@ -42,6 +42,12 @@ OKF.
 Parses immutable EARS requirements and extracts specifications from plain text,
 Markdown and existing MDC documents, retaining diagnostics and source origins.
 
+### `pkgs/intent` (`moonrockz/intent`)
+
+Pure four-target canonical intent and reading packet domain model unifying
+changes, requirement deltas, task progress, diagnostics, and open `IntentAdapter`
+composition across SDD adapters.
+
 ### `pkgs/rego` (`moonrockz/rego`)
 
 The Rego v1 policy engine, without I/O.

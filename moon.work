@@ -4,6 +4,7 @@ members = [
   "./pkgs/server",
   "./pkgs/mdc",
   "./pkgs/ears",
+  "./pkgs/intent",
   "./pkgs/okf",
   "./pkgs/rego",
   "./apps/cli",
