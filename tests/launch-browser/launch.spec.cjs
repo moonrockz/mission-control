@@ -855,3 +855,44 @@ test("Live scorecards, Rego gates, and persistent workflow.toml work end to end"
   const wfText = fs.readFileSync(wfPath, "utf8");
   expect(wfText).toContain("regulated-bpmn-v1");
 });
+
+test("clicking Reconnecting opens floating 8-digit access code dialog and reconnects via mission-control token", async ({ page, machine }) => {
+  const link = machine.link("reconnect-demo");
+  const projId = machine.projectId("reconnect-demo");
+  const port = new URL(link).port;
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "reconnect-demo");
+
+  // Stop the server so the status bar enters Reconnecting….
+  machine.run("stop");
+  const reconnectTrigger = page.getByRole("status").getByRole("button", { name: "Reconnecting…" });
+  await expect(reconnectTrigger).toBeVisible();
+
+  // Clicking Reconnecting… opens the floating 8-digit access code dialog.
+  await reconnectTrigger.click();
+  const dialog = page.getByRole("dialog", { name: "Reconnect to Mission Control" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("mission-control token --instance review-42")).toBeVisible();
+
+  // Restart the server on the same port; the dialog remains open even as the session expires.
+  machine.run("web", "--no-open", "--port", port);
+  await expect(dialog).toBeVisible();
+
+  // Submitting an invalid 8-digit code shows an inline error without closing the dialog.
+  const firstDigit = dialog.getByRole("textbox", { name: "Access code digit 1 of 8" });
+  await firstDigit.fill("0000-0000");
+  await dialog.getByRole("button", { name: "Reconnect", exact: true }).click();
+  await expect(dialog.getByText("The access code or token is invalid or expired.")).toBeVisible();
+
+  // Issue a real 8-digit access code via `mission-control token --no-copy` and paste it in.
+  const code = machine.run("token", "--no-copy");
+  expect(code).toMatch(/^\d{4}-\d{4}$/);
+  await firstDigit.fill(code);
+  await expect(dialog.getByRole("textbox", { name: "Access code digit 8 of 8" })).toHaveValue(code.slice(-1));
+  await dialog.getByRole("button", { name: "Reconnect", exact: true }).click();
+
+  // The browser redeems the code, preserves the project route, and returns to Connected.
+  await connected(page);
+  await title(page, "reconnect-demo");
+  await expect(page.getByRole("dialog", { name: "Reconnect to Mission Control" })).toHaveCount(0);
+});
