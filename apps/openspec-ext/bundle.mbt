@@ -254,12 +254,25 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|      recovery paths. Organize the narrative around the behavior being designed,
         #|      not the author's investigation history.
         #|
-        #|      Use diagrams and worked examples where they clarify boundaries, state
-        #|      transitions or data flow. Distinguish observed behavior, proposed interfaces
-        #|      and assumptions. Scale this to the change: one paragraph and one example
+        #|      Use worked examples where they clarify boundaries, state transitions or
+        #|      data flow. Distinguish observed behavior, proposed interfaces and
+        #|      assumptions. Scale this to the change: one paragraph and one example
         #|      can suffice for a small change. Do not force personas, diagram quotas,
         #|      extra sections or repeated motivation. Preserve required sections and
         #|      decision identifiers, and keep normative contracts precise.
+        #|
+        #|      Use diagrams to supplement the prose. Explain the behavior, decisions and
+        #|      constraints in prose so readers can understand them with the diagrams
+        #|      hidden. Choose the diagram type that fits the subject.
+        #|      - Use a state diagram for a state machine. Show the states and the
+        #|        events that cause transitions.
+        #|      - Use a sequence diagram when the order of interactions between
+        #|        participants matters.
+        #|      - Use a flow diagram to show where data comes from, how it changes and
+        #|        where it goes.
+        #|      - Use Business Process Model and Notation (BPMN) for business processes.
+        #|        Embed a rendered diagram and link to the model source if available.
+        #|      Use only the diagrams that help readers.
         #|
         #|      Write a standalone HTML page, not Markdown. Copy the schema's design.html
         #|      template, which has inline CSS for light and dark mode:
@@ -271,8 +284,13 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|        each section an <h2 id="..."> and list every section in nav.toc.
         #|      - Put code in <pre><code class="language-moonbit"> (also toml, json, console,
         #|        diff). Escape <, > and & in text and code.
-        #|      - Use tables, <details> and inline SVG diagrams where they help a reviewer.
-        #|        Keep links to proposal.md, tasks.md and change-local specs relative.
+        #|      - Render diagrams as inline SVG. Give each diagram a <figure> with an id
+        #|        and a descriptive <figcaption>. Link to it from the relevant prose with
+        #|        a fragment link. Use linked notes for sources or supporting details
+        #|        where useful. Keep the prose near the relevant diagram and use the same
+        #|        terms in both.
+        #|      - Use tables and <details> where they help a reviewer. Keep links to
+        #|        proposal.md, tasks.md and change-local specs relative.
         #|
         #|      The tasks artifact requires design, so always create design.html. Keep it
         #|      brief for simple work; expand these cases:
@@ -514,9 +532,18 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|<p><strong>Non-goals:</strong> what is explicitly out of scope.</p>
         #|
         #|<h2 id="decisions">Decisions</h2>
-        #|<p>Follow a concrete user or system journey through the decisions below. Carry one worked example through the relevant stages and use diagrams where they clarify flow or boundaries. Keep this brief for small changes.</p>
+        #|<p>Follow a concrete user or system journey through the decisions below. Carry one worked example through the relevant stages. Keep this brief for small changes.</p>
+        #|<p>Write the behavior and choices in prose. Use state diagrams for state machines, sequence diagrams for ordered interactions, flow diagrams for data flow, and BPMN for business processes. Give each diagram a caption and link to it from the relevant prose.</p>
         #|<h3 id="area-1">AREA-1. Decision title</h3>
         #|<p>At this stage of the journey, explain the constraint, the chosen approach, why it fits and the alternatives considered. Include significant failure and recovery behavior. Distinguish observed behavior from proposed interfaces and assumptions. AREA is a 2 to 5 letter slug for the decision's area.</p>
+        #|<!-- Example of a linked figure and source note:
+        #|<p>See the <a href="#instance-lifecycle">instance lifecycle</a> and its <a href="#note-lifecycle">source note</a>.</p>
+        #|<figure id="instance-lifecycle">
+        #|<figcaption>Instance lifecycle.</figcaption>
+        #|</figure>
+        #|<p id="note-lifecycle">Add the supporting source here.</p>
+        #|Place the rendered inline SVG in the figure above its caption.
+        #|-->
         #|
         #|<h2 id="risks">Risks and trade-offs</h2>
         #|<table>

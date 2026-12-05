@@ -56,9 +56,18 @@ svg { max-width: 100%; height: auto; }
 <p><strong>Non-goals:</strong> what is explicitly out of scope.</p>
 
 <h2 id="decisions">Decisions</h2>
-<p>Follow a concrete user or system journey through the decisions below. Carry one worked example through the relevant stages and use diagrams where they clarify flow or boundaries. Keep this brief for small changes.</p>
+<p>Follow a concrete user or system journey through the decisions below. Carry one worked example through the relevant stages. Keep this brief for small changes.</p>
+<p>Write the behavior and choices in prose. Use state diagrams for state machines, sequence diagrams for ordered interactions, flow diagrams for data flow, and BPMN for business processes. Give each diagram a caption and link to it from the relevant prose.</p>
 <h3 id="area-1">AREA-1. Decision title</h3>
 <p>At this stage of the journey, explain the constraint, the chosen approach, why it fits and the alternatives considered. Include significant failure and recovery behavior. Distinguish observed behavior from proposed interfaces and assumptions. AREA is a 2 to 5 letter slug for the decision's area.</p>
+<!-- Example of a linked figure and source note:
+<p>See the <a href="#instance-lifecycle">instance lifecycle</a> and its <a href="#note-lifecycle">source note</a>.</p>
+<figure id="instance-lifecycle">
+<figcaption>Instance lifecycle.</figcaption>
+</figure>
+<p id="note-lifecycle">Add the supporting source here.</p>
+Place the rendered inline SVG in the figure above its caption.
+-->
 
 <h2 id="risks">Risks and trade-offs</h2>
 <table>
