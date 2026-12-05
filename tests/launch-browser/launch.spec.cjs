@@ -362,11 +362,13 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   // The status bar identifies preview mockup data.
   await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toBeVisible();
 
-  // Plan perspective opens the floating gate inspector and switches diagram previews.
-  await page.getByRole("button", { name: /mask-card-numbers-in-logs/ }).click();
+  // Plan perspective opens the floating gate inspector, returns focus on Escape, and switches diagram previews.
+  const maskCard = page.getByRole("button", { name: /mask-card-numbers-in-logs/ });
+  await maskCard.click();
   await expect(page.getByRole("complementary", { name: "Transition gate inspector" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("complementary", { name: "Transition gate inspector" })).toHaveCount(0);
+  await expect(maskCard).toBeFocused();
   await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
   await expect(page.getByText("moonrockz/bpmn + diagrams-svg")).toBeVisible();
 
@@ -383,6 +385,14 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: /mask-card-numbers-in-logs.*Ready -> Verify Gate/ })).toBeVisible();
 
+  // Selecting another item in Build opens its own isolated Review packet.
+  await page.getByRole("button", { name: /idempotent-refund-posting/ }).click();
+  await page.getByRole("button", { name: "Open Reading & Review Packet ->" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("openspec/changes/idempotent-refund-posting/specs/refunds/spec.md")).toBeVisible();
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
+
   // Keyboard shortcuts switch perspectives and navigate Back/Forward.
   await page.keyboard.press("1");
   await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
@@ -397,12 +407,19 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await page.getByRole("button", { name: "Navigate Forward" }).click();
   await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
 
-  // Full-page Settings opens Workflow Studio and persists color scheme + appearance.
+  // Full-page Settings opens Workflow Studio, closes on Escape even from the textarea, and persists theme.
   await page.getByRole("button", { name: "Open Settings" }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
   await page.getByRole("button", { name: /Workflow Studio/ }).first().click();
   await page.getByRole("button", { name: "+ Add Security Gate" }).click();
-  await expect(page.getByText("Valid CST · 6 states · 0 errors")).toBeVisible();
+  await expect(page.getByText("Valid workflow · 6 states · 0 errors")).toBeVisible();
+  const studioSource = page.getByRole("textbox", { name: "Workflow Studio diagram source" });
+  await studioSource.focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
   await page.getByRole("button", { name: /Appearance & Theme/ }).click();
   await page.getByRole("button", { name: "Warm Editorial", exact: true }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
@@ -436,9 +453,43 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
   await open(page, link, `#/projects/${projId}`);
   await title(page, "payments");
 
-  // Multi-workspace project expands nested peer workspace rows in the sidebar.
-  await expect(row(page, /payments-billing.*feat\/billing/)).toBeVisible();
-  await row(page, /payments-billing.*feat\/billing/).click();
+  // Multi-workspace project expands nested minimal workspace cards with visible grade badges.
+  const billingCard = row(page, /feat\/billing.*payments-billing/);
+  await expect(billingCard).toBeVisible();
+  await expect(billingCard.locator(".mc-grade")).toBeVisible();
+  await billingCard.click();
+
+  // Top-bar workspace switcher shows a visible grade badge without overlapping perspective tabs.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  const switcher = page.getByRole("button", { name: /Switch project or workspace/ });
+  const tabs = page.getByRole("tablist", { name: "Activity perspective" });
+  await expect(switcher.locator(".mc-grade")).toBeVisible();
+  const switcherBox = await switcher.boundingBox();
+  const tabsBox = await tabs.boundingBox();
+  expect(switcherBox).toBeTruthy();
+  expect(tabsBox).toBeTruthy();
+  expect(switcherBox.x + switcherBox.width).toBeLessThanOrEqual(tabsBox.x + 1);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Clicking the open multi-workspace project row collapses and re-expands its workspace cards on desktop.
+  await row(page, /^payments/).click();
+  await expect(row(page, /feat\/billing.*payments-billing/)).toHaveCount(0);
+  await row(page, /^payments/).click();
+  await expect(row(page, /feat\/billing.*payments-billing/)).toBeVisible();
+
+  // On a narrow viewport, toggling disclosure inside the mobile Projects sheet keeps the sheet open.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Show the project list" }).click();
+  const sheet = page.getByRole("dialog", { name: "Projects" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /feat\/billing.*payments-billing/ })).toBeVisible();
+  await sheet.getByRole("button", { name: /^payments/ }).click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /feat\/billing.*payments-billing/ })).toHaveCount(0);
+  await sheet.getByRole("button", { name: /^payments/ }).click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /feat\/billing.*payments-billing/ })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // Selecting the peer workspace updates the URL hash and active workspace details.
   await expect(page).toHaveURL(new RegExp(`#/projects/${projId}/workspaces/${billingWs.id}$`));
@@ -466,7 +517,8 @@ test("bare Git repository shows guided empty-workspace state and keeps Settings 
   await open(page, link, `#/projects/${projId}`);
   await title(page, "bare");
   await expect(page.getByText("This repository has no attached workspaces yet.")).toBeVisible();
-  await expect(page.getByText(/git worktree add/)).toBeVisible();
+  await expect(page.getByText("git worktree add ../bare-worktree <branch>")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: "Add project…" })).toBeVisible();
   await expect(page.getByRole("tablist", { name: "Activity perspective" })).toHaveCount(0);
 
   // Settings remains accessible from the top bar.
