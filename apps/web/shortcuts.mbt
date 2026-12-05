@@ -13,7 +13,7 @@ pub(all) enum Shortcut {
   GoBack
   /// Alt+Right moves forward in shell navigation history.
   GoForward
-  /// Plain `1`, `2`, or `3` switches perspective when no dialog or text field has focus.
+  /// Plain `1`, `2`, `3`, or `4` switches perspective when no dialog or text field has focus.
   SwitchPerspective(Perspective)
   /// Plain `Escape` dismisses the Settings overlay or floating gate inspector.
   DismissOverlay
@@ -206,7 +206,7 @@ priv suberror ShortcutKeys {
 
 ///|
 /// Sends the command of a shortcut when the user presses it and the view handles it.
-/// Modified shortcuts call `prevent_default()` only when handled. Plain keys (`1`/`2`/`3`
+/// Modified shortcuts call `prevent_default()` only when handled. Plain keys (`1`/`2`/`3`/`4`
 /// and `Escape`) never call `prevent_default()`, and `Alt+ArrowLeft`/`Alt+ArrowRight`
 /// yield to focused text fields.
 fn on_shortcuts(command : (Shortcut) -> @cmd.Cmd?, mac~ : Bool) -> @sub.Sub {

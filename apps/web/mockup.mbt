@@ -365,7 +365,7 @@ pub(all) enum ConceptId {
   DeprecatedCc
   AuditEvent
   IdempotencyKey
-  LocalConcept(Int32)
+  LocalConcept(LocalConceptId)
 }
 
 ///|
@@ -516,22 +516,43 @@ pub extend ConceptBacklink with Eq::{equal, not_equal}
 pub extend ConceptBacklink with @debug.Debug::{to_repr}
 
 ///|
+/// Lifecycle status of a SKOS dictionary concept.
+#derive(Eq, Debug)
+pub(all) enum ConceptStatus {
+  ActiveConcept
+  DeprecatedConcept(replaced_by~ : ConceptId)
+}
+
+///|
+pub extend ConceptStatus with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptStatus with @debug.Debug::{to_repr}
+
+///|
+/// Reports whether a concept status marks the term as deprecated.
+pub fn ConceptStatus::is_deprecated(self : ConceptStatus) -> Bool {
+  match self {
+    ActiveConcept => false
+    DeprecatedConcept(..) => true
+  }
+}
+
+///|
 /// An RDF concept displayed in Review's Concept Peek and the Knowledge Data Dictionary.
 #derive(Eq, Debug)
 pub struct ConceptCard {
   id : ConceptId
-  label : String
-  deprecated : Bool
+  label : ConceptLabel
+  status : ConceptStatus
   iri : ConceptIri
-  graph : String
-  graph_filter : NamedGraphFilter
-  access : GraphAccess
+  graph : NamedGraph
   alt_labels : ReadOnlyArray[String]
   broader : ReadOnlyArray[ConceptId]
   narrower : ReadOnlyArray[ConceptId]
   related : ReadOnlyArray[ConceptId]
   shacl : String
-  definition : String
+  definition : ConceptDefinition
   backlinks : ReadOnlyArray[ConceptBacklink]
 }
 
@@ -540,6 +561,27 @@ pub extend ConceptCard with Eq::{equal, not_equal}
 
 ///|
 pub extend ConceptCard with @debug.Debug::{to_repr}
+
+///|
+/// Reports whether this concept card is deprecated.
+pub fn ConceptCard::is_deprecated(self : ConceptCard) -> Bool {
+  self.status.is_deprecated()
+}
+
+///|
+/// Returns the access policy derived from this concept's named graph.
+pub fn ConceptCard::access(self : ConceptCard) -> GraphAccess {
+  self.graph.access()
+}
+
+///|
+/// Returns the formatted named graph line for display and Turtle headers.
+pub fn ConceptCard::graph_display(self : ConceptCard) -> String {
+  match self.status {
+    DeprecatedConcept(..) => "<urn:acme:pci:v2> · skos:altLabel (deprecated)"
+    ActiveConcept => self.graph.uri_label()
+  }
+}
 
 ///|
 /// Identifier of a Prose Term Audit finding in the Data Dictionary workbench.
@@ -571,6 +613,29 @@ pub extend AuditKind with Eq::{equal, not_equal}
 pub extend AuditKind with @debug.Debug::{to_repr}
 
 ///|
+/// Lifecycle status of a Prose Term Audit finding.
+#derive(Eq, Debug)
+pub(all) enum AuditStatus {
+  OpenAudit
+  ResolvedAudit
+}
+
+///|
+pub extend AuditStatus with Eq::{equal, not_equal}
+
+///|
+pub extend AuditStatus with @debug.Debug::{to_repr}
+
+///|
+/// Reports whether an audit finding has been resolved.
+pub fn AuditStatus::is_resolved(self : AuditStatus) -> Bool {
+  match self {
+    OpenAudit => false
+    ResolvedAudit => true
+  }
+}
+
+///|
 /// One Prose Term Audit item surfaced in the Data Dictionary companion.
 #derive(Eq, Debug)
 pub struct TermAuditItem {
@@ -580,7 +645,7 @@ pub struct TermAuditItem {
   item : WorkflowItemId
   doc : ReviewDocId
   kind : AuditKind
-  resolved : Bool
+  status : AuditStatus
 }
 
 ///|
@@ -622,6 +687,7 @@ pub extend KbDocKind with Eq::{equal, not_equal}
 pub extend KbDocKind with @debug.Debug::{to_repr}
 
 ///|
+/// Returns the short display label of a Knowledge Base document kind.
 pub fn KbDocKind::label(self : KbDocKind) -> String {
   match self {
     KbRunbook => "Runbook"
@@ -639,7 +705,7 @@ pub struct KbDocument {
   title : String
   path : String
   kind : KbDocKind
-  source : KbSourceFilter
+  source : KbSource
   trust_tier : String
   summary : String
   paragraphs : ReadOnlyArray[ReadOnlyArray[ProseSpan]]
@@ -1605,57 +1671,68 @@ fn seed_iri(text : String) -> ConceptIri {
 }
 
 ///|
-/// Returns RDF concept metadata for built-in concepts.
-pub fn concept_card(id : ConceptId) -> ConceptCard {
+fn seed_concept_label(raw : String) -> ConceptLabel {
+  try! ConceptLabel(raw)
+}
+
+///|
+fn seed_concept_def(raw : String) -> ConceptDefinition {
+  try! ConceptDefinition(raw)
+}
+
+///|
+/// Returns the default fallback built-in concept (`Pan`).
+pub fn default_concept_card() -> ConceptCard {
+  {
+    id: Pan,
+    label: seed_concept_label("Credit Card Number (PAN)"),
+    status: ActiveConcept,
+    iri: seed_iri("https://org.example/dict#CreditCardNumber"),
+    graph: MountedPci,
+    alt_labels: ["Primary Account Number", "PAN"],
+    broader: [PaymentMethod],
+    narrower: [MaskedPan],
+    related: [AuditEvent],
+    shacl: "Must be tokenized via Vault or masked to last 4 digits before logging or telemetry export.",
+    definition: seed_concept_def(
+      "Primary Account Number identifying a payment card. Raw PAN digits must never appear in logs.",
+    ),
+    backlinks: [
+      {
+        item: ChgMask,
+        doc: Spec,
+        label: "mask-card-numbers-in-logs · LOG-014",
+      },
+      {
+        item: Int3ds,
+        doc: Spec,
+        label: "3ds2-challenge-orchestration · SCA-002",
+      },
+      { item: ChgVault, doc: Spec, label: "pci-vault-bootstrap · VLT-001", },
+    ],
+  }
+}
+
+///|
+/// Returns RDF concept metadata for built-in concepts, or `None` for workspace-local concepts.
+pub fn concept_card(id : ConceptId) -> ConceptCard? {
   match id {
-    Pan =>
-      {
-        id: Pan,
-        label: "Credit Card Number (PAN)",
-        deprecated: false,
-        iri: seed_iri("https://org.example/dict#CreditCardNumber"),
-        graph: "<urn:acme:pci:v2> · PCI Restricted",
-        graph_filter: MountedPciGraph,
-        access: ReadOnly,
-        alt_labels: ["Primary Account Number", "PAN"],
-        broader: [PaymentMethod],
-        narrower: [MaskedPan],
-        related: [AuditEvent],
-        shacl: "Must be tokenized via Vault or masked to last 4 digits before logging or telemetry export.",
-        definition: "Primary Account Number identifying a payment card. Raw PAN digits must never appear in logs.",
-        backlinks: [
-          {
-            item: ChgMask,
-            doc: Spec,
-            label: "mask-card-numbers-in-logs · LOG-014",
-          },
-          {
-            item: Int3ds,
-            doc: Spec,
-            label: "3ds2-challenge-orchestration · SCA-002",
-          },
-          {
-            item: ChgVault,
-            doc: Spec,
-            label: "pci-vault-bootstrap · VLT-001",
-          },
-        ],
-      }
+    Pan => Some(default_concept_card())
     MaskedPan =>
-      {
+      Some({
         id: MaskedPan,
-        label: "Masked PAN",
-        deprecated: false,
+        label: seed_concept_label("Masked PAN"),
+        status: ActiveConcept,
         iri: seed_iri("https://org.example/dict#MaskedPan"),
-        graph: "<urn:acme:pci:v2> · PCI Restricted",
-        graph_filter: MountedPciGraph,
-        access: ReadOnly,
+        graph: MountedPci,
         alt_labels: ["Last-4 PAN", "Redacted PAN"],
         broader: [Pan],
         narrower: [],
         related: [AuditEvent],
         shacl: "Pattern ^\\*{12}[0-9]{4}$ or [REDACTED-PAN] literal; never stores BIN + trailing digits together.",
-        definition: "Non-reversible representation of a Credit Card Number retaining at most the final four digits for support diagnostics.",
+        definition: seed_concept_def(
+          "Non-reversible representation of a Credit Card Number retaining at most the final four digits for support diagnostics.",
+        ),
         backlinks: [
           {
             item: ChgMask,
@@ -1663,22 +1740,22 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
             label: "mask-card-numbers-in-logs · ADR-0015",
           },
         ],
-      }
+      })
     PaymentMethod =>
-      {
+      Some({
         id: PaymentMethod,
-        label: "Payment Method",
-        deprecated: false,
+        label: seed_concept_label("Payment Method"),
+        status: ActiveConcept,
         iri: seed_iri("https://org.example/dict#PaymentMethod"),
-        graph: "<urn:acme:pci:v2> · PCI Restricted",
-        graph_filter: MountedPciGraph,
-        access: ReadOnly,
+        graph: MountedPci,
         alt_labels: ["Funding Instrument"],
         broader: [],
         narrower: [Pan],
         related: [IdempotencyKey],
         shacl: "Every payment instrument must declare PCI sensitivity tier and tokenization strategy.",
-        definition: "Customer-authorized instrument used to settle or refund a payment transaction.",
+        definition: seed_concept_def(
+          "Customer-authorized instrument used to settle or refund a payment transaction.",
+        ),
         backlinks: [
           {
             item: ChgRefund,
@@ -1686,22 +1763,22 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
             label: "idempotent-refund-posting · Proposal",
           },
         ],
-      }
+      })
     DeprecatedCc =>
-      {
+      Some({
         id: DeprecatedCc,
-        label: "CC# (Deprecated Alias)",
-        deprecated: true,
+        label: seed_concept_label("CC# (Deprecated Alias)"),
+        status: DeprecatedConcept(replaced_by=Pan),
         iri: seed_iri("https://org.example/dict#DeprecatedCcAlias"),
-        graph: "<urn:acme:pci:v2> · skos:altLabel (deprecated)",
-        graph_filter: MountedPciGraph,
-        access: ReadOnly,
+        graph: MountedPci,
         alt_labels: ["CC#", "Card #"],
         broader: [],
         narrower: [],
         related: [Pan],
         shacl: "Rego rule org/pci-dict flags 'CC#' and offers a one-click fix to canonical 'Credit Card Number'.",
-        definition: "Legacy shorthand replaced by Credit Card Number (PAN) in Data Dictionary v2.1.",
+        definition: seed_concept_def(
+          "Legacy shorthand replaced by Credit Card Number (PAN) in Data Dictionary v2.1.",
+        ),
         backlinks: [
           {
             item: ChgMask,
@@ -1709,22 +1786,22 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
             label: "mask-card-numbers-in-logs · LOG-019",
           },
         ],
-      }
+      })
     AuditEvent =>
-      {
+      Some({
         id: AuditEvent,
-        label: "Redaction Audit Event",
-        deprecated: false,
+        label: seed_concept_label("Redaction Audit Event"),
+        status: ActiveConcept,
         iri: seed_iri("https://org.example/local/payments#RedactionAuditEvent"),
-        graph: "<urn:mc:local:payments> · Local Turtle",
-        graph_filter: LocalPaymentsGraph,
-        access: LocalWritable,
+        graph: LocalPayments,
         alt_labels: ["Sanitization Event"],
         broader: [],
         narrower: [],
         related: [Pan, MaskedPan],
         shacl: "Structured log event recording field path and redaction policy version without sensitive payload.",
-        definition: "Tamper-evident record emitted whenever the gateway intercepts a PCI-classified token.",
+        definition: seed_concept_def(
+          "Tamper-evident record emitted whenever the gateway intercepts a PCI-classified token.",
+        ),
         backlinks: [
           {
             item: ChgMask,
@@ -1737,22 +1814,22 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
             label: "idempotent-refund-posting · REF-004",
           },
         ],
-      }
+      })
     IdempotencyKey =>
-      {
+      Some({
         id: IdempotencyKey,
-        label: "Idempotency Key",
-        deprecated: false,
+        label: seed_concept_label("Idempotency Key"),
+        status: ActiveConcept,
         iri: seed_iri("https://org.example/local/payments#IdempotencyKey"),
-        graph: "<urn:mc:local:payments> · Local Turtle",
-        graph_filter: LocalPaymentsGraph,
-        access: LocalWritable,
+        graph: LocalPayments,
         alt_labels: ["Deduplication Key"],
         broader: [],
         narrower: [],
         related: [PaymentMethod, AuditEvent],
         shacl: "UUIDv7 or 32..64 hex token scoped per merchant + endpoint, retained for >= 24 hours.",
-        definition: "Client-supplied key ensuring retried refund or capture commands execute at most once.",
+        definition: seed_concept_def(
+          "Client-supplied key ensuring retried refund or capture commands execute at most once.",
+        ),
         backlinks: [
           {
             item: ChgRefund,
@@ -1760,24 +1837,8 @@ pub fn concept_card(id : ConceptId) -> ConceptCard {
             label: "idempotent-refund-posting · REF-004",
           },
         ],
-      }
-    LocalConcept(n) =>
-      {
-        id: LocalConcept(n),
-        label: "Local Concept \{n}",
-        deprecated: false,
-        iri: seed_iri("https://org.example/local/payments#local-\{n}"),
-        graph: "<urn:mc:local:payments> · Local Turtle",
-        graph_filter: LocalPaymentsGraph,
-        access: LocalWritable,
-        alt_labels: [],
-        broader: [],
-        narrower: [],
-        related: [],
-        shacl: "Local workspace concept (no org SHACL override).",
-        definition: "User-defined local workspace concept.",
-        backlinks: [],
-      }
+      })
+    LocalConcept(_) => None
   }
 }
 
@@ -1821,10 +1882,10 @@ pub fn ConceptCard::to_turtle(
     "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
     "@prefix sh: <http://www.w3.org/ns/shacl#> .",
     "",
-    "# Graph: \{self.graph}",
+    "# Graph: \{self.graph_display()}",
     "<\{self.iri.as_str()}> a skos:Concept ;",
-    "  skos:prefLabel \"\{escape_rdf_literal(self.label)}\"@en ;",
-    "  skos:definition \"\{escape_rdf_literal(self.definition)}\"@en ;",
+    "  skos:prefLabel \"\{escape_rdf_literal(self.label.as_str())}\"@en ;",
+    "  skos:definition \"\{escape_rdf_literal(self.definition.as_str())}\"@en ;",
   ]
   for alt in self.alt_labels {
     lines.push("  skos:altLabel \"\{escape_rdf_literal(alt)}\"@en ;")
@@ -1844,7 +1905,7 @@ pub fn ConceptCard::to_turtle(
       lines.push("  skos:related <\{target.iri.as_str()}> ;")
     }
   }
-  if self.deprecated {
+  if self.is_deprecated() {
     lines.push("  owl:deprecated true ;")
   }
   lines.push("  sh:description \"\{escape_rdf_literal(self.shacl)}\"@en .")
@@ -1852,14 +1913,22 @@ pub fn ConceptCard::to_turtle(
 }
 
 ///|
-/// Serializes one dictionary concept into JSON-LD.
+/// Serializes one dictionary concept into JSON-LD matching the Structured and
+/// Turtle representations.
 pub fn ConceptCard::to_json_ld(
   self : ConceptCard,
   lookup : (ConceptId) -> ConceptCard?,
 ) -> String {
-  let related_iris = self.related
+  let iri_array = (ids : ReadOnlyArray[ConceptId]) => {
+    ids
     .iter()
     .filter_map(id => lookup(id).map(c => "\"\{c.iri.as_str()}\""))
+    .to_array()
+    .join(", ")
+  }
+  let alt_literals = self.alt_labels
+    .iter()
+    .map(alt => "\"\{escape_rdf_literal(alt)}\"")
     .to_array()
     .join(", ")
   let lines : Array[String] = [
@@ -1871,11 +1940,14 @@ pub fn ConceptCard::to_json_ld(
     "  },",
     "  \"@id\": \"\{self.iri.as_str()}\",",
     "  \"@type\": \"skos:Concept\",",
-    "  \"skos:prefLabel\": \"\{escape_rdf_literal(self.label)}\",",
-    "  \"skos:definition\": \"\{escape_rdf_literal(self.definition)}\",",
-    "  \"owl:deprecated\": \{self.deprecated},",
-    "  \"sh:description\": \"\{escape_rdf_literal(self.shacl)}\",",
-    "  \"skos:related\": [\{related_iris}]",
+    "  \"skos:prefLabel\": \"\{escape_rdf_literal(self.label.as_str())}\",",
+    "  \"skos:definition\": \"\{escape_rdf_literal(self.definition.as_str())}\",",
+    "  \"skos:altLabel\": [\{alt_literals}],",
+    "  \"skos:broader\": [\{iri_array(self.broader)}],",
+    "  \"skos:narrower\": [\{iri_array(self.narrower)}],",
+    "  \"skos:related\": [\{iri_array(self.related)}],",
+    "  \"owl:deprecated\": \{self.is_deprecated()},",
+    "  \"sh:description\": \"\{escape_rdf_literal(self.shacl)}\"",
     "}",
   ]
   lines.join("\n")
@@ -1887,13 +1959,13 @@ pub fn MockupWorkspace::all_concepts(
   self : MockupWorkspace,
 ) -> ReadOnlyArray[ConceptCard] {
   let seeded : Array[ConceptCard] = [
-    concept_card(Pan),
-    concept_card(MaskedPan),
-    concept_card(PaymentMethod),
-    concept_card(DeprecatedCc),
-    concept_card(AuditEvent),
-    concept_card(IdempotencyKey),
-  ]
+    Pan,
+    MaskedPan,
+    PaymentMethod,
+    DeprecatedCc,
+    AuditEvent,
+    IdempotencyKey,
+  ].filter_map(concept_card)
   for local_c in self.local_concepts {
     seeded.push(local_c)
   }
@@ -1917,23 +1989,22 @@ pub fn MockupWorkspace::add_local_concept(
   definition : ConceptDefinition,
 ) -> MockupWorkspace {
   let next_idx = self.local_concepts.length() + 1
-  let id = LocalConcept(next_idx)
+  let local_id = try! LocalConceptId(next_idx)
+  let id = LocalConcept(local_id)
   let slug = slugify_concept_label(label.as_str())
   let iri = seed_iri("https://org.example/local/payments#\{slug}-\{next_idx}")
   let card : ConceptCard = {
     id,
-    label: label.as_str(),
-    deprecated: false,
+    label,
+    status: ActiveConcept,
     iri,
-    graph: "<urn:mc:local:payments> · Local Turtle",
-    graph_filter: LocalPaymentsGraph,
-    access: LocalWritable,
+    graph: LocalPayments,
     alt_labels: [],
     broader: [],
     narrower: [],
     related: [AuditEvent],
     shacl: "Local workspace SKOS term authored in preview state.",
-    definition: definition.as_str(),
+    definition,
     backlinks: [],
   }
   {
@@ -1948,11 +2019,17 @@ pub fn MockupWorkspace::add_local_concept(
 pub fn MockupWorkspace::term_audits(
   self : MockupWorkspace,
 ) -> ReadOnlyArray[TermAuditItem] {
-  let cc_fixed = match self.item(ChgMask) {
-    Some(item) => item.warnings.is_zero()
-    None => true
+  let cc_status : AuditStatus = match self.item(ChgMask) {
+    Some(item) if !item.warnings.is_zero() => OpenAudit
+    _ => ResolvedAudit
   }
-  let accepted = (id : TermAuditId) => self.accepted_audits.contains(id)
+  let accepted = (id : TermAuditId) => {
+    if self.accepted_audits.contains(id) {
+      AuditStatus::ResolvedAudit
+    } else {
+      OpenAudit
+    }
+  }
   [
     {
       id: AuditDeprecatedCc,
@@ -1961,7 +2038,7 @@ pub fn MockupWorkspace::term_audits(
       item: ChgMask,
       doc: Spec,
       kind: DeprecatedSynonym(target=Pan),
-      resolved: cc_fixed,
+      status: cc_status,
     },
     {
       id: AuditUnlinkedMaskedPan,
@@ -1970,7 +2047,7 @@ pub fn MockupWorkspace::term_audits(
       item: ChgMask,
       doc: Adr,
       kind: UnlinkedMention(target=MaskedPan),
-      resolved: accepted(AuditUnlinkedMaskedPan),
+      status: accepted(AuditUnlinkedMaskedPan),
     },
     {
       id: AuditUnlinkedIdempotency,
@@ -1979,20 +2056,19 @@ pub fn MockupWorkspace::term_audits(
       item: ChgRefund,
       doc: Spec,
       kind: UnlinkedMention(target=IdempotencyKey),
-      resolved: accepted(AuditUnlinkedIdempotency),
+      status: accepted(AuditUnlinkedIdempotency),
     },
   ]
 }
 
 ///|
-/// Resolves one Prose Term Audit item (normalizing `CC#` across all perspectives
-/// or accepting an unlinked term mention).
+/// Resolves one Prose Term Audit item without changing the selected workflow item.
 pub fn MockupWorkspace::resolve_term_audit(
   self : MockupWorkspace,
   audit_id : TermAuditId,
 ) -> MockupWorkspace {
   match audit_id {
-    AuditDeprecatedCc => self.select_item(ChgMask).normalize_deprecated_term()
+    AuditDeprecatedCc => self.normalize_deprecated_term_for(ChgMask)
     AuditUnlinkedMaskedPan | AuditUnlinkedIdempotency =>
       if self.accepted_audits.contains(audit_id) {
         self
@@ -2131,6 +2207,7 @@ pub fn kb_documents() -> ReadOnlyArray[KbDocument] {
 }
 
 ///|
+/// Returns the seeded Knowledge Base document matching `id`.
 pub fn kb_document(id : KbDocId) -> KbDocument {
   match kb_documents().iter().find_first(doc => doc.id == id) {
     Some(doc) => doc
@@ -2882,12 +2959,12 @@ pub fn MockupWorkspace::resolve_open_gates(
 }
 
 ///|
-/// Normalizes the deprecated `CC#` term on the active item, clearing warnings
-/// and raising its spec score.
-pub fn MockupWorkspace::normalize_deprecated_term(
+/// Normalizes the deprecated `CC#` term on `target`, clearing warnings and
+/// raising its spec score without altering `selected_item`.
+fn MockupWorkspace::normalize_deprecated_term_for(
   self : MockupWorkspace,
+  target : WorkflowItemId,
 ) -> MockupWorkspace {
-  let target = self.selected_item
   let items = self.items.map(item => {
     if item.id != target {
       item
@@ -2914,6 +2991,15 @@ pub fn MockupWorkspace::normalize_deprecated_term(
     }
   })
   { ..self, items, docs_by_item, active_concept: Pan, }
+}
+
+///|
+/// Normalizes the deprecated `CC#` term on the active item, clearing warnings
+/// and raising its spec score.
+pub fn MockupWorkspace::normalize_deprecated_term(
+  self : MockupWorkspace,
+) -> MockupWorkspace {
+  self.normalize_deprecated_term_for(self.selected_item)
 }
 
 ///|

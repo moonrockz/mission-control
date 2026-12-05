@@ -1212,9 +1212,18 @@ test "Knowledge perspective navigates Dictionary and KB, adds local concepts, an
   assert_eq(view.model.knowledge_view, Dictionary)
   assert_eq(view.model.active_mockup().active_concept(), Pan)
 
-  // Validation rejects empty local concept submission; valid input appends and clears draft.
+  // Validation rejects empty/overlong local concept submission; valid input clears query and reveals term.
+  view.send(DictGraphChosen(Graph(MountedPci)))
+  view.send(DictQueryChanged("Idempotency"))
   view.send(DictConceptSubmitted)
-  assert_true(view.model.dict_draft_error is Some(_))
+  assert_eq(view.model.dict_draft_error, Some("Enter a concept label."))
+  view.send(DictDraftLabelChanged(String::make(61, 'x')))
+  view.send(DictDraftDefChanged("Valid definition."))
+  view.send(DictConceptSubmitted)
+  assert_eq(
+    view.model.dict_draft_error,
+    Some("Concept label is too long (61/60 characters)."),
+  )
   view.send(DictDraftLabelChanged("Chargeback Window"))
   view.send(
     DictDraftDefChanged(
@@ -1224,11 +1233,28 @@ test "Knowledge perspective navigates Dictionary and KB, adds local concepts, an
   view.send(DictConceptSubmitted)
   assert_eq(view.model.dict_draft_error, None)
   assert_eq(view.model.dict_draft_label, "")
-  assert_eq(view.model.active_mockup().active_concept(), LocalConcept(1))
+  assert_eq(view.model.dict_query, "")
+  assert_eq(view.model.dict_graph, AllGraphs)
+  assert_eq(
+    view.model.active_mockup().active_concept(),
+    LocalConcept(try! LocalConceptId(1)),
+  )
 
-  // Switch to Knowledge Base and navigate Back to Dictionary cleanly.
+  // Selecting a filtered-out concept or KB document widens filters so the target is visible.
+  view.send(DictGraphChosen(Graph(LocalPayments)))
+  view.send(DictQueryChanged("Chargeback"))
+  view.send(ConceptSelected(Pan))
+  assert_eq(view.model.dict_graph, AllGraphs)
+  assert_eq(view.model.dict_query, "")
+
+  // Switch to Knowledge Base, verify filtered jump widens source/query, and navigate Back cleanly.
   view.send(KnowledgeViewChosen(KnowledgeBase))
   assert_eq(view.model.knowledge_view, KnowledgeBase)
+  view.send(KbSourceChosen(Source(MountedRo)))
+  view.send(KbQueryChanged("Runbook"))
+  view.send(KbDocChosen(KbAdrMasking))
+  assert_eq(view.model.kb_source, AllKbSources)
+  assert_eq(view.model.kb_query, "")
   view.send(ActionChosen(NavigateBack))
   assert_eq(view.model.knowledge_view, Dictionary)
 

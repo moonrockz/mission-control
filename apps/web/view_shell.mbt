@@ -1,5 +1,5 @@
-// Unified adaptive shell top bar and the Plan, Build, and Review perspectives
-// rendered over live `@app.Project` entries and isolated `MockupWorkspace` data.
+// Unified adaptive shell top bar and the Plan, Build, Review, and Knowledge
+// perspectives rendered over live `@app.Project` entries and isolated `MockupWorkspace` data.
 
 ///|
 let perspective_panel_id : String = "mc-perspective-panel"
@@ -341,7 +341,7 @@ fn empty_workspace_view(
           ),
           @html.p(
             style=[text_style],
-            "This repository has no attached workspaces yet. Add an existing checkout folder or create a new Git worktree to open Plan, Build, and Review perspectives.",
+            "This repository has no attached workspaces yet. Add an existing checkout folder or create a new Git worktree to open Plan, Build, Review, and Knowledge perspectives.",
           ),
           @html.pre(class="mc-code-block", command_hint),
           @html.div(style=["display:flex;gap:0.5rem;flex-wrap:wrap"], [
@@ -1390,7 +1390,9 @@ fn review_perspective(
   }
   let fixed = active_item.warnings.is_zero()
   let read_count = docs.iter().filter(d => d.read).count()
-  let concept = ws.concept(ws.active_concept()).unwrap_or(concept_card(Pan))
+  let concept = ws
+    .concept(ws.active_concept())
+    .unwrap_or(default_concept_card())
   let content = doc_content(doc.id, active_item)
   let eval = ws.evaluate_gates(active_item)
   let can_approve = eval.target is Some(_) && eval.all_passed()
@@ -1632,14 +1634,17 @@ fn review_perspective(
                 "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
               ],
               [
-                @html.strong(style=["font-size:0.8125rem"], concept.label),
+                @html.strong(
+                  style=["font-size:0.8125rem"],
+                  concept.label.as_str(),
+                ),
                 @html.span(
-                  class=if concept.deprecated {
+                  class=if concept.is_deprecated() {
                     "mc-pill-warn"
                   } else {
                     "mc-pill-good"
                   },
-                  if concept.deprecated {
+                  if concept.is_deprecated() {
                     "Deprecated"
                   } else {
                     "Active"
@@ -1657,17 +1662,17 @@ fn review_perspective(
               style=[
                 "margin:0;font-size:0.75rem;line-height:1.5;color:var(--rui-foreground)",
               ],
-              concept.definition,
+              concept.definition.as_str(),
             ),
             @html.div(
               style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
-              "Graph: \{concept.graph}",
+              "Graph: \{concept.graph_display()}",
             ),
             @html.div(
               style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
               "SHACL: \{concept.shacl}",
             ),
-            if concept.deprecated && !fixed {
+            if concept.is_deprecated() && !fixed {
               @rui.button(
                 size=Sm,
                 on_click=emit(NormalizeDeprecatedTerm),
@@ -1821,15 +1826,15 @@ fn review_perspective(
                   [
                     @html.span(
                       class="mc-kicker",
-                      "Concept Peek · \{concept.label}",
+                      "Concept Peek · \{concept.label.as_str()}",
                     ),
                     @html.span(
-                      class=if concept.deprecated {
+                      class=if concept.is_deprecated() {
                         "mc-pill-warn"
                       } else {
                         "mc-pill-good"
                       },
-                      if concept.deprecated {
+                      if concept.is_deprecated() {
                         "Deprecated"
                       } else {
                         "Active"
@@ -1841,13 +1846,13 @@ fn review_perspective(
                   style=[
                     "margin:0;font-size:0.75rem;line-height:1.5;color:var(--rui-foreground)",
                   ],
-                  concept.definition,
+                  concept.definition.as_str(),
                 ),
                 @html.span(
                   style=[
                     "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
                   ],
-                  "\{concept.graph} · \{concept.shacl}",
+                  "\{concept.graph_display()} · \{concept.shacl}",
                 ),
                 @rui.button(
                   variant=Outline,

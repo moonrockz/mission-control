@@ -48,6 +48,7 @@ pub extend KnowledgeView with Eq::{equal, not_equal}
 pub extend KnowledgeView with @debug.Debug::{to_repr}
 
 ///|
+/// Returns the display label of a Knowledge sub-view.
 pub fn KnowledgeView::label(self : KnowledgeView) -> String {
   match self {
     Dictionary => "Data Dictionary"
@@ -71,35 +72,12 @@ pub extend DictFormat with Eq::{equal, not_equal}
 pub extend DictFormat with @debug.Debug::{to_repr}
 
 ///|
+/// Returns the display label of a dictionary serialization format.
 pub fn DictFormat::label(self : DictFormat) -> String {
   match self {
     DictStructured => "Structured"
     DictTurtle => "Turtle"
     DictJsonLd => "JSON-LD"
-  }
-}
-
-///|
-/// Named graph filter inside the Data Dictionary view.
-#derive(Eq, Debug)
-pub(all) enum NamedGraphFilter {
-  AllGraphs
-  MountedPciGraph
-  LocalPaymentsGraph
-}
-
-///|
-pub extend NamedGraphFilter with Eq::{equal, not_equal}
-
-///|
-pub extend NamedGraphFilter with @debug.Debug::{to_repr}
-
-///|
-pub fn NamedGraphFilter::label(self : NamedGraphFilter) -> String {
-  match self {
-    AllGraphs => "All Graphs"
-    MountedPciGraph => "Mounted PCI (RO)"
-    LocalPaymentsGraph => "Local Payments"
   }
 }
 
@@ -118,6 +96,7 @@ pub extend GraphAccess with Eq::{equal, not_equal}
 pub extend GraphAccess with @debug.Debug::{to_repr}
 
 ///|
+/// Returns the display label of a graph access mode.
 pub fn GraphAccess::label(self : GraphAccess) -> String {
   match self {
     ReadOnly => "Read-only"
@@ -126,12 +105,110 @@ pub fn GraphAccess::label(self : GraphAccess) -> String {
 }
 
 ///|
+/// Concrete RDF named graph owning a dictionary concept.
+#derive(Eq, Debug)
+pub(all) enum NamedGraph {
+  MountedPci
+  LocalPayments
+}
+
+///|
+pub extend NamedGraph with Eq::{equal, not_equal}
+
+///|
+pub extend NamedGraph with @debug.Debug::{to_repr}
+
+///|
+/// Returns the short display label of a concrete named graph.
+pub fn NamedGraph::label(self : NamedGraph) -> String {
+  match self {
+    MountedPci => "Mounted PCI (RO)"
+    LocalPayments => "Local Payments"
+  }
+}
+
+///|
+/// Returns the full URN and description of a concrete named graph.
+pub fn NamedGraph::uri_label(self : NamedGraph) -> String {
+  match self {
+    MountedPci => "<urn:acme:pci:v2> · PCI Restricted"
+    LocalPayments => "<urn:mc:local:payments> · Local Turtle"
+  }
+}
+
+///|
+/// Returns the access policy derived from a concrete named graph.
+pub fn NamedGraph::access(self : NamedGraph) -> GraphAccess {
+  match self {
+    MountedPci => ReadOnly
+    LocalPayments => LocalWritable
+  }
+}
+
+///|
+/// Named graph filter inside the Data Dictionary view.
+#derive(Eq, Debug)
+pub(all) enum NamedGraphFilter {
+  AllGraphs
+  Graph(NamedGraph)
+}
+
+///|
+pub extend NamedGraphFilter with Eq::{equal, not_equal}
+
+///|
+pub extend NamedGraphFilter with @debug.Debug::{to_repr}
+
+///|
+/// Returns the display label of a named graph filter chip.
+pub fn NamedGraphFilter::label(self : NamedGraphFilter) -> String {
+  match self {
+    AllGraphs => "All Graphs"
+    Graph(graph) => graph.label()
+  }
+}
+
+///|
+/// Reports whether this filter includes `graph`.
+pub fn NamedGraphFilter::matches(
+  self : NamedGraphFilter,
+  graph : NamedGraph,
+) -> Bool {
+  match self {
+    AllGraphs => true
+    Graph(target) => target == graph
+  }
+}
+
+///|
+/// Concrete storage origin of a Knowledge Base document.
+#derive(Eq, Debug)
+pub(all) enum KbSource {
+  LocalOkf
+  MountedRo
+}
+
+///|
+pub extend KbSource with Eq::{equal, not_equal}
+
+///|
+pub extend KbSource with @debug.Debug::{to_repr}
+
+///|
+/// Returns the display label of a concrete Knowledge Base source.
+pub fn KbSource::label(self : KbSource) -> String {
+  match self {
+    LocalOkf => "Local OKF"
+    MountedRo => "Mounted RO"
+  }
+}
+
+///|
 /// Source filter inside the Knowledge Base browser.
 #derive(Eq, Debug)
 pub(all) enum KbSourceFilter {
   AllKbSources
-  LocalOkf
-  MountedRo
+  Source(KbSource)
 }
 
 ///|
@@ -141,11 +218,23 @@ pub extend KbSourceFilter with Eq::{equal, not_equal}
 pub extend KbSourceFilter with @debug.Debug::{to_repr}
 
 ///|
+/// Returns the display label of a Knowledge Base source filter chip.
 pub fn KbSourceFilter::label(self : KbSourceFilter) -> String {
   match self {
     AllKbSources => "All Sources"
-    LocalOkf => "Local OKF"
-    MountedRo => "Mounted RO"
+    Source(source) => source.label()
+  }
+}
+
+///|
+/// Reports whether this filter includes `source`.
+pub fn KbSourceFilter::matches(
+  self : KbSourceFilter,
+  source : KbSource,
+) -> Bool {
+  match self {
+    AllKbSources => true
+    Source(target) => target == source
   }
 }
 
@@ -164,12 +253,71 @@ pub extend KbReadMode with Eq::{equal, not_equal}
 pub extend KbReadMode with @debug.Debug::{to_repr}
 
 ///|
+/// Returns the display label of a Knowledge Base reading mode.
 pub fn KbReadMode::label(self : KbReadMode) -> String {
   match self {
     KbPreview => "Preview"
     KbSource => "Source"
   }
 }
+
+///|
+/// Error returned when a local concept sequence identifier is not positive.
+#derive(Eq, Debug)
+pub suberror LocalConceptIdError {
+  NonPositive(Int32)
+}
+
+///|
+pub extend LocalConceptIdError with Eq::{equal, not_equal}
+
+///|
+pub extend LocalConceptIdError with @debug.Debug::{to_repr}
+
+///|
+/// A validated positive 1-based identifier for a user-authored local concept.
+#derive(Eq, Debug)
+pub struct LocalConceptId {
+  priv value : Int32
+}
+
+///|
+pub extend LocalConceptId with Eq::{equal, not_equal}
+
+///|
+pub extend LocalConceptId with @debug.Debug::{to_repr}
+
+///|
+/// Constructs a `LocalConceptId` when `value >= 1`.
+pub fn LocalConceptId::LocalConceptId(
+  value : Int32,
+) -> LocalConceptId raise LocalConceptIdError {
+  if value < 1 {
+    raise NonPositive(value)
+  }
+  { value, }
+}
+
+///|
+/// Returns the positive integer sequence value of a local concept identifier.
+pub fn LocalConceptId::value(self : LocalConceptId) -> Int32 {
+  self.value
+}
+
+///|
+/// Error returned when text is not a valid SKOS concept label.
+#derive(Eq, Debug)
+pub suberror ConceptLabelError {
+  Empty
+  TooLong(Int32)
+  ContainsControlChar(String)
+}
+
+///|
+pub extend ConceptLabelError with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptLabelError with @debug.Debug::{to_repr}
 
 ///|
 /// A validated preferred label for a local SKOS concept (1..=60 printable chars).
@@ -185,20 +333,44 @@ pub extend ConceptLabel with Eq::{equal, not_equal}
 pub extend ConceptLabel with @debug.Debug::{to_repr}
 
 ///|
-pub fn ConceptLabel::parse(raw : String) -> ConceptLabel? {
+/// Parses a trimmed SKOS concept label of 1 to 60 printable characters.
+pub fn ConceptLabel::ConceptLabel(
+  raw : String,
+) -> ConceptLabel raise ConceptLabelError {
   let trimmed = raw.trim().to_owned()
   let count = trimmed.iter().count()
-  if count < 1 || count > 60 || has_control_char(trimmed) {
-    None
-  } else {
-    Some({ text: trimmed, })
+  if count < 1 {
+    raise Empty
   }
+  if has_control_char(trimmed) {
+    raise ContainsControlChar(trimmed)
+  }
+  if count > 60 {
+    raise TooLong(count)
+  }
+  { text: trimmed, }
 }
 
 ///|
+/// Returns the validated concept label text.
 pub fn ConceptLabel::as_str(self : ConceptLabel) -> String {
   self.text
 }
+
+///|
+/// Error returned when text is not a valid SKOS concept definition.
+#derive(Eq, Debug)
+pub suberror ConceptDefinitionError {
+  Empty
+  TooLong(Int32)
+  ContainsControlChar(String)
+}
+
+///|
+pub extend ConceptDefinitionError with Eq::{equal, not_equal}
+
+///|
+pub extend ConceptDefinitionError with @debug.Debug::{to_repr}
 
 ///|
 /// A validated definition for a local SKOS concept (1..=240 printable chars).
@@ -214,17 +386,26 @@ pub extend ConceptDefinition with Eq::{equal, not_equal}
 pub extend ConceptDefinition with @debug.Debug::{to_repr}
 
 ///|
-pub fn ConceptDefinition::parse(raw : String) -> ConceptDefinition? {
+/// Parses a trimmed SKOS concept definition of 1 to 240 printable characters.
+pub fn ConceptDefinition::ConceptDefinition(
+  raw : String,
+) -> ConceptDefinition raise ConceptDefinitionError {
   let trimmed = raw.trim().to_owned()
   let count = trimmed.iter().count()
-  if count < 1 || count > 240 || has_control_char(trimmed) {
-    None
-  } else {
-    Some({ text: trimmed, })
+  if count < 1 {
+    raise Empty
   }
+  if has_control_char(trimmed) {
+    raise ContainsControlChar(trimmed)
+  }
+  if count > 240 {
+    raise TooLong(count)
+  }
+  { text: trimmed, }
 }
 
 ///|
+/// Returns the validated concept definition text.
 pub fn ConceptDefinition::as_str(self : ConceptDefinition) -> String {
   self.text
 }

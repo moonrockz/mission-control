@@ -565,12 +565,12 @@ test("Knowledge perspective supports Data Dictionary inspection, local concept a
   await expect(page.getByLabel("Concept JSON-LD source")).toContainText("\"@type\": \"skos:Concept\"");
   await page.getByRole("button", { name: "Structured", exact: true }).click();
 
-  // Adding a local concept clears the search/graph filter visibility and selects the new term.
-  await page.getByRole("textbox", { name: "Filter dictionary concepts" }).fill("");
+  // Adding a local concept while a search query is active clears the query and reveals the new term.
   await page.getByRole("textbox", { name: "New concept label" }).fill("Merchant Account");
   await page.getByRole("textbox", { name: "New concept definition" }).fill("Settlement account assigned to a registered merchant.");
   await page.getByRole("button", { name: "+ Add local concept" }).click();
   await expect(page.getByRole("heading", { name: "Merchant Account" })).toBeVisible();
+  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Merchant Account" })).toHaveAttribute("aria-current", "true");
 
   // Resolving a Prose Term Audit item marks it resolved.
   await page.getByRole("button", { name: "Accept link -> Idempotency Key" }).click();

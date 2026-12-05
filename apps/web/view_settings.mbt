@@ -82,7 +82,7 @@ fn settings_overlay(
             "Appearance & Theme",
             model.color_scheme.label(),
           ),
-          rail_item(Perspectives, "Perspectives & Keys", "1 · 2 · 3"),
+          rail_item(Perspectives, "Perspectives & Keys", "1 · 2 · 3 · 4"),
         ],
       ),
       @html.div(class="mc-settings-main", body),
@@ -767,7 +767,7 @@ fn settings_summary_tab(
           @html.div("Active workflow preset: \{ws.preset().title()} (preview)"),
           @html.div("Verify Gate floor: Score >= \{ws.min_scorecard().value()}"),
           @html.div(
-            "Shortcuts: 1 Plan · 2 Build · 3 Review · Alt+Left/Right History · Ctrl/Cmd+K Palette · Ctrl/Cmd+B Sidebar · Esc Close overlay",
+            "Shortcuts: 1 Plan · 2 Build · 3 Review · 4 Knowledge · Alt+Left/Right History · Ctrl/Cmd+K Palette · Ctrl/Cmd+B Sidebar · Esc Close overlay",
           ),
         ],
       ),

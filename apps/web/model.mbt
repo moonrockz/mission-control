@@ -1626,25 +1626,39 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, dict_draft_label, dict_draft_error: None, }, [])
     DictDraftDefChanged(dict_draft_def) =>
       ({ ..model, dict_draft_def, dict_draft_error: None, }, [])
-    DictConceptSubmitted =>
-      match
-        (
-          ConceptLabel::parse(model.dict_draft_label),
-          ConceptDefinition::parse(model.dict_draft_def),
-        ) {
-        (Some(label), Some(definition)) => {
+    DictConceptSubmitted => {
+      let label_res : Result[ConceptLabel, String] = Ok(
+        ConceptLabel(model.dict_draft_label),
+      ) catch {
+        Empty => Err("Enter a concept label.")
+        TooLong(len) => Err("Concept label is too long (\{len}/60 characters).")
+        ContainsControlChar(_) =>
+          Err("Concept label cannot contain control characters.")
+      }
+      let def_res : Result[ConceptDefinition, String] = Ok(
+        ConceptDefinition(model.dict_draft_def),
+      ) catch {
+        Empty => Err("Enter a concept definition.")
+        TooLong(len) =>
+          Err("Concept definition is too long (\{len}/240 characters).")
+        ContainsControlChar(_) =>
+          Err("Concept definition cannot contain control characters.")
+      }
+      match (label_res, def_res) {
+        (Ok(label), Ok(definition)) => {
           let next = model.update_active_mockup(ws => {
             ws.add_local_concept(label, definition)
           })
-          let next_graph = if next.dict_graph == MountedPciGraph {
-            AllGraphs
-          } else {
+          let next_graph = if next.dict_graph.matches(LocalPayments) {
             next.dict_graph
+          } else {
+            AllGraphs
           }
           (
             {
               ..next,
               dict_graph: next_graph,
+              dict_query: "",
               dict_draft_label: "",
               dict_draft_def: "",
               dict_draft_error: None,
@@ -1652,27 +1666,10 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             [],
           )
         }
-        (None, _) =>
-          (
-            {
-              ..model,
-              dict_draft_error: Some(
-                "Enter a concept label (1–60 characters).",
-              ),
-            },
-            [],
-          )
-        (_, None) =>
-          (
-            {
-              ..model,
-              dict_draft_error: Some(
-                "Enter a concept definition (1–240 characters).",
-              ),
-            },
-            [],
-          )
+        (Err(msg), _) => ({ ..model, dict_draft_error: Some(msg), }, [])
+        (_, Err(msg)) => ({ ..model, dict_draft_error: Some(msg), }, [])
       }
+    }
     TermAuditResolved(audit_id) =>
       (model.update_active_mockup(ws => ws.resolve_term_audit(audit_id)), [])
     OpenConceptInDictionary(concept_id) => {
@@ -1715,14 +1712,34 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     }
     KbSourceChosen(kb_source) => ({ ..model, kb_source, }, [])
     KbQueryChanged(kb_query) => ({ ..model, kb_query, }, [])
-    KbDocChosen(kb_doc) => ({ ..model, kb_doc, }, [])
+    KbDocChosen(kb_doc) => {
+      let doc = kb_document(kb_doc)
+      if kb_doc_matches_filter(doc, model.kb_source, model.kb_query) {
+        ({ ..model, kb_doc, }, [])
+      } else {
+        ({ ..model, kb_doc, kb_source: AllKbSources, kb_query: "", }, [])
+      }
+    }
     KbReadModeChosen(kb_read_mode) => ({ ..model, kb_read_mode, }, [])
     ToggleDocRead(doc_id) =>
       (model.update_active_mockup(ws => ws.toggle_doc_read(doc_id)), [])
     ReviewTabChosen(review_tab) =>
       (model.update_active_mockup(ws => ws.with_review_tab(review_tab)), [])
-    ConceptSelected(active_concept) =>
-      (model.update_active_mockup(ws => ws.select_concept(active_concept)), [])
+    ConceptSelected(active_concept) => {
+      let next = model.update_active_mockup(ws => {
+        ws.select_concept(active_concept)
+      })
+      let visible = match next.active_mockup().concept(active_concept) {
+        Some(card) =>
+          concept_matches_filter(card, next.dict_graph, next.dict_query)
+        None => true
+      }
+      if visible {
+        (next, [])
+      } else {
+        ({ ..next, dict_graph: AllGraphs, dict_query: "", }, [])
+      }
+    }
     NormalizeDeprecatedTerm =>
       (model.update_active_mockup(ws => ws.normalize_deprecated_term()), [])
     ReviewApproved =>

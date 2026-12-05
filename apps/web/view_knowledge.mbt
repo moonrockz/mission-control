@@ -42,21 +42,17 @@ fn concept_matches_filter(
   graph : NamedGraphFilter,
   query : String,
 ) -> Bool {
-  let graph_ok = match graph {
-    AllGraphs => true
-    MountedPciGraph | LocalPaymentsGraph => card.graph_filter == graph
-  }
-  if !graph_ok {
+  if !graph.matches(card.graph) {
     return false
   }
-  let needle = query.trim().to_lower()
+  let needle = lower_case(query.trim().to_owned())
   if needle.is_empty() {
     return true
   }
-  card.label.to_lower().contains(needle) ||
-  card.iri.as_str().to_lower().contains(needle) ||
-  card.definition.to_lower().contains(needle) ||
-  card.alt_labels.iter().any(alt => alt.to_lower().contains(needle))
+  lower_case(card.label.as_str()).contains(needle) ||
+  lower_case(card.iri.as_str()).contains(needle) ||
+  lower_case(card.definition.as_str()).contains(needle) ||
+  card.alt_labels.iter().any(alt => lower_case(alt).contains(needle))
 }
 
 ///|
@@ -65,20 +61,16 @@ fn kb_doc_matches_filter(
   source : KbSourceFilter,
   query : String,
 ) -> Bool {
-  let source_ok = match source {
-    AllKbSources => true
-    LocalOkf | MountedRo => doc.source == source
-  }
-  if !source_ok {
+  if !source.matches(doc.source) {
     return false
   }
-  let needle = query.trim().to_lower()
+  let needle = lower_case(query.trim().to_owned())
   if needle.is_empty() {
     return true
   }
-  doc.title.to_lower().contains(needle) ||
-  doc.path.to_lower().contains(needle) ||
-  doc.summary.to_lower().contains(needle)
+  lower_case(doc.title).contains(needle) ||
+  lower_case(doc.path).contains(needle) ||
+  lower_case(doc.summary).contains(needle)
 }
 
 ///|
@@ -94,10 +86,7 @@ fn concept_relation_row(
   let buttons = ids
     .iter()
     .map(id => {
-      let label = match ws.concept(id) {
-        Some(card) => card.label
-        None => concept_card(id).label
-      }
+      let label = ws.concept(id).unwrap_or(default_concept_card()).label.as_str()
       @html.button(
         class="mc-chip-btn",
         on_click=emit(ConceptSelected(id)),
@@ -133,13 +122,15 @@ fn dictionary_workbench(
   let filtered = all_concepts.filter(c => {
     concept_matches_filter(c, model.dict_graph, model.dict_query)
   })
-  let concept = ws.concept(ws.active_concept()).unwrap_or(concept_card(Pan))
+  let concept = ws
+    .concept(ws.active_concept())
+    .unwrap_or(default_concept_card())
   let lookup = (id : ConceptId) => ws.concept(id)
 
   let graph_chips = [
       NamedGraphFilter::AllGraphs,
-      MountedPciGraph,
-      LocalPaymentsGraph,
+      Graph(MountedPci),
+      Graph(LocalPayments),
     ]
     .iter()
     .map(filter => {
@@ -189,15 +180,15 @@ fn dictionary_workbench(
                   @html.span(
                     class="mc-cut",
                     style=["font-size:0.75rem;font-weight:600"],
-                    card.label,
+                    card.label.as_str(),
                   ),
                   @html.span(
-                    class=if card.deprecated {
+                    class=if card.is_deprecated() {
                       "mc-pill-warn"
                     } else {
                       "mc-pill-good"
                     },
-                    if card.deprecated {
+                    if card.is_deprecated() {
                       "Deprecated"
                     } else {
                       "Active"
@@ -210,7 +201,7 @@ fn dictionary_workbench(
                 style=[
                   "font-family:var(--mc-mono);font-size:0.625rem;color:var(--rui-muted-foreground)",
                 ],
-                "\{card.graph_filter.label()} · \{card.access.label()}",
+                "\{card.graph.label()} · \{card.access().label()}",
               ),
             ],
           ),
@@ -257,7 +248,7 @@ fn dictionary_workbench(
               style=[
                 "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
               ],
-              concept.definition,
+              concept.definition.as_str(),
             ),
             if concept.alt_labels.is_empty() {
               @html.nothing
@@ -378,23 +369,21 @@ fn dictionary_workbench(
   }
 
   let audits = ws.term_audits()
-  let open_audits = audits.iter().filter(a => !a.resolved).count()
+  let open_audits = audits.iter().filter(a => !a.status.is_resolved()).count()
   let audit_cards = audits
     .iter()
     .map(audit => {
       let (kind_label, kind_class, target, action_label) = match audit.kind {
         DeprecatedSynonym(target~) => {
-          let target_label = match ws.concept(target) {
-            Some(c) => c.label
-            None => concept_card(target).label
-          }
+          let target_label = ws
+          .concept(target)
+          .unwrap_or(default_concept_card()).label.as_str()
           ("Deprecated", "mc-pill-warn", target, "Normalize -> \{target_label}")
         }
         UnlinkedMention(target~) => {
-          let target_label = match ws.concept(target) {
-            Some(c) => c.label
-            None => concept_card(target).label
-          }
+          let target_label = ws
+          .concept(target)
+          .unwrap_or(default_concept_card()).label.as_str()
           (
             "Unlinked",
             "mc-pill-brand",
@@ -416,8 +405,12 @@ fn dictionary_workbench(
             [
               @html.strong(style=["font-size:0.75rem"], "\"\{audit.mention}\""),
               @html.span(
-                class=if audit.resolved { "mc-pill-good" } else { kind_class },
-                if audit.resolved {
+                class=if audit.status.is_resolved() {
+                  "mc-pill-good"
+                } else {
+                  kind_class
+                },
+                if audit.status.is_resolved() {
                   "Resolved"
                 } else {
                   kind_label
@@ -433,7 +426,7 @@ fn dictionary_workbench(
             on_click=emit(OpenBacklinkInReview(audit.item, audit.doc)),
             audit.location,
           ),
-          if audit.resolved {
+          if audit.status.is_resolved() {
             @html.span(
               style=[
                 "font-size:0.6875rem;font-weight:600;color:var(--mc-good-fg)",
@@ -564,21 +557,24 @@ fn dictionary_workbench(
                     [
                       @html.h2(
                         style=["margin:0;font-size:1.25rem;font-weight:700"],
-                        concept.label,
+                        concept.label.as_str(),
                       ),
                       @html.span(
-                        class=if concept.deprecated {
+                        class=if concept.is_deprecated() {
                           "mc-pill-warn"
                         } else {
                           "mc-pill-good"
                         },
-                        if concept.deprecated {
+                        if concept.is_deprecated() {
                           "Deprecated"
                         } else {
                           "Active"
                         },
                       ),
-                      @html.span(class="mc-pill-brand", concept.access.label()),
+                      @html.span(
+                        class="mc-pill-brand",
+                        concept.access().label(),
+                      ),
                     ],
                   ),
                   @html.span(
@@ -591,7 +587,7 @@ fn dictionary_workbench(
                     style=[
                       "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
                     ],
-                    "Graph: \{concept.graph}",
+                    "Graph: \{concept.graph_display()}",
                   ),
                 ],
               ),
@@ -643,7 +639,11 @@ fn kb_workbench(
   })
   let doc = kb_document(model.kb_doc)
 
-  let source_chips = [KbSourceFilter::AllKbSources, LocalOkf, MountedRo]
+  let source_chips = [
+      KbSourceFilter::AllKbSources,
+      Source(LocalOkf),
+      Source(MountedRo),
+    ]
     .iter()
     .map(src => {
       let active = model.kb_source == src
@@ -948,11 +948,11 @@ fn kb_workbench(
               doc.concepts
               .iter()
               .map(cid => {
-                let card = ws.concept(cid).unwrap_or(concept_card(cid))
+                let card = ws.concept(cid).unwrap_or(default_concept_card())
                 @html.button(
                   class="mc-chip-btn",
                   on_click=emit(OpenConceptInDictionary(cid)),
-                  card.label,
+                  card.label.as_str(),
                 )
               })
               .to_array(),

@@ -224,26 +224,43 @@ test "data dictionary supports local concepts, RDF serialization, and live Prose
   assert_true(
     jsonld.contains("\"skos:prefLabel\": \"Credit Card Number (PAN)\""),
   )
+  assert_true(jsonld.contains("\"Primary Account Number\""))
+  assert_true(
+    jsonld.contains(
+      "\"skos:broader\": [\"https://org.example/dict#PaymentMethod\"]",
+    ),
+  )
+  assert_true(
+    jsonld.contains(
+      "\"skos:narrower\": [\"https://org.example/dict#MaskedPan\"]",
+    ),
+  )
+
+  // Built-in concept_card returns None for workspace-local IDs.
+  let local_one = try! LocalConceptId(1)
+  assert_eq(concept_card(LocalConcept(local_one)), None)
 
   // Authoring a local concept appends it to the local graph and focuses it.
   let added = ws.add_local_concept(
-    ConceptLabel::parse("Merchant Account").unwrap(),
-    ConceptDefinition::parse("Settlement account for card captures.").unwrap(),
+    try! ConceptLabel("Merchant Account"),
+    try! ConceptDefinition("Settlement account for card captures."),
   )
   assert_eq(added.all_concepts().length(), 7)
-  assert_eq(added.active_concept(), LocalConcept(1))
-  let created = added.concept(LocalConcept(1)).unwrap()
-  assert_eq(created.label, "Merchant Account")
-  assert_eq(created.access, LocalWritable)
+  assert_eq(added.active_concept(), LocalConcept(local_one))
+  let created = added.concept(LocalConcept(local_one)).unwrap()
+  assert_eq(created.label.as_str(), "Merchant Account")
+  assert_eq(created.access(), LocalWritable)
   assert_true(created.iri.as_str().contains("merchant-account"))
 
-  // Resolving AuditDeprecatedCc clears warnings across the workspace.
-  assert_false(ws.term_audits()[0].resolved)
-  let audited = ws
+  // Resolving AuditDeprecatedCc clears warnings across the workspace without changing selected_item.
+  let on_refund = ws.select_item(ChgRefund)
+  assert_eq(on_refund.term_audits()[0].status, OpenAudit)
+  let audited = on_refund
     .resolve_term_audit(AuditDeprecatedCc)
     .resolve_term_audit(AuditUnlinkedMaskedPan)
-  assert_true(audited.term_audits()[0].resolved)
-  assert_true(audited.term_audits()[1].resolved)
+  assert_eq(audited.selected_item(), ChgRefund)
+  assert_eq(audited.term_audits()[0].status, ResolvedAudit)
+  assert_eq(audited.term_audits()[1].status, ResolvedAudit)
   assert_eq(audited.summary().open_warnings, 0)
   assert_eq(kb_documents().length(), 4)
 }

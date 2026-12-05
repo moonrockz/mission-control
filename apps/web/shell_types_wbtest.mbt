@@ -297,16 +297,73 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
     ),
     Some(SwitchPerspective(Knowledge)),
   )
-  assert_eq(ConceptLabel::parse(""), None)
+  // LocalConceptId boundary checks (positive 1-based IDs only).
+  let bad_zero_id : Result[LocalConceptId, LocalConceptIdError] = Ok(
+    LocalConceptId(0),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(bad_zero_id, Err(NonPositive(0)))
+  let bad_neg_id : Result[LocalConceptId, LocalConceptIdError] = Ok(
+    LocalConceptId(-3),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(bad_neg_id, Err(NonPositive(-3)))
+  assert_eq((try! LocalConceptId(1)).value(), 1)
+
+  // ConceptLabel boundary checks: empty, 1 char, 60 chars, 61 chars, control chars.
+  let empty_label : Result[ConceptLabel, ConceptLabelError] = Ok(
+    ConceptLabel("   "),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(empty_label, Err(Empty))
+  assert_eq((try! ConceptLabel("A")).as_str(), "A")
+  assert_eq((try! ConceptLabel("  Merchant Id  ")).as_str(), "Merchant Id")
+  let label_60 = String::make(60, 'x')
+  assert_eq((try! ConceptLabel(label_60)).as_str(), label_60)
+  let label_61 : Result[ConceptLabel, ConceptLabelError] = Ok(
+    ConceptLabel(String::make(61, 'x')),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(label_61, Err(TooLong(61)))
+  for bad in ["Card\nNumber", "Card\tNumber", "Card\u{7f}Number"] {
+    let res : Result[ConceptLabel, ConceptLabelError] = Ok(ConceptLabel(bad)) catch {
+      e => Err(e)
+    }
+    assert_true(res is Err(ContainsControlChar(_)))
+  }
+
+  // ConceptDefinition boundary checks: empty, 1 char, 240 chars, 241 chars, control chars.
+  let empty_def : Result[ConceptDefinition, ConceptDefinitionError] = Ok(
+    ConceptDefinition("   "),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(empty_def, Err(Empty))
+  assert_eq((try! ConceptDefinition("X")).as_str(), "X")
   assert_eq(
-    ConceptLabel::parse("  Merchant Id  ").map(l => l.as_str()),
-    Some("Merchant Id"),
+    (try! ConceptDefinition("Unique processor identifier.")).as_str(),
+    "Unique processor identifier.",
   )
-  assert_eq(ConceptDefinition::parse("   "), None)
-  assert_eq(
-    ConceptDefinition::parse("Unique processor identifier.").map(d => d.as_str()),
-    Some("Unique processor identifier."),
-  )
+  let def_240 = String::make(240, 'd')
+  assert_eq((try! ConceptDefinition(def_240)).as_str(), def_240)
+  let def_241 : Result[ConceptDefinition, ConceptDefinitionError] = Ok(
+    ConceptDefinition(String::make(241, 'd')),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(def_241, Err(TooLong(241)))
+  for bad in ["Line1\nLine2", "Tab\there", "Del\u{7f}char"] {
+    let res : Result[ConceptDefinition, ConceptDefinitionError] = Ok(
+      ConceptDefinition(bad),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(res is Err(ContainsControlChar(_)))
+  }
   assert_eq(
     Shortcut::of_key(
       key="1",

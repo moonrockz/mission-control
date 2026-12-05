@@ -17,7 +17,9 @@ pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, p
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
-pub fn concept_card(ConceptId) -> ConceptCard
+pub fn concept_card(ConceptId) -> ConceptCard?
+
+pub fn default_concept_card() -> ConceptCard
 
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
@@ -43,6 +45,16 @@ pub fn workspace_position_label(@app.Position) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub suberror ConceptDefinitionError {
+  Empty
+  TooLong(Int32)
+  ContainsControlChar(String)
+}
+pub fn ConceptDefinitionError::equal(Self, Self) -> Bool
+pub fn ConceptDefinitionError::not_equal(Self, Self) -> Bool
+pub fn ConceptDefinitionError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror ConceptIriError {
   Empty
   ContainsWhitespace(String)
@@ -51,6 +63,24 @@ pub suberror ConceptIriError {
 pub fn ConceptIriError::equal(Self, Self) -> Bool
 pub fn ConceptIriError::not_equal(Self, Self) -> Bool
 pub fn ConceptIriError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror ConceptLabelError {
+  Empty
+  TooLong(Int32)
+  ContainsControlChar(String)
+}
+pub fn ConceptLabelError::equal(Self, Self) -> Bool
+pub fn ConceptLabelError::not_equal(Self, Self) -> Bool
+pub fn ConceptLabelError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror LocalConceptIdError {
+  NonPositive(Int32)
+}
+pub fn LocalConceptIdError::equal(Self, Self) -> Bool
+pub fn LocalConceptIdError::not_equal(Self, Self) -> Bool
+pub fn LocalConceptIdError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub suberror ScoreError {
@@ -208,6 +238,16 @@ pub fn AuditKind::not_equal(Self, Self) -> Bool
 pub fn AuditKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AuditStatus {
+  OpenAudit
+  ResolvedAudit
+}
+pub fn AuditStatus::equal(Self, Self) -> Bool
+pub fn AuditStatus::is_resolved(Self) -> Bool
+pub fn AuditStatus::not_equal(Self, Self) -> Bool
+pub fn AuditStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct BrandConfig {
   mark : BrandMark
   title : BrandTitle
@@ -319,21 +359,22 @@ pub fn ConceptBacklink::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct ConceptCard {
   id : ConceptId
-  label : String
-  deprecated : Bool
+  label : ConceptLabel
+  status : ConceptStatus
   iri : ConceptIri
-  graph : String
-  graph_filter : NamedGraphFilter
-  access : GraphAccess
+  graph : NamedGraph
   alt_labels : ReadOnlyArray[String]
   broader : ReadOnlyArray[ConceptId]
   narrower : ReadOnlyArray[ConceptId]
   related : ReadOnlyArray[ConceptId]
   shacl : String
-  definition : String
+  definition : ConceptDefinition
   backlinks : ReadOnlyArray[ConceptBacklink]
 }
+pub fn ConceptCard::access(Self) -> GraphAccess
 pub fn ConceptCard::equal(Self, Self) -> Bool
+pub fn ConceptCard::graph_display(Self) -> String
+pub fn ConceptCard::is_deprecated(Self) -> Bool
 pub fn ConceptCard::not_equal(Self, Self) -> Bool
 pub fn ConceptCard::to_json_ld(Self, (ConceptId) -> Self?) -> String
 pub fn ConceptCard::to_repr(Self) -> @debug.Repr
@@ -343,10 +384,10 @@ pub fn ConceptCard::to_turtle(Self, (ConceptId) -> Self?) -> String
 pub struct ConceptDefinition {
   // private fields
 }
+pub fn ConceptDefinition::ConceptDefinition(String) -> Self raise ConceptDefinitionError
 pub fn ConceptDefinition::as_str(Self) -> String
 pub fn ConceptDefinition::equal(Self, Self) -> Bool
 pub fn ConceptDefinition::not_equal(Self, Self) -> Bool
-pub fn ConceptDefinition::parse(String) -> Self?
 pub fn ConceptDefinition::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -357,7 +398,7 @@ pub(all) enum ConceptId {
   DeprecatedCc
   AuditEvent
   IdempotencyKey
-  LocalConcept(Int32)
+  LocalConcept(LocalConceptId)
 }
 pub fn ConceptId::equal(Self, Self) -> Bool
 pub fn ConceptId::not_equal(Self, Self) -> Bool
@@ -377,11 +418,21 @@ pub fn ConceptIri::to_repr(Self) -> @debug.Repr
 pub struct ConceptLabel {
   // private fields
 }
+pub fn ConceptLabel::ConceptLabel(String) -> Self raise ConceptLabelError
 pub fn ConceptLabel::as_str(Self) -> String
 pub fn ConceptLabel::equal(Self, Self) -> Bool
 pub fn ConceptLabel::not_equal(Self, Self) -> Bool
-pub fn ConceptLabel::parse(String) -> Self?
 pub fn ConceptLabel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConceptStatus {
+  ActiveConcept
+  DeprecatedConcept(replaced_by~ : ConceptId)
+}
+pub fn ConceptStatus::equal(Self, Self) -> Bool
+pub fn ConceptStatus::is_deprecated(Self) -> Bool
+pub fn ConceptStatus::not_equal(Self, Self) -> Bool
+pub fn ConceptStatus::to_repr(Self) -> @debug.Repr
 
 pub struct Connection {
   client : @proton_client.Client
@@ -583,7 +634,7 @@ pub struct KbDocument {
   title : String
   path : String
   kind : KbDocKind
-  source : KbSourceFilter
+  source : KbSource
   trust_tier : String
   summary : String
   paragraphs : ReadOnlyArray[ReadOnlyArray[ProseSpan]]
@@ -606,13 +657,23 @@ pub fn KbReadMode::not_equal(Self, Self) -> Bool
 pub fn KbReadMode::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) enum KbSourceFilter {
-  AllKbSources
+pub(all) enum KbSource {
   LocalOkf
   MountedRo
 }
+pub fn KbSource::equal(Self, Self) -> Bool
+pub fn KbSource::label(Self) -> String
+pub fn KbSource::not_equal(Self, Self) -> Bool
+pub fn KbSource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KbSourceFilter {
+  AllKbSources
+  Source(KbSource)
+}
 pub fn KbSourceFilter::equal(Self, Self) -> Bool
 pub fn KbSourceFilter::label(Self) -> String
+pub fn KbSourceFilter::matches(Self, KbSource) -> Bool
 pub fn KbSourceFilter::not_equal(Self, Self) -> Bool
 pub fn KbSourceFilter::to_repr(Self) -> @debug.Repr
 
@@ -625,6 +686,16 @@ pub fn KnowledgeView::equal(Self, Self) -> Bool
 pub fn KnowledgeView::label(Self) -> String
 pub fn KnowledgeView::not_equal(Self, Self) -> Bool
 pub fn KnowledgeView::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LocalConceptId {
+  // private fields
+}
+pub fn LocalConceptId::LocalConceptId(Int32) -> Self raise LocalConceptIdError
+pub fn LocalConceptId::equal(Self, Self) -> Bool
+pub fn LocalConceptId::not_equal(Self, Self) -> Bool
+pub fn LocalConceptId::to_repr(Self) -> @debug.Repr
+pub fn LocalConceptId::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub struct MockupWorkspace {
@@ -825,13 +896,25 @@ pub(all) enum Msg {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum NamedGraph {
+  MountedPci
+  LocalPayments
+}
+pub fn NamedGraph::access(Self) -> GraphAccess
+pub fn NamedGraph::equal(Self, Self) -> Bool
+pub fn NamedGraph::label(Self) -> String
+pub fn NamedGraph::not_equal(Self, Self) -> Bool
+pub fn NamedGraph::to_repr(Self) -> @debug.Repr
+pub fn NamedGraph::uri_label(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum NamedGraphFilter {
   AllGraphs
-  MountedPciGraph
-  LocalPaymentsGraph
+  Graph(NamedGraph)
 }
 pub fn NamedGraphFilter::equal(Self, Self) -> Bool
 pub fn NamedGraphFilter::label(Self) -> String
+pub fn NamedGraphFilter::matches(Self, NamedGraph) -> Bool
 pub fn NamedGraphFilter::not_equal(Self, Self) -> Bool
 pub fn NamedGraphFilter::to_repr(Self) -> @debug.Repr
 
@@ -1143,7 +1226,7 @@ pub struct TermAuditItem {
   item : WorkflowItemId
   doc : ReviewDocId
   kind : AuditKind
-  resolved : Bool
+  status : AuditStatus
 }
 pub fn TermAuditItem::equal(Self, Self) -> Bool
 pub fn TermAuditItem::not_equal(Self, Self) -> Bool
