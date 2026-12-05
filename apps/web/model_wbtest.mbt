@@ -1426,7 +1426,28 @@ test "live workspace intent loads and selects live items and documents" {
         },
       },
     ],
-    specs: [],
+    specs: [
+      {
+        step: 1,
+        role: MainSpec,
+        title: "Access Spec",
+        path: "openspec/specs/app/access/spec.md",
+        summary: "Session access",
+        source_lines: ["# Access Spec"],
+        requirements: [],
+        tasks: [],
+      },
+      {
+        step: 2,
+        role: MainSpec,
+        title: "Launch Spec",
+        path: "openspec/specs/cli/launch/spec.md",
+        summary: "CLI launch",
+        source_lines: ["# Launch Spec"],
+        requirements: [],
+        tasks: [],
+      },
+    ],
     diagnostics: [],
   }
   view.send(HashChanged(ProjectRoute(p1.id)))
@@ -1435,7 +1456,20 @@ test "live workspace intent loads and selects live items and documents" {
   assert_eq(view.model.active_intent_load(), Loading)
   view.reply("list_workspace_intent", sample_intent)
   assert_eq(view.model.active_live_intent(), Some(sample_intent))
+  assert_false(view.model.resolves_main_specs_review(sample_intent))
   view.send(LiveIntentSelected("urn:mc:intent:add-audit-11111111"))
   view.send(LiveDocSelected(1))
   assert_eq(view.model.selected_live_doc, 1)
+  assert_eq(view.model.live_review_target, ActiveChangePacket)
+  // Opening a Main Specification card from Plan targets MainSpecifications even when active changes exist.
+  view.send(LiveSpecOpened(1))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.model.live_review_target, MainSpecifications)
+  assert_eq(view.model.selected_live_doc, 1)
+  assert_true(view.model.resolves_main_specs_review(sample_intent))
+  // Selecting an active change returns Review to the change reading packet.
+  view.send(LiveIntentSelected("urn:mc:intent:add-audit-11111111"))
+  assert_eq(view.model.live_review_target, ActiveChangePacket)
+  assert_eq(view.model.selected_live_doc, 0)
+  assert_false(view.model.resolves_main_specs_review(sample_intent))
 }

@@ -279,6 +279,16 @@ pub fn Route::workspace(self : Route) -> @app.WorkspaceId? {
 }
 
 ///|
+/// Which live OpenSpec document collection the Review perspective currently displays.
+#derive(Eq, Debug)
+pub(all) enum LiveReviewTarget {
+  /// Reads the active change reading packet identified by `selected_live_intent`.
+  ActiveChangePacket
+  /// Reads the workspace's committed Main Specifications (`intent.specs`).
+  MainSpecifications
+}
+
+///|
 /// The state of one view.
 #derive(Eq, Debug)
 pub struct Model {
@@ -305,6 +315,8 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   /// Currently focused live intent item ID (when live OpenSpec items are loaded).
   selected_live_intent : String?
+  /// Whether Review is focused on an active change packet or Main Specifications.
+  live_review_target : LiveReviewTarget
   /// Currently selected 0-based document index inside the focused live reading packet.
   selected_live_doc : Int32
   /// Whether the inline active-change picker drawer is expanded in Review.
@@ -428,6 +440,7 @@ pub fn Model::Model(
     sources: [],
     intents: [],
     selected_live_intent: None,
+    live_review_target: ActiveChangePacket,
     selected_live_doc: 0,
     review_change_picker_open: false,
     review_change_query: "",
@@ -680,6 +693,17 @@ pub fn Model::selected_live_intent_item(
       }
     None => intent.items.get(0)
   }
+}
+
+///|
+/// Returns `true` when Review should render the workspace's committed Main
+/// Specifications rather than an active change reading packet.
+pub fn Model::resolves_main_specs_review(
+  self : Model,
+  intent : @app.WorkspaceIntent,
+) -> Bool {
+  (self.live_review_target is MainSpecifications && !intent.specs.is_empty()) ||
+  self.selected_live_intent_item(intent) is None
 }
 
 ///|
@@ -1892,7 +1916,7 @@ fn Model::end(
       (closed, effects)
     }
   }
-  ({ ..model, connection, notice: None, }, effects)
+  ({ ..model, connection, notice: None, diagram_overlay: None, }, effects)
 }
 
 ///|
@@ -2111,6 +2135,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         {
           ..model,
           selected_live_intent: Some(item_id),
+          live_review_target: ActiveChangePacket,
           selected_live_doc: 0,
           review_change_picker_open: false,
           review_change_query: "",
@@ -2119,7 +2144,17 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       )
     LiveDocSelected(doc_idx) => ({ ..model, selected_live_doc: doc_idx, }, [])
     LiveSpecOpened(doc_idx) =>
-      ({ ..model, selected_live_doc: doc_idx, perspective: Review, }, [])
+      (
+        {
+          ..model,
+          live_review_target: MainSpecifications,
+          selected_live_doc: doc_idx,
+          review_change_picker_open: false,
+          review_change_query: "",
+          perspective: Review,
+        },
+        [],
+      )
     ReviewChangePickerToggled =>
       (
         {

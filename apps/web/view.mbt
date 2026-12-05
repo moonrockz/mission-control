@@ -726,7 +726,11 @@ fn screen(
       add_dialog(model, emit),
       stop_dialog(model, emit),
       reconnect_dialog(model, emit),
-      diagram_overlay_view(model, emit),
+      if model.is_over() {
+        @html.nothing
+      } else {
+        diagram_overlay_view(model, emit)
+      },
       palette(model, emit, mac~),
     ],
   )

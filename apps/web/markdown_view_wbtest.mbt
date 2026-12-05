@@ -182,6 +182,12 @@ test "DiagramZoom clamps bounds, steps relative to actual fit size, and updates 
   )
   view.send(DiagramOverlayClosed)
   assert_eq(view.model.diagram_overlay, None)
+
+  // Terminal connection transitions clear any open diagram overlay so the reconnect UI is never blocked.
+  view.send(DiagramOverlayOpened(ov))
+  assert_eq(view.model.diagram_overlay, Some(ov))
+  view.send(ConnectionChanged(Restarted))
+  assert_eq(view.model.diagram_overlay, None)
 }
 
 ///|

@@ -900,6 +900,21 @@ fn live_main_specs_review(
               ),
             ]),
           ]),
+          if !intent.items.is_empty() {
+            let return_id = model
+              .selected_live_intent_item(intent)
+              .map(i => i.id)
+              .unwrap_or(intent.items[0].id)
+            @html.button(
+              type_="button",
+              class="mc-change-opt",
+              style=["margin-top:0.25rem"],
+              on_click=emit(LiveIntentSelected(return_id)),
+              "← Active Changes (\{intent.items.length()})",
+            )
+          } else {
+            @html.nothing
+          },
           if docs.length() >= 6 {
             @html.input(
               class="mc-review-filter",
@@ -1077,6 +1092,9 @@ fn live_review_perspective(
   read_mode : ReadMode,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
+  if model.resolves_main_specs_review(intent) {
+    return live_main_specs_review(model, intent, read_mode, emit)
+  }
   guard model.selected_live_intent_item(intent) is Some(active_item) else {
     return live_main_specs_review(model, intent, read_mode, emit)
   }
