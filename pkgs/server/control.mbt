@@ -39,6 +39,25 @@ fn Site::link(self : Site, request : Request) -> Reply raise NoRandomBytes {
 }
 
 ///|
+/// Issues a short-lived 8-digit access code for reconnecting an existing view.
+fn Site::code(self : Site, request : Request) -> Reply raise NoRandomBytes {
+  let surface : @app.Surface = match (request.query)("surface") {
+    None => Browser
+    Some(text) =>
+      match surface_of(text) {
+        Some(surface) => surface
+        None =>
+          return Reply::error(BadInput, "surface must be browser or desktop.")
+      }
+  }
+  let code = self.login.issue_code({ surface, project: None, })
+  Reply::json(Success, {
+    "code": Json::string(code.to_text()),
+    "expires_in_seconds": ToJson::to_json(@core.access_code_life_seconds),
+  })
+}
+
+///|
 /// Reads the name that the contract gives a kind of view.
 fn surface_of(text : String) -> @app.Surface? {
   Some(@json.from_json(Json::string(text))) catch {

@@ -98,6 +98,46 @@ pub async fn RunningServer::link(
 }
 
 ///|
+/// A short-lived 8-digit access code returned by `RunningServer::code`.
+#derive(Eq, Debug)
+pub(all) struct IssuedAccessCode {
+  code : @core.AccessCode
+  expires_in_seconds : Int32
+}
+
+///|
+pub extend IssuedAccessCode with Eq::{not_equal, equal}
+
+///|
+pub extend IssuedAccessCode with @debug.Debug::{to_repr}
+
+///|
+/// Requests a short-lived single-use 8-digit access code from the running server.
+pub async fn RunningServer::code(
+  self : RunningServer,
+  surface : @app.Surface,
+) -> IssuedAccessCode raise ServerCallError {
+  let kind = match surface {
+    Browser => "browser"
+    Desktop => "desktop"
+  }
+  let path = "/control/code?surface=\{kind}"
+  let answer = self.send(Post, path, answer_limit)
+  guard answer.success()
+    is {
+      "code": String(code_text),
+      "expires_in_seconds": Number(seconds, ..),
+      ..
+    } else {
+    raise BadReply("The server gave no access code.")
+  }
+  let code = @core.AccessCode(code_text) catch {
+    _ => raise BadReply("The server gave an invalid access code.")
+  }
+  { code, expires_in_seconds: seconds.to_int(), }
+}
+
+///|
 /// Does a command of the server and gives its reply. The name is the name in the
 /// contract, such as `add_project`.
 pub async fn RunningServer::call_json(

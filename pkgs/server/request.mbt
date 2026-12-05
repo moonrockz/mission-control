@@ -104,8 +104,13 @@ fn Reply::Reply(
 
 ///|
 /// A reply with a JSON value.
-fn Reply::json(status : Status, value : Json) -> Reply {
-  Reply(status, kind="application/json", body=@utf8.encode(value.stringify()))
+fn Reply::json(status : Status, value : Json, cookie? : String) -> Reply {
+  Reply(
+    status,
+    kind="application/json",
+    body=@utf8.encode(value.stringify()),
+    cookie?,
+  )
 }
 
 ///|
