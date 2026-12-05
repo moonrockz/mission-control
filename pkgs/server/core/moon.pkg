@@ -1,6 +1,10 @@
 import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-config/conventions",
+  "moonrockz/moon-lander-config/parsers/toml" @config_toml,
+  "moonrockz/moon-lander-config/parsers/yaml" @config_yaml,
   "moonbit-community/toml",
   "moonbit-community/toml/datetime" @toml_datetime,
   "moonbitlang/core/debug",

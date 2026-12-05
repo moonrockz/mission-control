@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/moon-lander-config",
 }
 
 // Values
@@ -28,9 +29,15 @@ pub fn fnv1a_32_hex(String) -> String
 
 pub fn format_utc_timestamp(@app.UnixMillis) -> String
 
+pub fn is_workspace_mount_key(String) -> Bool
+
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
 pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
+
+pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
+
+pub fn mount_refusal_summary(@app.MountRefusalReason) -> String
 
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
 
@@ -45,6 +52,8 @@ pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
 pub fn source_id_in_tree(@app.WorkspaceId, @app.AdapterId, @app.SourceName, @app.InTreeLocation) -> @app.SourceId
 
 pub fn source_id_mounted(@app.WorkspaceId, @app.TrustTier, @app.MountKind?, @app.SourceName) -> @app.SourceId
+
+pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -463,7 +472,9 @@ pub(all) struct HostEnv {
   platform : Platform
   system_config_dir : FolderPath?
   user_config_dir : FolderPath?
+  env_vars : ReadOnlyArray[(String, String)]
 }
+pub fn HostEnv::empty(Platform) -> Self
 pub fn HostEnv::equal(Self, Self) -> Bool
 pub fn HostEnv::not_equal(Self, Self) -> Bool
 pub fn HostEnv::to_repr(Self) -> @debug.Repr
@@ -545,6 +556,27 @@ type MetadataDerivers
 pub fn MetadataDerivers::MetadataDerivers(ArrayView[&MetadataDeriver]) -> Self
 pub fn MetadataDerivers::folder_only() -> Self
 pub fn MetadataDerivers::resolve(Self, Located, explicit~ : DerivedMetadata) -> Inquiry[(@app.ProjectTitle, @app.ProjectCaption?)]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MountConfigDiagnostic {
+  key : String
+  origin : @app.ConfigOrigin
+  message : String
+}
+pub fn MountConfigDiagnostic::equal(Self, Self) -> Bool
+pub fn MountConfigDiagnostic::not_equal(Self, Self) -> Bool
+pub fn MountConfigDiagnostic::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MountConfigResult {
+  mounts : ReadOnlyArray[EvaluatedMount]
+  problems : ReadOnlyArray[@app.SourceProblem]
+  warnings : ReadOnlyArray[MountConfigDiagnostic]
+  errors : ReadOnlyArray[MountConfigDiagnostic]
+}
+pub fn MountConfigResult::equal(Self, Self) -> Bool
+pub fn MountConfigResult::not_equal(Self, Self) -> Bool
+pub fn MountConfigResult::to_repr(Self) -> @debug.Repr
 
 type MountProviders
 pub fn MountProviders::MountProviders(ArrayView[&MountProvider]) -> Self raise DuplicateMountProvider

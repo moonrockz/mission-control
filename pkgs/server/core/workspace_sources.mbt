@@ -6,6 +6,13 @@ pub(all) struct HostEnv {
   platform : Platform
   system_config_dir : FolderPath?
   user_config_dir : FolderPath?
+  env_vars : ReadOnlyArray[(String, String)]
+}
+
+///|
+/// Creates an empty `HostEnv` for a platform with no config dirs or env vars.
+pub fn HostEnv::empty(platform : Platform) -> HostEnv {
+  { platform, system_config_dir: None, user_config_dir: None, env_vars: [], }
 }
 
 ///|

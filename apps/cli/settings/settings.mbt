@@ -249,6 +249,7 @@ fn origin_of(config : @config.Config, key : String) -> String? {
 
 ///|
 /// Each setting with its key, its value, and the file or the variable that set it.
+/// Excludes `workspace.mounts.*`, which are loaded per trust tier by `WorkspaceMountsConfig`.
 pub fn shown_settings(
   config : @config.Config,
 ) -> ReadOnlyArray[(String, Json, String)] {
@@ -256,6 +257,7 @@ pub fn shown_settings(
     config
     .provenance()
     .iter()
+    .filter(entry => !@core.is_workspace_mount_key(entry.0.to_string()))
     .map(entry => {
       let key = entry.0.to_string()
       let origin = entry.1
