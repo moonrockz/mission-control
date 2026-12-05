@@ -84,7 +84,7 @@ in any order after the command.
 | `openspec check` | Compares each managed file with its digest in `openspec/extensions.lock.json`, and checks that `openspec/config.yaml` selects `html-design`. The result does not depend on the tool version. This is what `scripts/openspec-ext.mbtx check` did. | No |
 | `openspec check --bundle` | Does the snapshot check, then checks that the lock records this tool and version, and that each managed file is the file in this binary. Use it in `openspec:check`, so that a version bump without `install` fails. | No |
 | `openspec install` | Installs or updates the schema, the templates, `LICENSE` and `NOTICE`, selects `html-design` in the config, and writes the lock. It refuses a local edit before it writes anything. It deletes the retired script copy when it is not edited. | Yes |
-| `openspec setup` | Does the snapshot check, requires OpenSpec 1.14.3, a 1.16 patch release (1.16.x) or a 2.2 patch release (2.2.x), and runs `openspec init` for the core profile with a temporary configuration directory. For OpenSpec 2 it adds `--scope project`, so the skills stay in the repository. Your global OpenSpec settings do not change. It does not install. | Agent skills |
+| `openspec setup` | Does the snapshot check, requires OpenSpec 1.14.3, 1.16.x, 2.2.x or 2.3.x, and runs `openspec init` for the core profile with a temporary configuration directory. For OpenSpec 2 it adds `--scope project`, so the skills stay in the repository. Your global OpenSpec settings do not change. It does not install. | Agent skills |
 
 Exit codes: 0 for success, 1 for a failure and 2 for a usage error. A usage error stops before any file is
 read.
@@ -186,6 +186,16 @@ Do these steps in one pull request.
 4. Run `mise run openspec:verify`. Commit the mise file, the lock and the two deletions.
 
 To roll back, revert the pull request. The old lock and the script come back with it.
+
+## Use the Markdown schema
+
+1. Download `moonrockz-design.zip` from the [tools release](https://github.com/moonrockz/mission-control/releases/tag/tools-v0.1.4).
+2. Extract it into `openspec/schemas/` in your repository. The resulting file is `openspec/schemas/moonrockz-design/schema.yaml`.
+3. Set `schema: moonrockz-design` in `openspec/config.yaml`. Keep your other project settings.
+4. Run `openspec schema validate moonrockz-design`. New changes use the Markdown design template.
+
+Use OpenSpec 2.3.0 for the same setup as Mission Control. The download works with the OpenSpec CLI alone.
+Existing changes keep the schema recorded in their `.openspec.yaml` files.
 
 ## For maintainers
 

@@ -118,9 +118,9 @@ Feature: Release outputs
     Then the outputs of version "0.6.0" are "mission-control-linux-x64.tar.gz,mission-control-linux-x64-musl.tar.gz,mission-control-linux-arm64.tar.gz,mission-control-darwin-arm64.tar.gz,mission-control-darwin-x64.tar.gz,mission-control-windows-x64.zip,mission-control-windows-arm64.zip,mission-control.wasm,rego-engine-v0.6.0.wasm,checksums.txt"
     And the dist directory is "dist"
 
-  Scenario: The tools release has five archives and checksums, and no wasm files
+  Scenario: The tools release has binary archives, the design schema and checksums
     Given the tools product
-    Then the outputs of version "0.6.0" are "mission-control-tools-linux-x64.tar.gz,mission-control-tools-linux-arm64.tar.gz,mission-control-tools-darwin-arm64.tar.gz,mission-control-tools-darwin-x64.tar.gz,mission-control-tools-windows-x64.zip,checksums.txt"
+    Then the outputs of version "0.6.0" are "mission-control-tools-linux-x64.tar.gz,mission-control-tools-linux-arm64.tar.gz,mission-control-tools-darwin-arm64.tar.gz,mission-control-tools-darwin-x64.tar.gz,mission-control-tools-windows-x64.zip,moonrockz-design.zip,checksums.txt"
     And the dist directory is "dist-tools"
 
   Scenario Outline: The engine module has the version of the root moon.mod

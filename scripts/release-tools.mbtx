@@ -13,7 +13,7 @@ import {
 /// Plan and make a release of the tools CLI (`apps/tools`), separately from the main CLI.
 ///
 /// The tools CLI has its own version (`apps/tools/moon.mod`), its own tags (`tools-vX.Y.Z`) and its own
-/// changelog (`apps/tools/CHANGELOG.md`). Its GitHub release holds the five archives and `checksums.txt` of
+/// changelog (`apps/tools/CHANGELOG.md`). Its GitHub release holds the five binary archives, the Markdown schema ZIP and `checksums.txt` of
 /// `dist-tools/`, and is never marked as the latest release, so `releases/latest` stays on the main CLI.
 ///
 /// - `plan` decides what a run of `.github/workflows/release-tools.yml` does, from GITHUB_EVENT_NAME,
@@ -149,6 +149,7 @@ let archives : Array[String] = [
 ///|
 fn release_assets() -> Array[String] {
   let names = archives.copy()
+  names.push("moonrockz-design.zip")
   names.push("checksums.txt")
   names
 }
@@ -276,6 +277,10 @@ fn release_notes(version : Version, section : String) -> String {
     mise_alias_entry(version),
     "```",
     "",
+    "## Use the Markdown OpenSpec schema",
+    "",
+    "Download `moonrockz-design.zip` and extract it into your project's `openspec/schemas/` directory. Set `schema: moonrockz-design` in `openspec/config.yaml` and run `openspec schema validate moonrockz-design`.",
+    "",
     "## Verify a download",
     "",
     "Each archive and `checksums.txt` has a GitHub build provenance attestation from `\{workflow_path}`:",
@@ -285,7 +290,7 @@ fn release_notes(version : Version, section : String) -> String {
     "sha256sum -c checksums.txt",
     "```",
     "",
-    "The executable is at the root of each archive. The migration steps for a repository that keeps a copy of `scripts/openspec-ext.mbtx` are in [apps/tools/README.md](https://github.com/\{repository}/blob/\{tag_of(version)}/apps/tools/README.md).",
+    "The executable is at the root of each binary archive. The migration steps for a repository that keeps a copy of `scripts/openspec-ext.mbtx` are in [apps/tools/README.md](https://github.com/\{repository}/blob/\{tag_of(version)}/apps/tools/README.md).",
   ].join("\n") +
   "\n"
 }

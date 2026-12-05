@@ -261,7 +261,7 @@ pub fn init_arguments(openspec : @extension.SupportedOpenSpec) -> Array[String] 
 }
 
 ///|
-/// Check the snapshot, require a supported OpenSpec CLI (1.14.3, 1.16.x or 2.2.x), and generate
+/// Check the snapshot, require a supported OpenSpec CLI (1.14.3, 1.16.x, 2.2.x or 2.3.x), and generate
 /// the core skills in the repository with isolated preferences. User preferences are untouched.
 /// Setup does not install.
 pub async fn setup(repository : @extension.RepositoryPath) -> Unit {
