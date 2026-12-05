@@ -149,15 +149,15 @@ fn newer(version : String) -> String {
 
 ///|
 async test "desktop install installs the newest release" {
-  let fake = provider()
+  let fake = provider(releases=["98.0.0", "99.0.0"])
   let (out, err, code) = fake.run(["install"])
-  assert_eq(out, ["Installed Mission Control 0.7.0 for the instance \{name}."])
+  assert_eq(out, ["Installed Mission Control 99.0.0 for the instance \{name}."])
   assert_eq(
     err,
-    [..steps, newer("0.7.0"), "To open it: mission-control desktop"],
+    [..steps, newer("99.0.0"), "To open it: mission-control desktop"],
   )
   assert_eq(code, 0)
-  assert_eq(fake.calls, ["available", "install \{name} 0.7.0"])
+  assert_eq(fake.calls, ["available", "install \{name} 99.0.0"])
   let proxy = @desktop.ProxyRules(FromVariables, Map([]))
   assert_eq(fake.sources, [Releases({ proxy, ca_file: None, site: GitHub, })])
 }
@@ -209,21 +209,23 @@ async test "desktop install changes no app that is there" {
 ///|
 async test "desktop update and upgrade replace an older app" {
   for verb in ["update", "upgrade"] {
-    let fake = provider(apps=Map([(name, Some("0.6.0"))]))
+    let fake = provider(apps=Map([(name, Some("98.0.0"))]), releases=[
+      "98.0.0", "99.0.0",
+    ])
     let (out, err, code) = fake.run([verb])
     assert_eq(out, [
-      "Updated Mission Control from 0.6.0 to 0.7.0 for the instance \{name}.",
+      "Updated Mission Control from 98.0.0 to 99.0.0 for the instance \{name}.",
     ])
     assert_eq(
       err,
-      [..steps, newer("0.7.0"), "To open it: mission-control desktop"],
+      [..steps, newer("99.0.0"), "To open it: mission-control desktop"],
     )
     assert_eq(code, 0)
-    assert_eq(fake.calls, ["available", "install \{name} 0.7.0"])
+    assert_eq(fake.calls, ["available", "install \{name} 99.0.0"])
     // The second run has nothing to do.
     assert_eq(
       fake.run([verb]),
-      (["Mission Control 0.7.0 is the newest version."], [], 0),
+      (["Mission Control 99.0.0 is the newest version."], [], 0),
     )
     assert_eq(fake.calls.length(), 3)
   }

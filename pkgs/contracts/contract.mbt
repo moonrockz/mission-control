@@ -516,7 +516,7 @@ pub impl @json.FromJson for Version with fn from_json(json, path) {
 ///|
 /// The version text of this module. `scripts/versions.mbtx` sets it to the
 /// workspace version.
-let current_version : String = "0.6.0"
+let current_version : String = "0.7.0"
 
 ///|
 /// The version of this module. It matches the workspace version.

@@ -6,6 +6,47 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.7.0] - 2026-12-05
+
+Mission Control 0.7.0 introduces the live workspace platform across the web UI,
+server, CLI, and MoonBit libraries. Workspaces now have deterministic URN
+identities, peer Git worktree discovery and lifecycle commands
+(`mission-control workspace list|show|sources|create|rename|reset|delete`), and
+layered read-only/read-write workspace mounts. The unified adaptive workspace
+shell projects live OpenSpec changes into Plan, Build, and Review, manages a
+multi-graph RDF/SKOS Data Dictionary with Prose Term Audit and persistent
+Turtle authoring, and evaluates live document scorecards and Rego v1 transition
+gates backed by `.mission-control/workflow.toml`. This release also adds
+`mission-control doctor` diagnostics, OPA Wasm ABI 1.3 execution for
+`moonrockz/rego`, Windows ARM64 binaries, and publishes `moonrockz/intent`,
+`moonrockz/rdf`, and `moonrockz/rego` to mooncakes.io.
+
+### 🚀 Features
+
+- *(rego)* Run policies in OPA Wasm hosts ([#55](https://github.com/moonrockz/mission-control/pull/55)) by @DamianReeves
+- *(web)* Add unified adaptive workspace shell with mockup preview ([#60](https://github.com/moonrockz/mission-control/pull/60)) by @DamianReeves
+- *(openspec)* Publish the Moonrockz Markdown design schema ([#62](https://github.com/moonrockz/mission-control/pull/62)) by @DamianReeves
+- *(workspace)* Add workspace model, URN identities, TOML persistence, and live switching ([#63](https://github.com/moonrockz/mission-control/pull/63)) by @DamianReeves
+- *(workspace)* Live workspace platform with OpenSpec, RDF dictionary, Rego scorecards, worktree lifecycle, and CLI doctor ([#67](https://github.com/moonrockz/mission-control/pull/67)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(release)* Add the command for Windows on ARM ([#58](https://github.com/moonrockz/mission-control/pull/58)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Archive desktop-download ([#57](https://github.com/moonrockz/mission-control/pull/57)) by @DamianReeves
+- *(openspec)* Archive rego-wasm-abi and ci-specs-only ([#61](https://github.com/moonrockz/mission-control/pull/61)) by @DamianReeves
+- *(openspec)* Guide diagram use in designs ([#64](https://github.com/moonrockz/mission-control/pull/64)) by @DamianReeves
+- *(openspec)* Archive parallel-binaries ([#66](https://github.com/moonrockz/mission-control/pull/66)) by @DamianReeves
+
+### 🏗️ Build and CI
+
+- Skip the tests for a change of only requirements ([#59](https://github.com/moonrockz/mission-control/pull/59)) by @DamianReeves
+- Build each native binary in its own job ([#65](https://github.com/moonrockz/mission-control/pull/65)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.6.0...v0.7.0
+
 ## [0.6.0] - 2026-12-04
 
 The desktop app has a download now. `mission-control desktop install` gets the app
