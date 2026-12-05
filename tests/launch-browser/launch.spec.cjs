@@ -418,19 +418,28 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Open Settings" }).click();
+  // Clicking the sidebar brand emblem opens Appearance & Branding directly.
+  await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
-  await page.getByRole("button", { name: /Appearance & Theme/ }).click();
   await page.getByRole("button", { name: "Warm Editorial", exact: true }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
+  await page.getByRole("button", { name: "Monogram", exact: true }).click();
+  await page.getByRole("textbox", { name: "Brand monogram" }).fill("ac");
+  await page.getByRole("textbox", { name: "Brand display title" }).fill("Acme Control");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
 
-  // Persisted scheme and appearance survive reload.
+  // Quick appearance cycle button in the top bar flips Light -> Dark.
+  await page.getByRole("button", { name: /Cycle appearance/ }).click();
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "dark");
+
+  // Persisted scheme, appearance, and custom branding survive reload.
   await page.reload();
   await connected(page);
   await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-scheme", "warm-editorial");
-  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "light");
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "dark");
+  await expect(page.getByRole("button", { name: /Acme Control — Customize appearance and branding/ })).toBeVisible();
+  await expect(page.locator(".mc-brand-mark.monogram").first()).toHaveText("AC");
 });
 
 test("live Git worktree workspaces expand in sidebar, switch via URN hash, and recover from missing workspace hash", async ({ page, machine }) => {
@@ -453,10 +462,12 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
   await open(page, link, `#/projects/${projId}`);
   await title(page, "payments");
 
-  // Multi-workspace project expands nested minimal workspace cards with visible grade badges.
-  const billingCard = row(page, /feat\/billing.*payments-billing/);
+  // Multi-workspace project expands nested minimal workspace cards with grade badges and Line 2 telemetry.
+  const billingCard = row(page, /feat\/billing.*mask-card-numbers-in-logs/);
   await expect(billingCard).toBeVisible();
   await expect(billingCard.locator(".mc-grade")).toBeVisible();
+  await expect(billingCard.locator(".mc-ws-meta").first()).toBeVisible();
+  await expect(billingCard).toHaveAttribute("title", /payments-billing/);
   await billingCard.click();
 
   // Top-bar workspace switcher shows a visible grade badge without overlapping perspective tabs.
@@ -473,22 +484,22 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
 
   // Clicking the open multi-workspace project row collapses and re-expands its workspace cards on desktop.
   await row(page, /^payments/).click();
-  await expect(row(page, /feat\/billing.*payments-billing/)).toHaveCount(0);
+  await expect(row(page, /feat\/billing.*mask-card-numbers-in-logs/)).toHaveCount(0);
   await row(page, /^payments/).click();
-  await expect(row(page, /feat\/billing.*payments-billing/)).toBeVisible();
+  await expect(row(page, /feat\/billing.*mask-card-numbers-in-logs/)).toBeVisible();
 
   // On a narrow viewport, toggling disclosure inside the mobile Projects sheet keeps the sheet open.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Show the project list" }).click();
   const sheet = page.getByRole("dialog", { name: "Projects" });
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole("button", { name: /feat\/billing.*payments-billing/ })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /feat\/billing.*mask-card-numbers-in-logs/ })).toBeVisible();
   await sheet.getByRole("button", { name: /^payments/ }).click();
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole("button", { name: /feat\/billing.*payments-billing/ })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: /feat\/billing.*mask-card-numbers-in-logs/ })).toHaveCount(0);
   await sheet.getByRole("button", { name: /^payments/ }).click();
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole("button", { name: /feat\/billing.*payments-billing/ })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /feat\/billing.*mask-card-numbers-in-logs/ })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // Selecting the peer workspace updates the URL hash and active workspace details.

@@ -12,4 +12,4 @@
 ## 3. Bundle, browser tests, code review, and archive
 
 - [x] 3.1 Run `mise run format`, `mise exec -- moon info apps/web --target js`, and `mise run web:bundle` to update `apps/web/pkg.generated.mbti` and `pkgs/server/ui/bundle.mbt`, and verify `mise run lint` and `mise run validate` pass.
-- [ ] 3.2 Update and expand `tests/launch-browser/launch.spec.cjs` to cover sidebar card Line 2 summary telemetry, quick top-bar appearance cycling, and brand mark + title customization persisted across reload, and verify `mise run test -- js` and `mise run test:browser` pass.
+- [x] 3.2 Update and expand `tests/launch-browser/launch.spec.cjs` to cover sidebar card Line 2 summary telemetry, quick top-bar appearance cycling, and brand mark + title customization persisted across reload, and verify `mise run test -- js` and `mise run test:browser` pass.
