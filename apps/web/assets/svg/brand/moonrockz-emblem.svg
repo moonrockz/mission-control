@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="1" y="1" width="22" height="22" rx="6" fill="var(--rui-primary, #c41e6f)" stroke="none" />
+  <circle cx="12" cy="12" r="6" fill="none" stroke="var(--rui-primary-foreground, #ffffff)" stroke-width="2" />
+  <path d="M8.5 14.5L12 7.5l3.5 7-3.5-1.75-3.5 1.75z" fill="var(--rui-primary-foreground, #ffffff)" stroke="none" />
+</svg>

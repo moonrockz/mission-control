@@ -1,0 +1,124 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-web/diagrams"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-web/theme",
+}
+
+// Values
+pub const DiagramOverlayCanvasId : String = "mc-diagram-overlay-canvas"
+
+pub const DiagramOverlayImgId : String = "mc-diagram-overlay-img"
+
+pub const DiagramOverlayPanelId : String = "mc-diagram-overlay-panel"
+
+pub fn diagram_block_view(DiagramFenceKind, String, copy_id~ : String, appearance~ : @theme.Appearance, zoom~ : DiagramZoom, on_zoom~ : (DiagramZoom) -> @cmd.Cmd, on_open_overlay~ : (DiagramOverlay) -> @cmd.Cmd, render_source~ : (String) -> @html.Html, host? : DiagramHost) -> @html.Html
+
+pub fn diagram_overlay_view(DiagramOverlay?, appearance~ : @theme.Appearance, on_zoom~ : (DiagramZoom) -> @cmd.Cmd, on_close~ : @cmd.Cmd, host? : DiagramHost) -> @html.Html
+
+pub fn diagram_zoom_controls(String, Double, DiagramZoom, (DiagramZoom) -> @cmd.Cmd, host? : DiagramHost) -> @html.Html
+
+pub fn diversify_diagram_node_colors(String, @theme.Appearance) -> String
+
+pub fn parse_svg_dimensions(String) -> (Double, Double)
+
+pub fn render_fenced_diagram(DiagramFenceKind, String, appearance? : @theme.Appearance, id_prefix? : String) -> DiagramRenderOutcome
+
+pub fn sanitize_svg_id_prefix(String) -> String
+
+pub fn standalone_diagram_tab_html(String, String) -> String
+
+pub fn svg_data_uri(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagramFenceKind {
+  Mermaid
+  PlantUml
+  Bpmn
+}
+pub fn DiagramFenceKind::data_value(Self) -> String
+pub fn DiagramFenceKind::equal(Self, Self) -> Bool
+pub fn DiagramFenceKind::label(Self) -> String
+pub fn DiagramFenceKind::not_equal(Self, Self) -> Bool
+pub fn DiagramFenceKind::of_fence(String) -> Self?
+pub fn DiagramFenceKind::to_repr(Self) -> @debug.Repr
+
+pub struct DiagramHost {
+  // private fields
+}
+pub fn DiagramHost::DiagramHost(on_step_zoom_in~ : (String, Double, (DiagramZoom) -> @cmd.Cmd) -> @cmd.Cmd, on_step_zoom_out~ : (String, Double, (DiagramZoom) -> @cmd.Cmd) -> @cmd.Cmd, on_toggle_fullscreen~ : (String) -> @cmd.Cmd, on_open_tab~ : (String) -> @cmd.Cmd, on_copy~ : (String, String) -> @cmd.Cmd) -> Self
+pub fn DiagramHost::noop() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiagramOverlay {
+  id : String
+  kind : DiagramFenceKind
+  source : String
+  zoom : DiagramZoom
+}
+pub fn DiagramOverlay::equal(Self, Self) -> Bool
+pub fn DiagramOverlay::not_equal(Self, Self) -> Bool
+pub fn DiagramOverlay::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagramPanAction {
+  PanBy(Int32, Int32)
+  PanToStart
+  PanToEnd
+  TriggerZoomIn
+  TriggerZoomOut
+  TriggerFit
+}
+pub fn DiagramPanAction::equal(Self, Self) -> Bool
+pub fn DiagramPanAction::not_equal(Self, Self) -> Bool
+pub fn DiagramPanAction::of_key(key~ : String, shift~ : Bool, ctrl~ : Bool, meta~ : Bool, alt~ : Bool, view_w? : Int32, view_h? : Int32) -> Self?
+pub fn DiagramPanAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagramRenderOutcome {
+  RenderedSvg(String)
+  RenderFailed(ReadOnlyArray[String])
+}
+pub fn DiagramRenderOutcome::equal(Self, Self) -> Bool
+pub fn DiagramRenderOutcome::not_equal(Self, Self) -> Bool
+pub fn DiagramRenderOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagramZoom {
+  Fit
+  Percent(ZoomPercent)
+}
+pub fn DiagramZoom::can_zoom_in(Self) -> Bool
+pub fn DiagramZoom::can_zoom_out(Self) -> Bool
+pub fn DiagramZoom::default() -> Self
+pub fn DiagramZoom::equal(Self, Self) -> Bool
+pub fn DiagramZoom::label(Self) -> String
+pub fn DiagramZoom::not_equal(Self, Self) -> Bool
+pub fn DiagramZoom::of_slider(String) -> Self
+pub fn DiagramZoom::percent(Int32) -> Self
+pub fn DiagramZoom::slider_value(Self) -> Int32
+pub fn DiagramZoom::step_in_from(Int32) -> Self
+pub fn DiagramZoom::step_out_from(Int32) -> Self
+pub fn DiagramZoom::to_repr(Self) -> @debug.Repr
+pub fn DiagramZoom::zoom_in(Self) -> Self
+pub fn DiagramZoom::zoom_out(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ZoomPercent {
+  // private fields
+}
+pub fn ZoomPercent::clamped(Int32) -> Self
+pub fn ZoomPercent::equal(Self, Self) -> Bool
+pub fn ZoomPercent::not_equal(Self, Self) -> Bool
+pub fn ZoomPercent::to_repr(Self) -> @debug.Repr
+pub fn ZoomPercent::value(Self) -> Int32
+
+// Type aliases
+
+// Traits

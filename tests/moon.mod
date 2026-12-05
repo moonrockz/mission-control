@@ -10,6 +10,7 @@ import {
   "moonrockz/mission-control-cli@0.7.0",
   "moonrockz/mission-control-server@0.7.0",
   "moonrockz/mission-control-desktop@0.7.0",
+  "moonrockz/mission-control-web@0.7.0",
   "moonrockz/mdc@0.7.0",
   "moonrockz/ears@0.7.0",
   "moonrockz/intent@0.7.0",

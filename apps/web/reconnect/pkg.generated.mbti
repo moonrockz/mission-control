@@ -1,0 +1,83 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-web/reconnect"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// Values
+pub fn reconnect_dialog_view(dialog_id~ : String, ReconnectDraft?, instance~ : @app.InstanceName, origin~ : String, on_digit_typed~ : (Int32, String) -> @cmd.Cmd, on_digit_backspace~ : (Int32) -> @cmd.Cmd, on_digit_focused~ : (Int32) -> @cmd.Cmd, on_raw_typed~ : (String) -> @cmd.Cmd, on_mode_chosen~ : (ReconnectMode) -> @cmd.Cmd, on_submit~ : @cmd.Cmd, on_cancel~ : @cmd.Cmd, on_close~ : @cmd.Cmd) -> @html.Html
+
+pub fn reconnect_digit_id(Int32) -> String
+
+pub let reconnect_raw_input_id : String
+
+pub fn token_command(@app.InstanceName) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct LocalLaunchUrl {
+  // private fields
+}
+pub fn LocalLaunchUrl::as_str(Self) -> String
+pub fn LocalLaunchUrl::equal(Self, Self) -> Bool
+pub fn LocalLaunchUrl::not_equal(Self, Self) -> Bool
+pub fn LocalLaunchUrl::parse(String) -> Self?
+pub fn LocalLaunchUrl::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ReconnectDraft {
+  // private fields
+}
+pub fn ReconnectDraft::digits(Self) -> ReadOnlyArray[String]
+pub fn ReconnectDraft::empty() -> Self
+pub fn ReconnectDraft::equal(Self, Self) -> Bool
+pub fn ReconnectDraft::formatted_code(Self) -> String?
+pub fn ReconnectDraft::mode(Self) -> ReconnectMode
+pub fn ReconnectDraft::not_equal(Self, Self) -> Bool
+pub fn ReconnectDraft::raw_token(Self) -> String
+pub fn ReconnectDraft::state(Self) -> ReconnectState
+pub fn ReconnectDraft::submission(Self, String) -> ReconnectSubmission?
+pub fn ReconnectDraft::to_repr(Self) -> @debug.Repr
+pub fn ReconnectDraft::with_backspace(Self, Int32) -> (Self, Int32?)
+pub fn ReconnectDraft::with_digit_input(Self, Int32, String) -> (Self, Int32?)
+pub fn ReconnectDraft::with_mode(Self, ReconnectMode) -> Self
+pub fn ReconnectDraft::with_raw_token(Self, String) -> Self
+pub fn ReconnectDraft::with_state(Self, ReconnectState) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconnectMode {
+  CodeBoxes
+  RawToken
+}
+pub fn ReconnectMode::equal(Self, Self) -> Bool
+pub fn ReconnectMode::not_equal(Self, Self) -> Bool
+pub fn ReconnectMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconnectState {
+  Idle
+  Submitting
+  Failed(String)
+}
+pub fn ReconnectState::equal(Self, Self) -> Bool
+pub fn ReconnectState::not_equal(Self, Self) -> Bool
+pub fn ReconnectState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconnectSubmission {
+  RedeemOnOrigin(String)
+  NavigateToLocalUrl(LocalLaunchUrl)
+}
+pub fn ReconnectSubmission::equal(Self, Self) -> Bool
+pub fn ReconnectSubmission::not_equal(Self, Self) -> Bool
+pub fn ReconnectSubmission::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,105 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-web/theme"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub let appearance_key : String
+
+pub fn build_scheme_override_css(ColorScheme, String) -> String
+
+pub fn build_theme_tokens() -> String
+
+pub let color_scheme_key : String
+
+pub let page_css : String
+
+pub let page_styles : String
+
+pub let theme_tokens : String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror RgbError {
+  ChannelOutOfRange(channel~ : String, value~ : Int32)
+}
+pub fn RgbError::equal(Self, Self) -> Bool
+pub fn RgbError::not_equal(Self, Self) -> Bool
+pub fn RgbError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Appearance {
+  System
+  Light
+  Dark
+}
+pub fn Appearance::all() -> ReadOnlyArray[Self]
+pub fn Appearance::equal(Self, Self) -> Bool
+pub fn Appearance::label(Self) -> String
+pub fn Appearance::next(Self) -> Self
+pub fn Appearance::not_equal(Self, Self) -> Bool
+pub fn Appearance::of_stored(String) -> Self
+pub fn Appearance::stored(Self) -> String
+pub fn Appearance::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColorScheme {
+  Moonrockz
+  Minimal
+  WarmEditorial
+}
+pub fn ColorScheme::all() -> ReadOnlyArray[Self]
+pub fn ColorScheme::equal(Self, Self) -> Bool
+pub fn ColorScheme::label(Self) -> String
+pub fn ColorScheme::not_equal(Self, Self) -> Bool
+pub fn ColorScheme::of_stored(String) -> Self
+pub fn ColorScheme::stored(Self) -> String
+pub fn ColorScheme::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Rgb {
+  // private fields
+}
+pub fn Rgb::Rgb(Int32, Int32, Int32) -> Self raise RgbError
+pub fn Rgb::b(Self) -> Int32
+pub fn Rgb::blend_over(Self, Double, Self) -> Self
+pub fn Rgb::contrast_ratio(Self, Self) -> Double
+pub fn Rgb::equal(Self, Self) -> Bool
+pub fn Rgb::g(Self) -> Int32
+pub fn Rgb::hex(Self) -> String
+pub fn Rgb::not_equal(Self, Self) -> Bool
+pub fn Rgb::r(Self) -> Int32
+pub fn Rgb::relative_luminance(Self) -> Double
+pub fn Rgb::rgba(Self, Double) -> String
+pub fn Rgb::to_repr(Self) -> @debug.Repr
+
+pub struct SchemeTokens {
+  // private fields
+}
+pub fn SchemeTokens::background(Self) -> Rgb
+pub fn SchemeTokens::bad_fg(Self) -> Rgb
+pub fn SchemeTokens::brand(Self) -> Rgb
+pub fn SchemeTokens::brand_fg(Self) -> Rgb
+pub fn SchemeTokens::brand_surface_alpha(Self) -> Double
+pub fn SchemeTokens::card(Self) -> Rgb
+pub fn SchemeTokens::destructive(Self) -> Rgb
+pub fn SchemeTokens::destructive_surface_alpha(Self) -> Double
+pub fn SchemeTokens::foreground(Self) -> Rgb
+pub fn SchemeTokens::good(Self) -> Rgb
+pub fn SchemeTokens::good_fg(Self) -> Rgb
+pub fn SchemeTokens::good_surface_alpha(Self) -> Double
+pub fn SchemeTokens::min_required_contrast(Self) -> Double
+pub fn SchemeTokens::muted_foreground(Self) -> Rgb
+pub fn SchemeTokens::of(ColorScheme, dark~ : Bool) -> Self
+pub fn SchemeTokens::primary(Self) -> Rgb
+pub fn SchemeTokens::primary_foreground(Self) -> Rgb
+pub fn SchemeTokens::wait(Self) -> Rgb
+pub fn SchemeTokens::wait_fg(Self) -> Rgb
+pub fn SchemeTokens::wait_surface_alpha(Self) -> Double
+
+// Type aliases
+
+// Traits

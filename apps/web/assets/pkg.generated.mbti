@@ -1,0 +1,178 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-web/assets"
+
+import {
+  "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/svg",
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// Values
+pub fn decorative_icon(Icon, size? : IconSize) -> @html.Html
+
+pub fn labeled_icon(Icon, AccessibleLabel, size? : IconSize) -> @html.Html
+
+pub fn moonrockz_emblem(size? : IconSize) -> @html.Html
+
+pub fn moonrockz_emblem_source() -> String
+
+pub fn moonrockz_emblem_svg(size? : IconSize) -> @html.Html
+
+pub fn position_icon(@app.Position, size? : IconSize) -> @html.Html
+
+pub fn project_backend_icon(@app.BackendId, size? : IconSize) -> @html.Html
+
+pub let svg : SvgFixture
+
+pub fn workflow_svg_bpmn_gate(cx~ : Int32, label~ : String, fill~ : String, stroke~ : String, active~ : Bool) -> ReadOnlyArray[@svg.Svg]
+
+pub fn workflow_svg_connector(x1~ : Int32, x2~ : Int32) -> @svg.Svg
+
+pub fn workflow_svg_gate_loop(cx~ : Int32, prev_cx~ : Int32, label~ : String) -> ReadOnlyArray[@svg.Svg]
+
+pub fn workflow_svg_lane(String) -> ReadOnlyArray[@svg.Svg]
+
+pub fn workflow_svg_stage(cx~ : Int32, title~ : String, subtitle~ : String, is_bpmn~ : Bool, fill~ : String, stroke~ : String, active~ : Bool) -> ReadOnlyArray[@svg.Svg]
+
+pub fn workflow_svg_start(is_bpmn~ : Bool) -> @svg.Svg
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror AssetLabelError {
+  Empty
+  TooLong(Int32)
+  ContainsControlChar(String)
+}
+pub fn AssetLabelError::equal(Self, Self) -> Bool
+pub fn AssetLabelError::not_equal(Self, Self) -> Bool
+pub fn AssetLabelError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct AccessibleLabel {
+  // private fields
+}
+pub fn AccessibleLabel::AccessibleLabel(String) -> Self raise AssetLabelError
+pub fn AccessibleLabel::as_str(Self) -> String
+pub fn AccessibleLabel::equal(Self, Self) -> Bool
+pub fn AccessibleLabel::not_equal(Self, Self) -> Bool
+pub fn AccessibleLabel::to_repr(Self) -> @debug.Repr
+
+pub struct BrandFixture {
+  moonrockz_emblem_svg : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Icon {
+  Search
+  Close
+  Plus
+  Power
+  Menu
+  SidebarToggle
+  Settings
+  ChevronLeft
+  ChevronRight
+  ChevronDown
+  ChevronUp
+  Folder
+  Repo
+  Branch
+  Commit
+  Layers
+  Link
+  Sun
+  Moon
+  Monitor
+  Warning
+  WrapText
+  Copy
+  Check
+  Maximize
+  ExternalLink
+}
+pub fn Icon::all() -> ReadOnlyArray[Self]
+pub fn Icon::equal(Self, Self) -> Bool
+pub fn Icon::not_equal(Self, Self) -> Bool
+pub fn Icon::path_data(Self) -> String
+pub fn Icon::svg_source(Self) -> String
+pub fn Icon::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IconSemantics {
+  Decorative
+  Labeled(AccessibleLabel)
+}
+pub fn IconSemantics::equal(Self, Self) -> Bool
+pub fn IconSemantics::not_equal(Self, Self) -> Bool
+pub fn IconSemantics::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IconSize {
+  Xs
+  Sm
+  Md
+  Lg
+  Icon
+  Xl
+}
+pub fn IconSize::equal(Self, Self) -> Bool
+pub fn IconSize::not_equal(Self, Self) -> Bool
+pub fn IconSize::px(Self) -> Int32
+pub fn IconSize::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct IconSpec {
+  // private fields
+}
+pub fn IconSpec::aria_hidden(Self) -> String?
+pub fn IconSpec::aria_label(Self) -> String?
+pub fn IconSpec::decorative(Icon, size? : IconSize) -> Self
+pub fn IconSpec::equal(Self, Self) -> Bool
+pub fn IconSpec::labeled(Icon, AccessibleLabel, size? : IconSize) -> Self
+pub fn IconSpec::not_equal(Self, Self) -> Bool
+pub fn IconSpec::path_data(Self) -> String
+pub fn IconSpec::px(Self) -> Int32
+pub fn IconSpec::render(Self) -> @html.Html
+pub fn IconSpec::role(Self) -> String?
+pub fn IconSpec::to_repr(Self) -> @debug.Repr
+pub fn IconSpec::view_box(Self) -> String
+
+pub struct IconsFixture {
+  sun_svg : String
+  copy_svg : String
+  link_svg : String
+  menu_svg : String
+  moon_svg : String
+  plus_svg : String
+  repo_svg : String
+  check_svg : String
+  close_svg : String
+  power_svg : String
+  branch_svg : String
+  commit_svg : String
+  folder_svg : String
+  layers_svg : String
+  search_svg : String
+  monitor_svg : String
+  warning_svg : String
+  maximize_svg : String
+  settings_svg : String
+  wrap_text_svg : String
+  chevron_up_svg : String
+  chevron_down_svg : String
+  chevron_left_svg : String
+  chevron_right_svg : String
+  external_link_svg : String
+  sidebar_toggle_svg : String
+}
+
+pub struct SvgFixture {
+  brand : BrandFixture
+  icons : IconsFixture
+}
+
+// Type aliases
+
+// Traits

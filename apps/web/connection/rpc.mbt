@@ -1,0 +1,212 @@
+// Proton RPC dispatch, desktop folder picker bridge, SignalR event
+// subscriptions, and connection lifecycle commands.
+
+///|
+/// Formats a transport or contract failure into plain English for the user.
+pub fn failure_text(failure : @proton_client.ClientFailure) -> String {
+  match failure {
+    RemoteFailure(message~, ..) => message
+    TransportFailure(message~) => "No answer from Mission Control: \{message}"
+    InvalidContract(message~)
+    | ResponseDecode(message~)
+    | EventDecode(message~) =>
+      "Mission Control sent data that this page does not know: \{message}"
+    BridgeUnavailable | RequestCancelled as other => other.message()
+  }
+}
+
+///|
+/// Starts one declarative `@state.ServerCall` over `connection` and sends the
+/// resulting `@state.Msg` back through `send`.
+pub fn start_server_call(
+  call : @state.ServerCall,
+  connection : Connection,
+  send : (@state.Msg) -> Unit,
+) -> Unit {
+  let client = connection.client
+  let failed = error => send(@state.CallFailed(failure_text(error)))
+  let _ = match call {
+    ReadInfo =>
+      client.invoke_with_callbacks(
+        @app.app_info,
+        @proton_contract.EmptyRequest::{ },
+        info => send(@state.InfoRead(info)),
+        failed,
+      )
+    ReadProjects =>
+      client.invoke_with_callbacks(
+        @app.list_projects,
+        @proton_contract.EmptyRequest::{ },
+        projects => {
+          send(@state.ProjectsListed(ReadOnlyArray::from_array(projects)))
+        },
+        failed,
+      )
+    ReadWorkspaces(project) =>
+      client.invoke_with_callbacks(
+        @app.list_workspaces,
+        project,
+        workspaces => send(@state.WorkspacesListed(project, workspaces)),
+        error => send(@state.WorkspacesFailed(project, failure_text(error))),
+      )
+    ReadWorkspaceSources(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_sources,
+        ws_ref,
+        sources => send(@state.SourcesListed(ws_ref.workspace, sources)),
+        error => {
+          send(@state.SourcesFailed(ws_ref.workspace, failure_text(error)))
+        },
+      )
+    ReadWorkspaceIntent(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_intent,
+        ws_ref,
+        intent => send(@state.IntentListed(ws_ref.workspace, intent)),
+        error => {
+          send(@state.IntentFailed(ws_ref.workspace, failure_text(error)))
+        },
+      )
+    ReadWorkspaceDictionary(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_dictionary,
+        ws_ref,
+        dict => send(@state.DictionaryListed(ws_ref.workspace, dict)),
+        error => {
+          send(@state.DictionaryFailed(ws_ref.workspace, failure_text(error)))
+        },
+      )
+    CreateDictionaryConcept(req) =>
+      client.invoke_with_callbacks(
+        @app.add_dictionary_concept,
+        req,
+        dict => {
+          send(
+            @state.LiveConceptAdded(
+              req.workspace.workspace,
+              req.pref_label,
+              dict,
+            ),
+          )
+        },
+        error => send(@state.LiveConceptAddFailed(failure_text(error))),
+      )
+    EvaluateWorkspaceSdlc(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.evaluate_workspace_sdlc,
+        ws_ref,
+        eval => send(@state.SdlcEvaluated(ws_ref.workspace, eval)),
+        error => send(@state.SdlcFailed(ws_ref.workspace, failure_text(error))),
+      )
+    PersistWorkspaceWorkflow(req) =>
+      client.invoke_with_callbacks(
+        @app.save_workspace_workflow,
+        req,
+        eval => send(@state.SdlcEvaluated(req.workspace.workspace, eval)),
+        error => {
+          send(@state.SdlcFailed(req.workspace.workspace, failure_text(error)))
+        },
+      )
+    Add(path) =>
+      client.invoke_with_callbacks(
+        @app.add_project,
+        { path, title: None, caption: None, },
+        added => send(@state.ProjectAdded(path~, added)),
+        error => send(@state.AddFailed(path~, failure_text(error))),
+      )
+    RecordOpen(id) =>
+      client.invoke_with_callbacks(@app.open_project, id, _ => (), failed)
+    RecordOpenWorkspace(ws_ref) =>
+      client.invoke_with_callbacks(@app.open_workspace, ws_ref, _ => (), failed)
+    Remove(id) =>
+      client.invoke_with_callbacks(
+        @app.remove_project,
+        id,
+        _ => send(@state.ProjectRemoved(id)),
+        error => send(@state.RemoveFailed(id, failure_text(error))),
+      )
+    Stop =>
+      client.invoke_with_callbacks(
+        @app.stop_app,
+        @proton_contract.EmptyRequest::{ },
+        _ => send(@state.AppStopping),
+        failed,
+      )
+  }
+}
+
+///|
+/// Asks the desktop host for a folder using the desktop Proton bridge.
+pub fn ask_desktop_folder(send : (@state.Msg) -> Unit) -> Unit {
+  let _ = @proton_client.desktop.invoke_with_callbacks(
+    @app.choose_folder,
+    @proton_contract.EmptyRequest::{ },
+    chosen => send(@state.FolderChosen(chosen)),
+    error => send(@state.BrowseFailed(failure_text(error))),
+  )
+}
+
+///|
+/// Runs the connection loop until it reaches a terminal state (`Restarted` or
+/// `Stopped`), forwarding state transitions as `@state.ConnectionChanged`.
+pub fn run_connection_cmd(
+  connection : Connection,
+  emit : @cmd.Emit[@state.Msg],
+) -> @cmd.Cmd {
+  @cmd.custom_cmd(scheduler => {
+    let send = msg => scheduler.add(emit(msg))
+    @js_async.Promise::from_async(() => {
+      (connection.run)(state => send(@state.ConnectionChanged(state))) catch {
+        error =>
+          send(
+            @state.ConnectionFailed("Mission Control cannot connect: \{error}"),
+          )
+      }
+    })
+    |> ignore
+  })
+}
+
+///|
+/// Subscribes to live server push events on `connection`.
+pub fn server_subscriptions(
+  connection : Connection,
+  emit : @cmd.Emit[@state.Msg],
+) -> @sub.Sub {
+  let client = connection.client
+  let failed = error => emit(@state.CallFailed(failure_text(error)))
+  @sub.batch([
+    @proton_rabbita.subscribe(
+      @app.projects_changed,
+      projects => {
+        emit(@state.ProjectsListed(ReadOnlyArray::from_array(projects)))
+      },
+      failed,
+      client~,
+    ),
+    @proton_rabbita.subscribe(
+      @app.workspaces_changed,
+      changed => emit(@state.WorkspacesChanged(changed)),
+      failed,
+      client~,
+    ),
+    @proton_rabbita.subscribe(
+      @app.project_shown,
+      shown => emit(@state.ProjectShown(shown)),
+      failed,
+      client~,
+    ),
+    @proton_rabbita.subscribe(
+      @app.app_stopping,
+      _ => emit(@state.AppStopping),
+      failed,
+      client~,
+    ),
+  ])
+}
+
+///|
+/// Marks the connection permanently stopped.
+pub fn end_connection_cmd(connection : Connection) -> @cmd.Cmd {
+  @cmd.custom_cmd(_ => (connection.stopped)())
+}

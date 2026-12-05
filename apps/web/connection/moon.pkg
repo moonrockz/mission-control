@@ -1,0 +1,25 @@
+import {
+  "moonbit-community/proton_client",
+  "moonbit-community/proton_contract",
+  "moonbit-community/proton_rabbita",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/sub",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/state",
+  "moonrockz/signalr",
+  "moonrockz/signalr/client",
+}
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/debug",
+} for "wbtest"
+
+// `apps/web/moon.mod` restricts the web UI module to JavaScript.
+
+supported_targets = "js"
