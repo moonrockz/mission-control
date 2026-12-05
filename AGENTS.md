@@ -9,6 +9,7 @@ Keep context focused by reading these references when your task enters their are
 | When your task involves | Read |
 | --- | --- |
 | Writing, designing, or refactoring MoonBit code, tests, or `.mbtx` scripts | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
+| MoonBit language syntax, `moon` / `moon ide` tooling, or `.mbt.md` / `.mbtx` conventions | [.agents/skills/moonbit-agent-guide/SKILL.md](.agents/skills/moonbit-agent-guide/SKILL.md) |
 | Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) |
 | Repository layout and module overview | [README.md](README.md) |
 | Server trial runs and web UI architecture | [docs/guides/web-ui.md](docs/guides/web-ui.md) |
