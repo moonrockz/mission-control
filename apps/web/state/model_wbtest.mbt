@@ -1641,12 +1641,11 @@ test "live workspace intent loads and selects live items and documents" {
 
 ///|
 test "terminal connection transitions clear any open diagram overlay" {
-  let view = started()
+  let view = connected_view()
   let ov : DiagramOverlay = {
-    label: "Flowchart",
-    svg_uri: "data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C/svg%3E",
-    intrinsic_width: 400.0,
-    intrinsic_height: 200.0,
+    id: "diagram-1",
+    kind: @diagrams.Mermaid,
+    source: "graph TD\n  A --> B",
     zoom: Fit,
   }
   view.send(DiagramOverlayOpened(ov))
