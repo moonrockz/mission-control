@@ -268,9 +268,14 @@ async fn open_server(
     mount_providers=machine.mount_providers,
     host_env=machine.host_env,
     publish=(name, payload) => views.publish(name, payload),
+    publish_diagnostic=entry => {
+      views.publish(@app.diagnostic_recorded.name(), entry.to_json())
+    },
     has_view=surface => views.has(surface),
+    view_count=() => views.count(),
     stop=() => stop.request(),
     now=machine.now,
+    diagnostic_now=Some(machine.now),
   )
   let site : Ref[Site?] = Ref(None)
   let hub = listen(options.port, port => {
@@ -289,6 +294,12 @@ async fn open_server(
     })
   })
   errdefer @async.protect_from_cancel(() => hub.stop(Duration(0)))
+  app.record_diagnostic(
+    source=ServerLifecycle,
+    severity=Info,
+    name="server_started",
+    summary="Listening on \{hub.port.address().to_string()}",
+  )
   let record : @core.ServerRecord = Running(
     port=hub.port,
     version=options.version,

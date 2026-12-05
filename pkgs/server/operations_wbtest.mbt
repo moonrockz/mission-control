@@ -1440,3 +1440,84 @@ async test "create_workspace, rename_workspace, reset_workspace, and delete_work
     })
   })
 }
+
+///|
+async test "list_diagnostics returns redacted RPC and event entries without self-recording loops" {
+  with_folder("diagnostics", folder => {
+    let platform = test_platform()
+    let home = { "MISSION_CONTROL_HOME": below(folder, "home") }
+    let instance = @core.BaseFolder::of_env(platform, home).instance(
+      @app.InstanceName::dev(),
+    )
+    make_private_folder(instance.path())
+    let pushed : Array[@app.DiagnosticEntry] = []
+    let mut diag_time = 5_000L
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        instance,
+        @contracts.Version::Version("1.2.3"),
+        @core.ProjectList::empty(),
+        states=FolderStates(group, check=_ => Present),
+        machine=FakeMachine::FakeMachine() as &Machine,
+        publish=(_, _) => (),
+        publish_diagnostic=entry => pushed.push(entry),
+        has_view=_ => false,
+        view_count=() => 3,
+        stop=() => (),
+        now=() => millis(1_000L) catch { _ => abort("not a time") },
+        diagnostic_now=Some(() => {
+          diag_time += 7L
+          millis(diag_time) catch {
+            _ => abort("not a time")
+          }
+        }),
+      )
+      // Successful RPC records duration and pushes diagnostic_recorded.
+      ignore(app.call(@app.list_projects.name(), no_request.to_json()))
+      // Refused RPC records Warn with ok=false.
+      let missing = below(folder, "missing-folder")
+      let refused : Result[Json, Error] = Ok(
+        app.call(
+          @app.add_project.name(),
+          @app.AddProject::{ path: missing, title: None, caption: None, }.to_json(),
+        ),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(refused is Err(Refusal(_)))
+      // Auth diagnostic records closed redacted tags.
+      app.record_auth_diagnostic(CodeIssued(Browser))
+      app.record_auth_diagnostic(LockedOut)
+      // Calling list_diagnostics returns the snapshot without recording itself.
+      let before_count = pushed.length()
+      let snap1 : @app.DiagnosticsSnapshot = @json.from_json(
+        app.call(@app.list_diagnostics.name(), no_request.to_json()),
+      )
+      let snap2 : @app.DiagnosticsSnapshot = @json.from_json(
+        app.call(@app.list_diagnostics.name(), no_request.to_json()),
+      )
+      assert_eq(pushed.length(), before_count)
+      assert_eq(snap1, snap2)
+      assert_eq(snap1.active_views, 3)
+      assert_eq(snap1.capacity, @core.default_diagnostic_capacity)
+      assert_eq(snap1.entries.length(), before_count)
+      assert_eq(snap1.entries[0].source, RpcCommand)
+      assert_eq(snap1.entries[0].name, "list_projects")
+      assert_eq(snap1.entries[0].duration_ms, Some(7))
+      assert_eq(snap1.entries[0].ok, true)
+      assert_eq(snap1.entries[1].name, "add_project")
+      assert_eq(snap1.entries[1].severity, Warn)
+      assert_eq(snap1.entries[1].ok, false)
+      assert_eq(snap1.entries[2].name, "code_issued")
+      assert_eq(snap1.entries[3].name, "code_locked_out")
+      assert_eq(snap1.entries[3].severity, Error)
+      assert_false(
+        snap1.entries
+        .iter()
+        .any(e => {
+          e.name == "list_diagnostics" || e.name == "diagnostic_recorded"
+        }),
+      )
+    })
+  })
+}

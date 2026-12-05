@@ -218,5 +218,25 @@ async test "access code and link token redeem a fresh session via POST /session/
       ("X-Mission-Control-Token", raw_token),
     ])
     assert_eq(from_link.status, 200, msg=from_link.body)
+
+    // Unauthenticated list_diagnostics via control endpoint is refused with 403.
+    let unauth = send(
+      running.port,
+      "POST /control/call?command=list_diagnostics&request=%7B%7D",
+    )
+    assert_eq(unauth.status, 403)
+
+    // Authenticated list_diagnostics records auth/server events without leaking credentials.
+    let snap = running.call(@app.list_diagnostics, @proton_contract.EmptyRequest::{
+    })
+    let snap_json = snap.to_json().stringify()
+    assert_true(snap.entries.iter().any(e => e.name == "server_started"))
+    assert_true(snap.entries.iter().any(e => e.name == "code_issued"))
+    assert_true(snap.entries.iter().any(e => e.name == "session_redeemed"))
+    assert_true(snap.entries.iter().any(e => e.name == "session_rejected"))
+    assert_false(snap_json.contains(issued.code.to_text()))
+    assert_false(snap_json.contains(issued.code.compact()))
+    assert_false(snap_json.contains(key))
+    assert_false(snap_json.contains(raw_token))
   })
 }

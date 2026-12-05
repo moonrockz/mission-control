@@ -181,19 +181,25 @@ fn Site::redeem_session(
     return Reply::error(BadInput, "Provide an access code or token.")
   }
   match self.login.redeem_any(token) {
-    SessionReady(entrance) =>
+    SessionReady(entrance) => {
+      self.app.record_auth_diagnostic(SessionRedeemed)
       Reply::json(
         Success,
         { "key": Json::string(entrance.key.to_text()) },
         cookie=entrance.cookie,
       )
-    InvalidToken =>
+    }
+    InvalidToken => {
+      self.app.record_auth_diagnostic(InvalidToken)
       Reply::error(Forbidden, "The access code or token is invalid or expired.")
-    LockedOut =>
+    }
+    LockedOut => {
+      self.app.record_auth_diagnostic(LockedOut)
       Reply::error(
         Forbidden,
         "Too many failed attempts. Run mission-control token to generate a new code.",
       )
+    }
   }
 }
 
@@ -207,6 +213,7 @@ async fn Site::after_login(
   stopping~ : Bool = false,
 ) -> Reply {
   guard has_login else {
+    self.app.record_auth_diagnostic(SessionRejected)
     return Reply::error(Forbidden, "The request has no valid login.")
   }
   guard !self.stop.requested || stopping else { return stops_now_reply() }

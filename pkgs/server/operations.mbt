@@ -23,11 +23,19 @@ priv struct App {
   version : @contracts.Version
   /// Sends an event to each view. The name is the name in the contract.
   publish : (String, Json) -> Unit
+  /// Publishes a live redacted diagnostic entry to connected views.
+  publish_diagnostic : (@app.DiagnosticEntry) -> Unit
   /// Whether a view of this kind is connected.
   has_view : (@app.Surface) -> Bool
+  /// Current connected view count for diagnostics snapshots.
+  view_count : () -> Int32
   /// Asks for the stop of the server. It returns before the server stops.
   stop : () -> Unit
   now : () -> @app.UnixMillis
+  /// Wall-clock source for diagnostic timestamps and RPC durations.
+  diagnostic_now : () -> @app.UnixMillis
+  /// Bounded pure ring buffer of recent server diagnostics.
+  mut diagnostics : @core.DiagnosticLog
   /// A call holds the lock only while it changes the list, writes the file and
   /// sends the event. It never waits for the state of a folder with the lock.
   lock : @async.Mutex
@@ -78,17 +86,28 @@ fn App::App(
   mount_providers~ : @core.MountProviders = @core.default_mount_providers(),
   host_env~ : @core.HostEnv = @core.HostEnv::empty(machine_platform()),
   publish~ : (String, Json) -> Unit,
+  publish_diagnostic~ : (@app.DiagnosticEntry) -> Unit = _ => (),
   has_view~ : (@app.Surface) -> Bool,
+  view_count~ : () -> Int32 = () => 0,
   stop~ : () -> Unit,
   now~ : () -> @app.UnixMillis,
+  diagnostic_now~ : (() -> @app.UnixMillis)? = None,
 ) -> App {
+  let diag_clock = match diagnostic_now {
+    Some(clock) => clock
+    None => () => @app.UnixMillis(0L) catch { _ => abort("zero millis") }
+  }
   {
     folder,
     version,
     publish,
+    publish_diagnostic,
     has_view,
+    view_count,
     stop,
     now,
+    diagnostic_now: diag_clock,
+    diagnostics: @core.DiagnosticLog(),
     lock: @async.Mutex(),
     dictionary_locks: Map([]),
     projects,
@@ -156,6 +175,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.rename_workspace, App::rename_workspace),
   on(@app.reset_workspace, App::reset_workspace),
   on(@app.delete_workspace, App::delete_workspace),
+  on(@app.list_diagnostics, (app, _) => app.list_diagnostics()),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 
@@ -166,12 +186,136 @@ fn App::operation_names(_ : App) -> Array[String] {
 }
 
 ///|
+/// Records one non-recursive diagnostic entry in the server's bounded ring buffer
+/// and pushes `diagnostic_recorded` to connected views.
+fn App::record_diagnostic(
+  self : App,
+  source~ : @app.DiagnosticSource,
+  severity~ : @app.DiagnosticSeverity,
+  name~ : String,
+  summary~ : String,
+  duration_ms~ : Int32? = None,
+  ok~ : Bool = true,
+) -> Unit {
+  guard !@core.is_diagnostic_self_traffic(name) else { return }
+  let (next, entry) = self.diagnostics.record(
+    source~,
+    severity~,
+    name~,
+    summary~,
+    duration_ms~,
+    ok~,
+    at=(self.diagnostic_now)(),
+  )
+  self.diagnostics = next
+  (self.publish_diagnostic)(entry)
+}
+
+///|
+/// Records one redacted authentication or session lifecycle event.
+fn App::record_auth_diagnostic(
+  self : App,
+  event : @core.AuthDiagnosticEvent,
+) -> Unit {
+  let (next, entry) = self.diagnostics.record_auth(
+    event,
+    (self.diagnostic_now)(),
+  )
+  self.diagnostics = next
+  (self.publish_diagnostic)(entry)
+}
+
+///|
+/// Publishes a domain event to connected views and records a corresponding
+/// `ServerEvent` diagnostic entry (never self-recording `diagnostic_recorded`).
+fn App::emit_domain_event(
+  self : App,
+  name : String,
+  payload : Json,
+  summary~ : String,
+) -> Unit {
+  (self.publish)(name, payload)
+  self.record_diagnostic(source=ServerEvent, severity=Info, name~, summary~)
+}
+
+///|
+/// Returns the server's recent redacted diagnostic snapshot.
+fn App::list_diagnostics(self : App) -> @app.DiagnosticsSnapshot {
+  self.diagnostics.snapshot(
+    instance=self.folder.name(),
+    version=self.version,
+    active_views=(self.view_count)(),
+  )
+}
+
+///|
 /// Does a command. Raises `Refusal` when the app does not do it, and
 /// `CallError` when the name or the request is not correct.
 async fn App::call(self : App, name : String, request : Json) -> Json {
+  let started = (self.diagnostic_now)()
   match operations.iter().find_first(operation => operation.name == name) {
-    Some(operation) => (operation.run)(self, request)
-    None => raise UnknownCommand(name)
+    Some(operation) =>
+      try (operation.run)(self, request) catch {
+        Refusal(message) as err => {
+          let elapsed = ((self.diagnostic_now)().to_int64() - started.to_int64()).to_int()
+          self.record_diagnostic(
+            source=RpcCommand,
+            severity=Warn,
+            name~,
+            summary=message,
+            duration_ms=Some(elapsed),
+            ok=false,
+          )
+          raise err
+        }
+        BadRequest(message) as err => {
+          let elapsed = ((self.diagnostic_now)().to_int64() - started.to_int64()).to_int()
+          self.record_diagnostic(
+            source=RpcCommand,
+            severity=Error,
+            name~,
+            summary=message,
+            duration_ms=Some(elapsed),
+            ok=false,
+          )
+          raise err
+        }
+        err => {
+          let elapsed = ((self.diagnostic_now)().to_int64() - started.to_int64()).to_int()
+          self.record_diagnostic(
+            source=RpcCommand,
+            severity=Error,
+            name~,
+            summary=reason_of(err),
+            duration_ms=Some(elapsed),
+            ok=false,
+          )
+          raise err
+        }
+      } noraise {
+        result => {
+          let elapsed = ((self.diagnostic_now)().to_int64() - started.to_int64()).to_int()
+          self.record_diagnostic(
+            source=RpcCommand,
+            severity=Info,
+            name~,
+            summary="ok",
+            duration_ms=Some(elapsed),
+            ok=true,
+          )
+          result
+        }
+      }
+    None => {
+      self.record_diagnostic(
+        source=RpcCommand,
+        severity=Error,
+        name~,
+        summary="Unknown command",
+        ok=false,
+      )
+      raise UnknownCommand(name)
+    }
   }
 }
 
@@ -313,7 +457,11 @@ async fn App::show_project(
   if shown.surface is Desktop && !(self.has_view)(Desktop) {
     self.waiting = WaitingProject(shown.project, (self.now)())
   }
-  (self.publish)(@app.project_shown.name(), shown.to_json())
+  self.emit_domain_event(
+    @app.project_shown.name(),
+    shown.to_json(),
+    summary="Focused project \{shown.project.short_id()}",
+  )
   project
 }
 
@@ -330,7 +478,11 @@ fn App::publish_workspaces(
   self.observed_workspaces[id] = wire_ws
   if force || changed {
     let payload : @app.WorkspacesChanged = { project: id, workspaces: wire_ws, }
-    (self.publish)(@app.workspaces_changed.name(), payload.to_json())
+    self.emit_domain_event(
+      @app.workspaces_changed.name(),
+      payload.to_json(),
+      summary="Updated workspaces for \{id.short_id()}",
+    )
   }
 }
 
@@ -967,7 +1119,11 @@ fn App::greeting(self : App, surface : @app.Surface) -> @app.ShownProject? {
 fn App::stop_app(self : App) -> @app.Stopping {
   if !self.stopping {
     self.stopping = true
-    (self.publish)(@app.app_stopping.name(), @app.Stopping::{ }.to_json())
+    self.emit_domain_event(
+      @app.app_stopping.name(),
+      @app.Stopping::{ }.to_json(),
+      summary="Server stopping",
+    )
     (self.stop)()
   }
   @app.Stopping::{ }
@@ -994,7 +1150,11 @@ async fn App::save(
     self.states.record_present(folder)
   }
   let projects = self.describe(next)
-  (self.publish)(@app.projects_changed.name(), ToJson::to_json(projects))
+  self.emit_domain_event(
+    @app.projects_changed.name(),
+    ToJson::to_json(projects),
+    summary="Updated project list (\{projects.length()} listed)",
+  )
   projects
 }
 
