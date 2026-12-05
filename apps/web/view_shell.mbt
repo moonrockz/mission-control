@@ -589,7 +589,8 @@ fn shell_project_view(
   let body = match model.perspective {
     Plan => plan_perspective(project, ws, model.plan_view, emit)
     Build => build_perspective(ws, emit)
-    Review => review_perspective(ws, model.review_doc, model.read_mode, emit)
+    Review =>
+      review_perspective(model, ws, model.review_doc, model.read_mode, emit)
     Knowledge => knowledge_perspective(model, ws, emit)
   }
   let inspector = if ws.inspector_open() &&
@@ -1379,6 +1380,7 @@ fn render_prose_spans(
 /// Review perspective: reading packet outline, 68ch document reader, and
 /// Reading Companion.
 fn review_perspective(
+  model : Model,
   ws : MockupWorkspace,
   active_doc_id : ReviewDocId,
   read_mode : ReadMode,
@@ -1730,31 +1732,21 @@ fn review_perspective(
   }
 
   @html.div(class="mc-review-grid", [
-    @html.aside(class="mc-review-outline", [
-      @html.div(
-        style=[
-          "padding:0.75rem;border-bottom:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.25rem",
-        ],
-        [
-          @html.div(
-            style=[
-              "display:flex;justify-content:space-between;font-size:0.625rem;font-weight:700;text-transform:uppercase;color:var(--rui-muted-foreground)",
-            ],
-            [
-              @html.span("Reading Packet"),
-              @html.span("\{read_count}/\{docs.length()} read"),
-            ],
-          ),
-          @html.strong(style=["font-size:0.8125rem"], active_item.title),
-        ],
-      ),
-      @html.div(
-        style=[
-          "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
-        ],
-        outline_rows,
-      ),
-    ]),
+    secondary_sidebar_shell(
+      model,
+      title="Reading packet",
+      count="\{read_count}/\{docs.length()} read",
+      emit,
+      [@html.strong(style=["font-size:0.8125rem"], active_item.title)],
+      [
+        @html.div(
+          style=[
+            "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
+          ],
+          outline_rows,
+        ),
+      ],
+    ),
     @html.div(
       class=if read_mode is Source {
         "mc-review-canvas code-mode"
@@ -1860,39 +1852,45 @@ fn review_perspective(
         ],
       ),
     ),
-    @html.aside(class="mc-review-companion", [
+    companion_panel_shell(model, title="Reading companion", emit, [
       @html.div(
         style=[
-          "display:flex;border-bottom:1px solid var(--rui-border);padding:0.375rem 0.5rem 0;gap:0.25rem",
+          "display:flex;align-items:center;border-bottom:1px solid var(--rui-border);padding:0.375rem 0.5rem 0;gap:0.25rem",
         ],
-        attrs=@html.Attrs::build()
-          .role("tablist")
-          .aria_label("Reading companion"),
         [
-          @html.button(
-            class=if ws.review_tab() == ConceptPeek {
-              "mc-tab-btn active"
-            } else {
-              "mc-tab-btn"
-            },
+          @html.div(
+            style=["display:flex;flex:1;gap:0.25rem;min-width:0"],
             attrs=@html.Attrs::build()
-              .role("tab")
-              .aria_selected((ws.review_tab() == ConceptPeek).to_string()),
-            on_click=emit(ReviewTabChosen(ConceptPeek)),
-            "Concept Peek",
+              .role("tablist")
+              .aria_label("Reading companion"),
+            [
+              @html.button(
+                class=if ws.review_tab() == ConceptPeek {
+                  "mc-tab-btn active"
+                } else {
+                  "mc-tab-btn"
+                },
+                attrs=@html.Attrs::build()
+                  .role("tab")
+                  .aria_selected((ws.review_tab() == ConceptPeek).to_string()),
+                on_click=emit(ReviewTabChosen(ConceptPeek)),
+                "Concept Peek",
+              ),
+              @html.button(
+                class=if ws.review_tab() == ScoreReview {
+                  "mc-tab-btn active"
+                } else {
+                  "mc-tab-btn"
+                },
+                attrs=@html.Attrs::build()
+                  .role("tab")
+                  .aria_selected((ws.review_tab() == ScoreReview).to_string()),
+                on_click=emit(ReviewTabChosen(ScoreReview)),
+                "Score & Review",
+              ),
+            ],
           ),
-          @html.button(
-            class=if ws.review_tab() == ScoreReview {
-              "mc-tab-btn active"
-            } else {
-              "mc-tab-btn"
-            },
-            attrs=@html.Attrs::build()
-              .role("tab")
-              .aria_selected((ws.review_tab() == ScoreReview).to_string()),
-            on_click=emit(ReviewTabChosen(ScoreReview)),
-            "Score & Review",
-          ),
+          companion_collapse_button(title="Reading companion", emit),
         ],
       ),
       @html.div(style=["flex:1;overflow:auto;padding:0.75rem"], companion_body),

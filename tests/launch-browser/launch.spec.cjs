@@ -656,3 +656,54 @@ test("Settings Mounts & Workspaces shows live in-tree sources, valid/refused mou
   await expect(settings.getByText("escape", { exact: true })).toBeVisible();
   await expect(settings.getByText("Refused: InvalidPath(PathTraversal)")).toBeVisible();
 });
+
+test("primary and secondary sidebars resize via draggable splitters and collapse to vertical rails with persistence", async ({ page, machine }) => {
+  const link = machine.link("payments");
+  await open(page, link, `#/projects/${machine.projectId("payments")}`);
+  await title(page, "payments");
+
+  // Primary sidebar splitter drags wider, persists across reload, and resets on double-click.
+  const primarySplitter = page.getByRole("separator", { name: "Resize primary sidebar" });
+  await expect(primarySplitter).toBeVisible();
+  const box = await primarySplitter.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.move(box.x + box.width / 2, box.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 70, box.y + 80, { steps: 4 });
+  await page.mouse.up();
+  const resized = Number(await primarySplitter.getAttribute("aria-valuenow"));
+  expect(resized).toBeGreaterThanOrEqual(330);
+
+  await page.reload();
+  await connected(page);
+  await expect(page.getByRole("separator", { name: "Resize primary sidebar" })).toHaveAttribute("aria-valuenow", String(resized));
+
+  await page.getByRole("separator", { name: "Resize primary sidebar" }).dblclick();
+  await expect(page.getByRole("separator", { name: "Resize primary sidebar" })).toHaveAttribute("aria-valuenow", "272");
+
+  // Switch to Knowledge -> Data Dictionary and test secondary splitter + left/right rail collapse.
+  await page.keyboard.press("4");
+  const secondarySplitter = page.getByRole("separator", { name: "Resize secondary sidebar" });
+  await expect(secondarySplitter).toBeVisible();
+  await secondarySplitter.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(secondarySplitter).toHaveAttribute("aria-valuenow", "264");
+
+  await page.getByRole("button", { name: "Collapse Data dictionary sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Expand Data dictionary sidebar" })).toBeVisible();
+  await expect(secondarySplitter).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Collapse Prose term audit panel" }).click();
+  await expect(page.getByRole("button", { name: "Expand Prose term audit panel" })).toBeVisible();
+
+  // Collapsed rail states persist across reload and expand cleanly.
+  await page.reload();
+  await connected(page);
+  await page.keyboard.press("4");
+  await expect(page.getByRole("button", { name: "Expand Data dictionary sidebar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand Prose term audit panel" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand Data dictionary sidebar" }).click();
+  await expect(page.getByRole("separator", { name: "Resize secondary sidebar" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand Prose term audit panel" }).click();
+  await expect(page.locator(".mc-review-companion")).toBeVisible();
+});

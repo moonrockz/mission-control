@@ -250,6 +250,14 @@ pub struct Model {
   dialog : Dialog
   /// The choice of the user for a wide window. It stays while the window is small.
   primary_sidebar : PrimarySidebar
+  /// Resized width of the desktop primary sidebar in pixels.
+  sidebar_width : SidebarWidth
+  /// Open/collapsed state of the secondary left sidebar in Review and Knowledge.
+  secondary_sidebar : SecondarySidebar
+  /// Resized width of the secondary left sidebar in pixels.
+  secondary_sidebar_width : SecondarySidebarWidth
+  /// Open/collapsed state of the right companion panel in Review and Knowledge.
+  companion_panel : CompanionPanel
   window : WindowSize
   /// A failure that has no other place, as text for the user.
   notice : String?
@@ -311,6 +319,10 @@ pub fn Model::Model(
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
   primary_sidebar~ : PrimarySidebar,
+  sidebar_width~ : SidebarWidth = SidebarWidth::default(),
+  secondary_sidebar~ : SecondarySidebar = SecondaryShown,
+  secondary_sidebar_width~ : SecondarySidebarWidth = SecondarySidebarWidth::default(),
+  companion_panel~ : CompanionPanel = CompanionShown,
   window~ : WindowSize,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
@@ -334,6 +346,10 @@ pub fn Model::Model(
     collapsed_projects: [],
     dialog: NoDialog,
     primary_sidebar,
+    sidebar_width,
+    secondary_sidebar,
+    secondary_sidebar_width,
+    companion_panel,
     window,
     notice: None,
     perspective: Plan,
@@ -826,6 +842,14 @@ pub(all) enum Msg {
   ColorSchemeChosen(ColorScheme)
   /// Selects a light/dark/system appearance override and persists it.
   AppearanceChosen(Appearance)
+  /// Resizes the desktop primary sidebar and persists its pixel width.
+  SidebarResized(SidebarWidth)
+  /// Collapses or expands the secondary left sidebar in Review and Knowledge.
+  SecondarySidebarToggled
+  /// Resizes the secondary left sidebar and persists its pixel width.
+  SecondarySidebarResized(SecondarySidebarWidth)
+  /// Collapses or expands the right companion panel in Review and Knowledge.
+  CompanionPanelToggled
 }
 
 ///|
@@ -892,6 +916,14 @@ priv enum Effect {
   FocusPrimarySidebarControl(PrimarySidebar)
   /// Keeps the state for the next page of the same browser.
   StorePrimarySidebar(PrimarySidebar)
+  /// Keeps the resized primary sidebar width for the next page of the same browser.
+  StoreSidebarWidth(SidebarWidth)
+  /// Keeps the secondary left sidebar open/collapsed state.
+  StoreSecondarySidebar(SecondarySidebar)
+  /// Keeps the resized secondary left sidebar width.
+  StoreSecondarySidebarWidth(SecondarySidebarWidth)
+  /// Keeps the right companion panel open/collapsed state.
+  StoreCompanionPanel(CompanionPanel)
   /// Keeps the color scheme for the next page of the same browser.
   StoreColorScheme(ColorScheme)
   /// Keeps the appearance choice for the next page of the same browser.
@@ -2038,6 +2070,32 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, color_scheme, }, [StoreColorScheme(color_scheme)])
     AppearanceChosen(appearance) =>
       ({ ..model, appearance, }, [StoreAppearance(appearance)])
+    SidebarResized(sidebar_width) =>
+      if sidebar_width == model.sidebar_width {
+        (model, [])
+      } else {
+        ({ ..model, sidebar_width, }, [StoreSidebarWidth(sidebar_width)])
+      }
+    SecondarySidebarToggled => {
+      let secondary_sidebar = model.secondary_sidebar.other()
+      (
+        { ..model, secondary_sidebar, },
+        [StoreSecondarySidebar(secondary_sidebar)],
+      )
+    }
+    SecondarySidebarResized(secondary_sidebar_width) =>
+      if secondary_sidebar_width == model.secondary_sidebar_width {
+        (model, [])
+      } else {
+        (
+          { ..model, secondary_sidebar_width, },
+          [StoreSecondarySidebarWidth(secondary_sidebar_width)],
+        )
+      }
+    CompanionPanelToggled => {
+      let companion_panel = model.companion_panel.other()
+      ({ ..model, companion_panel, }, [StoreCompanionPanel(companion_panel)])
+    }
   }
 }
 
@@ -2122,6 +2180,16 @@ fn Effect::command(
     FocusPrimarySidebarControl(state) => keep_focus(state.control_id())
     StorePrimarySidebar(state) =>
       @cmd.custom_cmd(_ => store_text(primary_sidebar_key, state.stored()))
+    StoreSidebarWidth(width) =>
+      @cmd.custom_cmd(_ => store_text(sidebar_width_key, width.stored()))
+    StoreSecondarySidebar(state) =>
+      @cmd.custom_cmd(_ => store_text(secondary_sidebar_key, state.stored()))
+    StoreSecondarySidebarWidth(width) =>
+      @cmd.custom_cmd(_ => {
+        store_text(secondary_sidebar_width_key, width.stored())
+      })
+    StoreCompanionPanel(state) =>
+      @cmd.custom_cmd(_ => store_text(companion_panel_key, state.stored()))
     StoreColorScheme(scheme) =>
       @cmd.custom_cmd(_ => store_text(color_scheme_key, scheme.stored()))
     StoreAppearance(appearance) =>
@@ -2195,5 +2263,6 @@ pub fn update(
   let (next, effects) = step(model, msg)
   let cmds = effects.map(effect => effect.command(emit, connection))
   cmds.push(sync_studio_editor_cmd(next, emit))
+  cmds.push(sync_sidebar_splitter_cmd(emit))
   (next, @cmd.batch(cmds))
 }

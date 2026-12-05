@@ -15,7 +15,7 @@ import {
 // Values
 pub fn actions(Model) -> ReadOnlyArray[Action]
 
-pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
+pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
@@ -371,6 +371,18 @@ pub fn ColorScheme::not_equal(Self, Self) -> Bool
 pub fn ColorScheme::of_stored(String) -> Self
 pub fn ColorScheme::stored(Self) -> String
 pub fn ColorScheme::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CompanionPanel {
+  CompanionShown
+  CompanionHidden
+}
+pub fn CompanionPanel::equal(Self, Self) -> Bool
+pub fn CompanionPanel::not_equal(Self, Self) -> Bool
+pub fn CompanionPanel::of_stored(String) -> Self
+pub fn CompanionPanel::other(Self) -> Self
+pub fn CompanionPanel::stored(Self) -> String
+pub fn CompanionPanel::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct ConceptBacklink {
@@ -797,6 +809,10 @@ pub struct Model {
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   primary_sidebar : PrimarySidebar
+  sidebar_width : SidebarWidth
+  secondary_sidebar : SecondarySidebar
+  secondary_sidebar_width : SecondarySidebarWidth
+  companion_panel : CompanionPanel
   window : WindowSize
   notice : String?
   perspective : Perspective
@@ -822,7 +838,7 @@ pub struct Model {
   history : NavHistory
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> Self
 pub fn Model::active_mockup(Self) -> MockupWorkspace
 pub fn Model::active_sources_load(Self) -> SourcesLoad
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
@@ -924,6 +940,10 @@ pub(all) enum Msg {
   ToggleSecurityGate
   ColorSchemeChosen(ColorScheme)
   AppearanceChosen(Appearance)
+  SidebarResized(SidebarWidth)
+  SecondarySidebarToggled
+  SecondarySidebarResized(SecondarySidebarWidth)
+  CompanionPanelToggled
 }
 
 #derive(Eq, @debug.Debug)
@@ -1123,6 +1143,30 @@ pub fn Score::to_repr(Self) -> @debug.Repr
 pub fn Score::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SecondarySidebar {
+  SecondaryShown
+  SecondaryHidden
+}
+pub fn SecondarySidebar::equal(Self, Self) -> Bool
+pub fn SecondarySidebar::not_equal(Self, Self) -> Bool
+pub fn SecondarySidebar::of_stored(String) -> Self
+pub fn SecondarySidebar::other(Self) -> Self
+pub fn SecondarySidebar::stored(Self) -> String
+pub fn SecondarySidebar::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SecondarySidebarWidth(Int32)
+pub fn SecondarySidebarWidth::clamped(Int32) -> Self
+pub fn SecondarySidebarWidth::default() -> Self
+pub fn SecondarySidebarWidth::equal(Self, Self) -> Bool
+pub fn SecondarySidebarWidth::not_equal(Self, Self) -> Bool
+pub fn SecondarySidebarWidth::of_stored(String) -> Self
+pub fn SecondarySidebarWidth::pixels(Self) -> Int32
+pub fn SecondarySidebarWidth::step_by(Self, Int32) -> Self
+pub fn SecondarySidebarWidth::stored(Self) -> String
+pub fn SecondarySidebarWidth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SessionCheck {
   Valid
   Invalid
@@ -1168,6 +1212,18 @@ pub fn Shortcut::equal(Self, Self) -> Bool
 pub fn Shortcut::not_equal(Self, Self) -> Bool
 pub fn Shortcut::of_key(key~ : String, code~ : String, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, composing~ : Bool, mac~ : Bool, typing? : Bool) -> Self?
 pub fn Shortcut::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SidebarWidth(Int32)
+pub fn SidebarWidth::clamped(Int32) -> Self
+pub fn SidebarWidth::default() -> Self
+pub fn SidebarWidth::equal(Self, Self) -> Bool
+pub fn SidebarWidth::not_equal(Self, Self) -> Bool
+pub fn SidebarWidth::of_stored(String) -> Self
+pub fn SidebarWidth::pixels(Self) -> Int32
+pub fn SidebarWidth::step_by(Self, Int32) -> Self
+pub fn SidebarWidth::stored(Self) -> String
+pub fn SidebarWidth::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourcesLoad {

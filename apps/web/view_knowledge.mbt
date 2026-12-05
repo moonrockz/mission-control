@@ -464,77 +464,69 @@ fn dictionary_workbench(
     .to_array()
 
   @html.div(class="mc-review-grid", [
-    @html.aside(class="mc-review-outline", [
-      @html.div(
-        style=[
-          "padding:0.75rem;border-bottom:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.5rem",
-        ],
-        [
-          @html.div(
-            style=[
-              "display:flex;justify-content:space-between;align-items:center;font-size:0.625rem;font-weight:700;text-transform:uppercase;color:var(--rui-muted-foreground)",
-            ],
-            [
-              @html.span("RDF Data Dictionary"),
-              @html.span("\{filtered.length()}/\{all_concepts.length()}"),
-            ],
-          ),
-          @html.div(
-            style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
-            attrs=@html.Attrs::build()
-              .role("group")
-              .aria_label("Named graph filter"),
-            graph_chips,
-          ),
-          @rui.input(
-            value=model.dict_query,
-            placeholder="Filter concepts, IRI, synonym…",
-            attrs=@html.Attrs::build().aria_label("Filter dictionary concepts"),
-            on_input=@cmd.Emit(text => emit(DictQueryChanged(text))),
-          ),
-        ],
-      ),
-      @html.div(
-        style=[
-          "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
-        ],
-        concept_rows,
-      ),
-      @html.div(
-        style=[
-          "padding:0.75rem;border-top:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.375rem",
-        ],
-        [
-          @html.span(class="mc-kicker", "Add Local Concept"),
-          @rui.input(
-            value=model.dict_draft_label,
-            placeholder="Concept label…",
-            attrs=@html.Attrs::build().aria_label("New concept label"),
-            on_input=@cmd.Emit(text => emit(DictDraftLabelChanged(text))),
-          ),
-          @rui.input(
-            value=model.dict_draft_def,
-            placeholder="Short SKOS definition…",
-            attrs=@html.Attrs::build().aria_label("New concept definition"),
-            on_input=@cmd.Emit(text => emit(DictDraftDefChanged(text))),
-          ),
-          match model.dict_draft_error {
-            Some(err) =>
-              @html.p(
-                class="mc-warning",
-                style=["margin:0;font-size:0.6875rem;font-weight:500"],
-                err,
-              )
-            None => @html.nothing
-          },
-          @rui.button(
-            size=Sm,
-            on_click=emit(DictConceptSubmitted),
-            "+ Add local concept",
-          ),
-        ],
-      ),
-    ]),
+    secondary_sidebar_shell(
+      model,
+      title="Data dictionary",
+      count="\{filtered.length()}/\{all_concepts.length()}",
+      emit,
+      [
+        @html.div(
+          style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
+          attrs=@html.Attrs::build()
+            .role("group")
+            .aria_label("Named graph filter"),
+          graph_chips,
+        ),
+        @rui.input(
+          value=model.dict_query,
+          placeholder="Filter concepts, IRI, synonym…",
+          attrs=@html.Attrs::build().aria_label("Filter dictionary concepts"),
+          on_input=@cmd.Emit(text => emit(DictQueryChanged(text))),
+        ),
+      ],
+      [
+        @html.div(
+          style=[
+            "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
+          ],
+          concept_rows,
+        ),
+        @html.div(
+          style=[
+            "padding:0.75rem;border-top:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.375rem",
+          ],
+          [
+            @html.span(class="mc-pane-title", "Add local concept"),
+            @rui.input(
+              value=model.dict_draft_label,
+              placeholder="Concept label…",
+              attrs=@html.Attrs::build().aria_label("New concept label"),
+              on_input=@cmd.Emit(text => emit(DictDraftLabelChanged(text))),
+            ),
+            @rui.input(
+              value=model.dict_draft_def,
+              placeholder="Short SKOS definition…",
+              attrs=@html.Attrs::build().aria_label("New concept definition"),
+              on_input=@cmd.Emit(text => emit(DictDraftDefChanged(text))),
+            ),
+            match model.dict_draft_error {
+              Some(err) =>
+                @html.p(
+                  class="mc-warning",
+                  style=["margin:0;font-size:0.6875rem;font-weight:500"],
+                  err,
+                )
+              None => @html.nothing
+            },
+            @rui.button(
+              size=Sm,
+              on_click=emit(DictConceptSubmitted),
+              "+ Add local concept",
+            ),
+          ],
+        ),
+      ],
+    ),
     @html.div(
       class=if model.dict_format is (DictTurtle | DictJsonLd) {
         "mc-review-canvas code-mode"
@@ -610,21 +602,31 @@ fn dictionary_workbench(
         ],
       ),
     ),
-    @html.aside(class="mc-review-companion", [
+    companion_panel_shell(model, title="Prose term audit", emit, [
       @html.div(
         style=[
           "padding:0.75rem;border-bottom:1px solid var(--rui-border);display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
         ],
         [
-          @html.span(class="mc-kicker", "Prose Term Audit"),
-          @html.span(
-            class=if open_audits == 0 { "mc-pill-good" } else { "mc-pill-warn" },
-            if open_audits == 0 {
-              "All clean"
-            } else {
-              "\{open_audits} open"
-            },
+          @html.div(
+            style=["display:flex;align-items:center;gap:0.45rem;min-width:0"],
+            [
+              @html.span(class="mc-pane-title", "Prose term audit"),
+              @html.span(
+                class=if open_audits == 0 {
+                  "mc-pill-good"
+                } else {
+                  "mc-pill-warn"
+                },
+                if open_audits == 0 {
+                  "All clean"
+                } else {
+                  "\{open_audits} open"
+                },
+              ),
+            ],
           ),
+          companion_collapse_button(title="Prose term audit", emit),
         ],
       ),
       @html.div(
@@ -775,43 +777,35 @@ fn kb_workbench(
   })
 
   @html.div(class="mc-review-grid", [
-    @html.aside(class="mc-review-outline", [
-      @html.div(
-        style=[
-          "padding:0.75rem;border-bottom:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.5rem",
-        ],
-        [
-          @html.div(
-            style=[
-              "display:flex;justify-content:space-between;align-items:center;font-size:0.625rem;font-weight:700;text-transform:uppercase;color:var(--rui-muted-foreground)",
-            ],
-            [
-              @html.span("OKF Knowledge Base"),
-              @html.span("\{filtered.length()}/\{all_docs.length()}"),
-            ],
-          ),
-          @html.div(
-            style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
-            attrs=@html.Attrs::build()
-              .role("group")
-              .aria_label("Knowledge base source filter"),
-            source_chips,
-          ),
-          @rui.input(
-            value=model.kb_query,
-            placeholder="Search knowledge base…",
-            attrs=@html.Attrs::build().aria_label("Search knowledge base"),
-            on_input=@cmd.Emit(text => emit(KbQueryChanged(text))),
-          ),
-        ],
-      ),
-      @html.div(
-        style=[
-          "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
-        ],
-        doc_rows,
-      ),
-    ]),
+    secondary_sidebar_shell(
+      model,
+      title="Knowledge base",
+      count="\{filtered.length()}/\{all_docs.length()}",
+      emit,
+      [
+        @html.div(
+          style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
+          attrs=@html.Attrs::build()
+            .role("group")
+            .aria_label("Knowledge base source filter"),
+          source_chips,
+        ),
+        @rui.input(
+          value=model.kb_query,
+          placeholder="Search knowledge base…",
+          attrs=@html.Attrs::build().aria_label("Search knowledge base"),
+          on_input=@cmd.Emit(text => emit(KbQueryChanged(text))),
+        ),
+      ],
+      [
+        @html.div(
+          style=[
+            "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
+          ],
+          doc_rows,
+        ),
+      ],
+    ),
     @html.div(
       class=if model.kb_read_mode is KbSource {
         "mc-review-canvas code-mode"
@@ -867,12 +861,15 @@ fn kb_workbench(
         ],
       ),
     ),
-    @html.aside(class="mc-review-companion", [
+    companion_panel_shell(model, title="Link neighborhood", emit, [
       @html.div(
         style=[
-          "padding:0.75rem;border-bottom:1px solid var(--rui-border);display:flex;justify-content:space-between;align-items:center",
+          "padding:0.75rem;border-bottom:1px solid var(--rui-border);display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
         ],
-        [@html.span(class="mc-kicker", "Link Neighborhood")],
+        [
+          @html.span(class="mc-pane-title", "Link neighborhood"),
+          companion_collapse_button(title="Link neighborhood", emit),
+        ],
       ),
       @html.div(
         style=[

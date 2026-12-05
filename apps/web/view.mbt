@@ -154,8 +154,14 @@ let page_styles : String = [
     #|@media (prefers-reduced-motion:reduce) { .mc-page *, .mc-page *::before { animation:none !important; transition:none !important; } }
     #|.mc-top { display:none; }
     #|.mc-hidden-primary-sidebar { display:inline-flex; }
+    #|.mc-sidebar-splitter { position:relative; width:7px; margin-inline:-3px; flex:none; cursor:col-resize; z-index:12; touch-action:none; outline:none; }
+    #|.mc-sidebar-splitter::after { content:""; position:absolute; inset-block:0; left:3px; width:2px; background:transparent; transition:background-color 120ms ease; }
+    #|.mc-sidebar-splitter:hover::after, .mc-sidebar-splitter:focus-visible::after, .mc-sidebar-splitter[data-dragging="true"]::after { background:var(--mc-brand); }
+    #|.mc-shell-root[data-resizing="true"] { user-select:none; -webkit-user-select:none; cursor:col-resize; }
+    #|.mc-shell-root[data-resizing="true"] [data-slot="sidebar-shell"], .mc-shell-root[data-resizing="true"] [data-slot="sidebar"] { transition:none !important; }
     #|@media (max-width:47.99rem) {
     #|  .mc-page [data-slot="sidebar-shell"] { display:none; }
+    #|  .mc-sidebar-splitter { display:none; }
     #|  .mc-top { display:flex; }
     #|  .mc-hidden-primary-sidebar { display:none; }
     #|}
@@ -223,15 +229,33 @@ let page_styles : String = [
     #|.mc-gate-row.fail { background:var(--mc-wait-surface); border-color:var(--mc-wait); }
     #|.mc-gate-row.pass { border-color:var(--mc-good); }
     #|.mc-review-grid { display:flex; flex:1; min-height:0; overflow:hidden; }
-    #|.mc-review-outline { width:14.5rem; flex:none; min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; }
+    #|.mc-review-outline { width:var(--mc-secondary-width,15.5rem); flex:none; min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; }
     #|.mc-review-canvas { flex:1; min-width:0; min-height:0; overflow:auto; padding:1.5rem 2rem 2.5rem; background:var(--rui-background); }
     #|.mc-review-canvas.code-mode { padding:1rem 1.25rem 1.25rem; display:flex; flex-direction:column; }
     #|.mc-review-companion { width:17.5rem; flex:none; min-height:0; display:flex; flex-direction:column; border-left:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; }
+    #|.mc-pane-header { padding:0.75rem; border-bottom:1px solid var(--rui-border); display:flex; flex-direction:column; gap:0.5rem; flex:none; }
+    #|.mc-pane-head-row { display:flex; align-items:center; justify-content:space-between; gap:0.375rem; min-width:0; }
+    #|.mc-pane-title { font-size:0.8125rem; font-weight:620; letter-spacing:-0.01em; color:var(--rui-foreground); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #|.mc-pane-count { font-size:0.6875rem; font-variant-numeric:tabular-nums; color:var(--rui-muted-foreground); white-space:nowrap; }
+    #|.mc-pane-toggle-btn { appearance:none; border:1px solid transparent; border-radius:0.375rem; width:1.5rem; height:1.5rem; flex:none; display:inline-flex; align-items:center; justify-content:center; background:transparent; color:var(--rui-muted-foreground); padding:0; cursor:pointer; }
+    #|.mc-pane-toggle-btn:hover { background:var(--rui-accent); color:var(--rui-foreground); border-color:var(--rui-border); }
+    #|.mc-pane-rail { width:2.375rem; flex:none; display:flex; flex-direction:column; align-items:center; background:var(--rui-card); }
+    #|.mc-pane-rail.left { border-right:1px solid var(--rui-border); }
+    #|.mc-pane-rail.right { border-left:1px solid var(--rui-border); }
+    #|.mc-pane-rail-btn { appearance:none; border:0; background:transparent; color:var(--rui-muted-foreground); width:100%; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:0.75rem; padding:0.625rem 0.25rem; cursor:pointer; font:inherit; }
+    #|.mc-pane-rail-btn:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+    #|.mc-pane-rail-label { writing-mode:vertical-rl; transform:rotate(180deg); font-size:0.75rem; font-weight:550; letter-spacing:0.01em; white-space:nowrap; }
     #|.mc-mobile-peek { display:none; }
-    #|@container (max-width:60rem) {
+    #|@container (max-width:48rem) {
     #|  .mc-review-grid { flex-direction:column; overflow-y:auto; overflow-x:hidden; }
     #|  .mc-review-outline { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); flex:none; overflow:visible; }
     #|  .mc-review-outline > :nth-child(2) { max-height:11rem; }
+    #|  .mc-secondary-splitter { display:none; }
+    #|  .mc-pane-rail { width:100%; flex-direction:row; }
+    #|  .mc-pane-rail.left { border-right:0; border-bottom:1px solid var(--rui-border); }
+    #|  .mc-pane-rail.right { border-left:0; border-top:1px solid var(--rui-border); }
+    #|  .mc-pane-rail-btn { flex-direction:row; justify-content:flex-start; padding:0.5rem 0.75rem; gap:0.5rem; }
+    #|  .mc-pane-rail-label { writing-mode:horizontal-tb; transform:none; }
     #|  .mc-review-canvas { flex:none; overflow:visible; padding:1rem 1rem 1.5rem; }
     #|  .mc-review-canvas.code-mode { padding:0.75rem 0.75rem 1.25rem; }
     #|  .mc-review-companion { width:100%; border-left:0; border-top:1px solid var(--rui-border); flex:none; overflow:visible; }
@@ -390,6 +414,10 @@ pub fn app(
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
   primary_sidebar~ : PrimarySidebar,
+  sidebar_width~ : SidebarWidth = SidebarWidth::default(),
+  secondary_sidebar~ : SecondarySidebar = SecondaryShown,
+  secondary_sidebar_width~ : SecondarySidebarWidth = SecondarySidebarWidth::default(),
+  companion_panel~ : CompanionPanel = CompanionShown,
   mac~ : Bool,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
@@ -405,12 +433,19 @@ pub fn app(
           surface~,
           instance~,
           primary_sidebar~,
+          sidebar_width~,
+          secondary_sidebar~,
+          secondary_sidebar_width~,
+          companion_panel~,
           window=window_size(),
           color_scheme~,
           appearance~,
           brand~,
         ),
-        run_connection(connection, emit),
+        @cmd.batch([
+          run_connection(connection, emit),
+          sync_sidebar_splitter_cmd(emit),
+        ]),
       )
     },
     update=(model, msg, emit) => update(model, msg, emit, connection),
@@ -555,7 +590,11 @@ fn screen(
             attrs=workspace_attrs,
             [
               match model.primary_sidebar {
-                Shown => project_sidebar(scope, model, emit, mac~, mobile=false)
+                Shown =>
+                  @html.fragment([
+                    project_sidebar(scope, model, emit, mac~, mobile=false),
+                    sidebar_splitter_view(model.sidebar_width, emit),
+                  ])
                 Hidden => @html.nothing
               },
               project_sidebar(scope, model, emit, mac~, mobile=true),
@@ -572,6 +611,10 @@ fn screen(
   }
   @html.div(
     class="mc-shell-root",
+    style=[
+      "--rui-sidebar-width:\{model.sidebar_width.pixels()}px",
+      "--mc-secondary-width:\{model.secondary_sidebar_width.pixels()}px",
+    ],
     attrs=@html.Attrs::build()
       .data_set("scheme", model.color_scheme.stored())
       .data_set("appearance", model.appearance.stored()),
