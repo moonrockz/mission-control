@@ -1,0 +1,88 @@
+///|
+test "Rgb smart constructor validates channel boundaries 0..=255" {
+  let black = @theme.Rgb(0, 0, 0)
+  let white = @theme.Rgb(255, 255, 255)
+  assert_eq(black.hex(), "#000000")
+  assert_eq(white.hex(), "#ffffff")
+  assert_eq(black.r(), 0)
+  assert_eq(white.g(), 255)
+  assert_eq(white.b(), 255)
+  let err_neg = try {
+    let _ = @theme.Rgb(-1, 0, 0)
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_true(
+    match err_neg {
+      Some(@theme.ChannelOutOfRange(channel="r", value=-1)) => true
+      _ => false
+    },
+  )
+  let err_hi = try {
+    let _ = @theme.Rgb(0, 256, 0)
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_true(
+    match err_hi {
+      Some(@theme.ChannelOutOfRange(channel="g", value=256)) => true
+      _ => false
+    },
+  )
+  let err_b = try {
+    let _ = @theme.Rgb(0, 0, 300)
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_true(
+    match err_b {
+      Some(@theme.ChannelOutOfRange(channel="b", value=300)) => true
+      _ => false
+    },
+  )
+}
+
+///|
+test "ColorScheme and Appearance storage codecs round-trip and default safely" {
+  for scheme in @theme.ColorScheme::all() {
+    assert_eq(@theme.ColorScheme::of_stored(scheme.stored()), scheme)
+    assert_false(scheme.label().is_empty())
+  }
+  assert_eq(@theme.ColorScheme::of_stored("unknown"), @theme.Moonrockz)
+  assert_eq(@theme.ColorScheme::of_stored(""), @theme.Moonrockz)
+
+  for appearance in @theme.Appearance::all() {
+    assert_eq(@theme.Appearance::of_stored(appearance.stored()), appearance)
+    assert_false(appearance.label().is_empty())
+  }
+  assert_eq(@theme.Appearance::of_stored("sepia"), @theme.System)
+  assert_eq(@theme.Appearance::System.next(), @theme.Light)
+  assert_eq(@theme.Appearance::Light.next(), @theme.Dark)
+  assert_eq(@theme.Appearance::Dark.next(), @theme.System)
+}
+
+///|
+test "all color schemes and appearances meet WCAG AA (>= 4.5:1) contrast" {
+  for scheme in @theme.ColorScheme::all() {
+    for dark in [false, true] {
+      let t = @theme.SchemeTokens::of(scheme, dark~)
+      let tag = "\{scheme.stored()}/\{if dark { "dark" } else { "light" }}"
+      assert_true(
+        t.min_required_contrast() >= 4.5,
+        msg="\{tag} min contrast was \{t.min_required_contrast()}",
+      )
+    }
+  }
+}
+
+///|
+test "theme tokens and page styles emit CSS variables and scheme overrides" {
+  assert_true(@theme.theme_tokens.contains("--mc-brand:"))
+  assert_true(@theme.theme_tokens.contains("--rui-primary-foreground:"))
+  assert_true(@theme.page_styles.contains("data-scheme=\"minimal\""))
+  assert_true(@theme.page_styles.contains("data-scheme=\"warm-editorial\""))
+  assert_true(@theme.page_styles.contains("scrollbar-gutter:auto !important"))
+}

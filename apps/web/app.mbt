@@ -1,0 +1,310 @@
+// Thin executable wiring shell: translates declarative `@state.Effect` values
+// into `@connection` and `@browser` commands, subscribes to host events, and
+// composes the pure perspective and chrome views.
+
+///|
+/// Translates one declarative `@state.Effect` into a Rabbita command.
+fn effect_command(
+  effect : @state.Effect,
+  emit : @cmd.Emit[@state.Msg],
+  connection : @connection.Connection,
+) -> @cmd.Cmd {
+  match effect {
+    Call(call) =>
+      @cmd.custom_cmd(scheduler => {
+        @connection.start_server_call(call, connection, msg => {
+          scheduler.add(emit(msg))
+        })
+      })
+    ChooseFolder =>
+      @cmd.custom_cmd(scheduler => {
+        @connection.ask_desktop_folder(msg => scheduler.add(emit(msg)))
+      })
+    ShowDialog(element) => @browser.show_dialog_cmd(element.id())
+    HideDialog(element) => @browser.hide_dialog_cmd(element.id())
+    ShowEntry(id) => @browser.show_element_cmd(id.element())
+    PushHash(route) => @browser.push_hash_cmd(route.to_hash())
+    ReplaceHash(route) => @browser.replace_hash_cmd(route.to_hash())
+    FocusPath => @browser.focus_element_cmd(@state.add_path_id)
+    FocusSettingsBack => @browser.focus_element_cmd(@state.settings_back_id)
+    FocusElementId(id) => @browser.focus_element_cmd(id)
+    RedeemReconnect(RedeemOnOrigin(token)) =>
+      @cmd.custom_cmd(scheduler => {
+        @browser.redeem_token_js(token, err => {
+          scheduler.add(emit(@state.ReconnectFailed(err)))
+        })
+      })
+    RedeemReconnect(NavigateToLocalUrl(url)) =>
+      @browser.navigate_to_local_url_cmd(url)
+    Focus(target) =>
+      @browser.focus_element_or_fallback_cmd(target.id(), @state.main_title_id)
+    KeepFocus => @browser.keep_focus_cmd(@state.main_title_id)
+    FocusPrimarySidebarControl(state) =>
+      @browser.keep_focus_cmd(state.control_id())
+    StorePrimarySidebar(state) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.primary_sidebar_key, state.stored())
+      })
+    StoreSidebarWidth(width) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.sidebar_width_key, width.stored())
+      })
+    StoreSecondarySidebar(state) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.secondary_sidebar_key, state.stored())
+      })
+    StoreSecondarySidebarWidth(width) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.secondary_sidebar_width_key, width.stored())
+      })
+    StoreCompanionPanel(state) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.companion_panel_key, state.stored())
+      })
+    StoreColorScheme(scheme) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@theme.color_scheme_key, scheme.stored())
+      })
+    StoreAppearance(appearance) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@theme.appearance_key, appearance.stored())
+      })
+    StoreWordWrap(word_wrap) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@ui.word_wrap_key, word_wrap.stored())
+      })
+    StoreBrand(brand) =>
+      @cmd.custom_cmd(_ => @browser.store_text(@state.brand_key, brand.stored()))
+    PickBrandImage =>
+      @cmd.custom_cmd(scheduler => {
+        @browser.pick_brand_image_file(url => {
+          scheduler.add(emit(@state.BrandImageSelected(url)))
+        })
+      })
+    CopyText(text, btn_id) =>
+      @cmd.custom_cmd(_ => @browser.copy_code_text(text, btn_id))
+    EndConnection => @connection.end_connection_cmd(connection)
+  }
+}
+
+///|
+/// Advances the pure `@state.Model` and schedules the resulting effect commands
+/// plus post-render DOM synchronization adapters.
+pub fn update(
+  model : @state.Model,
+  msg : @state.Msg,
+  emit : @cmd.Emit[@state.Msg],
+  connection : @connection.Connection,
+) -> (@state.Model, @cmd.Cmd) {
+  let (next, effects) = @state.step(model, msg)
+  let cmds = effects
+    .iter()
+    .map(effect => effect_command(effect, emit, connection))
+    .to_array()
+  cmds.push(@browser.sync_studio_editor_cmd(next, emit))
+  cmds.push(@browser.sync_sidebar_splitter_cmd(emit))
+  cmds.push(@browser.sync_diagram_pan_cmd())
+  (next, @cmd.batch(cmds))
+}
+
+///|
+/// Renders the perspective-specific control strip shown in the project header.
+fn perspective_toggle(
+  model : @state.Model,
+  emit : @cmd.Emit[@state.Msg],
+) -> @html.Html {
+  match model.perspective {
+    Plan => @plan.view_switch(model.plan_view, emit)
+    Build =>
+      @html.span(
+        style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+        "Click any row to inspect gates",
+      )
+    Review => @review.read_mode_switch(model.read_mode, emit)
+    Knowledge => @knowledge.view_switch(model.knowledge_view, emit)
+  }
+}
+
+///|
+/// Renders the active perspective canvas for an open project.
+fn perspective_body(
+  project : @app.Project,
+  model : @state.Model,
+  emit : @cmd.Emit[@state.Msg],
+  diagram_host : @diagrams.DiagramHost,
+) -> @html.Html {
+  let ws = model.active_mockup()
+  let active_ws = model.active_workspace_value()
+  match model.perspective {
+    Knowledge => @knowledge.view(model, ws, emit)
+    Plan | Build | Review =>
+      match (active_ws, model.active_intent_load()) {
+        (_, Ready(intent)) =>
+          match model.perspective {
+            Plan =>
+              @plan.live_view(project, ws, intent, model, model.plan_view, emit)
+            Build => @build.live_view(ws, intent, model, emit)
+            Review =>
+              @review.live_view(
+                model,
+                intent,
+                model.read_mode,
+                emit,
+                diagram_host~,
+              )
+            Knowledge => @html.nothing
+          }
+        (Some(live), Loading | Idle) =>
+          @ui.status_notice_card(
+            "Loading workspace OpenSpec intent…",
+            "Inspecting \{live.path} for active changes and specifications.",
+          )
+        (Some(_), Failed(err)) =>
+          @ui.status_notice_card("Could not load workspace intent", err)
+        (None, _) =>
+          match model.perspective {
+            Plan => @plan.mockup_view(project, ws, model.plan_view, emit)
+            Build => @build.mockup_view(ws, emit)
+            Review =>
+              @review.mockup_view(
+                model,
+                ws,
+                model.review_doc,
+                model.read_mode,
+                emit,
+              )
+            Knowledge => @html.nothing
+          }
+      }
+  }
+}
+
+///|
+/// The root Mission Control web UI component.
+pub fn app(
+  connection : @connection.Connection,
+  surface~ : @app.Surface,
+  instance~ : @app.InstanceName,
+  origin~ : String = "",
+  default_icon_url~ : String? = None,
+  primary_sidebar~ : @state.PrimarySidebar,
+  sidebar_width~ : @state.SidebarWidth = @state.SidebarWidth::default(),
+  secondary_sidebar~ : @state.SecondarySidebar = SecondaryShown,
+  secondary_sidebar_width~ : @state.SecondarySidebarWidth = @state.SecondarySidebarWidth::default(),
+  companion_panel~ : @state.CompanionPanel = CompanionShown,
+  mac~ : Bool,
+  color_scheme~ : @theme.ColorScheme = Moonrockz,
+  appearance~ : @theme.Appearance = System,
+  word_wrap~ : @ui.WordWrap = @ui.WordWrap::default(),
+  brand~ : @state.BrandConfig = @state.BrandConfig::default(),
+) -> @rabbita.Val[@html.Html] {
+  let host = @browser.diagram_host()
+  // `rui` gives the command that closes the mobile sheet only to the sidebar view.
+  let close_sheet = Ref(@cmd.none)
+  let (model, emit) = @rabbita.create_state_with_init(
+    init=emit => {
+      (
+        @state.Model(
+          surface~,
+          instance~,
+          origin~,
+          default_icon_url~,
+          primary_sidebar~,
+          sidebar_width~,
+          secondary_sidebar~,
+          secondary_sidebar_width~,
+          companion_panel~,
+          window=@browser.window_size(),
+          color_scheme~,
+          appearance~,
+          word_wrap~,
+          brand~,
+        ),
+        @cmd.batch([
+          @connection.run_connection_cmd(connection, emit),
+          @browser.sync_sidebar_splitter_cmd(emit),
+          @browser.sync_diagram_pan_cmd(),
+        ]),
+      )
+    },
+    update=(model, msg, emit) => update(model, msg, emit, connection),
+    subscriptions=(model, emit) => {
+      @sub.batch([
+        if model.is_over() {
+          @sub.batch([])
+        } else {
+          @browser.on_shortcuts(
+            shortcut => {
+              match model.shortcut_msg(shortcut) {
+                Some(msg) => Some(@cmd.batch([close_sheet.val, emit(msg)]))
+                None => None
+              }
+            },
+            mac~,
+          )
+        },
+        @sub.on_resize(
+          @cmd.Emit(_ => {
+            let window = @browser.window_size()
+            match window {
+              Wide =>
+                @cmd.batch([close_sheet.val, emit(@state.WindowResized(window))])
+              Small => emit(@state.WindowResized(window))
+            }
+          }),
+        ),
+        @sub.on_url_changed(
+          @cmd.Emit(url => {
+            let hash = match url.fragment {
+              Some(fragment) => "#\{fragment}"
+              None => ""
+            }
+            emit(@state.HashChanged(@state.parse_route(hash)))
+          }),
+        ),
+        @connection.server_subscriptions(connection, emit),
+      ])
+    },
+  )
+  @rui.sidebar_provider_with_input(
+    input=model,
+    style=["flex-direction:column;height:100%;min-height:0"],
+    on_mobile_open_change=@cmd.Emit(open => {
+      if open {
+        @cmd.none
+      } else {
+        @cmd.custom_cmd(scheduler => {
+          scheduler.add(@browser.keep_focus_cmd(@state.main_title_id))
+        })
+      }
+    }),
+    (scope, model) => {
+      close_sheet.val = @rui.sidebar_close_mobile(scope)
+      @chrome.screen(
+        scope,
+        model,
+        emit,
+        mac~,
+        perspective_toggle=perspective_toggle(model, emit),
+        perspective_body=project => perspective_body(project, model, emit, host),
+        settings_view=tab => @settings.overlay(model, tab, emit),
+        diagram_overlay=if model.is_over() {
+          @html.nothing
+        } else {
+          @diagrams.diagram_overlay_view(
+            model.diagram_overlay,
+            appearance=model.appearance,
+            on_zoom=z => emit(@state.DiagramOverlayZoomChanged(z)),
+            on_close=emit(@state.DiagramOverlayClosed),
+            host~,
+          )
+        },
+      )
+    },
+  ).view(screen => {
+    @rui.theme(class="mc-page", style=[@theme.theme_tokens], [
+      @html.style_tag(@html.text(@theme.page_styles)),
+      screen,
+    ])
+  })
+}

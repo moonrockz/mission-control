@@ -1,0 +1,144 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-web/ui"
+
+import {
+  "bobzhang/codemirror-lang/tokenizer",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/common",
+  "moonbit-community/rabbita/html",
+  "moonbitlang/core/debug",
+  "moonbitlang/editor/syntax",
+  "moonrockz/mission-control-web/diagrams",
+  "moonrockz/mission-control-web/theme",
+}
+
+// Values
+pub fn brand_emblem_view(BrandEmblemKind) -> @html.Html
+
+pub fn brand_header_button(title~ : String, emblem~ : BrandEmblemKind, on_click~ : @cmd.Cmd) -> @html.Html
+
+pub fn code_viewer(String, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool) -> @html.Html
+
+pub fn collapsed_left_rail(title~ : String, on_expand~ : @cmd.Cmd) -> @html.Html
+
+pub fn collapsed_right_rail(title~ : String, on_expand~ : @cmd.Cmd) -> @html.Html
+
+pub fn companion_collapse_btn(title~ : String, on_collapse~ : @cmd.Cmd) -> @html.Html
+
+pub fn companion_panel(shown~ : Bool, title~ : String, on_expand~ : @cmd.Cmd, content~ : Array[@html.Html]) -> @html.Html
+
+pub fn ears_keyword_span(String) -> @html.Html
+
+pub fn enabled_attrs(Bool) -> @html.Attrs
+
+pub fn grade_badge_class(String) -> String
+
+pub fn highlight_tag_of_cm_style(String?) -> @syntax.HighlightTag
+
+pub fn highlighted_numbered_source(String, CodeLanguage) -> @html.Html
+
+pub fn is_requirements_section_heading(String) -> Bool
+
+pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @html.Html
+
+pub fn render_md_inline_text(String) -> @html.Html
+
+pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> @html.Html
+
+pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> Array[@html.Html]
+
+pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> @html.Html
+
+pub fn secondary_pane_header(title~ : String, count~ : String, on_collapse~ : @cmd.Cmd, extras~ : Array[@html.Html]) -> @html.Html
+
+pub fn secondary_sidebar_pane(shown~ : Bool, title~ : String, count~ : String, splitter~ : @html.Html, on_toggle~ : @cmd.Cmd, header_extras~ : Array[@html.Html], body~ : Array[@html.Html]) -> @html.Html
+
+pub fn shortcut_kbd(String) -> @html.Html
+
+pub fn split_md_sections(ReadOnlyArray[String]) -> ReadOnlyArray[MdSection]
+
+pub fn split_spec_narrative_sections(ReadOnlyArray[String]) -> (ReadOnlyArray[MdSection], ReadOnlyArray[MdSection])
+
+pub fn status_notice_card(String, String) -> @html.Html
+
+pub let text_style : String
+
+pub let title_style : String
+
+pub fn tokenize_mermaid_line(String) -> Array[@tokenizer.Span]
+
+pub fn vertical_splitter(id~ : String, extra_class? : String, title~ : String, aria_label~ : String, min_px~ : Int32, max_px~ : Int32, now_px~ : Int32, on_keydown~ : (@common.Keyboard) -> @cmd.Cmd) -> @html.Html
+
+pub let word_wrap_key : String
+
+pub fn word_wrap_toggle_btn(WordWrap, @cmd.Cmd) -> @html.Html
+
+pub fn workflow_diagram_panel(project_name~ : String, preset_id~ : String, floor_val~ : Int32, is_bpmn~ : Bool, active_label~ : String, nodes~ : ReadOnlyArray[WorkflowDiagramNode], stage_buttons~ : Array[@html.Html], active_stage_title~ : String, active_inputs~ : ReadOnlyArray[String], active_outputs~ : ReadOnlyArray[String]) -> @html.Html
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BrandEmblemKind {
+  DefaultMoonrockz(String?)
+  MonogramText(String)
+  EmojiText(String)
+  CustomImageUrl(String)
+}
+pub fn BrandEmblemKind::equal(Self, Self) -> Bool
+pub fn BrandEmblemKind::not_equal(Self, Self) -> Bool
+pub fn BrandEmblemKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CodeLanguage {
+  Mermaid
+  BpmnXml
+  Xml
+  Yaml
+  Turtle
+  JsonLd
+  Markdown
+  Toml
+  Shell
+  MoonBit
+}
+pub fn CodeLanguage::cm_mode(Self) -> String
+pub fn CodeLanguage::equal(Self, Self) -> Bool
+pub fn CodeLanguage::label(Self) -> String
+pub fn CodeLanguage::not_equal(Self, Self) -> Bool
+pub fn CodeLanguage::of_diagram_fence(@diagrams.DiagramFenceKind) -> Self
+pub fn CodeLanguage::to_repr(Self) -> @debug.Repr
+
+pub struct MdSection {
+  // private fields
+}
+pub fn MdSection::block_count(Self) -> Int32
+pub fn MdSection::title(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WordWrap {
+  NoWrap
+  Wrap
+}
+pub fn WordWrap::default() -> Self
+pub fn WordWrap::equal(Self, Self) -> Bool
+pub fn WordWrap::is_wrapped(Self) -> Bool
+pub fn WordWrap::label(Self) -> String
+pub fn WordWrap::not_equal(Self, Self) -> Bool
+pub fn WordWrap::of_stored(String) -> Self
+pub fn WordWrap::other(Self) -> Self
+pub fn WordWrap::stored(Self) -> String
+pub fn WordWrap::to_repr(Self) -> @debug.Repr
+
+pub(all) struct WorkflowDiagramNode {
+  title : String
+  subtitle : String
+  count_in : Int32
+  is_gate : Bool
+  active : Bool
+  accent : String
+}
+
+// Type aliases
+
+// Traits

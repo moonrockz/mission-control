@@ -1,0 +1,202 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Embed static text assets (SVG and CSS files) of `apps/web` into generated MoonBit source files,
+/// or verify that the committed generated files are up to date.
+///
+/// The script runs the pinned `moonbit-community/embed@0.1.7` package via `moonx` on each asset
+/// source path and formats the output with `moon fmt`, keeping real previewable `.svg` and `.css`
+/// files as the single source of truth while compiling them as MoonBit string literals.
+/// `--check` compares against the committed files without writing.
+///
+/// Usage: `mise run web:assets` and `mise run validate:web-assets`, or
+/// `moonx scripts/web-assets.mbtx [--check]`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: web-assets.mbtx [--check]"
+
+///|
+/// Pinned `moonbit-community/embed` package coordinate used by `moonx`.
+let embed_package : String = "moonbit-community/embed@0.1.7"
+
+///|
+/// A static text asset source (file or directory) and its generated MoonBit output file.
+#derive(Eq, Debug)
+struct AssetTarget {
+  source : String
+  output : String
+  temp_name : String
+}
+
+///|
+/// Every static text asset target embedded into `apps/web`.
+let asset_targets : ReadOnlyArray[AssetTarget] = [
+  {
+    source: "apps/web/assets/svg",
+    output: "apps/web/assets/svg.generated.mbt",
+    temp_name: "svg.generated.mbt",
+  },
+  {
+    source: "apps/web/theme/styles/page.css",
+    output: "apps/web/theme/page_css.generated.mbt",
+    temp_name: "page_css.generated.mbt",
+  },
+]
+
+///|
+/// What the script does with the generated asset files.
+#derive(Eq, Debug)
+enum Mode {
+  /// Write updated generated files into `apps/web`.
+  Write
+  /// Compare against committed generated files without writing.
+  Check
+}
+
+///|
+/// The mode that the arguments select, or `None` for arguments that the script does not know.
+fn Mode::parse(args : ArrayView[String]) -> Mode? {
+  match args {
+    [] => Some(Write)
+    ["--check"] => Some(Check)
+    _ => None
+  }
+}
+
+///|
+/// Builds the `moonx` argument list for embedding `source` into `output_path`.
+fn embed_args(source : String, output_path : String) -> Array[String] {
+  [embed_package, source, "-o", output_path]
+}
+
+///|
+/// Normalizes CRLF line endings to LF so generated files match across platforms.
+fn normalize_lf(text : String) -> String {
+  text.replace_all(old="\r\n", new="\n")
+}
+
+///|
+fn fail_with(message : String) -> Unit {
+  eprintln("❌ \{message}")
+  ExitCode::Failure.exit()
+}
+
+///|
+/// Run a command and stop the script when it fails or cannot start.
+async fn run_or_fail(command : String, args : Array[String]) -> Unit {
+  let code = @process.run(
+    command,
+    args,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  ) catch {
+    error => {
+      fail_with(
+        "Cannot start \{command}. Run 'mise install', and then the mise task. (\{error})",
+      )
+      return
+    }
+  }
+  if code != 0 {
+    fail_with("`\{command} \{args.join(" ")}` failed with exit code \{code}.")
+  }
+}
+
+///|
+/// Embed `target.source` into a temporary file, format it with `moonfmt`, and return its text.
+async fn generate_asset_source(target : AssetTarget, work_dir : String) -> String {
+  let tmp_output = "\{work_dir}/\{target.temp_name}"
+  run_or_fail("moonx", embed_args(target.source, tmp_output))
+  run_or_fail("moonfmt", ["-w", tmp_output])
+  normalize_lf(@fs.read_file(tmp_output).text())
+}
+
+///|
+async fn main {
+  guard Mode::parse(@env.args()[1:]) is Some(mode) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  println("📦 Embedding web UI static assets...")
+  let work_dir = @fs.tmpdir(prefix="web-assets")
+  defer @fs.rmdir(work_dir, recursive=true)
+  for target in asset_targets {
+    if !@fs.exists(target.source) {
+      fail_with("Asset source path is missing: \{target.source}")
+      return
+    }
+    let generated = generate_asset_source(target, work_dir)
+    let same = @fs.exists(target.output) &&
+      normalize_lf(@fs.read_file(target.output).text()) == generated
+    match mode {
+      Check if !same =>
+        fail_with("\{target.output} is old. Run 'mise run web:assets'.")
+      Write if !same => {
+        @fs.write_file(target.output, generated, create_mode=CreateOrTruncate)
+        println("✏️  \{target.output}")
+      }
+      Check | Write => ()
+    }
+  }
+  println("✅ Web UI static assets are up to date")
+}
+
+///|
+test "the arguments select the mode" {
+  @expect.expect(Mode::parse([])).to_equal(Some(Write))
+  @expect.expect(Mode::parse(["--check"])).to_equal(Some(Check))
+  @expect.expect(Mode::parse(["check"])).to_equal(None)
+  @expect.expect(Mode::parse(["--check", "--check"])).to_equal(None)
+}
+
+///|
+test "embed_args pins moonbit-community/embed@0.1.7 and passes source and output" {
+  @expect.expect(
+    embed_args("apps/web/assets/svg", "/tmp/svg.generated.mbt"),
+  ).to_equal(
+    [
+      "moonbit-community/embed@0.1.7",
+      "apps/web/assets/svg",
+      "-o",
+      "/tmp/svg.generated.mbt",
+    ],
+  )
+}
+
+///|
+test "normalize_lf converts CRLF to LF without changing LF text" {
+  @expect.expect(normalize_lf("a\r\nb\r\n")).to_equal("a\nb\n")
+  @expect.expect(normalize_lf("a\nb\n")).to_equal("a\nb\n")
+}

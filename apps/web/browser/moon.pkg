@@ -1,0 +1,23 @@
+import {
+  "bobzhang/codemirror/core" @cm_core,
+  "bobzhang/codemirror/js" @cm_js,
+  "bobzhang/codemirror/mode" @cm_mode,
+  "bobzhang/codemirror/modes/xml" @cm_xml,
+  "bobzhang/codemirror/modes/yaml" @cm_yaml,
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/dialog",
+  "moonbit-community/rabbita/dom",
+  "moonbit-community/rabbita/nav",
+  "moonbit-community/rabbita/sub",
+  "moonrockz/mission-control-web/diagrams",
+  "moonrockz/mission-control-web/state",
+  "moonrockz/mission-control-web/ui",
+}
+
+import {
+  "moonrockz/mission-control-contracts/app",
+} for "test"
+
+// `apps/web/moon.mod` restricts the web UI module to JavaScript.
+
+supported_targets = "js"

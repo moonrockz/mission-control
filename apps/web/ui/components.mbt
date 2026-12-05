@@ -1,0 +1,352 @@
+// Pure shared UI primitives reused across perspectives and shell chrome:
+// shortcut hints, grade badges, status notice cards, pane rails/splitters,
+// and brand emblem controls.
+
+///|
+/// Renders a visual keyboard shortcut badge hidden from screen readers
+/// (`aria-keyshortcuts` carries the accessible announcement on the control).
+pub fn shortcut_kbd(text : String) -> @html.Html {
+  @rui.kbd(
+    style=["margin-inline-start:auto"],
+    attrs=@html.Attrs::build().aria_hidden("true"),
+    text,
+  )
+}
+
+///|
+/// Returns the CSS class pairing for a letter grade badge (`A`/`B` good, `C` warn, else bad).
+pub fn grade_badge_class(grade : String) -> String {
+  match grade {
+    "A" | "B" => "mc-grade mc-grade-good"
+    "C" => "mc-grade mc-grade-warn"
+    _ => "mc-grade mc-grade-bad"
+  }
+}
+
+///|
+/// Renders a centered status notice card for loading, empty, or error states.
+pub fn status_notice_card(title : String, detail : String) -> @html.Html {
+  @html.div(
+    style=[
+      "flex:1;min-height:0;overflow:auto;padding:1.5rem;display:flex;align-items:flex-start;justify-content:center",
+    ],
+    [
+      @html.div(
+        class="mc-surface-card",
+        style=[
+          "max-width:34rem;width:100%;padding:1.25rem 1.375rem;display:flex;flex-direction:column;gap:0.5rem",
+        ],
+        [
+          @html.h2(style=["margin:0;font-size:1rem;font-weight:650"], title),
+          @html.p(
+            style=[
+              "margin:0;font-size:0.875rem;line-height:1.55;color:var(--rui-muted-foreground)",
+            ],
+            detail,
+          ),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
+/// Renders a draggable, keyboard-accessible vertical splitter separator.
+pub fn vertical_splitter(
+  id~ : String,
+  extra_class~ : String = "",
+  title~ : String,
+  aria_label~ : String,
+  min_px~ : Int32,
+  max_px~ : Int32,
+  now_px~ : Int32,
+  on_keydown~ : (@html.Keyboard) -> @cmd.Cmd,
+) -> @html.Html {
+  let cls = if extra_class.is_empty() {
+    "mc-sidebar-splitter"
+  } else {
+    "mc-sidebar-splitter \{extra_class}"
+  }
+  @html.div(
+    id~,
+    class=cls,
+    title~,
+    attrs=@html.Attrs::build()
+      .role("separator")
+      .aria_orientation("vertical")
+      .aria_label(aria_label)
+      .aria_valuemin(min_px.to_string())
+      .aria_valuemax(max_px.to_string())
+      .aria_valuenow(now_px.to_string())
+      .aria_valuetext("\{now_px}px")
+      .tabindex(0),
+    on_keydown=@cmd.Emit(on_keydown),
+    @html.nothing,
+  )
+}
+
+///|
+/// Renders the collapsed vertical rail strip for a left secondary sidebar.
+pub fn collapsed_left_rail(
+  title~ : String,
+  on_expand~ : @cmd.Cmd,
+) -> @html.Html {
+  @html.div(class="mc-pane-rail left", [
+    @html.button(
+      class="mc-pane-rail-btn",
+      type_="button",
+      title="Expand \{title} sidebar",
+      attrs=@html.Attrs::build()
+        .aria_label("Expand \{title} sidebar")
+        .aria_expanded("false"),
+      on_click=on_expand,
+      [
+        @assets.decorative_icon(ChevronRight),
+        @html.span(class="mc-pane-rail-label", title),
+      ],
+    ),
+  ])
+}
+
+///|
+/// Renders the collapsed vertical rail strip for a right companion panel.
+pub fn collapsed_right_rail(
+  title~ : String,
+  on_expand~ : @cmd.Cmd,
+) -> @html.Html {
+  @html.div(class="mc-pane-rail right", [
+    @html.button(
+      class="mc-pane-rail-btn",
+      type_="button",
+      title="Expand \{title} panel",
+      attrs=@html.Attrs::build()
+        .aria_label("Expand \{title} panel")
+        .aria_expanded("false"),
+      on_click=on_expand,
+      [
+        @assets.decorative_icon(ChevronLeft),
+        @html.span(class="mc-pane-rail-label", title),
+      ],
+    ),
+  ])
+}
+
+///|
+/// Renders the collapse icon button inside an expanded right companion header.
+pub fn companion_collapse_btn(
+  title~ : String,
+  on_collapse~ : @cmd.Cmd,
+) -> @html.Html {
+  @html.button(
+    class="mc-pane-toggle-btn",
+    type_="button",
+    title="Collapse \{title} panel",
+    attrs=@html.Attrs::build()
+      .aria_label("Collapse \{title} panel")
+      .aria_expanded("true"),
+    on_click=on_collapse,
+    @assets.decorative_icon(ChevronRight),
+  )
+}
+
+///|
+/// Renders a secondary sidebar header with title, item count, collapse control,
+/// and optional extra controls (such as search inputs or filter chips).
+pub fn secondary_pane_header(
+  title~ : String,
+  count~ : String,
+  on_collapse~ : @cmd.Cmd,
+  extras~ : Array[@html.Html],
+) -> @html.Html {
+  let header_children : Array[@html.Html] = [
+    @html.div(class="mc-pane-head-row", [
+      @html.div(
+        style=[
+          "display:flex;align-items:baseline;gap:0.45rem;min-width:0;flex:1",
+        ],
+        [
+          @html.span(class="mc-pane-title", title),
+          @html.span(class="mc-pane-count", count),
+        ],
+      ),
+      @html.button(
+        class="mc-pane-toggle-btn",
+        type_="button",
+        title="Collapse \{title} sidebar",
+        attrs=@html.Attrs::build()
+          .aria_label("Collapse \{title} sidebar")
+          .aria_expanded("true"),
+        on_click=on_collapse,
+        @assets.decorative_icon(ChevronLeft),
+      ),
+    ]),
+  ]
+  for extra in extras {
+    header_children.push(extra)
+  }
+  @html.div(class="mc-pane-header", header_children)
+}
+
+///|
+/// Pure visual specification of a brand emblem rendered in the sidebar header,
+/// mobile bar, and Settings branding preview.
+#derive(Eq, Debug)
+pub(all) enum BrandEmblemKind {
+  /// Default Moonrockz icon: uses the startup page icon URL when present, or
+  /// falls back to the built-in Moonrockz vector SVG emblem.
+  DefaultMoonrockz(String?)
+  /// Colored monogram badge (1..=3 chars).
+  MonogramText(String)
+  /// Single emoji mark.
+  EmojiText(String)
+  /// Validated uploaded image data URL.
+  CustomImageUrl(String)
+}
+
+///|
+pub extend BrandEmblemKind with Eq::{equal, not_equal}
+
+///|
+pub extend BrandEmblemKind with @debug.Debug::{to_repr}
+
+///|
+/// Renders a pure decorative brand emblem without reading `document` from view code.
+pub fn brand_emblem_view(kind : BrandEmblemKind) -> @html.Html {
+  match kind {
+    DefaultMoonrockz(Some(href)) if !href.is_empty() =>
+      @html.span(
+        class="mc-brand-mark",
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        @html.img(src=href, alt=""),
+      )
+    DefaultMoonrockz(_) => @assets.moonrockz_emblem()
+    MonogramText(mono) =>
+      @html.span(
+        class="mc-brand-mark monogram",
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        mono,
+      )
+    EmojiText(emoji) =>
+      @html.span(
+        class="mc-brand-mark emoji",
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        emoji,
+      )
+    CustomImageUrl(src) =>
+      @html.span(
+        class="mc-brand-mark",
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        @html.img(src~, alt=""),
+      )
+  }
+}
+
+///|
+/// Clickable brand emblem and title button shown in the sidebar header and mobile bar.
+pub fn brand_header_button(
+  title~ : String,
+  emblem~ : BrandEmblemKind,
+  on_click~ : @cmd.Cmd,
+) -> @html.Html {
+  @html.button(
+    class="mc-brand-btn",
+    title="Customize appearance and branding",
+    attrs=@html.Attrs::build().aria_label(
+      "\{title} — Customize appearance and branding",
+    ),
+    on_click~,
+    [
+      brand_emblem_view(emblem),
+      @html.span(
+        class="mc-cut",
+        style=["font-size:0.875rem;font-weight:650"],
+        title,
+      ),
+    ],
+  )
+}
+
+///|
+/// Attributes for a button that can be enabled or disabled while staying focusable.
+pub fn enabled_attrs(enabled : Bool) -> @html.Attrs {
+  if enabled {
+    @html.Attrs::build()
+  } else {
+    @html.Attrs::build().aria_disabled("true")
+  }
+}
+
+///|
+/// Renders an EARS requirement keyword badge inside prose.
+pub fn ears_keyword_span(kw : String) -> @html.Html {
+  @html.span(class="mc-ears-kw", kw)
+}
+
+///|
+/// Renders an inline clickable dictionary term inside prose.
+pub fn prose_term_button(
+  label : String,
+  deprecated~ : Bool,
+  on_click~ : @cmd.Cmd,
+) -> @html.Html {
+  @html.button(
+    class=if deprecated { "mc-dict-term deprecated" } else { "mc-dict-term" },
+    on_click~,
+    label,
+  )
+}
+
+///|
+/// Renders a collapsible secondary left sidebar (or its collapsed vertical rail)
+/// paired with its draggable vertical splitter when expanded.
+pub fn secondary_sidebar_pane(
+  shown~ : Bool,
+  title~ : String,
+  count~ : String,
+  splitter~ : @html.Html,
+  on_toggle~ : @cmd.Cmd,
+  header_extras~ : Array[@html.Html],
+  body~ : Array[@html.Html],
+) -> @html.Html {
+  if !shown {
+    return collapsed_left_rail(title~, on_expand=on_toggle)
+  }
+  let aside_children : Array[@html.Html] = [
+    secondary_pane_header(
+      title~,
+      count~,
+      on_collapse=on_toggle,
+      extras=header_extras,
+    ),
+  ]
+  for child in body {
+    aside_children.push(child)
+  }
+  @html.fragment([
+    @html.aside(class="mc-review-outline", aside_children),
+    splitter,
+  ])
+}
+
+///|
+/// Renders a collapsible right companion panel (or its collapsed vertical rail).
+pub fn companion_panel(
+  shown~ : Bool,
+  title~ : String,
+  on_expand~ : @cmd.Cmd,
+  content~ : Array[@html.Html],
+) -> @html.Html {
+  if !shown {
+    collapsed_right_rail(title~, on_expand~)
+  } else {
+    @html.aside(class="mc-review-companion", content)
+  }
+}
+
+///|
+/// Shared inline style for main area section titles.
+pub let title_style : String = "margin:0;font-size:1.125rem;line-height:1.625rem;font-weight:600;overflow-wrap:anywhere"
+
+///|
+/// Shared inline style for secondary body copy.
+pub let text_style : String = "margin:0;color:var(--rui-muted-foreground);font-size:0.875rem;line-height:1.375rem;text-wrap:pretty"

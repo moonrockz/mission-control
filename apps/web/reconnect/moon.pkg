@@ -1,0 +1,11 @@
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonbit-community/rui",
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// `apps/web/moon.mod` restricts the web UI module to JavaScript.
+
+supported_targets = "js"

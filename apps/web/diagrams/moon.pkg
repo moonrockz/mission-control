@@ -1,0 +1,17 @@
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonbitlang/core/debug",
+  "moonrockz/diagrams" @diagrams_core,
+  "moonrockz/diagrams-bpmn" @diagrams_bpmn,
+  "moonrockz/diagrams-mermaid" @diagrams_mermaid,
+  "moonrockz/diagrams-plantuml" @diagrams_plantuml,
+  "moonrockz/diagrams-svg" @diagrams_svg,
+  "moonrockz/diagrams-svg/theme" @diagrams_theme,
+  "moonrockz/diagrams/render" @diagrams_render,
+  "moonrockz/mission-control-web/theme",
+}
+
+// `apps/web/moon.mod` restricts the web UI module to JavaScript.
+
+supported_targets = "js"

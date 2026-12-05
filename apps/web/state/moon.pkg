@@ -1,0 +1,18 @@
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/diagrams",
+  "moonrockz/mission-control-web/reconnect",
+  "moonrockz/mission-control-web/theme",
+  "moonrockz/mission-control-web/ui",
+}
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts" @contracts,
+} for "wbtest"
+
+// `apps/web/moon.mod` restricts the web UI module to JavaScript.
+
+supported_targets = "js"

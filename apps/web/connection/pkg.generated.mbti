@@ -1,0 +1,69 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-web/connection"
+
+import {
+  "moonbit-community/proton_client",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/sub",
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-web/state",
+}
+
+// Values
+pub fn ask_desktop_folder((@state.Msg) -> Unit) -> Unit
+
+pub async fn check_session(String, ViewKey) -> SessionCheck
+
+pub fn end_connection_cmd(Connection) -> @cmd.Cmd
+
+pub fn failure_text(@proton_client.ClientFailure) -> String
+
+pub fn retry_delay(Int32) -> Int32
+
+pub fn run_connection_cmd(Connection, @cmd.Emit[@state.Msg]) -> @cmd.Cmd
+
+pub fn server_subscriptions(Connection, @cmd.Emit[@state.Msg]) -> @sub.Sub
+
+pub fn start_server_call(@state.ServerCall, Connection, (@state.Msg) -> Unit) -> Unit
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ViewKeyError {
+  Empty
+  NotUrlSafe
+  TooLong
+}
+pub fn ViewKeyError::equal(Self, Self) -> Bool
+pub fn ViewKeyError::not_equal(Self, Self) -> Bool
+pub fn ViewKeyError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+pub struct Connection {
+  client : @proton_client.Client
+  run : async ((@state.ConnectionState) -> Unit) -> Unit
+  stopped : () -> Unit
+}
+pub fn Connection::to_hub(String, ViewKey, async () -> SessionCheck) -> Self
+pub fn Connection::without_key() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionCheck {
+  Valid
+  Invalid
+  NoAnswer
+}
+pub fn SessionCheck::equal(Self, Self) -> Bool
+pub fn SessionCheck::not_equal(Self, Self) -> Bool
+pub fn SessionCheck::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type ViewKey
+pub fn ViewKey::ViewKey(String) -> Self raise ViewKeyError
+pub fn ViewKey::equal(Self, Self) -> Bool
+pub fn ViewKey::not_equal(Self, Self) -> Bool
+pub fn ViewKey::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+pub using @state {type ConnectionState}
+
+// Traits
