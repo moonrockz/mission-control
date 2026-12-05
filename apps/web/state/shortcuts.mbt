@@ -167,7 +167,7 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(DiagramOverlayClosed)
         } else if self.settings is Open(_) {
           Some(CloseSettings)
-        } else if self.live_inspector_open {
+        } else if self.is_live_inspector_open() {
           Some(CloseLiveInspector)
         } else if self.active_mockup().inspector_open() {
           Some(CloseInspector)

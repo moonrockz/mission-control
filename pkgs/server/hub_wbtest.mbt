@@ -278,21 +278,26 @@ async test "connected view receives live diagnostic_recorded push events on RPC 
       let id = view.start("app:app_info", {})
       let diag = view.next_diagnostic()
       assert_eq(diag.source, RpcCommand)
-      assert_eq(diag.name, "app_info")
+      assert_eq(diag.name.as_str(), "app_info")
       assert_eq(diag.ok, true)
       assert_true(view.reply(id) is Ok(_))
-      // Querying list_diagnostics works over the hub and reports active_views == 1.
+      // Querying list_diagnostics works over the hub and reports active_views == 1,
+      // plus records launch-link session redemption without exposing the token.
       guard view.call("app:list_diagnostics", {}) is Ok(raw) else {
         fail("expected list_diagnostics snapshot")
       }
       let snap : @app.DiagnosticsSnapshot = @json.from_json(raw)
-      assert_eq(snap.active_views, 1)
-      assert_true(snap.entries.iter().any(e => e.name == "app_info"))
+      assert_eq(snap.active_views.to_int(), 1)
+      assert_true(snap.entries.iter().any(e => e.name.as_str() == "app_info"))
+      assert_true(
+        snap.entries.iter().any(e => e.name.as_str() == "session_redeemed"),
+      )
       assert_false(
         snap.entries
         .iter()
         .any(e => {
-          e.name == "list_diagnostics" || e.name == "diagnostic_recorded"
+          e.name.as_str() == "list_diagnostics" ||
+          e.name.as_str() == "diagnostic_recorded"
         }),
       )
     })

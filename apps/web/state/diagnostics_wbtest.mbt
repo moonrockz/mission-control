@@ -11,39 +11,58 @@ fn diag_entry(
   duration_ms~ : Int32? = Some(5),
   ok~ : Bool = true,
 ) -> @app.DiagnosticEntry {
+  let diag_id = @app.DiagnosticId(id) catch { _ => abort("bad diag id") }
   let timestamp_ms = @app.UnixMillis(ts) catch { _ => abort("bad ts") }
-  { id, timestamp_ms, source, severity, name, summary, duration_ms, ok, }
+  let diag_name = @app.DiagnosticName::sanitized(name)
+  let duration = duration_ms.map(ms => {
+    @app.DiagnosticDuration(ms) catch {
+      _ => abort("bad duration")
+    }
+  })
+  {
+    id: diag_id,
+    timestamp_ms,
+    source,
+    severity,
+    name: diag_name,
+    summary,
+    duration_ms: duration,
+    ok,
+  }
 }
 
 ///|
 test "ClientDiagnosticLog enforces bounded capacity and monotonic sequence IDs" {
-  let mut log = ClientDiagnosticLog::empty(capacity=3)
-  assert_eq(log.capacity(), 3)
+  let cap = @app.DiagnosticCapacity(3) catch { _ => abort("bad cap") }
+  let mut log = ClientDiagnosticLog::ClientDiagnosticLog(capacity=cap)
+  assert_eq(log.capacity().to_int(), 3)
   assert_eq(log.entries().length(), 0)
   for i in 1..<=5 {
+    let ts = @app.UnixMillis(i.to_int64() * 10L) catch { _ => abort("bad ts") }
     log = log.record(
-      timestamp_ms=i.to_int64() * 10L,
+      at=ts,
       source=ClientAction,
       severity=Info,
-      name="action.\{i}",
+      name=@app.DiagnosticName::sanitized("action.\{i}"),
       summary="Entry \{i}",
     )
   }
   assert_eq(log.entries().length(), 3)
-  assert_eq(log.entries()[0].id, 3L)
-  assert_eq(log.entries()[1].id, 4L)
-  assert_eq(log.entries()[2].id, 5L)
+  assert_eq(log.entries()[0].id.to_int64(), 3L)
+  assert_eq(log.entries()[1].id.to_int64(), 4L)
+  assert_eq(log.entries()[2].id.to_int64(), 5L)
   // Clearing keeps sequence monotonicity.
   let cleared = log.clear()
   assert_eq(cleared.entries().length(), 0)
+  let ts6 = @app.UnixMillis(60L) catch { _ => abort("bad ts") }
   let next = cleared.record(
-    timestamp_ms=60L,
+    at=ts6,
     source=ClientAction,
     severity=Info,
-    name="action.6",
+    name=@app.DiagnosticName::sanitized("action.6"),
     summary="After clear",
   )
-  assert_eq(next.entries()[0].id, 6L)
+  assert_eq(next.entries()[0].id.to_int64(), 6L)
 }
 
 ///|
@@ -59,8 +78,12 @@ test "opening Diagnostics fetches server snapshot, merges live push, deduplicate
   let snap : @app.DiagnosticsSnapshot = {
     instance: inst,
     version: ver,
-    active_views: 2,
-    capacity: 200,
+    active_views: @app.ViewCount(2) catch {
+      _ => abort("bad views")
+    },
+    capacity: @app.DiagnosticCapacity(200) catch {
+      _ => abort("bad cap")
+    },
     entries: [
       diag_entry(
         1L,
@@ -80,7 +103,7 @@ test "opening Diagnostics fetches server snapshot, merges live push, deduplicate
   }
   view.reply("list_diagnostics", snap)
   assert_false(view.model.diagnostics.loading)
-  assert_eq(view.model.diagnostics.active_views, 2)
+  assert_eq(view.model.diagnostics.active_views.to_int(), 2)
   assert_eq(view.model.diagnostics.server_entries.length(), 2)
 
   // Live push appends new entry and deduplicates repeated IDs.
@@ -103,7 +126,7 @@ test "opening Diagnostics fetches server snapshot, merges live push, deduplicate
   view.send(DiagnosticsFilterChosen(Errors))
   let err_rows = view.model.diagnostics.visible_rows()
   assert_eq(err_rows.length(), 1)
-  assert_eq(err_rows[0].entry.name, "add_project")
+  assert_eq(err_rows[0].entry.name.as_str(), "add_project")
 
   // Search narrows rows case-insensitively.
   view.send(DiagnosticsFilterChosen(All))
@@ -114,7 +137,7 @@ test "opening Diagnostics fetches server snapshot, merges live push, deduplicate
   // Pausing freezes visible rows while live events keep accumulating underneath.
   let count_before_pause = view.model.diagnostics.visible_rows().length()
   view.send(DiagnosticsPauseToggled)
-  assert_true(view.model.diagnostics.paused)
+  assert_true(view.model.diagnostics.is_paused())
   view.send(
     DiagnosticRecorded(
       diag_entry(4L, 1030L, source=ServerEvent, name="projects_changed"),
@@ -123,7 +146,7 @@ test "opening Diagnostics fetches server snapshot, merges live push, deduplicate
   assert_eq(view.model.diagnostics.server_entries.length(), 4)
   assert_eq(view.model.diagnostics.visible_rows().length(), count_before_pause)
   view.send(DiagnosticsPauseToggled)
-  assert_false(view.model.diagnostics.paused)
+  assert_false(view.model.diagnostics.is_paused())
   assert_eq(
     view.model.diagnostics.visible_rows().length(),
     count_before_pause + 1,
@@ -160,7 +183,7 @@ test "Diagnostics toggle stays enabled when disconnected or stopped and never le
   view.send(ReconnectSubmitted)
   view.send(ReconnectFailed("That access code is not valid."))
   for row in view.model.diagnostics.visible_rows() {
-    assert_false(row.entry.name.contains(secret_code))
+    assert_false(row.entry.name.as_str().contains(secret_code))
     assert_false(row.entry.summary.contains(secret_code))
   }
 }

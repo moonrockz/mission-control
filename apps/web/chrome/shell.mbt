@@ -510,8 +510,9 @@ fn shell_project_view(
   ])
   let inspector = if model.perspective != Review &&
     model.perspective != Knowledge {
-    match (model.live_inspector_open, model.active_live_intent()) {
-      (true, Some(intent)) => live_change_inspector(model, intent, emit)
+    match (model.live_inspector_item_id(), model.active_live_intent()) {
+      (Some(item_id), Some(intent)) =>
+        live_change_inspector(model, intent, item_id, emit)
       _ =>
         if ws.inspector_open() {
           floating_inspector(ws, emit)
@@ -706,11 +707,9 @@ fn floating_inspector(
 fn live_change_inspector(
   model : Model,
   intent : @app.WorkspaceIntent,
+  selected_id : String,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  guard model.selected_live_intent is Some(selected_id) else {
-    return @html.nothing
-  }
   guard intent.items.iter().find_first(item => item.id == selected_id)
     is Some(item) else {
     return @html.nothing

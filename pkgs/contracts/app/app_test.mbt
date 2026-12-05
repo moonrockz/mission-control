@@ -1172,35 +1172,35 @@ test "diagnostics snapshot and entries round-trip and reject invalid values" {
   let snapshot : @app.DiagnosticsSnapshot = {
     instance: @app.InstanceName("stable"),
     version: @contracts.version(),
-    active_views: 2,
-    capacity: 200,
+    active_views: @app.ViewCount(2),
+    capacity: @app.DiagnosticCapacity::default(),
     entries: [
       {
-        id: 1L,
+        id: @app.DiagnosticId(1L),
         timestamp_ms: @app.UnixMillis(1_700_000_000_000L),
         source: RpcCommand,
         severity: Info,
-        name: "list_projects",
+        name: @app.DiagnosticName("list_projects"),
         summary: "ok",
-        duration_ms: Some(4),
+        duration_ms: Some(@app.DiagnosticDuration(4)),
         ok: true,
       },
       {
-        id: 2L,
+        id: @app.DiagnosticId(2L),
         timestamp_ms: @app.UnixMillis(1_700_000_000_120L),
         source: AuthSession,
         severity: Error,
-        name: "session_rejected",
+        name: @app.DiagnosticName("session_rejected"),
         summary: "Invalid or expired access code or token",
         duration_ms: None,
         ok: false,
       },
       {
-        id: 3L,
+        id: @app.DiagnosticId(3L),
         timestamp_ms: @app.UnixMillis(1_700_000_000_250L),
         source: ServerEvent,
         severity: Warn,
-        name: "workspaces_changed",
+        name: @app.DiagnosticName("workspaces_changed"),
         summary: "Published workspaces_changed",
         duration_ms: None,
         ok: true,
@@ -1213,7 +1213,67 @@ test "diagnostics snapshot and entries round-trip and reject invalid values" {
   assert_eq(decoded, snapshot)
   assert_true(@app.server_commands.contains("list_diagnostics"))
   assert_eq(@app.diagnostic_recorded.name(), "diagnostic_recorded")
-  // Reject invalid capacity (<= 0), negative active_views, non-positive id, and negative duration.
+  // Boundary checks for smart constructors.
+  assert_eq(@app.DiagnosticId(1L).to_int64(), 1L)
+  let bad_id_ctor : @app.DiagnosticIdError? = try {
+    ignore(@app.DiagnosticId(0L))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(bad_id_ctor, Some(@app.NonPositiveId(0L)))
+  assert_eq(@app.DiagnosticDuration(0).to_int(), 0)
+  let bad_dur_ctor : @app.DiagnosticDurationError? = try {
+    ignore(@app.DiagnosticDuration(-1))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(bad_dur_ctor, Some(@app.NegativeDuration(-1)))
+  assert_eq(@app.DiagnosticCapacity(1).to_int(), 1)
+  let bad_cap_ctor : @app.DiagnosticCapacityError? = try {
+    ignore(@app.DiagnosticCapacity(0))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(bad_cap_ctor, Some(@app.NonPositiveCapacity(0)))
+  assert_eq(@app.ViewCount(0).to_int(), 0)
+  let bad_views_ctor : @app.ViewCountError? = try {
+    ignore(@app.ViewCount(-1))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(bad_views_ctor, Some(@app.NegativeViewCount(-1)))
+  assert_eq(@app.DiagnosticName("  list_projects  ").as_str(), "list_projects")
+  let bad_name_empty : @app.DiagnosticNameError? = try {
+    ignore(@app.DiagnosticName("   "))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(bad_name_empty, Some(@app.EmptyName))
+  let bad_name_ctrl : @app.DiagnosticNameError? = try {
+    ignore(@app.DiagnosticName("bad\nname"))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_true(bad_name_ctrl is Some(@app.NameContainsControlChar(_)))
+  let bad_name_long : @app.DiagnosticNameError? = try {
+    ignore(@app.DiagnosticName("a".repeat(121)))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(bad_name_long, Some(@app.NameTooLong(121)))
+  assert_eq(
+    @app.DiagnosticName::sanitized("bad\nname\t1").as_str(),
+    "bad name 1",
+  )
+  assert_eq(@app.DiagnosticName::sanitized("   ").as_str(), "unknown")
+  // Reject invalid capacity (<= 0), negative active_views, non-positive id, negative duration, and multiline name via JSON.
   let bad_cap : @app.DiagnosticsSnapshot? = Some(
     @json.from_json(
       @json.parse(
@@ -1254,4 +1314,14 @@ test "diagnostics snapshot and entries round-trip and reject invalid values" {
     _ => None
   }
   assert_true(bad_dur is None)
+  let bad_name_json : @app.DiagnosticEntry? = Some(
+    @json.from_json(
+      @json.parse(
+        "{\"id\":1,\"timestamp_ms\":1000,\"source\":\"rpc_command\",\"severity\":\"info\",\"name\":\"a\\nb\",\"summary\":\"y\",\"ok\":true}",
+      ),
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(bad_name_json is None)
 }

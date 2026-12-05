@@ -26,7 +26,7 @@ fn pad3(n : Int64) -> String {
 fn format_diag_time(entry : @app.DiagnosticEntry) -> String {
   let ms = entry.timestamp_ms.to_int64()
   if ms < 1_000_000L {
-    "#\{entry.id}"
+    "#\{entry.id.to_int64()}"
   } else {
     let day_ms = ms % 86_400_000L
     let hours = day_ms / 3_600_000L
@@ -112,8 +112,9 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let rows = diag.visible_rows()
   let total = diag.total_count()
   let errors = diag.error_count()
-  let views_chip = if diag.active_views > 0 {
-    @html.span(class="mc-diag-meta", "\{diag.active_views} views")
+  let views_count = diag.active_views.to_int()
+  let views_chip = if views_count > 0 {
+    @html.span(class="mc-diag-meta", "\{views_count} views")
   } else {
     @html.nothing
   }
@@ -122,7 +123,8 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   } else {
     @html.nothing
   }
-  let paused_chip = if diag.paused {
+  let paused = diag.is_paused()
+  let paused_chip = if paused {
     @html.span(class="mc-diag-paused-pill", "Paused")
   } else {
     @html.nothing
@@ -167,7 +169,7 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       .map(row => {
         let entry = row.entry
         let duration_chip = match entry.duration_ms {
-          Some(ms) => @html.span(class="mc-diag-dur", "\{ms} ms")
+          Some(ms) => @html.span(class="mc-diag-dur", "\{ms.to_int()} ms")
           None => @html.nothing
         }
         @html.div(
@@ -191,7 +193,7 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
               class=source_badge_class(entry.source),
               diagnostic_source_label(entry.source),
             ),
-            @html.span(class="mc-diag-name", entry.name),
+            @html.span(class="mc-diag-name", entry.name.as_str()),
             duration_chip,
             @html.span(class="mc-diag-summary", entry.summary),
           ],
@@ -221,7 +223,7 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             id="mc-diag-pause",
             variant=Ghost,
             size=Sm,
-            title=if diag.paused {
+            title=if paused {
               "Resume live updates"
             } else {
               "Pause live updates"
@@ -229,14 +231,14 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             on_click=emit(DiagnosticsPauseToggled),
             [
               @assets.decorative_icon(
-                if diag.paused {
+                if paused {
                   Play
                 } else {
                   Pause
                 },
                 size=Sm,
               ),
-              @html.span(if diag.paused { "Resume" } else { "Pause" }),
+              @html.span(if paused { "Resume" } else { "Pause" }),
             ],
           ),
           @rui.button(

@@ -54,7 +54,7 @@ pub fn surface_mark() -> String
 
 pub fn sync_diagram_pan_cmd() -> @cmd.Cmd
 
-pub fn sync_sidebar_hover_cmd(@cmd.Emit[@state.Msg]) -> @cmd.Cmd
+pub fn sync_sidebar_hover_cmd(@cmd.Emit[@state.Msg], hover_active? : Bool) -> @cmd.Cmd
 
 pub fn sync_sidebar_splitter_cmd(@cmd.Emit[@state.Msg]) -> @cmd.Cmd
 

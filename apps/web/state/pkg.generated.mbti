@@ -37,8 +37,6 @@ pub fn concept_matches_filter(ConceptCard, NamedGraphFilter, String) -> Bool
 
 pub fn default_concept_card() -> ConceptCard
 
-pub let default_diagnostic_capacity : Int32
-
 pub let default_secondary_width : Int32
 
 pub let default_sidebar_width : Int32
@@ -413,13 +411,13 @@ pub fn ClauseFinding::to_repr(Self) -> @debug.Repr
 pub struct ClientDiagnosticLog {
   // private fields
 }
-pub fn ClientDiagnosticLog::capacity(Self) -> Int32
+pub fn ClientDiagnosticLog::ClientDiagnosticLog(capacity? : @app.DiagnosticCapacity) -> Self
+pub fn ClientDiagnosticLog::capacity(Self) -> @app.DiagnosticCapacity
 pub fn ClientDiagnosticLog::clear(Self) -> Self
-pub fn ClientDiagnosticLog::empty(capacity? : Int32) -> Self
 pub fn ClientDiagnosticLog::entries(Self) -> ReadOnlyArray[@app.DiagnosticEntry]
 pub fn ClientDiagnosticLog::equal(Self, Self) -> Bool
 pub fn ClientDiagnosticLog::not_equal(Self, Self) -> Bool
-pub fn ClientDiagnosticLog::record(Self, timestamp_ms~ : Int64, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : String, summary~ : String, duration_ms? : Int32?, ok? : Bool) -> Self
+pub fn ClientDiagnosticLog::record(Self, at~ : @app.UnixMillis, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : @app.DiagnosticName, summary~ : String, duration_ms? : @app.DiagnosticDuration?, ok? : Bool) -> Self
 pub fn ClientDiagnosticLog::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -573,21 +571,21 @@ pub fn DiagnosticRow::to_repr(Self) -> @debug.Repr
 pub struct DiagnosticsState {
   open : Bool
   loading : Bool
-  paused : Bool
+  stream : DiagnosticsStream
   filter : DiagnosticFilter
   query : String
-  active_views : Int32
-  server_capacity : Int32
-  last_timestamp_ms : Int64
+  active_views : @app.ViewCount
+  server_capacity : @app.DiagnosticCapacity
+  last_timestamp : @app.UnixMillis
   server_entries : ReadOnlyArray[@app.DiagnosticEntry]
   client_log : ClientDiagnosticLog
-  frozen_rows : ReadOnlyArray[DiagnosticRow]?
 }
 pub fn DiagnosticsState::apply_snapshot(Self, @app.DiagnosticsSnapshot) -> Self
 pub fn DiagnosticsState::clear_client(Self) -> Self
 pub fn DiagnosticsState::equal(Self, Self) -> Bool
 pub fn DiagnosticsState::error_count(Self) -> Int32
 pub fn DiagnosticsState::initial() -> Self
+pub fn DiagnosticsState::is_paused(Self) -> Bool
 pub fn DiagnosticsState::merged_rows(Self) -> ReadOnlyArray[DiagnosticRow]
 pub fn DiagnosticsState::not_equal(Self, Self) -> Bool
 pub fn DiagnosticsState::record_client(Self, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : String, summary~ : String, ok? : Bool) -> Self
@@ -596,6 +594,15 @@ pub fn DiagnosticsState::to_repr(Self) -> @debug.Repr
 pub fn DiagnosticsState::toggle_pause(Self) -> Self
 pub fn DiagnosticsState::total_count(Self) -> Int32
 pub fn DiagnosticsState::visible_rows(Self) -> ReadOnlyArray[DiagnosticRow]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticsStream {
+  Live
+  Paused(ReadOnlyArray[DiagnosticRow])
+}
+pub fn DiagnosticsStream::equal(Self, Self) -> Bool
+pub fn DiagnosticsStream::not_equal(Self, Self) -> Bool
+pub fn DiagnosticsStream::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Dialog {
@@ -902,6 +909,12 @@ pub fn KnowledgeView::not_equal(Self, Self) -> Bool
 pub fn KnowledgeView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LiveInspector {
+  LiveInspectorClosed
+  LiveInspectorOpen(item_id~ : String, trigger~ : FocusTarget)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LiveReviewTarget {
   ActiveChangePacket
   MainSpecifications
@@ -992,8 +1005,7 @@ pub struct Model {
   sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)]
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   selected_live_intent : String?
-  live_inspector_open : Bool
-  live_inspector_trigger : String?
+  live_inspector : LiveInspector
   live_review_target : LiveReviewTarget
   selected_live_doc : Int32
   review_change_picker_open : Bool
@@ -1057,9 +1069,11 @@ pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
 pub fn Model::is_default_workspace(Self, @app.ProjectId, @app.WorkspaceId) -> Bool
+pub fn Model::is_live_inspector_open(Self) -> Bool
 pub fn Model::is_open_multi_workspace(Self, @app.ProjectId) -> Bool
 pub fn Model::is_over(Self) -> Bool
 pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
+pub fn Model::live_inspector_item_id(Self) -> String?
 pub fn Model::not_equal(Self, Self) -> Bool
 pub fn Model::open_id(Self) -> @app.ProjectId?
 pub fn Model::open_project(Self) -> @app.Project?

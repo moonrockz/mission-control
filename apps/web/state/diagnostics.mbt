@@ -2,10 +2,6 @@
 // state for the in-app Diagnostics Monitor (DIAG-3).
 
 ///|
-/// Default maximum number of entries retained in each diagnostic ring buffer.
-pub let default_diagnostic_capacity : Int32 = 200
-
-///|
 /// Maximum character length kept in a client diagnostic entry summary.
 let max_client_summary_chars : Int32 = 240
 
@@ -92,6 +88,22 @@ pub extend DiagnosticRow with Eq::{equal, not_equal}
 pub extend DiagnosticRow with @debug.Debug::{to_repr}
 
 ///|
+/// Live vs paused stream display mode for the Diagnostics Monitor.
+/// Using a discriminated union makes inconsistent `(paused, frozen_rows)` pairs
+/// unrepresentable.
+#derive(Eq, Debug)
+pub(all) enum DiagnosticsStream {
+  Live
+  Paused(ReadOnlyArray[DiagnosticRow])
+}
+
+///|
+pub extend DiagnosticsStream with Eq::{equal, not_equal}
+
+///|
+pub extend DiagnosticsStream with @debug.Debug::{to_repr}
+
+///|
 /// Truncates overly long summaries so single entries cannot bloat memory or layout.
 fn truncate_client_summary(text : String) -> String {
   let buf = StringBuilder()
@@ -111,8 +123,8 @@ fn truncate_client_summary(text : String) -> String {
 /// Pure immutable bounded ring buffer for client-side UI diagnostic events.
 #derive(Eq, Debug)
 pub struct ClientDiagnosticLog {
-  priv capacity : Int32
-  priv next_id : Int64
+  priv capacity : @app.DiagnosticCapacity
+  priv next_id : @app.DiagnosticId
   priv entries : ReadOnlyArray[@app.DiagnosticEntry]
 }
 
@@ -123,17 +135,18 @@ pub extend ClientDiagnosticLog with Eq::{equal, not_equal}
 pub extend ClientDiagnosticLog with @debug.Debug::{to_repr}
 
 ///|
-/// Creates an empty client diagnostic ring buffer with bounded positive capacity.
-pub fn ClientDiagnosticLog::empty(
-  capacity~ : Int32 = default_diagnostic_capacity,
+/// Creates an empty client diagnostic ring buffer with a validated positive capacity.
+pub fn ClientDiagnosticLog::ClientDiagnosticLog(
+  capacity~ : @app.DiagnosticCapacity = @app.DiagnosticCapacity::default(),
 ) -> ClientDiagnosticLog {
-  let bounded = if capacity < 1 { 1 } else { capacity }
-  { capacity: bounded, next_id: 1L, entries: [], }
+  { capacity, next_id: @app.DiagnosticId::first(), entries: [], }
 }
 
 ///|
 /// Returns the configured maximum number of retained client entries.
-pub fn ClientDiagnosticLog::capacity(self : ClientDiagnosticLog) -> Int32 {
+pub fn ClientDiagnosticLog::capacity(
+  self : ClientDiagnosticLog,
+) -> @app.DiagnosticCapacity {
   self.capacity
 }
 
@@ -149,21 +162,17 @@ pub fn ClientDiagnosticLog::entries(
 /// Appends one client diagnostic entry and evicts the oldest entries beyond capacity.
 pub fn ClientDiagnosticLog::record(
   self : ClientDiagnosticLog,
-  timestamp_ms~ : Int64,
+  at~ : @app.UnixMillis,
   source~ : @app.DiagnosticSource,
   severity~ : @app.DiagnosticSeverity,
-  name~ : String,
+  name~ : @app.DiagnosticName,
   summary~ : String,
-  duration_ms~ : Int32? = None,
+  duration_ms~ : @app.DiagnosticDuration? = None,
   ok~ : Bool = true,
 ) -> ClientDiagnosticLog {
-  let clamped_ts = if timestamp_ms < 0L { 0L } else { timestamp_ms }
-  let ts = @app.UnixMillis(clamped_ts) catch {
-    _ => abort("unreachable: clamped non-negative UnixMillis")
-  }
   let entry : @app.DiagnosticEntry = {
     id: self.next_id,
-    timestamp_ms: ts,
+    timestamp_ms: at,
     source,
     severity,
     name,
@@ -172,7 +181,7 @@ pub fn ClientDiagnosticLog::record(
     ok,
   }
   let next_entries : Array[@app.DiagnosticEntry] = []
-  let keep_existing = self.capacity - 1
+  let keep_existing = self.capacity.to_int() - 1
   let start = if self.entries.length() > keep_existing {
     self.entries.length() - keep_existing
   } else {
@@ -184,7 +193,7 @@ pub fn ClientDiagnosticLog::record(
   next_entries.push(entry)
   {
     capacity: self.capacity,
-    next_id: self.next_id + 1L,
+    next_id: self.next_id.next(),
     entries: ReadOnlyArray::from_array(next_entries),
   }
 }
@@ -203,15 +212,14 @@ pub fn ClientDiagnosticLog::clear(
 pub struct DiagnosticsState {
   open : Bool
   loading : Bool
-  paused : Bool
+  stream : DiagnosticsStream
   filter : DiagnosticFilter
   query : String
-  active_views : Int32
-  server_capacity : Int32
-  last_timestamp_ms : Int64
+  active_views : @app.ViewCount
+  server_capacity : @app.DiagnosticCapacity
+  last_timestamp : @app.UnixMillis
   server_entries : ReadOnlyArray[@app.DiagnosticEntry]
   client_log : ClientDiagnosticLog
-  frozen_rows : ReadOnlyArray[DiagnosticRow]?
 }
 
 ///|
@@ -226,16 +234,21 @@ pub fn DiagnosticsState::initial() -> DiagnosticsState {
   {
     open: false,
     loading: false,
-    paused: false,
+    stream: Live,
     filter: All,
     query: "",
-    active_views: 0,
-    server_capacity: default_diagnostic_capacity,
-    last_timestamp_ms: 0L,
+    active_views: @app.ViewCount::zero(),
+    server_capacity: @app.DiagnosticCapacity::default(),
+    last_timestamp: @app.UnixMillis::zero(),
     server_entries: [],
-    client_log: ClientDiagnosticLog::empty(),
-    frozen_rows: None,
+    client_log: ClientDiagnosticLog(),
   }
+}
+
+///|
+/// Reports whether the Diagnostics Monitor view is currently paused on a frozen snapshot.
+pub fn DiagnosticsState::is_paused(self : DiagnosticsState) -> Bool {
+  self.stream is Paused(_)
 }
 
 ///|
@@ -267,23 +280,18 @@ pub fn DiagnosticsState::apply_snapshot(
   self : DiagnosticsState,
   snapshot : @app.DiagnosticsSnapshot,
 ) -> DiagnosticsState {
-  let cap = if snapshot.capacity < 1 {
-    default_diagnostic_capacity
-  } else {
-    snapshot.capacity
-  }
+  let cap = snapshot.capacity.to_int()
   let start = if snapshot.entries.length() > cap {
     snapshot.entries.length() - cap
   } else {
     0
   }
   let bounded : Array[@app.DiagnosticEntry] = []
-  let mut max_ts = self.last_timestamp_ms
+  let mut max_ts = self.last_timestamp
   for i in start..<snapshot.entries.length() {
     let entry = snapshot.entries[i]
-    let ts = entry.timestamp_ms.to_int64()
-    if ts > max_ts {
-      max_ts = ts
+    if entry.timestamp_ms > max_ts {
+      max_ts = entry.timestamp_ms
     }
     bounded.push(entry)
   }
@@ -291,8 +299,8 @@ pub fn DiagnosticsState::apply_snapshot(
     ..self,
     loading: false,
     active_views: snapshot.active_views,
-    server_capacity: cap,
-    last_timestamp_ms: max_ts,
+    server_capacity: snapshot.capacity,
+    last_timestamp: max_ts,
     server_entries: ReadOnlyArray::from_array(bounded),
   }
 }
@@ -307,11 +315,7 @@ pub fn DiagnosticsState::record_server(
   if self.server_entries.iter().any(existing => existing.id == entry.id) {
     return self
   }
-  let cap = if self.server_capacity < 1 {
-    default_diagnostic_capacity
-  } else {
-    self.server_capacity
-  }
+  let cap = self.server_capacity.to_int()
   let next_entries : Array[@app.DiagnosticEntry] = []
   let keep_existing = cap - 1
   let start = if self.server_entries.length() > keep_existing {
@@ -323,15 +327,14 @@ pub fn DiagnosticsState::record_server(
     next_entries.push(self.server_entries[i])
   }
   next_entries.push(entry)
-  let ts = entry.timestamp_ms.to_int64()
-  let max_ts = if ts > self.last_timestamp_ms {
-    ts
+  let max_ts = if entry.timestamp_ms > self.last_timestamp {
+    entry.timestamp_ms
   } else {
-    self.last_timestamp_ms
+    self.last_timestamp
   }
   {
     ..self,
-    last_timestamp_ms: max_ts,
+    last_timestamp: max_ts,
     server_entries: ReadOnlyArray::from_array(next_entries),
   }
 }
@@ -346,16 +349,16 @@ pub fn DiagnosticsState::record_client(
   summary~ : String,
   ok~ : Bool = true,
 ) -> DiagnosticsState {
-  let next_ts = self.last_timestamp_ms + 1L
+  let next_ts = self.last_timestamp.next()
   let client_log = self.client_log.record(
-    timestamp_ms=next_ts,
+    at=next_ts,
     source~,
     severity~,
-    name~,
+    name=@app.DiagnosticName::sanitized(name),
     summary~,
     ok~,
   )
-  { ..self, last_timestamp_ms: next_ts, client_log, }
+  { ..self, last_timestamp: next_ts, client_log, }
 }
 
 ///|
@@ -365,10 +368,10 @@ pub fn DiagnosticsState::merged_rows(
 ) -> ReadOnlyArray[DiagnosticRow] {
   let rows : Array[DiagnosticRow] = []
   for entry in self.server_entries {
-    rows.push({ key: "srv-\{entry.id}", origin: Server, entry, })
+    rows.push({ key: "srv-\{entry.id.to_int64()}", origin: Server, entry, })
   }
   for entry in self.client_log.entries() {
-    rows.push({ key: "cli-\{entry.id}", origin: Client, entry, })
+    rows.push({ key: "cli-\{entry.id.to_int64()}", origin: Client, entry, })
   }
   rows.sort_by((a, b) => {
     let ta = a.entry.timestamp_ms.to_int64()
@@ -424,10 +427,9 @@ pub fn DiagnosticsState::error_count(self : DiagnosticsState) -> Int32 {
 pub fn DiagnosticsState::toggle_pause(
   self : DiagnosticsState,
 ) -> DiagnosticsState {
-  if self.paused {
-    { ..self, paused: false, frozen_rows: None, }
-  } else {
-    { ..self, paused: true, frozen_rows: Some(self.merged_rows()), }
+  match self.stream {
+    Live => { ..self, stream: Paused(self.merged_rows()), }
+    Paused(_) => { ..self, stream: Live, }
   }
 }
 
@@ -436,11 +438,11 @@ pub fn DiagnosticsState::toggle_pause(
 pub fn DiagnosticsState::clear_client(
   self : DiagnosticsState,
 ) -> DiagnosticsState {
-  let frozen_rows = match self.frozen_rows {
-    Some(rows) => Some(rows.filter(row => row.origin is Server))
-    None => None
+  let stream : DiagnosticsStream = match self.stream {
+    Live => Live
+    Paused(rows) => Paused(rows.filter(row => row.origin is Server))
   }
-  { ..self, client_log: self.client_log.clear(), frozen_rows, }
+  { ..self, client_log: self.client_log.clear(), stream, }
 }
 
 ///|
@@ -449,9 +451,9 @@ pub fn DiagnosticsState::clear_client(
 pub fn DiagnosticsState::visible_rows(
   self : DiagnosticsState,
 ) -> ReadOnlyArray[DiagnosticRow] {
-  let source_rows = match (self.paused, self.frozen_rows) {
-    (true, Some(frozen)) => frozen
-    _ => self.merged_rows()
+  let source_rows = match self.stream {
+    Paused(frozen) => frozen
+    Live => self.merged_rows()
   }
   let q = lower_case(self.query.trim().to_owned())
   source_rows.filter(row => {
@@ -459,7 +461,7 @@ pub fn DiagnosticsState::visible_rows(
     if q.is_empty() {
       return true
     }
-    lower_case(row.entry.name).contains(q) ||
+    lower_case(row.entry.name.as_str()).contains(q) ||
     lower_case(row.entry.summary).contains(q) ||
     lower_case(diagnostic_source_label(row.entry.source)).contains(q)
   })

@@ -194,14 +194,14 @@ fn App::record_diagnostic(
   severity~ : @app.DiagnosticSeverity,
   name~ : String,
   summary~ : String,
-  duration_ms~ : Int32? = None,
+  duration_ms~ : @app.DiagnosticDuration? = None,
   ok~ : Bool = true,
 ) -> Unit {
   guard !@core.is_diagnostic_self_traffic(name) else { return }
   let (next, entry) = self.diagnostics.record(
     source~,
     severity~,
-    name~,
+    name=@app.DiagnosticName::sanitized(name),
     summary~,
     duration_ms~,
     ok~,
@@ -241,10 +241,13 @@ fn App::emit_domain_event(
 ///|
 /// Returns the server's recent redacted diagnostic snapshot.
 fn App::list_diagnostics(self : App) -> @app.DiagnosticsSnapshot {
+  let active_views = @app.ViewCount((self.view_count)()) catch {
+    _ => @app.ViewCount::zero()
+  }
   self.diagnostics.snapshot(
     instance=self.folder.name(),
     version=self.version,
-    active_views=(self.view_count)(),
+    active_views~,
   )
 }
 
@@ -257,7 +260,9 @@ async fn App::call(self : App, name : String, request : Json) -> Json {
     Some(operation) =>
       try (operation.run)(self, request) catch {
         Refusal(message) as err => {
-          let elapsed = ((self.diagnostic_now)().to_int64() - started.to_int64()).to_int()
+          let elapsed = @app.DiagnosticDuration::of_elapsed(
+            (self.diagnostic_now)().to_int64() - started.to_int64(),
+          )
           self.record_diagnostic(
             source=RpcCommand,
             severity=Warn,
@@ -269,7 +274,9 @@ async fn App::call(self : App, name : String, request : Json) -> Json {
           raise err
         }
         BadRequest(message) as err => {
-          let elapsed = ((self.diagnostic_now)().to_int64() - started.to_int64()).to_int()
+          let elapsed = @app.DiagnosticDuration::of_elapsed(
+            (self.diagnostic_now)().to_int64() - started.to_int64(),
+          )
           self.record_diagnostic(
             source=RpcCommand,
             severity=Error,
@@ -281,7 +288,9 @@ async fn App::call(self : App, name : String, request : Json) -> Json {
           raise err
         }
         err => {
-          let elapsed = ((self.diagnostic_now)().to_int64() - started.to_int64()).to_int()
+          let elapsed = @app.DiagnosticDuration::of_elapsed(
+            (self.diagnostic_now)().to_int64() - started.to_int64(),
+          )
           self.record_diagnostic(
             source=RpcCommand,
             severity=Error,
@@ -294,7 +303,9 @@ async fn App::call(self : App, name : String, request : Json) -> Json {
         }
       } noraise {
         result => {
-          let elapsed = ((self.diagnostic_now)().to_int64() - started.to_int64()).to_int()
+          let elapsed = @app.DiagnosticDuration::of_elapsed(
+            (self.diagnostic_now)().to_int64() - started.to_int64(),
+          )
           self.record_diagnostic(
             source=RpcCommand,
             severity=Info,

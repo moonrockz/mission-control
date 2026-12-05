@@ -213,7 +213,7 @@ pub fn live_view(
             )
             let selected = item.id == selected_id
             let trigger_id = @state.live_item_trigger_id(Build, Board, item.id)
-            let is_expanded = selected && model.live_inspector_open
+            let is_expanded = selected && model.is_live_inspector_open()
             @html.button(
               id=trigger_id,
               class=if selected {

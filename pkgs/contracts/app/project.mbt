@@ -358,6 +358,18 @@ pub fn UnixMillis::UnixMillis(
 }
 
 ///|
+/// Returns the Unix epoch (`0L`).
+pub fn UnixMillis::zero() -> UnixMillis {
+  { value: 0L, }
+}
+
+///|
+/// Returns the next millisecond (`self + 1`).
+pub fn UnixMillis::next(self : UnixMillis) -> UnixMillis {
+  { value: self.value + 1L, }
+}
+
+///|
 pub fn UnixMillis::to_int64(self : UnixMillis) -> Int64 {
   self.value
 }

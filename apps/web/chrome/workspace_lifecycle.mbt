@@ -349,6 +349,26 @@ fn workspace_lifecycle_error(phase : WorkspaceDialogPhase) -> @html.Html {
 }
 
 ///|
+fn workspace_input_attrs(described_by_error : Bool) -> @html.Attrs {
+  let base = @html.Attrs::build().spellcheck(false).autocapitalize("off")
+  if described_by_error {
+    base.aria_describedby("ws-lifecycle-error")
+  } else {
+    base
+  }
+}
+
+///|
+fn workspace_checkbox_attrs(busy : Bool, refused : Bool) -> @html.Attrs {
+  let base = @html.Attrs::build().disabled(busy)
+  if refused {
+    base.aria_describedby("ws-lifecycle-error")
+  } else {
+    base
+  }
+}
+
+///|
 fn workspace_lifecycle_form(
   state : WorkspaceDialogState,
   model : Model,
@@ -360,7 +380,9 @@ fn workspace_lifecycle_form(
   let error_node = workspace_lifecycle_error(state.phase)
   let on_submit = emit(WorkspaceDialogSubmitted)
   match state.kind {
-    CreateWorktree(project~, path~, branch~, start_point~) =>
+    CreateWorktree(project~, path~, branch~, start_point~) => {
+      let path_invalid = refused && path.trim().is_empty()
+      let branch_invalid = refused && branch.trim().is_empty()
       @html.form(on_submit~, [
         @rui.dialog_header(
           @rui.dialog_title(
@@ -375,7 +397,7 @@ fn workspace_lifecycle_form(
           "Create a new linked Git worktree for \{project.title}.",
         ),
         @html.div(style=["display:flex;flex-direction:column;gap:0.75rem"], [
-          @rui.field(invalid=refused && path.trim().is_empty(), [
+          @rui.field(invalid=path_invalid, [
             @rui.field_label(
               for_=workspace_dialog_primary_input_id,
               "Worktree folder path",
@@ -385,28 +407,30 @@ fn workspace_lifecycle_form(
               value=path,
               read_only=busy,
               required=true,
+              invalid=path_invalid,
               autofocus=true,
               auto_complete="off",
               placeholder="../\{project.name}-feature",
               on_input=@cmd.Emit(text => emit(WorkspaceDialogPathTyped(text))),
-              attrs=@html.Attrs::build().spellcheck(false).autocapitalize("off"),
+              attrs=workspace_input_attrs(refused),
               style=["font-family:var(--mc-mono)"],
             ),
             @rui.field_description(
               "Absolute path or path relative to the repository parent folder.",
             ),
           ]),
-          @rui.field(invalid=refused && branch.trim().is_empty(), [
+          @rui.field(invalid=branch_invalid, [
             @rui.field_label(for_="ws-create-branch", "Branch name"),
             @rui.input(
               id="ws-create-branch",
               value=branch,
               read_only=busy,
               required=true,
+              invalid=branch_invalid,
               auto_complete="off",
               placeholder="feat/my-change",
               on_input=@cmd.Emit(text => emit(WorkspaceDialogBranchTyped(text))),
-              attrs=@html.Attrs::build().spellcheck(false).autocapitalize("off"),
+              attrs=workspace_input_attrs(refused),
               style=["font-family:var(--mc-mono)"],
             ),
           ]),
@@ -424,7 +448,7 @@ fn workspace_lifecycle_form(
               on_input=@cmd.Emit(text => {
                 emit(WorkspaceDialogStartPointTyped(text))
               }),
-              attrs=@html.Attrs::build().spellcheck(false).autocapitalize("off"),
+              attrs=workspace_input_attrs(refused),
               style=["font-family:var(--mc-mono)"],
             ),
           ]),
@@ -445,6 +469,7 @@ fn workspace_lifecycle_form(
           ),
         ]),
       ])
+    }
     RenameBranch(workspace~, new_branch~, ..) =>
       @html.form(on_submit~, [
         @rui.dialog_header(
@@ -473,7 +498,7 @@ fn workspace_lifecycle_form(
               on_input=@cmd.Emit(text => {
                 emit(WorkspaceDialogNewBranchTyped(text))
               }),
-              attrs=@html.Attrs::build().spellcheck(false).autocapitalize("off"),
+              attrs=workspace_input_attrs(refused),
               style=["font-family:var(--mc-mono)"],
             ),
           ]),
@@ -506,7 +531,7 @@ fn workspace_lifecycle_form(
           workspace.path,
         ),
         @html.div(style=["display:flex;flex-direction:column;gap:0.75rem"], [
-          @rui.field([
+          @rui.field(invalid=refused, [
             @rui.field_label(
               for_=workspace_dialog_primary_input_id,
               "Target ref (optional)",
@@ -515,11 +540,12 @@ fn workspace_lifecycle_form(
               id=workspace_dialog_primary_input_id,
               value=target,
               read_only=busy,
+              invalid=refused,
               autofocus=true,
               auto_complete="off",
               placeholder="HEAD",
               on_input=@cmd.Emit(text => emit(WorkspaceDialogTargetTyped(text))),
-              attrs=@html.Attrs::build().spellcheck(false).autocapitalize("off"),
+              attrs=workspace_input_attrs(refused),
               style=["font-family:var(--mc-mono)"],
             ),
             @rui.field_description(
@@ -531,6 +557,7 @@ fn workspace_lifecycle_form(
               id="ws-reset-hard",
               input_type=Checkbox,
               checked=hard,
+              attrs=workspace_checkbox_attrs(busy, refused),
               on_change=@cmd.Emit(_ => emit(WorkspaceDialogHardToggled(!hard))),
             ),
             @html.span("Hard reset (discard uncommitted changes)"),
@@ -576,6 +603,7 @@ fn workspace_lifecycle_form(
               id="ws-delete-force",
               input_type=Checkbox,
               checked=force,
+              attrs=workspace_checkbox_attrs(busy, refused),
               on_change=@cmd.Emit(_ => emit(WorkspaceDialogForceToggled(!force))),
             ),
             @html.span("Force delete (discard uncommitted changes)"),

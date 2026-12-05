@@ -16,8 +16,6 @@ pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.Worksp
 
 pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem]) -> Inquiry[DomainWorkspaceSources]
 
-pub let default_diagnostic_capacity : Int32
-
 pub fn default_document_scorers() -> Array[&DocumentScorer]
 
 pub fn default_intent_adapters() -> Array[&@intent.IntentAdapter]
@@ -123,14 +121,6 @@ pub(all) suberror BaseFolderError {
   NotAbsolute(variable~ : String, value~ : String)
 }
 pub fn BaseFolderError::message(Self) -> String
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror DiagnosticCapacityError {
-  NonPositiveCapacity(Int32)
-}
-pub fn DiagnosticCapacityError::equal(Self, Self) -> Bool
-pub fn DiagnosticCapacityError::not_equal(Self, Self) -> Bool
-pub fn DiagnosticCapacityError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror DictionaryConceptError {
@@ -393,26 +383,17 @@ pub fn DerivedMetadata::or_else(Self, Self) -> Self
 pub fn DerivedMetadata::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-type DiagnosticCapacity
-pub fn DiagnosticCapacity::DiagnosticCapacity(Int32) -> Self raise DiagnosticCapacityError
-pub fn DiagnosticCapacity::default() -> Self
-pub fn DiagnosticCapacity::equal(Self, Self) -> Bool
-pub fn DiagnosticCapacity::not_equal(Self, Self) -> Bool
-pub fn DiagnosticCapacity::to_repr(Self) -> @debug.Repr
-pub fn DiagnosticCapacity::value(Self) -> Int32
-
-#derive(Eq, @debug.Debug)
 type DiagnosticLog
-pub fn DiagnosticLog::DiagnosticLog(capacity? : DiagnosticCapacity) -> Self
-pub fn DiagnosticLog::capacity(Self) -> Int32
+pub fn DiagnosticLog::DiagnosticLog(capacity? : @app.DiagnosticCapacity) -> Self
+pub fn DiagnosticLog::capacity(Self) -> @app.DiagnosticCapacity
 pub fn DiagnosticLog::entries(Self) -> ReadOnlyArray[@app.DiagnosticEntry]
 pub fn DiagnosticLog::equal(Self, Self) -> Bool
 pub fn DiagnosticLog::length(Self) -> Int32
-pub fn DiagnosticLog::next_id(Self) -> Int64
+pub fn DiagnosticLog::next_id(Self) -> @app.DiagnosticId
 pub fn DiagnosticLog::not_equal(Self, Self) -> Bool
-pub fn DiagnosticLog::record(Self, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : String, summary~ : String, duration_ms? : Int32?, ok? : Bool, at~ : @app.UnixMillis) -> (Self, @app.DiagnosticEntry)
+pub fn DiagnosticLog::record(Self, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : @app.DiagnosticName, summary~ : String, duration_ms? : @app.DiagnosticDuration?, ok? : Bool, at~ : @app.UnixMillis) -> (Self, @app.DiagnosticEntry)
 pub fn DiagnosticLog::record_auth(Self, AuthDiagnosticEvent, @app.UnixMillis) -> (Self, @app.DiagnosticEntry)
-pub fn DiagnosticLog::snapshot(Self, instance~ : @app.InstanceName, version~ : @mission-control-contracts.Version, active_views~ : Int32) -> @app.DiagnosticsSnapshot
+pub fn DiagnosticLog::snapshot(Self, instance~ : @app.InstanceName, version~ : @mission-control-contracts.Version, active_views~ : @app.ViewCount) -> @app.DiagnosticsSnapshot
 pub fn DiagnosticLog::to_repr(Self) -> @debug.Repr
 
 pub struct DictionaryHygieneScorer {

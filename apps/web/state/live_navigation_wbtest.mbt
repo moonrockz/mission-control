@@ -7,11 +7,15 @@ test "LiveIntentOpened opens inspector, re-opens after close, and CloseLiveInspe
   view.send(HashChanged(ProjectRoute(id(1))))
   let trigger = live_item_trigger_id(Plan, Board, "chg-audit")
 
-  // First click opens live inspector and records trigger ID.
+  // First click opens live inspector and records trigger target.
   view.send(LiveIntentOpened("chg-audit", trigger))
-  assert_true(view.model.live_inspector_open)
+  assert_true(view.model.is_live_inspector_open())
+  assert_eq(view.model.live_inspector_item_id(), Some("chg-audit"))
   assert_eq(view.model.selected_live_intent, Some("chg-audit"))
-  assert_eq(view.model.live_inspector_trigger, Some(trigger))
+  assert_eq(
+    view.model.live_inspector,
+    LiveInspectorOpen(item_id="chg-audit", trigger=LiveItemTrigger(trigger)),
+  )
 
   // Escape resolves to CloseLiveInspector when no modal dialog or Settings is open.
   assert_true(
@@ -19,32 +23,40 @@ test "LiveIntentOpened opens inspector, re-opens after close, and CloseLiveInspe
   )
   ignore(view.take_page())
   view.send(CloseLiveInspector)
-  assert_false(view.model.live_inspector_open)
-  assert_eq(view.model.live_inspector_trigger, None)
+  assert_false(view.model.is_live_inspector_open())
+  assert_eq(view.model.live_inspector, LiveInspectorClosed)
   assert_eq(view.take_page(), [Focus(LiveItemTrigger(trigger))])
 
   // Re-clicking the already selected item re-opens the inspector.
   view.send(LiveIntentOpened("chg-audit", trigger))
-  assert_true(view.model.live_inspector_open)
+  assert_true(view.model.is_live_inspector_open())
   assert_eq(view.model.selected_live_intent, Some("chg-audit"))
 }
 
 ///|
-test "LivePacketOpened jumps to Review at chosen document, records Back history, and overrides MainSpecifications" {
+test "LivePacketOpened and LiveSpecOpened jump to Review, record Back history, and close live inspector" {
   let view = connected_view()
   view.send(HashChanged(ProjectRoute(id(1))))
-  // Suppose Review previously viewed Main Specifications.
+  // Opening a Main Specification from Plan pushes Back history and switches to Review.
+  view.send(LiveSpecOpened(1))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.model.live_review_target, MainSpecifications)
+  assert_true(view.model.history.can_go_back())
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.perspective, Plan)
+  assert_false(view.model.is_live_inspector_open())
+
+  // Re-enter Main Specifications, then jump from Build via LivePacketOpened to verify override.
   view.send(LiveSpecOpened(1))
   assert_eq(view.model.live_review_target, MainSpecifications)
-  // Switch to Build and open live inspector for a change.
   view.send(ActionChosen(SetPerspective(Build)))
   let trigger = live_item_trigger_id(Build, Board, "chg-payments")
   view.send(LiveIntentOpened("chg-payments", trigger))
-  assert_true(view.model.live_inspector_open)
+  assert_true(view.model.is_live_inspector_open())
 
   // Selecting document index 2 (e.g., design.md) jumps atomically to Review.
   view.send(LivePacketOpened("chg-payments", 2))
-  assert_false(view.model.live_inspector_open)
+  assert_false(view.model.is_live_inspector_open())
   assert_eq(view.model.perspective, Review)
   assert_eq(view.model.live_review_target, ActiveChangePacket)
   assert_eq(view.model.selected_live_intent, Some("chg-payments"))
@@ -54,25 +66,38 @@ test "LivePacketOpened jumps to Review at chosen document, records Back history,
   // Back returns cleanly to Build with live inspector closed.
   view.send(ActionChosen(NavigateBack))
   assert_eq(view.model.perspective, Build)
-  assert_false(view.model.live_inspector_open)
+  assert_false(view.model.is_live_inspector_open())
 }
 
 ///|
-test "live inspector clears on perspective switch, Settings open, and terminal disconnect" {
+test "live inspector clears on perspective switch, Settings open, workspace fallback, project removal, and disconnect" {
   let view = connected_view()
   view.send(HashChanged(ProjectRoute(id(1))))
   let trigger = live_item_trigger_id(Plan, Board, "chg-1")
 
   view.send(LiveIntentOpened("chg-1", trigger))
   view.send(ActionChosen(SetPerspective(Build)))
-  assert_false(view.model.live_inspector_open)
+  assert_false(view.model.is_live_inspector_open())
 
   view.send(LiveIntentOpened("chg-1", trigger))
   view.send(ActionChosen(OpenSettings))
-  assert_false(view.model.live_inspector_open)
+  assert_false(view.model.is_live_inspector_open())
   view.send(CloseSettings)
 
+  // Workspace list becoming Empty clears any stale live inspector.
+  view.send(LiveIntentOpened("chg-1", trigger))
+  assert_true(view.model.is_live_inspector_open())
+  view.send(WorkspacesListed(id(1), @app.ProjectWorkspaces::Empty))
+  assert_false(view.model.is_live_inspector_open())
+
+  // Removing the active project clears any stale live inspector.
+  view.send(LiveIntentOpened("chg-1", trigger))
+  assert_true(view.model.is_live_inspector_open())
+  view.send(ProjectRemoved(id(1)))
+  assert_false(view.model.is_live_inspector_open())
+
+  view.send(HashChanged(ProjectRoute(id(2))))
   view.send(LiveIntentOpened("chg-1", trigger))
   view.send(ConnectionChanged(Restarted))
-  assert_false(view.model.live_inspector_open)
+  assert_false(view.model.is_live_inspector_open())
 }

@@ -103,7 +103,12 @@ pub fn update(
     .to_array()
   cmds.push(@browser.sync_studio_editor_cmd(next, emit))
   cmds.push(@browser.sync_sidebar_splitter_cmd(emit))
-  cmds.push(@browser.sync_sidebar_hover_cmd(emit))
+  cmds.push(
+    @browser.sync_sidebar_hover_cmd(
+      emit,
+      hover_active=next.sidebar_hover is Some(_),
+    ),
+  )
   cmds.push(@browser.sync_diagram_pan_cmd())
   (next, @cmd.batch(cmds))
 }

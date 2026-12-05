@@ -1503,24 +1503,28 @@ async test "list_diagnostics returns redacted RPC and event entries without self
       )
       assert_eq(pushed.length(), before_count)
       assert_eq(snap1, snap2)
-      assert_eq(snap1.active_views, 3)
-      assert_eq(snap1.capacity, @core.default_diagnostic_capacity)
+      assert_eq(snap1.active_views.to_int(), 3)
+      assert_eq(snap1.capacity, @app.DiagnosticCapacity::default())
       assert_eq(snap1.entries.length(), before_count)
       assert_eq(snap1.entries[0].source, RpcCommand)
-      assert_eq(snap1.entries[0].name, "list_projects")
-      assert_eq(snap1.entries[0].duration_ms, Some(7))
+      assert_eq(snap1.entries[0].name.as_str(), "list_projects")
+      assert_eq(
+        snap1.entries[0].duration_ms.map(@app.DiagnosticDuration::to_int),
+        Some(7),
+      )
       assert_eq(snap1.entries[0].ok, true)
-      assert_eq(snap1.entries[1].name, "add_project")
+      assert_eq(snap1.entries[1].name.as_str(), "add_project")
       assert_eq(snap1.entries[1].severity, Warn)
       assert_eq(snap1.entries[1].ok, false)
-      assert_eq(snap1.entries[2].name, "code_issued")
-      assert_eq(snap1.entries[3].name, "code_locked_out")
+      assert_eq(snap1.entries[2].name.as_str(), "code_issued")
+      assert_eq(snap1.entries[3].name.as_str(), "code_locked_out")
       assert_eq(snap1.entries[3].severity, Error)
       assert_false(
         snap1.entries
         .iter()
         .any(e => {
-          e.name == "list_diagnostics" || e.name == "diagnostic_recorded"
+          e.name.as_str() == "list_diagnostics" ||
+          e.name.as_str() == "diagnostic_recorded"
         }),
       )
     })

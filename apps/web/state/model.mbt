@@ -318,6 +318,15 @@ pub(all) enum LiveReviewTarget {
 }
 
 ///|
+/// Discriminated union representing the live Change & Gate Inspector sheet state.
+/// Makes impossible states (open without an item or focus-restore target) unrepresentable.
+#derive(Eq, Debug)
+pub(all) enum LiveInspector {
+  LiveInspectorClosed
+  LiveInspectorOpen(item_id~ : String, trigger~ : FocusTarget)
+}
+
+///|
 /// The state of one view.
 #derive(Eq, Debug)
 pub struct Model {
@@ -346,10 +355,8 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   /// Currently focused live intent item ID (when live OpenSpec items are loaded).
   selected_live_intent : String?
-  /// Whether the live Change & Gate Inspector sheet is open in Plan or Build.
-  live_inspector_open : Bool
-  /// Triggering card/row DOM element ID for focus restoration when closing the live inspector.
-  live_inspector_trigger : String?
+  /// Live Change & Gate Inspector sheet state in Plan or Build.
+  live_inspector : LiveInspector
   /// Whether Review is focused on an active change packet or Main Specifications.
   live_review_target : LiveReviewTarget
   /// Currently selected 0-based document index inside the focused live reading packet.
@@ -481,8 +488,7 @@ pub fn Model::Model(
     sources: [],
     intents: [],
     selected_live_intent: None,
-    live_inspector_open: false,
-    live_inspector_trigger: None,
+    live_inspector: LiveInspectorClosed,
     live_review_target: ActiveChangePacket,
     selected_live_doc: 0,
     review_change_picker_open: false,
@@ -749,6 +755,21 @@ pub fn Model::active_live_intent(self : Model) -> @app.WorkspaceIntent? {
   match self.active_intent_load() {
     Ready(intent) => Some(intent)
     Idle | Loading | Failed(_) => None
+  }
+}
+
+///|
+/// Returns `true` when the live Change & Gate Inspector sheet is open.
+pub fn Model::is_live_inspector_open(self : Model) -> Bool {
+  self.live_inspector is LiveInspectorOpen(..)
+}
+
+///|
+/// Returns the inspected live change item ID when the live Change & Gate Inspector is open.
+pub fn Model::live_inspector_item_id(self : Model) -> String? {
+  match self.live_inspector {
+    LiveInspectorOpen(item_id~, ..) => Some(item_id)
+    LiveInspectorClosed => None
   }
 }
 
@@ -1634,7 +1655,12 @@ fn Model::apply_workspaces(
             route: next_route,
           }
           let history = updated.history.replace_current(target)
-          let next = { ..updated, route: next_route, history, }
+          let next = {
+            ..updated,
+            route: next_route,
+            live_inspector: LiveInspectorClosed,
+            history,
+          }
           let (next, src_effects) = next.ensure_sources(id, fallback)
           (next, [ReplaceHash(next_route), ..src_effects])
         }
@@ -1646,7 +1672,12 @@ fn Model::apply_workspaces(
             route: next_route,
           }
           let history = updated.history.replace_current(target)
-          let next = { ..updated, route: next_route, history, }
+          let next = {
+            ..updated,
+            route: next_route,
+            live_inspector: LiveInspectorClosed,
+            history,
+          }
           next.ensure_sources(id, def)
         }
       }
@@ -1655,9 +1686,17 @@ fn Model::apply_workspaces(
         let next_route = Route::ProjectRoute(id)
         let target : NavTarget = { ..updated.nav_target(), route: next_route, }
         let history = updated.history.replace_current(target)
-        ({ ..updated, route: next_route, history, }, [ReplaceHash(next_route)])
+        (
+          {
+            ..updated,
+            route: next_route,
+            live_inspector: LiveInspectorClosed,
+            history,
+          },
+          [ReplaceHash(next_route)],
+        )
       } else {
-        (updated, [])
+        ({ ..updated, live_inspector: LiveInspectorClosed, }, [])
       }
   }
 }
@@ -1696,8 +1735,7 @@ fn Model::show(
     route: resolved_route,
     settings: Closed,
     diagram_overlay: None,
-    live_inspector_open: false,
-    live_inspector_trigger: None,
+    live_inspector: LiveInspectorClosed,
     history,
   }
   let (next, ws_effects) = next.ensure_workspaces(id, force=true)
@@ -1751,8 +1789,7 @@ fn Model::show_workspace(
     route: next_route,
     settings: Closed,
     diagram_overlay: None,
-    live_inspector_open: false,
-    live_inspector_trigger: None,
+    live_inspector: LiveInspectorClosed,
     history,
   }
   let (next, ws_effects) = if self.open_id() != Some(project_id) {
@@ -1831,8 +1868,7 @@ fn Model::apply_history(
     knowledge_view: target.knowledge_view,
     settings: Closed,
     diagram_overlay: None,
-    live_inspector_open: false,
-    live_inspector_trigger: None,
+    live_inspector: LiveInspectorClosed,
     history: next_history,
   }
   let effects : Array[Effect] = []
@@ -1938,8 +1974,7 @@ fn Model::end(
       notice: None,
       diagram_overlay: None,
       sidebar_hover: None,
-      live_inspector_open: false,
-      live_inspector_trigger: None,
+      live_inspector: LiveInspectorClosed,
     },
     effects,
   )
@@ -2021,8 +2056,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
           ..base,
           perspective,
           settings: Closed,
-          live_inspector_open: false,
-          live_inspector_trigger: None,
+          live_inspector: LiveInspectorClosed,
           history,
         },
         [],
@@ -2049,8 +2083,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
           settings: Open(initial_tab),
           diagram_overlay: None,
           sidebar_hover: None,
-          live_inspector_open: false,
-          live_inspector_trigger: None,
+          live_inspector: LiveInspectorClosed,
         },
         [FocusSettingsBack],
       )
@@ -2535,8 +2568,10 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         {
           ..model,
           selected_live_intent: Some(item_id),
-          live_inspector_open: true,
-          live_inspector_trigger: Some(trigger_id),
+          live_inspector: LiveInspectorOpen(
+            item_id~,
+            trigger=LiveItemTrigger(trigger_id),
+          ),
           live_review_target: ActiveChangePacket,
           selected_live_doc: 0,
           review_change_picker_open: false,
@@ -2544,17 +2579,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         },
         [],
       )
-    CloseLiveInspector => {
-      guard model.live_inspector_open else { (model, []) }
-      let focus_effect : Effect = match model.live_inspector_trigger {
-        Some(trigger_id) => Focus(LiveItemTrigger(trigger_id))
-        None => KeepFocus
+    CloseLiveInspector =>
+      match model.live_inspector {
+        LiveInspectorClosed => (model, [])
+        LiveInspectorOpen(trigger~, ..) =>
+          ({ ..model, live_inspector: LiveInspectorClosed, }, [Focus(trigger)])
       }
-      (
-        { ..model, live_inspector_open: false, live_inspector_trigger: None, },
-        [focus_effect],
-      )
-    }
     LivePacketOpened(item_id, doc_idx) => {
       let target : NavTarget = { ..model.nav_target(), perspective: Review, }
       let history = if model.perspective != Review {
@@ -2568,8 +2598,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           selected_live_intent: Some(item_id),
           live_review_target: ActiveChangePacket,
           selected_live_doc: doc_idx,
-          live_inspector_open: false,
-          live_inspector_trigger: None,
+          live_inspector: LiveInspectorClosed,
           review_change_picker_open: false,
           review_change_query: "",
           perspective: Review,
@@ -2580,20 +2609,28 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       )
     }
     LiveDocSelected(doc_idx) => ({ ..model, selected_live_doc: doc_idx, }, [])
-    LiveSpecOpened(doc_idx) =>
+    LiveSpecOpened(doc_idx) => {
+      let target : NavTarget = { ..model.nav_target(), perspective: Review, }
+      let history = if model.perspective != Review {
+        model.history.push(target)
+      } else {
+        model.history
+      }
       (
         {
           ..model,
           live_review_target: MainSpecifications,
           selected_live_doc: doc_idx,
-          live_inspector_open: false,
-          live_inspector_trigger: None,
+          live_inspector: LiveInspectorClosed,
           review_change_picker_open: false,
           review_change_query: "",
           perspective: Review,
+          settings: Closed,
+          history,
         },
         [],
       )
+    }
     ReviewChangePickerToggled =>
       (
         {
@@ -2696,8 +2733,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         route: resolved_route,
         settings: Closed,
         diagram_overlay: None,
-        live_inspector_open: false,
-        live_inspector_trigger: None,
+        live_inspector: LiveInspectorClosed,
         history,
       }
       let effects : Array[Effect] = []
@@ -2955,6 +2991,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             projects,
             route: NoRoute,
             settings: Closed,
+            live_inspector: LiveInspectorClosed,
             history,
             mockups,
             workspaces,
@@ -3192,8 +3229,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         diagram_overlay: None,
         brand_error: None,
         sidebar_hover: None,
-        live_inspector_open: false,
-        live_inspector_trigger: None,
+        live_inspector: LiveInspectorClosed,
       }
       if tab == Mounts {
         let (next, src_effects) = base.ensure_active_sources(force=true)

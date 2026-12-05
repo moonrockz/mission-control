@@ -852,14 +852,18 @@ impl @shrink.Shrink for DiagLogCase with fn shrink(self) {
 test "law: ClientDiagnosticLog preserves bounded capacity, contiguous monotonic IDs, and summary length" {
   @expect.for_all(
     (case_ : DiagLogCase) => {
-      let mut log = @state.ClientDiagnosticLog::empty(capacity=case_.capacity)
+      let cap = try! @app.DiagnosticCapacity(case_.capacity)
+      let mut log = @state.ClientDiagnosticLog::ClientDiagnosticLog(
+        capacity=cap,
+      )
       let long_summary = "x".repeat(300)
       for i in 0..<case_.events {
+        let ts = try! @app.UnixMillis((i + 1).to_int64() * 10L)
         log = log.record(
-          timestamp_ms=(i + 1).to_int64() * 10L,
+          at=ts,
           source=ClientAction,
           severity=Info,
-          name="action.\{i}",
+          name=@app.DiagnosticName::sanitized("action.\{i}"),
           summary=if i % 3 == 0 { long_summary } else { "short \{i}" },
         )
       }
@@ -872,7 +876,8 @@ test "law: ClientDiagnosticLog preserves bounded capacity, contiguous monotonic 
       let mut monotonic = true
       let mut truncated_ok = true
       for i in 0..<entries.length() {
-        if i > 0 && entries[i].id != entries[i - 1].id + 1L {
+        if i > 0 &&
+          entries[i].id.to_int64() != entries[i - 1].id.to_int64() + 1L {
           monotonic = false
         }
         if entries[i].summary.iter().count() > 241 {
@@ -893,5 +898,236 @@ test "law: ClientDiagnosticLog preserves bounded capacity, contiguous monotonic 
     max_size=12,
     max_shrinks=20,
     seed=2026120510UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct WsDialogCase {
+  kind : UInt32
+  ops : ReadOnlyArray[(UInt32, UInt32)]
+}
+
+///|
+impl @quickcheck.Arbitrary for WsDialogCase with fn arbitrary(size, state) {
+  let (kind, raw_ops) : (UInt32, Array[(UInt32, UInt32)]) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { kind: kind % 4U, ops: ReadOnlyArray::from_iter(raw_ops.iter().take(40)), }
+}
+
+///|
+impl @shrink.Shrink for WsDialogCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.ops).map(ops => { ..self, ops, })
+}
+
+///|
+let sample_ws_strings : ReadOnlyArray[String] = [
+  "", "   ", "../wt-alpha", "feat/demo", "HEAD", "main", "  feat/trimmed  ",
+]
+
+///|
+test "law: WorkspaceDialogState preserves draft across refusals, ignores edits while submitting, and enforces build_call invariants" {
+  let project : @app.Project = {
+    id: make_project_id(1U),
+    title: try! @app.ProjectTitle("Demo"),
+    caption: None,
+    name: "demo",
+    parent: None,
+    backend: @app.BackendId::git(),
+    path: "/tmp/demo",
+    folder: Present,
+    added: try! @app.UnixMillis(1000L),
+    opened: None,
+  }
+  let workspace : @app.Workspace = {
+    id: make_workspace_id(1U),
+    name: try! @app.WorkspaceName("peer"),
+    backend: @app.BackendId::git(),
+    path: "/tmp/demo-peer",
+    folder: Present,
+    position: OnLine(
+      line=try! @app.LineName("feat/peer"),
+      revision=try! @app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    opened: None,
+  }
+  @expect.for_all(
+    (case_ : WsDialogCase) => {
+      let initial : @state.WorkspaceDialogState = match case_.kind {
+        0U => @state.WorkspaceDialogState::create(project)
+        1U => @state.WorkspaceDialogState::rename(project, workspace)
+        2U => @state.WorkspaceDialogState::reset(project, workspace)
+        _ => @state.WorkspaceDialogState::delete(project, workspace)
+      }
+      let mut st = initial
+      @expect.expect_all(s => {
+        // Destructive defaults are always safe (hard=false, force=false).
+        match initial.kind {
+          ResetWorktree(hard~, ..) =>
+            s.expect(hard, label="reset defaults hard=false").to_be_false()
+          DeleteWorktree(force~, ..) =>
+            s.expect(force, label="delete defaults force=false").to_be_false()
+          _ => ()
+        }
+        for op in case_.ops {
+          let (code, arg) = op
+          let text = sample_ws_strings[pick(arg, sample_ws_strings.length())]
+          let flag = arg % 2U == 1U
+          let prev = st
+          match code % 10U {
+            0U => {
+              let next = st.with_path(text)
+              if prev.phase is WsSubmitting {
+                s
+                .expect(
+                  next == prev,
+                  label="with_path ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            1U => {
+              let next = st.with_branch(text)
+              if prev.phase is WsSubmitting {
+                s
+                .expect(
+                  next == prev,
+                  label="with_branch ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            2U => {
+              let next = st.with_start_point(text)
+              if prev.phase is WsSubmitting {
+                s
+                .expect(
+                  next == prev,
+                  label="with_start_point ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            3U => {
+              let next = st.with_new_branch(text)
+              if prev.phase is WsSubmitting {
+                s
+                .expect(
+                  next == prev,
+                  label="with_new_branch ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            4U => {
+              let next = st.with_target(text)
+              if prev.phase is WsSubmitting {
+                s
+                .expect(
+                  next == prev,
+                  label="with_target ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            5U => {
+              let next = st.with_hard(flag)
+              if prev.phase is WsSubmitting {
+                s
+                .expect(
+                  next == prev,
+                  label="with_hard ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            6U => {
+              let next = st.with_force(flag)
+              if prev.phase is WsSubmitting {
+                s
+                .expect(
+                  next == prev,
+                  label="with_force ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            7U => st = st.submitting()
+            8U => {
+              let next = st.refused("Refused by server")
+              s
+              .expect(
+                next.kind == prev.kind,
+                label="refused preserves every draft field",
+              )
+              .to_be_true()
+              st = next
+            }
+            _ =>
+              match (st.kind, st.build_call()) {
+                (CreateWorktree(path~, branch~, ..), Ok(CreateWorkspace(req))) =>
+                  s
+                  .expect(
+                    !req.path.is_empty() &&
+                    !req.branch.is_empty() &&
+                    req.path == path.trim().to_owned() &&
+                    req.branch == branch.trim().to_owned(),
+                    label="CreateWorktree call trims non-empty inputs",
+                  )
+                  .to_be_true()
+                (CreateWorktree(path~, branch~, ..), Err(_)) =>
+                  s
+                  .expect(
+                    path.trim().is_empty() || branch.trim().is_empty(),
+                    label="CreateWorktree rejects only empty path or branch",
+                  )
+                  .to_be_true()
+                (RenameBranch(new_branch~, ..), Ok(RenameWorkspace(req))) =>
+                  s
+                  .expect(
+                    !req.new_branch.is_empty() &&
+                    req.new_branch == new_branch.trim().to_owned(),
+                    label="RenameBranch call trims non-empty branch",
+                  )
+                  .to_be_true()
+                (RenameBranch(new_branch~, ..), Err(_)) =>
+                  s
+                  .expect(
+                    new_branch.trim().is_empty(),
+                    label="RenameBranch rejects only empty branch",
+                  )
+                  .to_be_true()
+                (ResetWorktree(hard~, ..), Ok(ResetWorkspace(req))) =>
+                  s
+                  .expect(req.hard, label="ResetWorktree preserves hard flag")
+                  .to_equal(hard)
+                (DeleteWorktree(force~, ..), Ok(DeleteWorkspace(req))) =>
+                  s
+                  .expect(
+                    req.force,
+                    label="DeleteWorktree preserves force flag",
+                  )
+                  .to_equal(force)
+                _ =>
+                  s
+                  .expect(false, label="build_call matches dialog kind")
+                  .to_be_true()
+              }
+          }
+        }
+      })
+    },
+    count=120,
+    max_size=40,
+    max_shrinks=30,
+    seed=2026120511UL,
   )
 }

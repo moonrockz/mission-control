@@ -234,13 +234,17 @@ pub fn replace_hash_cmd(hash : String) -> @cmd.Cmd {
 
 ///|
 extern "js" fn bind_sidebar_hover_js(
+  hover_active : Bool,
   on_show : (String, String, String, Int32, Int32) -> Unit,
   on_clear : () -> Unit,
 ) -> Unit =
-  #| (onShow, onClear) => {
+  #| (hoverActive, onShow, onClear) => {
   #|   if (typeof document === "undefined") return;
   #|   const nodes = document.querySelectorAll('[data-mc-sidebar-hover="true"]');
   #|   for (const el of nodes) {
+  #|     if (!hoverActive) {
+  #|       el._mcLastHover = "";
+  #|     }
   #|     if (el._mcHoverBound) continue;
   #|     el._mcHoverBound = true;
   #|     el._mcLastHover = "";
@@ -284,11 +288,16 @@ extern "js" fn bind_sidebar_hover_js(
 ///|
 /// Post-render command binding delegated hover/focus viewport measurements for
 /// primary sidebar cards so the floating detail popover renders outside the
-/// sidebar scroll container without clipping.
-pub fn sync_sidebar_hover_cmd(emit : @cmd.Emit[@state.Msg]) -> @cmd.Cmd {
+/// sidebar scroll container without clipping. Synchronizes cached hover state
+/// when `hover_active` is `false` (e.g. after Escape or dialog dismissal).
+pub fn sync_sidebar_hover_cmd(
+  emit : @cmd.Emit[@state.Msg],
+  hover_active~ : Bool = false,
+) -> @cmd.Cmd {
   @cmd.custom_cmd(
     scheduler => {
       bind_sidebar_hover_js(
+        hover_active,
         (kind, project_raw, workspace_raw, top_px, left_px) => {
           let target : @state.SidebarHoverTarget? = match kind {
             "project" =>

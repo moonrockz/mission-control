@@ -152,10 +152,16 @@ fn Site::page(self : Site, request : Request) -> Reply raise NoRandomBytes {
   match (request.query)("access_token") {
     Some(token) =>
       match self.login.redeem(token) {
-        Some(entrance) => entrance_page(instance, entrance)
+        Some(entrance) => {
+          self.app.record_auth_diagnostic(SessionRedeemed)
+          entrance_page(instance, entrance)
+        }
         // A session of this browser does not count: the user must know that the
         // link does not work.
-        None => no_session_page(instance)
+        None => {
+          self.app.record_auth_diagnostic(InvalidToken)
+          no_session_page(instance)
+        }
       }
     None =>
       match self.login.page_view(request) {

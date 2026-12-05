@@ -644,7 +644,7 @@ pub fn live_view(
                     item,
                     @state.live_eval_for(live_sdlc, item.id),
                     item.id == selected_id,
-                    model.live_inspector_open,
+                    model.is_live_inspector_open(),
                     emit,
                   )
                 })
@@ -712,7 +712,7 @@ pub fn live_view(
         live_intent=Some(intent),
         live_sdlc~,
         selected_live_id=selected_item.map(i => i.id),
-        live_inspector_open=model.live_inspector_open,
+        live_inspector_open=model.is_live_inspector_open(),
         emit,
       )
     Bpmn =>
@@ -723,7 +723,7 @@ pub fn live_view(
         live_intent=Some(intent),
         live_sdlc~,
         selected_live_id=selected_item.map(i => i.id),
-        live_inspector_open=model.live_inspector_open,
+        live_inspector_open=model.is_live_inspector_open(),
         emit,
       )
   }

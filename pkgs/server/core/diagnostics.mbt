@@ -1,46 +1,6 @@
 ///|
-/// Default number of recent diagnostic entries kept in the server ring buffer.
-pub let default_diagnostic_capacity : Int32 = 200
-
-///|
 /// Maximum length of a diagnostic summary string after truncation.
 pub let max_diagnostic_summary_chars : Int32 = 240
-
-///|
-/// Raised when a caller constructs a `DiagnosticCapacity` with a non-positive value.
-#derive(Eq, Debug)
-pub(all) suberror DiagnosticCapacityError {
-  /// Capacity must be at least 1.
-  NonPositiveCapacity(Int32)
-}
-
-///|
-/// Positive capacity for a bounded `DiagnosticLog` ring buffer.
-#derive(Eq, Debug)
-struct DiagnosticCapacity {
-  value : Int32
-}
-
-///|
-/// Parses a positive ring-buffer capacity (`>= 1`).
-pub fn DiagnosticCapacity::DiagnosticCapacity(
-  value : Int32,
-) -> DiagnosticCapacity raise DiagnosticCapacityError {
-  guard value >= 1 else { raise NonPositiveCapacity(value) }
-  { value, }
-}
-
-///|
-/// The default ring-buffer capacity (`200`).
-pub fn DiagnosticCapacity::default() -> DiagnosticCapacity {
-  { value: default_diagnostic_capacity, }
-}
-
-///|
-/// The positive integer capacity.
-pub fn DiagnosticCapacity::value(self : DiagnosticCapacity) -> Int32 {
-  self.value
-}
 
 ///|
 /// Closed set of authentication and session diagnostic events.
@@ -52,9 +12,10 @@ pub(all) enum AuthDiagnosticEvent {
   CodeIssued(@app.Surface)
   /// Issued a 10-minute launch link via `POST /control/link`.
   LinkIssued(@app.Surface)
-  /// Exchanged a valid code or link token for a new session via `POST /session/redeem`.
+  /// Exchanged a valid code or link token for a new session via `POST /session/redeem`
+  /// or `GET /?access_token=...`.
   SessionRedeemed
-  /// Rejected an invalid or expired code/token during `POST /session/redeem`.
+  /// Rejected an invalid or expired code/token during redemption.
   InvalidToken
   /// Locked out active access codes after five consecutive failed redemptions.
   LockedOut
@@ -92,23 +53,23 @@ fn truncate_diagnostic_summary(text : String) -> String {
 /// Immutable bounded ring buffer of server diagnostic entries.
 #derive(Eq, Debug)
 struct DiagnosticLog {
-  capacity : DiagnosticCapacity
-  next_id : Int64
+  capacity : @app.DiagnosticCapacity
+  next_id : @app.DiagnosticId
   entries : ReadOnlyArray[@app.DiagnosticEntry]
 }
 
 ///|
 /// Creates an empty `DiagnosticLog` with the given positive capacity (default `200`).
 pub fn DiagnosticLog::DiagnosticLog(
-  capacity~ : DiagnosticCapacity = DiagnosticCapacity::default(),
+  capacity~ : @app.DiagnosticCapacity = @app.DiagnosticCapacity::default(),
 ) -> DiagnosticLog {
-  { capacity, next_id: 1L, entries: [], }
+  { capacity, next_id: @app.DiagnosticId::first(), entries: [], }
 }
 
 ///|
 /// Returns the maximum number of entries retained in this log.
-pub fn DiagnosticLog::capacity(self : DiagnosticLog) -> Int32 {
-  self.capacity.value()
+pub fn DiagnosticLog::capacity(self : DiagnosticLog) -> @app.DiagnosticCapacity {
+  self.capacity
 }
 
 ///|
@@ -127,7 +88,7 @@ pub fn DiagnosticLog::length(self : DiagnosticLog) -> Int32 {
 
 ///|
 /// Returns the next sequence ID that will be assigned.
-pub fn DiagnosticLog::next_id(self : DiagnosticLog) -> Int64 {
+pub fn DiagnosticLog::next_id(self : DiagnosticLog) -> @app.DiagnosticId {
   self.next_id
 }
 
@@ -138,13 +99,12 @@ pub fn DiagnosticLog::record(
   self : DiagnosticLog,
   source~ : @app.DiagnosticSource,
   severity~ : @app.DiagnosticSeverity,
-  name~ : String,
+  name~ : @app.DiagnosticName,
   summary~ : String,
-  duration_ms~ : Int32? = None,
+  duration_ms~ : @app.DiagnosticDuration? = None,
   ok~ : Bool = true,
   at~ : @app.UnixMillis,
 ) -> (DiagnosticLog, @app.DiagnosticEntry) {
-  let clamped_duration = duration_ms.map(ms => if ms < 0 { 0 } else { ms })
   let entry : @app.DiagnosticEntry = {
     id: self.next_id,
     timestamp_ms: at,
@@ -152,10 +112,10 @@ pub fn DiagnosticLog::record(
     severity,
     name,
     summary: truncate_diagnostic_summary(summary),
-    duration_ms: clamped_duration,
+    duration_ms,
     ok,
   }
-  let cap = self.capacity.value()
+  let cap = self.capacity.to_int()
   let keep_from = if self.entries.length() + 1 > cap {
     self.entries.length() + 1 - cap
   } else {
@@ -171,7 +131,7 @@ pub fn DiagnosticLog::record(
   (
     {
       capacity: self.capacity,
-      next_id: self.next_id + 1L,
+      next_id: self.next_id.next(),
       entries: ReadOnlyArray::from_array(next_entries),
     },
     entry,
@@ -187,6 +147,11 @@ fn surface_label(surface : @app.Surface) -> String {
 }
 
 ///|
+fn auth_diag_name(raw : String) -> @app.DiagnosticName {
+  @app.DiagnosticName::sanitized(raw)
+}
+
+///|
 /// Records a redacted authentication or session lifecycle event.
 pub fn DiagnosticLog::record_auth(
   self : DiagnosticLog,
@@ -198,7 +163,7 @@ pub fn DiagnosticLog::record_auth(
       self.record(
         source=AuthSession,
         severity=Info,
-        name="code_issued",
+        name=auth_diag_name("code_issued"),
         summary="Issued 8-digit access code for \{surface_label(surface)} view",
         ok=true,
         at~,
@@ -207,7 +172,7 @@ pub fn DiagnosticLog::record_auth(
       self.record(
         source=AuthSession,
         severity=Info,
-        name="link_issued",
+        name=auth_diag_name("link_issued"),
         summary="Issued launch link for \{surface_label(surface)} view",
         ok=true,
         at~,
@@ -216,7 +181,7 @@ pub fn DiagnosticLog::record_auth(
       self.record(
         source=AuthSession,
         severity=Info,
-        name="session_redeemed",
+        name=auth_diag_name("session_redeemed"),
         summary="Redeemed access credential for new session",
         ok=true,
         at~,
@@ -225,7 +190,7 @@ pub fn DiagnosticLog::record_auth(
       self.record(
         source=AuthSession,
         severity=Warn,
-        name="session_rejected",
+        name=auth_diag_name("session_rejected"),
         summary="Rejected invalid or expired access code or token",
         ok=false,
         at~,
@@ -234,7 +199,7 @@ pub fn DiagnosticLog::record_auth(
       self.record(
         source=AuthSession,
         severity=Error,
-        name="code_locked_out",
+        name=auth_diag_name("code_locked_out"),
         summary="Invalidated active access codes after five consecutive failed attempts",
         ok=false,
         at~,
@@ -243,7 +208,7 @@ pub fn DiagnosticLog::record_auth(
       self.record(
         source=AuthSession,
         severity=Warn,
-        name="auth_refused",
+        name=auth_diag_name("auth_refused"),
         summary="Refused request without a valid session or secret",
         ok=false,
         at~,
@@ -257,32 +222,16 @@ pub fn DiagnosticLog::snapshot(
   self : DiagnosticLog,
   instance~ : @app.InstanceName,
   version~ : @contracts.Version,
-  active_views~ : Int32,
+  active_views~ : @app.ViewCount,
 ) -> @app.DiagnosticsSnapshot {
   {
     instance,
     version,
-    active_views: if active_views < 0 {
-      0
-    } else {
-      active_views
-    },
-    capacity: self.capacity.value(),
+    active_views,
+    capacity: self.capacity,
     entries: self.entries,
   }
 }
-
-///|
-pub extend DiagnosticCapacityError with Eq::{not_equal, equal}
-
-///|
-pub extend DiagnosticCapacityError with @debug.Debug::{to_repr}
-
-///|
-pub extend DiagnosticCapacity with Eq::{not_equal, equal}
-
-///|
-pub extend DiagnosticCapacity with @debug.Debug::{to_repr}
 
 ///|
 pub extend AuthDiagnosticEvent with Eq::{not_equal, equal}

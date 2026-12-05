@@ -40,13 +40,8 @@ fn auth_event_of(choice : UInt32) -> @core.AuthDiagnosticEvent {
 test "law: DiagnosticLog enforces bounded capacity, monotonic IDs, immutability, and summary cap" {
   @expect.for_all(
     (input : DiagnosticCase) => {
+      let cap = @app.DiagnosticCapacity(input.capacity)
       @expect.expect_all(s => {
-        let cap = @core.DiagnosticCapacity(input.capacity) catch {
-          _ => {
-            s.expect(false, label="positive capacity must parse").to_be_true()
-            return
-          }
-        }
         let mut log = @core.DiagnosticLog(capacity=cap)
         let mut count = 0
         for pair in input.events {
@@ -62,12 +57,13 @@ test "law: DiagnosticLog enforces bounded capacity, monotonic IDs, immutability,
             } else {
               "rpc ok"
             }
+            let elapsed = (dur_raw % 500U).reinterpret_as_int().to_int64() - 50L
             log.record(
               source=RpcCommand,
               severity=Info,
-              name="cmd_\{kind % 7U}",
+              name=@app.DiagnosticName::sanitized("cmd_\{kind % 7U}"),
               summary~,
-              duration_ms=Some((dur_raw % 500U).reinterpret_as_int() - 50),
+              duration_ms=Some(@app.DiagnosticDuration::of_elapsed(elapsed)),
               ok=true,
               at=ts,
             )
@@ -94,14 +90,16 @@ test "law: DiagnosticLog enforces bounded capacity, monotonic IDs, immutability,
           )
           .to_be_true()
           if entry.duration_ms is Some(ms) {
-            s.expect(ms >= 0, label="duration non-negative").to_be_true()
+            s
+            .expect(ms.to_int() >= 0, label="duration non-negative")
+            .to_be_true()
           }
           // Strictly monotonic contiguous sequence IDs ending at `count`.
           let entries = log.entries()
           let first_expected = (count - expected_len + 1).to_int64()
           for idx in 0..<entries.length() {
             s
-            .expect(entries[idx].id, label="contiguous monotonic id")
+            .expect(entries[idx].id.to_int64(), label="contiguous monotonic id")
             .to_equal(first_expected + idx.to_int64())
           }
         }
@@ -118,14 +116,14 @@ test "law: DiagnosticLog enforces bounded capacity, monotonic IDs, immutability,
 test "law: AuthDiagnosticEvent never leaks generated AccessCode values" {
   @expect.for_all(
     (pair : (CodeSeed, UInt32)) => {
+      let (seed, choice) = pair
+      let code = seed.to_code()
+      let log = @core.DiagnosticLog()
+      let (_, entry) = log.record_auth(
+        auth_event_of(choice),
+        @app.UnixMillis(5_000L),
+      )
       @expect.expect_all(s => {
-        let (seed, choice) = pair
-        let code = seed.to_code()
-        let log = @core.DiagnosticLog()
-        let (_, entry) = log.record_auth(
-          auth_event_of(choice),
-          @app.UnixMillis(5_000L),
-        )
         s
         .expect(
           entry.summary.contains(code.compact()),
@@ -140,7 +138,7 @@ test "law: AuthDiagnosticEvent never leaks generated AccessCode values" {
         .to_be_false()
         s
         .expect(
-          entry.name.contains(code.compact()),
+          entry.name.as_str().contains(code.compact()),
           label="name must not contain compact code",
         )
         .to_be_false()
