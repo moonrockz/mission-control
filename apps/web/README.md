@@ -30,25 +30,25 @@ Commit `pkgs/server/ui/bundle.mbt` with the change. `mise run validate` rebuilds
 
 ## Package architecture
 
-`apps/web` follows a strict six-layer acyclic dependency graph separating pure domain/view packages from imperative browser and SignalR boundaries (see [apps/web/AGENTS.md](AGENTS.md)):
+`apps/web` follows a strict seven-layer acyclic dependency graph separating pure domain/view packages from imperative browser and SignalR boundaries (see [apps/web/AGENTS.md](AGENTS.md)):
 
 | Layer | Package | Responsibility | Purity |
 | --- | --- | --- | --- |
-| 0 | `theme` | `ColorScheme`, `Appearance`, `Rgb` smart constructor, WCAG AA contrast checks, CSS tokens, base styles | Pure (zero `extern "js"`) |
-| 0 | `assets` | Closed `Icon` / `IconSize` enums, `AccessibleLabel` smart constructor, decorative/labeled SVG icons, Moonrockz vector emblem, workflow SVG primitives | Pure (zero `extern "js"`) |
+| 0 | `theme` | `ColorScheme`, `Appearance`, `Rgb` smart constructor, WCAG AA contrast checks, CSS tokens, embedded base styles | Pure (zero `extern "js"`) |
+| 0 | `assets` | Closed `Icon` / `IconSize` enums, `AccessibleLabel` smart constructor, embedded SVG icon and brand emblem catalog, decorative/labeled SVG icons, Moonrockz vector emblem, workflow SVG primitives | Pure (zero `extern "js"`) |
 | 1 | `diagrams` | Fenced Mermaid / PlantUML / BPMN rendering (`moonrockz/diagrams*`), `ZoomPercent`, `DiagramZoom`, `DiagramOverlay`, `DiagramHost` callback record | Pure (zero `extern "js"`) |
-| 1 | `ui` | Syntax-highlighted `code_viewer`, `markdown_view`, workflow diagram panel, collapsible rails/splitters, badges, shortcut badges, brand emblem/header button | Pure (zero `extern "js"`) |
 | 1 | `reconnect` | `ReconnectMode`, `ReconnectState`, `LocalLaunchUrl`, `ReconnectDraft`, and callback-driven Reconnect dialog view | Pure (zero `extern "js"`) |
-| 2 | `state` | `Model`, `Msg`, `Effect`, `ConnectionState`, `Route`, `Dialog`, `Action`, `actions`, pure Unicode `finds`, shell types (`Perspective`, `NavHistory`, `BrandConfig`), `MockupWorkspace`, pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` | Pure (zero `extern "js"`, zero DOM/transport) |
-| 3 | `plan` | Live OpenSpec and mockup `Plan` perspective (board, State Machine, BPMN 2.0) | Pure (zero `extern "js"`) |
-| 3 | `build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure (zero `extern "js"`) |
-| 3 | `review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure (zero `extern "js"`) |
-| 3 | `knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure (zero `extern "js"`) |
-| 3 | `settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure (zero `extern "js"`) |
-| 3 | `chrome` | Top bar, workspace pill, primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure (zero `extern "js"`) |
-| 4 | `connection` | Sole owner of `@signalr`, `@proton_client`, `@proton_contract`, `@proton_rabbita`, and `@http`: `Connection`, `ViewKey`, `SessionCheck`, `retry_delay`, RPC dispatch, and server subscriptions | Imperative transport boundary |
-| 4 | `browser` | Consolidates all browser `extern "js"` adapters: startup DOM attributes, `localStorage`, focus/scroll, clipboard, diagram pan/fullscreen/tab host, vertical splitter drag, keyboard shortcuts, CodeMirror Studio host, file picker, token redemption, navigation | Imperative browser boundary |
-| 5 | `.` (root) | Thin executable entrypoint (`main.mbt`, `app.mbt`) wiring `state::step`, `connection`, `browser`, `chrome`, and perspective views | Executable shell |
+| 2 | `ui` | Syntax-highlighted `code_viewer`, `markdown_view` (composing `@diagrams`), workflow diagram panel, collapsible rails/splitters, badges, shortcut badges, brand emblem/header button | Pure (zero `extern "js"`) |
+| 3 | `state` | `Model`, `Msg`, `Effect`, `ConnectionState`, `Route`, `Dialog`, `Action`, `actions`, pure Unicode `finds` (`moonbit-community/casefold`), shell types (`Perspective`, `NavHistory`, `BrandConfig`), `MockupWorkspace`, pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` | Pure (zero `extern "js"`, zero DOM/transport) |
+| 4 | `plan` | Live OpenSpec and mockup `Plan` perspective (board, State Machine, BPMN 2.0) | Pure (zero `extern "js"`) |
+| 4 | `build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure (zero `extern "js"`) |
+| 4 | `review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure (zero `extern "js"`) |
+| 4 | `knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure (zero `extern "js"`) |
+| 4 | `settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure (zero `extern "js"`) |
+| 4 | `chrome` | Top bar, workspace pill, primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure (zero `extern "js"`) |
+| 5 | `connection` | Sole owner of `@signalr`, `@proton_client`, `@proton_contract`, `@proton_rabbita`, and `@http`: `Connection`, `ViewKey`, `SessionCheck`, `retry_delay`, RPC dispatch, and server subscriptions | Imperative transport boundary |
+| 5 | `browser` | Consolidates all browser `extern "js"` adapters: startup DOM attributes, `localStorage`, focus/scroll, clipboard, diagram pan/fullscreen/tab host, vertical splitter drag, keyboard shortcuts, CodeMirror Studio host, file picker, token redemption, navigation | Imperative browser boundary |
+| 6 | `.` (root) | Thin executable entrypoint (`main.mbt`, `app.mbt`) wiring `state::step`, `connection`, `browser`, `chrome`, and perspective views | Executable shell |
 
 ## The page
 

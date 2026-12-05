@@ -17,27 +17,27 @@ Read only what your task enters:
 | Web UI bundle contract and runtime page attributes | [README.md](README.md) |
 | Diff review before opening a pull request | [../../.agents/skills/code-review/SKILL.md](../../.agents/skills/code-review/SKILL.md) |
 
-## Sub-package architecture (acyclic 6-layer DAG)
+## Sub-package architecture (acyclic 7-layer DAG)
 
 Keep dependencies strictly downward (higher layers may import lower layers; sibling packages at the same layer never import each other).
 
 | Layer | Package | Responsibility | Purity boundary |
 | --- | --- | --- | --- |
-| 0 | `apps/web/theme` | `ColorScheme`, `Appearance`, `Rgb` smart constructor, WCAG AA contrast checks, CSS tokens, base styles | Pure — zero `extern "js"` |
-| 0 | `apps/web/assets` | Closed `Icon` and `IconSize` enums, `AccessibleLabel` smart constructor, `decorative_icon`, `labeled_icon`, `moonrockz_emblem`, `project_backend_icon`, `position_icon`, workflow SVG primitives | Pure — zero `extern "js"` |
+| 0 | `apps/web/theme` | `ColorScheme`, `Appearance`, `Rgb` smart constructor, WCAG AA contrast checks, CSS tokens, embedded base styles | Pure — zero `extern "js"` |
+| 0 | `apps/web/assets` | Closed `Icon` and `IconSize` enums, `AccessibleLabel` smart constructor, embedded SVG icon and brand emblem catalog, `decorative_icon`, `labeled_icon`, `moonrockz_emblem`, `project_backend_icon`, `position_icon`, workflow SVG primitives | Pure — zero `extern "js"` |
 | 1 | `apps/web/diagrams` | Fenced Mermaid / PlantUML / BPMN rendering (sole owner of `moonrockz/diagrams*`), `ZoomPercent`, `DiagramZoom`, `DiagramOverlay`, `DiagramHost` callback record | Pure — zero `extern "js"` |
-| 1 | `apps/web/ui` | `CodeLanguage`, `WordWrap`, `code_viewer`, `markdown_view`, `workflow_diagram_panel`, collapsible pane shells/splitters, status cards, badges, `shortcut_kbd`, `brand_emblem_view`, `brand_header_button` | Pure — zero `extern "js"` |
 | 1 | `apps/web/reconnect` | `ReconnectMode`, `ReconnectState`, `LocalLaunchUrl`, `ReconnectDraft`, callback-driven Reconnect dialog view | Pure — zero `extern "js"` |
-| 2 | `apps/web/state` | `Model`, `Msg`, `Effect`, `ConnectionState`, `Route`, `Dialog`, `Action`, `actions`, pure Unicode `finds`, shell types (`Perspective`, `NavHistory`, `BrandConfig`), `MockupWorkspace`, pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` | Pure — zero `extern "js"`, zero DOM, zero transport |
-| 3 | `apps/web/plan` | Live OpenSpec and mockup `Plan` perspective (board, State Machine, BPMN 2.0) | Pure — zero `extern "js"` |
-| 3 | `apps/web/build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure — zero `extern "js"` |
-| 3 | `apps/web/review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure — zero `extern "js"` |
-| 3 | `apps/web/knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure — zero `extern "js"` |
-| 3 | `apps/web/settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure — zero `extern "js"` |
-| 3 | `apps/web/chrome` | Top bar, workspace pill, primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure — zero `extern "js"` |
-| 4 | `apps/web/connection` | Sole owner of `@signalr`, `@proton_client`, `@proton_contract`, `@proton_rabbita`, and `@http` | Imperative transport boundary |
-| 4 | `apps/web/browser` | Sole owner of browser DOM `extern "js"` adapters: startup marks (`read_page_icon_href`), `localStorage`, focus/scroll, clipboard, diagram pan/fullscreen/tab host, vertical splitter drag, keyboard shortcuts, CodeMirror Studio host, file picker, token redemption, navigation | Imperative browser boundary |
-| 5 | `apps/web` (root) | Thin executable shell (`main.mbt`, `app.mbt`) mapping `@state.Effect` to `@connection`/`@browser` commands and composing views | Executable shell (`pkgtype(kind: "executable")`) |
+| 2 | `apps/web/ui` | `CodeLanguage`, `WordWrap`, `code_viewer`, `markdown_view` (composing `@diagrams`), `workflow_diagram_panel`, collapsible pane shells/splitters, status cards, badges, `shortcut_kbd`, `brand_emblem_view`, `brand_header_button` | Pure — zero `extern "js"` |
+| 3 | `apps/web/state` | `Model`, `Msg`, `Effect`, `ConnectionState`, `Route`, `Dialog`, `Action`, `actions`, pure Unicode `finds` (`moonbit-community/casefold`), shell types (`Perspective`, `NavHistory`, `BrandConfig`), `MockupWorkspace`, pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` | Pure — zero `extern "js"`, zero DOM, zero transport |
+| 4 | `apps/web/plan` | Live OpenSpec and mockup `Plan` perspective (board, State Machine, BPMN 2.0) | Pure — zero `extern "js"` |
+| 4 | `apps/web/build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure — zero `extern "js"` |
+| 4 | `apps/web/review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure — zero `extern "js"` |
+| 4 | `apps/web/knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure — zero `extern "js"` |
+| 4 | `apps/web/settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure — zero `extern "js"` |
+| 4 | `apps/web/chrome` | Top bar, workspace pill, primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure — zero `extern "js"` |
+| 5 | `apps/web/connection` | Sole owner of `@signalr`, `@proton_client`, `@proton_contract`, `@proton_rabbita`, and `@http` | Imperative transport boundary |
+| 5 | `apps/web/browser` | Sole owner of browser DOM `extern "js"` adapters: startup marks (`read_page_icon_href`), `localStorage`, focus/scroll, clipboard, diagram pan/fullscreen/tab host, vertical splitter drag, keyboard shortcuts, CodeMirror Studio host, file picker, token redemption, navigation | Imperative browser boundary |
+| 6 | `apps/web` (root) | Thin executable shell (`main.mbt`, `app.mbt`) mapping `@state.Effect` to `@connection`/`@browser` commands and composing views | Executable shell (`pkgtype(kind: "executable")`) |
 
 ## Purity and target rules
 

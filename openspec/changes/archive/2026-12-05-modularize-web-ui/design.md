@@ -32,25 +32,25 @@ To keep boundaries concrete, follow one worked example across the decisions belo
 
 ### WEB-1. Acyclic layered sub-package architecture under `apps/web/`
 
-Split `apps/web/` into 14 focused sub-packages plus a thin root executable package (`apps/web`), organized into six strict dependency layers as shown in [Web UI package dependency graph](#web-ui-package-dependency-graph).
+Split `apps/web/` into 14 focused sub-packages plus a thin root executable package (`apps/web`), organized into seven strict dependency layers as shown in [Web UI package dependency graph](#web-ui-package-dependency-graph).
 
 | Layer | Package | Purity / I/O | Responsibilities |
 | --- | --- | --- | --- |
-| 0 | `apps/web/theme` | Pure | `ColorScheme`, `Appearance`, `Rgb`, `SchemeTokens`, WCAG contrast calculations, CSS token builder, and base page styles |
-| 0 | `apps/web/assets` | Pure | Closed `Icon` and `IconSize` enums, `AccessibleLabel`, decorative and labeled icon constructors, `moonrockz_emblem` SVG, backend/position icon mappers, and shared workflow SVG primitives |
+| 0 | `apps/web/theme` | Pure | `ColorScheme`, `Appearance`, `Rgb`, `SchemeTokens`, WCAG contrast calculations, CSS token builder, and embedded base page styles |
+| 0 | `apps/web/assets` | Pure | Closed `Icon` and `IconSize` enums, `AccessibleLabel`, decorative and labeled icon constructors backed by embedded `.svg` files, `moonrockz_emblem` SVG, backend/position icon mappers, and shared workflow SVG primitives |
 | 1 | `apps/web/diagrams` | Pure | `DiagramFenceKind`, `ZoomPercent`, `DiagramZoom`, `DiagramOverlay`, `DiagramPanAction`, Mermaid/PlantUML/BPMN rendering via `moonrockz/diagrams*`, color diversification, SVG dimension parsing, standalone tab HTML, and diagram views accepting effect callbacks |
-| 1 | `apps/web/ui` | Pure | `CodeLanguage`, `WordWrap`, syntax-highlighted `code_viewer`, `markdown_view` (with inline dictionary links and fenced code/diagram delegation), badges/pills/grades, empty/loading/error cards, collapsible pane rails and splitter views, shortcut key hints, and `brand_emblem`/`brand_header_button` |
 | 1 | `apps/web/reconnect` | Pure | `ReconnectMode`, `ReconnectState`, `LocalLaunchUrl`, `ReconnectDraft`, OTP/raw-token transitions, and the Reconnect dialog view accepting callbacks |
-| 2 | `apps/web/state` | Pure | `Model`, `Msg`, `Effect`, `ConnectionStatus`, `Route`, `Dialog`, `DialogElement`, `Action`, `ActionId`, `ActionGroup`, `actions`, `finds`, shell domain types (`Perspective`, `NavHistory`, `BrandConfig`, storage codecs), `MockupWorkspace`, and pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` |
-| 3 | `apps/web/plan` | Pure | Live OpenSpec and mockup `Plan` perspective (Kanban board, state-machine and BPMN previews) |
-| 3 | `apps/web/build` | Pure | Live and mockup `Build` perspective (grouped delivery pipeline list and gate readiness) |
-| 3 | `apps/web/review` | Pure | Live and mockup `Review` perspective (reading packet, `Structured`/`Preview`/`Source` reader, Concept Peek companion, change picker) |
-| 3 | `apps/web/knowledge` | Pure | Live and mockup `Knowledge` perspective (RDF/SKOS Data Dictionary, Prose Term Audit, OKF Knowledge Base workbench) |
-| 3 | `apps/web/settings` | Pure | Full-page `Settings` overlay (SDLC Workflow presets, Workflow Studio view container, Mounts & Workspaces, Appearance & Branding, summary tabs) |
-| 3 | `apps/web/chrome` | Pure | Invariant top bar, workspace switcher pill, perspective tablist, primary sidebar, mobile project sheet, command palette, Add Project / Confirm Stop dialogs, floating gate inspector drawer, status bar, and ended/stopped screens |
-| 4 | `apps/web/connection` | Imperative (Network) | Sole owner of `@signalr`, `@proton_client`, and `@http`: `Connection`, `ViewKey`, `SessionCheck`, `retry_delay`, session checks, and reconnect backoff loop |
-| 4 | `apps/web/browser` | Imperative (Browser FFI) | Sole owner of browser `extern "js"` bindings: startup DOM attributes, `localStorage`, focus/scroll helpers, clipboard copy, fullscreen and standalone diagram tab, diagram pan and vertical splitter pointer bindings, keyboard shortcut `@sub.custom_sub`, CodeMirror Studio host (`@cm_js`), brand image file picker, token redemption, and navigation |
-| 5 | `apps/web` (root) | Executable Shell | `main.mbt`, `app(...)`, `update(...)` executing `Effect` values via `connection` and `browser`, `subscriptions(...)`, and top-level `view(...)` composing `chrome`, perspectives, `settings`, `reconnect`, and `diagrams` |
+| 2 | `apps/web/ui` | Pure | `CodeLanguage`, `WordWrap`, syntax-highlighted `code_viewer`, `markdown_view` (with inline dictionary links and fenced code/diagram delegation to `@diagrams`), badges/pills/grades, empty/loading/error cards, collapsible pane rails and splitter views, shortcut key hints, and `brand_emblem`/`brand_header_button` |
+| 3 | `apps/web/state` | Pure | `Model`, `Msg`, `Effect`, `ConnectionStatus`, `Route`, `Dialog`, `DialogElement`, `Action`, `ActionId`, `ActionGroup`, `actions`, `finds`, shell domain types (`Perspective`, `NavHistory`, `BrandConfig`, storage codecs), `MockupWorkspace`, and pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` |
+| 4 | `apps/web/plan` | Pure | Live OpenSpec and mockup `Plan` perspective (Kanban board, state-machine and BPMN previews) |
+| 4 | `apps/web/build` | Pure | Live and mockup `Build` perspective (grouped delivery pipeline list and gate readiness) |
+| 4 | `apps/web/review` | Pure | Live and mockup `Review` perspective (reading packet, `Structured`/`Preview`/`Source` reader, Concept Peek companion, change picker) |
+| 4 | `apps/web/knowledge` | Pure | Live and mockup `Knowledge` perspective (RDF/SKOS Data Dictionary, Prose Term Audit, OKF Knowledge Base workbench) |
+| 4 | `apps/web/settings` | Pure | Full-page `Settings` overlay (SDLC Workflow presets, Workflow Studio view container, Mounts & Workspaces, Appearance & Branding, summary tabs) |
+| 4 | `apps/web/chrome` | Pure | Invariant top bar, workspace switcher pill, perspective tablist, primary sidebar, mobile project sheet, command palette, Add Project / Confirm Stop dialogs, floating gate inspector drawer, status bar, and ended/stopped screens |
+| 5 | `apps/web/connection` | Imperative (Network) | Sole owner of `@signalr`, `@proton_client`, and `@http`: `Connection`, `ViewKey`, `SessionCheck`, `retry_delay`, session checks, and reconnect backoff loop |
+| 5 | `apps/web/browser` | Imperative (Browser FFI) | Sole owner of browser `extern "js"` bindings: startup DOM attributes, `localStorage`, focus/scroll helpers, clipboard copy, fullscreen and standalone diagram tab, diagram pan and vertical splitter pointer bindings, keyboard shortcut `@sub.custom_sub`, CodeMirror Studio host (`@cm_js`), brand image file picker, token redemption, and navigation |
+| 6 | `apps/web` (root) | Executable Shell | `main.mbt`, `app(...)`, `update(...)` executing `Effect` values via `connection` and `browser`, `subscriptions(...)`, and top-level `view(...)` composing `chrome`, perspectives, `settings`, `reconnect`, and `diagrams` |
 
 #### Web UI package dependency graph
 

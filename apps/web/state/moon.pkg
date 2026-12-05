@@ -1,4 +1,5 @@
 import {
+  "moonbit-community/casefold",
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/diagrams",
@@ -8,6 +9,7 @@ import {
 }
 
 import {
+  "moonbit-community/casefold",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/mission-control-contracts" @contracts,

@@ -16,6 +16,10 @@ test "the search finds words in any order" {
 test "the search ignores the case of each alphabet, and each kind of space" {
   assert_true(finds("études", "ÉTUDES", []))
   assert_true(finds("ПРОЕКТ", "Мой проект", []))
+  assert_true(finds("άλφα", "Άλφα", []))
+  assert_true(finds("հայ", "ՀԱՅ", []))
+  assert_true(finds("straße", "STRASSE", []))
+  assert_true(finds("ёж", "ЁЖ", []))
   assert_true(finds("docs\u{3000}work", "docs", ["/work/docs"]))
 }
 

@@ -299,46 +299,10 @@ pub fn finds(query : String, title : String, words : Array[String]) -> Bool {
 }
 
 ///|
-/// Pure Unicode lowercasing covering ASCII, Latin-1 Supplement, Latin Extended-A,
-/// Greek, and Cyrillic letters without JS FFI.
-fn lower_char(ch : Char) -> Char {
-  let code = ch.to_int()
-  let mapped = if code >= 0x41 && code <= 0x5A {
-    code + 32
-  } else if (code >= 0xC0 && code <= 0xD6) || (code >= 0xD8 && code <= 0xDE) {
-    code + 32
-  } else if code >= 0x100 && code <= 0x12E && code % 2 == 0 {
-    code + 1
-  } else if code >= 0x132 && code <= 0x136 && code % 2 == 0 {
-    code + 1
-  } else if code >= 0x139 && code <= 0x147 && code % 2 == 1 {
-    code + 1
-  } else if code >= 0x14A && code <= 0x176 && code % 2 == 0 {
-    code + 1
-  } else if code == 0x178 {
-    0xFF
-  } else if code >= 0x179 && code <= 0x17D && code % 2 == 1 {
-    code + 1
-  } else if (code >= 0x391 && code <= 0x3A1) || (code >= 0x3A3 && code <= 0x3AB) {
-    code + 32
-  } else if code >= 0x400 && code <= 0x40F {
-    code + 0x50
-  } else if code >= 0x410 && code <= 0x42F {
-    code + 32
-  } else {
-    code
-  }
-  mapped.unsafe_to_char()
-}
-
-///|
-/// Converts ASCII, Latin-1, Latin Extended-A, Greek, and Cyrillic letters to lowercase.
+/// Full pure Unicode case folding for case-insensitive search and filtering
+/// across all alphabets without JS FFI.
 pub fn lower_case(text : String) -> String {
-  let buf = StringBuilder()
-  for ch in text {
-    buf.write_char(lower_char(ch))
-  }
-  buf.to_string()
+  @casefold.casefold(text)
 }
 
 ///|
