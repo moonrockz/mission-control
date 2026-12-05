@@ -125,6 +125,44 @@ pub fn workspace_id_of(root : FolderPath) -> @app.WorkspaceId {
 }
 
 ///|
+/// Derives the deterministic workspace-scoped RFC 8141 URN `SourceId`
+/// (`urn:mc:src:<slug>-<fnv1a32hex>`) for an in-tree source.
+pub fn source_id_in_tree(
+  workspace_id : @app.WorkspaceId,
+  adapter : @app.AdapterId,
+  name : @app.SourceName,
+  location : @app.InTreeLocation,
+) -> @app.SourceId {
+  let slug = slug_of(name.to_string(), "source")
+  let key = "\{workspace_id.to_string()}|in-tree|\{adapter.to_string()}|\{location.key()}"
+  let urn = "urn:mc:src:\{slug}-\{fnv1a_32_hex(key)}"
+  @app.SourceId::SourceId(urn) catch {
+    _ => abort("derived in-tree source URN is invalid: \{urn}")
+  }
+}
+
+///|
+/// Derives the deterministic workspace-scoped and trust-scoped RFC 8141 URN
+/// `SourceId` (`urn:mc:src:<slug>-<fnv1a32hex>`) for a configured mount.
+pub fn source_id_mounted(
+  workspace_id : @app.WorkspaceId,
+  trust : @app.TrustTier,
+  kind : @app.MountKind?,
+  name : @app.SourceName,
+) -> @app.SourceId {
+  let slug = slug_of(name.to_string(), "source")
+  let kind_str = match kind {
+    Some(k) => k.to_string()
+    None => "unknown"
+  }
+  let key = "\{workspace_id.to_string()}|mount|\{trust.wire_name()}|\{kind_str}|\{name.to_string()}"
+  let urn = "urn:mc:src:\{slug}-\{fnv1a_32_hex(key)}"
+  @app.SourceId::SourceId(urn) catch {
+    _ => abort("derived mounted source URN is invalid: \{urn}")
+  }
+}
+
+///|
 /// Total derivation of a valid default `ProjectTitle` from a project anchor.
 pub fn default_project_title(anchor : Anchor) -> @app.ProjectTitle {
   let text = sanitize_single_line(anchor.name(), 120, "project")

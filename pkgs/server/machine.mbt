@@ -4,6 +4,8 @@ pub(open) trait Machine {
   async fn run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
   async fn look(Self, @core.FolderPath) -> @core.Looked noraise
   async fn names(Self, @core.FolderPath) -> @core.Listing noraise
+  async fn read_file(Self, @core.FolderPath) -> @core.FileText noraise
+  async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 }
 
 ///|
@@ -19,6 +21,8 @@ pub async fn[T] answer(
       Run(call, resume_fn) => step = resume_fn(machine.run(call))
       Look(path, resume_fn) => step = resume_fn(machine.look(path))
       Names(path, resume_fn) => step = resume_fn(machine.names(path))
+      ReadFile(path, resume_fn) => step = resume_fn(machine.read_file(path))
+      RealPath(path, resume_fn) => step = resume_fn(machine.real_path(path))
     }
   }
   panic()
@@ -65,14 +69,19 @@ pub fn MachineTimeout::millis(self : MachineTimeout) -> Int32 {
 let allowed_tools : ReadOnlyArray[@core.ToolName] = [@core.ToolName::git()]
 
 ///|
+let max_machine_file_bytes : Int64 = 1_048_576L
+
+///|
 /// Production `Machine` implementation enforcing an allow-list of tools,
-/// positive bounded timeouts, and detached filesystem reads so hung network
-/// shares or slow subprocesses cannot stall calls.
+/// positive bounded timeouts, 1 MiB file reads, and detached filesystem probes
+/// so hung network shares or slow subprocesses cannot stall calls.
 pub struct RealMachine {
   priv spawn : (async () -> Unit) -> Unit
   priv timeout : MachineTimeout
   priv read_kind : async (@core.FolderPath) -> @core.Looked noraise
   priv read_names : async (@core.FolderPath) -> @core.Listing noraise
+  priv read_text : async (@core.FolderPath) -> @core.FileText noraise
+  priv resolve_real : async (@core.FolderPath) -> @core.RealPathAnswer noraise
 }
 
 ///|
@@ -87,6 +96,40 @@ pub fn[X] RealMachine::RealMachine(
     timeout,
     read_kind: look_path,
     read_names: list_path,
+    read_text: read_text_path,
+    resolve_real: real_path_answer,
+  }
+}
+
+///|
+async fn read_text_path(path : @core.FolderPath) -> @core.FileText noraise {
+  try {
+    let file = @fs.open(path.to_string(), mode=ReadOnly)
+    defer file.close()
+    if file.size() > max_machine_file_bytes {
+      return TooLarge
+    }
+    let data = file.read_all()
+    if data.binary().length().to_int64() > max_machine_file_bytes {
+      return TooLarge
+    }
+    let text = @utf8.decode_lossy(data.binary()[:])
+    Found(text)
+  } catch {
+    error if is_missing(error) => Missing
+    error => Failed(reason_of(error))
+  }
+}
+
+///|
+async fn real_path_answer(
+  path : @core.FolderPath,
+) -> @core.RealPathAnswer noraise {
+  try real_path(path) catch {
+    error if is_missing(error) => Missing
+    error => Failed(reason_of(error))
+  } noraise {
+    resolved => Resolved(resolved)
   }
 }
 
@@ -188,12 +231,30 @@ pub impl Machine for RealMachine with fn names(self, path) {
 }
 
 ///|
+pub impl Machine for RealMachine with fn read_file(self, path) {
+  run_detached(self.spawn, self.timeout, () => (self.read_text)(path), TimedOut)
+}
+
+///|
+pub impl Machine for RealMachine with fn real_path(self, path) {
+  run_detached(
+    self.spawn,
+    self.timeout,
+    () => (self.resolve_real)(path),
+    TimedOut,
+  )
+}
+
+///|
 /// Deterministic in-memory `Machine` implementation for acceptance and unit
-/// tests running the real `GitBackend`, `GitMetadataDeriver`, and `ProjectList`.
+/// tests running the real `GitBackend`, `GitMetadataDeriver`, source adapters,
+/// mount providers, and `ProjectList`.
 pub struct FakeMachine {
   priv on_run : (@core.ToolCall) -> @core.ToolAnswer
   priv on_look : (@core.FolderPath) -> @core.Looked
   priv on_names : (@core.FolderPath) -> @core.Listing
+  priv on_read_file : (@core.FolderPath) -> @core.FileText
+  priv on_real_path : (@core.FolderPath) -> @core.RealPathAnswer
 }
 
 ///|
@@ -202,8 +263,10 @@ pub fn FakeMachine::FakeMachine(
   on_run~ : (@core.ToolCall) -> @core.ToolAnswer = _ => NotInstalled,
   on_look~ : (@core.FolderPath) -> @core.Looked = _ => Folder,
   on_names~ : (@core.FolderPath) -> @core.Listing = _ => Entries([]),
+  on_read_file~ : (@core.FolderPath) -> @core.FileText = _ => Missing,
+  on_real_path~ : (@core.FolderPath) -> @core.RealPathAnswer = p => Resolved(p),
 ) -> FakeMachine {
-  { on_run, on_look, on_names, }
+  { on_run, on_look, on_names, on_read_file, on_real_path, }
 }
 
 ///|
@@ -222,6 +285,16 @@ pub impl Machine for FakeMachine with fn names(self, path) {
 }
 
 ///|
+pub impl Machine for FakeMachine with fn read_file(self, path) {
+  (self.on_read_file)(path)
+}
+
+///|
+pub impl Machine for FakeMachine with fn real_path(self, path) {
+  (self.on_real_path)(path)
+}
+
+///|
 /// Answers a pure `@core.Inquiry[T]` synchronously using this `FakeMachine`'s
 /// scripted handlers (useful inside synchronous Gherkin step definitions).
 pub fn[T] FakeMachine::answer_sync(
@@ -235,6 +308,8 @@ pub fn[T] FakeMachine::answer_sync(
       Run(call, resume_fn) => step = resume_fn((self.on_run)(call))
       Look(path, resume_fn) => step = resume_fn((self.on_look)(path))
       Names(path, resume_fn) => step = resume_fn((self.on_names)(path))
+      ReadFile(path, resume_fn) => step = resume_fn((self.on_read_file)(path))
+      RealPath(path, resume_fn) => step = resume_fn((self.on_real_path)(path))
     }
   }
   panic()
@@ -271,7 +346,7 @@ pub extend MachineTimeout with Eq::{not_equal, equal}
 pub extend MachineTimeout with @debug.Debug::{to_repr}
 
 ///|
-pub extend RealMachine with Machine::{run, look, names}
+pub extend RealMachine with Machine::{run, look, names, read_file, real_path}
 
 ///|
-pub extend FakeMachine with Machine::{run, look, names}
+pub extend FakeMachine with Machine::{run, look, names, read_file, real_path}

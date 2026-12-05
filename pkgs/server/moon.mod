@@ -14,6 +14,7 @@ readme = "README.md"
 
 import {
   "moonrockz/mission-control-contracts@0.6.0",
+  "moonrockz/moon-lander-config@0.17.0",
   "moonbit-community/proton_contract@0.11.1",
   "moonbit-community/toml@0.5.2",
   "moonbitlang/async@0.22.10",
