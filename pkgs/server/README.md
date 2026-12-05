@@ -58,7 +58,11 @@ let server = @server.find_or_start(folder, {
   program: "/usr/local/bin/mission-control",
   args: ["serve", "--instance", "stable"],
 })
-let added = server.call(@app.add_project, { path: "/code/docs" })
+let added = server.call(@app.add_project, {
+  path: "/code/docs",
+  title: None,
+  caption: None,
+})
 println(server.link(Browser, Some(added.project.id)))
 ```
 
@@ -137,7 +141,7 @@ random bytes, and gives them to the package.
   variable that holds a path that is not absolute
   raises `NotAbsolute`. A missing variable raises `MissingVariable`.
 - `BaseFolder::instance(name)` gives the `InstanceFolder`. Its files are
-  `server.lock`, `server.json`, `server.log` and `projects.json`.
+  `server.lock`, `server.json`, `server.log` and `projects.toml`.
 - `BaseFolder::desktop(name)` gives the folder of the desktop app that is installed for an
   instance, and `desktop_program(folder)` gives the path of its program.
   `desktop_candidates(base, name, channel, env)` gives the programs that can be the app of
@@ -155,20 +159,14 @@ random bytes, and gives them to the package.
   base folder. `same_folder` and `contains` compare paths. Windows ignores the
   case of letters. Linux and macOS compare the exact text.
 
-### Project list
+### Project list and peer workspaces
 
-- `ProjectList` holds the folders that the user added, in that order. A folder is
-  in the list one time. `add`, `open` and `remove` give a new list and do not
-  change the old one. The list does not use the ID of a removed project again.
-- `describe` gives the projects for the UI. A project shows the name of its parent
-  folder while another project has the same name.
-- `ProjectRef::ProjectRef(text, current)` reads what a person types: an ID
-  (`3`), a path (`./docs`) or a name (`docs`). `find` gives the one project that
-  matches, or raises `NoMatch` or `Ambiguous`.
-- `nearest_project` gives the deepest project that contains a folder.
-  `last_opened` gives the project that the user opened last.
-- `to_file_text` and `of_file_text` write and read `projects.json`. A file that
-  this version cannot read raises `Damaged` or `NewerFormat`.
+- `ProjectList` holds the projects (`Anchor::Folder` or `Anchor::Repository`) that the user added, in that order. Each plain folder and each repository store appears at most once. Project IDs (`urn:mc:proj:<slug>-<fnv1a32hex>`) and workspace IDs (`urn:mc:ws:<slug>-<fnv1a32hex>`) are deterministic RFC 8141 URNs derived from the canonical anchor or checkout root.
+- `admit`, `reconcile`, `open`, `open_workspace` and `remove` return new values and explicit `DomainEvent`s without mutating earlier values.
+- `describe` projects entries into wire `@app.Project` DTOs with display `title`, optional `caption`, `backend`, and disambiguating `parent` when two projects share the same display title.
+- `ProjectRef::ProjectRef(text, current)` reads a project URN (`urn:mc:proj:...`), path (`./docs`), unique short ID, display title or folder name. `find` gives the matching project, or raises `NoMatch` or `Ambiguous`.
+- `to_file_text` and `of_file_text` write and read `projects.toml` (`format = 1`, native TOML RFC 3339 UTC offset datetime timestamps, private persistence DTOs). A file that this version cannot read raises `Damaged` or `NewerFormat`.
+- `Inquiry[T]`, `VcsBackend`, `Backends`, `MetadataDeriver`, and `MetadataDerivers` provide pure 4-target extension points answered by the single async `Machine` boundary (`RealMachine` / `FakeMachine`) in the root package. `pkgs/server/backends/git` implements `GitBackend` and `GitMetadataDeriver`.
 
 ### Login rules
 
@@ -199,6 +197,4 @@ random bytes, and gives them to the package.
   the secret, so write it only to the private file of the instance.
 - `of_text` raises `Damaged` or `NewerFormat`. These errors never contain a text
   from the file, because that text can be the secret.
-- `server.json` and `projects.json` have the same rule for the format number. It
-  is a JSON number, and a whole number of 1 or more. A number above 1 raises
-  `NewerFormat`. A number above 2147483647 has the value 2147483647 in the error.
+- `server.json` and `projects.toml` have the same rule for the format number: a whole number of 1 or more. A number above 1 raises `NewerFormat`. A number above 2147483647 has the value 2147483647 in the error.

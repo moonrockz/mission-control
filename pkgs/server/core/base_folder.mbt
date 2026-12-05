@@ -174,9 +174,9 @@ pub fn InstanceFolder::log(self : InstanceFolder) -> String {
 }
 
 ///|
-/// `projects.json`: the project list.
+/// `projects.toml`: the project list.
 pub fn InstanceFolder::projects(self : InstanceFolder) -> String {
-  self.folder.join(["projects.json"]).to_string()
+  self.folder.join(["projects.toml"]).to_string()
 }
 
 ///|

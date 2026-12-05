@@ -153,7 +153,10 @@ pub fn Record::payload(self : Record) -> Json {
     }
     Project(p) => {
       fields["id"] = p.id.to_json()
+      fields["title"] = p.title.to_json()
+      put_some(fields, "caption", p.caption.map(c => c.to_json()))
       fields["name"] = Json::string(p.name)
+      fields["backend"] = p.backend.to_json()
       fields["path"] = Json::string(p.path)
       fields["folder"] = p.folder.to_json()
       fields["added"] = Json::string(time_text(p.added))
@@ -167,6 +170,21 @@ pub fn Record::payload(self : Record) -> Json {
       fields["id"] = p.id.to_json()
       fields["name"] = Json::string(p.name)
       fields["path"] = Json::string(p.path)
+    }
+    Workspace(w) => {
+      fields["id"] = w.id.to_json()
+      fields["project"] = w.project.to_json()
+      fields["name"] = w.name.to_json()
+      fields["backend"] = w.backend.to_json()
+      fields["folder"] = w.folder.to_json()
+      fields["position"] = w.position.to_json()
+      fields["path"] = Json::string(w.path)
+      put_some(
+        fields,
+        "opened",
+        w.opened.map(time => Json::string(time_text(time))),
+      )
+      fields["default"] = Json::boolean(w.is_default)
     }
     Error(e) => {
       fields["message"] = Json::string(e.message)

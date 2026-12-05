@@ -134,7 +134,7 @@ your user can read them.
 
 | File | Content |
 | --- | --- |
-| `projects.json` | the project list |
+| `projects.toml` | the project list |
 | `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
 | `server.log` | the output of the last start in the background |
 | `server.lock` | nothing. The server locks it, so an instance has one server only. |

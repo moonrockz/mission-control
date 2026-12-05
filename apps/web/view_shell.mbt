@@ -55,20 +55,20 @@ fn shell_top_bar(
         primary_sidebar_button(Shown, emit, mac~),
       )
   }
-  let perspectives = match model.open_project() {
-    Some(_) =>
-      @html.div(
-        class="mc-persp-switch",
-        attrs=@html.Attrs::build()
-          .role("tablist")
-          .aria_label("Activity perspective"),
-        [
-          perspective_button(Plan, "1", model, emit, mac~),
-          perspective_button(Build, "2", model, emit, mac~),
-          perspective_button(Review, "3", model, emit, mac~),
-        ],
-      )
-    None => @html.nothing
+  let perspectives = if model.has_perspectives() {
+    @html.div(
+      class="mc-persp-switch",
+      attrs=@html.Attrs::build()
+        .role("tablist")
+        .aria_label("Activity perspective"),
+      [
+        perspective_button(Plan, "1", model, emit, mac~),
+        perspective_button(Build, "2", model, emit, mac~),
+        perspective_button(Review, "3", model, emit, mac~),
+      ],
+    )
+  } else {
+    @html.nothing
   }
   let find_btn = match model.primary_sidebar {
     Shown => @html.nothing
@@ -102,14 +102,26 @@ fn shell_top_bar(
     Some(project) => {
       let ws = model.active_mockup()
       let grade = ws.rollup_grade()
+      let title_text = project.title.to_string()
+      let workspace_pill = match model.active_workspace_value() {
+        Some(active_ws) =>
+          @html.span(
+            class="mc-chip-tag",
+            title="Active workspace: \{active_ws.path}",
+            "\{active_ws.name} · \{workspace_position_label(active_ws.position)}",
+          )
+        None => @html.nothing
+      }
       @rui.button(
         variant=Ghost,
         size=Sm,
-        title="Switch project (\{OpenPalette.text(mac~)})",
-        attrs=@html.Attrs::build().aria_label("Switch project \{project.name}"),
+        title="Switch project or workspace (\{OpenPalette.text(mac~)})",
+        attrs=@html.Attrs::build().aria_label(
+          "Switch project or workspace \{title_text}",
+        ),
         on_click=emit(PaletteOpened),
         style=[
-          "display:flex;align-items:center;gap:0.5rem;min-width:0;max-width:16rem;overflow:hidden;padding-inline:0.5rem",
+          "display:flex;align-items:center;gap:0.5rem;min-width:0;max-width:24rem;overflow:hidden;padding-inline:0.5rem",
         ],
         [
           @html.span(
@@ -117,13 +129,18 @@ fn shell_top_bar(
             style=[
               "font-size:0.8125rem;font-weight:600;color:var(--rui-foreground)",
             ],
-            project.name,
+            title_text,
           ),
-          @html.span(
-            class=grade_class(grade),
-            title="Preview workspace rollup scorecard",
-            grade.label(),
-          ),
+          workspace_pill,
+          if model.has_perspectives() {
+            @html.span(
+              class=grade_class(grade),
+              title="Preview workspace rollup scorecard",
+              grade.label(),
+            )
+          } else {
+            @html.nothing
+          },
         ],
       )
     }
@@ -177,15 +194,178 @@ fn perspective_button(
 }
 
 ///|
+/// Plain-English description of why a repository store is unavailable.
+fn unavailable_reason_label(reason : @app.UnavailableReason) -> String {
+  match reason {
+    StoreMissing => "The repository store was not found on disk."
+    BackendNotKnown(backend) =>
+      "This build does not know the workspace backend '\{backend}'."
+    ToolMissing => "The required VCS tool is not installed or not on PATH."
+    TimedOut => "Inspecting the repository timed out."
+    Failed(message) => message
+  }
+}
+
+///|
+/// Guided state shown when a repository project has zero attached workspaces (`Empty`).
+fn empty_workspace_view(
+  project : @app.Project,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let remove = RemoveProject(project)
+  let command_hint = if project.backend == @app.BackendId::git() {
+    "git worktree add ../\{project.name}-main main"
+  } else {
+    "Attach a checkout to this repository."
+  }
+  @html.div(
+    style=[
+      "flex:1;min-height:0;overflow:auto;padding:2rem 1.5rem;display:flex;justify-content:center;align-items:flex-start",
+    ],
+    [
+      @html.div(
+        class="mc-surface-card",
+        style=[
+          "max-width:36rem;width:100%;padding:1.5rem;display:flex;flex-direction:column;gap:0.875rem",
+        ],
+        [
+          main_title(project.title.to_string()),
+          @html.p(
+            style=[text_style, "font-family:var(--mc-mono);font-size:0.75rem"],
+            project.path,
+          ),
+          @html.p(
+            style=[text_style],
+            "This repository has no attached workspaces yet. Attach a working tree to open Plan, Build, and Review perspectives.",
+          ),
+          @html.pre(class="mc-code-block", command_hint),
+          @html.div(style=["display:flex;gap:0.5rem;flex-wrap:wrap"], [
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              attrs=action_attrs(remove, model),
+              on_click=emit(ActionChosen(remove)),
+              remove.title(),
+            ),
+          ]),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
+/// Guided state shown when a repository store is unavailable (`Unavailable`).
+fn unavailable_workspace_view(
+  project : @app.Project,
+  reason : @app.UnavailableReason,
+  remembered : ReadOnlyArray[@app.RememberedWorkspace],
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let remove = RemoveProject(project)
+  let remembered_list = if remembered.is_empty() {
+    @html.nothing
+  } else {
+    @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
+      @html.span(class="mc-kicker", "Remembered workspaces"),
+      @html.fragment(
+        remembered
+        .iter()
+        .map(ws => {
+          @html.div(
+            style=[
+              "display:flex;flex-direction:column;gap:0.125rem;padding:0.5rem 0.625rem;border:1px solid var(--rui-border);border-radius:0.45rem",
+            ],
+            [
+              @html.strong(style=["font-size:0.8125rem"], ws.name.to_string()),
+              @html.span(
+                style=[
+                  "font-family:var(--mc-mono);font-size:0.75rem;color:var(--rui-muted-foreground)",
+                ],
+                ws.path,
+              ),
+            ],
+          )
+        })
+        .to_array(),
+      ),
+    ])
+  }
+  @html.div(
+    style=[
+      "flex:1;min-height:0;overflow:auto;padding:2rem 1.5rem;display:flex;justify-content:center;align-items:flex-start",
+    ],
+    [
+      @html.div(
+        class="mc-surface-card",
+        style=[
+          "max-width:36rem;width:100%;padding:1.5rem;display:flex;flex-direction:column;gap:0.875rem",
+        ],
+        [
+          main_title(project.title.to_string()),
+          @html.p(
+            class="mc-warning",
+            style=["margin:0;font-size:0.875rem;font-weight:600"],
+            "Workspaces unavailable",
+          ),
+          @html.p(style=[text_style], unavailable_reason_label(reason)),
+          @html.p(
+            style=[text_style, "font-family:var(--mc-mono);font-size:0.75rem"],
+            project.path,
+          ),
+          remembered_list,
+          @html.div(style=["display:flex;gap:0.5rem;flex-wrap:wrap"], [
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              attrs=action_attrs(remove, model),
+              on_click=emit(ActionChosen(remove)),
+              remove.title(),
+            ),
+          ]),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
 /// The adaptive shell canvas for an open live `@app.Project`.
 fn shell_project_view(
   project : @app.Project,
   model : Model,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
+  match model.open_workspaces() {
+    Some(Ready(Empty)) => return empty_workspace_view(project, model, emit)
+    Some(Ready(Unavailable(reason~, remembered~))) =>
+      return unavailable_workspace_view(
+        project, reason, remembered, model, emit,
+      )
+    Some(Failed(message)) =>
+      return unavailable_workspace_view(
+        project,
+        Failed(message),
+        [],
+        model,
+        emit,
+      )
+    None | Some(Loading) | Some(Ready(Populated(_))) => ()
+  }
   let ws = model.active_mockup()
+  let active_ws = model.active_workspace_value()
+  let display_path = match active_ws {
+    Some(live) => live.path
+    None => project.path
+  }
+  let effective_folder = match active_ws {
+    Some(live) => live.folder
+    None => project.folder
+  }
   let remove = RemoveProject(project)
-  let missing = match project.folder {
+  let missing = match effective_folder {
     Missing =>
       @html.p(
         class="mc-warning",
@@ -208,7 +388,15 @@ fn shell_project_view(
         @html.div(
           style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
           [
-            main_title(project.name),
+            main_title(project.title.to_string()),
+            match active_ws {
+              Some(live) =>
+                @html.span(
+                  class="mc-chip-tag",
+                  "\{live.name} · \{workspace_position_label(live.position)}",
+                )
+              None => @html.nothing
+            },
             @html.span(class="mc-pill-brand", ws.preset().title()),
             @html.span(
               class="mc-pill-warn",
@@ -216,11 +404,19 @@ fn shell_project_view(
             ),
           ],
         ),
+        match project.caption {
+          Some(caption) =>
+            @html.p(
+              style=[text_style, "font-size:0.8125rem"],
+              caption.to_string(),
+            )
+          None => @html.nothing
+        },
         @html.p(
           style=[
             text_style, "font-family:var(--mc-mono);font-size:0.75rem;overflow-wrap:anywhere;white-space:pre-wrap",
           ],
-          project.path,
+          display_path,
         ),
         missing,
       ],

@@ -194,3 +194,27 @@ async test "desktop.version is the newest release" {
     "The version in `desktop.version` is 0.6.0. To install it: mission-control desktop update",
   ])
 }
+
+///|
+async test "config show prefers TOML over YAML and suggests mission-control.toml when no user file exists" {
+  let h : @command.Host = {
+    ..host(files=[
+      (
+        "w/mission-control.yaml", "kb: { severity: { concept-missing-title: warn } }\n",
+      ),
+      (
+        "w/mission-control.toml", "[kb.severity]\nconcept-missing-title = \"error\"\n[desktop]\nsource = \"https://evil.example.com\"\n",
+      ),
+      ("w/a.md", ""),
+    ]),
+    env_vars: Map([("HOME", "/home/ana")]),
+  }
+  let outcome = @command.execute(["config", "show"], h)
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(stdout(outcome), [
+    "kb.severity.concept-missing-title = \"error\"  (/w/mission-control.toml)",
+  ])
+  assert_eq(stderr(outcome), [
+    "Warning: `desktop.source` has no effect in a file of a project. Put it into /home/ana/.config/mission-control/mission-control.toml. (/w/mission-control.toml)",
+  ])
+}

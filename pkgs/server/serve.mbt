@@ -23,8 +23,11 @@ pub(all) struct ServeOptions {
 
 ///|
 /// What a server gets from the machine, and its limits.
-priv struct Machine {
+priv struct ServerRuntime {
   states : FolderStates
+  machine : &Machine
+  backends : @core.Backends
+  derivers : @core.MetadataDerivers
   now : () -> @app.UnixMillis
   /// Writes a line of the log.
   log : async (String) -> Unit noraise
@@ -76,14 +79,17 @@ pub async fn[X] serve(
   if @env.get_env_var("MISSION_CONTROL_BACKGROUND") == Some("1") {
     @signal.set_global_cancellation_signals([SIGTERM])
   }
-  let machine = {
+  let runtime : ServerRuntime = {
     states: FolderStates(reads),
+    machine: RealMachine::RealMachine(reads) as &Machine,
+    backends: default_backends(),
+    derivers: default_derivers(),
     now: system_time,
     log: write_log,
     lock_limit: Duration(1000),
     drain_limit: Duration(5000),
   }
-  serve_with(options, machine, ready)
+  serve_with(options, runtime, ready)
 }
 
 ///|
@@ -109,7 +115,7 @@ async fn write_log(text : String) -> Unit noraise {
 /// Runs a server on a machine.
 async fn serve_with(
   options : ServeOptions,
-  machine : Machine,
+  machine : ServerRuntime,
   ready : async (RunningServer) -> Unit noraise,
 ) -> Unit raise ServeError {
   // After a cancellation, `handle_cancellation` gives `None`, so this function
@@ -126,7 +132,7 @@ async fn serve_with(
 ///|
 async fn serve_instance(
   options : ServeOptions,
-  machine : Machine,
+  machine : ServerRuntime,
   ready : async (RunningServer) -> Unit noraise,
 ) -> Unit {
   let folder = options.folder
@@ -165,7 +171,7 @@ async fn serve_instance(
 /// `serve`. A program that waits for the server then knows the reason at once.
 async fn record_failure(
   folder : @core.InstanceFolder,
-  machine : Machine,
+  machine : ServerRuntime,
   error : Error,
 ) -> ServeError noraise {
   let failure : @core.StartFailure = match error {
@@ -223,7 +229,7 @@ async fn take_lock(folder : @core.InstanceFolder, limit : Duration) -> @fs.File 
 /// caller has the lock.
 async fn open_server(
   options : ServeOptions,
-  machine : Machine,
+  machine : ServerRuntime,
 ) -> (Site, HubServer) {
   let folder = options.folder
   remove_left_files(folder, machine.log)
@@ -238,6 +244,9 @@ async fn open_server(
     options.version,
     projects,
     states=machine.states,
+    machine=machine.machine,
+    backends=machine.backends,
+    derivers=machine.derivers,
     publish=(name, payload) => views.publish(name, payload),
     has_view=surface => views.has(surface),
     stop=() => stop.request(),

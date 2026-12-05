@@ -54,21 +54,21 @@ test "the actions are the projects of the list and then the commands" {
     "Open Settings", "Hide primary sidebar", "Stop Mission Control",
   ])
   // Only the open project can go from the list, and perspectives appear when a project is open.
-  view.send(HashChanged(Some(id(2))))
+  view.send(HashChanged(ProjectRoute(id(2))))
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
     "Switch to Build", "Switch to Review", "-Navigate Back", "-Navigate Forward",
     "Open Settings", "Hide primary sidebar", "Stop Mission Control",
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
-  view.send(HashChanged(Some(id(99))))
+  view.send(HashChanged(ProjectRoute(id(99))))
   assert_eq(titles(view).length(), 8)
 }
 
 ///|
 test "an action that needs the server is disabled with no connection" {
   let view = connected_view()
-  view.send(HashChanged(Some(id(1))))
+  view.send(HashChanged(ProjectRoute(id(1))))
   for state in [ConnectionState::Connecting, Reconnecting] {
     view.send(ConnectionChanged(state))
     assert_eq(titles(view), [
@@ -89,7 +89,7 @@ test "an action that needs the server is disabled with no connection" {
 ///|
 test "the projects and the commands are two groups" {
   let view = connected_view()
-  view.send(HashChanged(Some(id(1))))
+  view.send(HashChanged(ProjectRoute(id(1))))
   assert_eq(actions(view.model).map(Action::group), [
     Projects,
     Projects,
@@ -109,7 +109,7 @@ test "the projects and the commands are two groups" {
 ///|
 test "the search finds an action by its title, a similar word or the path" {
   let view = connected_view()
-  view.send(HashChanged(Some(id(1))))
+  view.send(HashChanged(ProjectRoute(id(1))))
   let found = query => {
     actions(view.model)
     .filter(action => finds(query, action.title(), action.search_words()))

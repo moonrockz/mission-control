@@ -147,7 +147,10 @@ pub fn ProfileRecord::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) struct ProjectRecord {
   id : @app.ProjectId
+  title : @app.ProjectTitle
+  caption : @app.ProjectCaption?
   name : String
+  backend : @app.BackendId
   path : String
   folder : @app.FolderState
   added : @app.UnixMillis
@@ -182,6 +185,7 @@ pub(all) enum Record {
   ServerStopped(ServerStoppedRecord)
   Project(ProjectRecord)
   ProjectRemoved(ProjectRemovedRecord)
+  Workspace(WorkspaceRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -206,6 +210,7 @@ pub(all) enum RecordType {
   ServerStoppedType
   ProjectType
   ProjectRemovedType
+  WorkspaceType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool
@@ -326,6 +331,22 @@ pub(all) struct WebReadyRecord {
 pub fn WebReadyRecord::equal(Self, Self) -> Bool
 pub fn WebReadyRecord::not_equal(Self, Self) -> Bool
 pub fn WebReadyRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceRecord {
+  id : @app.WorkspaceId
+  project : @app.ProjectId
+  name : @app.WorkspaceName
+  backend : @app.BackendId
+  folder : @app.FolderState
+  position : @app.Position
+  path : String
+  opened : @app.UnixMillis?
+  is_default : Bool
+}
+pub fn WorkspaceRecord::equal(Self, Self) -> Bool
+pub fn WorkspaceRecord::not_equal(Self, Self) -> Bool
+pub fn WorkspaceRecord::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

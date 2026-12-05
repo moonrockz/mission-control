@@ -84,7 +84,7 @@ pub async fn RunningServer::link(
     Desktop => "desktop"
   }
   let project = match project {
-    Some(id) => "&project=\{id.to_int()}"
+    Some(id) => "&project=\{@percent.encode(id.to_string())}"
     None => ""
   }
   let path = "/control/link?surface=\{kind}\{project}"

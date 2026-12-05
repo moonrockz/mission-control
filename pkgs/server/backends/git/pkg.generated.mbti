@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/backends/git"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core",
+}
+
+// Values
+pub fn parse_git_remote_caption(String) -> @app.ProjectCaption?
+
+pub fn parse_worktree_list(String, @core.Platform) -> ReadOnlyArray[ParsedWorktree]
+
+// Errors
+
+// Types and methods
+pub struct GitBackend {
+}
+pub fn GitBackend::GitBackend() -> Self
+pub fn GitBackend::id(Self) -> @app.BackendId
+pub fn GitBackend::locate(Self, @core.FolderPath) -> @core.Inquiry[@core.Located?]
+pub fn GitBackend::observe(Self, @core.FolderPath) -> @core.Inquiry[@core.Observation]
+pub impl @core.VcsBackend for GitBackend
+
+pub struct GitMetadataDeriver {
+}
+pub fn GitMetadataDeriver::GitMetadataDeriver() -> Self
+pub fn GitMetadataDeriver::infer(Self, @core.Located) -> @core.Inquiry[@core.DerivedMetadata]
+pub impl @core.MetadataDeriver for GitMetadataDeriver
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParsedWorktree {
+  root : @core.FolderPath
+  position : @app.Position
+  prunable : Bool
+  locked : Bool
+}
+pub fn ParsedWorktree::equal(Self, Self) -> Bool
+pub fn ParsedWorktree::not_equal(Self, Self) -> Bool
+pub fn ParsedWorktree::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

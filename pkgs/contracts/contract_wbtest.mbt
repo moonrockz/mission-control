@@ -81,6 +81,26 @@ test "project is a noun with four verbs" {
 }
 
 ///|
+test "workspace is a noun with two verbs" {
+  let verbs : Array[Command] = [Workspace(List), Workspace(Show)]
+  assert_eq(Noun::Workspace.commands(), verbs)
+  assert_eq(verbs.map(command => command.path_text()), [
+    "workspace list", "workspace show",
+  ])
+  inspect(
+    Command::Command("workspace list").proton_id(),
+    content="mission-control.workspace.list",
+  )
+  inspect(
+    Command::Command("workspace show").proton_id(),
+    content="mission-control.workspace.show",
+  )
+  let (command, rest) = Command::parse(["workspace", "show", "billing"])
+  assert_eq(command, Workspace(Show))
+  assert_eq(rest.iter().collect(), ["billing"])
+}
+
+///|
 test "the commands without a noun end the help" {
   assert_eq(
     commands
@@ -105,6 +125,7 @@ test "unknown verbs name the words that were read" {
   )
   assert_eq(refusal("config nope"), Some(UnknownCommand("config nope")))
   assert_eq(refusal("project nope"), Some(UnknownCommand("project nope")))
+  assert_eq(refusal("workspace nope"), Some(UnknownCommand("workspace nope")))
   assert_eq(refusal("version extra"), Some(UnknownCommand("version extra")))
 }
 
@@ -115,6 +136,7 @@ test "a noun without a verb is a missing verb" {
   assert_eq(refusal("kb profiles"), Some(MissingVerb(KbProfiles)))
   assert_eq(refusal("config"), Some(MissingVerb(Config)))
   assert_eq(refusal("project"), Some(MissingVerb(Project)))
+  assert_eq(refusal("workspace"), Some(MissingVerb(Workspace)))
 }
 
 ///|
@@ -153,7 +175,12 @@ test "desktop is a command that also has verbs" {
 
 ///|
 test "nouns list their commands in help order" {
-  assert_eq(nouns.iter().collect(), [Noun::Kb, Noun::Config, Noun::Project])
+  assert_eq(nouns.iter().collect(), [
+    Noun::Kb,
+    Noun::Config,
+    Noun::Project,
+    Noun::Workspace,
+  ])
   assert_eq(Noun::Kb.commands().length(), 7)
   assert_eq(Noun::KbRules.commands(), [
     Kb(Rules(List)),

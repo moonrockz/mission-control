@@ -54,14 +54,14 @@ tests:
 ```
 
 Turn it on for one run with `--use rules/decisions.yaml`, for a repository in
-`.config/mission-control/config.yaml`, or for one bundle in the frontmatter of
+`.config/mission-control/config.toml` (or `.yaml`), or for one bundle in the frontmatter of
 its root `index.md`:
 
-```yaml
-# .config/mission-control/config.yaml
-kb:
-  use: [openspec, ./rules/decisions.yaml]
-  overridable: [accepted-decision-cites-intent]
+```toml
+# .config/mission-control/config.toml
+[kb]
+use = ["openspec", "./rules/decisions.yaml"]
+overridable = ["accepted-decision-cites-intent"]
 ```
 
 ```yaml

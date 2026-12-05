@@ -25,11 +25,15 @@ pub fn finds(String, String, Array[String]) -> Bool
 
 pub fn hash_of_project(@app.ProjectId?) -> String
 
+pub fn parse_route(String) -> Route
+
 pub fn project_of_hash(String) -> @app.ProjectId?
 
 pub fn retry_delay(Int32) -> Int32
 
 pub fn update(Model, Msg, @cmd.Emit[Msg], Connection) -> (Model, @cmd.Cmd)
+
+pub fn workspace_position_label(@app.Position) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -91,6 +95,7 @@ pub fn WarningCountError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum Action {
   OpenProject(@app.Project)
+  OpenWorkspace(@app.Project, @app.Workspace)
   AddProject
   RemoveProject(@app.Project)
   SetPerspective(Perspective)
@@ -112,6 +117,7 @@ pub fn Action::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ActionGroup {
   Projects
+  Workspaces
   Commands
 }
 pub fn ActionGroup::equal(Self, Self) -> Bool
@@ -121,6 +127,7 @@ pub fn ActionGroup::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ActionId {
   OpenId(@app.ProjectId)
+  OpenWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   AddId
   RemoveId(@app.ProjectId)
   PerspectiveId(Perspective)
@@ -430,7 +437,8 @@ pub struct Model {
   instance : @app.InstanceName
   info : @app.AppInfo?
   projects : ReadOnlyArray[@app.Project]?
-  open : @app.ProjectId?
+  route : Route
+  workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
   dialog : Dialog
   primary_sidebar : PrimarySidebar
   window : WindowSize
@@ -447,21 +455,30 @@ pub struct Model {
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance) -> Self
 pub fn Model::active_mockup(Self) -> MockupWorkspace
+pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
+pub fn Model::active_workspace_value(Self) -> @app.Workspace?
 pub fn Model::equal(Self, Self) -> Bool
+pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::is_over(Self) -> Bool
 pub fn Model::not_equal(Self, Self) -> Bool
+pub fn Model::open_id(Self) -> @app.ProjectId?
 pub fn Model::open_project(Self) -> @app.Project?
+pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
 pub fn Model::to_repr(Self) -> @debug.Repr
+pub fn Model::workspace_load(Self, @app.ProjectId) -> WorkspaceLoad?
 
 pub(all) enum Msg {
   ConnectionChanged(ConnectionState)
   ConnectionFailed(String)
   InfoRead(@app.AppInfo)
   ProjectsListed(ReadOnlyArray[@app.Project])
+  WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
+  WorkspacesChanged(@app.WorkspacesChanged)
+  WorkspacesFailed(@app.ProjectId, @proton_client.ClientFailure)
   ProjectShown(@app.ShownProject)
   AppStopping
-  HashChanged(@app.ProjectId?)
+  HashChanged(Route)
   WindowResized(WindowSize)
   ActionChosen(Action)
   PaletteOpened
@@ -476,7 +493,7 @@ pub(all) enum Msg {
   FolderChosen(@app.ChosenFolder)
   BrowseFailed(@proton_client.ClientFailure)
   AddSubmitted
-  ProjectAdded(path~ : String, @app.Project)
+  ProjectAdded(path~ : String, @app.AddedProject)
   AddFailed(path~ : String, @proton_client.ClientFailure)
   ProjectRemoved(@app.ProjectId)
   RemoveFailed(@app.ProjectId, @proton_client.ClientFailure)
@@ -533,15 +550,17 @@ pub fn NavHistory::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct NavTarget {
-  project : @app.ProjectId?
+  route : Route
   perspective : Perspective
   plan_view : PlanView
   review_doc : ReviewDocId
 }
-pub fn NavTarget::NavTarget(project~ : @app.ProjectId?, perspective~ : Perspective, plan_view~ : PlanView, review_doc~ : ReviewDocId) -> Self
+pub fn NavTarget::NavTarget(route~ : Route, perspective~ : Perspective, plan_view~ : PlanView, review_doc~ : ReviewDocId) -> Self
 pub fn NavTarget::equal(Self, Self) -> Bool
 pub fn NavTarget::not_equal(Self, Self) -> Bool
+pub fn NavTarget::project(Self) -> @app.ProjectId?
 pub fn NavTarget::to_repr(Self) -> @debug.Repr
+pub fn NavTarget::workspace(Self) -> @app.WorkspaceId?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Perspective {
@@ -630,6 +649,19 @@ pub(all) enum ReviewTab {
 pub fn ReviewTab::equal(Self, Self) -> Bool
 pub fn ReviewTab::not_equal(Self, Self) -> Bool
 pub fn ReviewTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Route {
+  NoRoute
+  ProjectRoute(@app.ProjectId)
+  WorkspaceRoute(@app.ProjectId, @app.WorkspaceId)
+}
+pub fn Route::equal(Self, Self) -> Bool
+pub fn Route::not_equal(Self, Self) -> Bool
+pub fn Route::project(Self) -> @app.ProjectId?
+pub fn Route::to_hash(Self) -> String
+pub fn Route::to_repr(Self) -> @debug.Repr
+pub fn Route::workspace(Self) -> @app.WorkspaceId?
 
 #derive(Eq, @debug.Debug)
 pub struct Score {
@@ -864,6 +896,16 @@ pub fn WorkflowPreset::not_equal(Self, Self) -> Bool
 pub fn WorkflowPreset::summary(Self) -> String
 pub fn WorkflowPreset::title(Self) -> String
 pub fn WorkflowPreset::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceLoad {
+  Loading
+  Ready(@app.ProjectWorkspaces)
+  Failed(String)
+}
+pub fn WorkspaceLoad::equal(Self, Self) -> Bool
+pub fn WorkspaceLoad::not_equal(Self, Self) -> Bool
+pub fn WorkspaceLoad::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

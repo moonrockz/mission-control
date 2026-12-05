@@ -12,7 +12,7 @@ fn settings_overlay(
 ) -> @html.Html {
   let has_project = model.open_project() is Some(_)
   let project_name = match model.open_project() {
-    Some(project) => project.name
+    Some(project) => project.title.to_string()
     None => "No open project"
   }
   let ws = model.active_mockup()

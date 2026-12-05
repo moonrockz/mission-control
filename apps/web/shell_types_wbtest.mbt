@@ -117,7 +117,11 @@ fn nav_target(
   plan_view~ : PlanView = Board,
   review_doc~ : ReviewDocId = Spec,
 ) -> NavTarget {
-  NavTarget(project~, perspective~, plan_view~, review_doc~)
+  let route : Route = match project {
+    Some(pid) => ProjectRoute(pid)
+    None => NoRoute
+  }
+  NavTarget(route~, perspective~, plan_view~, review_doc~)
 }
 
 ///|
@@ -180,7 +184,7 @@ test "navigation history prunes deleted projects and collapses adjacent duplicat
   assert_eq(retained.current(), nav_target(Some(p2), Build))
 
   let cleared = pruned.prune_project(p2)
-  assert_eq(cleared.current().project, None)
+  assert_eq(cleared.current().project(), None)
 }
 
 ///|
@@ -257,7 +261,7 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
 ///|
 test "step switches perspectives, records navigation history, guards settings shortcuts, and persists theme" {
   let view = connected_view()
-  view.send(HashChanged(Some(id(1))))
+  view.send(HashChanged(ProjectRoute(id(1))))
   assert_eq(view.model.perspective, Plan)
   assert_false(NavigateBack.enabled(view.model))
 
@@ -316,7 +320,7 @@ test "step switches perspectives, records navigation history, guards settings sh
 
   // ProjectsListed prunes removed projects from history and mockups.
   view.send(ProjectsListed(ReadOnlyArray::from_array([project(2, "beta")])))
-  assert_eq(view.model.history.current().project, None)
+  assert_eq(view.model.history.current().project(), None)
   assert_eq(view.model.mockups.length(), 0)
 
   // Theme selection emits storage effects.

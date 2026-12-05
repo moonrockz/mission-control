@@ -8,10 +8,23 @@ pub(all) struct AppInfo {
 
 ///|
 /// The request to add a folder to the project list.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug, ToJson)
 pub(all) struct AddProject {
   /// The text that the user gives. It has no rules here: the server parses it.
   path : String
+  /// Optional explicit display title overriding derived metadata.
+  title : ProjectTitle?
+  /// Optional explicit subtitle/caption overriding derived metadata.
+  caption : ProjectCaption?
+}
+
+///|
+pub impl @json.FromJson for AddProject with fn from_json(json, path) {
+  {
+    path: required_field(json, path, "path"),
+    title: optional_field(json, path, "title"),
+    caption: optional_field(json, path, "caption"),
+  }
 }
 
 ///|
@@ -48,6 +61,7 @@ pub impl @json.FromJson for Addition with fn from_json(json, path) {
 pub(all) struct AddedProject {
   project : Project
   addition : Addition
+  target : AddedTarget
 }
 
 ///|
@@ -116,6 +130,18 @@ pub let show_project : @proton_contract.Command[ShownProject, Project] = @proton
 )
 
 ///|
+/// Lists the peer workspaces of one project.
+pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces] = @proton_contract.command(
+  "list_workspaces",
+)
+
+///|
+/// Records that the user opens one peer workspace of a project.
+pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace] = @proton_contract.command(
+  "open_workspace",
+)
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -126,6 +152,12 @@ pub let stop_app : @proton_contract.Command[
 /// The project list changed. The payload is the new list.
 pub let projects_changed : @proton_contract.Event[Array[Project]] = @proton_contract.event(
   "projects_changed",
+)
+
+///|
+/// A project's workspace set changed.
+pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged] = @proton_contract.event(
+  "workspaces_changed",
 )
 
 ///|
@@ -157,6 +189,8 @@ pub let server_commands : ReadOnlyArray[String] = [
   open_project.name(),
   remove_project.name(),
   show_project.name(),
+  list_workspaces.name(),
+  open_workspace.name(),
   stop_app.name(),
 ]
 

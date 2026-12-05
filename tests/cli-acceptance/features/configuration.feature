@@ -176,3 +176,27 @@ Feature: Configuration
       """
     When I run "mission-control config show --format jsonl"
     Then the setting "kb.use" comes from "/w/mission-control.yaml"
+
+  Scenario: Project TOML file in the config directory
+    Given the file ".config/mission-control/config.toml":
+      """
+      [kb]
+      use = ["./rules/house.yaml"]
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "error decision-needs-owner /decisions/0001.md"
+    And the exit code is 1
+
+  Scenario: TOML overrides YAML at the same directory
+    Given the file "mission-control.yaml":
+      """
+      kb:
+        severity: { link-broken: info }
+      """
+    And the file "mission-control.toml":
+      """
+      [kb.severity]
+      link-broken = "error"
+      """
+    When I run "mission-control config show --format jsonl"
+    Then the setting "kb.severity.link-broken" comes from "/w/mission-control.toml"

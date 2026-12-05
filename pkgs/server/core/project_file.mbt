@@ -1,9 +1,10 @@
 ///|
-/// Raised when a text is not a project file that this version can read.
+/// Raised when a text is not a project file (`projects.toml`) that this version
+/// can read.
 #derive(Eq, Debug)
 pub(all) suberror ProjectFileError {
-  /// The text is not a project file. The message names what is wrong and, if
-  /// it can, the place in the file.
+  /// The text is not a valid `projects.toml` file. The message names what is
+  /// wrong and, if it can, the place in the file.
   Damaged(String)
   /// The file has a format that is newer than this version knows. A format above
   /// 2147483647 has the value 2147483647 here.
@@ -15,160 +16,475 @@ pub(all) suberror ProjectFileError {
 let project_file_format : Int32 = 1
 
 ///|
-/// The text of `projects.json`, such as
-/// `{"format":1,"next":2,"projects":[{"id":1,"path":"/code","added":"5"}]}`.
-/// A time is a text, as in the app contract. `opened` is there only for a
-/// project that the user opened.
-pub fn ProjectList::to_file_text(self : ProjectList) -> String {
-  let projects = self.entries
-    .iter()
-    .map(entry => {
-      let fields : Map[String, Json] = {
-        "id": entry.id.to_json(),
-        "path": Json::string(entry.folder.to_string()),
-        "added": entry.added.to_json(),
-      }
-      if entry.opened is Some(opened) {
-        fields["opened"] = opened.to_json()
-      }
-      Json::object(fields)
-    })
-    .collect()
-  Json::object({
-    "format": ToJson::to_json(project_file_format),
-    "next": self.next.to_json(),
-    "projects": Json::array(projects),
-  }).stringify()
-}
+let project_largest_int : Int32 = 2147483647
+
+// ---------------------------------------------------------------------------
+// Package-private TOML persistence DTOs (isolated from core domain types)
+// ---------------------------------------------------------------------------
 
 ///|
-/// Reads the text of `projects.json`. The paths follow the rules of the
-/// platform.
-///
-/// A format above 1 raises `NewerFormat`, also when the other fields have a form
-/// that this version does not know. Each other problem raises `Damaged`: a text
-/// that is not JSON, a field that is missing or has a wrong value, a path that
-/// is not absolute, a folder or an ID that is there two times, and a next ID
-/// that is not above each ID. A field that is not known has no effect.
-pub fn ProjectList::of_file_text(
-  text : String,
-  platform : Platform,
-) -> ProjectList raise ProjectFileError {
-  let json = @json.parse(text) catch {
-    error => raise Damaged("the text is not JSON: \{error}")
-  }
-  let { format, } : SavedFormat = project_file_part(json)
-  guard format <= project_file_format else { raise NewerFormat(format) }
-  let { next, projects, } : SavedList = project_file_part(json)
-  let entries : Array[Entry] = []
-  for i, project in projects {
-    let entry = project.entry("/projects/\{i}", platform)
-    let id = entry.id.to_int()
-    guard !entries.iter().any(other => other.id == entry.id) else {
-      raise Damaged("/projects/\{i}/id: the ID \{id} is in the list two times")
-    }
-    guard !entries.iter().any(other => other.folder.same_folder(entry.folder)) else {
-      raise Damaged(
-        "/projects/\{i}/path: the folder \"\{entry.folder.to_string()}\" is in the list two times",
-      )
-    }
-    guard next.to_int() > id else {
-      raise Damaged(
-        "/next: the next ID \{next.to_int()} is not above the ID \{id}",
-      )
-    }
-    entries.push(entry)
-  }
-  { next, entries: ReadOnlyArray::from_array(entries), }
-}
-
-///|
-/// Reads the types of the fields. The caller checks the rules between them.
-fn[T : @json.FromJson] project_file_part(
-  json : Json,
-) -> T raise ProjectFileError {
-  @json.from_json(json) catch {
-    JsonDecodeError((at, message)) =>
-      match at.to_string() {
-        "" => raise Damaged(message)
-        place => raise Damaged("\{place}: \{message}")
-      }
-  }
-}
-
-///|
-/// The fields of format 1.
-priv struct SavedList {
-  next : @app.ProjectId
+priv struct SavedProjectsFile {
+  format : Int32
   projects : Array[SavedProject]
 }
 
 ///|
-impl @json.FromJson for SavedList with fn from_json(json, path) {
-  {
-    next: project_file_field(json, path, "next"),
-    projects: project_file_field(json, path, "projects"),
-  }
-}
-
-///|
-/// A project in the file. Its path is not parsed, because that needs the
-/// platform.
 priv struct SavedProject {
-  id : @app.ProjectId
-  path : String
-  added : @app.UnixMillis
-  opened : @app.UnixMillis?
+  title : String?
+  caption : String?
+  added : String
+  opened : String?
+  anchor : SavedAnchor
 }
 
 ///|
-impl @json.FromJson for SavedProject with fn from_json(json, path) {
-  {
-    id: project_file_field(json, path, "id"),
-    path: project_file_field(json, path, "path"),
-    added: project_file_field(json, path, "added"),
-    opened: project_file_optional_field(json, path, "opened"),
+priv enum SavedAnchor {
+  SavedFolder(String)
+  SavedRepository(SavedRepository)
+}
+
+///|
+priv struct SavedRepository {
+  backend : String
+  store : String
+  workspaces : Array[SavedWorkspace]
+}
+
+///|
+priv struct SavedWorkspace {
+  root : String
+  opened : String?
+}
+
+///|
+/// Maps the pure domain `ProjectList` into the private TOML persistence DTO.
+fn SavedProjectsFile::from_domain(list : ProjectList) -> SavedProjectsFile {
+  let projects = list
+    .entries()
+    .iter()
+    .map(entry => {
+      let anchor = match entry.anchor {
+        Folder(path) => SavedFolder(path.to_string())
+        Repository(backend~, store~, seen~) =>
+          SavedRepository({
+            backend: backend.to_string(),
+            store: store.to_string(),
+            workspaces: seen
+            .items()
+            .iter()
+            .map(ws => SavedWorkspace::{
+              root: ws.root.to_string(),
+              opened: ws.opened.map(format_utc_timestamp),
+            })
+            .collect(),
+          })
+      }
+      {
+        title: Some(entry.title.to_string()),
+        caption: entry.caption.map(c => c.to_string()),
+        added: format_utc_timestamp(entry.added),
+        opened: entry.opened.map(format_utc_timestamp),
+        anchor,
+      }
+    })
+    .collect()
+  { format: project_file_format, projects, }
+}
+
+///|
+/// Escapes a string as a TOML basic string (`"..."`).
+fn toml_string(text : String) -> String {
+  let buf = StringBuilder()
+  buf.write_char('"')
+  for c in text {
+    match c {
+      '"' => buf.write_string("\\\"")
+      '\\' => buf.write_string("\\\\")
+      '\b' => buf.write_string("\\b")
+      '\u{0c}' => buf.write_string("\\f")
+      '\n' => buf.write_string("\\n")
+      '\r' => buf.write_string("\\r")
+      '\t' => buf.write_string("\\t")
+      _ if c.to_int() < 0x20 || c.to_int() == 0x7f => {
+        let code = c.to_int()
+        buf.write_string("\\u")
+        let hex = hex_digits
+        buf.write_char(hex[(code >> 12) & 0xf])
+        buf.write_char(hex[(code >> 8) & 0xf])
+        buf.write_char(hex[(code >> 4) & 0xf])
+        buf.write_char(hex[code & 0xf])
+      }
+      _ => buf.write_char(c)
+    }
   }
+  buf.write_char('"')
+  buf.to_string()
 }
 
 ///|
-fn SavedProject::entry(
-  self : SavedProject,
+/// Serializes the persistence DTO to human-readable `projects.toml`.
+fn SavedProjectsFile::to_toml(self : SavedProjectsFile) -> String {
+  let buf = StringBuilder()
+  buf.write_string("format = \{self.format}\n")
+  for project in self.projects {
+    buf.write_string("\n[[projects]]\n")
+    if project.title is Some(title) {
+      buf.write_string("title = \{toml_string(title)}\n")
+    }
+    if project.caption is Some(caption) {
+      buf.write_string("caption = \{toml_string(caption)}\n")
+    }
+    buf.write_string("added = \{project.added}\n")
+    if project.opened is Some(opened) {
+      buf.write_string("opened = \{opened}\n")
+    }
+    match project.anchor {
+      SavedFolder(path) => buf.write_string("folder = \{toml_string(path)}\n")
+      SavedRepository(repo) => {
+        buf.write_string("\n[projects.repository]\n")
+        buf.write_string("backend = \{toml_string(repo.backend)}\n")
+        buf.write_string("store = \{toml_string(repo.store)}\n")
+        for ws in repo.workspaces {
+          buf.write_string("\n[[projects.repository.workspaces]]\n")
+          buf.write_string("root = \{toml_string(ws.root)}\n")
+          if ws.opened is Some(opened) {
+            buf.write_string("opened = \{opened}\n")
+          }
+        }
+      }
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// The text of `projects.toml`. Timestamps are written as native RFC 3339 UTC
+/// offset datetimes (`YYYY-MM-DDTHH:MM:SSZ` or `.mmmZ`).
+pub fn ProjectList::to_file_text(self : ProjectList) -> String {
+  SavedProjectsFile::from_domain(self).to_toml()
+}
+
+///|
+fn expect_table(
+  value : @toml.TomlValue,
   place : String,
+) -> Map[String, @toml.TomlValue] raise ProjectFileError {
+  match value {
+    TomlTable(map) => map
+    other =>
+      raise Damaged("\{place}: expected a table, got \{other.type_name()}")
+  }
+}
+
+///|
+fn require_string(
+  table : Map[String, @toml.TomlValue],
+  key : String,
+  place : String,
+) -> String raise ProjectFileError {
+  match table.get(key) {
+    Some(TomlString(s)) => s
+    Some(other) =>
+      raise Damaged(
+        "\{place}.\{key}: expected a string, got \{other.type_name()}",
+      )
+    None => raise Damaged("\{place}: the field \"\{key}\" is missing")
+  }
+}
+
+///|
+fn optional_string(
+  table : Map[String, @toml.TomlValue],
+  key : String,
+  place : String,
+) -> String? raise ProjectFileError {
+  match table.get(key) {
+    None => None
+    Some(TomlString(s)) => Some(s)
+    Some(other) =>
+      raise Damaged(
+        "\{place}.\{key}: expected a string, got \{other.type_name()}",
+      )
+  }
+}
+
+///|
+fn require_offset_datetime(
+  table : Map[String, @toml.TomlValue],
+  key : String,
+  place : String,
+) -> String raise ProjectFileError {
+  match table.get(key) {
+    Some(TomlDateTime(@toml_datetime.OffsetDateTime(text))) => text
+    Some(TomlDateTime(_)) =>
+      raise Damaged(
+        "\{place}.\{key}: timestamp must be an RFC 3339 offset datetime with a timezone offset (such as Z)",
+      )
+    Some(other) =>
+      raise Damaged(
+        "\{place}.\{key}: expected an RFC 3339 offset datetime, got \{other.type_name()}",
+      )
+    None => raise Damaged("\{place}: the field \"\{key}\" is missing")
+  }
+}
+
+///|
+fn optional_offset_datetime(
+  table : Map[String, @toml.TomlValue],
+  key : String,
+  place : String,
+) -> String? raise ProjectFileError {
+  match table.get(key) {
+    None => None
+    Some(TomlDateTime(@toml_datetime.OffsetDateTime(text))) => Some(text)
+    Some(TomlDateTime(_)) =>
+      raise Damaged(
+        "\{place}.\{key}: timestamp must be an RFC 3339 offset datetime with a timezone offset (such as Z)",
+      )
+    Some(other) =>
+      raise Damaged(
+        "\{place}.\{key}: expected an RFC 3339 offset datetime, got \{other.type_name()}",
+      )
+  }
+}
+
+///|
+fn decode_format(
+  root : Map[String, @toml.TomlValue],
+) -> Int32 raise ProjectFileError {
+  match root.get("format") {
+    None => raise Damaged("format: the field \"format\" is missing")
+    Some(TomlInteger(n)) =>
+      if n < 1L {
+        raise Damaged("format: the format number \{n} is less than 1")
+      } else if n > project_largest_int.to_int64() {
+        project_largest_int
+      } else {
+        n.to_int()
+      }
+    Some(other) =>
+      raise Damaged("format: expected an integer, got \{other.type_name()}")
+  }
+}
+
+///|
+fn decode_workspace_dto(
+  value : @toml.TomlValue,
+  place : String,
+) -> SavedWorkspace raise ProjectFileError {
+  let table = expect_table(value, place)
+  let root = require_string(table, "root", place)
+  let opened = optional_offset_datetime(table, "opened", place)
+  { root, opened, }
+}
+
+///|
+fn decode_project_dto(
+  value : @toml.TomlValue,
+  place : String,
+) -> SavedProject raise ProjectFileError {
+  let table = expect_table(value, place)
+  let title = optional_string(table, "title", place)
+  let caption = optional_string(table, "caption", place)
+  let added = require_offset_datetime(table, "added", place)
+  let opened = optional_offset_datetime(table, "opened", place)
+  let anchor = match (table.get("folder"), table.get("repository")) {
+    (Some(_), Some(_)) =>
+      raise Damaged(
+        "\{place}: project cannot set both \"folder\" and \"repository\"",
+      )
+    (None, None) =>
+      raise Damaged(
+        "\{place}: project must set either \"folder\" or \"repository\"",
+      )
+    (Some(TomlString(folder)), None) => SavedFolder(folder)
+    (Some(other), None) =>
+      raise Damaged(
+        "\{place}.folder: expected a string, got \{other.type_name()}",
+      )
+    (None, Some(repo_val)) => {
+      let repo_place = "\{place}.repository"
+      let repo_table = expect_table(repo_val, repo_place)
+      let backend = require_string(repo_table, "backend", repo_place)
+      let store = require_string(repo_table, "store", repo_place)
+      let workspaces : Array[SavedWorkspace] = []
+      match repo_table.get("workspaces") {
+        None => ()
+        Some(TomlArray(items)) =>
+          for j, item in items {
+            workspaces.push(
+              decode_workspace_dto(item, "\{repo_place}.workspaces[\{j}]"),
+            )
+          }
+        Some(other) =>
+          raise Damaged(
+            "\{repo_place}.workspaces: expected an array, got \{other.type_name()}",
+          )
+      }
+      SavedRepository({ backend, store, workspaces, })
+    }
+  }
+  { title, caption, added, opened, anchor, }
+}
+
+///|
+fn parse_saved_timestamp(
+  text : String,
+  place : String,
+) -> @app.UnixMillis raise ProjectFileError {
+  parse_offset_datetime(text) catch {
+    InvalidFormat(_) =>
+      raise Damaged("\{place}: \"\{text}\" is not a valid RFC 3339 timestamp")
+    InvalidDate(_) =>
+      raise Damaged("\{place}: \"\{text}\" has an invalid calendar date")
+    InvalidTime(_) => raise Damaged("\{place}: \"\{text}\" has an invalid time")
+    InvalidOffset(_) =>
+      raise Damaged("\{place}: \"\{text}\" has an invalid timezone offset")
+    BeforeEpoch(_) =>
+      raise Damaged("\{place}: \"\{text}\" is before 1970-01-01T00:00:00Z")
+  }
+}
+
+///|
+fn parse_saved_folder(
+  path : String,
   platform : Platform,
-) -> Entry raise ProjectFileError {
-  let { id, path, added, opened, } = self
-  let folder = FolderPath::FolderPath(path, platform) catch {
+  place : String,
+) -> FolderPath raise ProjectFileError {
+  FolderPath::FolderPath(path, platform) catch {
     EmptyPath | RelativePath(_) =>
-      raise Damaged("\{place}/path: \"\{path}\" is not an absolute path")
-  }
-  { id, folder, added, opened, }
-}
-
-///|
-fn[T : @json.FromJson] project_file_field(
-  json : Json,
-  at : @json.DecodeContext,
-  key : String,
-) -> T raise @json.JsonDecodeError {
-  match project_file_optional_field(json, at, key) {
-    Some(value) => value
-    None => raise at.error("the field \"\{key}\" is missing")
+      raise Damaged("\{place}: \"\{path}\" is not an absolute path")
   }
 }
 
 ///|
-/// Reads a field of a JSON object. The field can be absent or null.
-fn[T : @json.FromJson] project_file_optional_field(
-  json : Json,
-  at : @json.DecodeContext,
-  key : String,
-) -> T? raise @json.JsonDecodeError {
-  guard json is Object(fields) else { raise at.error("expected an object") }
-  match fields.get(key) {
-    None | Some(Null) => None
-    Some(value) => Some(@json.from_json(value, path=at.add_key(key)))
+/// Maps the private TOML persistence DTO into the validated domain `ProjectList`.
+fn SavedProjectsFile::to_domain(
+  self : SavedProjectsFile,
+  platform : Platform,
+) -> ProjectList raise ProjectFileError {
+  let entries : Array[Entry] = []
+  let claimed_roots : Array[FolderPath] = []
+  for i, project in self.projects {
+    let place = "projects[\{i}]"
+    let added = parse_saved_timestamp(project.added, "\{place}.added")
+    let opened = match project.opened {
+      Some(text) => Some(parse_saved_timestamp(text, "\{place}.opened"))
+      None => None
+    }
+    let anchor = match project.anchor {
+      SavedFolder(path_str) => {
+        let folder = parse_saved_folder(path_str, platform, "\{place}.folder")
+        Anchor::Folder(folder)
+      }
+      SavedRepository(repo) => {
+        let repo_place = "\{place}.repository"
+        let backend = @app.BackendId::BackendId(repo.backend) catch {
+          InvalidBackendId(..) =>
+            raise Damaged(
+              "\{repo_place}.backend: \"\{repo.backend}\" is not a valid backend ID",
+            )
+        }
+        let store = parse_saved_folder(
+          repo.store,
+          platform,
+          "\{repo_place}.store",
+        )
+        let seen_list : Array[SeenWorkspace] = []
+        for j, ws in repo.workspaces {
+          let ws_place = "\{repo_place}.workspaces[\{j}]"
+          let root = parse_saved_folder(ws.root, platform, "\{ws_place}.root")
+          if claimed_roots.iter().any(other => other.same_folder(root)) {
+            raise Damaged(
+              "\{ws_place}.root: the checkout root \"\{root.to_string()}\" appears more than once",
+            )
+          }
+          claimed_roots.push(root)
+          let ws_opened = match ws.opened {
+            Some(text) =>
+              Some(parse_saved_timestamp(text, "\{ws_place}.opened"))
+            None => None
+          }
+          seen_list.push({ root, opened: ws_opened, })
+        }
+        let seen = SeenWorkspaces::SeenWorkspaces(seen_list) catch {
+          DuplicateRoot(root) =>
+            raise Damaged(
+              "\{repo_place}.workspaces: duplicate root \"\{root.to_string()}\"",
+            )
+        }
+        Anchor::Repository(backend~, store~, seen~)
+      }
+    }
+    if entries.iter().any(other => other.anchor.same_anchor(anchor)) {
+      raise Damaged(
+        "\{place}: the project anchor \"\{anchor.check_folder().to_string()}\" is listed more than once",
+      )
+    }
+    let title = match project.title {
+      Some(raw) =>
+        @app.ProjectTitle::ProjectTitle(raw) catch {
+          InvalidProjectTitle(..) =>
+            raise Damaged(
+              "\{place}.title: \"\{raw}\" is not a valid project title",
+            )
+        }
+      None => default_project_title(anchor)
+    }
+    let caption = match project.caption {
+      Some(raw) =>
+        Some(
+          @app.ProjectCaption::ProjectCaption(raw) catch {
+            InvalidProjectCaption(..) =>
+              raise Damaged(
+                "\{place}.caption: \"\{raw}\" is not a valid project caption",
+              )
+          },
+        )
+      None => None
+    }
+    entries.push({
+      id: project_id_of(anchor),
+      anchor,
+      title,
+      caption,
+      added,
+      opened,
+    })
   }
+  { entries: ReadOnlyArray::from_array(entries), }
+}
+
+///|
+/// Reads the text of `projects.toml`. Paths follow the rules of `platform`.
+///
+/// A format above 1 raises `NewerFormat`, even when other fields have an
+/// unknown shape. Every other syntax, type, timestamp, duplicate-anchor, or
+/// invariant violation raises `Damaged` naming the field path.
+pub fn ProjectList::of_file_text(
+  text : String,
+  platform : Platform,
+) -> ProjectList raise ProjectFileError {
+  let doc = @toml.parse(text) catch {
+    error => raise Damaged("the text is not valid TOML: \{error}")
+  }
+  let root = expect_table(doc, "projects.toml")
+  let format = decode_format(root)
+  guard format <= project_file_format else { raise NewerFormat(format) }
+  let projects : Array[SavedProject] = []
+  match root.get("projects") {
+    None => ()
+    Some(TomlArray(items)) =>
+      for i, item in items {
+        projects.push(decode_project_dto(item, "projects[\{i}]"))
+      }
+    Some(other) =>
+      raise Damaged(
+        "projects: expected an array of tables, got \{other.type_name()}",
+      )
+  }
+  let dto : SavedProjectsFile = { format, projects, }
+  dto.to_domain(platform)
 }
 
 ///|

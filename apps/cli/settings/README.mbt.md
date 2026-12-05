@@ -1,16 +1,17 @@
 # Configuration
 
 `mission-control` finds its configuration files with the moon-lander
-configuration conventions for the application name `mission-control`. The files
-are YAML. A more specific file wins:
+configuration conventions for the application name `mission-control`. Both TOML
+(`.toml`, preferred) and YAML (`.yaml`, `.yml`) are supported at each location,
+with TOML overriding YAML in the same directory. A more specific location wins:
 
-| Source | Files |
+| Source | Files (YAML equivalents also supported) |
 | --- | --- |
-| System | `mission-control.yaml` in the system folder |
-| User | `mission-control.yaml` in the user folder or in `MISSION_CONTROL_HOME`, and not in both |
-| Project, found from the working directory upward | `mission-control.yaml`, `.mission-control/mission-control.yaml` or `.config/mission-control/config.yaml` |
-| Local override, next to the project file | `mission-control.local.yaml` |
-| User override, next to the project file | `mission-control.user.yaml` |
+| System | `mission-control.toml` in the system folder |
+| User | `mission-control.toml` in the user folder or in `MISSION_CONTROL_HOME`, and not in both |
+| Project, found from the working directory upward | `mission-control.toml`, `.mission-control/mission-control.toml` or `.config/mission-control/config.toml` |
+| Local override, next to the project file | `mission-control.local.toml` |
+| User override, next to the project file | `mission-control.user.toml` |
 | Environment | variables that start with `MISSION_CONTROL__`, such as `MISSION_CONTROL__DOWNLOAD__PROXY` for `download.proxy` |
 
 The system folder and the user folder are:

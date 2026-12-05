@@ -447,7 +447,11 @@ async test "a stop lets an open call finish and accepts no new call" {
         test_platform(),
       )
       assert_eq(
-        saved.entries().iter().map(entry => entry.folder.to_string()).collect(),
+        saved
+        .entries()
+        .iter()
+        .map(entry => entry.folder().to_string())
+        .collect(),
         [late],
       )
     })

@@ -37,6 +37,12 @@ priv struct App {
   /// `App::save` sends an event: a call reads the folders that are not known
   /// before it takes the lock, and `add_project` records the new folder.
   states : FolderStates
+  /// Single async I/O boundary answering backend and deriver `Inquiry` trees.
+  machine : &Machine
+  /// Registered VCS backends (`GitBackend` by default).
+  backends : @core.Backends
+  /// Registered metadata derivers (`GitMetadataDeriver`, `FolderPathDeriver`).
+  derivers : @core.MetadataDerivers
   /// The project that the next window must show. `show_project` sets it, and
   /// `App::greeting` takes it.
   mut waiting : @core.WaitingProject
@@ -53,6 +59,9 @@ fn App::App(
   version : @contracts.Version,
   projects : @core.ProjectList,
   states~ : FolderStates,
+  machine~ : &Machine,
+  backends~ : @core.Backends = default_backends(),
+  derivers~ : @core.MetadataDerivers = default_derivers(),
   publish~ : (String, Json) -> Unit,
   has_view~ : (@app.Surface) -> Bool,
   stop~ : () -> Unit,
@@ -68,6 +77,9 @@ fn App::App(
     lock: @async.Mutex(),
     projects,
     states,
+    machine,
+    backends,
+    derivers,
     waiting: @core.WaitingProject::none(),
     stopping: false,
   }
@@ -112,6 +124,8 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.open_project, App::open_project),
   on(@app.remove_project, App::remove_project),
   on(@app.show_project, App::show_project),
+  on(@app.list_workspaces, App::list_workspaces),
+  on(@app.open_workspace, App::open_workspace),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 
@@ -150,26 +164,82 @@ async fn App::add_project(
   request : @app.AddProject,
 ) -> @app.AddedProject raise Refusal {
   let folder = self.states.find_folder(request.path)
+  let validated = @core.ValidatedFolder::of_path(folder)
+  let located = answer(self.backends.locate(validated), self.machine)
+  let explicit : @core.DerivedMetadata = {
+    title: request.title,
+    caption: request.caption,
+  }
+  let (title, caption) = answer(
+    self.derivers.resolve(located, explicit~),
+    self.machine,
+  )
   self.states.refresh(self.folders())
-  self.lock.acquire()
-  defer self.lock.release()
-  let (next, entry, addition) = self.projects.add(folder, (self.now)())
-  let projects = match addition {
-    New => self.save(next, found=entry.folder)
-    AlreadyListed => {
-      self.states.record_present(entry.folder)
-      self.describe(next)
+  let (project, addition, target, notify_workspaces) = self.admit_locked(
+    located,
+    title~,
+    caption~,
+  )
+  if notify_workspaces is Some(entry) {
+    let obs = answer(self.backends.observe(entry.anchor), self.machine)
+    self.lock.acquire()
+    defer self.lock.release()
+    match (Some(self.projects.entry(entry.id)) catch { _ => None }) {
+      Some(current) => {
+        let (updated, domain_ws, _) = current.reconcile(obs)
+        let wire_ws = domain_ws.to_wire()
+        if updated != current {
+          self.save(self.projects.replace_entry(updated)) |> ignore
+        }
+        let payload : @app.WorkspacesChanged = {
+          project: current.id,
+          workspaces: wire_ws,
+        }
+        (self.publish)(@app.workspaces_changed.name(), payload.to_json())
+      }
+      None => ()
     }
   }
-  { project: project_of(projects, entry.id), addition, }
+  { project, addition, target, }
+}
+
+///|
+async fn App::admit_locked(
+  self : App,
+  located : @core.Located,
+  title~ : @app.ProjectTitle,
+  caption~ : @app.ProjectCaption?,
+) -> (@app.Project, @app.Addition, @app.AddedTarget, @core.Entry?) raise Refusal {
+  self.lock.acquire()
+  defer self.lock.release()
+  let before = self.projects
+  let (next, admission, _) = self.projects.admit(
+    located,
+    title~,
+    caption~,
+    (self.now)(),
+  )
+  let (entry, addition, target) : (@core.Entry, @app.Addition, @app.AddedTarget) = match
+    admission {
+    Added(entry, target) => (entry, New, target)
+    Existing(entry, target) => (entry, AlreadyListed, target)
+  }
+  let mut notify_workspaces : @core.Entry? = None
+  let projects = if next != before {
+    if addition is AlreadyListed {
+      notify_workspaces = Some(entry)
+    }
+    self.save(next, found=entry.check_folder())
+  } else {
+    self.states.record_present(entry.check_folder())
+    self.describe(next)
+  }
+  (project_of(projects, entry.id), addition, target, notify_workspaces)
 }
 
 ///|
 /// Sets the time of the last open. The time is in the list, so this is a change
 /// of the list.
-///
-/// It reads the state of this project again. For the other projects, the event
-/// has the last known state.
 async fn App::open_project(
   self : App,
   id : @app.ProjectId,
@@ -206,11 +276,7 @@ async fn App::remove_project(
 }
 
 ///|
-/// It does not change the list, so it does not need the lock.
-///
-/// A start of the desktop app can call this before the page of the window is connected,
-/// and the event then comes to no window. So the project waits for the window. A page in
-/// a browser needs no such step, because it opens with a link of its own.
+/// Tells the views of one kind to show a project.
 async fn App::show_project(
   self : App,
   shown : @app.ShownProject,
@@ -222,6 +288,73 @@ async fn App::show_project(
   }
   (self.publish)(@app.project_shown.name(), shown.to_json())
   project
+}
+
+///|
+/// Observes and returns the live peer workspaces of one project. Updates
+/// `projects.toml` and publishes `workspaces_changed` when remembered roots
+/// change.
+async fn App::list_workspaces(
+  self : App,
+  id : @app.ProjectId,
+) -> @app.ProjectWorkspaces raise Refusal {
+  let entry = self.entry_of(id)
+  let unknown = self.folders().filter(other => !self.states.is_known(other))
+  if !unknown.is_empty() {
+    self.states.refresh(unknown)
+  }
+  let obs = answer(self.backends.observe(entry.anchor), self.machine)
+  self.lock.acquire()
+  defer self.lock.release()
+  let current = self.projects.entry(id) catch {
+    UnknownProject(missing) => raise no_project(missing)
+  }
+  let (updated, domain_ws, _) = current.reconcile(obs)
+  let wire_ws = domain_ws.to_wire()
+  if updated != current {
+    self.save(self.projects.replace_entry(updated)) |> ignore
+    let payload : @app.WorkspacesChanged = { project: id, workspaces: wire_ws, }
+    (self.publish)(@app.workspaces_changed.name(), payload.to_json())
+  }
+  wire_ws
+}
+
+///|
+/// Atomically records the last-opened timestamp on both the workspace and its
+/// owning project, saves `projects.toml`, and publishes `projects_changed` and
+/// `workspaces_changed`.
+async fn App::open_workspace(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.Workspace raise Refusal {
+  let entry = self.entry_of(target.project)
+  let unknown = self.folders().filter(other => !self.states.is_known(other))
+  if !unknown.is_empty() {
+    self.states.refresh(unknown)
+  }
+  let obs = answer(self.backends.observe(entry.anchor), self.machine)
+  self.lock.acquire()
+  defer self.lock.release()
+  let (next_list, updated_entry, updated_ws, _) = self.projects.open_workspace(
+    target.project,
+    target.workspace,
+    obs,
+    (self.now)(),
+  ) catch {
+    UnknownProject(id) => raise no_project(id)
+    UnknownWorkspace(proj_id, ws_id) =>
+      raise Refusal(
+        "No workspace has the ID \{ws_id.to_string()} in project \{proj_id.to_string()}.",
+      )
+  }
+  let (_, domain_ws, _) = updated_entry.reconcile(obs)
+  self.save(next_list) |> ignore
+  let payload : @app.WorkspacesChanged = {
+    project: target.project,
+    workspaces: domain_ws.to_wire(),
+  }
+  (self.publish)(@app.workspaces_changed.name(), payload.to_json())
+  updated_ws.to_wire()
 }
 
 ///|
@@ -250,13 +383,6 @@ fn App::stop_app(self : App) -> @app.Stopping {
 /// Writes a new list to the file, makes it the list of the app, and publishes
 /// it. The caller holds the lock. `found` is a folder that the call checked.
 /// Gives the details of the projects.
-///
-/// The write is first, so a failed write changes nothing. A cancellation, such
-/// as a client that goes away, can stop the call before the write, and then also
-/// nothing changes. `write_private` does not stop for a cancellation, and the
-/// code after it does not wait for anything: the event has the last known states.
-/// So the file, the list and the event always change together, and the events
-/// have the order of the changes.
 async fn App::save(
   self : App,
   next : @core.ProjectList,
@@ -282,13 +408,20 @@ async fn App::save(
 /// The details of each project, with the last known state of its folder. It does
 /// not wait.
 fn App::describe(self : App, list : @core.ProjectList) -> Array[@app.Project] {
-  list.describe(entry => self.states.state_of(entry.folder))
+  list.describe(entry => self.states.state_of(entry.check_folder()))
 }
 
 ///|
-/// The folders of the list.
+/// The folders of the list checked for presence.
 fn App::folders(self : App) -> Array[@core.FolderPath] {
-  self.projects.entries().iter().map(entry => entry.folder).collect()
+  self.projects.entries().iter().map(entry => entry.check_folder()).collect()
+}
+
+///|
+fn App::entry_of(self : App, id : @app.ProjectId) -> @core.Entry raise Refusal {
+  self.projects.entry(id) catch {
+    UnknownProject(missing) => raise no_project(missing)
+  }
 }
 
 ///|
@@ -297,10 +430,7 @@ fn App::folder_of(
   self : App,
   id : @app.ProjectId,
 ) -> @core.FolderPath raise Refusal {
-  match self.projects.entries().iter().find_first(entry => entry.id == id) {
-    Some(entry) => entry.folder
-    None => raise no_project(id)
-  }
+  self.entry_of(id).check_folder()
 }
 
 ///|
@@ -316,7 +446,7 @@ fn project_of(
 
 ///|
 fn no_project(id : @app.ProjectId) -> Refusal {
-  Refusal("No project has the ID \{id.to_int()}.")
+  Refusal("No project has the ID \{id.to_string()}.")
 }
 
 ///|

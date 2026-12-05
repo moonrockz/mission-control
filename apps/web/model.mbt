@@ -162,6 +162,54 @@ pub extend WindowSize with Eq::{equal, not_equal}
 pub extend WindowSize with @debug.Debug::{to_repr}
 
 ///|
+/// Live workspace loading state for one project.
+#derive(Eq, Debug)
+pub(all) enum WorkspaceLoad {
+  Loading
+  Ready(@app.ProjectWorkspaces)
+  Failed(String)
+}
+
+///|
+pub extend WorkspaceLoad with Eq::{equal, not_equal}
+
+///|
+pub extend WorkspaceLoad with @debug.Debug::{to_repr}
+
+///|
+/// The typed location parsed from the URL hash fragment.
+#derive(Eq, Debug)
+pub(all) enum Route {
+  NoRoute
+  ProjectRoute(@app.ProjectId)
+  WorkspaceRoute(@app.ProjectId, @app.WorkspaceId)
+}
+
+///|
+pub extend Route with Eq::{equal, not_equal}
+
+///|
+pub extend Route with @debug.Debug::{to_repr}
+
+///|
+/// The project ID of a route, if any.
+pub fn Route::project(self : Route) -> @app.ProjectId? {
+  match self {
+    NoRoute => None
+    ProjectRoute(id) | WorkspaceRoute(id, _) => Some(id)
+  }
+}
+
+///|
+/// The workspace ID of a route, if any.
+pub fn Route::workspace(self : Route) -> @app.WorkspaceId? {
+  match self {
+    WorkspaceRoute(_, id) => Some(id)
+    NoRoute | ProjectRoute(_) => None
+  }
+}
+
+///|
 /// The state of one view.
 #derive(Eq, Debug)
 pub struct Model {
@@ -174,9 +222,11 @@ pub struct Model {
   /// The list of the server, or `None` before the first one. It stays while the
   /// connection is lost.
   projects : ReadOnlyArray[@app.Project]?
-  /// The project in the address of the page. The list can be without it: see
-  /// `Model::open_project`.
-  open : @app.ProjectId?
+  /// The active route (home, project, or project + workspace).
+  /// The list can be without the project: see `Model::open_project`.
+  route : Route
+  /// Live workspace loading state per project ID.
+  workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
   dialog : Dialog
   /// The choice of the user for a wide window. It stays while the window is small.
   primary_sidebar : PrimarySidebar
@@ -220,7 +270,7 @@ pub fn Model::Model(
   appearance~ : Appearance = System,
 ) -> Model {
   let initial_target = NavTarget(
-    project=None,
+    route=NoRoute,
     perspective=Plan,
     plan_view=Board,
     review_doc=Spec,
@@ -231,7 +281,8 @@ pub fn Model::Model(
     instance,
     info: None,
     projects: None,
-    open: None,
+    route: NoRoute,
+    workspaces: [],
     dialog: NoDialog,
     primary_sidebar,
     window,
@@ -249,14 +300,92 @@ pub fn Model::Model(
 }
 
 ///|
+/// The project ID in the current route, if any.
+pub fn Model::open_id(self : Model) -> @app.ProjectId? {
+  self.route.project()
+}
+
+///|
+/// The active workspace ID in the current route, if any.
+pub fn Model::active_workspace_id(self : Model) -> @app.WorkspaceId? {
+  self.route.workspace()
+}
+
+///|
 /// The current shell location captured as a `NavTarget`.
 fn Model::nav_target(self : Model) -> NavTarget {
   NavTarget(
-    project=self.open,
+    route=self.route,
     perspective=self.perspective,
     plan_view=self.plan_view,
     review_doc=self.review_doc,
   )
+}
+
+///|
+/// Returns the live workspace loading state for a project, if loaded or loading.
+pub fn Model::workspace_load(
+  self : Model,
+  id : @app.ProjectId,
+) -> WorkspaceLoad? {
+  match self.workspaces.iter().find_first(pair => pair.0 == id) {
+    Some((_, load)) => Some(load)
+    None => None
+  }
+}
+
+///|
+/// Returns the live workspace loading state for the open project, if any.
+pub fn Model::open_workspaces(self : Model) -> WorkspaceLoad? {
+  self.open_id().bind(id => self.workspace_load(id))
+}
+
+///|
+/// Returns the active `@app.Workspace` of the open project when populated.
+pub fn Model::active_workspace_value(self : Model) -> @app.Workspace? {
+  match self.open_workspaces() {
+    Some(Ready(Populated(set))) =>
+      match self.active_workspace_id().bind(id => set.get(id)) {
+        Some(ws) => Some(ws)
+        None => Some(set.default_workspace())
+      }
+    _ => None
+  }
+}
+
+///|
+/// Reports whether perspective tabs should be shown and enabled for the open project.
+/// Hidden when no project is open or when the open project has zero or unavailable
+/// workspaces.
+pub fn Model::has_perspectives(self : Model) -> Bool {
+  guard self.open_project() is Some(_) else { return false }
+  match self.open_workspaces() {
+    Some(Ready(Empty)) | Some(Ready(Unavailable(..))) | Some(Failed(_)) => false
+    None | Some(Loading) | Some(Ready(Populated(_))) => true
+  }
+}
+
+///|
+/// Updates or inserts the workspace loading state for one project purely.
+fn Model::with_workspace_load(
+  self : Model,
+  id : @app.ProjectId,
+  load : WorkspaceLoad,
+) -> Model {
+  let mut replaced = false
+  let next : Array[(@app.ProjectId, WorkspaceLoad)] = []
+  for pair in self.workspaces {
+    if pair.0 == id {
+      next.push((id, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((id, load))
+  }
+  { ..self, workspaces: ReadOnlyArray::from_array(next), }
 }
 
 ///|
@@ -310,7 +439,7 @@ fn Model::find(self : Model, id : @app.ProjectId) -> @app.Project? {
 ///|
 /// The open project, or `None` when no project is open or the list does not have it.
 pub fn Model::open_project(self : Model) -> @app.Project? {
-  self.open.bind(id => self.find(id))
+  self.open_id().bind(id => self.find(id))
 }
 
 ///|
@@ -331,24 +460,62 @@ pub fn Model::is_over(self : Model) -> Bool {
 let project_hash : String = "#/projects/"
 
 ///|
-/// The project in the fragment of an address, such as `#/projects/3`. Each other text
-/// gives `None`, because a user can type an address.
-pub fn project_of_hash(hash : String) -> @app.ProjectId? {
-  guard hash.strip_prefix(project_hash) is Some(number) else { None }
-  let id = @app.ProjectId::ProjectId(@string.parse_int(number)) catch {
-    _ => return None
+/// Decodes percent-encoded colons (`%3A` / `%3a`) in a URN hash segment.
+fn decode_urn_segment(text : String) -> String {
+  text.replace_all(old="%3A", new=":").replace_all(old="%3a", new=":")
+}
+
+///|
+/// Parses a URL hash fragment into a typed `Route`:
+/// - `#/projects/<project-urn>` -> `ProjectRoute`
+/// - `#/projects/<project-urn>/workspaces/<workspace-urn>` -> `WorkspaceRoute`
+/// - anything else -> `NoRoute`
+pub fn parse_route(hash : String) -> Route {
+  guard hash.strip_prefix(project_hash) is Some(rest) else { return NoRoute }
+  match rest.split_once("/workspaces/") {
+    Some((proj_part, ws_part)) => {
+      if proj_part.contains("/") || ws_part.contains("/") {
+        return NoRoute
+      }
+      let proj_text = decode_urn_segment(proj_part.to_owned())
+      let ws_text = decode_urn_segment(ws_part.to_owned())
+      let proj = @app.ProjectId(proj_text) catch { _ => return NoRoute }
+      let ws = @app.WorkspaceId(ws_text) catch { _ => return NoRoute }
+      WorkspaceRoute(proj, ws)
+    }
+    None => {
+      if rest.contains("/") {
+        return NoRoute
+      }
+      let proj_text = decode_urn_segment(rest.to_owned())
+      let proj = @app.ProjectId(proj_text) catch { _ => return NoRoute }
+      ProjectRoute(proj)
+    }
   }
-  // `+3` and `03` are also numbers, but a project has one address.
-  guard hash_of_project(Some(id)) == hash else { None }
-  Some(id)
+}
+
+///|
+/// Formats a typed `Route` as its canonical URL hash fragment.
+pub fn Route::to_hash(self : Route) -> String {
+  match self {
+    NoRoute => "#/"
+    ProjectRoute(id) => "\{project_hash}\{id}"
+    WorkspaceRoute(proj, ws) => "\{project_hash}\{proj}/workspaces/\{ws}"
+  }
+}
+
+///|
+/// The project in the fragment of an address, such as `#/projects/urn:mc:proj:docs-01234567`.
+pub fn project_of_hash(hash : String) -> @app.ProjectId? {
+  parse_route(hash).project()
 }
 
 ///|
 /// The fragment of the address of a project, or of no project.
 pub fn hash_of_project(project : @app.ProjectId?) -> String {
   match project {
-    Some(id) => "\{project_hash}\{id.to_int()}"
-    None => "#/"
+    Some(id) => Route::ProjectRoute(id).to_hash()
+    None => Route::NoRoute.to_hash()
   }
 }
 
@@ -361,12 +528,18 @@ pub(all) enum Msg {
   InfoRead(@app.AppInfo)
   /// The server gave its list, as a reply or as an event.
   ProjectsListed(ReadOnlyArray[@app.Project])
+  /// The server returned live workspaces for one project.
+  WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
+  /// Live workspaces for one project changed on the server.
+  WorkspacesChanged(@app.WorkspacesChanged)
+  /// Loading workspaces for one project failed.
+  WorkspacesFailed(@app.ProjectId, @proton_client.ClientFailure)
   /// A program asks the views of one kind to show a project.
   ProjectShown(@app.ShownProject)
   /// The server stops.
   AppStopping
   /// The address of the page changed, also because the view changed it.
-  HashChanged(@app.ProjectId?)
+  HashChanged(Route)
   /// The window has a new size, which can be of the same kind.
   WindowResized(WindowSize)
   /// The user selects an action, with a control on the screen, in the palette or with
@@ -399,7 +572,7 @@ pub(all) enum Msg {
   /// The user sends the path to the server.
   AddSubmitted
   /// The server has the project of this path.
-  ProjectAdded(path~ : String, @app.Project)
+  ProjectAdded(path~ : String, @app.AddedProject)
   /// The server did not add this path.
   AddFailed(path~ : String, @proton_client.ClientFailure)
   ProjectRemoved(@app.ProjectId)
@@ -470,9 +643,12 @@ pub(all) enum Msg {
 priv enum ServerCall {
   ReadInfo
   ReadProjects
+  ReadWorkspaces(@app.ProjectId)
   Add(String)
   /// Records that the user opens the project.
   RecordOpen(@app.ProjectId)
+  /// Records that the user opens a specific peer workspace.
+  RecordOpenWorkspace(@app.WorkspaceRef)
   Remove(@app.ProjectId)
   Stop
 }
@@ -491,9 +667,9 @@ priv enum Effect {
   /// Scrolls the list of the palette, so that the user sees the action.
   ShowEntry(ActionId)
   /// Sets the address. The browser can go back to the old one.
-  PushHash(@app.ProjectId?)
+  PushHash(Route)
   /// Sets the address. The browser cannot go back to the old one.
-  ReplaceHash(@app.ProjectId?)
+  ReplaceHash(Route)
   /// Puts the focus in the field for the path of a new project.
   FocusPath
   /// Puts the focus in the Back to Workspace button when Settings opens.
@@ -537,11 +713,18 @@ fn ServerCall::start(
         projects => send(ProjectsListed(ReadOnlyArray::from_array(projects))),
         failed,
       )
+    ReadWorkspaces(project) =>
+      client.invoke_with_callbacks(
+        @app.list_workspaces,
+        project,
+        workspaces => send(WorkspacesListed(project, workspaces)),
+        error => send(WorkspacesFailed(project, error)),
+      )
     Add(path) =>
       client.invoke_with_callbacks(
         @app.add_project,
-        { path, },
-        added => send(ProjectAdded(path~, added.project)),
+        { path, title: None, caption: None, },
+        added => send(ProjectAdded(path~, added)),
         error => send(AddFailed(path~, error)),
       )
     RecordOpen(id) =>
@@ -549,6 +732,14 @@ fn ServerCall::start(
         @app.open_project,
         id,
         // The event `projects_changed` has the new details.
+        _ => (),
+        failed,
+      )
+    RecordOpenWorkspace(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.open_workspace,
+        ws_ref,
+        // The event `workspaces_changed` has the updated state.
         _ => (),
         failed,
       )
@@ -599,29 +790,159 @@ fn failure_text(failure : @proton_client.ClientFailure) -> String {
 }
 
 ///|
+/// Ensures workspaces for `id` are requested when connected and the project is listed.
+/// Marks `Loading` only when no `Ready` snapshot is cached yet.
+fn Model::ensure_workspaces(
+  self : Model,
+  id : @app.ProjectId,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.find(id) is Some(_) else {
+    return (self, [])
+  }
+  match self.workspace_load(id) {
+    Some(Ready(_)) if !force => (self, [])
+    Some(Ready(_)) => (self, [Call(ReadWorkspaces(id))])
+    Some(Loading) if !force => (self, [])
+    _ => (self.with_workspace_load(id, Loading), [Call(ReadWorkspaces(id))])
+  }
+}
+
+///|
+/// Applies a fresh workspace state for `id`, reconciling the active workspace and URL hash
+/// when `id` is the open project.
+fn Model::apply_workspaces(
+  self : Model,
+  id : @app.ProjectId,
+  result : @app.ProjectWorkspaces,
+) -> (Model, Array[Effect]) {
+  let updated = self.with_workspace_load(id, Ready(result))
+  guard updated.open_id() == Some(id) else { return (updated, []) }
+  match result {
+    Populated(set) =>
+      match updated.active_workspace_id() {
+        Some(ws_id) if set.get(ws_id) is Some(_) => (updated, [])
+        Some(_) => {
+          // Hash named a workspace that no longer exists: fall back to the default
+          // workspace and update the URL hash.
+          let fallback = set.default_id()
+          let next_route = Route::WorkspaceRoute(id, fallback)
+          let target : NavTarget = {
+            ..updated.nav_target(),
+            route: next_route,
+          }
+          let history = updated.history.replace_current(target)
+          (
+            { ..updated, route: next_route, history, },
+            [ReplaceHash(next_route)],
+          )
+        }
+        None => {
+          let def = set.default_id()
+          let next_route = Route::WorkspaceRoute(id, def)
+          let target : NavTarget = {
+            ..updated.nav_target(),
+            route: next_route,
+          }
+          let history = updated.history.replace_current(target)
+          ({ ..updated, route: next_route, history, }, [])
+        }
+      }
+    Empty | Unavailable(..) =>
+      if updated.active_workspace_id() is Some(_) {
+        let next_route = Route::ProjectRoute(id)
+        let target : NavTarget = { ..updated.nav_target(), route: next_route, }
+        let history = updated.history.replace_current(target)
+        ({ ..updated, route: next_route, history, }, [ReplaceHash(next_route)])
+      } else {
+        (updated, [])
+      }
+  }
+}
+
+///|
 /// Opens a project and sets the address of the page.
 fn Model::show(
   self : Model,
   id : @app.ProjectId,
+  workspace~ : @app.WorkspaceId? = None,
   record~ : Bool,
 ) -> (Model, Array[Effect]) {
-  guard self.open != Some(id) else {
+  guard self.open_id() != Some(id) ||
+    (workspace is Some(w) && Some(w) != self.active_workspace_id()) else {
     if self.settings is Open(_) {
       ({ ..self, settings: Closed, }, [])
     } else {
       (self, [])
     }
   }
-  let target : NavTarget = { ..self.nav_target(), project: Some(id), }
-  let history = match self.open {
+  let resolved_route : Route = match workspace {
+    Some(w) => WorkspaceRoute(id, w)
+    None =>
+      match self.workspace_load(id) {
+        Some(Ready(Populated(set))) => WorkspaceRoute(id, set.default_id())
+        _ => ProjectRoute(id)
+      }
+  }
+  let target : NavTarget = { ..self.nav_target(), route: resolved_route, }
+  let history = match self.open_id() {
     Some(_) => self.history.push(target)
     None => self.history.replace_current(target)
   }
-  let next = { ..self, open: Some(id), settings: Closed, history, }
-  let effects : Array[Effect] = [PushHash(Some(id))]
+  let next = { ..self, route: resolved_route, settings: Closed, history, }
+  let (next, ws_effects) = next.ensure_workspaces(id, force=true)
+  let hash_route : Route = match workspace {
+    Some(w) => WorkspaceRoute(id, w)
+    None => ProjectRoute(id)
+  }
+  let effects : Array[Effect] = [PushHash(hash_route)]
   if record {
     effects.append(self.record_open(id))
   }
+  effects.append(ws_effects)
+  if self.loses_control(next) {
+    effects.push(KeepFocus)
+  }
+  (next, effects)
+}
+
+///|
+/// Switches to a specific peer workspace of a project, updating the URL hash and
+/// recording the workspace open on the server when connected.
+fn Model::show_workspace(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+  record~ : Bool,
+) -> (Model, Array[Effect]) {
+  let next_route = Route::WorkspaceRoute(project_id, workspace_id)
+  guard self.route != next_route else {
+    if self.settings is Open(_) {
+      ({ ..self, settings: Closed, }, [])
+    } else {
+      (self, [])
+    }
+  }
+  let target : NavTarget = { ..self.nav_target(), route: next_route, }
+  let history = match self.open_id() {
+    Some(_) => self.history.push(target)
+    None => self.history.replace_current(target)
+  }
+  let next = { ..self, route: next_route, settings: Closed, history, }
+  let (next, ws_effects) = if self.open_id() != Some(project_id) {
+    next.ensure_workspaces(project_id, force=true)
+  } else {
+    (next, [])
+  }
+  let effects : Array[Effect] = [PushHash(next_route)]
+  if record && self.connection is Connected && self.find(project_id) is Some(_) {
+    effects.push(
+      Call(
+        RecordOpenWorkspace({ project: project_id, workspace: workspace_id, }),
+      ),
+    )
+  }
+  effects.append(ws_effects)
   if self.loses_control(next) {
     effects.push(KeepFocus)
   }
@@ -635,10 +956,10 @@ fn Model::apply_history(
   history : NavHistory,
   target : NavTarget,
 ) -> (Model, Array[Effect]) {
-  let project_changed = target.project != self.open
+  let route_changed = target.route != self.route
   let next = {
     ..self,
-    open: target.project,
+    route: target.route,
     perspective: target.perspective,
     plan_view: target.plan_view,
     review_doc: target.review_doc,
@@ -646,16 +967,33 @@ fn Model::apply_history(
     history,
   }
   let effects : Array[Effect] = []
-  if project_changed {
-    effects.push(PushHash(target.project))
-    if target.project is Some(id) {
-      effects.append(self.record_open(id))
+  let mut final_model = next
+  if route_changed {
+    effects.push(PushHash(target.route))
+    match target.route {
+      WorkspaceRoute(pid, wid) => {
+        if self.connection is Connected && self.find(pid) is Some(_) {
+          effects.push(
+            Call(RecordOpenWorkspace({ project: pid, workspace: wid, })),
+          )
+        }
+        let (loaded, ws_effects) = final_model.ensure_workspaces(pid)
+        final_model = loaded
+        effects.append(ws_effects)
+      }
+      ProjectRoute(pid) => {
+        effects.append(self.record_open(pid))
+        let (loaded, ws_effects) = final_model.ensure_workspaces(pid)
+        final_model = loaded
+        effects.append(ws_effects)
+      }
+      NoRoute => ()
     }
-    if self.loses_control(next) {
+    if self.loses_control(final_model) {
       effects.push(KeepFocus)
     }
   }
-  (next, effects)
+  (final_model, effects)
 }
 
 ///|
@@ -742,6 +1080,8 @@ fn Model::show_failure(
 fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
   match action {
     OpenProject(project) => self.show(project.id, record=true)
+    OpenWorkspace(project, workspace) =>
+      self.show_workspace(project.id, workspace.id, record=true)
     AddProject => self.open_dialog(Dialog::add())
     RemoveProject(project) => {
       let (model, effects) = self.dismiss_notice()
@@ -812,11 +1152,14 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
 /// The step without its result for the selection in the palette.
 fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
   match msg {
-    ConnectionChanged(Connected) =>
-      (
-        { ..model, connection: Connected, },
-        [Call(ReadInfo), Call(ReadProjects)],
-      )
+    ConnectionChanged(Connected) => {
+      let next = { ..model, connection: Connected, }
+      let (next, ws_effects) = match next.open_id() {
+        Some(id) => next.ensure_workspaces(id, force=true)
+        None => (next, [])
+      }
+      (next, [Call(ReadInfo), Call(ReadProjects), ..ws_effects])
+    }
     ConnectionChanged(Restarted | Stopped as state) => model.end(state)
     ConnectionChanged(Connecting | Reconnecting as connection) =>
       ({ ..model, connection, }, [])
@@ -831,9 +1174,35 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let mockups = model.mockups.filter(pair => {
         projects.iter().any(project => project.id == pair.0)
       })
-      let next = { ..model, projects: Some(projects), history, mockups, }
-      (next, if model.loses_control(next) { [KeepFocus] } else { [] })
+      let workspaces = model.workspaces.filter(pair => {
+        projects.iter().any(project => project.id == pair.0)
+      })
+      let next = {
+        ..model,
+        projects: Some(projects),
+        history,
+        mockups,
+        workspaces,
+      }
+      let (next, ws_effects) = match next.open_id() {
+        Some(id) => next.ensure_workspaces(id)
+        None => (next, [])
+      }
+      let effects : Array[Effect] = ws_effects
+      if model.loses_control(next) {
+        effects.push(KeepFocus)
+      }
+      (next, effects)
     }
+    WorkspacesListed(project, result) => model.apply_workspaces(project, result)
+    WorkspacesChanged({ project, workspaces, }) =>
+      model.apply_workspaces(project, workspaces)
+    WorkspacesFailed(project, failure) =>
+      if model.connection is Connected && model.find(project) is Some(_) {
+        (model.with_workspace_load(project, Failed(failure_text(failure))), [])
+      } else {
+        (model, [])
+      }
     ProjectShown({ project, surface, }) =>
       if surface == model.surface {
         // The program that asks for it also records it.
@@ -841,22 +1210,83 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
-    HashChanged(open) => {
-      guard open != model.open else { (model, []) }
-      let target : NavTarget = { ..model.nav_target(), project: open, }
-      let history = match model.open {
+    HashChanged(route) => {
+      let open = route.project()
+      let ws = route.workspace()
+      let unchanged = open == model.open_id() &&
+        (ws is None || ws == model.active_workspace_id())
+      guard !unchanged else { (model, []) }
+      let resolved_route : Route = match route {
+        NoRoute => NoRoute
+        WorkspaceRoute(pid, wid) => WorkspaceRoute(pid, wid)
+        ProjectRoute(pid) =>
+          match model.workspace_load(pid) {
+            Some(Ready(Populated(set))) => WorkspaceRoute(pid, set.default_id())
+            _ => ProjectRoute(pid)
+          }
+      }
+      let target : NavTarget = { ..model.nav_target(), route: resolved_route, }
+      let history = match model.open_id() {
         Some(_) => model.history.push(target)
         None => model.history.replace_current(target)
       }
-      let next = { ..model, open, settings: Closed, history, }
-      let effects = match open {
-        Some(id) => model.record_open(id)
-        None => []
+      let next = { ..model, route: resolved_route, settings: Closed, history, }
+      let effects : Array[Effect] = []
+      let mut final_model = next
+      match route {
+        WorkspaceRoute(pid, wid) =>
+          // If workspaces are already loaded and the hash names a missing workspace
+          // or an Empty/Unavailable project, reconcile immediately and replace the hash.
+          match final_model.workspace_load(pid) {
+            Some(Ready(Populated(set))) if set.get(wid) is None => {
+              let (reconciled, replace_effects) = final_model.apply_workspaces(
+                pid,
+                Populated(set),
+              )
+              final_model = reconciled
+              effects.append(replace_effects)
+            }
+            Some(Ready(Populated(_))) =>
+              if model.connection is Connected && model.find(pid) is Some(_) {
+                effects.push(
+                  Call(RecordOpenWorkspace({ project: pid, workspace: wid, })),
+                )
+              }
+            Some(Ready(Empty as empty_ws)) => {
+              let (reconciled, replace_effects) = final_model.apply_workspaces(
+                pid, empty_ws,
+              )
+              final_model = reconciled
+              effects.append(replace_effects)
+            }
+            Some(Ready(Unavailable(..) as unavail_ws)) => {
+              let (reconciled, replace_effects) = final_model.apply_workspaces(
+                pid, unavail_ws,
+              )
+              final_model = reconciled
+              effects.append(replace_effects)
+            }
+            _ => {
+              if Some(pid) != model.open_id() {
+                effects.append(model.record_open(pid))
+              }
+              let (loaded, ws_effects) = final_model.ensure_workspaces(pid)
+              final_model = loaded
+              effects.append(ws_effects)
+            }
+          }
+        ProjectRoute(pid) => {
+          effects.append(model.record_open(pid))
+          let (loaded, ws_effects) = final_model.ensure_workspaces(pid)
+          final_model = loaded
+          effects.append(ws_effects)
+        }
+        NoRoute => ()
       }
-      if model.loses_control(next) {
+      if model.loses_control(final_model) {
         effects.push(KeepFocus)
       }
-      (next, effects)
+      (final_model, effects)
     }
     WindowResized(window) => ({ ..model, window, }, [])
     ActionChosen(action) => model.choose(action)
@@ -914,12 +1344,17 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           )
         _ => (model, [])
       }
-    ProjectAdded(path~, project) =>
+    ProjectAdded(path~, added) =>
       if model.waits_for(path) {
+        let { project, target, .. } = added
+        let target_ws = match target {
+          WorkspaceRoot(ws_id) => Some(ws_id)
+          RepositoryOnly => None
+        }
         let (closed, hide) = { ..model, notice: None, }.close_dialog()
         let (shown, show) = closed
           .with_project(project)
-          .show(project.id, record=true)
+          .show(project.id, workspace=target_ws, record=true)
         (shown, [..hide, ..show])
       } else {
         // The user closed the dialog. The event `projects_changed` has the project.
@@ -938,13 +1373,22 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       })
       let history = model.history.prune_project(id)
       let mockups = model.mockups.filter(pair => pair.0 != id)
-      if model.open == Some(id) {
+      let workspaces = model.workspaces.filter(pair => pair.0 != id)
+      if model.open_id() == Some(id) {
         (
-          { ..model, projects, open: None, settings: Closed, history, mockups, },
-          [ReplaceHash(None), KeepFocus],
+          {
+            ..model,
+            projects,
+            route: NoRoute,
+            settings: Closed,
+            history,
+            mockups,
+            workspaces,
+          },
+          [ReplaceHash(NoRoute), KeepFocus],
         )
       } else {
-        ({ ..model, projects, history, mockups, }, [KeepFocus])
+        ({ ..model, projects, history, mockups, workspaces, }, [KeepFocus])
       }
     }
     RemoveFailed(id, failure) =>
@@ -1072,8 +1516,8 @@ fn Effect::command(
     HideDialog(element) => @dialog.close(element.id())
     ShowEntry(id) =>
       @cmd.custom_cmd(_ => show_element(id.element()), kind=@cmd.after_render)
-    PushHash(project) => @nav.push_url(hash_of_project(project))
-    ReplaceHash(project) => @nav.replace_url(hash_of_project(project))
+    PushHash(route) => @nav.push_url(route.to_hash())
+    ReplaceHash(route) => @nav.replace_url(route.to_hash())
     FocusPath =>
       @cmd.custom_cmd(_ => focus_element(add_path_id), kind=@cmd.after_render)
     FocusSettingsBack =>

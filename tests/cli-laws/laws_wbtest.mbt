@@ -266,10 +266,91 @@ fn RecordCase::server_version(
 }
 
 ///|
+let project_urns : Array[String] = [
+  "urn:mc:proj:docs-01234567", "urn:mc:proj:payments-a1b2c3d4", "urn:mc:proj:research-89abcdef",
+]
+
+///|
+let workspace_urns : Array[String] = [
+  "urn:mc:ws:docs-01234567", "urn:mc:ws:payments-billing-7c1f8a2b", "urn:mc:ws:main-89abcdef",
+]
+
+///|
+fn RecordCase::project_id(self : RecordCase, i : Int32) -> @app.ProjectId {
+  @app.ProjectId(project_urns[self.pick(i, project_urns.length())]) catch {
+    _ => panic()
+  }
+}
+
+///|
 fn RecordCase::project(self : RecordCase, i : Int32) -> @app.ProjectId? {
   match self.pick(i, 4) {
     0 => None
-    id => Some(@app.ProjectId(id)) catch { _ => panic() }
+    _ => Some(self.project_id(i + 1))
+  }
+}
+
+///|
+fn RecordCase::workspace_id(self : RecordCase, i : Int32) -> @app.WorkspaceId {
+  @app.WorkspaceId(workspace_urns[self.pick(i, workspace_urns.length())]) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn RecordCase::project_title(self : RecordCase, i : Int32) -> @app.ProjectTitle {
+  let titles = ["Docs", "Payments Platform", "ünïcödé 🌙"]
+  @app.ProjectTitle(titles[self.pick(i, titles.length())]) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn RecordCase::project_caption_opt(
+  self : RecordCase,
+  i : Int32,
+) -> @app.ProjectCaption? {
+  if self.pick(i, 2) == 0 {
+    None
+  } else {
+    let captions = ["Billing services", "github.com/acme/payments"]
+    Some(@app.ProjectCaption(captions[self.pick(i + 1, captions.length())])) catch {
+      _ => panic()
+    }
+  }
+}
+
+///|
+fn RecordCase::backend(self : RecordCase, i : Int32) -> @app.BackendId {
+  match self.pick(i, 3) {
+    0 => @app.BackendId::folder()
+    1 => @app.BackendId::git()
+    _ => @app.BackendId("jj") catch { _ => panic() }
+  }
+}
+
+///|
+fn RecordCase::workspace_name(
+  self : RecordCase,
+  i : Int32,
+) -> @app.WorkspaceName {
+  let names = ["docs", "payments-billing", "worktree 1"]
+  @app.WorkspaceName(names[self.pick(i, names.length())]) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn RecordCase::position(self : RecordCase, i : Int32) -> @app.Position {
+  let line = @app.LineName("feat/billing") catch { _ => panic() }
+  let rev = @app.RevisionId("0123456789abcdef0123456789abcdef01234567") catch {
+    _ => panic()
+  }
+  match self.pick(i, 4) {
+    0 => Unversioned
+    1 => Unborn(line~)
+    2 => OnLine(line~, revision=rev)
+    _ => Detached(revision=rev)
   }
 }
 
@@ -285,7 +366,7 @@ fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 14) {
+  match self.pick(0, 15) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -374,24 +455,27 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       })
     9 =>
       Project({
-        id: self.project(1).unwrap_or(@app.ProjectId(7) catch { _ => panic() }),
-        name: self.text(2),
-        path: self.text(3),
-        folder: if self.pick(4, 2) == 0 {
+        id: self.project_id(1),
+        title: self.project_title(2),
+        caption: self.project_caption_opt(3),
+        name: self.text(4),
+        backend: self.backend(5),
+        path: self.text(6),
+        folder: if self.pick(7, 2) == 0 {
           Present
         } else {
           Missing
         },
-        added: self.time(5),
-        opened: if self.pick(7, 2) == 0 {
+        added: self.time(8),
+        opened: if self.pick(10, 2) == 0 {
           None
         } else {
-          Some(self.time(8))
+          Some(self.time(11))
         },
       })
     10 =>
       ProjectRemoved({
-        id: self.project(1).unwrap_or(@app.ProjectId(7) catch { _ => panic() }),
+        id: self.project_id(1),
         name: self.text(2),
         path: self.text(3),
       })
@@ -417,6 +501,26 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         } else {
           Some(self.server_version(7))
         },
+      })
+    13 =>
+      Workspace({
+        id: self.workspace_id(1),
+        project: self.project_id(2),
+        name: self.workspace_name(3),
+        backend: self.backend(4),
+        folder: if self.pick(5, 2) == 0 {
+          Present
+        } else {
+          Missing
+        },
+        position: self.position(6),
+        path: self.text(7),
+        opened: if self.pick(8, 2) == 0 {
+          None
+        } else {
+          Some(self.time(9))
+        },
+        is_default: self.pick(11, 2) == 0,
       })
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }

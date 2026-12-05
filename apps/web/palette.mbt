@@ -205,7 +205,7 @@ fn palette_content(
         .aria_label("Projects and commands")
         // A list that scrolls is a stop of the Tab key in some browsers.
         .tabindex(-1),
-      [Projects, Commands].map(group => {
+      [Projects, Workspaces, Commands].map(group => {
         palette_group(
           group,
           results.filter(action => action.group() == group),
@@ -310,6 +310,7 @@ fn palette_group(
   guard !results.is_empty() else { @html.nothing }
   let (id, name) = match group {
     Projects => ("palette-projects", "Projects")
+    Workspaces => ("palette-workspaces", "Workspaces")
     Commands => ("palette-commands", "Commands")
   }
   let parts = {
@@ -355,8 +356,12 @@ fn palette_entry(
       |> ignore
     NavigateBack => attrs.aria_keyshortcuts(GoBack.aria(mac~)) |> ignore
     NavigateForward => attrs.aria_keyshortcuts(GoForward.aria(mac~)) |> ignore
-    OpenProject(_) | RemoveProject(_) | AddProject | OpenSettings | StopApp =>
-      ()
+    OpenProject(_)
+    | OpenWorkspace(_, _)
+    | RemoveProject(_)
+    | AddProject
+    | OpenSettings
+    | StopApp => ()
   }
   @html.div(
     id=id.element(),
@@ -377,6 +382,7 @@ fn palette_entry(
     on_click=emit(ActionChosen(action)),
     match action {
       OpenProject(project) => project_lines(project)
+      OpenWorkspace(_, workspace) => workspace_lines(workspace)
       RemoveProject(project) =>
         // The open project can change while the palette is open.
         @html.span(
@@ -414,8 +420,45 @@ fn project_line(project : @app.Project) -> @html.Html {
       style=[
         "flex:0 1 auto;max-width:60%;font-size:0.75rem;line-height:1.125rem;font-weight:500",
       ],
-      project.name,
+      project.title.to_string(),
     ),
     short_path(project.path),
   ])
+}
+
+///|
+/// The name, position badge, missing-folder badge (when absent), and path of one
+/// peer workspace for the palette or sidebar.
+fn workspace_lines(workspace : @app.Workspace) -> @html.Html {
+  let missing_badge = match workspace.folder {
+    Missing =>
+      @html.span(
+        class="mc-warning",
+        style=["flex:none;font-size:0.6875rem;font-weight:500"],
+        folder_not_found,
+      )
+    Present => @html.nothing
+  }
+  @html.span(
+    style=["display:flex;flex-direction:column;gap:0.125rem;min-width:0"],
+    [
+      @html.span(
+        style=["display:flex;align-items:center;gap:0.5rem;min-width:0"],
+        [
+          @html.span(
+            class="mc-cut",
+            style=["flex:0 1 auto;font-weight:500"],
+            workspace.name.to_string(),
+          ),
+          @html.span(
+            class="mc-chip-tag",
+            style=["flex:none;font-size:0.6875rem;padding:0.0625rem 0.375rem"],
+            workspace_position_label(workspace.position),
+          ),
+          missing_badge,
+        ],
+      ),
+      short_path(workspace.path),
+    ],
+  )
 }

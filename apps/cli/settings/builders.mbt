@@ -34,6 +34,21 @@ pub fn SearchPlace::in_folder(
 let app_name : String = "mission-control"
 
 ///|
+/// Format precedence at each location: YAML (`.yaml`, `.yml`) first, then TOML (`.toml`)
+/// so TOML overrides YAML at the same directory without cross-format ambiguity.
+let config_format_layers : @conventions.FormatLayers = try {
+  let yaml = @conventions.Extension::parse("yaml")
+  let yml = @conventions.Extension::parse("yml")
+  let toml = @conventions.Extension::parse("toml")
+  @conventions.FormatLayers::new([
+    @conventions.FormatGroup::new([yaml, yml]),
+    @conventions.FormatGroup::new([toml]),
+  ])
+} catch {
+  _ => abort("invalid built-in config format layers")
+}
+
+///|
 fn SearchPlace::builder(
   self : SearchPlace,
   conventions : @conventions.Conventions,
@@ -47,9 +62,12 @@ fn SearchPlace::builder(
     self.env_vars
   }
   let builder = @config.builder()
+    |> @config.format(@config_toml.format())
     |> @config.format(@config_yaml.format())
     |> @config.env_vars(env_vars)
-    |> @conventions.add(conventions)
+    |> @conventions.add(
+      conventions |> @conventions.format_layers(config_format_layers),
+    )
   let builder = match self.working_dir {
     Some(folder) => builder |> @config.working_dir(folder.to_string())
     None => builder
@@ -68,8 +86,8 @@ fn with_variables(builder : @config.ConfigBuilder) -> @config.ConfigBuilder {
 
 ///|
 /// The configuration of `mission-control`: the standard system, user and project files for the
-/// application name, YAML only, and the environment variables that start with
-/// `MISSION_CONTROL__`.
+/// application name, TOML and YAML with TOML overriding YAML, and the environment variables
+/// that start with `MISSION_CONTROL__`.
 pub fn SearchPlace::all_files(self : SearchPlace) -> @config.ConfigBuilder {
   // Sources go in priority order: the files, then the environment.
   self.builder(@conventions.app_dirs(app_name)) |> with_variables

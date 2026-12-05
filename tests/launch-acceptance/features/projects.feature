@@ -73,16 +73,14 @@ Feature: Projects
     Given the project "/code/one"
     And the project "/code/two"
     And the project "/code/docs"
-    When a user runs "mission-control project remove 3"
-    And a user runs "mission-control project add /code/docs"
-    Then standard output is the line "Added docs (4) /code/docs"
+    Then re-adding "/code/docs" produces the same project URN
 
   Scenario: Newer format
-    Given the file "/base/instances/review-42/projects.json" with the text '{"format":99}'
+    Given the file "/base/instances/review-42/projects.toml" with the text "format = 99"
     When a user runs "mission-control web --no-open"
     Then the command exits with 1
-    And standard error has "/base/instances/review-42/projects.json"
-    And the text of the file "/base/instances/review-42/projects.json" is '{"format":99}'
+    And standard error has "/base/instances/review-42/projects.toml"
+    And the text of the file "/base/instances/review-42/projects.toml" is "format = 99"
     And the instances that run are ""
 
   Scenario: Special characters in the name of a folder

@@ -6,6 +6,8 @@
 #derive(Eq, Debug)
 pub(all) enum Action {
   OpenProject(@app.Project)
+  /// Switches to a peer workspace of an open project.
+  OpenWorkspace(@app.Project, @app.Workspace)
   /// Opens the dialog that asks for the path.
   AddProject
   RemoveProject(@app.Project)
@@ -35,6 +37,7 @@ pub extend Action with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub(all) enum ActionId {
   OpenId(@app.ProjectId)
+  OpenWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   AddId
   RemoveId(@app.ProjectId)
   PerspectiveId(Perspective)
@@ -55,6 +58,8 @@ pub extend ActionId with @debug.Debug::{to_repr}
 pub fn Action::id(self : Action) -> ActionId {
   match self {
     OpenProject(project) => OpenId(project.id)
+    OpenWorkspace(project, workspace) =>
+      OpenWorkspaceId(project.id, workspace.id)
     AddProject => AddId
     RemoveProject(project) => RemoveId(project.id)
     SetPerspective(perspective) => PerspectiveId(perspective)
@@ -73,9 +78,11 @@ pub fn Action::id(self : Action) -> ActionId {
 /// click.
 fn ActionId::key(self : ActionId) -> String {
   match self {
-    OpenId(project) => "open-\{project.to_int()}"
+    OpenId(project) => "open-\{project.short_id()}"
+    OpenWorkspaceId(project, workspace) =>
+      "open-ws-\{project.short_id()}-\{workspace.short_id()}"
     AddId => "add"
-    RemoveId(project) => "remove-\{project.to_int()}"
+    RemoveId(project) => "remove-\{project.short_id()}"
     PerspectiveId(Plan) => "perspective-plan"
     PerspectiveId(Build) => "perspective-build"
     PerspectiveId(Review) => "perspective-review"
@@ -89,7 +96,7 @@ fn ActionId::key(self : ActionId) -> String {
 
 ///|
 /// The user sees the same actions in both lists. The server changes the time when a
-/// project opens, but the page does not show it and no action uses it.
+/// project or workspace opens, but the page does not show it and no action uses it.
 fn look_same(
   one : ReadOnlyArray[Action],
   other : ReadOnlyArray[Action],
@@ -97,6 +104,11 @@ fn look_same(
   let shown = (action : Action) => {
     match action {
       OpenProject(project) => OpenProject({ ..project, opened: None, })
+      OpenWorkspace(project, workspace) =>
+        OpenWorkspace({ ..project, opened: None, }, {
+          ..workspace,
+          opened: None,
+        })
       RemoveProject(project) => RemoveProject({ ..project, opened: None, })
       AddProject
       | SetPerspective(_)
@@ -115,6 +127,7 @@ fn look_same(
 #derive(Eq, Debug)
 pub(all) enum ActionGroup {
   Projects
+  Workspaces
   Commands
 }
 
@@ -125,15 +138,36 @@ pub extend ActionGroup with Eq::{equal, not_equal}
 pub extend ActionGroup with @debug.Debug::{to_repr}
 
 ///|
+/// Short display label for a workspace checkout position.
+pub fn workspace_position_label(position : @app.Position) -> String {
+  match position {
+    Unversioned => "folder"
+    Unborn(line~) => "\{line} (unborn)"
+    OnLine(line~, ..) => line.to_string()
+    Detached(revision~) => "detached \{revision.short()}"
+  }
+}
+
+///|
 /// The actions of a view, also the ones that are disabled now: each project in the
-/// order of the list, and then the commands. A small window has no primary sidebar.
+/// order of the list (with peer workspaces of an open multi-workspace project), and then
+/// the commands. A small window has no primary sidebar.
 pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   let commands : Array[Action] = [AddProject]
+  let workspace_actions : Array[Action] = []
   if model.open_project() is Some(project) {
     commands.push(RemoveProject(project))
-    commands.push(SetPerspective(Plan))
-    commands.push(SetPerspective(Build))
-    commands.push(SetPerspective(Review))
+    if model.has_perspectives() {
+      commands.push(SetPerspective(Plan))
+      commands.push(SetPerspective(Build))
+      commands.push(SetPerspective(Review))
+    }
+    if model.open_workspaces() is Some(Ready(Populated(set))) &&
+      set.length() > 1 {
+      for ws in set.workspaces() {
+        workspace_actions.push(OpenWorkspace(project, ws))
+      }
+    }
   }
   commands.push(NavigateBack)
   commands.push(NavigateForward)
@@ -144,7 +178,11 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   commands.push(StopApp)
   let projects = model.projects.unwrap_or([])
   ReadOnlyArray::from_array(
-    [..projects.iter().map(project => OpenProject(project)), ..commands],
+    [
+      ..projects.iter().map(project => OpenProject(project)),
+      ..workspace_actions,
+      ..commands,
+    ],
   )
 }
 
@@ -152,7 +190,8 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
 /// The text of the action for the user.
 pub fn Action::title(self : Action) -> String {
   match self {
-    OpenProject(project) => project.name
+    OpenProject(project) => project.title.to_string()
+    OpenWorkspace(_, workspace) => workspace.name.to_string()
     AddProject => "Add project…"
     RemoveProject(_) => "Remove project from list"
     SetPerspective(Plan) => "Switch to Plan"
@@ -171,6 +210,7 @@ pub fn Action::title(self : Action) -> String {
 pub fn Action::group(self : Action) -> ActionGroup {
   match self {
     OpenProject(_) => Projects
+    OpenWorkspace(_, _) => Workspaces
     AddProject
     | RemoveProject(_)
     | SetPerspective(_)
@@ -186,9 +226,30 @@ pub fn Action::group(self : Action) -> ActionGroup {
 /// Words that find the action in the command palette, and that its title does not have.
 pub fn Action::search_words(self : Action) -> Array[String] {
   match self {
-    OpenProject(project) => [project.path]
+    OpenProject(project) => {
+      let words = [project.name, project.path, project.id.short_id()]
+      if project.caption is Some(caption) {
+        words.push(caption.to_string())
+      }
+      words
+    }
+    OpenWorkspace(project, workspace) =>
+      [
+        "workspace",
+        project.title.to_string(),
+        workspace.path,
+        workspace_position_label(workspace.position),
+        workspace.id.short_id(),
+      ]
     AddProject => ["create", "new", "folder"]
-    RemoveProject(project) => ["delete", "forget", project.name, project.path]
+    RemoveProject(project) =>
+      [
+        "delete",
+        "forget",
+        project.title.to_string(),
+        project.name,
+        project.path,
+      ]
     SetPerspective(Plan) =>
       ["zen", "board", "kanban", "workflow", "perspective"]
     SetPerspective(Build) => ["linear", "pipeline", "delivery", "perspective"]
@@ -207,9 +268,9 @@ pub fn Action::search_words(self : Action) -> Array[String] {
 /// The user can do the action now. `step` ignores an action that is not enabled.
 pub fn Action::enabled(self : Action, model : Model) -> Bool {
   match self {
-    // The page has the list, so it can open a project by itself.
-    OpenProject(_) => true
-    SetPerspective(_) => model.open_project() is Some(_)
+    // The page has the list, so it can open a project or workspace by itself.
+    OpenProject(_) | OpenWorkspace(_, _) => true
+    SetPerspective(_) => model.has_perspectives()
     NavigateBack => model.history.can_go_back()
     NavigateForward => model.history.can_go_forward()
     OpenSettings => true

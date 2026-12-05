@@ -440,7 +440,11 @@ async test "a start after a killed server has the same projects" {
     let starter = place.starter()
     let path = place.make("docs")
     let killed = started.server(options, starter)
-    let added = killed.call(@app.add_project, { path, })
+    let added = killed.call(@app.add_project, {
+      path,
+      title: None,
+      caption: None,
+    })
     started.processes[0].kill()
     assert_true(@fs.exists(options.folder.record()))
     assert_true(find(options.folder) is None)
@@ -462,7 +466,15 @@ async test "a start waits for a server that stops, and then starts a new one" {
     place.searches.held.insert(late)
     place.serve(options, (old, serving) => {
       @async.with_task_group(group => {
-        group.spawn_bg(() => ignore(old.call(@app.add_project, { path: late, })))
+        group.spawn_bg(() => {
+          ignore(
+            old.call(@app.add_project, {
+              path: late,
+              title: None,
+              caption: None,
+            }),
+          )
+        })
         while place.searches.running < 1 {
           @async.sleep(1)
         }

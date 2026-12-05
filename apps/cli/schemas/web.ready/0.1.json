@@ -32,9 +32,8 @@
       "x-since": "0.1.0"
     },
     "project": {
-      "description": "The ID of the project that the link opens.",
-      "type": "integer",
-      "minimum": 1,
+      "description": "The URN identifier of the project that the link opens.",
+      "type": "string",
       "x-since": "0.1.0"
     }
   }

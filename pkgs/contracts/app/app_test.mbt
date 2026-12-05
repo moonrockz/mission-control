@@ -40,12 +40,41 @@ fn[T : @json.FromJson] refuses(
 }
 
 ///|
+let rev40 : String = "0123456789abcdef0123456789abcdef01234567"
+
+///|
+let rev64 : String = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+///|
+fn research_id() -> @app.ProjectId raise {
+  @app.ProjectId::ProjectId("urn:mc:proj:research-11223344")
+}
+
+///|
+fn docs_id() -> @app.ProjectId raise {
+  @app.ProjectId::ProjectId("urn:mc:proj:docs-aabbccdd")
+}
+
+///|
+fn main_ws_id() -> @app.WorkspaceId raise {
+  @app.WorkspaceId::WorkspaceId("urn:mc:ws:payments-11223344")
+}
+
+///|
+fn billing_ws_id() -> @app.WorkspaceId raise {
+  @app.WorkspaceId::WorkspaceId("urn:mc:ws:payments-billing-aabbccdd")
+}
+
+///|
 fn research() -> @app.Project raise {
   {
-    id: @app.ProjectId::ProjectId(1),
+    id: research_id(),
     name: "research",
+    title: @app.ProjectTitle::ProjectTitle("research"),
+    caption: None,
     parent: None,
     path: "/code/research",
+    backend: @app.BackendId::folder(),
     folder: Present,
     added: @app.UnixMillis::UnixMillis(1764720000000L),
     opened: None,
@@ -56,10 +85,13 @@ fn research() -> @app.Project raise {
 /// A project with each optional field.
 fn docs() -> @app.Project raise {
   {
-    id: @app.ProjectId::ProjectId(2),
+    id: docs_id(),
     name: "docs",
+    title: @app.ProjectTitle::ProjectTitle("Work Docs"),
+    caption: Some(@app.ProjectCaption::ProjectCaption("Architecture notes")),
     parent: Some("work"),
     path: "/work/docs",
+    backend: @app.BackendId::git(),
     folder: Missing,
     added: @app.UnixMillis::UnixMillis(0L),
     opened: Some(@app.UnixMillis::UnixMillis(1764720000001L)),
@@ -67,12 +99,31 @@ fn docs() -> @app.Project raise {
 }
 
 ///|
+fn sample_workspace(
+  id : @app.WorkspaceId,
+  name : String,
+  path : String,
+  position : @app.Position,
+  opened : @app.UnixMillis?,
+) -> @app.Workspace raise {
+  {
+    id,
+    name: @app.WorkspaceName::WorkspaceName(name),
+    path,
+    backend: @app.BackendId::git(),
+    folder: Present,
+    position,
+    opened,
+  }
+}
+
+///|
 let research_json : String =
-  #|{"id":1,"name":"research","path":"/code/research","folder":"present","added":"1764720000000"}
+  #|{"id":"urn:mc:proj:research-11223344","name":"research","title":"research","path":"/code/research","backend":"folder","folder":"present","added":"1764720000000"}
 
 ///|
 let docs_json : String =
-  #|{"id":2,"name":"docs","parent":"work","path":"/work/docs","folder":"missing","added":"0","opened":"1764720000001"}
+  #|{"id":"urn:mc:proj:docs-aabbccdd","name":"docs","title":"Work Docs","caption":"Architecture notes","parent":"work","path":"/work/docs","backend":"git","folder":"missing","added":"0","opened":"1764720000001"}
 
 ///|
 test "instance name rules" {
@@ -135,17 +186,245 @@ test "the command that opens a view names each instance that is not stable" {
 }
 
 ///|
-test "project IDs start at 1" {
-  assert_eq(@app.ProjectId::ProjectId(1).to_int(), 1)
-  assert_eq(@app.ProjectId::ProjectId(2147483647).to_int(), 2147483647)
-  for value in [0, -1] {
-    let refused = try @app.ProjectId::ProjectId(value) catch {
-      error => Some(error)
+test "project ID URN rules and short_id" {
+  let id = @app.ProjectId::ProjectId("urn:mc:proj:payments-a1b2c3d4")
+  assert_eq(id.to_string(), "urn:mc:proj:payments-a1b2c3d4")
+  assert_eq(id.short_id(), "payments-a1b2c3d4")
+  assert_eq(
+    @app.ProjectId::ProjectId("urn:mc:proj:" + "a".repeat(128)).short_id(),
+    "a".repeat(128),
+  )
+  assert_eq(@app.ProjectId::ProjectId("urn:mc:proj:0").short_id(), "0")
+  let rule_of = (text : String) => {
+    try @app.ProjectId::ProjectId(text) catch {
+      InvalidProjectId(text=refused, rule~) => {
+        guard refused == text else { abort("wrong text") }
+        Some(rule)
+      }
     } noraise {
       _ => None
     }
-    assert_eq(refused, Some(BelowOne(value)))
   }
+  for text in ["", "1", "urn:mc:ws:a", "urn:other:proj:a"] {
+    assert_eq(rule_of(text), Some(Prefix), msg=text)
+  }
+  for text in ["urn:mc:proj:", "urn:mc:proj:" + "a".repeat(129)] {
+    assert_eq(rule_of(text), Some(Length), msg=text)
+  }
+  for text in ["urn:mc:proj:-a", "urn:mc:proj:A", "urn:mc:proj:_a"] {
+    assert_eq(rule_of(text), Some(FirstCharacter), msg=text)
+  }
+  for text in ["urn:mc:proj:a_b", "urn:mc:proj:aB", "urn:mc:proj:a:b"] {
+    assert_eq(rule_of(text), Some(Characters), msg=text)
+  }
+}
+
+///|
+test "workspace ID URN rules and short_id" {
+  let id = @app.WorkspaceId::WorkspaceId("urn:mc:ws:payments-billing-e5f60718")
+  assert_eq(id.to_string(), "urn:mc:ws:payments-billing-e5f60718")
+  assert_eq(id.short_id(), "payments-billing-e5f60718")
+  assert_eq(
+    @app.WorkspaceId::WorkspaceId("urn:mc:ws:" + "z".repeat(128)).short_id(),
+    "z".repeat(128),
+  )
+  let rule_of = (text : String) => {
+    try @app.WorkspaceId::WorkspaceId(text) catch {
+      InvalidWorkspaceId(text=refused, rule~) => {
+        guard refused == text else { abort("wrong text") }
+        Some(rule)
+      }
+    } noraise {
+      _ => None
+    }
+  }
+  for text in ["", "urn:mc:proj:a", "ws:a"] {
+    assert_eq(rule_of(text), Some(Prefix), msg=text)
+  }
+  for text in ["urn:mc:ws:", "urn:mc:ws:" + "a".repeat(129)] {
+    assert_eq(rule_of(text), Some(Length), msg=text)
+  }
+  for text in ["urn:mc:ws:-a", "urn:mc:ws:A"] {
+    assert_eq(rule_of(text), Some(FirstCharacter), msg=text)
+  }
+  for text in ["urn:mc:ws:a/b", "urn:mc:ws:a.b", "urn:mc:ws:a b"] {
+    assert_eq(rule_of(text), Some(Characters), msg=text)
+  }
+}
+
+///|
+test "backend ID rules and built-in constructors" {
+  assert_eq(@app.BackendId::folder().to_string(), "folder")
+  assert_eq(@app.BackendId::git().to_string(), "git")
+  assert_eq(@app.BackendId::BackendId("jj").to_string(), "jj")
+  assert_eq(@app.BackendId::BackendId("0-git").to_string(), "0-git")
+  assert_eq(
+    @app.BackendId::BackendId("a".repeat(64)).to_string(),
+    "a".repeat(64),
+  )
+  let rule_of = (text : String) => {
+    try @app.BackendId::BackendId(text) catch {
+      InvalidBackendId(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(rule_of(""), Some(Length))
+  assert_eq(rule_of("a".repeat(65)), Some(Length))
+  assert_eq(rule_of("-git"), Some(FirstCharacter))
+  assert_eq(rule_of("Git"), Some(FirstCharacter))
+  assert_eq(rule_of("git_2"), Some(Characters))
+  assert_eq(rule_of("git/2"), Some(Characters))
+}
+
+///|
+test "project title, caption and workspace name boundary rules" {
+  assert_eq(
+    @app.ProjectTitle::ProjectTitle("Payments Platform").to_string(),
+    "Payments Platform",
+  )
+  assert_eq(
+    @app.ProjectTitle::ProjectTitle("a".repeat(120)).to_string(),
+    "a".repeat(120),
+  )
+  assert_eq(
+    @app.ProjectCaption::ProjectCaption("a".repeat(240)).to_string(),
+    "a".repeat(240),
+  )
+  assert_eq(
+    @app.WorkspaceName::WorkspaceName("a".repeat(120)).to_string(),
+    "a".repeat(120),
+  )
+  let title_rule = (text : String) => {
+    try @app.ProjectTitle::ProjectTitle(text) catch {
+      InvalidProjectTitle(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(title_rule(""), Some(Empty))
+  assert_eq(title_rule(" padded"), Some(Padding))
+  assert_eq(title_rule("padded "), Some(Padding))
+  assert_eq(title_rule("line\nbreak"), Some(ControlCharacter))
+  assert_eq(title_rule("tab\there"), Some(ControlCharacter))
+  assert_eq(title_rule("a".repeat(121)), Some(TooLong))
+  let caption_rule = (text : String) => {
+    try @app.ProjectCaption::ProjectCaption(text) catch {
+      InvalidProjectCaption(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(caption_rule(""), Some(Empty))
+  assert_eq(caption_rule(" x"), Some(Padding))
+  assert_eq(caption_rule("x\r\n"), Some(ControlCharacter))
+  assert_eq(caption_rule("a".repeat(241)), Some(TooLong))
+  let ws_name_rule = (text : String) => {
+    try @app.WorkspaceName::WorkspaceName(text) catch {
+      InvalidWorkspaceName(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(ws_name_rule(""), Some(Empty))
+  assert_eq(ws_name_rule(" main"), Some(Padding))
+  assert_eq(ws_name_rule("main\u{0}"), Some(ControlCharacter))
+  assert_eq(ws_name_rule("a".repeat(121)), Some(TooLong))
+}
+
+///|
+test "line name and revision ID boundary rules" {
+  assert_eq(@app.LineName::LineName("main").to_string(), "main")
+  assert_eq(
+    @app.LineName::LineName("feat/billing-v2").to_string(),
+    "feat/billing-v2",
+  )
+  assert_eq(
+    @app.LineName::LineName("a".repeat(255)).to_string(),
+    "a".repeat(255),
+  )
+  let line_rule = (text : String) => {
+    try @app.LineName::LineName(text) catch {
+      InvalidLineName(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(line_rule(""), Some(Empty))
+  assert_eq(line_rule("a".repeat(256)), Some(TooLong))
+  assert_eq(line_rule("feat branch"), Some(WhitespaceOrControl))
+  assert_eq(line_rule("feat\nbranch"), Some(WhitespaceOrControl))
+  let r40 = @app.RevisionId::RevisionId(rev40)
+  let r64 = @app.RevisionId::RevisionId(rev64)
+  assert_eq(r40.to_string(), rev40)
+  assert_eq(r40.short(), "01234567")
+  assert_eq(r64.to_string(), rev64)
+  let rev_rule = (text : String) => {
+    try @app.RevisionId::RevisionId(text) catch {
+      InvalidRevisionId(rule~, ..) => Some(rule)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_eq(rev_rule("0".repeat(39)), Some(Length))
+  assert_eq(rev_rule("0".repeat(41)), Some(Length))
+  assert_eq(rev_rule("0".repeat(63)), Some(Length))
+  assert_eq(rev_rule("0".repeat(65)), Some(Length))
+  assert_eq(rev_rule("A" + "0".repeat(39)), Some(Characters))
+  assert_eq(rev_rule("g" + "0".repeat(39)), Some(Characters))
+}
+
+///|
+test "workspace set enforces non-empty unique membership of default_id" {
+  let ws1 = sample_workspace(
+    main_ws_id(),
+    "payments",
+    "/code/payments",
+    OnLine(
+      line=@app.LineName::LineName("main"),
+      revision=@app.RevisionId::RevisionId(rev40),
+    ),
+    Some(@app.UnixMillis::UnixMillis(100L)),
+  )
+  let ws2 = sample_workspace(
+    billing_ws_id(),
+    "payments-billing",
+    "/worktrees/payments-billing",
+    Detached(revision=@app.RevisionId::RevisionId(rev40)),
+    None,
+  )
+  let set = @app.WorkspaceSet::WorkspaceSet([ws1, ws2], default_id=ws2.id)
+  assert_eq(set.length(), 2)
+  assert_eq(set.default_id(), ws2.id)
+  assert_eq(set.default_workspace(), ws2)
+  assert_eq(set.get(ws1.id), Some(ws1))
+  let empty_err = try
+    @app.WorkspaceSet::WorkspaceSet([], default_id=ws1.id)
+  catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+  assert_eq(empty_err, Some(NoWorkspace))
+  let dup_err = try
+    @app.WorkspaceSet::WorkspaceSet([ws1, ws1], default_id=ws1.id)
+  catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+  assert_eq(dup_err, Some(DuplicateWorkspace(ws1.id)))
+  let missing_default = @app.WorkspaceId::WorkspaceId(
+    "urn:mc:ws:other-12345678",
+  )
+  let member_err = try
+    @app.WorkspaceSet::WorkspaceSet([ws1], default_id=missing_default)
+  catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+  assert_eq(member_err, Some(DefaultNotMember(missing_default)))
 }
 
 ///|
@@ -162,7 +441,14 @@ test "times start at 0" {
 ///|
 test "JSON of values with rules" {
   assert_json(@app.InstanceName::InstanceName("review-42"), "\"review-42\"")
-  assert_json(@app.ProjectId::ProjectId(3), "3")
+  assert_json(research_id(), "\"urn:mc:proj:research-11223344\"")
+  assert_json(main_ws_id(), "\"urn:mc:ws:payments-11223344\"")
+  assert_json(@app.BackendId::git(), "\"git\"")
+  assert_json(@app.ProjectTitle::ProjectTitle("Notes"), "\"Notes\"")
+  assert_json(@app.ProjectCaption::ProjectCaption("Daily"), "\"Daily\"")
+  assert_json(@app.WorkspaceName::WorkspaceName("main"), "\"main\"")
+  assert_json(@app.LineName::LineName("main"), "\"main\"")
+  assert_json(@app.RevisionId::RevisionId(rev40), "\"\{rev40}\"")
   // A JSON number cannot hold each time without a change, so a time is a text.
   assert_json(
     @app.UnixMillis::UnixMillis(9223372036854775807L),
@@ -171,8 +457,11 @@ test "JSON of values with rules" {
   for text in ["\"../x\"", "\"\"", "1", "null"] {
     assert_true(refuses(text, (_ : @app.InstanceName) => ()), msg=text)
   }
-  for text in ["0", "-1", "1.5", "2147483648", "\"1\""] {
+  for text in ["0", "3", "\"\"", "\"urn:mc:ws:a\"", "\"urn:mc:proj:\""] {
     assert_true(refuses(text, (_ : @app.ProjectId) => ()), msg=text)
+  }
+  for text in ["\"\"", "\"urn:mc:proj:a\"", "\"urn:mc:ws:-a\""] {
+    assert_true(refuses(text, (_ : @app.WorkspaceId) => ()), msg=text)
   }
   for text in ["\"-1\"", "\"x\"", "0"] {
     assert_true(refuses(text, (_ : @app.UnixMillis) => ()), msg=text)
@@ -196,7 +485,7 @@ test "the JSON error names the place, the input and the rule" {
 }
 
 ///|
-test "JSON of fixed sets of cases" {
+test "JSON of fixed sets of cases and workspace discriminated unions" {
   assert_json(@app.Surface::Browser, "\"browser\"")
   assert_json(@app.Surface::Desktop, "\"desktop\"")
   assert_json(@app.FolderState::Present, "\"present\"")
@@ -206,6 +495,81 @@ test "JSON of fixed sets of cases" {
   assert_json(@app.InstanceNameRule::Length, "\"length\"")
   assert_json(@app.InstanceNameRule::FirstCharacter, "\"first_character\"")
   assert_json(@app.InstanceNameRule::Characters, "\"characters\"")
+  assert_json(@app.Position::Unversioned, "{\"kind\":\"unversioned\"}")
+  assert_json(
+    @app.Position::Unborn(line=@app.LineName::LineName("main")),
+    "{\"kind\":\"unborn\",\"line\":\"main\"}",
+  )
+  assert_json(
+    @app.Position::OnLine(
+      line=@app.LineName::LineName("main"),
+      revision=@app.RevisionId::RevisionId(rev40),
+    ),
+    "{\"kind\":\"on_line\",\"line\":\"main\",\"revision\":\"\{rev40}\"}",
+  )
+  assert_json(
+    @app.Position::Detached(revision=@app.RevisionId::RevisionId(rev40)),
+    "{\"kind\":\"detached\",\"revision\":\"\{rev40}\"}",
+  )
+  assert_json(
+    @app.AddedTarget::WorkspaceRoot(main_ws_id()),
+    "{\"kind\":\"workspace_root\",\"workspace\":\"urn:mc:ws:payments-11223344\"}",
+  )
+  assert_json(
+    @app.AddedTarget::RepositoryOnly,
+    "{\"kind\":\"repository_only\"}",
+  )
+  assert_json(
+    @app.UnavailableReason::StoreMissing,
+    "{\"kind\":\"store_missing\"}",
+  )
+  assert_json(
+    @app.UnavailableReason::BackendNotKnown(@app.BackendId::BackendId("jj")),
+    "{\"kind\":\"backend_not_known\",\"backend\":\"jj\"}",
+  )
+  assert_json(
+    @app.UnavailableReason::ToolMissing,
+    "{\"kind\":\"tool_missing\"}",
+  )
+  assert_json(@app.UnavailableReason::TimedOut, "{\"kind\":\"timed_out\"}")
+  assert_json(
+    @app.UnavailableReason::Failed("boom"),
+    "{\"kind\":\"failed\",\"message\":\"boom\"}",
+  )
+  assert_json(@app.ProjectWorkspaces::Empty, "{\"kind\":\"empty\"}")
+  let ws = sample_workspace(
+    main_ws_id(),
+    "payments",
+    "/code/payments",
+    Unversioned,
+    None,
+  )
+  let set = @app.WorkspaceSet::WorkspaceSet([ws], default_id=ws.id)
+  let populated = @app.ProjectWorkspaces::Populated(set)
+  let encoded = @json.to_json(populated).stringify()
+  let decoded : @app.ProjectWorkspaces = @json.from_json(@json.parse(encoded))
+  assert_eq(decoded, populated)
+  let unavailable = @app.ProjectWorkspaces::Unavailable(reason=StoreMissing, remembered=[
+    {
+      id: main_ws_id(),
+      name: @app.WorkspaceName::WorkspaceName("payments"),
+      path: "/code/payments",
+      opened: None,
+    },
+  ])
+  let u_text = @json.to_json(unavailable).stringify()
+  let u_decoded : @app.ProjectWorkspaces = @json.from_json(@json.parse(u_text))
+  assert_eq(u_decoded, unavailable)
+  // Invalid WorkspaceSet payloads must be rejected on JSON decode.
+  assert_true(
+    refuses(
+      "{\"workspaces\":[],\"default_id\":\"urn:mc:ws:payments-11223344\"}",
+      (_ : @app.WorkspaceSet) => (),
+    ),
+  )
+  let bad_default =
+    #|{"kind":"populated","set":{"workspaces":[{"id":"urn:mc:ws:payments-11223344","name":"payments","path":"/code/payments","backend":"git","folder":"present","position":{"kind":"unversioned"}}],"default_id":"urn:mc:ws:other-00000000"}}
+  assert_true(refuses(bad_default, (_ : @app.ProjectWorkspaces) => ()))
   for text in ["\"Desktop\"", "\"phone\"", "0"] {
     assert_true(refuses(text, (_ : @app.Surface) => ()), msg=text)
   }
@@ -222,22 +586,39 @@ test "JSON of each request, reply and payload" {
     "{\"instance\":\"nightly\",\"version\":\"1.20.3\"}",
   )
   assert_json(
-    @app.AddProject::{ path: "../a b&c#é", },
+    @app.AddProject::{ path: "../a b&c#é", title: None, caption: None, },
     "{\"path\":\"../a b&c#é\"}",
+  )
+  assert_json(
+    @app.AddProject::{
+      path: "/code/payments",
+      title: Some(@app.ProjectTitle::ProjectTitle("Payments")),
+      caption: Some(@app.ProjectCaption::ProjectCaption("Core billing")),
+    },
+    "{\"path\":\"/code/payments\",\"title\":\"Payments\",\"caption\":\"Core billing\"}",
   )
   assert_json(research(), research_json)
   assert_json(docs(), docs_json)
   assert_json([research(), docs()], "[\{research_json},\{docs_json}]")
   assert_json(
-    @app.AddedProject::{ project: research(), addition: AlreadyListed, },
-    "{\"project\":\{research_json},\"addition\":\"already_listed\"}",
+    @app.AddedProject::{
+      project: research(),
+      addition: AlreadyListed,
+      target: WorkspaceRoot(main_ws_id()),
+    },
+    "{\"project\":\{research_json},\"addition\":\"already_listed\",\"target\":{\"kind\":\"workspace_root\",\"workspace\":\"urn:mc:ws:payments-11223344\"}}",
   )
   assert_json(
-    @app.ShownProject::{
-      project: @app.ProjectId::ProjectId(2),
-      surface: Desktop,
-    },
-    "{\"project\":2,\"surface\":\"desktop\"}",
+    @app.ShownProject::{ project: docs_id(), surface: Desktop, },
+    "{\"project\":\"urn:mc:proj:docs-aabbccdd\",\"surface\":\"desktop\"}",
+  )
+  assert_json(
+    @app.WorkspaceRef::{ project: docs_id(), workspace: main_ws_id(), },
+    "{\"project\":\"urn:mc:proj:docs-aabbccdd\",\"workspace\":\"urn:mc:ws:payments-11223344\"}",
+  )
+  assert_json(
+    @app.WorkspacesChanged::{ project: docs_id(), workspaces: Empty, },
+    "{\"project\":\"urn:mc:proj:docs-aabbccdd\",\"workspaces\":{\"kind\":\"empty\"}}",
   )
   assert_json(@app.Stopping::{ }, "{}")
   assert_json(
@@ -253,7 +634,10 @@ test "JSON of errors" {
     @app.InstanceNameError::InvalidInstanceName(text="4a", rule=FirstCharacter),
     "[\"InvalidInstanceName\",{\"text\":\"4a\",\"rule\":\"first_character\"}]",
   )
-  assert_json(@app.ProjectIdError::BelowOne(0), "[\"BelowOne\",0]")
+  assert_json(
+    @app.ProjectIdError::InvalidProjectId(text="0", rule=Prefix),
+    "[\"InvalidProjectId\",{\"text\":\"0\",\"rule\":\"prefix\"}]",
+  )
   assert_json(@app.UnixMillisError::BelowZero(-1L), "[\"BelowZero\",\"-1\"]")
 }
 
@@ -263,10 +647,14 @@ test "an optional field can be null" {
     @json.parse("{\"path\":null}"),
   )
   assert_eq(chosen, { path: None, })
+  let add_req : @app.AddProject = @json.from_json(
+    @json.parse("{\"path\":\"/code\",\"title\":null,\"caption\":null}"),
+  )
+  assert_eq(add_req, { path: "/code", title: None, caption: None, })
   let project : @app.Project = @json.from_json(
     @json.parse(
       (
-        #|{"id":1,"name":"research","parent":null,"path":"/code/research","folder":"present","added":"1764720000000","opened":null}
+        #|{"id":"urn:mc:proj:research-11223344","name":"research","title":"research","caption":null,"parent":null,"path":"/code/research","backend":"folder","folder":"present","added":"1764720000000","opened":null}
       ),
     ),
   )
@@ -277,10 +665,10 @@ test "an optional field can be null" {
 test "a field that is not optional must have a value" {
   for
     text in [
-      "{\"name\":\"a\",\"path\":\"/a\",\"folder\":\"present\",\"added\":\"0\"}",
-      "{\"id\":null,\"name\":\"a\",\"path\":\"/a\",\"folder\":\"present\",\"added\":\"0\"}",
-      "{\"id\":0,\"name\":\"a\",\"path\":\"/a\",\"folder\":\"present\",\"added\":\"0\"}",
-      "{\"id\":1,\"name\":\"a\",\"path\":\"/a\",\"folder\":\"present\",\"added\":\"0\",\"opened\":\"-1\"}",
+      "{\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"present\",\"added\":\"0\"}",
+      "{\"id\":null,\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"present\",\"added\":\"0\"}",
+      "{\"id\":\"0\",\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"present\",\"added\":\"0\"}",
+      "{\"id\":\"urn:mc:proj:a-00000000\",\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"present\",\"added\":\"0\",\"opened\":\"-1\"}",
       "[]",
     ] {
     assert_true(refuses(text, (_ : @app.Project) => ()), msg=text)
@@ -293,7 +681,7 @@ test "a field that is not optional must have a value" {
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
-    "show_project", "stop_app",
+    "show_project", "list_workspaces", "open_workspace", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -301,9 +689,12 @@ test "names of the commands and events" {
   assert_eq(@app.open_project.name(), "open_project")
   assert_eq(@app.remove_project.name(), "remove_project")
   assert_eq(@app.show_project.name(), "show_project")
+  assert_eq(@app.list_workspaces.name(), "list_workspaces")
+  assert_eq(@app.open_workspace.name(), "open_workspace")
   assert_eq(@app.stop_app.name(), "stop_app")
   assert_eq(@app.choose_folder.name(), "choose_folder")
   assert_eq(@app.projects_changed.name(), "projects_changed")
+  assert_eq(@app.workspaces_changed.name(), "workspaces_changed")
   assert_eq(@app.project_shown.name(), "project_shown")
   assert_eq(@app.app_stopping.name(), "app_stopping")
 }
@@ -318,5 +709,9 @@ test "the wire name is the name that Proton uses" {
   assert_eq(
     @app.wire_name(@app.projects_changed.name()),
     @app.projects_changed.contract_route().operation_name(),
+  )
+  assert_eq(
+    @app.wire_name(@app.workspaces_changed.name()),
+    @app.workspaces_changed.contract_route().operation_name(),
   )
 }

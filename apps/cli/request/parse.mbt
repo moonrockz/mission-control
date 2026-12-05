@@ -268,6 +268,8 @@ pub fn Request::parse(
     Project(Remove) => parse_project_remove(args)
     Project(List) => ProjectList(parse_instance_only(args))
     Project(Show) => parse_project_show(args)
+    Workspace(List) => parse_workspace_list(args)
+    Workspace(Show) => parse_workspace_show(args)
     Web => Web(parse_web(args))
     Desktop(Open) => Desktop(parse_desktop(args))
     Desktop(Install) => DesktopInstall(parse_desktop_install(args))

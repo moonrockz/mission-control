@@ -1,0 +1,239 @@
+///|
+fn sample_git_project() -> (@app.Project, Map[String, @app.ProjectWorkspaces]) {
+  let proj = project(
+    "payments-a1b2c3d4",
+    "/code/payments",
+    title="Payments",
+    backend=@app.BackendId::git(),
+  )
+  let rev_a = @app.RevisionId("1111111111111111111111111111111111111111") catch {
+    _ => panic()
+  }
+  let rev_b = @app.RevisionId("2222222222222222222222222222222222222222") catch {
+    _ => panic()
+  }
+  let main_ws : @app.Workspace = {
+    id: wid("payments-a1b2c3d4"),
+    name: @app.WorkspaceName("payments") catch {
+      _ => panic()
+    },
+    path: "/code/payments",
+    backend: @app.BackendId::git(),
+    folder: Present,
+    position: OnLine(
+      line=@app.LineName("main") catch { _ => panic() },
+      revision=rev_a,
+    ),
+    opened: Some(@app.UnixMillis(1764756673000L) catch { _ => panic() }),
+  }
+  let billing_ws : @app.Workspace = {
+    id: wid("payments-billing-7c1f8a2b"),
+    name: @app.WorkspaceName("payments-billing") catch {
+      _ => panic()
+    },
+    path: "/worktrees/payments-billing",
+    backend: @app.BackendId::git(),
+    folder: Present,
+    position: OnLine(
+      line=@app.LineName("feat/billing") catch { _ => panic() },
+      revision=rev_b,
+    ),
+    opened: None,
+  }
+  let set = @app.WorkspaceSet([main_ws, billing_ws], default_id=main_ws.id) catch {
+    _ => panic()
+  }
+  (proj, Map([(proj.id.to_string(), Populated(set))]))
+}
+
+///|
+async test "workspace list lists peer workspaces for a named project or current worktree" {
+  let (proj, workspaces) = sample_git_project()
+  for
+    item in [
+      (["workspace", "list", "payments"], "/"),
+      (["workspace", "list"], "/code/payments/src"),
+      (["workspace", "list"], "/worktrees/payments-billing/api"),
+    ] {
+    let (args, working_dir) = item
+    let fake = launcher(projects=[proj], workspaces~)
+    let outcome = @command.execute(args, fake.host(working_dir~))
+    assert_eq(outcome.exit.to_int(), 0)
+    assert_eq(stdout(outcome), [
+      "payments-a1b2c3d4          payments          git  main          /code/payments",
+      "payments-billing-7c1f8a2b  payments-billing  git  feat/billing  /worktrees/payments-billing",
+    ])
+    assert_eq(stderr(outcome), [])
+  }
+}
+
+///|
+async test "workspace list writes workspace JSONL records" {
+  let (proj, workspaces) = sample_git_project()
+  let outcome = @command.execute(
+    ["workspace", "list", "payments", "--format", "jsonl"],
+    launcher(projects=[proj], workspaces~).host(),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(stderr(outcome), [])
+  let recs = records(outcome)
+  assert_eq(recs.length(), 2)
+  guard recs[0] is Workspace(first) && recs[1] is Workspace(second) else {
+    fail("not workspace records")
+  }
+  assert_eq(first.id.to_string(), "urn:mc:ws:payments-a1b2c3d4")
+  assert_eq(first.is_default, true)
+  assert_eq(second.id.to_string(), "urn:mc:ws:payments-billing-7c1f8a2b")
+  assert_eq(second.is_default, false)
+}
+
+///|
+async test "workspace list handles zero workspaces with exit code 0" {
+  let proj = project(
+    "bare-00000001",
+    "/code/bare.git",
+    title="bare",
+    backend=@app.BackendId::git(),
+  )
+  let workspaces : Map[String, @app.ProjectWorkspaces] = Map([
+    (proj.id.to_string(), Empty),
+  ])
+  let outcome = @command.execute(
+    ["workspace", "list", "bare"],
+    launcher(projects=[proj], workspaces~).host(),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(stdout(outcome), [])
+  assert_eq(stderr(outcome), [
+    "No workspaces in bare. Run `git worktree add <path>` to create a workspace.",
+  ])
+}
+
+///|
+async test "workspace list handles unavailable store with exit code 1 and remembered workspaces" {
+  let proj = project(
+    "payments-a1b2c3d4",
+    "/code/payments",
+    title="Payments",
+    backend=@app.BackendId::git(),
+  )
+  let remembered : ReadOnlyArray[@app.RememberedWorkspace] = [
+    {
+      id: wid("payments-a1b2c3d4"),
+      name: @app.WorkspaceName("payments"),
+      path: "/code/payments",
+      opened: None,
+    },
+  ]
+  let workspaces : Map[String, @app.ProjectWorkspaces] = Map([
+    (proj.id.to_string(), Unavailable(reason=StoreMissing, remembered~)),
+  ])
+  let outcome = @command.execute(
+    ["workspace", "list", "payments"],
+    launcher(projects=[proj], workspaces~).host(),
+  )
+  assert_eq(outcome.exit.to_int(), 1)
+  let err = stderr(outcome).join("\n")
+  assert_true(err.contains("repository store was not found"))
+  assert_true(err.contains("payments-a1b2c3d4"))
+  assert_true(err.contains("/code/payments"))
+}
+
+///|
+async test "workspace list outside any project names the folder and project add" {
+  let outcome = @command.execute(
+    ["workspace", "list"],
+    launcher().host(working_dir="/elsewhere"),
+  )
+  assert_eq(outcome.exit.to_int(), 1)
+  assert_eq(stderr(outcome), [
+    "mission-control: no project contains /elsewhere. To add a project: mission-control project add <folder>",
+  ])
+}
+
+///|
+async test "workspace show shows current workspace, project/workspace, short ID, and full URN" {
+  let (proj, workspaces) = sample_git_project()
+  for
+    item in [
+      (["workspace", "show"], "/worktrees/payments-billing/sub"),
+      (["workspace", "show", "payments/payments-billing-7c1f8a2b"], "/"),
+      (["workspace", "show", "payments/payments-billing"], "/"),
+      (["workspace", "show", "urn:mc:ws:payments-billing-7c1f8a2b"], "/"),
+      (["workspace", "show", "payments-billing-7c1f8a2b"], "/code/payments"),
+    ] {
+    let (args, working_dir) = item
+    let outcome = @command.execute(
+      args,
+      launcher(projects=[proj], workspaces~).host(working_dir~),
+    )
+    assert_eq(outcome.exit.to_int(), 0, msg=args.join(" "))
+    assert_eq(detail_lines(outcome), [
+      "ID           urn:mc:ws:payments-billing-7c1f8a2b", "Project      urn:mc:proj:payments-a1b2c3d4",
+      "Name         payments-billing", "Backend      git", "Position     feat/billing (22222222)",
+      "State        Folder found", "Path         /worktrees/payments-billing", "Default      no",
+      "Last opened  never",
+    ])
+  }
+}
+
+///|
+async test "workspace show unknown workspace names the argument and exits with 1" {
+  let (proj, workspaces) = sample_git_project()
+  let outcome = @command.execute(
+    ["workspace", "show", "nope"],
+    launcher(projects=[proj], workspaces~).host(working_dir="/code/payments"),
+  )
+  assert_eq(outcome.exit.to_int(), 1)
+  assert_true(stderr(outcome)[0].contains("'nope'"))
+}
+
+///|
+async test "workspace alone prints the help of the noun" {
+  let outcome = @command.execute(["workspace"], launcher().host())
+  assert_eq(outcome.exit.to_int(), 2)
+  let text = stderr(outcome).join("\n")
+  assert_true(text.contains("Usage: mission-control workspace <command>"))
+  assert_true(text.contains("workspace list"))
+  assert_true(text.contains("workspace show"))
+}
+
+///|
+async test "project show and web without arguments resolve a linked worktree to its owning project and workspace" {
+  let (proj, workspaces) = sample_git_project()
+  let show_fake = launcher(projects=[proj], workspaces~)
+  let shown = @command.execute(
+    ["project", "show"],
+    show_fake.host(working_dir="/worktrees/payments-billing/api"),
+  )
+  assert_eq(shown.exit.to_int(), 0)
+  assert_true(stdout(shown)[0].contains("urn:mc:proj:payments-a1b2c3d4"))
+  let web_fake = launcher(projects=[proj], workspaces~)
+  let opened = @command.execute(
+    ["web", "--no-open"],
+    web_fake.host(working_dir="/worktrees/payments-billing/api"),
+  )
+  assert_eq(opened.exit.to_int(), 0)
+  assert_true(
+    web_fake.calls.contains(
+      "open_workspace {\"project\":\"urn:mc:proj:payments-a1b2c3d4\",\"workspace\":\"urn:mc:ws:payments-billing-7c1f8a2b\"}",
+    ),
+    msg=web_fake.calls.join("\n"),
+  )
+}
+
+///|
+async test "workspace show rejects malformed urn:mc:ws: syntax without querying projects" {
+  let (proj, workspaces) = sample_git_project()
+  let fake = launcher(projects=[proj], workspaces~)
+  let outcome = @command.execute(
+    ["workspace", "show", "urn:mc:ws:INVALID_UPPER"],
+    fake.host(),
+  )
+  assert_eq(outcome.exit.to_int(), 1)
+  assert_true(stderr(outcome)[0].contains("'urn:mc:ws:INVALID_UPPER'"))
+  assert_false(
+    fake.calls.iter().any(call => call.has_prefix("list_workspaces")),
+    msg=fake.calls.join("\n"),
+  )
+}

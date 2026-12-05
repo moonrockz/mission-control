@@ -14,7 +14,11 @@ async fn call_error(
 async test "a call keeps each character of a path" {
   with_server(async fn(place, running) {
     let path = place.make("a b&c#d%20+é=1")
-    let added = running.call(@app.add_project, { path, })
+    let added = running.call(@app.add_project, {
+      path,
+      title: None,
+      caption: None,
+    })
     assert_eq(added.project.path, path)
     assert_eq(
       running.call(@app.list_projects, @proton_contract.EmptyRequest::{ }),
@@ -32,7 +36,11 @@ async test "a refusal has the text of the server" {
   with_server(async fn(place, running) {
     let path = below(place.folder, "nope")
     assert_eq(
-      call_error(() => ignore(running.call(@app.add_project, { path, }))),
+      call_error(() => {
+        ignore(
+          running.call(@app.add_project, { path, title: None, caption: None, }),
+        )
+      }),
       Refused("\{path} does not exist"),
     )
   })
@@ -73,9 +81,13 @@ async test "a link opens the UI and can have a project" {
       answer.body
     }
     let path = place.make("docs")
-    let id = running.call(@app.add_project, { path, }).project.id
+    let id = running.call(@app.add_project, {
+        path,
+        title: None,
+        caption: None,
+      }).project.id
     assert_true(
-      page(Browser, Some(id)).contains("\"/#/projects/\{id.to_int()}\""),
+      page(Browser, Some(id)).contains("\"/#/projects/\{id.to_string()}\""),
     )
     assert_false(page(Desktop, None).contains("/#/projects/"))
   })
@@ -96,7 +108,13 @@ async test "an answer that is not correct" {
           call_error(() => ignore(server.views())),
           call_error(() => ignore(server.link(Browser, None))),
           call_error(() => {
-            ignore(server.call(@app.add_project, { path: "/a", }))
+            ignore(
+              server.call(@app.add_project, {
+                path: "/a",
+                title: None,
+                caption: None,
+              }),
+            )
           }),
         ]
         for error in errors {
@@ -185,7 +203,11 @@ async test "stop waits for an open call" {
     place.serve(options, (running, _) => {
       @async.with_task_group(group => {
         let open = group.spawn(() => {
-          running.call(@app.add_project, { path: late, })
+          running.call(@app.add_project, {
+            path: late,
+            title: None,
+            caption: None,
+          })
         })
         while place.searches.running < 1 {
           @async.sleep(1)

@@ -31,13 +31,30 @@ The server of Mission Control gives the page. The script needs:
 
 The script keeps the state of the primary sidebar in `localStorage`, under `mission-control-primary-sidebar`, as `shown` or `hidden`. It also keeps the color scheme (`mission-control-color-scheme`: `moonrockz`, `minimal`, or `warm-editorial`) and appearance (`mission-control-appearance`: `system`, `light`, or `dark`). Without a stored choice, or with unknown text, the page defaults to a shown primary sidebar, `Moonrockz`, and `System`. Each page reads stored values at startup.
 
-The address of the page has the open project, for example `#/projects/3`, so a reload and the buttons of the browser keep it.
+The address of the page has the open project and active workspace URN, for example
+`#/projects/urn:mc:proj:payments-a1b2c3d4` or
+`#/projects/urn:mc:proj:payments-a1b2c3d4/workspaces/urn:mc:ws:payments-billing-7c1f8a2b`,
+so a reload and the buttons of the browser keep it.
 
-## Adaptive Shell and Mockup Preview
+## Adaptive Shell, Live Workspaces, and Mockup Preview
 
-Opening a live project enters the unified adaptive shell. It provides three activity perspectives (`Plan`, `Build`, and `Review`), Back and Forward navigation history (`Alt+Left` / `Alt+Right`), and a full-page Settings overlay with workflow presets and Workflow Studio.
+Opening a live project loads its peer workspaces via `list_workspaces` (and subscribes to
+`workspaces_changed`). Multi-workspace projects expand peer workspace rows in the primary
+sidebar, show the active workspace in the top-bar Workspace Pill, and expose peer
+workspaces in the command palette; single-workspace projects collapse to one row.
+Repositories with zero workspaces (`Empty`) or an unavailable store (`Unavailable`) show
+guided states in the main area instead of perspective tabs while keeping Settings
+accessible.
 
-Later changes (`workspace-model`, `canonical-intent`, `rdf-core`, `data-dictionary`, and `scorecards-and-sdlc`) add live server RPCs. Until then, workflow, intent, scorecard, reading packet, and Workflow Studio data come from the pure fixture module `mockup.mbt`. The status bar shows a `Mockup` chip while preview data is active.
+Populated workspaces enter the unified adaptive shell with three activity perspectives
+(`Plan`, `Build`, and `Review`), Back and Forward navigation history (`Alt+Left` /
+`Alt+Right`), and a full-page Settings overlay with workflow presets and Workflow Studio.
+
+Later changes (`workspace-sources`, `canonical-intent`, `rdf-core`, `data-dictionary`,
+and `scorecards-and-sdlc`) add live source mounts and workflow RPCs. Until then,
+workflow, intent, scorecard, reading packet, and Workflow Studio data come from the pure
+fixture module `mockup.mbt`. The status bar shows a `Mockup` chip while preview data is
+active.
 
 ## Files
 

@@ -97,14 +97,34 @@ fn ready(project? : @app.ProjectId) -> @output.Record {
 }
 
 ///|
+let sample_project_urn : String = "urn:mc:proj:docs-01234567"
+
+///|
+let sample_workspace_urn : String = "urn:mc:ws:docs-89abcdef"
+
+///|
+fn project_id() -> @app.ProjectId {
+  @app.ProjectId(sample_project_urn) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn workspace_id() -> @app.WorkspaceId {
+  @app.WorkspaceId(sample_workspace_urn) catch {
+    _ => panic()
+  }
+}
+
+///|
 test "the lines of the launch commands" {
   let dev = @app.InstanceName::dev()
   let version = @contracts.Version::Version("0.5.0")
   let text = record => @output.Line(record).to_text()
   inspect(
-    text(ready(project=@app.ProjectId(3))),
+    text(ready(project=project_id())),
     content=(
-      #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","link":"http://127.0.0.1:3093/?access_token=x","project":3}}
+      #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","link":"http://127.0.0.1:3093/?access_token=x","project":"urn:mc:proj:docs-01234567"}}
     ),
   )
   inspect(
@@ -119,11 +139,11 @@ test "the lines of the launch commands" {
         instance: dev,
         version,
         address: address(),
-        project: Some(@app.ProjectId(3)),
+        project: Some(project_id()),
       }),
     ),
     content=(
-      #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","project":3}}
+      #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","project":"urn:mc:proj:docs-01234567"}}
     ),
   )
   inspect(
@@ -212,7 +232,7 @@ test "a launch line with a value that breaks a rule is refused" {
       ),
       (
         (
-          #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","link":"b","project":0}}
+          #|{"v":"0.1.0","web.ready":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","link":"b","project":"bad"}}
         ),
         "project",
       ),
@@ -224,7 +244,7 @@ test "a launch line with a value that breaks a rule is refused" {
       ),
       (
         (
-          #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","project":0}}
+          #|{"v":"0.1.0","desktop.started":{"instance":"dev","version":"0.5.0","address":"http://127.0.0.1:3093","project":"bad"}}
         ),
         "project",
       ),
@@ -253,10 +273,17 @@ test "a launch line with a value that breaks a rule is refused" {
 fn project_record(opened? : Int64) -> @output.Record {
   let time = millis => @app.UnixMillis(millis) catch { _ => panic() }
   Project({
-    id: @app.ProjectId(3) catch {
+    id: project_id(),
+    title: @app.ProjectTitle("Docs") catch {
       _ => panic()
     },
+    caption: if opened is None {
+      None
+    } else {
+      Some(@app.ProjectCaption("Team docs") catch { _ => panic() })
+    },
     name: "docs",
+    backend: @app.BackendId::folder(),
     path: "C:\\work\\docs",
     folder: if opened is None {
       Missing
@@ -269,73 +296,108 @@ fn project_record(opened? : Int64) -> @output.Record {
 }
 
 ///|
-test "the lines of the project commands" {
+test "the lines of the project and workspace commands" {
   let text = record => @output.Line(record).to_text()
   inspect(
     text(project_record(opened=1764756673000L)),
     content=(
-      #|{"v":"0.1.0","project":{"id":3,"name":"docs","path":"C:\\work\\docs","folder":"present","added":"2025-12-03T10:11:12.345Z","opened":"2025-12-03T10:11:13.000Z"}}
+      #|{"v":"0.1.0","project":{"id":"urn:mc:proj:docs-01234567","title":"Docs","caption":"Team docs","name":"docs","backend":"folder","path":"C:\\work\\docs","folder":"present","added":"2025-12-03T10:11:12.345Z","opened":"2025-12-03T10:11:13.000Z"}}
     ),
   )
   inspect(
     text(project_record()),
     content=(
-      #|{"v":"0.1.0","project":{"id":3,"name":"docs","path":"C:\\work\\docs","folder":"missing","added":"2025-12-03T10:11:12.345Z"}}
+      #|{"v":"0.1.0","project":{"id":"urn:mc:proj:docs-01234567","title":"Docs","name":"docs","backend":"folder","path":"C:\\work\\docs","folder":"missing","added":"2025-12-03T10:11:12.345Z"}}
     ),
   )
   inspect(
     text(
-      ProjectRemoved({
-        id: @app.ProjectId(3),
-        name: "docs",
-        path: "/work/docs",
-      }),
+      ProjectRemoved({ id: project_id(), name: "docs", path: "/work/docs", }),
     ),
     content=(
-      #|{"v":"0.1.0","project.removed":{"id":3,"name":"docs","path":"/work/docs"}}
+      #|{"v":"0.1.0","project.removed":{"id":"urn:mc:proj:docs-01234567","name":"docs","path":"/work/docs"}}
     ),
   )
+  let ws : @output.Record = Workspace({
+    id: workspace_id(),
+    project: project_id(),
+    name: @app.WorkspaceName("docs"),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    path: "/work/docs",
+    opened: Some(@app.UnixMillis(1764756673000L)),
+    is_default: true,
+  })
+  inspect(
+    text(ws),
+    content=(
+      #|{"v":"0.1.0","workspace":{"id":"urn:mc:ws:docs-89abcdef","project":"urn:mc:proj:docs-01234567","name":"docs","backend":"git","folder":"present","position":{"kind":"on_line","line":"main","revision":"0123456789abcdef0123456789abcdef01234567"},"path":"/work/docs","opened":"2025-12-03T10:11:13.000Z","default":true}}
+    ),
+  )
+  assert_eq(@output.Line::parse(text(ws)).record(), ws)
 }
 
 ///|
-test "a project line with a value that breaks a rule is refused" {
+test "a project or workspace line with a value that breaks a rule is refused" {
   for
     item in [
       (
         (
-          #|{"v":"0.1.0","project":{"id":0,"name":"a","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z"}}
+          #|{"v":"0.1.0","project":{"id":"bad","title":"A","name":"a","backend":"folder","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z"}}
         ),
         "id",
       ),
       (
         (
-          #|{"v":"0.1.0","project":{"id":1,"name":"a","path":"/a","folder":"gone","added":"2025-12-03T10:11:12Z"}}
+          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"   ","name":"a","backend":"folder","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z"}}
+        ),
+        "title",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"gone","added":"2025-12-03T10:11:12Z"}}
         ),
         "folder",
       ),
       (
         (
-          #|{"v":"0.1.0","project":{"id":1,"name":"a","path":"/a","folder":"present"}}
+          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"present"}}
         ),
         "added",
       ),
       (
         (
-          #|{"v":"0.1.0","project":{"id":1,"name":"a","path":"/a","folder":"present","added":"1969-12-31T23:59:59Z"}}
+          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"present","added":"1969-12-31T23:59:59Z"}}
         ),
         "added",
       ),
       (
         (
-          #|{"v":"0.1.0","project":{"id":1,"name":"a","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z","opened":"now"}}
+          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z","opened":"now"}}
         ),
         "opened",
       ),
       (
         (
-          #|{"v":"0.1.0","project.removed":{"id":-1,"name":"a","path":"/a"}}
+          #|{"v":"0.1.0","project.removed":{"id":"bad","name":"a","path":"/a"}}
         ),
         "id",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","workspace":{"id":"bad","project":"urn:mc:proj:a-01234567","name":"a","backend":"folder","folder":"present","position":{"kind":"unversioned"},"path":"/a","default":true}}
+        ),
+        "id",
+      ),
+      (
+        (
+          #|{"v":"0.1.0","workspace":{"id":"urn:mc:ws:a-01234567","project":"urn:mc:proj:a-01234567","name":"a","backend":"folder","folder":"present","position":{"kind":"nope"},"path":"/a","default":true}}
+        ),
+        "position",
       ),
     ] {
     let (text, field) = item

@@ -1,12 +1,18 @@
 ///|
 async test "a link gives a session, keeps the view key and leaves the address" {
   with_server(async fn(_, running) {
-    let target = link_of(running, "surface=browser&project=3")
+    let sample = "urn:mc:proj:sample-00000003"
+    let target = link_of(
+      running,
+      "surface=browser&project=\{@percent.encode(sample)}",
+    )
     let token = between(target + "\n", "/?access_token=", "\n")
     assert_true(token.length() >= 43)
     let answer = send(running.port, "GET \{target}")
     let session = session_of(running.port, answer)
-    assert_true(answer.body.contains("location.replace(\"/#/projects/3\")"))
+    assert_true(
+      answer.body.contains("location.replace(\"/#/projects/\{sample}\")"),
+    )
     assert_true(answer.body.contains("<title>Mission Control (dev)</title>"))
     assert_true(answer.body.contains("<noscript>"))
     assert_false(answer.body.contains(token))

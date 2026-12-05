@@ -8,11 +8,19 @@ import {
 }
 
 // Values
+pub fn default_project_title(Anchor) -> @app.ProjectTitle
+
+pub fn default_workspace_name(FolderPath) -> @app.WorkspaceName
+
 pub fn desktop_candidates(BaseFolder, @app.InstanceName, @mission-control-contracts.Channel, Map[String, String]) -> ReadOnlyArray[FolderPath]
 
 pub fn desktop_program(FolderPath) -> FolderPath
 
 pub let desktop_variable : String
+
+pub fn fnv1a_32_hex(String) -> String
+
+pub fn format_utc_timestamp(@app.UnixMillis) -> String
 
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
@@ -20,9 +28,15 @@ pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderErro
 
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
 
+pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
+
+pub fn project_id_of(Anchor) -> @app.ProjectId
+
 pub fn set_cookie(CookieName, Secret) -> String
 
 pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
+
+pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -38,10 +52,27 @@ pub(all) suberror BaseFolderError {
 pub fn BaseFolderError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror DuplicateBackend {
+  DuplicateBackend(@app.BackendId)
+}
+pub fn DuplicateBackend::equal(Self, Self) -> Bool
+pub fn DuplicateBackend::not_equal(Self, Self) -> Bool
+pub fn DuplicateBackend::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror FolderPathError {
   EmptyPath
   RelativePath(String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror OpenWorkspaceError {
+  UnknownProject(@app.ProjectId)
+  UnknownWorkspace(@app.ProjectId, @app.WorkspaceId)
+}
+pub fn OpenWorkspaceError::equal(Self, Self) -> Bool
+pub fn OpenWorkspaceError::not_equal(Self, Self) -> Bool
+pub fn OpenWorkspaceError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror PortError {
@@ -76,6 +107,14 @@ pub fn SecretError::not_equal(Self, Self) -> Bool
 pub fn SecretError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror SeenWorkspacesError {
+  DuplicateRoot(FolderPath)
+}
+pub fn SeenWorkspacesError::equal(Self, Self) -> Bool
+pub fn SeenWorkspacesError::not_equal(Self, Self) -> Bool
+pub fn SeenWorkspacesError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror ServerRecordError {
   Damaged(RecordDamage)
   NewerFormat(Int32)
@@ -83,6 +122,26 @@ pub(all) suberror ServerRecordError {
 pub fn ServerRecordError::equal(Self, Self) -> Bool
 pub fn ServerRecordError::not_equal(Self, Self) -> Bool
 pub fn ServerRecordError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TimestampError {
+  InvalidFormat(String)
+  InvalidDate(String)
+  InvalidTime(String)
+  InvalidOffset(String)
+  BeforeEpoch(String)
+}
+pub fn TimestampError::equal(Self, Self) -> Bool
+pub fn TimestampError::not_equal(Self, Self) -> Bool
+pub fn TimestampError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ToolNameError {
+  InvalidToolName(text~ : String, rule~ : ToolNameRule)
+}
+pub fn ToolNameError::equal(Self, Self) -> Bool
+pub fn ToolNameError::not_equal(Self, Self) -> Bool
+pub fn ToolNameError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub suberror UnknownProject {
@@ -93,6 +152,35 @@ pub fn UnknownProject::not_equal(Self, Self) -> Bool
 pub fn UnknownProject::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Admission {
+  Added(Entry, @app.AddedTarget)
+  Existing(Entry, @app.AddedTarget)
+}
+pub fn Admission::equal(Self, Self) -> Bool
+pub fn Admission::not_equal(Self, Self) -> Bool
+pub fn Admission::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Anchor {
+  Folder(FolderPath)
+  Repository(backend~ : @app.BackendId, store~ : FolderPath, seen~ : SeenWorkspaces)
+}
+pub fn Anchor::backend(Self) -> @app.BackendId
+pub fn Anchor::check_folder(Self) -> FolderPath
+pub fn Anchor::display_folder(Self) -> FolderPath
+pub fn Anchor::equal(Self, Self) -> Bool
+pub fn Anchor::name(Self) -> String
+pub fn Anchor::not_equal(Self, Self) -> Bool
+pub fn Anchor::same_anchor(Self, Self) -> Bool
+pub fn Anchor::to_repr(Self) -> @debug.Repr
+
+type Backends
+pub fn Backends::Backends(ArrayView[&VcsBackend]) -> Self raise DuplicateBackend
+pub fn Backends::empty() -> Self
+pub fn Backends::locate(Self, ValidatedFolder) -> Inquiry[Located]
+pub fn Backends::observe(Self, Anchor) -> Inquiry[Observation]
+
 #derive(Eq, @debug.Debug)
 type BaseFolder
 pub fn BaseFolder::desktop(Self, @app.InstanceName) -> FolderPath
@@ -105,6 +193,16 @@ pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolde
 pub fn BaseFolder::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Checkout {
+  root : FolderPath
+  folder : @app.FolderState
+  position : @app.Position
+}
+pub fn Checkout::equal(Self, Self) -> Bool
+pub fn Checkout::not_equal(Self, Self) -> Bool
+pub fn Checkout::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type CookieName
 pub fn CookieName::CookieName(@app.InstanceName, Port) -> Self
 pub fn CookieName::equal(Self, Self) -> Bool
@@ -112,28 +210,108 @@ pub fn CookieName::not_equal(Self, Self) -> Bool
 pub fn CookieName::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DerivedMetadata {
+  title : @app.ProjectTitle?
+  caption : @app.ProjectCaption?
+}
+pub fn DerivedMetadata::empty() -> Self
+pub fn DerivedMetadata::equal(Self, Self) -> Bool
+pub fn DerivedMetadata::not_equal(Self, Self) -> Bool
+pub fn DerivedMetadata::or_else(Self, Self) -> Self
+pub fn DerivedMetadata::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DomainEvent {
+  ProjectAdmitted(@app.ProjectId, @app.AddedTarget)
+  ProjectRemoved(@app.ProjectId)
+  WorkspaceOpened(@app.ProjectId, @app.WorkspaceId, @app.UnixMillis)
+  WorkspacesReconciled(@app.ProjectId, DomainProjectWorkspaces)
+}
+pub fn DomainEvent::equal(Self, Self) -> Bool
+pub fn DomainEvent::not_equal(Self, Self) -> Bool
+pub fn DomainEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DomainProjectWorkspaces {
+  Empty
+  Populated(DomainWorkspaceSet)
+  Unavailable(reason~ : @app.UnavailableReason, remembered~ : ReadOnlyArray[SeenWorkspace])
+}
+pub fn DomainProjectWorkspaces::equal(Self, Self) -> Bool
+pub fn DomainProjectWorkspaces::not_equal(Self, Self) -> Bool
+pub fn DomainProjectWorkspaces::to_repr(Self) -> @debug.Repr
+pub fn DomainProjectWorkspaces::to_wire(Self) -> @app.ProjectWorkspaces
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DomainWorkspace {
+  id : @app.WorkspaceId
+  name : @app.WorkspaceName
+  root : FolderPath
+  backend : @app.BackendId
+  folder : @app.FolderState
+  position : @app.Position
+  opened : @app.UnixMillis?
+}
+pub fn DomainWorkspace::equal(Self, Self) -> Bool
+pub fn DomainWorkspace::not_equal(Self, Self) -> Bool
+pub fn DomainWorkspace::to_repr(Self) -> @debug.Repr
+pub fn DomainWorkspace::to_wire(Self) -> @app.Workspace
+
+#derive(Eq, @debug.Debug)
+type DomainWorkspaceSet
+pub fn DomainWorkspaceSet::DomainWorkspaceSet(ArrayView[DomainWorkspace], default_id~ : @app.WorkspaceId) -> Self raise @app.WorkspaceSetError
+pub fn DomainWorkspaceSet::default_id(Self) -> @app.WorkspaceId
+pub fn DomainWorkspaceSet::default_workspace(Self) -> DomainWorkspace
+pub fn DomainWorkspaceSet::equal(Self, Self) -> Bool
+pub fn DomainWorkspaceSet::get(Self, @app.WorkspaceId) -> DomainWorkspace?
+pub fn DomainWorkspaceSet::not_equal(Self, Self) -> Bool
+pub fn DomainWorkspaceSet::to_repr(Self) -> @debug.Repr
+pub fn DomainWorkspaceSet::to_wire(Self) -> @app.WorkspaceSet
+pub fn DomainWorkspaceSet::workspaces(Self) -> ReadOnlyArray[DomainWorkspace]
+
+#derive(Eq, @debug.Debug)
 pub struct Entry {
   id : @app.ProjectId
-  folder : FolderPath
+  anchor : Anchor
+  title : @app.ProjectTitle
+  caption : @app.ProjectCaption?
   added : @app.UnixMillis
   opened : @app.UnixMillis?
 }
+pub fn Entry::backend(Self) -> @app.BackendId
+pub fn Entry::check_folder(Self) -> FolderPath
 pub fn Entry::equal(Self, Self) -> Bool
+pub fn Entry::folder(Self) -> FolderPath
+pub fn Entry::known_roots(Self) -> ReadOnlyArray[FolderPath]
+pub fn Entry::name(Self) -> String
 pub fn Entry::not_equal(Self, Self) -> Bool
+pub fn Entry::reconcile(Self, Observation) -> (Self, DomainProjectWorkspaces, ReadOnlyArray[DomainEvent])
 pub fn Entry::to_repr(Self) -> @debug.Repr
+
+pub(all) struct FnMetadataDeriver((Located) -> Inquiry[DerivedMetadata])
+pub fn FnMetadataDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
+pub impl MetadataDeriver for FnMetadataDeriver
 
 #derive(Eq, @debug.Debug)
 type FolderPath
 pub fn FolderPath::FolderPath(String, Platform) -> Self raise FolderPathError
+pub fn FolderPath::canonical_key(Self) -> String
 pub fn FolderPath::contains(Self, Self) -> Bool
 pub fn FolderPath::equal(Self, Self) -> Bool
 pub fn FolderPath::name(Self) -> String
 pub fn FolderPath::not_equal(Self, Self) -> Bool
+pub fn FolderPath::parent(Self) -> Self?
 pub fn FolderPath::parent_name(Self) -> String?
+pub fn FolderPath::platform(Self) -> Platform
 pub fn FolderPath::resolve(String, Self) -> Self raise FolderPathError
 pub fn FolderPath::same_folder(Self, Self) -> Bool
 pub fn FolderPath::to_repr(Self) -> @debug.Repr
 pub fn FolderPath::to_string(Self) -> String
+
+pub(all) struct FolderPathDeriver {
+}
+pub fn FolderPathDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
+pub impl MetadataDeriver for FolderPathDeriver
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Grant {
@@ -143,6 +321,15 @@ pub(all) struct Grant {
 pub fn Grant::equal(Self, Self) -> Bool
 pub fn Grant::not_equal(Self, Self) -> Bool
 pub fn Grant::to_repr(Self) -> @debug.Repr
+
+pub(all) enum Inquiry[T] {
+  Done(T)
+  Run(ToolCall, (ToolAnswer) -> Inquiry[T])
+  Look(FolderPath, (Looked) -> Inquiry[T])
+  Names(FolderPath, (Listing) -> Inquiry[T])
+}
+pub fn[T, U] Inquiry::map(Self[T], (T) -> U) -> Self[U]
+pub fn[T, U] Inquiry::then(Self[T], (T) -> Self[U]) -> Self[U]
 
 #derive(Eq, @debug.Debug)
 type InstanceFolder
@@ -165,6 +352,53 @@ pub fn Links::issue(Self, Secret, Grant, @app.UnixMillis) -> Self
 pub fn Links::not_equal(Self, Self) -> Bool
 pub fn Links::redeem(Self, String, @app.UnixMillis) -> Grant?
 pub fn Links::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Listing {
+  Entries(ReadOnlyArray[String])
+  Missing
+  Failed(String)
+}
+pub fn Listing::equal(Self, Self) -> Bool
+pub fn Listing::not_equal(Self, Self) -> Bool
+pub fn Listing::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Located {
+  PlainFolder(ValidatedFolder)
+  Checkout(backend~ : @app.BackendId, store~ : FolderPath, root~ : FolderPath)
+  BareStore(backend~ : @app.BackendId, store~ : FolderPath)
+}
+pub fn Located::equal(Self, Self) -> Bool
+pub fn Located::not_equal(Self, Self) -> Bool
+pub fn Located::to_anchor(Self) -> Anchor
+pub fn Located::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Looked {
+  Folder
+  File
+  Missing
+  TimedOut
+  Failed(String)
+}
+pub fn Looked::equal(Self, Self) -> Bool
+pub fn Looked::not_equal(Self, Self) -> Bool
+pub fn Looked::to_repr(Self) -> @debug.Repr
+
+type MetadataDerivers
+pub fn MetadataDerivers::MetadataDerivers(ArrayView[&MetadataDeriver]) -> Self
+pub fn MetadataDerivers::folder_only() -> Self
+pub fn MetadataDerivers::resolve(Self, Located, explicit~ : DerivedMetadata) -> Inquiry[(@app.ProjectTitle, @app.ProjectCaption?)]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Observation {
+  Checkouts(ReadOnlyArray[Checkout])
+  NoAnswer(@app.UnavailableReason)
+}
+pub fn Observation::equal(Self, Self) -> Bool
+pub fn Observation::not_equal(Self, Self) -> Bool
+pub fn Observation::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Platform {
@@ -194,14 +428,20 @@ pub fn PortChoice::for_desktop(@app.InstanceName) -> Self
 #derive(Eq, @debug.Debug)
 type ProjectList
 pub fn ProjectList::add(Self, FolderPath, @app.UnixMillis) -> (Self, Entry, @app.Addition)
+pub fn ProjectList::admit(Self, Located, title~ : @app.ProjectTitle, caption~ : @app.ProjectCaption?, @app.UnixMillis) -> (Self, Admission, ReadOnlyArray[DomainEvent])
 pub fn ProjectList::describe(Self, (Entry) -> @app.FolderState) -> Array[@app.Project]
 pub fn ProjectList::empty() -> Self
 pub fn ProjectList::entries(Self) -> ReadOnlyArray[Entry]
+pub fn ProjectList::entry(Self, @app.ProjectId) -> Entry raise UnknownProject
 pub fn ProjectList::equal(Self, Self) -> Bool
 pub fn ProjectList::not_equal(Self, Self) -> Bool
 pub fn ProjectList::of_file_text(String, Platform) -> Self raise ProjectFileError
 pub fn ProjectList::open(Self, @app.ProjectId, @app.UnixMillis) -> (Self, Entry) raise UnknownProject
+pub fn ProjectList::open_workspace(Self, @app.ProjectId, @app.WorkspaceId, Observation, @app.UnixMillis) -> (Self, Entry, DomainWorkspace, ReadOnlyArray[DomainEvent]) raise OpenWorkspaceError
+pub fn ProjectList::project_of_folder(Self, FolderPath) -> (Entry, @app.WorkspaceId?)?
 pub fn ProjectList::remove(Self, @app.ProjectId) -> (Self, Entry) raise UnknownProject
+pub fn ProjectList::remove_with_events(Self, @app.ProjectId) -> (Self, Entry, ReadOnlyArray[DomainEvent]) raise UnknownProject
+pub fn ProjectList::replace_entry(Self, Entry) -> Self
 pub fn ProjectList::to_file_text(Self) -> String
 pub fn ProjectList::to_repr(Self) -> @debug.Repr
 
@@ -236,6 +476,28 @@ pub fn Secret::to_repr(Self) -> @debug.Repr
 pub fn Secret::to_text(Self) -> String
 pub impl Eq for Secret
 pub impl @debug.Debug for Secret
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SeenWorkspace {
+  root : FolderPath
+  opened : @app.UnixMillis?
+}
+pub fn SeenWorkspace::equal(Self, Self) -> Bool
+pub fn SeenWorkspace::not_equal(Self, Self) -> Bool
+pub fn SeenWorkspace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type SeenWorkspaces
+pub fn SeenWorkspaces::SeenWorkspaces(ArrayView[SeenWorkspace]) -> Self raise SeenWorkspacesError
+pub fn SeenWorkspaces::empty() -> Self
+pub fn SeenWorkspaces::equal(Self, Self) -> Bool
+pub fn SeenWorkspaces::find_id(Self, @app.WorkspaceId) -> SeenWorkspace?
+pub fn SeenWorkspaces::find_root(Self, FolderPath) -> SeenWorkspace?
+pub fn SeenWorkspaces::items(Self) -> ReadOnlyArray[SeenWorkspace]
+pub fn SeenWorkspaces::not_equal(Self, Self) -> Bool
+pub fn SeenWorkspaces::record_opened(Self, FolderPath, @app.UnixMillis) -> Self
+pub fn SeenWorkspaces::remember(Self, FolderPath) -> Self
+pub fn SeenWorkspaces::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type ServerAddress
@@ -285,6 +547,72 @@ pub fn StartFailure::not_equal(Self, Self) -> Bool
 pub fn StartFailure::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ToolAnswer {
+  Exited(code~ : Int32, stdout~ : String, stderr~ : String)
+  NotInstalled
+  TimedOut
+  Failed(String)
+}
+pub fn ToolAnswer::equal(Self, Self) -> Bool
+pub fn ToolAnswer::not_equal(Self, Self) -> Bool
+pub fn ToolAnswer::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolCall {
+  program : ToolName
+  args : ReadOnlyArray[String]
+  cwd : FolderPath
+}
+pub fn ToolCall::equal(Self, Self) -> Bool
+pub fn ToolCall::not_equal(Self, Self) -> Bool
+pub fn ToolCall::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type ToolName
+pub fn ToolName::ToolName(String) -> Self raise ToolNameError
+pub fn ToolName::compare(Self, Self) -> Int32
+pub fn ToolName::equal(Self, Self) -> Bool
+pub fn ToolName::git() -> Self
+pub fn ToolName::hash(Self) -> Int32
+pub fn ToolName::hash_combine(Self, Hasher) -> Unit
+pub fn ToolName::not_equal(Self, Self) -> Bool
+pub fn ToolName::op_ge(Self, Self) -> Bool
+pub fn ToolName::op_gt(Self, Self) -> Bool
+pub fn ToolName::op_le(Self, Self) -> Bool
+pub fn ToolName::op_lt(Self, Self) -> Bool
+pub fn ToolName::output(Self, &Logger) -> Unit
+pub fn ToolName::to_repr(Self) -> @debug.Repr
+pub fn ToolName::to_string(Self) -> String
+pub impl Show for ToolName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolNameRule {
+  Empty
+  WhitespaceOrControl
+  PathSeparator
+}
+pub fn ToolNameRule::equal(Self, Self) -> Bool
+pub fn ToolNameRule::not_equal(Self, Self) -> Bool
+pub fn ToolNameRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnvalidatedFolderPath {
+  raw : String
+}
+pub fn UnvalidatedFolderPath::equal(Self, Self) -> Bool
+pub fn UnvalidatedFolderPath::not_equal(Self, Self) -> Bool
+pub fn UnvalidatedFolderPath::to_repr(Self) -> @debug.Repr
+pub fn UnvalidatedFolderPath::validate(Self, Platform) -> ValidatedFolder raise FolderPathError
+
+#derive(Eq, @debug.Debug)
+type ValidatedFolder
+pub fn ValidatedFolder::equal(Self, Self) -> Bool
+pub fn ValidatedFolder::not_equal(Self, Self) -> Bool
+pub fn ValidatedFolder::of_path(FolderPath) -> Self
+pub fn ValidatedFolder::path(Self) -> FolderPath
+pub fn ValidatedFolder::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type WaitingProject
 pub fn WaitingProject::WaitingProject(@app.ProjectId, @app.UnixMillis) -> Self
 pub fn WaitingProject::equal(Self, Self) -> Bool
@@ -296,3 +624,12 @@ pub fn WaitingProject::to_repr(Self) -> @debug.Repr
 // Type aliases
 
 // Traits
+pub(open) trait MetadataDeriver {
+  fn infer(Self, Located) -> Inquiry[DerivedMetadata]
+}
+
+pub(open) trait VcsBackend {
+  fn id(Self) -> @app.BackendId
+  fn locate(Self, FolderPath) -> Inquiry[Located?]
+  fn observe(Self, FolderPath) -> Inquiry[Observation]
+}

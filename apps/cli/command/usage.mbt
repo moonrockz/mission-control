@@ -87,10 +87,21 @@ fn options_of(
     Kb(Rules(Check)) | Kb(Rules(Test)) => ("[PACK...]", [format])
     Kb(Profiles(Show)) => ("NAME", [format])
     Kb(Profiles(List)) | Config(Show) => ("", [format])
-    Project(Add) => ("FOLDER", [instance, format])
+    Project(Add) =>
+      (
+        "FOLDER",
+        [
+          ("--title TITLE", "Set the display title of the project"),
+          ("--caption TEXT", "Set a short description of the project"),
+          instance,
+          format,
+        ],
+      )
     Project(Remove) => ("PROJECT", [instance, format])
     Project(List) => ("", [instance, format])
     Project(Show) => ("[PROJECT]", [instance, format])
+    Workspace(List) => ("[PROJECT]", [instance, format])
+    Workspace(Show) => ("[WORKSPACE]", [instance, format])
     Web =>
       (
         "[FOLDER]",
