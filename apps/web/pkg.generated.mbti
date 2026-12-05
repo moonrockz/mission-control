@@ -23,6 +23,8 @@ pub fn concept_card(ConceptId) -> ConceptCard?
 
 pub fn default_concept_card() -> ConceptCard
 
+pub fn diversify_diagram_node_colors(String, Appearance) -> String
+
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
 pub fn finds(String, String, Array[String]) -> Bool

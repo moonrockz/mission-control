@@ -316,3 +316,60 @@ test "DiagramPanAction maps spatial arrow, Shift+arrow, Page, Home/End, and zoom
     None,
   )
 }
+
+///|
+test "render_fenced_diagram diversifies flowchart and state box colors in Adaptive and Fixed modes" {
+  // Adaptive (System) mode uses CSS custom properties across archify families.
+  let adaptive = render_fenced_diagram(
+    Mermaid,
+    "flowchart LR\n  A[One] --> B[Two]\n  B --> C[Three]\n  C --> D[Four]",
+    appearance=System,
+    id_prefix="color-adaptive",
+  )
+  match adaptive {
+    RenderedSvg(svg) => {
+      assert_true(svg.contains("var(--frontend-fill)"))
+      assert_true(svg.contains("var(--backend-fill)"))
+      assert_true(svg.contains("var(--database-fill)"))
+      assert_true(svg.contains("var(--cloud-fill)"))
+    }
+    RenderFailed(errs) =>
+      fail("expected adaptive flowchart SVG, got " + errs.join("; "))
+  }
+
+  // Fixed Light mode substitutes literal archify light palette colors per node.
+  let light = render_fenced_diagram(
+    Mermaid,
+    "stateDiagram-v2\n  [*] --> Draft\n  Draft --> Review\n  Review --> Approved\n  Approved --> [*]",
+    appearance=Light,
+    id_prefix="color-light",
+  )
+  match light {
+    RenderedSvg(svg) => {
+      let p = @diagrams_theme.Theme::classic().light
+      assert_true(svg.contains(p.frontend.stroke.to_css()))
+      assert_true(svg.contains(p.backend.stroke.to_css()))
+      assert_true(svg.contains(p.database.stroke.to_css()))
+    }
+    RenderFailed(errs) =>
+      fail("expected light state SVG, got " + errs.join("; "))
+  }
+
+  // Fixed Dark mode substitutes literal archify dark palette colors per node.
+  let dark = render_fenced_diagram(
+    Mermaid,
+    "flowchart LR\n  A[One] --> B[Two]\n  B --> C[Three]",
+    appearance=Dark,
+    id_prefix="color-dark",
+  )
+  match dark {
+    RenderedSvg(svg) => {
+      let p = @diagrams_theme.Theme::classic().dark
+      assert_true(svg.contains(p.frontend.stroke.to_css()))
+      assert_true(svg.contains(p.backend.stroke.to_css()))
+      assert_true(svg.contains(p.database.stroke.to_css()))
+    }
+    RenderFailed(errs) =>
+      fail("expected dark flowchart SVG, got " + errs.join("; "))
+  }
+}

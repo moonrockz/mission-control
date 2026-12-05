@@ -133,11 +133,170 @@ fn collect_diagram_diagnostics(
 ///|
 fn outcome_of_rendered(
   rendered : @diagrams_render.Rendered,
+  appearance : Appearance,
 ) -> DiagramRenderOutcome {
   match rendered.output {
-    Some(svg) if !svg.trim().is_empty() => RenderedSvg(svg)
+    Some(svg) if !svg.trim().is_empty() =>
+      RenderedSvg(diversify_diagram_node_colors(svg, appearance))
     _ => RenderFailed(collect_diagram_diagnostics(rendered.diagnostics))
   }
+}
+
+///|
+/// Palette family cycle for generic diagram boxes (`flowchart-node`,
+/// `state-node`, `swimlane-node`) that otherwise all default to `Backend`.
+/// Matches `diagrams-svg`'s own WCAG >= 4.5:1 archify family palette.
+let diagram_node_families : ReadOnlyArray[@diagrams_theme.Family] = [
+  Frontend,
+  Backend,
+  Database,
+  Cloud,
+  MessageBus,
+  Security,
+]
+
+///|
+fn is_diversifiable_node_open(fragment : String) -> Bool {
+  fragment.has_prefix("<g class=\"flowchart-node\" ") ||
+  fragment.has_prefix("<g class=\"state-node\" ") ||
+  fragment.has_prefix("<g class=\"swimlane-node\" ")
+}
+
+///|
+fn find_next_node_group(svg : String, from : Int32) -> Int32? {
+  let rest = svg[from:].to_owned()
+  let mut best : Int32? = None
+  for
+    needle in [
+      "<g class=\"flowchart-node\" ", "<g class=\"state-node\" ", "<g class=\"swimlane-node\" ",
+    ] {
+    if rest.find(needle) is Some(rel) {
+      let abs = from + rel
+      match best {
+        None => best = Some(abs)
+        Some(prev) => if abs < prev { best = Some(abs) }
+      }
+    }
+  }
+  best
+}
+
+///|
+fn replace_all_text(
+  haystack : String,
+  needle : String,
+  replacement : String,
+) -> String {
+  if needle.is_empty() || needle == replacement {
+    return haystack
+  }
+  let buf = StringBuilder()
+  let mut cursor = 0
+  let n_len = needle.length()
+  while cursor <= haystack.length() {
+    let rest = haystack[cursor:].to_owned()
+    match rest.find(needle) {
+      Some(rel) => {
+        buf.write_string(rest[:rel].to_owned())
+        buf.write_string(replacement)
+        cursor = cursor + rel + n_len
+      }
+      None => {
+        buf.write_string(rest)
+        break
+      }
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn family_tokens_for(
+  appearance : Appearance,
+  family : @diagrams_theme.Family,
+) -> (String, String, String) {
+  match appearance {
+    System => {
+      let name = family.name()
+      ("var(--\{name}-fill)", "var(--\{name}-stroke)", "var(--\{name}-ink)")
+    }
+    Light => {
+      let c = @diagrams_theme.Theme::classic().light.family(family)
+      (c.fill.to_css(), c.stroke.to_css(), c.ink.to_css())
+    }
+    Dark => {
+      let c = @diagrams_theme.Theme::classic().dark.family(family)
+      (c.fill.to_css(), c.stroke.to_css(), c.ink.to_css())
+    }
+  }
+}
+
+///|
+/// Distributes generic rectangular flowchart, state, and swimlane nodes across
+/// `diagrams-svg`'s archify theme families (`frontend` cyan, `backend` emerald,
+/// `database` violet, `cloud` amber, `messagebus` orange, `security` rose) so
+/// every box is visually distinct while preserving special shapes and contrast.
+pub fn diversify_diagram_node_colors(
+  svg : String,
+  appearance : Appearance,
+) -> String {
+  let (base_fill, base_stroke, base_ink) = family_tokens_for(
+    appearance,
+    Backend,
+  )
+  let buf = StringBuilder()
+  let mut cursor = 0
+  let mut color_idx = 0
+  while cursor < svg.length() {
+    match find_next_node_group(svg, cursor) {
+      None => {
+        buf.write_string(svg[cursor:].to_owned())
+        break
+      }
+      Some(start) => {
+        buf.write_string(svg[cursor:start].to_owned())
+        let tail = svg[start:].to_owned()
+        match tail.find("</g>") {
+          None => {
+            buf.write_string(tail)
+            break
+          }
+          Some(rel_end) => {
+            let group_end = start + rel_end + 4
+            let group = svg[start:group_end].to_owned()
+            if is_diversifiable_node_open(group) &&
+              group.contains(base_fill) &&
+              group.contains(base_stroke) {
+              let fam = diagram_node_families[color_idx %
+                diagram_node_families.length()]
+              color_idx = color_idx + 1
+              if fam == Backend {
+                buf.write_string(group)
+              } else {
+                let (next_fill, next_stroke, next_ink) = family_tokens_for(
+                  appearance, fam,
+                )
+                let recolored = replace_all_text(
+                  replace_all_text(
+                    replace_all_text(group, base_fill, next_fill),
+                    base_stroke,
+                    next_stroke,
+                  ),
+                  base_ink,
+                  next_ink,
+                )
+                buf.write_string(recolored)
+              }
+            } else {
+              buf.write_string(group)
+            }
+            cursor = group_end
+          }
+        }
+      }
+    }
+  }
+  buf.to_string()
 }
 
 ///|
@@ -178,7 +337,7 @@ pub fn render_fenced_diagram(
     }
     Bpmn => @diagrams_bpmn.render_svg(source)
   }
-  outcome_of_rendered(rendered)
+  outcome_of_rendered(rendered, appearance)
 }
 
 ///|

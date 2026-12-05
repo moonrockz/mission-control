@@ -36,6 +36,7 @@ import {
   "moonrockz/diagrams-mermaid" @diagrams_mermaid,
   "moonrockz/diagrams-plantuml" @diagrams_plantuml,
   "moonrockz/diagrams-svg" @diagrams_svg,
+  "moonrockz/diagrams-svg/theme" @diagrams_theme,
   "moonrockz/diagrams/render" @diagrams_render,
   "moonrockz/signalr",
   "moonrockz/signalr/client",
