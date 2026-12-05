@@ -690,7 +690,7 @@ test "names of the commands and events" {
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
     "list_workspace_intent", "list_workspace_dictionary", "add_dictionary_concept",
     "evaluate_workspace_sdlc", "save_workspace_workflow", "create_workspace", "rename_workspace",
-    "reset_workspace", "delete_workspace", "stop_app",
+    "reset_workspace", "delete_workspace", "list_diagnostics", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -1165,4 +1165,93 @@ test "workspace lifecycle requests and mutation reply round-trip through JSON" {
     @json.parse(mutation.to_json().stringify()),
   )
   assert_eq(decoded, mutation)
+}
+
+///|
+test "diagnostics snapshot and entries round-trip and reject invalid values" {
+  let snapshot : @app.DiagnosticsSnapshot = {
+    instance: @app.InstanceName("stable"),
+    version: @contracts.version(),
+    active_views: 2,
+    capacity: 200,
+    entries: [
+      {
+        id: 1L,
+        timestamp_ms: @app.UnixMillis(1_700_000_000_000L),
+        source: RpcCommand,
+        severity: Info,
+        name: "list_projects",
+        summary: "ok",
+        duration_ms: Some(4),
+        ok: true,
+      },
+      {
+        id: 2L,
+        timestamp_ms: @app.UnixMillis(1_700_000_000_120L),
+        source: AuthSession,
+        severity: Error,
+        name: "session_rejected",
+        summary: "Invalid or expired access code or token",
+        duration_ms: None,
+        ok: false,
+      },
+      {
+        id: 3L,
+        timestamp_ms: @app.UnixMillis(1_700_000_000_250L),
+        source: ServerEvent,
+        severity: Warn,
+        name: "workspaces_changed",
+        summary: "Published workspaces_changed",
+        duration_ms: None,
+        ok: true,
+      },
+    ],
+  }
+  let decoded : @app.DiagnosticsSnapshot = @json.from_json(
+    @json.parse(snapshot.to_json().stringify()),
+  )
+  assert_eq(decoded, snapshot)
+  assert_true(@app.server_commands.contains("list_diagnostics"))
+  assert_eq(@app.diagnostic_recorded.name(), "diagnostic_recorded")
+  // Reject invalid capacity (<= 0), negative active_views, non-positive id, and negative duration.
+  let bad_cap : @app.DiagnosticsSnapshot? = Some(
+    @json.from_json(
+      @json.parse(
+        "{\"instance\":\"stable\",\"version\":\"0.7.0\",\"active_views\":0,\"capacity\":0,\"entries\":[]}",
+      ),
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(bad_cap is None)
+  let bad_views : @app.DiagnosticsSnapshot? = Some(
+    @json.from_json(
+      @json.parse(
+        "{\"instance\":\"stable\",\"version\":\"0.7.0\",\"active_views\":-1,\"capacity\":10,\"entries\":[]}",
+      ),
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(bad_views is None)
+  let bad_id : @app.DiagnosticEntry? = Some(
+    @json.from_json(
+      @json.parse(
+        "{\"id\":0,\"timestamp_ms\":1000,\"source\":\"rpc_command\",\"severity\":\"info\",\"name\":\"x\",\"summary\":\"y\",\"ok\":true}",
+      ),
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(bad_id is None)
+  let bad_dur : @app.DiagnosticEntry? = Some(
+    @json.from_json(
+      @json.parse(
+        "{\"id\":1,\"timestamp_ms\":1000,\"source\":\"rpc_command\",\"severity\":\"info\",\"name\":\"x\",\"summary\":\"y\",\"duration_ms\":-5,\"ok\":true}",
+      ),
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(bad_dur is None)
 }

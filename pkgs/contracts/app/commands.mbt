@@ -217,6 +217,13 @@ pub let delete_workspace : @proton_contract.Command[
 ] = @proton_contract.command("delete_workspace")
 
 ///|
+/// Returns the server's recent redacted diagnostic ring buffer and runtime metadata.
+pub let list_diagnostics : @proton_contract.Command[
+  @proton_contract.EmptyRequest,
+  DiagnosticsSnapshot,
+] = @proton_contract.command("list_diagnostics")
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -239,6 +246,12 @@ pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged] = @proton
 /// A caller used `show_project`.
 pub let project_shown : @proton_contract.Event[ShownProject] = @proton_contract.event(
   "project_shown",
+)
+
+///|
+/// The server recorded one redacted diagnostic entry.
+pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry] = @proton_contract.event(
+  "diagnostic_recorded",
 )
 
 ///|
@@ -276,6 +289,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   rename_workspace.name(),
   reset_workspace.name(),
   delete_workspace.name(),
+  list_diagnostics.name(),
   stop_app.name(),
 ]
 

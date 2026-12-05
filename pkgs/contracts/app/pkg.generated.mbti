@@ -23,7 +23,11 @@ pub let create_workspace : @proton_contract.Command[CreateWorkspace, WorkspaceMu
 
 pub let delete_workspace : @proton_contract.Command[DeleteWorkspace, WorkspaceMutation]
 
+pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry]
+
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
+
+pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
@@ -429,6 +433,72 @@ pub fn DeleteWorkspace::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn DeleteWorkspace::not_equal(Self, Self) -> Bool
 pub fn DeleteWorkspace::to_json(Self) -> @json.Json
 pub fn DeleteWorkspace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiagnosticEntry {
+  id : Int64
+  timestamp_ms : UnixMillis
+  source : DiagnosticSource
+  severity : DiagnosticSeverity
+  name : String
+  summary : String
+  duration_ms : Int32?
+  ok : Bool
+}
+pub fn DiagnosticEntry::equal(Self, Self) -> Bool
+pub fn DiagnosticEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticEntry::not_equal(Self, Self) -> Bool
+pub fn DiagnosticEntry::to_json(Self) -> @json.Json
+pub fn DiagnosticEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticEntry
+pub impl @json.ToJson for DiagnosticEntry
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticSeverity {
+  Info
+  Warn
+  Error
+}
+pub fn DiagnosticSeverity::equal(Self, Self) -> Bool
+pub fn DiagnosticSeverity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticSeverity::not_equal(Self, Self) -> Bool
+pub fn DiagnosticSeverity::to_json(Self) -> @json.Json
+pub fn DiagnosticSeverity::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticSeverity
+pub impl @json.ToJson for DiagnosticSeverity
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticSource {
+  ServerLifecycle
+  RpcCommand
+  ServerEvent
+  AuthSession
+  ClientAction
+  ClientConnection
+}
+pub fn DiagnosticSource::equal(Self, Self) -> Bool
+pub fn DiagnosticSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticSource::not_equal(Self, Self) -> Bool
+pub fn DiagnosticSource::to_json(Self) -> @json.Json
+pub fn DiagnosticSource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticSource
+pub impl @json.ToJson for DiagnosticSource
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiagnosticsSnapshot {
+  instance : InstanceName
+  version : @mission-control-contracts.Version
+  active_views : Int32
+  capacity : Int32
+  entries : ReadOnlyArray[DiagnosticEntry]
+}
+pub fn DiagnosticsSnapshot::equal(Self, Self) -> Bool
+pub fn DiagnosticsSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticsSnapshot::not_equal(Self, Self) -> Bool
+pub fn DiagnosticsSnapshot::to_json(Self) -> @json.Json
+pub fn DiagnosticsSnapshot::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticsSnapshot
+pub impl @json.ToJson for DiagnosticsSnapshot
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FolderState {
