@@ -397,6 +397,7 @@ fn code_viewer(
   label~ : String,
   copy_id~ : String,
   compact~ : Bool = false,
+  fill~ : Bool = false,
 ) -> @html.Html {
   let line_count = source.split("\n").count()
   let line_word = if line_count == 1 { "1 line" } else { "\{line_count} lines" }
@@ -409,27 +410,31 @@ fn code_viewer(
     attrs=@html.Attrs::build().aria_label(label).tabindex(0),
     [highlighted_numbered_source(source, lang)],
   )
-  @html.div(
-    class=if compact { "mc-code-viewer compact" } else { "mc-code-viewer" },
-    [
-      @html.div(class="mc-code-viewer-bar", [
-        @html.div(
-          style=["display:flex;align-items:center;gap:0.5rem;min-width:0"],
-          [
-            @html.span(class="mc-code-lang-pill", lang.label()),
-            @html.span(class="mc-code-meta", line_word),
-          ],
-        ),
-        @html.button(
-          id=copy_id,
-          class="mc-code-copy-btn",
-          type_="button",
-          attrs=@html.Attrs::build().aria_label("Copy \{lang.label()} snippet"),
-          on_click=@cmd.custom_cmd(_ => copy_code_text(source, copy_id)),
-          "Copy",
-        ),
-      ]),
-      body,
-    ],
-  )
+  let root_class = if fill {
+    "mc-code-viewer fill"
+  } else if compact {
+    "mc-code-viewer compact"
+  } else {
+    "mc-code-viewer"
+  }
+  @html.div(class=root_class, [
+    @html.div(class="mc-code-viewer-bar", [
+      @html.div(
+        style=["display:flex;align-items:center;gap:0.5rem;min-width:0"],
+        [
+          @html.span(class="mc-code-lang-pill", lang.label()),
+          @html.span(class="mc-code-meta", line_word),
+        ],
+      ),
+      @html.button(
+        id=copy_id,
+        class="mc-code-copy-btn",
+        type_="button",
+        attrs=@html.Attrs::build().aria_label("Copy \{lang.label()} snippet"),
+        on_click=@cmd.custom_cmd(_ => copy_code_text(source, copy_id)),
+        "Copy",
+      ),
+    ]),
+    body,
+  ])
 }

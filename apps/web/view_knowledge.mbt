@@ -358,6 +358,7 @@ fn dictionary_workbench(
         lang=Turtle,
         label="Concept Turtle source",
         copy_id="mc-copy-concept-turtle",
+        fill=true,
       )
     DictJsonLd =>
       code_viewer(
@@ -365,6 +366,7 @@ fn dictionary_workbench(
         lang=JsonLd,
         label="Concept JSON-LD source",
         copy_id="mc-copy-concept-jsonld",
+        fill=true,
       )
   }
 
@@ -534,11 +536,21 @@ fn dictionary_workbench(
       ),
     ]),
     @html.div(
-      class="mc-review-canvas",
+      class=if model.dict_format is (DictTurtle | DictJsonLd) {
+        "mc-review-canvas code-mode"
+      } else {
+        "mc-review-canvas"
+      },
       @html.article(
-        style=[
-          "max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
-        ],
+        style=if model.dict_format is (DictTurtle | DictJsonLd) {
+          [
+            "width:100%;flex:1;min-height:100%;display:flex;flex-direction:column;gap:0.875rem",
+          ]
+        } else {
+          [
+            "max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
+          ]
+        },
         [
           @html.div(
             style=[
@@ -754,6 +766,7 @@ fn kb_workbench(
         lang=Markdown,
         label="Line-numbered knowledge base source",
         copy_id="mc-copy-kb-source",
+        fill=true,
       )
   }
 
@@ -800,11 +813,21 @@ fn kb_workbench(
       ),
     ]),
     @html.div(
-      class="mc-review-canvas",
+      class=if model.kb_read_mode is KbSource {
+        "mc-review-canvas code-mode"
+      } else {
+        "mc-review-canvas"
+      },
       @html.article(
-        style=[
-          "max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
-        ],
+        style=if model.kb_read_mode is KbSource {
+          [
+            "width:100%;flex:1;min-height:100%;display:flex;flex-direction:column;gap:0.875rem",
+          ]
+        } else {
+          [
+            "max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
+          ]
+        },
         [
           @html.div(
             style=[

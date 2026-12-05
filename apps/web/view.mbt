@@ -225,6 +225,7 @@ let page_styles : String = [
     #|.mc-review-grid { display:flex; flex:1; min-height:0; overflow:hidden; }
     #|.mc-review-outline { width:14.5rem; flex:none; min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; }
     #|.mc-review-canvas { flex:1; min-width:0; min-height:0; overflow:auto; padding:1.5rem 2rem 2.5rem; background:var(--rui-background); }
+    #|.mc-review-canvas.code-mode { padding:1rem 1.25rem 1.25rem; display:flex; flex-direction:column; }
     #|.mc-review-companion { width:17.5rem; flex:none; min-height:0; display:flex; flex-direction:column; border-left:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; }
     #|.mc-mobile-peek { display:none; }
     #|@container (max-width:60rem) {
@@ -232,6 +233,7 @@ let page_styles : String = [
     #|  .mc-review-outline { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); flex:none; overflow:visible; }
     #|  .mc-review-outline > :nth-child(2) { max-height:11rem; }
     #|  .mc-review-canvas { flex:none; overflow:visible; padding:1rem 1rem 1.5rem; }
+    #|  .mc-review-canvas.code-mode { padding:0.75rem 0.75rem 1.25rem; }
     #|  .mc-review-companion { width:100%; border-left:0; border-top:1px solid var(--rui-border); flex:none; overflow:visible; }
     #|  .mc-mobile-peek { display:flex; flex-direction:column; gap:0.45rem; }
     #|}
@@ -271,23 +273,27 @@ let page_styles : String = [
     #|.mtku { text-decoration:underline; }
     #|.mtks { text-decoration:line-through; }
     #|/* Read-only moonbitlang/editor code viewer */
-    #|.mc-code-viewer { display:flex; flex-direction:column; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--mc-code-bg); overflow:hidden; min-width:0; }
-    #|.mc-code-viewer-bar { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.3rem 0.625rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
+    #|.mc-code-viewer { display:flex; flex-direction:column; width:100%; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--mc-code-bg); overflow:hidden; min-width:0; }
+    #|.mc-code-viewer.fill { flex:1; min-height:24rem; }
+    #|.mc-code-viewer-bar { display:flex; flex:none; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.35rem 0.75rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
     #|.mc-code-lang-pill { font-family:var(--mc-mono); font-size:0.625rem; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; padding:0.08rem 0.4rem; border-radius:0.25rem; background:var(--rui-muted); color:var(--rui-foreground); border:1px solid var(--rui-border); }
     #|.mc-code-meta { font-family:var(--mc-mono); font-size:0.625rem; color:var(--rui-muted-foreground); }
     #|.mc-code-copy-btn { appearance:none; border:1px solid var(--rui-border); border-radius:0.3rem; background:transparent; color:var(--rui-muted-foreground); font-family:var(--mc-mono); font-size:0.625rem; font-weight:600; padding:0.15rem 0.45rem; cursor:pointer; }
     #|.mc-code-copy-btn:hover { background:var(--rui-accent); color:var(--rui-foreground); }
-    #|.mc-code-viewer-body { padding:0.5rem 0; overflow:auto; font-family:var(--mc-mono); font-size:0.75rem; line-height:1.6; color:var(--vscode-editor-foreground); outline:none; }
+    #|.mc-code-viewer-body { padding:0.5rem 0; overflow:auto; font-family:var(--mc-mono); font-size:0.8125rem; line-height:1.65; color:var(--vscode-editor-foreground); outline:none; }
+    #|.mc-code-viewer.fill .mc-code-viewer-body { flex:1; min-height:0; }
     #|.mc-code-viewer-body:focus-visible { box-shadow:inset 0 0 0 2px var(--rui-ring); }
-    #|.mc-code-viewer-body.compact { max-height:16rem; }
-    #|.moonbit-line { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:baseline; min-width:max-content; }
+    #|.mc-code-viewer-body.compact { max-height:14rem; font-size:0.75rem; }
+    #|.moonbit-line { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:baseline; min-width:100%; width:max-content; }
     #|.moonbit-line:hover { background:color-mix(in srgb,var(--rui-foreground) 4%,transparent); }
     #|.moonbit-gutter { position:sticky; left:0; z-index:1; padding:0 0.75rem 0 0.625rem; text-align:right; white-space:pre; user-select:none; -webkit-user-select:none; color:var(--vscode-editorLineNumber-foreground); opacity:0.65; background:var(--mc-code-bg); border-right:1px solid var(--rui-border); }
-    #|.moonbit-code { padding:0 0.875rem 0 0.75rem; white-space:pre; font-family:inherit; font-size:inherit; }
+    #|.moonbit-code { padding:0 1rem 0 0.875rem; white-space:pre; font-family:inherit; font-size:inherit; }
     #|.moonbit-skip { color:var(--rui-muted-foreground); font-style:italic; }
     #|/* Interactive CodeMirror 5 editor host & mechanics */
-    #|.mc-cm-host { flex:1; min-height:13.5rem; display:flex; flex-direction:column; background:var(--mc-code-bg); overflow:hidden; }
-    #|.mc-cm-host .CodeMirror { flex:1; height:100%; min-height:13.5rem; font-family:var(--mc-mono); font-size:0.75rem; line-height:1.6; direction:ltr; position:relative; overflow:hidden; background:var(--mc-code-bg); color:var(--vscode-editor-foreground); }
+    #|.mc-studio-split { display:grid; grid-template-columns:minmax(18rem,1fr) minmax(28rem,1.85fr); gap:0.875rem; flex:1; min-height:24rem; }
+    #|@media (max-width:64rem) { .mc-studio-split { grid-template-columns:1fr; min-height:0; } }
+    #|.mc-cm-host { flex:1; min-height:24rem; display:flex; flex-direction:column; background:var(--mc-code-bg); overflow:hidden; }
+    #|.mc-cm-host .CodeMirror { flex:1; height:100%; min-height:24rem; font-family:var(--mc-mono); font-size:0.8125rem; line-height:1.65; direction:ltr; position:relative; overflow:hidden; background:var(--mc-code-bg); color:var(--vscode-editor-foreground); }
     #|.mc-cm-host.readonly .CodeMirror { opacity:0.78; }
     #|.CodeMirror-lines { padding:0.5rem 0; cursor:text; min-height:1px; }
     #|.CodeMirror pre.CodeMirror-line, .CodeMirror pre.CodeMirror-line-like { padding:0 0.625rem; border-radius:0; border-width:0; background:transparent; font-family:inherit; font-size:inherit; margin:0; white-space:pre; word-wrap:normal; line-height:inherit; color:inherit; z-index:2; position:relative; overflow:visible; font-variant-ligatures:contextual; }
@@ -333,7 +339,7 @@ let page_styles : String = [
     #|.cm-s-mc-theme .cm-em { font-style:italic; }
     #|.mc-settings-page { position:absolute; inset:0; z-index:30; display:flex; background:var(--rui-background); overflow:hidden; }
     #|.mc-settings-rail { width:14.5rem; flex:none; display:flex; flex-direction:column; gap:0.2rem; padding:0.75rem 0.625rem; border-right:1px solid var(--rui-border); background:var(--rui-card); overflow:auto; }
-    #|.mc-settings-main { flex:1; min-width:0; overflow:auto; padding:1.25rem 1.75rem 2rem; }
+    #|.mc-settings-main { flex:1; min-width:0; min-height:0; overflow:auto; padding:1.25rem 1.75rem 2rem; display:flex; flex-direction:column; }
     #|@media (max-width:48rem) {
     #|  .mc-settings-page { flex-direction:column; overflow-y:auto; }
     #|  .mc-settings-rail { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); max-height:13rem; }

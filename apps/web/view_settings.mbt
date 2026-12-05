@@ -178,7 +178,9 @@ fn settings_workflow_tab(
     })
     .to_array()
   @html.div(
-    style=["display:flex;flex-direction:column;gap:1rem;max-width:56rem"],
+    style=[
+      "display:flex;flex-direction:column;gap:1rem;max-width:76rem;width:100%",
+    ],
     [
       no_project_settings_notice(has_project),
       @html.div(
@@ -209,41 +211,35 @@ fn settings_workflow_tab(
         ],
         preset_cards,
       ),
-      @html.div(
-        style=[
-          "display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:0.75rem",
-        ],
-        [
-          @html.div(
-            class="mc-surface-card",
-            style=[
-              "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.5rem",
-            ],
-            [
-              @html.strong(
-                style=["font-size:0.8125rem"],
-                "Verify Gate Scorecard Floor",
-              ),
-              @html.p(
-                style=[text_style, "font-size:0.75rem"],
-                "Policy Root floor enforces Scorecard >= \{ws.policy_floor().value()} for this preview project.",
-              ),
-              @html.div(
-                class="mc-seg",
-                style=["align-self:flex-start"],
-                floor_buttons,
-              ),
-            ],
-          ),
-          code_viewer(
-            ws.config_yaml(),
-            lang=Yaml,
-            label="Effective project configuration YAML",
-            copy_id="mc-copy-config-yaml",
-            compact=true,
-          ),
-        ],
-      ),
+      @html.div(class="mc-studio-split", style=["min-height:0;flex:0 0 auto"], [
+        @html.div(
+          class="mc-surface-card",
+          style=[
+            "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.5rem",
+          ],
+          [
+            @html.strong(
+              style=["font-size:0.8125rem"],
+              "Verify Gate Scorecard Floor",
+            ),
+            @html.p(
+              style=[text_style, "font-size:0.75rem"],
+              "Policy Root floor enforces Scorecard >= \{ws.policy_floor().value()} for this preview project.",
+            ),
+            @html.div(
+              class="mc-seg",
+              style=["align-self:flex-start"],
+              floor_buttons,
+            ),
+          ],
+        ),
+        code_viewer(
+          ws.config_yaml(),
+          lang=Yaml,
+          label="Effective project configuration YAML",
+          copy_id="mc-copy-config-yaml",
+        ),
+      ]),
     ],
   )
 }
@@ -299,92 +295,96 @@ fn settings_studio_tab(
       label,
     )
   }
-  @html.div(style=["display:flex;flex-direction:column;gap:1rem"], [
-    no_project_settings_notice(has_project),
-    @html.div(
-      style=[
-        "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
-      ],
-      [
-        @html.div([
-          @html.h2(
-            style=["margin:0;font-size:1.125rem;font-weight:700"],
-            "Workflow Studio — \{project_name}",
-          ),
-          @html.p(
-            style=[text_style, "margin-top:0.25rem"],
-            "Inspect and edit stage contracts, security gates, and Mermaid/BPMN/YAML source (moonrockz/diagrams.mbt preview).",
-          ),
-        ]),
-        @html.div(
-          style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
-          [
-            match ws.studio_error() {
-              Some(err) =>
-                @html.span(class="mc-pill-warn", "Invalid source · \{err}")
-              None =>
-                @html.span(
-                  class="mc-pill-good",
-                  "Valid workflow · \{stages.length()} states · 0 errors",
-                )
-            },
-            @rui.button(
-              variant=Outline,
-              size=Sm,
-              attrs=enabled_attrs(has_project).aria_pressed(
-                ws.has_security_gate().to_string(),
-              ),
-              on_click=emit(ToggleSecurityGate),
-              if ws.has_security_gate() {
-                "Remove Security Gate"
-              } else {
-                "+ Add Security Gate"
+  @html.div(
+    style=[
+      "display:flex;flex-direction:column;gap:1rem;flex:1;min-height:100%;width:100%",
+    ],
+    [
+      no_project_settings_notice(has_project),
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+        ],
+        [
+          @html.div([
+            @html.h2(
+              style=["margin:0;font-size:1.125rem;font-weight:700"],
+              "Workflow Studio — \{project_name}",
+            ),
+            @html.p(
+              style=[text_style, "margin-top:0.25rem"],
+              "Inspect and edit stage contracts, security gates, and Mermaid/BPMN/YAML source (moonrockz/diagrams.mbt preview).",
+            ),
+          ]),
+          @html.div(
+            style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
+            [
+              match ws.studio_error() {
+                Some(err) =>
+                  @html.span(class="mc-pill-warn", "Invalid source · \{err}")
+                None =>
+                  @html.span(
+                    class="mc-pill-good",
+                    "Valid workflow · \{stages.length()} states · 0 errors",
+                  )
               },
-            ),
-            @html.div(
-              class="mc-seg",
-              attrs=@html.Attrs::build()
-                .role("group")
-                .aria_label("Studio diagram kind"),
-              [
-                @html.button(
-                  class=if !is_bpmn {
-                    "mc-seg-btn active"
-                  } else {
-                    "mc-seg-btn"
-                  },
-                  attrs=enabled_attrs(has_project).aria_pressed(
-                    (!is_bpmn).to_string(),
-                  ),
-                  on_click=emit(StudioDiagramChosen(MermaidState)),
-                  "Mermaid",
+              @rui.button(
+                variant=Outline,
+                size=Sm,
+                attrs=enabled_attrs(has_project).aria_pressed(
+                  ws.has_security_gate().to_string(),
                 ),
-                @html.button(
-                  class=if is_bpmn { "mc-seg-btn active" } else { "mc-seg-btn" },
-                  attrs=enabled_attrs(has_project).aria_pressed(
-                    is_bpmn.to_string(),
+                on_click=emit(ToggleSecurityGate),
+                if ws.has_security_gate() {
+                  "Remove Security Gate"
+                } else {
+                  "+ Add Security Gate"
+                },
+              ),
+              @html.div(
+                class="mc-seg",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label("Studio diagram kind"),
+                [
+                  @html.button(
+                    class=if !is_bpmn {
+                      "mc-seg-btn active"
+                    } else {
+                      "mc-seg-btn"
+                    },
+                    attrs=enabled_attrs(has_project).aria_pressed(
+                      (!is_bpmn).to_string(),
+                    ),
+                    on_click=emit(StudioDiagramChosen(MermaidState)),
+                    "Mermaid",
                   ),
-                  on_click=emit(StudioDiagramChosen(BpmnFlow)),
-                  "BPMN 2.0",
-                ),
-              ],
-            ),
-          ],
-        ),
-      ],
-    ),
-    workflow_diagram_card(
-      project_name,
-      ws,
-      is_bpmn~,
-      mode=StudioMode(enabled=has_project),
-      emit,
-    ),
-    @html.div(
-      style=[
-        "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));gap:0.875rem",
-      ],
-      [
+                  @html.button(
+                    class=if is_bpmn {
+                      "mc-seg-btn active"
+                    } else {
+                      "mc-seg-btn"
+                    },
+                    attrs=enabled_attrs(has_project).aria_pressed(
+                      is_bpmn.to_string(),
+                    ),
+                    on_click=emit(StudioDiagramChosen(BpmnFlow)),
+                    "BPMN 2.0",
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      workflow_diagram_card(
+        project_name,
+        ws,
+        is_bpmn~,
+        mode=StudioMode(enabled=has_project),
+        emit,
+      ),
+      @html.div(class="mc-studio-split", [
         @html.div(
           class="mc-surface-card",
           style=[
@@ -459,9 +459,9 @@ fn settings_studio_tab(
             studio_editor_host_view(editable=has_project),
           ],
         ),
-      ],
-    ),
-  ])
+      ]),
+    ],
+  )
 }
 
 ///|
@@ -1198,7 +1198,9 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       }
   }
   @html.div(
-    style=["display:flex;flex-direction:column;gap:1rem;max-width:56rem"],
+    style=[
+      "display:flex;flex-direction:column;gap:1rem;max-width:76rem;width:100%",
+    ],
     [header, content],
   )
 }

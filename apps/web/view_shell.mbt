@@ -1454,6 +1454,7 @@ fn review_perspective(
         lang=Markdown,
         label="Line-numbered document source",
         copy_id="mc-copy-review-source",
+        fill=true,
       )
     Preview =>
       @html.div(style=["display:flex;flex-direction:column;gap:1rem"], [
@@ -1755,11 +1756,21 @@ fn review_perspective(
       ),
     ]),
     @html.div(
-      class="mc-review-canvas",
+      class=if read_mode is Source {
+        "mc-review-canvas code-mode"
+      } else {
+        "mc-review-canvas"
+      },
       @html.article(
-        style=[
-          "max-width:42rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
-        ],
+        style=if read_mode is Source {
+          [
+            "width:100%;flex:1;min-height:100%;display:flex;flex-direction:column;gap:0.875rem",
+          ]
+        } else {
+          [
+            "max-width:42rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
+          ]
+        },
         [
           @html.div(
             style=[
