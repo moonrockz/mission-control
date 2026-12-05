@@ -65,6 +65,16 @@ fn workflow_item_trigger_id(
 }
 
 ///|
+fn live_preset_title(preset : String) -> String {
+  match preset {
+    "regulated-bpmn-v1" => "Regulated BPMN v1"
+    "lightweight-rfc-v1" => "Lightweight RFC v1"
+    "custom-file" => "Custom Project Workflow"
+    _ => "OpenSpec SDLC v1"
+  }
+}
+
+///|
 fn grade_class(grade : Grade) -> String {
   match grade {
     A | B => "mc-grade mc-grade-good"
@@ -179,19 +189,18 @@ fn shell_top_bar(
   )
   let crumb = match model.open_project() {
     Some(project) => {
-      let ws = model.active_mockup()
-      let (score_val, grade_str, grade_cls) = match model.active_live_sdlc() {
-        Some(sdlc) if !sdlc.evaluations.is_empty() =>
-          (
-            sdlc.rollup_score,
-            sdlc.rollup_grade,
-            live_grade_class(sdlc.rollup_grade),
-          )
-        _ => {
-          let sc = ws.rollup_score()
-          let gr = sc.grade()
-          (sc.value(), gr.label(), grade_class(gr))
+      let live_grade_chip : @html.Html = if model.has_perspectives() {
+        match model.active_live_sdlc() {
+          Some(sdlc) if !sdlc.evaluations.is_empty() =>
+            @html.span(
+              class=live_grade_class(sdlc.rollup_grade),
+              title="Workspace rollup scorecard: Grade \{sdlc.rollup_grade} (\{sdlc.rollup_score}/100)",
+              sdlc.rollup_grade,
+            )
+          _ => @html.nothing
         }
+      } else {
+        @html.nothing
       }
       let title_text = project.title.to_string()
       let workspace_pill = match model.active_workspace_value() {
@@ -235,15 +244,7 @@ fn shell_top_bar(
             title_text,
           ),
           workspace_pill,
-          if model.has_perspectives() {
-            @html.span(
-              class=grade_cls,
-              title="Workspace rollup scorecard: Grade \{grade_str} (\{score_val}/100)",
-              grade_str,
-            )
-          } else {
-            @html.nothing
-          },
+          live_grade_chip,
         ],
       )
     }
@@ -537,16 +538,29 @@ fn shell_project_view(
               }
               None => @html.nothing
             },
-            @html.span(
-              class=grade_class(ws.rollup_grade()),
-              title="Preview workspace rollup scorecard",
-              "Grade \{ws.rollup_grade().label()} · \{ws.rollup_score().value()}",
-            ),
-            @html.span(class="mc-pill-brand", ws.preset().title()),
-            @html.span(
-              class="mc-pill-warn",
-              "Floor >= \{ws.min_scorecard().value()}",
-            ),
+            match model.active_live_sdlc() {
+              Some(sdlc) =>
+                @html.fragment([
+                  if !sdlc.evaluations.is_empty() {
+                    @html.span(
+                      class=live_grade_class(sdlc.rollup_grade),
+                      title="Workspace rollup scorecard",
+                      "Grade \{sdlc.rollup_grade} · \{sdlc.rollup_score}",
+                    )
+                  } else {
+                    @html.nothing
+                  },
+                  @html.span(
+                    class="mc-pill-brand",
+                    live_preset_title(sdlc.workflow.preset),
+                  ),
+                  @html.span(
+                    class="mc-pill-warn",
+                    "Floor >= \{sdlc.workflow.min_scorecard}",
+                  ),
+                ])
+              None => @html.nothing
+            },
           ],
         ),
         match project.caption {

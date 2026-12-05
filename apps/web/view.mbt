@@ -821,15 +821,14 @@ fn project_rows(
       Some(set) if set.length() > 1 => Some(set.length())
       _ => None
     }
-    let project_grade = if is_open && model.has_perspectives() {
-      Some(model.active_mockup().rollup_grade())
+    let (project_grade, project_summary) = if is_open &&
+      model.has_perspectives() {
+      match active_for_project {
+        Some(active) => live_sidebar_telemetry(model, active)
+        None => (None, None)
+      }
     } else {
-      None
-    }
-    let project_summary = if is_open && model.has_perspectives() {
-      Some(model.active_mockup().summary())
-    } else {
-      None
+      (None, None)
     }
     let active_live_mounts = active_for_project.bind(ws => {
       live_available_mounts(model.sources_load(ws.id))
@@ -852,16 +851,13 @@ fn project_rows(
           for ws in set.workspaces() {
             let ws_action = OpenWorkspace(project, ws)
             let is_active = active_ws_id == Some(ws.id)
+            let (ws_grade, ws_summary) = live_sidebar_telemetry(model, ws)
             rows[ws_action.id().key()] = workspace_row(
               ws,
               is_active~,
-              grade=project_grade,
-              summary=project_summary,
-              live_mounts=if is_active {
-                live_available_mounts(model.sources_load(ws.id))
-              } else {
-                None
-              },
+              grade=ws_grade,
+              summary=ws_summary,
+              live_mounts=live_available_mounts(model.sources_load(ws.id)),
               on_click=act(ws_action),
             )
           }
@@ -903,6 +899,98 @@ fn live_available_mounts(sources : SourcesLoad) -> Int32? {
 }
 
 ///|
+fn parse_live_grade(label : String) -> Grade {
+  match label {
+    "A" => A
+    "B" => B
+    "C" => C
+    "D" => D
+    _ => F
+  }
+}
+
+///|
+/// Computes live sidebar grade and summary strictly from a workspace's own
+/// loaded `IntentLoad` and `SdlcLoad`, never substituting `MockupWorkspace`
+/// data onto real workspaces.
+fn live_sidebar_telemetry(
+  model : Model,
+  workspace : @app.Workspace,
+) -> (Grade?, WorkspaceSummary?) {
+  let intent_opt : @app.WorkspaceIntent? = match
+    model.intent_load(workspace.id) {
+    Ready(intent) => Some(intent)
+    Idle | Loading | Failed(_) => None
+  }
+  let sdlc_opt : @app.WorkspaceSdlc? = match model.sdlc_load(workspace.id) {
+    Ready(sdlc) => Some(sdlc)
+    Idle | Loading | Failed(_) => None
+  }
+  let live_grade : Grade? = match sdlc_opt {
+    Some(sdlc) if !sdlc.evaluations.is_empty() =>
+      Some(parse_live_grade(sdlc.rollup_grade))
+    _ => None
+  }
+  let summary : WorkspaceSummary? = match intent_opt {
+    Some(intent) => {
+      let active_count = intent.items.length()
+      let title = match intent.items.get(0) {
+        Some(first) => first.slug
+        None =>
+          if !intent.specs.is_empty() {
+            let n = intent.specs.length()
+            let noun = if n == 1 { "spec" } else { "specs" }
+            "\{n} \{noun} · no active changes"
+          } else {
+            "No active changes"
+          }
+      }
+      let open_warnings = match sdlc_opt {
+        Some(sdlc) => {
+          let mut w = 0
+          for ev in sdlc.evaluations {
+            for doc in ev.documents {
+              for f in doc.findings {
+                if f.severity == "warning" || f.severity == "error" {
+                  w += 1
+                }
+              }
+            }
+            for g in ev.gates {
+              if !g.passed {
+                w += 1
+              }
+            }
+          }
+          w
+        }
+        None => 0
+      }
+      Some({
+        active_item_title: title,
+        in_flight: active_count,
+        open_warnings,
+        mounted_sources: 0,
+      })
+    }
+    None => {
+      let folder_name = workspace.name.to_string()
+      if folder_name != workspace_primary_label(workspace) {
+        Some({
+          active_item_title: folder_name,
+          in_flight: 0,
+          open_warnings: 0,
+          mounted_sources: 0,
+        })
+      } else {
+        None
+      }
+    }
+  }
+  (live_grade, summary)
+}
+
+///|
 /// Compact Row 3 telemetry strip shared by 3-row sidebar workspace and project cards.
 fn workspace_metrics_row(
   summary : WorkspaceSummary,
@@ -914,7 +1002,7 @@ fn workspace_metrics_row(
     metrics.push(
       @html.span(
         class="mc-ws-meta",
-        title="\{summary.in_flight} items in flight (preview)",
+        title="\{summary.in_flight} active OpenSpec changes",
         [glyph(Layers, size=Xs), @html.text("\{summary.in_flight} active")],
       ),
     )
@@ -923,7 +1011,7 @@ fn workspace_metrics_row(
     metrics.push(
       @html.span(
         class="mc-ws-meta warn",
-        title="\{summary.open_warnings} open review findings (preview)",
+        title="\{summary.open_warnings} open scorecard or gate findings",
         [glyph(Warning, size=Xs), @html.text("\{summary.open_warnings} warn")],
       ),
     )
@@ -985,7 +1073,7 @@ fn workspace_row(
       @html.span(
         class=grade_class(g),
         style=["font-size:0.625rem;padding:0.0625rem 0.35rem;min-width:1.35rem"],
-        title="Preview workspace grade: \{g.label()}",
+        title="Workspace grade: \{g.label()}",
         g.label(),
       )
     _ => @html.nothing
@@ -1126,7 +1214,7 @@ fn project_row(
       @html.span(
         class=grade_class(g),
         style=["font-size:0.625rem;padding:0.0625rem 0.35rem;min-width:1.35rem"],
-        title="Preview workspace grade: \{g.label()}",
+        title="Workspace grade: \{g.label()}",
         g.label(),
       )
     _ => @html.nothing
