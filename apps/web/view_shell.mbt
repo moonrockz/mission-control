@@ -144,6 +144,21 @@ fn shell_top_bar(
         ],
       )
   }
+  let appearance_glyph : Glyph = match model.appearance {
+    System => Monitor
+    Light => Sun
+    Dark => Moon
+  }
+  let appearance_btn = @rui.button(
+    variant=Ghost,
+    size=IconSm,
+    title="Appearance: \{model.appearance.label()} (click for \{model.appearance.next().label()})",
+    attrs=@html.Attrs::build().aria_label(
+      "Cycle appearance (current: \{model.appearance.label()})",
+    ),
+    on_click=emit(AppearanceCycled),
+    glyph(appearance_glyph, size=Icon),
+  )
   let settings_btn = @rui.button(
     variant=Ghost,
     size=Sm,
@@ -223,7 +238,9 @@ fn shell_top_bar(
       sidebar_toggle, back_btn, fwd_btn, crumb,
     ]),
     @html.div(class="mc-shell-bar-persp", perspectives),
-    @html.div(class="mc-shell-bar-right", [find_btn, settings_btn]),
+    @html.div(class="mc-shell-bar-right", [
+      find_btn, appearance_btn, settings_btn,
+    ]),
   ])
 }
 

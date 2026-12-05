@@ -453,6 +453,26 @@ fn settings_studio_tab(
 }
 
 ///|
+
+///|
+extern "js" fn pick_brand_image_file(on_data : (String) -> Unit) -> Unit =
+  #| (onData) => {
+  #|   const input = document.createElement("input");
+  #|   input.type = "file";
+  #|   input.accept = "image/png,image/jpeg,image/webp,image/gif";
+  #|   input.onchange = () => {
+  #|     const file = input.files?.[0];
+  #|     if (!file) return;
+  #|     const reader = new FileReader();
+  #|     reader.onload = () => {
+  #|       if (typeof reader.result === "string") onData(reader.result);
+  #|     };
+  #|     reader.readAsDataURL(file);
+  #|   };
+  #|   input.click();
+  #| }
+
+///|
 fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let scheme_btns = [ColorScheme::Moonrockz, Minimal, WarmEditorial]
     .iter()
@@ -478,12 +498,91 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       )
     })
     .to_array()
+  let is_moonrockz = model.brand.mark is Moonrockz
+  let is_monogram = model.brand.mark is Monogram(_)
+  let is_emoji = model.brand.mark is Emoji(_)
+  let is_custom_img = model.brand.mark is CustomImage(_)
+  let upload_cmd = @cmd.custom_cmd(scheduler => {
+    pick_brand_image_file(url => scheduler.add(emit(BrandImageSelected(url))))
+  })
+  let mark_detail = match model.brand.mark {
+    Moonrockz => @html.nothing
+    Monogram(mono) =>
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+        ],
+        [
+          @html.span(
+            style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+            "Monogram letters (1–3 characters)",
+          ),
+          @rui.input(
+            value=mono.as_str(),
+            placeholder="MC",
+            attrs=@html.Attrs::build()
+              .aria_label("Brand monogram")
+              .spellcheck(false),
+            style=[
+              "width:6rem;font-family:var(--mc-mono);text-transform:uppercase",
+            ],
+            on_input=@cmd.Emit(text => emit(BrandMonogramChanged(text))),
+          ),
+        ],
+      )
+    Emoji(emoji) =>
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+        ],
+        [
+          @html.span(
+            style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+            "Emoji or short symbol",
+          ),
+          @rui.input(
+            value=emoji.as_str(),
+            placeholder="🚀",
+            attrs=@html.Attrs::build().aria_label("Brand emoji"),
+            style=["width:6rem"],
+            on_input=@cmd.Emit(text => emit(BrandEmojiChanged(text))),
+          ),
+        ],
+      )
+    CustomImage(_) =>
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+        ],
+        [
+          @html.span(
+            style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+            "PNG, JPEG, WebP, or GIF image up to 96 KB.",
+          ),
+          @rui.button(
+            variant=Outline,
+            size=Sm,
+            on_click=upload_cmd,
+            "Choose another image…",
+          ),
+        ],
+      )
+  }
+  let brand_error_node = match model.brand_error {
+    Some(err) =>
+      @html.p(
+        class="mc-warning",
+        style=["margin:0;font-size:0.75rem;font-weight:500"],
+        err,
+      )
+    None => @html.nothing
+  }
   @html.div(
     style=["display:flex;flex-direction:column;gap:1rem;max-width:44rem"],
     [
       @html.h2(
         style=["margin:0;font-size:1.125rem;font-weight:700"],
-        "Appearance & Color Scheme",
+        "Appearance & Branding",
       ),
       @html.div(
         class="mc-surface-card",
@@ -519,6 +618,122 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
               @html.div(class="mc-seg", app_btns),
             ],
           ),
+        ],
+      ),
+      @html.div(
+        class="mc-surface-card",
+        style=["padding:1rem;display:flex;flex-direction:column;gap:0.875rem"],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+            ],
+            [
+              @html.div(style=["display:flex;align-items:center;gap:0.5rem"], [
+                brand_emblem(model.brand.mark),
+                @html.div([
+                  @html.strong("Brand Identity"),
+                  @html.p(
+                    style=[text_style, "font-size:0.75rem"],
+                    "Personalize the sidebar emblem and title for this browser.",
+                  ),
+                ]),
+              ]),
+              if model.brand != BrandConfig::default() {
+                @rui.button(
+                  variant=Outline,
+                  size=Sm,
+                  on_click=emit(BrandReset),
+                  "Reset to default",
+                )
+              } else {
+                @html.nothing
+              },
+            ],
+          ),
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
+            ],
+            [
+              @html.strong(style=["font-size:0.8125rem"], "Brand Mark"),
+              @html.div(
+                class="mc-seg",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label("Brand mark style"),
+                [
+                  @html.button(
+                    class=if is_moonrockz {
+                      "mc-seg-btn active"
+                    } else {
+                      "mc-seg-btn"
+                    },
+                    attrs=@html.Attrs::build().aria_pressed(
+                      is_moonrockz.to_string(),
+                    ),
+                    on_click=emit(BrandMarkChosen(Moonrockz)),
+                    "Moonrockz",
+                  ),
+                  @html.button(
+                    class=if is_monogram {
+                      "mc-seg-btn active"
+                    } else {
+                      "mc-seg-btn"
+                    },
+                    attrs=@html.Attrs::build().aria_pressed(
+                      is_monogram.to_string(),
+                    ),
+                    on_click=emit(
+                      BrandMarkChosen(Monogram(BrandMonogram::default())),
+                    ),
+                    "Monogram",
+                  ),
+                  @html.button(
+                    class=if is_emoji {
+                      "mc-seg-btn active"
+                    } else {
+                      "mc-seg-btn"
+                    },
+                    attrs=@html.Attrs::build().aria_pressed(
+                      is_emoji.to_string(),
+                    ),
+                    on_click=emit(BrandMarkChosen(Emoji(BrandEmoji::default()))),
+                    "Emoji",
+                  ),
+                  @html.button(
+                    class=if is_custom_img {
+                      "mc-seg-btn active"
+                    } else {
+                      "mc-seg-btn"
+                    },
+                    attrs=@html.Attrs::build().aria_pressed(
+                      is_custom_img.to_string(),
+                    ),
+                    on_click=upload_cmd,
+                    "Custom Image…",
+                  ),
+                ],
+              ),
+            ],
+          ),
+          mark_detail,
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
+            ],
+            [
+              @html.strong(style=["font-size:0.8125rem"], "Display Title"),
+              @rui.input(
+                value=model.brand.title.as_str(),
+                placeholder="Mission Control",
+                attrs=@html.Attrs::build().aria_label("Brand display title"),
+                style=["width:14rem"],
+                on_input=@cmd.Emit(text => emit(BrandTitleChanged(text))),
+              ),
+            ],
+          ),
+          brand_error_node,
         ],
       ),
     ],

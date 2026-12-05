@@ -7,7 +7,7 @@
 
 ## 2. UI rendering for Line 2 telemetry, brand mark, quick appearance toggle, and Settings (`SB-1`, `SB-3`)
 
-- [ ] 2.1 Update `workspace_row` in `apps/web/view.mbt` to display `WorkspaceSummary` active context and compact inline telemetry glyphs on Line 2 for present workspaces (hiding raw worktree hash folder names while keeping `name — path` in the tooltip), render the configurable brand emblem and title button in the sidebar header and mobile top bar, add the top-bar quick appearance cycle button in `apps/web/view_shell.mbt`, add `Appearance & Branding` controls (Moonrockz, Monogram, Emoji, Custom Image upload, Display Title, Reset) in `apps/web/view_settings.mbt`, add unit tests in `apps/web/view_wbtest.mbt`, and verify with `mise exec -- moon test apps/web --target js`.
+- [x] 2.1 Update `workspace_row` in `apps/web/view.mbt` to display `WorkspaceSummary` active context and compact inline telemetry glyphs on Line 2 for present workspaces (hiding raw worktree hash folder names while keeping `name — path` in the tooltip), render the configurable brand emblem and title button in the sidebar header and mobile top bar, add the top-bar quick appearance cycle button in `apps/web/view_shell.mbt`, add `Appearance & Branding` controls (Moonrockz, Monogram, Emoji, Custom Image upload, Display Title, Reset) in `apps/web/view_settings.mbt`, add unit tests in `apps/web/view_wbtest.mbt`, and verify with `mise exec -- moon test apps/web --target js`.
 
 ## 3. Bundle, browser tests, code review, and archive
 

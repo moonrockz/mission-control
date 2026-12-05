@@ -282,6 +282,14 @@ let page_styles : String = [
     #|.mc-ws-card[aria-current="true"] { --rui-sidebar-item-base-bg:var(--mc-brand-surface); --rui-sidebar-item-base-border:var(--mc-brand-border); --rui-sidebar-item-bg:var(--mc-brand-surface); --rui-sidebar-item-border:var(--mc-brand-border); }
     #|.mc-ws-card[aria-current="true"]::before { content:""; position:absolute; inset-block:0.35rem; inset-inline-start:0; width:2.5px; border-radius:2px; background:var(--mc-brand); }
     #|.mc-ws-dot { width:0.42rem; height:0.42rem; flex:none; border-radius:50%; background:var(--mc-brand); box-shadow:0 0 0 2px var(--mc-brand-surface); }
+    #|.mc-ws-meta { display:inline-flex; align-items:center; gap:0.2rem; font-family:var(--mc-mono); font-size:0.625rem; font-weight:600; color:var(--rui-muted-foreground); }
+    #|.mc-ws-meta.warn { color:var(--mc-wait-fg); }
+    #|.mc-brand-btn { appearance:none; border:0; background:transparent; color:var(--rui-foreground); font:inherit; display:inline-flex; align-items:center; gap:0.5rem; min-width:0; flex:1 1 auto; padding:0.1875rem 0.25rem; margin:-0.1875rem -0.25rem; border-radius:0.45rem; text-align:left; }
+    #|.mc-brand-btn:hover { background:var(--rui-accent); }
+    #|.mc-brand-mark { width:1.375rem; height:1.375rem; flex:none; border-radius:0.375rem; display:inline-flex; align-items:center; justify-content:center; overflow:hidden; }
+    #|.mc-brand-mark.monogram { background:var(--rui-primary); color:var(--rui-primary-foreground); font-size:0.6875rem; font-weight:750; letter-spacing:0.02em; }
+    #|.mc-brand-mark.emoji { background:var(--rui-muted); border:1px solid var(--rui-border); font-size:0.875rem; line-height:1; }
+    #|.mc-brand-mark img { width:100%; height:100%; object-fit:cover; display:block; }
     #|.mc-ws-pill { display:inline-flex; flex:0 2 auto; align-items:center; gap:0.35rem; min-width:0; max-width:12rem; overflow:hidden; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:550; padding:0.175rem 0.5rem; border-radius:0.375rem; background:var(--rui-background); border:1px solid var(--rui-border); color:var(--rui-foreground); }
   ),
 ].join("\n")
@@ -541,11 +549,13 @@ fn sidebar_parts(
   }
   [
     @rui.sidebar_header(
-      style=["flex-direction:row;align-items:center;padding:0.75rem 1rem"],
+      style=[
+        "flex-direction:row;align-items:center;gap:0.375rem;padding:0.75rem 1rem",
+      ],
       [
-        @html.span(
-          style=["font-size:0.875rem;font-weight:600;flex:1"],
-          "Mission Control",
+        brand_header_button(
+          model.brand,
+          on_click=leave(OpenSettingsTab(Appearance)),
         ),
         match close_sheet {
           Some(close) =>
@@ -700,14 +710,18 @@ fn project_rows(
     if expanded {
       match loaded_set {
         Some(set) => {
-          let default_id = set.default_id()
+          let ws_summary = if is_open && model.has_perspectives() {
+            Some(model.active_mockup().summary())
+          } else {
+            None
+          }
           for ws in set.workspaces() {
             let ws_action = OpenWorkspace(project, ws)
             rows[ws_action.id().key()] = workspace_row(
               ws,
               is_active=active_ws_id == Some(ws.id),
-              is_default=ws.id == default_id,
               grade=project_grade,
+              summary=ws_summary,
               on_click=act(ws_action),
             )
           }
@@ -736,8 +750,8 @@ fn workspace_primary_label(workspace : @app.Workspace) -> String {
 fn workspace_row(
   workspace : @app.Workspace,
   is_active~ : Bool,
-  is_default~ : Bool,
   grade~ : Grade?,
+  summary~ : WorkspaceSummary?,
   on_click~ : @cmd.Cmd,
 ) -> @html.Html {
   let attrs = @html.Attrs::build()
@@ -788,53 +802,64 @@ fn workspace_row(
       )
   }
   let primary_label = workspace_primary_label(workspace)
-  let folder_label = workspace.name.to_string()
-  let secondary_line = match workspace.position {
-    Unversioned =>
-      match workspace.folder {
-        Missing =>
+  let secondary_line = match workspace.folder {
+    Missing =>
+      @html.span(
+        class="mc-warning",
+        style=["font-size:0.6875rem;line-height:1rem;font-weight:450"],
+        folder_not_found,
+      )
+    Present =>
+      match summary {
+        Some(s) => {
+          let metrics : Array[@html.Html] = []
+          if s.in_flight > 0 {
+            metrics.push(
+              @html.span(
+                class="mc-ws-meta",
+                title="\{s.in_flight} items in flight (preview)",
+                [glyph(Layers, size=Xs), @html.text("\{s.in_flight}")],
+              ),
+            )
+          }
+          if s.open_warnings > 0 {
+            metrics.push(
+              @html.span(
+                class="mc-ws-meta warn",
+                title="\{s.open_warnings} open review findings (preview)",
+                [glyph(Warning, size=Xs), @html.text("\{s.open_warnings}")],
+              ),
+            )
+          }
+          if s.mounted_sources > 0 {
+            metrics.push(
+              @html.span(
+                class="mc-ws-meta",
+                title="\{s.mounted_sources} mounted knowledge sources (preview)",
+                [glyph(Link, size=Xs), @html.text("\{s.mounted_sources}")],
+              ),
+            )
+          }
           @html.span(
-            class="mc-warning",
-            style=["font-size:0.6875rem;line-height:1rem;font-weight:450"],
-            folder_not_found,
+            style=[
+              "display:flex;align-items:center;gap:0.35rem;min-width:0;font-size:0.6875rem;line-height:1rem;color:var(--rui-muted-foreground)",
+            ],
+            [
+              @html.span(
+                class="mc-cut",
+                style=["flex:1 1 auto"],
+                s.active_item_title,
+              ),
+              @html.span(
+                style=[
+                  "display:inline-flex;align-items:center;gap:0.4rem;flex:none",
+                ],
+                metrics,
+              ),
+            ],
           )
-        Present => @html.nothing
-      }
-    _ =>
-      if folder_label == primary_label && workspace.folder is Present {
-        @html.nothing
-      } else {
-        let dir_glyph = if is_default { Home } else { Folder }
-        @html.span(
-          style=[
-            "display:flex;align-items:center;gap:0.35rem;min-width:0;font-size:0.6875rem;line-height:1rem;color:var(--rui-muted-foreground)",
-          ],
-          [
-            @html.span(
-              class="mc-tree-glyph",
-              title=if is_default {
-                "Primary workspace"
-              } else {
-                "Worktree folder"
-              },
-              glyph(dir_glyph, size=Xs),
-            ),
-            @html.span(
-              class="mc-cut",
-              style=["flex:1 1 auto;font-family:var(--mc-mono)"],
-              folder_label,
-            ),
-            match workspace.folder {
-              Missing =>
-                @html.span(
-                  class="mc-warning",
-                  style=["flex:none;font-weight:500"],
-                  "Missing",
-                )
-              Present => @html.nothing
-            },
-          ],
-        )
+        }
+        None => @html.nothing
       }
   }
   let ws_weight = if is_active { "600" } else { "500" }
@@ -843,7 +868,7 @@ fn workspace_row(
     @rui.sidebar_menu_button(
       is_active~,
       class="mc-ws-card",
-      title=workspace.path,
+      title="\{workspace.name} — \{workspace.path}",
       attrs~,
       on_click~,
       style=[
@@ -1133,9 +1158,9 @@ fn main_area(
           aria_label="Show the project list",
           icon("M4 7h16M4 12h16M4 17h16"),
         ),
-        @html.span(
-          style=["font-size:0.875rem;font-weight:600"],
-          "Mission Control",
+        brand_header_button(
+          model.brand,
+          on_click=emit(OpenSettingsTab(Appearance)),
         ),
       ],
     ),
@@ -1489,13 +1514,85 @@ fn stop_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
+extern "js" fn page_icon_href() -> String =
+  #| () => (typeof document !== "undefined" ? (document.querySelector('link[rel="icon"]')?.getAttribute("href") ?? "") : "")
+
+///|
+/// Renders the configurable brand mark (default Moonrockz Flight Director icon,
+/// monogram badge, emoji mark, or uploaded raster image).
+fn brand_emblem(mark : BrandMark) -> @html.Html {
+  match mark {
+    Moonrockz => {
+      let href = page_icon_href()
+      if !href.is_empty() {
+        @html.span(
+          class="mc-brand-mark",
+          attrs=@html.Attrs::build().aria_hidden("true"),
+          @html.img(src=href, alt=""),
+        )
+      } else {
+        @html.span(
+          class="mc-brand-mark monogram",
+          attrs=@html.Attrs::build().aria_hidden("true"),
+          "MC",
+        )
+      }
+    }
+    Monogram(mono) =>
+      @html.span(
+        class="mc-brand-mark monogram",
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        mono.as_str(),
+      )
+    Emoji(emoji) =>
+      @html.span(
+        class="mc-brand-mark emoji",
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        emoji.as_str(),
+      )
+    CustomImage(img) =>
+      @html.span(
+        class="mc-brand-mark",
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        @html.img(src=img.as_str(), alt=""),
+      )
+  }
+}
+
+///|
+/// Clickable brand emblem and title shown in the sidebar header and mobile bar.
+fn brand_header_button(brand : BrandConfig, on_click~ : @cmd.Cmd) -> @html.Html {
+  let title_text = brand.title.as_str()
+  @html.button(
+    class="mc-brand-btn",
+    title="Customize appearance and branding",
+    attrs=@html.Attrs::build().aria_label(
+      "\{title_text} — Customize appearance and branding",
+    ),
+    on_click~,
+    [
+      brand_emblem(brand.mark),
+      @html.span(
+        class="mc-cut",
+        style=["font-size:0.875rem;font-weight:650"],
+        title_text,
+      ),
+    ],
+  )
+}
+
+///|
 /// Closed set of vector glyphs rendered inside sidebar cards, pills, and indicators.
 priv enum Glyph {
   Folder
   Repo
   Branch
   Commit
-  Home
+  Layers
+  Link
+  Sun
+  Moon
+  Monitor
   ChevronDown
   ChevronRight
   Warning
@@ -1511,7 +1608,13 @@ fn Glyph::path(self : Glyph) -> String {
     Branch =>
       "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9"
     Commit => "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 12h6M15 12h6"
-    Home => "M3 10.5L12 3l9 7.5M5 9.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"
+    Layers => "M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"
+    Link =>
+      "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+    Sun =>
+      "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
+    Moon => "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
+    Monitor => "M2 4h20v12H2zM8 20h8M12 16v4"
     ChevronDown => "M6 9l6 6 6-6"
     ChevronRight => "M9 6l6 6-6 6"
     Warning =>

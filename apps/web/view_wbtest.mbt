@@ -157,7 +157,8 @@ test "each button uses the action list" {
       _ => []
     }
     let sheet : Array[Action?] = [
-      // This button opens the palette, and it is the only command with no action.
+      // Brand header button (opens Appearance & Branding) and palette button have no palette Action.
+      None,
       None,
       Some(AddProject),
       ..disclosure_slots,
@@ -332,6 +333,38 @@ test "mobile sheet disclosure emits ProjectTreeToggled without closing the sheet
   |> ignore
   assert_eq(toggles, [p1.id])
   assert_false(closed.val)
+}
+
+///|
+test "brand header button opens Appearance settings and all brand mark variants render cleanly" {
+  let view = connected_view()
+  let mut opened_appearance = false
+  sidebar_parts(
+    view.model,
+    @cmd.Emit(msg => {
+      if msg is OpenSettingsTab(Appearance) {
+        opened_appearance = true
+      }
+      @cmd.none
+    }),
+    mac=false,
+    close_sheet=None,
+  )
+  |> ignore
+  assert_true(opened_appearance)
+
+  let png = BrandImageUrl::parse("data:image/png;base64,iVBORw0KGgo=").unwrap()
+  for
+    mark in [
+      BrandMark::Moonrockz,
+      Monogram(BrandMonogram::parse("AC").unwrap()),
+      Emoji(BrandEmoji::parse("🚀").unwrap()),
+      CustomImage(png),
+    ] {
+    view.send(BrandMarkChosen(mark))
+    settings_overlay(view.model, Appearance, @cmd.Emit(_ => @cmd.none))
+    |> ignore
+  }
 }
 
 ///|
