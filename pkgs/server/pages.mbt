@@ -67,15 +67,16 @@ fn ui_page(
 /// key in the storage of the origin, and replaces itself with the UI, so that the
 /// address has no token.
 ///
-/// A key and a nonce have only the characters of base64url, and an ID is a number,
-/// so they are safe in the script and in the attribute.
+/// A key and a nonce have only the characters of base64url, and a project ID is
+/// an RFC 8141 URN containing only lower-case letters, digits, colons and
+/// hyphens, so they are safe in the script and in the attribute.
 fn entrance_page(
   instance : @app.InstanceName,
   entrance : Entrance,
 ) -> Reply raise NoRandomBytes {
   let nonce = new_secret().to_text()
   let target = match entrance.project {
-    Some(id) => "/#/projects/\{id.to_int()}"
+    Some(id) => "/#/projects/\{id.to_string()}"
     None => "/"
   }
   // With a browser that keeps nothing, the UI says what to do.

@@ -588,9 +588,11 @@ pub extend SettingsSurface with @debug.Debug::{to_repr}
 
 ///|
 /// A single visited shell location recorded in `NavHistory`.
+/// Stores `Route` rather than paired optional IDs so `(None, Some(workspace))`
+/// is unrepresentable.
 #derive(Eq, Debug)
 pub struct NavTarget {
-  project : @app.ProjectId?
+  route : Route
   perspective : Perspective
   plan_view : PlanView
   review_doc : ReviewDocId
@@ -605,12 +607,24 @@ pub extend NavTarget with @debug.Debug::{to_repr}
 ///|
 /// Constructs a `NavTarget` for a visited shell location.
 pub fn NavTarget::NavTarget(
-  project~ : @app.ProjectId?,
+  route~ : Route,
   perspective~ : Perspective,
   plan_view~ : PlanView,
   review_doc~ : ReviewDocId,
 ) -> NavTarget {
-  { project, perspective, plan_view, review_doc, }
+  { route, perspective, plan_view, review_doc, }
+}
+
+///|
+/// The project ID referenced by this navigation target, if any.
+pub fn NavTarget::project(self : NavTarget) -> @app.ProjectId? {
+  self.route.project()
+}
+
+///|
+/// The workspace ID referenced by this navigation target, if any.
+pub fn NavTarget::workspace(self : NavTarget) -> @app.WorkspaceId? {
+  self.route.workspace()
 }
 
 ///|
@@ -771,11 +785,11 @@ pub fn NavHistory::prune_project(
   self : NavHistory,
   removed : @app.ProjectId,
 ) -> NavHistory {
-  let keep = (t : NavTarget) => t.project != Some(removed)
+  let keep = (t : NavTarget) => t.route.project() != Some(removed)
   let back = self.back.filter(keep)
   let forward = self.forward.filter(keep)
-  let current = if self.current.project == Some(removed) {
-    { ..self.current, project: None, }
+  let current = if self.current.route.project() == Some(removed) {
+    { ..self.current, route: NoRoute, }
   } else {
     self.current
   }
@@ -796,12 +810,12 @@ pub fn NavHistory::retain_projects(
       Some(pid) => projects.iter().any(p => p.id == pid)
     }
   }
-  let back = self.back.filter(t => keep_id(t.project))
-  let forward = self.forward.filter(t => keep_id(t.project))
-  let current = if keep_id(self.current.project) {
+  let back = self.back.filter(t => keep_id(t.route.project()))
+  let forward = self.forward.filter(t => keep_id(t.route.project()))
+  let current = if keep_id(self.current.route.project()) {
     self.current
   } else {
-    { ..self.current, project: None, }
+    { ..self.current, route: NoRoute, }
   }
   dedupe_history(back, current, forward)
 }

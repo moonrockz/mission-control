@@ -169,7 +169,7 @@ test "instance folder files" {
   assert_eq(folder.lock(), "/m/instances/review-42/server.lock")
   assert_eq(folder.record(), "/m/instances/review-42/server.json")
   assert_eq(folder.log(), "/m/instances/review-42/server.log")
-  assert_eq(folder.projects(), "/m/instances/review-42/projects.json")
+  assert_eq(folder.projects(), "/m/instances/review-42/projects.toml")
   assert_eq(folder.name().to_string(), "review-42")
   assert_eq(folder.platform(), Linux)
   let windows = @core.BaseFolder::of_env(
@@ -178,7 +178,7 @@ test "instance folder files" {
   ).instance(name("dev"))
   assert_eq(
     windows.projects(),
-    "C:\\L\\moonrockz\\mission-control\\instances\\dev\\projects.json",
+    "C:\\L\\moonrockz\\mission-control\\instances\\dev\\projects.toml",
   )
   assert_eq(windows.platform(), Windows)
 }

@@ -6,9 +6,9 @@ let started : String = "start \{channel.to_string()} \{choice_text(@core.PortCho
 /// A list with two projects of one name.
 fn same_names() -> Array[@app.Project] {
   [
-    project(3, "/work/docs", parent="work"),
-    project(4, "/code/research"),
-    project(12, "/home/docs", parent="home", folder=Missing),
+    project("docs-00000003", "/work/docs", parent="work"),
+    project("research-00000004", "/code/research"),
+    project("docs-00000012", "/home/docs", parent="home", folder=Missing),
   ]
 }
 
@@ -22,23 +22,50 @@ async test "project add adds the folder and opens no view" {
       fake.host(working_dir="/code"),
     )
     let name = path.split("/").last().unwrap()
-    assert_eq(outcome.lines, [Stdout("Added \{name} (7) \{path}")])
+    assert_eq(outcome.lines, [
+      Stdout("Added \{name} (urn:mc:proj:added-00000007) \{path}"),
+    ])
     assert_eq(outcome.exit.to_int(), 0)
     assert_eq(fake.calls, [started, "add_project {\"path\":\"\{path}\"}"])
   }
 }
 
 ///|
+async test "project add passes --title and --caption to the server" {
+  let fake = launcher()
+  let outcome = @command.execute(
+    [
+      "project", "add", "/code/payments", "--title", "Payments Platform", "--caption",
+      "Billing services",
+    ],
+    fake.host(),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(outcome.lines, [
+    Stdout(
+      "Added Payments Platform (urn:mc:proj:added-00000007) /code/payments",
+    ),
+  ])
+  assert_eq(fake.calls, [
+    started, "add_project {\"path\":\"/code/payments\",\"title\":\"Payments Platform\",\"caption\":\"Billing services\"}",
+  ])
+}
+
+///|
 async test "project add says that the folder is in the list" {
-  let fake = launcher(projects=[project(3, "/code/docs")])
+  let fake = launcher(projects=[project("docs-00000003", "/code/docs")])
   let outcome = @command.execute(["project", "add", "/code/docs"], fake.host())
-  assert_eq(outcome.lines, [Stdout("Already in the list: docs (3) /code/docs")])
+  assert_eq(outcome.lines, [
+    Stdout("Already in the list: docs (urn:mc:proj:docs-00000003) /code/docs"),
+  ])
   assert_eq(outcome.exit.to_int(), 0)
   let outcome = @command.execute(
     ["project", "add", "/code/docs", "--format", "jsonl"],
     fake.host(),
   )
-  assert_eq(stderr(outcome), ["Already in the list: docs (3) /code/docs"])
+  assert_eq(stderr(outcome), [
+    "Already in the list: docs (urn:mc:proj:docs-00000003) /code/docs",
+  ])
   assert_eq(records(outcome).length(), 1)
   assert_eq(outcome.exit.to_int(), 0)
 }
@@ -48,7 +75,8 @@ async test "project list shows each project in the order of the list" {
   let fake = launcher(projects=same_names())
   let outcome = @command.execute(["project", "list"], fake.host())
   assert_eq(stdout(outcome), [
-    "3   docs (work)  /work/docs", "4   research     /code/research", "12  docs (home)  /home/docs      Folder not found",
+    "docs-00000003      docs (work)  /work/docs", "research-00000004  research     /code/research",
+    "docs-00000012      docs (home)  /home/docs      Folder not found",
   ])
   assert_eq(stderr(outcome), [])
   assert_eq(outcome.exit.to_int(), 0)
@@ -74,15 +102,25 @@ fn detail_lines(outcome : @command.Outcome) -> Array[String] raise {
 }
 
 ///|
-async test "project show finds an ID, a name, a path and the current folder" {
+async test "project show finds a URN, a short ID, a title, a name, a path and the current folder" {
   let projects = [
-    project(3, "/work/docs", added=1764756672345L, opened=1764756673000L),
-    project(4, "/work/docs/api"),
+    project(
+      "docs-00000003",
+      "/work/docs",
+      title="Docs Hub",
+      caption="Team docs",
+      backend=@app.BackendId::git(),
+      added=1764756672345L,
+      opened=1764756673000L,
+    ),
+    project("api-00000004", "/work/docs/api"),
   ]
   for
     item in [
       ("/", Some("docs")),
-      ("/", Some("3")),
+      ("/", Some("Docs Hub")),
+      ("/", Some("urn:mc:proj:docs-00000003")),
+      ("/", Some("docs-00000003")),
       ("/work", Some("./docs")),
       ("/work/docs/a", Some("..")),
       ("/work/docs", Some(".")),
@@ -95,23 +133,31 @@ async test "project show finds an ID, a name, a path and the current folder" {
     let fake = launcher(projects~)
     let outcome = @command.execute(args, fake.host(working_dir~))
     assert_eq(detail_lines(outcome), [
-      "ID           3", "Name         docs", "Path         /work/docs", "State        Folder found",
+      "ID           urn:mc:proj:docs-00000003", "Title        Docs Hub", "Caption      Team docs",
+      "Name         docs", "Backend      git", "Path         /work/docs", "State        Folder found",
       "Added        2025-12-03T10:11:12.345Z", "Last opened  2025-12-03T10:11:13.000Z",
     ])
     assert_eq(outcome.exit.to_int(), 0)
     // It opens no project, so the time of the last open stays.
-    assert_eq(fake.calls, [started, "list_projects {}"])
+    let expected_calls = match argument {
+      Some(_) => [started, "list_projects {}"]
+      None =>
+        [
+          started, "list_projects {}", "list_workspaces \"urn:mc:proj:docs-00000003\"",
+        ]
+    }
+    assert_eq(fake.calls, expected_calls)
   }
 }
 
 ///|
 async test "project show says that a folder is missing and was never opened" {
-  let projects = [project(3, "/work/old", folder=Missing)]
+  let projects = [project("old-00000003", "/work/old", folder=Missing)]
   let outcome = @command.execute(
     ["project", "show", "old"],
     launcher(projects~).host(),
   )
-  assert_eq(detail_lines(outcome)[3:].to_owned(), [
+  assert_eq(detail_lines(outcome)[5:].to_owned(), [
     "State        Folder not found", "Added        1970-01-01T00:00:00.001Z", "Last opened  never",
   ])
 }
@@ -137,20 +183,36 @@ async test "project show in a folder of no project names the folder" {
 
 ///|
 async test "project remove removes one project" {
-  let projects = [project(3, "/work/docs"), project(4, "/old", folder=Missing)]
+  let projects = [
+    project("docs-00000003", "/work/docs"),
+    project("old-00000004", "/old", folder=Missing),
+  ]
   for
     item in [
-      ("docs", 3, "Removed docs (3) /work/docs. Its files are still there."),
-      ("3", 3, "Removed docs (3) /work/docs. Its files are still there."),
+      (
+        "docs", "urn:mc:proj:docs-00000003", "Removed docs (urn:mc:proj:docs-00000003) /work/docs. Its files are still there.",
+      ),
+      (
+        "urn:mc:proj:docs-00000003", "urn:mc:proj:docs-00000003", "Removed docs (urn:mc:proj:docs-00000003) /work/docs. Its files are still there.",
+      ),
+      (
+        "docs-00000003", "urn:mc:proj:docs-00000003", "Removed docs (urn:mc:proj:docs-00000003) /work/docs. Its files are still there.",
+      ),
       // The folder does not exist, so it has no files.
-      ("/old", 4, "Removed old (4) /old"),
+      (
+        "/old", "urn:mc:proj:old-00000004", "Removed old (urn:mc:proj:old-00000004) /old",
+      ),
     ] {
     let (argument, id, text) = item
     let fake = launcher(projects~)
     let outcome = @command.execute(["project", "remove", argument], fake.host())
     assert_eq(outcome.lines, [Stdout(text)])
     assert_eq(outcome.exit.to_int(), 0)
-    assert_eq(fake.calls, [started, "list_projects {}", "remove_project \{id}"])
+    assert_eq(fake.calls, [
+      started,
+      "list_projects {}",
+      "remove_project \"\{id}\"",
+    ])
   }
 }
 
@@ -175,7 +237,7 @@ async test "a name of two projects changes nothing and shows both" {
     let outcome = @command.execute(["project", verb, "docs"], fake.host())
     assert_eq(outcome.lines, [
       Stderr(
-        "mission-control: 2 projects have the name 'docs'. Use the ID or the path:\n  3   /work/docs\n  12  /home/docs",
+        "mission-control: 2 projects match 'docs'. Use the ID or the path:\n  urn:mc:proj:docs-00000003  /work/docs\n  urn:mc:proj:docs-00000012  /home/docs",
       ),
     ])
     assert_eq(outcome.exit.to_int(), 1)
@@ -186,7 +248,8 @@ async test "a name of two projects changes nothing and shows both" {
 ///|
 async test "an argument without a project is named as the user typed it" {
   for verb in ["show", "remove"] {
-    for argument in ["nope", "99", "0", "99999999999", "./docs", "..", ""] {
+    for
+      argument in ["nope", "urn:mc:proj:nope-00000099", "0", "./docs", "..", ""] {
       let fake = launcher(projects=same_names())
       let outcome = @command.execute(["project", verb, argument], fake.host())
       assert_eq(outcome.lines, [
@@ -239,9 +302,11 @@ async test "a project command uses the instance and says each failure of a start
 
 ///|
 async test "a project command says that the server has another version" {
-  let fake = launcher(server=info(version="0.0.9"), projects=[project(3, "/a")])
+  let fake = launcher(server=info(version="0.0.9"), projects=[
+    project("a-00000003", "/a"),
+  ])
   let outcome = @command.execute(["project", "list"], fake.host())
-  assert_eq(stdout(outcome), ["3  a  /a"])
+  assert_eq(stdout(outcome), ["a-00000003  a  /a"])
   assert_eq(stderr(outcome), [
     "0.0.9 is running. To use \{own}: mission-control stop, then mission-control web.",
   ])
@@ -251,8 +316,14 @@ async test "a project command says that the server has another version" {
 ///|
 async test "the project commands write records" {
   let projects = [
-    project(3, "/work/docs", added=5L, opened=6L),
-    project(4, "/old", folder=Missing),
+    project(
+      "docs-00000003",
+      "/work/docs",
+      caption="Team docs",
+      added=5L,
+      opened=6L,
+    ),
+    project("old-00000004", "/old", folder=Missing),
   ]
   let run = async fn(args : Array[String]) -> Array[@output.Record] {
     let outcome = @command.execute(
@@ -264,16 +335,22 @@ async test "the project commands write records" {
     records(outcome)
   }
   let docs : @output.Record = Project({
-    id: @app.ProjectId(3),
+    id: pid("docs-00000003"),
+    title: @app.ProjectTitle("docs"),
+    caption: Some(@app.ProjectCaption("Team docs")),
     name: "docs",
+    backend: @app.BackendId::folder(),
     path: "/work/docs",
     folder: Present,
     added: @app.UnixMillis(5L),
     opened: Some(@app.UnixMillis(6L)),
   })
   let old : @output.Record = Project({
-    id: @app.ProjectId(4),
+    id: pid("old-00000004"),
+    title: @app.ProjectTitle("old"),
+    caption: None,
     name: "old",
+    backend: @app.BackendId::folder(),
     path: "/old",
     folder: Missing,
     added: @app.UnixMillis(1L),
@@ -282,10 +359,14 @@ async test "the project commands write records" {
   assert_eq(run(["list"]), [docs, old])
   assert_eq(run(["show", "docs"]), [docs])
   assert_eq(run(["remove", "docs"]), [
-    ProjectRemoved({ id: @app.ProjectId(3), name: "docs", path: "/work/docs", }),
+    ProjectRemoved({
+      id: pid("docs-00000003"),
+      name: "docs",
+      path: "/work/docs",
+    }),
   ])
   guard run(["add", "/new"]) is [Project(added)] else { fail("no project") }
-  assert_eq((added.id.to_int(), added.path), (7, "/new"))
+  assert_eq((added.id, added.path), (pid("added-00000007"), "/new"))
 }
 
 ///|
@@ -295,14 +376,17 @@ async test "the error record of an ambiguous name has each match" {
     launcher(projects=same_names()).host(),
   )
   guard records(outcome) is [Error(error)] else { fail("no error record") }
-  for text in ["3 ", "/work/docs", "12 ", "/home/docs"] {
+  for
+    text in [
+      "urn:mc:proj:docs-00000003", "/work/docs", "urn:mc:proj:docs-00000012", "/home/docs",
+    ] {
     assert_true(error.message.contains(text))
   }
 }
 
 ///|
 async test "the project commands run on Windows with Windows paths" {
-  let projects = [project(3, "C:\\code\\docs")]
+  let projects = [project("docs-00000003", "C:\\code\\docs")]
   let run = async fn(
     args : Array[String],
     working_dir : String,
@@ -325,7 +409,8 @@ async test "the project commands run on Windows with Windows paths" {
       (["show", "Docs"], "D:\\"),
       (["show"], "c:\\code\\docs\\a"),
       // The current folder is not a path that a project can have.
-      (["show", "3"], "/"),
+      (["show", "urn:mc:proj:docs-00000003"], "/"),
+      (["show", "docs-00000003"], "/"),
       (["show", "docs"], "/"),
       (["show", "C:\\code\\docs"], "/"),
     ] {
@@ -367,6 +452,10 @@ async test "the help of each project command has its arguments and options" {
     for word in [item.1, "--instance", "--format"] {
       assert_true(text.contains(word), msg="\{item.0}: \{word}")
     }
+    if item.0 == "add" {
+      assert_true(text.contains("--title"))
+      assert_true(text.contains("--caption"))
+    }
     assert_eq(outcome.exit.to_int(), 0)
     assert_eq(fake.calls, [])
   }
@@ -398,18 +487,18 @@ fn FakeLauncher::linked_host(
 ///|
 async test "a command finds a project through a link" {
   let projects = [
-    project(3, "/code/docs"),
-    project(4, "/link/old"),
-    project(5, "/other", opened=9L),
+    project("docs-00000003", "/code/docs"),
+    project("old-00000004", "/link/old"),
+    project("other-00000005", "/other", opened=9L),
   ]
   for
     item in [
-      (["show", "/link/docs"], "/", 3),
-      (["show", "docs/a/.."], "/link", 3),
-      (["show", "."], "/link/docs", 3),
-      (["show"], "/link/docs/a", 3),
+      (["show", "/link/docs"], "/", "urn:mc:proj:docs-00000003"),
+      (["show", "docs/a/.."], "/link", "urn:mc:proj:docs-00000003"),
+      (["show", "."], "/link/docs", "urn:mc:proj:docs-00000003"),
+      (["show"], "/link/docs/a", "urn:mc:proj:docs-00000003"),
       // The path as the list shows it wins, also when a link is there now.
-      (["show", "/link/old"], "/", 4),
+      (["show", "/link/old"], "/", "urn:mc:proj:old-00000004"),
     ] {
     let (args, working_dir, id) = item
     let outcome = @command.execute(
@@ -425,11 +514,14 @@ async test "a command finds a project through a link" {
     fake.linked_host("/"),
   )
   assert_eq(outcome.exit.to_int(), 0)
-  assert_eq(fake.calls.last(), Some("remove_project 3"))
+  assert_eq(
+    fake.calls.last(),
+    Some("remove_project \"urn:mc:proj:docs-00000003\""),
+  )
   let fake = launcher(projects~)
   @command.execute(["web", "--no-open"], fake.linked_host("/link/docs"))
   |> ignore
-  assert_eq(fake.calls[2], "open_project 3")
+  assert_eq(fake.calls[2], "open_project \"urn:mc:proj:docs-00000003\"")
 }
 
 ///|
@@ -447,7 +539,9 @@ async test "a message has the path of the user and not the real one" {
     ] {
     let outcome = @command.execute(
       ["project", ..item.0],
-      launcher(projects=[project(3, "/code/docs")]).linked_host("/link/no"),
+      launcher(projects=[project("docs-00000003", "/code/docs")]).linked_host(
+        "/link/no",
+      ),
     )
     assert_eq(outcome.lines, [Stderr("mission-control: \{item.1}")])
   }
@@ -457,12 +551,13 @@ async test "a message has the path of the user and not the real one" {
 /// The folder can be on a network share that is off, so a command reads it only when it
 /// must.
 async test "a command asks for a real path only for a path that is not in the list" {
-  let projects = [project(3, "/code/docs")]
+  let projects = [project("docs-00000003", "/code/docs")]
   for
     item in [
       (["list"], []),
       (["add", "/link/docs"], []),
-      (["show", "3"], []),
+      (["show", "urn:mc:proj:docs-00000003"], []),
+      (["show", "docs-00000003"], []),
       (["show", "docs"], []),
       (["show", "/code/docs"], []),
       (["show", "/nope"], ["/nope"]),

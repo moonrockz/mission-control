@@ -81,13 +81,43 @@ fn Host::working_folder(self : Host) -> @core.FolderPath? {
 }
 
 ///|
-/// The nearest project that contains the working directory.
-async fn Host::current_project(
+/// The nearest project (and matched workspace ID when inside a repository checkout)
+/// that contains the working directory, checking linked worktrees for VCS projects.
+async fn Host::current_project_target(
   self : Host,
+  server : ServerInfo,
   projects : ArrayView[@app.Project],
-) -> @app.Project? noraise {
-  guard self.working_folder() is Some(current) else { return None }
-  @core.nearest_project(projects, (self.real_folder)(current))
+) -> (@app.Project, @app.WorkspaceId?)? raise LaunchFailure {
+  guard self.working_folder() is Some(raw_current) else { return None }
+  let current = (self.real_folder)(raw_current)
+  let mut best : (@app.Project, @app.WorkspaceId?, Int32)? = None
+  let folder_backend = @app.BackendId::folder()
+  for project in projects {
+    if project.backend != folder_backend {
+      let result = self.call(server, @app.list_workspaces, project.id)
+      if result is Populated(set) &&
+        nearest_workspace_in_set(set, current) is Some((ws, depth)) {
+        match best {
+          None => best = Some((project, Some(ws.id), depth))
+          Some((_, _, best_depth)) if depth > best_depth =>
+            best = Some((project, Some(ws.id), depth))
+          _ => ()
+        }
+      }
+    }
+  }
+  if @core.nearest_project(projects, current) is Some(project) {
+    let depth = project.path.length()
+    let should_use = match best {
+      None => true
+      Some((best_project, _, best_depth)) =>
+        best_project.id != project.id && depth > best_depth
+    }
+    if should_use {
+      best = Some((project, None, depth))
+    }
+  }
+  best.map(found => (found.0, found.1))
 }
 
 ///|
@@ -146,29 +176,51 @@ async fn Host::starts(self : Host) -> Unit noraise {
 }
 
 ///|
-/// Opens the project for a new view, and gives its ID: the folder that the user gave,
-/// the nearest project of the current folder, or the project that the user opened last.
+/// Opens the project (and matched workspace when inside or passing a checkout root)
+/// for a new view, and gives its project ID: the folder that the user gave, the nearest
+/// project/workspace of the current folder, or the project that the user opened last.
 async fn Host::open_project(
   self : Host,
   server : ServerInfo,
   folder : @core.FolderPath?,
 ) -> @app.ProjectId? raise LaunchFailure {
-  let project = match folder {
+  let target : (@app.ProjectId, @app.WorkspaceId?)? = match folder {
     Some(folder) => {
-      let request = @app.AddProject::{ path: folder.to_string(), }
-      Some(self.call(server, @app.add_project, request).project)
+      let request = @app.AddProject::{
+        path: folder.to_string(),
+        title: None,
+        caption: None,
+      }
+      let added = self.call(server, @app.add_project, request)
+      let ws = match added.target {
+        WorkspaceRoot(ws_id) => Some(ws_id)
+        RepositoryOnly => None
+      }
+      Some((added.project.id, ws))
     }
     None => {
       let projects = self.call(server, @app.list_projects, @proton_contract.EmptyRequest::{
       })
-      match self.current_project(projects) {
-        Some(project) => Some(project)
-        None => @core.last_opened(projects)
+      match self.current_project_target(server, projects) {
+        Some((project, ws)) => Some((project.id, ws))
+        None => @core.last_opened(projects).map(project => (project.id, None))
       }
     }
   }
-  guard project is Some(project) else { return None }
-  Some(self.call(server, @app.open_project, project.id).id)
+  match target {
+    None => None
+    Some((project_id, Some(workspace_id))) => {
+      ignore(
+        self.call(server, @app.open_workspace, {
+          project: project_id,
+          workspace: workspace_id,
+        }),
+      )
+      Some(project_id)
+    }
+    Some((project_id, None)) =>
+      Some(self.call(server, @app.open_project, project_id).id)
+  }
 }
 
 ///|
@@ -270,7 +322,11 @@ async fn desktop(
     })
     let project = match folder {
       Some(folder) => {
-        let request = @app.AddProject::{ path: folder.to_string(), }
+        let request = @app.AddProject::{
+          path: folder.to_string(),
+          title: None,
+          caption: None,
+        }
         Some(host.call(server, @app.add_project, request).project.id)
       }
       None => None

@@ -26,9 +26,8 @@
       "x-since": "0.1.0"
     },
     "project": {
-      "description": "The ID of the project of the folder that the user gave.",
-      "type": "integer",
-      "minimum": 1,
+      "description": "The URN identifier of the project of the folder that the user gave.",
+      "type": "string",
       "x-since": "0.1.0"
     }
   }

@@ -248,8 +248,9 @@ test "an action of the palette closes it and does the same as its control" {
     let control = connected_view()
     let palette = connected_view()
     for view in [control, palette] {
-      view.send(HashChanged(Some(id(1))))
+      view.send(HashChanged(ProjectRoute(id(1))))
       view.reply("open_project", project(1, "/code/research"))
+      ignore(view.take("list_workspaces"))
     }
     palette.send(PaletteOpened)
     palette.take_page() |> ignore
@@ -400,7 +401,7 @@ test "Enter runs the selected action, also before the page shows the new text" {
   view.send(PaletteTyped("docs"))
   view.send(PaletteEntered(seen~))
   assert_eq(view.model.dialog, NoDialog)
-  assert_eq(view.model.open, Some(id(2)))
+  assert_eq(view.model.open_id(), Some(id(2)))
   // The second Enter in the same frame.
   view.take_page() |> ignore
   view.send(PaletteEntered(seen~))
@@ -408,7 +409,9 @@ test "Enter runs the selected action, also before the page shows the new text" {
   view.send(PaletteOpened)
   view.send(PaletteTyped("delete"))
   view.enter()
-  assert_eq(view.waiting(), ["app:open_project", "app:remove_project"])
+  assert_eq(view.waiting(), [
+    "app:open_project", "app:list_workspaces", "app:remove_project",
+  ])
 }
 
 ///|
@@ -442,7 +445,7 @@ test "the selection stays with its action when the list changes" {
   assert_eq(view.selected(), Some(docs))
   // The rows of the sidebar also have a new order.
   assert_eq(view.take_page(), [KeepFocus, ShowEntry(docs)])
-  view.send(HashChanged(Some(id(1))))
+  view.send(HashChanged(ProjectRoute(id(1))))
   assert_eq(view.selected(), Some(docs))
   // A short loss of the connection.
   view.send(ConnectionChanged(Reconnecting))
@@ -450,7 +453,7 @@ test "the selection stays with its action when the list changes" {
   assert_eq(view.selected(), Some(docs))
   view.send(PaletteMoved(Up))
   view.enter()
-  assert_eq(view.model.open, Some(id(5)))
+  assert_eq(view.model.open_id(), Some(id(5)))
 }
 
 ///|
@@ -474,17 +477,18 @@ test "Enter for an action that went away runs no other action" {
   assert_eq(view.selected(), Some(OpenId(id(1))))
   // The page still shows the old list.
   view.send(PaletteEntered(seen~))
-  assert_eq(view.model.open, None)
+  assert_eq(view.model.open_id(), None)
   assert_eq(view.selected(), Some(OpenId(id(1))))
   // The page shows the new selection.
   view.enter()
-  assert_eq(view.model.open, Some(id(1)))
+  assert_eq(view.model.open_id(), Some(id(1)))
 }
 
 ///|
 test "Enter never removes a project that came after the last look at the page" {
   let view = connected_view()
-  view.send(HashChanged(Some(id(1))))
+  view.send(HashChanged(ProjectRoute(id(1))))
+  ignore(view.take("list_workspaces"))
   view.send(PaletteOpened)
   view.send(PaletteTyped("remove"))
   assert_eq(view.selected(), Some(RemoveId(id(1))))
@@ -492,12 +496,13 @@ test "Enter never removes a project that came after the last look at the page" {
   view.send(ProjectShown({ project: id(2), surface: Browser, }))
   assert_eq(view.selected(), Some(RemoveId(id(2))))
   view.take("open_project") |> ignore
+  view.take("list_workspaces") |> ignore
   view.send(PaletteEntered(seen~))
   assert_eq(view.waiting(), [])
   // The entry has the name of the other project now.
   view.enter()
   assert_eq(view.waiting(), ["app:remove_project"])
-  assert_true(view.take("remove_project").request.contains("2"))
+  assert_true(view.take("remove_project").request.contains("p-00000002"))
 }
 
 ///|
@@ -510,7 +515,7 @@ test "the first result that comes is selected, and needs a new look" {
   view.send(ProjectsListed([project(7, "/home/notes")]))
   assert_eq(view.selected(), Some(OpenId(id(7))))
   view.send(PaletteEntered(seen~))
-  assert_eq(view.model.open, None)
+  assert_eq(view.model.open_id(), None)
 }
 
 ///|
@@ -539,19 +544,20 @@ test "a change that the page does not show keeps the place of the list" {
   }
   // Enter is for what the page shows.
   view.send(PaletteEntered(seen~))
-  assert_eq(view.model.open, None)
+  assert_eq(view.model.open_id(), None)
   view.send(ProjectsListed([project(1, "/code/research"), opened]))
   view.send(PaletteEntered(seen~))
-  assert_eq(view.model.open, Some(id(2)))
+  assert_eq(view.model.open_id(), Some(id(2)))
 }
 
 ///|
 test "each entry has its own element" {
   let view = connected_view()
-  view.send(HashChanged(Some(id(1))))
+  view.send(HashChanged(ProjectRoute(id(1))))
   assert_eq(actions(view.model).map(action => action.id().element()), [
-    "palette-open-1", "palette-open-2", "palette-add", "palette-remove-1", "palette-perspective-plan",
-    "palette-perspective-build", "palette-perspective-review", "palette-nav-back",
-    "palette-nav-forward", "palette-settings", "palette-primary-sidebar", "palette-stop",
+    "palette-open-p-00000001", "palette-open-p-00000002", "palette-add", "palette-remove-p-00000001",
+    "palette-perspective-plan", "palette-perspective-build", "palette-perspective-review",
+    "palette-nav-back", "palette-nav-forward", "palette-settings", "palette-primary-sidebar",
+    "palette-stop",
   ])
 }

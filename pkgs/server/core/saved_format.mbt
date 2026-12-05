@@ -17,7 +17,14 @@ impl @json.FromJson for SavedFormat with fn from_json(json, path) {
     number == number.floor() {
     return { format: project_largest_int, }
   }
-  let format : Int32 = project_file_field(json, path, "format")
+  let format : Int32 = match json {
+    Object(fields) =>
+      match fields.get("format") {
+        None | Some(Null) => raise path.error("the field \"format\" is missing")
+        Some(value) => @json.from_json(value, path=path.add_key("format"))
+      }
+    _ => raise path.error("expected an object")
+  }
   guard format >= 1 else {
     raise path.add_key("format").error("the format \{format} is less than 1")
   }

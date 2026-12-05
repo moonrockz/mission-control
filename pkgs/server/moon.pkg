@@ -2,6 +2,7 @@ import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-server/backends/git",
   "moonrockz/mission-control-server/ui",
   "moonbit-community/proton_contract",
   "moonrockz/signalr",
@@ -23,11 +24,11 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/core/string",
 }
 
 import {
   "moonbitlang/async/websocket",
+  "moonbitlang/core/string",
 } for "wbtest"
 
 // Native and wasm only: the server reads and writes files with

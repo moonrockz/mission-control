@@ -227,16 +227,20 @@ test "law: each added folder has exactly one entry" {
 }
 
 ///|
-test "law: an ID is for one project only" {
+test "law: deterministic URN IDs match the same folder and separate distinct folders" {
   for_all_lists(
     (s, step, _, label) => {
       for i, id in step.issued {
-        s
-        .expect(
-          step.issued.iter().drop(i + 1).contains(id),
-          label="\{label}: ID \{id.to_int()} again",
-        )
-        .to_equal(false)
+        let folder = step.issued_folders[i]
+        for j in (i + 1)..<step.issued.length() {
+          let same_folder = step.issued_folders[j] == folder
+          s
+          .expect(
+            step.issued[j] == id,
+            label="\{label}: ID \{id.to_string()} vs \{step.issued[j].to_string()}",
+          )
+          .to_equal(same_folder)
+        }
       }
     },
     seed=4002,

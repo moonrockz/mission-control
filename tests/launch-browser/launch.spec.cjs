@@ -30,6 +30,11 @@ const test = base.extend({
       return done.stdout.trim();
     };
     const instance = path.join(root, "base", "instances", "review-42");
+    const runGit = (cwd, ...args) => {
+      const done = spawnSync("git", args, { cwd, env, windowsHide: true, encoding: "utf8", timeout: 20_000 });
+      if (done.status !== 0) throw new Error(`git ${args.join(" ")} failed:\n${done.stdout}${done.stderr}`);
+      return done.stdout.trim();
+    };
     const machine = {
       run,
       // Makes a folder in the folder of the test.
@@ -37,6 +42,42 @@ const test = base.extend({
         const folder = path.join(root, "code", name);
         fs.mkdirSync(folder, { recursive: true });
         return folder;
+      },
+      // Initializes a Git repository with one commit on main.
+      gitRepo: name => {
+        const folder = machine.folder(name);
+        runGit(folder, "init", "-b", "main");
+        runGit(folder, "config", "user.email", "test@example.com");
+        runGit(folder, "config", "user.name", "Test User");
+        fs.writeFileSync(path.join(folder, "README.md"), `# ${name}\n`);
+        runGit(folder, "add", "README.md");
+        runGit(folder, "commit", "-m", "initial");
+        return folder;
+      },
+      // Attaches a linked Git worktree on a new branch.
+      gitWorktree: (repoFolder, name, branch) => {
+        const wt = path.join(root, "worktrees", name);
+        fs.mkdirSync(path.dirname(wt), { recursive: true });
+        runGit(repoFolder, "worktree", "add", "-b", branch, wt);
+        return wt;
+      },
+      // Initializes a bare Git repository with zero worktrees.
+      bareGitRepo: name => {
+        const folder = machine.folder(name);
+        runGit(folder, "init", "--bare");
+        return folder;
+      },
+      // Lists all projects from the server as parsed JSONL project records.
+      projects: () => {
+        const out = run("project", "list", "--format", "jsonl");
+        if (!out) return [];
+        return out.split("\n").filter(Boolean).map(line => JSON.parse(line).project);
+      },
+      // Returns the deterministic URN ID of a listed project by name or title.
+      projectId: name => {
+        const found = machine.projects().find(p => p.name === name || p.title === name);
+        if (!found) throw new Error(`project '${name}' not found in list`);
+        return found.id;
       },
       // Adds folders to the list, and gives a link of the server.
       link: (...names) => {
@@ -132,7 +173,7 @@ test("a user opens a link, works with projects, and stops and starts the server"
 
   // A second view has its own project.
   const other = await page.context().newPage();
-  await open(other, `${origin}/`, "#/projects/1");
+  await open(other, `${origin}/`, `#/projects/${machine.projectId("a b&c#d%20+é")}`);
   await openPalette(page);
   await page.keyboard.type("resea");
   await page.keyboard.press("Enter");
@@ -165,7 +206,8 @@ test("a user opens a link, works with projects, and stops and starts the server"
 });
 
 test("text and Enter in the palette need no wait", async ({ page, machine }) => {
-  await open(page, machine.link("alpha", "beta", "gamma"), "#/projects/1");
+  const link = machine.link("alpha", "beta", "gamma");
+  await open(page, link, `#/projects/${machine.projectId("alpha")}`);
   await title(page, "alpha");
   await openPalette(page);
   // All events are in one task, so the page cannot show the result before Enter.
@@ -224,12 +266,12 @@ test("the selection stays when the projects change", async ({ page, machine }) =
 
 test("an action of the palette has the project that the user sees", async ({ page, machine }) => {
   const link = machine.link("alpha", "beta", "gamma");
-  await open(page, link, "#/projects/1");
+  await open(page, link, `#/projects/${machine.projectId("alpha")}`);
   await title(page, "alpha");
   await openPalette(page);
   await page.keyboard.type("remove");
   await expect(selected(page)).toContainText("alpha");
-  await machine.show(new URL(link).port, 2);
+  await machine.show(new URL(link).port, machine.projectId("beta"));
   await expect(selected(page)).toContainText("beta");
   await page.keyboard.press("Enter");
   await expect(row(page, /^beta/)).toHaveCount(0);
@@ -238,12 +280,13 @@ test("an action of the palette has the project that the user sees", async ({ pag
 
 test("a change between the press and the release of the mouse runs no other action", async ({ page, machine }) => {
   const link = machine.link("alpha", "beta", "gamma");
-  await open(page, link, "#/projects/1");
+  const betaId = machine.projectId("beta");
+  await open(page, link, `#/projects/${machine.projectId("alpha")}`);
   await title(page, "alpha");
 
   // The button of the main area has another project.
   await press(page, remove(page));
-  await machine.show(new URL(link).port, 2);
+  await machine.show(new URL(link).port, betaId);
   await title(page, "beta");
   await page.mouse.up();
 
@@ -258,7 +301,7 @@ test("a change between the press and the release of the mouse runs no other acti
   // A call to the server has an end before this one, so nothing was removed or opened.
   machine.run("project", "add", machine.folder("delta"));
   await expect(page.getByRole("option", { name: /delta/ })).toBeVisible();
-  expect(new URL(page.url()).hash).toBe("#/projects/2");
+  expect(new URL(page.url()).hash).toBe(`#/projects/${betaId}`);
   expect(machine.run("project", "list").split("\n").map(line => line.split(/ +/)[1])).toEqual([
     "beta",
     "gamma",
@@ -312,7 +355,8 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
 });
 
 test("a user flows across Plan, Build, Review, Back/Forward, and Settings with the Mockup chip", async ({ page, machine }) => {
-  await open(page, machine.link("payments-platform"), "#/projects/1");
+  const link = machine.link("payments-platform");
+  await open(page, link, `#/projects/${machine.projectId("payments-platform")}`);
   await title(page, "payments-platform");
 
   // The status bar identifies preview mockup data.
@@ -370,4 +414,62 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings with t
   await connected(page);
   await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-scheme", "warm-editorial");
   await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "light");
+});
+
+test("live Git worktree workspaces expand in sidebar, switch via URN hash, and recover from missing workspace hash", async ({ page, machine }) => {
+  const repo = machine.gitRepo("payments");
+  const billingWt = machine.gitWorktree(repo, "payments-billing", "feat/billing");
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("payments");
+  const workspaces = machine
+    .run("workspace", "list", "payments", "--format", "jsonl")
+    .split("\n")
+    .filter(Boolean)
+    .map(line => JSON.parse(line).workspace);
+  expect(workspaces.length).toBe(2);
+  const mainWs = workspaces.find(w => w.position.line === "main");
+  const billingWs = workspaces.find(w => w.position.line === "feat/billing");
+  expect(mainWs).toBeTruthy();
+  expect(billingWs).toBeTruthy();
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "payments");
+
+  // Multi-workspace project expands nested peer workspace rows in the sidebar.
+  await expect(row(page, /payments-billing.*feat\/billing/)).toBeVisible();
+  await row(page, /payments-billing.*feat\/billing/).click();
+
+  // Selecting the peer workspace updates the URL hash and active workspace details.
+  await expect(page).toHaveURL(new RegExp(`#/projects/${projId}/workspaces/${billingWs.id}$`));
+  await expect(page.getByRole("main")).toContainText(billingWt);
+
+  // Reloading preserves the selected peer workspace from the URN hash.
+  await page.reload();
+  await connected(page);
+  await expect(page.getByRole("main")).toContainText("feat/billing");
+  await expect(page.getByRole("main")).toContainText(billingWt);
+
+  // Hash naming a missing workspace falls back to the default workspace and replaces hash.
+  await page.evaluate(
+    hash => (location.hash = hash),
+    `#/projects/${projId}/workspaces/urn:mc:ws:missing-00000000`,
+  );
+  await expect(page).toHaveURL(new RegExp(`#/projects/${projId}/workspaces/${billingWs.id}$`));
+});
+
+test("bare Git repository shows guided empty-workspace state and keeps Settings accessible", async ({ page, machine }) => {
+  const bare = machine.bareGitRepo("bare.git");
+  machine.run("project", "add", bare);
+  const projId = machine.projectId("bare");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "bare");
+  await expect(page.getByText("This repository has no attached workspaces yet.")).toBeVisible();
+  await expect(page.getByText(/git worktree add/)).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "Activity perspective" })).toHaveCount(0);
+
+  // Settings remains accessible from the top bar.
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
 });

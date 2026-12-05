@@ -53,6 +53,7 @@ async fn with_case(
         @contracts.Version::Version("1.2.3"),
         @core.ProjectList::empty(),
         states=FolderStates(group, check=folder => checks.check(folder), limit~),
+        machine=FakeMachine::FakeMachine() as &Machine,
         publish=(name, payload) => events.push((name, payload)),
         has_view=surface => views.contains(surface),
         stop=() => stops.val += 1,
@@ -96,7 +97,7 @@ async fn[Req : ToJson, Res : @json.FromJson] Case::call(
 
 ///|
 async fn Case::add(self : Case, path : String) -> @app.AddedProject {
-  self.call(@app.add_project, { path, })
+  self.call(@app.add_project, { path, title: None, caption: None, })
 }
 
 ///|
@@ -149,17 +150,27 @@ async test "app_info gives the instance and the version" {
 async test "add_project saves the canonical path and publishes the list one time" {
   with_case(async fn(case) {
     let docs = case.make("docs")
+    let docs_path = @core.FolderPath::FolderPath(docs, test_platform())
     let added = case.add(docs + "/../docs/")
+    let expected_id = @core.project_id_of(Folder(docs_path))
+    let expected_ws = @core.workspace_id_of(docs_path)
     let project : @app.Project = {
-      id: @app.ProjectId::ProjectId(1),
+      id: expected_id,
       name: "docs",
+      title: @app.ProjectTitle::ProjectTitle("docs"),
+      caption: None,
       parent: None,
       path: docs,
+      backend: @app.BackendId::folder(),
       folder: Present,
       added: millis(1000L),
       opened: None,
     }
-    assert_eq(added, { project, addition: New, })
+    assert_eq(added, {
+      project,
+      addition: New,
+      target: WorkspaceRoot(expected_ws),
+    })
     assert_eq(case.list(), [project])
     assert_eq(case.saved().describe(_ => Present), [project])
     assert_eq(case.events, [("projects_changed", ToJson::to_json([project]))])
@@ -175,7 +186,11 @@ async test "a listed folder changes nothing" {
     // Without the file, a write is easy to see.
     @fs.remove(case.file)
     let again = case.add(docs + "/")
-    assert_eq(again, { project: first.project, addition: AlreadyListed, })
+    assert_eq(again, {
+      project: first.project,
+      addition: AlreadyListed,
+      target: first.target,
+    })
     assert_eq(case.events.length(), 0)
     assert_false(@fs.exists(case.file))
     assert_eq(case.list().length(), 1)
@@ -226,8 +241,8 @@ async test "remove_project gives the project and keeps the folder and its files"
     assert_eq(case.saved().entries().length(), 0)
     assert_eq(case.events, [("projects_changed", Json::array([]))])
     assert_eq(@fs.read_file(note).text(), "# Note")
-    // A new project does not get the ID of the removed one.
-    assert_eq(case.add(docs).project.id.to_int(), 2)
+    // Removing and re-adding the same folder preserves its deterministic URN ID.
+    assert_eq(case.add(docs).project.id, added.id)
   })
 }
 
@@ -274,8 +289,8 @@ async test "an unknown project is a refusal" {
   with_case(async fn(case) {
     case.add(case.make("docs")) |> ignore
     case.events.clear()
-    let id = @app.ProjectId::ProjectId(9)
-    let text = "No project has the ID 9."
+    let id = @app.ProjectId::ProjectId("urn:mc:proj:missing-00000009")
+    let text = "No project has the ID urn:mc:proj:missing-00000009."
     assert_eq(
       refusal_of(async fn() { case.call(@app.open_project, id) |> ignore }),
       text,
@@ -351,10 +366,8 @@ async test "a request with the wrong shape is a bad request" {
     assert_true(wrong_path.contains("/path"), msg=wrong_path)
     let no_path = bad_request_of(case, "add_project", {})
     assert_true(no_path.contains("path"), msg=no_path)
-    assert_eq(
-      bad_request_of(case, "open_project", 0),
-      "the project ID 0 is less than 1",
-    )
+    let bad_id = bad_request_of(case, "open_project", "not-a-urn")
+    assert_true(bad_id.contains("urn:mc:proj:"), msg=bad_id)
     let no_object = bad_request_of(case, "list_projects", "x")
     assert_true(no_object.length() > 0)
     assert_eq(case.events.length(), 0)
@@ -379,10 +392,7 @@ async test "calls at the same time keep each project" {
       texts
     }
     assert_eq(sorted(projects.map(project => project.path)), sorted(paths))
-    assert_eq(
-      projects.map(project => project.id.to_int()),
-      Array::makei(20, i => i + 1),
-    )
+    assert_eq(projects.length(), 20)
     assert_eq(case.saved().describe(_ => Present), projects)
     // Each event has one more project, and the last one has the complete list.
     assert_eq(case.events.length(), 20)
@@ -408,7 +418,9 @@ async test "a write that fails changes nothing and names the file" {
     assert_eq(case.list().length(), 0)
     assert_eq(case.events.length(), 0)
     @fs.rmdir(case.file)
-    assert_eq(case.add(docs).project.id.to_int(), 1)
+    assert_true(
+      case.add(docs).project.id.to_string().has_prefix("urn:mc:proj:docs-"),
+    )
     assert_eq(case.event_names(), ["projects_changed"])
   })
 }
@@ -438,7 +450,7 @@ async test "a cancelled call leaves the list, the file and the event equal" {
     }
     assert_true(cancelled > 0)
     assert_eq(names_in(below(case.folder, "home/instances/dev")), [
-      "projects.json",
+      "projects.toml",
     ])
   })
 }
@@ -491,9 +503,8 @@ async test "a folder that does not answer stops no project command" {
   with_case(limit=Duration(200), async fn(case) {
     let docs = case.make("docs")
     let held = case.make("held")
-    for path in [docs, held] {
-      case.add(path) |> ignore
-    }
+    case.add(docs) |> ignore
+    let held_id = case.add(held).project.id
     case.checks.held.insert(held)
     let mut states = []
     let time = time_of(async fn() {
@@ -504,7 +515,7 @@ async test "a folder that does not answer stops no project command" {
     let new = case.make("new")
     let time = time_of(async fn() {
       assert_eq(case.add(new).project.folder, Present)
-      let removed = case.call(@app.remove_project, @app.ProjectId::ProjectId(2))
+      let removed = case.call(@app.remove_project, held_id)
       assert_eq(removed.path, held)
       assert_eq(removed.folder, Missing)
     })
@@ -609,6 +620,7 @@ async test "the first event has the state of each folder in a saved list" {
         case.app.version,
         case.saved(),
         states=FolderStates(group, check=folder_state),
+        machine=FakeMachine::FakeMachine() as &Machine,
         publish=(name, payload) => events.push((name, payload)),
         has_view=_ => false,
         stop=() => (),
@@ -639,6 +651,7 @@ async test "no folder state is read while a call changes the list" {
           lock.release()
           folder_state(folder)
         }),
+        machine=FakeMachine::FakeMachine() as &Machine,
         publish=(_, _) => (),
         has_view=_ => false,
         stop=() => (),
@@ -648,19 +661,200 @@ async test "no folder state is read while a call changes the list" {
       let call = async fn(name : String, request : Json) {
         app.call(name, request).stringify()
       }
-      for path in paths {
-        call("add_project", { "path": Json::string(path) }) |> ignore
-      }
+      let added : @app.AddedProject = @json.from_json(
+        app.call("add_project", { "path": Json::string(paths[0]) }),
+      )
+      call("add_project", { "path": Json::string(paths[1]) }) |> ignore
+      let first_id = added.project.id.to_json()
       for
         answer in [
           call("list_projects", Json::empty_object()),
-          call("open_project", 1),
-          call("show_project", { "project": 1, "surface": "browser" }),
-          call("remove_project", 1),
+          call("open_project", first_id),
+          call("show_project", { "project": first_id, "surface": "browser" }),
+          call("remove_project", first_id),
         ] {
         assert_false(answer.contains("missing"), msg=answer)
       }
     })
     assert_true(reads > 0)
+  })
+}
+
+///|
+async test "open_workspace refreshes unknown folders after restart before publishing" {
+  with_case(async fn(case) {
+    let docs = case.make("docs")
+    let notes = case.make("notes")
+    let docs_added = case.add(docs)
+    case.add(notes) |> ignore
+    guard docs_added.target is WorkspaceRoot(docs_ws) else {
+      fail("expected workspace root target")
+    }
+    let events : Array[(String, Json)] = []
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        case.saved(),
+        states=FolderStates(group, check=folder_state),
+        machine=FakeMachine::FakeMachine() as &Machine,
+        publish=(name, payload) => events.push((name, payload)),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let req : @app.WorkspaceRef = {
+        project: docs_added.project.id,
+        workspace: docs_ws,
+      }
+      app.call(@app.open_workspace.name(), req.to_json()) |> ignore
+    })
+    assert_eq(events[0].0, "projects_changed")
+    let projects : Array[@app.Project] = @json.from_json(events[0].1)
+    assert_eq(projects.map(project => project.folder), [Present, Present])
+  })
+}
+
+///|
+async test "list_workspaces refreshes unknown folders after restart before saving" {
+  with_case(async fn(case) {
+    let notes = case.make("notes")
+    let repo_root = case.make("repo")
+    let repo_store = below(repo_root, ".git")
+    @fs.mkdir(repo_store)
+    let linked = case.make("repo-feature")
+    let platform = test_platform()
+    let store_path = @core.FolderPath::FolderPath(repo_store, platform)
+    let root_path = @core.FolderPath::FolderPath(repo_root, platform)
+    let linked_path = @core.FolderPath::FolderPath(linked, platform)
+    let sha = "1111111111111111111111111111111111111111"
+    // Persist a list with a plain folder and a Git repo remembering only the main checkout.
+    let (list1, _, _) = @core.ProjectList::empty().admit(
+      PlainFolder(
+        @core.ValidatedFolder::of_path(
+          @core.FolderPath::FolderPath(notes, platform),
+        ),
+      ),
+      title=@app.ProjectTitle::ProjectTitle("notes"),
+      caption=None,
+      millis(1000L),
+    )
+    let (list2, admission, _) = list1.admit(
+      Checkout(backend=@app.BackendId::git(), store=store_path, root=root_path),
+      title=@app.ProjectTitle::ProjectTitle("repo"),
+      caption=None,
+      millis(1001L),
+    )
+    let repo_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let porcelain = [
+        "worktree \{root_path.to_string()}",
+        "HEAD \{sha}",
+        "branch refs/heads/main",
+        "",
+        "worktree \{linked_path.to_string()}",
+        "HEAD \{sha}",
+        "branch refs/heads/feat",
+        "",
+      ].join("\u{0}") +
+      "\u{0}"
+    let events : Array[(String, Json)] = []
+    @async.with_task_group(async fn(group) {
+      let machine = FakeMachine::FakeMachine(
+        on_run=_ => Exited(code=0, stdout=porcelain, stderr=""),
+        on_look=_ => Folder,
+      )
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list2,
+        states=FolderStates(group, check=folder_state),
+        machine=machine as &Machine,
+        publish=(name, payload) => events.push((name, payload)),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
+    })
+    assert_eq(events[0].0, "projects_changed")
+    let projects : Array[@app.Project] = @json.from_json(events[0].1)
+    assert_eq(projects.map(project => project.folder), [Present, Present])
+  })
+}
+
+///|
+async test "list_workspaces publishes workspaces_changed on branch or availability changes without rewriting projects.toml" {
+  with_case(async fn(case) {
+    let repo_root = case.make("repo")
+    let repo_store = below(repo_root, ".git")
+    @fs.mkdir(repo_store)
+    let platform = test_platform()
+    let store_path = @core.FolderPath::FolderPath(repo_store, platform)
+    let root_path = @core.FolderPath::FolderPath(repo_root, platform)
+    let sha = "1111111111111111111111111111111111111111"
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      Checkout(backend=@app.BackendId::git(), store=store_path, root=root_path),
+      title=@app.ProjectTitle::ProjectTitle("repo"),
+      caption=None,
+      millis(1000L),
+    )
+    let repo_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let branch = Ref("main")
+    let store_present = Ref(true)
+    let events : Array[(String, Json)] = []
+    @async.with_task_group(async fn(group) {
+      let machine = FakeMachine::FakeMachine(
+        on_run=_ => {
+          let porcelain = [
+              "worktree \{root_path.to_string()}",
+              "HEAD \{sha}",
+              "branch refs/heads/\{branch.val}",
+              "",
+            ].join("\u{0}") +
+            "\u{0}"
+          Exited(code=0, stdout=porcelain, stderr="")
+        },
+        on_look=path => {
+          if path.same_folder(store_path) && !store_present.val {
+            Missing
+          } else {
+            Folder
+          }
+        },
+      )
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=machine as &Machine,
+        publish=(name, payload) => events.push((name, payload)),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      // Initial observation caches state and publishes once without persisting.
+      app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
+      assert_eq(events.map(e => e.0), ["workspaces_changed"])
+      assert_false(@fs.exists(case.file))
+      // Repeated identical observation does not republish.
+      events.clear()
+      app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
+      assert_eq(events.length(), 0)
+      // Branch switch without root change publishes workspaces_changed without writing file.
+      branch.val = "feat/billing"
+      app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
+      assert_eq(events.map(e => e.0), ["workspaces_changed"])
+      assert_false(@fs.exists(case.file))
+      // Transition to Unavailable also publishes workspaces_changed.
+      events.clear()
+      store_present.val = false
+      app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
+      assert_eq(events.map(e => e.0), ["workspaces_changed"])
+    })
   })
 }

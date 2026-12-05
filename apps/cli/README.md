@@ -36,13 +36,15 @@ and which app the command starts.
 The wasm build starts its server with `moonrun` or `moonx` from the `PATH`. Without
 them, `mission-control serve` still works.
 
-## Change the project list
+## Change the project list and inspect workspaces
 
 ```shell
-mission-control project add ../docs    # a complete path or a relative path
+mission-control project add ../docs --title "Docs"     # a complete path or a relative path
 mission-control project list
-mission-control project show docs      # an ID, a path or a name; none: the current folder
-mission-control project remove docs    # keeps the files
+mission-control project show docs                      # a URN, short ID, path, title or name; none: the current folder
+mission-control project remove docs                    # keeps the files
+mission-control workspace list                         # peer workspaces of the current project
+mission-control workspace show payments/main           # details of one peer workspace
 ```
 
 Each of these commands, also `list`, starts the server if it does not run.
@@ -85,8 +87,8 @@ validate`, so they show the rules that a run of `kb validate` would use. `kb
 rules check` and `kb rules test` exit with 1 when a pack has a problem or a
 test case fails.
 
-The command reads its settings from YAML configuration files, such as
-`.config/mission-control/config.yaml` in a repository, and from the root
+The command reads its settings from TOML (preferred) or YAML configuration files,
+such as `.config/mission-control/config.toml` in a repository, and from the root
 `index.md` of each bundle. See [Configuration](settings/README.mbt.md).
 
 The command exits with 0 for success, 1 for a failure and 2 for a usage error,

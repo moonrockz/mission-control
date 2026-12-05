@@ -9,6 +9,7 @@ priv struct FakeLauncher {
   /// Only a command of the server fails.
   refusal : String?
   projects : Array[@app.Project]
+  workspaces : Map[String, @app.ProjectWorkspaces]
   browser : @command.BrowserOutcome
   stopped : @command.StopOutcome
   is_late : Bool
@@ -80,9 +81,23 @@ impl @command.Launcher for FakeLauncher with fn link(
   project,
 ) {
   guard surface is Browser else { raise NotReachable("not a browser link") }
-  let project = project.map(id => " \{id.to_int()}").unwrap_or("")
+  let project = project.map(id => " \{id}").unwrap_or("")
   self.check("link\{project}")
   "\{server.port.address().to_string()}/?access_token=secret"
+}
+
+///|
+fn pid(short : String) -> @app.ProjectId {
+  @app.ProjectId("urn:mc:proj:\{short}") catch {
+    _ => panic()
+  }
+}
+
+///|
+fn wid(short : String) -> @app.WorkspaceId {
+  @app.WorkspaceId("urn:mc:ws:\{short}") catch {
+    _ => panic()
+  }
 }
 
 ///|
@@ -93,21 +108,90 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
   }
   match (name, request) {
     ("list_projects", _) => ToJson::to_json(self.projects)
-    ("add_project", { "path": String(path), .. }) =>
+    ("add_project", { "path": String(path), .. }) => {
+      let title = match request {
+        { "title": String(t), .. } => Some(t)
+        _ => None
+      }
+      let caption = match request {
+        { "caption": String(c), .. } => Some(c)
+        _ => None
+      }
       match self.projects.iter().find_first(project => project.path == path) {
         Some(project) =>
-          { "project": project.to_json(), "addition": "already_listed" }
-        None => { "project": project(7, path).to_json(), "addition": "new" }
+          @app.AddedProject::{
+            project,
+            addition: AlreadyListed,
+            target: RepositoryOnly,
+          }.to_json()
+        None =>
+          @app.AddedProject::{
+            project: project("added-00000007", path, title?, caption?),
+            addition: New,
+            target: RepositoryOnly,
+          }.to_json()
       }
-    ("remove_project", Number(id, ..)) =>
+    }
+    ("remove_project", String(id)) =>
       match
-        self.projects
-        .iter()
-        .find_first(project => project.id.to_int() == id.to_int()) {
+        self.projects.iter().find_first(project => project.id.to_string() == id) {
         Some(project) => project.to_json()
-        None => raise Refused("No project has the ID \{id.to_int()}.")
+        None => raise Refused("No project has the ID \{id}.")
       }
-    ("open_project", Number(id, ..)) => project(id.to_int(), "/p").to_json()
+    ("open_project", String(id)) =>
+      match
+        self.projects.iter().find_first(project => project.id.to_string() == id) {
+        Some(project) => project.to_json()
+        None => {
+          let short = if id.has_prefix("urn:mc:proj:") {
+            id[12:].to_owned()
+          } else {
+            "p-00000001"
+          }
+          project(short, "/p").to_json()
+        }
+      }
+    ("list_workspaces", String(id)) =>
+      match self.workspaces.get(id) {
+        Some(ws) => ws.to_json()
+        None =>
+          match
+            self.projects
+            .iter()
+            .find_first(project => project.id.to_string() == id) {
+            Some(p) => {
+              let ws : @app.Workspace = {
+                id: wid(p.id.short_id()),
+                name: @app.WorkspaceName(p.name) catch {
+                  _ => panic()
+                },
+                path: p.path,
+                backend: p.backend,
+                folder: p.folder,
+                position: Unversioned,
+                opened: p.opened,
+              }
+              let set = @app.WorkspaceSet([ws], default_id=ws.id) catch {
+                _ => panic()
+              }
+              @app.ProjectWorkspaces::Populated(set).to_json()
+            }
+            None => raise Refused("No project has the ID \{id}.")
+          }
+      }
+    (
+      "open_workspace",
+      { "project": String(proj_id), "workspace": String(ws_id), .. },
+    ) =>
+      match self.workspaces.get(proj_id) {
+        Some(Populated(set)) =>
+          match
+            set.workspaces().iter().find_first(w => w.id.to_string() == ws_id) {
+            Some(ws) => ws.to_json()
+            None => raise Refused("No workspace has the ID \{ws_id}.")
+          }
+        _ => raise Refused("No workspace has the ID \{ws_id}.")
+      }
     _ => raise Refused("unknown call")
   }
 }
@@ -138,24 +222,35 @@ impl @command.Launcher for FakeLauncher with fn open_browser(self, link) {
 
 ///|
 fn project(
-  id : Int32,
+  short : String,
   path : String,
+  title? : String,
+  caption? : String,
   parent? : String,
+  backend~ : @app.BackendId = @app.BackendId::folder(),
   folder~ : @app.FolderState = Present,
   added~ : Int64 = 1L,
   opened? : Int64,
 ) -> @app.Project {
   let time = millis => @app.UnixMillis(millis) catch { _ => panic() }
-  {
-    id: @app.ProjectId(id) catch {
-      _ => panic()
-    },
-    name: path
+  let name = path
     .split(if path.contains("\\") { "\\" } else { "/" })
     .last()
     .unwrap()
-    .to_owned(),
+    .to_owned()
+  let title_text = match title {
+    Some(t) => t
+    None => if name.is_empty() { path } else { name }
+  }
+  {
+    id: pid(short),
+    title: @app.ProjectTitle(title_text) catch {
+      _ => panic()
+    },
+    caption: caption.map(c => @app.ProjectCaption(c) catch { _ => panic() }),
+    name,
     parent,
+    backend,
     path,
     folder,
     added: time(added),
@@ -185,6 +280,7 @@ fn launcher(
   failure? : @command.LaunchFailure,
   refusal? : String,
   projects~ : Array[@app.Project] = [],
+  workspaces~ : Map[String, @app.ProjectWorkspaces] = Map([]),
   browser~ : @command.BrowserOutcome = Opened,
   stopped~ : @command.StopOutcome = WasStopped,
   is_late~ : Bool = false,
@@ -196,6 +292,7 @@ fn launcher(
     failure,
     refusal,
     projects,
+    workspaces,
     browser,
     stopped,
     is_late,
@@ -270,8 +367,8 @@ async test "web with a folder adds it and opens it" {
     assert_eq(stdout(outcome), [link])
     assert_eq(fake.calls[1:].to_owned(), [
       "add_project {\"path\":\"\{path}\"}",
-      "open_project 7",
-      "link 7",
+      "open_project \"urn:mc:proj:added-00000007\"",
+      "link urn:mc:proj:added-00000007",
       "open \{link}",
     ])
   }
@@ -280,19 +377,25 @@ async test "web with a folder adds it and opens it" {
 ///|
 async test "web opens the project of the current folder or the last one" {
   let projects = [
-    project(1, "/code"),
-    project(2, "/code/docs"),
-    project(3, "/other", opened=5L),
-    project(4, "/older", opened=4L),
+    project("code-00000001", "/code"),
+    project("docs-00000002", "/code/docs"),
+    project("other-00000003", "/other", opened=5L),
+    project("older-00000004", "/older", opened=4L),
   ]
-  for item in [("/code/docs/a", 2), ("/code/x", 1), ("/elsewhere", 3), ("", 3)] {
+  for
+    item in [
+      ("/code/docs/a", "urn:mc:proj:docs-00000002"),
+      ("/code/x", "urn:mc:proj:code-00000001"),
+      ("/elsewhere", "urn:mc:proj:other-00000003"),
+      ("", "urn:mc:proj:other-00000003"),
+    ] {
     let (working_dir, id) = item
     let fake = launcher(projects~)
     let outcome = @command.execute(["web"], fake.host(working_dir~))
     assert_eq(outcome.exit.to_int(), 0)
     assert_eq(fake.calls[1:].to_owned(), [
       "list_projects {}",
-      "open_project \{id}",
+      "open_project \"\{id}\"",
       "link \{id}",
       "open \{link}",
     ])
@@ -541,7 +644,7 @@ async test "web writes one record" {
     version: @contracts.version(),
     address: @core.Port(3090).address(),
     link,
-    project: Some(@app.ProjectId(7)),
+    project: Some(pid("added-00000007")),
   })
 }
 
@@ -599,7 +702,7 @@ async test "desktop writes one record" {
   for
     item in [
       (["desktop"], None),
-      (["desktop", "/code/docs"], Some(@app.ProjectId(7))),
+      (["desktop", "/code/docs"], Some(pid("added-00000007"))),
     ] {
     let (args, project) = item
     let outcome = @command.execute(
@@ -810,7 +913,7 @@ async test "stop fails for a server that it cannot use" {
 
 ///|
 async test "serve writes the link while the server runs" {
-  let fake = launcher(projects=[project(2, "/w")])
+  let fake = launcher(projects=[project("w-00000002", "/w")])
   let outcome = @command.execute(["serve", "--port", "0"], fake.host())
   assert_eq(fake.written, [
     Stderr("Mission Control \{own} is running. To stop it, press Ctrl+C."),
@@ -822,8 +925,8 @@ async test "serve writes the link while the server runs" {
   assert_eq(fake.calls, [
     "serve \{channel.to_string()} free",
     "list_projects {}",
-    "open_project 2",
-    "link 2",
+    "open_project \"urn:mc:proj:w-00000002\"",
+    "link urn:mc:proj:w-00000002",
   ])
   let fake = launcher()
   @command.execute(["serve", "--format", "jsonl"], fake.host()) |> ignore

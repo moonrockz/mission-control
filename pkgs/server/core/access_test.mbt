@@ -127,7 +127,7 @@ test "a link works for less than 10 minutes" {
   let token = secret_of(b'\x01')
   let grant : @core.Grant = {
     surface: Desktop,
-    project: Some(@app.ProjectId::ProjectId(3)),
+    project: Some(@app.ProjectId::ProjectId("urn:mc:proj:sample-00000003")),
   }
   let links = @core.Links::empty().issue(token, grant, time_of(1_000_000L))
   let text = token.to_text()
@@ -577,12 +577,12 @@ test "the text of each server record" {
     Failed(
       at~,
       failure=BadProjectFile(
-        path="C:\\é\\projects.json",
+        path="C:\\é\\projects.toml",
         message="line 2: \"x\"\n",
       ),
     ),
     (
-      #|{"format":1,"state":"failed","at":"1764720000000","failure":"bad_project_file","path":"C:\\é\\projects.json","message":"line 2: \"x\"\n"}
+      #|{"format":1,"state":"failed","at":"1764720000000","failure":"bad_project_file","path":"C:\\é\\projects.toml","message":"line 2: \"x\"\n"}
     ),
   )
   assert_record(

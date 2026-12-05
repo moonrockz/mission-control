@@ -349,12 +349,18 @@ pub fn app(
               Some(fragment) => "#\{fragment}"
               None => ""
             }
-            emit(HashChanged(project_of_hash(hash)))
+            emit(HashChanged(parse_route(hash)))
           }),
         ),
         @proton_rabbita.subscribe(
           @app.projects_changed,
           projects => emit(ProjectsListed(ReadOnlyArray::from_array(projects))),
+          failed,
+          client~,
+        ),
+        @proton_rabbita.subscribe(
+          @app.workspaces_changed,
+          changed => emit(WorkspacesChanged(changed)),
           failed,
           client~,
         ),
@@ -627,21 +633,57 @@ fn palette_button(on_click : @cmd.Cmd, mac~ : Bool) -> @html.Html {
 }
 
 ///|
-/// The rows of the projects, with the keys of their actions.
+/// The rows of the projects, with the keys of their actions. When an open project has
+/// more than one peer workspace, nested workspace rows expand directly below it.
 fn project_rows(
   model : Model,
   act : (Action) -> @cmd.Cmd,
 ) -> Map[String, @html.Html] {
   let rows : Map[String, @html.Html] = Map([])
+  let active_ws_id = model.active_workspace_value().map(ws => ws.id)
   for project in model.projects.unwrap_or([]) {
     let open = OpenProject(project)
-    rows[open.id().key()] = project_row(
-      project,
-      is_open=model.open == Some(project.id),
-      on_click=act(open),
-    )
+    let is_open = model.open_id() == Some(project.id)
+    rows[open.id().key()] = project_row(project, is_open~, on_click=act(open))
+    if is_open &&
+      model.workspace_load(project.id) is Some(Ready(Populated(set))) &&
+      set.length() > 1 {
+      for ws in set.workspaces() {
+        let ws_action = OpenWorkspace(project, ws)
+        rows[ws_action.id().key()] = workspace_row(
+          ws,
+          is_active=active_ws_id == Some(ws.id),
+          on_click=act(ws_action),
+        )
+      }
+    }
   }
   rows
+}
+
+///|
+fn workspace_row(
+  workspace : @app.Workspace,
+  is_active~ : Bool,
+  on_click~ : @cmd.Cmd,
+) -> @html.Html {
+  let attrs = @html.Attrs::build()
+  if is_active {
+    attrs.aria_current("true") |> ignore
+  }
+  @rui.sidebar_menu_item(
+    @rui.sidebar_menu_button(
+      is_active~,
+      class="mc-row",
+      title=workspace.path,
+      attrs~,
+      on_click~,
+      style=[
+        "flex-direction:column;align-items:stretch;justify-content:center;gap:0.125rem;height:auto;padding-block:0.3rem;padding-inline:1.25rem 0.625rem",
+      ],
+      workspace_lines(workspace),
+    ),
+  )
 }
 
 ///|
@@ -670,8 +712,7 @@ fn project_row(
 }
 
 ///|
-/// The name of a project over its path, for a list. Two projects can have the same
-/// name.
+/// The display title of a project over its optional caption and path, for a list.
 fn project_lines(project : @app.Project) -> @html.Html {
   @html.span(
     style=["display:flex;flex-direction:column;gap:0.125rem;min-width:0"],
@@ -680,7 +721,7 @@ fn project_lines(project : @app.Project) -> @html.Html {
         @html.span(
           class="mc-cut",
           style=["flex:0 1 auto;font-weight:500"],
-          project.name,
+          project.title.to_string(),
         ),
         match project.parent {
           Some(parent) =>
@@ -692,6 +733,17 @@ fn project_lines(project : @app.Project) -> @html.Html {
           None => @html.nothing
         },
       ]),
+      match project.caption {
+        Some(caption) =>
+          @html.span(
+            class="mc-cut",
+            style=[
+              "font-size:0.75rem;line-height:1.125rem;color:var(--rui-muted-foreground)",
+            ],
+            caption.to_string(),
+          )
+        None => @html.nothing
+      },
       short_path(project.path),
       match project.folder {
         Missing =>
@@ -810,7 +862,7 @@ fn main_content(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             [icon("M12 5v14M5 12h14"), @html.text(AddProject.title())],
           ),
         )
-      } else if model.open is Some(_) {
+      } else if model.open_id() is Some(_) {
         message_view(
           "This project is not in the list", "Select a different project from the list.",
           @html.nothing,

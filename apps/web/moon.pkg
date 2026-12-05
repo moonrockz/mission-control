@@ -18,7 +18,6 @@ import {
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/js_async",
   "moonbitlang/core/debug",
-  "moonbitlang/core/string",
   "moonrockz/signalr",
   "moonrockz/signalr/client",
 }

@@ -219,8 +219,14 @@ pub(all) struct ServerStoppedRecord {
 #derive(Eq, Debug)
 pub(all) struct ProjectRecord {
   id : @app.ProjectId
+  /// The display title of the project.
+  title : @app.ProjectTitle
+  /// Optional short description of the project.
+  caption : @app.ProjectCaption?
   /// The name of the folder. Display text.
   name : String
+  /// The backend that owns the project, such as `folder` or `git`.
+  backend : @app.BackendId
   /// The complete path of the folder, as the server gave it. Display text.
   path : String
   folder : @app.FolderState
@@ -240,6 +246,24 @@ pub(all) struct ProjectRemovedRecord {
   name : String
   /// The complete path of the folder. Display text.
   path : String
+}
+
+///|
+/// One peer workspace of a project.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceRecord {
+  id : @app.WorkspaceId
+  project : @app.ProjectId
+  name : @app.WorkspaceName
+  backend : @app.BackendId
+  folder : @app.FolderState
+  position : @app.Position
+  /// The complete path of the workspace root. Display text.
+  path : String
+  /// The time when the user opened the workspace last, if the user opened it.
+  opened : @app.UnixMillis?
+  /// True when this workspace is the default workspace of its project.
+  is_default : Bool
 }
 
 ///|
@@ -269,6 +293,7 @@ pub(all) enum Record {
   ServerStopped(ServerStoppedRecord)
   Project(ProjectRecord)
   ProjectRemoved(ProjectRemovedRecord)
+  Workspace(WorkspaceRecord)
   Error(ErrorRecord)
 }
 
@@ -289,6 +314,7 @@ pub(all) enum RecordType {
   ServerStoppedType
   ProjectType
   ProjectRemovedType
+  WorkspaceType
   ErrorType
 }
 
@@ -308,6 +334,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   ServerStoppedType,
   ProjectType,
   ProjectRemovedType,
+  WorkspaceType,
   ErrorType,
 ]
 
@@ -328,6 +355,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     ServerStoppedType => "server.stopped"
     ProjectType => "project"
     ProjectRemovedType => "project.removed"
+    WorkspaceType => "workspace"
     ErrorType => "error"
   }
 }
@@ -355,6 +383,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ServerStoppedType
     | ProjectType
     | ProjectRemovedType
+    | WorkspaceType
     | ErrorType => RecordVersion::initial()
   }
 }
@@ -375,6 +404,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     ServerStopped(_) => ServerStoppedType
     Project(_) => ProjectType
     ProjectRemoved(_) => ProjectRemovedType
+    Workspace(_) => WorkspaceType
     Error(_) => ErrorType
   }
 }
@@ -506,6 +536,12 @@ pub extend ProjectRemovedRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ProjectRemovedRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with Eq::{not_equal, equal}

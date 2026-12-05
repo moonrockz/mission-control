@@ -278,10 +278,78 @@ fn Fields::address(self : Fields) -> @core.ServerAddress raise LineError {
 fn Fields::project_id(
   self : Fields,
   key : String,
-  id : Int32,
+  text : String,
 ) -> @app.ProjectId raise LineError {
-  @app.ProjectId(id) catch {
-    _ => raise self.fail(key, "is less than 1")
+  @app.ProjectId(text) catch {
+    _ => raise self.fail(key, "`\{text}` is not a project URN")
+  }
+}
+
+///|
+fn Fields::workspace_id(
+  self : Fields,
+  key : String,
+  text : String,
+) -> @app.WorkspaceId raise LineError {
+  @app.WorkspaceId(text) catch {
+    _ => raise self.fail(key, "`\{text}` is not a workspace URN")
+  }
+}
+
+///|
+fn Fields::project_title(
+  self : Fields,
+  key : String,
+) -> @app.ProjectTitle raise LineError {
+  let text = self.text(key)
+  @app.ProjectTitle(text) catch {
+    _ => raise self.fail(key, "`\{text}` is not a project title")
+  }
+}
+
+///|
+fn Fields::project_caption_opt(
+  self : Fields,
+  key : String,
+) -> @app.ProjectCaption? raise LineError {
+  guard self.text_opt(key) is Some(text) else { return None }
+  Some(@app.ProjectCaption(text)) catch {
+    _ => raise self.fail(key, "`\{text}` is not a project caption")
+  }
+}
+
+///|
+fn Fields::backend_id(
+  self : Fields,
+  key : String,
+) -> @app.BackendId raise LineError {
+  let text = self.text(key)
+  @app.BackendId(text) catch {
+    _ => raise self.fail(key, "`\{text}` is not a backend identifier")
+  }
+}
+
+///|
+fn Fields::workspace_name(
+  self : Fields,
+  key : String,
+) -> @app.WorkspaceName raise LineError {
+  let text = self.text(key)
+  @app.WorkspaceName(text) catch {
+    _ => raise self.fail(key, "`\{text}` is not a workspace name")
+  }
+}
+
+///|
+fn Fields::position(
+  self : Fields,
+  key : String,
+) -> @app.Position raise LineError {
+  guard self.fields.get(key) is Some(json) else {
+    raise self.fail(key, "is missing")
+  }
+  @json.from_json(json) catch {
+    _ => raise self.fail(key, "is not a checkout position")
   }
 }
 
@@ -377,14 +445,14 @@ fn decode_record(
         version: f.version(),
         address: f.address(),
         link: f.text("link"),
-        project: f.int_opt("project").map(id => f.project_id("project", id)),
+        project: f.text_opt("project").map(id => f.project_id("project", id)),
       })
     DesktopStartedType =>
       DesktopStarted({
         instance: f.instance(),
         version: f.version(),
         address: f.address(),
-        project: f.int_opt("project").map(id => f.project_id("project", id)),
+        project: f.text_opt("project").map(id => f.project_id("project", id)),
       })
     DesktopInstalledType =>
       DesktopInstalled({
@@ -408,8 +476,11 @@ fn decode_record(
       })
     ProjectType =>
       Project({
-        id: f.project_id("id", f.int("id")),
+        id: f.project_id("id", f.text("id")),
+        title: f.project_title("title"),
+        caption: f.project_caption_opt("caption"),
         name: f.text("name"),
+        backend: f.backend_id("backend"),
         path: f.text("path"),
         folder: f.folder_state("folder"),
         added: f.time_of("added", f.text("added")),
@@ -417,9 +488,21 @@ fn decode_record(
       })
     ProjectRemovedType =>
       ProjectRemoved({
-        id: f.project_id("id", f.int("id")),
+        id: f.project_id("id", f.text("id")),
         name: f.text("name"),
         path: f.text("path"),
+      })
+    WorkspaceType =>
+      Workspace({
+        id: f.workspace_id("id", f.text("id")),
+        project: f.project_id("project", f.text("project")),
+        name: f.workspace_name("name"),
+        backend: f.backend_id("backend"),
+        folder: f.folder_state("folder"),
+        position: f.position("position"),
+        path: f.text("path"),
+        opened: f.text_opt("opened").map(t => f.time_of("opened", t)),
+        is_default: f.bool("default"),
       })
     ErrorType =>
       Error({ message: f.text("message"), path: f.text_opt("path"), })

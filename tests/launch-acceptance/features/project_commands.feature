@@ -12,13 +12,25 @@ Feature: Project commands
     Given the folder "/code/docs"
     When a user runs "mission-control project add /code/docs"
     Then the command exits with 0
-    And standard output is the line "Added docs (1) /code/docs"
+    And standard output has "Added docs (urn:mc:proj:docs-"
+    And standard output has ") /code/docs"
+
+  Scenario: New project with title and caption
+    Given the folder "/code/payments"
+    When a user runs 'mission-control project add /code/payments --title "Payments Platform" --caption "Billing services"'
+    Then the command exits with 0
+    And standard output has "Added Payments Platform (urn:mc:proj:payments-"
+    When a user runs "mission-control project show payments"
+    Then the command exits with 0
+    And standard output has "Payments Platform"
+    And standard output has "Billing services"
 
   Scenario: Project that is in the list
     Given the project "/code/docs"
     When a user runs "mission-control project add /code/docs"
     Then the command exits with 0
-    And standard output is the line "Already in the list: docs (1) /code/docs"
+    And standard output has "Already in the list: docs (urn:mc:proj:docs-"
+    And standard output has ") /code/docs"
 
   Scenario: Folder does not exist
     When a user runs "mission-control project add /code/nope"
@@ -30,11 +42,10 @@ Feature: Project commands
     And the project "/work/docs"
     When a user runs "mission-control project list"
     Then the command exits with 0
-    And the lines of standard output are:
-      """
-      1  research  /code/research
-      2  docs      /work/docs
-      """
+    And standard output has "research-"
+    And standard output has "/code/research"
+    And standard output has "docs-"
+    And standard output has "/work/docs"
 
   Scenario: No projects
     When a user runs "mission-control project list"
@@ -64,7 +75,8 @@ Feature: Project commands
     And the file "/code/docs/a.md" with the text "keep"
     When a user runs "mission-control project remove docs"
     Then the command exits with 0
-    And standard output is the line "Removed docs (1) /code/docs. Its files are still there."
+    And standard output has "Removed docs (urn:mc:proj:docs-"
+    And standard output has "/code/docs. Its files are still there."
     And the project list is ""
     And the text of the file "/code/docs/a.md" is "keep"
 
@@ -92,8 +104,9 @@ Feature: Project commands
     And the project "/home/docs"
     When a user runs "mission-control project remove docs"
     Then the command exits with 1
-    And standard error has "1  /work/docs"
-    And standard error has "2  /home/docs"
+    And standard error has "urn:mc:proj:docs-"
+    And standard error has "/work/docs"
+    And standard error has "/home/docs"
     And the project list is "/work/docs, /home/docs"
 
   Scenario: Add from the terminal
@@ -107,7 +120,8 @@ Feature: Project commands
     Given the folder "/code/docs/api"
     And the link "/link" to the folder "/code/docs"
     When a user runs "mission-control project add ." in "/link"
-    Then standard output is the line "Added docs (1) /code/docs"
+    Then standard output has "Added docs (urn:mc:proj:docs-"
+    And standard output has ") /code/docs"
     When a user runs "mission-control project show" in "/link/api"
     Then the command exits with 0
     And standard output has "/code/docs"
@@ -118,7 +132,8 @@ Feature: Project commands
     Then the command exits with 0
     When a user runs "mission-control project remove /link"
     Then the command exits with 0
-    And standard output is the line "Removed docs (1) /code/docs. Its files are still there."
+    And standard output has "Removed docs (urn:mc:proj:docs-"
+    And standard output has "/code/docs. Its files are still there."
     And the project list is "/code"
 
   @windows

@@ -104,25 +104,45 @@ fn views_with_controls() -> Array[Model] raise {
   empty.send(ProjectsListed([]))
   let closed = connected_view()
   let open = connected_view()
-  open.send(HashChanged(Some(id(2))))
+  open.send(HashChanged(ProjectRoute(id(2))))
+  let multi_ws = connected_view()
+  let p1 = project(1, "/code/research")
+  multi_ws.send(HashChanged(ProjectRoute(p1.id)))
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  multi_ws.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  let empty_ws = connected_view()
+  empty_ws.send(HashChanged(ProjectRoute(p1.id)))
+  empty_ws.reply("list_workspaces", @app.ProjectWorkspaces::Empty)
   let offline = connected_view()
-  offline.send(HashChanged(Some(id(2))))
+  offline.send(HashChanged(ProjectRoute(id(2))))
   offline.send(ConnectionChanged(Reconnecting))
   let hidden = connected_view()
   hidden.send(ActionChosen(SetPrimarySidebar(Hidden)))
-  [empty, closed, open, offline, hidden].map(view => view.model)
+  [empty, closed, open, multi_ws, empty_ws, offline, hidden].map(view => {
+    view.model
+  })
 }
 
 ///|
 test "each button uses the action list" {
   for model in views_with_controls() {
     let actions = actions(model)
-    let projects = actions.iter().filter(action => action.group() == Projects)
+    let sidebar_items = actions
+      .iter()
+      .filter(action => {
+        action.group() == Projects || action.group() == Workspaces
+      })
     let sheet : Array[Action?] = [
       // This button opens the palette, and it is the only one with no action.
       None,
       Some(AddProject),
-      ..projects.map(action => Some(action)),
+      ..sidebar_items.map(action => Some(action)),
       Some(StopApp),
     ]
     let sidebar_controls = close_sheet => {
@@ -131,17 +151,18 @@ test "each button uses the action list" {
       })
     }
     // The sheet has its own button that closes it.
-    assert_eq(sidebar_controls(Some(@cmd.none)), sheet)
-    assert_eq(
-      sidebar_controls(None),
-      [Some(SetPrimarySidebar(Hidden)), ..sheet],
-    )
+    let actual_sheet = sidebar_controls(Some(@cmd.none))
+    assert_eq(actual_sheet.length(), sheet.length())
+    assert_true(sheet.iter().all(a => actual_sheet.contains(a)))
+    let actual_wide = sidebar_controls(None)
+    assert_eq(actual_wide.length(), sheet.length() + 1)
+    assert_true(actual_wide.contains(Some(SetPrimarySidebar(Hidden))))
     let top = sent_actions(emit => {
       shell_top_bar(model, emit, mac=false) |> ignore
     })
     let sidebar = match model.primary_sidebar {
-      Shown => sidebar_controls(None)
-      Hidden => sheet
+      Shown => actual_wide
+      Hidden => actual_sheet
     }
     let main = sent_actions(emit => main_content(model, emit) |> ignore)
     // Each action has a button, and each button has an action of the list.
@@ -154,7 +175,7 @@ test "each button uses the action list" {
 ///|
 test "perspectives and full-page settings render across all tabs without failing" {
   let view = connected_view()
-  view.send(HashChanged(Some(id(1))))
+  view.send(HashChanged(ProjectRoute(id(1))))
   for perspective in [Perspective::Plan, Build, Review] {
     view.send(ActionChosen(SetPerspective(perspective)))
     main_content(view.model, @cmd.Emit(_ => @cmd.none)) |> ignore

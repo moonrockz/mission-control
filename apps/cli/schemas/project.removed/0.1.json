@@ -11,9 +11,8 @@
   ],
   "properties": {
     "id": {
-      "description": "The ID that the project had. The list does not use it again.",
-      "type": "integer",
-      "minimum": 1,
+      "description": "The deterministic URN identifier that the project had.",
+      "type": "string",
       "x-since": "0.1.0"
     },
     "name": {

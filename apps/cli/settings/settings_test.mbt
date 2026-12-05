@@ -70,14 +70,31 @@ let project_text : String =
   #|
 
 ///|
-test "each project location is found from a subdirectory" {
+let project_toml : String =
+  #|[kb]
+  #|use = ["openspec", "./rules/house.yaml"]
+  #|disable = ["stale-after-passed"]
+  #|overridable = ["decision-needs-owner"]
+  #|
+  #|[kb.severity]
+  #|concept-missing-title = "warn"
+  #|
+
+///|
+test "each project location is found from a subdirectory in TOML and YAML" {
   for
-    location in [
-      "/w/mission-control.yaml", "/w/.mission-control/mission-control.yaml", "/w/.config/mission-control/config.yaml",
+    item in [
+      ("/w/mission-control.toml", project_toml),
+      ("/w/.mission-control/mission-control.toml", project_toml),
+      ("/w/.config/mission-control/config.toml", project_toml),
+      ("/w/mission-control.yaml", project_text),
+      ("/w/.mission-control/mission-control.yaml", project_text),
+      ("/w/.config/mission-control/config.yaml", project_text),
     ] {
+    let (location, content) = item
     let (settings, problems) = settings_at(
       "/w/docs/design",
-      Map([(location, project_text), ("/w/docs/design/index.md", "")]),
+      Map([(location, content), ("/w/docs/design/index.md", "")]),
     )
     assert_eq(problems, [], msg=location)
     assert_eq(
@@ -94,12 +111,39 @@ test "each project location is found from a subdirectory" {
 }
 
 ///|
-test "a local override wins over the project file" {
+test "TOML overrides YAML at the same directory without ambiguity" {
+  let builder = linux("/w").all_files()
+  let config = load_from(builder, {
+    "/w/mission-control.yaml": "kb:\n  severity: { concept-missing-title: warn }\n  disable: [stale-after-passed]\n",
+    "/w/mission-control.toml": "[kb.severity]\nconcept-missing-title = \"error\"\n",
+  })
+  let (settings, problems) = @settings.KbSettings::of_config(config)
+  assert_eq(problems, [])
+  assert_eq(settings.severities.map(p => p.1), [Error])
+  assert_eq(settings.disabled.map(n => n.to_string()), ["stale-after-passed"])
+  let origins = @settings.shown_settings(config)
+  assert_true(
+    origins
+    .iter()
+    .any(s => {
+      s.0 == "kb.severity.concept-missing-title" &&
+      s.2 == "/w/mission-control.toml"
+    }),
+  )
+}
+
+///|
+test "a local override wins over the project file in TOML and YAML" {
   let (settings, _) = settings_at("/w", {
+    "/w/mission-control.toml": "[kb.severity]\nconcept-missing-title = \"warn\"\n",
+    "/w/mission-control.local.toml": "[kb.severity]\nconcept-missing-title = \"error\"\n",
+  })
+  assert_eq(settings.severities.map(p => p.1), [Error])
+  let (yaml_settings, _) = settings_at("/w", {
     "/w/mission-control.yaml": "kb:\n  severity: { concept-missing-title: warn }\n",
     "/w/mission-control.local.yaml": "kb:\n  severity: { concept-missing-title: error }\n",
   })
-  assert_eq(settings.severities.map(p => p.1), [Error])
+  assert_eq(yaml_settings.severities.map(p => p.1), [Error])
 }
 
 ///|

@@ -35,7 +35,11 @@ async fn show_folder(
   folder : @core.FolderPath,
 ) -> @app.ProjectId raise AppFailure {
   try {
-    let added = server.call(@app.add_project, { path: folder.to_string(), })
+    let added = server.call(@app.add_project, {
+      path: folder.to_string(),
+      title: None,
+      caption: None,
+    })
     let project = server.call(@app.open_project, added.project.id)
     server.call(@app.show_project, { project: project.id, surface: Desktop, })
     |> ignore

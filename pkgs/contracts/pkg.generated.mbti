@@ -55,6 +55,7 @@ pub(all) enum Command {
   Kb(KbCommand)
   Config(ConfigCommand)
   Project(ProjectCommand)
+  Workspace(WorkspaceCommand)
   Web
   Desktop(DesktopCommand)
   Status
@@ -107,6 +108,7 @@ pub(all) enum Noun {
   KbProfiles
   Config
   Project
+  Workspace
 }
 pub fn Noun::commands(Self) -> Array[Command]
 pub fn Noun::description(Self) -> String
@@ -171,6 +173,15 @@ pub fn Version::to_string(Self) -> String
 pub impl Show for Version
 pub impl @json.FromJson for Version
 pub impl @json.ToJson for Version
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceCommand {
+  List
+  Show
+}
+pub fn WorkspaceCommand::equal(Self, Self) -> Bool
+pub fn WorkspaceCommand::not_equal(Self, Self) -> Bool
+pub fn WorkspaceCommand::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

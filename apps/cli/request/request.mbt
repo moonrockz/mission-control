@@ -153,6 +153,16 @@ pub(all) struct ValidateRequest {
 }
 
 ///|
+/// `project add`: the folder to add, optional metadata, and instance/format options.
+#derive(Eq, Debug)
+pub(all) struct ProjectAddRequest {
+  folder : TargetPath
+  title : @app.ProjectTitle?
+  caption : @app.ProjectCaption?
+  instance : InstanceRequest
+}
+
+///|
 /// A parsed command line.
 #derive(Eq, Debug)
 pub(all) enum Request {
@@ -172,13 +182,17 @@ pub(all) enum Request {
   /// The name as the user gave it; the command looks it up.
   ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
-  ProjectAdd(TargetPath, InstanceRequest)
-  /// The project is an ID, a path or a name, as the user typed it. Only the command
-  /// knows the current folder, which says what a path means.
+  ProjectAdd(ProjectAddRequest)
+  /// The project is a URN ID, short ID, path, title or name, as the user typed it.
+  /// Only the command knows the current folder, which says what a path means.
   ProjectRemove(String, InstanceRequest)
   ProjectList(InstanceRequest)
   /// No project is the project of the current folder.
   ProjectShow(String?, InstanceRequest)
+  /// No project is the project of the current folder.
+  WorkspaceList(String?, InstanceRequest)
+  /// No workspace is the workspace of the current folder.
+  WorkspaceShow(String?, InstanceRequest)
   Web(WebRequest)
   Desktop(DesktopRequest)
   DesktopInstall(DesktopInstallRequest)
@@ -203,10 +217,12 @@ pub fn Request::format(self : Request) -> OutputFormat {
     Desktop(r) => r.format
     DesktopInstall(r) => r.format
     DesktopUpdate(r) => r.format
-    ProjectAdd(_, r)
-    | ProjectRemove(_, r)
+    ProjectAdd(r) => r.instance.format
+    ProjectRemove(_, r)
     | ProjectList(r)
     | ProjectShow(_, r)
+    | WorkspaceList(_, r)
+    | WorkspaceShow(_, r)
     | Status(r)
     | Stop(r) => r.format
     Serve(r) => r.format
@@ -266,6 +282,12 @@ pub extend ValidateRequest with Eq::{not_equal, equal}
 
 ///|
 pub extend ValidateRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectAddRequest with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectAddRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend Request with Eq::{not_equal, equal}

@@ -71,9 +71,13 @@ async test "a link needs a kind of view and a project ID" {
       assert_eq(answer.status, 400, msg=query)
       assert_true(answer.error().length() > 0)
     }
-    let target = link_of(running, "surface=desktop&project=2147483647")
+    let sample = "urn:mc:proj:sample-a1b2c3d4"
+    let target = link_of(
+      running,
+      "surface=desktop&project=\{@percent.encode(sample)}",
+    )
     let largest = send(running.port, "GET \{target}").body
-    assert_true(largest.contains("\"/#/projects/2147483647\""))
+    assert_true(largest.contains("\"/#/projects/\{sample}\""))
   })
 }
 

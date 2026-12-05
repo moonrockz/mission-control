@@ -190,21 +190,30 @@ fn ignored_settings(
   project : @config.Config,
   place : SearchPlace,
 ) -> Array[SettingProblem] {
-  let mut advice = ""
+  let mut loaded_user : String? = None
+  let mut fallback_user : String? = None
   let own_paths = []
   for report in own.reports() {
     if report.path is Some(path) {
       own_paths.push(path)
     }
     if report.kind is File(Global) {
-      let file = match (report.status, report.path) {
-        (Loaded, Some(path)) => Some(path)
-        _ => report.candidates.get(0)
-      }
-      if file is Some(file) {
-        advice = " Put it into \{place.shown(file)}."
+      match (report.status, report.path) {
+        (Loaded, Some(path)) => loaded_user = Some(path)
+        _ =>
+          if report.candidates.get(0) is Some(candidate) {
+            fallback_user = Some(candidate)
+          }
       }
     }
+  }
+  let advice = match loaded_user {
+    Some(file) => " Put it into \{place.shown(file)}."
+    None =>
+      match fallback_user {
+        Some(file) => " Put it into \{place.shown(file)}."
+        None => ""
+      }
   }
   let ignored = []
   for entry in project.provenance() {

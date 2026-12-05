@@ -117,7 +117,14 @@ fn TestView::take_page(self : TestView) -> Array[Effect] {
 
 ///|
 fn id(value : Int32) -> @app.ProjectId raise {
-  @app.ProjectId::ProjectId(value)
+  let suffix = value.to_string().pad_start(8, '0')
+  @app.ProjectId::ProjectId("urn:mc:proj:p-\{suffix}")
+}
+
+///|
+fn ws_id(value : Int32) -> @app.WorkspaceId raise {
+  let suffix = value.to_string().pad_start(8, '0')
+  @app.WorkspaceId::WorkspaceId("urn:mc:ws:w-\{suffix}")
 }
 
 ///|
@@ -126,13 +133,47 @@ fn project(
   path : String,
   folder~ : @app.FolderState = Present,
 ) -> @app.Project raise {
+  let name = path.split("/").last().unwrap().to_owned()
+  let title_text = if name.is_empty() { path } else { name }
   {
     id: id(value),
-    name: path.split("/").last().unwrap().to_owned(),
+    title: @app.ProjectTitle(title_text),
+    caption: None,
+    name,
     parent: None,
+    backend: @app.BackendId::folder(),
     path,
     folder,
     added: @app.UnixMillis::UnixMillis(0),
+    opened: None,
+  }
+}
+
+///|
+fn sample_workspace(
+  value : Int32,
+  name : String,
+  path : String,
+  branch? : String,
+) -> @app.Workspace raise {
+  let position : @app.Position = match branch {
+    Some(line) =>
+      OnLine(
+        line=@app.LineName(line),
+        revision=@app.RevisionId("1111111111111111111111111111111111111111"),
+      )
+    None => Unversioned
+  }
+  {
+    id: ws_id(value),
+    name: @app.WorkspaceName(name),
+    path,
+    backend: match branch {
+      Some(_) => @app.BackendId::git()
+      None => @app.BackendId::folder()
+    },
+    folder: Present,
+    position,
     opened: None,
   }
 }
@@ -200,10 +241,11 @@ test "an open project is in the address, and the server records the time" {
   let view = connected_view()
   view.send(ActionChosen(OpenProject(project(2, "/work/docs"))))
   assert_eq(view.model.open_project(), Some(project(2, "/work/docs")))
-  assert_eq(view.take_page(), [PushHash(Some(id(2)))])
-  assert_eq(view.take("open_project").request, "2")
+  assert_eq(view.take_page(), [PushHash(ProjectRoute(id(2)))])
+  assert_eq(view.take("open_project").request, "\"urn:mc:proj:p-00000002\"")
+  assert_eq(view.take("list_workspaces").request, "\"urn:mc:proj:p-00000002\"")
   // The browser reports the new address.
-  view.send(HashChanged(Some(id(2))))
+  view.send(HashChanged(ProjectRoute(id(2))))
   view.send(ActionChosen(OpenProject(project(2, "/work/docs"))))
   assert_eq(view.take_page(), [])
   assert_eq(view.waiting(), [])
@@ -212,19 +254,20 @@ test "an open project is in the address, and the server records the time" {
 ///|
 test "the address of the page opens a project" {
   let view = TestView()
-  view.send(HashChanged(Some(id(2))))
+  view.send(HashChanged(ProjectRoute(id(2))))
   assert_true(view.model.open_project() is None)
   view.send(ConnectionChanged(Connected))
   view.reply("app_info", info())
   view.reply("list_projects", [project(2, "/work/docs")])
   assert_eq(view.model.open_project(), Some(project(2, "/work/docs")))
-  // The program that gave the link did the record.
-  assert_eq(view.waiting(), [])
+  // The program that gave the link did the open_project record; list_workspaces loads live workspaces.
+  assert_eq(view.waiting(), ["app:list_workspaces"])
+  ignore(view.take("list_workspaces"))
   // The user goes back in the history of the browser, and forward.
   // The main area then has no button to remove a project.
-  view.send(HashChanged(None))
-  assert_true(view.model.open is None)
-  view.send(HashChanged(Some(id(2))))
+  view.send(HashChanged(NoRoute))
+  assert_true(view.model.open_id() is None)
+  view.send(HashChanged(ProjectRoute(id(2))))
   assert_eq(view.waiting(), ["app:open_project"])
   assert_eq(view.take_page(), [KeepFocus])
 }
@@ -232,14 +275,14 @@ test "the address of the page opens a project" {
 ///|
 test "a project that is not in the list is no open project and no failure" {
   let view = connected_view()
-  view.send(HashChanged(Some(id(99))))
+  view.send(HashChanged(ProjectRoute(id(99))))
   assert_true(view.model.open_project() is None)
   assert_eq(view.waiting(), [])
   view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
   view.reply("open_project", project(1, "/code/research"))
   view.send(ProjectsListed([project(2, "/work/docs")]))
   assert_true(view.model.open_project() is None)
-  assert_eq(view.model.open, Some(id(1)))
+  assert_eq(view.model.open_id(), Some(id(1)))
   assert_true(view.model.notice is None)
 }
 
@@ -262,16 +305,22 @@ test "only a view of the same kind shows the project of a program" {
     let (surface, expected) = row
     let view = connected_view(surface~)
     view.send(ProjectShown({ project: id(2), surface: Desktop, }))
-    assert_eq(view.model.open, expected)
+    assert_eq(view.model.open_id(), expected)
     assert_eq(
       view.take_page(),
+      match expected {
+        None => []
+        Some(pid) => [PushHash(ProjectRoute(pid))]
+      },
+    )
+    assert_eq(
+      view.waiting(),
       if expected is None {
         []
       } else {
-        [PushHash(expected)]
+        ["app:list_workspaces"]
       },
     )
-    assert_eq(view.waiting(), [])
   }
 }
 
@@ -331,7 +380,11 @@ test "an added project opens, and the dialog closes" {
   view.send(PathTyped("/code/new"))
   view.send(AddSubmitted)
   view.take_page() |> ignore
-  let reply : @app.AddedProject = { project: added, addition: New, }
+  let reply : @app.AddedProject = {
+    project: added,
+    addition: New,
+    target: RepositoryOnly,
+  }
   let call = view.take("add_project")
   assert_eq(call.request, "{\"path\":\"/code/new\"}")
   (call.success)(reply.to_json().stringify())
@@ -340,11 +393,11 @@ test "an added project opens, and the dialog closes" {
   assert_eq(view.take_page(), [
     HideDialog(AddElement),
     KeepFocus,
-    PushHash(Some(id(3))),
+    PushHash(ProjectRoute(id(3))),
   ])
   // The event with the new list can come after the reply.
   assert_eq(view.model.open_project(), Some(added))
-  assert_eq(view.waiting(), ["app:open_project"])
+  assert_eq(view.waiting(), ["app:open_project", "app:list_workspaces"])
 }
 
 ///|
@@ -356,6 +409,7 @@ test "a path that the list has opens that project" {
   let reply : @app.AddedProject = {
     project: project(2, "/work/docs", folder=Missing),
     addition: AlreadyListed,
+    target: RepositoryOnly,
   }
   view.reply("add_project", reply)
   assert_eq(
@@ -365,7 +419,7 @@ test "a path that the list has opens that project" {
       project(2, "/work/docs", folder=Missing),
     ]),
   )
-  assert_eq(view.model.open, Some(id(2)))
+  assert_eq(view.model.open_id(), Some(id(2)))
 }
 
 ///|
@@ -373,6 +427,7 @@ test "an answer for a closed dialog changes nothing" {
   let reply : @app.AddedProject = {
     project: project(3, "/code/new"),
     addition: New,
+    target: RepositoryOnly,
   }
   let answers : Array[(TestView) -> Unit raise] = [
     view => view.reply("add_project", reply),
@@ -492,7 +547,7 @@ test "one dialog is open at a time" {
   // The dialog is over each control.
   view.send(ActionChosen(AddProject))
   view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
-  assert_true(view.model.open is None)
+  assert_true(view.model.open_id() is None)
   assert_eq(view.model.dialog, ConfirmStop)
   assert_eq(view.take_page(), [ShowDialog(StopElement)])
   view.send(CloseDialog)
@@ -511,13 +566,13 @@ test "a removed project leaves the list and the address" {
   view.reply("open_project", project(1, "/code/research"))
   view.take_page() |> ignore
   view.send(ActionChosen(RemoveProject(project(1, "/code/research"))))
-  assert_eq(view.model.open, Some(id(1)))
+  assert_eq(view.model.open_id(), Some(id(1)))
   let call = view.take("remove_project")
-  assert_eq(call.request, "1")
+  assert_eq(call.request, "\"urn:mc:proj:p-00000001\"")
   (call.success)(project(1, "/code/research").to_json().stringify())
   assert_eq(view.model.projects, Some([project(2, "/work/docs")]))
-  assert_true(view.model.open is None)
-  assert_eq(view.take_page(), [ReplaceHash(None), KeepFocus])
+  assert_true(view.model.open_id() is None)
+  assert_eq(view.take_page(), [ReplaceHash(NoRoute), KeepFocus])
 }
 
 ///|
@@ -548,11 +603,11 @@ test "the focus stays in the page when a different project opens" {
   let address = connected_view()
   for view in [shown, address] {
     view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
-    assert_eq(view.take_page(), [PushHash(Some(id(1)))])
+    assert_eq(view.take_page(), [PushHash(ProjectRoute(id(1)))])
   }
   shown.send(ProjectShown({ project: id(2), surface: Browser, }))
-  assert_eq(shown.take_page(), [PushHash(Some(id(2))), KeepFocus])
-  address.send(HashChanged(Some(id(2))))
+  assert_eq(shown.take_page(), [PushHash(ProjectRoute(id(2))), KeepFocus])
+  address.send(HashChanged(ProjectRoute(id(2))))
   assert_eq(address.take_page(), [KeepFocus])
 }
 
@@ -615,6 +670,7 @@ test "the next stop or the next project starts with no old message" {
   let reply : @app.AddedProject = {
     project: project(3, "/code/new"),
     addition: New,
+    target: RepositoryOnly,
   }
   view.reply("add_project", reply)
   assert_true(view.model.notice is None)
@@ -781,17 +837,170 @@ test "the text of the browser for the primary sidebar" {
 }
 
 ///|
-test "the project of an address" {
-  assert_eq(project_of_hash("#/projects/3"), Some(id(3)))
-  assert_eq(project_of_hash("#/projects/2147483647"), Some(id(2147483647)))
+test "typed URN hash route parsing and formatting" {
+  let pid = id(3)
+  let wid = ws_id(7)
+  assert_eq(parse_route("#/projects/urn:mc:proj:p-00000003"), ProjectRoute(pid))
+  assert_eq(
+    parse_route("#/projects/urn%3Amc%3Aproj%3Ap-00000003"),
+    ProjectRoute(pid),
+  )
+  assert_eq(
+    parse_route(
+      "#/projects/urn:mc:proj:p-00000003/workspaces/urn:mc:ws:w-00000007",
+    ),
+    WorkspaceRoute(pid, wid),
+  )
+  assert_eq(
+    parse_route(
+      "#/projects/urn%3Amc%3Aproj%3Ap-00000003/workspaces/urn%3Amc%3Aws%3Aw-00000007",
+    ),
+    WorkspaceRoute(pid, wid),
+  )
   for
     text in [
-      "", "#", "#/", "#/x", "#/projects", "#/projects/", "#/projects/0", "#/projects/-1",
-      "#/projects/+3", "#/projects/03", "#/projects/3/x", "#/projects/3 ", "#/projects/2147483648",
-      "#/projects/99999999999999999999", "/projects/3",
+      "", "#", "#/", "#/x", "#/projects", "#/projects/", "#/projects/3", "#/projects/urn:mc:proj:p-00000003/x",
+      "#/projects/urn:mc:proj:p-00000003/workspaces/", "#/projects/urn:mc:proj:p-00000003/workspaces/bad",
+      "/projects/urn:mc:proj:p-00000003",
     ] {
-    assert_eq(project_of_hash(text), None)
+    assert_eq(parse_route(text), NoRoute, msg=text)
   }
-  assert_eq(hash_of_project(Some(id(3))), "#/projects/3")
-  assert_eq(project_of_hash(hash_of_project(None)), None)
+  assert_eq(
+    Route::ProjectRoute(pid).to_hash(),
+    "#/projects/urn:mc:proj:p-00000003",
+  )
+  assert_eq(
+    Route::WorkspaceRoute(pid, wid).to_hash(),
+    "#/projects/urn:mc:proj:p-00000003/workspaces/urn:mc:ws:w-00000007",
+  )
+  assert_eq(parse_route(Route::NoRoute.to_hash()), NoRoute)
+}
+
+///|
+test "live workspace switching, missing workspace hash fallback, and empty/unavailable states" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(
+    2,
+    "billing",
+    "/worktrees/billing",
+    branch="feat/billing",
+  )
+  let set = @app.WorkspaceSet([w1, w2], default_id=w1.id)
+  // Hash names a missing workspace -> falls back to default and replaces hash.
+  view.send(HashChanged(WorkspaceRoute(p1.id, ws_id(99))))
+  view.reply("open_project", p1)
+  view.take_page() |> ignore
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
+  assert_eq(view.model.active_workspace_id(), Some(w1.id))
+  assert_eq(view.take_page(), [ReplaceHash(WorkspaceRoute(p1.id, w1.id))])
+  assert_true(view.model.has_perspectives())
+  // Switching to peer workspace updates hash and calls open_workspace.
+  view.send(ActionChosen(OpenWorkspace(p1, w2)))
+  assert_eq(view.model.active_workspace_id(), Some(w2.id))
+  assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
+  assert_eq(view.waiting(), ["app:open_workspace"])
+  // Empty workspace hides perspectives and clears workspace hash.
+  view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
+  assert_false(view.model.has_perspectives())
+  assert_eq(view.model.active_workspace_id(), None)
+  assert_eq(view.take_page(), [ReplaceHash(ProjectRoute(p1.id))])
+  // Unavailable workspace also hides perspectives.
+  view.send(
+    WorkspacesChanged({
+      project: p1.id,
+      workspaces: Unavailable(reason=StoreMissing, remembered=[]),
+    }),
+  )
+  assert_false(view.model.has_perspectives())
+}
+
+///|
+test "HashChanged to a workspace route collapses immediately when Empty or Unavailable is cached" {
+  let view = connected_view()
+  let p1 = project(1, "/code/bare.git")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Empty)
+  view.take_page() |> ignore
+  view.send(HashChanged(WorkspaceRoute(p1.id, ws_id(77))))
+  assert_eq(view.model.route, ProjectRoute(p1.id))
+  assert_eq(view.model.active_workspace_id(), None)
+  assert_eq(view.take_page(), [ReplaceHash(ProjectRoute(p1.id))])
+  view.send(
+    WorkspacesChanged({
+      project: p1.id,
+      workspaces: Unavailable(reason=StoreMissing, remembered=[]),
+    }),
+  )
+  view.take_page() |> ignore
+  view.send(HashChanged(WorkspaceRoute(p1.id, ws_id(88))))
+  assert_eq(view.model.route, ProjectRoute(p1.id))
+  assert_eq(view.take_page(), [ReplaceHash(ProjectRoute(p1.id))])
+}
+
+///|
+test "reconnecting refreshes workspaces in the background while keeping Ready visible" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let set = @app.WorkspaceSet([w1], default_id=w1.id)
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
+  assert_eq(view.waiting(), [])
+  view.send(ConnectionChanged(Reconnecting))
+  view.send(ConnectionChanged(Connected))
+  // Cached Ready workspaces remain visible while ReadWorkspaces refreshes in background.
+  assert_eq(view.model.open_workspaces(), Some(Ready(Populated(set))))
+  assert_true(view.waiting().contains("app:list_workspaces"))
+}
+
+///|
+test "missing active worktree renders cleanly and exposes Missing active folder" {
+  let view = connected_view()
+  let p1 = project(1, "/code/payments")
+  let missing_ws : @app.Workspace = {
+    ..sample_workspace(
+      2,
+      "billing",
+      "/worktrees/billing",
+      branch="feat/billing",
+    ),
+    folder: Missing,
+  }
+  let set = @app.WorkspaceSet([missing_ws], default_id=missing_ws.id)
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
+  assert_eq(
+    view.model.active_workspace_value().map(w => w.folder),
+    Some(Missing),
+  )
+  workspace_lines(missing_ws) |> ignore
+  main_content(view.model, @cmd.Emit(_ => @cmd.none)) |> ignore
+}
+
+///|
+test "adding a checkout via the add-project dialog records open_workspace for that workspace" {
+  let view = connected_view()
+  let existing = project(1, "/code/research")
+  let target_ws = ws_id(2)
+  view.send(ActionChosen(AddProject))
+  view.send(PathTyped("/worktrees/research-feat"))
+  view.send(AddSubmitted)
+  let reply : @app.AddedProject = {
+    project: existing,
+    addition: AlreadyListed,
+    target: WorkspaceRoot(target_ws),
+  }
+  view.reply("add_project", reply)
+  assert_eq(view.model.route, WorkspaceRoute(existing.id, target_ws))
+  assert_eq(view.waiting(), ["app:open_workspace", "app:list_workspaces"])
+  let call = view.take("open_workspace")
+  assert_eq(
+    call.request,
+    "{\"project\":\"\{existing.id.to_string()}\",\"workspace\":\"\{target_ws.to_string()}\"}",
+  )
 }

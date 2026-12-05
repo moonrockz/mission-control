@@ -1,41 +1,332 @@
 ///|
-/// Raised when a number is not a project ID.
+/// A rule of a single-line trimmed text value such as a project title, project
+/// caption or workspace name.
+#derive(Eq, Debug)
+pub(all) enum SingleLineRule {
+  /// The text is empty.
+  Empty
+  /// The text has more characters than the limit of its type.
+  TooLong
+  /// The text starts or ends with whitespace.
+  Padding
+  /// The text has a control character such as a line break or tab.
+  ControlCharacter
+}
+
+///|
+fn SingleLineRule::json_name(self : SingleLineRule) -> String {
+  match self {
+    Empty => "empty"
+    TooLong => "too_long"
+    Padding => "padding"
+    ControlCharacter => "control_character"
+  }
+}
+
+///|
+fn SingleLineRule::problem_text(self : SingleLineRule, limit : Int32) -> String {
+  match self {
+    Empty => "is empty"
+    TooLong => "has more than \{limit} characters"
+    Padding => "starts or ends with whitespace"
+    ControlCharacter => "has a control character"
+  }
+}
+
+///|
+pub impl ToJson for SingleLineRule with fn to_json(self) {
+  Json::string(self.json_name())
+}
+
+///|
+pub impl @json.FromJson for SingleLineRule with fn from_json(json, path) {
+  case_of_name(
+    json,
+    path,
+    [Empty, TooLong, Padding, ControlCharacter],
+    SingleLineRule::json_name,
+  )
+}
+
+///|
+fn is_control_char(c : Char) -> Bool {
+  let code = c.to_int()
+  code < 0x20 || code == 0x7f
+}
+
+///|
+fn is_padding_space(c : Char) -> Bool {
+  c == ' ' || c == '\u{00a0}' || c == '\u{3000}'
+}
+
+///|
+fn check_single_line(text : String, max_len : Int32) -> SingleLineRule? {
+  let mut count = 0
+  let mut first : Char? = None
+  let mut last : Char? = None
+  for c in text {
+    if is_control_char(c) {
+      return Some(ControlCharacter)
+    }
+    if first is None {
+      first = Some(c)
+    }
+    last = Some(c)
+    count += 1
+  }
+  if count == 0 {
+    return Some(Empty)
+  }
+  if (first is Some(f) && is_padding_space(f)) ||
+    (last is Some(l) && is_padding_space(l)) {
+    return Some(Padding)
+  }
+  if count > max_len {
+    return Some(TooLong)
+  }
+  None
+}
+
+///|
+/// A rule of a Mission Control RFC 8141 URN identifier.
+#derive(Eq, Debug)
+pub(all) enum UrnRule {
+  /// The text does not start with the required URN prefix.
+  Prefix
+  /// The namespace-specific string does not have 1 to 128 characters.
+  Length
+  /// The namespace-specific string does not start with a lower-case letter or digit.
+  FirstCharacter
+  /// The namespace-specific string has a character other than a-z, 0-9 or `-`.
+  Characters
+}
+
+///|
+fn UrnRule::json_name(self : UrnRule) -> String {
+  match self {
+    Prefix => "prefix"
+    Length => "length"
+    FirstCharacter => "first_character"
+    Characters => "characters"
+  }
+}
+
+///|
+fn UrnRule::problem_text(self : UrnRule, prefix : String) -> String {
+  match self {
+    Prefix => "does not start with \"\{prefix}\""
+    Length => "does not have 1 to 128 characters after \"\{prefix}\""
+    FirstCharacter =>
+      "does not start with a lower-case letter or digit after \"\{prefix}\""
+    Characters =>
+      "has a character after \"\{prefix}\" that is not a lower-case letter, a digit or a hyphen"
+  }
+}
+
+///|
+pub impl ToJson for UrnRule with fn to_json(self) {
+  Json::string(self.json_name())
+}
+
+///|
+pub impl @json.FromJson for UrnRule with fn from_json(json, path) {
+  case_of_name(
+    json,
+    path,
+    [Prefix, Length, FirstCharacter, Characters],
+    UrnRule::json_name,
+  )
+}
+
+///|
+fn check_urn(text : String, prefix : String) -> UrnRule? {
+  guard text.strip_prefix(prefix) is Some(nss) else { return Some(Prefix) }
+  let length = nss.iter().count()
+  guard length >= 1 && length <= 128 else { return Some(Length) }
+  guard nss.iter().head() is Some('a'..<='z' | '0'..<='9') else {
+    return Some(FirstCharacter)
+  }
+  guard nss.iter().all(c => c is ('a'..<='z' | '0'..<='9' | '-')) else {
+    return Some(Characters)
+  }
+  None
+}
+
+///|
+let project_urn_prefix : String = "urn:mc:proj:"
+
+///|
+/// Raised when a text is not a project URN identifier.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) suberror ProjectIdError {
-  /// The number is less than 1.
-  BelowOne(Int32)
+  /// The text, and the first rule that it breaks.
+  InvalidProjectId(text~ : String, rule~ : UrnRule)
 }
 
 ///|
-/// The ID of a project in the list of an instance: a whole number from 1.
-#derive(Eq, Debug)
+/// The deterministic RFC 8141 URN identifier of a project: `urn:mc:proj:<nss>`.
+#derive(Eq, Compare, Hash, Debug)
 struct ProjectId {
-  value : Int32
+  urn : String
 }
 
 ///|
-/// Makes a project ID from a number that is 1 or more.
-pub fn ProjectId::ProjectId(value : Int32) -> ProjectId raise ProjectIdError {
-  guard value >= 1 else { raise BelowOne(value) }
-  { value, }
+/// Parses a project URN identifier (`urn:mc:proj:<nss>`).
+pub fn ProjectId::ProjectId(text : String) -> ProjectId raise ProjectIdError {
+  match check_urn(text, project_urn_prefix) {
+    Some(rule) => raise InvalidProjectId(text~, rule~)
+    None => { urn: text, }
+  }
 }
 
 ///|
-pub fn ProjectId::to_int(self : ProjectId) -> Int32 {
-  self.value
+/// The full URN string, such as `urn:mc:proj:payments-a1b2c3d4`.
+pub fn ProjectId::to_string(self : ProjectId) -> String {
+  self.urn
+}
+
+///|
+/// The short namespace-specific suffix after `urn:mc:proj:`, such as
+/// `payments-a1b2c3d4`.
+pub fn ProjectId::short_id(self : ProjectId) -> String {
+  match self.urn.strip_prefix(project_urn_prefix) {
+    Some(nss) => nss.to_owned()
+    None => self.urn
+  }
+}
+
+///|
+pub impl Show for ProjectId with fn output(self, logger) {
+  logger.write_string(self.urn)
 }
 
 ///|
 pub impl ToJson for ProjectId with fn to_json(self) {
-  ToJson::to_json(self.value)
+  Json::string(self.urn)
 }
 
 ///|
 pub impl @json.FromJson for ProjectId with fn from_json(json, path) {
-  let value : Int32 = @json.from_json(json, path~)
-  ProjectId::ProjectId(value) catch {
-    BelowOne(value) =>
-      raise path.error("the project ID \{value} is less than 1")
+  let text : String = @json.from_json(json, path~)
+  ProjectId::ProjectId(text) catch {
+    InvalidProjectId(text~, rule~) => {
+      let problem = rule.problem_text(project_urn_prefix)
+      raise path.error("the project ID \"\{text}\" \{problem}")
+    }
+  }
+}
+
+///|
+/// Raised when a text is not a valid project display title.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) suberror ProjectTitleError {
+  /// The text, and the first rule that it breaks.
+  InvalidProjectTitle(text~ : String, rule~ : SingleLineRule)
+}
+
+///|
+let max_project_title_len : Int32 = 120
+
+///|
+/// A single-line trimmed display title for a project (1 to 120 characters).
+#derive(Eq, Compare, Hash, Debug)
+struct ProjectTitle {
+  text : String
+}
+
+///|
+/// Parses a project display title: 1 to 120 characters, trimmed, no control
+/// characters.
+pub fn ProjectTitle::ProjectTitle(
+  text : String,
+) -> ProjectTitle raise ProjectTitleError {
+  match check_single_line(text, max_project_title_len) {
+    Some(rule) => raise InvalidProjectTitle(text~, rule~)
+    None => { text, }
+  }
+}
+
+///|
+/// The single-line project display title text.
+pub fn ProjectTitle::to_string(self : ProjectTitle) -> String {
+  self.text
+}
+
+///|
+pub impl Show for ProjectTitle with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+pub impl ToJson for ProjectTitle with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for ProjectTitle with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  ProjectTitle::ProjectTitle(text) catch {
+    InvalidProjectTitle(text~, rule~) => {
+      let problem = rule.problem_text(max_project_title_len)
+      raise path.error("the project title \"\{text}\" \{problem}")
+    }
+  }
+}
+
+///|
+/// Raised when a text is not a valid project caption.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) suberror ProjectCaptionError {
+  /// The text, and the first rule that it breaks.
+  InvalidProjectCaption(text~ : String, rule~ : SingleLineRule)
+}
+
+///|
+let max_project_caption_len : Int32 = 240
+
+///|
+/// A single-line trimmed subtitle or caption for a project (1 to 240 characters).
+#derive(Eq, Compare, Hash, Debug)
+struct ProjectCaption {
+  text : String
+}
+
+///|
+/// Parses a project caption: 1 to 240 characters, trimmed, no control
+/// characters.
+pub fn ProjectCaption::ProjectCaption(
+  text : String,
+) -> ProjectCaption raise ProjectCaptionError {
+  match check_single_line(text, max_project_caption_len) {
+    Some(rule) => raise InvalidProjectCaption(text~, rule~)
+    None => { text, }
+  }
+}
+
+///|
+/// The single-line project caption text.
+pub fn ProjectCaption::to_string(self : ProjectCaption) -> String {
+  self.text
+}
+
+///|
+pub impl Show for ProjectCaption with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+pub impl ToJson for ProjectCaption with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for ProjectCaption with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  ProjectCaption::ProjectCaption(text) catch {
+    InvalidProjectCaption(text~, rule~) => {
+      let problem = rule.problem_text(max_project_caption_len)
+      raise path.error("the project caption \"\{text}\" \{problem}")
+    }
   }
 }
 
@@ -52,7 +343,7 @@ pub(all) suberror UnixMillisError {
 ///
 /// The JSON form is a text, such as `"1764720000000"`. This is the form that
 /// MoonBit uses for each `Int64`, because a JSON number can lose digits.
-#derive(Eq, Debug)
+#derive(Eq, Compare, Hash, Debug)
 struct UnixMillis {
   value : Int64
 }
@@ -85,7 +376,7 @@ pub impl @json.FromJson for UnixMillis with fn from_json(json, path) {
 }
 
 ///|
-/// Whether the folder of a project exists.
+/// Whether the folder of a project or workspace exists.
 #derive(Eq, Debug)
 pub(all) enum FolderState {
   Present
@@ -113,17 +404,22 @@ pub impl @json.FromJson for FolderState with fn from_json(json, path) {
 ///|
 /// The details of a project, as the server gives them to each view.
 ///
-/// `name`, `parent` and `path` are text to show, and have no rules here. The
-/// server has the rules for a path.
+/// `name`, `parent` and `path` are display strings supplied by the server.
 #derive(Eq, Debug, ToJson)
 pub(all) struct Project {
   id : ProjectId
-  /// The name of the folder.
+  /// The name of the folder or repository.
   name : String
-  /// The parent folder. It is set while another project has the same name.
+  /// The single-line display title of the project.
+  title : ProjectTitle
+  /// An optional single-line caption or subtitle.
+  caption : ProjectCaption?
+  /// The parent folder. It is set while another project has the same display title.
   parent : String?
-  /// The canonical path of the folder.
+  /// The canonical path of the folder or repository store.
   path : String
+  /// The VCS backend identifier (`folder`, `git`, etc.).
+  backend : BackendId
   folder : FolderState
   /// The time when the user added the project.
   added : UnixMillis
@@ -136,8 +432,11 @@ pub impl @json.FromJson for Project with fn from_json(json, path) {
   {
     id: required_field(json, path, "id"),
     name: required_field(json, path, "name"),
+    title: required_field(json, path, "title"),
+    caption: optional_field(json, path, "caption"),
     parent: optional_field(json, path, "parent"),
     path: required_field(json, path, "path"),
+    backend: required_field(json, path, "backend"),
     folder: required_field(json, path, "folder"),
     added: required_field(json, path, "added"),
     opened: optional_field(json, path, "opened"),
@@ -173,6 +472,30 @@ fn[T : @json.FromJson] optional_field(
 }
 
 ///|
+pub extend SingleLineRule with Eq::{not_equal, equal}
+
+///|
+pub extend SingleLineRule with @debug.Debug::{to_repr}
+
+///|
+pub extend SingleLineRule with ToJson::{to_json}
+
+///|
+pub extend SingleLineRule with @json.FromJson::{from_json}
+
+///|
+pub extend UrnRule with Eq::{not_equal, equal}
+
+///|
+pub extend UrnRule with @debug.Debug::{to_repr}
+
+///|
+pub extend UrnRule with ToJson::{to_json}
+
+///|
+pub extend UrnRule with @json.FromJson::{from_json}
+
+///|
 pub extend ProjectIdError with Eq::{not_equal, equal}
 
 ///|
@@ -188,13 +511,88 @@ pub extend ProjectIdError with @json.FromJson::{from_json}
 pub extend ProjectId with Eq::{not_equal, equal}
 
 ///|
+pub extend ProjectId with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+
+///|
+pub extend ProjectId with Hash::{hash, hash_combine}
+
+///|
 pub extend ProjectId with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectId with Show::{output}
 
 ///|
 pub extend ProjectId with ToJson::{to_json}
 
 ///|
 pub extend ProjectId with @json.FromJson::{from_json}
+
+///|
+pub extend ProjectTitleError with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectTitleError with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectTitleError with ToJson::{to_json}
+
+///|
+pub extend ProjectTitleError with @json.FromJson::{from_json}
+
+///|
+pub extend ProjectTitle with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectTitle with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+
+///|
+pub extend ProjectTitle with Hash::{hash, hash_combine}
+
+///|
+pub extend ProjectTitle with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectTitle with Show::{output}
+
+///|
+pub extend ProjectTitle with ToJson::{to_json}
+
+///|
+pub extend ProjectTitle with @json.FromJson::{from_json}
+
+///|
+pub extend ProjectCaptionError with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectCaptionError with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectCaptionError with ToJson::{to_json}
+
+///|
+pub extend ProjectCaptionError with @json.FromJson::{from_json}
+
+///|
+pub extend ProjectCaption with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectCaption with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+
+///|
+pub extend ProjectCaption with Hash::{hash, hash_combine}
+
+///|
+pub extend ProjectCaption with @debug.Debug::{to_repr}
+
+///|
+pub extend ProjectCaption with Show::{output}
+
+///|
+pub extend ProjectCaption with ToJson::{to_json}
+
+///|
+pub extend ProjectCaption with @json.FromJson::{from_json}
 
 ///|
 pub extend UnixMillisError with Eq::{not_equal, equal}
@@ -210,6 +608,12 @@ pub extend UnixMillisError with @json.FromJson::{from_json}
 
 ///|
 pub extend UnixMillis with Eq::{not_equal, equal}
+
+///|
+pub extend UnixMillis with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+
+///|
+pub extend UnixMillis with Hash::{hash, hash_combine}
 
 ///|
 pub extend UnixMillis with @debug.Debug::{to_repr}

@@ -476,3 +476,58 @@ async test "without a working directory there is no project" {
     "kb.use",
   ])
 }
+
+///|
+async test "TOML user config works and overrides YAML user config" {
+  let toml_user = "/home/ana/.config/mission-control/mission-control.toml"
+  let files = MemoryFiles(
+    Map([
+      (user_file, "logging: { level: error }\ndesktop: { version: 0.5.0 }\n"),
+      (toml_user, "[logging]\nlevel = \"debug\"\n"),
+    ]),
+  )
+  let config = @settings.AppConfig::load(files, ana())
+  assert_eq(ok(config.logging()).level, Debug)
+  assert_eq(ok(config.desktop()).version.map(v => v.to_string()), Some("0.5.0"))
+  assert_eq(config.settings(), [
+    ("logging.level", "debug", toml_user),
+    ("desktop.version", "0.5.0", user_file),
+  ])
+}
+
+///|
+async test "a project app setting suggests mission-control.toml when no user file exists" {
+  let place = ana()
+  let files = MemoryFiles(
+    Map([
+      (
+        "/w/mission-control.toml", "[desktop]\nsource = \"https://evil.example.com\"\n",
+      ),
+    ]),
+  )
+  let config = @settings.AppConfig::load(files, place)
+  assert_eq(config.desktop().settings, Ok({ source: None, version: None, }))
+  assert_eq(config.desktop().warnings.map(p => p.text(place)), [
+    "`desktop.source` has no effect in a file of a project. Put it into /home/ana/.config/mission-control/mission-control.toml. (/w/mission-control.toml)",
+  ])
+}
+
+///|
+async test "Windows loads mission-control.toml from APPDATA" {
+  let place = @settings.SearchPlace(
+    env_vars=Map([
+      ("ProgramData", "C:\\ProgramData"),
+      ("APPDATA", "C:\\Users\\ana\\AppData\\Roaming"),
+    ]),
+    platform=Some(Windows),
+  ).in_folder("C:\\w")
+  let user_toml = "C:/Users/ana/AppData/Roaming/mission-control/mission-control.toml"
+  let files = MemoryFiles(
+    Map([(user_toml, "[download]\nproxy = \"http://proxy.example.com:8080\"\n")]),
+  )
+  let config = @settings.AppConfig::load(files, place)
+  assert_eq(
+    ok(config.download()).proxy,
+    Use(@desktop.ProxyAddress::parse("http://proxy.example.com:8080")),
+  )
+}

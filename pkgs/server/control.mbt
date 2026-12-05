@@ -28,7 +28,7 @@ fn Site::link(self : Site, request : Request) -> Reply raise NoRandomBytes {
       guard project_of_text(text) is Some(id) else {
         return Reply::error(
           BadInput,
-          "project must be the ID of a project, a number from 1.",
+          "project must be a valid project URN (urn:mc:proj:...).",
         )
       }
       Some(id)
@@ -47,12 +47,9 @@ fn surface_of(text : String) -> @app.Surface? {
 }
 
 ///|
-/// Reads a project ID: 1 to 10 decimal digits.
+/// Reads a project URN identifier (`urn:mc:proj:...`).
 fn project_of_text(text : String) -> @app.ProjectId? {
-  guard text.length() is (1..<=10) && text.iter().all(c => c is ('0'..<='9')) else {
-    return None
-  }
-  Some(@app.ProjectId::ProjectId(@string.parse_int(text))) catch {
+  Some(@app.ProjectId::ProjectId(text)) catch {
     _ => None
   }
 }

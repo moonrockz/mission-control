@@ -18,6 +18,7 @@ single words. The other commands are a noun and a verb:
 | `kb profiles list`, `show` | `Kb(Profiles(List))`, ... |
 | `config show` | `Config(Show)` |
 | `project add`, `remove`, `list`, `show` | `Project(Add)`, ... |
+| `workspace list`, `show` | `Workspace(List)`, ... |
 
 `Command::Command(path)` reads a path such as `kb validate`, or an alias such as
 `--version`. `Command::parse(args)` reads the command at the start of the
@@ -51,12 +52,15 @@ exchange. The definitions use `moonbit-community/proton_contract`.
 | `open_project` | `ProjectId` | `Project` |
 | `remove_project` | `ProjectId` | `Project` |
 | `show_project` | `ShownProject` | `Project` |
+| `list_workspaces` | `ProjectId` | `ProjectWorkspaces` |
+| `open_workspace` | `WorkspaceRef` | `Workspace` |
 | `stop_app` | `EmptyRequest` | `Stopping` |
 | `choose_folder` | `EmptyRequest` | `ChosenFolder` |
 
 | Event | Payload |
 | --- | --- |
 | `projects_changed` | `Array[Project]` |
+| `workspaces_changed` | `WorkspacesChanged` |
 | `project_shown` | `ShownProject` |
 | `app_stopping` | `Stopping` |
 
@@ -70,9 +74,18 @@ from JSON uses the same rules:
 | Type | Rule | JSON |
 | --- | --- | --- |
 | `InstanceName` | 1 to 32 lower-case letters, digits and hyphens, with a letter at the start | `"review-42"` |
-| `ProjectId` | A whole number from 1 | `3` |
+| `ProjectId` | RFC 8141 URN `urn:mc:proj:<nss>` (1 to 128 lower-case letters, digits and hyphens) | `"urn:mc:proj:payments-a1b2c3d4"` |
+| `WorkspaceId` | RFC 8141 URN `urn:mc:ws:<nss>` (1 to 128 lower-case letters, digits and hyphens) | `"urn:mc:ws:payments-billing-e5f60718"` |
+| `BackendId` | 1 to 64 lower-case letters, digits and hyphens, starting with a letter or digit | `"git"` |
+| `ProjectTitle` | 1 to 120 characters, trimmed, single line, no control characters | `"Payments Platform"` |
+| `ProjectCaption` | 1 to 240 characters, trimmed, single line, no control characters | `"Billing services"` |
+| `WorkspaceName` | 1 to 120 characters, trimmed, single line, no control characters | `"payments-billing"` |
+| `LineName` | 1 to 255 characters, no whitespace or control characters | `"main"` |
+| `RevisionId` | 40 or 64 lower-case hexadecimal digits | `"0123456789abcdef..."` |
 | `UnixMillis` | Milliseconds since 1970, from 0 | `"1764720000000"` |
 
-The JSON form of an enum is its name in lower case, such as `"desktop"` or
-`"already_listed"`. A field without a value is absent. When a value is read, the
-field can also be `null`.
+The JSON form of a unit enum is its name in lower case, such as `"desktop"` or
+`"already_listed"`. A payload enum is encoded as a tagged JSON object with a
+`"kind"` discriminator field, such as `{"kind": "on_line", "line": "main",
+"revision": "..."}` or `{"kind": "populated", "set": ...}`. A field without a
+value is absent. When a value is read, the field can also be `null`.

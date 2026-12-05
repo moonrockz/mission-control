@@ -1,8 +1,11 @@
 import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
+  "moonbit-community/toml",
+  "moonbit-community/toml/datetime" @toml_datetime,
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
   "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
 }

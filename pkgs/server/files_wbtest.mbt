@@ -349,7 +349,7 @@ async test "a file that cannot be removed does not stop the others" {
     let stuck = below(instance.path(), "server.json.new-1")
     // The function can remove an empty folder, but not this one.
     make_private_folder(below(stuck, "in"))
-    for name in ["server.json.new-2", "projects.json.new-3"] {
+    for name in ["server.json.new-2", "projects.toml.new-3"] {
       @fs.write_file(below(instance.path(), name), name)
     }
     let logs = []
@@ -369,11 +369,11 @@ async test "the files that a crash left are removed, and no other file" {
     )
     make_private_folder(instance.path())
     let kept = [
-      "projects.json", "server.json", "server.json.new-", "server.json.new-1.txt",
+      "projects.toml", "server.json", "server.json.new-", "server.json.new-1.txt",
       "server.json.new-a", "server.lock", "server.log.new-1",
     ]
     let left = [
-      "projects.json.new-2", "server.json.new-1", "server.json.new-12",
+      "projects.toml.new-2", "server.json.new-1", "server.json.new-12",
     ]
     for name in kept + left {
       @fs.write_file(below(instance.path(), name), name)

@@ -9,6 +9,7 @@ pub(all) enum Command {
   Kb(KbCommand)
   Config(ConfigCommand)
   Project(ProjectCommand)
+  Workspace(WorkspaceCommand)
   /// Opens Mission Control in the browser.
   Web
   /// Opens the desktop app, or installs it.
@@ -67,6 +68,15 @@ pub(all) enum ProjectCommand {
 }
 
 ///|
+/// A verb of the `workspace` noun, which lists and shows peer workspaces of a
+/// project.
+#derive(Eq, Debug)
+pub(all) enum WorkspaceCommand {
+  List
+  Show
+}
+
+///|
 /// What the `desktop` command does with the desktop app.
 #derive(Eq, Debug)
 pub(all) enum DesktopCommand {
@@ -86,6 +96,7 @@ pub(all) enum Noun {
   KbProfiles
   Config
   Project
+  Workspace
 }
 
 ///|
@@ -114,6 +125,8 @@ pub let commands : ReadOnlyArray[Command] = [
   Project(Remove),
   Project(List),
   Project(Show),
+  Workspace(List),
+  Workspace(Show),
   Web,
   Desktop(Open),
   Desktop(Install),
@@ -127,7 +140,7 @@ pub let commands : ReadOnlyArray[Command] = [
 
 ///|
 /// The nouns at the top of the command tree, in help order.
-pub let nouns : ReadOnlyArray[Noun] = [Kb, Config, Project]
+pub let nouns : ReadOnlyArray[Noun] = [Kb, Config, Project, Workspace]
 
 ///|
 /// Reads a command path, such as `kb validate` or `version`. Words are
@@ -213,6 +226,13 @@ pub fn Command::parse(
         Some("show") => (Project(Show), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("workspace") =>
+      match verb(1) {
+        None => raise MissingVerb(Workspace)
+        Some("list") => (Workspace(List), args[2:])
+        Some("show") => (Workspace(Show), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some(_) => raise unknown(1)
   }
 }
@@ -255,6 +275,14 @@ pub fn Command::path(self : Command) -> Array[String] {
           Show => "show"
         },
       ]
+    Workspace(verb) =>
+      [
+        "workspace",
+        match verb {
+          List => "list"
+          Show => "show"
+        },
+      ]
     Web => ["web"]
     Desktop(Open) => ["desktop"]
     Desktop(Install) => ["desktop", "install"]
@@ -282,6 +310,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Kb(Profiles(_)) => Some(KbProfiles)
     Config(_) => Some(Config)
     Project(_) => Some(Project)
+    Workspace(_) => Some(Workspace)
   }
 }
 
@@ -311,6 +340,8 @@ pub fn Command::description(self : Command) -> String {
     Project(Remove) => "Remove a project from the list and keep its files"
     Project(List) => "List the projects"
     Project(Show) => "Show the details of one project"
+    Workspace(List) => "List the peer workspaces of a project"
+    Workspace(Show) => "Show the details of one workspace"
     Web => "Open Mission Control in the browser"
     Desktop(Open) => "Open Mission Control in a window"
     Desktop(Install) => "Install the desktop app"
@@ -330,6 +361,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     KbProfiles => ["kb", "profiles"]
     Config => ["config"]
     Project => ["project"]
+    Workspace => ["workspace"]
   }
 }
 
@@ -348,6 +380,7 @@ pub fn Noun::description(self : Noun) -> String {
     KbProfiles => "List and show profiles"
     Config => "Show the configuration"
     Project => "Add, remove, list and show projects"
+    Workspace => "List and show peer workspaces"
   }
 }
 
@@ -546,6 +579,12 @@ pub extend ProjectCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend ProjectCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceCommand with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend DesktopCommand with Eq::{not_equal, equal}

@@ -549,7 +549,78 @@ fn project_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
         is Some(project) else {
         fail("\{path} is not in the list")
       }
-      @expect.expect(target).to_equal("/#/projects/\{project.id.to_int()}")
+      @expect.expect(target).to_equal("/#/projects/\{project.id}")
+    })
+  })
+  setup.given1("the git repository {string}", (path : String) => {
+    world.step(place => {
+      let real = place.path(path)
+      @fs.mkdir(real, recursive=true, allow_exist=true)
+      let git = async fn(args : Array[String]) -> Unit {
+        let code = @process.run("git", args, cwd=real)
+        @expect.expect(code, label=args.join(" ")).to_equal(0)
+      }
+      git(["init", "-b", "main"])
+      git(["config", "user.email", "test@example.com"])
+      git(["config", "user.name", "Test User"])
+      @fs.write_file("\{real}\{separator}README.md", "# Test\n")
+      git(["add", "README.md"])
+      git(["commit", "-m", "initial"])
+    })
+  })
+  setup.given3("the git worktree {string} for {string} on branch {string}", (
+    worktree : String,
+    repo : String,
+    branch : String,
+  ) => {
+    world.step(place => {
+      let repo_real = place.path(repo)
+      let wt_real = place.path(worktree)
+      let code = @process.run(
+        "git",
+        ["worktree", "add", "-b", branch, wt_real],
+        cwd=repo_real,
+      )
+      @expect.expect(code, label="git worktree add").to_equal(0)
+    })
+  })
+  setup.given1("the bare git repository {string}", (path : String) => {
+    world.step(place => {
+      let real = place.path(path)
+      @fs.mkdir(real, recursive=true, allow_exist=true)
+      let code = @process.run("git", ["init", "--bare"], cwd=real)
+      @expect.expect(code, label="git init --bare").to_equal(0)
+    })
+  })
+  setup.when1("a user removes project {string} by its URN", (path : String) => {
+    world.step(place => {
+      let full = place.path(path)
+      guard place.projects().iter().find_first(project => project.path == full)
+        is Some(project) else {
+        fail("\{full} is not in the list")
+      }
+      ignore(place.run("mission-control project remove \{project.id}"))
+    })
+  })
+  setup.then1("re-adding {string} produces the same project URN", (
+    path : String,
+  ) => {
+    world.step(place => {
+      let full = place.path(path)
+      guard place.projects().iter().find_first(project => project.path == full)
+        is Some(before) else {
+        fail("\{full} is not in the list")
+      }
+      ignore(place.run("mission-control project remove \{before.id}"))
+      @expect.expect(place.last().exit).to_equal(0)
+      let added = place.run(
+        "mission-control project add \{path} --format jsonl",
+      )
+      @expect.expect(added.exit).to_equal(0)
+      guard added.last_record() is Project(after) else {
+        fail("not a project record")
+      }
+      @expect.expect(after.id).to_equal(before.id)
     })
   })
   setup.when1("the view {string} connects", (name : String) => {

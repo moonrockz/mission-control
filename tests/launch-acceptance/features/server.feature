@@ -38,10 +38,10 @@ Feature: Server
     And the project list is "/code/docs"
 
   Scenario: Server cannot start
-    Given the file "/base/instances/review-42/projects.json" with the text "half of a li"
+    Given the file "/base/instances/review-42/projects.toml" with the text "format = ["
     When a user runs "mission-control web --no-open"
     Then the command exits with 1
-    And standard error has "the server did not start. /base/instances/review-42/projects.json cannot be used."
+    And standard error has "the server did not start. /base/instances/review-42/projects.toml cannot be used."
     And standard error has "The last lines of /base/instances/review-42/server.log:"
 
   Scenario: Request from another machine

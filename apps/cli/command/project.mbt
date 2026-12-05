@@ -1,6 +1,6 @@
 ///|
-/// A `project` command while it runs. It works with the server of one instance and opens
-/// no view.
+/// A `project` or `workspace` command while it runs. It works with the server of one
+/// instance and opens no view.
 priv struct ProjectCommand {
   host : Host
   selection : Selection
@@ -63,10 +63,10 @@ fn ProjectCommand::no_project(
     Ambiguous(name, matches) => {
       let rows = matches
         .iter()
-        .map(project => [project.id.to_int().to_string(), project.path])
+        .map(project => [project.id.to_string(), project.path])
         .collect()
       let lines = [
-        "\{matches.length()} projects have the name '\{name}'. Use the ID or the path:",
+        "\{matches.length()} projects match '\{name}'. Use the ID or the path:",
       ]
       for line in columns(rows) {
         lines.push("  \{line}")
@@ -123,28 +123,30 @@ async fn Host::find_project(
 ///|
 /// The record of a project.
 fn project_record(project : @app.Project) -> @output.Record {
-  let { id, name, path, folder, added, opened, .. } = project
-  Project({ id, name, path, folder, added, opened, })
+  let { id, title, caption, name, backend, path, folder, added, opened, .. } = project
+  Project({ id, title, caption, name, backend, path, folder, added, opened, })
 }
 
 ///|
-/// The name, the ID and the path, such as `docs (3) /work/docs`.
+/// The display title, the URN ID and the path, such as
+/// `docs (urn:mc:proj:docs-01234567) /work/docs`.
 fn project_text(project : @app.Project) -> String {
-  "\{project.name} (\{project.id.to_int()}) \{project.path}"
+  "\{project.title} (\{project.id}) \{project.path}"
 }
 
 ///|
 /// `project add`: adds a folder to the list.
 async fn project_add(
   host : Host,
-  target : @request.TargetPath,
-  request : @request.InstanceRequest,
+  request : @request.ProjectAddRequest,
 ) -> Outcome raise @request.UsageError {
-  let command = ProjectCommand::of(host, request)
-  let path = host.folder(target).to_string()
-  let { project, addition, } = host.call(command.server(), @app.add_project, {
-    path,
-  }) catch {
+  let command = ProjectCommand::of(host, request.instance)
+  let path = host.folder(request.folder).to_string()
+  let { project, addition, .. } = host.call(
+    command.server(),
+    @app.add_project,
+    { path, title: request.title, caption: request.caption, },
+  ) catch {
     failure => return command.launch_failure(failure)
   }
   let text = match addition {
@@ -152,7 +154,7 @@ async fn project_add(
     AlreadyListed => "Already in the list: \{project_text(project)}"
   }
   // The record does not say that the project was in the list.
-  if addition is AlreadyListed && request.format is Jsonl {
+  if addition is AlreadyListed && request.instance.format is Jsonl {
     command.writer.message(text)
   }
   command.writer.record(project_record(project), text)
@@ -200,11 +202,12 @@ async fn project_list(
     failure => return command.launch_failure(failure)
   }
   let rows = projects.map(project => {
+    let title = project.title.to_string()
     [
-      project.id.to_int().to_string(),
+      project.id.short_id(),
       match project.parent {
-        Some(parent) => "\{project.name} (\{parent})"
-        None => project.name
+        Some(parent) => "\{title} (\{parent})"
+        None => title
       },
       project.path,
       match project.folder {
@@ -233,7 +236,7 @@ async fn project_show(
   request : @request.InstanceRequest,
 ) -> Outcome raise @request.UsageError {
   let command = ProjectCommand::of(host, request)
-  let (_, projects) = command.projects() catch {
+  let (server, projects) = command.projects() catch {
     failure => return command.launch_failure(failure)
   }
   let project = match argument {
@@ -242,7 +245,10 @@ async fn project_show(
         error => return command.no_project(argument, error)
       }
     None => {
-      guard host.current_project(projects) is Some(project) else {
+      let current = host.current_project_target(server, projects) catch {
+        failure => return command.launch_failure(failure)
+      }
+      guard current is Some((project, _)) else {
         return command.writer.fail(
           "no project contains \{host.working_dir}. To add a project: mission-control project add\{command.selection.option} <folder>",
         )
@@ -250,9 +256,16 @@ async fn project_show(
       project
     }
   }
-  let lines = columns([
-    ["ID", project.id.to_int().to_string()],
+  let rows = [
+    ["ID", project.id.to_string()],
+    ["Title", project.title.to_string()],
+  ]
+  if project.caption is Some(caption) {
+    rows.push(["Caption", caption.to_string()])
+  }
+  rows.append([
     ["Name", project.name],
+    ["Backend", project.backend.to_string()],
     ["Path", project.path],
     [
       "State",
@@ -270,6 +283,7 @@ async fn project_show(
       },
     ],
   ])
+  let lines = columns(rows)
   command.writer.record(project_record(project), lines.join("\n"))
   command.writer.done(ExitCode::success())
 }

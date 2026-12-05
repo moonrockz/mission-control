@@ -109,6 +109,17 @@ pub fn PortOption::not_equal(Self, Self) -> Bool
 pub fn PortOption::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProjectAddRequest {
+  folder : TargetPath
+  title : @app.ProjectTitle?
+  caption : @app.ProjectCaption?
+  instance : InstanceRequest
+}
+pub fn ProjectAddRequest::equal(Self, Self) -> Bool
+pub fn ProjectAddRequest::not_equal(Self, Self) -> Bool
+pub fn ProjectAddRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Related {
   depth : @okf.RelatedDepth
   direction : @okf.LinkDirection
@@ -130,10 +141,12 @@ pub(all) enum Request {
   ProfilesList(OutputFormat)
   ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
-  ProjectAdd(TargetPath, InstanceRequest)
+  ProjectAdd(ProjectAddRequest)
   ProjectRemove(String, InstanceRequest)
   ProjectList(InstanceRequest)
   ProjectShow(String?, InstanceRequest)
+  WorkspaceList(String?, InstanceRequest)
+  WorkspaceShow(String?, InstanceRequest)
   Web(WebRequest)
   Desktop(DesktopRequest)
   DesktopInstall(DesktopInstallRequest)

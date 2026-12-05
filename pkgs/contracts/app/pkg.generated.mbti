@@ -19,7 +19,11 @@ pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, 
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
+pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
+
 pub let open_project : @proton_contract.Command[ProjectId, Project]
+
+pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace]
 
 pub let project_shown : @proton_contract.Event[ShownProject]
 
@@ -35,7 +39,19 @@ pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopp
 
 pub fn wire_name(String) -> String
 
+pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged]
+
 // Errors
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror BackendIdError {
+  InvalidBackendId(text~ : String, rule~ : BackendIdRule)
+}
+pub fn BackendIdError::equal(Self, Self) -> Bool
+pub fn BackendIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BackendIdError::not_equal(Self, Self) -> Bool
+pub fn BackendIdError::to_json(Self) -> @json.Json
+pub fn BackendIdError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror InstanceNameError {
   InvalidInstanceName(text~ : String, rule~ : InstanceNameRule)
@@ -47,14 +63,54 @@ pub fn InstanceNameError::to_json(Self) -> @json.Json
 pub fn InstanceNameError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror LineNameError {
+  InvalidLineName(text~ : String, rule~ : LineNameRule)
+}
+pub fn LineNameError::equal(Self, Self) -> Bool
+pub fn LineNameError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LineNameError::not_equal(Self, Self) -> Bool
+pub fn LineNameError::to_json(Self) -> @json.Json
+pub fn LineNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror ProjectCaptionError {
+  InvalidProjectCaption(text~ : String, rule~ : SingleLineRule)
+}
+pub fn ProjectCaptionError::equal(Self, Self) -> Bool
+pub fn ProjectCaptionError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProjectCaptionError::not_equal(Self, Self) -> Bool
+pub fn ProjectCaptionError::to_json(Self) -> @json.Json
+pub fn ProjectCaptionError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror ProjectIdError {
-  BelowOne(Int32)
+  InvalidProjectId(text~ : String, rule~ : UrnRule)
 }
 pub fn ProjectIdError::equal(Self, Self) -> Bool
 pub fn ProjectIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn ProjectIdError::not_equal(Self, Self) -> Bool
 pub fn ProjectIdError::to_json(Self) -> @json.Json
 pub fn ProjectIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror ProjectTitleError {
+  InvalidProjectTitle(text~ : String, rule~ : SingleLineRule)
+}
+pub fn ProjectTitleError::equal(Self, Self) -> Bool
+pub fn ProjectTitleError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProjectTitleError::not_equal(Self, Self) -> Bool
+pub fn ProjectTitleError::to_json(Self) -> @json.Json
+pub fn ProjectTitleError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror RevisionIdError {
+  InvalidRevisionId(text~ : String, rule~ : RevisionIdRule)
+}
+pub fn RevisionIdError::equal(Self, Self) -> Bool
+pub fn RevisionIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RevisionIdError::not_equal(Self, Self) -> Bool
+pub fn RevisionIdError::to_json(Self) -> @json.Json
+pub fn RevisionIdError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror UnixMillisError {
@@ -66,27 +122,76 @@ pub fn UnixMillisError::not_equal(Self, Self) -> Bool
 pub fn UnixMillisError::to_json(Self) -> @json.Json
 pub fn UnixMillisError::to_repr(Self) -> @debug.Repr
 
-// Types and methods
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror WorkspaceIdError {
+  InvalidWorkspaceId(text~ : String, rule~ : UrnRule)
+}
+pub fn WorkspaceIdError::equal(Self, Self) -> Bool
+pub fn WorkspaceIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceIdError::not_equal(Self, Self) -> Bool
+pub fn WorkspaceIdError::to_json(Self) -> @json.Json
+pub fn WorkspaceIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror WorkspaceNameError {
+  InvalidWorkspaceName(text~ : String, rule~ : SingleLineRule)
+}
+pub fn WorkspaceNameError::equal(Self, Self) -> Bool
+pub fn WorkspaceNameError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceNameError::not_equal(Self, Self) -> Bool
+pub fn WorkspaceNameError::to_json(Self) -> @json.Json
+pub fn WorkspaceNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror WorkspaceSetError {
+  NoWorkspace
+  DuplicateWorkspace(WorkspaceId)
+  DefaultNotMember(WorkspaceId)
+}
+pub fn WorkspaceSetError::equal(Self, Self) -> Bool
+pub fn WorkspaceSetError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceSetError::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSetError::to_json(Self) -> @json.Json
+pub fn WorkspaceSetError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct AddProject {
   path : String
+  title : ProjectTitle?
+  caption : ProjectCaption?
 }
 pub fn AddProject::equal(Self, Self) -> Bool
 pub fn AddProject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn AddProject::not_equal(Self, Self) -> Bool
 pub fn AddProject::to_json(Self) -> @json.Json
 pub fn AddProject::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AddProject
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct AddedProject {
   project : Project
   addition : Addition
+  target : AddedTarget
 }
 pub fn AddedProject::equal(Self, Self) -> Bool
 pub fn AddedProject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn AddedProject::not_equal(Self, Self) -> Bool
 pub fn AddedProject::to_json(Self) -> @json.Json
 pub fn AddedProject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AddedTarget {
+  WorkspaceRoot(WorkspaceId)
+  RepositoryOnly
+}
+pub fn AddedTarget::equal(Self, Self) -> Bool
+pub fn AddedTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AddedTarget::not_equal(Self, Self) -> Bool
+pub fn AddedTarget::to_json(Self) -> @json.Json
+pub fn AddedTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AddedTarget
+pub impl @json.ToJson for AddedTarget
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Addition {
@@ -111,6 +216,43 @@ pub fn AppInfo::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.J
 pub fn AppInfo::not_equal(Self, Self) -> Bool
 pub fn AppInfo::to_json(Self) -> @json.Json
 pub fn AppInfo::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type BackendId
+pub fn BackendId::BackendId(String) -> Self raise BackendIdError
+pub fn BackendId::compare(Self, Self) -> Int32
+pub fn BackendId::equal(Self, Self) -> Bool
+pub fn BackendId::folder() -> Self
+pub fn BackendId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BackendId::git() -> Self
+pub fn BackendId::hash(Self) -> Int32
+pub fn BackendId::hash_combine(Self, Hasher) -> Unit
+pub fn BackendId::not_equal(Self, Self) -> Bool
+pub fn BackendId::op_ge(Self, Self) -> Bool
+pub fn BackendId::op_gt(Self, Self) -> Bool
+pub fn BackendId::op_le(Self, Self) -> Bool
+pub fn BackendId::op_lt(Self, Self) -> Bool
+pub fn BackendId::output(Self, &Logger) -> Unit
+pub fn BackendId::to_json(Self) -> @json.Json
+pub fn BackendId::to_repr(Self) -> @debug.Repr
+pub fn BackendId::to_string(Self) -> String
+pub impl Show for BackendId
+pub impl @json.FromJson for BackendId
+pub impl @json.ToJson for BackendId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendIdRule {
+  Length
+  FirstCharacter
+  Characters
+}
+pub fn BackendIdRule::equal(Self, Self) -> Bool
+pub fn BackendIdRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BackendIdRule::not_equal(Self, Self) -> Bool
+pub fn BackendIdRule::to_json(Self) -> @json.Json
+pub fn BackendIdRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BackendIdRule
+pub impl @json.ToJson for BackendIdRule
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ChosenFolder {
@@ -164,12 +306,65 @@ pub fn InstanceNameRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for InstanceNameRule
 pub impl @json.ToJson for InstanceNameRule
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+type LineName
+pub fn LineName::LineName(String) -> Self raise LineNameError
+pub fn LineName::compare(Self, Self) -> Int32
+pub fn LineName::equal(Self, Self) -> Bool
+pub fn LineName::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LineName::hash(Self) -> Int32
+pub fn LineName::hash_combine(Self, Hasher) -> Unit
+pub fn LineName::not_equal(Self, Self) -> Bool
+pub fn LineName::op_ge(Self, Self) -> Bool
+pub fn LineName::op_gt(Self, Self) -> Bool
+pub fn LineName::op_le(Self, Self) -> Bool
+pub fn LineName::op_lt(Self, Self) -> Bool
+pub fn LineName::output(Self, &Logger) -> Unit
+pub fn LineName::to_json(Self) -> @json.Json
+pub fn LineName::to_repr(Self) -> @debug.Repr
+pub fn LineName::to_string(Self) -> String
+pub impl Show for LineName
+pub impl @json.FromJson for LineName
+pub impl @json.ToJson for LineName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LineNameRule {
+  Empty
+  TooLong
+  WhitespaceOrControl
+}
+pub fn LineNameRule::equal(Self, Self) -> Bool
+pub fn LineNameRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LineNameRule::not_equal(Self, Self) -> Bool
+pub fn LineNameRule::to_json(Self) -> @json.Json
+pub fn LineNameRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LineNameRule
+pub impl @json.ToJson for LineNameRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Position {
+  Unversioned
+  Unborn(line~ : LineName)
+  OnLine(line~ : LineName, revision~ : RevisionId)
+  Detached(revision~ : RevisionId)
+}
+pub fn Position::equal(Self, Self) -> Bool
+pub fn Position::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Position::not_equal(Self, Self) -> Bool
+pub fn Position::to_json(Self) -> @json.Json
+pub fn Position::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Position
+pub impl @json.ToJson for Position
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Project {
   id : ProjectId
   name : String
+  title : ProjectTitle
+  caption : ProjectCaption?
   parent : String?
   path : String
+  backend : BackendId
   folder : FolderState
   added : UnixMillis
   opened : UnixMillis?
@@ -181,17 +376,132 @@ pub fn Project::to_json(Self) -> @json.Json
 pub fn Project::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Project
 
-#derive(Eq, @debug.Debug)
+#derive(Compare, Eq, Hash, @debug.Debug)
+type ProjectCaption
+pub fn ProjectCaption::ProjectCaption(String) -> Self raise ProjectCaptionError
+pub fn ProjectCaption::compare(Self, Self) -> Int32
+pub fn ProjectCaption::equal(Self, Self) -> Bool
+pub fn ProjectCaption::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProjectCaption::hash(Self) -> Int32
+pub fn ProjectCaption::hash_combine(Self, Hasher) -> Unit
+pub fn ProjectCaption::not_equal(Self, Self) -> Bool
+pub fn ProjectCaption::op_ge(Self, Self) -> Bool
+pub fn ProjectCaption::op_gt(Self, Self) -> Bool
+pub fn ProjectCaption::op_le(Self, Self) -> Bool
+pub fn ProjectCaption::op_lt(Self, Self) -> Bool
+pub fn ProjectCaption::output(Self, &Logger) -> Unit
+pub fn ProjectCaption::to_json(Self) -> @json.Json
+pub fn ProjectCaption::to_repr(Self) -> @debug.Repr
+pub fn ProjectCaption::to_string(Self) -> String
+pub impl Show for ProjectCaption
+pub impl @json.FromJson for ProjectCaption
+pub impl @json.ToJson for ProjectCaption
+
+#derive(Compare, Eq, Hash, @debug.Debug)
 type ProjectId
-pub fn ProjectId::ProjectId(Int32) -> Self raise ProjectIdError
+pub fn ProjectId::ProjectId(String) -> Self raise ProjectIdError
+pub fn ProjectId::compare(Self, Self) -> Int32
 pub fn ProjectId::equal(Self, Self) -> Bool
 pub fn ProjectId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProjectId::hash(Self) -> Int32
+pub fn ProjectId::hash_combine(Self, Hasher) -> Unit
 pub fn ProjectId::not_equal(Self, Self) -> Bool
-pub fn ProjectId::to_int(Self) -> Int32
+pub fn ProjectId::op_ge(Self, Self) -> Bool
+pub fn ProjectId::op_gt(Self, Self) -> Bool
+pub fn ProjectId::op_le(Self, Self) -> Bool
+pub fn ProjectId::op_lt(Self, Self) -> Bool
+pub fn ProjectId::output(Self, &Logger) -> Unit
+pub fn ProjectId::short_id(Self) -> String
 pub fn ProjectId::to_json(Self) -> @json.Json
 pub fn ProjectId::to_repr(Self) -> @debug.Repr
+pub fn ProjectId::to_string(Self) -> String
+pub impl Show for ProjectId
 pub impl @json.FromJson for ProjectId
 pub impl @json.ToJson for ProjectId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type ProjectTitle
+pub fn ProjectTitle::ProjectTitle(String) -> Self raise ProjectTitleError
+pub fn ProjectTitle::compare(Self, Self) -> Int32
+pub fn ProjectTitle::equal(Self, Self) -> Bool
+pub fn ProjectTitle::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProjectTitle::hash(Self) -> Int32
+pub fn ProjectTitle::hash_combine(Self, Hasher) -> Unit
+pub fn ProjectTitle::not_equal(Self, Self) -> Bool
+pub fn ProjectTitle::op_ge(Self, Self) -> Bool
+pub fn ProjectTitle::op_gt(Self, Self) -> Bool
+pub fn ProjectTitle::op_le(Self, Self) -> Bool
+pub fn ProjectTitle::op_lt(Self, Self) -> Bool
+pub fn ProjectTitle::output(Self, &Logger) -> Unit
+pub fn ProjectTitle::to_json(Self) -> @json.Json
+pub fn ProjectTitle::to_repr(Self) -> @debug.Repr
+pub fn ProjectTitle::to_string(Self) -> String
+pub impl Show for ProjectTitle
+pub impl @json.FromJson for ProjectTitle
+pub impl @json.ToJson for ProjectTitle
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectWorkspaces {
+  Empty
+  Populated(WorkspaceSet)
+  Unavailable(reason~ : UnavailableReason, remembered~ : ReadOnlyArray[RememberedWorkspace])
+}
+pub fn ProjectWorkspaces::equal(Self, Self) -> Bool
+pub fn ProjectWorkspaces::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProjectWorkspaces::not_equal(Self, Self) -> Bool
+pub fn ProjectWorkspaces::to_json(Self) -> @json.Json
+pub fn ProjectWorkspaces::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProjectWorkspaces
+pub impl @json.ToJson for ProjectWorkspaces
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RememberedWorkspace {
+  id : WorkspaceId
+  name : WorkspaceName
+  path : String
+  opened : UnixMillis?
+}
+pub fn RememberedWorkspace::equal(Self, Self) -> Bool
+pub fn RememberedWorkspace::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RememberedWorkspace::not_equal(Self, Self) -> Bool
+pub fn RememberedWorkspace::to_json(Self) -> @json.Json
+pub fn RememberedWorkspace::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RememberedWorkspace
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type RevisionId
+pub fn RevisionId::RevisionId(String) -> Self raise RevisionIdError
+pub fn RevisionId::compare(Self, Self) -> Int32
+pub fn RevisionId::equal(Self, Self) -> Bool
+pub fn RevisionId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RevisionId::hash(Self) -> Int32
+pub fn RevisionId::hash_combine(Self, Hasher) -> Unit
+pub fn RevisionId::not_equal(Self, Self) -> Bool
+pub fn RevisionId::op_ge(Self, Self) -> Bool
+pub fn RevisionId::op_gt(Self, Self) -> Bool
+pub fn RevisionId::op_le(Self, Self) -> Bool
+pub fn RevisionId::op_lt(Self, Self) -> Bool
+pub fn RevisionId::output(Self, &Logger) -> Unit
+pub fn RevisionId::short(Self) -> String
+pub fn RevisionId::to_json(Self) -> @json.Json
+pub fn RevisionId::to_repr(Self) -> @debug.Repr
+pub fn RevisionId::to_string(Self) -> String
+pub impl Show for RevisionId
+pub impl @json.FromJson for RevisionId
+pub impl @json.ToJson for RevisionId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RevisionIdRule {
+  Length
+  Characters
+}
+pub fn RevisionIdRule::equal(Self, Self) -> Bool
+pub fn RevisionIdRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RevisionIdRule::not_equal(Self, Self) -> Bool
+pub fn RevisionIdRule::to_json(Self) -> @json.Json
+pub fn RevisionIdRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RevisionIdRule
+pub impl @json.ToJson for RevisionIdRule
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ShownProject {
@@ -203,6 +513,21 @@ pub fn ShownProject::from_json(@json.Json, @json.DecodeContext) -> Self raise @j
 pub fn ShownProject::not_equal(Self, Self) -> Bool
 pub fn ShownProject::to_json(Self) -> @json.Json
 pub fn ShownProject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SingleLineRule {
+  Empty
+  TooLong
+  Padding
+  ControlCharacter
+}
+pub fn SingleLineRule::equal(Self, Self) -> Bool
+pub fn SingleLineRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SingleLineRule::not_equal(Self, Self) -> Bool
+pub fn SingleLineRule::to_json(Self) -> @json.Json
+pub fn SingleLineRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SingleLineRule
+pub impl @json.ToJson for SingleLineRule
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Stopping {
@@ -228,16 +553,152 @@ pub impl @json.FromJson for Surface
 pub impl @json.ToJson for Surface
 
 #derive(Eq, @debug.Debug)
+pub(all) enum UnavailableReason {
+  StoreMissing
+  BackendNotKnown(BackendId)
+  ToolMissing
+  TimedOut
+  Failed(String)
+}
+pub fn UnavailableReason::equal(Self, Self) -> Bool
+pub fn UnavailableReason::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UnavailableReason::not_equal(Self, Self) -> Bool
+pub fn UnavailableReason::to_json(Self) -> @json.Json
+pub fn UnavailableReason::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for UnavailableReason
+pub impl @json.ToJson for UnavailableReason
+
+#derive(Compare, Eq, Hash, @debug.Debug)
 type UnixMillis
 pub fn UnixMillis::UnixMillis(Int64) -> Self raise UnixMillisError
+pub fn UnixMillis::compare(Self, Self) -> Int32
 pub fn UnixMillis::equal(Self, Self) -> Bool
 pub fn UnixMillis::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UnixMillis::hash(Self) -> Int32
+pub fn UnixMillis::hash_combine(Self, Hasher) -> Unit
 pub fn UnixMillis::not_equal(Self, Self) -> Bool
+pub fn UnixMillis::op_ge(Self, Self) -> Bool
+pub fn UnixMillis::op_gt(Self, Self) -> Bool
+pub fn UnixMillis::op_le(Self, Self) -> Bool
+pub fn UnixMillis::op_lt(Self, Self) -> Bool
 pub fn UnixMillis::to_int64(Self) -> Int64
 pub fn UnixMillis::to_json(Self) -> @json.Json
 pub fn UnixMillis::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for UnixMillis
 pub impl @json.ToJson for UnixMillis
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UrnRule {
+  Prefix
+  Length
+  FirstCharacter
+  Characters
+}
+pub fn UrnRule::equal(Self, Self) -> Bool
+pub fn UrnRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UrnRule::not_equal(Self, Self) -> Bool
+pub fn UrnRule::to_json(Self) -> @json.Json
+pub fn UrnRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for UrnRule
+pub impl @json.ToJson for UrnRule
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Workspace {
+  id : WorkspaceId
+  name : WorkspaceName
+  path : String
+  backend : BackendId
+  folder : FolderState
+  position : Position
+  opened : UnixMillis?
+}
+pub fn Workspace::equal(Self, Self) -> Bool
+pub fn Workspace::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Workspace::not_equal(Self, Self) -> Bool
+pub fn Workspace::to_json(Self) -> @json.Json
+pub fn Workspace::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Workspace
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type WorkspaceId
+pub fn WorkspaceId::WorkspaceId(String) -> Self raise WorkspaceIdError
+pub fn WorkspaceId::compare(Self, Self) -> Int32
+pub fn WorkspaceId::equal(Self, Self) -> Bool
+pub fn WorkspaceId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceId::hash(Self) -> Int32
+pub fn WorkspaceId::hash_combine(Self, Hasher) -> Unit
+pub fn WorkspaceId::not_equal(Self, Self) -> Bool
+pub fn WorkspaceId::op_ge(Self, Self) -> Bool
+pub fn WorkspaceId::op_gt(Self, Self) -> Bool
+pub fn WorkspaceId::op_le(Self, Self) -> Bool
+pub fn WorkspaceId::op_lt(Self, Self) -> Bool
+pub fn WorkspaceId::output(Self, &Logger) -> Unit
+pub fn WorkspaceId::short_id(Self) -> String
+pub fn WorkspaceId::to_json(Self) -> @json.Json
+pub fn WorkspaceId::to_repr(Self) -> @debug.Repr
+pub fn WorkspaceId::to_string(Self) -> String
+pub impl Show for WorkspaceId
+pub impl @json.FromJson for WorkspaceId
+pub impl @json.ToJson for WorkspaceId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type WorkspaceName
+pub fn WorkspaceName::WorkspaceName(String) -> Self raise WorkspaceNameError
+pub fn WorkspaceName::compare(Self, Self) -> Int32
+pub fn WorkspaceName::equal(Self, Self) -> Bool
+pub fn WorkspaceName::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceName::hash(Self) -> Int32
+pub fn WorkspaceName::hash_combine(Self, Hasher) -> Unit
+pub fn WorkspaceName::not_equal(Self, Self) -> Bool
+pub fn WorkspaceName::op_ge(Self, Self) -> Bool
+pub fn WorkspaceName::op_gt(Self, Self) -> Bool
+pub fn WorkspaceName::op_le(Self, Self) -> Bool
+pub fn WorkspaceName::op_lt(Self, Self) -> Bool
+pub fn WorkspaceName::output(Self, &Logger) -> Unit
+pub fn WorkspaceName::to_json(Self) -> @json.Json
+pub fn WorkspaceName::to_repr(Self) -> @debug.Repr
+pub fn WorkspaceName::to_string(Self) -> String
+pub impl Show for WorkspaceName
+pub impl @json.FromJson for WorkspaceName
+pub impl @json.ToJson for WorkspaceName
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WorkspaceRef {
+  project : ProjectId
+  workspace : WorkspaceId
+}
+pub fn WorkspaceRef::equal(Self, Self) -> Bool
+pub fn WorkspaceRef::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceRef::not_equal(Self, Self) -> Bool
+pub fn WorkspaceRef::to_json(Self) -> @json.Json
+pub fn WorkspaceRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type WorkspaceSet
+pub fn WorkspaceSet::WorkspaceSet(ArrayView[Workspace], default_id~ : WorkspaceId) -> Self raise WorkspaceSetError
+pub fn WorkspaceSet::default_id(Self) -> WorkspaceId
+pub fn WorkspaceSet::default_workspace(Self) -> Workspace
+pub fn WorkspaceSet::equal(Self, Self) -> Bool
+pub fn WorkspaceSet::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceSet::get(Self, WorkspaceId) -> Workspace?
+pub fn WorkspaceSet::length(Self) -> Int32
+pub fn WorkspaceSet::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSet::to_json(Self) -> @json.Json
+pub fn WorkspaceSet::to_repr(Self) -> @debug.Repr
+pub fn WorkspaceSet::workspaces(Self) -> ReadOnlyArray[Workspace]
+pub impl @json.FromJson for WorkspaceSet
+pub impl @json.ToJson for WorkspaceSet
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WorkspacesChanged {
+  project : ProjectId
+  workspaces : ProjectWorkspaces
+}
+pub fn WorkspacesChanged::equal(Self, Self) -> Bool
+pub fn WorkspacesChanged::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspacesChanged::not_equal(Self, Self) -> Bool
+pub fn WorkspacesChanged::to_json(Self) -> @json.Json
+pub fn WorkspacesChanged::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

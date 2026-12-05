@@ -402,31 +402,94 @@ test "the project commands take a project or a folder, the instance and the form
     (
       Project(Add),
       ["C:\\code", ..options],
-      ProjectAdd(@request.TargetPath("C:\\code"), nightly),
+      ProjectAdd({
+        folder: @request.TargetPath("C:\\code"),
+        title: None,
+        caption: None,
+        instance: nightly,
+      }),
+    ),
+    (
+      Project(Add),
+      [
+        "/code/payments", "--title", "Payments Platform", "--caption=Billing services",
+      ],
+      ProjectAdd({
+        folder: @request.TargetPath("/code/payments"),
+        title: Some(@app.ProjectTitle("Payments Platform")),
+        caption: Some(@app.ProjectCaption("Billing services")),
+        instance: plain,
+      }),
     ),
     (Project(Remove), [..options, "docs"], ProjectRemove("docs", nightly)),
     (Project(List), options, ProjectList(nightly)),
-    (Project(Show), ["3"], ProjectShow(Some("3"), plain)),
+    (
+      Project(Show),
+      ["docs-a1b2c3d4"],
+      ProjectShow(Some("docs-a1b2c3d4"), plain),
+    ),
     (Project(Show), [], ProjectShow(None, plain)),
+    (Workspace(List), options, WorkspaceList(None, nightly)),
+    (
+      Workspace(List),
+      ["payments", ..options],
+      WorkspaceList(Some("payments"), nightly),
+    ),
+    (Workspace(Show), [], WorkspaceShow(None, plain)),
+    (
+      Workspace(Show),
+      ["payments/payments-billing-7c1f8a2b", ..options],
+      WorkspaceShow(Some("payments/payments-billing-7c1f8a2b"), nightly),
+    ),
   ]
   for item in cases {
     let (command, args, expected) = item
     let request = @request.Request::parse(command, args)
     assert_eq(request, expected)
-    assert_eq(request.format(), if args.length() > 1 { Jsonl } else { Text })
+    assert_eq(
+      request.format(),
+      if args.iter().any(a => a == "--format=jsonl") {
+        Jsonl
+      } else {
+        Text
+      },
+    )
   }
 }
 
 ///|
-test "each project command refuses what it does not know" {
+test "each project and workspace command refuses what it does not know" {
   let cases : Array[(@contracts.Command, Array[String], @request.UsageError)] = [
     (Project(Add), [], MissingArgument("FOLDER")),
+    (
+      Project(Add),
+      ["/a", "--title", ""],
+      InvalidValue("--title", "", "a title must not be empty"),
+    ),
+    (
+      Project(Add),
+      ["/a", "--title", "   "],
+      InvalidValue(
+        "--title", "   ", "a title must not have leading or trailing spaces",
+      ),
+    ),
+    (
+      Project(Add),
+      ["/a", "--caption", ""],
+      InvalidValue("--caption", "", "a caption must not be empty"),
+    ),
+    (Project(Add), ["/a", "--title"], MissingValue("--title")),
+    (Project(Add), ["/a", "--caption"], MissingValue("--caption")),
     (Project(Remove), ["--format", "jsonl"], MissingArgument("PROJECT")),
     (Project(Add), ["a", "b"], UnexpectedArgument("b")),
     (Project(Show), ["a", "b"], UnexpectedArgument("b")),
     (Project(List), ["a"], UnexpectedArgument("a")),
     (Project(List), ["--port", "1"], UnknownOption("--port")),
     (Project(Add), ["a", "--no-open"], UnknownOption("--no-open")),
+    (Workspace(List), ["a", "b"], UnexpectedArgument("b")),
+    (Workspace(Show), ["a", "b"], UnexpectedArgument("b")),
+    (Workspace(List), ["--port", "1"], UnknownOption("--port")),
+    (Workspace(Show), ["--no-open"], UnknownOption("--no-open")),
   ]
   for item in cases {
     assert_eq(refusal(item.0, item.1), Some(item.2))

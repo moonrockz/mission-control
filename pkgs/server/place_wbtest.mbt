@@ -4,7 +4,7 @@
 priv struct Place {
   /// The folder of the test. The home folder and the projects are in it.
   folder : String
-  machine : Machine
+  machine : ServerRuntime
   /// The time in milliseconds.
   clock : Ref[Int64]
   /// The folder checks and the searches. A held folder does not answer, also when
@@ -60,6 +60,9 @@ async fn with_place(
             },
             limit=Duration(100),
           ),
+          machine: FakeMachine::FakeMachine() as &Machine,
+          backends: default_backends(),
+          derivers: default_derivers(),
           now: () => {
             @app.UnixMillis::UnixMillis(clock.val) catch {
               _ => abort("not a time")

@@ -2,6 +2,7 @@
 /// A length of time of 0 to 65535 milliseconds. Each wait of the server is shorter
 /// than one minute. `UInt16` has no other values, so the constructor cannot fail, and
 /// each function that takes a time limit can have it.
+#derive(Eq, Debug)
 priv struct Duration {
   value : UInt16
 }

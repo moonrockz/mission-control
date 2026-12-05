@@ -309,6 +309,27 @@ pub fn FolderPath::name(self : FolderPath) -> String {
 }
 
 ///|
+/// The platform whose rules apply to this folder path.
+pub fn FolderPath::platform(self : FolderPath) -> Platform {
+  self.platform
+}
+
+///|
+/// The parent folder, or `None` when this path is already a root.
+pub fn FolderPath::parent(self : FolderPath) -> FolderPath? {
+  guard !self.names.is_empty() else { return None }
+  let parent_names = self.names[0:self.names.length() - 1].iter().collect()
+  Some({ platform: self.platform, root: self.root, names: parent_names, })
+}
+
+///|
+/// The canonical platform key of this folder path for deterministic identity
+/// derivation (case-folded on Windows, exact on Linux and macOS).
+pub fn FolderPath::canonical_key(self : FolderPath) -> String {
+  self.key(self.to_string())
+}
+
+///|
 /// The name of the folder that holds this folder: the root text for a folder
 /// at the top, and `None` for the root.
 pub fn FolderPath::parent_name(self : FolderPath) -> String? {

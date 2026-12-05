@@ -12,6 +12,12 @@ import {
 }
 
 // Values
+pub async fn[T] answer(@core.Inquiry[T], &Machine) -> T noraise
+
+pub fn default_backends() -> @core.Backends
+
+pub fn default_derivers() -> @core.MetadataDerivers
+
 pub async fn existing_folder(@core.FolderPath) -> @core.FolderPath raise Refusal
 
 pub async fn find(@core.InstanceFolder) -> FoundServer? noraise
@@ -31,6 +37,14 @@ pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> Running
 pub(all) suberror FindError {
   NotReadable(path~ : String, reason~ : String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror MachineTimeoutError {
+  ZeroTimeout
+}
+pub fn MachineTimeoutError::equal(Self, Self) -> Bool
+pub fn MachineTimeoutError::not_equal(Self, Self) -> Bool
+pub fn MachineTimeoutError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror Refusal {
@@ -70,12 +84,40 @@ pub fn StartError::not_equal(Self, Self) -> Bool
 pub fn StartError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+pub struct FakeMachine {
+  // private fields
+}
+pub fn FakeMachine::FakeMachine(on_run? : (@core.ToolCall) -> @core.ToolAnswer, on_look? : (@core.FolderPath) -> @core.Looked, on_names? : (@core.FolderPath) -> @core.Listing) -> Self
+pub fn[T] FakeMachine::answer_sync(Self, @core.Inquiry[T]) -> T
+pub async fn FakeMachine::look(Self, @core.FolderPath) -> @core.Looked noraise
+pub async fn FakeMachine::names(Self, @core.FolderPath) -> @core.Listing noraise
+pub async fn FakeMachine::run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
+pub impl Machine for FakeMachine
+
 pub(all) enum FoundServer {
   Answers(RunningServer)
   Silent(@app.InstanceName)
   NewerFormat(@app.InstanceName, Int32)
 }
 pub fn FoundServer::server(Self) -> RunningServer raise ServerCallError
+
+#derive(Eq, @debug.Debug)
+type MachineTimeout
+pub fn MachineTimeout::MachineTimeout(UInt16) -> Self raise MachineTimeoutError
+pub fn MachineTimeout::default() -> Self
+pub fn MachineTimeout::equal(Self, Self) -> Bool
+pub fn MachineTimeout::millis(Self) -> Int32
+pub fn MachineTimeout::not_equal(Self, Self) -> Bool
+pub fn MachineTimeout::to_repr(Self) -> @debug.Repr
+
+pub struct RealMachine {
+  // private fields
+}
+pub fn[X] RealMachine::RealMachine(@async.TaskGroup[X], timeout? : MachineTimeout) -> Self
+pub async fn RealMachine::look(Self, @core.FolderPath) -> @core.Looked noraise
+pub async fn RealMachine::names(Self, @core.FolderPath) -> @core.Listing noraise
+pub async fn RealMachine::run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
+pub impl Machine for RealMachine
 
 pub struct RunningServer {
   // private fields
@@ -113,3 +155,8 @@ pub fn Starter::to_repr(Self) -> @debug.Repr
 // Type aliases
 
 // Traits
+pub(open) trait Machine {
+  async fn run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
+  async fn look(Self, @core.FolderPath) -> @core.Looked noraise
+  async fn names(Self, @core.FolderPath) -> @core.Listing noraise
+}
