@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/token.issued/0.1.json",
+  "title": "token.issued record, version 0.1",
+  "description": "A short-lived access code issued by mission-control token for reconnecting a view. The object under the key \"token.issued\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "instance",
+    "version",
+    "address",
+    "code",
+    "expires_in_seconds",
+    "copied"
+  ],
+  "properties": {
+    "instance": {
+      "description": "The name of the instance, such as stable.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "version": {
+      "description": "The version of the server.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "address": {
+      "description": "The address of the server, such as http://127.0.0.1:3090.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "code": {
+      "description": "The formatted 8-digit single-use access code (XXXX-XXXX).",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "expires_in_seconds": {
+      "description": "Lifetime of the access code in seconds.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "copied": {
+      "description": "True when the access code was copied to the system clipboard.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    }
+  }
+}

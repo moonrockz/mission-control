@@ -141,8 +141,8 @@ test "the commands without a noun end the help" {
     .map(command => command.path_text())
     .collect(),
     [
-      "web", "desktop", "desktop install", "desktop update", "status", "stop", "serve",
-      "doctor", "help", "version",
+      "web", "token", "desktop", "desktop install", "desktop update", "status", "stop",
+      "serve", "doctor", "help", "version",
     ],
   )
 }

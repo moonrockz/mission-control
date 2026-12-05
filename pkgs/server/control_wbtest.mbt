@@ -13,8 +13,8 @@ async test "each control request needs the secret" {
     for i, headers in wrong {
       for
         line in [
-          "GET /control/status", "POST /control/link?surface=browser", "POST /control/call?command=app_info&request=%7B%7D",
-          "POST /control/stop",
+          "GET /control/status", "POST /control/link?surface=browser", "POST /control/code?surface=browser",
+          "POST /control/call?command=app_info&request=%7B%7D", "POST /control/stop",
         ] {
         let answer = send(running.port, line, headers~)
         assert_eq(answer.status, 403, msg="\{line}, case \{i}")
@@ -166,5 +166,57 @@ async test "a control request has a size limit and no body" {
     let headers = [secret_of(running), ("Content-Length", "0")]
     let line = "POST /control/link?surface=browser"
     assert_eq(send(running.port, line, headers~).status, 200)
+  })
+}
+
+///|
+async test "access code and link token redeem a fresh session via POST /session/redeem" {
+  with_server(async fn(_, running) {
+    // Missing token header -> 400.
+    let missing = send(running.port, "POST /session/redeem")
+    assert_eq(missing.status, 400)
+
+    // Issue an 8-digit code via RunningServer::code.
+    let issued = running.code(Browser)
+    assert_eq(issued.expires_in_seconds, 300)
+    assert_eq(issued.code.to_text().length(), 9)
+
+    // Redeem with the formatted code -> 200 with Set-Cookie and JSON key.
+    let redeemed = send(running.port, "POST /session/redeem", headers=[
+      ("X-Mission-Control-Token", issued.code.to_text()),
+    ])
+    assert_eq(redeemed.status, 200, msg=redeemed.body)
+    let cookie = redeemed.header("set-cookie")
+    assert_true(cookie.contains("; HttpOnly"))
+    guard redeemed.json() is { "key": String(key), .. } else {
+      fail("expected key in /session/redeem response")
+    }
+    let cookie_pair = match cookie.split_once(";") {
+      Some((pair, _)) => pair.to_owned()
+      None => cookie
+    }
+    // The new session validates against GET /session.
+    let valid = send(running.port, "GET /session", headers=[
+      ("Cookie", cookie_pair),
+      bearer(key),
+    ])
+    assert_eq(valid.status, 204)
+
+    // Reusing the same single-use access code fails with 403.
+    let reused = send(running.port, "POST /session/redeem", headers=[
+      ("X-Mission-Control-Token", issued.code.to_text()),
+    ])
+    assert_eq(reused.status, 403)
+
+    // A full link access_token also redeems via POST /session/redeem.
+    let link_url = running.link(Browser, None)
+    let raw_token = match link_url.split_once("?access_token=") {
+      Some((_, tok)) => tok.to_owned()
+      None => fail("missing access_token in link")
+    }
+    let from_link = send(running.port, "POST /session/redeem", headers=[
+      ("X-Mission-Control-Token", raw_token),
+    ])
+    assert_eq(from_link.status, 200, msg=from_link.body)
   })
 }

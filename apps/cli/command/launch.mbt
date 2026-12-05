@@ -305,6 +305,72 @@ async fn web(
 }
 
 ///|
+/// `token`: finds or starts the server, issues a short-lived 8-digit access
+/// code, and copies it to the system clipboard unless `--no-copy` is set.
+async fn token(
+  host : Host,
+  request : @request.TokenRequest,
+) -> Outcome raise @request.UsageError {
+  let selection = Selection::of(request.instance, host.env_vars)
+  let writer = Writer::new(request.format)
+  let (server, issued) = try {
+    let server = host.start(selection, port_choice(None, selection.name))
+    let issued = host.launcher.code(server, Browser)
+    (server, issued)
+  } catch {
+    failure => return writer.launch_failure(failure, option=selection.option)
+  } noraise {
+    result => result
+  }
+  let code_text = issued.code.to_text()
+  let clipboard = match request.clipboard {
+    CopyToClipboard => Some(host.launcher.copy_to_clipboard(code_text))
+    NoClipboard => None
+  }
+  let copied = clipboard is Some(Copied)
+  let expires = @output.Count(issued.expires_in_seconds) catch {
+    _ => @output.Count::of_length(([] : Array[Unit]))
+  }
+  let minutes = issued.expires_in_seconds / 60
+  let expiry_hint = if minutes > 0 {
+    "expires in \{minutes} minutes"
+  } else {
+    "expires in \{issued.expires_in_seconds} seconds"
+  }
+  writer.message(version_line(server, selection))
+  writer.record(
+    TokenIssued({
+      instance: server.instance,
+      version: server.version,
+      address: server.port.address(),
+      code: issued.code,
+      expires_in_seconds: expires,
+      copied,
+    }),
+    code_text,
+  )
+  match clipboard {
+    Some(Copied) =>
+      writer.message(
+        "Copied access code to clipboard. Enter it in the reconnect window (\{expiry_hint}).",
+      )
+    Some(Skipped(place)) =>
+      writer.message(
+        "Did not copy to clipboard, because this is \{place}. Enter the code above in the reconnect window (\{expiry_hint}).",
+      )
+    Some(NotCopied(reason)) =>
+      writer.message(
+        "Could not copy to clipboard: \{reason}. Enter the code above in the reconnect window (\{expiry_hint}).",
+      )
+    None =>
+      writer.message(
+        "Enter the code above in the reconnect window (\{expiry_hint}).",
+      )
+  }
+  writer.done(ExitCode::success())
+}
+
+///|
 /// `desktop`: opens a window of the desktop app, which starts the server when none runs.
 ///
 /// The app adds the folder to the project list also, which changes nothing then. The

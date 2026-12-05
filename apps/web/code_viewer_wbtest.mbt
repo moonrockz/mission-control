@@ -57,8 +57,45 @@ test "line tokenizer bridge covers YAML, XML, Turtle, JSON-LD, Markdown, TOML, a
 ///|
 test "code language labels and studio format mapping" {
   assert_eq(CodeLanguage::of_studio_format(Mermaid), Mermaid)
-  assert_eq(CodeLanguage::of_studio_format(BpmnXml), Xml)
+  assert_eq(CodeLanguage::of_studio_format(BpmnXml), BpmnXml)
   assert_eq(CodeLanguage::of_studio_format(ArtifactYaml), Yaml)
+  assert_eq(CodeLanguage::BpmnXml.label(), "BPMN XML")
+  assert_eq(CodeLanguage::Xml.label(), "XML")
   assert_eq(CodeLanguage::Turtle.label(), "Turtle")
   assert_eq(CodeLanguage::JsonLd.label(), "JSON-LD")
+}
+
+///|
+test "WordWrap round-trips storage values and defaults safely" {
+  assert_eq(WordWrap::default(), NoWrap)
+  for state in [WordWrap::NoWrap, Wrap] {
+    assert_eq(WordWrap::of_stored(state.stored()), state)
+    assert_eq(state.other().other(), state)
+  }
+  assert_eq(WordWrap::of_stored("on"), Wrap)
+  assert_eq(WordWrap::of_stored("off"), NoWrap)
+  for invalid in ["", "true", "ON", "wrap", "garbage"] {
+    assert_eq(WordWrap::of_stored(invalid), NoWrap)
+  }
+  assert_false(WordWrap::NoWrap.is_wrapped())
+  assert_true(WordWrap::Wrap.is_wrapped())
+  assert_eq(WordWrap::NoWrap.label(), "Off")
+  assert_eq(WordWrap::Wrap.label(), "Wrap")
+}
+
+///|
+test "WordWrapToggled and WordWrapChosen update model and persist changes" {
+  let view = TestView()
+  assert_eq(view.model.word_wrap, NoWrap)
+  view.send(WordWrapToggled)
+  assert_eq(view.model.word_wrap, Wrap)
+  assert_eq(view.page, [StoreWordWrap(Wrap)])
+  view.page.clear()
+  // Choosing the already-active state is a no-op with no storage effect.
+  view.send(WordWrapChosen(Wrap))
+  assert_eq(view.model.word_wrap, Wrap)
+  assert_eq(view.page, [])
+  view.send(WordWrapChosen(NoWrap))
+  assert_eq(view.model.word_wrap, NoWrap)
+  assert_eq(view.page, [StoreWordWrap(NoWrap)])
 }

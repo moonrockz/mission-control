@@ -12,6 +12,8 @@ pub(all) enum Command {
   Workspace(WorkspaceCommand)
   /// Opens Mission Control in the browser.
   Web
+  /// Issues a short-lived access code to reconnect a browser view.
+  Token
   /// Opens the desktop app, or installs it.
   Desktop(DesktopCommand)
   /// Shows the instances that run.
@@ -140,6 +142,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Reset),
   Workspace(Delete),
   Web,
+  Token,
   Desktop(Open),
   Desktop(Install),
   Desktop(Update),
@@ -192,6 +195,7 @@ pub fn Command::parse(
     Some("help" | "--help" | "-h") => (Help, args[1:])
     Some("version" | "--version" | "-V") => (Version, args[1:])
     Some("web") => (Web, args[1:])
+    Some("token") => (Token, args[1:])
     // Another word is a folder to open.
     Some("desktop") =>
       match args.get(1) {
@@ -308,6 +312,7 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Web => ["web"]
+    Token => ["token"]
     Desktop(Open) => ["desktop"]
     Desktop(Install) => ["desktop", "install"]
     Desktop(Update) => ["desktop", "update"]
@@ -329,7 +334,15 @@ pub fn Command::path_text(self : Command) -> String {
 /// `desktop` with its verbs is no noun, because it is also a command.
 pub fn Command::noun(self : Command) -> Noun? {
   match self {
-    Help | Version | Web | Desktop(_) | Status | Stop | Serve | Doctor => None
+    Help
+    | Version
+    | Web
+    | Token
+    | Desktop(_)
+    | Status
+    | Stop
+    | Serve
+    | Doctor => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
     Kb(Profiles(_)) => Some(KbProfiles)
@@ -374,6 +387,7 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
     Web => "Open Mission Control in the browser"
+    Token => "Issue an access code to reconnect a browser view"
     Desktop(Open) => "Open Mission Control in a window"
     Desktop(Install) => "Install the desktop app"
     Desktop(Update) => "Update the desktop app"

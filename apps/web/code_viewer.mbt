@@ -9,6 +9,7 @@
 #derive(Eq, Debug)
 pub(all) enum CodeLanguage {
   Mermaid
+  BpmnXml
   Xml
   Yaml
   Turtle
@@ -30,7 +31,8 @@ pub extend CodeLanguage with @debug.Debug::{to_repr}
 pub fn CodeLanguage::label(self : CodeLanguage) -> String {
   match self {
     Mermaid => "Mermaid"
-    Xml => "BPMN XML"
+    BpmnXml => "BPMN XML"
+    Xml => "XML"
     Yaml => "YAML"
     Turtle => "Turtle"
     JsonLd => "JSON-LD"
@@ -46,7 +48,7 @@ pub fn CodeLanguage::label(self : CodeLanguage) -> String {
 fn CodeLanguage::cm_mode(self : CodeLanguage) -> String {
   match self {
     Mermaid => "mermaid"
-    Xml => "xml"
+    BpmnXml | Xml => "xml"
     Yaml => "yaml"
     Turtle => "turtle"
     JsonLd => "application/ld+json"
@@ -62,7 +64,7 @@ fn CodeLanguage::cm_mode(self : CodeLanguage) -> String {
 pub fn CodeLanguage::of_studio_format(format : StudioFormat) -> CodeLanguage {
   match format {
     Mermaid => Mermaid
-    BpmnXml => Xml
+    BpmnXml => BpmnXml
     ArtifactYaml => Yaml
   }
 }
@@ -317,7 +319,7 @@ fn CmLineTokenizer::for_language(lang : CodeLanguage) -> CmLineTokenizer {
   let driver = match lang {
     Mermaid => MermaidDriver
     Yaml => YamlDriver(@cm_yaml.State::new())
-    Xml => XmlDriver(@cm_xml.State::new())
+    BpmnXml | Xml => XmlDriver(@cm_xml.State::new())
     Turtle => TurtleDriver(@lang_turtle.State::new())
     JsonLd => JsonLdDriver(@lang_js.State::new(dialect=JsonLd))
     Markdown => MarkdownDriver(@lang_md.State::new())
@@ -389,13 +391,102 @@ extern "js" fn copy_code_text(text : String, btn_id : String) -> Unit =
   #| }
 
 ///|
+/// Persisted word-wrap preference shared by all read-only code viewers and
+/// interactive code editors.
+#derive(Eq, Debug)
+pub(all) enum WordWrap {
+  NoWrap
+  Wrap
+}
+
+///|
+pub extend WordWrap with Eq::{equal, not_equal}
+
+///|
+pub extend WordWrap with @debug.Debug::{to_repr}
+
+///|
+let word_wrap_key : String = "mission-control-word-wrap"
+
+///|
+/// Default word-wrap preference (`NoWrap`).
+pub fn WordWrap::default() -> WordWrap {
+  NoWrap
+}
+
+///|
+/// Parses a persisted word-wrap preference string from browser storage.
+pub fn WordWrap::of_stored(text : String) -> WordWrap {
+  match text {
+    "on" => Wrap
+    _ => NoWrap
+  }
+}
+
+///|
+/// Encodes the word-wrap preference for browser storage and DOM data attributes.
+pub fn WordWrap::stored(self : WordWrap) -> String {
+  match self {
+    Wrap => "on"
+    NoWrap => "off"
+  }
+}
+
+///|
+/// Returns the opposite word-wrap preference.
+pub fn WordWrap::other(self : WordWrap) -> WordWrap {
+  match self {
+    Wrap => NoWrap
+    NoWrap => Wrap
+  }
+}
+
+///|
+/// Returns `true` when word wrap is enabled.
+pub fn WordWrap::is_wrapped(self : WordWrap) -> Bool {
+  self is Wrap
+}
+
+///|
+/// Returns the short UI label for the word-wrap setting.
+pub fn WordWrap::label(self : WordWrap) -> String {
+  match self {
+    NoWrap => "Off"
+    Wrap => "Wrap"
+  }
+}
+
+///|
+/// Inline word-wrap toggle button shared by code viewer and code editor bars.
+fn word_wrap_toggle_btn(
+  word_wrap : WordWrap,
+  on_toggle : @cmd.Cmd,
+) -> @html.Html {
+  let wrapped = word_wrap.is_wrapped()
+  let tooltip = if wrapped { "Disable word wrap" } else { "Enable word wrap" }
+  @html.button(
+    class=if wrapped { "mc-code-tool-btn active" } else { "mc-code-tool-btn" },
+    type_="button",
+    attrs=@html.Attrs::build()
+      .aria_pressed(wrapped.to_string())
+      .aria_label(tooltip)
+      .title(tooltip),
+    on_click=on_toggle,
+    [glyph(WrapText, size=Xs), @html.span("Wrap")],
+  )
+}
+
+///|
 /// Full Monaco-styled read-only code viewer with header bar (language badge,
-/// line count, Copy action) and `moonbitlang/editor` line-numbered highlighting.
+/// line count, Wrap toggle, Copy action) and `moonbitlang/editor` line-numbered
+/// highlighting.
 fn code_viewer(
   source : String,
   lang~ : CodeLanguage,
   label~ : String,
   copy_id~ : String,
+  word_wrap~ : WordWrap,
+  on_toggle_wrap~ : @cmd.Cmd,
   compact~ : Bool = false,
   fill~ : Bool = false,
 ) -> @html.Html {
@@ -417,24 +508,36 @@ fn code_viewer(
   } else {
     "mc-code-viewer"
   }
-  @html.div(class=root_class, [
-    @html.div(class="mc-code-viewer-bar", [
-      @html.div(
-        style=["display:flex;align-items:center;gap:0.5rem;min-width:0"],
-        [
-          @html.span(class="mc-code-lang-pill", lang.label()),
-          @html.span(class="mc-code-meta", line_word),
-        ],
-      ),
-      @html.button(
-        id=copy_id,
-        class="mc-code-copy-btn",
-        type_="button",
-        attrs=@html.Attrs::build().aria_label("Copy \{lang.label()} snippet"),
-        on_click=@cmd.custom_cmd(_ => copy_code_text(source, copy_id)),
-        "Copy",
-      ),
-    ]),
-    body,
-  ])
+  @html.div(
+    class=root_class,
+    attrs=@html.Attrs::build().data_set("word-wrap", word_wrap.stored()),
+    [
+      @html.div(class="mc-code-viewer-bar", [
+        @html.div(
+          style=["display:flex;align-items:center;gap:0.5rem;min-width:0"],
+          [
+            @html.span(class="mc-code-lang-pill", lang.label()),
+            @html.span(class="mc-code-meta", line_word),
+          ],
+        ),
+        @html.div(
+          style=["display:flex;align-items:center;gap:0.35rem;flex:none"],
+          [
+            word_wrap_toggle_btn(word_wrap, on_toggle_wrap),
+            @html.button(
+              id=copy_id,
+              class="mc-code-copy-btn mc-code-tool-btn",
+              type_="button",
+              attrs=@html.Attrs::build().aria_label(
+                "Copy \{lang.label()} snippet",
+              ),
+              on_click=@cmd.custom_cmd(_ => copy_code_text(source, copy_id)),
+              "Copy",
+            ),
+          ],
+        ),
+      ]),
+      body,
+    ],
+  )
 }

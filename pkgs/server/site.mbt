@@ -116,8 +116,10 @@ async fn Site::route(self : Site, request : Request) -> Reply {
       self.after_login(self.login.is_view(request, header_key(request)), () => {
         Reply(NoContent)
       })
+    ("/session/redeem", Post) => self.redeem_session(request)
     ("/control/status", Get) => self.control(request, () => self.status())
     ("/control/link", Post) => self.control(request, () => self.link(request))
+    ("/control/code", Post) => self.control(request, () => self.code(request))
     ("/control/call", Post) =>
       self.control(request, () => self.control_call(request))
     ("/control/stop", Post) =>
@@ -129,8 +131,10 @@ async fn Site::route(self : Site, request : Request) -> Reply {
       "/"
       | "/app.js"
       | "/session"
+      | "/session/redeem"
       | "/control/status"
       | "/control/link"
+      | "/control/code"
       | "/control/call"
       | "/control/stop",
       _,
@@ -158,6 +162,38 @@ fn Site::page(self : Site, request : Request) -> Reply raise NoRandomBytes {
         Some(surface) => ui_page(instance, self.login.port, surface)
         None => no_session_page(instance)
       }
+  }
+}
+
+///|
+/// Exchanges an 8-digit access code or link `access_token` sent in
+/// `X-Mission-Control-Token` for a fresh session cookie and view key.
+fn Site::redeem_session(
+  self : Site,
+  request : Request,
+) -> Reply raise NoRandomBytes {
+  guard !self.stop.requested else { return stops_now_reply() }
+  if request.has_body() {
+    return Reply::error(TooLarge, "The request must have no body.")
+  }
+  guard (request.header)("X-Mission-Control-Token") is Some(token) &&
+    !token.trim().is_empty() else {
+    return Reply::error(BadInput, "Provide an access code or token.")
+  }
+  match self.login.redeem_any(token) {
+    SessionReady(entrance) =>
+      Reply::json(
+        Success,
+        { "key": Json::string(entrance.key.to_text()) },
+        cookie=entrance.cookie,
+      )
+    InvalidToken =>
+      Reply::error(Forbidden, "The access code or token is invalid or expired.")
+    LockedOut =>
+      Reply::error(
+        Forbidden,
+        "Too many failed attempts. Run mission-control token to generate a new code.",
+      )
   }
 }
 

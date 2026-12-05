@@ -203,3 +203,28 @@ test "each error of the server has its failure" {
   )
   assert_eq(start_failure(Other("No.")), NotStarted(reason="No.", log=None))
 }
+
+///|
+test "clipboard commands match platform and skip SSH or headless Linux" {
+  assert_eq(clipboard_commands(MacOs, Map([])), Ok([["pbcopy"]]))
+  assert_eq(clipboard_commands(Windows, Map([])), Ok([["clip.exe"], ["clip"]]))
+  assert_eq(
+    clipboard_commands(Linux, Map([("WAYLAND_DISPLAY", "wayland-0")])),
+    Ok([["wl-copy"]]),
+  )
+  assert_eq(
+    clipboard_commands(Linux, Map([("DISPLAY", ":0")])),
+    Ok([
+      ["xclip", "-selection", "clipboard"],
+      ["xsel", "--clipboard", "--input"],
+    ]),
+  )
+  assert_eq(
+    clipboard_commands(Linux, Map([])),
+    Err(Skipped("a machine without a display")),
+  )
+  assert_eq(
+    clipboard_commands(MacOs, Map([("SSH_CONNECTION", "1 2 3 4")])),
+    Err(Skipped("an SSH session")),
+  )
+}

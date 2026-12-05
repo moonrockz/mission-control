@@ -101,6 +101,66 @@ fn strip_known_title_prefix(title : String) -> String {
 }
 
 ///|
+fn is_generic_heading(text : String) -> Bool {
+  match text.trim().to_owned().to_lower() {
+    "proposal"
+    | "change proposal"
+    | "design"
+    | "technical design"
+    | "tasks"
+    | "implementation tasks"
+    | "spec"
+    | "spec delta"
+    | "specification"
+    | "delta"
+    | "overview"
+    | "summary"
+    | "why" => true
+    _ => false
+  }
+}
+
+///|
+fn humanize_spec_domain(rel_path : String) -> String {
+  let without_prefix = match rel_path.strip_prefix("specs/") {
+    Some(rest) => rest.to_owned()
+    None => rel_path
+  }
+  let without_suffix = match without_prefix.strip_suffix("/spec.md") {
+    Some(rest) => rest.to_owned()
+    None =>
+      match without_prefix.strip_suffix(".md") {
+        Some(rest) => rest.to_owned()
+        None => without_prefix
+      }
+  }
+  let segs : Array[String] = []
+  for seg in without_suffix.split("/") {
+    let part = seg.to_owned()
+    if !part.is_empty() {
+      segs.push(humanize_slug(part))
+    }
+  }
+  if segs.is_empty() {
+    rel_path
+  } else {
+    segs.join(" / ")
+  }
+}
+
+///|
+fn packet_role_rank(role : @intent.ArtifactRole) -> Int32 {
+  match role {
+    Proposal => 0
+    Design => 1
+    SpecDelta => 2
+    Tasks => 3
+    MainSpec => 4
+    Custom(_) => 5
+  }
+}
+
+///|
 fn extract_heading_title(
   lines : Array[String],
   fallback : String,
@@ -109,6 +169,9 @@ fn extract_heading_title(
     let trimmed = line.trim().to_owned()
     if trimmed.strip_prefix("# ") is Some(rest) {
       let cleaned = strip_known_title_prefix(rest.trim().to_owned())
+      if cleaned.is_empty() || is_generic_heading(cleaned) {
+        return sanitize_title_text(fallback, "Untitled")
+      }
       return sanitize_title_text(cleaned, fallback)
     }
   }
@@ -374,7 +437,8 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
   docs,
 ) {
   let adapter = @intent.AdapterId::openspec()
-  let change_inputs : Map[String, Array[@intent.DocumentInput]] = Map([])
+  let change_inputs : Map[String, Array[(Int32, String, @intent.DocumentInput)]] = Map([],
+  )
   let change_titles : Map[String, @intent.IntentTitle] = Map([])
   let change_flags : Map[String, (Bool, Bool)] = Map([]) // (has_design, has_spec)
   let main_specs : Array[@intent.PacketDocument] = []
@@ -411,7 +475,7 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
         Proposal => humanize_slug(slug)
         Design => "Design: " + humanize_slug(slug)
         Tasks => "Tasks: " + humanize_slug(slug)
-        SpecDelta => "Spec Delta: " + inner
+        SpecDelta => humanize_spec_domain(inner)
         _ => inner
       }
       let title = extract_heading_title(lines, fallback_title)
@@ -443,9 +507,10 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
         requirements~,
         tasks~,
       )
+      let entry = (packet_role_rank(role), path_str, input)
       match change_inputs.get(slug) {
-        Some(list) => list.push(input)
-        None => change_inputs[slug] = [input]
+        Some(list) => list.push(entry)
+        None => change_inputs[slug] = [entry]
       }
       if role is Proposal {
         change_titles[slug] = title
@@ -469,7 +534,7 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
       }
     } else if path_str.strip_prefix("openspec/specs/") is Some(rel_view) {
       let rel = rel_view.to_owned()
-      let title = extract_heading_title(lines, rel)
+      let title = extract_heading_title(lines, humanize_spec_domain(rel))
       let requirements = extract_requirements(lines)
       let summary = extract_summary(lines)
       let doc = @intent.PacketDocument::standalone(
@@ -494,10 +559,18 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
 
   let items : Array[@intent.IntentItem] = []
   for slug in slugs {
-    let inputs = match change_inputs.get(slug) {
+    let entries = match change_inputs.get(slug) {
       Some(list) => list
       None => continue
     }
+    entries.sort_by((a, b) => {
+      if a.0 != b.0 {
+        a.0.compare(b.0)
+      } else {
+        a.1.lexical_compare(b.1)
+      }
+    })
+    let inputs = entries.map(e => e.2)
     let packet = @intent.ReadingPacket(inputs)
     let (has_design, has_spec) = match change_flags.get(slug) {
       Some(flags) => flags
@@ -539,6 +612,9 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
     )
   }
 
+  main_specs.sort_by((a, b) => {
+    a.path().as_str().lexical_compare(b.path().as_str())
+  })
   @intent.IntentProjection(items~, specs=main_specs, diagnostics~)
 }
 

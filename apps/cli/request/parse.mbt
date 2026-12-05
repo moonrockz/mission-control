@@ -423,6 +423,7 @@ pub fn Request::parse(
     Workspace(Reset) => parse_workspace_reset(args)
     Workspace(Delete) => parse_workspace_delete(args)
     Web => Web(parse_web(args))
+    Token => Token(parse_token(args))
     Desktop(Open) => Desktop(parse_desktop(args))
     Desktop(Install) => DesktopInstall(parse_desktop_install(args))
     Desktop(Update) => DesktopUpdate(parse_desktop_update(args))

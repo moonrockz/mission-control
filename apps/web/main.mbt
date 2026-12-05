@@ -56,7 +56,8 @@ extern "js" fn is_mac() -> Bool =
 fn main {
   // The first page of the server kept the view key.
   let key = stored_text("mission-control-view-key")
-  let connection = page_connection(page_origin(), key)
+  let origin = page_origin()
+  let connection = page_connection(origin, key)
   let surface = surface_of_mark(surface_mark())
   let instance = instance_of_mark(instance_mark())
   let primary_sidebar = PrimarySidebar::of_stored(
@@ -74,12 +75,14 @@ fn main {
   )
   let color_scheme = ColorScheme::of_stored(stored_text(color_scheme_key))
   let appearance = Appearance::of_stored(stored_text(appearance_key))
+  let word_wrap = WordWrap::of_stored(stored_text(word_wrap_key))
   let brand = BrandConfig::of_stored(stored_text(brand_key))
   @rabbita.new(() => {
     app(
       connection,
       surface~,
       instance~,
+      origin~,
       primary_sidebar~,
       sidebar_width~,
       secondary_sidebar~,
@@ -88,6 +91,7 @@ fn main {
       mac=is_mac(),
       color_scheme~,
       appearance~,
+      word_wrap~,
       brand~,
     )
   }).mount("app")

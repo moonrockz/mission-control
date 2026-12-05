@@ -15,13 +15,15 @@ import {
 // Values
 pub fn actions(Model) -> ReadOnlyArray[Action]
 
-pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
+pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, word_wrap? : WordWrap, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
 pub fn concept_card(ConceptId) -> ConceptCard?
 
 pub fn default_concept_card() -> ConceptCard
+
+pub fn diversify_diagram_node_colors(String, Appearance) -> String
 
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
@@ -39,11 +41,19 @@ pub fn kb_documents() -> ReadOnlyArray[KbDocument]
 
 pub fn parse_route(String) -> Route
 
+pub fn parse_svg_dimensions(String) -> (Double, Double)
+
 pub fn project_of_hash(String) -> @app.ProjectId?
+
+pub fn render_fenced_diagram(DiagramFenceKind, String, appearance? : Appearance, id_prefix? : String) -> DiagramRenderOutcome
 
 pub fn retry_delay(Int32) -> Int32
 
 pub fn spans_plain_text(ReadOnlyArray[ProseSpan]) -> String
+
+pub fn standalone_diagram_tab_html(String, String) -> String
+
+pub fn svg_data_uri(String) -> String
 
 pub fn tokenize_mermaid_line(String) -> Array[@tokenizer.Span]
 
@@ -344,6 +354,7 @@ pub fn ClauseFinding::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum CodeLanguage {
   Mermaid
+  BpmnXml
   Xml
   Yaml
   Turtle
@@ -493,11 +504,80 @@ pub fn ConnectionState::not_equal(Self, Self) -> Bool
 pub fn ConnectionState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DiagramFenceKind {
+  Mermaid
+  PlantUml
+  Bpmn
+}
+pub fn DiagramFenceKind::code_language(Self) -> CodeLanguage
+pub fn DiagramFenceKind::data_value(Self) -> String
+pub fn DiagramFenceKind::equal(Self, Self) -> Bool
+pub fn DiagramFenceKind::label(Self) -> String
+pub fn DiagramFenceKind::not_equal(Self, Self) -> Bool
+pub fn DiagramFenceKind::of_fence(String) -> Self?
+pub fn DiagramFenceKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DiagramOverlay {
+  id : String
+  kind : DiagramFenceKind
+  source : String
+  zoom : DiagramZoom
+}
+pub fn DiagramOverlay::equal(Self, Self) -> Bool
+pub fn DiagramOverlay::not_equal(Self, Self) -> Bool
+pub fn DiagramOverlay::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagramPanAction {
+  PanBy(Int32, Int32)
+  PanToStart
+  PanToEnd
+  TriggerZoomIn
+  TriggerZoomOut
+  TriggerFit
+}
+pub fn DiagramPanAction::equal(Self, Self) -> Bool
+pub fn DiagramPanAction::not_equal(Self, Self) -> Bool
+pub fn DiagramPanAction::of_key(key~ : String, shift~ : Bool, ctrl~ : Bool, meta~ : Bool, alt~ : Bool, view_w? : Int32, view_h? : Int32) -> Self?
+pub fn DiagramPanAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagramRenderOutcome {
+  RenderedSvg(String)
+  RenderFailed(ReadOnlyArray[String])
+}
+pub fn DiagramRenderOutcome::equal(Self, Self) -> Bool
+pub fn DiagramRenderOutcome::not_equal(Self, Self) -> Bool
+pub fn DiagramRenderOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagramZoom {
+  Fit
+  Percent(ZoomPercent)
+}
+pub fn DiagramZoom::can_zoom_in(Self) -> Bool
+pub fn DiagramZoom::can_zoom_out(Self) -> Bool
+pub fn DiagramZoom::default() -> Self
+pub fn DiagramZoom::equal(Self, Self) -> Bool
+pub fn DiagramZoom::label(Self) -> String
+pub fn DiagramZoom::not_equal(Self, Self) -> Bool
+pub fn DiagramZoom::of_slider(String) -> Self
+pub fn DiagramZoom::percent(Int32) -> Self
+pub fn DiagramZoom::slider_value(Self) -> Int32
+pub fn DiagramZoom::step_in_from(Int32) -> Self
+pub fn DiagramZoom::step_out_from(Int32) -> Self
+pub fn DiagramZoom::to_repr(Self) -> @debug.Repr
+pub fn DiagramZoom::zoom_in(Self) -> Self
+pub fn DiagramZoom::zoom_out(Self) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Dialog {
   NoDialog
   AddDialog(path~ : String, state~ : AddState)
   ConfirmStop
   Palette(query~ : String, selected~ : ActionId?)
+  ReconnectDialog(ReconnectDraft)
 }
 pub fn Dialog::add() -> Self
 pub fn Dialog::equal(Self, Self) -> Bool
@@ -509,6 +589,7 @@ pub(all) enum DialogElement {
   AddElement
   StopElement
   PaletteElement
+  ReconnectElement
 }
 pub fn DialogElement::equal(Self, Self) -> Bool
 pub fn DialogElement::not_equal(Self, Self) -> Bool
@@ -748,6 +829,12 @@ pub fn KnowledgeView::not_equal(Self, Self) -> Bool
 pub fn KnowledgeView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LiveReviewTarget {
+  ActiveChangePacket
+  MainSpecifications
+}
+
+#derive(Eq, @debug.Debug)
 pub struct LocalConceptId {
   // private fields
 }
@@ -756,6 +843,16 @@ pub fn LocalConceptId::equal(Self, Self) -> Bool
 pub fn LocalConceptId::not_equal(Self, Self) -> Bool
 pub fn LocalConceptId::to_repr(Self) -> @debug.Repr
 pub fn LocalConceptId::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct LocalLaunchUrl {
+  // private fields
+}
+pub fn LocalLaunchUrl::as_str(Self) -> String
+pub fn LocalLaunchUrl::equal(Self, Self) -> Bool
+pub fn LocalLaunchUrl::not_equal(Self, Self) -> Bool
+pub fn LocalLaunchUrl::parse(String) -> Self?
+pub fn LocalLaunchUrl::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct MockupWorkspace {
@@ -823,6 +920,7 @@ pub struct Model {
   connection : ConnectionState
   surface : @app.Surface
   instance : @app.InstanceName
+  origin : String
   info : @app.AppInfo?
   projects : ReadOnlyArray[@app.Project]?
   route : Route
@@ -830,7 +928,10 @@ pub struct Model {
   sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)]
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   selected_live_intent : String?
+  live_review_target : LiveReviewTarget
   selected_live_doc : Int32
+  review_change_picker_open : Bool
+  review_change_query : String
   dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
   selected_live_concept : String?
   selected_live_dict_graph : String?
@@ -861,13 +962,16 @@ pub struct Model {
   kb_read_mode : KbReadMode
   color_scheme : ColorScheme
   appearance : Appearance
+  word_wrap : WordWrap
+  diagram_zooms : ReadOnlyArray[(String, DiagramZoom)]
+  diagram_overlay : DiagramOverlay?
   brand : BrandConfig
   brand_error : String?
   settings : SettingsSurface
   history : NavHistory
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, word_wrap? : WordWrap, brand? : BrandConfig) -> Self
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
 pub fn Model::active_intent_load(Self) -> IntentLoad
 pub fn Model::active_live_dictionary(Self) -> @app.WorkspaceDictionary?
@@ -889,6 +993,7 @@ pub fn Model::open_id(Self) -> @app.ProjectId?
 pub fn Model::open_project(Self) -> @app.Project?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
+pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::sources_load(Self, @app.WorkspaceId) -> SourcesLoad
@@ -909,6 +1014,9 @@ pub(all) enum Msg {
   IntentFailed(@app.WorkspaceId, @proton_client.ClientFailure)
   LiveIntentSelected(String)
   LiveDocSelected(Int32)
+  LiveSpecOpened(Int32)
+  ReviewChangePickerToggled
+  ReviewChangeQueryTyped(String)
   DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
   DictionaryFailed(@app.WorkspaceId, @proton_client.ClientFailure)
   LiveConceptAdded(@app.WorkspaceId, String, @app.WorkspaceDictionary)
@@ -930,6 +1038,14 @@ pub(all) enum Msg {
   PaletteEntered(seen~ : ReadOnlyArray[Action])
   CloseDialog
   DialogClosed(DialogElement)
+  ReconnectOpened
+  ReconnectModeChosen(ReconnectMode)
+  ReconnectDigitTyped(Int32, String)
+  ReconnectDigitBackspace(Int32)
+  ReconnectDigitFocused(Int32)
+  ReconnectRawTyped(String)
+  ReconnectSubmitted
+  ReconnectFailed(String)
   PathTyped(String)
   BrowseChosen
   FolderChosen(@app.ChosenFolder)
@@ -995,6 +1111,12 @@ pub(all) enum Msg {
   SecondarySidebarToggled
   SecondarySidebarResized(SecondarySidebarWidth)
   CompanionPanelToggled
+  WordWrapToggled
+  WordWrapChosen(WordWrap)
+  DiagramZoomChanged(String, DiagramZoom)
+  DiagramOverlayOpened(DiagramOverlay)
+  DiagramOverlayClosed
+  DiagramOverlayZoomChanged(DiagramZoom)
 }
 
 #derive(Eq, @debug.Debug)
@@ -1120,6 +1242,54 @@ pub(all) enum ReadMode {
 pub fn ReadMode::equal(Self, Self) -> Bool
 pub fn ReadMode::not_equal(Self, Self) -> Bool
 pub fn ReadMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ReconnectDraft {
+  // private fields
+}
+pub fn ReconnectDraft::digits(Self) -> ReadOnlyArray[String]
+pub fn ReconnectDraft::empty() -> Self
+pub fn ReconnectDraft::equal(Self, Self) -> Bool
+pub fn ReconnectDraft::formatted_code(Self) -> String?
+pub fn ReconnectDraft::mode(Self) -> ReconnectMode
+pub fn ReconnectDraft::not_equal(Self, Self) -> Bool
+pub fn ReconnectDraft::raw_token(Self) -> String
+pub fn ReconnectDraft::state(Self) -> ReconnectState
+pub fn ReconnectDraft::submission(Self, String) -> ReconnectSubmission?
+pub fn ReconnectDraft::to_repr(Self) -> @debug.Repr
+pub fn ReconnectDraft::with_backspace(Self, Int32) -> (Self, Int32?)
+pub fn ReconnectDraft::with_digit_input(Self, Int32, String) -> (Self, Int32?)
+pub fn ReconnectDraft::with_mode(Self, ReconnectMode) -> Self
+pub fn ReconnectDraft::with_raw_token(Self, String) -> Self
+pub fn ReconnectDraft::with_state(Self, ReconnectState) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconnectMode {
+  CodeBoxes
+  RawToken
+}
+pub fn ReconnectMode::equal(Self, Self) -> Bool
+pub fn ReconnectMode::not_equal(Self, Self) -> Bool
+pub fn ReconnectMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconnectState {
+  Idle
+  Submitting
+  Failed(String)
+}
+pub fn ReconnectState::equal(Self, Self) -> Bool
+pub fn ReconnectState::not_equal(Self, Self) -> Bool
+pub fn ReconnectState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconnectSubmission {
+  RedeemOnOrigin(String)
+  NavigateToLocalUrl(LocalLaunchUrl)
+}
+pub fn ReconnectSubmission::equal(Self, Self) -> Bool
+pub fn ReconnectSubmission::not_equal(Self, Self) -> Bool
+pub fn ReconnectSubmission::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct RequirementClause {
@@ -1421,6 +1591,21 @@ pub fn WindowSize::not_equal(Self, Self) -> Bool
 pub fn WindowSize::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum WordWrap {
+  NoWrap
+  Wrap
+}
+pub fn WordWrap::default() -> Self
+pub fn WordWrap::equal(Self, Self) -> Bool
+pub fn WordWrap::is_wrapped(Self) -> Bool
+pub fn WordWrap::label(Self) -> String
+pub fn WordWrap::not_equal(Self, Self) -> Bool
+pub fn WordWrap::of_stored(String) -> Self
+pub fn WordWrap::other(Self) -> Self
+pub fn WordWrap::stored(Self) -> String
+pub fn WordWrap::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum WorkflowAdapter {
   OpenSpec
   CompanionOkf
@@ -1517,6 +1702,16 @@ pub struct WorkspaceSummary {
 pub fn WorkspaceSummary::equal(Self, Self) -> Bool
 pub fn WorkspaceSummary::not_equal(Self, Self) -> Bool
 pub fn WorkspaceSummary::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ZoomPercent {
+  // private fields
+}
+pub fn ZoomPercent::clamped(Int32) -> Self
+pub fn ZoomPercent::equal(Self, Self) -> Bool
+pub fn ZoomPercent::not_equal(Self, Self) -> Bool
+pub fn ZoomPercent::to_repr(Self) -> @debug.Repr
+pub fn ZoomPercent::value(Self) -> Int32
 
 // Type aliases
 

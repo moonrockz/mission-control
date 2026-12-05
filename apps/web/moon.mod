@@ -27,4 +27,9 @@ import {
   "moonbitlang/editor@0.4.6",
   "bobzhang/codemirror@0.3.0",
   "bobzhang/codemirror-lang@0.1.1",
+  "moonrockz/diagrams@0.6.0",
+  "moonrockz/diagrams-svg@0.6.0",
+  "moonrockz/diagrams-mermaid@0.6.0",
+  "moonrockz/diagrams-plantuml@0.6.0",
+  "moonrockz/diagrams-bpmn@0.6.0",
 }

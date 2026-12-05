@@ -24,19 +24,167 @@ fn knowledge_view_switch(
 }
 
 ///|
+/// Live Knowledge Base workbench showing real mounted and in-tree knowledge
+/// sources for the active workspace (never substituting fake PCI runbooks).
+fn live_kb_workbench(
+  model : Model,
+  workspace : @app.Workspace,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  match model.sources_load(workspace.id) {
+    Idle | Loading =>
+      live_intent_status_view(
+        "Loading workspace Knowledge Base sources…",
+        "Inspecting \{workspace.path} and configured workspace mounts.",
+      )
+    Failed(err) =>
+      live_intent_status_view("Could not load Knowledge Base sources", err)
+    Ready(ws_sources) => {
+      let kb_cards : Array[@html.Html] = []
+      for src in ws_sources.sources {
+        match src {
+          InTree(it) if it.role is KnowledgeBase =>
+            kb_cards.push(
+              @html.div(
+                class="mc-surface-card",
+                style=[
+                  "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.35rem",
+                ],
+                [
+                  @html.div(
+                    style=[
+                      "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
+                    ],
+                    [
+                      @html.strong(it.name.to_string()),
+                      @html.span(class="mc-pill-good", "In-Tree"),
+                    ],
+                  ),
+                  @html.span(
+                    style=[
+                      "font-family:var(--mc-mono);font-size:0.75rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+                    ],
+                    it.path,
+                  ),
+                ],
+              ),
+            )
+          Mounted(Resolved(m)) if m.role is KnowledgeBase =>
+            kb_cards.push(
+              @html.div(
+                class="mc-surface-card",
+                style=[
+                  "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.35rem",
+                ],
+                [
+                  @html.div(
+                    style=[
+                      "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
+                    ],
+                    [
+                      @html.strong(m.name.to_string()),
+                      @html.span(
+                        class="mc-pill-brand",
+                        match m.access {
+                          ReadOnly => "Mounted RO"
+                          ReadWrite => "Mounted RW"
+                        },
+                      ),
+                    ],
+                  ),
+                  @html.span(
+                    style=[
+                      "font-family:var(--mc-mono);font-size:0.75rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+                    ],
+                    m.resolved_path,
+                  ),
+                ],
+              ),
+            )
+          _ => ()
+        }
+      }
+      @html.div(
+        style=[
+          "flex:1;min-height:0;overflow:auto;padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:1rem",
+        ],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
+            ],
+            [
+              @html.span(
+                class="mc-kicker",
+                "Workspace Knowledge Base Sources (\{kb_cards.length()})",
+              ),
+              @rui.button(
+                variant=Outline,
+                size=Sm,
+                on_click=emit(ActionChosen(OpenSettings)),
+                "Configure Mounts in Settings",
+              ),
+            ],
+          ),
+          if kb_cards.is_empty() {
+            @html.div(
+              class="mc-surface-card",
+              style=[
+                "max-width:36rem;padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:0.5rem",
+              ],
+              [
+                @html.h2(
+                  style=["margin:0;font-size:1rem;font-weight:650"],
+                  "No Knowledge Base sources configured for this workspace",
+                ),
+                @html.p(
+                  style=[
+                    "margin:0;font-size:0.8125rem;line-height:1.5;color:var(--rui-muted-foreground)",
+                  ],
+                  "Add a `knowledge-base` mount under `[workspace.mounts.<name>]` in mission-control.toml to inspect shared runbooks, ADRs, and OKF knowledge bundles here.",
+                ),
+              ],
+            )
+          } else {
+            @html.div(
+              style=[
+                "display:grid;grid-template-columns:repeat(auto-fill,minmax(18rem,1fr));gap:0.75rem",
+              ],
+              kb_cards,
+            )
+          },
+        ],
+      )
+    }
+  }
+}
+
+///|
 /// Top-level Knowledge perspective dispatching between Data Dictionary and Knowledge Base.
 fn knowledge_perspective(
   model : Model,
   ws : MockupWorkspace,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
+  let active_ws = model.active_workspace_value()
   match model.knowledge_view {
     Dictionary =>
-      match model.active_live_dictionary() {
-        Some(dict) => live_dictionary_workbench(model, dict, emit)
-        None => dictionary_workbench(model, ws, emit)
+      match (active_ws, model.active_dictionary_load()) {
+        (_, Ready(dict)) => live_dictionary_workbench(model, dict, emit)
+        (Some(live), Loading | Idle) =>
+          live_intent_status_view(
+            "Loading workspace Data Dictionary…",
+            "Inspecting \{live.path}/.mission-control/dictionary and mounted dictionary graphs.",
+          )
+        (Some(_), Failed(err)) =>
+          live_intent_status_view("Could not load Data Dictionary", err)
+        (None, _) => dictionary_workbench(model, ws, emit)
       }
-    KnowledgeBase => kb_workbench(model, ws, emit)
+    KnowledgeBase =>
+      match active_ws {
+        Some(live) => live_kb_workbench(model, live, emit)
+        None => kb_workbench(model, ws, emit)
+      }
   }
 }
 
@@ -362,6 +510,8 @@ fn dictionary_workbench(
         lang=Turtle,
         label="Concept Turtle source",
         copy_id="mc-copy-concept-turtle",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
     DictJsonLd =>
@@ -370,6 +520,8 @@ fn dictionary_workbench(
         lang=JsonLd,
         label="Concept JSON-LD source",
         copy_id="mc-copy-concept-jsonld",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
   }
@@ -772,6 +924,8 @@ fn kb_workbench(
         lang=Markdown,
         label="Line-numbered knowledge base source",
         copy_id="mc-copy-kb-source",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
   }

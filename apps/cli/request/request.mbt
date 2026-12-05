@@ -247,6 +247,7 @@ pub(all) enum Request {
   WorkspaceReset(WorkspaceResetRequest)
   WorkspaceDelete(WorkspaceDeleteRequest)
   Web(WebRequest)
+  Token(TokenRequest)
   Desktop(DesktopRequest)
   DesktopInstall(DesktopInstallRequest)
   DesktopUpdate(DesktopUpdateRequest)
@@ -268,6 +269,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | ProfilesShow(_, f)
     | ConfigShow(f) => f
     Web(r) => r.format
+    Token(r) => r.format
     Desktop(r) => r.format
     DesktopInstall(r) => r.format
     DesktopUpdate(r) => r.format

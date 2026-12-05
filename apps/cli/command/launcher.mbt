@@ -71,6 +71,25 @@ pub(all) enum BrowserOutcome {
 }
 
 ///|
+/// What a launcher did when copying text to the system clipboard.
+#derive(Eq, Debug)
+pub(all) enum ClipboardOutcome {
+  Copied
+  /// No clipboard is available here. The text completes "this is", such as `an SSH session`.
+  Skipped(String)
+  /// Copying failed. The text is the reason, without a period.
+  NotCopied(String)
+}
+
+///|
+/// A short-lived 8-digit access code issued by a server.
+#derive(Eq, Debug)
+pub(all) struct IssuedCode {
+  code : @core.AccessCode
+  expires_in_seconds : Int32
+}
+
+///|
 /// What `stop` found.
 #derive(Eq, Debug)
 pub(all) enum StopOutcome {
@@ -107,6 +126,8 @@ pub(open) trait Launcher {
   /// Makes a link that opens the UI. It gives access to the server, so a command writes
   /// it for the user only, and never to a log.
   async fn link(Self, ServerInfo, @app.Surface, @app.ProjectId?) -> String raise LaunchFailure
+  /// Issues a short-lived single-use 8-digit access code for reconnecting a view.
+  async fn code(Self, ServerInfo, @app.Surface) -> IssuedCode raise LaunchFailure
   /// Does a command of the server, such as `add_project`.
   async fn call(Self, ServerInfo, String, Json) -> Json raise LaunchFailure
   /// Stops the server of an instance, and waits for its end.
@@ -121,6 +142,8 @@ pub(open) trait Launcher {
   ) -> Unit raise LaunchFailure
   /// Opens a link in the browser of the user.
   async fn open_browser(Self, String) -> BrowserOutcome noraise
+  /// Copies text to the system clipboard.
+  async fn copy_to_clipboard(Self, String) -> ClipboardOutcome noraise
 }
 
 ///|
@@ -158,3 +181,15 @@ pub extend StopOutcome with Eq::{not_equal, equal}
 
 ///|
 pub extend StopOutcome with @debug.Debug::{to_repr}
+
+///|
+pub extend ClipboardOutcome with Eq::{not_equal, equal}
+
+///|
+pub extend ClipboardOutcome with @debug.Debug::{to_repr}
+
+///|
+pub extend IssuedCode with Eq::{not_equal, equal}
+
+///|
+pub extend IssuedCode with @debug.Debug::{to_repr}

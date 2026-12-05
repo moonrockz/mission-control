@@ -12,6 +12,7 @@ priv struct FakeLauncher {
   workspaces : Map[String, @app.ProjectWorkspaces]
   sources : Map[String, @app.WorkspaceSources]
   browser : @command.BrowserOutcome
+  clipboard : @command.ClipboardOutcome
   stopped : @command.StopOutcome
   is_late : Bool
   /// What the command wrote while the server ran.
@@ -234,6 +235,23 @@ impl @command.Launcher for FakeLauncher with fn open_browser(self, link) {
 }
 
 ///|
+impl @command.Launcher for FakeLauncher with fn code(self, info, surface) {
+  let kind = match surface {
+    Browser => "browser"
+    Desktop => "desktop"
+  }
+  self.check("code \{info.instance.to_string()} \{kind}")
+  let code = @core.AccessCode("4829-1037") catch { _ => panic() }
+  { code, expires_in_seconds: 300, }
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn copy_to_clipboard(self, text) {
+  self.calls.push("clipboard \{text}")
+  self.clipboard
+}
+
+///|
 fn project(
   short : String,
   path : String,
@@ -296,6 +314,7 @@ fn launcher(
   workspaces~ : Map[String, @app.ProjectWorkspaces] = Map([]),
   sources~ : Map[String, @app.WorkspaceSources] = Map([]),
   browser~ : @command.BrowserOutcome = Opened,
+  clipboard~ : @command.ClipboardOutcome = Copied,
   stopped~ : @command.StopOutcome = WasStopped,
   is_late~ : Bool = false,
 ) -> FakeLauncher {
@@ -309,6 +328,7 @@ fn launcher(
     workspaces,
     sources,
     browser,
+    clipboard,
     stopped,
     is_late,
     written: [],
@@ -1025,6 +1045,7 @@ async test "the help of each launch command lists its options" {
   for
     item in [
       ("web", ["[FOLDER]", "--instance", "--port", "--no-open", "--format"]),
+      ("token", ["--instance", "--no-copy", "--format"]),
       ("desktop", ["[FOLDER]", "--instance", "--format"]),
       ("status", ["--instance", "--format"]),
       ("stop", ["--instance", "--format"]),
@@ -1039,4 +1060,41 @@ async test "the help of each launch command lists its options" {
     }
     assert_eq(fake.calls, [])
   }
+}
+
+///|
+async test "token issues an access code, copies to clipboard by default, and supports --no-copy and jsonl" {
+  let fake = launcher()
+  let outcome = @command.execute(["token"], fake.host())
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(stdout(outcome), ["4829-1037"])
+  assert_true(
+    stderr(outcome)
+    .iter()
+    .any(line => line.contains("Copied access code to clipboard")),
+  )
+  let expected_start = "start \{channel.to_string()} \{choice_text(@core.PortChoice::for_command(channel))}"
+  let expected_code = "code \{channel.to_string()} browser"
+  assert_eq(fake.calls, [expected_start, expected_code, "clipboard 4829-1037"])
+
+  let no_copy = launcher()
+  let nc = @command.execute(
+    ["token", "--no-copy", "--format", "jsonl"],
+    no_copy.host(),
+  )
+  assert_eq(nc.exit.to_int(), 0)
+  assert_eq(no_copy.calls, [expected_start, expected_code])
+  let line = @output.Line::parse(stdout(nc)[0])
+  guard line.record() is TokenIssued(rec) else {
+    fail("expected TokenIssued JSONL record")
+  }
+  assert_eq(rec.code.to_text(), "4829-1037")
+  assert_eq(rec.expires_in_seconds.to_int(), 300)
+  assert_eq(rec.copied, false)
+
+  let headless = launcher(clipboard=Skipped("an SSH session"))
+  let sk = @command.execute(["token"], headless.host())
+  assert_eq(sk.exit.to_int(), 0)
+  assert_eq(stdout(sk), ["4829-1037"])
+  assert_true(stderr(sk).iter().any(line => line.contains("an SSH session")))
 }

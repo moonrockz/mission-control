@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub let access_code_life_seconds : Int32
+
 pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent) -> ReadOnlyArray[@app.WireTermAuditFinding]
 
 pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem]) -> Inquiry[DomainWorkspaceSources]
@@ -95,6 +97,15 @@ pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AccessCodeError {
+  TooFewBytes(Int32)
+  InvalidFormat
+}
+pub fn AccessCodeError::equal(Self, Self) -> Bool
+pub fn AccessCodeError::not_equal(Self, Self) -> Bool
+pub fn AccessCodeError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror AddressError {
   NotServerAddress(String)
@@ -245,6 +256,37 @@ pub fn WorkflowConfigError::not_equal(Self, Self) -> Bool
 pub fn WorkflowConfigError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+type AccessCode
+pub fn AccessCode::AccessCode(String) -> Self raise AccessCodeError
+pub fn AccessCode::compact(Self) -> String
+pub fn AccessCode::equal(Self, Self) -> Bool
+pub fn AccessCode::matches(Self, Self) -> Bool
+pub fn AccessCode::not_equal(Self, Self) -> Bool
+pub fn AccessCode::of_bytes(Bytes) -> Self raise AccessCodeError
+pub fn AccessCode::to_repr(Self) -> @debug.Repr
+pub fn AccessCode::to_text(Self) -> String
+pub impl Eq for AccessCode
+pub impl @debug.Debug for AccessCode
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AccessCodeRedeem {
+  Redeemed(Grant, AccessCodes)
+  Rejected(AccessCodes)
+  LockedOut(AccessCodes)
+}
+pub fn AccessCodeRedeem::equal(Self, Self) -> Bool
+pub fn AccessCodeRedeem::not_equal(Self, Self) -> Bool
+pub fn AccessCodeRedeem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type AccessCodes
+pub fn AccessCodes::empty() -> Self
+pub fn AccessCodes::equal(Self, Self) -> Bool
+pub fn AccessCodes::issue(Self, AccessCode, Grant, @app.UnixMillis) -> Self
+pub fn AccessCodes::not_equal(Self, Self) -> Bool
+pub fn AccessCodes::redeem(Self, AccessCode, @app.UnixMillis) -> AccessCodeRedeem
+pub fn AccessCodes::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Admission {
   Added(Entry, @app.AddedTarget)

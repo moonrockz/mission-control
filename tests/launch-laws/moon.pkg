@@ -3,6 +3,7 @@ import {
   "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/mission-control-server/core",
   "moonrockz/expect",
+  "moonbitlang/core/debug",
   "moonbitlang/core/quickcheck",
   "moonbitlang/core/quickcheck/shrink",
 } for "wbtest"

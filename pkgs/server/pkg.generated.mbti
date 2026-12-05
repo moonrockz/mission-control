@@ -104,6 +104,15 @@ pub(all) enum FoundServer {
 pub fn FoundServer::server(Self) -> RunningServer raise ServerCallError
 
 #derive(Eq, @debug.Debug)
+pub(all) struct IssuedAccessCode {
+  code : @core.AccessCode
+  expires_in_seconds : Int32
+}
+pub fn IssuedAccessCode::equal(Self, Self) -> Bool
+pub fn IssuedAccessCode::not_equal(Self, Self) -> Bool
+pub fn IssuedAccessCode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type MachineTimeout
 pub fn MachineTimeout::MachineTimeout(UInt16) -> Self raise MachineTimeoutError
 pub fn MachineTimeout::default() -> Self
@@ -129,6 +138,7 @@ pub struct RunningServer {
 pub fn RunningServer::address(Self) -> String
 pub async fn[Req : @json.ToJson, Res : @json.FromJson] RunningServer::call(Self, @proton_contract.Command[Req, Res], Req) -> Res raise ServerCallError
 pub async fn RunningServer::call_json(Self, String, @json.Json) -> @json.Json raise ServerCallError
+pub async fn RunningServer::code(Self, @app.Surface) -> IssuedAccessCode raise ServerCallError
 pub fn RunningServer::instance(Self) -> @app.InstanceName
 pub async fn RunningServer::link(Self, @app.Surface, @app.ProjectId?) -> String raise ServerCallError
 pub fn RunningServer::port(Self) -> @core.Port

@@ -275,6 +275,16 @@ impl @command.Launcher for AcceptanceLauncher with fn open_browser(_, _) {
 }
 
 ///|
+impl @command.Launcher for AcceptanceLauncher with fn code(_, _, _) {
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
+  Skipped("this suite has no clipboard")
+}
+
+///|
 /// A host over an in-memory file system, working in `/w`.
 fn host_of(inputs : Inputs) -> @command.Host {
   let store = @memory.MemoryStore()

@@ -65,6 +65,16 @@ fn workflow_item_trigger_id(
 }
 
 ///|
+fn live_preset_title(preset : String) -> String {
+  match preset {
+    "regulated-bpmn-v1" => "Regulated BPMN v1"
+    "lightweight-rfc-v1" => "Lightweight RFC v1"
+    "custom-file" => "Custom Project Workflow"
+    _ => "OpenSpec SDLC v1"
+  }
+}
+
+///|
 fn grade_class(grade : Grade) -> String {
   match grade {
     A | B => "mc-grade mc-grade-good"
@@ -179,19 +189,18 @@ fn shell_top_bar(
   )
   let crumb = match model.open_project() {
     Some(project) => {
-      let ws = model.active_mockup()
-      let (score_val, grade_str, grade_cls) = match model.active_live_sdlc() {
-        Some(sdlc) if !sdlc.evaluations.is_empty() =>
-          (
-            sdlc.rollup_score,
-            sdlc.rollup_grade,
-            live_grade_class(sdlc.rollup_grade),
-          )
-        _ => {
-          let sc = ws.rollup_score()
-          let gr = sc.grade()
-          (sc.value(), gr.label(), grade_class(gr))
+      let live_grade_chip : @html.Html = if model.has_perspectives() {
+        match model.active_live_sdlc() {
+          Some(sdlc) if !sdlc.evaluations.is_empty() =>
+            @html.span(
+              class=live_grade_class(sdlc.rollup_grade),
+              title="Workspace rollup scorecard: Grade \{sdlc.rollup_grade} (\{sdlc.rollup_score}/100)",
+              sdlc.rollup_grade,
+            )
+          _ => @html.nothing
         }
+      } else {
+        @html.nothing
       }
       let title_text = project.title.to_string()
       let workspace_pill = match model.active_workspace_value() {
@@ -235,15 +244,7 @@ fn shell_top_bar(
             title_text,
           ),
           workspace_pill,
-          if model.has_perspectives() {
-            @html.span(
-              class=grade_cls,
-              title="Workspace rollup scorecard: Grade \{grade_str} (\{score_val}/100)",
-              grade_str,
-            )
-          } else {
-            @html.nothing
-          },
+          live_grade_chip,
         ],
       )
     }
@@ -359,6 +360,8 @@ fn empty_workspace_view(
             lang=Shell,
             label="Git worktree creation command",
             copy_id="mc-copy-worktree-cmd",
+            word_wrap=model.word_wrap,
+            on_toggle_wrap=emit(WordWrapToggled),
             compact=true,
           ),
           @html.div(style=["display:flex;gap:0.5rem;flex-wrap:wrap"], [
@@ -537,16 +540,29 @@ fn shell_project_view(
               }
               None => @html.nothing
             },
-            @html.span(
-              class=grade_class(ws.rollup_grade()),
-              title="Preview workspace rollup scorecard",
-              "Grade \{ws.rollup_grade().label()} · \{ws.rollup_score().value()}",
-            ),
-            @html.span(class="mc-pill-brand", ws.preset().title()),
-            @html.span(
-              class="mc-pill-warn",
-              "Floor >= \{ws.min_scorecard().value()}",
-            ),
+            match model.active_live_sdlc() {
+              Some(sdlc) =>
+                @html.fragment([
+                  if !sdlc.evaluations.is_empty() {
+                    @html.span(
+                      class=live_grade_class(sdlc.rollup_grade),
+                      title="Workspace rollup scorecard",
+                      "Grade \{sdlc.rollup_grade} · \{sdlc.rollup_score}",
+                    )
+                  } else {
+                    @html.nothing
+                  },
+                  @html.span(
+                    class="mc-pill-brand",
+                    live_preset_title(sdlc.workflow.preset),
+                  ),
+                  @html.span(
+                    class="mc-pill-warn",
+                    "Floor >= \{sdlc.workflow.min_scorecard}",
+                  ),
+                ])
+              None => @html.nothing
+            },
           ],
         ),
         match project.caption {
@@ -597,18 +613,48 @@ fn shell_project_view(
       ]),
     ),
   ])
-  let live_intent = model.active_live_intent()
-  let body = match (model.perspective, live_intent) {
-    (Plan, Some(intent)) =>
-      live_plan_perspective(project, ws, intent, model, model.plan_view, emit)
-    (Plan, None) => plan_perspective(project, ws, model.plan_view, emit)
-    (Build, Some(intent)) => live_build_perspective(ws, intent, model, emit)
-    (Build, None) => build_perspective(ws, emit)
-    (Review, Some(intent)) =>
-      live_review_perspective(model, intent, model.read_mode, emit)
-    (Review, None) =>
-      review_perspective(model, ws, model.review_doc, model.read_mode, emit)
-    (Knowledge, _) => knowledge_perspective(model, ws, emit)
+  let body = match model.perspective {
+    Knowledge => knowledge_perspective(model, ws, emit)
+    Plan | Build | Review =>
+      match (active_ws, model.active_intent_load()) {
+        (_, Ready(intent)) =>
+          match model.perspective {
+            Plan =>
+              live_plan_perspective(
+                project,
+                ws,
+                intent,
+                model,
+                model.plan_view,
+                emit,
+              )
+            Build => live_build_perspective(ws, intent, model, emit)
+            Review =>
+              live_review_perspective(model, intent, model.read_mode, emit)
+            Knowledge => @html.nothing
+          }
+        (Some(live), Loading | Idle) =>
+          live_intent_status_view(
+            "Loading workspace OpenSpec intent…",
+            "Inspecting \{live.path} for active changes and specifications.",
+          )
+        (Some(_), Failed(err)) =>
+          live_intent_status_view("Could not load workspace intent", err)
+        (None, _) =>
+          match model.perspective {
+            Plan => plan_perspective(project, ws, model.plan_view, emit)
+            Build => build_perspective(ws, emit)
+            Review =>
+              review_perspective(
+                model,
+                ws,
+                model.review_doc,
+                model.read_mode,
+                emit,
+              )
+            Knowledge => @html.nothing
+          }
+      }
   }
   let inspector = if ws.inspector_open() &&
     model.perspective != Review &&
@@ -881,23 +927,95 @@ priv enum DiagramCardMode {
 }
 
 ///|
-/// Interactive pure SVG State Machine / BPMN preview (previewing moonrockz/diagrams.mbt).
+/// Computes the ordered workflow stages for a live workspace from its evaluated
+/// workflow configuration, falling back to `ws.stages()` when no live SDLC
+/// projection is loaded yet.
+fn workflow_stages_for_live(
+  ws : MockupWorkspace,
+  live_sdlc : @app.WorkspaceSdlc?,
+) -> ReadOnlyArray[StageSpec] {
+  match live_sdlc {
+    Some(sdlc) => {
+      let preset : WorkflowPreset = match sdlc.workflow.preset {
+        "regulated-bpmn-v1" => RegulatedBpmnV1
+        "lightweight-rfc-v1" => LightweightRfcV1
+        "custom-file" => CustomProjectFile
+        _ => OpenSpecSdlcV1
+      }
+      let configured = ws.with_preset(preset)
+      let adjusted = if configured.has_security_gate() !=
+        sdlc.workflow.require_security_gate {
+        configured.toggle_security_gate()
+      } else {
+        configured
+      }
+      adjusted.stages()
+    }
+    None => ws.stages()
+  }
+}
+
+///|
+/// Interactive pure SVG State Machine / BPMN workflow view.
+/// When `live_intent` is `Some(intent)`, stage counts, active item selection,
+/// and (in `PlanMode`) stages, preset, and scorecard floor come strictly from
+/// live workspace state rather than `MockupWorkspace`.
 fn workflow_diagram_card(
   project_name : String,
   ws : MockupWorkspace,
   is_bpmn~ : Bool,
   mode~ : DiagramCardMode,
+  live_intent~ : @app.WorkspaceIntent? = None,
+  live_sdlc~ : @app.WorkspaceSdlc? = None,
+  selected_live_id~ : String? = None,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let stages = ws.stages()
-  let active_item = ws.selected()
-  let active_stage_id = match mode {
-    PlanMode =>
-      match active_item {
-        Some(item) => item.stage
-        None => Explore
+  let stages = match mode {
+    PlanMode => workflow_stages_for_live(ws, live_sdlc)
+    StudioMode(..) => ws.stages()
+  }
+  let preset_id = match (mode, live_sdlc) {
+    (PlanMode, Some(sdlc)) => sdlc.workflow.preset
+    _ => ws.preset().id()
+  }
+  let floor_val = match (mode, live_sdlc) {
+    (PlanMode, Some(sdlc)) => sdlc.workflow.min_scorecard
+    _ => ws.min_scorecard().value()
+  }
+  let live_active_item : @app.WireIntentItem? = match live_intent {
+    Some(intent) =>
+      match selected_live_id {
+        Some(id) =>
+          match intent.items.iter().find_first(i => i.id == id) {
+            Some(found) => Some(found)
+            None => intent.items.get(0)
+          }
+        None => intent.items.get(0)
       }
-    StudioMode(..) => ws.studio_stage()
+    None => None
+  }
+  let mock_active_item = ws.selected()
+  let active_stage_id : StageId? = match mode {
+    PlanMode =>
+      match live_intent {
+        Some(_) => live_active_item.map(item => live_stage_of(item.stage))
+        None =>
+          match mock_active_item {
+            Some(item) => Some(item.stage)
+            None => Some(Explore)
+          }
+      }
+    StudioMode(..) => Some(ws.studio_stage())
+  }
+  let count_for_stage = (stage_id : StageId) => {
+    match live_intent {
+      Some(intent) =>
+        intent.items
+        .iter()
+        .filter(i => live_stage_of(i.stage) == stage_id)
+        .count()
+      None => ws.items().iter().filter(i => i.stage == stage_id).count()
+    }
   }
   let count = stages.length()
   let step_x = if count > 1 { 820 / count } else { 200 }
@@ -919,7 +1037,7 @@ fn workflow_diagram_card(
       @svg.svg_text(
         x=24,
         y=30,
-        text="LANE: \{project_name} · \{ws.preset().id()}",
+        text="LANE: \{project_name} · \{preset_id}",
         fill="var(--rui-muted-foreground)",
         attrs=@svg.Attrs::build().font_size("10"),
       ),
@@ -938,8 +1056,8 @@ fn workflow_diagram_card(
   for idx = 0; idx < count; idx = idx + 1 {
     let stage = stages[idx]
     let cx = 96 + idx * step_x
-    let items_in = ws.items().iter().filter(i => i.stage == stage.id).count()
-    let has_active = active_stage_id == stage.id
+    let items_in = count_for_stage(stage.id)
+    let has_active = active_stage_id == Some(stage.id)
     let stroke = if has_active {
       "var(--mc-brand)"
     } else {
@@ -993,7 +1111,7 @@ fn workflow_diagram_card(
         @svg.svg_text(
           x=(cx + prev_cx) / 2,
           y=204,
-          text="gate_failed (Score < \{ws.min_scorecard().value()})",
+          text="gate_failed (Score < \{floor_val})",
           fill="var(--mc-wait-fg)",
           attrs=@svg.Attrs::build().font_size("10").text_anchor("middle"),
         ),
@@ -1068,34 +1186,64 @@ fn workflow_diagram_card(
   let stage_buttons = stages
     .iter()
     .map(stage => {
-      let count_in = ws.items().iter().filter(i => i.stage == stage.id).count()
+      let count_in = count_for_stage(stage.id)
       match mode {
         PlanMode =>
-          match ws.items().iter().find_first(i => i.stage == stage.id) {
-            Some(item) => {
-              let diagram_view : PlanView = if is_bpmn {
-                Bpmn
-              } else {
-                StateMachine
+          match live_intent {
+            Some(intent) =>
+              match
+                intent.items
+                .iter()
+                .find_first(i => live_stage_of(i.stage) == stage.id) {
+                Some(item) => {
+                  let is_selected = active_stage_id == Some(stage.id)
+                  @html.button(
+                    class=if is_selected {
+                      "mc-chip-btn active"
+                    } else {
+                      "mc-chip-btn"
+                    },
+                    attrs=@html.Attrs::build().aria_pressed(
+                      is_selected.to_string(),
+                    ),
+                    on_click=emit(LiveIntentSelected(item.id)),
+                    "\{stage.id.label()} (\{count_in})",
+                  )
+                }
+                None =>
+                  @html.span(
+                    class="mc-chip-tag",
+                    style=["opacity:0.65"],
+                    "\{stage.id.label()} (0)",
+                  )
               }
-              let is_selected = item.id == ws.selected_item() &&
-                ws.inspector_open()
-              @html.button(
-                id=workflow_item_trigger_id(Plan, diagram_view, item.id),
-                class="mc-chip-btn",
-                attrs=@html.Attrs::build().aria_expanded(
-                  is_selected.to_string(),
-                ),
-                on_click=emit(ItemSelected(item.id)),
-                "\{stage.id.label()} (\{count_in})",
-              )
-            }
             None =>
-              @html.span(
-                class="mc-chip-tag",
-                style=["opacity:0.65"],
-                "\{stage.id.label()} (0)",
-              )
+              match ws.items().iter().find_first(i => i.stage == stage.id) {
+                Some(item) => {
+                  let diagram_view : PlanView = if is_bpmn {
+                    Bpmn
+                  } else {
+                    StateMachine
+                  }
+                  let is_selected = item.id == ws.selected_item() &&
+                    ws.inspector_open()
+                  @html.button(
+                    id=workflow_item_trigger_id(Plan, diagram_view, item.id),
+                    class="mc-chip-btn",
+                    attrs=@html.Attrs::build().aria_expanded(
+                      is_selected.to_string(),
+                    ),
+                    on_click=emit(ItemSelected(item.id)),
+                    "\{stage.id.label()} (\{count_in})",
+                  )
+                }
+                None =>
+                  @html.span(
+                    class="mc-chip-tag",
+                    style=["opacity:0.65"],
+                    "\{stage.id.label()} (0)",
+                  )
+              }
           }
         StudioMode(enabled~) => {
           let is_selected = ws.studio_stage() == stage.id
@@ -1113,12 +1261,30 @@ fn workflow_diagram_card(
       }
     })
     .to_array()
-  let active_stage = ws.stage_spec(active_stage_id)
+  let desired_stage_id = active_stage_id.unwrap_or(Explore)
+  let active_stage = stages
+    .iter()
+    .find_first(s => s.id == desired_stage_id)
+    .unwrap_or_else(() => ws.stage_spec(desired_stage_id))
   let active_label = match mode {
     PlanMode =>
-      match active_item {
-        Some(item) => "Active: \{item.title} (\{item.stage.label()})"
-        None => "Active: none"
+      match live_intent {
+        Some(intent) =>
+          match live_active_item {
+            Some(item) =>
+              "Active: \{item.title} (\{live_stage_of(item.stage).label()})"
+            None =>
+              if !intent.specs.is_empty() {
+                "Active: none (\{intent.specs.length()} main specs)"
+              } else {
+                "Active: none"
+              }
+          }
+        None =>
+          match mock_active_item {
+            Some(item) => "Active: \{item.title} (\{item.stage.label()})"
+            None => "Active: none"
+          }
       }
     StudioMode(..) => "Editing stage: \{ws.studio_stage().label()}"
   }
@@ -1473,6 +1639,8 @@ fn review_perspective(
         lang=Markdown,
         label="Line-numbered document source",
         copy_id="mc-copy-review-source",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
         fill=true,
       )
     Preview =>

@@ -50,6 +50,15 @@ pub fn BuiltinProfile::not_equal(Self, Self) -> Bool
 pub fn BuiltinProfile::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ClipboardOption {
+  CopyToClipboard
+  NoClipboard
+}
+pub fn ClipboardOption::equal(Self, Self) -> Bool
+pub fn ClipboardOption::not_equal(Self, Self) -> Bool
+pub fn ClipboardOption::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DesktopInstallRequest {
   instance : @app.InstanceName?
   version : @mission-control-contracts.Version?
@@ -162,6 +171,7 @@ pub(all) enum Request {
   WorkspaceReset(WorkspaceResetRequest)
   WorkspaceDelete(WorkspaceDeleteRequest)
   Web(WebRequest)
+  Token(TokenRequest)
   Desktop(DesktopRequest)
   DesktopInstall(DesktopInstallRequest)
   DesktopUpdate(DesktopUpdateRequest)
@@ -233,6 +243,16 @@ pub fn Targets::equal(Self, Self) -> Bool
 pub fn Targets::not_equal(Self, Self) -> Bool
 pub fn Targets::to_paths(Self) -> Array[String]
 pub fn Targets::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TokenRequest {
+  instance : @app.InstanceName?
+  clipboard : ClipboardOption
+  format : OutputFormat
+}
+pub fn TokenRequest::equal(Self, Self) -> Bool
+pub fn TokenRequest::not_equal(Self, Self) -> Bool
+pub fn TokenRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ValidateRequest {

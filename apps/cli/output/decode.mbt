@@ -447,6 +447,20 @@ fn decode_record(
         link: f.text("link"),
         project: f.text_opt("project").map(id => f.project_id("project", id)),
       })
+    TokenIssuedType =>
+      TokenIssued({
+        instance: f.instance(),
+        version: f.version(),
+        address: f.address(),
+        code: {
+          let raw = f.text("code")
+          @core.AccessCode(raw) catch {
+            _ => raise f.fail("code", "is not an 8-digit access code")
+          }
+        },
+        expires_in_seconds: f.count("expires_in_seconds"),
+        copied: f.bool("copied"),
+      })
     DesktopStartedType =>
       DesktopStarted({
         instance: f.instance(),

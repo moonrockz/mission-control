@@ -34,6 +34,8 @@ pub(all) enum Dialog {
   /// The command palette, with the text of the user and the selected action. `step`
   /// keeps the selection in the results. Without a result it is `None`.
   Palette(query~ : String, selected~ : ActionId?)
+  /// Floating access code / token entry dialog for reconnecting to the server.
+  ReconnectDialog(ReconnectDraft)
 }
 
 ///|
@@ -55,6 +57,7 @@ pub(all) enum DialogElement {
   AddElement
   StopElement
   PaletteElement
+  ReconnectElement
 }
 
 ///|
@@ -70,6 +73,7 @@ fn DialogElement::id(self : DialogElement) -> String {
     AddElement => "add-project-dialog"
     StopElement => "stop-dialog"
     PaletteElement => "palette"
+    ReconnectElement => "reconnect-dialog"
   }
 }
 
@@ -89,6 +93,7 @@ fn Dialog::element(self : Dialog) -> DialogElement? {
     AddDialog(..) => Some(AddElement)
     ConfirmStop => Some(StopElement)
     Palette(..) => Some(PaletteElement)
+    ReconnectDialog(_) => Some(ReconnectElement)
   }
 }
 
@@ -274,6 +279,16 @@ pub fn Route::workspace(self : Route) -> @app.WorkspaceId? {
 }
 
 ///|
+/// Which live OpenSpec document collection the Review perspective currently displays.
+#derive(Eq, Debug)
+pub(all) enum LiveReviewTarget {
+  /// Reads the active change reading packet identified by `selected_live_intent`.
+  ActiveChangePacket
+  /// Reads the workspace's committed Main Specifications (`intent.specs`).
+  MainSpecifications
+}
+
+///|
 /// The state of one view.
 #derive(Eq, Debug)
 pub struct Model {
@@ -281,6 +296,9 @@ pub struct Model {
   surface : @app.Surface
   /// The instance whose server gave the page.
   instance : @app.InstanceName
+  /// The HTTP origin of the loaded page (e.g. `http://127.0.0.1:3090`), captured
+  /// once at the imperative shell boundary.
+  origin : String
   /// What the server tells about itself, after the first connection.
   info : @app.AppInfo?
   /// The list of the server, or `None` before the first one. It stays while the
@@ -297,8 +315,14 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   /// Currently focused live intent item ID (when live OpenSpec items are loaded).
   selected_live_intent : String?
+  /// Whether Review is focused on an active change packet or Main Specifications.
+  live_review_target : LiveReviewTarget
   /// Currently selected 0-based document index inside the focused live reading packet.
   selected_live_doc : Int32
+  /// Whether the inline active-change picker drawer is expanded in Review.
+  review_change_picker_open : Bool
+  /// Filter text for narrowing active changes or main specifications in Review.
+  review_change_query : String
   /// Live RDF/SKOS Data Dictionary loading state per workspace ID.
   dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
   /// Currently selected live dictionary concept IRI.
@@ -357,6 +381,12 @@ pub struct Model {
   color_scheme : ColorScheme
   /// Persisted light/dark/system appearance override.
   appearance : Appearance
+  /// Persisted word-wrap preference for code viewers and editors.
+  word_wrap : WordWrap
+  /// Per-diagram zoom levels keyed by diagram block ID (`Fit` when absent).
+  diagram_zooms : ReadOnlyArray[(String, DiagramZoom)]
+  /// Active full-viewport diagram lightbox overlay, if open.
+  diagram_overlay : DiagramOverlay?
   /// Persisted configurable brand mark and display title.
   brand : BrandConfig
   /// Validation feedback from custom brand inputs or uploads.
@@ -380,6 +410,7 @@ pub extend Model with @debug.Debug::{to_repr}
 pub fn Model::Model(
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
+  origin~ : String = "",
   primary_sidebar~ : PrimarySidebar,
   sidebar_width~ : SidebarWidth = SidebarWidth::default(),
   secondary_sidebar~ : SecondarySidebar = SecondaryShown,
@@ -388,6 +419,7 @@ pub fn Model::Model(
   window~ : WindowSize,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
+  word_wrap~ : WordWrap = WordWrap::default(),
   brand~ : BrandConfig = BrandConfig::default(),
 ) -> Model {
   let initial_target = NavTarget(
@@ -400,6 +432,7 @@ pub fn Model::Model(
     connection: Connecting,
     surface,
     instance,
+    origin,
     info: None,
     projects: None,
     route: NoRoute,
@@ -407,7 +440,10 @@ pub fn Model::Model(
     sources: [],
     intents: [],
     selected_live_intent: None,
+    live_review_target: ActiveChangePacket,
     selected_live_doc: 0,
+    review_change_picker_open: false,
+    review_change_query: "",
     dictionaries: [],
     selected_live_concept: None,
     selected_live_dict_graph: None,
@@ -438,6 +474,9 @@ pub fn Model::Model(
     kb_read_mode: KbPreview,
     color_scheme,
     appearance,
+    word_wrap,
+    diagram_zooms: [],
+    diagram_overlay: None,
     brand,
     brand_error: None,
     settings: Closed,
@@ -630,12 +669,13 @@ pub fn Model::active_intent_load(self : Model) -> IntentLoad {
 }
 
 ///|
-/// Returns the live `WorkspaceIntent` of the active workspace when it has at
-/// least one real intent item.
+/// Returns the live `WorkspaceIntent` of the active workspace once loaded
+/// (including empty workspaces so real workspaces never fall back to fake
+/// mockup items).
 pub fn Model::active_live_intent(self : Model) -> @app.WorkspaceIntent? {
   match self.active_intent_load() {
-    Ready(intent) if !intent.items.is_empty() => Some(intent)
-    _ => None
+    Ready(intent) => Some(intent)
+    Idle | Loading | Failed(_) => None
   }
 }
 
@@ -653,6 +693,17 @@ pub fn Model::selected_live_intent_item(
       }
     None => intent.items.get(0)
   }
+}
+
+///|
+/// Returns `true` when Review should render the workspace's committed Main
+/// Specifications rather than an active change reading packet.
+pub fn Model::resolves_main_specs_review(
+  self : Model,
+  intent : @app.WorkspaceIntent,
+) -> Bool {
+  (self.live_review_target is MainSpecifications && !intent.specs.is_empty()) ||
+  self.selected_live_intent_item(intent) is None
 }
 
 ///|
@@ -700,13 +751,13 @@ pub fn Model::active_dictionary_load(self : Model) -> DictionaryLoad {
 }
 
 ///|
-/// Returns the live `WorkspaceDictionary` of the active workspace when it has
-/// at least one real graph or concept on disk.
+/// Returns the live `WorkspaceDictionary` of the active workspace once loaded
+/// (including empty dictionaries so real workspaces never fall back to fake
+/// mockup concepts).
 pub fn Model::active_live_dictionary(self : Model) -> @app.WorkspaceDictionary? {
   match self.active_dictionary_load() {
-    Ready(dict) if !dict.graphs.is_empty() || !dict.concepts.is_empty() =>
-      Some(dict)
-    _ => None
+    Ready(dict) => Some(dict)
+    Idle | Loading | Failed(_) => None
   }
 }
 
@@ -964,6 +1015,12 @@ pub(all) enum Msg {
   LiveIntentSelected(String)
   /// Selects a 0-based document index inside the active live reading packet.
   LiveDocSelected(Int32)
+  /// Selects a 0-based live main specification and switches to Review.
+  LiveSpecOpened(Int32)
+  /// Toggles the inline active-change picker drawer in Review.
+  ReviewChangePickerToggled
+  /// Updates the filter query for active changes or main specifications in Review.
+  ReviewChangeQueryTyped(String)
   /// The server returned live RDF Data Dictionary state for one workspace.
   DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
   /// Loading the live RDF Data Dictionary failed.
@@ -1010,6 +1067,22 @@ pub(all) enum Msg {
   /// The browser closed the element, because the user pressed Escape or because the
   /// view closed it. The browser tells it late: another dialog can be open.
   DialogClosed(DialogElement)
+  /// Opens the floating Reconnect access code dialog when disconnected or reconnecting.
+  ReconnectOpened
+  /// Switches between segmented 8-digit code entry and raw access token / link input.
+  ReconnectModeChosen(ReconnectMode)
+  /// User typed or pasted into segmented digit slot `index` (`0`..`7`).
+  ReconnectDigitTyped(Int32, String)
+  /// User pressed Backspace inside segmented digit slot `index` (`0`..`7`).
+  ReconnectDigitBackspace(Int32)
+  /// User moved keyboard focus to segmented digit slot `index` (`0`..`7`).
+  ReconnectDigitFocused(Int32)
+  /// User edited the raw access token / launch URL field.
+  ReconnectRawTyped(String)
+  /// User submitted the Reconnect dialog.
+  ReconnectSubmitted
+  /// Reconnect code/token redemption failed with a message for the user.
+  ReconnectFailed(String)
   /// The user changed the text of the path.
   PathTyped(String)
   /// The user asks for the folder dialog of the system.
@@ -1138,6 +1211,18 @@ pub(all) enum Msg {
   SecondarySidebarResized(SecondarySidebarWidth)
   /// Collapses or expands the right companion panel in Review and Knowledge.
   CompanionPanelToggled
+  /// Toggles word wrap across all code viewers and editors and persists it.
+  WordWrapToggled
+  /// Sets word wrap explicitly across all code viewers and editors and persists it.
+  WordWrapChosen(WordWrap)
+  /// Updates the zoom level for a single rendered diagram card.
+  DiagramZoomChanged(String, DiagramZoom)
+  /// Opens the large lightbox overlay for a rendered diagram.
+  DiagramOverlayOpened(DiagramOverlay)
+  /// Closes the diagram lightbox overlay.
+  DiagramOverlayClosed
+  /// Updates the zoom level inside the open diagram lightbox overlay.
+  DiagramOverlayZoomChanged(DiagramZoom)
 }
 
 ///|
@@ -1200,6 +1285,10 @@ priv enum Effect {
   FocusPath
   /// Puts the focus in the Back to Workspace button when Settings opens.
   FocusSettingsBack
+  /// Moves focus to a DOM element by ID after render.
+  FocusElementId(String)
+  /// Redeems an access code/token on this origin or navigates to a local launch URL.
+  RedeemReconnect(ReconnectSubmission)
   /// Moves focus to a typed control target after render, falling back to `main_title_id`.
   Focus(FocusTarget)
   /// Puts the focus in the title of the main area, if the control that had it is gone.
@@ -1221,6 +1310,8 @@ priv enum Effect {
   StoreColorScheme(ColorScheme)
   /// Keeps the appearance choice for the next page of the same browser.
   StoreAppearance(Appearance)
+  /// Keeps the word-wrap preference for the next page of the same browser.
+  StoreWordWrap(WordWrap)
   /// Keeps the configurable brand identity for the next page of the same browser.
   StoreBrand(BrandConfig)
   /// Ends the connection for good. It does not know why the server went away.
@@ -1591,7 +1682,13 @@ fn Model::show(
     Some(_) => self.history.push(target)
     None => self.history.replace_current(target)
   }
-  let next = { ..self, route: resolved_route, settings: Closed, history, }
+  let next = {
+    ..self,
+    route: resolved_route,
+    settings: Closed,
+    diagram_overlay: None,
+    history,
+  }
   let (next, ws_effects) = next.ensure_workspaces(id, force=true)
   let hash_route : Route = match workspace {
     Some(w) => WorkspaceRoute(id, w)
@@ -1638,7 +1735,13 @@ fn Model::show_workspace(
     Some(_) => self.history.push(target)
     None => self.history.replace_current(target)
   }
-  let next = { ..self, route: next_route, settings: Closed, history, }
+  let next = {
+    ..self,
+    route: next_route,
+    settings: Closed,
+    diagram_overlay: None,
+    history,
+  }
   let (next, ws_effects) = if self.open_id() != Some(project_id) {
     next.ensure_workspaces(project_id, force=true)
   } else {
@@ -1714,6 +1817,7 @@ fn Model::apply_history(
     review_doc: target.review_doc,
     knowledge_view: target.knowledge_view,
     settings: Closed,
+    diagram_overlay: None,
     history: next_history,
   }
   let effects : Array[Effect] = []
@@ -1793,15 +1897,26 @@ fn Model::close_dialog(self : Model) -> (Model, Array[Effect]) {
 }
 
 ///|
-/// The model of a view that ended.
+/// The model of a view that ended. Keeps an already-open `ReconnectDialog` open
+/// so typing a code is not interrupted when the session check completes.
 fn Model::end(
   self : Model,
   connection : ConnectionState,
 ) -> (Model, Array[Effect]) {
-  let (model, effects) = self.close_dialog()
-  // The controls of the page go away, also without a dialog.
-  let effects = if effects.is_empty() { [KeepFocus] } else { effects }
-  ({ ..model, connection, notice: None, }, effects)
+  let (model, effects) = match self.dialog {
+    ReconnectDialog(_) => (self, [])
+    _ => {
+      let (closed, close_effects) = self.close_dialog()
+      // The controls of the page go away, also without a dialog.
+      let effects = if close_effects.is_empty() {
+        [KeepFocus]
+      } else {
+        close_effects
+      }
+      (closed, effects)
+    }
+  }
+  ({ ..model, connection, notice: None, diagram_overlay: None, }, effects)
 }
 
 ///|
@@ -1867,7 +1982,10 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         Some(_) => Workflow
         None => Appearance
       }
-      ({ ..self, settings: Open(initial_tab), }, [FocusSettingsBack])
+      (
+        { ..self, settings: Open(initial_tab), diagram_overlay: None, },
+        [FocusSettingsBack],
+      )
     }
     SetPrimarySidebar(state) => {
       guard state != self.primary_sidebar else { (self, []) }
@@ -1894,14 +2012,31 @@ fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
       (next, [HideDialog(PaletteElement), ..effects, KeepFocus])
     }
     // These dialogs are over each control.
-    AddDialog(..) | ConfirmStop => (self, [])
+    AddDialog(..) | ConfirmStop | ReconnectDialog(_) => (self, [])
+  }
+}
+
+///|
+fn is_reconnect_msg(msg : Msg) -> Bool {
+  match msg {
+    ReconnectOpened
+    | ReconnectModeChosen(_)
+    | ReconnectDigitTyped(_, _)
+    | ReconnectDigitBackspace(_)
+    | ReconnectDigitFocused(_)
+    | ReconnectRawTyped(_)
+    | ReconnectSubmitted
+    | ReconnectFailed(_)
+    | CloseDialog
+    | DialogClosed(ReconnectElement) => true
+    _ => false
   }
 }
 
 ///|
 /// The model after a message, and what the step asks of the server and the page.
 fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
-  guard !model.is_over() else { (model, []) }
+  guard !model.is_over() || is_reconnect_msg(msg) else { (model, []) }
   let (next, effects) = step_alone(model, msg)
   let (next, show) = next.keep_selection(before=model)
   (next, [..effects, ..show])
@@ -1912,12 +2047,19 @@ fn step(model : Model, msg : Msg) -> (Model, Array[Effect]) {
 fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
   match msg {
     ConnectionChanged(Connected) => {
-      let next = { ..model, connection: Connected, }
+      let (base, close_effects) = match model.dialog {
+        ReconnectDialog(_) => model.close_dialog()
+        _ => (model, [])
+      }
+      let next = { ..base, connection: Connected, }
       let (next, ws_effects) = match next.open_id() {
         Some(id) => next.ensure_workspaces(id, force=true)
         None => (next, [])
       }
-      (next, [Call(ReadInfo), Call(ReadProjects), ..ws_effects])
+      (
+        next,
+        [..close_effects, Call(ReadInfo), Call(ReadProjects), ..ws_effects],
+      )
     }
     ConnectionChanged(Restarted | Stopped as state) => model.end(state)
     ConnectionChanged(Connecting | Reconnecting as connection) =>
@@ -1990,10 +2132,44 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     LiveIntentSelected(item_id) =>
       (
-        { ..model, selected_live_intent: Some(item_id), selected_live_doc: 0, },
+        {
+          ..model,
+          selected_live_intent: Some(item_id),
+          live_review_target: ActiveChangePacket,
+          selected_live_doc: 0,
+          review_change_picker_open: false,
+          review_change_query: "",
+        },
         [],
       )
     LiveDocSelected(doc_idx) => ({ ..model, selected_live_doc: doc_idx, }, [])
+    LiveSpecOpened(doc_idx) =>
+      (
+        {
+          ..model,
+          live_review_target: MainSpecifications,
+          selected_live_doc: doc_idx,
+          review_change_picker_open: false,
+          review_change_query: "",
+          perspective: Review,
+        },
+        [],
+      )
+    ReviewChangePickerToggled =>
+      (
+        {
+          ..model,
+          review_change_picker_open: !model.review_change_picker_open,
+          review_change_query: if model.review_change_picker_open {
+            ""
+          } else {
+            model.review_change_query
+          },
+        },
+        [],
+      )
+    ReviewChangeQueryTyped(query) =>
+      ({ ..model, review_change_query: query, }, [])
     DictionaryListed(workspace, dict) =>
       (model.with_dictionary_load(workspace, Ready(dict)), [])
     DictionaryFailed(workspace, failure) =>
@@ -2079,7 +2255,13 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         Some(_) => model.history.push(target)
         None => model.history.replace_current(target)
       }
-      let next = { ..model, route: resolved_route, settings: Closed, history, }
+      let next = {
+        ..model,
+        route: resolved_route,
+        settings: Closed,
+        diagram_overlay: None,
+        history,
+      }
       let effects : Array[Effect] = []
       let mut final_model = next
       if reconciled && route is WorkspaceRoute(_, _) {
@@ -2141,6 +2323,114 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         model.close_dialog()
       } else {
         (model, [])
+      }
+    ReconnectOpened =>
+      if !(model.connection is Connected) && model.dialog is NoDialog {
+        (
+          { ..model, dialog: ReconnectDialog(ReconnectDraft::empty()), },
+          [ShowDialog(ReconnectElement), FocusElementId(reconnect_digit_id(0))],
+        )
+      } else {
+        (model, [])
+      }
+    ReconnectModeChosen(mode) =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state() is Submitting) => {
+          let target = match mode {
+            CodeBoxes => reconnect_digit_id(0)
+            RawToken => reconnect_raw_input_id
+          }
+          (
+            { ..model, dialog: ReconnectDialog(draft.with_mode(mode)), },
+            [FocusElementId(target)],
+          )
+        }
+        _ => (model, [])
+      }
+    ReconnectDigitTyped(index, text) =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state() is Submitting) => {
+          let (next_draft, next_focus) = draft.with_digit_input(index, text)
+          let effects : Array[Effect] = match next_draft.mode() {
+            RawToken => [FocusElementId(reconnect_raw_input_id)]
+            CodeBoxes =>
+              match next_focus {
+                Some(slot) => [FocusElementId(reconnect_digit_id(slot))]
+                None => []
+              }
+          }
+          ({ ..model, dialog: ReconnectDialog(next_draft), }, effects)
+        }
+        _ => (model, [])
+      }
+    ReconnectDigitBackspace(index) =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state() is Submitting) => {
+          let (next_draft, next_focus) = draft.with_backspace(index)
+          let effects : Array[Effect] = match next_focus {
+            Some(slot) => [FocusElementId(reconnect_digit_id(slot))]
+            None => []
+          }
+          ({ ..model, dialog: ReconnectDialog(next_draft), }, effects)
+        }
+        _ => (model, [])
+      }
+    ReconnectDigitFocused(index) =>
+      match model.dialog {
+        ReconnectDialog(_) if index >= 0 && index < 8 =>
+          (model, [FocusElementId(reconnect_digit_id(index))])
+        _ => (model, [])
+      }
+    ReconnectRawTyped(raw_token) =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state() is Submitting) =>
+          (
+            {
+              ..model,
+              dialog: ReconnectDialog(draft.with_raw_token(raw_token)),
+            },
+            [],
+          )
+        _ => (model, [])
+      }
+    ReconnectSubmitted =>
+      match model.dialog {
+        ReconnectDialog(draft) if !(draft.state() is Submitting) =>
+          match draft.submission(model.origin) {
+            Some(submission) =>
+              (
+                {
+                  ..model,
+                  dialog: ReconnectDialog(draft.with_state(Submitting)),
+                },
+                [RedeemReconnect(submission)],
+              )
+            None =>
+              (
+                {
+                  ..model,
+                  dialog: ReconnectDialog(
+                    draft.with_state(
+                      Failed("Enter all 8 digits or paste an access token."),
+                    ),
+                  ),
+                },
+                [],
+              )
+          }
+        _ => (model, [])
+      }
+    ReconnectFailed(error) =>
+      match model.dialog {
+        ReconnectDialog(draft) =>
+          (
+            {
+              ..model,
+              dialog: ReconnectDialog(draft.with_state(Failed(error))),
+            },
+            [],
+          )
+        _ => (model, [])
       }
     PathTyped(path) =>
       match model.dialog {
@@ -2458,7 +2748,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     SendBackWorkflowItem(item_id) =>
       (model.update_active_mockup(ws => ws.send_back_item(item_id)), [])
     OpenSettingsTab(tab) => {
-      let base = { ..model, settings: Open(tab), brand_error: None, }
+      let base = {
+        ..model,
+        settings: Open(tab),
+        diagram_overlay: None,
+        brand_error: None,
+      }
       if tab == Mounts {
         let (next, src_effects) = base.ensure_active_sources(force=true)
         (next, [FocusSettingsBack, ..src_effects])
@@ -2618,7 +2913,52 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let companion_panel = model.companion_panel.other()
       ({ ..model, companion_panel, }, [StoreCompanionPanel(companion_panel)])
     }
+    WordWrapToggled => {
+      let word_wrap = model.word_wrap.other()
+      ({ ..model, word_wrap, }, [StoreWordWrap(word_wrap)])
+    }
+    WordWrapChosen(word_wrap) =>
+      if word_wrap == model.word_wrap {
+        (model, [])
+      } else {
+        ({ ..model, word_wrap, }, [StoreWordWrap(word_wrap)])
+      }
+    DiagramZoomChanged(diagram_id, zoom) => {
+      let next : Array[(String, DiagramZoom)] = []
+      for pair in model.diagram_zooms {
+        if pair.0 != diagram_id {
+          next.push(pair)
+        }
+      }
+      if !(zoom is Fit) {
+        next.push((diagram_id, zoom))
+      }
+      ({ ..model, diagram_zooms: ReadOnlyArray::from_array(next), }, [])
+    }
+    DiagramOverlayOpened(overlay) =>
+      (
+        { ..model, diagram_overlay: Some(overlay), },
+        [FocusElementId(DiagramOverlayCanvasId)],
+      )
+    DiagramOverlayClosed => ({ ..model, diagram_overlay: None, }, [])
+    DiagramOverlayZoomChanged(zoom) =>
+      match model.diagram_overlay {
+        Some(overlay) =>
+          ({ ..model, diagram_overlay: Some({ ..overlay, zoom, }), }, [])
+        None => (model, [])
+      }
   }
+}
+
+///|
+/// Returns the active zoom level for a rendered diagram block (`Fit` by default).
+fn Model::diagram_zoom(self : Model, diagram_id : String) -> DiagramZoom {
+  for pair in self.diagram_zooms {
+    if pair.0 == diagram_id {
+      return pair.1
+    }
+  }
+  Fit
 }
 
 ///|
@@ -2693,6 +3033,14 @@ fn Effect::command(
         _ => focus_element(settings_back_id),
         kind=@cmd.after_render,
       )
+    FocusElementId(id) =>
+      @cmd.custom_cmd(_ => focus_element(id), kind=@cmd.after_render)
+    RedeemReconnect(RedeemOnOrigin(token)) =>
+      @cmd.custom_cmd(scheduler => {
+        redeem_token_js(token, err => scheduler.add(emit(ReconnectFailed(err))))
+      })
+    RedeemReconnect(NavigateToLocalUrl(url)) =>
+      @cmd.custom_cmd(_ => navigate_to_url_js(url.as_str()))
     Focus(target) =>
       @cmd.custom_cmd(
         _ => focus_element_or_fallback(target.id(), main_title_id),
@@ -2716,6 +3064,8 @@ fn Effect::command(
       @cmd.custom_cmd(_ => store_text(color_scheme_key, scheme.stored()))
     StoreAppearance(appearance) =>
       @cmd.custom_cmd(_ => store_text(appearance_key, appearance.stored()))
+    StoreWordWrap(word_wrap) =>
+      @cmd.custom_cmd(_ => store_text(word_wrap_key, word_wrap.stored()))
     StoreBrand(brand) =>
       @cmd.custom_cmd(_ => store_text(brand_key, brand.stored()))
     EndConnection => @cmd.custom_cmd(_ => (connection.stopped)())
@@ -2786,5 +3136,6 @@ pub fn update(
   let cmds = effects.map(effect => effect.command(emit, connection))
   cmds.push(sync_studio_editor_cmd(next, emit))
   cmds.push(sync_sidebar_splitter_cmd(emit))
+  cmds.push(sync_diagram_pan_cmd())
   (next, @cmd.batch(cmds))
 }

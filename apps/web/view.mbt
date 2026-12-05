@@ -150,6 +150,21 @@ let page_styles : String = [
     #|.mc-dot { width:0.5rem; height:0.5rem; flex:none; border-radius:50%; background:var(--rui-muted-foreground); }
     #|.mc-dot[data-state="good"] { background:var(--mc-good); }
     #|.mc-dot[data-state="wait"] { background:var(--mc-wait); animation:mc-wait 1.6s ease-in-out infinite; }
+    #|.mc-status-trigger { appearance:none; border:0; background:transparent; padding:0.125rem 0.25rem; margin-inline:-0.25rem; border-radius:0.25rem; color:inherit; font:inherit; display:inline-flex; align-items:center; gap:0.5rem; cursor:pointer; }
+    #|.mc-status-trigger:hover { color:var(--rui-foreground); background:var(--rui-accent); }
+    #|.mc-status-trigger-text { text-decoration:underline dotted; text-underline-offset:2px; }
+    #|.mc-otp-row { display:flex; align-items:center; justify-content:center; gap:0.625rem; margin-block:0.375rem; }
+    #|.mc-otp-group { display:flex; align-items:center; gap:0.375rem; }
+    #|.mc-otp-dash { font-family:var(--mc-mono); font-size:1.125rem; font-weight:700; color:var(--rui-muted-foreground); user-select:none; -webkit-user-select:none; }
+    #|.mc-otp-box { width:2.5rem; height:3rem; box-sizing:border-box; text-align:center; font-family:var(--mc-mono); font-size:1.25rem; font-weight:700; border-radius:0.5rem; border:1.5px solid var(--rui-border); background:var(--rui-background); color:var(--rui-foreground); caret-color:var(--mc-brand); transition:border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease; }
+    #|.mc-otp-box:focus { border-color:var(--mc-brand); box-shadow:0 0 0 3px color-mix(in oklch, var(--mc-brand) 22%, transparent); outline:none !important; }
+    #|.mc-otp-box[data-filled="true"] { border-color:color-mix(in oklch, var(--mc-brand) 55%, var(--rui-border)); background:var(--mc-brand-surface); }
+    #|.mc-otp-box[aria-invalid="true"] { border-color:var(--rui-destructive); }
+    #|@media (max-width:28rem) {
+    #|  .mc-otp-row { gap:0.375rem; }
+    #|  .mc-otp-group { gap:0.25rem; }
+    #|  .mc-otp-box { width:2rem; height:2.5rem; font-size:1.0625rem; }
+    #|}
     #|@keyframes mc-wait { 50% { opacity:0.35; } }
     #|@media (prefers-reduced-motion:reduce) { .mc-page *, .mc-page *::before { animation:none !important; transition:none !important; } }
     #|.mc-top { display:none; }
@@ -266,6 +281,79 @@ let page_styles : String = [
     #|.mc-out-item.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--rui-foreground); }
     #|.mc-out-num { width:1.125rem; height:1.125rem; flex:none; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-family:var(--mc-mono); font-size:0.625rem; font-weight:700; border:1px solid var(--rui-border); }
     #|.mc-out-num.read { background:var(--mc-good-surface); color:var(--mc-good-fg); border-color:var(--mc-good); }
+    #|.mc-review-packet-body { flex:1; min-height:0; overflow-y:auto; padding:0.625rem 0.625rem 0.875rem; display:flex; flex-direction:column; gap:0.375rem; }
+    #|.mc-change-trigger { width:100%; text-align:left; padding:0.55rem 0.625rem; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--rui-background); color:var(--rui-foreground); font:inherit; display:flex; flex-direction:column; gap:0.2rem; }
+    #|button.mc-change-trigger:hover { border-color:var(--mc-brand-border); background:var(--rui-accent); }
+    #|button.mc-change-trigger[aria-expanded="true"] { border-color:var(--mc-brand); background:var(--mc-brand-surface); }
+    #|.mc-change-picker { display:flex; flex-direction:column; gap:0.375rem; padding:0.5rem; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--rui-background); }
+    #|.mc-change-list { display:flex; flex-direction:column; gap:0.2rem; max-height:14rem; overflow-y:auto; }
+    #|.mc-change-opt { width:100%; text-align:left; padding:0.4rem 0.5rem; border-radius:0.375rem; border:1px solid transparent; background:transparent; color:var(--rui-foreground); font:inherit; display:flex; flex-direction:column; gap:0.15rem; }
+    #|.mc-change-opt:hover { background:var(--rui-accent); }
+    #|.mc-change-opt.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); }
+    #|.mc-review-filter { width:100%; box-sizing:border-box; height:1.875rem; padding:0 0.5rem; border-radius:0.375rem; border:1px solid var(--rui-border); background:var(--rui-card); color:var(--rui-foreground); font:inherit; font-size:0.75rem; }
+    #|.mc-review-filter:focus { outline:none; border-color:var(--mc-brand); }
+    #|.mc-struct-section { padding:1rem 1.125rem; border-radius:0.625rem; border:1px solid var(--rui-border); background:var(--rui-card); display:flex; flex-direction:column; gap:0.625rem; }
+    #|.mc-struct-section.purpose { border-left:3px solid var(--mc-brand); }
+    #|.mc-struct-heading { margin:0; font-size:0.9375rem; font-weight:680; letter-spacing:-0.01em; color:var(--rui-foreground); padding-bottom:0.45rem; border-bottom:1px solid var(--rui-border); }
+    #|.mc-struct-heading-row { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding-bottom:0.45rem; border-bottom:1px solid var(--rui-border); }
+    #|.mc-struct-heading-title { margin:0; font-size:0.9375rem; font-weight:680; letter-spacing:-0.01em; color:var(--rui-foreground); }
+    #|.mc-struct-body { display:flex; flex-direction:column; gap:0.625rem; width:100%; }
+    #|.mc-struct-body > .mc-md-p, .mc-struct-body > .mc-md-list, .mc-struct-body > .mc-md-quote { max-width:52rem; }
+    #|.mc-diagram-card { margin:0; display:flex; flex-direction:column; width:100%; border-radius:0.5rem; border:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; min-width:0; }
+    #|.mc-diagram-card:fullscreen, .mc-diagram-card:-webkit-full-screen { border-radius:0; border:0; width:100vw; height:100vh; max-height:100vh; background:var(--rui-background); }
+    #|.mc-diagram-card:fullscreen .mc-diagram-canvas, .mc-diagram-card:-webkit-full-screen .mc-diagram-canvas { flex:1; max-height:none; }
+    #|.mc-diagram-card:fullscreen .mc-diagram-img.fit, .mc-diagram-card:-webkit-full-screen .mc-diagram-img.fit { max-height:calc(100vh - 7rem); }
+    #|.mc-diagram-card-bar { display:flex; flex:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; padding:0.35rem 0.75rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
+    #|.mc-diagram-controls { display:flex; align-items:center; flex-wrap:wrap; gap:0.5rem; }
+    #|.mc-diagram-zoom-group { display:inline-flex; align-items:center; gap:0.25rem; }
+    #|.mc-diagram-action-group { display:inline-flex; align-items:center; gap:0.25rem; padding-left:0.5rem; border-left:1px solid var(--rui-border); }
+    #|.mc-diagram-zoom-btn { min-width:1.4rem; justify-content:center; padding:0.15rem 0.35rem; }
+    #|.mc-diagram-zoom-btn:disabled { opacity:0.4; cursor:not-allowed; }
+    #|.mc-diagram-zoom-slider { width:5.5rem; height:1rem; margin:0 0.1rem; accent-color:var(--mc-brand); cursor:pointer; }
+    #|.mc-diagram-zoom-readout { font-family:var(--mc-mono); font-size:0.625rem; font-weight:600; color:var(--rui-muted-foreground); min-width:2.5rem; text-align:center; }
+    #|.mc-diagram-canvas { padding:1rem; overflow:auto; background:var(--rui-background); display:block; outline:none; }
+    #|.mc-diagram-canvas:focus-visible, .mc-diagram-overlay-canvas:focus-visible { box-shadow:inset 0 0 0 2px var(--rui-ring); }
+    #|.mc-diagram-canvas.fit { max-height:26rem; }
+    #|.mc-diagram-canvas.zoomed { max-height:36rem; }
+    #|.mc-diagram-canvas[data-pannable="true"], .mc-diagram-overlay-canvas[data-pannable="true"] { cursor:grab; }
+    #|.mc-diagram-canvas[data-pannable="true"] .mc-diagram-img-trigger { cursor:grab; }
+    #|.mc-diagram-canvas[data-panning="true"], .mc-diagram-overlay-canvas[data-panning="true"], .mc-diagram-canvas[data-panning="true"] .mc-diagram-img-trigger { cursor:grabbing !important; user-select:none; -webkit-user-select:none; }
+    #|.mc-diagram-img-trigger { appearance:none; border:0; background:transparent; padding:0; margin:0 auto; display:block; max-width:100%; cursor:zoom-in; border-radius:0.375rem; }
+    #|.mc-diagram-canvas.zoomed .mc-diagram-img-trigger { max-width:none; }
+    #|.mc-diagram-img-trigger:focus-visible { outline:2px solid var(--rui-ring); outline-offset:4px; }
+    #|.mc-diagram-img { display:block; margin:0 auto; user-select:none; -webkit-user-select:none; -webkit-user-drag:none; }
+    #|.mc-diagram-img.fit { max-width:100%; max-height:22rem; width:auto; height:auto; }
+    #|.mc-diagram-img.overlay-fit { max-width:100%; max-height:calc(88vh - 6.5rem); width:auto; height:auto; }
+    #|.mc-diagram-img.zoomed { max-width:none; max-height:none; height:auto; }
+    #|.mc-diagram-nav-hint { padding:0.28rem 0.75rem; border-top:1px solid var(--rui-border); background:var(--rui-card); font-family:var(--mc-mono); font-size:0.625rem; color:var(--rui-muted-foreground); text-align:right; }
+    #|.mc-diagram-overlay-root { position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:1.25rem; }
+    #|.mc-diagram-overlay-backdrop { position:absolute; inset:0; background:rgba(8,14,28,0.68); backdrop-filter:blur(4px); }
+    #|.mc-diagram-overlay-panel { position:relative; z-index:1; display:flex; flex-direction:column; width:min(94vw, 88rem); height:min(90vh, 64rem); border-radius:0.75rem; border:1px solid var(--rui-border); background:var(--rui-card); box-shadow:0 24px 64px rgba(0,0,0,0.38); overflow:hidden; }
+    #|.mc-diagram-overlay-panel:fullscreen, .mc-diagram-overlay-panel:-webkit-full-screen { width:100vw; height:100vh; max-width:none; max-height:none; border-radius:0; border:0; }
+    #|.mc-diagram-overlay-panel:fullscreen .mc-diagram-img.overlay-fit, .mc-diagram-overlay-panel:-webkit-full-screen .mc-diagram-img.overlay-fit { max-height:calc(100vh - 6.5rem); }
+    #|.mc-diagram-overlay-canvas { flex:1; min-height:0; padding:1.25rem; overflow:auto; background:var(--rui-background); display:flex; outline:none; }
+    #|.mc-diagram-overlay-canvas.fit { align-items:center; justify-content:center; }
+    #|.mc-diagram-overlay-canvas.zoomed { display:block; }
+    #|.mc-diagram-source { border-top:1px solid var(--rui-border); background:var(--rui-card); }
+    #|.mc-diagram-source-summary { cursor:pointer; list-style:none; padding:0.4rem 0.75rem; font-family:var(--mc-mono); font-size:0.6875rem; font-weight:600; color:var(--rui-muted-foreground); user-select:none; }
+    #|.mc-diagram-source-summary:hover { color:var(--rui-foreground); background:var(--rui-accent); }
+    #|.mc-diagram-source-body { padding:0 0.75rem 0.75rem; }
+    #|.mc-diagram-fallback { display:flex; flex-direction:column; gap:0.5rem; width:100%; }
+    #|.mc-diagram-fallback-note { padding:0.5rem 0.75rem; border-radius:0.5rem; border:1px solid var(--mc-wait); background:var(--mc-wait-surface); color:var(--mc-wait-fg); font-size:0.75rem; line-height:1.5; }
+    #|.mc-md-preview { display:flex; flex-direction:column; gap:0.75rem; max-width:50rem; }
+    #|.mc-md-h2 { margin:0.5rem 0 0; font-size:1.0625rem; font-weight:700; letter-spacing:-0.015em; color:var(--rui-foreground); }
+    #|.mc-md-h3 { margin:0.35rem 0 0; font-size:0.9375rem; font-weight:650; color:var(--rui-foreground); }
+    #|.mc-md-h4 { margin:0.25rem 0 0; font-size:0.875rem; font-weight:620; color:var(--rui-muted-foreground); }
+    #|.mc-md-p { margin:0; font-size:0.875rem; line-height:1.7; color:var(--rui-foreground); overflow-wrap:anywhere; }
+    #|.mc-md-list { margin:0; padding-inline-start:1.25rem; display:flex; flex-direction:column; gap:0.4rem; font-size:0.875rem; line-height:1.65; color:var(--rui-foreground); }
+    #|.mc-md-code { font-family:var(--mc-mono); font-size:0.8125em; padding:0.1rem 0.32rem; border-radius:0.25rem; background:var(--rui-muted); color:var(--rui-foreground); }
+    #|.mc-md-link { color:var(--mc-brand-fg); text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
+    #|.mc-md-quote { margin:0; padding:0.5rem 0.875rem; border-left:3px solid var(--mc-brand-border); background:var(--rui-muted); border-radius:0 0.375rem 0.375rem 0; font-size:0.875rem; line-height:1.65; color:var(--rui-muted-foreground); }
+    #|.mc-md-hr { border:0; border-top:1px solid var(--rui-border); margin:0.5rem 0; }
+    #|.mc-md-table-wrap { overflow-x:auto; border:1px solid var(--rui-border); border-radius:0.5rem; }
+    #|.mc-md-table { width:100%; border-collapse:collapse; font-size:0.8125rem; }
+    #|.mc-md-table th, .mc-md-table td { text-align:left; padding:0.45rem 0.65rem; border-bottom:1px solid var(--rui-border); }
+    #|.mc-md-table th { background:var(--rui-muted); font-weight:620; }
     #|.mc-delta-block { border-left:3px solid var(--mc-cobalt); padding:0.75rem 0.875rem; border-radius:0 0.5rem 0.5rem 0; background:var(--rui-card); display:flex; flex-direction:column; gap:0.5rem; }
     #|.mc-delta-block.warn { border-left-color:var(--mc-wait); }
     #|.mc-delta-block.added { border-left-color:var(--mc-good); }
@@ -304,6 +392,10 @@ let page_styles : String = [
     #|.mc-code-meta { font-family:var(--mc-mono); font-size:0.625rem; color:var(--rui-muted-foreground); }
     #|.mc-code-copy-btn { appearance:none; border:1px solid var(--rui-border); border-radius:0.3rem; background:transparent; color:var(--rui-muted-foreground); font-family:var(--mc-mono); font-size:0.625rem; font-weight:600; padding:0.15rem 0.45rem; cursor:pointer; }
     #|.mc-code-copy-btn:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+    #|.mc-code-tool-btn { appearance:none; display:inline-flex; align-items:center; gap:0.25rem; border:1px solid var(--rui-border); border-radius:0.3rem; background:transparent; color:var(--rui-muted-foreground); font-family:var(--mc-mono); font-size:0.625rem; font-weight:600; padding:0.15rem 0.45rem; cursor:pointer; line-height:1.35; }
+    #|.mc-code-tool-btn:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+    #|.mc-code-tool-btn.active { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--mc-brand-fg); }
+    #|.mc-code-tool-btn:focus-visible { outline:2px solid var(--rui-ring); outline-offset:1px; }
     #|.mc-code-viewer-body { padding:0.5rem 0; overflow:auto; font-family:var(--mc-mono); font-size:0.8125rem; line-height:1.65; color:var(--vscode-editor-foreground); outline:none; }
     #|.mc-code-viewer.fill .mc-code-viewer-body { flex:1; min-height:0; }
     #|.mc-code-viewer-body:focus-visible { box-shadow:inset 0 0 0 2px var(--rui-ring); }
@@ -312,6 +404,9 @@ let page_styles : String = [
     #|.moonbit-line:hover { background:color-mix(in srgb,var(--rui-foreground) 4%,transparent); }
     #|.moonbit-gutter { position:sticky; left:0; z-index:1; padding:0 0.75rem 0 0.625rem; text-align:right; white-space:pre; user-select:none; -webkit-user-select:none; color:var(--vscode-editorLineNumber-foreground); opacity:0.65; background:var(--mc-code-bg); border-right:1px solid var(--rui-border); }
     #|.moonbit-code { padding:0 1rem 0 0.875rem; white-space:pre; font-family:inherit; font-size:inherit; }
+    #|.mc-code-viewer[data-word-wrap="on"] .mc-code-viewer-body, .mc-shell-root[data-word-wrap="on"] .mc-code-viewer-body { overflow-x:hidden; overflow-y:auto; }
+    #|.mc-code-viewer[data-word-wrap="on"] .moonbit-line, .mc-shell-root[data-word-wrap="on"] .moonbit-line { width:100%; min-width:0; align-items:stretch; }
+    #|.mc-code-viewer[data-word-wrap="on"] .moonbit-code, .mc-shell-root[data-word-wrap="on"] .moonbit-code { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
     #|.moonbit-skip { color:var(--rui-muted-foreground); font-style:italic; }
     #|/* Interactive CodeMirror 5 editor host & mechanics */
     #|.mc-studio-split { display:grid; grid-template-columns:minmax(18rem,1fr) minmax(28rem,1.85fr); gap:0.875rem; flex:1; min-height:24rem; }
@@ -413,6 +508,7 @@ pub fn app(
   connection : Connection,
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
+  origin~ : String = "",
   primary_sidebar~ : PrimarySidebar,
   sidebar_width~ : SidebarWidth = SidebarWidth::default(),
   secondary_sidebar~ : SecondarySidebar = SecondaryShown,
@@ -421,6 +517,7 @@ pub fn app(
   mac~ : Bool,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
+  word_wrap~ : WordWrap = WordWrap::default(),
   brand~ : BrandConfig = BrandConfig::default(),
 ) -> @rabbita.Val[@html.Html] {
   let client = connection.client
@@ -432,6 +529,7 @@ pub fn app(
         Model::Model(
           surface~,
           instance~,
+          origin~,
           primary_sidebar~,
           sidebar_width~,
           secondary_sidebar~,
@@ -440,11 +538,13 @@ pub fn app(
           window=window_size(),
           color_scheme~,
           appearance~,
+          word_wrap~,
           brand~,
         ),
         @cmd.batch([
           run_connection(connection, emit),
           sync_sidebar_splitter_cmd(emit),
+          sync_diagram_pan_cmd(),
         ]),
       )
     },
@@ -574,7 +674,7 @@ fn screen(
 ) -> @html.Html {
   let body = match
     EndText::of_view(model.connection, model.surface, model.instance) {
-    Some(text) => end_view(text)
+    Some(text) => end_view(text, emit)
     None => {
       let settings_open = model.settings is Open(_)
       let workspace_attrs = if settings_open {
@@ -617,13 +717,20 @@ fn screen(
     ],
     attrs=@html.Attrs::build()
       .data_set("scheme", model.color_scheme.stored())
-      .data_set("appearance", model.appearance.stored()),
+      .data_set("appearance", model.appearance.stored())
+      .data_set("word-wrap", model.word_wrap.stored()),
     [
       body,
-      status_bar(model),
+      status_bar(model, emit),
       // A dialog must be in the page before a command opens it.
       add_dialog(model, emit),
       stop_dialog(model, emit),
+      reconnect_dialog(model, emit),
+      if model.is_over() {
+        @html.nothing
+      } else {
+        diagram_overlay_view(model, emit)
+      },
       palette(model, emit, mac~),
     ],
   )
@@ -821,15 +928,14 @@ fn project_rows(
       Some(set) if set.length() > 1 => Some(set.length())
       _ => None
     }
-    let project_grade = if is_open && model.has_perspectives() {
-      Some(model.active_mockup().rollup_grade())
+    let (project_grade, project_summary) = if is_open &&
+      model.has_perspectives() {
+      match active_for_project {
+        Some(active) => live_sidebar_telemetry(model, active)
+        None => (None, None)
+      }
     } else {
-      None
-    }
-    let project_summary = if is_open && model.has_perspectives() {
-      Some(model.active_mockup().summary())
-    } else {
-      None
+      (None, None)
     }
     let active_live_mounts = active_for_project.bind(ws => {
       live_available_mounts(model.sources_load(ws.id))
@@ -852,16 +958,13 @@ fn project_rows(
           for ws in set.workspaces() {
             let ws_action = OpenWorkspace(project, ws)
             let is_active = active_ws_id == Some(ws.id)
+            let (ws_grade, ws_summary) = live_sidebar_telemetry(model, ws)
             rows[ws_action.id().key()] = workspace_row(
               ws,
               is_active~,
-              grade=project_grade,
-              summary=project_summary,
-              live_mounts=if is_active {
-                live_available_mounts(model.sources_load(ws.id))
-              } else {
-                None
-              },
+              grade=ws_grade,
+              summary=ws_summary,
+              live_mounts=live_available_mounts(model.sources_load(ws.id)),
               on_click=act(ws_action),
             )
           }
@@ -903,6 +1006,98 @@ fn live_available_mounts(sources : SourcesLoad) -> Int32? {
 }
 
 ///|
+fn parse_live_grade(label : String) -> Grade {
+  match label {
+    "A" => A
+    "B" => B
+    "C" => C
+    "D" => D
+    _ => F
+  }
+}
+
+///|
+/// Computes live sidebar grade and summary strictly from a workspace's own
+/// loaded `IntentLoad` and `SdlcLoad`, never substituting `MockupWorkspace`
+/// data onto real workspaces.
+fn live_sidebar_telemetry(
+  model : Model,
+  workspace : @app.Workspace,
+) -> (Grade?, WorkspaceSummary?) {
+  let intent_opt : @app.WorkspaceIntent? = match
+    model.intent_load(workspace.id) {
+    Ready(intent) => Some(intent)
+    Idle | Loading | Failed(_) => None
+  }
+  let sdlc_opt : @app.WorkspaceSdlc? = match model.sdlc_load(workspace.id) {
+    Ready(sdlc) => Some(sdlc)
+    Idle | Loading | Failed(_) => None
+  }
+  let live_grade : Grade? = match sdlc_opt {
+    Some(sdlc) if !sdlc.evaluations.is_empty() =>
+      Some(parse_live_grade(sdlc.rollup_grade))
+    _ => None
+  }
+  let summary : WorkspaceSummary? = match intent_opt {
+    Some(intent) => {
+      let active_count = intent.items.length()
+      let title = match intent.items.get(0) {
+        Some(first) => first.slug
+        None =>
+          if !intent.specs.is_empty() {
+            let n = intent.specs.length()
+            let noun = if n == 1 { "spec" } else { "specs" }
+            "\{n} \{noun} · no active changes"
+          } else {
+            "No active changes"
+          }
+      }
+      let open_warnings = match sdlc_opt {
+        Some(sdlc) => {
+          let mut w = 0
+          for ev in sdlc.evaluations {
+            for doc in ev.documents {
+              for f in doc.findings {
+                if f.severity == "warning" || f.severity == "error" {
+                  w += 1
+                }
+              }
+            }
+            for g in ev.gates {
+              if !g.passed {
+                w += 1
+              }
+            }
+          }
+          w
+        }
+        None => 0
+      }
+      Some({
+        active_item_title: title,
+        in_flight: active_count,
+        open_warnings,
+        mounted_sources: 0,
+      })
+    }
+    None => {
+      let folder_name = workspace.name.to_string()
+      if folder_name != workspace_primary_label(workspace) {
+        Some({
+          active_item_title: folder_name,
+          in_flight: 0,
+          open_warnings: 0,
+          mounted_sources: 0,
+        })
+      } else {
+        None
+      }
+    }
+  }
+  (live_grade, summary)
+}
+
+///|
 /// Compact Row 3 telemetry strip shared by 3-row sidebar workspace and project cards.
 fn workspace_metrics_row(
   summary : WorkspaceSummary,
@@ -914,7 +1109,7 @@ fn workspace_metrics_row(
     metrics.push(
       @html.span(
         class="mc-ws-meta",
-        title="\{summary.in_flight} items in flight (preview)",
+        title="\{summary.in_flight} active OpenSpec changes",
         [glyph(Layers, size=Xs), @html.text("\{summary.in_flight} active")],
       ),
     )
@@ -923,7 +1118,7 @@ fn workspace_metrics_row(
     metrics.push(
       @html.span(
         class="mc-ws-meta warn",
-        title="\{summary.open_warnings} open review findings (preview)",
+        title="\{summary.open_warnings} open scorecard or gate findings",
         [glyph(Warning, size=Xs), @html.text("\{summary.open_warnings} warn")],
       ),
     )
@@ -985,7 +1180,7 @@ fn workspace_row(
       @html.span(
         class=grade_class(g),
         style=["font-size:0.625rem;padding:0.0625rem 0.35rem;min-width:1.35rem"],
-        title="Preview workspace grade: \{g.label()}",
+        title="Workspace grade: \{g.label()}",
         g.label(),
       )
     _ => @html.nothing
@@ -1126,7 +1321,7 @@ fn project_row(
       @html.span(
         class=grade_class(g),
         style=["font-size:0.625rem;padding:0.0625rem 0.35rem;min-width:1.35rem"],
-        title="Preview workspace grade: \{g.label()}",
+        title="Workspace grade: \{g.label()}",
         g.label(),
       )
     _ => @html.nothing
@@ -1472,12 +1667,12 @@ let text_style : String = "margin:0;color:var(--rui-muted-foreground);font-size:
 
 ///|
 /// The only thing of a view that ended.
-fn end_view(text : EndText) -> @html.Html {
+fn end_view(text : EndText, emit : @cmd.Emit[Msg]) -> @html.Html {
   @html.main_(
     style=["display:flex;flex:1;min-height:0;overflow:auto"],
     @html.div(
       style=[
-        "display:flex;flex-direction:column;align-items:center;gap:0.5rem;margin:auto;padding:2rem 1.5rem;text-align:center",
+        "display:flex;flex-direction:column;align-items:center;gap:0.75rem;margin:auto;padding:2rem 1.5rem;text-align:center",
       ],
       attrs=@html.Attrs::build().role("alert"),
       [
@@ -1492,13 +1687,19 @@ fn end_view(text : EndText) -> @html.Html {
           ),
           @html.text(text.after),
         ]),
+        @rui.button(
+          variant=Outline,
+          size=Sm,
+          on_click=emit(ReconnectOpened),
+          "Enter access code",
+        ),
       ],
     ),
   )
 }
 
 ///|
-fn status_bar(model : Model) -> @html.Html {
+fn status_bar(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let state = match model.connection {
     Connected => "good"
     Connecting | Reconnecting => "wait"
@@ -1518,11 +1719,8 @@ fn status_bar(model : Model) -> @html.Html {
     Some(info) => @html.span(info.version.to_string())
     None => @html.nothing
   }
-  @html.footer(
-    style=[
-      "display:flex;flex:none;align-items:center;gap:1rem;min-width:0;height:1.75rem;padding-inline:0.75rem;border-top:1px solid var(--rui-border);background:var(--rui-sidebar);color:var(--rui-muted-foreground);font-size:0.75rem;white-space:nowrap",
-    ],
-    [
+  let status_indicator = match model.connection {
+    Connected =>
       @html.span(
         style=["display:flex;align-items:center;gap:0.5rem"],
         attrs=@html.Attrs::build().role("status").aria_live("polite"),
@@ -1536,13 +1734,257 @@ fn status_bar(model : Model) -> @html.Html {
           ),
           @html.span(connection_text(model.connection)),
         ],
-      ),
+      )
+    Connecting | Reconnecting | Restarted | Stopped =>
+      @html.span(
+        style=["display:flex;align-items:center"],
+        attrs=@html.Attrs::build().role("status").aria_live("polite"),
+        [
+          @html.button(
+            type_="button",
+            class="mc-status-trigger",
+            title="Click to enter an access code or token to reconnect",
+            on_click=emit(ReconnectOpened),
+            [
+              @html.span(
+                class="mc-dot",
+                attrs=@html.Attrs::build()
+                  .aria_hidden("true")
+                  .data_set("state", state),
+                @html.nothing,
+              ),
+              @html.span(
+                class="mc-status-trigger-text",
+                connection_text(model.connection),
+              ),
+            ],
+          ),
+        ],
+      )
+  }
+  @html.footer(
+    style=[
+      "display:flex;flex:none;align-items:center;gap:1rem;min-width:0;height:1.75rem;padding-inline:0.75rem;border-top:1px solid var(--rui-border);background:var(--rui-sidebar);color:var(--rui-muted-foreground);font-size:0.75rem;white-space:nowrap",
+    ],
+    [
+      status_indicator,
       instance,
       @html.span(style=["flex:1"], @html.nothing),
       @html.span(surface_text(model.surface)),
       version,
     ],
   )
+}
+
+///|
+/// Floating dialog for reconnecting with an 8-digit GitHub-style access code
+/// or a pasted access token / launch link.
+fn reconnect_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @rui.dialog(
+    id=ReconnectElement.id(),
+    closedby="closerequest",
+    on_close=@cmd.Emit(_ => emit(DialogClosed(ReconnectElement))),
+    attrs=@html.Attrs::build().aria_labelledby("reconnect-title"),
+    style=["width:min(calc(100% - 2rem),31rem)"],
+    match model.dialog {
+      ReconnectDialog(draft) => reconnect_form(draft, model, emit)
+      _ => @html.nothing
+    },
+  )
+}
+
+///|
+fn reconnect_digit_box(
+  index : Int32,
+  value : String,
+  busy : Bool,
+  invalid : Bool,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let attrs = @html.Attrs::build()
+    .aria_label("Access code digit \{index + 1} of 8")
+    .attribute("inputmode", "numeric")
+    .attribute("autocomplete", if index == 0 { "one-time-code" } else { "off" })
+    .data_set("filled", (!value.is_empty()).to_string())
+    .aria_invalid(invalid.to_string())
+    .spellcheck(false)
+    .on_keydown(event => {
+      let key = event.key()
+      if key == "Backspace" {
+        event.prevent_default()
+        emit(ReconnectDigitBackspace(index))
+      } else if key == "ArrowLeft" && index > 0 {
+        event.prevent_default()
+        emit(ReconnectDigitFocused(index - 1))
+      } else if key == "ArrowRight" && index < 7 {
+        event.prevent_default()
+        emit(ReconnectDigitFocused(index + 1))
+      } else {
+        @cmd.none
+      }
+    })
+  @html.input(
+    id=reconnect_digit_id(index),
+    class="mc-otp-box",
+    value~,
+    read_only=busy,
+    autofocus=index == 0,
+    attrs~,
+    on_input=@cmd.Emit(text => emit(ReconnectDigitTyped(index, text))),
+  )
+}
+
+///|
+fn reconnect_form(
+  draft : ReconnectDraft,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let cmd = token_command(model.instance)
+  let busy = draft.state() is Submitting
+  let failed = draft.state() is Failed(_)
+  let can_submit = !busy && draft.submission(model.origin) is Some(_)
+  let note = match draft.state() {
+    Failed(text) =>
+      @rui.field_error(
+        id="reconnect-error",
+        style=["overflow-wrap:anywhere;text-align:center"],
+        text,
+      )
+    Idle | Submitting =>
+      @rui.field_description(
+        id="reconnect-help",
+        style=["text-align:center"],
+        match draft.mode() {
+          CodeBoxes =>
+            "Tip: paste the 8-digit code from your clipboard directly into the first box."
+          RawToken =>
+            "Paste an access token or full http://127.0.0.1:…/?access_token=… link."
+        },
+      )
+  }
+  let input_area = match draft.mode() {
+    CodeBoxes => {
+      let digits = draft.digits()
+      let first_group : Array[@html.Html] = []
+      for i = 0; i < 4; i = i + 1 {
+        first_group.push(reconnect_digit_box(i, digits[i], busy, failed, emit))
+      }
+      let second_group : Array[@html.Html] = []
+      for i = 4; i < 8; i = i + 1 {
+        second_group.push(reconnect_digit_box(i, digits[i], busy, failed, emit))
+      }
+      @html.div(
+        class="mc-otp-row",
+        attrs=@html.Attrs::build()
+          .role("group")
+          .aria_label("8-digit access code"),
+        [
+          @html.div(class="mc-otp-group", first_group),
+          @html.span(
+            class="mc-otp-dash",
+            attrs=@html.Attrs::build().aria_hidden("true"),
+            "—",
+          ),
+          @html.div(class="mc-otp-group", second_group),
+        ],
+      )
+    }
+    RawToken =>
+      @rui.input(
+        id=reconnect_raw_input_id,
+        value=draft.raw_token(),
+        placeholder="Access token or http://127.0.0.1:…/?access_token=…",
+        read_only=busy,
+        invalid=failed,
+        autofocus=true,
+        auto_complete="off",
+        on_input=@cmd.Emit(text => emit(ReconnectRawTyped(text))),
+        attrs=@html.Attrs::build()
+          .aria_label("Access token or launch link")
+          .spellcheck(false)
+          .autocapitalize("off"),
+        style=["width:100%;font-family:var(--mc-mono);font-size:0.8125rem"],
+      )
+  }
+  @html.form(on_submit=emit(ReconnectSubmitted), [
+    @rui.dialog_header([
+      @rui.dialog_title(id="reconnect-title", "Reconnect to Mission Control"),
+      @rui.dialog_description([
+        @html.text("Run "),
+        @html.code(
+          style=[
+            "padding:0.125rem 0.375rem;border-radius:0.25rem;background:var(--rui-muted);color:var(--rui-foreground);font-family:var(--mc-mono);font-size:0.75rem;white-space:nowrap",
+          ],
+          cmd,
+        ),
+        @html.text(" to generate and copy an 8-digit access code."),
+      ]),
+    ]),
+    @html.div(
+      style=[
+        "display:flex;flex-direction:column;gap:0.75rem;padding-block:0.25rem",
+      ],
+      [
+        @html.div(
+          style=["display:flex;justify-content:center"],
+          @html.div(
+            class="mc-seg",
+            attrs=@html.Attrs::build()
+              .role("group")
+              .aria_label("Reconnect input mode"),
+            [
+              @html.button(
+                type_="button",
+                class=if draft.mode() is CodeBoxes {
+                  "mc-seg-btn active"
+                } else {
+                  "mc-seg-btn"
+                },
+                attrs=enabled_attrs(!busy).aria_pressed(
+                  (draft.mode() is CodeBoxes).to_string(),
+                ),
+                on_click=emit(ReconnectModeChosen(CodeBoxes)),
+                "Access code",
+              ),
+              @html.button(
+                type_="button",
+                class=if draft.mode() is RawToken {
+                  "mc-seg-btn active"
+                } else {
+                  "mc-seg-btn"
+                },
+                attrs=enabled_attrs(!busy).aria_pressed(
+                  (draft.mode() is RawToken).to_string(),
+                ),
+                on_click=emit(ReconnectModeChosen(RawToken)),
+                "Token or link",
+              ),
+            ],
+          ),
+        ),
+        input_area,
+        note,
+      ],
+    ),
+    @rui.dialog_footer([
+      @rui.button(
+        type_="button",
+        variant=Outline,
+        on_click=emit(CloseDialog),
+        "Cancel",
+      ),
+      @rui.button(
+        type_="submit",
+        attrs=enabled_attrs(can_submit),
+        if busy {
+          "Reconnecting…"
+        } else {
+          "Reconnect"
+        },
+      ),
+    ]),
+  ])
 }
 
 ///|
@@ -1786,6 +2228,7 @@ priv enum Glyph {
   ChevronDown
   ChevronRight
   Warning
+  WrapText
 }
 
 ///|
@@ -1809,6 +2252,7 @@ fn Glyph::path(self : Glyph) -> String {
     ChevronRight => "M9 6l6 6-6 6"
     Warning =>
       "M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"
+    WrapText => "M3 6h18M3 12h15a3 3 0 1 1 0 6h-4M16 16l-2 2 2 2M3 18h7"
   }
 }
 
