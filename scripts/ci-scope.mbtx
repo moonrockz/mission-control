@@ -1,0 +1,638 @@
+----
+import {
+  "moonbit-community/yaml@0.0.10",
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x@0.5.8/crypto",
+  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Find out what a CI run must test (CI only). The action `.github/actions/scope` runs this script.
+///
+/// The script writes two values to GITHUB_OUTPUT:
+///
+/// - `changes`: `requirements` when the run changes only requirement files, and `code` for each other run. It is
+///   also `code` when the script cannot find what changed, because then the run must test everything.
+/// - `code`: a SHA-256 of the paths, the modes and the content of all code files of the commit. Two runs with the
+///   same value test the same code.
+///
+/// The requirement files are `openspec/changes/`, `openspec/specs/` and `openspec/ears.yaml`. Each other file is
+/// code. A test that reads the requirement files of the repository must be in `mise run validate:openspec`,
+/// because the other tests do not run for a change of only requirements.
+///
+/// Usage: `moonx scripts/ci-scope.mbtx` in the root of the repository. It reads GITHUB_EVENT_NAME and
+/// GITHUB_EVENT_PATH. Without GITHUB_OUTPUT, it prints the values only.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: moonx scripts/ci-scope.mbtx"
+
+///|
+/// `git` did not do what the script needs.
+suberror GitError {
+  GitError(String)
+}
+
+///|
+/// The two kinds of files in the repository.
+#derive(Eq, Debug)
+enum FileKind {
+  /// A file that only describes what the code must do.
+  Requirement
+  /// Each other file.
+  Code
+}
+
+///|
+/// The kind of a file, from its path in the repository. A new folder is code until this function names it.
+fn FileKind::of(path : StringView) -> FileKind {
+  if path.has_prefix("openspec/changes/") ||
+    path.has_prefix("openspec/specs/") ||
+    path == "openspec/ears.yaml" {
+    Requirement
+  } else {
+    Code
+  }
+}
+
+///|
+/// The text is not the full name of a commit.
+suberror CommitError {
+  CommitError(String)
+}
+
+///|
+/// The full name of a commit: 40 small hexadecimal digits that are not all zero. GitHub gives only zeros for
+/// the commit before the first push of a branch.
+#derive(Eq, Debug)
+struct CommitId {
+  text : String
+}
+
+///|
+fn CommitId::CommitId(text : String) -> CommitId raise CommitError {
+  guard text.length() == 40 &&
+    text.iter().all(c => c is ('0'..='9' | 'a'..='f')) &&
+    text.iter().any(c => c != '0') else {
+    raise CommitError(text)
+  }
+  { text, }
+}
+
+///|
+/// The commit that a run compares its files with.
+#derive(Eq, Debug)
+enum Base {
+  /// The first parent of the merge commit of a pull request, which is the head of `main`.
+  MergeParent
+  Commit(CommitId)
+  /// There is none, with the reason. The run tests everything.
+  Missing(String)
+}
+
+///|
+/// Reads the base from the name of a GitHub event and its content.
+///
+/// The event of a pull request can also have a `before`, the old head of the branch. It is not the base: after a
+/// failed run, the difference to the old head can be only a tick in a task list.
+fn Base::of_event(name : String, payload : Json) -> Base {
+  let before = match (name, payload) {
+    ("pull_request", _) => return MergeParent
+    ("workflow_dispatch", _) => return Missing("a run by hand tests everything")
+    // GitHub can merge a group when only its last entry passed, so a light run could hide an entry with code.
+    ("merge_group", _) => return Missing("a merge group tests everything")
+    ("push", { "before": String(text), .. }) => text
+    ("push", _) => return Missing("the event `push` names no base commit")
+    _ => return Missing("the script does not know the event `\{name}`")
+  }
+  Commit(CommitId(before)) catch {
+    CommitError(text) => Missing("`\{text}` is no commit")
+  }
+}
+
+///|
+/// What a run changes.
+#derive(Eq, Debug)
+enum Changes {
+  Requirements
+  /// The run changes code, or the script does not know. The text is the reason for the log.
+  Code(String)
+}
+
+///|
+/// The changes of a run, from the paths of the changed files.
+fn Changes::of_paths(paths : ArrayView[String]) -> Changes {
+  let code = paths.iter().filter(path => FileKind::of(path) is Code).to_array()
+  match (paths, code) {
+    ([], _) => Code("git found no changed file")
+    (_, []) => Requirements
+    (_, [first]) => Code("1 code file changed, for example \{first}")
+    (_, [first, ..]) =>
+      Code("\{code.length()} code files changed, for example \{first}")
+  }
+}
+
+///|
+fn Changes::name(self : Changes) -> String {
+  match self {
+    Requirements => "requirements"
+    Code(_) => "code"
+  }
+}
+
+///|
+/// The SHA-256 of the code files of a commit, as lower-case hexadecimal digits. Only `CodeId::of_tree` makes it.
+#derive(Eq, Debug)
+struct CodeId {
+  text : String
+}
+
+///|
+/// Reads the output of `git ls-tree -r -z`. Each entry has the mode, the type and the object name of a file, then
+/// a tab and its path. The order of the entries is the order of the paths, so it needs no sort.
+fn CodeId::of_tree(tree : String) -> CodeId raise GitError {
+  let hash = @crypto.SHA256::new()
+  for entry in tree.split("\u{0}") {
+    guard entry != "" else { continue }
+    guard entry.split_once("\t") is Some((_, path)) else {
+      raise GitError("`git ls-tree` gave an entry without a path: \{entry}")
+    }
+    guard FileKind::of(path) is Code else { continue }
+    hash.update(@utf8.encode("\{entry}\u{0}"))
+  }
+  let text = StringBuilder()
+  for byte in hash.finalize() {
+    text.write_string(byte.to_hex().to_lower())
+  }
+  { text: text.to_string(), }
+}
+
+///|
+/// Lines for $GITHUB_OUTPUT.
+fn outputs(changes : Changes, code : CodeId) -> String {
+  "changes=\{changes.name()}\ncode=\{code.text}\n"
+}
+
+///|
+/// Runs `git` in the repository `dir` and gives its standard output.
+async fn git(dir : String, args : Array[String]) -> String {
+  let (code, out, err) = @process.collect_output("git", args, cwd=dir)
+  guard code == 0 else {
+    raise GitError(
+      "`git \{args.join(" ")}` failed with exit code \{code}: \{err.text().trim()}",
+    )
+  }
+  out.text()
+}
+
+///|
+/// True when the repository has this commit. CI gets only the last commits, so an older one can be missing.
+async fn has_commit(dir : String, revision : String) -> Bool {
+  let (code, _, _) = @process.collect_output(
+    "git",
+    ["cat-file", "-e", "\{revision}^{commit}"],
+    cwd=dir,
+  )
+  code == 0
+}
+
+///|
+/// What the commit `HEAD` of the repository `dir` changes.
+async fn changes_since(dir : String, base : Base) -> Changes {
+  let revision = match base {
+    MergeParent =>
+      // A commit without a second parent is not the merge commit of a pull request.
+      if has_commit(dir, "HEAD^2") {
+        "HEAD^1"
+      } else {
+        return Code("HEAD is not a merge commit with its parents")
+      }
+    Commit(commit) =>
+      if has_commit(dir, commit.text) {
+        commit.text
+      } else {
+        return Code("the repository does not have the commit \{commit.text}")
+      }
+    Missing(reason) => return Code(reason)
+  }
+  // Without the detection of renames, a file that moves out of the code counts as a deleted code file.
+  let names = git(dir, [
+    "diff", "--name-only", "--no-renames", "--no-relative", "-z", revision, "HEAD",
+  ])
+  Changes::of_paths(
+    names
+    .split("\u{0}")
+    .filter(name => name != "")
+    .map(name => name.to_owned())
+    .to_array(),
+  )
+}
+
+///|
+/// The name of the code of the commit `HEAD` of the repository `dir`.
+async fn code_of(dir : String) -> CodeId {
+  CodeId::of_tree(git(dir, ["ls-tree", "-r", "-z", "--full-tree", "HEAD"]))
+}
+
+///|
+async fn main {
+  guard @env.args().length() <= 1 else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  guard (
+      @env.get_env_var("GITHUB_EVENT_NAME"),
+      @env.get_env_var("GITHUB_EVENT_PATH"),
+    )
+    is (Some(event), Some(path)) else {
+    eprintln("❌ GITHUB_EVENT_NAME and GITHUB_EVENT_PATH must be set.")
+    ExitCode::Usage.exit()
+    return
+  }
+  let text = try {
+    let payload = @json.parse(@fs.read_file(path).text())
+    let changes = changes_since(".", Base::of_event(event, payload))
+    println(
+      match changes {
+        Requirements => "Only requirement files changed."
+        Code(reason) => "The run has code to test: \{reason}."
+      },
+    )
+    outputs(changes, code_of("."))
+  } catch {
+    GitError(message) => {
+      eprintln("❌ \{message}")
+      ExitCode::Failure.exit()
+      return
+    }
+    error => {
+      eprintln("❌ The script cannot read the event: \{error}")
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+  println(text.trim_end())
+  match @env.get_env_var("GITHUB_OUTPUT") {
+    Some(path) if path != "" => @fs.write_file(path, text, append=true)
+    _ => ()
+  }
+}
+
+///|
+/// Scenario state for `features/ci_scope.feature`.
+struct ScopeWorld {
+  /// The jobs of each workflow file.
+  workflows : Map[String, Map[String, @yaml.Yaml]]
+  mut paths : Array[String]
+  mut changes : Changes?
+  mut base : Base?
+}
+
+///|
+fn ScopeWorld::job(
+  self : ScopeWorld,
+  name : String,
+  file : String,
+) -> Map[String, @yaml.Yaml] raise {
+  match self.workflows.get(file).bind(jobs => jobs.get(name)) {
+    Some(Map(job)) => job
+    _ => fail("\{file} has no job \{name}")
+  }
+}
+
+///|
+/// The jobs that a job needs. GitHub accepts one name or a list.
+fn needs_of(job : Map[String, @yaml.Yaml]) -> Array[String] {
+  match job.get("needs") {
+    Some(String(name)) => [name]
+    Some(Array(names)) =>
+      names.filter_map(name => if name is String(name) { Some(name) } else { None })
+    _ => []
+  }
+}
+
+///|
+fn condition_of(job : Map[String, @yaml.Yaml]) -> String {
+  if job.get("if") is Some(String(text)) {
+    text
+  } else {
+    ""
+  }
+}
+
+///|
+fn first_column(table : @moonspec.DataTable) -> Array[String] {
+  table.as_maps().map(row => row.get("job").unwrap_or(""))
+}
+
+///|
+impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
+  setup.given1("a pull request that changes {string}", fn(path : String) {
+    self.paths = [path]
+  })
+  setup.given1("the pull request changes {string}", fn(path : String) {
+    self.paths.push(path)
+  })
+  setup.given0("a pull request without a changed file", fn() {
+    self.paths = []
+  })
+  setup.when0("the script looks at the changes", fn() {
+    self.changes = Some(Changes::of_paths(self.paths))
+  })
+  setup.then1("the pull request changes {word}", fn(kind : String) raise {
+    @expect.expect(self.changes.map(Changes::name)).to_equal(Some(kind))
+  })
+  setup.then1("the reason is {string}", fn(reason : String) raise {
+    @expect.expect(self.changes).to_equal(Some(Code(reason)))
+  })
+  setup.then2("the output with the code {string} is:", fn(
+    code : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    guard self.changes is Some(changes) else { fail("no changes") }
+    @expect.expect(outputs(changes, { text: code, })).to_equal(
+      doc.content + "\n",
+    )
+  })
+  setup.given2("the event {string} with:", fn(
+    event : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    self.base = Some(Base::of_event(event, @json.parse(doc.content)))
+  })
+  setup.then0("the base is the first parent of the merge commit", fn() raise {
+    @expect.expect(self.base).to_equal(Some(MergeParent))
+  })
+  setup.then1("the base is {string}", fn(commit : String) raise {
+    @expect.expect(self.base).to_equal(Some(Commit(CommitId(commit))))
+  })
+  setup.then1("there is no base, because {string}", fn(reason : String) raise {
+    @expect.expect(self.base).to_equal(Some(Missing(reason)))
+  })
+  setup.then3("each job of {string} has the condition {string}, except:", fn(
+    file : String,
+    condition : String,
+    table : @moonspec.DataTable,
+  ) raise {
+    let except = first_column(table)
+    guard self.workflows.get(file) is Some(jobs) else { fail("no \{file}") }
+    let without = jobs
+      .keys()
+      .filter(name => !except.contains(name))
+      .to_array()
+      .filter(name => {
+        condition_of(self.job(name, file)) != condition
+      })
+    @expect.expect(without).to_equal([])
+  })
+  setup.then3("the job {string} of {string} needs each other job, except:", fn(
+    name : String,
+    file : String,
+    table : @moonspec.DataTable,
+  ) raise {
+    let expected = first_column(table)
+    let needs = needs_of(self.job(name, file))
+    guard self.workflows.get(file) is Some(jobs) else { fail("no \{file}") }
+    let others = jobs
+      .keys()
+      .filter(other => other != name && !needs.contains(other))
+      .to_array()
+    @expect.expect(others).to_equal(expected)
+  })
+  setup.then3("the job {string} of {string} has the condition {string}", fn(
+    name : String,
+    file : String,
+    condition : String,
+  ) raise {
+    @expect.expect(condition_of(self.job(name, file))).to_equal(condition)
+  })
+  setup.then3("the job {string} of {string} needs {string}", fn(
+    name : String,
+    file : String,
+    other : String,
+  ) raise {
+    @expect.expect(needs_of(self.job(name, file)).contains(other)).to_equal(
+      true,
+    )
+  })
+  setup.then3("the job {string} of {string} runs on {string}", fn(
+    name : String,
+    file : String,
+    runners : String,
+  ) raise {
+    let actual = match self.job(name, file).get("with") {
+      Some(Map({ "runners": String(text), .. })) => text
+      _ => ""
+    }
+    @expect.expect(actual).to_equal(runners)
+  })
+}
+
+///|
+/// Reads the jobs of a workflow of this repository.
+async fn jobs_of(file : String) -> Map[String, @yaml.Yaml] {
+  let text = @fs.read_file("../.github/workflows/\{file}").text()
+  match @yaml.Yaml::load_from_string(text) {
+    [Map({ "jobs": Map(jobs), .. })] => jobs
+    _ => fail("\{file} has no jobs")
+  }
+}
+
+///|
+async test "ci scope feature" {
+  let workflows = {
+    "ci.yml": jobs_of("ci.yml"),
+    "release.yml": jobs_of("release.yml"),
+  }
+  @moonspec.run_or_fail(
+    () => ScopeWorld::{ workflows, paths: [], changes: None, base: None, },
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File("features/ci_scope.feature"),
+    ]),
+  )
+  |> ignore
+}
+
+///|
+/// A repository with one code file, one task list and the branches `main` and `work`. `work` has the same commit
+/// as `main` at the start. The settings of the user have no effect.
+async fn with_repository(run : async (String) -> Unit) -> Unit {
+  let dir = @fs.realpath(@fs.tmpdir(prefix="ci scope-"))
+  defer @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
+  ignore(git(dir, ["init", "--quiet", "--initial-branch=main"]))
+  for
+    setting in [
+      ("user.name", "test"),
+      ("user.email", "test@example.com"),
+      ("commit.gpgsign", "false"),
+      ("core.hooksPath", "none"),
+      ("core.autocrlf", "false"),
+    ] {
+    ignore(git(dir, ["config", setting.0, setting.1]))
+  }
+  commit(dir, "apps/main.mbt", "one")
+  commit(dir, "openspec/changes/a/tasks.md", "- [ ] 1.1 Do it")
+  ignore(git(dir, ["branch", "work"]))
+  run(dir)
+}
+
+///|
+/// Writes a file on the current branch and makes a commit.
+async fn commit(dir : String, path : String, text : String) -> Unit {
+  guard path.rev_split_once("/") is Some((folder, _)) else { return }
+  @fs.mkdir("\{dir}/\{folder}", recursive=true, allow_exist=true)
+  @fs.write_file("\{dir}/\{path}", text, create_mode=CreateOrTruncate)
+  ignore(git(dir, ["add", "--all"]))
+  ignore(git(dir, ["commit", "--quiet", "--message", path]))
+}
+
+///|
+/// Makes the merge commit that GitHub makes for a pull request from `work` to `main`, and checks it out.
+async fn merge_pull_request(dir : String) -> Unit {
+  ignore(git(dir, ["switch", "--quiet", "--detach", "main"]))
+  ignore(git(dir, ["merge", "--quiet", "--no-ff", "--no-edit", "work"]))
+}
+
+///|
+async fn on_branch(
+  dir : String,
+  branch : String,
+  run : async () -> Unit,
+) -> Unit {
+  ignore(git(dir, ["switch", "--quiet", branch]))
+  run()
+}
+
+///|
+async test "a pull request is compared with main, also when main moved" {
+  with_repository(async fn(dir) {
+    on_branch(dir, "work", () => {
+      commit(dir, "openspec/specs/a/spec.md", "# A")
+    })
+    on_branch(dir, "main", () => commit(dir, "apps/other.mbt", "other"))
+    merge_pull_request(dir)
+    @expect.expect(changes_since(dir, MergeParent)).to_equal(Requirements)
+    on_branch(dir, "work", () => commit(dir, "apps/main.mbt", "two"))
+    merge_pull_request(dir)
+    @expect.expect(changes_since(dir, MergeParent)).to_equal(
+      Code("1 code file changed, for example apps/main.mbt"),
+    )
+  })
+}
+
+///|
+async test "a file that moves out of the code is a changed code file" {
+  with_repository(async fn(dir) {
+    on_branch(dir, "work", () => {
+      ignore(git(dir, ["mv", "apps/main.mbt", "openspec/changes/a/main.md"]))
+      ignore(git(dir, ["commit", "--quiet", "--message", "move"]))
+    })
+    merge_pull_request(dir)
+    @expect.expect(changes_since(dir, MergeParent)).to_equal(
+      Code("1 code file changed, for example apps/main.mbt"),
+    )
+  })
+}
+
+///|
+async test "a base that the repository does not have gives a full run" {
+  with_repository(async fn(dir) {
+    let missing = CommitId("1234567890123456789012345678901234567890")
+    @expect.expect(changes_since(dir, Commit(missing))).to_equal(
+      Code(
+        "the repository does not have the commit 1234567890123456789012345678901234567890",
+      ),
+    )
+    @expect.expect(changes_since(dir, MergeParent)).to_equal(
+      Code("HEAD is not a merge commit with its parents"),
+    )
+    let before = CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned())
+    commit(dir, "openspec/ears.yaml", "a: b")
+    @expect.expect(changes_since(dir, Commit(before))).to_equal(Requirements)
+  })
+}
+
+///|
+async test "a commit with a path that is not ASCII has its real path" {
+  with_repository(async fn(dir) {
+    on_branch(dir, "work", () => commit(dir, "openspec/specs/é ü/spec.md", "# A"))
+    merge_pull_request(dir)
+    @expect.expect(changes_since(dir, MergeParent)).to_equal(Requirements)
+  })
+}
+
+///|
+async test "the name of the code changes with the code only" {
+  with_repository(async fn(dir) {
+    on_branch(dir, "work", () => commit(dir, "apps/main.mbt", "two"))
+    merge_pull_request(dir)
+    let passed = code_of(dir)
+    @expect.expect(passed.text.length()).to_equal(64)
+    on_branch(dir, "work", () => {
+      commit(dir, "openspec/changes/a/tasks.md", "- [x] 1.1 Do it")
+    })
+    merge_pull_request(dir)
+    @expect.expect(code_of(dir)).to_equal(passed)
+    // A requirement that moves on main has no effect.
+    on_branch(dir, "main", () => commit(dir, "openspec/specs/b/spec.md", "# B"))
+    merge_pull_request(dir)
+    @expect.expect(code_of(dir)).to_equal(passed)
+    let names = [passed]
+    for
+      change in [
+        ("main", "apps/other.mbt", "other"),
+        ("work", "apps/main.mbt", "three"),
+        ("work", ".github/workflows/ci.yml", "name: CI"),
+      ] {
+      let (branch, path, text) = change
+      on_branch(dir, branch, () => commit(dir, path, text))
+      merge_pull_request(dir)
+      names.push(code_of(dir))
+    }
+    // A new name for the same content, and a new mode for the same file.
+    on_branch(dir, "work", () => {
+      ignore(git(dir, ["mv", "apps/main.mbt", "apps/start.mbt"]))
+      ignore(git(dir, ["commit", "--quiet", "--message", "rename"]))
+    })
+    merge_pull_request(dir)
+    names.push(code_of(dir))
+    on_branch(dir, "work", () => {
+      ignore(git(dir, ["update-index", "--chmod=+x", "apps/start.mbt"]))
+      ignore(git(dir, ["commit", "--quiet", "--message", "mode"]))
+      ignore(git(dir, ["reset", "--quiet", "--hard"]))
+    })
+    merge_pull_request(dir)
+    names.push(code_of(dir))
+    let texts = Set::from_iter(names.iter().map(name => name.text))
+    @expect.expect(texts.length()).to_equal(6)
+  })
+}

@@ -1,0 +1,43 @@
+name: Scope of a run
+description: >-
+  Find out if a run has new code to test. It needs the toolchain and a checkout with `fetch-depth: 2`.
+
+inputs:
+  record:
+    description: The name of the tests, such as `ci`. Each name has its own record of the code that passed.
+    required: true
+
+outputs:
+  scope:
+    description: >-
+      `specs` when the run changes only requirements, or when the same code passed before in this pull request.
+      `full` in each other case.
+    value: >-
+      ${{ (steps.changes.outputs.changes == 'requirements' || steps.passed.outputs.cache-hit == 'true')
+      && 'specs' || 'full' }}
+  key:
+    description: The cache key to save after all these tests passed. A pull request saves it, and no other run.
+    value: ${{ inputs.record }}-passed-${{ steps.changes.outputs.code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find the changes
+      id: changes
+      shell: bash
+      run: moonx scripts/ci-scope.mbtx
+
+    # GitHub keeps the cache of a pull request apart, so the record comes from an earlier run of this one. That run
+    # can have a changed workflow that writes a false record, so a pull request from a fork always runs in full.
+    # The path is a part of the identity of an entry, so the steps that save the record use the same path.
+    - name: Look for an earlier run with the same code
+      id: passed
+      if: >-
+        github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && steps.changes.outputs.changes == 'code'
+      uses: actions/cache/restore@v4
+      with:
+        path: passed.txt
+        key: ${{ inputs.record }}-passed-${{ steps.changes.outputs.code }}
+        lookup-only: true

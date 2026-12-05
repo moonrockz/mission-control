@@ -141,7 +141,7 @@ run = "moonx scripts/lint-yaml.mbtx"
 
 [tasks.validate]
 description = "Run all validation checks"
-depends = ["validate:packages", "validate:versions", "validate:web-bundle", "openspec:check"]
+depends = ["validate:packages", "validate:versions", "validate:web-bundle", "validate:openspec", "openspec:check"]
 
 [tasks."validate:packages"]
 description = "Verify the workspace package structure against moon.work"
@@ -156,6 +156,16 @@ description = "Verify that pkgs/server/ui has the script of apps/web and the ico
 # This task builds the UI. The other checks also start MoonBit programs, so it waits for them.
 wait_for = ["validate:packages", "validate:versions", "openspec:check"]
 run = "moonx scripts/web-bundle.mbtx --check"
+
+[tasks."validate:openspec"]
+description = "Check the OpenSpec changes and specs, and run the tests that read them"
+# CI runs only lint and validate for a change of only requirements, so each test that reads `openspec/` is here.
+wait_for = ["validate:packages", "validate:versions", "validate:web-bundle", "openspec:check"]
+env = { OPENSPEC_TELEMETRY = "0" }
+run = [
+  "openspec validate --all --strict",
+  "moon test tests/okf-openspec-acceptance --deny-warn --target js",
+]
 
 [tasks."build:release"]
 description = "Build the release outputs (4 cross-built native binaries, 2 wasm files) and pack them into dist/. Pack needs the windows-x64 binary from build:windows"
