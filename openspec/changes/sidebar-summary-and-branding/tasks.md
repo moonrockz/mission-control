@@ -3,7 +3,7 @@
 ## 1. Domain types for workspace card summary and configurable branding (`SB-1`, `SB-2`)
 
 - [x] 1.1 Add `WorkspaceSummary` and `MockupWorkspace::summary()` in `apps/web/mockup.mbt` exposing the active workflow item title, in-flight count, open warning count, and mounted source count, add unit tests in `apps/web/mockup_wbtest.mbt`, and verify with `mise exec -- moon test apps/web --target js`.
-- [ ] 1.2 Add `BrandTitle`, `BrandMonogram`, `BrandEmoji`, `BrandImageUrl`, `BrandMark`, `BrandConfig` (with strict `data:image/` raster parsing, size cap, and `localStorage` encode/decode) plus `Appearance::next()` in `apps/web/shell_types.mbt`, wire `Model.brand`, `OpenSettingsTab`, `BrandTitleChanged`, `BrandMarkChosen`, `BrandImageSelected`, and `BrandReset` in `apps/web/model.mbt` and `apps/web/main.mbt`, add unit tests in `apps/web/shell_types_wbtest.mbt` and `apps/web/model_wbtest.mbt`, and verify with `mise exec -- moon test apps/web --target js`.
+- [x] 1.2 Add `BrandTitle`, `BrandMonogram`, `BrandEmoji`, `BrandImageUrl`, `BrandMark`, `BrandConfig` (with strict `data:image/` raster parsing, size cap, and `localStorage` encode/decode) plus `Appearance::next()` in `apps/web/shell_types.mbt`, wire `Model.brand`, `OpenSettingsTab`, `BrandTitleChanged`, `BrandMarkChosen`, `BrandImageSelected`, and `BrandReset` in `apps/web/model.mbt` and `apps/web/main.mbt`, add unit tests in `apps/web/shell_types_wbtest.mbt` and `apps/web/model_wbtest.mbt`, and verify with `mise exec -- moon test apps/web --target js`.
 
 ## 2. UI rendering for Line 2 telemetry, brand mark, quick appearance toggle, and Settings (`SB-1`, `SB-3`)
 

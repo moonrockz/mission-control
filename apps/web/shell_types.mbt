@@ -554,6 +554,279 @@ pub fn Appearance::label(self : Appearance) -> String {
 }
 
 ///|
+/// Cycles appearance in order: `System -> Light -> Dark -> System`.
+pub fn Appearance::next(self : Appearance) -> Appearance {
+  match self {
+    System => Light
+    Light => Dark
+    Dark => System
+  }
+}
+
+///|
+/// The browser storage key for custom brand identity.
+let brand_key : String = "mission-control-brand"
+
+///|
+let brand_title_max : Int32 = 40
+
+///|
+let brand_image_max : Int32 = 131_072
+
+///|
+fn has_control_char(text : String) -> Bool {
+  text.iter().any(c => c < ' ' || c == '\u{7f}')
+}
+
+///|
+/// A validated display title for the Mission Control header (1..=40 printable chars).
+#derive(Eq, Debug)
+pub struct BrandTitle {
+  priv text : String
+}
+
+///|
+pub extend BrandTitle with Eq::{equal, not_equal}
+
+///|
+pub extend BrandTitle with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandTitle::default() -> BrandTitle {
+  { text: "Mission Control", }
+}
+
+///|
+/// Parses a trimmed single-line brand title, returning `None` when empty,
+/// longer than 40 characters, or containing control characters.
+pub fn BrandTitle::parse(raw : String) -> BrandTitle? {
+  let trimmed = raw.trim().to_owned()
+  let count = trimmed.iter().count()
+  if count < 1 || count > brand_title_max || has_control_char(trimmed) {
+    None
+  } else {
+    Some({ text: trimmed, })
+  }
+}
+
+///|
+pub fn BrandTitle::as_str(self : BrandTitle) -> String {
+  self.text
+}
+
+///|
+/// A validated 1..=3 character uppercase ASCII alphanumeric monogram badge.
+#derive(Eq, Debug)
+pub struct BrandMonogram {
+  priv text : String
+}
+
+///|
+pub extend BrandMonogram with Eq::{equal, not_equal}
+
+///|
+pub extend BrandMonogram with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandMonogram::default() -> BrandMonogram {
+  { text: "MC", }
+}
+
+///|
+/// Parses 1..=3 ASCII letters or digits, normalizing lowercase letters to uppercase.
+pub fn BrandMonogram::parse(raw : String) -> BrandMonogram? {
+  let trimmed = raw.trim().to_owned()
+  let buf = StringBuilder()
+  let mut count : Int32 = 0
+  for ch in trimmed {
+    let upper = if ch >= 'a' && ch <= 'z' {
+      Int32::unsafe_to_char(ch.to_int() - 32)
+    } else if (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') {
+      ch
+    } else {
+      return None
+    }
+    count += 1
+    if count > 3 {
+      return None
+    }
+    buf.write_char(upper)
+  }
+  if count < 1 {
+    None
+  } else {
+    Some({ text: buf.to_string(), })
+  }
+}
+
+///|
+pub fn BrandMonogram::as_str(self : BrandMonogram) -> String {
+  self.text
+}
+
+///|
+/// A validated concise emoji or symbol brand mark (1..=8 non-control chars).
+#derive(Eq, Debug)
+pub struct BrandEmoji {
+  priv text : String
+}
+
+///|
+pub extend BrandEmoji with Eq::{equal, not_equal}
+
+///|
+pub extend BrandEmoji with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandEmoji::default() -> BrandEmoji {
+  { text: "🚀", }
+}
+
+///|
+pub fn BrandEmoji::parse(raw : String) -> BrandEmoji? {
+  let trimmed = raw.trim().to_owned()
+  let count = trimmed.iter().count()
+  if count < 1 || count > 8 || has_control_char(trimmed) {
+    None
+  } else {
+    Some({ text: trimmed, })
+  }
+}
+
+///|
+pub fn BrandEmoji::as_str(self : BrandEmoji) -> String {
+  self.text
+}
+
+///|
+/// A validated raster `data:image/*;base64,...` URI allowed under the server's
+/// `img-src data:` CSP and capped at 128 KB.
+#derive(Eq, Debug)
+pub struct BrandImageUrl {
+  priv url : String
+}
+
+///|
+pub extend BrandImageUrl with Eq::{equal, not_equal}
+
+///|
+pub extend BrandImageUrl with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandImageUrl::parse(raw : String) -> BrandImageUrl? {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.length() > brand_image_max || has_control_char(trimmed) {
+    return None
+  }
+  let prefixes = [
+    "data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,",
+    "data:image/gif;base64,",
+  ]
+  for prefix in prefixes {
+    if trimmed.has_prefix(prefix) {
+      let payload = trimmed[prefix.length():]
+      if payload.length() > 0 &&
+        payload
+        .iter()
+        .all(ch => {
+          (ch >= 'A' && ch <= 'Z') ||
+          (ch >= 'a' && ch <= 'z') ||
+          (ch >= '0' && ch <= '9') ||
+          ch == '+' ||
+          ch == '/' ||
+          ch == '='
+        }) {
+        return Some({ url: trimmed, })
+      }
+      return None
+    }
+  }
+  None
+}
+
+///|
+pub fn BrandImageUrl::as_str(self : BrandImageUrl) -> String {
+  self.url
+}
+
+///|
+/// Closed set of configurable brand marks shown in the sidebar header and mobile bar.
+#derive(Eq, Debug)
+pub(all) enum BrandMark {
+  Moonrockz
+  Monogram(BrandMonogram)
+  Emoji(BrandEmoji)
+  CustomImage(BrandImageUrl)
+}
+
+///|
+pub extend BrandMark with Eq::{equal, not_equal}
+
+///|
+pub extend BrandMark with @debug.Debug::{to_repr}
+
+///|
+/// Complete persisted brand identity for this browser's Mission Control instance.
+#derive(Eq, Debug)
+pub struct BrandConfig {
+  mark : BrandMark
+  title : BrandTitle
+}
+
+///|
+pub extend BrandConfig with Eq::{equal, not_equal}
+
+///|
+pub extend BrandConfig with @debug.Debug::{to_repr}
+
+///|
+pub fn BrandConfig::default() -> BrandConfig {
+  { mark: Moonrockz, title: BrandTitle::default(), }
+}
+
+///|
+/// Encodes brand identity into a newline-delimited string for `localStorage`.
+/// Every field is validated to contain no control characters or newlines.
+pub fn BrandConfig::stored(self : BrandConfig) -> String {
+  let title = self.title.as_str()
+  match self.mark {
+    Moonrockz => "v1\n\{title}\nmoonrockz"
+    Monogram(mono) => "v1\n\{title}\nmonogram\n\{mono.as_str()}"
+    Emoji(emoji) => "v1\n\{title}\nemoji\n\{emoji.as_str()}"
+    CustomImage(img) => "v1\n\{title}\nimage\n\{img.as_str()}"
+  }
+}
+
+///|
+/// Parses stored brand identity text, falling back to defaults on unknown,
+/// malformed, or untrusted data.
+pub fn BrandConfig::of_stored(text : String) -> BrandConfig {
+  let lines = text.split("\n").map(part => part.to_owned()).to_array()
+  guard lines.length() >= 3 && lines[0] == "v1" else { BrandConfig::default() }
+  let title = BrandTitle::parse(lines[1]).unwrap_or(BrandTitle::default())
+  let mark : BrandMark = match lines[2] {
+    "moonrockz" => Moonrockz
+    "monogram" =>
+      match lines.get(3).bind(BrandMonogram::parse) {
+        Some(mono) => Monogram(mono)
+        None => Moonrockz
+      }
+    "emoji" =>
+      match lines.get(3).bind(BrandEmoji::parse) {
+        Some(emoji) => Emoji(emoji)
+        None => Moonrockz
+      }
+    "image" =>
+      match lines.get(3).bind(BrandImageUrl::parse) {
+        Some(img) => CustomImage(img)
+        None => Moonrockz
+      }
+    _ => Moonrockz
+  }
+  { mark, title, }
+}
+
+///|
 /// A section of the full-page Settings overlay.
 #derive(Eq, Debug)
 pub(all) enum SettingsTab {

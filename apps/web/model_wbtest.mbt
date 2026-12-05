@@ -1153,3 +1153,47 @@ test "closing the gate inspector restores focus to its trigger and Escape yields
   view.send(ProjectRemoved(p1.id))
   assert_false(view.model.is_project_collapsed(p1.id))
 }
+
+///|
+test "brand customization and quick appearance cycling emit storage effects and validate inputs" {
+  let view = connected_view()
+  view.take_page() |> ignore
+
+  // Clicking the brand emblem opens Settings directly on Appearance.
+  view.send(OpenSettingsTab(Appearance))
+  assert_eq(view.model.settings, Open(Appearance))
+  assert_eq(view.take_page(), [FocusSettingsBack])
+
+  // Quick appearance cycle persists Light -> Dark -> System.
+  view.send(AppearanceCycled)
+  assert_eq(view.model.appearance, Light)
+  assert_eq(view.take_page(), [StoreAppearance(Light)])
+  view.send(AppearanceCycled)
+  assert_eq(view.model.appearance, Dark)
+  assert_eq(view.take_page(), [StoreAppearance(Dark)])
+
+  // Valid monogram and display title update brand and persist.
+  view.send(BrandMonogramChanged("ac"))
+  assert_eq(
+    view.model.brand.mark,
+    Monogram(BrandMonogram::parse("AC").unwrap()),
+  )
+  assert_eq(view.take_page(), [StoreBrand(view.model.brand)])
+
+  view.send(BrandTitleChanged("Acme Control"))
+  assert_eq(view.model.brand.title.as_str(), "Acme Control")
+  assert_eq(view.take_page(), [StoreBrand(view.model.brand)])
+
+  // Invalid custom image sets brand_error without overwriting saved brand.
+  let saved = view.model.brand
+  view.send(BrandImageSelected("https://evil.example/logo.png"))
+  assert_eq(view.model.brand, saved)
+  assert_true(view.model.brand_error is Some(_))
+  assert_eq(view.take_page(), [])
+
+  // Reset returns to Mission Control defaults and persists.
+  view.send(BrandReset)
+  assert_eq(view.model.brand, BrandConfig::default())
+  assert_eq(view.model.brand_error, None)
+  assert_eq(view.take_page(), [StoreBrand(BrandConfig::default())])
+}

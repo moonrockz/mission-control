@@ -105,9 +105,65 @@ test "appearance storage round-trips and falls back on unknown values" {
   for appearance in [Appearance::System, Light, Dark] {
     assert_eq(Appearance::of_stored(appearance.stored()), appearance)
   }
+  assert_eq(Appearance::System.next(), Light)
+  assert_eq(Appearance::Light.next(), Dark)
+  assert_eq(Appearance::Dark.next(), System)
   assert_eq(Appearance::of_stored(""), System)
   assert_eq(Appearance::of_stored(" light "), System)
   assert_eq(Appearance::of_stored("DARK"), System)
+}
+
+///|
+test "brand identity smart constructors validate, round-trip storage, and reject untrusted image URLs" {
+  assert_eq(BrandTitle::parse(""), None)
+  assert_eq(BrandTitle::parse("   "), None)
+  assert_eq(BrandTitle::parse("Line1\nLine2"), None)
+  assert_eq(
+    BrandTitle::parse("  Acme Control  ").map(t => t.as_str()),
+    Some("Acme Control"),
+  )
+
+  assert_eq(BrandMonogram::parse(""), None)
+  assert_eq(BrandMonogram::parse("ABCD"), None)
+  assert_eq(BrandMonogram::parse("A!"), None)
+  assert_eq(BrandMonogram::parse(" ac ").map(m => m.as_str()), Some("AC"))
+
+  assert_eq(BrandEmoji::parse(""), None)
+  assert_eq(BrandEmoji::parse("a\nb"), None)
+  assert_eq(BrandEmoji::parse("🚀").map(e => e.as_str()), Some("🚀"))
+
+  let png_data = "data:image/png;base64,iVBORw0KGgo="
+  assert_eq(BrandImageUrl::parse(png_data).map(u => u.as_str()), Some(png_data))
+  assert_eq(BrandImageUrl::parse("https://evil.example/a.png"), None)
+  assert_eq(BrandImageUrl::parse("javascript:alert(1)"), None)
+  assert_eq(BrandImageUrl::parse("data:image/svg+xml;base64,PHN2Zz4="), None)
+  assert_eq(BrandImageUrl::parse("data:image/png;base64,not valid!"), None)
+
+  let samples : Array[BrandConfig] = [
+    BrandConfig::default(),
+    {
+      mark: Monogram(BrandMonogram::parse("ac").unwrap()),
+      title: BrandTitle::parse("Acme Control").unwrap(),
+    },
+    {
+      mark: Emoji(BrandEmoji::parse("🛰️").unwrap()),
+      title: BrandTitle::parse("Orbital Ops").unwrap(),
+    },
+    {
+      mark: CustomImage(BrandImageUrl::parse(png_data).unwrap()),
+      title: BrandTitle::parse("Custom Lab").unwrap(),
+    },
+  ]
+  for config in samples {
+    assert_eq(BrandConfig::of_stored(config.stored()), config)
+  }
+  // Untrusted stored image URL falls back cleanly to Moonrockz mark while preserving valid title.
+  let untrusted = BrandConfig::of_stored(
+    "v1\nAcme Control\nimage\nhttps://evil.example/icon.png",
+  )
+  assert_eq(untrusted.mark, Moonrockz)
+  assert_eq(untrusted.title.as_str(), "Acme Control")
+  assert_eq(BrandConfig::of_stored("corrupt"), BrandConfig::default())
 }
 
 ///|

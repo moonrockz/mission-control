@@ -64,6 +64,7 @@ fn main {
   )
   let color_scheme = ColorScheme::of_stored(stored_text(color_scheme_key))
   let appearance = Appearance::of_stored(stored_text(appearance_key))
+  let brand = BrandConfig::of_stored(stored_text(brand_key))
   @rabbita.new(() => {
     app(
       connection,
@@ -73,6 +74,7 @@ fn main {
       mac=is_mac(),
       color_scheme~,
       appearance~,
+      brand~,
     )
   }).mount("app")
 }

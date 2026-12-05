@@ -13,7 +13,7 @@ import {
 // Values
 pub fn actions(Model) -> ReadOnlyArray[Action]
 
-pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance) -> @rabbita.Val[@html.Html]
+pub fn app(Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, mac~ : Bool, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> @rabbita.Val[@html.Html]
 
 pub async fn check_session(String, ViewKey) -> SessionCheck
 
@@ -162,6 +162,7 @@ pub(all) enum Appearance {
 }
 pub fn Appearance::equal(Self, Self) -> Bool
 pub fn Appearance::label(Self) -> String
+pub fn Appearance::next(Self) -> Self
 pub fn Appearance::not_equal(Self, Self) -> Bool
 pub fn Appearance::of_stored(String) -> Self
 pub fn Appearance::stored(Self) -> String
@@ -192,6 +193,72 @@ pub(all) enum ArtifactStatus {
 pub fn ArtifactStatus::equal(Self, Self) -> Bool
 pub fn ArtifactStatus::not_equal(Self, Self) -> Bool
 pub fn ArtifactStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandConfig {
+  mark : BrandMark
+  title : BrandTitle
+}
+pub fn BrandConfig::default() -> Self
+pub fn BrandConfig::equal(Self, Self) -> Bool
+pub fn BrandConfig::not_equal(Self, Self) -> Bool
+pub fn BrandConfig::of_stored(String) -> Self
+pub fn BrandConfig::stored(Self) -> String
+pub fn BrandConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandEmoji {
+  // private fields
+}
+pub fn BrandEmoji::as_str(Self) -> String
+pub fn BrandEmoji::default() -> Self
+pub fn BrandEmoji::equal(Self, Self) -> Bool
+pub fn BrandEmoji::not_equal(Self, Self) -> Bool
+pub fn BrandEmoji::parse(String) -> Self?
+pub fn BrandEmoji::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandImageUrl {
+  // private fields
+}
+pub fn BrandImageUrl::as_str(Self) -> String
+pub fn BrandImageUrl::equal(Self, Self) -> Bool
+pub fn BrandImageUrl::not_equal(Self, Self) -> Bool
+pub fn BrandImageUrl::parse(String) -> Self?
+pub fn BrandImageUrl::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BrandMark {
+  Moonrockz
+  Monogram(BrandMonogram)
+  Emoji(BrandEmoji)
+  CustomImage(BrandImageUrl)
+}
+pub fn BrandMark::equal(Self, Self) -> Bool
+pub fn BrandMark::not_equal(Self, Self) -> Bool
+pub fn BrandMark::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandMonogram {
+  // private fields
+}
+pub fn BrandMonogram::as_str(Self) -> String
+pub fn BrandMonogram::default() -> Self
+pub fn BrandMonogram::equal(Self, Self) -> Bool
+pub fn BrandMonogram::not_equal(Self, Self) -> Bool
+pub fn BrandMonogram::parse(String) -> Self?
+pub fn BrandMonogram::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BrandTitle {
+  // private fields
+}
+pub fn BrandTitle::as_str(Self) -> String
+pub fn BrandTitle::default() -> Self
+pub fn BrandTitle::equal(Self, Self) -> Bool
+pub fn BrandTitle::not_equal(Self, Self) -> Bool
+pub fn BrandTitle::parse(String) -> Self?
+pub fn BrandTitle::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClauseChange {
@@ -486,11 +553,13 @@ pub struct Model {
   review_doc : ReviewDocId
   color_scheme : ColorScheme
   appearance : Appearance
+  brand : BrandConfig
+  brand_error : String?
   settings : SettingsSurface
   history : NavHistory
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, primary_sidebar~ : PrimarySidebar, window~ : WindowSize, color_scheme? : ColorScheme, appearance? : Appearance, brand? : BrandConfig) -> Self
 pub fn Model::active_mockup(Self) -> MockupWorkspace
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
 pub fn Model::active_workspace_value(Self) -> @app.Workspace?
@@ -554,8 +623,16 @@ pub(all) enum Msg {
   ResolveOpenGates(WorkflowItemId)
   AdvanceWorkflowItem(WorkflowItemId)
   SendBackWorkflowItem(WorkflowItemId)
+  OpenSettingsTab(SettingsTab)
   SettingsTabChosen(SettingsTab)
   CloseSettings
+  AppearanceCycled
+  BrandTitleChanged(String)
+  BrandMarkChosen(BrandMark)
+  BrandMonogramChanged(String)
+  BrandEmojiChanged(String)
+  BrandImageSelected(String)
+  BrandReset
   PresetChosen(WorkflowPreset)
   MinScorecardChosen(Score)
   StudioDiagramChosen(StudioDiagramKind)

@@ -247,6 +247,10 @@ pub struct Model {
   color_scheme : ColorScheme
   /// Persisted light/dark/system appearance override.
   appearance : Appearance
+  /// Persisted configurable brand mark and display title.
+  brand : BrandConfig
+  /// Validation feedback from custom brand inputs or uploads.
+  brand_error : String?
   /// Full-page Settings overlay state.
   settings : SettingsSurface
   /// Immutable Back/Forward shell navigation history.
@@ -270,6 +274,7 @@ pub fn Model::Model(
   window~ : WindowSize,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
+  brand~ : BrandConfig = BrandConfig::default(),
 ) -> Model {
   let initial_target = NavTarget(
     route=NoRoute,
@@ -296,6 +301,8 @@ pub fn Model::Model(
     review_doc: Spec,
     color_scheme,
     appearance,
+    brand,
+    brand_error: None,
     settings: Closed,
     history: NavHistory(initial_target),
     mockups: [],
@@ -652,10 +659,26 @@ pub(all) enum Msg {
   AdvanceWorkflowItem(WorkflowItemId)
   /// Sends one workflow item back along its rework transition.
   SendBackWorkflowItem(WorkflowItemId)
+  /// Opens full-page Settings directly on a chosen section tab.
+  OpenSettingsTab(SettingsTab)
   /// Switches the active tab inside full-page Settings.
   SettingsTabChosen(SettingsTab)
   /// Closes the full-page Settings overlay.
   CloseSettings
+  /// Cycles appearance (`System -> Light -> Dark`) from the top-bar quick toggle.
+  AppearanceCycled
+  /// Updates the configurable brand display title when valid.
+  BrandTitleChanged(String)
+  /// Selects a brand mark (`Moonrockz`, `Monogram`, `Emoji`, or `CustomImage`).
+  BrandMarkChosen(BrandMark)
+  /// Updates the monogram letters when valid.
+  BrandMonogramChanged(String)
+  /// Updates the emoji mark when valid.
+  BrandEmojiChanged(String)
+  /// Validates and applies an uploaded custom raster `data:image/` URL.
+  BrandImageSelected(String)
+  /// Resets brand mark and display title back to Mission Control defaults.
+  BrandReset
   /// Picks a canned workflow preset for the active project preview.
   PresetChosen(WorkflowPreset)
   /// Updates the Verify Gate minimum scorecard floor.
@@ -745,6 +768,8 @@ priv enum Effect {
   StoreColorScheme(ColorScheme)
   /// Keeps the appearance choice for the next page of the same browser.
   StoreAppearance(Appearance)
+  /// Keeps the configurable brand identity for the next page of the same browser.
+  StoreBrand(BrandConfig)
   /// Ends the connection for good. It does not know why the server went away.
   EndConnection
 }
@@ -1559,8 +1584,93 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       (model.update_active_mockup(ws => ws.advance_item(item_id)), [])
     SendBackWorkflowItem(item_id) =>
       (model.update_active_mockup(ws => ws.send_back_item(item_id)), [])
-    SettingsTabChosen(tab) => ({ ..model, settings: Open(tab), }, [])
-    CloseSettings => ({ ..model, settings: Closed, }, [KeepFocus])
+    OpenSettingsTab(tab) =>
+      (
+        { ..model, settings: Open(tab), brand_error: None, },
+        [FocusSettingsBack],
+      )
+    SettingsTabChosen(tab) =>
+      ({ ..model, settings: Open(tab), brand_error: None, }, [])
+    CloseSettings =>
+      ({ ..model, settings: Closed, brand_error: None, }, [KeepFocus])
+    AppearanceCycled => {
+      let appearance = model.appearance.next()
+      ({ ..model, appearance, }, [StoreAppearance(appearance)])
+    }
+    BrandTitleChanged(raw) =>
+      match BrandTitle::parse(raw) {
+        Some(title) => {
+          let brand : BrandConfig = { ..model.brand, title, }
+          ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+        }
+        None =>
+          (
+            {
+              ..model,
+              brand_error: Some(
+                "Enter a single-line title between 1 and 40 characters.",
+              ),
+            },
+            [],
+          )
+      }
+    BrandMarkChosen(mark) => {
+      let brand : BrandConfig = { ..model.brand, mark, }
+      ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+    }
+    BrandMonogramChanged(raw) =>
+      match BrandMonogram::parse(raw) {
+        Some(mono) => {
+          let brand : BrandConfig = { ..model.brand, mark: Monogram(mono), }
+          ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+        }
+        None =>
+          (
+            {
+              ..model,
+              brand_error: Some("Monogram must be 1 to 3 letters or digits."),
+            },
+            [],
+          )
+      }
+    BrandEmojiChanged(raw) =>
+      match BrandEmoji::parse(raw) {
+        Some(emoji) => {
+          let brand : BrandConfig = { ..model.brand, mark: Emoji(emoji), }
+          ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+        }
+        None =>
+          (
+            {
+              ..model,
+              brand_error: Some(
+                "Enter an emoji or short symbol (1 to 8 chars).",
+              ),
+            },
+            [],
+          )
+      }
+    BrandImageSelected(raw) =>
+      match BrandImageUrl::parse(raw) {
+        Some(img) => {
+          let brand : BrandConfig = { ..model.brand, mark: CustomImage(img), }
+          ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+        }
+        None =>
+          (
+            {
+              ..model,
+              brand_error: Some(
+                "Choose a PNG, JPEG, WebP, or GIF image up to 96 KB.",
+              ),
+            },
+            [],
+          )
+      }
+    BrandReset => {
+      let brand = BrandConfig::default()
+      ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
+    }
     PresetChosen(preset) =>
       (model.update_active_mockup(ws => ws.with_preset(preset)), [])
     MinScorecardChosen(score) =>
@@ -1654,6 +1764,8 @@ fn Effect::command(
       @cmd.custom_cmd(_ => store_text(color_scheme_key, scheme.stored()))
     StoreAppearance(appearance) =>
       @cmd.custom_cmd(_ => store_text(appearance_key, appearance.stored()))
+    StoreBrand(brand) =>
+      @cmd.custom_cmd(_ => store_text(brand_key, brand.stored()))
     EndConnection => @cmd.custom_cmd(_ => (connection.stopped)())
   }
 }

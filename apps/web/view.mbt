@@ -299,6 +299,7 @@ pub fn app(
   mac~ : Bool,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
+  brand~ : BrandConfig = BrandConfig::default(),
 ) -> @rabbita.Val[@html.Html] {
   let client = connection.client
   // `rui` gives the command that closes the sheet only to the view of the sidebar.
@@ -313,6 +314,7 @@ pub fn app(
           window=window_size(),
           color_scheme~,
           appearance~,
+          brand~,
         ),
         run_connection(connection, emit),
       )
