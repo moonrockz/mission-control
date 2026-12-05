@@ -29,6 +29,24 @@ pub(all) struct WebRequest {
 }
 
 ///|
+/// Whether `token` copies the issued access code to the clipboard.
+#derive(Eq, Debug)
+pub(all) enum ClipboardOption {
+  CopyToClipboard
+  /// `--no-copy`
+  NoClipboard
+}
+
+///|
+/// `token`: issues a short-lived access code for reconnecting a browser view.
+#derive(Eq, Debug)
+pub(all) struct TokenRequest {
+  instance : @app.InstanceName?
+  clipboard : ClipboardOption
+  format : OutputFormat
+}
+
+///|
 /// `desktop`: opens the UI in a window of the desktop app.
 #derive(Eq, Debug)
 pub(all) struct DesktopRequest {
@@ -166,6 +184,29 @@ fn parse_web(args : ArrayView[String]) -> WebRequest raise UsageError {
 }
 
 ///|
+fn parse_token(args : ArrayView[String]) -> TokenRequest raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut instance = None
+  let mut clipboard = CopyToClipboard
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--no-copy" => {
+        if inline is Some(value) {
+          raise UnexpectedArgument("\{arg}=\{value}")
+        }
+        clipboard = NoClipboard
+      }
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  { instance, clipboard, format, }
+}
+
+///|
 fn parse_desktop(args : ArrayView[String]) -> DesktopRequest raise UsageError {
   let { folder, instance, format, .. } = parse_launch(args, WithFolder)
   { folder, instance, format, }
@@ -257,6 +298,18 @@ pub extend BrowserOption with Eq::{not_equal, equal}
 
 ///|
 pub extend BrowserOption with @debug.Debug::{to_repr}
+
+///|
+pub extend ClipboardOption with Eq::{not_equal, equal}
+
+///|
+pub extend ClipboardOption with @debug.Debug::{to_repr}
+
+///|
+pub extend TokenRequest with Eq::{not_equal, equal}
+
+///|
+pub extend TokenRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend WebRequest with Eq::{not_equal, equal}

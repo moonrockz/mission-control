@@ -297,6 +297,13 @@ impl @command.Launcher for MachineLauncher with fn link(
 }
 
 ///|
+impl @command.Launcher for MachineLauncher with fn code(self, info, surface) {
+  let server = self.server_of(info)
+  let issued = server.code(surface) catch { error => raise call_failure(error) }
+  { code: issued.code, expires_in_seconds: issued.expires_in_seconds, }
+}
+
+///|
 impl @command.Launcher for MachineLauncher with fn call(
   self,
   info,
@@ -363,6 +370,19 @@ impl @command.Launcher for MachineLauncher with fn open_browser(self, link) {
       let home = self.home()
       open_with(commands, command => {
         launch_browser(command, home, self.env_vars, self.platform)
+      })
+    }
+  }
+}
+
+///|
+impl @command.Launcher for MachineLauncher with fn copy_to_clipboard(self, text) {
+  match clipboard_commands(self.platform, self.env_vars) {
+    Err(outcome) => outcome
+    Ok(commands) => {
+      let home = self.home()
+      copy_with(commands, command => {
+        run_clipboard_command(command, text, home, self.env_vars, self.platform)
       })
     }
   }

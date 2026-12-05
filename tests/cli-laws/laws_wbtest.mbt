@@ -366,7 +366,7 @@ fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 19) {
+  match self.pick(0, 20) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -655,6 +655,17 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       let failed = @output.Count::of_length(Array::make(self.pick(3, 20), 0))
       DoctorSummary({ passed, warned, failed, ok: self.pick(4, 2) == 0, })
     }
+    18 =>
+      TokenIssued({
+        instance: self.instance(1),
+        version: self.server_version(2),
+        address: self.address(5),
+        code: "4829-1037",
+        expires_in_seconds: @output.Count::of_length(
+          Array::make(self.pick(6, 50), 0),
+        ),
+        copied: self.pick(7, 2) == 0,
+      })
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }
 }

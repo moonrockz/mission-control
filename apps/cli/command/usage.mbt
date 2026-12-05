@@ -144,6 +144,15 @@ fn options_of(
           format,
         ],
       )
+    Token =>
+      (
+        "",
+        [
+          instance,
+          ("--no-copy", "Do not copy the access code to the clipboard"),
+          format,
+        ],
+      )
     Desktop(Open) => ("[FOLDER]", [instance, format])
     Desktop(Install) =>
       (

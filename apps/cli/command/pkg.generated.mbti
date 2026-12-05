@@ -72,6 +72,16 @@ pub fn BrowserOutcome::equal(Self, Self) -> Bool
 pub fn BrowserOutcome::not_equal(Self, Self) -> Bool
 pub fn BrowserOutcome::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ClipboardOutcome {
+  Copied
+  Skipped(String)
+  NotCopied(String)
+}
+pub fn ClipboardOutcome::equal(Self, Self) -> Bool
+pub fn ClipboardOutcome::not_equal(Self, Self) -> Bool
+pub fn ClipboardOutcome::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 type ExitCode
 pub fn ExitCode::ExitCode(Int32) -> Self raise ExitCodeError
@@ -107,6 +117,15 @@ pub(all) struct Host {
   write : async (Out) -> Unit noraise
   stderr_is_terminal : Bool
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IssuedCode {
+  code : @core.AccessCode
+  expires_in_seconds : Int32
+}
+pub fn IssuedCode::equal(Self, Self) -> Bool
+pub fn IssuedCode::not_equal(Self, Self) -> Bool
+pub fn IssuedCode::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LogEnd {
@@ -192,8 +211,10 @@ pub(open) trait Launcher {
   async fn start_desktop(Self, @app.InstanceName, folder~ : @core.FolderPath?, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure
   async fn running(Self, @app.InstanceName?) -> Array[FoundInstance] raise LaunchFailure
   async fn link(Self, ServerInfo, @app.Surface, @app.ProjectId?) -> String raise LaunchFailure
+  async fn code(Self, ServerInfo, @app.Surface) -> IssuedCode raise LaunchFailure
   async fn call(Self, ServerInfo, String, @json.Json) -> @json.Json raise LaunchFailure
   async fn stop(Self, @app.InstanceName) -> StopOutcome raise LaunchFailure
   async fn serve(Self, @app.InstanceName, @core.PortChoice, ready~ : async (ServerInfo) -> Unit noraise) -> Unit raise LaunchFailure
   async fn open_browser(Self, String) -> BrowserOutcome noraise
+  async fn copy_to_clipboard(Self, String) -> ClipboardOutcome noraise
 }

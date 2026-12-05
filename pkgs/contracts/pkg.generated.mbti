@@ -57,6 +57,7 @@ pub(all) enum Command {
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
   Web
+  Token
   Desktop(DesktopCommand)
   Status
   Stop

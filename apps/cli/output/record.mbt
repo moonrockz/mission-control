@@ -165,6 +165,23 @@ pub(all) struct WebReadyRecord {
 }
 
 ///|
+/// A short-lived access code issued by `mission-control token`.
+#derive(Eq, Debug)
+pub(all) struct TokenIssuedRecord {
+  instance : @app.InstanceName
+  /// The version of the server.
+  version : @contracts.Version
+  /// The address of the server, such as `http://127.0.0.1:3090`.
+  address : @core.ServerAddress
+  /// The formatted 8-digit access code (`XXXX-XXXX`).
+  code : String
+  /// Lifetime of the code in seconds.
+  expires_in_seconds : Count
+  /// True when copied to the system clipboard.
+  copied : Bool
+}
+
+///|
 /// A desktop app that a command started, and the server of its window.
 #derive(Eq, Debug)
 pub(all) struct DesktopStartedRecord {
@@ -343,6 +360,7 @@ pub(all) enum Record {
   Test(TestRecord)
   Setting(SettingRecord)
   WebReady(WebReadyRecord)
+  TokenIssued(TokenIssuedRecord)
   DesktopStarted(DesktopStartedRecord)
   DesktopInstalled(DesktopInstalledRecord)
   ServerStatus(ServerStatusRecord)
@@ -368,6 +386,7 @@ pub(all) enum RecordType {
   TestType
   SettingType
   WebReadyType
+  TokenIssuedType
   DesktopStartedType
   DesktopInstalledType
   ServerStatusType
@@ -392,6 +411,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   TestType,
   SettingType,
   WebReadyType,
+  TokenIssuedType,
   DesktopStartedType,
   DesktopInstalledType,
   ServerStatusType,
@@ -417,6 +437,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     TestType => "test"
     SettingType => "setting"
     WebReadyType => "web.ready"
+    TokenIssuedType => "token.issued"
     DesktopStartedType => "desktop.started"
     DesktopInstalledType => "desktop.installed"
     ServerStatusType => "server.status"
@@ -449,6 +470,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | TestType
     | SettingType
     | WebReadyType
+    | TokenIssuedType
     | DesktopStartedType
     | DesktopInstalledType
     | ServerStatusType
@@ -474,6 +496,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     Test(_) => TestType
     Setting(_) => SettingType
     WebReady(_) => WebReadyType
+    TokenIssued(_) => TokenIssuedType
     DesktopStarted(_) => DesktopStartedType
     DesktopInstalled(_) => DesktopInstalledType
     ServerStatus(_) => ServerStatusType
@@ -547,6 +570,12 @@ pub extend DoctorSummaryRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend DoctorSummaryRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend TokenIssuedRecord with Eq::{not_equal, equal}
+
+///|
+pub extend TokenIssuedRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend Subject with @debug.Debug::{to_repr}

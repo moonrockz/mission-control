@@ -447,6 +447,15 @@ fn decode_record(
         link: f.text("link"),
         project: f.text_opt("project").map(id => f.project_id("project", id)),
       })
+    TokenIssuedType =>
+      TokenIssued({
+        instance: f.instance(),
+        version: f.version(),
+        address: f.address(),
+        code: f.text("code"),
+        expires_in_seconds: f.count("expires_in_seconds"),
+        copied: f.bool("copied"),
+      })
     DesktopStartedType =>
       DesktopStarted({
         instance: f.instance(),
