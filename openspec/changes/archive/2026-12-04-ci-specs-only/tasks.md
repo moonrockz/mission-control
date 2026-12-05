@@ -31,5 +31,5 @@
 
 ## Workflow follow-up
 
-- After the merge, create the ruleset `Protect main` from SCO-10 with `gh api`, and read it back. This changes a setting of the repository, so it needs the approval of the owner.
+- After the merge, create the ruleset `Protect main` from SCO-10 with `gh api`, and read it back. This changes a setting of the repository, so it needs the approval of the owner. Done on 2026-12-04, after the approval and the merge of #59.
 - Archive this change in its own pull request. That pull request is the check for a change of only requirements, and for the ruleset.
