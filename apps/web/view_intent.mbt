@@ -23,12 +23,44 @@ fn live_status_label(status : @app.WireIntentStatus) -> (String, String) {
 }
 
 ///|
+fn live_grade_class(grade : String) -> String {
+  match grade {
+    "A" | "B" => "mc-grade mc-grade-good"
+    "C" => "mc-grade mc-grade-warn"
+    _ => "mc-grade mc-grade-bad"
+  }
+}
+
+///|
+fn live_eval_for(
+  sdlc : @app.WorkspaceSdlc?,
+  item_id : String,
+) -> @app.WireItemEvaluation? {
+  sdlc.bind(s => s.evaluations.iter().find_first(e => e.item_id == item_id))
+}
+
+///|
 fn live_plan_card(
   item : @app.WireIntentItem,
+  eval : @app.WireItemEvaluation?,
   selected : Bool,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let (status_text, status_color) = live_status_label(item.status)
+  let (status_text, status_color) = match eval {
+    Some(ev) =>
+      if ev.gates_passed {
+        ("Rego Gates Passed", "var(--mc-good-fg)")
+      } else {
+        let open = ev.gates.iter().filter(g => !g.passed).count()
+        ("\{open} Rego gate(s) open", "var(--mc-wait-fg)")
+      }
+    None => live_status_label(item.status)
+  }
+  let score_badge = match eval {
+    Some(ev) =>
+      @html.span(class=live_grade_class(ev.grade), "\{ev.grade} · \{ev.score}")
+    None => @html.span(class="mc-pill-good", "Live")
+  }
   let segments = item.packet.documents
     .iter()
     .map(doc => {
@@ -55,7 +87,7 @@ fn live_plan_card(
             ],
             "• CHANGE",
           ),
-          @html.span(class="mc-pill-good", "Live"),
+          score_badge,
         ],
       ),
       @html.div(
@@ -121,6 +153,7 @@ fn live_plan_perspective(
 ) -> @html.Html {
   let selected_item = model.selected_live_intent_item(intent)
   let selected_id = selected_item.map(i => i.id).unwrap_or("")
+  let live_sdlc = model.active_live_sdlc()
   let content = match view {
     Board => {
       let cols = ws
@@ -168,7 +201,14 @@ fn live_plan_perspective(
                 style=["display:flex;flex-direction:column;gap:0.5rem"],
                 cards
                 .iter()
-                .map(item => live_plan_card(item, item.id == selected_id, emit))
+                .map(item => {
+                  live_plan_card(
+                    item,
+                    live_eval_for(live_sdlc, item.id),
+                    item.id == selected_id,
+                    emit,
+                  )
+                })
                 .to_array(),
               ),
             ],
@@ -651,6 +691,55 @@ fn live_review_perspective(
   } else {
     @html.nothing
   }
+  let live_sdlc = model.active_live_sdlc()
+  let item_eval = live_eval_for(live_sdlc, active_item.id)
+  let rego_gate_card = match item_eval {
+    Some(ev) =>
+      @html.div(
+        class="mc-surface-card",
+        style=[
+          "padding:0.75rem;display:flex;flex-direction:column;gap:0.4rem;font-size:0.75rem",
+        ],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center",
+            ],
+            [
+              @html.span(class="mc-kicker", "Scorecard & Rego Gates"),
+              @html.span(
+                class=live_grade_class(ev.grade),
+                "\{ev.grade} · \{ev.score}",
+              ),
+            ],
+          ),
+          @html.fragment(
+            ev.gates
+            .iter()
+            .map(g => {
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;gap:0.35rem",
+                ],
+                [
+                  @html.span(g.name),
+                  @html.span(
+                    class=if g.passed { "mc-pill-good" } else { "mc-pill-warn" },
+                    if g.passed {
+                      "Pass"
+                    } else {
+                      "Open"
+                    },
+                  ),
+                ],
+              )
+            })
+            .to_array(),
+          ),
+        ],
+      )
+    None => @html.nothing
+  }
   let companion = if companion_shown {
     @html.aside(
       class="mc-companion",
@@ -707,6 +796,7 @@ fn live_review_perspective(
             ]),
           ],
         ),
+        rego_gate_card,
         if !intent.diagnostics.is_empty() {
           @html.div(
             class="mc-surface-card",

@@ -173,6 +173,22 @@ pub let add_dictionary_concept : @proton_contract.Command[
 ] = @proton_contract.command("add_dictionary_concept")
 
 ///|
+/// Evaluates live document scorecards and Rego transition gates for one peer
+/// workspace.
+pub let evaluate_workspace_sdlc : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceSdlc,
+] = @proton_contract.command("evaluate_workspace_sdlc")
+
+///|
+/// Persists `.mission-control/workflow.toml` for one peer workspace and
+/// returns the re-evaluated `WorkspaceSdlc`.
+pub let save_workspace_workflow : @proton_contract.Command[
+  SaveWorkspaceWorkflow,
+  WorkspaceSdlc,
+] = @proton_contract.command("save_workspace_workflow")
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -226,6 +242,8 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_workspace_intent.name(),
   list_workspace_dictionary.name(),
   add_dictionary_concept.name(),
+  evaluate_workspace_sdlc.name(),
+  save_workspace_workflow.name(),
   stop_app.name(),
 ]
 

@@ -19,6 +19,8 @@ pub let app_stopping : @proton_contract.Event[Stopping]
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
+pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
+
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
 pub let list_workspace_dictionary : @proton_contract.Command[WorkspaceRef, WorkspaceDictionary]
@@ -38,6 +40,8 @@ pub let project_shown : @proton_contract.Event[ShownProject]
 pub let projects_changed : @proton_contract.Event[Array[Project]]
 
 pub let remove_project : @proton_contract.Command[ProjectId, Project]
+
+pub let save_workspace_workflow : @proton_contract.Command[SaveWorkspaceWorkflow, WorkspaceSdlc]
 
 pub let server_commands : ReadOnlyArray[String]
 
@@ -795,6 +799,19 @@ pub impl @json.FromJson for RevisionIdRule
 pub impl @json.ToJson for RevisionIdRule
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SaveWorkspaceWorkflow {
+  workspace : WorkspaceRef
+  preset : String
+  min_scorecard : Int32
+  require_security_gate : Bool
+}
+pub fn SaveWorkspaceWorkflow::equal(Self, Self) -> Bool
+pub fn SaveWorkspaceWorkflow::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SaveWorkspaceWorkflow::not_equal(Self, Self) -> Bool
+pub fn SaveWorkspaceWorkflow::to_json(Self) -> @json.Json
+pub fn SaveWorkspaceWorkflow::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ShownProject {
   project : ProjectId
   surface : Surface
@@ -1116,6 +1133,34 @@ pub fn WireDictionaryGraph::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireDictionaryGraph
 pub impl @json.ToJson for WireDictionaryGraph
 
+#derive(Eq, @debug.Debug)
+pub(all) struct WireDocumentScorecard {
+  document_path : String
+  score : Int32
+  grade : String
+  findings : ReadOnlyArray[WireScoreFinding]
+}
+pub fn WireDocumentScorecard::equal(Self, Self) -> Bool
+pub fn WireDocumentScorecard::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDocumentScorecard::not_equal(Self, Self) -> Bool
+pub fn WireDocumentScorecard::to_json(Self) -> @json.Json
+pub fn WireDocumentScorecard::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDocumentScorecard
+pub impl @json.ToJson for WireDocumentScorecard
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireGateCheck {
+  name : String
+  source : String
+  passed : Bool
+  detail : String
+}
+pub fn WireGateCheck::equal(Self, Self) -> Bool
+pub fn WireGateCheck::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireGateCheck::not_equal(Self, Self) -> Bool
+pub fn WireGateCheck::to_json(Self) -> @json.Json
+pub fn WireGateCheck::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WireIntentDiagnostic {
   kind : String
@@ -1161,6 +1206,26 @@ pub fn WireIntentStatus::to_json(Self) -> @json.Json
 pub fn WireIntentStatus::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireIntentStatus
 pub impl @json.ToJson for WireIntentStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireItemEvaluation {
+  item_id : String
+  slug : String
+  stage : String
+  score : Int32
+  grade : String
+  next_stage : String?
+  gates_passed : Bool
+  gates : ReadOnlyArray[WireGateCheck]
+  documents : ReadOnlyArray[WireDocumentScorecard]
+}
+pub fn WireItemEvaluation::equal(Self, Self) -> Bool
+pub fn WireItemEvaluation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireItemEvaluation::not_equal(Self, Self) -> Bool
+pub fn WireItemEvaluation::to_json(Self) -> @json.Json
+pub fn WireItemEvaluation::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireItemEvaluation
+pub impl @json.ToJson for WireItemEvaluation
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WirePacketDocument {
@@ -1235,6 +1300,20 @@ pub fn WireScenario::not_equal(Self, Self) -> Bool
 pub fn WireScenario::to_json(Self) -> @json.Json
 pub fn WireScenario::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WireScoreFinding {
+  scorer : String
+  severity : String
+  message : String
+  document_path : String?
+}
+pub fn WireScoreFinding::equal(Self, Self) -> Bool
+pub fn WireScoreFinding::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScoreFinding::not_equal(Self, Self) -> Bool
+pub fn WireScoreFinding::to_json(Self) -> @json.Json
+pub fn WireScoreFinding::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireScoreFinding
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireTaskItem {
   code : String
@@ -1274,6 +1353,19 @@ pub fn WireTermAuditFinding::from_json(@json.Json, @json.DecodeContext) -> Self 
 pub fn WireTermAuditFinding::not_equal(Self, Self) -> Bool
 pub fn WireTermAuditFinding::to_json(Self) -> @json.Json
 pub fn WireTermAuditFinding::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireWorkflowConfig {
+  preset : String
+  min_scorecard : Int32
+  require_security_gate : Bool
+  source_origin : String
+}
+pub fn WireWorkflowConfig::equal(Self, Self) -> Bool
+pub fn WireWorkflowConfig::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireWorkflowConfig::not_equal(Self, Self) -> Bool
+pub fn WireWorkflowConfig::to_json(Self) -> @json.Json
+pub fn WireWorkflowConfig::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Workspace {
@@ -1376,6 +1468,23 @@ pub fn WorkspaceRef::from_json(@json.Json, @json.DecodeContext) -> Self raise @j
 pub fn WorkspaceRef::not_equal(Self, Self) -> Bool
 pub fn WorkspaceRef::to_json(Self) -> @json.Json
 pub fn WorkspaceRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceSdlc {
+  workspace : WorkspaceId
+  rollup_score : Int32
+  rollup_grade : String
+  workflow : WireWorkflowConfig
+  evaluations : ReadOnlyArray[WireItemEvaluation]
+  policy_notes : ReadOnlyArray[String]
+}
+pub fn WorkspaceSdlc::equal(Self, Self) -> Bool
+pub fn WorkspaceSdlc::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceSdlc::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSdlc::to_json(Self) -> @json.Json
+pub fn WorkspaceSdlc::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceSdlc
+pub impl @json.ToJson for WorkspaceSdlc
 
 #derive(Eq, @debug.Debug)
 type WorkspaceSet

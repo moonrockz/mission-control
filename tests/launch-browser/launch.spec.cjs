@@ -354,13 +354,13 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await expect(show).toBeFocused();
 });
 
-test("a user flows across Plan, Build, Review, Back/Forward, and Settings with the Mockup chip", async ({ page, machine }) => {
+test("a user flows across Plan, Build, Review, Back/Forward, and Settings without a Mockup chip", async ({ page, machine }) => {
   const link = machine.link("payments-platform");
   await open(page, link, `#/projects/${machine.projectId("payments-platform")}`);
   await title(page, "payments-platform");
 
-  // The status bar identifies preview mockup data.
-  await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toBeVisible();
+  // The status bar no longer displays a Mockup chip.
+  await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toHaveCount(0);
 
   // Plan perspective opens the floating gate inspector, returns focus on Escape, and switches diagram previews.
   const maskCard = page.getByRole("main").getByRole("button", { name: /mask-card-numbers-in-logs/ });
@@ -805,4 +805,41 @@ test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and pe
   await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Settlement Ledger" })).toBeVisible();
   const savedTtl = fs.readFileSync(path.join(dictDir, "local.ttl"), "utf8");
   expect(savedTtl).toContain("Settlement Ledger");
+});
+
+test("Live scorecards, Rego gates, and persistent workflow.toml work end to end", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("sdlc-live");
+  const chgDir = path.join(repo, "openspec", "changes", "add-payments-gate");
+  fs.mkdirSync(chgDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(chgDir, "proposal.md"),
+    "# Add Payments Gate\n\nEnforce strict verification gates.\n\nIncludes full context.\n",
+  );
+  fs.writeFileSync(
+    path.join(chgDir, "design.md"),
+    "# Design\n\nEvaluated by Rego v1 policy engine.\n\nIncludes architecture details.\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("sdlc-live");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "sdlc-live");
+
+  // Status bar no longer renders a Mockup chip.
+  await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toHaveCount(0);
+
+  // Plan renders live Rego gate status and scorecard grade.
+  await expect(page.getByText("Rego Gates Passed")).toBeVisible();
+  await page.keyboard.press("3");
+  await expect(page.getByText("Scorecard & Rego Gates")).toBeVisible();
+
+  // Changing workflow preset in Settings persists .mission-control/workflow.toml.
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await page.getByRole("button", { name: /Regulated \/ PCI BPMN 2\.0/ }).click();
+  const wfPath = path.join(repo, ".mission-control", "workflow.toml");
+  await expect.poll(() => fs.existsSync(wfPath)).toBe(true);
+  const wfText = fs.readFileSync(wfPath, "utf8");
+  expect(wfText).toContain("regulated-bpmn-v1");
 });

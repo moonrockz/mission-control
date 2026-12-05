@@ -834,6 +834,7 @@ pub struct Model {
   dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
   selected_live_concept : String?
   selected_live_dict_graph : String?
+  sdlc : ReadOnlyArray[(@app.WorkspaceId, SdlcLoad)]
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   primary_sidebar : PrimarySidebar
@@ -871,7 +872,9 @@ pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
 pub fn Model::active_intent_load(Self) -> IntentLoad
 pub fn Model::active_live_dictionary(Self) -> @app.WorkspaceDictionary?
 pub fn Model::active_live_intent(Self) -> @app.WorkspaceIntent?
+pub fn Model::active_live_sdlc(Self) -> @app.WorkspaceSdlc?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
+pub fn Model::active_sdlc_load(Self) -> SdlcLoad
 pub fn Model::active_sources_load(Self) -> SourcesLoad
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
 pub fn Model::active_workspace_value(Self) -> @app.Workspace?
@@ -886,6 +889,7 @@ pub fn Model::open_id(Self) -> @app.ProjectId?
 pub fn Model::open_project(Self) -> @app.Project?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
+pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::sources_load(Self, @app.WorkspaceId) -> SourcesLoad
 pub fn Model::to_repr(Self) -> @debug.Repr
@@ -911,6 +915,8 @@ pub(all) enum Msg {
   LiveConceptAddFailed(@proton_client.ClientFailure)
   LiveConceptSelected(String)
   LiveDictGraphSelected(String?)
+  SdlcEvaluated(@app.WorkspaceId, @app.WorkspaceSdlc)
+  SdlcFailed(@app.WorkspaceId, @proton_client.ClientFailure)
   ProjectShown(@app.ShownProject)
   AppStopping
   HashChanged(Route)
@@ -1186,6 +1192,17 @@ pub fn Score::grade(Self) -> Grade
 pub fn Score::not_equal(Self, Self) -> Bool
 pub fn Score::to_repr(Self) -> @debug.Repr
 pub fn Score::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SdlcLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceSdlc)
+  Failed(String)
+}
+pub fn SdlcLoad::equal(Self, Self) -> Bool
+pub fn SdlcLoad::not_equal(Self, Self) -> Bool
+pub fn SdlcLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SecondarySidebar {

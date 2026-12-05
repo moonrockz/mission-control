@@ -147,6 +147,8 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_workspace_intent, App::list_workspace_intent),
   on(@app.list_workspace_dictionary, App::list_workspace_dictionary),
   on(@app.add_dictionary_concept, App::add_dictionary_concept),
+  on(@app.evaluate_workspace_sdlc, App::evaluate_workspace_sdlc),
+  on(@app.save_workspace_workflow, App::save_workspace_workflow),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 
@@ -597,6 +599,84 @@ async fn App::add_dictionary_concept(
       raise Refusal("Failed writing local dictionary Turtle: \{reason_of(err)}")
   }
   self.list_workspace_dictionary(request.workspace)
+}
+
+///|
+/// Evaluates live document scorecards and Rego v1 transition gates for one peer
+/// workspace using its live OpenSpec intent, Data Dictionary, and workflow config.
+async fn App::evaluate_workspace_sdlc(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.WorkspaceSdlc raise Refusal {
+  let ws_root = self.resolve_workspace_root(target)
+  let intent = answer(
+    @core.inspect_workspace_intent(target.workspace, ws_root),
+    self.machine,
+  )
+  let dict = self.list_workspace_dictionary(target)
+  answer(
+    @core.inspect_workspace_sdlc(target.workspace, ws_root, intent, dict),
+    self.machine,
+  )
+}
+
+///|
+/// Validates and persists `.mission-control/workflow.toml` inside the workspace
+/// root under symlink containment, then returns the freshly evaluated `WorkspaceSdlc`.
+async fn App::save_workspace_workflow(
+  self : App,
+  request : @app.SaveWorkspaceWorkflow,
+) -> @app.WorkspaceSdlc raise Refusal {
+  let ws_root = self.resolve_workspace_root(request.workspace)
+  let real_root = match self.machine.real_path(ws_root) {
+    Resolved(r) => r
+    Missing =>
+      raise Refusal("Workspace folder is missing: \{ws_root.to_string()}.")
+    TimedOut =>
+      raise Refusal(
+        "Timed out resolving workspace folder: \{ws_root.to_string()}.",
+      )
+    Failed(reason) =>
+      raise Refusal("Cannot access workspace folder: \{reason}.")
+  }
+  let toml = @core.serialize_workflow_toml(
+    preset=request.preset,
+    min_scorecard=request.min_scorecard,
+    require_security_gate=request.require_security_gate,
+  ) catch {
+    err => raise Refusal(err.message())
+  }
+  let mc_tp = @app.TreePath(".mission-control") catch {
+    _ => abort(".mission-control is a valid TreePath")
+  }
+  let wf_tp = @app.TreePath(".mission-control/workflow.toml") catch {
+    _ => abort(".mission-control/workflow.toml is a valid TreePath")
+  }
+  let mc_dir = ws_root.join_tree(mc_tp)
+  let wf_file = ws_root.join_tree(wf_tp)
+  ensure_folder(mc_dir.to_string()) catch {
+    err =>
+      raise Refusal(
+        "Could not create .mission-control folder: \{reason_of(err)}",
+      )
+  }
+  match self.machine.real_path(mc_dir) {
+    Resolved(real_mc) =>
+      if !real_root.contains(real_mc) {
+        raise Refusal(
+          "Refused to write outside workspace root: .mission-control escapes workspace.",
+        )
+      }
+    Missing | TimedOut | Failed(_) =>
+      raise Refusal("Could not verify canonical path of .mission-control.")
+  }
+  write_private(wf_file.to_string(), toml) catch {
+    err =>
+      raise Refusal(
+        "Failed writing .mission-control/workflow.toml: \{reason_of(err)}",
+      )
+  }
+  self.evaluate_workspace_sdlc(request.workspace)
 }
 
 ///|

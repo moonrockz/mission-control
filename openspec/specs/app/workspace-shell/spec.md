@@ -185,3 +185,10 @@ WHEN the active workspace changes to a populated workspace or the user opens Set
 #### Scenario: Loading, error, empty mounts, and no open workspace states
 - **WHEN** `list_workspace_sources` is loading, fails with a server error, returns zero configured mounts, or no workspace is open
 - **THEN** Settings -> `Mounts & Workspaces` renders the matching loading notice, error message, `mission-control.toml` mount example, or open-a-project guidance
+
+### Requirement: Live status bar without Mockup chip
+The UI SHALL render the bottom status bar with live connection state, instance badge (when non-stable), surface label, and server version without displaying a `Mockup` chip.
+
+#### Scenario: Status bar omits Mockup chip
+- **WHEN** a user opens Mission Control in a browser
+- **THEN** the status bar shows connection status, surface label, and version, and does not show a `Mockup` chip

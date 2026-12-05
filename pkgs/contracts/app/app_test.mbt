@@ -689,7 +689,7 @@ test "names of the commands and events" {
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
     "list_workspace_intent", "list_workspace_dictionary", "add_dictionary_concept",
-    "stop_app",
+    "evaluate_workspace_sdlc", "save_workspace_workflow", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -703,6 +703,8 @@ test "names of the commands and events" {
   assert_eq(@app.list_workspace_intent.name(), "list_workspace_intent")
   assert_eq(@app.list_workspace_dictionary.name(), "list_workspace_dictionary")
   assert_eq(@app.add_dictionary_concept.name(), "add_dictionary_concept")
+  assert_eq(@app.evaluate_workspace_sdlc.name(), "evaluate_workspace_sdlc")
+  assert_eq(@app.save_workspace_workflow.name(), "save_workspace_workflow")
   assert_eq(@app.stop_app.name(), "stop_app")
   assert_eq(@app.choose_folder.name(), "choose_folder")
   assert_eq(@app.projects_changed.name(), "projects_changed")
@@ -1071,4 +1073,68 @@ test "workspace dictionary reply and add request round-trip through JSON" {
     @json.parse(req.to_json().stringify()),
   )
   assert_eq(req_decoded, req)
+}
+
+///|
+test "workspace sdlc reply and save workflow request round-trip through JSON" {
+  let reply : @app.WorkspaceSdlc = {
+    workspace: main_ws_id(),
+    rollup_score: 92,
+    rollup_grade: "A",
+    workflow: {
+      preset: "openspec-sdlc-v1",
+      min_scorecard: 85,
+      require_security_gate: false,
+      source_origin: ".mission-control/workflow.toml",
+    },
+    evaluations: [
+      {
+        item_id: "urn:mc:intent:audit-11111111",
+        slug: "audit",
+        stage: "implement",
+        score: 92,
+        grade: "A",
+        next_stage: Some("verify"),
+        gates_passed: true,
+        gates: [
+          {
+            name: "Scorecard Floor",
+            source: "Rego",
+            passed: true,
+            detail: "92 >= 85",
+          },
+        ],
+        documents: [
+          {
+            document_path: "openspec/changes/audit/proposal.md",
+            score: 92,
+            grade: "A",
+            findings: [
+              {
+                scorer: "structural",
+                severity: "info",
+                message: "All sections present",
+                document_path: Some("openspec/changes/audit/proposal.md"),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    policy_notes: ["Evaluated with Rego v1 package mc.gates"],
+  }
+  let decoded : @app.WorkspaceSdlc = @json.from_json(
+    @json.parse(reply.to_json().stringify()),
+  )
+  assert_eq(decoded, reply)
+  let save_req : @app.SaveWorkspaceWorkflow = {
+    workspace: { project: research_id(), workspace: main_ws_id(), },
+    preset: "regulated-bpmn-v1",
+    min_scorecard: 90,
+    require_security_gate: true,
+  }
+  let save_decoded : @app.SaveWorkspaceWorkflow = @json.from_json(
+    @json.parse(save_req.to_json().stringify()),
+  )
+  assert_eq(save_decoded, save_req)
 }

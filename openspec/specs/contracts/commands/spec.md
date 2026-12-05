@@ -61,7 +61,7 @@ WHEN the CLI calls an app command, the server SHALL use the same definition, the
 - **THEN** both give the same message
 
 ### Requirement: Shared app commands
-The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange, including workspace commands (`list_workspaces`, `open_workspace`, `list_workspace_sources`, `list_workspace_intent`, `list_workspace_dictionary`, and `add_dictionary_concept`) and the `workspaces_changed` event. Each definition SHALL have a name, and a request type with a reply type or a payload type.
+The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange, including workspace commands (`list_workspaces`, `open_workspace`, `list_workspace_sources`, `list_workspace_intent`, `list_workspace_dictionary`, `add_dictionary_concept`, `evaluate_workspace_sdlc`, and `save_workspace_workflow`) and the `workspaces_changed` event. Each definition SHALL have a name, and a request type with a reply type or a payload type.
 
 #### Scenario: JSON form
 - **WHEN** the server writes a reply as JSON and the UI reads it
@@ -85,4 +85,8 @@ The contracts SHALL give one typed definition of each command and each event tha
 
 #### Scenario: Workspace dictionary reply round-trip
 - **WHEN** the server encodes a `WorkspaceDictionary` reply containing named graphs, SKOS concepts, audit findings, and problems as JSON and the UI decodes it
+- **THEN** the decoded value equals the server value
+
+#### Scenario: Workspace SDLC reply round-trip
+- **WHEN** the server encodes a `WorkspaceSdlc` reply containing rollup score, workflow configuration, document scorecards, and Rego gate checks as JSON and the UI decodes it
 - **THEN** the decoded value equals the server value

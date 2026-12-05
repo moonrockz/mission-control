@@ -180,8 +180,19 @@ fn shell_top_bar(
   let crumb = match model.open_project() {
     Some(project) => {
       let ws = model.active_mockup()
-      let score = ws.rollup_score()
-      let grade = score.grade()
+      let (score_val, grade_str, grade_cls) = match model.active_live_sdlc() {
+        Some(sdlc) if !sdlc.evaluations.is_empty() =>
+          (
+            sdlc.rollup_score,
+            sdlc.rollup_grade,
+            live_grade_class(sdlc.rollup_grade),
+          )
+        _ => {
+          let sc = ws.rollup_score()
+          let gr = sc.grade()
+          (sc.value(), gr.label(), grade_class(gr))
+        }
+      }
       let title_text = project.title.to_string()
       let workspace_pill = match model.active_workspace_value() {
         Some(active_ws) => {
@@ -226,9 +237,9 @@ fn shell_top_bar(
           workspace_pill,
           if model.has_perspectives() {
             @html.span(
-              class=grade_class(grade),
-              title="Preview workspace rollup scorecard: Grade \{grade.label()} (\{score.value()}/100)",
-              grade.label(),
+              class=grade_cls,
+              title="Workspace rollup scorecard: Grade \{grade_str} (\{score_val}/100)",
+              grade_str,
             )
           } else {
             @html.nothing

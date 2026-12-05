@@ -1538,11 +1538,6 @@ fn status_bar(model : Model) -> @html.Html {
         ],
       ),
       instance,
-      @html.span(
-        class="mc-mockup-chip",
-        title="Workspace flows, scorecards, and studio views use local preview data over the live project list.",
-        "Mockup",
-      ),
       @html.span(style=["flex:1"], @html.nothing),
       @html.span(surface_text(model.surface)),
       version,

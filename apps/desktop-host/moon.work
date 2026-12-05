@@ -4,5 +4,6 @@ members = [
   "../../pkgs/contracts",
   "../../pkgs/intent",
   "../../pkgs/rdf",
+  "../../pkgs/rego",
   "../../pkgs/server",
 ]

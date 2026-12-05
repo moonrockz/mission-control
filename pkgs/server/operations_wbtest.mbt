@@ -1257,3 +1257,75 @@ async test "list_workspace_dictionary and add_dictionary_concept persist Turtle 
     })
   })
 }
+
+///|
+async test "evaluate_workspace_sdlc and save_workspace_workflow evaluate Rego gates and persist workflow.toml" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("live-sdlc")
+    let chg_dir = below(
+      below(below(ws_dir, "openspec"), "changes"),
+      "add-audit",
+    )
+    @fs.mkdir(below(ws_dir, "openspec"))
+    @fs.mkdir(below(below(ws_dir, "openspec"), "changes"))
+    @fs.mkdir(chg_dir)
+    @fs.write_file(
+      below(chg_dir, "proposal.md"),
+      "# Add Audit\n\nRecord every event cleanly.\n\nDetails line.\n",
+    )
+    @fs.write_file(
+      below(chg_dir, "design.md"),
+      "# Design\n\nPure event log.\n\nDetails line.\n",
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("live-sdlc"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let ws_ref : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let eval1 : @app.WorkspaceSdlc = @json.from_json(
+        app.call(@app.evaluate_workspace_sdlc.name(), ws_ref.to_json()),
+      )
+      assert_eq(eval1.rollup_score, 100)
+      assert_eq(eval1.rollup_grade, "A")
+      assert_eq(eval1.evaluations.length(), 1)
+      assert_true(eval1.evaluations[0].gates_passed)
+
+      // Persist workflow.toml with regulated preset and floor 92.
+      let save_req : @app.SaveWorkspaceWorkflow = {
+        workspace: ws_ref,
+        preset: "regulated-bpmn-v1",
+        min_scorecard: 92,
+        require_security_gate: true,
+      }
+      let eval2 : @app.WorkspaceSdlc = @json.from_json(
+        app.call(@app.save_workspace_workflow.name(), save_req.to_json()),
+      )
+      assert_eq(eval2.workflow.preset, "regulated-bpmn-v1")
+      assert_eq(eval2.workflow.min_scorecard, 92)
+      assert_true(eval2.workflow.require_security_gate)
+      assert_true(
+        @fs.exists(below(below(ws_dir, ".mission-control"), "workflow.toml")),
+      )
+    })
+  })
+}

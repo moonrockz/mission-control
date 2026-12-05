@@ -225,6 +225,22 @@ pub extend DictionaryLoad with Eq::{equal, not_equal}
 pub extend DictionaryLoad with @debug.Debug::{to_repr}
 
 ///|
+/// Live DocumentScorer and Rego SDLC gate evaluation state for one workspace.
+#derive(Eq, Debug)
+pub(all) enum SdlcLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceSdlc)
+  Failed(String)
+}
+
+///|
+pub extend SdlcLoad with Eq::{equal, not_equal}
+
+///|
+pub extend SdlcLoad with @debug.Debug::{to_repr}
+
+///|
 /// The typed location parsed from the URL hash fragment.
 #derive(Eq, Debug)
 pub(all) enum Route {
@@ -289,6 +305,8 @@ pub struct Model {
   selected_live_concept : String?
   /// Active live dictionary named graph ID filter (`None` = All graphs).
   selected_live_dict_graph : String?
+  /// Live DocumentScorer & Rego SDLC gate evaluation per workspace ID.
+  sdlc : ReadOnlyArray[(@app.WorkspaceId, SdlcLoad)]
   /// Multi-workspace projects whose nested workspace list is collapsed in the sidebar.
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
@@ -393,6 +411,7 @@ pub fn Model::Model(
     dictionaries: [],
     selected_live_concept: None,
     selected_live_dict_graph: None,
+    sdlc: [],
     collapsed_projects: [],
     dialog: NoDialog,
     primary_sidebar,
@@ -715,6 +734,79 @@ fn Model::with_dictionary_load(
 }
 
 ///|
+/// Returns the live SDLC evaluation loading state for one workspace ID.
+pub fn Model::sdlc_load(self : Model, id : @app.WorkspaceId) -> SdlcLoad {
+  match self.sdlc.iter().find_first(pair => pair.0 == id) {
+    Some((_, load)) => load
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live SDLC evaluation loading state for the active workspace.
+pub fn Model::active_sdlc_load(self : Model) -> SdlcLoad {
+  match self.active_workspace_value() {
+    Some(ws) => self.sdlc_load(ws.id)
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live `WorkspaceSdlc` of the active workspace when loaded.
+pub fn Model::active_live_sdlc(self : Model) -> @app.WorkspaceSdlc? {
+  match self.active_sdlc_load() {
+    Ready(eval) => Some(eval)
+    _ => None
+  }
+}
+
+///|
+/// Builds a `PersistWorkspaceWorkflow` server call when connected with an active
+/// populated workspace so Settings workflow changes save to `.mission-control/workflow.toml`.
+fn Model::persist_workflow_effect(self : Model) -> Array[Effect] {
+  guard self.connection is Connected else { return [] }
+  match (self.open_id(), self.active_workspace_value()) {
+    (Some(project_id), Some(active_ws)) => {
+      let ws = self.active_mockup()
+      [
+        Call(
+          PersistWorkspaceWorkflow({
+            workspace: { project: project_id, workspace: active_ws.id, },
+            preset: ws.preset().id(),
+            min_scorecard: ws.min_scorecard().value(),
+            require_security_gate: ws.has_security_gate(),
+          }),
+        ),
+      ]
+    }
+    _ => []
+  }
+}
+
+///|
+/// Updates or inserts the live SDLC loading state purely.
+fn Model::with_sdlc_load(
+  self : Model,
+  id : @app.WorkspaceId,
+  load : SdlcLoad,
+) -> Model {
+  let mut replaced = false
+  let next : Array[(@app.WorkspaceId, SdlcLoad)] = []
+  for pair in self.sdlc {
+    if pair.0 == id {
+      next.push((id, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((id, load))
+  }
+  { ..self, sdlc: ReadOnlyArray::from_array(next), }
+}
+
+///|
 /// Returns the isolated mockup workspace for the currently open project, or the
 /// default seed when no project-specific edits exist yet.
 pub fn Model::active_mockup(self : Model) -> MockupWorkspace {
@@ -884,6 +976,10 @@ pub(all) enum Msg {
   LiveConceptSelected(String)
   /// Filters live dictionary concepts by named graph ID (`None` = All).
   LiveDictGraphSelected(String?)
+  /// The server returned live DocumentScorer & Rego SDLC evaluation for one workspace.
+  SdlcEvaluated(@app.WorkspaceId, @app.WorkspaceSdlc)
+  /// Evaluating workspace SDLC failed on the server.
+  SdlcFailed(@app.WorkspaceId, @proton_client.ClientFailure)
   /// A program asks the views of one kind to show a project.
   ProjectShown(@app.ShownProject)
   /// The server stops.
@@ -1055,6 +1151,8 @@ priv enum ServerCall {
   ReadWorkspaceIntent(@app.WorkspaceRef)
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   CreateDictionaryConcept(@app.AddDictionaryConcept)
+  EvaluateWorkspaceSdlc(@app.WorkspaceRef)
+  PersistWorkspaceWorkflow(@app.SaveWorkspaceWorkflow)
   Add(String)
   /// Records that the user opens the project.
   RecordOpen(@app.ProjectId)
@@ -1190,6 +1288,20 @@ fn ServerCall::start(
         },
         error => send(LiveConceptAddFailed(error)),
       )
+    EvaluateWorkspaceSdlc(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.evaluate_workspace_sdlc,
+        ws_ref,
+        eval => send(SdlcEvaluated(ws_ref.workspace, eval)),
+        error => send(SdlcFailed(ws_ref.workspace, error)),
+      )
+    PersistWorkspaceWorkflow(req) =>
+      client.invoke_with_callbacks(
+        @app.save_workspace_workflow,
+        req,
+        eval => send(SdlcEvaluated(req.workspace.workspace, eval)),
+        error => send(SdlcFailed(req.workspace.workspace, error)),
+      )
     Add(path) =>
       client.invoke_with_callbacks(
         @app.add_project,
@@ -1321,8 +1433,29 @@ fn Model::ensure_dictionary(
 }
 
 ///|
-/// Ensures composed sources, live canonical intent, and live RDF dictionary for
-/// `(project_id, workspace_id)` are requested when connected and the project is listed.
+fn Model::ensure_sdlc(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.find(project_id) is Some(_) else {
+    return (self, [])
+  }
+  let call : Effect = Call(
+    EvaluateWorkspaceSdlc({ project: project_id, workspace: workspace_id, }),
+  )
+  match self.sdlc_load(workspace_id) {
+    Ready(_) if !force => (self, [])
+    Ready(_) => (self, [call])
+    Loading if !force => (self, [])
+    _ => (self.with_sdlc_load(workspace_id, Loading), [call])
+  }
+}
+
+///|
+/// Ensures composed sources, live canonical intent, live RDF dictionary, and
+/// live SDLC scorecards/Rego gates are requested for `(project_id, workspace_id)`.
 fn Model::ensure_sources(
   self : Model,
   project_id : @app.ProjectId,
@@ -1354,7 +1487,13 @@ fn Model::ensure_sources(
     force~,
   )
   effects.append(dict_effects)
-  (after_dict, effects)
+  let (after_sdlc, sdlc_effects) = after_dict.ensure_sdlc(
+    project_id,
+    workspace_id,
+    force~,
+  )
+  effects.append(sdlc_effects)
+  (after_sdlc, effects)
 }
 
 ///|
@@ -1891,6 +2030,36 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, selected_live_concept: Some(iri), }, [])
     LiveDictGraphSelected(graph_id) =>
       ({ ..model, selected_live_dict_graph: graph_id, }, [])
+    SdlcEvaluated(workspace, eval) => {
+      let updated = model.with_sdlc_load(workspace, Ready(eval))
+      let hydrated = if eval.workflow.source_origin != "default" &&
+        updated.active_workspace_value().map(w => w.id) == Some(workspace) {
+        let preset : WorkflowPreset = match eval.workflow.preset {
+          "regulated-bpmn-v1" => RegulatedBpmnV1
+          "lightweight-rfc-v1" => LightweightRfcV1
+          "custom-file" => CustomProjectFile
+          _ => OpenSpecSdlcV1
+        }
+        let score = Score::clamped(eval.workflow.min_scorecard)
+        updated.update_active_mockup(ws => {
+          let w1 = ws.with_preset(preset).with_min_scorecard(score)
+          if w1.has_security_gate() != eval.workflow.require_security_gate {
+            w1.toggle_security_gate()
+          } else {
+            w1
+          }
+        })
+      } else {
+        updated
+      }
+      (hydrated, [])
+    }
+    SdlcFailed(workspace, failure) =>
+      if model.connection is Connected {
+        (model.with_sdlc_load(workspace, Failed(failure_text(failure))), [])
+      } else {
+        (model, [])
+      }
     ProjectShown({ project, surface, }) =>
       if surface == model.surface {
         // The program that asks for it also records it.
@@ -2389,10 +2558,16 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let brand = BrandConfig::default()
       ({ ..model, brand, brand_error: None, }, [StoreBrand(brand)])
     }
-    PresetChosen(preset) =>
-      (model.update_active_mockup(ws => ws.with_preset(preset)), [])
-    MinScorecardChosen(score) =>
-      (model.update_active_mockup(ws => ws.with_min_scorecard(score)), [])
+    PresetChosen(preset) => {
+      let next = model.update_active_mockup(ws => ws.with_preset(preset))
+      let effects = next.persist_workflow_effect()
+      (next, effects)
+    }
+    MinScorecardChosen(score) => {
+      let next = model.update_active_mockup(ws => ws.with_min_scorecard(score))
+      let effects = next.persist_workflow_effect()
+      (next, effects)
+    }
     StudioDiagramChosen(studio_diagram) =>
       (
         model.update_active_mockup(ws => ws.with_studio_diagram(studio_diagram)),
@@ -2412,8 +2587,11 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       )
     StudioSourceEdited(source) =>
       (model.update_active_mockup(ws => ws.with_studio_source(source)), [])
-    ToggleSecurityGate =>
-      (model.update_active_mockup(ws => ws.toggle_security_gate()), [])
+    ToggleSecurityGate => {
+      let next = model.update_active_mockup(ws => ws.toggle_security_gate())
+      let effects = next.persist_workflow_effect()
+      (next, effects)
+    }
     ColorSchemeChosen(color_scheme) =>
       ({ ..model, color_scheme, }, [StoreColorScheme(color_scheme)])
     AppearanceChosen(appearance) =>
