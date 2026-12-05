@@ -346,6 +346,10 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   /// Currently focused live intent item ID (when live OpenSpec items are loaded).
   selected_live_intent : String?
+  /// Whether the live Change & Gate Inspector sheet is open in Plan or Build.
+  live_inspector_open : Bool
+  /// Triggering card/row DOM element ID for focus restoration when closing the live inspector.
+  live_inspector_trigger : String?
   /// Whether Review is focused on an active change packet or Main Specifications.
   live_review_target : LiveReviewTarget
   /// Currently selected 0-based document index inside the focused live reading packet.
@@ -477,6 +481,8 @@ pub fn Model::Model(
     sources: [],
     intents: [],
     selected_live_intent: None,
+    live_inspector_open: false,
+    live_inspector_trigger: None,
     live_review_target: ActiveChangePacket,
     selected_live_doc: 0,
     review_change_picker_open: false,
@@ -1080,6 +1086,12 @@ pub(all) enum Msg {
   IntentFailed(@app.WorkspaceId, String)
   /// Selects one live OpenSpec intent item by ID.
   LiveIntentSelected(String)
+  /// Selects a live OpenSpec change and opens the live Change & Gate Inspector sheet.
+  LiveIntentOpened(String, String)
+  /// Closes the live Change & Gate Inspector sheet and restores focus to its trigger.
+  CloseLiveInspector
+  /// Jumps directly from a live change or artifact into the Review reading packet.
+  LivePacketOpened(String, Int32)
   /// Selects a 0-based document index inside the active live reading packet.
   LiveDocSelected(Int32)
   /// Selects a 0-based live main specification and switches to Review.
@@ -1377,6 +1389,7 @@ pub extend ServerCall with @debug.Debug::{to_repr}
 pub(all) enum FocusTarget {
   PerspectiveTab(Perspective)
   WorkflowItemTrigger(Perspective, PlanView, WorkflowItemId)
+  LiveItemTrigger(String)
 }
 
 ///|
@@ -1392,6 +1405,7 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     PerspectiveTab(perspective) => perspective.tab_id()
     WorkflowItemTrigger(perspective, plan_view, item_id) =>
       workflow_item_trigger_id(perspective, plan_view, item_id)
+    LiveItemTrigger(trigger_id) => trigger_id
   }
 }
 
@@ -1682,6 +1696,8 @@ fn Model::show(
     route: resolved_route,
     settings: Closed,
     diagram_overlay: None,
+    live_inspector_open: false,
+    live_inspector_trigger: None,
     history,
   }
   let (next, ws_effects) = next.ensure_workspaces(id, force=true)
@@ -1735,6 +1751,8 @@ fn Model::show_workspace(
     route: next_route,
     settings: Closed,
     diagram_overlay: None,
+    live_inspector_open: false,
+    live_inspector_trigger: None,
     history,
   }
   let (next, ws_effects) = if self.open_id() != Some(project_id) {
@@ -1813,6 +1831,8 @@ fn Model::apply_history(
     knowledge_view: target.knowledge_view,
     settings: Closed,
     diagram_overlay: None,
+    live_inspector_open: false,
+    live_inspector_trigger: None,
     history: next_history,
   }
   let effects : Array[Effect] = []
@@ -1918,6 +1938,8 @@ fn Model::end(
       notice: None,
       diagram_overlay: None,
       sidebar_hover: None,
+      live_inspector_open: false,
+      live_inspector_trigger: None,
     },
     effects,
   )
@@ -1994,7 +2016,17 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       let base = self.update_active_mockup(ws => ws.close_inspector())
       let target : NavTarget = { ..base.nav_target(), perspective, }
       let history = base.history.push(target)
-      ({ ..base, perspective, settings: Closed, history, }, [])
+      (
+        {
+          ..base,
+          perspective,
+          settings: Closed,
+          live_inspector_open: false,
+          live_inspector_trigger: None,
+          history,
+        },
+        [],
+      )
     }
     NavigateBack =>
       match self.history.go_back() {
@@ -2017,6 +2049,8 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
           settings: Open(initial_tab),
           diagram_overlay: None,
           sidebar_hover: None,
+          live_inspector_open: false,
+          live_inspector_trigger: None,
         },
         [FocusSettingsBack],
       )
@@ -2330,6 +2364,24 @@ fn record_client_diagnostic(
           summary="Selected change \{item_id}",
         ),
       )
+    LiveIntentOpened(item_id, _) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Info,
+          name="ui.open_live_inspector",
+          summary="Opened change inspector for \{item_id}",
+        ),
+      )
+    LivePacketOpened(item_id, doc_idx) =>
+      Some(
+        next.diagnostics.record_client(
+          source=ClientAction,
+          severity=Info,
+          name="ui.open_live_packet",
+          summary="Opened Review packet for \{item_id} (doc #\{doc_idx + 1})",
+        ),
+      )
     LiveSpecOpened(doc_idx) =>
       Some(
         next.diagnostics.record_client(
@@ -2478,6 +2530,55 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         },
         [],
       )
+    LiveIntentOpened(item_id, trigger_id) =>
+      (
+        {
+          ..model,
+          selected_live_intent: Some(item_id),
+          live_inspector_open: true,
+          live_inspector_trigger: Some(trigger_id),
+          live_review_target: ActiveChangePacket,
+          selected_live_doc: 0,
+          review_change_picker_open: false,
+          review_change_query: "",
+        },
+        [],
+      )
+    CloseLiveInspector => {
+      guard model.live_inspector_open else { (model, []) }
+      let focus_effect : Effect = match model.live_inspector_trigger {
+        Some(trigger_id) => Focus(LiveItemTrigger(trigger_id))
+        None => KeepFocus
+      }
+      (
+        { ..model, live_inspector_open: false, live_inspector_trigger: None, },
+        [focus_effect],
+      )
+    }
+    LivePacketOpened(item_id, doc_idx) => {
+      let target : NavTarget = { ..model.nav_target(), perspective: Review, }
+      let history = if model.perspective != Review {
+        model.history.push(target)
+      } else {
+        model.history
+      }
+      (
+        {
+          ..model,
+          selected_live_intent: Some(item_id),
+          live_review_target: ActiveChangePacket,
+          selected_live_doc: doc_idx,
+          live_inspector_open: false,
+          live_inspector_trigger: None,
+          review_change_picker_open: false,
+          review_change_query: "",
+          perspective: Review,
+          settings: Closed,
+          history,
+        },
+        [],
+      )
+    }
     LiveDocSelected(doc_idx) => ({ ..model, selected_live_doc: doc_idx, }, [])
     LiveSpecOpened(doc_idx) =>
       (
@@ -2485,6 +2586,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           ..model,
           live_review_target: MainSpecifications,
           selected_live_doc: doc_idx,
+          live_inspector_open: false,
+          live_inspector_trigger: None,
           review_change_picker_open: false,
           review_change_query: "",
           perspective: Review,
@@ -2593,6 +2696,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         route: resolved_route,
         settings: Closed,
         diagram_overlay: None,
+        live_inspector_open: false,
+        live_inspector_trigger: None,
         history,
       }
       let effects : Array[Effect] = []
@@ -3087,6 +3192,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         diagram_overlay: None,
         brand_error: None,
         sidebar_hover: None,
+        live_inspector_open: false,
+        live_inspector_trigger: None,
       }
       if tab == Mounts {
         let (next, src_effects) = base.ensure_active_sources(force=true)

@@ -36,6 +36,7 @@ fn plan_diagram_card(
   live_intent~ : @app.WorkspaceIntent? = None,
   live_sdlc~ : @app.WorkspaceSdlc? = None,
   selected_live_id~ : String? = None,
+  live_inspector_open~ : Bool = false,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   let stages = @state.workflow_stages_for_live(ws, live_sdlc)
@@ -105,15 +106,29 @@ fn plan_diagram_card(
             .iter()
             .find_first(i => @state.live_stage_of(i.stage) == stage.id) {
             Some(item) => {
+              let diagram_view : @state.PlanView = if is_bpmn {
+                Bpmn
+              } else {
+                StateMachine
+              }
+              let trigger_id = @state.live_item_trigger_id(
+                Plan,
+                diagram_view,
+                item.id,
+              )
               let is_selected = active_stage_id == Some(stage.id)
+              let is_expanded = is_selected && live_inspector_open
               @html.button(
+                id=trigger_id,
                 class=if is_selected {
                   "mc-chip-btn active"
                 } else {
                   "mc-chip-btn"
                 },
-                attrs=@html.Attrs::build().aria_pressed(is_selected.to_string()),
-                on_click=emit(@state.LiveIntentSelected(item.id)),
+                attrs=@html.Attrs::build().aria_expanded(
+                  is_expanded.to_string(),
+                ),
+                on_click=emit(@state.LiveIntentOpened(item.id, trigger_id)),
                 "\{stage.id.label()} (\{count_in})",
               )
             }
@@ -380,6 +395,7 @@ fn live_plan_card(
   item : @app.WireIntentItem,
   eval : @app.WireItemEvaluation?,
   selected : Bool,
+  inspector_open : Bool,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   let (status_text, status_color) = match eval {
@@ -410,10 +426,13 @@ fn live_plan_card(
       )
     })
     .to_array()
+  let trigger_id = @state.live_item_trigger_id(Plan, Board, item.id)
+  let is_expanded = selected && inspector_open
   @html.button(
+    id=trigger_id,
     class=if selected { "mc-zen-card selected" } else { "mc-zen-card" },
-    attrs=@html.Attrs::build().aria_pressed(selected.to_string()),
-    on_click=emit(@state.LiveIntentSelected(item.id)),
+    attrs=@html.Attrs::build().aria_expanded(is_expanded.to_string()),
+    on_click=emit(@state.LiveIntentOpened(item.id, trigger_id)),
     [
       @html.div(
         style=[
@@ -625,6 +644,7 @@ pub fn live_view(
                     item,
                     @state.live_eval_for(live_sdlc, item.id),
                     item.id == selected_id,
+                    model.live_inspector_open,
                     emit,
                   )
                 })
@@ -692,6 +712,7 @@ pub fn live_view(
         live_intent=Some(intent),
         live_sdlc~,
         selected_live_id=selected_item.map(i => i.id),
+        live_inspector_open=model.live_inspector_open,
         emit,
       )
     Bpmn =>
@@ -702,6 +723,7 @@ pub fn live_view(
         live_intent=Some(intent),
         live_sdlc~,
         selected_live_id=selected_item.map(i => i.id),
+        live_inspector_open=model.live_inspector_open,
         emit,
       )
   }

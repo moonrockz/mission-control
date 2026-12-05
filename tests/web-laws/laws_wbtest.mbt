@@ -817,3 +817,81 @@ test "law: ReconnectDraft OTP typing, paste, and backspace preserve 8-digit inva
     seed=2026120509UL,
   )
 }
+
+///|
+#derive(Debug)
+priv struct DiagLogCase {
+  capacity : Int32
+  events : Int32
+}
+
+///|
+impl @quickcheck.Arbitrary for DiagLogCase with fn arbitrary(size, state) {
+  let (cap_raw, ev_raw) : (UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  {
+    capacity: (cap_raw % 25U).reinterpret_as_int() + 1,
+    events: (ev_raw % 60U).reinterpret_as_int(),
+  }
+}
+
+///|
+impl @shrink.Shrink for DiagLogCase with fn shrink(self) {
+  let out : Array[DiagLogCase] = []
+  if self.capacity > 1 {
+    out.push({ ..self, capacity: self.capacity - 1, })
+  }
+  if self.events > 0 {
+    out.push({ ..self, events: self.events - 1, })
+  }
+  out.iter()
+}
+
+///|
+test "law: ClientDiagnosticLog preserves bounded capacity, contiguous monotonic IDs, and summary length" {
+  @expect.for_all(
+    (case_ : DiagLogCase) => {
+      let mut log = @state.ClientDiagnosticLog::empty(capacity=case_.capacity)
+      let long_summary = "x".repeat(300)
+      for i in 0..<case_.events {
+        log = log.record(
+          timestamp_ms=(i + 1).to_int64() * 10L,
+          source=ClientAction,
+          severity=Info,
+          name="action.\{i}",
+          summary=if i % 3 == 0 { long_summary } else { "short \{i}" },
+        )
+      }
+      let entries = log.entries()
+      let expected_len = if case_.events > case_.capacity {
+        case_.capacity
+      } else {
+        case_.events
+      }
+      let mut monotonic = true
+      let mut truncated_ok = true
+      for i in 0..<entries.length() {
+        if i > 0 && entries[i].id != entries[i - 1].id + 1L {
+          monotonic = false
+        }
+        if entries[i].summary.iter().count() > 241 {
+          truncated_ok = false
+        }
+      }
+      @expect.expect_all(s => {
+        s
+        .expect(entries.length(), label="bounded entry count")
+        .to_equal(expected_len)
+        s.expect(monotonic, label="contiguous monotonic IDs").to_be_true()
+        s
+        .expect(truncated_ok, label="summaries stay bounded <= 241 chars")
+        .to_be_true()
+      })
+    },
+    count=120,
+    max_size=12,
+    max_shrinks=20,
+    seed=2026120510UL,
+  )
+}

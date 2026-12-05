@@ -61,6 +61,8 @@ pub fn kb_documents() -> ReadOnlyArray[KbDocument]
 
 pub fn live_eval_for(@app.WorkspaceSdlc?, String) -> @app.WireItemEvaluation?
 
+pub fn live_item_trigger_id(Perspective, PlanView, String) -> String
+
 pub fn live_preset_title(String) -> String
 
 pub fn live_stage_of(String) -> StageId
@@ -738,6 +740,7 @@ pub fn ExtraArtifactInput::to_repr(Self) -> @debug.Repr
 pub(all) enum FocusTarget {
   PerspectiveTab(Perspective)
   WorkflowItemTrigger(Perspective, PlanView, WorkflowItemId)
+  LiveItemTrigger(String)
 }
 pub fn FocusTarget::equal(Self, Self) -> Bool
 pub fn FocusTarget::id(Self) -> String
@@ -989,6 +992,8 @@ pub struct Model {
   sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)]
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   selected_live_intent : String?
+  live_inspector_open : Bool
+  live_inspector_trigger : String?
   live_review_target : LiveReviewTarget
   selected_live_doc : Int32
   review_change_picker_open : Bool
@@ -1082,6 +1087,9 @@ pub(all) enum Msg {
   IntentListed(@app.WorkspaceId, @app.WorkspaceIntent)
   IntentFailed(@app.WorkspaceId, String)
   LiveIntentSelected(String)
+  LiveIntentOpened(String, String)
+  CloseLiveInspector
+  LivePacketOpened(String, Int32)
   LiveDocSelected(Int32)
   LiveSpecOpened(Int32)
   ReviewChangePickerToggled

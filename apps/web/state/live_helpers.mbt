@@ -95,3 +95,37 @@ pub fn workspace_primary_label(workspace : @app.Workspace) -> String {
     Unversioned => workspace.name.to_string()
   }
 }
+
+///|
+/// Deterministic DOM element ID for a live change card, stage chip, or pipeline
+/// row so closing the live Change & Gate Inspector restores focus accurately.
+pub fn live_item_trigger_id(
+  perspective : Perspective,
+  plan_view : PlanView,
+  item_id : String,
+) -> String {
+  let scope = match perspective {
+    Plan =>
+      match plan_view {
+        Board => "plan-board"
+        StateMachine => "plan-state"
+        Bpmn => "plan-bpmn"
+      }
+    Build => "build"
+    Review => "review"
+    Knowledge => "knowledge"
+  }
+  let safe = StringBuilder()
+  for ch in item_id {
+    if (ch >= 'a' && ch <= 'z') ||
+      (ch >= 'A' && ch <= 'Z') ||
+      (ch >= '0' && ch <= '9') ||
+      ch == '-' ||
+      ch == '_' {
+      safe.write_char(ch)
+    } else {
+      safe.write_char('-')
+    }
+  }
+  "live-trigger-\{scope}-\{safe.to_string()}"
+}

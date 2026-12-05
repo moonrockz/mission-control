@@ -1399,3 +1399,70 @@ test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-
   await expect(renamedWrap).toHaveCount(0);
   await expect(page.locator(".mc-ws-pill").first()).not.toContainText("feat/ui-renamed");
 });
+
+test("clicking live OpenSpec changes in Plan and Build opens Change & Gate Inspector and jumps to Review with Back history", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("live-nav-demo");
+  const changeDir = path.join(repo, "openspec", "changes", "add-live-nav");
+  fs.mkdirSync(changeDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    "# Live Navigation Proposal\n\nVerify clicking changes opens the live Change & Gate Inspector.\n",
+  );
+  fs.writeFileSync(
+    path.join(changeDir, "design.md"),
+    "# Live Navigation Design\n\nUNIQUE_DESIGN_SENTINEL_CONTENT for jumping straight to design.md.\n",
+  );
+  fs.writeFileSync(
+    path.join(changeDir, "tasks.md"),
+    "# Tasks\n\n- [x] 1.1 Wire live inspector\n- [ ] 1.2 Add E2E check\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("live-nav-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "live-nav-demo");
+
+  // Plan Board: clicking the live change card opens the Change & Gate Inspector.
+  const card = page.locator(".mc-zen-card", { hasText: "Live Navigation Proposal" });
+  await expect(card).toBeVisible();
+  const cardId = await card.getAttribute("id");
+  await card.click();
+
+  const inspector = page.getByRole("complementary", { name: "Change and gate inspector" });
+  await expect(inspector).toBeVisible();
+  await expect(inspector).toContainText("Live Navigation Proposal");
+  await expect(inspector).toContainText("Rego Transition Gates");
+  await expect(inspector).toContainText("1/2 complete");
+
+  // Escape dismisses the inspector and returns focus to the triggering card.
+  await page.keyboard.press("Escape");
+  await expect(inspector).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? "")).toBe(cardId);
+
+  // Re-clicking the same already-selected card re-opens the inspector.
+  await card.click();
+  await expect(inspector).toBeVisible();
+
+  // Clicking Design inside the inspector jumps directly to Review at design.md with Back history.
+  await inspector.getByRole("button", { name: /Design/ }).click();
+  await expect(inspector).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("main")).toContainText("UNIQUE_DESIGN_SENTINEL_CONTENT");
+
+  // Back returns cleanly to Plan.
+  await page.getByRole("button", { name: "Navigate Back" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
+
+  // Build pipeline row also opens the live inspector and jumps to Review via primary button.
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
+  const pipeRow = page.locator(".mc-pipe-row", { hasText: "Live Navigation Proposal" });
+  await expect(pipeRow).toBeVisible();
+  await pipeRow.click();
+  await expect(inspector).toBeVisible();
+  await inspector.getByRole("button", { name: "Open Reading & Review Packet →" }).click();
+  await expect(inspector).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("main")).toContainText("Verify clicking changes opens the live Change & Gate Inspector.");
+});

@@ -212,13 +212,17 @@ pub fn live_view(
               item.status,
             )
             let selected = item.id == selected_id
+            let trigger_id = @state.live_item_trigger_id(Build, Board, item.id)
+            let is_expanded = selected && model.live_inspector_open
             @html.button(
+              id=trigger_id,
               class=if selected {
                 "mc-pipe-row selected"
               } else {
                 "mc-pipe-row"
               },
-              on_click=emit(@state.LiveIntentSelected(item.id)),
+              attrs=@html.Attrs::build().aria_expanded(is_expanded.to_string()),
+              on_click=emit(@state.LiveIntentOpened(item.id, trigger_id)),
               [
                 @html.span(
                   style=[
