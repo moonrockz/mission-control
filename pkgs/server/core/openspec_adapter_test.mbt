@@ -178,3 +178,45 @@ test "inspect_workspace_intent traverses openspec/ and skips symlink escapes" {
   assert_eq(wire.diagnostics.length(), 1)
   assert_eq(wire.diagnostics[0].kind, "parse_problem:symlink_escape")
 }
+
+///|
+test "OpenSpecIntentAdapter replaces generic headings with slug/domain titles and orders reading packets canonically" {
+  let adapter = @core.OpenSpecIntentAdapter()
+  // Deliberately pass files out of canonical order with generic H1 titles.
+  let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath(
+        "openspec/changes/add-extension-packages/specs/extensions/extension-packages/spec.md",
+      ),
+      "# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: Package descriptor\nA descriptor SHALL declare package metadata.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/add-extension-packages/tasks.md"),
+      "# Tasks\n\n- [x] 1.1 Add schema\n- [ ] 1.2 Wire loader\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/add-extension-packages/design.md"),
+      "# Design\n\nPackage format design notes.\n",
+    ),
+    (
+      @intent.DocumentPath(
+        "openspec/changes/add-extension-packages/proposal.md",
+      ),
+      "# Proposal\n\n## Why\nBundle multi-file extensions.\n",
+    ),
+  ]
+  let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", docs)
+  assert_eq(proj.items().length(), 1)
+  let item = proj.items()[0]
+  assert_eq(item.title().as_str(), "Add Extension Packages")
+  let packet_docs = item.packet().documents()
+  assert_eq(packet_docs.length(), 4)
+  assert_eq(packet_docs[0].role(), Proposal)
+  assert_eq(packet_docs[0].title().as_str(), "Add Extension Packages")
+  assert_eq(packet_docs[1].role(), Design)
+  assert_eq(packet_docs[1].title().as_str(), "Design: Add Extension Packages")
+  assert_eq(packet_docs[2].role(), SpecDelta)
+  assert_eq(packet_docs[2].title().as_str(), "Extensions / Extension Packages")
+  assert_eq(packet_docs[3].role(), Tasks)
+  assert_eq(packet_docs[3].title().as_str(), "Tasks: Add Extension Packages")
+}
