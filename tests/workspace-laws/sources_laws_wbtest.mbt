@@ -534,10 +534,35 @@ test "law: WorkspaceSources wire DTO round-trips losslessly through JSON" {
       let origin = @app.ConfigOrigin::ConfigOrigin(
         "/code/payments/mission-control.toml",
       )
-      let problem : @app.SourceProblem = match pick(input.problem_idx, 4) {
+      let problem : @app.SourceProblem = match pick(input.problem_idx, 9) {
         0 => ConfigReadFailed(origin~, reason="read timed out")
         1 => ConfigParseFailed(origin~, reason="unexpected token")
         2 => ConfigTooLarge(origin~)
+        3 => InvalidBundleEntry(origin~, name="fx", reason="path is required")
+        4 =>
+          InvalidDiscoverySetting(
+            origin~,
+            key="okf_scan",
+            reason="expected true or false",
+          )
+        5 =>
+          DiscoveryLimitReached(
+            strategy=@app.StrategyId::okf_scan(),
+            container=Workspace,
+            limit=Folders(8192),
+          )
+        6 =>
+          DiscoveryLimitReached(
+            strategy=@app.StrategyId::okf_scan(),
+            container=Workspace,
+            limit=Depth(32),
+          )
+        7 =>
+          DiscoveryLimitReached(
+            strategy=@app.StrategyId::legacy(),
+            container=Workspace,
+            limit=Names(64),
+          )
         _ => InvalidMountName(origin~, name="Bad Name", rule=InvalidStart)
       }
       let location : @app.InTreeLocation = if input.root_location {

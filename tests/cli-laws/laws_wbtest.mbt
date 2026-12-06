@@ -619,10 +619,39 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       let origin = @app.ConfigOrigin("/code/payments/mission-control.toml") catch {
         _ => panic()
       }
-      let problem : @app.SourceProblem = match self.pick(2, 4) {
+      let container : @app.BundleContainer = if self.pick(4, 2) == 0 {
+        Workspace
+      } else {
+        Mount(
+          @app.SourceId("urn:mc:src:org-kb-0a1b2c3d") catch {
+            _ => panic()
+          },
+        )
+      }
+      let strategy = match self.pick(5, 3) {
+        0 => @app.StrategyId::declared()
+        1 => @app.StrategyId::okf_scan()
+        _ => @app.StrategyId::legacy()
+      }
+      let problem : @app.SourceProblem = match self.pick(2, 8) {
         0 => ConfigReadFailed(origin~, reason=self.text(3))
         1 => ConfigParseFailed(origin~, reason=self.text(3))
         2 => ConfigTooLarge(origin~)
+        3 => InvalidBundleEntry(origin~, name="fx", reason=self.text(3))
+        4 =>
+          InvalidDiscoverySetting(origin~, key="okf_scan", reason=self.text(3))
+        5 =>
+          DiscoveryLimitReached(
+            strategy~,
+            container~,
+            limit=match self.pick(3, 3) {
+              0 => Folders(8192)
+              1 => Depth(32)
+              _ => Names(64)
+            },
+          )
+        6 =>
+          DiscoveryScopeUnreadable(strategy~, container~, reason=self.text(3))
         _ =>
           InvalidMountName(
             origin~,
