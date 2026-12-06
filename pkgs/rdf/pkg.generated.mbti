@@ -10,6 +10,8 @@ pub fn concept_to_quads(SkosConcept) -> Array[Quad]
 
 pub fn extract_skos_concepts(Dataset) -> ReadOnlyArray[SkosConcept]
 
+pub fn extract_vocabulary_terms(Dataset) -> ReadOnlyArray[VocabularyTerm]
+
 pub fn parse_jsonld(String, graph? : GraphName) -> Dataset raise JsonLdParseError
 
 pub fn parse_jsonld_full(String, GraphName, Iri?, ContextDocuments, expand_context? : String) -> Dataset raise JsonLdParseError
@@ -164,8 +166,18 @@ pub fn Iri::compare(Self, Self) -> Int32
 pub fn Iri::equal(Self, Self) -> Bool
 pub fn Iri::hash_combine(Self, Hasher) -> Unit
 pub fn Iri::not_equal(Self, Self) -> Bool
+pub fn Iri::owl_annotation_property() -> Self
+pub fn Iri::owl_class() -> Self
+pub fn Iri::owl_datatype_property() -> Self
 pub fn Iri::owl_deprecated() -> Self
+pub fn Iri::owl_object_property() -> Self
+pub fn Iri::rdf_property() -> Self
 pub fn Iri::rdf_type() -> Self
+pub fn Iri::rdfs_class() -> Self
+pub fn Iri::rdfs_comment() -> Self
+pub fn Iri::rdfs_label() -> Self
+pub fn Iri::rdfs_sub_class_of() -> Self
+pub fn Iri::rdfs_sub_property_of() -> Self
 pub fn Iri::sh_datatype() -> Self
 pub fn Iri::sh_max_length() -> Self
 pub fn Iri::sh_message() -> Self
@@ -312,6 +324,18 @@ pub fn Subject::hash_combine(Self, Hasher) -> Unit
 pub fn Subject::not_equal(Self, Self) -> Bool
 pub fn Subject::to_repr(Self) -> @debug.Repr
 
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum TermKind {
+  Concept
+  Class
+  Property
+}
+pub fn TermKind::compare(Self, Self) -> Int32
+pub fn TermKind::equal(Self, Self) -> Bool
+pub fn TermKind::not_equal(Self, Self) -> Bool
+pub fn TermKind::to_repr(Self) -> @debug.Repr
+pub impl Show for TermKind
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct Triple {
   // private fields
@@ -325,6 +349,28 @@ pub fn Triple::object(Self) -> ObjectTerm
 pub fn Triple::predicate(Self) -> Iri
 pub fn Triple::subject(Self) -> Subject
 pub fn Triple::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct VocabularyTerm {
+  // private fields
+}
+pub fn VocabularyTerm::VocabularyTerm(iri~ : Iri, graph? : GraphName, kind~ : TermKind, label~ : String, definition? : String, alt_labels? : Array[String], hidden_labels? : Array[String], deprecated? : Bool, broader? : Array[Iri], narrower? : Array[Iri], related? : Array[Iri], constraints? : Array[ShaclConstraint], quads? : Array[Quad]) -> Self
+pub fn VocabularyTerm::alt_labels(Self) -> ReadOnlyArray[String]
+pub fn VocabularyTerm::broader(Self) -> ReadOnlyArray[Iri]
+pub fn VocabularyTerm::constraints(Self) -> ReadOnlyArray[ShaclConstraint]
+pub fn VocabularyTerm::definition(Self) -> String
+pub fn VocabularyTerm::deprecated(Self) -> Bool
+pub fn VocabularyTerm::equal(Self, Self) -> Bool
+pub fn VocabularyTerm::graph(Self) -> GraphName
+pub fn VocabularyTerm::hidden_labels(Self) -> ReadOnlyArray[String]
+pub fn VocabularyTerm::iri(Self) -> Iri
+pub fn VocabularyTerm::kind(Self) -> TermKind
+pub fn VocabularyTerm::label(Self) -> String
+pub fn VocabularyTerm::narrower(Self) -> ReadOnlyArray[Iri]
+pub fn VocabularyTerm::not_equal(Self, Self) -> Bool
+pub fn VocabularyTerm::related(Self) -> ReadOnlyArray[Iri]
+pub fn VocabularyTerm::to_quads(Self) -> ReadOnlyArray[Quad]
+pub fn VocabularyTerm::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

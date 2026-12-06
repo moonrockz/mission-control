@@ -225,6 +225,66 @@ pub fn Iri::sh_message() -> Iri {
 }
 
 ///|
+/// Standard `owl:Class` IRI.
+pub fn Iri::owl_class() -> Iri {
+  { value: "http://www.w3.org/2002/07/owl#Class", }
+}
+
+///|
+/// Standard `rdfs:Class` IRI.
+pub fn Iri::rdfs_class() -> Iri {
+  { value: "http://www.w3.org/2000/01/rdf-schema#Class", }
+}
+
+///|
+/// Standard `rdf:Property` IRI.
+pub fn Iri::rdf_property() -> Iri {
+  { value: "http://www.w3.org/1999/02/22-rdf-syntax-ns#Property", }
+}
+
+///|
+/// Standard `owl:ObjectProperty` IRI.
+pub fn Iri::owl_object_property() -> Iri {
+  { value: "http://www.w3.org/2002/07/owl#ObjectProperty", }
+}
+
+///|
+/// Standard `owl:DatatypeProperty` IRI.
+pub fn Iri::owl_datatype_property() -> Iri {
+  { value: "http://www.w3.org/2002/07/owl#DatatypeProperty", }
+}
+
+///|
+/// Standard `owl:AnnotationProperty` IRI.
+pub fn Iri::owl_annotation_property() -> Iri {
+  { value: "http://www.w3.org/2002/07/owl#AnnotationProperty", }
+}
+
+///|
+/// Standard `rdfs:label` IRI.
+pub fn Iri::rdfs_label() -> Iri {
+  { value: "http://www.w3.org/2000/01/rdf-schema#label", }
+}
+
+///|
+/// Standard `rdfs:comment` IRI.
+pub fn Iri::rdfs_comment() -> Iri {
+  { value: "http://www.w3.org/2000/01/rdf-schema#comment", }
+}
+
+///|
+/// Standard `rdfs:subClassOf` IRI.
+pub fn Iri::rdfs_sub_class_of() -> Iri {
+  { value: "http://www.w3.org/2000/01/rdf-schema#subClassOf", }
+}
+
+///|
+/// Standard `rdfs:subPropertyOf` IRI.
+pub fn Iri::rdfs_sub_property_of() -> Iri {
+  { value: "http://www.w3.org/2000/01/rdf-schema#subPropertyOf", }
+}
+
+///|
 /// Standard default namespace prefixes for SKOS, SHACL, OWL, RDF, and XSD.
 pub fn standard_prefixes() -> Array[(String, Iri)] {
   [

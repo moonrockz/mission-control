@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF
+    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+    xmlns:owl="http://www.w3.org/2002/07/owl#"
+    xmlns:skos="http://www.w3.org/2004/02/skos/core#"
+    xml:base="https://example.org/fibo/">
+  <owl:Class rdf:about="https://example.org/fibo/MonetaryAmount">
+    <rdfs:label xml:lang="en">monetary amount</rdfs:label>
+    <skos:definition xml:lang="en">An amount of money in one currency.</skos:definition>
+  </owl:Class>
+  <owl:Class rdf:about="https://example.org/fibo/CurrencyAmount">
+    <rdfs:label xml:lang="de">Währungsbetrag</rdfs:label>
+    <rdfs:label xml:lang="en">currency amount</rdfs:label>
+    <skos:definition xml:lang="en">A monetary amount with a currency.</skos:definition>
+    <rdfs:subClassOf rdf:resource="https://example.org/fibo/MonetaryAmount"/>
+    <rdfs:subClassOf>
+      <owl:Restriction>
+        <owl:onProperty rdf:resource="https://example.org/fibo/hasCurrency"/>
+        <owl:someValuesFrom rdf:resource="https://example.org/fibo/Currency"/>
+      </owl:Restriction>
+    </rdfs:subClassOf>
+  </owl:Class>
+  <owl:ObjectProperty rdf:about="https://example.org/fibo/hasCurrency">
+    <rdfs:label xml:lang="en">has currency</rdfs:label>
+    <rdfs:domain rdf:resource="https://example.org/fibo/CurrencyAmount"/>
+  </owl:ObjectProperty>
+</rdf:RDF>

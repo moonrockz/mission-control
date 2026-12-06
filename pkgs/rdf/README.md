@@ -39,6 +39,21 @@ let dataset = @rdf.parse_rdf(
 - A UTF-8 byte order mark (U+FEFF) at the start of a Turtle-family or JSON-LD document has no effect.
 - A TriG, N-Quads or JSON-LD graph name can be a blank node. The dataset keeps it as `GraphName::BlankGraph`.
 
+## Vocabulary terms
+
+`extract_vocabulary_terms(dataset)` projects SKOS, RDFS and OWL terms. It gives one `VocabularyTerm` for each IRI subject in each graph. A blank node subject gives no term. The result is ordered by graph, then by IRI, in character order.
+
+- A subject is a term when it has the type `skos:Concept`, `owl:Class`, `rdfs:Class`, `rdf:Property`, `owl:ObjectProperty`, `owl:DatatypeProperty` or `owl:AnnotationProperty`, or when it has a `skos:prefLabel`.
+- The `kind` is `Concept`, `Class` or `Property`. When a subject has types of more than one kind, `Concept` wins over `Class`, and `Class` wins over `Property`. A subject with only a `skos:prefLabel` is a `Concept`.
+- The label comes from `skos:prefLabel`, then `rdfs:label`, then the local name of the IRI. The local name is the part after the last `#`, or else after the last `/`.
+- The definition comes from `skos:definition`, then `rdfs:comment`.
+- When a field has values in more than one language, the projection takes the `en` value, then the value with no language tag, then the first value in dataset order.
+- `broader` has the IRI objects of `skos:broader`, `rdfs:subClassOf` and `rdfs:subPropertyOf`, in first-seen order. It has no duplicates and no blank node objects.
+- `narrower`, `related`, `alt_labels`, `hidden_labels`, `deprecated` and `constraints` follow `SkosConcept`.
+- `to_quads` gives the quads of the source dataset that have the term as subject, in its graph, with their original predicates.
+
+`extract_skos_concepts` and `SkosConcept` do not change.
+
 ## Specifications and conformance
 
 Each reader follows the W3C Recommendation of its format:
