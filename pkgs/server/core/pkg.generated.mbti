@@ -16,6 +16,8 @@ pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.Worksp
 
 pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem]) -> Inquiry[DomainWorkspaceSources]
 
+pub fn default_bundle_strategies() -> BundleDiscoveryStrategies
+
 pub fn default_document_scorers() -> Array[&DocumentScorer]
 
 pub fn default_intent_adapters() -> Array[&@intent.IntentAdapter]
@@ -413,6 +415,7 @@ pub(all) struct DiscoveryPlan {
 }
 pub fn DiscoveryPlan::default() -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DiscoveryProblem {
   LimitReached(limit~ : Int32)
   ScopeUnreadable(reason~ : String)
@@ -817,6 +820,13 @@ pub(all) enum Observation {
 pub fn Observation::equal(Self, Self) -> Bool
 pub fn Observation::not_equal(Self, Self) -> Bool
 pub fn Observation::to_repr(Self) -> @debug.Repr
+
+pub(all) struct OkfScanStrategy {
+}
+pub fn OkfScanStrategy::OkfScanStrategy() -> Self
+pub fn OkfScanStrategy::discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+pub fn OkfScanStrategy::id(Self) -> @app.StrategyId
+pub impl BundleDiscoveryStrategy for OkfScanStrategy
 
 pub struct OkfSourceAdapter {
 }

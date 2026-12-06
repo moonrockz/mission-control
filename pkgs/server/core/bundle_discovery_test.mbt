@@ -80,6 +80,9 @@ fn[T] run_discovery_inquiry(
   on_look~ : (@core.FolderPath) -> @core.Looked = _ => Missing,
   on_names~ : (@core.FolderPath) -> @core.Listing = _ => Entries([]),
   on_read~ : (@core.FolderPath) -> @core.FileText = _ => Missing,
+  on_real_path~ : (@core.FolderPath) -> @core.RealPathAnswer = path => {
+    Resolved(path)
+  },
   reads~ : Array[String] = [],
 ) -> T {
   let mut step = inquiry
@@ -93,7 +96,7 @@ fn[T] run_discovery_inquiry(
         reads.push(path.to_string())
         step = next(on_read(path))
       }
-      RealPath(path, next) => step = next(Resolved(path))
+      RealPath(path, next) => step = next(on_real_path(path))
     }
   }
   panic()
@@ -265,4 +268,202 @@ test "legacy reports an unreadable scope" {
     fail("expected ScopeUnreadable")
   }
   assert_eq(reason, "denied")
+}
+
+///|
+const OKF_INDEX : String = "---\nokf_version: \"0.3\"\n---\n"
+
+///|
+/// A fake tree where `okf` lists the folders with an OKF `index.md`.
+/// `dirs` lists every folder. Names come from the folder list.
+fn fake_tree(
+  dirs : Array[String],
+  okf : Array[String],
+) -> (
+  (@core.FolderPath) -> @core.Looked,
+  (@core.FolderPath) -> @core.Listing,
+  (@core.FolderPath) -> @core.FileText,
+) {
+  let look = fn(path : @core.FolderPath) -> @core.Looked {
+    if dirs.contains(path.to_string()) {
+      @core.Looked::Folder
+    } else {
+      @core.Looked::Missing
+    }
+  }
+  let names = fn(path : @core.FolderPath) -> @core.Listing {
+    let text = path.to_string()
+    let prefix = if text == "/w" { "/w/" } else { text + "/" }
+    let children : Array[String] = []
+    for dir in dirs {
+      if dir.has_prefix(prefix) {
+        let rest = dir[prefix.length():].to_owned()
+        if !rest.contains("/") {
+          children.push(rest)
+        }
+      }
+    }
+    @core.Listing::Entries(ReadOnlyArray::from_array(children))
+  }
+  let read = fn(path : @core.FolderPath) -> @core.FileText {
+    let text = path.to_string()
+    if text.has_suffix("/index.md") &&
+      okf.contains(text[:text.length() - 9].to_owned()) {
+      @core.FileText::Found(OKF_INDEX)
+    } else {
+      @core.FileText::Missing
+    }
+  }
+  (look, names, read)
+}
+
+///|
+test "okf-scan finds nested OKF bundles at depth" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let okf = [
+    "/w/kb/bundles/morphir/morphir-cli", "/w/kb/bundles/morphir/morphir-ir",
+  ]
+  let (look, names, read) = fake_tree(
+    ["/w/kb", "/w/kb/bundles", "/w/kb/bundles/morphir"] + okf,
+    okf,
+  )
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=look,
+    on_names=names,
+    on_read=read,
+  )
+  assert_eq(candidate_keys(result), [
+    "kb/bundles/morphir/morphir-cli@okf-scan", "kb/bundles/morphir/morphir-ir@okf-scan",
+  ])
+  assert_eq(result.problems.length(), 0)
+}
+
+///|
+test "okf-scan does not report an OKF bundle inside an OKF bundle" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let okf = ["/w/kb/finance", "/w/kb/finance/fx"]
+  let (look, names, read) = fake_tree(
+    ["/w/kb", "/w/kb/finance", "/w/kb/finance/fx"],
+    okf,
+  )
+  let reads : Array[String] = []
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=look,
+    on_names=names,
+    on_read=read,
+    reads~,
+  )
+  assert_eq(candidate_keys(result), ["kb/finance@okf-scan"])
+  assert_false(reads.contains("/w/kb/finance/fx/index.md"))
+}
+
+///|
+test "okf-scan skips hidden and build folders" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let okf = ["/w/.git/x", "/w/node_modules/x", "/w/_build/x", "/w/target/x"]
+  let (look, names, read) = fake_tree(
+    ["/w/.git", "/w/node_modules", "/w/_build", "/w/target"] + okf,
+    okf,
+  )
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=look,
+    on_names=names,
+    on_read=read,
+  )
+  assert_eq(result.candidates.length(), 0)
+}
+
+///|
+test "okf-scan does not follow a link out of the scope" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let etc = @core.FolderPath::FolderPath("/etc", Linux)
+  let (look, names, _) = fake_tree(["/w/kb", "/w/kb/linked"], [])
+  let reads : Array[String] = []
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=look,
+    on_names=names,
+    on_read=path => {
+      if path.to_string().has_prefix("/etc") {
+        Found(OKF_INDEX)
+      } else {
+        Missing
+      }
+    },
+    on_real_path=path => {
+      if path.to_string() == "/w/kb/linked" {
+        Resolved(etc)
+      } else {
+        Resolved(path)
+      }
+    },
+    reads~,
+  )
+  assert_eq(result.candidates.length(), 0)
+  assert_false(reads.any(r => r.has_prefix("/etc")))
+}
+
+///|
+test "okf-scan keeps candidates when the folder limit is reached" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let dirs = ["/w/a"]
+  for i in 0..<8200 {
+    dirs.push("/w/b\{i}")
+  }
+  let (look, names, read) = fake_tree(dirs, ["/w/a"])
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=look,
+    on_names=names,
+    on_read=read,
+  )
+  assert_eq(candidate_keys(result), ["a@okf-scan"])
+  assert_eq(result.problems, [LimitReached(limit=8192)])
+}
+
+///|
+test "okf-scan reports the depth limit once" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let dirs : Array[String] = []
+  let mut path = "/w"
+  for i in 0..<34 {
+    path = path + "/d\{i}"
+    dirs.push(path)
+  }
+  let (look, names, read) = fake_tree(dirs, [path])
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=look,
+    on_names=names,
+    on_read=read,
+  )
+  assert_eq(result.candidates.length(), 0)
+  assert_eq(result.problems, [LimitReached(limit=32)])
+}
+
+///|
+test "okf-scan reports an unreadable root and ignores a missing one" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let failed = run_discovery_inquiry(strategy.discover(discovery_scope()), on_names=_ => {
+    Failed("denied")
+  })
+  assert_eq(failed.problems, [ScopeUnreadable(reason="denied")])
+  let missing = run_discovery_inquiry(strategy.discover(discovery_scope()), on_real_path=_ => {
+    Missing
+  })
+  assert_eq(missing.problems.length(), 0)
+  assert_eq(missing.candidates.length(), 0)
+}
+
+///|
+test "default list order" {
+  let ids = @core.default_bundle_strategies()
+    .all()
+    .iter()
+    .map(s => s.id().to_string())
+    .collect()
+  assert_eq(ids, ["declared", "okf-scan", "legacy"])
 }

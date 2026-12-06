@@ -24,6 +24,7 @@ pub(all) struct BundleCandidate {
 
 ///|
 /// A problem that stops a strategy from searching a scope completely.
+#derive(Eq, Debug)
 pub(all) enum DiscoveryProblem {
   LimitReached(limit~ : Int32)
   ScopeUnreadable(reason~ : String)
@@ -296,7 +297,238 @@ fn strip_comment(text : String) -> String {
 }
 
 ///|
+/// The deepest folder level that the `okf-scan` strategy enters. The scope root has depth 0.
+let okf_scan_depth_limit : Int32 = 32
+
+///|
+/// The most folders that the `okf-scan` strategy visits in one scope.
+let okf_scan_folder_limit : Int32 = 8192
+
+///|
+/// Strategy `okf-scan`: walks the scope and reports each folder with an OKF `index.md`.
+pub(all) struct OkfScanStrategy {}
+
+///|
+/// Builds the `okf-scan` strategy.
+pub fn OkfScanStrategy::OkfScanStrategy() -> OkfScanStrategy {
+  OkfScanStrategy::{ }
+}
+
+///|
+pub impl BundleDiscoveryStrategy for OkfScanStrategy with fn id(_) {
+  @app.StrategyId::okf_scan()
+}
+
+///|
+/// The state of one `okf-scan` walk.
+priv struct ScanState {
+  found : Array[BundleCandidate]
+  problems : Array[DiscoveryProblem]
+  mut visited : Int32
+  mut stopped : Bool
+}
+
+///|
+pub impl BundleDiscoveryStrategy for OkfScanStrategy with fn discover(_, scope) {
+  let state : ScanState = {
+    found: [],
+    problems: [],
+    visited: 0,
+    stopped: false,
+  }
+  scan_folder(scope, [], state).map(_ => {
+    candidates: ReadOnlyArray::from_array(state.found),
+    problems: ReadOnlyArray::from_array(state.problems),
+  })
+}
+
+///|
+/// True when a folder name is hidden or is a build or dependency folder.
+fn is_skipped_folder(name : String) -> Bool {
+  name.has_prefix(".") ||
+  name == "node_modules" ||
+  name == "_build" ||
+  name == "target"
+}
+
+///|
+/// Orders names by character, not by length first, so the walk order is the same on each target.
+fn compare_names(a : String, b : String) -> Int32 {
+  let left = a.to_array()
+  let right = b.to_array()
+  let shared = if left.length() < right.length() {
+    left.length()
+  } else {
+    right.length()
+  }
+  for i in 0..<shared {
+    if left[i] != right[i] {
+      return if left[i].to_int() < right[i].to_int() { -1 } else { 1 }
+    }
+  }
+  left.length() - right.length()
+}
+
+///|
+/// True when `path` is the scope root or is below it.
+fn is_within(root : FolderPath, path : FolderPath) -> Bool {
+  let root_key = root.canonical_key()
+  let path_key = path.canonical_key()
+  if path_key == root_key {
+    return true
+  }
+  let prefix = if root_key.has_suffix("/") || root_key.has_suffix("\\") {
+    root_key
+  } else {
+    root_key + root.separator()
+  }
+  path_key.has_prefix(prefix)
+}
+
+///|
+fn add_problem(state : ScanState, problem : DiscoveryProblem) -> Unit {
+  if !state.problems.contains(problem) {
+    state.problems.push(problem)
+  }
+}
+
+///|
+/// Visits one folder. `rel` is the list of names from the scope root.
+fn scan_folder(
+  scope : DiscoveryScope,
+  rel : Array[String],
+  state : ScanState,
+) -> Inquiry[Unit] {
+  if state.stopped {
+    return Done(())
+  }
+  let folder = scope.root.join(rel)
+  let is_root = rel.is_empty()
+  RealPath(folder, answer => {
+    match answer {
+      Missing => Done(())
+      TimedOut => {
+        if is_root {
+          add_problem(state, ScopeUnreadable(reason="timed out"))
+        }
+        Done(())
+      }
+      Failed(reason) => {
+        if is_root {
+          add_problem(state, ScopeUnreadable(reason~))
+        }
+        Done(())
+      }
+      Resolved(real) =>
+        if !is_within(scope.real_root, real) {
+          Done(())
+        } else if state.visited >= okf_scan_folder_limit {
+          state.stopped = true
+          add_problem(state, LimitReached(limit=okf_scan_folder_limit))
+          Done(())
+        } else {
+          state.visited += 1
+          ReadFile(folder.join_index(), text => {
+            match text {
+              Found(content) if index_okf_version(content) is Some(_) => {
+                let location : @app.BundleLocation? = if is_root {
+                  Some(Root)
+                } else {
+                  Some(Subpath(@app.TreePath::TreePath(rel.join("/")))) catch {
+                    _ => None
+                  }
+                }
+                if location is Some(location) {
+                  state.found.push({
+                    location,
+                    strategy: @app.StrategyId::okf_scan(),
+                  })
+                }
+                Done(())
+              }
+              _ => scan_children(scope, rel, state)
+            }
+          })
+        }
+    }
+  })
+}
+
+///|
+/// Lists the folder and visits each child folder in sorted name order.
+fn scan_children(
+  scope : DiscoveryScope,
+  rel : Array[String],
+  state : ScanState,
+) -> Inquiry[Unit] {
+  let folder = scope.root.join(rel)
+  Names(folder, listing => {
+    match listing {
+      Failed(reason) => {
+        if rel.is_empty() {
+          add_problem(state, ScopeUnreadable(reason~))
+        }
+        Done(())
+      }
+      Missing => Done(())
+      Entries(names) => {
+        let eligible : Array[String] = names
+          .iter()
+          .filter(name => !is_skipped_folder(name))
+          .collect()
+        eligible.sort_by(compare_names)
+        scan_child_at(scope, rel, eligible, 0, state)
+      }
+    }
+  })
+}
+
+///|
+fn scan_child_at(
+  scope : DiscoveryScope,
+  rel : Array[String],
+  names : Array[String],
+  index : Int32,
+  state : ScanState,
+) -> Inquiry[Unit] {
+  if state.stopped || index >= names.length() {
+    return Done(())
+  }
+  let name = names[index]
+  Look(scope.root.join(rel + [name]), looked => {
+    if looked is Folder {
+      if rel.length() >= okf_scan_depth_limit {
+        add_problem(state, LimitReached(limit=okf_scan_depth_limit))
+        Done(())
+      } else {
+        scan_folder(scope, rel + [name], state).then(_ => {
+          scan_child_at(scope, rel, names, index + 1, state)
+        })
+      }
+    } else {
+      scan_child_at(scope, rel, names, index + 1, state)
+    }
+  })
+}
+
+///|
+/// The strategies that run for each scope, in order: `declared`, `okf-scan`, `legacy`.
+pub fn default_bundle_strategies() -> BundleDiscoveryStrategies {
+  BundleDiscoveryStrategies::BundleDiscoveryStrategies([
+    DeclaredRootsStrategy::DeclaredRootsStrategy(),
+    OkfScanStrategy::OkfScanStrategy(),
+    LegacyStrategy::LegacyStrategy(),
+  ]) catch {
+    // The three ids differ, so the registry cannot refuse them.
+    _ => abort("default bundle strategies have a duplicate id")
+  }
+}
+
+///|
 pub extend DeclaredRootsStrategy with BundleDiscoveryStrategy::{id, discover}
 
 ///|
 pub extend LegacyStrategy with BundleDiscoveryStrategy::{id, discover}
+
+///|
+pub extend OkfScanStrategy with BundleDiscoveryStrategy::{id, discover}
