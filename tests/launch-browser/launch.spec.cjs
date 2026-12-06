@@ -13,14 +13,34 @@ if (!cli) throw new Error("MISSION_CONTROL_TEST_CLI is not set. Run 'mise run te
 const hideSecrets = text => text.replace(/[A-Za-z0-9_-]{43,}/g, "SECRET");
 
 // The environment of a Git that reads only `configFile`: no configuration of the user or of the
-// system, and no Git variable of the shell. A setting of one machine then does not change a
-// result. For example, Git for Windows sets `core.autocrlf` for the system, and a file that Git
-// writes then has other line ends than on Linux.
+// system, no attributes of the system, and no Git variable of the shell. A setting of one machine
+// then does not change a result. For example, Git for Windows sets `core.autocrlf` for the
+// system, and a file that Git writes then has other line ends than on Linux.
 const isolatedGitEnv = (inherited, configFile) => ({
   ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !/^GIT_/i.test(name))),
   GIT_CONFIG_NOSYSTEM: "1",
+  GIT_ATTR_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: configFile,
 });
+
+// The text of the one configuration file of each Git of a test. Git also reads an attributes
+// file and an ignore file of the user, from a default path. The two paths here are files that
+// are not there, so Git reads no such file. `folder` is the folder of the test.
+const isolatedGitConfig = folder => {
+  // Git reads `\` in a configuration file as the start of an escape.
+  const inFolder = name => path.join(folder, name).replaceAll("\\", "/");
+  return [
+    "[user]",
+    "\tname = Test User",
+    "\temail = test@example.com",
+    "[core]",
+    "\tautocrlf = false",
+    "\teol = lf",
+    `\tattributesFile = ${inFolder("no-gitattributes")}`,
+    `\texcludesFile = ${inFolder("no-gitignore")}`,
+    "",
+  ].join("\n");
+};
 
 const test = base.extend({
   // The command, and folders for projects.
@@ -28,7 +48,7 @@ const test = base.extend({
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mc-browser-")));
     // The one configuration of each Git of the test: of the test, of the command and of the server.
     const gitConfig = path.join(root, "gitconfig");
-    fs.writeFileSync(gitConfig, "[user]\n\tname = Test User\n\temail = test@example.com\n");
+    fs.writeFileSync(gitConfig, isolatedGitConfig(root));
     const env = {
       ...isolatedGitEnv(process.env, gitConfig),
       MISSION_CONTROL_HOME: path.join(root, "base"),
@@ -48,6 +68,15 @@ const test = base.extend({
       if (done.status !== 0) throw new Error(`git ${args.join(" ")} failed:\n${done.stdout}${done.stderr}`);
       return done.stdout.trim();
     };
+    // Git older than 2.32 does not know GIT_CONFIG_GLOBAL, and reads the file of the user.
+    const identity = spawnSync("git", ["config", "--global", "--get", "user.name"], {
+      cwd: root, env, windowsHide: true, encoding: "utf8", timeout: 20_000,
+    });
+    if (identity.stdout.trim() !== "Test User") {
+      throw new Error(
+        `Git does not read the configuration file of the test. Use Git 2.32 or later.\n${identity.stdout}${identity.stderr}`,
+      );
+    }
     const machine = {
       run,
       // Runs Git in a folder. A test must not start Git in another way, because that Git reads
