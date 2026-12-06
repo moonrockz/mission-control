@@ -17,10 +17,10 @@ pub(all) struct DiscoveryScope {
 }
 
 ///|
-/// A place that a strategy proposes as a bundle, and the strategy that found it.
+/// A place that a strategy proposes as a bundle. The composer records the id
+/// of the strategy that gave it.
 pub(all) struct BundleCandidate {
   location : @app.BundleLocation
-  strategy : @app.StrategyId
 }
 
 ///|
@@ -74,14 +74,10 @@ pub impl BundleDiscoveryStrategy for DeclaredRootsStrategy with fn discover(
   _,
   scope,
 ) {
-  let strategy = @app.StrategyId::declared()
   let candidates : Array[BundleCandidate] = match scope.container {
-    Mount(_) => [{ location: Root, strategy, }]
+    Mount(_) => [{ location: Root, }]
     Workspace =>
-      scope.declared
-      .iter()
-      .map(d => { location: Subpath(d.path), strategy, })
-      .collect()
+      scope.declared.iter().map(d => { location: Subpath(d.path), }).collect()
   }
   Done({ candidates: ReadOnlyArray::from_array(candidates), problems: [], })
 }
@@ -107,11 +103,10 @@ pub impl BundleDiscoveryStrategy for LegacyStrategy with fn id(_) {
 
 ///|
 pub impl BundleDiscoveryStrategy for LegacyStrategy with fn discover(_, scope) {
-  let strategy = @app.StrategyId::legacy()
   let skip_openspec = scope.container is Workspace
   Look(scope.root.join_index(), root_looked => {
     let root : Array[BundleCandidate] = if root_looked is File {
-      [{ location: Root, strategy, }]
+      [{ location: Root, }]
     } else {
       []
     }
@@ -154,7 +149,7 @@ pub impl BundleDiscoveryStrategy for LegacyStrategy with fn discover(_, scope) {
           } else {
             []
           }
-          legacy_folders(scope, folders, 0, root, problems, strategy)
+          legacy_folders(scope, folders, 0, root, problems)
         }
       }
     })
@@ -173,7 +168,6 @@ fn legacy_folders(
   index : Int32,
   found : Array[BundleCandidate],
   problems : Array[DiscoveryProblem],
-  strategy : @app.StrategyId,
 ) -> Inquiry[DiscoveryResult] {
   if index >= folders.length() {
     return Done({
@@ -184,9 +178,9 @@ fn legacy_folders(
   let path = folders[index]
   Look(scope.root.join_tree(path).join_index(), looked => {
     if looked is File {
-      found.push({ location: Subpath(path), strategy, })
+      found.push({ location: Subpath(path), })
     }
-    legacy_folders(scope, folders, index + 1, found, problems, strategy)
+    legacy_folders(scope, folders, index + 1, found, problems)
   })
 }
 
@@ -246,13 +240,15 @@ pub fn DiscoveryPlan::default() -> DiscoveryPlan {
 
 ///|
 /// Reads `okf_version` from the frontmatter of an `index.md` text.
-/// Returns `None` when the block is absent, not closed, or has no such key.
+/// Returns `None` when the block is absent, not closed, has no such key, or
+/// has an empty value.
 pub fn index_okf_version(text : String) -> String? {
   match @okf.split_header(text).shape {
     Block(raw~) =>
       for entry in @okf.scan_entries(raw) {
         if entry.key == "okf_version" {
-          return Some(clean_scalar(entry.inline))
+          let version = clean_scalar(entry.inline).trim().to_owned()
+          return if version.is_empty() { None } else { Some(version) }
         }
       } nobreak {
         None
@@ -326,21 +322,34 @@ pub impl BundleDiscoveryStrategy for OkfScanStrategy with fn id(_) {
 priv struct ScanState {
   found : Array[BundleCandidate]
   problems : Array[DiscoveryProblem]
+  /// The canonical keys of the real paths of the visited folders.
+  seen : Map[String, Unit]
+  /// The links to folders, as names from the scope root. The walk visits them
+  /// after the other folders, so that a folder gets its real location first.
+  links : Array[Array[String]]
   mut visited : Int32
   mut stopped : Bool
 }
 
 ///|
 pub impl BundleDiscoveryStrategy for OkfScanStrategy with fn discover(_, scope) {
-  let state : ScanState = {
-    found: [],
-    problems: [],
-    visited: 0,
-    stopped: false,
-  }
-  scan_folder(scope, [], state).map(_ => {
-    candidates: ReadOnlyArray::from_array(state.found),
-    problems: ReadOnlyArray::from_array(state.problems),
+  RealPath(scope.root, answer => {
+    // Make the state in the first step, so that each run of the inquiry
+    // starts with a new state.
+    let state : ScanState = {
+      found: [],
+      problems: [],
+      seen: Map([]),
+      links: [],
+      visited: 0,
+      stopped: false,
+    }
+    visit_folder(scope, [], None, answer, state, link_ok=false)
+    .then(_ => scan_links(scope, 0, state))
+    .map(_ => {
+      candidates: ReadOnlyArray::from_array(state.found),
+      problems: ReadOnlyArray::from_array(state.problems),
+    })
   })
 }
 
@@ -372,22 +381,6 @@ fn compare_names(a : String, b : String) -> Int32 {
 }
 
 ///|
-/// True when `path` is the scope root or is below it.
-fn is_within(root : FolderPath, path : FolderPath) -> Bool {
-  let root_key = root.canonical_key()
-  let path_key = path.canonical_key()
-  if path_key == root_key {
-    return true
-  }
-  let prefix = if root_key.has_suffix("/") || root_key.has_suffix("\\") {
-    root_key
-  } else {
-    root_key + root.separator()
-  }
-  path_key.has_prefix(prefix)
-}
-
-///|
 fn add_problem(state : ScanState, problem : DiscoveryProblem) -> Unit {
   if !state.problems.contains(problem) {
     state.problems.push(problem)
@@ -405,7 +398,7 @@ fn read_contained_index(
   let index = folder.join_index()
   RealPath(index, answer => {
     match answer {
-      Resolved(real) if is_within(real_root, real) =>
+      Resolved(real) if real_root.contains(real) =>
         ReadFile(index, text => {
           match text {
             Found(content) => Done(Some(content))
@@ -418,65 +411,109 @@ fn read_contained_index(
 }
 
 ///|
-/// Visits one folder. `rel` is the list of names from the scope root.
+/// Visits one folder. `rel` is the list of names from the scope root, and
+/// `parent_real` is the real path of the folder that holds it.
 fn scan_folder(
   scope : DiscoveryScope,
   rel : Array[String],
+  parent_real : FolderPath,
   state : ScanState,
 ) -> Inquiry[Unit] {
   if state.stopped {
     return Done(())
   }
-  let folder = scope.root.join(rel)
-  let is_root = rel.is_empty()
-  RealPath(folder, answer => {
-    match answer {
-      Missing => Done(())
-      TimedOut => {
-        if is_root {
-          add_problem(state, ScopeUnreadable(reason="timed out"))
-        }
-        Done(())
-      }
-      Failed(reason) => {
-        if is_root {
-          add_problem(state, ScopeUnreadable(reason~))
-        }
-        Done(())
-      }
-      Resolved(real) =>
-        if !is_within(scope.real_root, real) {
-          Done(())
-        } else if state.visited >= okf_scan_folder_limit {
-          state.stopped = true
-          add_problem(state, LimitReached(limit=okf_scan_folder_limit))
-          Done(())
-        } else {
-          state.visited += 1
-          read_contained_index(folder, scope.real_root).then(text => {
-            match text {
-              Some(content) if index_okf_version(content) is Some(_) => {
-                let location : @app.BundleLocation? = if is_root {
-                  Some(Root)
-                } else {
-                  Some(Subpath(@app.TreePath::TreePath(rel.join("/")))) catch {
-                    _ => None
-                  }
-                }
-                if location is Some(location) {
-                  state.found.push({
-                    location,
-                    strategy: @app.StrategyId::okf_scan(),
-                  })
-                }
-                Done(())
-              }
-              _ => scan_children(scope, rel, state)
-            }
-          })
-        }
-    }
+  RealPath(scope.root.join(rel), answer => {
+    visit_folder(scope, rel, Some(parent_real), answer, state, link_ok=false)
   })
+}
+
+///|
+/// Visits the links that the walk put aside, in the order that it found them.
+/// The walk adds the links inside a linked folder to the end of the list.
+fn scan_links(
+  scope : DiscoveryScope,
+  at : Int32,
+  state : ScanState,
+) -> Inquiry[Unit] {
+  if state.stopped || at >= state.links.length() {
+    return Done(())
+  }
+  let rel = state.links[at]
+  RealPath(scope.root.join(rel), answer => {
+    visit_folder(scope, rel, None, answer, state, link_ok=true)
+  }).then(_ => scan_links(scope, at + 1, state))
+}
+
+///|
+/// Visits one folder from the answer to its real path. A folder is a link when
+/// its real path is not the real path of its parent plus its name. When
+/// `link_ok` is false, the walk puts a link aside for later. The walk does not
+/// visit a real folder two times.
+fn visit_folder(
+  scope : DiscoveryScope,
+  rel : Array[String],
+  parent_real : FolderPath?,
+  answer : RealPathAnswer,
+  state : ScanState,
+  link_ok~ : Bool,
+) -> Inquiry[Unit] {
+  let is_root = rel.is_empty()
+  match answer {
+    Missing => Done(())
+    TimedOut => {
+      if is_root {
+        add_problem(state, ScopeUnreadable(reason="timed out"))
+      }
+      Done(())
+    }
+    Failed(reason) => {
+      if is_root {
+        add_problem(state, ScopeUnreadable(reason~))
+      }
+      Done(())
+    }
+    Resolved(real) => {
+      if !scope.real_root.contains(real) {
+        return Done(())
+      }
+      if !link_ok &&
+        parent_real is Some(parent) &&
+        rel.last() is Some(name) &&
+        !parent.join([name]).same_folder(real) {
+        state.links.push(rel)
+        return Done(())
+      }
+      let key = real.canonical_key()
+      if state.seen.contains(key) {
+        return Done(())
+      }
+      if state.visited >= okf_scan_folder_limit {
+        state.stopped = true
+        add_problem(state, LimitReached(limit=okf_scan_folder_limit))
+        return Done(())
+      }
+      state.seen.set(key, ())
+      state.visited += 1
+      read_contained_index(scope.root.join(rel), scope.real_root).then(text => {
+        match text {
+          Some(content) if index_okf_version(content) is Some(_) => {
+            let location : @app.BundleLocation? = if is_root {
+              Some(Root)
+            } else {
+              Some(Subpath(@app.TreePath::TreePath(rel.join("/")))) catch {
+                _ => None
+              }
+            }
+            if location is Some(location) {
+              state.found.push({ location, })
+            }
+            Done(())
+          }
+          _ => scan_children(scope, rel, real, state)
+        }
+      })
+    }
+  }
 }
 
 ///|
@@ -484,6 +521,7 @@ fn scan_folder(
 fn scan_children(
   scope : DiscoveryScope,
   rel : Array[String],
+  real : FolderPath,
   state : ScanState,
 ) -> Inquiry[Unit] {
   let folder = scope.root.join(rel)
@@ -502,7 +540,7 @@ fn scan_children(
           .filter(name => !is_skipped_folder(name))
           .collect()
         eligible.sort_by(compare_names)
-        scan_child_at(scope, rel, eligible, 0, state)
+        scan_child_at(scope, rel, real, eligible, 0, state)
       }
     }
   })
@@ -512,6 +550,7 @@ fn scan_children(
 fn scan_child_at(
   scope : DiscoveryScope,
   rel : Array[String],
+  real : FolderPath,
   names : Array[String],
   index : Int32,
   state : ScanState,
@@ -526,12 +565,12 @@ fn scan_child_at(
         add_problem(state, LimitReached(limit=okf_scan_depth_limit))
         Done(())
       } else {
-        scan_folder(scope, rel + [name], state).then(_ => {
-          scan_child_at(scope, rel, names, index + 1, state)
+        scan_folder(scope, rel + [name], real, state).then(_ => {
+          scan_child_at(scope, rel, real, names, index + 1, state)
         })
       }
     } else {
-      scan_child_at(scope, rel, names, index + 1, state)
+      scan_child_at(scope, rel, real, names, index + 1, state)
     }
   })
 }
@@ -584,17 +623,28 @@ priv struct MergedCandidate {
 }
 
 ///|
-/// A bundle, and its real path when its status is `Available`.
+/// A bundle, and its real path when its status is `Available`. `direct` is
+/// true when the location is the real path and not a link to it.
 priv struct CheckedBundle {
   bundle : DomainBundleSource
   real : FolderPath?
+  direct : Bool
+}
+
+///|
+/// What one strategy found in one scope.
+priv struct StrategyRun {
+  scope : BundleScope
+  strategy : @app.StrategyId
+  result : DiscoveryResult
 }
 
 ///|
 /// Runs the enabled strategies in each scope, merges the candidates, sets the
 /// kind and status of each bundle from its folder, and keeps one bundle for
 /// each real folder. Gives the bundles sorted by container key, then location
-/// key, and the problems of the strategies.
+/// key, and the problems of the strategies. Each run of the inquiry makes new
+/// state, so the same inquiry can run more than once.
 pub fn discover_bundles(
   workspace_id : @app.WorkspaceId,
   scopes : ReadOnlyArray[BundleScope],
@@ -613,81 +663,84 @@ pub fn discover_bundles(
     .iter()
     .filter(s => plan.runs(s.id()))
     .collect()
-  let merged : Array[MergedCandidate] = []
-  let problems : Array[@app.SourceProblem] = []
-  run_strategies(scopes, enabled, 0, 0, merged, Map([]), problems)
-  .then(_ => check_bundles(workspace_id, merged, order, 0, []))
-  .map(checked => {
-    (
-      ReadOnlyArray::from_array(one_bundle_for_each_folder(checked, order)),
-      ReadOnlyArray::from_array(problems),
-    )
+  run_strategies(scopes, enabled, 0, 0).then(runs => {
+    let (merged, problems) = merge_runs(runs)
+    check_bundles(workspace_id, merged, order, 0).map(checked => {
+      (
+        ReadOnlyArray::from_array(one_bundle_for_each_folder(checked, order)),
+        ReadOnlyArray::from_array(problems),
+      )
+    })
   })
 }
 
 ///|
-/// Runs the strategy at `strategy_index` in the scope at `scope_index`, then the next one.
+/// Runs the strategy at `strategy_index` in the scope at `scope_index`, then
+/// the next ones. Gives the runs in order.
 fn run_strategies(
   scopes : ReadOnlyArray[BundleScope],
   strategies : Array[&BundleDiscoveryStrategy],
   scope_index : Int32,
   strategy_index : Int32,
-  merged : Array[MergedCandidate],
-  index : Map[(String, String), Int32],
-  problems : Array[@app.SourceProblem],
-) -> Inquiry[Unit] {
+) -> Inquiry[Array[StrategyRun]] {
   if scope_index >= scopes.length() {
-    return Done(())
+    return Done([])
   }
   if strategy_index >= strategies.length() {
-    return run_strategies(
-      scopes,
-      strategies,
-      scope_index + 1,
-      0,
-      merged,
-      index,
-      problems,
-    )
+    return run_strategies(scopes, strategies, scope_index + 1, 0)
   }
   let bundle_scope = scopes[scope_index]
   let strategy = strategies[strategy_index]
-  let container = bundle_scope.scope.container
   strategy
   .discover(bundle_scope.scope)
   .then(result => {
-    for candidate in result.candidates {
+    let run : StrategyRun = {
+      scope: bundle_scope,
+      strategy: strategy.id(),
+      result,
+    }
+    run_strategies(scopes, strategies, scope_index, strategy_index + 1).map(rest => {
+      [run] + rest
+    })
+  })
+}
+
+///|
+/// Merges the candidates of the runs by container and location, and records
+/// the id of the strategy that ran. Gives the problems of the runs with their
+/// strategy and container.
+fn merge_runs(
+  runs : Array[StrategyRun],
+) -> (Array[MergedCandidate], Array[@app.SourceProblem]) {
+  let merged : Array[MergedCandidate] = []
+  let problems : Array[@app.SourceProblem] = []
+  let index : Map[(String, String), Int32] = Map([])
+  for run in runs {
+    let container = run.scope.scope.container
+    for candidate in run.result.candidates {
       let key = (container.key(), candidate.location.key())
       match index.get(key) {
         Some(at) =>
-          if !merged[at].found_by.contains(candidate.strategy) {
-            merged[at].found_by.push(candidate.strategy)
+          if !merged[at].found_by.contains(run.strategy) {
+            merged[at].found_by.push(run.strategy)
           }
         None => {
           index.set(key, merged.length())
           merged.push({
-            scope: bundle_scope,
+            scope: run.scope,
             location: candidate.location,
-            found_by: [candidate.strategy],
+            found_by: [run.strategy],
           })
         }
       }
     }
-    for problem in result.problems {
+    for problem in run.result.problems {
       problems.push(
-        source_problem_of(problem, strategy=strategy.id(), container~),
+        source_problem_of(problem, strategy=run.strategy, container~),
       )
     }
-    run_strategies(
-      scopes,
-      strategies,
-      scope_index,
-      strategy_index + 1,
-      merged,
-      index,
-      problems,
-    )
-  })
+  }
+  (merged, problems)
 }
 
 ///|
@@ -727,14 +780,14 @@ fn check_bundles(
   merged : Array[MergedCandidate],
   order : Array[@app.StrategyId],
   at : Int32,
-  checked : Array[CheckedBundle],
 ) -> Inquiry[Array[CheckedBundle]] {
   if at >= merged.length() {
-    return Done(checked)
+    return Done([])
   }
   check_bundle(workspace_id, merged[at], order).then(bundle => {
-    checked.push(bundle)
-    check_bundles(workspace_id, merged, order, at + 1, checked)
+    check_bundles(workspace_id, merged, order, at + 1).map(rest => {
+      [bundle] + rest
+    })
   })
 }
 
@@ -747,11 +800,12 @@ fn check_bundle(
   order : Array[@app.StrategyId],
 ) -> Inquiry[CheckedBundle] {
   let scope = candidate.scope.scope
-  let (folder, name) = match candidate.location {
-    Root => (scope.root, candidate.scope.root_name)
+  let (folder, real_location, name) = match candidate.location {
+    Root => (scope.root, scope.real_root, candidate.scope.root_name)
     Subpath(path) =>
       (
         scope.root.join_tree(path),
+        scope.real_root.join_tree(path),
         source_name_of_slug(path.segments().last().unwrap_or(""), "kb"),
       )
   }
@@ -778,6 +832,7 @@ fn check_bundle(
         found_by: in_registry_order(candidate.found_by, order),
       },
       real,
+      direct: real is Some(real) && real.same_folder(real_location),
     }
   }
   RealPath(folder, answer => {
@@ -787,7 +842,7 @@ fn check_bundle(
         Done(make(Folder, Unavailable("resolving real path timed out"), None))
       Failed(reason) => Done(make(Folder, Unavailable(reason), None))
       Resolved(real) =>
-        if !is_within(scope.real_root, real) {
+        if !scope.real_root.contains(real) {
           Done(make(Folder, EscapesContainer, None))
         } else {
           Look(folder, looked => {
@@ -831,37 +886,42 @@ fn compare_bundles(a : DomainBundleSource, b : DomainBundleSource) -> Int32 {
 }
 
 ///|
-/// Keeps one `Available` bundle for each real folder. The first bundle in
-/// container and location order stays, but a bundle in a mount replaces a
-/// bundle in the workspace. The kept bundle gets the strategies of all.
-/// Bundles that are not `Available` stay as they are.
+/// The rank of a bundle when two bundles have one real folder. A lower rank
+/// wins: a bundle in a mount before a bundle in the workspace, then a location
+/// that is the real path before a link to it.
+fn CheckedBundle::rank(self : CheckedBundle) -> Int32 {
+  let container = if self.bundle.container is Mount(_) { 0 } else { 2 }
+  let link = if self.direct { 0 } else { 1 }
+  container + link
+}
+
+///|
+/// Keeps one `Available` bundle for each real folder. The bundle with the
+/// lowest rank stays. For the same rank, the first bundle in container and
+/// location order stays. The kept bundle gets the strategies of all. Bundles
+/// that are not `Available` stay as they are.
 fn one_bundle_for_each_folder(
   checked : Array[CheckedBundle],
   order : Array[@app.StrategyId],
 ) -> Array[DomainBundleSource] {
   let sorted = checked.copy()
   sorted.sort_by((a, b) => compare_bundles(a.bundle, b.bundle))
-  let kept : Array[DomainBundleSource] = []
+  let kept : Array[CheckedBundle] = []
   let by_real : Map[String, Int32] = Map([])
   for item in sorted {
     match item.real {
-      None => kept.push(item.bundle)
+      None => kept.push(item)
       Some(real) => {
         let key = real.canonical_key()
         match by_real.get(key) {
           None => {
             by_real.set(key, kept.length())
-            kept.push(item.bundle)
+            kept.push(item)
           }
           Some(at) => {
             let first = kept[at]
-            let winner = if first.container is Workspace &&
-              item.bundle.container is Mount(_) {
-              item.bundle
-            } else {
-              first
-            }
-            let strategies = first.found_by.iter().collect()
+            let winner = if item.rank() < first.rank() { item } else { first }
+            let strategies = first.bundle.found_by.iter().collect()
             for strategy in item.bundle.found_by {
               if !strategies.contains(strategy) {
                 strategies.push(strategy)
@@ -869,15 +929,19 @@ fn one_bundle_for_each_folder(
             }
             kept[at] = {
               ..winner,
-              found_by: in_registry_order(strategies, order),
+              bundle: {
+                ..winner.bundle,
+                found_by: in_registry_order(strategies, order),
+              },
             }
           }
         }
       }
     }
   }
-  kept.sort_by(compare_bundles)
-  kept
+  let bundles = kept.map(item => item.bundle)
+  bundles.sort_by(compare_bundles)
+  bundles
 }
 
 ///|

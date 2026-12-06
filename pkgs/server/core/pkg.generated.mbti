@@ -342,7 +342,6 @@ pub fn BaseFolder::to_repr(Self) -> @debug.Repr
 
 pub(all) struct BundleCandidate {
   location : @app.BundleLocation
-  strategy : @app.StrategyId
 }
 
 type BundleDiscoveryStrategies

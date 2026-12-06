@@ -118,10 +118,7 @@ fn discovery_scope(
 
 ///|
 fn candidate_keys(result : @core.DiscoveryResult) -> Array[String] {
-  result.candidates
-  .iter()
-  .map(c => "\{c.location.key()}@\{c.strategy}")
-  .collect()
+  result.candidates.iter().map(c => c.location.key()).collect()
 }
 
 ///|
@@ -131,7 +128,7 @@ test "declared gives the mount root and the declared workspace folders" {
   let mount = run_discovery_inquiry(
     strategy.discover(discovery_scope(container=Mount(mount_id))),
   )
-  assert_eq(candidate_keys(mount), [".@declared"])
+  assert_eq(candidate_keys(mount), ["."])
   let origin = @app.ConfigOrigin::ConfigOrigin("/w/mission-control.toml")
   let declared = [
     @core.DeclaredRoot::{
@@ -148,9 +145,7 @@ test "declared gives the mount root and the declared workspace folders" {
   let workspace = run_discovery_inquiry(
     strategy.discover(discovery_scope(declared~)),
   )
-  assert_eq(candidate_keys(workspace), [
-    "glossary@declared", "kb/finance@declared",
-  ])
+  assert_eq(candidate_keys(workspace), ["glossary", "kb/finance"])
 }
 
 ///|
@@ -170,7 +165,7 @@ test "legacy finds the root and top-level folders with index.md" {
     },
     on_names=_ => Entries(["notes", "openspec", ".hidden", "docs"]),
   )
-  assert_eq(candidate_keys(result), [".@legacy", "notes@legacy"])
+  assert_eq(candidate_keys(result), [".", "notes"])
   assert_eq(result.problems.length(), 0)
 }
 
@@ -189,7 +184,7 @@ test "legacy keeps the openspec folder inside a mount" {
     },
     on_names=_ => Entries(["openspec"]),
   )
-  assert_eq(candidate_keys(result), ["openspec@legacy"])
+  assert_eq(candidate_keys(result), ["openspec"])
 }
 
 ///|
@@ -210,8 +205,8 @@ test "legacy stops at 64 folders" {
   )
   let keys = candidate_keys(result)
   assert_eq(keys.length(), 64)
-  assert_eq(keys[0], "f00@legacy")
-  assert_eq(keys[63], "f63@legacy")
+  assert_eq(keys[0], "f00")
+  assert_eq(keys[63], "f63")
   assert_eq(result.problems.length(), 1)
   guard result.problems[0] is LimitReached(limit~) else {
     fail("expected LimitReached")
@@ -252,7 +247,7 @@ test "legacy gives only the root for a missing listing" {
     },
     on_names=_ => Missing,
   )
-  assert_eq(candidate_keys(result), [".@legacy"])
+  assert_eq(candidate_keys(result), ["."])
   assert_eq(result.problems.length(), 0)
 }
 
@@ -334,7 +329,7 @@ test "okf-scan finds nested OKF bundles at depth" {
     on_read=read,
   )
   assert_eq(candidate_keys(result), [
-    "kb/bundles/morphir/morphir-cli@okf-scan", "kb/bundles/morphir/morphir-ir@okf-scan",
+    "kb/bundles/morphir/morphir-cli", "kb/bundles/morphir/morphir-ir",
   ])
   assert_eq(result.problems.length(), 0)
 }
@@ -355,7 +350,7 @@ test "okf-scan does not report an OKF bundle inside an OKF bundle" {
     on_read=read,
     reads~,
   )
-  assert_eq(candidate_keys(result), ["kb/finance@okf-scan"])
+  assert_eq(candidate_keys(result), ["kb/finance"])
   assert_false(reads.contains("/w/kb/finance/fx/index.md"))
 }
 
@@ -421,7 +416,7 @@ test "okf-scan keeps candidates when the folder limit is reached" {
     on_names=names,
     on_read=read,
   )
-  assert_eq(candidate_keys(result), ["a@okf-scan"])
+  assert_eq(candidate_keys(result), ["a"])
   assert_eq(result.problems, [LimitReached(limit=8192)])
 }
 
@@ -484,7 +479,7 @@ test "legacy sorts names by character, not by length" {
     },
     on_names=_ => Entries(["zz", "aaa"]),
   )
-  assert_eq(candidate_keys(result), ["aaa@legacy", "zz@legacy"])
+  assert_eq(candidate_keys(result), ["aaa", "zz"])
 }
 
 ///|
@@ -667,7 +662,7 @@ impl @core.BundleDiscoveryStrategy for LimitedStrategy with fn discover(_, _) {
     _ => abort("kb/finance is a valid tree path")
   }
   Done({
-    candidates: [{ location, strategy: @app.StrategyId::okf_scan(), }],
+    candidates: [{ location, }],
     problems: [LimitReached(limit=8192), ScopeUnreadable(reason="denied")],
   })
 }
@@ -743,8 +738,8 @@ test "two locations with one real path in the workspace are one bundle" {
       }
     },
   )
-  // okf-scan finds both locations. The first location by key stays, with the
-  // strategies of both.
+  // declared gives the link and okf-scan gives the real folder. The real
+  // folder stays, with the strategies of both.
   let found = bundles
     .iter()
     .map(b => {
@@ -752,7 +747,7 @@ test "two locations with one real path in the workspace are one bundle" {
       (b.location.key(), strategies)
     })
     .collect()
-  assert_eq(found, [("kb/link", ["declared", "okf-scan"])])
+  assert_eq(found, [("kb/real", ["declared", "okf-scan"])])
 }
 
 ///|
@@ -818,4 +813,212 @@ test "the composer does not read an index.md that links out of the scope" {
   )
   assert_false(reads.contains("/w/kb/index.md"))
   assert_false(reads.contains("/etc/okf-index.md"))
+}
+
+///|
+/// Removes each `/a-loop` segment. `/w/a-loop` is a link to the scope root `/w`.
+fn follow_root_loop(text : String) -> String {
+  let mut out = text
+  while out.contains("/a-loop") {
+    out = out.replace(old="/a-loop", new="")
+  }
+  out
+}
+
+///|
+test "okf-scan visits each real folder once when a link points at the scope root" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let dirs = ["/w/a-loop", "/w/kb", "/w/kb/finance"]
+  let (look, names, read) = fake_tree(["/w/kb", "/w/kb/finance"], [
+    "/w/kb/finance",
+  ])
+  let resolve = fn(path : @core.FolderPath) -> @core.FolderPath {
+    @core.FolderPath::FolderPath(follow_root_loop(path.to_string()), Linux) catch {
+      _ => path
+    }
+  }
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=path => {
+      if dirs.contains(path.to_string()) || resolve(path).to_string() == "/w" {
+        Folder
+      } else {
+        look(resolve(path))
+      }
+    },
+    on_names=path => {
+      match names(resolve(path)) {
+        Entries(children) if resolve(path).to_string() == "/w" =>
+          Entries(
+            ReadOnlyArray::from_array(children.iter().collect() + ["a-loop"]),
+          )
+        other => other
+      }
+    },
+    on_read=path => read(resolve(path)),
+    on_real_path=path => Resolved(resolve(path)),
+  )
+  assert_eq(candidate_keys(result), ["kb/finance"])
+  assert_eq(result.problems, [])
+}
+
+///|
+/// A strategy with the id `custom`.
+struct ClaimingStrategy {}
+
+///|
+impl @core.BundleDiscoveryStrategy for ClaimingStrategy with fn id(_) {
+  @app.StrategyId::StrategyId("custom") catch {
+    _ => abort("custom is a valid strategy id")
+  }
+}
+
+///|
+impl @core.BundleDiscoveryStrategy for ClaimingStrategy with fn discover(_, _) {
+  Done({ candidates: [{ location: Root, }], problems: [], })
+}
+
+///|
+test "the composer records the id of the strategy that ran" {
+  let workspace_id = @core.workspace_id_of(
+    @core.FolderPath::FolderPath("/w", Linux),
+  )
+  let strategies = @core.BundleDiscoveryStrategies::BundleDiscoveryStrategies([
+    ClaimingStrategy::{ },
+  ])
+  let (bundles, _) = run_discovery_inquiry(
+    @core.discover_bundles(
+      workspace_id,
+      [workspace_bundle_scope()],
+      strategies,
+      @core.DiscoveryPlan::default(),
+    ),
+    on_look=path => if path.to_string() == "/w" { Folder } else { Missing },
+  )
+  assert_eq(
+    bundles
+    .iter()
+    .map(b => b.found_by.iter().map(s => s.to_string()).collect())
+    .collect(),
+    [["custom"]],
+  )
+}
+
+///|
+test "the composer keeps the real location before a link to it" {
+  let workspace_id = @core.workspace_id_of(
+    @core.FolderPath::FolderPath("/w", Linux),
+  )
+  let kb = @core.FolderPath::FolderPath("/w/kb", Linux)
+  let (bundles, _) = run_discovery_inquiry(
+    @core.discover_bundles(
+      workspace_id,
+      [
+        workspace_bundle_scope(declared=[
+          declared_root("docs", "docs"),
+          declared_root("kb", "kb"),
+        ]),
+      ],
+      @core.default_bundle_strategies(),
+      declared_only(),
+    ),
+    on_look=path => {
+      match path.to_string() {
+        "/w/docs" | "/w/kb" => Folder
+        _ => Missing
+      }
+    },
+    on_real_path=path => {
+      if path.to_string() == "/w/docs" {
+        Resolved(kb)
+      } else {
+        Resolved(path)
+      }
+    },
+  )
+  assert_eq(bundles.iter().map(b => b.location.key()).collect(), ["kb"])
+}
+
+///|
+test "okf-scan gives the same result when the same inquiry runs twice" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let okf = ["/w/kb/finance"]
+  let (look, names, read) = fake_tree(["/w/kb", "/w/kb/finance"], okf)
+  let inquiry = strategy.discover(discovery_scope())
+  let run = () => {
+    candidate_keys(
+      run_discovery_inquiry(inquiry, on_look=look, on_names=names, on_read=read),
+    )
+  }
+  let first = run()
+  assert_eq(first, ["kb/finance"])
+  assert_eq(run(), first)
+}
+
+///|
+test "discover_bundles gives the same result when the same inquiry runs twice" {
+  let workspace_id = @core.workspace_id_of(
+    @core.FolderPath::FolderPath("/w", Linux),
+  )
+  let inquiry = @core.discover_bundles(
+    workspace_id,
+    [workspace_bundle_scope(declared=[declared_root("old", "old-kb")])],
+    @core.default_bundle_strategies(),
+    { ..@core.DiscoveryPlan::default(), legacy: false, },
+  )
+  let run = () => {
+    let (bundles, problems) = run_discovery_inquiry(
+      inquiry,
+      on_names=_ => Failed("denied"),
+      on_real_path=path => {
+        if path.to_string() == "/w/old-kb" {
+          Missing
+        } else {
+          Resolved(path)
+        }
+      },
+    )
+    (bundles.iter().map(b => (b.location.key(), b.status)).collect(), problems)
+  }
+  let first = run()
+  assert_eq(first.0, [("old-kb", Unavailable("folder missing"))])
+  assert_eq(first.1.length(), 1)
+  assert_eq(run(), first)
+}
+
+///|
+test "index_okf_version gives None for an empty value" {
+  let texts = [
+    "---\nokf_version:\n---\n", "---\nokf_version: \"\"\n---\n", "---\nokf_version: '  '  # none\n---\n",
+  ]
+  for text in texts {
+    assert_eq(@core.index_okf_version(text), None)
+  }
+}
+
+///|
+test "okf-scan reports a bundle at its real folder, not at a link that sorts first" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let kb = @core.FolderPath::FolderPath("/w/kb", Linux)
+  let (look, names, read) = fake_tree(["/w/a-link", "/w/kb"], ["/w/kb"])
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=look,
+    on_names=names,
+    on_read=path => {
+      if path.to_string() == "/w/a-link/index.md" {
+        Found(OKF_INDEX)
+      } else {
+        read(path)
+      }
+    },
+    on_real_path=path => {
+      if path.to_string() == "/w/a-link" {
+        Resolved(kb)
+      } else {
+        Resolved(path)
+      }
+    },
+  )
+  assert_eq(candidate_keys(result), ["kb"])
 }
