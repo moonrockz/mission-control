@@ -514,3 +514,243 @@ test "okf-scan finds a bundle at depth 32 and not at depth 33" {
   )
   assert_eq(at_33.candidates.length(), 0)
 }
+
+///|
+/// The workspace scope `/w` with read-write access, as the composer builds it.
+fn workspace_bundle_scope(
+  declared~ : Array[@core.DeclaredRoot] = [],
+) -> @core.BundleScope raise {
+  {
+    scope: discovery_scope(declared~),
+    access: ReadWrite,
+    root_name: @app.SourceName::SourceName("kb-root"),
+  }
+}
+
+///|
+fn declared_root(name : String, path : String) -> @core.DeclaredRoot raise {
+  {
+    name: @app.SourceName::SourceName(name),
+    path: @app.TreePath::TreePath(path),
+    origin: @app.ConfigOrigin::ConfigOrigin("/w/mission-control.toml"),
+  }
+}
+
+///|
+/// The plan that runs only the `declared` strategy.
+fn declared_only() -> @core.DiscoveryPlan {
+  { ..@core.DiscoveryPlan::default(), okf_scan: false, legacy: false, }
+}
+
+///|
+test "declared folder states" {
+  let workspace_id = @core.workspace_id_of(
+    @core.FolderPath::FolderPath("/w", Linux),
+  )
+  let etc = @core.FolderPath::FolderPath("/etc", Linux)
+  let scope = workspace_bundle_scope(declared=[
+    declared_root("old", "old-kb"),
+    declared_root("notes", "notes.md"),
+    declared_root("linked", "kb/linked"),
+  ])
+  let reads : Array[String] = []
+  let (bundles, problems) = run_discovery_inquiry(
+    @core.discover_bundles(
+      workspace_id,
+      [scope],
+      @core.default_bundle_strategies(),
+      declared_only(),
+    ),
+    on_look=path => {
+      match path.to_string() {
+        "/w/notes.md" => File
+        "/w/kb/linked" | "/etc" => Folder
+        _ => Missing
+      }
+    },
+    on_read=_ => Found(OKF_INDEX),
+    on_real_path=path => {
+      match path.to_string() {
+        "/w/old-kb" => Missing
+        "/w/kb/linked" => Resolved(etc)
+        _ => Resolved(path)
+      }
+    },
+    reads~,
+  )
+  let states = bundles
+    .iter()
+    .map(b => (b.location.key(), b.status, b.kind))
+    .collect()
+  assert_eq(states, [
+    ("kb/linked", EscapesContainer, Folder),
+    ("notes.md", Unavailable("not a folder"), Folder),
+    ("old-kb", Unavailable("folder missing"), Folder),
+  ])
+  // The lexical path stays for the escaped link.
+  assert_eq(bundles[0].path.to_string(), "/w/kb/linked")
+  // No read of notes.md/index.md, of kb/linked/index.md or of a file in /etc.
+  assert_eq(reads, [])
+  assert_eq(problems.length(), 0)
+}
+
+///|
+test "bundle names and ids" {
+  let workspace_id = @core.workspace_id_of(
+    @core.FolderPath::FolderPath("/w", Linux),
+  )
+  let scope = workspace_bundle_scope(declared=[
+    declared_root("finance", "Finance KB"),
+    declared_root("unicode", "Ünïcode"),
+  ])
+  let run = () => {
+    run_discovery_inquiry(
+      @core.discover_bundles(
+        workspace_id,
+        [scope],
+        @core.default_bundle_strategies(),
+        declared_only(),
+      ),
+      on_look=path => {
+        match path.to_string() {
+          "/w/Finance KB" | "/w/Ünïcode" => Folder
+          _ => Missing
+        }
+      },
+    ).0
+  }
+  let first = run()
+  let names = first.iter().map(b => b.name.to_string()).collect()
+  assert_eq(names, ["finance-kb", "n-code"])
+  for name in names {
+    assert_eq(@app.SourceName::SourceName(name).to_string(), name)
+  }
+  let second = run()
+  assert_eq(
+    first.iter().map(b => b.id).collect(),
+    second.iter().map(b => b.id).collect(),
+  )
+  let location = @app.BundleLocation::Subpath(
+    @app.TreePath::TreePath("Finance KB"),
+  )
+  let name = @app.SourceName::SourceName("finance-kb")
+  let in_workspace = @core.source_id_bundle(
+    workspace_id,
+    Workspace,
+    location,
+    name,
+  )
+  assert_eq(first[0].id, in_workspace)
+  let in_mount = @core.source_id_bundle(
+    workspace_id,
+    Mount(@app.SourceId::SourceId("urn:mc:src:kb-1a2b3c4d")),
+    location,
+    name,
+  )
+  assert_not_eq(in_workspace, in_mount)
+}
+
+///|
+/// A strategy that gives one candidate and two problems.
+struct LimitedStrategy {}
+
+///|
+impl @core.BundleDiscoveryStrategy for LimitedStrategy with fn id(_) {
+  @app.StrategyId::okf_scan()
+}
+
+///|
+impl @core.BundleDiscoveryStrategy for LimitedStrategy with fn discover(_, _) {
+  let location = @app.BundleLocation::Subpath(
+    @app.TreePath::TreePath("kb/finance"),
+  ) catch {
+    _ => abort("kb/finance is a valid tree path")
+  }
+  Done({
+    candidates: [{ location, strategy: @app.StrategyId::okf_scan(), }],
+    problems: [LimitReached(limit=8192), ScopeUnreadable(reason="denied")],
+  })
+}
+
+///|
+test "discovery problems keep found bundles" {
+  let workspace_id = @core.workspace_id_of(
+    @core.FolderPath::FolderPath("/w", Linux),
+  )
+  let strategies = @core.BundleDiscoveryStrategies::BundleDiscoveryStrategies([
+    LimitedStrategy::{ },
+  ])
+  let (bundles, problems) = run_discovery_inquiry(
+    @core.discover_bundles(
+      workspace_id,
+      [workspace_bundle_scope()],
+      strategies,
+      @core.DiscoveryPlan::default(),
+    ),
+    on_look=path => {
+      if path.to_string() == "/w/kb/finance" {
+        Folder
+      } else {
+        Missing
+      }
+    },
+    on_read=_ => Found(OKF_INDEX),
+  )
+  assert_eq(bundles.iter().map(b => (b.location.key(), b.kind)).collect(), [
+    ("kb/finance", Okf(version="0.3")),
+  ])
+  assert_eq(problems, [
+    DiscoveryLimitReached(
+      strategy=@app.StrategyId::okf_scan(),
+      container=Workspace,
+      limit=8192,
+    ),
+    DiscoveryScopeUnreadable(
+      strategy=@app.StrategyId::okf_scan(),
+      container=Workspace,
+      reason="denied",
+    ),
+  ])
+}
+
+///|
+test "two locations with one real path in the workspace are one bundle" {
+  let workspace_id = @core.workspace_id_of(
+    @core.FolderPath::FolderPath("/w", Linux),
+  )
+  let real = @core.FolderPath::FolderPath("/w/kb/real", Linux)
+  let (look, names, _) = fake_tree(["/w/kb", "/w/kb/link", "/w/kb/real"], [])
+  let (bundles, _) = run_discovery_inquiry(
+    @core.discover_bundles(
+      workspace_id,
+      [workspace_bundle_scope(declared=[declared_root("link", "kb/link")])],
+      @core.default_bundle_strategies(),
+      { ..@core.DiscoveryPlan::default(), legacy: false, },
+    ),
+    on_look=look,
+    on_names=names,
+    on_read=path => {
+      match path.to_string() {
+        "/w/kb/link/index.md" | "/w/kb/real/index.md" => Found(OKF_INDEX)
+        _ => Missing
+      }
+    },
+    on_real_path=path => {
+      if path.to_string() == "/w/kb/link" {
+        Resolved(real)
+      } else {
+        Resolved(path)
+      }
+    },
+  )
+  // okf-scan finds both locations. The first location by key stays, with the
+  // strategies of both.
+  let found = bundles
+    .iter()
+    .map(b => {
+      let strategies = b.found_by.iter().map(s => s.to_string()).collect()
+      (b.location.key(), strategies)
+    })
+    .collect()
+  assert_eq(found, [("kb/link", ["declared", "okf-scan"])])
+}

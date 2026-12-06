@@ -527,6 +527,340 @@ pub fn default_bundle_strategies() -> BundleDiscoveryStrategies {
 }
 
 ///|
+/// A discovery scope with the access and the root name that its bundles get.
+pub(all) struct BundleScope {
+  scope : DiscoveryScope
+  access : @app.SourceAccess
+  /// The name of the bundle at the scope root: `kb-root` for the workspace,
+  /// the mount name for a mount.
+  root_name : @app.SourceName
+}
+
+///|
+/// True when the plan lets the strategy run. The plan cannot turn off `declared`
+/// or a strategy that it does not know.
+fn DiscoveryPlan::runs(
+  self : DiscoveryPlan,
+  strategy : @app.StrategyId,
+) -> Bool {
+  if strategy == @app.StrategyId::okf_scan() {
+    self.okf_scan
+  } else if strategy == @app.StrategyId::legacy() {
+    self.legacy
+  } else {
+    true
+  }
+}
+
+///|
+/// One location in one scope, and the strategies that found it.
+priv struct MergedCandidate {
+  scope : BundleScope
+  location : @app.BundleLocation
+  found_by : Array[@app.StrategyId]
+}
+
+///|
+/// A bundle, and its real path when its status is `Available`.
+priv struct CheckedBundle {
+  bundle : DomainBundleSource
+  real : FolderPath?
+}
+
+///|
+/// Runs the enabled strategies in each scope, merges the candidates, sets the
+/// kind and status of each bundle from its folder, and keeps one bundle for
+/// each real folder. Gives the bundles sorted by container key, then location
+/// key, and the problems of the strategies.
+pub fn discover_bundles(
+  workspace_id : @app.WorkspaceId,
+  scopes : ReadOnlyArray[BundleScope],
+  strategies : BundleDiscoveryStrategies,
+  plan : DiscoveryPlan,
+) -> Inquiry[
+  (ReadOnlyArray[DomainBundleSource], ReadOnlyArray[@app.SourceProblem]),
+] {
+  let order : Array[@app.StrategyId] = strategies
+    .all()
+    .iter()
+    .map(s => s.id())
+    .collect()
+  let enabled : Array[&BundleDiscoveryStrategy] = strategies
+    .all()
+    .iter()
+    .filter(s => plan.runs(s.id()))
+    .collect()
+  let merged : Array[MergedCandidate] = []
+  let problems : Array[@app.SourceProblem] = []
+  run_strategies(scopes, enabled, 0, 0, merged, Map([]), problems)
+  .then(_ => check_bundles(workspace_id, merged, order, 0, []))
+  .map(checked => {
+    (
+      ReadOnlyArray::from_array(one_bundle_for_each_folder(checked, order)),
+      ReadOnlyArray::from_array(problems),
+    )
+  })
+}
+
+///|
+/// Runs the strategy at `strategy_index` in the scope at `scope_index`, then the next one.
+fn run_strategies(
+  scopes : ReadOnlyArray[BundleScope],
+  strategies : Array[&BundleDiscoveryStrategy],
+  scope_index : Int32,
+  strategy_index : Int32,
+  merged : Array[MergedCandidate],
+  index : Map[(String, String), Int32],
+  problems : Array[@app.SourceProblem],
+) -> Inquiry[Unit] {
+  if scope_index >= scopes.length() {
+    return Done(())
+  }
+  if strategy_index >= strategies.length() {
+    return run_strategies(
+      scopes,
+      strategies,
+      scope_index + 1,
+      0,
+      merged,
+      index,
+      problems,
+    )
+  }
+  let bundle_scope = scopes[scope_index]
+  let strategy = strategies[strategy_index]
+  let container = bundle_scope.scope.container
+  strategy
+  .discover(bundle_scope.scope)
+  .then(result => {
+    for candidate in result.candidates {
+      let key = (container.key(), candidate.location.key())
+      match index.get(key) {
+        Some(at) =>
+          if !merged[at].found_by.contains(candidate.strategy) {
+            merged[at].found_by.push(candidate.strategy)
+          }
+        None => {
+          index.set(key, merged.length())
+          merged.push({
+            scope: bundle_scope,
+            location: candidate.location,
+            found_by: [candidate.strategy],
+          })
+        }
+      }
+    }
+    for problem in result.problems {
+      problems.push(
+        source_problem_of(problem, strategy=strategy.id(), container~),
+      )
+    }
+    run_strategies(
+      scopes,
+      strategies,
+      scope_index,
+      strategy_index + 1,
+      merged,
+      index,
+      problems,
+    )
+  })
+}
+
+///|
+/// Adds the strategy and the container to a strategy problem.
+fn source_problem_of(
+  problem : DiscoveryProblem,
+  strategy~ : @app.StrategyId,
+  container~ : @app.BundleContainer,
+) -> @app.SourceProblem {
+  match problem {
+    LimitReached(limit~) => DiscoveryLimitReached(strategy~, container~, limit~)
+    ScopeUnreadable(reason~) =>
+      DiscoveryScopeUnreadable(strategy~, container~, reason~)
+  }
+}
+
+///|
+/// Sorts strategy ids in registry order. An id that is not in the registry goes last.
+fn in_registry_order(
+  ids : Array[@app.StrategyId],
+  order : Array[@app.StrategyId],
+) -> ReadOnlyArray[@app.StrategyId] {
+  let rank = fn(id : @app.StrategyId) -> Int32 {
+    match order.search(id) {
+      Some(at) => at
+      None => order.length()
+    }
+  }
+  let sorted = ids.copy()
+  sorted.sort_by((a, b) => rank(a) - rank(b))
+  ReadOnlyArray::from_array(sorted)
+}
+
+///|
+fn check_bundles(
+  workspace_id : @app.WorkspaceId,
+  merged : Array[MergedCandidate],
+  order : Array[@app.StrategyId],
+  at : Int32,
+  checked : Array[CheckedBundle],
+) -> Inquiry[Array[CheckedBundle]] {
+  if at >= merged.length() {
+    return Done(checked)
+  }
+  check_bundle(workspace_id, merged[at], order).then(bundle => {
+    checked.push(bundle)
+    check_bundles(workspace_id, merged, order, at + 1, checked)
+  })
+}
+
+///|
+/// Sets the status and the kind of one bundle. The composer reads `index.md`
+/// only in a folder whose real path is inside the real path of the scope root.
+fn check_bundle(
+  workspace_id : @app.WorkspaceId,
+  candidate : MergedCandidate,
+  order : Array[@app.StrategyId],
+) -> Inquiry[CheckedBundle] {
+  let scope = candidate.scope.scope
+  let (folder, name) = match candidate.location {
+    Root => (scope.root, candidate.scope.root_name)
+    Subpath(path) =>
+      (
+        scope.root.join_tree(path),
+        source_name_of_slug(path.segments().last().unwrap_or(""), "kb"),
+      )
+  }
+  let make = fn(
+    kind : @app.BundleKind,
+    status : @app.BundleStatus,
+    real : FolderPath?,
+  ) -> CheckedBundle {
+    {
+      bundle: {
+        id: source_id_bundle(
+          workspace_id,
+          scope.container,
+          candidate.location,
+          name,
+        ),
+        name,
+        kind,
+        container: scope.container,
+        location: candidate.location,
+        path: folder,
+        access: candidate.scope.access,
+        status,
+        found_by: in_registry_order(candidate.found_by, order),
+      },
+      real,
+    }
+  }
+  RealPath(folder, answer => {
+    match answer {
+      Missing => Done(make(Folder, Unavailable("folder missing"), None))
+      TimedOut =>
+        Done(make(Folder, Unavailable("resolving real path timed out"), None))
+      Failed(reason) => Done(make(Folder, Unavailable(reason), None))
+      Resolved(real) =>
+        if !is_within(scope.real_root, real) {
+          Done(make(Folder, EscapesContainer, None))
+        } else {
+          Look(folder, looked => {
+            match looked {
+              Folder =>
+                ReadFile(folder.join_index(), text => {
+                  let kind : @app.BundleKind = match text {
+                    Found(content) =>
+                      match index_okf_version(content) {
+                        Some(version) => Okf(version~)
+                        None => Folder
+                      }
+                    Missing | TooLarge | TimedOut | Failed(_) => Folder
+                  }
+                  Done(make(kind, Available, Some(real)))
+                })
+              File => Done(make(Folder, Unavailable("not a folder"), None))
+              Missing => Done(make(Folder, Unavailable("folder missing"), None))
+              TimedOut =>
+                Done(
+                  make(
+                    Folder,
+                    Unavailable("checking the folder timed out"),
+                    None,
+                  ),
+                )
+              Failed(reason) => Done(make(Folder, Unavailable(reason), None))
+            }
+          })
+        }
+    }
+  })
+}
+
+///|
+/// Orders bundles by container key, then location key, in character order.
+fn compare_bundles(a : DomainBundleSource, b : DomainBundleSource) -> Int32 {
+  let by_container = compare_names(a.container.key(), b.container.key())
+  if by_container != 0 {
+    by_container
+  } else {
+    compare_names(a.location.key(), b.location.key())
+  }
+}
+
+///|
+/// Keeps one `Available` bundle for each real folder. The first bundle in
+/// container and location order stays, but a bundle in a mount replaces a
+/// bundle in the workspace. The kept bundle gets the strategies of all.
+/// Bundles that are not `Available` stay as they are.
+fn one_bundle_for_each_folder(
+  checked : Array[CheckedBundle],
+  order : Array[@app.StrategyId],
+) -> Array[DomainBundleSource] {
+  let sorted = checked.copy()
+  sorted.sort_by((a, b) => compare_bundles(a.bundle, b.bundle))
+  let kept : Array[DomainBundleSource] = []
+  let by_real : Map[String, Int32] = Map([])
+  for item in sorted {
+    match item.real {
+      None => kept.push(item.bundle)
+      Some(real) => {
+        let key = real.canonical_key()
+        match by_real.get(key) {
+          None => {
+            by_real.set(key, kept.length())
+            kept.push(item.bundle)
+          }
+          Some(at) => {
+            let first = kept[at]
+            let winner = if first.container is Workspace &&
+              item.bundle.container is Mount(_) {
+              item.bundle
+            } else {
+              first
+            }
+            let strategies = first.found_by.iter().collect()
+            for strategy in item.bundle.found_by {
+              if !strategies.contains(strategy) {
+                strategies.push(strategy)
+              }
+            }
+            kept[at] = {
+              ..winner,
+              found_by: in_registry_order(strategies, order),
+            }
+          }
+        }
+      }
+    }
+  }
+  kept.sort_by(compare_bundles)
+  kept
+}
+
+///|
 pub extend DeclaredRootsStrategy with BundleDiscoveryStrategy::{id, discover}
 
 ///|

@@ -271,11 +271,47 @@ pub fn DomainMountedSource::to_wire(
 }
 
 ///|
+/// Pure core bundle that bundle discovery found in the workspace or in a mount.
+#derive(Eq, Debug)
+pub(all) struct DomainBundleSource {
+  id : @app.SourceId
+  name : @app.SourceName
+  kind : @app.BundleKind
+  container : @app.BundleContainer
+  location : @app.BundleLocation
+  /// Lexical folder path of the bundle (never an escaped target).
+  path : FolderPath
+  access : @app.SourceAccess
+  status : @app.BundleStatus
+  /// The strategies that found this bundle, in strategy registry order.
+  found_by : ReadOnlyArray[@app.StrategyId]
+}
+
+///|
+/// Projects a pure core bundle source into its wire DTO.
+pub fn DomainBundleSource::to_wire(
+  self : DomainBundleSource,
+) -> @app.BundleSource {
+  {
+    id: self.id,
+    name: self.name,
+    kind: self.kind,
+    container: self.container,
+    location: self.location,
+    path: self.path.to_string(),
+    access: self.access,
+    status: self.status,
+    found_by: self.found_by,
+  }
+}
+
+///|
 /// Pure core composed workspace source.
 #derive(Eq, Debug)
 pub(all) enum DomainWorkspaceSource {
   InTree(DomainInTreeSource)
   Mounted(DomainMountedSource)
+  Bundle(DomainBundleSource)
 }
 
 ///|
@@ -286,6 +322,7 @@ pub fn DomainWorkspaceSource::to_wire(
   match self {
     InTree(source) => InTree(source.to_wire())
     Mounted(source) => Mounted(source.to_wire())
+    Bundle(source) => Bundle(source.to_wire())
   }
 }
 
@@ -509,7 +546,8 @@ let max_okf_subdir_scan : Int32 = 64
 
 ///|
 /// Built-in source adapter discovering OKF bundles (`index.md` at the workspace
-/// root or inside up to 64 non-hidden top-level subdirectories).
+/// root or inside up to 64 non-hidden top-level subdirectories). It is not in
+/// `default_source_adapters()`: the `legacy` bundle strategy keeps its rule.
 pub struct OkfSourceAdapter {}
 
 ///|
@@ -920,11 +958,11 @@ pub impl MountProvider for LocalFolderMountProvider with fn resolve(
 }
 
 ///|
-/// Default built-in in-tree source adapters (`openspec`, `okf`, `dictionary`).
+/// Default built-in in-tree source adapters (`openspec`, `dictionary`). Bundle
+/// discovery finds the knowledge bundles, so `OkfSourceAdapter` is not in the list.
 pub fn default_source_adapters() -> SourceAdapters {
   SourceAdapters::SourceAdapters([
     OpenSpecSourceAdapter::OpenSpecSourceAdapter() as &SourceAdapter,
-    OkfSourceAdapter::OkfSourceAdapter() as &SourceAdapter,
     DictionarySourceAdapter::DictionarySourceAdapter() as &SourceAdapter,
   ]) catch {
     _ => abort("built-in source adapter IDs are unique")
@@ -1041,6 +1079,8 @@ pub fn compose_workspace_sources(
   providers : MountProviders,
   mounts : ReadOnlyArray[EvaluatedMount],
   problems : ReadOnlyArray[@app.SourceProblem],
+  strategies~ : BundleDiscoveryStrategies = default_bundle_strategies(),
+  plan~ : DiscoveryPlan = DiscoveryPlan::default(),
 ) -> Inquiry[DomainWorkspaceSources] {
   RealPath(workspace_root, rp => {
     let root_state : WorkspaceRoot = match rp {
@@ -1059,12 +1099,86 @@ pub fn compose_workspace_sources(
       Missing(_) | Unavailable(_) => Done([])
     }
     in_tree.then(acc => {
-      run_mounts(mounts, 0, workspace_id, root_state, providers, acc).map(all => {
-        workspace: workspace_id,
-        sources: ReadOnlyArray::from_array(all),
-        problems,
+      run_mounts(mounts, 0, workspace_id, root_state, providers, acc).then(all => {
+        let mount_list : Array[DomainResolvedMount] = all
+          .iter()
+          .filter_map(source => {
+            match source {
+              Mounted(Resolved(mount)) if mount.role is KnowledgeBase &&
+                mount.status is Available => Some(mount)
+              _ => None
+            }
+          })
+          .collect()
+        let workspace_scope : Array[BundleScope] = match root_state {
+          Present(root~, real~) =>
+            [
+              {
+                scope: {
+                  container: Workspace,
+                  root,
+                  real_root: real,
+                  declared: plan.declared,
+                },
+                access: ReadWrite,
+                root_name: source_name_of_slug("kb-root", "kb"),
+              },
+            ]
+          Missing(_) | Unavailable(_) => []
+        }
+        mount_scopes(mount_list, 0, workspace_scope)
+        .then(scopes => {
+          discover_bundles(
+            workspace_id,
+            ReadOnlyArray::from_array(scopes),
+            strategies,
+            plan,
+          )
+        })
+        .map(found => {
+          let (bundles, bundle_problems) = found
+          for bundle in bundles {
+            all.push(Bundle(bundle))
+          }
+          {
+            workspace: workspace_id,
+            sources: ReadOnlyArray::from_array(all),
+            problems: ReadOnlyArray::from_array(
+              problems.iter().concat(bundle_problems.iter()).collect(),
+            ),
+          }
+        })
       })
     })
+  })
+}
+
+///|
+/// Adds one discovery scope for each available knowledge base mount. A mount
+/// root whose real path does not resolve gives no scope.
+fn mount_scopes(
+  mounts : Array[DomainResolvedMount],
+  at : Int32,
+  scopes : Array[BundleScope],
+) -> Inquiry[Array[BundleScope]] {
+  if at >= mounts.length() {
+    return Done(scopes)
+  }
+  let mount = mounts[at]
+  RealPath(mount.resolved_root, answer => {
+    if answer is Resolved(real) {
+      scopes.push({
+        scope: {
+          container: Mount(mount.id),
+          root: mount.resolved_root,
+          real_root: real,
+          declared: [],
+        },
+        access: mount.access,
+        root_name: mount.name,
+      })
+    }
+    mount_scopes(mounts, at + 1, scopes)
   })
 }
 
@@ -1133,6 +1247,12 @@ pub extend DomainMountedSource with Eq::{not_equal, equal}
 
 ///|
 pub extend DomainMountedSource with @debug.Debug::{to_repr}
+
+///|
+pub extend DomainBundleSource with Eq::{not_equal, equal}
+
+///|
+pub extend DomainBundleSource with @debug.Debug::{to_repr}
 
 ///|
 pub extend DomainWorkspaceSource with Eq::{not_equal, equal}

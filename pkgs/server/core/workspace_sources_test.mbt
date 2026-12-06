@@ -36,7 +36,9 @@ test "compose_workspace_sources discovers in-tree OpenSpec, root OKF, subdir OKF
     ),
     on_look=path => {
       match path.to_string() {
-        "/code/payments/openspec"
+        "/code/payments"
+        | "/code/payments/docs"
+        | "/code/payments/openspec"
         | "/code/payments/.mission-control/dictionary" => Folder
         "/code/payments/index.md" | "/code/payments/docs/index.md" => File
         _ => Missing
@@ -45,6 +47,13 @@ test "compose_workspace_sources discovers in-tree OpenSpec, root OKF, subdir OKF
     on_names=path => {
       if path.to_string() == "/code/payments" {
         Entries([".git", "docs", "openspec", "dictionary"])
+      } else {
+        Missing
+      }
+    },
+    on_read=path => {
+      if path.to_string() == "/code/payments/index.md" {
+        Found(OKF_INDEX)
       } else {
         Missing
       }
@@ -65,23 +74,330 @@ test "compose_workspace_sources discovers in-tree OpenSpec, root OKF, subdir OKF
   }
   assert_eq(os_src.status, EscapesWorkspace)
   assert_eq(os_src.path, "/code/payments/openspec")
-  // root OKF index.md uses WorkspaceRoot location.
-  guard wire.sources[1] is InTree(root_okf) else {
-    fail("expected root OKF source")
-  }
-  assert_eq(root_okf.location, WorkspaceRoot)
-  assert_eq(root_okf.status, Available)
-  // docs/ OKF bundle discovered; top-level dictionary/ ignored (only .mission-control/dictionary).
-  guard wire.sources[2] is InTree(docs_okf) else {
-    fail("expected docs OKF source")
-  }
-  assert_eq(docs_okf.name.to_string(), "docs")
-  assert_eq(docs_okf.status, Available)
-  guard wire.sources[3] is InTree(dict_src) else {
+  guard wire.sources[1] is InTree(dict_src) else {
     fail("expected .mission-control/dictionary source")
   }
   assert_eq(dict_src.role, Dictionary)
   assert_eq(dict_src.path, "/code/payments/.mission-control/dictionary")
+  // The root and docs/ are bundles; top-level dictionary/ has no index.md.
+  assert_eq(bundle_summaries(wire), [
+    "kb-root workspace:. okf 0.3 [okf-scan, legacy] rw available", "docs workspace:docs folder [legacy] rw available",
+  ])
+}
+
+///|
+/// A fake tree: each folder in `dirs` and each file in `files` (path and text).
+fn source_tree(
+  dirs : Array[String],
+  files : Array[(String, String)],
+) -> (
+  (@core.FolderPath) -> @core.Looked,
+  (@core.FolderPath) -> @core.Listing,
+  (@core.FolderPath) -> @core.FileText,
+) {
+  let look = fn(path : @core.FolderPath) -> @core.Looked {
+    let text = path.to_string()
+    if dirs.contains(text) {
+      Folder
+    } else if files.iter().any(file => file.0 == text) {
+      File
+    } else {
+      Missing
+    }
+  }
+  let names = fn(path : @core.FolderPath) -> @core.Listing {
+    guard dirs.contains(path.to_string()) else { return Missing }
+    let prefix = path.to_string() + "/"
+    let children : Array[String] = []
+    for entry in dirs + files.map(file => file.0) {
+      if entry.has_prefix(prefix) {
+        let rest = entry[prefix.length():].to_owned()
+        if !rest.contains("/") {
+          children.push(rest)
+        }
+      }
+    }
+    Entries(ReadOnlyArray::from_array(children))
+  }
+  let read = fn(path : @core.FolderPath) -> @core.FileText {
+    match files.iter().find_first(file => file.0 == path.to_string()) {
+      Some((_, text)) => Found(text)
+      None => Missing
+    }
+  }
+  (look, names, read)
+}
+
+///|
+/// One line for each bundle: name, container:location, kind, strategies, access and status.
+fn bundle_summaries(wire : @app.WorkspaceSources) -> Array[String] {
+  wire.sources
+  .iter()
+  .filter_map(source => {
+    if source is Bundle(bundle) {
+      Some(bundle)
+    } else {
+      None
+    }
+  })
+  .map(bundle => {
+    let container = match bundle.container {
+      Workspace => "workspace"
+      Mount(_) => "mount"
+    }
+    let kind = match bundle.kind {
+      Okf(version~) => "okf \{version}"
+      Folder => "folder"
+    }
+    let access = match bundle.access {
+      ReadOnly => "ro"
+      ReadWrite => "rw"
+    }
+    let status = match bundle.status {
+      Available => "available"
+      EscapesContainer => "escapes"
+      Unavailable(reason) => "unavailable (\{reason})"
+    }
+    let found_by = bundle.found_by.iter().map(s => s.to_string()).collect()
+    "\{bundle.name} \{container}:\{bundle.location.key()} \{kind} [\{found_by.join(", ")}] \{access} \{status}"
+  })
+  .collect()
+}
+
+///|
+test "compose_workspace_sources reports the design worked example" {
+  let root = @core.FolderPath::FolderPath("/code/payments", Linux)
+  let ws_id = @core.workspace_id_of(root)
+  let project = @app.ConfigOrigin::ConfigOrigin(
+    "/code/payments/mission-control.toml",
+  )
+  let user = @app.ConfigOrigin::ConfigOrigin(
+    "/home/ada/.config/mission-control/mission-control.toml",
+  )
+  let mounts : ReadOnlyArray[@core.EvaluatedMount] = [
+    Accepted({
+      name: @app.SourceName::SourceName("org-kb"),
+      kind: @app.MountKind::folder(),
+      role: KnowledgeBase,
+      grant: Trusted(
+        tier=User,
+        target=HostPath(@core.FolderPath::FolderPath("/org/kb", Linux)),
+        access=ReadOnly,
+      ),
+      origin: user,
+    }),
+  ]
+  let plan : @core.DiscoveryPlan = {
+    okf_scan: true,
+    legacy: true,
+    declared: [
+      {
+        name: @app.SourceName::SourceName("glossary"),
+        path: @app.TreePath::TreePath("glossary"),
+        origin: project,
+      },
+    ],
+  }
+  let (look, names, read) = source_tree(
+    [
+      "/code/payments", "/code/payments/openspec", "/code/payments/glossary", "/code/payments/notes",
+      "/code/payments/kb", "/code/payments/kb/finance", "/code/payments/kb/finance/fx",
+      "/code/payments/node_modules", "/code/payments/node_modules/x", "/org/kb",
+      "/org/kb/bundles", "/org/kb/bundles/fx",
+    ],
+    [
+      (
+        "/code/payments/mission-control.toml", "[workspace.bundles.glossary]\npath = \"glossary\"\n",
+      ),
+      ("/code/payments/notes/index.md", "# Notes\n"),
+      ("/code/payments/kb/finance/index.md", OKF_INDEX),
+      ("/code/payments/kb/finance/fx/index.md", OKF_INDEX),
+      ("/code/payments/node_modules/x/index.md", OKF_INDEX),
+      ("/org/kb/bundles/fx/index.md", OKF_INDEX),
+    ],
+  )
+  let result = run_source_inquiry(
+    @core.compose_workspace_sources(
+      ws_id,
+      root,
+      @core.default_source_adapters(),
+      @core.default_mount_providers(),
+      mounts,
+      [],
+      plan~,
+    ),
+    on_look=look,
+    on_names=names,
+    on_read=read,
+  )
+  let wire = result.to_wire()
+  assert_eq(wire.sources.length(), 7)
+  guard wire.sources[0] is InTree(openspec) else {
+    fail("expected the in-tree openspec source first")
+  }
+  assert_eq(openspec.role, Intent)
+  guard wire.sources[1] is Mounted(Resolved(org_kb)) else {
+    fail("expected the org-kb mount after the in-tree sources")
+  }
+  assert_false(
+    wire.sources
+    .iter()
+    .any(s => s is InTree(src) && src.adapter == @app.AdapterId::okf()),
+  )
+  assert_eq(bundle_summaries(wire), [
+    "glossary workspace:glossary folder [declared] rw available", "finance workspace:kb/finance okf 0.3 [okf-scan] rw available",
+    "notes workspace:notes folder [legacy] rw available", "org-kb mount:. folder [declared] ro available",
+    "fx mount:bundles/fx okf 0.3 [okf-scan] ro available",
+  ])
+  guard wire.sources[6] is Bundle(fx) else { fail("expected the fx bundle") }
+  assert_eq(fx.container, Mount(org_kb.id))
+  assert_eq(fx.path, "/org/kb/bundles/fx")
+  assert_eq(result.problems.length(), 0)
+}
+
+///|
+test "a folder found by two strategies is one bundle" {
+  let root = @core.FolderPath::FolderPath("/code/payments", Linux)
+  let (look, names, read) = source_tree(
+    ["/code/payments", "/code/payments/kb"],
+    [("/code/payments/kb/index.md", OKF_INDEX)],
+  )
+  let result = run_source_inquiry(
+    @core.compose_workspace_sources(
+      @core.workspace_id_of(root),
+      root,
+      @core.default_source_adapters(),
+      @core.default_mount_providers(),
+      [],
+      [],
+    ),
+    on_look=look,
+    on_names=names,
+    on_read=read,
+  )
+  assert_eq(bundle_summaries(result.to_wire()), [
+    "kb workspace:kb okf 0.3 [okf-scan, legacy] rw available",
+  ])
+}
+
+///|
+test "kind comes from the folder, not the strategy" {
+  let root = @core.FolderPath::FolderPath("/code/payments", Linux)
+  let plan : @core.DiscoveryPlan = {
+    okf_scan: false,
+    legacy: false,
+    declared: [
+      {
+        name: @app.SourceName::SourceName("finance"),
+        path: @app.TreePath::TreePath("kb/finance"),
+        origin: @app.ConfigOrigin::ConfigOrigin(
+          "/code/payments/mission-control.toml",
+        ),
+      },
+    ],
+  }
+  let (look, names, read) = source_tree(
+    ["/code/payments", "/code/payments/kb", "/code/payments/kb/finance"],
+    [("/code/payments/kb/finance/index.md", OKF_INDEX)],
+  )
+  let result = run_source_inquiry(
+    @core.compose_workspace_sources(
+      @core.workspace_id_of(root),
+      root,
+      @core.default_source_adapters(),
+      @core.default_mount_providers(),
+      [],
+      [],
+      plan~,
+    ),
+    on_look=look,
+    on_names=names,
+    on_read=read,
+  )
+  assert_eq(bundle_summaries(result.to_wire()), [
+    "finance workspace:kb/finance okf 0.3 [declared] rw available",
+  ])
+}
+
+///|
+test "project mount over a workspace folder gives one bundle" {
+  let root = @core.FolderPath::FolderPath("/code/payments", Linux)
+  let mounts : ReadOnlyArray[@core.EvaluatedMount] = [
+    Accepted({
+      name: @app.SourceName::SourceName("shared-kb"),
+      kind: @app.MountKind::folder(),
+      role: KnowledgeBase,
+      grant: Confined(tier=Project, target=@app.TreePath::TreePath("shared/kb")),
+      origin: @app.ConfigOrigin::ConfigOrigin(
+        "/code/payments/mission-control.toml",
+      ),
+    }),
+  ]
+  let (look, names, read) = source_tree(
+    [
+      "/code/payments", "/code/payments/shared", "/code/payments/shared/kb", "/code/payments/shared/kb/finance",
+    ],
+    [("/code/payments/shared/kb/finance/index.md", OKF_INDEX)],
+  )
+  let result = run_source_inquiry(
+    @core.compose_workspace_sources(
+      @core.workspace_id_of(root),
+      root,
+      @core.default_source_adapters(),
+      @core.default_mount_providers(),
+      mounts,
+      [],
+      // Legacy would also find finance/index.md in the mount scope.
+      plan={ ..@core.DiscoveryPlan::default(), legacy: false, },
+    ),
+    on_look=look,
+    on_names=names,
+    on_read=read,
+  )
+  let wire = result.to_wire()
+  guard wire.sources[0] is Mounted(Resolved(mount)) else {
+    fail("expected the shared-kb mount")
+  }
+  assert_eq(bundle_summaries(wire), [
+    "shared-kb mount:. folder [declared] ro available", "finance mount:finance okf 0.3 [okf-scan] ro available",
+  ])
+  guard wire.sources[2] is Bundle(finance) else {
+    fail("expected the finance bundle")
+  }
+  assert_eq(finance.container, Mount(mount.id))
+  assert_eq(finance.path, "/code/payments/shared/kb/finance")
+}
+
+///|
+test "plan turns off legacy" {
+  let root = @core.FolderPath::FolderPath("/code/payments", Linux)
+  let (look, names, read) = source_tree(
+    ["/code/payments", "/code/payments/notes"],
+    [("/code/payments/notes/index.md", "# Notes\n")],
+  )
+  let run = fn(plan : @core.DiscoveryPlan) {
+    run_source_inquiry(
+      @core.compose_workspace_sources(
+        @core.workspace_id_of(root),
+        root,
+        @core.default_source_adapters(),
+        @core.default_mount_providers(),
+        [],
+        [],
+        plan~,
+      ),
+      on_look=look,
+      on_names=names,
+      on_read=read,
+    ).to_wire()
+  }
+  assert_eq(bundle_summaries(run(@core.DiscoveryPlan::default())), [
+    "notes workspace:notes folder [legacy] rw available",
+  ])
+  assert_eq(
+    bundle_summaries(run({ ..@core.DiscoveryPlan::default(), legacy: false, })),
+    [],
+  )
 }
 
 ///|
@@ -131,6 +447,7 @@ test "LocalFolderMountProvider enforces symlink containment for ProjectMount and
       @core.default_mount_providers(),
       mounts,
       [],
+      strategies=@core.BundleDiscoveryStrategies::BundleDiscoveryStrategies([]),
     ),
     on_look=path => {
       match path.to_string() {
@@ -169,6 +486,7 @@ test "LocalFolderMountProvider enforces symlink containment for ProjectMount and
       @core.default_mount_providers(),
       mounts,
       [],
+      strategies=@core.BundleDiscoveryStrategies::BundleDiscoveryStrategies([]),
     ),
     on_look=path => {
       if path.to_string() == "/org/pci-kb" {
@@ -248,6 +566,7 @@ test "LocalFolderMountProvider runs RealPath before Look so symlink to external 
       @core.default_mount_providers(),
       mounts,
       [],
+      strategies=@core.BundleDiscoveryStrategies::BundleDiscoveryStrategies([]),
     ),
     on_look=path => {
       looked_paths.push(path.to_string())
@@ -279,10 +598,13 @@ test "OkfSourceAdapter checks containment of subdirectory index.md symlink" {
     @core.compose_workspace_sources(
       ws_id,
       root,
-      @core.default_source_adapters(),
+      @core.SourceAdapters::SourceAdapters([
+        @core.OkfSourceAdapter::OkfSourceAdapter(),
+      ]),
       @core.default_mount_providers(),
       [],
       [],
+      strategies=@core.BundleDiscoveryStrategies::BundleDiscoveryStrategies([]),
     ),
     on_look=path => {
       match path.to_string() {
