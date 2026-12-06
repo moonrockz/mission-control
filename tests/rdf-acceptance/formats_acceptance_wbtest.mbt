@@ -32,6 +32,7 @@ fn format_of_name(name : String) -> @rdf.RdfFormat raise {
     "TriG" => TriG
     "N-Triples" => NTriples
     "N-Quads" => NQuads
+    "JSON-LD" => JsonLd
     "RDF/XML" => RdfXml
     _ => fail("unknown format \{name}")
   }
@@ -135,6 +136,26 @@ impl @moonspec.World for RdfWorld with fn configure(self, setup) {
       s.expect(error.line()).to_equal(line)
     })
   })
+  setup.then2(
+    "the RDF library raises a {string} parse error that names {string}",
+    (name : String, url : String) => {
+      guard self.failure is Some(error) else {
+        fail("the document was read without an error")
+      }
+      @expect.expect_all(s => {
+        s.expect(error_format_name(error)).to_equal(name)
+        s.expect(error.message().contains(url)).to_be_true()
+        s
+        .expect(
+          match error {
+            JsonLd(RemoteContext(url=named)) => named
+            _ => ""
+          },
+        )
+        .to_equal(url)
+      })
+    },
+  )
   setup.then1(
     "the dataset contains {int} triple in a graph whose name is a blank node",
     (count : Int32) => {

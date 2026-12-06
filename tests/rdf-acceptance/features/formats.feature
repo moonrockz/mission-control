@@ -140,3 +140,57 @@ Feature: RDF format selection and Turtle family reading
       """
     When the document is parsed as "RDF/XML" with the base IRI "https://example.org/terms.rdf"
     Then the dataset has the subject "https://example.org/terms.rdf#Loan"
+
+  Scenario: JSON-LD vocabulary mapping and list
+    Given the document:
+      """
+      {
+        "@context": {"@vocab": "https://example.org/"},
+        "@id": "https://example.org/team",
+        "members": {"@list": ["a", "b"]}
+      }
+      """
+    When the document is parsed as "JSON-LD"
+    Then the dataset is isomorphic to the N-Quads:
+      """
+      <https://example.org/team> <https://example.org/members> _:l1 .
+      _:l1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> "a" .
+      _:l1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:l2 .
+      _:l2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> "b" .
+      _:l2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+      """
+
+  Scenario: JSON-LD remote context is refused
+    Given the document:
+      """
+      {
+        "@context": "https://schema.org/",
+        "@id": "https://example.org/acme",
+        "name": "Acme"
+      }
+      """
+    When the document is parsed as "JSON-LD"
+    Then the RDF library raises a "JSON-LD" parse error that names "https://schema.org/"
+
+  Scenario: JSON-LD graph with a blank node name
+    Given the document:
+      """
+      {
+        "@context": {"@vocab": "https://example.org/"},
+        "@id": "_:g",
+        "@graph": [{"@id": "https://example.org/s", "p": "o"}]
+      }
+      """
+    When the document is parsed as "JSON-LD"
+    Then the dataset contains 1 triple in a graph whose name is a blank node
+
+  Scenario: JSON-LD is not valid JSON
+    Given the document:
+      """
+      {
+        "@id": "https://example.org/s",
+        "p": 
+      }
+      """
+    When the document is parsed as "JSON-LD"
+    Then the RDF library raises a "JSON-LD" parse error with line 4
