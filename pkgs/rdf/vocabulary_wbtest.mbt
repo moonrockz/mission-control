@@ -98,18 +98,12 @@ test "Untagged label wins over other languages" {
 
 ///|
 test "first value in dataset order when no en or untagged label" {
+  // Both values have the same length, so the dataset order is the order of
+  // their text: "AAA" comes before "BBB", whatever their language tags are.
   let terms = terms_of(
-    "ex:Loan a owl:Class ; rdfs:label \"prêt\"@fr, \"Darlehen\"@de .",
+    "ex:Loan a owl:Class ; rdfs:label \"BBB\"@de, \"AAA\"@fr .",
   )
-  let label = term_for(terms, "Loan").label()
-  let first = parse_rdf(
-    prefixes + "ex:Loan rdfs:label \"prêt\"@fr, \"Darlehen\"@de .",
-    RdfFormat::Turtle,
-  ).quads()[0].object()
-  @expect.expect(
-    LiteralObject(LangString(value=label, lang=LangTag("fr"))) == first ||
-    LiteralObject(LangString(value=label, lang=LangTag("de"))) == first,
-  ).to_be_true()
+  @expect.expect(term_for(terms, "Loan").label()).to_equal("AAA")
 }
 
 ///|
@@ -158,12 +152,15 @@ test "to_quads keeps original predicates" {
 ///|
 test "broader keeps first-seen order, drops duplicates and blank objects" {
   let terms = terms_of(
-    "ex:Loan a owl:Class ; rdfs:subClassOf ex:B, ex:A, [ a owl:Restriction ] ;\n" +
-    "  skos:broader ex:A .",
+    "ex:Loan a owl:Class ; rdfs:subClassOf ex:B, ex:A, [ a owl:Restriction ] ; skos:broader ex:C, ex:A .",
   )
   let broader = term_for(terms, "Loan").broader().iter().collect()
-  @expect.expect(broader.length()).to_equal(2)
-  @expect.expect(broader.contains(ex("A")) && broader.contains(ex("B"))).to_be_true()
+  // Dataset order puts the predicate `skos:broader` before `rdfs:subClassOf`
+  // and sorts the objects of each predicate, so the order is A, C, B.
+  let ordered = [
+    "https://example.org/A", "https://example.org/C", "https://example.org/B",
+  ]
+  @expect.expect(broader.map(i => i.as_str())).to_equal(ordered)
 }
 
 ///|
