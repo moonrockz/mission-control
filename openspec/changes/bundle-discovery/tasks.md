@@ -4,7 +4,7 @@
 
 <!-- Beads: create an issue for this group when the database is available. -->
 
-- [ ] 1.1 Add `StrategyId`, `BundleKind`, `BundleContainer`, `BundleLocation`, `BundleStatus`, `BundleSource`, `WorkspaceSource::Bundle`, `SourceProblem::InvalidBundleEntry`, `SourceProblem::InvalidDiscoverySetting`, `SourceProblem::DiscoveryLimitReached` and `SourceProblem::DiscoveryScopeUnreadable` to `pkgs/contracts/app/sources.mbt`. Verify with JSON round trip tests and smart constructor tests in `pkgs/contracts/app/app_test.mbt`, and with `moon info` for `pkgs/contracts`.
+- [x] 1.1 Add `StrategyId`, `BundleKind`, `BundleContainer`, `BundleLocation`, `BundleStatus`, `BundleSource`, `WorkspaceSource::Bundle`, `SourceProblem::InvalidBundleEntry`, `SourceProblem::InvalidDiscoverySetting`, `SourceProblem::DiscoveryLimitReached` and `SourceProblem::DiscoveryScopeUnreadable` to `pkgs/contracts/app/sources.mbt`. Verify with JSON round trip tests and smart constructor tests in `pkgs/contracts/app/app_test.mbt`, and with `moon info` for `pkgs/contracts`.
 
 ## 2. Discovery contract and strategies (DISC-1, DISC-2)
 
