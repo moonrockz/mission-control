@@ -124,6 +124,7 @@ fn turtle_error_line(err : TurtleParseError) -> Int32 {
     UnexpectedToken(line~, ..) => line
     UndeclaredPrefix(line~, ..) => line
     InvalidTerm(line~, ..) => line
+    NoBase(line~, ..) => line
   }
 }
 
@@ -135,6 +136,7 @@ fn turtle_error_message(err : TurtleParseError) -> String {
       "unexpected \{found}, expected \{expected}"
     UndeclaredPrefix(prefix~, ..) => "undeclared prefix \{prefix}"
     InvalidTerm(detail~, ..) => detail
+    NoBase(reference~, ..) => "no base IRI for \{reference}"
   }
 }
 
@@ -220,11 +222,6 @@ pub fn ContextDocuments::get(self : ContextDocuments, url : String) -> String? {
 }
 
 ///|
-fn turtle_family_unavailable(name : String) -> TurtleParseError {
-  InvalidTerm(line=1, detail="\{name} reader not available")
-}
-
-///|
 /// Parses `text` as `format` into a dataset. Triples go into `graph`. `base`
 /// and `contexts` are for the readers that need them.
 pub fn parse_rdf(
@@ -234,14 +231,25 @@ pub fn parse_rdf(
   base? : Iri,
   contexts~ : ContextDocuments = ContextDocuments::empty(),
 ) -> Dataset raise RdfParseError {
-  ignore(base)
   ignore(contexts)
   match format {
-    Turtle => parse_turtle(text, graph~) catch { e => raise Turtle(e) }
+    Turtle =>
+      parse_turtle_family(text, TurtleMode::Turtle, graph, base) catch {
+        e => raise Turtle(e)
+      }
+    TriG =>
+      parse_turtle_family(text, TurtleMode::TriG, graph, base) catch {
+        e => raise TriG(e)
+      }
+    NTriples =>
+      parse_turtle_family(text, TurtleMode::NTriples, graph, base) catch {
+        e => raise NTriples(e)
+      }
+    NQuads =>
+      parse_turtle_family(text, TurtleMode::NQuads, graph, base) catch {
+        e => raise NQuads(e)
+      }
     JsonLd => parse_jsonld(text, graph~) catch { e => raise JsonLd(e) }
-    TriG => raise TriG(turtle_family_unavailable("TriG"))
-    NTriples => raise NTriples(turtle_family_unavailable("N-Triples"))
-    NQuads => raise NQuads(turtle_family_unavailable("N-Quads"))
     RdfXml =>
       raise RdfXml(Grammar(line=1, detail="RDF/XML reader not available"))
   }

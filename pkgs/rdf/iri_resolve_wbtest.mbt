@@ -83,3 +83,29 @@ test "is_absolute_iri detects a scheme" {
     s.expect(is_absolute_iri("#x")).to_equal(false)
   })
 }
+
+///|
+test "resolution against a base with an empty path" {
+  let base = Iri("http://a")
+  @expect.expect_all(s => {
+    s.expect(resolve_iri(base, "g").as_str()).to_equal("http://a/g")
+    s.expect(resolve_iri(base, "./g").as_str()).to_equal("http://a/g")
+    s.expect(resolve_iri(base, "../g").as_str()).to_equal("http://a/g")
+    s.expect(resolve_iri(base, "?y").as_str()).to_equal("http://a?y")
+  })
+}
+
+///|
+test "empty reference drops the base fragment" {
+  let base = Iri("http://a/b?q#f")
+  @expect.expect(resolve_iri(base, "").as_str()).to_equal("http://a/b?q")
+}
+
+///|
+test "resolution keeps non-ASCII and non-BMP path segments" {
+  let base = Iri("https://x/ä/😀/d")
+  @expect.expect_all(s => {
+    s.expect(resolve_iri(base, "g").as_str()).to_equal("https://x/ä/😀/g")
+    s.expect(resolve_iri(base, "../g").as_str()).to_equal("https://x/ä/g")
+  })
+}

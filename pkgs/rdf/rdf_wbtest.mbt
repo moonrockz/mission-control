@@ -205,31 +205,23 @@ test "parse_rdf routes formats" {
   ) catch {
     e => Err(e)
   }
-  let trig : Result[Dataset, RdfParseError] = Ok(parse_rdf("", RdfFormat::TriG)) catch {
-    e => Err(e)
-  }
-  let nt : Result[Dataset, RdfParseError] = Ok(
-    parse_rdf("", RdfFormat::NTriples),
-  ) catch {
-    e => Err(e)
-  }
-  let nq : Result[Dataset, RdfParseError] = Ok(parse_rdf("", RdfFormat::NQuads)) catch {
-    e => Err(e)
-  }
+  let statement = "<urn:s> <urn:p> <urn:o> <urn:g> ."
+  let trig = parse_rdf("<urn:g> { <urn:s> <urn:p> <urn:o> }", RdfFormat::TriG)
+  let nt = parse_rdf("<urn:s> <urn:p> <urn:o> .", RdfFormat::NTriples)
+  let nq = parse_rdf(statement, RdfFormat::NQuads)
+  let named = NamedGraph(Iri("urn:g"))
   @expect.expect_all(s => {
     s.expect(ds.length()).to_equal(1)
     s.expect(jsonld.length()).to_equal(1)
     s
     .expect(xml is Err(RdfParseError::RdfXml(Grammar(line=1, ..))))
     .to_equal(true)
+    s.expect(trig.triples_in(named).length()).to_equal(1)
+    s.expect(nt.triples_in(DefaultGraph).length()).to_equal(1)
+    s.expect(nq.triples_in(named).length()).to_equal(1)
+    s.expect(parse_rdf("", RdfFormat::NQuads).is_empty()).to_equal(true)
     s
-    .expect(trig is Err(RdfParseError::TriG(InvalidTerm(line=1, ..))))
-    .to_equal(true)
-    s
-    .expect(nt is Err(RdfParseError::NTriples(InvalidTerm(line=1, ..))))
-    .to_equal(true)
-    s
-    .expect(nq is Err(RdfParseError::NQuads(InvalidTerm(line=1, ..))))
+    .expect(parse_error(statement, RdfFormat::NTriples) is Some(NTriples(_)))
     .to_equal(true)
   })
 }

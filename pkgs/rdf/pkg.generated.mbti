@@ -88,6 +88,7 @@ pub suberror TurtleParseError {
   UnexpectedToken(line~ : Int32, found~ : String, expected~ : String)
   UndeclaredPrefix(line~ : Int32, prefix~ : String)
   InvalidTerm(line~ : Int32, detail~ : String)
+  NoBase(line~ : Int32, reference~ : String)
 }
 pub fn TurtleParseError::equal(Self, Self) -> Bool
 pub fn TurtleParseError::not_equal(Self, Self) -> Bool

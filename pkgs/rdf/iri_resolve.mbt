@@ -33,7 +33,6 @@ fn split_scheme(text : String) -> (String?, String) {
 
 ///|
 /// Returns `true` when the text starts with a valid `scheme:`.
-#warnings("-unused_value")
 fn is_absolute_iri(text : String) -> Bool {
   split_scheme(text).0 is Some(_)
 }
@@ -152,7 +151,6 @@ fn merge_iri_paths(base : IriParts, reference_path : String) -> String {
 ///|
 /// Resolves an IRI reference against an absolute base IRI (RFC 3986
 /// section 5.2.2, strict). The base fragment never reaches the result.
-#warnings("-unused_value")
 fn resolve_iri(base : Iri, reference : String) -> Iri raise IriError {
   let base_parts = parse_iri_parts(base.as_str())
   let r = parse_iri_parts(reference)
