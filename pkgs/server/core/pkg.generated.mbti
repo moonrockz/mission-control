@@ -376,6 +376,13 @@ pub(all) struct DeclaredRoot {
   origin : @app.ConfigOrigin
 }
 
+pub(all) struct DeclaredRootsStrategy {
+}
+pub fn DeclaredRootsStrategy::DeclaredRootsStrategy() -> Self
+pub fn DeclaredRootsStrategy::discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+pub fn DeclaredRootsStrategy::id(Self) -> @app.StrategyId
+pub impl BundleDiscoveryStrategy for DeclaredRootsStrategy
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DerivedMetadata {
   title : @app.ProjectTitle?
@@ -669,6 +676,13 @@ pub fn InstanceFolder::platform(Self) -> Platform
 pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
+
+pub(all) struct LegacyStrategy {
+}
+pub fn LegacyStrategy::LegacyStrategy() -> Self
+pub fn LegacyStrategy::discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+pub fn LegacyStrategy::id(Self) -> @app.StrategyId
+pub impl BundleDiscoveryStrategy for LegacyStrategy
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LifecycleOutcome {

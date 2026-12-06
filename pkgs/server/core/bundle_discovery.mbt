@@ -52,6 +52,129 @@ pub(open) trait BundleDiscoveryStrategy {
 }
 
 ///|
+/// Strategy `declared`: reports the roots that the user named.
+pub(all) struct DeclaredRootsStrategy {}
+
+///|
+/// Builds the `declared` strategy.
+pub fn DeclaredRootsStrategy::DeclaredRootsStrategy() -> DeclaredRootsStrategy {
+  DeclaredRootsStrategy::{ }
+}
+
+///|
+/// The `declared` strategy does not check the folders. The composer does.
+pub impl BundleDiscoveryStrategy for DeclaredRootsStrategy with fn id(_) {
+  @app.StrategyId::declared()
+}
+
+///|
+pub impl BundleDiscoveryStrategy for DeclaredRootsStrategy with fn discover(
+  _,
+  scope,
+) {
+  let strategy = @app.StrategyId::declared()
+  let candidates : Array[BundleCandidate] = match scope.container {
+    Mount(_) => [{ location: Root, strategy, }]
+    Workspace =>
+      scope.declared
+      .iter()
+      .map(d => { location: Subpath(d.path), strategy, })
+      .collect()
+  }
+  Done({ candidates: ReadOnlyArray::from_array(candidates), problems: [], })
+}
+
+///|
+/// The most top-level folders that the `legacy` strategy checks.
+let legacy_folder_limit : Int32 = 64
+
+///|
+/// Strategy `legacy`: reports the root and each top-level folder with an `index.md`.
+pub(all) struct LegacyStrategy {}
+
+///|
+/// Builds the `legacy` strategy.
+pub fn LegacyStrategy::LegacyStrategy() -> LegacyStrategy {
+  LegacyStrategy::{ }
+}
+
+///|
+pub impl BundleDiscoveryStrategy for LegacyStrategy with fn id(_) {
+  @app.StrategyId::legacy()
+}
+
+///|
+pub impl BundleDiscoveryStrategy for LegacyStrategy with fn discover(_, scope) {
+  let strategy = @app.StrategyId::legacy()
+  let skip_openspec = scope.container is Workspace
+  Look(scope.root.join_index(), root_looked => {
+    let root : Array[BundleCandidate] = if root_looked is File {
+      [{ location: Root, strategy, }]
+    } else {
+      []
+    }
+    Names(scope.root, listing => {
+      match listing {
+        Failed(reason) =>
+          Done({
+            candidates: ReadOnlyArray::from_array(root),
+            problems: [ScopeUnreadable(reason~)],
+          })
+        Missing =>
+          Done({ candidates: ReadOnlyArray::from_array(root), problems: [], })
+        Entries(names) => {
+          let folders : Array[(String, @app.TreePath)] = []
+          let sorted = names
+            .iter()
+            .filter(name => {
+              !name.has_prefix(".") && !(skip_openspec && name == "openspec")
+            })
+            .collect()
+          sorted.sort()
+          for name in sorted {
+            if folders.length() >= legacy_folder_limit {
+              break
+            }
+            let parsed : @app.TreePath? = Some(@app.TreePath::TreePath(name)) catch {
+              _ => None
+            }
+            if parsed is Some(path) {
+              folders.push((name, path))
+            }
+          }
+          legacy_folders(scope, folders, 0, root, strategy)
+        }
+      }
+    })
+  })
+}
+
+///|
+fn FolderPath::join_index(self : FolderPath) -> FolderPath {
+  self.join(["index.md"])
+}
+
+///|
+fn legacy_folders(
+  scope : DiscoveryScope,
+  folders : Array[(String, @app.TreePath)],
+  index : Int32,
+  found : Array[BundleCandidate],
+  strategy : @app.StrategyId,
+) -> Inquiry[DiscoveryResult] {
+  if index >= folders.length() {
+    return Done({ candidates: ReadOnlyArray::from_array(found), problems: [], })
+  }
+  let (_, path) = folders[index]
+  Look(scope.root.join_tree(path).join_index(), looked => {
+    if looked is File {
+      found.push({ location: Subpath(path), strategy, })
+    }
+    legacy_folders(scope, folders, index + 1, found, strategy)
+  })
+}
+
+///|
 /// Raised when a registry gets two strategies with the same id.
 #derive(Eq, Debug)
 pub(all) suberror DuplicateStrategy {
@@ -157,3 +280,9 @@ fn strip_comment(text : String) -> String {
   }
   out.to_string()
 }
+
+///|
+pub extend DeclaredRootsStrategy with BundleDiscoveryStrategy::{id, discover}
+
+///|
+pub extend LegacyStrategy with BundleDiscoveryStrategy::{id, discover}
