@@ -149,6 +149,7 @@ pub fn RdfParseError::line(self : RdfParseError) -> Int32 {
     JsonLd(InvalidJson(line~, ..)) => line
     JsonLd(Processing(line~, ..)) => line
     JsonLd(RemoteContext(_)) => 1
+    JsonLd(NoBase(line~, ..)) => line
     RdfXml(Xml(line~, ..)) => line
     RdfXml(Grammar(line~, ..)) => line
     RdfXml(NoBase(line~, ..)) => line
@@ -163,6 +164,7 @@ pub fn RdfParseError::message(self : RdfParseError) -> String {
     JsonLd(InvalidJson(detail~, ..)) => detail
     JsonLd(RemoteContext(url~)) => "no context document for \{url}"
     JsonLd(Processing(code~, ..)) => code
+    JsonLd(NoBase(reference~, ..)) => "no base IRI for \{reference}"
     RdfXml(Xml(detail~, ..)) => detail
     RdfXml(Grammar(detail~, ..)) => detail
     RdfXml(NoBase(reference~, ..)) => "no base IRI for \{reference}"

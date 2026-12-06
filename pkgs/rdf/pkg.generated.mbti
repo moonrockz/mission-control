@@ -46,6 +46,7 @@ pub suberror JsonLdParseError {
   InvalidJson(line~ : Int32, detail~ : String)
   RemoteContext(url~ : String)
   Processing(code~ : String, line~ : Int32)
+  NoBase(line~ : Int32, reference~ : String)
 }
 pub fn JsonLdParseError::equal(Self, Self) -> Bool
 pub fn JsonLdParseError::not_equal(Self, Self) -> Bool

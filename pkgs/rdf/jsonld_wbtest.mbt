@@ -301,14 +301,111 @@ test "type coercion, reverse property and relative IRIs" {
 }
 
 ///|
-test "relative IRI with no base is dropped" {
+test "relative IRI with no base raises NoBase" {
   let doc =
-    #|{"@id": "relative", "https://example.org/p": "v"}
+    #|{
+    #|  "https://example.org/p": "v",
+    #|  "@id": "relative"
+    #|}
+  @expect.expect_all(s => {
+    s
+    .expect(jsonld_error(doc))
+    .to_equal(Some(JsonLd(NoBase(line=3, reference="relative"))))
+    s.expect(jsonld_error(doc).map(e => e.line())).to_equal(Some(3))
+    s
+    .expect(jsonld_error(doc).map(e => e.message()))
+    .to_equal(Some("no base IRI for relative"))
+    s
+    .expect(parse_jsonld_text(doc, base=Iri("https://example.org/")).length())
+    .to_equal(1)
+  })
+}
+
+///|
+test "relative IRI after an explicit null base is dropped" {
+  let doc =
+    #|{
+    #|  "@context": {"@base": null},
+    #|  "@id": "relative",
+    #|  "https://example.org/p": "v"
+    #|}
   @expect.expect_all(s => {
     s.expect(parse_jsonld_text(doc).length()).to_equal(0)
     s
     .expect(parse_jsonld_text(doc, base=Iri("https://example.org/")).length())
-    .to_equal(1)
+    .to_equal(0)
+  })
+}
+
+///|
+test "import cycle through a scoped context ends" {
+  let contexts = ContextDocuments([
+    (
+      "https://example.org/b", "{\"@context\":{\"t\":{\"@id\":\"https://example.org/t\",\"@context\":{\"@import\":\"https://example.org/b\"}}}}",
+    ),
+  ])
+  let doc =
+    #|{"@context": {"@import": "https://example.org/b"}, "@id": "https://example.org/a", "t": "x"}
+  let ds = parse_jsonld_text(doc, contexts~)
+  @expect.expect_all(s => {
+    s
+    .expect(single_object(ds, IriSubject(ex("a")), ex("t")))
+    .to_equal(Some(LiteralObject(Plain("x"))))
+  })
+}
+
+///|
+test "import chain longer than the limit stops" {
+  let pairs : Array[(String, String)] = []
+  for i in 0..<40 {
+    pairs.push(
+      (
+        "https://example.org/c\{i}",
+        "{\"@context\":{\"t\":{\"@id\":\"https://example.org/t\",\"@context\":{\"@import\":\"https://example.org/c\{i + 1}\"}}}}",
+      ),
+    )
+  }
+  let doc =
+    #|{"@context": {"@import": "https://example.org/c0"}, "@id": "https://example.org/a", "t": "x"}
+  @expect.expect_all(s => {
+    s
+    .expect(
+      jsonld_error(doc, contexts=ContextDocuments(pairs))
+      is Some(JsonLd(Processing(code="invalid scoped context", line=1))),
+    )
+    .to_equal(true)
+  })
+}
+
+///|
+test "error in an imported context gives the line of @import" {
+  let contexts = ContextDocuments([
+    (
+      "https://example.org/imp", "{\n\"@context\": {\n\n\n\n\n\n  \"bad\": {\"@id\": 5}\n}\n}",
+    ),
+  ])
+  let doc =
+    #|{
+    #|  "@context": {
+    #|    "@import": "https://example.org/imp"
+    #|  },
+    #|  "@id": "https://example.org/a"
+    #|}
+  @expect.expect_all(s => {
+    s
+    .expect(jsonld_error(doc, contexts~))
+    .to_equal(Some(JsonLd(Processing(code="invalid IRI mapping", line=3))))
+  })
+}
+
+///|
+test "invalid local context" {
+  let doc =
+    #|{"@context": 5, "@id": "https://example.org/a"}
+  @expect.expect_all(s => {
+    s
+    .expect(jsonld_error(doc))
+    .to_equal(Some(JsonLd(Processing(code="invalid local context", line=1))))
   })
 }
 

@@ -103,6 +103,9 @@ fn TermDef::same_as(self : TermDef, other : TermDef) -> Bool {
 priv struct ActiveContext {
   terms : Map[String, TermDef]
   mut base : String?
+  /// `true` after `"@base": null` in the document. A relative reference then
+  /// stays relative and the RDF conversion drops it.
+  mut base_nulled : Bool
   original_base : String?
   mut vocab : String?
   mut default_language : String?
@@ -116,6 +119,7 @@ fn ActiveContext::ActiveContext(base : String?) -> ActiveContext {
   {
     terms: Map([]),
     base,
+    base_nulled: false,
     original_base: base,
     vocab: None,
     default_language: None,
@@ -248,6 +252,9 @@ priv struct TermScope {
   base_url : String?
   override_protected : Bool
   remote_contexts : Array[String]
+  /// The keys that come from an `@import` document and not from the local
+  /// context itself.
+  imported_keys : Array[String]
 }
 
 ///|
@@ -315,11 +322,13 @@ fn JsonLdProcessor::process_context(
         continue
       }
       JObj(_) => ()
-      _ => raise self.error("invalid local_ctx context")
+      _ => raise self.error("invalid local context")
     }
     guard item is JObj(original) else { continue }
     self.at(original.line)
     let mut ctx = original
+    let imported_keys : Array[String] = []
+    let mut term_remote_contexts = remote_contexts
     if ctx.get("@version") is Some(v) {
       self.at(ctx.line_of("@version"))
       guard v is JNum(n) && n == 1.1 else {
@@ -332,25 +341,45 @@ fn JsonLdProcessor::process_context(
         raise self.error("invalid @import value")
       }
       let import_url = resolve_context_url(import_ref, base_url)
-      let doc = self.load_document(import_url)
-      guard doc.get("@context") is Some(JObj(import_ctx)) else {
-        raise self.error("invalid remote context")
+      if validate_scoped || !remote_contexts.contains(import_url) {
+        if remote_contexts.length() >= max_remote_contexts {
+          raise self.error("context overflow")
+        }
+        let import_line = ctx.line_of("@import")
+        let doc = self.load_document(import_url)
+        guard doc.get("@context") is Some(JObj(import_ctx)) else {
+          raise self.error("invalid remote context")
+        }
+        if import_ctx.contains("@import") {
+          raise self.error("invalid context entry")
+        }
+        let merged = import_ctx.copy()
+        for key in import_ctx.keys() {
+          merged.lines[key] = import_line
+          if !original.contains(key) {
+            imported_keys.push(key)
+          }
+        }
+        for key in ctx.keys() {
+          merged.set(key, ctx.get(key).unwrap_or(JNull))
+          merged.lines[key] = ctx.line_of(key)
+        }
+        ctx = merged
+        term_remote_contexts = remote_contexts.copy()
+        term_remote_contexts.push(import_url)
       }
-      if import_ctx.contains("@import") {
-        raise self.error("invalid context entry")
-      }
-      let merged = import_ctx.copy()
-      for key in ctx.keys() {
-        merged.set(key, ctx.get(key).unwrap_or(JNull))
-        merged.lines[key] = ctx.line_of(key)
-      }
-      ctx = merged
     }
     if ctx.get("@base") is Some(value) && remote_contexts.is_empty() {
       self.at(ctx.line_of("@base"))
       match value {
-        JNull => result.base = None
-        JStr(text) if is_absolute_iri(text) => result.base = Some(text)
+        JNull => {
+          result.base = None
+          result.base_nulled = true
+        }
+        JStr(text) if is_absolute_iri(text) => {
+          result.base = Some(text)
+          result.base_nulled = false
+        }
         JStr(text) if result.base is Some(current) =>
           result.base = Some(resolve_iri_text(current, text))
         _ => raise self.error("invalid base IRI")
@@ -409,7 +438,8 @@ fn JsonLdProcessor::process_context(
       defined: Map([]),
       base_url,
       override_protected,
-      remote_contexts,
+      remote_contexts: term_remote_contexts,
+      imported_keys,
     }
     for key in ctx.keys() {
       match key {
@@ -502,7 +532,29 @@ fn JsonLdProcessor::parse_container(
 
 ///|
 /// Section 4.2.2: defines `term` of the local context of `scope` in `active`.
+/// For a term from an `@import` document, errors give the line of `@import`.
 fn JsonLdProcessor::create_term(
+  self : JsonLdProcessor,
+  active : ActiveContext,
+  scope : TermScope,
+  term : String,
+) -> Unit raise JsonLdParseError {
+  if scope.imported_keys.contains(term) {
+    self.at(scope.local_ctx.line_of(term))
+    self.in_remote += 1
+    errdefer {
+      self.in_remote -= 1
+    }
+    self.define_term(active, scope, term)
+    self.in_remote -= 1
+  } else {
+    self.define_term(active, scope, term)
+  }
+}
+
+///|
+/// The steps of section 4.2.2 for `create_term`.
+fn JsonLdProcessor::define_term(
   self : JsonLdProcessor,
   active : ActiveContext,
   scope : TermScope,
@@ -842,8 +894,14 @@ fn JsonLdProcessor::expand_iri(
   if vocab && active.vocab is Some(mapping) {
     return Some(mapping + value)
   }
-  if document_relative && active.base is Some(base) {
-    return Some(resolve_iri_text(base, value))
+  if document_relative {
+    match active.base {
+      Some(base) => return Some(resolve_iri_text(base, value))
+      None =>
+        if !active.base_nulled {
+          raise NoBase(line=self.line, reference=value)
+        }
+    }
   }
   Some(value)
 }

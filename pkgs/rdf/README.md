@@ -31,9 +31,9 @@ let dataset = @rdf.parse_rdf(
 ```
 
 - `graph` is the target graph. Triples that the document does not put into a named graph go into this graph.
-- `base` is the base IRI for relative references. A document can set its own base. If a relative reference has no base, the reader raises a parse error. The JSON-LD reader is different: as JSON-LD 1.1 specifies, it drops a triple that has an IRI that is not absolute.
+- `base` is the base IRI for relative references. A document can set its own base. If a relative reference has no base, the reader raises a parse error. For JSON-LD this error is `JsonLdParseError::NoBase(line~, reference~)`. After `"@base": null` in a JSON-LD document, the reader does not raise this error: as JSON-LD 1.1 specifies, it drops a triple that has an IRI that is not absolute.
 - `contexts` is a `ContextDocuments` value: pairs of an absolute URL and the JSON text of the document at that URL. The JSON-LD reader gets each remote context (`"@context": "<url>"` and `@import`) from this map, after it resolves the URL against the base. The readers never do I/O. If the map does not have a URL, the reader raises `JsonLdParseError::RemoteContext(url~)`. The default map is empty, so each remote context gives this error.
-- A JSON-LD error that is not a remote context error has a line: `InvalidJson` for text that is not JSON, and `Processing` with the error code of the JSON-LD 1.1 API (for example `invalid @id value`) for an error of the algorithms.
+- A JSON-LD error that is not a remote context error has a line: `InvalidJson` for text that is not JSON, `NoBase` for a relative reference with no base, and `Processing` with the error code of the JSON-LD 1.1 API (for example `invalid @id value`) for an error of the algorithms. An error in a context that `@import` gives has the line of the `@import` entry.
 - A parse error is an `RdfParseError`. Its `line()` is the line number of the error, counted from 1.
 - The Turtle family readers accept RDF 1.1 syntax only. They refuse RDF 1.2 syntax.
 - A UTF-8 byte order mark (U+FEFF) at the start of a Turtle-family or JSON-LD document has no effect.

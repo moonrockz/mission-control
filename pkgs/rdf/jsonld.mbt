@@ -10,11 +10,16 @@
 /// - `Processing`: a JSON-LD 1.1 algorithm stopped. `code` is the error code
 ///   of the JSON-LD 1.1 API, for example `invalid @id value`. `line` is the
 ///   1-based line of the JSON value that caused it, or 1 when it is not known.
+/// - `NoBase`: the reader must resolve the relative IRI reference `reference`,
+///   but the caller gave no base IRI and the document set none. `line` is the
+///   1-based line of the JSON value. After `"@base": null` in the document,
+///   the reader drops such a reference and does not raise this error.
 #derive(Eq, Debug)
 pub suberror JsonLdParseError {
   InvalidJson(line~ : Int32, detail~ : String)
   RemoteContext(url~ : String)
   Processing(code~ : String, line~ : Int32)
+  NoBase(line~ : Int32, reference~ : String)
 }
 
 ///|
@@ -166,7 +171,8 @@ pub fn parse_jsonld(
 /// with `@graph` and an `@id` gives a named graph or a blank node graph.
 /// `base` is the base IRI of the document. A remote context comes only from
 /// `contexts`: a reference that `contexts` does not have raises
-/// `RemoteContext`. One leading U+FEFF is ignored.
+/// `RemoteContext`. A relative IRI reference with no base raises `NoBase`.
+/// One leading U+FEFF is ignored.
 pub fn parse_jsonld_full(
   text : String,
   graph : GraphName,
