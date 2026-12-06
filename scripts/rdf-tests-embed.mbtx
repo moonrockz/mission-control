@@ -15,9 +15,11 @@ import {
 /// or verify that the committed file is up to date.
 ///
 /// The script runs the pinned `moonbit-community/embed@0.1.7` package via `moonx` on
-/// `tests/rdf-conformance/w3c/`. It keeps only the test files of the suites in `suites` and prunes all other
-/// files and folders (reports, archives, licenses, the lock). It then adds `embedded_text`, a public function
-/// that gives the text of an embedded file by its path under `tests/rdf-conformance/w3c/`, and formats the file
+/// `tests/rdf-conformance/w3c/`. It keeps only the test files of the suites in `suites` and the JSON-LD `toRdf`
+/// files (`json_ld_folder`, `json_ld_files`) and the lock file, and prunes all other files and folders
+/// (reports, archives, licenses). It then
+/// adds `embedded_text`, a public function that gives the text of an embedded file by its path under
+/// `tests/rdf-conformance/w3c/`, and `embedded_paths`, which lists these paths. It formats the file
 /// with `moonfmt`. The output has `/` in each path, so it is the same on each system. The package writes a
 /// carriage return of a text file as it is into a `#|` line, and MoonBit does not accept that. The script
 /// writes each such file as one string literal with escapes, so the text of each file stays exact.
@@ -75,6 +77,36 @@ let suites : ReadOnlyArray[String] = [
 let test_extensions : ReadOnlyArray[String] = [".nt", ".nq", ".ttl", ".trig", ".rdf"]
 
 ///|
+/// The lock file of the vendored suites. The script keeps it, so that the conformance report can name the
+/// pinned commits.
+let lock_file : String = "LOCK.toml"
+
+///|
+/// The folder of the JSON-LD `toRdf` tests, relative to `suite_root`. The script keeps each `.jsonld` and
+/// `.nq` file in it and in its sub-folders: the inputs, the expected results and the context files that the
+/// inputs load.
+let json_ld_folder : String = "json-ld-api/tests/toRdf"
+
+///|
+/// The file name extensions of the files in `json_ld_folder`.
+let json_ld_extensions : ReadOnlyArray[String] = [".jsonld", ".nq"]
+
+///|
+/// The folders on the path to a JSON-LD file that the script keeps, and the folders that the manifest names
+/// besides `json_ld_folder` (the `toRdf` tests read `expand/er56-in.jsonld`).
+let json_ld_parents : ReadOnlyArray[String] = [
+  "json-ld-api", "json-ld-api/tests", "json-ld-api/tests/expand",
+]
+
+///|
+/// The JSON-LD files outside `json_ld_folder` that the conformance suite reads: the `toRdf` manifest, the
+/// context of the manifest, and the one `expand` input that a `toRdf` test names.
+let json_ld_files : ReadOnlyArray[String] = [
+  "json-ld-api/tests/toRdf-manifest.jsonld", "json-ld-api/tests/context.jsonld",
+  "json-ld-api/tests/expand/er56-in.jsonld",
+]
+
+///|
 /// The folders in a suite folder that have no test files.
 let skipped_folders : ReadOnlyArray[String] = ["reports"]
 
@@ -113,6 +145,11 @@ enum Choice {
 ///|
 /// The choice for a folder at `path`.
 fn choose_folder(path : String) -> Choice {
+  if json_ld_parents.contains(path) ||
+    path == json_ld_folder ||
+    path.has_prefix(json_ld_folder + "/") {
+    return Descend
+  }
   for suite in suites {
     if path == suite || suite.has_prefix(path + "/") {
       return Descend
@@ -131,6 +168,16 @@ fn choose_folder(path : String) -> Choice {
 ///|
 /// The choice for a file at `path`.
 fn choose_file(path : String) -> Choice {
+  if path == lock_file || json_ld_files.contains(path) {
+    return Keep
+  }
+  if path.has_prefix(json_ld_folder + "/") {
+    return if json_ld_extensions.iter().any(fn(ext) { path.has_suffix(ext) }) {
+      Keep
+    } else {
+      Prune
+    }
+  }
   let in_suite = suites.iter().any(fn(suite) { path.has_prefix(suite + "/") })
   let is_test = test_extensions.iter().any(fn(ext) { path.has_suffix(ext) })
   if in_suite && is_test {
@@ -227,6 +274,13 @@ fn index_source(paths : ArrayView[String]) -> String {
     )
   }
   buf.write_string("    _ => None\n  }\n}\n")
+  buf.write_string(
+    "\n///|\n/// The paths of all embedded files, relative to `tests/rdf-conformance/w3c/`, in sorted order.\npub fn embedded_paths() -> Array[String] {\n  [\n",
+  )
+  for path in paths {
+    buf.write_string("    \"\{path}\",\n")
+  }
+  buf.write_string("  ]\n}\n")
   buf.to_string()
 }
 
@@ -430,7 +484,13 @@ test "the walk keeps test files of the suites and prunes the rest" {
     Prune,
   )
   @expect.expect(choose_folder("rdf-tests/rdf/rdf11/rdf-concepts")).to_equal(Prune)
-  @expect.expect(choose_folder("json-ld-api")).to_equal(Prune)
+  @expect.expect(choose_folder("json-ld-api")).to_equal(Descend)
+  @expect.expect(choose_folder("json-ld-api/tests")).to_equal(Descend)
+  @expect.expect(choose_folder("json-ld-api/tests/expand")).to_equal(Descend)
+  @expect.expect(choose_folder("json-ld-api/tests/toRdf")).to_equal(Descend)
+  @expect.expect(choose_folder("json-ld-api/tests/toRdf/c031")).to_equal(Descend)
+  @expect.expect(choose_folder("json-ld-api/tests/compact")).to_equal(Prune)
+  @expect.expect(choose_folder("json-ld-api/spec")).to_equal(Prune)
   @expect.expect(choose_file("rdf-tests/rdf/rdf11/rdf-trig/manifest.ttl")).to_equal(
     Keep,
   )
@@ -440,8 +500,29 @@ test "the walk keeps test files of the suites and prunes the rest" {
   @expect.expect(choose_file("rdf-tests/rdf/rdf11/rdf-turtle/TESTS.zip")).to_equal(
     Prune,
   )
-  @expect.expect(choose_file("LOCK.toml")).to_equal(Prune)
+  @expect.expect(choose_file("LOCK.toml")).to_equal(Keep)
   @expect.expect(choose_file("rdf-tests/LICENSE.md")).to_equal(Prune)
+}
+
+///|
+test "the walk keeps the JSON-LD toRdf files and prunes the rest" {
+  assert_true(choose_file("json-ld-api/tests/toRdf-manifest.jsonld") is Keep)
+  assert_true(choose_file("json-ld-api/tests/context.jsonld") is Keep)
+  assert_true(choose_file("json-ld-api/tests/expand/er56-in.jsonld") is Keep)
+  assert_true(choose_file("json-ld-api/tests/expand/er55-in.jsonld") is Prune)
+  assert_true(choose_file("json-ld-api/tests/toRdf/0001-in.jsonld") is Keep)
+  assert_true(choose_file("json-ld-api/tests/toRdf/0001-out.nq") is Keep)
+  assert_true(choose_file("json-ld-api/tests/toRdf/c031/c031-context.jsonld") is Keep)
+  assert_true(choose_file("json-ld-api/tests/toRdf/README.md") is Prune)
+  assert_true(choose_file("json-ld-api/LICENSE.md") is Prune)
+  assert_true(choose_file("json-ld-api/tests/LICENSE.md") is Prune)
+}
+
+///|
+test "the index lists the paths of the embedded files" {
+  let source = index_source(["a/b.ttl", "c/d.nq"])
+  assert_true(source.contains("pub fn embedded_paths() -> Array[String]"))
+  assert_true(source.contains("\"a/b.ttl\",\n    \"c/d.nq\",\n"))
 }
 
 ///|
