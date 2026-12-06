@@ -15,7 +15,7 @@ Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) RDF 1.1 dataset,
 | JSON-LD | `.jsonld` | Supported (JSON-LD 1.1, see below) |
 | RDF/XML | `.rdf`, `.owl` | Not yet supported. `parse_rdf` refuses it with a parse error. |
 
-The JSON-LD reader applies the JSON-LD 1.1 Processing Algorithms and API: context processing, expansion, node map generation and the deserialization to RDF. The processing mode is `json-ld-1.1`. The reader does not use `rdfDirection`, so `@direction` gives no special literals. The reader does not make generalized RDF, so it drops triples with a blank node predicate. `parse_jsonld_full` is the same reader with all of its inputs.
+The JSON-LD reader applies the JSON-LD 1.1 Processing Algorithms and API: context processing, expansion, node map generation and the deserialization to RDF. The processing mode is `json-ld-1.1`. The reader does not use `rdfDirection`, so `@direction` gives no special literals. The reader does not make generalized RDF, so it drops triples with a blank node predicate. `parse_jsonld_full` is the same reader with all of its inputs. Its optional `expand_context` is the text of the `expandContext` option of the API: the reader applies it as the first local context, before the context of the document. `parse_rdf` takes the same `expand_context`.
 
 ## Use
 
