@@ -8,16 +8,16 @@ order: 8
 Mission Control publishes to mooncakes.io and GitHub Releases, and records every
 release in `CHANGELOG.md`.
 
-The published modules are:
+The published modules, in the order that the release publishes them, are:
 
 - `moonrockz/mission-control-contracts`
 - `moonrockz/intent`
 - `moonrockz/rdf`
 - `moonrockz/rego`
-- `moonrockz/mission-control-server`
 - `moonrockz/mdc`
 - `moonrockz/ears`
 - `moonrockz/okf`
+- `moonrockz/mission-control-server`
 - `moonrockz/mission-control-desktop`
 - `moonrockz/mission-control-cli`
 - `moonrockz/openspec-ext`

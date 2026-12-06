@@ -50,10 +50,10 @@ let publish_list : Array[(String, String)] = [
   ("pkgs/intent", "moonrockz/intent"),
   ("pkgs/rdf", "moonrockz/rdf"),
   ("pkgs/rego", "moonrockz/rego"),
-  ("pkgs/server", "moonrockz/mission-control-server"),
   ("pkgs/mdc", "moonrockz/mdc"),
   ("pkgs/ears", "moonrockz/ears"),
   ("pkgs/okf", "moonrockz/okf"),
+  ("pkgs/server", "moonrockz/mission-control-server"),
   ("apps/desktop", "moonrockz/mission-control-desktop"),
   ("apps/cli", "moonrockz/mission-control-cli"),
   ("apps/openspec-ext", "moonrockz/openspec-ext"),
@@ -280,19 +280,46 @@ struct PublishWorld {
   moon_work : String
   own_source : String
   release_source : String
+  /// The text of the `moon.mod` of each module of `publish_list`, in the same order.
+  mod_texts : Array[String]
   mut exit_code : Int32
   mut output : String
 }
 
 ///|
-/// `moon_work` and `release_source` are the real texts of `moon.work` and `scripts/release.mbtx`. A step
-/// cannot read a file, so the test reads them before the run.
+/// `moon_work` and `release_source` are the real texts of `moon.work` and `scripts/release.mbtx`, and
+/// `mod_texts` are the real texts of the `moon.mod` files. A step cannot read a file, so the test reads them
+/// before the run.
 fn PublishWorld::new(
   moon_work : String,
   own_source : String,
   release_source : String,
+  mod_texts : Array[String],
 ) -> PublishWorld {
-  { moon_work, own_source, release_source, exit_code: 0, output: "", }
+  {
+    moon_work,
+    own_source,
+    release_source,
+    mod_texts,
+    exit_code: 0,
+    output: "",
+  }
+}
+
+///|
+/// The pairs `(module, import)` where a module of `publish_list` imports a module that comes after it in the
+/// list. `mod_texts` has the text of the `moon.mod` of each module, in the order of the list.
+fn imports_published_later(mod_texts : Array[String]) -> Array[String] {
+  let late = []
+  for i, entry in publish_list {
+    for j in (i + 1)..<publish_list.length() {
+      let later = publish_list[j].1
+      if mod_texts[i].contains("\"\{later}@") {
+        late.push("\{entry.1} imports \{later}")
+      }
+    }
+  }
+  late
 }
 
 ///|
@@ -356,6 +383,12 @@ impl @moonspec.World for PublishWorld with fn configure(self, setup) {
       @expect.expect(actual).to_equal(expected)
     },
   )
+  setup.then0(
+    "each module in the publish list comes after the modules that it imports",
+    fn() raise {
+      @expect.expect(imports_published_later(self.mod_texts)).to_equal([])
+    },
+  )
   setup.then0("every module in the publish list is in moon.work", fn() raise {
     let members = work_members(self.moon_work)
     for entry in publish_list {
@@ -408,8 +441,12 @@ async test "publish feature" {
   let moon_work = @fs.read_file("../moon.work").text()
   let own_source = @fs.read_file("publish.mbtx").text()
   let release_source = @fs.read_file("release.mbtx").text()
+  let mod_texts = []
+  for entry in publish_list {
+    mod_texts.push(@fs.read_file("../\{entry.0}/moon.mod").text())
+  }
   @moonspec.run_or_fail(
-    () => PublishWorld::new(moon_work, own_source, release_source),
+    () => PublishWorld::new(moon_work, own_source, release_source, mod_texts),
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File("features/publish.feature"),
     ]),

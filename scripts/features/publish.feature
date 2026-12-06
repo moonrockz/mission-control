@@ -42,6 +42,9 @@ Feature: Publish to mooncakes.io
   Scenario: Every module in the publish list is a workspace member
     Then every module in the publish list is in moon.work
 
+  Scenario: Each module comes after the modules that it imports
+    Then each module in the publish list comes after the modules that it imports
+
   Scenario: The two copies of the publish list agree
     Then the publish list is the one in release.mbtx
 
