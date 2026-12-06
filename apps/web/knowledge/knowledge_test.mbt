@@ -198,3 +198,120 @@ test "knowledge base shows no status card for an available mount" {
   let empty = live_kb_html([resolved_mount("org-kb", KnowledgeBase, Available)])
   assert_true(empty.contains("No Knowledge Base sources configured"))
 }
+
+///|
+fn dict_concept(
+  iri : String,
+  label : String,
+  kind : @app.DictionaryTermKind,
+  source_graph : String?,
+) -> @app.WireDictionaryConcept {
+  {
+    iri,
+    kind,
+    source_graph,
+    graph_id: "urn:mc:src:x-11111111",
+    graph_name: "kb/x",
+    access: ReadOnly,
+    pref_label: label,
+    definition: "",
+    alt_labels: [],
+    deprecated: false,
+    broader: [],
+    narrower: [],
+    related: [],
+    constraints: [],
+    turtle: "",
+    jsonld: "",
+  }
+}
+
+///|
+/// Renders the live Data Dictionary of the workspace `/code/payments` with
+/// `concepts`, after the user selects `selected` when it is given.
+fn live_dict_html(
+  concepts : ReadOnlyArray[@app.WireDictionaryConcept],
+  selected : String?,
+) -> String raise {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000001")
+  let w1 : @app.Workspace = {
+    id: @app.WorkspaceId("urn:mc:ws:w-00000001"),
+    name: @app.WorkspaceName("main"),
+    path: "/code/payments",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let dict : @app.WorkspaceDictionary = {
+    workspace: w1.id,
+    graphs: [],
+    concepts,
+    findings: [],
+    problems: [],
+  }
+  let msgs : Array[@state.Msg] = [
+    ConnectionChanged(Connected),
+    HashChanged(ProjectRoute(project)),
+    WorkspacesListed(
+      project,
+      Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+    ),
+    DictionaryListed(w1.id, dict),
+    KnowledgeViewChosen(Dictionary),
+  ]
+  match selected {
+    Some(iri) => msgs.push(LiveConceptSelected(iri))
+    None => ()
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for msg in msgs {
+    model = @state.step(model, msg).0
+  }
+  @knowledge.view(model, @state.MockupWorkspace::seed(), emit).render_to_string()
+}
+
+///|
+test "dictionary shows the term kind in the concept list and the inspector" {
+  let html = live_dict_html(
+    [
+      dict_concept("https://example.org/Loan", "Loan", Class, None),
+      dict_concept("https://example.org/pan", "Account", Concept, None),
+      dict_concept("https://example.org/amount", "Amount", Property, None),
+    ],
+    None,
+  )
+  assert_true(html.contains(">Class</span>"))
+  assert_true(html.contains(">Concept</span>"))
+  assert_true(html.contains(">Property</span>"))
+  // Three list rows and one inspector header show a badge.
+  assert_eq(html.split("mc-kind-badge").count(), 5)
+}
+
+///|
+test "dictionary inspector shows the source graph only when the entry has one" {
+  let concepts : ReadOnlyArray[@app.WireDictionaryConcept] = [
+    dict_concept(
+      "https://example.org/Loan",
+      "Loan",
+      Class,
+      Some("https://example.org/lending"),
+    ),
+    dict_concept("https://example.org/pan", "Account", Concept, None),
+  ]
+  let with_graph = live_dict_html(concepts, Some("https://example.org/Loan"))
+  assert_true(with_graph.contains("Source graph"))
+  assert_true(with_graph.contains("https://example.org/lending"))
+  let without = live_dict_html(concepts, Some("https://example.org/pan"))
+  assert_false(without.contains("Source graph"))
+  assert_false(without.contains("https://example.org/lending"))
+}

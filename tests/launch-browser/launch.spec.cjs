@@ -792,6 +792,34 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   await expect(page.getByText("Wire server handler")).toBeVisible();
 });
 
+test("Data Dictionary lists an OWL class of a knowledge bundle with a Class badge", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("dict-bundle");
+  fs.mkdirSync(path.join(repo, "kb", "x"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "kb", "x", "index.md"), "---\nokf_version: \"0.1\"\n---\n# X\n");
+  fs.writeFileSync(
+    path.join(repo, "kb", "x", "terms.ttl"),
+    [
+      "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+      "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
+      "<https://example.org/Loan> a owl:Class ;",
+      "  rdfs:label \"Loan\" .",
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("dict-bundle");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "dict-bundle");
+
+  await page.keyboard.press("4");
+  const row = page.locator(".mc-review-outline .mc-out-item", { hasText: "Loan" });
+  await expect(row).toBeVisible();
+  await expect(row.locator(".mc-kind-badge")).toHaveText("Class");
+});
+
 test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and persists new concepts to disk", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");
