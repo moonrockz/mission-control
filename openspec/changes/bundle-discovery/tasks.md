@@ -32,8 +32,8 @@
 
 <!-- Beads: create an issue for this group when the database is available. -->
 
-- [ ] 5.1 Decode bundle sources in `apps/web/state`, show kind and strategies on the Knowledge Base source cards, and list bundles under their container in Settings → `Mounts & Workspaces`. Verify with `apps/web` tests and `mise exec -- moon test apps/web --target js`.
-- [ ] 5.2 Run `mise run web:bundle`, commit `pkgs/server/ui/bundle.mbt`, and update `tests/launch-browser/launch.spec.cjs` for a workspace with an OKF bundle at depth and a declared folder bundle. Verify with `mise run test:browser`.
+- [x] 5.1 Decode bundle sources in `apps/web/state`, show kind and strategies on the Knowledge Base source cards, and list bundles under their container in Settings → `Mounts & Workspaces`. Verify with `apps/web` tests and `mise exec -- moon test apps/web --target js`.
+- [x] 5.2 Run `mise run web:bundle`, commit `pkgs/server/ui/bundle.mbt`, and update `tests/launch-browser/launch.spec.cjs` for a workspace with an OKF bundle at depth and a declared folder bundle. Verify with `mise run test:browser`.
 
 ## 6. Integration checks
 
