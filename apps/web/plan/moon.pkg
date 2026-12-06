@@ -3,6 +3,7 @@ import {
   "moonbit-community/rabbita/html",
   "moonbit-community/rui",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/state",
   "moonrockz/mission-control-web/ui",
 }

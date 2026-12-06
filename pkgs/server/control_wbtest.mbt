@@ -27,12 +27,21 @@ async test "each control request needs the secret" {
 
 ///|
 /// Waits until the status has a number of views. A view that ends needs a moment.
-async fn assert_views(running : RunningServer, views : Int32) -> Unit {
+async fn assert_views(
+  running : RunningServer,
+  views : Int32,
+  browser_views~ : Int32? = None,
+  desktop_views~ : Int32? = None,
+) -> Unit {
+  let b_views = browser_views.unwrap_or(views)
+  let d_views = desktop_views.unwrap_or(0)
   let expected : Json = {
     "app": "mission-control",
     "instance": "dev",
     "version": "1.2.3",
     "views": ToJson::to_json(views),
+    "browser_views": ToJson::to_json(b_views),
+    "desktop_views": ToJson::to_json(d_views),
   }
   for tries = 0; ; tries = tries + 1 {
     let answer = control(running, "GET /control/status")
@@ -50,9 +59,11 @@ async test "the status has the instance, the version and the number of views" {
   with_server(async fn(_, running) {
     assert_views(running, 0)
     open_session(running).with_view(_ => {
-      assert_views(running, 1)
-      open_session(running).with_view(_ => assert_views(running, 2))
-      assert_views(running, 1)
+      assert_views(running, 1, browser_views=Some(1), desktop_views=Some(0))
+      open_session(running, query="surface=desktop").with_view(_ => {
+        assert_views(running, 2, browser_views=Some(1), desktop_views=Some(1))
+      })
+      assert_views(running, 1, browser_views=Some(1), desktop_views=Some(0))
     })
     assert_views(running, 0)
   })
@@ -218,5 +229,31 @@ async test "access code and link token redeem a fresh session via POST /session/
       ("X-Mission-Control-Token", raw_token),
     ])
     assert_eq(from_link.status, 200, msg=from_link.body)
+
+    // Unauthenticated list_diagnostics via control endpoint is refused with 403.
+    let unauth = send(
+      running.port,
+      "POST /control/call?command=list_diagnostics&request=%7B%7D",
+    )
+    assert_eq(unauth.status, 403)
+
+    // Authenticated list_diagnostics records auth/server events without leaking credentials.
+    let snap = running.call(@app.list_diagnostics, @proton_contract.EmptyRequest::{
+    })
+    let snap_json = snap.to_json().stringify()
+    assert_true(
+      snap.entries.iter().any(e => e.name.as_str() == "server_started"),
+    )
+    assert_true(snap.entries.iter().any(e => e.name.as_str() == "code_issued"))
+    assert_true(
+      snap.entries.iter().any(e => e.name.as_str() == "session_redeemed"),
+    )
+    assert_true(
+      snap.entries.iter().any(e => e.name.as_str() == "session_rejected"),
+    )
+    assert_false(snap_json.contains(issued.code.to_text()))
+    assert_false(snap_json.contains(issued.code.compact()))
+    assert_false(snap_json.contains(key))
+    assert_false(snap_json.contains(raw_token))
   })
 }

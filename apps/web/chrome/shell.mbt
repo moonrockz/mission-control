@@ -508,12 +508,28 @@ fn shell_project_view(
       ]),
     ),
   ])
-  let inspector = if ws.inspector_open() &&
-    model.perspective != Review &&
+  let (inspector, inspector_open) : (@html.Html, Bool) = if model.perspective !=
+    Review &&
     model.perspective != Knowledge {
-    floating_inspector(ws, emit)
+    match (model.live_inspector_item_id(), model.active_live_intent()) {
+      (Some(item_id), Some(intent)) if intent.items
+        .iter()
+        .any(item => item.id == item_id) =>
+        (live_change_inspector(model, intent, item_id, emit), true)
+      _ =>
+        if ws.inspector_open() {
+          (floating_inspector(model, ws, emit), true)
+        } else {
+          (@html.nothing, false)
+        }
+    }
   } else {
-    @html.nothing
+    (@html.nothing, false)
+  }
+  let stage_cls = if inspector_open && model.inspector_dock is Pinned {
+    "mc-perspective-stage inspector-pinned"
+  } else {
+    "mc-perspective-stage"
   }
   @html.div(
     style=[
@@ -523,7 +539,7 @@ fn shell_project_view(
       project_strip,
       @html.div(
         id=perspective_panel_id,
-        class="mc-perspective-stage",
+        class=stage_cls,
         attrs=@html.Attrs::build()
           .role("tabpanel")
           .aria_labelledby(model.perspective.tab_id()),
@@ -534,8 +550,34 @@ fn shell_project_view(
 }
 
 ///|
-/// On-demand floating Gate Inspector sheet shown in Plan and Build perspectives.
+fn inspector_pin_button(pinned : Bool, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let label = if pinned {
+    "Unpin inspector to floating sheet"
+  } else {
+    "Pin inspector to sidebar"
+  }
+  @rui.button(
+    id="mc-inspector-pin",
+    variant=Ghost,
+    size=IconSm,
+    class=if pinned {
+      "mc-inspector-pin-btn active"
+    } else {
+      "mc-inspector-pin-btn"
+    },
+    title=label,
+    attrs=@html.Attrs::build()
+      .aria_label(label)
+      .aria_pressed(pinned.to_string()),
+    on_click=emit(InspectorDockToggled),
+    @assets.decorative_icon(Pin, size=Sm),
+  )
+}
+
+///|
+/// On-demand floating or pinned Gate Inspector shown in Plan and Build perspectives.
 fn floating_inspector(
+  model : Model,
   ws : MockupWorkspace,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
@@ -543,9 +585,12 @@ fn floating_inspector(
   let stage = ws.stage_spec(item.stage)
   let eval = ws.evaluate_gates(item)
   let all_passed = eval.all_passed()
+  let pinned = model.inspector_dock is Pinned
   @html.aside(
-    class="mc-float-sheet",
-    attrs=@html.Attrs::build().aria_label("Transition gate inspector"),
+    class=if pinned { "mc-float-sheet pinned" } else { "mc-float-sheet" },
+    attrs=@html.Attrs::build()
+      .aria_label("Transition gate inspector")
+      .data_set("pinned", pinned.to_string()),
     [
       @html.div(
         style=[
@@ -565,12 +610,20 @@ fn floating_inspector(
             ]),
             @html.strong(style=["font-size:0.875rem"], item.title),
           ]),
-          @rui.button(
-            variant=Ghost,
-            size=IconSm,
-            attrs=@html.Attrs::build().aria_label("Close gate inspector"),
-            on_click=emit(CloseInspector),
-            @assets.decorative_icon(Close),
+          @html.div(
+            style=[
+              "display:inline-flex;align-items:center;gap:0.2rem;flex:none",
+            ],
+            [
+              inspector_pin_button(pinned, emit),
+              @rui.button(
+                variant=Ghost,
+                size=IconSm,
+                attrs=@html.Attrs::build().aria_label("Close gate inspector"),
+                on_click=emit(CloseInspector),
+                @assets.decorative_icon(Close),
+              ),
+            ],
           ),
         ],
       ),
@@ -687,6 +740,311 @@ fn floating_inspector(
               None => @html.nothing
             },
           ]),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
+/// On-demand floating Change & Gate Inspector sheet for live OpenSpec changes in
+/// `Plan` and `Build` perspectives (live-change-navigation: UI-2).
+fn live_change_inspector(
+  model : Model,
+  intent : @app.WorkspaceIntent,
+  selected_id : String,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  guard intent.items.iter().find_first(item => item.id == selected_id)
+    is Some(item) else {
+    return @html.nothing
+  }
+  let eval = live_eval_for(model.active_live_sdlc(), item.id)
+  let stage_label = live_stage_of(item.stage).label()
+  let (status_text, status_color) = live_status_label(item.status)
+  let grade_pill = match eval {
+    Some(ev) =>
+      @html.span(
+        class=live_grade_class(ev.grade),
+        "Grade \{ev.grade} · \{ev.score}",
+      )
+    None => @html.span(class="mc-pill-good", "Live")
+  }
+  let artifact_buttons : Array[@html.Html] = []
+  for idx = 0; idx < item.packet.documents.length(); idx = idx + 1 {
+    let doc = item.packet.documents[idx]
+    let (role_mod, chip_label) = match doc.role {
+      Proposal => ("role-proposal", "Intent")
+      Design => ("role-design", "Arch")
+      SpecDelta => {
+        let n = doc.requirements.length()
+        ("role-spec", if n > 0 { "Spec · \{n}" } else { "Spec" })
+      }
+      MainSpec => {
+        let n = doc.requirements.length()
+        ("role-spec", if n > 0 { "\{n} req" } else { "Spec" })
+      }
+      Tasks => {
+        let total = doc.tasks.length()
+        if total > 0 {
+          let done = doc.tasks.iter().filter(t => t.completed).count()
+          (
+            if done == total {
+              "role-tasks-done"
+            } else {
+              "role-tasks"
+            },
+            "\{done}/\{total}",
+          )
+        } else {
+          ("role-tasks", "Checklist")
+        }
+      }
+      Custom(_) => ("role-custom", "Doc")
+    }
+    let clean_summary = doc.summary
+      .trim()
+      .to_owned()
+      .replace_all(old="`", new="")
+      .replace_all(old="**", new="")
+    artifact_buttons.push(
+      @html.button(
+        type_="button",
+        class="mc-out-item mc-packet-item \{role_mod}",
+        style=["text-align:left;cursor:pointer"],
+        on_click=emit(LivePacketOpened(item.id, idx)),
+        [
+          @html.span(class="mc-out-num \{role_mod}", "\{doc.step}"),
+          @html.span(class="mc-out-body", [
+            @html.span(class="mc-out-top", [
+              @html.span(class="mc-cut mc-out-title", doc.title),
+              @html.span(class="mc-doc-role-chip \{role_mod}", chip_label),
+            ]),
+            @html.span(class="mc-cut mc-out-meta-mono", doc.path),
+            if !clean_summary.is_empty() {
+              @html.span(class="mc-cut mc-out-meta", clean_summary)
+            } else {
+              @html.nothing
+            },
+          ]),
+        ],
+      ),
+    )
+  }
+  let gates_section = match eval {
+    Some(ev) => {
+      let gate_rows = ev.gates
+        .iter()
+        .map(gate => {
+          @html.div(
+            class=if gate.passed {
+              "mc-gate-row pass"
+            } else {
+              "mc-gate-row fail"
+            },
+            [
+              @html.strong(
+                style=[
+                  "color:\{if gate.passed { "var(--mc-good-fg)" } else { "var(--mc-wait-fg)" }}",
+                ],
+                if gate.passed {
+                  "✓"
+                } else {
+                  "!"
+                },
+              ),
+              @html.div(
+                style=[
+                  "display:flex;flex-direction:column;gap:0.125rem;min-width:0",
+                ],
+                [
+                  @html.span(gate.name),
+                  @html.span(
+                    style=[
+                      "font-size:0.6875rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+                    ],
+                    if gate.detail.is_empty() {
+                      gate.source
+                    } else {
+                      "\{gate.source} · \{gate.detail}"
+                    },
+                  ),
+                ],
+              ),
+            ],
+          )
+        })
+        .to_array()
+      let finding_rows : Array[@html.Html] = []
+      for doc_score in ev.documents {
+        for f in doc_score.findings {
+          if (f.severity == "warning" || f.severity == "error") &&
+            finding_rows.length() < 4 {
+            finding_rows.push(
+              @html.div(class="mc-gate-row fail", [
+                @html.strong(style=["color:var(--mc-wait-fg)"], "!"),
+                @html.div(
+                  style=[
+                    "display:flex;flex-direction:column;gap:0.125rem;min-width:0",
+                  ],
+                  [
+                    @html.span(f.message),
+                    @html.span(
+                      style=[
+                        "font-size:0.6875rem;font-family:var(--mc-mono);color:var(--rui-muted-foreground)",
+                      ],
+                      f.document_path.unwrap_or(doc_score.document_path),
+                    ),
+                  ],
+                ),
+              ]),
+            )
+          }
+        }
+      }
+      @html.div(style=["display:flex;flex-direction:column;gap:0.5rem"], [
+        @html.span(
+          class="mc-kicker",
+          match ev.next_stage {
+            Some(next) => "Rego Transition Gates -> \{next}"
+            None => "Rego Transition Gates"
+          },
+        ),
+        @html.fragment(gate_rows),
+        if finding_rows.is_empty() {
+          @html.nothing
+        } else {
+          @html.div(style=["display:flex;flex-direction:column;gap:0.35rem"], [
+            @html.span(class="mc-kicker", "Top Scorecard Findings"),
+            @html.fragment(finding_rows),
+          ])
+        },
+      ])
+    }
+    None => @html.nothing
+  }
+  let pinned = model.inspector_dock is Pinned
+  @html.aside(
+    id="mc-live-change-inspector",
+    class=if pinned { "mc-float-sheet pinned" } else { "mc-float-sheet" },
+    attrs=@html.Attrs::build()
+      .aria_label("Change and gate inspector")
+      .data_set("pinned", pinned.to_string()),
+    [
+      @html.div(
+        style=[
+          "padding:0.75rem 0.875rem;border-bottom:1px solid var(--rui-border);display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem",
+        ],
+        [
+          @html.div(
+            style=[
+              "display:flex;flex-direction:column;gap:0.25rem;min-width:0;flex:1",
+            ],
+            [
+              @html.div(
+                style=[
+                  "display:flex;align-items:center;gap:0.375rem;flex-wrap:wrap",
+                ],
+                [
+                  grade_pill,
+                  @html.span(
+                    style=[
+                      "font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                    ],
+                    stage_label,
+                  ),
+                  @html.span(
+                    style=[
+                      "font-size:0.6875rem;font-weight:600;color:\{status_color}",
+                    ],
+                    status_text,
+                  ),
+                ],
+              ),
+              @html.strong(style=["font-size:0.875rem"], item.title),
+              @html.span(
+                style=[
+                  "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+                ],
+                item.slug,
+              ),
+            ],
+          ),
+          @html.div(
+            style=[
+              "display:inline-flex;align-items:center;gap:0.2rem;flex:none",
+            ],
+            [
+              inspector_pin_button(pinned, emit),
+              @rui.button(
+                variant=Ghost,
+                size=IconSm,
+                attrs=@html.Attrs::build().aria_label("Close change inspector"),
+                on_click=emit(CloseLiveInspector),
+                @assets.decorative_icon(Close),
+              ),
+            ],
+          ),
+        ],
+      ),
+      @html.div(
+        style=[
+          "flex:1;overflow:auto;padding:0.75rem 0.875rem;display:flex;flex-direction:column;gap:0.75rem",
+        ],
+        [
+          @html.div(
+            class="mc-surface-card",
+            style=[
+              "padding:0.625rem 0.75rem;font-size:0.75rem;display:flex;flex-direction:column;gap:0.25rem",
+            ],
+            [
+              @html.div(
+                if item.task_progress.total > 0 {
+                  "Tasks: \{item.task_progress.completed}/\{item.task_progress.total} complete"
+                } else {
+                  "Artifacts: \{item.packet.documents.length()} document(s)"
+                },
+              ),
+              @html.div(
+                style=[
+                  "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+                ],
+                item.origin_path,
+              ),
+            ],
+          ),
+          @html.div(style=["display:flex;flex-direction:column;gap:0.35rem"], [
+            @html.span(
+              class="mc-kicker",
+              "Reading Packet (\{item.packet.documents.length()})",
+            ),
+            if artifact_buttons.is_empty() {
+              @html.p(
+                style=[
+                  "margin:0;font-size:0.75rem;color:var(--rui-muted-foreground)",
+                ],
+                "No reading-packet artifacts found for this change yet.",
+              )
+            } else {
+              @html.div(
+                style=["display:flex;flex-direction:column;gap:0.25rem"],
+                artifact_buttons,
+              )
+            },
+          ]),
+          gates_section,
+        ],
+      ),
+      @html.div(
+        style=[
+          "padding:0.75rem 0.875rem;border-top:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.5rem",
+        ],
+        [
+          @rui.button(
+            size=Sm,
+            on_click=emit(LivePacketOpened(item.id, 0)),
+            "Open Reading & Review Packet →",
+          ),
         ],
       ),
     ],

@@ -95,8 +95,27 @@ pub fn mockup_view(
       let sc = d.score
       let gr = sc.grade()
       let active = d.id == doc.id
+      let (role_mod, role_chip) = match d.id {
+        Proposal => ("role-proposal", "Intent")
+        Design => ("role-design", "Arch")
+        Spec => ("role-spec", "Spec")
+        Tasks => ("role-tasks", "Checklist")
+        Adr => ("role-design", "ADR")
+        Kb => ("role-custom", "KB")
+      }
+      let item_cls = if active {
+        "mc-out-item mc-packet-item active \{role_mod}"
+      } else {
+        "mc-out-item mc-packet-item \{role_mod}"
+      }
+      let num_cls = if d.read {
+        "mc-out-num read"
+      } else {
+        "mc-out-num \{role_mod}"
+      }
       @html.button(
-        class=if active { "mc-out-item active" } else { "mc-out-item" },
+        type_="button",
+        class=item_cls,
         attrs=if active {
           @html.Attrs::build().aria_current("true")
         } else {
@@ -105,29 +124,23 @@ pub fn mockup_view(
         on_click=emit(ReviewDocChosen(d.id)),
         [
           @html.span(
-            class=if d.read { "mc-out-num read" } else { "mc-out-num" },
+            class=num_cls,
             if d.read {
               "✓"
             } else {
               "\{d.step.value()}"
             },
           ),
-          @html.span(
-            style=[
-              "display:flex;flex-direction:column;gap:0.125rem;min-width:0;flex:1;text-align:left",
-            ],
-            [
-              @html.span(
-                class="mc-cut",
-                style=["font-size:0.75rem;font-weight:600"],
-                d.title,
-              ),
-              @html.span(
-                style=["font-size:0.625rem;color:var(--rui-muted-foreground)"],
-                "\{d.kind.label()} · \{gr.label()} (\{sc.value()})",
-              ),
-            ],
-          ),
+          @html.span(class="mc-out-body", [
+            @html.span(class="mc-out-top", [
+              @html.span(class="mc-cut mc-out-title", d.title),
+              @html.span(class="mc-doc-role-chip \{role_mod}", role_chip),
+            ]),
+            @html.span(
+              class="mc-cut mc-out-meta-mono",
+              "\{d.kind.label()} · \{gr.label()} (\{sc.value()})",
+            ),
+          ]),
         ],
       )
     })

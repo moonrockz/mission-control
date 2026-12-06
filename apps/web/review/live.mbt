@@ -21,6 +21,98 @@ fn short_spec_domain(path : String) -> String {
 }
 
 ///|
+/// Strips inline markdown ticks and leading heading markers from compact snippet
+/// previews so Reading Packet subtitles read cleanly.
+fn clean_packet_snippet(raw : String) -> String {
+  raw
+  .trim()
+  .to_owned()
+  .replace_all(old="`", new="")
+  .replace_all(old="**", new="")
+}
+
+///|
+/// Visual category metadata for a Reading Packet document row.
+priv struct PacketRoleStyle {
+  css_mod : String
+  chip_label : String
+  task_percent : Int32?
+  tasks_complete : Bool
+}
+
+///|
+fn packet_role_style(doc : @app.WirePacketDocument) -> PacketRoleStyle {
+  match doc.role {
+    Proposal =>
+      {
+        css_mod: "role-proposal",
+        chip_label: "Intent",
+        task_percent: None,
+        tasks_complete: false,
+      }
+    Design =>
+      {
+        css_mod: "role-design",
+        chip_label: "Arch",
+        task_percent: None,
+        tasks_complete: false,
+      }
+    SpecDelta => {
+      let reqs = doc.requirements.length()
+      let chip_label = if reqs > 0 { "Spec · \{reqs}" } else { "Spec" }
+      {
+        css_mod: "role-spec",
+        chip_label,
+        task_percent: None,
+        tasks_complete: false,
+      }
+    }
+    MainSpec => {
+      let reqs = doc.requirements.length()
+      let chip_label = if reqs > 0 { "\{reqs} req" } else { "Spec" }
+      {
+        css_mod: "role-spec",
+        chip_label,
+        task_percent: None,
+        tasks_complete: false,
+      }
+    }
+    Tasks => {
+      let total = doc.tasks.length()
+      if total > 0 {
+        let done = doc.tasks.iter().filter(t => t.completed).count()
+        let pct = done * 100 / total
+        let complete = done == total
+        {
+          css_mod: if complete {
+            "role-tasks-done"
+          } else {
+            "role-tasks"
+          },
+          chip_label: "\{done}/\{total}",
+          task_percent: Some(pct),
+          tasks_complete: complete,
+        }
+      } else {
+        {
+          css_mod: "role-tasks",
+          chip_label: "Checklist",
+          task_percent: None,
+          tasks_complete: false,
+        }
+      }
+    }
+    Custom(_) =>
+      {
+        css_mod: "role-custom",
+        chip_label: "Doc",
+        task_percent: None,
+        tasks_complete: false,
+      }
+  }
+}
+
+///|
 /// Computes a distinct primary label and non-redundant context subtitle for a
 /// reading packet document row.
 fn packet_doc_presentation(
@@ -28,7 +120,7 @@ fn packet_doc_presentation(
   item_title : String,
 ) -> (String, String) {
   let line_count = doc.source_lines.length()
-  let trimmed_summary = doc.summary.trim().to_owned()
+  let trimmed_summary = clean_packet_snippet(doc.summary)
   match doc.role {
     Proposal => {
       let label = if doc.title == item_title ||
@@ -140,43 +232,38 @@ fn live_main_specs_review(
       continue
     }
     let active = idx == doc_idx
-    let req_count = d.requirements.length()
-    let meta = if req_count > 0 {
-      "\{req_count} req · \{domain}"
+    let role_style = packet_role_style(d)
+    let item_cls = if active {
+      "mc-out-item mc-packet-item active \{role_style.css_mod}"
     } else {
-      domain
+      "mc-out-item mc-packet-item \{role_style.css_mod}"
+    }
+    let base_attrs = @html.Attrs::build()
+      .data_set("hover-kind", "main_spec")
+      .data_set("project-id", "\{idx}")
+    let row_attrs = if active {
+      base_attrs.aria_current("true")
+    } else {
+      base_attrs
     }
     outline_rows.push(
       @html.button(
-        class=if active { "mc-out-item active" } else { "mc-out-item" },
-        title="\{d.path}",
-        attrs=if active {
-          @html.Attrs::build().aria_current("true")
-        } else {
-          @html.Attrs::build()
-        },
+        type_="button",
+        class=item_cls,
+        attrs=row_attrs,
         on_click=emit(LiveDocSelected(idx)),
         [
-          @html.span(class="mc-out-num", "\{idx + 1}"),
-          @html.span(
-            style=[
-              "display:flex;flex-direction:column;gap:0.125rem;min-width:0;flex:1;text-align:left",
-            ],
-            [
+          @html.span(class="mc-out-num \{role_style.css_mod}", "\{idx + 1}"),
+          @html.span(class="mc-out-body", [
+            @html.span(class="mc-out-top", [
+              @html.span(class="mc-cut mc-out-title", d.title),
               @html.span(
-                class="mc-cut",
-                style=["font-size:0.75rem;font-weight:600"],
-                d.title,
+                class="mc-doc-role-chip \{role_style.css_mod}",
+                role_style.chip_label,
               ),
-              @html.span(
-                class="mc-cut",
-                style=[
-                  "font-size:0.625rem;font-family:var(--mc-mono);color:var(--rui-muted-foreground)",
-                ],
-                meta,
-              ),
-            ],
-          ),
+            ]),
+            @html.span(class="mc-cut mc-out-meta-mono", domain),
+          ]),
         ],
       ),
     )
@@ -221,62 +308,9 @@ fn live_main_specs_review(
           emit,
           diagram_host,
         )
-        @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+        @html.div(class="mc-spec-sheet", [
           @html.fragment(before_cards),
-          @html.fragment(
-            doc.requirements
-            .iter()
-            .map(req => {
-              @html.div(class="mc-delta-block", [
-                @html.div(
-                  style=[
-                    "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.375rem",
-                  ],
-                  [
-                    @html.strong(style=["font-size:0.8125rem"], req.title),
-                    @html.span(class="mc-pill-good", "SPEC"),
-                  ],
-                ),
-                @html.p(
-                  style=[
-                    "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
-                  ],
-                  render_md_inline_text(req.text),
-                ),
-                if !req.scenarios.is_empty() {
-                  @html.div(
-                    style=[
-                      "margin-top:0.5rem;display:flex;flex-direction:column;gap:0.375rem",
-                    ],
-                    req.scenarios
-                    .iter()
-                    .map(sc => {
-                      @html.div(
-                        style=[
-                          "padding:0.4rem 0.6rem;border-radius:0.375rem;background:var(--rui-muted);font-size:0.75rem",
-                        ],
-                        [
-                          @html.strong(sc.title),
-                          @html.div([
-                            @html.text("WHEN "),
-                            render_md_inline_text(sc.when_text),
-                          ]),
-                          @html.div([
-                            @html.text("THEN "),
-                            render_md_inline_text(sc.then_text),
-                          ]),
-                        ],
-                      )
-                    })
-                    .to_array(),
-                  )
-                } else {
-                  @html.nothing
-                },
-              ])
-            })
-            .to_array(),
-          ),
+          render_structured_spec_requirements(doc.requirements, is_delta=false),
           @html.fragment(after_cards),
         ])
       } else {
@@ -350,6 +384,7 @@ fn live_main_specs_review(
         ]),
         @html.div(
           class="mc-review-packet-body",
+          attrs=@html.Attrs::build().data_set("mc-sidebar-hover", "true"),
           if outline_rows.is_empty() {
             [
               @html.span(
@@ -412,11 +447,16 @@ fn live_main_specs_review(
               @html.span("\{doc.requirements.length()}"),
             ]),
             @html.div([
+              @html.strong("Scenarios: "),
+              @html.span("\{count_spec_scenarios(doc.requirements)}"),
+            ]),
+            @html.div([
               @html.strong("Lines: "),
               @html.span("\{doc.source_lines.length()}"),
             ]),
           ],
         ),
+        render_ears_pattern_breakdown(doc.requirements),
       ],
     )
   } else {
@@ -460,7 +500,10 @@ fn live_main_specs_review(
                   } else {
                     @html.nothing
                   },
-                  @html.span(class="mc-kicker", doc.role.label()),
+                  @html.span(
+                    class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
+                    doc.role.label(),
+                  ),
                   @html.span(class="mc-pill-good", "Live OpenSpec"),
                 ],
               ),
@@ -733,41 +776,62 @@ pub fn live_view(
     let d = docs[idx]
     let active = idx == doc_idx
     let (doc_label, doc_meta) = packet_doc_presentation(d, active_item.title)
-    let tooltip = if !d.summary.is_empty() {
-      "\{d.path} — \{d.summary}"
+    let role_style = packet_role_style(d)
+    let item_cls = if active {
+      "mc-out-item mc-packet-item active \{role_style.css_mod}"
     } else {
-      d.path
+      "mc-out-item mc-packet-item \{role_style.css_mod}"
+    }
+    let progress_bar : @html.Html = match role_style.task_percent {
+      Some(pct) =>
+        @html.span(
+          class="mc-out-progress-track",
+          attrs=@html.Attrs::build().aria_hidden("true"),
+          [
+            @html.span(
+              class=if role_style.tasks_complete {
+                "mc-out-progress-fill done"
+              } else {
+                "mc-out-progress-fill"
+              },
+              style=["width:\{pct}%"],
+              @html.nothing,
+            ),
+          ],
+        )
+      None => @html.nothing
+    }
+    let meta_cls = match d.role {
+      SpecDelta | MainSpec => "mc-cut mc-out-meta-mono"
+      _ => "mc-cut mc-out-meta"
+    }
+    let base_attrs = @html.Attrs::build()
+      .data_set("hover-kind", "packet_doc")
+      .data_set("project-id", "\{idx}")
+    let row_attrs = if active {
+      base_attrs.aria_current("true")
+    } else {
+      base_attrs
     }
     outline_rows.push(
       @html.button(
         type_="button",
-        class=if active { "mc-out-item active" } else { "mc-out-item" },
-        title=tooltip,
-        attrs=if active {
-          @html.Attrs::build().aria_current("true")
-        } else {
-          @html.Attrs::build()
-        },
+        class=item_cls,
+        attrs=row_attrs,
         on_click=emit(LiveDocSelected(idx)),
         [
-          @html.span(class="mc-out-num", "\{d.step}"),
-          @html.span(
-            style=[
-              "display:flex;flex-direction:column;gap:0.15rem;min-width:0;flex:1;text-align:left",
-            ],
-            [
+          @html.span(class="mc-out-num \{role_style.css_mod}", "\{d.step}"),
+          @html.span(class="mc-out-body", [
+            @html.span(class="mc-out-top", [
+              @html.span(class="mc-cut mc-out-title", doc_label),
               @html.span(
-                class="mc-cut",
-                style=["font-size:0.75rem;font-weight:600"],
-                doc_label,
+                class="mc-doc-role-chip \{role_style.css_mod}",
+                role_style.chip_label,
               ),
-              @html.span(
-                class="mc-cut",
-                style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
-                doc_meta,
-              ),
-            ],
-          ),
+            ]),
+            @html.span(class=meta_cls, doc_meta),
+            progress_bar,
+          ]),
         ],
       ),
     )
@@ -813,68 +877,9 @@ pub fn live_view(
           emit,
           diagram_host,
         )
-        @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+        @html.div(class="mc-spec-sheet", [
           @html.fragment(before_cards),
-          @html.fragment(
-            doc.requirements
-            .iter()
-            .map(req => {
-              let (badge, cls) = match req.kind {
-                Added => ("ADDED", "mc-delta-block added")
-                Modified => ("MODIFIED", "mc-delta-block")
-                Removed => ("REMOVED", "mc-delta-block warn")
-                Renamed => ("RENAMED", "mc-delta-block")
-              }
-              @html.div(class=cls, [
-                @html.div(
-                  style=[
-                    "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.375rem",
-                  ],
-                  [
-                    @html.strong(style=["font-size:0.8125rem"], req.title),
-                    @html.span(class="mc-pill-good", badge),
-                  ],
-                ),
-                @html.p(
-                  style=[
-                    "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
-                  ],
-                  render_md_inline_text(req.text),
-                ),
-                if !req.scenarios.is_empty() {
-                  @html.div(
-                    style=[
-                      "margin-top:0.5rem;display:flex;flex-direction:column;gap:0.375rem",
-                    ],
-                    req.scenarios
-                    .iter()
-                    .map(sc => {
-                      @html.div(
-                        style=[
-                          "padding:0.4rem 0.6rem;border-radius:0.375rem;background:var(--rui-muted);font-size:0.75rem",
-                        ],
-                        [
-                          @html.strong(sc.title),
-                          @html.div([
-                            @html.text("WHEN "),
-                            render_md_inline_text(sc.when_text),
-                          ]),
-                          @html.div([
-                            @html.text("THEN "),
-                            render_md_inline_text(sc.then_text),
-                          ]),
-                        ],
-                      )
-                    })
-                    .to_array(),
-                  )
-                } else {
-                  @html.nothing
-                },
-              ])
-            })
-            .to_array(),
-          ),
+          render_structured_spec_requirements(doc.requirements, is_delta=true),
           @html.fragment(after_cards),
         ])
       } else if !doc.tasks.is_empty() {
@@ -978,21 +983,25 @@ pub fn live_view(
           change_selector,
           change_picker_drawer,
         ]),
-        @html.div(class="mc-review-packet-body", [
-          @html.div(
-            style=[
-              "display:flex;align-items:center;justify-content:space-between;padding-inline:0.25rem;margin-bottom:0.125rem",
-            ],
-            [
-              @html.span(class="mc-kicker", "Reading Packet"),
-              @html.span(class="mc-pane-count", doc_count_label),
-            ],
-          ),
-          @html.div(
-            style=["display:flex;flex-direction:column;gap:0.25rem"],
-            outline_rows,
-          ),
-        ]),
+        @html.div(
+          class="mc-review-packet-body",
+          attrs=@html.Attrs::build().data_set("mc-sidebar-hover", "true"),
+          [
+            @html.div(
+              style=[
+                "display:flex;align-items:center;justify-content:space-between;padding-inline:0.25rem;margin-bottom:0.125rem",
+              ],
+              [
+                @html.span(class="mc-kicker", "Reading Packet"),
+                @html.span(class="mc-pane-count", doc_count_label),
+              ],
+            ),
+            @html.div(
+              style=["display:flex;flex-direction:column;gap:0.25rem"],
+              outline_rows,
+            ),
+          ],
+        ),
       ],
     )
   } else {
@@ -1107,6 +1116,7 @@ pub fn live_view(
           ],
         ),
         rego_gate_card,
+        render_ears_pattern_breakdown(doc.requirements),
         if !intent.diagnostics.is_empty() {
           @html.div(
             class="mc-surface-card",
@@ -1174,7 +1184,10 @@ pub fn live_view(
                   } else {
                     @html.nothing
                   },
-                  @html.span(class="mc-kicker", doc.role.label()),
+                  @html.span(
+                    class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
+                    doc.role.label(),
+                  ),
                   @html.span(class="mc-pill-good", "Live OpenSpec"),
                 ],
               ),

@@ -1413,12 +1413,17 @@ async test "create_workspace, rename_workspace, reset_workspace, and delete_work
         app.call(@app.reset_workspace.name(), hard_reset.to_json()),
       )
       assert_eq(reset_ok.action, "reset")
-      // Deleting the default workspace is refused.
+      // Opening the linked worktree makes it most-recently-opened, yet deleting the
+      // primary checkout must still be refused and deleting the linked worktree must succeed.
+      let open_wt : @app.WorkspaceRef = { project: proj_id, workspace: wt_id, }
+      ignore(app.call(@app.open_workspace.name(), open_wt.to_json()))
+      // Deleting the default/primary workspace is refused.
       guard reset_ok.workspaces is Populated(set) else {
         fail("expected Populated workspaces")
       }
+      let primary_id = set.workspaces()[0].id
       let bad_del : @app.DeleteWorkspace = {
-        workspace: { project: proj_id, workspace: set.default_id(), },
+        workspace: { project: proj_id, workspace: primary_id, },
         force: false,
       }
       let refused_default : Result[Json, Error] = Ok(
@@ -1437,6 +1442,91 @@ async test "create_workspace, rename_workspace, reset_workspace, and delete_work
       )
       assert_eq(deleted.action, "delete")
       assert_true(events.iter().any(e => e.0 == "workspaces_changed"))
+    })
+  })
+}
+
+///|
+async test "list_diagnostics returns redacted RPC and event entries without self-recording loops" {
+  with_folder("diagnostics", folder => {
+    let platform = test_platform()
+    let home = { "MISSION_CONTROL_HOME": below(folder, "home") }
+    let instance = @core.BaseFolder::of_env(platform, home).instance(
+      @app.InstanceName::dev(),
+    )
+    make_private_folder(instance.path())
+    let pushed : Array[@app.DiagnosticEntry] = []
+    let mut diag_time = 5_000L
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        instance,
+        @contracts.Version::Version("1.2.3"),
+        @core.ProjectList::empty(),
+        states=FolderStates(group, check=_ => Present),
+        machine=FakeMachine::FakeMachine() as &Machine,
+        publish=(_, _) => (),
+        publish_diagnostic=entry => pushed.push(entry),
+        has_view=_ => false,
+        view_count=() => 3,
+        stop=() => (),
+        now=() => millis(1_000L) catch { _ => abort("not a time") },
+        diagnostic_now=Some(() => {
+          diag_time += 7L
+          millis(diag_time) catch {
+            _ => abort("not a time")
+          }
+        }),
+      )
+      // Successful RPC records duration and pushes diagnostic_recorded.
+      ignore(app.call(@app.list_projects.name(), no_request.to_json()))
+      // Refused RPC records Warn with ok=false.
+      let missing = below(folder, "missing-folder")
+      let refused : Result[Json, Error] = Ok(
+        app.call(
+          @app.add_project.name(),
+          @app.AddProject::{ path: missing, title: None, caption: None, }.to_json(),
+        ),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(refused is Err(Refusal(_)))
+      // Auth diagnostic records closed redacted tags.
+      app.record_auth_diagnostic(CodeIssued(Browser))
+      app.record_auth_diagnostic(LockedOut)
+      // Calling list_diagnostics returns the snapshot without recording itself.
+      let before_count = pushed.length()
+      let snap1 : @app.DiagnosticsSnapshot = @json.from_json(
+        app.call(@app.list_diagnostics.name(), no_request.to_json()),
+      )
+      let snap2 : @app.DiagnosticsSnapshot = @json.from_json(
+        app.call(@app.list_diagnostics.name(), no_request.to_json()),
+      )
+      assert_eq(pushed.length(), before_count)
+      assert_eq(snap1, snap2)
+      assert_eq(snap1.active_views.to_int(), 3)
+      assert_eq(snap1.capacity, @app.DiagnosticCapacity::default())
+      assert_eq(snap1.entries.length(), before_count)
+      assert_eq(snap1.entries[0].source, RpcCommand)
+      assert_eq(snap1.entries[0].name.as_str(), "list_projects")
+      assert_eq(
+        snap1.entries[0].duration_ms.map(@app.DiagnosticDuration::to_int),
+        Some(7),
+      )
+      assert_eq(snap1.entries[0].ok, true)
+      assert_eq(snap1.entries[1].name.as_str(), "add_project")
+      assert_eq(snap1.entries[1].severity, Warn)
+      assert_eq(snap1.entries[1].ok, false)
+      assert_eq(snap1.entries[2].name.as_str(), "code_issued")
+      assert_eq(snap1.entries[3].name.as_str(), "code_locked_out")
+      assert_eq(snap1.entries[3].severity, Error)
+      assert_false(
+        snap1.entries
+        .iter()
+        .any(e => {
+          e.name.as_str() == "list_diagnostics" ||
+          e.name.as_str() == "diagnostic_recorded"
+        }),
+      )
     })
   })
 }

@@ -4,6 +4,7 @@ package "moonrockz/mission-control-web/browser"
 import {
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/sub",
+  "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/reconnect",
   "moonrockz/mission-control-web/state",
@@ -28,7 +29,11 @@ pub fn keep_focus_cmd(String) -> @cmd.Cmd
 
 pub fn navigate_to_local_url_cmd(@reconnect.LocalLaunchUrl) -> @cmd.Cmd
 
+pub fn now_millis() -> @app.UnixMillis
+
 pub fn on_shortcuts((@state.Shortcut) -> @cmd.Cmd?, mac~ : Bool) -> @sub.Sub
+
+pub fn open_local_tab_cmd(@app.InstanceName, @reconnect.LocalLaunchUrl, @cmd.Emit[@state.Msg]) -> @cmd.Cmd
 
 pub fn page_origin() -> String
 
@@ -52,7 +57,11 @@ pub fn stored_text(String) -> String
 
 pub fn surface_mark() -> String
 
+pub fn sync_diagnostics_splitter_cmd(@cmd.Emit[@state.Msg]) -> @cmd.Cmd
+
 pub fn sync_diagram_pan_cmd() -> @cmd.Cmd
+
+pub fn sync_sidebar_hover_cmd(@cmd.Emit[@state.Msg], hover_active? : Bool) -> @cmd.Cmd
 
 pub fn sync_sidebar_splitter_cmd(@cmd.Emit[@state.Msg]) -> @cmd.Cmd
 

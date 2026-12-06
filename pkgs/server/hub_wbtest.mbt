@@ -270,3 +270,135 @@ async test "a log has no secret" {
     assert_eq(place.logs, [])
   })
 }
+
+///|
+async test "connected view receives live diagnostic_recorded push events on RPC calls" {
+  with_server(async fn(_, running) {
+    open_session(running).with_view(view => {
+      let id = view.start("app:app_info", {})
+      let diag = view.next_diagnostic()
+      assert_eq(diag.source, RpcCommand)
+      assert_eq(diag.name.as_str(), "app_info")
+      assert_eq(diag.ok, true)
+      assert_true(view.reply(id) is Ok(_))
+      // Querying list_diagnostics works over the hub and reports active_views == 1,
+      // plus records launch-link session redemption without exposing the token.
+      guard view.call("app:list_diagnostics", {}) is Ok(raw) else {
+        fail("expected list_diagnostics snapshot")
+      }
+      let snap : @app.DiagnosticsSnapshot = @json.from_json(raw)
+      assert_eq(snap.active_views.to_int(), 1)
+      assert_true(snap.entries.iter().any(e => e.name.as_str() == "app_info"))
+      assert_true(
+        snap.entries.iter().any(e => e.name.as_str() == "session_redeemed"),
+      )
+      assert_false(
+        snap.entries
+        .iter()
+        .any(e => {
+          e.name.as_str() == "list_diagnostics" ||
+          e.name.as_str() == "diagnostic_recorded"
+        }),
+      )
+    })
+  })
+}
+
+///|
+async test "live diagnostic_recorded events stream to connected views for RPCs, domain events, and refusals" {
+  with_server(async fn(place, running) {
+    let docs = place.make("diag-proj")
+    open_session(running).with_view(view => {
+      // Refused RPC pushes a live Warn diagnostic_recorded with ok=false.
+      let missing = below(place.folder, "missing-diag")
+      let bad_id = view.start("app:add_project", { "path": missing })
+      let refused_diag = view.next_diagnostic()
+      assert_eq(refused_diag.source, RpcCommand)
+      assert_eq(refused_diag.severity, Warn)
+      assert_eq(refused_diag.name.as_str(), "add_project")
+      assert_eq(refused_diag.ok, false)
+      assert_true(view.reply(bad_id) is Err(_))
+
+      // Successful add_project pushes both ServerEvent (projects_changed) and
+      // RpcCommand (add_project) diagnostics live to the connected view.
+      let add_id = view.start("app:add_project", { "path": docs })
+      let first_diag = view.next_diagnostic()
+      let second_diag = view.next_diagnostic()
+      let names = [first_diag.name.as_str(), second_diag.name.as_str()]
+      assert_true(names.contains("projects_changed"))
+      assert_true(names.contains("add_project"))
+      guard view.reply(add_id) is Ok(raw) else {
+        fail("expected added project")
+      }
+      let added : @app.AddedProject = @json.from_json(raw)
+
+      // Opening the project pushes live diagnostics for both the updated
+      // `projects_changed` ServerEvent and the `open_project` RpcCommand.
+      let open_id = view.start("app:open_project", added.project.id.to_json())
+      let open_event_diag = view.next_diagnostic()
+      assert_eq(open_event_diag.source, ServerEvent)
+      assert_eq(open_event_diag.name.as_str(), "projects_changed")
+      let open_diag = view.next_diagnostic()
+      assert_eq(open_diag.source, RpcCommand)
+      assert_eq(open_diag.name.as_str(), "open_project")
+      assert_eq(open_diag.ok, true)
+      assert_true(view.reply(open_id) is Ok(_))
+    })
+  })
+}
+
+///|
+async test "Activity Monitor RPCs list running servers/clients, mint redacted launch links, and handle stopped peer instances" {
+  with_server(async fn(_, running) {
+    open_session(running).with_view(view => {
+      // list_activity reports current server and connected browser client without self-recording.
+      guard view.call("app:list_activity", {}) is Ok(raw_act) else {
+        fail("expected list_activity reply")
+      }
+      let snap : @app.ActivityMonitorSnapshot = @json.from_json(raw_act)
+      assert_eq(snap.current_instance, running.instance())
+      let self_entries = snap.servers.filter(s => s.is_current)
+      assert_eq(self_entries.length(), 1)
+      assert_eq(snap.clients.length(), 1)
+      assert_eq(snap.clients[0].surface, Browser)
+
+      // instance_launch_link mints a valid loopback launch link without leaking the token into diagnostics.
+      let launch_req : @app.LaunchInstanceLinkRequest = {
+        instance: running.instance(),
+      }
+      guard view.call("app:instance_launch_link", launch_req.to_json())
+        is Ok(raw_link) else {
+        fail("expected instance_launch_link reply")
+      }
+      let link_res : @app.LaunchInstanceLinkResult = @json.from_json(raw_link)
+      assert_eq(link_res.instance, running.instance())
+      assert_true(
+        link_res.url.has_prefix("\{running.address()}/?access_token="),
+      )
+      // Debug representation must redact the single-use access token URL.
+      assert_false(@debug.to_string(link_res).contains("access_token="))
+
+      // stop_instance on a non-running peer instance succeeds cleanly.
+      let ghost = @app.InstanceName("ghost-peer")
+      let stop_req : @app.StopInstanceRequest = { instance: ghost, }
+      guard view.call("app:stop_instance", stop_req.to_json()) is Ok(raw_stop) else {
+        fail("expected stop_instance reply")
+      }
+      let stop_res : @app.StopInstanceResult = @json.from_json(raw_stop)
+      assert_eq(stop_res.instance, ghost)
+      assert_true(stop_res.stopped)
+
+      // Diagnostics never self-recorded list_activity and never leaked the issued token.
+      guard view.call("app:list_diagnostics", {}) is Ok(raw_diag) else {
+        fail("expected list_diagnostics reply")
+      }
+      let diag_snap : @app.DiagnosticsSnapshot = @json.from_json(raw_diag)
+      assert_false(
+        diag_snap.entries.iter().any(e => e.name.as_str() == "list_activity"),
+      )
+      assert_false(
+        diag_snap.entries.iter().any(e => e.summary.contains("access_token=")),
+      )
+    })
+  })
+}

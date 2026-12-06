@@ -9,6 +9,7 @@ import {
   "moonbit-community/rabbita/dom",
   "moonbit-community/rabbita/nav",
   "moonbit-community/rabbita/sub",
+  "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/state",
   "moonrockz/mission-control-web/ui",

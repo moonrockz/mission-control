@@ -36,6 +36,8 @@ fn effect_command(
       })
     RedeemReconnect(NavigateToLocalUrl(url)) =>
       @browser.navigate_to_local_url_cmd(url)
+    OpenLocalTab(instance, url) =>
+      @browser.open_local_tab_cmd(instance, url, emit)
     Focus(target) =>
       @browser.focus_element_or_fallback_cmd(target.id(), @state.main_title_id)
     KeepFocus => @browser.keep_focus_cmd(@state.main_title_id)
@@ -96,13 +98,20 @@ pub fn update(
   emit : @cmd.Emit[@state.Msg],
   connection : @connection.Connection,
 ) -> (@state.Model, @cmd.Cmd) {
-  let (next, effects) = @state.step(model, msg)
+  let (next, effects) = @state.step(model, msg, now=Some(@browser.now_millis()))
   let cmds = effects
     .iter()
     .map(effect => effect_command(effect, emit, connection))
     .to_array()
   cmds.push(@browser.sync_studio_editor_cmd(next, emit))
   cmds.push(@browser.sync_sidebar_splitter_cmd(emit))
+  cmds.push(@browser.sync_diagnostics_splitter_cmd(emit))
+  cmds.push(
+    @browser.sync_sidebar_hover_cmd(
+      emit,
+      hover_active=next.sidebar_hover is Some(_),
+    ),
+  )
   cmds.push(@browser.sync_diagram_pan_cmd())
   (next, @cmd.batch(cmds))
 }
@@ -154,11 +163,31 @@ fn perspective_body(
               )
             Knowledge => @html.nothing
           }
-        (Some(live), Loading | Idle) =>
-          @ui.status_notice_card(
-            "Loading workspace OpenSpec intent…",
-            "Inspecting \{live.path} for active changes and specifications.",
-          )
+        (Some(live), Loading | Idle) => {
+          let stages = model.workspace_loading_stages(live.id)
+          match model.connection {
+            Connected =>
+              @ui.loading_progress_card(
+                "Loading workspace OpenSpec intent…",
+                "Inspecting \{live.path} for active changes and specifications.",
+                stages~,
+              )
+            Connecting | Reconnecting =>
+              @ui.loading_progress_card(
+                "Reconnecting to Mission Control…",
+                "Connection was interrupted while loading \{live.path}. Loading will resume automatically once reconnected.",
+                stages~,
+                interrupted=true,
+              )
+            Restarted | Stopped =>
+              @ui.loading_progress_card(
+                "Server disconnected",
+                "Mission Control is no longer connected, so \{live.path} could not finish loading. Reconnect from the status bar to continue.",
+                stages~,
+                interrupted=true,
+              )
+          }
+        }
         (Some(_), Failed(err)) =>
           @ui.status_notice_card("Could not load workspace intent", err)
         (None, _) =>
@@ -223,6 +252,8 @@ pub fn app(
         @cmd.batch([
           @connection.run_connection_cmd(connection, emit),
           @browser.sync_sidebar_splitter_cmd(emit),
+          @browser.sync_diagnostics_splitter_cmd(emit),
+          @browser.sync_sidebar_hover_cmd(emit),
           @browser.sync_diagram_pan_cmd(),
         ]),
       )

@@ -11,6 +11,8 @@ fn Site::status(self : Site) -> Reply {
     "instance": self.app.folder.name().to_json(),
     "version": self.app.version.to_json(),
     "views": ToJson::to_json(self.views.count()),
+    "browser_views": ToJson::to_json(self.views.count_of(Browser)),
+    "desktop_views": ToJson::to_json(self.views.count_of(Desktop)),
   })
 }
 
@@ -35,6 +37,7 @@ fn Site::link(self : Site, request : Request) -> Reply raise NoRandomBytes {
     }
   }
   let url = self.login.issue({ surface, project, })
+  self.app.record_auth_diagnostic(LinkIssued(surface))
   Reply::json(Success, { "url": Json::string(url) })
 }
 
@@ -51,6 +54,7 @@ fn Site::code(self : Site, request : Request) -> Reply raise NoRandomBytes {
       }
   }
   let code = self.login.issue_code({ surface, project: None, })
+  self.app.record_auth_diagnostic(CodeIssued(surface))
   Reply::json(Success, {
     "code": Json::string(code.to_text()),
     "expires_in_seconds": ToJson::to_json(@core.access_code_life_seconds),

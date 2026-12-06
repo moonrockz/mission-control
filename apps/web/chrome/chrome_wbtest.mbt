@@ -238,12 +238,55 @@ test "each button uses the action list" {
       Some(project) if model.is_open_multi_workspace(project.id) => [None]
       _ => []
     }
+    let hover_actions : Array[Action?] = []
+    for project in model.projects.unwrap_or([]) {
+      let is_open = model.open_id() == Some(project.id)
+      let loaded_set = if is_open &&
+        model.workspace_load(project.id) is Some(Ready(Populated(set))) {
+        Some(set)
+      } else {
+        None
+      }
+      let expanded = match loaded_set {
+        Some(set) => set.length() > 1 && !model.is_project_collapsed(project.id)
+        None => false
+      }
+      if project.backend == @app.BackendId::git() {
+        hover_actions.push(Some(CreateWorkspaceAction(project)))
+        if !expanded && is_open {
+          match model.active_workspace_value() {
+            Some(ws) if ws.backend == @app.BackendId::git() => {
+              hover_actions.push(Some(RenameWorkspaceAction(project, ws)))
+              hover_actions.push(Some(ResetWorkspaceAction(project, ws)))
+            }
+            _ => ()
+          }
+        }
+      }
+      hover_actions.push(Some(RemoveProject(project)))
+      if expanded {
+        match loaded_set {
+          Some(set) =>
+            for ws in set.workspaces() {
+              if ws.backend == @app.BackendId::git() {
+                hover_actions.push(Some(RenameWorkspaceAction(project, ws)))
+                hover_actions.push(Some(ResetWorkspaceAction(project, ws)))
+                if !model.is_default_workspace(project.id, ws.id) {
+                  hover_actions.push(Some(DeleteWorkspaceAction(project, ws)))
+                }
+              }
+            }
+          None => ()
+        }
+      }
+    }
     let sheet : Array[Action?] = [
       None,
       None,
       Some(AddProject),
       ..disclosure_slots,
       ..sidebar_items.map(action => Some(action)),
+      ..hover_actions,
       Some(StopApp),
     ]
     let sidebar_controls = close_sheet => {
@@ -265,7 +308,10 @@ test "each button uses the action list" {
       Hidden => actual_sheet
     }
     let main = sent_actions(emit => main_content(model, emit) |> ignore)
-    let buttons = [..sidebar, ..top, ..main].filter_map(action => action)
+    let status = sent_actions(emit => status_bar(model, emit) |> ignore)
+    let buttons = [..sidebar, ..top, ..main, ..status].filter_map(action =>
+      action)
+    let card_hover_set = hover_actions.filter_map(action => action)
     assert_true(
       acts
       .iter()
@@ -279,7 +325,11 @@ test "each button uses the action list" {
         }
       }),
     )
-    assert_true(buttons.iter().all(action => acts.contains(action)))
+    assert_true(
+      buttons
+      .iter()
+      .all(action => acts.contains(action) || card_hover_set.contains(action)),
+    )
   }
 }
 

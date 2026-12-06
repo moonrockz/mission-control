@@ -86,6 +86,7 @@ Write task and automation scripts in MoonBit as standalone `.mbtx` files under `
 - **Property-based laws:** Establish algebraic, domain, codec, and parser laws under `tests/<area>-laws/` using `moonrockz/expect`'s `for_all` and MoonBit QuickCheck. Generate valid domain inputs by construction, supply shrinkers that preserve validity, and set explicit seeds, case counts, and size limits so failures are reproducible across all four targets.
 - **Acceptance tests:** Write Gherkin acceptance tests with `moonrockz/moonspec` under `tests/<area>-acceptance/`. Exercise public APIs, describe observable behavior, and keep scenario state local to each `World`.
 - **Workspace layout:** Acceptance and law suites belong to the unpublished `tests` module. Declare target restrictions per package in `moon.pkg`; `scripts/test.mbtx` discovers packages recursively and respects `supported_targets`.
+- **Verification modes and test execution:** Follow [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) for mode-based testing workflows (`Strict` default vs. opt-in `Focused` and `Rapid Prototyping`) and on-demand testing references.
 
 ## 6. Standards Enforcement
 

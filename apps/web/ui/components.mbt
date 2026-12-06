@@ -24,6 +24,209 @@ pub fn grade_badge_class(grade : String) -> String {
 }
 
 ///|
+/// Status of one concrete workspace loading stage.
+#derive(Eq, Debug)
+pub(all) enum LoadingStageStatus {
+  StagePending
+  StageActive
+  StageDone
+  StageFailed
+}
+
+///|
+pub extend LoadingStageStatus with Eq::{equal, not_equal}
+
+///|
+pub extend LoadingStageStatus with @debug.Debug::{to_repr}
+
+///|
+/// One concrete stage shown inside `loading_progress_card`.
+#derive(Eq, Debug)
+pub(all) struct LoadingStage {
+  label : String
+  status : LoadingStageStatus
+}
+
+///|
+pub extend LoadingStage with Eq::{equal, not_equal}
+
+///|
+pub extend LoadingStage with @debug.Debug::{to_repr}
+
+///|
+/// Renders an inline spinner beside a short loading label.
+pub fn loading_inline(label : String) -> @html.Html {
+  @html.span(style=["display:inline-flex;align-items:center;gap:0.45rem"], [
+    @rui.spinner(label~, style=[
+      "width:0.875rem;height:0.875rem;color:var(--mc-brand);flex-shrink:0",
+    ]),
+    @html.span(label),
+  ])
+}
+
+///|
+/// Renders a centered loading card with a live spinner and, when concrete
+/// stages are supplied, a determinate `@rui.progress` bar and stage checklist.
+/// When `interrupted` is `true` (e.g. connection lost), replaces active motion
+/// with a warning state so loading never appears silently hung.
+pub fn loading_progress_card(
+  title : String,
+  detail : String,
+  stages~ : ReadOnlyArray[LoadingStage] = [],
+  interrupted~ : Bool = false,
+) -> @html.Html {
+  let header_indicator : @html.Html = if interrupted {
+    @html.span(
+      style=[
+        "display:inline-flex;align-items:center;color:var(--mc-wait);flex-shrink:0",
+      ],
+      [@assets.decorative_icon(Warning, size=Md)],
+    )
+  } else {
+    @rui.spinner(label=title, style=[
+      "width:1rem;height:1rem;color:var(--mc-brand);flex-shrink:0",
+    ])
+  }
+  let body_children : Array[@html.Html] = [
+    @html.div(style=["display:flex;align-items:center;gap:0.55rem"], [
+      header_indicator,
+      @html.h2(style=["margin:0;font-size:1rem;font-weight:650"], title),
+    ]),
+    @html.p(
+      style=[
+        "margin:0;font-size:0.875rem;line-height:1.55;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+      ],
+      detail,
+    ),
+  ]
+  if !stages.is_empty() {
+    let total = stages.length()
+    let mut done = 0
+    for st in stages {
+      if st.status is StageDone {
+        done += 1
+      }
+    }
+    let stage_rows = stages
+      .iter()
+      .map(st => {
+        let (icon, color) : (@html.Html, String) = match st.status {
+          StageDone =>
+            (
+              @html.span(
+                style=[
+                  "display:inline-flex;align-items:center;color:var(--mc-good);flex-shrink:0",
+                ],
+                [@assets.decorative_icon(Check, size=Xs)],
+              ),
+              "var(--rui-muted-foreground)",
+            )
+          StageActive =>
+            if interrupted {
+              (
+                @html.span(
+                  style=[
+                    "display:inline-flex;align-items:center;justify-content:center;width:0.75rem;color:var(--mc-wait);flex-shrink:0",
+                  ],
+                  "•",
+                ),
+                "var(--rui-muted-foreground)",
+              )
+            } else {
+              (
+                @rui.spinner(label="Loading \{st.label}", style=[
+                  "width:0.75rem;height:0.75rem;color:var(--mc-brand);flex-shrink:0",
+                ]),
+                "var(--rui-foreground)",
+              )
+            }
+          StagePending =>
+            (
+              @html.span(
+                style=[
+                  "display:inline-flex;align-items:center;justify-content:center;width:0.75rem;color:var(--rui-muted-foreground);opacity:0.55;flex-shrink:0",
+                ],
+                "•",
+              ),
+              "var(--rui-muted-foreground)",
+            )
+          StageFailed =>
+            (
+              @html.span(
+                style=[
+                  "display:inline-flex;align-items:center;color:var(--mc-bad-fg);flex-shrink:0",
+                ],
+                [@assets.decorative_icon(Warning, size=Xs)],
+              ),
+              "var(--mc-bad-fg)",
+            )
+        }
+        @html.div(
+          style=[
+            "display:flex;align-items:center;gap:0.45rem;font-size:0.78rem;color:\{color}",
+          ],
+          [icon, @html.span(st.label)],
+        )
+      })
+      .to_array()
+    body_children.push(
+      @html.div(
+        style=[
+          "display:flex;flex-direction:column;gap:0.55rem;margin-top:0.35rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
+        ],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;color:var(--rui-muted-foreground)",
+            ],
+            [
+              @html.span(
+                if interrupted {
+                  "Paused until reconnected"
+                } else {
+                  "Workspace load progress"
+                },
+              ),
+              @html.span(
+                style=["font-variant-numeric:tabular-nums;font-weight:600"],
+                "\{done} / \{total}",
+              ),
+            ],
+          ),
+          @rui.progress(
+            value=done,
+            min=0,
+            max=total,
+            aria_label=title,
+            aria_value_text="\{done} of \{total} workspace stages loaded",
+          ),
+          @html.div(
+            style=[
+              "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.35rem 0.75rem;margin-top:0.15rem",
+            ],
+            stage_rows,
+          ),
+        ],
+      ),
+    )
+  }
+  @html.div(
+    style=[
+      "flex:1;min-height:0;overflow:auto;padding:1.5rem;display:flex;align-items:flex-start;justify-content:center",
+    ],
+    [
+      @html.div(
+        class="mc-surface-card",
+        style=[
+          "max-width:34rem;width:100%;padding:1.25rem 1.375rem;display:flex;flex-direction:column;gap:0.5rem",
+        ],
+        body_children,
+      ),
+    ],
+  )
+}
+
+///|
 /// Renders a centered status notice card for loading, empty, or error states.
 pub fn status_notice_card(title : String, detail : String) -> @html.Html {
   @html.div(
@@ -74,6 +277,41 @@ pub fn vertical_splitter(
     attrs=@html.Attrs::build()
       .role("separator")
       .aria_orientation("vertical")
+      .aria_label(aria_label)
+      .aria_valuemin(min_px.to_string())
+      .aria_valuemax(max_px.to_string())
+      .aria_valuenow(now_px.to_string())
+      .aria_valuetext("\{now_px}px")
+      .tabindex(0),
+    on_keydown=@cmd.Emit(on_keydown),
+    @html.nothing,
+  )
+}
+
+///|
+/// Renders a draggable, keyboard-accessible horizontal splitter separator.
+pub fn horizontal_splitter(
+  id~ : String,
+  extra_class~ : String = "",
+  title~ : String,
+  aria_label~ : String,
+  min_px~ : Int32,
+  max_px~ : Int32,
+  now_px~ : Int32,
+  on_keydown~ : (@html.Keyboard) -> @cmd.Cmd,
+) -> @html.Html {
+  let cls = if extra_class.is_empty() {
+    "mc-diag-splitter"
+  } else {
+    "mc-diag-splitter \{extra_class}"
+  }
+  @html.div(
+    id~,
+    class=cls,
+    title~,
+    attrs=@html.Attrs::build()
+      .role("separator")
+      .aria_orientation("horizontal")
       .aria_label(aria_label)
       .aria_valuemin(min_px.to_string())
       .aria_valuemax(max_px.to_string())

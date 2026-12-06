@@ -244,9 +244,41 @@ async fn View::next(self : View) -> Json {
 }
 
 ///|
-/// The next event: its name and its payload.
+/// The next message that is not a ping and not a background `diagnostic_recorded`
+/// telemetry push. Raises at the end of the connection.
+async fn View::next_non_diagnostic(self : View) -> Json {
+  let diag_target = @app.wire_name(@app.diagnostic_recorded.name())
+  for ;; {
+    let message = self.next()
+    match message {
+      { "type": Number(1, ..), "target": String(name), .. } if name ==
+        diag_target => continue
+      _ => return message
+    }
+  }
+}
+
+///|
+/// Waits for the next live `app:diagnostic_recorded` push payload on this view.
+async fn View::next_diagnostic(self : View) -> @app.DiagnosticEntry {
+  let diag_target = @app.wire_name(@app.diagnostic_recorded.name())
+  for ;; {
+    match self.next() {
+      {
+        "type": Number(1, ..),
+        "target": String(name),
+        "arguments": [payload],
+        ..
+      } if name == diag_target => return @json.from_json(payload)
+      _ => continue
+    }
+  }
+}
+
+///|
+/// The next domain event: its name and its payload.
 async fn View::event(self : View) -> (String, Json) {
-  match self.next() {
+  match self.next_non_diagnostic() {
     {
       "type": Number(1, ..),
       "target": String(name),
@@ -275,7 +307,7 @@ async fn View::start(self : View, name : String, request : Json) -> String {
 ///|
 /// The reply to the only open call: its result or its error text.
 async fn View::reply(self : View, id : String) -> Result[Json, String] {
-  match self.next() {
+  match self.next_non_diagnostic() {
     { "type": Number(3, ..), "invocationId": String(found), .. } as message if found ==
       id =>
       match message {

@@ -127,15 +127,26 @@ pub fn BaseFolder::instance(
   self : BaseFolder,
   name : @app.InstanceName,
 ) -> InstanceFolder {
-  { name, folder: self.folder.join(["instances", name.to_string()]), }
+  {
+    base: self,
+    name,
+    folder: self.folder.join(["instances", name.to_string()]),
+  }
 }
 
 ///|
 /// The folder of one instance, and the paths of its four files.
 #derive(Eq, Debug)
 struct InstanceFolder {
+  base : BaseFolder
   name : @app.InstanceName
   folder : FolderPath
+}
+
+///|
+/// The base folder that owns this instance folder.
+pub fn InstanceFolder::base(self : InstanceFolder) -> BaseFolder {
+  self.base
 }
 
 ///|
