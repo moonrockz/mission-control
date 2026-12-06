@@ -360,7 +360,7 @@ pub fn DomainWorkspaceSources::to_wire(
 ///|
 /// Open-closed extension point for discovering in-tree workspace sources.
 pub(open) trait SourceAdapter {
-  /// Stable open adapter identifier (`openspec`, `okf`, `dictionary`, etc.).
+  /// Stable open adapter identifier (`openspec`, `dictionary`, etc.).
   fn id(Self) -> @app.AdapterId
   /// Discovers in-tree sources inside `workspace_root` whose canonical path is `real_root`.
   fn discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[
@@ -538,169 +538,6 @@ pub impl SourceAdapter for OpenSpecSourceAdapter with fn discover(
         })
       File | Missing | TimedOut | Failed(_) => Done([])
     }
-  })
-}
-
-///|
-let max_okf_subdir_scan : Int32 = 64
-
-///|
-/// Built-in source adapter discovering OKF bundles (`index.md` at the workspace
-/// root or inside up to 64 non-hidden top-level subdirectories). It is not in
-/// `default_source_adapters()`: the `legacy` bundle strategy keeps its rule.
-pub struct OkfSourceAdapter {}
-
-///|
-/// Constructs an `OkfSourceAdapter`.
-pub fn OkfSourceAdapter::OkfSourceAdapter() -> OkfSourceAdapter {
-  OkfSourceAdapter::{ }
-}
-
-///|
-pub impl SourceAdapter for OkfSourceAdapter with fn id(_self) {
-  @app.AdapterId::okf()
-}
-
-///|
-fn probe_okf_subdirs(
-  adapter_id : @app.AdapterId,
-  workspace_id : @app.WorkspaceId,
-  workspace_root : FolderPath,
-  real_root : FolderPath,
-  names : Array[String],
-  idx : Int32,
-  acc : Array[DomainInTreeSource],
-) -> Inquiry[ReadOnlyArray[DomainInTreeSource]] {
-  if idx >= names.length() {
-    return Done(ReadOnlyArray::from_array(acc))
-  }
-  let entry = names[idx]
-  let maybe_tp : @app.TreePath? = Some(@app.TreePath::TreePath(entry)) catch {
-    _ => None
-  }
-  match maybe_tp {
-    None =>
-      probe_okf_subdirs(
-        adapter_id,
-        workspace_id,
-        workspace_root,
-        real_root,
-        names,
-        idx + 1,
-        acc,
-      )
-    Some(tp) => {
-      let dir_path = workspace_root.join_tree(tp)
-      let index_path = dir_path.join(["index.md"])
-      Look(index_path, looked => {
-        match looked {
-          File =>
-            check_in_tree_containment(dir_path, real_root).then(dir_status => {
-              let final_status_step : Inquiry[@app.InTreeStatus] = match
-                dir_status {
-                Available => check_in_tree_containment(index_path, real_root)
-                other => Done(other)
-              }
-              final_status_step.then(status => {
-                let name = source_name_of_slug(entry, "kb")
-                let location = @app.InTreeLocation::Subpath(tp)
-                let id = source_id_in_tree(
-                  workspace_id, adapter_id, name, location,
-                )
-                acc.push({
-                  id,
-                  name,
-                  adapter: adapter_id,
-                  role: KnowledgeBase,
-                  location,
-                  path: dir_path,
-                  access: ReadWrite,
-                  status,
-                })
-                probe_okf_subdirs(
-                  adapter_id,
-                  workspace_id,
-                  workspace_root,
-                  real_root,
-                  names,
-                  idx + 1,
-                  acc,
-                )
-              })
-            })
-          Folder | Missing | TimedOut | Failed(_) =>
-            probe_okf_subdirs(
-              adapter_id,
-              workspace_id,
-              workspace_root,
-              real_root,
-              names,
-              idx + 1,
-              acc,
-            )
-        }
-      })
-    }
-  }
-}
-
-///|
-pub impl SourceAdapter for OkfSourceAdapter with fn discover(
-  self,
-  workspace_id,
-  workspace_root,
-  real_root,
-) {
-  let adapter_id = self.id()
-  let root_index = workspace_root.join(["index.md"])
-  Look(root_index, root_looked => {
-    let initial : Inquiry[Array[DomainInTreeSource]] = match root_looked {
-      File =>
-        check_in_tree_containment(root_index, real_root).map(status => {
-          let name = source_name_of_slug("kb-root", "kb")
-          let location = @app.InTreeLocation::WorkspaceRoot
-          let id = source_id_in_tree(workspace_id, adapter_id, name, location)
-          [
-            {
-              id,
-              name,
-              adapter: adapter_id,
-              role: KnowledgeBase,
-              location,
-              path: workspace_root,
-              access: ReadWrite,
-              status,
-            },
-          ]
-        })
-      Folder | Missing | TimedOut | Failed(_) => Done([])
-    }
-    initial.then(found => {
-      Names(workspace_root, listing => {
-        match listing {
-          Entries(raw_entries) => {
-            let filtered : Array[String] = []
-            for entry in raw_entries {
-              if !entry.has_prefix(".") && entry != "openspec" {
-                filtered.push(entry)
-              }
-            }
-            filtered.sort()
-            let candidates : Array[String] = []
-            for entry in filtered {
-              if candidates.length() < max_okf_subdir_scan {
-                candidates.push(entry)
-              }
-            }
-            probe_okf_subdirs(
-              adapter_id, workspace_id, workspace_root, real_root, candidates, 0,
-              found,
-            )
-          }
-          Missing | Failed(_) => Done(ReadOnlyArray::from_array(found))
-        }
-      })
-    })
   })
 }
 
@@ -959,7 +796,7 @@ pub impl MountProvider for LocalFolderMountProvider with fn resolve(
 
 ///|
 /// Default built-in in-tree source adapters (`openspec`, `dictionary`). Bundle
-/// discovery finds the knowledge bundles, so `OkfSourceAdapter` is not in the list.
+/// discovery finds the knowledge bundles.
 pub fn default_source_adapters() -> SourceAdapters {
   SourceAdapters::SourceAdapters([
     OpenSpecSourceAdapter::OpenSpecSourceAdapter() as &SourceAdapter,
@@ -1286,9 +1123,6 @@ pub extend DuplicateMountProvider with @debug.Debug::{to_repr}
 
 ///|
 pub extend OpenSpecSourceAdapter with SourceAdapter::{id, discover}
-
-///|
-pub extend OkfSourceAdapter with SourceAdapter::{id, discover}
 
 ///|
 pub extend DictionarySourceAdapter with SourceAdapter::{id, discover}

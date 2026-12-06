@@ -858,13 +858,6 @@ pub fn OkfScanStrategy::discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResul
 pub fn OkfScanStrategy::id(Self) -> @app.StrategyId
 pub impl BundleDiscoveryStrategy for OkfScanStrategy
 
-pub struct OkfSourceAdapter {
-}
-pub fn OkfSourceAdapter::OkfSourceAdapter() -> Self
-pub fn OkfSourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
-pub fn OkfSourceAdapter::id(Self) -> @app.AdapterId
-pub impl SourceAdapter for OkfSourceAdapter
-
 pub struct OpenSpecIntentAdapter {
 }
 pub fn OpenSpecIntentAdapter::OpenSpecIntentAdapter() -> Self

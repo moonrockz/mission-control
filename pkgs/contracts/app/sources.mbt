@@ -238,8 +238,8 @@ pub(all) suberror AdapterIdError {
 }
 
 ///|
-/// An open-ended in-tree source adapter identifier such as `openspec`, `okf`
-/// or `dictionary`.
+/// An open-ended in-tree source adapter identifier such as `openspec` or
+/// `dictionary`.
 #derive(Eq, Compare, Hash, Debug)
 struct AdapterId {
   text : String
@@ -258,12 +258,6 @@ pub fn AdapterId::AdapterId(text : String) -> AdapterId raise AdapterIdError {
 /// The OpenSpec source adapter identifier (`openspec`).
 pub fn AdapterId::openspec() -> AdapterId {
   { text: "openspec", }
-}
-
-///|
-/// The OKF source adapter identifier (`okf`).
-pub fn AdapterId::okf() -> AdapterId {
-  { text: "okf", }
 }
 
 ///|

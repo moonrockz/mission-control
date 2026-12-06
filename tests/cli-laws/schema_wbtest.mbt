@@ -214,7 +214,7 @@ test "every workspace.source and workspace.source.problem variant matches its 0.
     InTree({
       id: src_id,
       name,
-      adapter: @app.AdapterId::okf(),
+      adapter: @app.AdapterId("notes"),
       role: KnowledgeBase,
       location: WorkspaceRoot,
       path: "/code/payments",

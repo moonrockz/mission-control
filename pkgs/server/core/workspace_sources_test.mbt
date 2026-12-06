@@ -240,9 +240,7 @@ test "compose_workspace_sources reports the design worked example" {
     fail("expected the org-kb mount after the in-tree sources")
   }
   assert_false(
-    wire.sources
-    .iter()
-    .any(s => s is InTree(src) && src.adapter == @app.AdapterId::okf()),
+    wire.sources.iter().any(s => s is InTree(src) && src.role is KnowledgeBase),
   )
   assert_eq(bundle_summaries(wire), [
     "glossary workspace:glossary folder [declared] rw available", "finance workspace:kb/finance okf 0.3 [okf-scan] rw available",
@@ -587,51 +585,4 @@ test "LocalFolderMountProvider runs RealPath before Look so symlink to external 
   assert_eq(m.reason, EscapesWorkspace)
   // Look must never be called on the escaping link or its external target.
   assert_eq(looked_paths, [])
-}
-
-///|
-test "OkfSourceAdapter checks containment of subdirectory index.md symlink" {
-  let root = @core.FolderPath::FolderPath("/code/payments", Linux)
-  let ws_id = @core.workspace_id_of(root)
-  let passwd = @core.FolderPath::FolderPath("/etc/passwd", Linux)
-  let res = run_source_inquiry(
-    @core.compose_workspace_sources(
-      ws_id,
-      root,
-      @core.SourceAdapters::SourceAdapters([
-        @core.OkfSourceAdapter::OkfSourceAdapter(),
-      ]),
-      @core.default_mount_providers(),
-      [],
-      [],
-      strategies=@core.BundleDiscoveryStrategies::BundleDiscoveryStrategies([]),
-    ),
-    on_look=path => {
-      match path.to_string() {
-        "/code/payments/docs/index.md" => File
-        _ => Missing
-      }
-    },
-    on_names=path => {
-      if path.to_string() == "/code/payments" {
-        Entries(["docs"])
-      } else {
-        Missing
-      }
-    },
-    on_real=path => {
-      if path.to_string() == "/code/payments/docs/index.md" {
-        Resolved(passwd)
-      } else {
-        Resolved(path)
-      }
-    },
-  )
-  assert_eq(res.sources.length(), 1)
-  guard res.sources[0] is InTree(src) else {
-    fail("expected in-tree OKF source")
-  }
-  assert_eq(src.name.to_string(), "docs")
-  assert_eq(src.status, EscapesWorkspace)
-  assert_eq(src.path.to_string(), "/code/payments/docs")
 }

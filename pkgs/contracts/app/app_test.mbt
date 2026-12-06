@@ -780,7 +780,6 @@ test "workspace source identifiers and TreePath enforce all boundary rules" {
 
   // AdapterId and MountKind rules
   assert_eq(@app.AdapterId::openspec().to_string(), "openspec")
-  assert_eq(@app.AdapterId::okf().to_string(), "okf")
   assert_eq(@app.AdapterId::dictionary().to_string(), "dictionary")
   assert_eq(@app.MountKind::folder().to_string(), "folder")
   let kind_rule = (text : String) => {
@@ -870,7 +869,7 @@ test "WorkspaceSources JSON round-trip preserves in-tree, resolved, refused, and
       InTree({
         id: @app.SourceId::SourceId("urn:mc:src:root-okf-22222222"),
         name: @app.SourceName::SourceName("root-okf"),
-        adapter: @app.AdapterId::okf(),
+        adapter: @app.AdapterId::AdapterId("notes"),
         role: KnowledgeBase,
         location: WorkspaceRoot,
         path: "/code/payments",

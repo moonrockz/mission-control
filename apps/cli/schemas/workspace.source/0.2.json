@@ -49,7 +49,7 @@
       "x-since": "0.1.0"
     },
     "adapter": {
-      "description": "The adapter identifier for an in-tree source, such as openspec, okf, or dictionary.",
+      "description": "The adapter identifier for an in-tree source, such as openspec or dictionary.",
       "type": "string",
       "x-since": "0.1.0"
     },
