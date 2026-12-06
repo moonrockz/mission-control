@@ -627,3 +627,313 @@ test "law: WorkspaceSources wire DTO round-trips losslessly through JSON" {
     seed=0x53524334UL,
   )
 }
+
+// ===========================================================================
+// Law Family: bundle discovery (`bundle-discovery`)
+// ===========================================================================
+
+///|
+#derive(Debug)
+priv struct DiscoveryInput {
+  workspace_cells : UInt32
+  mount_cells : UInt32
+  rotation : UInt32
+  reversed : Bool
+  scopes_swapped : Bool
+}
+
+///|
+impl @quickcheck.Arbitrary for DiscoveryInput with fn arbitrary(size, state) {
+  {
+    workspace_cells: @quickcheck.Arbitrary::arbitrary(size, state),
+    mount_cells: @quickcheck.Arbitrary::arbitrary(size, state),
+    rotation: @quickcheck.Arbitrary::arbitrary(size, state),
+    reversed: @quickcheck.Arbitrary::arbitrary(size, state),
+    scopes_swapped: @quickcheck.Arbitrary::arbitrary(size, state),
+  }
+}
+
+///|
+impl @shrink.Shrink for DiscoveryInput with fn shrink(self) {
+  @shrink.Shrink::shrink(
+    (self.workspace_cells, self.mount_cells, self.rotation),
+  ).map(t => {
+    workspace_cells: t.0,
+    mount_cells: t.1,
+    rotation: t.2,
+    reversed: self.reversed,
+    scopes_swapped: self.scopes_swapped,
+  })
+}
+
+///|
+let workspace_bundle_pool : ReadOnlyArray[String] = [
+  "a", "b", "kb/c", "kb/d/e", "notes", "x/y/z",
+]
+
+///|
+let mount_bundle_pool : ReadOnlyArray[String] = ["p", "q/r", "q/s"]
+
+///|
+/// Adds an `index.md` for each pool entry whose cell is 1 (OKF) or 2 (plain).
+fn add_pool_files(
+  files : Map[String, @core.FileText],
+  root : String,
+  pool : ReadOnlyArray[String],
+  cells : UInt32,
+) -> Unit {
+  let mut rest = cells
+  for location in pool {
+    let cell = rest % 3U
+    rest = rest / 3U
+    if cell == 1U {
+      files["\{root}/\{location}/index.md"] = Found(
+        "---\nokf_version: \"0.3\"\n---\n",
+      )
+    } else if cell == 2U {
+      files["\{root}/\{location}/index.md"] = Found("# Notes\n")
+    }
+  }
+}
+
+///|
+/// Answers the questions of `discover_bundles` over a map of files. The order
+/// of the names in each listing follows `rotation` and `reversed`.
+fn run_discovery(
+  inquiry : @core.Inquiry[
+    (ReadOnlyArray[@core.DomainBundleSource], ReadOnlyArray[@app.SourceProblem]),
+  ],
+  files : Map[String, @core.FileText],
+  rotation~ : Int32,
+  reversed~ : Bool,
+) -> (
+  ReadOnlyArray[@core.DomainBundleSource],
+  ReadOnlyArray[@app.SourceProblem],
+) {
+  let exists = fn(key : String) {
+    files.contains(key) || files.keys().any(p => p.has_prefix(key + "/"))
+  }
+  let mut step = inquiry
+  for _ in 0..<100000 {
+    match step {
+      Done(res) => return res
+      ReadFile(path, next) =>
+        step = next(files.get(path.to_string()).unwrap_or(Missing))
+      Look(path, next) => {
+        let key = path.to_string()
+        step = next(
+          if files.contains(key) {
+            File
+          } else if exists(key) {
+            Folder
+          } else {
+            Missing
+          },
+        )
+      }
+      RealPath(path, next) =>
+        step = next(
+          if exists(path.to_string()) {
+            Resolved(path)
+          } else {
+            Missing
+          },
+        )
+      Names(dir, next) => {
+        let prefix = dir.to_string() + "/"
+        let entries : Array[String] = []
+        for path, _ in files {
+          guard path.has_prefix(prefix) else { continue }
+          let rest = path[prefix.length():].to_owned()
+          let name = match rest.find("/") {
+            Some(at) => rest[:at].to_owned()
+            None => rest
+          }
+          if !entries.contains(name) {
+            entries.push(name)
+          }
+        }
+        if entries.is_empty() {
+          step = next(Missing)
+        } else {
+          let turned : Array[String] = []
+          for i in 0..<entries.length() {
+            turned.push(entries[(i + rotation) % entries.length()])
+          }
+          if reversed {
+            turned.rev_in_place()
+          }
+          step = next(Entries(ReadOnlyArray::from_array(turned)))
+        }
+      }
+      Run(_, next) => step = next(NotInstalled)
+    }
+  }
+  panic()
+}
+
+///|
+fn render_discovery(
+  result : (
+    ReadOnlyArray[@core.DomainBundleSource],
+    ReadOnlyArray[@app.SourceProblem],
+  ),
+) -> String {
+  let (bundles, problems) = result
+  let lines = bundles
+    .iter()
+    .map(b => b.to_wire().to_json().stringify())
+    .collect()
+  let problem_lines : Array[String] = problems
+    .iter()
+    .map(p => p.to_json().stringify())
+    .collect()
+  problem_lines.sort()
+  lines.join("\n") + "\n--\n" + problem_lines.join("\n")
+}
+
+///|
+test "law: discover_bundles gives the same bundles for any order of the folder names and of the scopes" {
+  @expect.for_all((input : DiscoveryInput) => {
+    let files : Map[String, @core.FileText] = Map([])
+    add_pool_files(files, "/w", workspace_bundle_pool, input.workspace_cells)
+    add_pool_files(files, "/m", mount_bundle_pool, input.mount_cells)
+    files["/w/keep.txt"] = Found("")
+    files["/m/keep.txt"] = Found("")
+    let ws_root = @core.FolderPath::FolderPath("/w", Linux)
+    let mount_root = @core.FolderPath::FolderPath("/m", Linux)
+    let ws_id = @core.workspace_id_of(ws_root)
+    let mount_id = @core.source_id_bundle(
+      ws_id,
+      Workspace,
+      Root,
+      @app.SourceName::SourceName("org-kb"),
+    )
+    let workspace_scope : @core.BundleScope = {
+      scope: {
+        container: Workspace,
+        root: ws_root,
+        real_root: ws_root,
+        declared: [],
+      },
+      access: ReadWrite,
+      root_name: @app.SourceName::SourceName("kb-root"),
+    }
+    let mount_scope : @core.BundleScope = {
+      scope: {
+        container: Mount(mount_id),
+        root: mount_root,
+        real_root: mount_root,
+        declared: [],
+      },
+      access: ReadOnly,
+      root_name: @app.SourceName::SourceName("org-kb"),
+    }
+    let discover = fn(
+      scopes : ReadOnlyArray[@core.BundleScope],
+      rotation : Int32,
+      reversed : Bool,
+    ) {
+      render_discovery(
+        run_discovery(
+          @core.discover_bundles(
+            ws_id,
+            scopes,
+            @core.default_bundle_strategies(),
+            @core.DiscoveryPlan::default(),
+          ),
+          files,
+          rotation~,
+          reversed~,
+        ),
+      )
+    }
+    let base = discover([workspace_scope, mount_scope], 0, false)
+    let scopes : ReadOnlyArray[@core.BundleScope] = if input.scopes_swapped {
+      [mount_scope, workspace_scope]
+    } else {
+      [workspace_scope, mount_scope]
+    }
+    let turned = discover(scopes, pick(input.rotation, 7), input.reversed)
+    assert_eq(turned, base)
+  })
+}
+
+///|
+#derive(Debug)
+priv struct BundleIdInput {
+  first_container : UInt32
+  first_location : UInt32
+  second_container : UInt32
+  second_location : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for BundleIdInput with fn arbitrary(size, state) {
+  {
+    first_container: @quickcheck.Arbitrary::arbitrary(size, state),
+    first_location: @quickcheck.Arbitrary::arbitrary(size, state),
+    second_container: @quickcheck.Arbitrary::arbitrary(size, state),
+    second_location: @quickcheck.Arbitrary::arbitrary(size, state),
+  }
+}
+
+///|
+impl @shrink.Shrink for BundleIdInput with fn shrink(self) {
+  @shrink.Shrink::shrink(
+    (
+      self.first_container,
+      self.first_location,
+      self.second_container,
+      self.second_location,
+    ),
+  ).map(t => {
+    first_container: t.0,
+    first_location: t.1,
+    second_container: t.2,
+    second_location: t.3,
+  })
+}
+
+///|
+let bundle_location_texts : ReadOnlyArray[String] = [
+  "", "kb", "kb/finance", "kb/finance/fx", "docs", "docs/kb", "notes", "a/b/c", "bundles/fx",
+  "bundles/morphir/morphir-cli", "glossary", "x",
+]
+
+///|
+test "law: source_id_bundle is injective over the container and the location of a bundle" {
+  let ws_id = @core.workspace_id_of(@core.FolderPath::FolderPath("/w", Linux))
+  let mounts : Array[@app.BundleContainer] = [Workspace]
+  for name in ["org-kb", "shared-kb", "team-kb"] {
+    mounts.push(
+      Mount(
+        @core.source_id_bundle(
+          ws_id,
+          Workspace,
+          Root,
+          @app.SourceName::SourceName(name),
+        ),
+      ),
+    )
+  }
+  let name = @app.SourceName::SourceName("kb")
+  let container_of = fn(seed : UInt32) { mounts[pick(seed, mounts.length())] }
+  let location_of = fn(seed : UInt32) -> @app.BundleLocation raise {
+    let text = bundle_location_texts[pick(seed, bundle_location_texts.length())]
+    if text.is_empty() {
+      Root
+    } else {
+      Subpath(@app.TreePath::TreePath(text))
+    }
+  }
+  @expect.for_all((input : BundleIdInput) => {
+    let c1 = container_of(input.first_container)
+    let l1 = location_of(input.first_location)
+    let c2 = container_of(input.second_container)
+    let l2 = location_of(input.second_location)
+    let same_id = @core.source_id_bundle(ws_id, c1, l1, name) ==
+      @core.source_id_bundle(ws_id, c2, l2, name)
+    assert_eq(same_id, c1 == c2 && l1 == l2)
+  })
+}

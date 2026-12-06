@@ -1003,11 +1003,104 @@ async test "list_workspace_sources composes real in-tree and configured mounts a
 }
 
 ///|
+async test "list_workspace_sources returns bundle sources with kind and strategies" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("payments")
+    let finance = below(below(ws_dir, "kb"), "finance")
+    @fs.mkdir(below(ws_dir, "kb"))
+    @fs.mkdir(finance)
+    @fs.write_file(
+      below(finance, "index.md"),
+      (
+        #|---
+        #|okf_version: "0.3"
+        #|---
+        #|# Finance
+      ),
+    )
+    @fs.mkdir(below(ws_dir, "glossary"))
+    @fs.write_file(
+      below(ws_dir, "mission-control.toml"),
+      (
+        #|[workspace.bundles.glossary]
+        #|path = "glossary"
+      ),
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("payments"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: None,
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let req : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let reply : @app.WorkspaceSources = @json.from_json(
+        app.call(@app.list_workspace_sources.name(), req.to_json()),
+      )
+      assert_eq(reply.problems.length(), 0)
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Bundle(b) &&
+          b.location.key() == "kb/finance" &&
+          b.kind == Okf(version="0.3") &&
+          b.found_by == [@app.StrategyId::okf_scan()] &&
+          b.status == Available
+        }),
+      )
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Bundle(b) &&
+          b.location.key() == "glossary" &&
+          b.kind == Folder &&
+          b.found_by == [@app.StrategyId::declared()]
+        }),
+      )
+    })
+  })
+}
+
+///|
 async test "list_workspace_sources skips in-tree discovery and returns trusted mounts when workspace is missing" {
   with_case(async fn(case) {
     let platform = test_platform()
     let missing_dir = below(case.folder, "vanished")
     let org_kb = case.make("org-kb")
+    @fs.write_file(
+      below(org_kb, "index.md"),
+      (
+        #|---
+        #|okf_version: "0.3"
+        #|---
+      ),
+    )
     let user_cfg_dir = case.make("user-cfg")
     @fs.write_file(
       below(user_cfg_dir, "mission-control.toml"),
@@ -1064,6 +1157,22 @@ async test "list_workspace_sources skips in-tree discovery and returns trusted m
           m.name.to_string() == "org-kb" &&
           m.status == Available
         }),
+      )
+      // A missing workspace still reports the bundles of an available mount.
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Bundle(b) &&
+          b.container is Mount(_) &&
+          b.location == Root &&
+          b.kind == Okf(version="0.3")
+        }),
+      )
+      assert_false(
+        reply.sources
+        .iter()
+        .any(s => s is Bundle(b) && b.container == Workspace),
       )
     })
   })

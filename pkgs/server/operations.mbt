@@ -458,6 +458,7 @@ async fn App::list_workspace_sources(
       self.mount_providers,
       cfg.mounts,
       cfg.problems,
+      plan=cfg.plan,
     ),
     self.machine,
   )
@@ -502,6 +503,7 @@ async fn App::list_workspace_dictionary(
       self.mount_providers,
       cfg.mounts,
       cfg.problems,
+      plan=cfg.plan,
     ),
     self.machine,
   )

@@ -169,6 +169,34 @@ random bytes, and gives them to the package.
 - `Inquiry[T]`, `VcsBackend`, `Backends`, `MetadataDeriver`, and `MetadataDerivers` provide pure 4-target extension points answered by the single async `Machine` boundary (`RealMachine` / `FakeMachine`) in the root package. `pkgs/server/backends/git` implements `GitBackend` and `GitMetadataDeriver`.
 - `SourceAdapter`, `SourceAdapters`, `MountProvider`, `MountProviders`, `compose_workspace_sources`, and `load_workspace_mounts` provide pure 4-target workspace source discovery and trust-isolated `workspace.mounts` resolution answered by `Machine::look`, `Machine::names`, `Machine::read_file` (1 MiB cap), and `Machine::real_path`. `serve` captures an explicit `HostEnv` snapshot once at startup for `list_workspace_sources`.
 
+### Bundle discovery
+
+`list_workspace_sources` also gives the knowledge bundles of a workspace. A bundle is a folder of documents. The server searches the workspace root and the root of each available mount that has the `knowledge-base` role. Each of these is a scope.
+
+- The server runs three strategies in each scope, in this order: `declared`, `okf-scan` and `legacy`. `BundleDiscoveryStrategies` holds the list and refuses two strategies with the same ID.
+- `declared` reports the folders that a Project or Local `mission-control.toml` names in `[workspace.bundles.<name>]`, and the root of each mount. It always runs.
+- `okf-scan` reports each folder whose `index.md` frontmatter has `okf_version`. It does not report a folder inside a folder that it reports. It goes down 32 levels and visits 8,192 folders in each scope.
+- `legacy` reports the scope root and each top-level folder that has an `index.md`, up to 64 folders. In the workspace scope it skips `openspec`.
+- Each strategy skips hidden folders, `node_modules`, `_build` and `target`.
+- The kind of a bundle comes from its `index.md`, not from the strategy. With `okf_version` the kind is OKF with that version. Without it the kind is folder.
+- When more than one strategy reports a folder, the reply has one bundle with all the strategies, in list order. When a workspace folder and a mount folder have the same real path, the reply has one bundle in the mount.
+- A folder whose real path is outside its scope has the status `EscapesContainer`. The server reads no file in it. A limit or an unreadable scope adds a problem and keeps the bundles that the strategy found before.
+
+Configuration:
+
+```toml
+# mission-control.toml in the project or in the local file
+[workspace.bundles.glossary]
+path = "glossary"          # a relative path in the workspace
+
+[workspace.discovery]
+okf-scan = true            # default: true
+legacy = false             # default: true
+```
+
+- `[workspace.bundles.<name>]` is valid only in a Project or Local file. A Local entry replaces a Project entry with the same name. The server refuses an entry in a System or User file, and an entry with an absolute path, with `.`, or with `..`, and it reports a problem that names the entry, the file and the reason.
+- `[workspace.discovery]` turns `okf-scan` and `legacy` on or off. The order of precedence is Local, Project, User, System. `declared` cannot be turned off.
+
 ### Login rules
 
 - `Secret::of_bytes(bytes)` makes a secret from 32 random bytes or more. Its debug
