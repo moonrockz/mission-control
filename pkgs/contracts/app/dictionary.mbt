@@ -75,8 +75,8 @@ pub impl @json.FromJson for DictionaryTermKind with fn from_json(json, path) {
 pub(all) struct WireDictionaryConcept {
   iri : String
   kind : DictionaryTermKind
-  /// The IRI of the graph in which the term is declared, when the source has
-  /// named graphs. The server writes the field only when it has a value.
+  /// The graph that declares the term, when the source has named graphs: its
+  /// IRI, or `_:<label>` for a blank graph name. Written only with a value.
   source_graph : String?
   graph_id : String
   graph_name : String
