@@ -243,11 +243,90 @@ fn read_internal_subset(text : String, start : Int32) -> SimpleEntities? {
 }
 
 ///|
+/// The state of one expansion of a document body.
+priv struct BodyExpansion {
+  text : String
+  declared : Map[String, String?]
+  max_growth : Int32
+  out : StringBuilder
+  /// The offset up to which `text` is in `out`.
+  mut copied : Int32
+  /// The number of code units that the expansion added.
+  mut growth : Int32
+}
+
+///|
+/// Reads the reference that starts with `&` at `offset`. When it names a
+/// simple entity, writes the replacement text and gives the offset after
+/// the reference. Otherwise it gives `offset + 1`. Gives `None` when the
+/// growth limit is passed.
+fn BodyExpansion::reference(self : BodyExpansion, offset : Int32) -> Int32? {
+  let text = self.text
+  let mut name_end = offset + 1
+  while name_end < text.length() && is_entity_name_code(code_at(text, name_end)) {
+    name_end += 1
+  }
+  let replacement = if name_end > offset + 1 &&
+    name_end < text.length() &&
+    code_at(text, name_end) == ';'.to_int() {
+    self.declared.get(text[offset + 1:name_end].to_owned()).unwrap_or(None)
+  } else {
+    None
+  }
+  match replacement {
+    Some(value) => {
+      self.growth += value.length() - (name_end + 1 - offset)
+      guard self.growth <= self.max_growth else { return None }
+      self.out.write_view(text[self.copied:offset])
+      self.out.write_string(value)
+      self.copied = name_end + 1
+      Some(name_end + 1)
+    }
+    None => Some(offset + 1)
+  }
+}
+
+///|
+/// Reads the start tag or end tag that starts with `<` at `offset`, up to
+/// its `>`, and gives the offset after the tag. XML 1.0 4.4 recognizes a
+/// reference in a tag only in an attribute value, so the expansion changes
+/// only references in quoted values. A `>` in a quoted value does not end
+/// the tag. Gives `None` when the growth limit is passed.
+fn BodyExpansion::tag(self : BodyExpansion, offset : Int32) -> Int32? {
+  let text = self.text
+  let mut at = offset + 1
+  while at < text.length() {
+    let code = code_at(text, at)
+    if code == '>'.to_int() {
+      return Some(at + 1)
+    } else if code == '"'.to_int() || code == '\''.to_int() {
+      at += 1
+      while at < text.length() && code_at(text, at) != code {
+        if code_at(text, at) == '&'.to_int() {
+          guard self.reference(at) is Some(next) else { return None }
+          at = next
+        } else {
+          at += 1
+        }
+      }
+      // Step over the closing quote, if there is one.
+      at = (at + 1).min(text.length())
+    } else {
+      at += 1
+    }
+  }
+  Some(at)
+}
+
+///|
 /// Expands each reference to a simple internal entity in the document body
-/// of `text`. Comments, CDATA sections and processing instructions do not
-/// change, because XML does not expand references in them. The prolog and
-/// the document type declaration do not change, so the XML parser sees the
-/// same declarations. The replacement texts have no line ends, so each line
+/// of `text`: in content and in attribute values, the places where XML 1.0
+/// 4.4 recognizes a general entity reference. A reference in an element
+/// name or an attribute name does not change, so the XML parser refuses it.
+/// Comments, CDATA sections and processing instructions do not change,
+/// because XML does not expand references in them. The prolog and the
+/// document type declaration do not change, so the XML parser sees the same
+/// declarations. The replacement texts have no line ends, so each line
 /// keeps its number. When the expansion adds more than `max_growth` code
 /// units, or the document has no simple entities, the result is `text`.
 fn expand_simple_entities(
@@ -259,56 +338,39 @@ fn expand_simple_entities(
     subset.declared.values().any(value => value is Some(_)) else {
     return text
   }
-  let out = StringBuilder()
-  let mut copied = 0
-  let mut growth = 0
+  let expansion : BodyExpansion = {
+    text,
+    declared: subset.declared,
+    max_growth,
+    out: StringBuilder(),
+    copied: 0,
+    growth: 0,
+  }
   let mut offset = subset.body_start
   while offset < text.length() {
     let code = code_at(text, offset)
-    if code == '<'.to_int() {
-      let skipped = if starts_at(text, offset, "<!--") {
-        after_marker(text, offset + 4, "-->")
-      } else if starts_at(text, offset, "<![CDATA[") {
-        after_marker(text, offset + 9, "]]>")
-      } else if starts_at(text, offset, "<?") {
-        after_marker(text, offset + 2, "?>")
-      } else {
-        Some(offset + 1)
-      }
+    let next = if code == '<'.to_int() {
       // A section with no end goes to the XML parser as it is, and the
       // parser reports the error.
-      offset = skipped.unwrap_or(text.length())
-    } else if code == '&'.to_int() {
-      let mut name_end = offset + 1
-      while name_end < text.length() &&
-            is_entity_name_code(code_at(text, name_end)) {
-        name_end += 1
-      }
-      let replacement = if name_end > offset + 1 &&
-        name_end < text.length() &&
-        code_at(text, name_end) == ';'.to_int() {
-        let name = text[offset + 1:name_end].to_owned()
-        subset.declared.get(name).unwrap_or(None)
+      if starts_at(text, offset, "<!--") {
+        Some(after_marker(text, offset + 4, "-->").unwrap_or(text.length()))
+      } else if starts_at(text, offset, "<![CDATA[") {
+        Some(after_marker(text, offset + 9, "]]>").unwrap_or(text.length()))
+      } else if starts_at(text, offset, "<?") {
+        Some(after_marker(text, offset + 2, "?>").unwrap_or(text.length()))
       } else {
-        None
+        expansion.tag(offset)
       }
-      match replacement {
-        Some(value) => {
-          growth += value.length() - (name_end + 1 - offset)
-          if growth > max_growth {
-            return text
-          }
-          out.write_view(text[copied:offset])
-          out.write_string(value)
-          offset = name_end + 1
-          copied = offset
-        }
-        None => offset += 1
-      }
+    } else if code == '&'.to_int() {
+      expansion.reference(offset)
     } else {
-      offset += 1
+      Some(offset + 1)
+    }
+    match next {
+      Some(after) => offset = after
+      None => return text
     }
   }
-  out.write_view(text[copied:])
-  out.to_string()
+  expansion.out.write_view(text[expansion.copied:])
+  expansion.out.to_string()
 }

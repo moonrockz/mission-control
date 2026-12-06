@@ -634,3 +634,50 @@ test "an error after entity references has its line" {
   let err = parse_error(xml, RdfFormat::RdfXml)
   assert_eq(err.map(e => e.line()), Some(8))
 }
+
+///|
+/// Puts `body` inside `rdf:RDF` after an internal DTD subset that declares
+/// the entity `n` for an element local name and `at` for an attribute name.
+/// The `rdf:RDF` start tag is on line 6.
+fn with_name_entities(body : String) -> String {
+  "<?xml version=\"1.0\"?>\n<!DOCTYPE rdf:RDF [\n  <!ENTITY n \"Description\">\n  <!ENTITY at \"rdf:about\">\n]>\n" +
+  in_rdf(body)
+}
+
+///|
+test "entity references in element and attribute names are refused" {
+  // XML 1.0 4.4: a general entity reference is recognized only in content
+  // and in attribute values.
+  let in_element_name = with_name_entities(
+    "<rdf:Description rdf:about=\"https://example.org/a\"/>\n<rdf:&n; rdf:about=\"https://example.org/b\"><ex:p>v</ex:p></rdf:Description>",
+  )
+  let in_attribute_name = with_name_entities(
+    "<rdf:Description rdf:about=\"https://example.org/a\"/>\n<rdf:Description &at;=\"https://example.org/b\"><ex:p>v</ex:p></rdf:Description>",
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(rdfxml_error(in_element_name) is Some(Xml(line=8, ..)))
+    .to_equal(true)
+    s
+    .expect(rdfxml_error(in_attribute_name) is Some(Xml(line=8, ..)))
+    .to_equal(true)
+  })
+}
+
+///|
+test "entity references expand in attribute values that contain >" {
+  let xml = with_entities(
+    "<rdf:Description rdf:about='&ex;a' ex:q=\"x>y &ex;z\" ex:r='&ex;\"r'/>",
+  )
+  let ds = parse_rdf(xml, RdfFormat::RdfXml)
+  let a = IriSubject(ex("a"))
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(2)
+    s
+    .expect(single_object(ds, a, ex("q")))
+    .to_equal(Some(LiteralObject(Plain("x>y https://example.org/z"))))
+    s
+    .expect(single_object(ds, a, ex("r")))
+    .to_equal(Some(LiteralObject(Plain("https://example.org/\"r"))))
+  })
+}
