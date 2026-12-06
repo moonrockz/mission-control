@@ -1,37 +1,4 @@
 ///|
-fn run_fake_dict_inquiry(
-  inquiry : @core.Inquiry[@app.WorkspaceDictionary],
-  files : Map[String, String],
-  listings : Map[String, Array[String]],
-) -> @app.WorkspaceDictionary {
-  let mut cur = inquiry
-  while true {
-    match cur {
-      Done(value) => return value
-      Run(_, resume_fn) => cur = resume_fn(NotInstalled)
-      Look(_, resume_fn) => cur = resume_fn(Folder)
-      Names(path, resume_fn) => {
-        let listing : @core.Listing = match listings.get(path.to_string()) {
-          Some(entries) => Entries(ReadOnlyArray::from_array(entries))
-          None => Missing
-        }
-        cur = resume_fn(listing)
-      }
-      ReadFile(path, resume_fn) | ReadFileUpTo(path, _, resume_fn) => {
-        let text : @core.FileText = match files.get(path.to_string()) {
-          Some(content) => Found(content)
-          None => Missing
-        }
-        cur = resume_fn(text)
-      }
-      RealPath(path, resume_fn) => cur = resume_fn(Resolved(path))
-    }
-  } nobreak {
-    abort("unreachable")
-  }
-}
-
-///|
 test "merge_local_concept_turtle creates and merges SKOS concepts cleanly" {
   let first = @core.merge_local_concept_turtle(
     "",
@@ -164,19 +131,14 @@ test "inspect_workspace_dictionary loads local and mounted RDF graphs and runs p
     #|  skos:prefLabel "CC#" ;
     #|  owl:deprecated true ;
     #|  skos:related pci:pan .
-  let files : Map[String, String] = Map([
+  let tree = DictTree([
     ("/repo/.mission-control/dictionary/local.ttl", local_ttl),
     ("/org/pci-dict/org.ttl", org_ttl),
   ])
-  let listings : Map[String, Array[String]] = Map([
-    ("/repo/.mission-control/dictionary", ["local.ttl"]),
-    ("/org/pci-dict", ["org.ttl"]),
-  ])
-  let dict = run_fake_dict_inquiry(
+  let dict = tree.run(
     @core.inspect_workspace_dictionary(ws_id, root, sources, intent),
-    files,
-    listings,
   )
+  tree.assert_dictionary_reads()
   assert_eq(dict.graphs.length(), 2)
   assert_eq(dict.graphs[0].access, ReadWrite)
   assert_eq(dict.graphs[1].access, ReadOnly)
@@ -219,4 +181,782 @@ test "merge_local_concept_turtle prevents slug collisions between distinct label
     .iter()
     .any(c => c.definition() == "Updated space-separated order identifier."),
   )
+}
+
+///|
+/// A fake file tree for dictionary inquiries. Each file path makes its parent
+/// folders. `links` gives the real path of a path that is a symbolic link. The
+/// runner records each read, so that tests can check the read limit.
+priv struct DictTree {
+  dirs : Map[String, Unit]
+  files : Map[String, String]
+  links : Map[String, @core.FolderPath]
+  too_large : Array[String]
+  limited_reads : Array[(String, @core.ReadLimit)]
+  standard_reads : Array[String]
+  mut tool_calls : Int32
+}
+
+///|
+fn DictTree::DictTree(
+  files : Array[(String, String)],
+  dirs~ : Array[String] = [],
+  links~ : Array[(String, @core.FolderPath)] = [],
+  too_large~ : Array[String] = [],
+) -> DictTree {
+  let dir_map : Map[String, Unit] = Map([])
+  let add_parents = (path : String) => {
+    let parts = path.split("/").map(p => p.to_owned()).collect()
+    for i in 1..<parts.length() {
+      let parent = parts[:i].iter().collect().join("/")
+      dir_map.set(if parent.is_empty() { "/" } else { parent }, ())
+    }
+  }
+  for dir in dirs {
+    dir_map.set(dir, ())
+    add_parents(dir)
+  }
+  let file_map : Map[String, String] = Map([])
+  for file in files {
+    file_map.set(file.0, file.1)
+    add_parents(file.0)
+  }
+  {
+    dirs: dir_map,
+    files: file_map,
+    links: Map::from_array(links),
+    too_large,
+    limited_reads: [],
+    standard_reads: [],
+    tool_calls: 0,
+  }
+}
+
+///|
+fn DictTree::names(self : DictTree, path : String) -> @core.Listing {
+  guard self.dirs.contains(path) else { return Missing }
+  let prefix = if path == "/" { "/" } else { path + "/" }
+  let children : Array[String] = []
+  let add = (entry : String) => {
+    if entry.has_prefix(prefix) && entry != prefix {
+      let rest = entry[prefix.length():].to_owned()
+      if !rest.contains("/") {
+        children.push(rest)
+      }
+    }
+  }
+  for entry, _ in self.dirs {
+    add(entry)
+  }
+  for entry, _ in self.files {
+    add(entry)
+  }
+  Entries(ReadOnlyArray::from_array(children))
+}
+
+///|
+fn DictTree::read(self : DictTree, path : String) -> @core.FileText {
+  if self.too_large.contains(path) {
+    return TooLarge
+  }
+  match self.files.get(path) {
+    Some(text) => Found(text)
+    None => Missing
+  }
+}
+
+///|
+fn[T] DictTree::run(self : DictTree, inquiry : @core.Inquiry[T]) -> T {
+  let mut step = inquiry
+  while true {
+    match step {
+      Done(value) => return value
+      Run(_, next) => {
+        self.tool_calls += 1
+        step = next(NotInstalled)
+      }
+      Look(path, next) => {
+        let text = path.to_string()
+        let looked : @core.Looked = if self.dirs.contains(text) {
+          Folder
+        } else if self.files.contains(text) {
+          File
+        } else {
+          Missing
+        }
+        step = next(looked)
+      }
+      Names(path, next) => step = next(self.names(path.to_string()))
+      ReadFile(path, next) => {
+        self.standard_reads.push(path.to_string())
+        step = next(self.read(path.to_string()))
+      }
+      ReadFileUpTo(path, limit, next) => {
+        self.limited_reads.push((path.to_string(), limit))
+        step = next(self.read(path.to_string()))
+      }
+      RealPath(path, next) =>
+        step = next(
+          Resolved(
+            match self.links.get(path.to_string()) {
+              Some(real) => real
+              None => path
+            },
+          ),
+        )
+    }
+  }
+  panic()
+}
+
+///|
+/// Checks that each dictionary file read used the 16 MiB limit, and that no
+/// read used the standard step.
+fn DictTree::assert_dictionary_reads(self : DictTree) -> Unit raise {
+  assert_eq(self.standard_reads, [])
+  assert_true(self.limited_reads.length() > 0)
+  for read in self.limited_reads {
+    assert_eq(read.1, @core.ReadLimit::dictionary())
+  }
+}
+
+///|
+/// The paths that the inquiry read.
+fn DictTree::read_paths(self : DictTree) -> Array[String] {
+  self.limited_reads.map(read => read.0)
+}
+
+///|
+fn linux_path(text : String) -> @core.FolderPath raise {
+  @core.FolderPath(text, Linux)
+}
+
+///|
+fn empty_intent(ws_id : @app.WorkspaceId) -> @app.WorkspaceIntent {
+  { workspace: ws_id, items: [], specs: [], diagnostics: [], }
+}
+
+///|
+/// A bundle source. An empty `location` is the root of the container.
+fn bundle_source(
+  ws_id : @app.WorkspaceId,
+  container_root : @core.FolderPath,
+  location : String,
+  container~ : @app.BundleContainer = Workspace,
+  access~ : @app.SourceAccess = ReadWrite,
+  status~ : @app.BundleStatus = Available,
+) -> @core.DomainBundleSource raise {
+  let (bundle_location, path, name) : (
+    @app.BundleLocation,
+    @core.FolderPath,
+    String,
+  ) = if location.is_empty() {
+    (Root, container_root, "kb-root")
+  } else {
+    let tree_path = @app.TreePath(location)
+    (
+      Subpath(tree_path),
+      container_root.join_tree(tree_path),
+      tree_path.segments().last().unwrap_or("kb"),
+    )
+  }
+  let source_name = @app.SourceName(name)
+  {
+    id: @core.source_id_bundle(ws_id, container, bundle_location, source_name),
+    name: source_name,
+    kind: Folder,
+    container,
+    location: bundle_location,
+    path,
+    access,
+    status,
+    found_by: [@app.StrategyId::declared()],
+  }
+}
+
+///|
+/// A resolved, available mount.
+fn mount_source(
+  name : String,
+  root : @core.FolderPath,
+  role~ : @app.SourceRole,
+  access~ : @app.SourceAccess,
+) -> @core.DomainResolvedMount raise {
+  {
+    id: @app.SourceId("urn:mc:src:\{name}-12345678"),
+    name: @app.SourceName(name),
+    kind: @app.MountKind::folder(),
+    role,
+    target: HostPath(root),
+    resolved_root: root,
+    access,
+    trust: UserMount,
+    origin: @app.ConfigOrigin("/home/ada/.config/mission-control.toml"),
+    status: Available,
+  }
+}
+
+///|
+/// Runs `inspect_workspace_dictionary` for the workspace `/repo`.
+fn inspect_repo(
+  sources : Array[@core.DomainWorkspaceSource],
+  tree : DictTree,
+) -> @app.WorkspaceDictionary raise {
+  let root = linux_path("/repo")
+  let ws_id = @core.workspace_id_of(root)
+  tree.run(
+    @core.inspect_workspace_dictionary(
+      ws_id,
+      root,
+      {
+        workspace: ws_id,
+        sources: ReadOnlyArray::from_array(sources),
+        problems: [],
+      },
+      empty_intent(ws_id),
+    ),
+  )
+}
+
+///|
+fn repo_ws_id() -> @app.WorkspaceId raise {
+  @core.workspace_id_of(linux_path("/repo"))
+}
+
+///|
+fn concept_iris(dict : @app.WorkspaceDictionary) -> Array[String] {
+  let iris = dict.concepts.iter().map(c => c.iri).collect()
+  iris.sort_by((a, b) => a.lexical_compare(b))
+  iris
+}
+
+///|
+fn find_concept(
+  dict : @app.WorkspaceDictionary,
+  iri : String,
+) -> @app.WireDictionaryConcept raise {
+  match dict.concepts.iter().find_first(c => c.iri == iri) {
+    Some(concept) => concept
+    None => fail("no concept \{iri}")
+  }
+}
+
+///|
+let currency_amount_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+  #|         xmlns:owl="http://www.w3.org/2002/07/owl#">
+  #|  <owl:Class rdf:about="https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/CurrencyAmount">
+  #|    <rdfs:label xml:lang="en">currency amount</rdfs:label>
+  #|  </owl:Class>
+  #|</rdf:RDF>
+
+///|
+let glossary_ttl : String =
+  #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+  #|<https://example.org/glossary/Loan> a skos:Concept ;
+  #|  skos:prefLabel "Loan"@en .
+
+///|
+test "FIBO in an OKF bundle at depth" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let tree = DictTree([
+    ("/repo/kb/finance/index.md", "---\nokf_version: 0.3\n---\n# Finance\n"),
+    (
+      "/repo/kb/finance/fibo/FND/Accounting/CurrencyAmount.rdf", currency_amount_rdf,
+    ),
+    ("/repo/kb/finance/glossary.ttl", glossary_ttl),
+  ])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(dict.graphs.length(), 1)
+  assert_eq(dict.graphs[0].id, bundle.id.to_string())
+  assert_eq(dict.graphs[0].name, "kb/finance")
+  assert_eq(dict.graphs[0].access, ReadOnly)
+  assert_eq(dict.graphs[0].concept_count, 2)
+  assert_eq(concept_iris(dict), [
+    "https://example.org/glossary/Loan", "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/CurrencyAmount",
+  ])
+  let fibo = find_concept(
+    dict, "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/CurrencyAmount",
+  )
+  assert_eq(fibo.kind, Class)
+  assert_eq(fibo.pref_label, "currency amount")
+  assert_eq(fibo.graph_id, bundle.id.to_string())
+  assert_eq(fibo.access, ReadOnly)
+  assert_eq(fibo.source_graph, None)
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Declared folder bundle with a dictionary" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "glossary")
+  let terms =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|<https://example.org/terms/Payment> a skos:Concept ;
+    #|  skos:prefLabel "Payment" ;
+    #|  skos:definition "A transfer of money." .
+    #|<https://example.org/terms/Refund> a skos:Concept ;
+    #|  skos:prefLabel "Refund" .
+  let tree = DictTree([("/repo/glossary/terms.ttl", terms)])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(dict.graphs.length(), 1)
+  assert_eq(dict.graphs[0].name, "glossary")
+  assert_eq(dict.graphs[0].access, ReadOnly)
+  assert_eq(dict.concepts.map(c => c.pref_label), ["Payment", "Refund"])
+  assert_eq(dict.concepts[0].kind, Concept)
+  assert_eq(dict.concepts[0].definition, "A transfer of money.")
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Bundle in a knowledge base mount" {
+  let mount_root = linux_path("/mnt/org-kb")
+  let mount = mount_source(
+    "org-kb",
+    mount_root,
+    role=KnowledgeBase,
+    access=ReadWrite,
+  )
+  let bundle = bundle_source(
+    repo_ws_id(),
+    mount_root,
+    "",
+    container=Mount(mount.id),
+    access=ReadWrite,
+  )
+  let org_jsonld =
+    #|{
+    #|  "@context": {"skos": "http://www.w3.org/2004/02/skos/core#"},
+    #|  "@id": "#Team",
+    #|  "@type": "skos:Concept",
+    #|  "skos:prefLabel": "Team"
+    #|}
+  let tree = DictTree([("/mnt/org-kb/vocab/org.jsonld", org_jsonld)])
+  let dict = inspect_repo([Mounted(Resolved(mount)), Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(dict.graphs.length(), 1)
+  assert_eq(dict.graphs[0].id, bundle.id.to_string())
+  assert_eq(dict.graphs[0].name, "org-kb:.")
+  assert_eq(dict.graphs[0].access, ReadWrite)
+  assert_eq(concept_iris(dict), [
+    "https://mission-control.local/files/mount/org-kb/vocab/org.jsonld#Team",
+  ])
+  assert_eq(dict.concepts[0].access, ReadWrite)
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Dictionary files in subfolders and other formats" {
+  let mount_root = linux_path("/org/pci-dict")
+  let mount = mount_source(
+    "pci-org",
+    mount_root,
+    role=Dictionary,
+    access=ReadOnly,
+  )
+  let products_rdf =
+    #|<?xml version="1.0"?>
+    #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    #|         xmlns:skos="http://www.w3.org/2004/02/skos/core#">
+    #|  <skos:Concept rdf:about="https://org.example/pci/Product">
+    #|    <skos:prefLabel>Product</skos:prefLabel>
+    #|  </skos:Concept>
+    #|</rdf:RDF>
+  let org_ttl =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|<https://org.example/pci/pan> a skos:Concept ;
+    #|  skos:prefLabel "PAN" .
+  let tree = DictTree([
+    ("/org/pci-dict/org.ttl", org_ttl),
+    ("/org/pci-dict/terms/products.rdf", products_rdf),
+  ])
+  let dict = inspect_repo([Mounted(Resolved(mount))], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(dict.graphs.length(), 1)
+  assert_eq(dict.graphs[0].id, "urn:mc:dict:mount:pci-org")
+  assert_eq(dict.graphs[0].concept_count, 2)
+  assert_eq(concept_iris(dict), [
+    "https://org.example/pci/Product", "https://org.example/pci/pan",
+  ])
+  assert_true(
+    dict.concepts.iter().all(c => c.graph_id == "urn:mc:dict:mount:pci-org"),
+  )
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Nested bundle files load once" {
+  let root = linux_path("/repo")
+  let ws_id = repo_ws_id()
+  let root_bundle = bundle_source(ws_id, root, "")
+  let finance = bundle_source(ws_id, root, "kb/finance")
+  let openspec_path = linux_path("/repo/openspec")
+  let openspec : @core.DomainInTreeSource = {
+    id: @app.SourceId("urn:mc:src:openspec-12345678"),
+    name: @app.SourceName("openspec"),
+    adapter: @app.AdapterId::openspec(),
+    role: Intent,
+    location: Subpath(@app.TreePath("openspec")),
+    path: openspec_path,
+    access: ReadWrite,
+    status: Available,
+  }
+  let top_ttl =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|<https://example.org/top/Workspace> a skos:Concept ;
+    #|  skos:prefLabel "Workspace" .
+  let openspec_ttl =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|<https://example.org/openspec/Change> a skos:Concept .
+  let tree = DictTree([
+    ("/repo/top.ttl", top_ttl),
+    ("/repo/kb/finance/index.md", "# Finance\n"),
+    ("/repo/kb/finance/glossary.ttl", glossary_ttl),
+    ("/repo/openspec/specs/vocab.ttl", openspec_ttl),
+  ])
+  let dict = inspect_repo(
+    [InTree(openspec), Bundle(root_bundle), Bundle(finance)],
+    tree,
+  )
+  assert_eq(dict.problems, [])
+  assert_eq(dict.graphs.map(g => g.name), [".", "kb/finance"])
+  assert_eq(concept_iris(dict), [
+    "https://example.org/glossary/Loan", "https://example.org/top/Workspace",
+  ])
+  let loan = find_concept(dict, "https://example.org/glossary/Loan")
+  assert_eq(loan.graph_id, finance.id.to_string())
+  assert_eq(tree.read_paths(), [
+    "/repo/top.ttl", "/repo/kb/finance/glossary.ttl",
+  ])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Symbolic link out of the workspace" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let tree = DictTree(
+    [
+      ("/repo/kb/finance/external.ttl", glossary_ttl),
+      ("/repo/kb/finance/glossary.ttl", glossary_ttl),
+    ],
+    links=[("/repo/kb/finance/external.ttl", linux_path("/outside/secret.ttl"))],
+  )
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [
+    "kb/finance/external.ttl: skipped (outside the source root)",
+  ])
+  assert_eq(tree.read_paths(), ["/repo/kb/finance/glossary.ttl"])
+  assert_eq(dict.concepts.length(), 1)
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Symbolic link out of a mount" {
+  let mount_root = linux_path("/mnt/org-kb")
+  let mount = mount_source(
+    "org-kb",
+    mount_root,
+    role=KnowledgeBase,
+    access=ReadOnly,
+  )
+  let bundle = bundle_source(
+    repo_ws_id(),
+    mount_root,
+    "",
+    container=Mount(mount.id),
+    access=ReadOnly,
+  )
+  let tree = DictTree(
+    [
+      ("/mnt/org-kb/terms/shared.ttl", glossary_ttl),
+      ("/mnt/org-kb/terms/own.ttl", glossary_ttl),
+      ("/repo/shared.ttl", glossary_ttl),
+    ],
+    links=[("/mnt/org-kb/terms/shared.ttl", linux_path("/repo/shared.ttl"))],
+  )
+  let dict = inspect_repo([Mounted(Resolved(mount)), Bundle(bundle)], tree)
+  assert_eq(dict.problems, [
+    "org-kb:./terms/shared.ttl: skipped (outside the source root)",
+  ])
+  assert_eq(tree.read_paths(), ["/mnt/org-kb/terms/own.ttl"])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Relative IRI in RDF/XML" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let terms_rdf =
+    #|<?xml version="1.0"?>
+    #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    #|         xmlns:owl="http://www.w3.org/2002/07/owl#">
+    #|  <owl:Class rdf:about="#Loan"/>
+    #|</rdf:RDF>
+  let tree = DictTree([("/repo/kb/finance/terms.rdf", terms_rdf)])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(concept_iris(dict), [
+    "https://mission-control.local/files/workspace/kb/finance/terms.rdf#Loan",
+  ])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Syntax error in one file" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let bad_rdf =
+    #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    #|         xmlns:owl="http://www.w3.org/2002/07/owl#">
+    #|
+    #|  <owl:Class rdf:about="https://example.org/Loan">
+    #|
+    #|</rdf:RDF>
+  let tree = DictTree([
+    ("/repo/kb/finance/bad.rdf", bad_rdf),
+    ("/repo/kb/finance/good.ttl", glossary_ttl),
+  ])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [
+    "kb/finance/bad.rdf: RDF/XML parse error on line 4: InvalidSyntax(end tag mismatch: expected </owl:Class>, found </rdf:RDF>)",
+  ])
+  assert_eq(concept_iris(dict), ["https://example.org/glossary/Loan"])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Remote JSON-LD context" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let org_jsonld =
+    #|{
+    #|  "@context": "https://schema.org/",
+    #|  "@id": "https://example.org/org",
+    #|  "name": "Org"
+    #|}
+  let tree = DictTree([("/repo/kb/finance/org.jsonld", org_jsonld)])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [
+    "kb/finance/org.jsonld: JSON-LD remote context https://schema.org/ not loaded",
+  ])
+  assert_eq(tree.tool_calls, 0)
+  assert_eq(tree.read_paths(), ["/repo/kb/finance/org.jsonld"])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "OWL class entry" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let loan_ttl =
+    #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+    #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    #|@prefix ex: <https://example.org/> .
+    #|ex:Loan a owl:Class ; rdfs:label "loan"@en .
+  let tree = DictTree([("/repo/kb/finance/loan.ttl", loan_ttl)])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  let loan = find_concept(dict, "https://example.org/Loan")
+  assert_eq(loan.kind, Class)
+  assert_eq(loan.pref_label, "loan")
+  assert_true(
+    loan.turtle.contains("owl#Class") || loan.turtle.contains("owl:Class"),
+  )
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "Named graph in a TriG file" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let terms_trig =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|@prefix ex: <https://example.org/> .
+    #|ex:Fee a skos:Concept ; skos:prefLabel "Fee" .
+    #|<https://example.org/lending> {
+    #|  ex:Loan a skos:Concept ; skos:prefLabel "Loan" .
+    #|}
+  let tree = DictTree([("/repo/kb/finance/terms.trig", terms_trig)])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  let loan = find_concept(dict, "https://example.org/Loan")
+  assert_eq(loan.graph_id, bundle.id.to_string())
+  assert_eq(loan.source_graph, Some("https://example.org/lending"))
+  let fee = find_concept(dict, "https://example.org/Fee")
+  assert_eq(fee.graph_id, bundle.id.to_string())
+  assert_eq(fee.source_graph, None)
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "same blank label in two files gives two nodes" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let a_ttl =
+    #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+    #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    #|@prefix ex: <https://example.org/> .
+    #|ex:A a owl:Class ; rdfs:subClassOf _:b0 .
+    #|_:b0 a owl:Restriction ; owl:onProperty ex:p1 .
+  let b_ttl =
+    #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+    #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    #|@prefix ex: <https://example.org/> .
+    #|ex:A rdfs:subClassOf _:b0 .
+    #|_:b0 a owl:Restriction ; owl:onProperty ex:p2 .
+  let c_trig =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|@prefix ex: <https://example.org/> .
+    #|_:g { ex:X a skos:Concept . }
+  let d_trig =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|@prefix ex: <https://example.org/> .
+    #|_:g { ex:Y a skos:Concept . }
+  let tree = DictTree([
+    ("/repo/kb/finance/a.ttl", a_ttl),
+    ("/repo/kb/finance/b.ttl", b_ttl),
+    ("/repo/kb/finance/c.trig", c_trig),
+    ("/repo/kb/finance/d.trig", d_trig),
+  ])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  let class_a = find_concept(dict, "https://example.org/A")
+  let snippet = @rdf.parse_turtle(class_a.turtle)
+  let restrictions : Array[@rdf.ObjectTerm] = []
+  for quad in snippet.quads() {
+    if quad.predicate() == @rdf.Iri::rdfs_sub_class_of() &&
+      !restrictions.contains(quad.object()) {
+      restrictions.push(quad.object())
+    }
+  }
+  assert_eq(restrictions.length(), 2)
+  assert_true(restrictions.iter().all(o => o is BlankObject(_)))
+  let x = find_concept(dict, "https://example.org/X")
+  let y = find_concept(dict, "https://example.org/Y")
+  guard x.source_graph is Some(x_graph) && y.source_graph is Some(y_graph) else {
+    fail("expected blank source graphs")
+  }
+  assert_true(x_graph.has_prefix("_:"))
+  assert_true(y_graph.has_prefix("_:"))
+  assert_true(x_graph != y_graph)
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "base IRI with spaces and non-ASCII" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let money_ttl =
+    #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+    #|<#X> a owl:Class .
+  let tree = DictTree([("/repo/kb/finance/Währung/Geld Betrag.ttl", money_ttl)])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(concept_iris(dict), [
+    "https://mission-control.local/files/workspace/kb/finance/W%C3%A4hrung/Geld%20Betrag.ttl#X",
+  ])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "bundle without RDF files gives no graph" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/notes")
+  let tree = DictTree([
+    ("/repo/kb/notes/index.md", "---\nokf_version: 0.3\n---\n# Notes\n"),
+    ("/repo/kb/notes/meeting.md", "# Meeting\n"),
+  ])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.graphs, [])
+  assert_eq(dict.concepts, [])
+  assert_eq(dict.problems, [])
+  assert_eq(tree.limited_reads, [])
+  assert_eq(tree.standard_reads, [])
+}
+
+///|
+test "walk skips node_modules and hidden folders" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let tree = DictTree([
+    ("/repo/kb/finance/glossary.ttl", glossary_ttl),
+    ("/repo/kb/finance/node_modules/pkg/x.ttl", glossary_ttl),
+    ("/repo/kb/finance/.cache/y.ttl", glossary_ttl),
+    ("/repo/kb/finance/.hidden.ttl", glossary_ttl),
+    ("/repo/kb/finance/_build/z.ttl", glossary_ttl),
+    ("/repo/kb/finance/target/w.ttl", glossary_ttl),
+    ("/repo/kb/finance/notes.txt", "not RDF"),
+  ])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(tree.read_paths(), ["/repo/kb/finance/glossary.ttl"])
+  assert_eq(dict.concepts.length(), 1)
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "file limit" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/big")
+  let files : Array[(String, String)] = []
+  for i in 0..<4097 {
+    let name = "f" + (10000 + i).to_string()
+    files.push(
+      (
+        "/repo/kb/big/\{name}.nt",
+        "<https://example.org/\{name}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2004/02/skos/core#Concept> .\n",
+      ),
+    )
+  }
+  let tree = DictTree(files)
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, ["kb/big: stopped at 4096 RDF files"])
+  assert_eq(dict.concepts.length(), 4096)
+  assert_eq(tree.limited_reads.length(), 4096)
+  assert_false(tree.read_paths().contains("/repo/kb/big/f14096.nt"))
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "file over 16 MiB is skipped" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let tree = DictTree(
+    [
+      ("/repo/kb/finance/fibo.rdf", currency_amount_rdf),
+      ("/repo/kb/finance/glossary.ttl", glossary_ttl),
+    ],
+    too_large=["/repo/kb/finance/fibo.rdf"],
+  )
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, ["kb/finance/fibo.rdf: skipped (exceeds 16 MiB)"])
+  assert_eq(concept_iris(dict), ["https://example.org/glossary/Loan"])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "walk stops at folder depth 32" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/deep")
+  let mut folder = "/repo/kb/deep"
+  for level in 1..<=31 {
+    folder = folder + "/d\{level}"
+  }
+  let level_31 = folder + "/a.ttl"
+  let level_32 = folder + "/d32/b.ttl"
+  let level_33 = folder + "/d32/d33/c.ttl"
+  let tree = DictTree([
+    (level_31, glossary_ttl),
+    (level_32, glossary_ttl),
+    (level_33, glossary_ttl),
+  ])
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, ["kb/deep: stopped at folder depth 32"])
+  assert_eq(tree.read_paths(), [level_31, level_32])
+  tree.assert_dictionary_reads()
 }
