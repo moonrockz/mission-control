@@ -353,15 +353,14 @@ fn truncate_chars(text : String, max_chars : Int32) -> String {
 }
 
 ///|
-/// The folders that the walk of `spec` does not enter: the roots of the other
-/// sources.
-fn skip_roots_for(
+/// The roots of the sources other than `spec`.
+fn other_roots(
   spec : DictGraphSpec,
-  source_roots : Array[FolderPath],
-) -> ReadOnlyArray[FolderPath] {
+  source_roots : Array[SourceRoot],
+) -> ReadOnlyArray[SourceRoot] {
   let own = spec.folder.canonical_key()
   ReadOnlyArray::from_array(
-    source_roots.filter(root => root.canonical_key() != own),
+    source_roots.filter(root => root.folder.canonical_key() != own),
   )
 }
 
@@ -369,7 +368,7 @@ fn skip_roots_for(
 fn load_graph_specs(
   specs : Array[DictGraphSpec],
   idx : Int32,
-  source_roots : Array[FolderPath],
+  source_roots : Array[SourceRoot],
   graphs_acc : Array[@app.WireDictionaryGraph],
   concepts_acc : Array[@app.WireDictionaryConcept],
   problems : Array[String],
@@ -388,7 +387,7 @@ fn load_graph_specs(
       problems,
     )
   }
-  walk_rdf_files(spec, skip_roots_for(spec, source_roots), problems).then(files => {
+  walk_rdf_files(spec, other_roots(spec, source_roots), problems).then(files => {
     if files.is_empty() && spec.kind is KnowledgeBundle {
       return next()
     }
@@ -427,6 +426,28 @@ fn dictionary_source_roots(
     }
   }
   roots
+}
+
+///|
+/// Resolves the real path of each source root. A root whose real path does
+/// not resolve keeps only its lexical folder.
+fn resolve_source_roots(
+  folders : Array[FolderPath],
+  idx : Int32,
+  roots : Array[SourceRoot],
+) -> Inquiry[Unit] {
+  if idx >= folders.length() {
+    return Done(())
+  }
+  let folder = folders[idx]
+  RealPath(folder, answer => {
+    let real = match answer {
+      Resolved(real) => Some(real)
+      Missing | TimedOut | Failed(_) => None
+    }
+    roots.push({ folder, real, })
+    resolve_source_roots(folders, idx + 1, roots)
+  })
 }
 
 ///|
@@ -636,34 +657,33 @@ pub fn inspect_workspace_dictionary(
       }
     }
     let mount_roots : Map[@app.SourceId, FolderPath] = Map([])
-    resolve_mount_roots(dictionary_mounts(sources), 0, mount_roots, problems).then(_ => {
-        let specs = dictionary_graph_specs(
-          sources, real_root_opt, mount_roots, problems,
-        )
-        let graphs_acc : Array[@app.WireDictionaryGraph] = []
-        let concepts_acc : Array[@app.WireDictionaryConcept] = []
-        load_graph_specs(
-          specs,
-          0,
-          dictionary_source_roots(sources),
-          graphs_acc,
-          concepts_acc,
-          problems,
-        ).map(_ => {
-          concepts_acc.sort_by((a, b) => {
-            a.pref_label.lexical_compare(b.pref_label)
-          })
-          let ro_concepts = ReadOnlyArray::from_array(concepts_acc)
-          let findings = audit_intent_prose(ro_concepts, intent)
-          {
-            workspace: workspace_id,
-            graphs: ReadOnlyArray::from_array(graphs_acc),
-            concepts: ro_concepts,
-            findings,
-            problems: ReadOnlyArray::from_array(problems),
-          }
+    let source_roots : Array[SourceRoot] = []
+    resolve_mount_roots(dictionary_mounts(sources), 0, mount_roots, problems)
+    .then(_ => {
+      resolve_source_roots(dictionary_source_roots(sources), 0, source_roots)
+    })
+    .then(_ => {
+      let specs = dictionary_graph_specs(
+        sources, real_root_opt, mount_roots, problems,
+      )
+      let graphs_acc : Array[@app.WireDictionaryGraph] = []
+      let concepts_acc : Array[@app.WireDictionaryConcept] = []
+      load_graph_specs(
+        specs, 0, source_roots, graphs_acc, concepts_acc, problems,
+      ).map(_ => {
+        concepts_acc.sort_by((a, b) => {
+          a.pref_label.lexical_compare(b.pref_label)
         })
-      },
-    )
+        let ro_concepts = ReadOnlyArray::from_array(concepts_acc)
+        let findings = audit_intent_prose(ro_concepts, intent)
+        {
+          workspace: workspace_id,
+          graphs: ReadOnlyArray::from_array(graphs_acc),
+          concepts: ro_concepts,
+          findings,
+          problems: ReadOnlyArray::from_array(problems),
+        }
+      })
+    })
   })
 }

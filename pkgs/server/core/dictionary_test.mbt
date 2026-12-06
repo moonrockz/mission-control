@@ -46,7 +46,7 @@ test "merge_local_concept_turtle rejects blank labels and definitions" {
 }
 
 ///|
-test "inspect_workspace_dictionary loads local and mounted RDF graphs and runs prose audit" {
+test "Local and mounted Turtle glossaries loaded together" {
   let ws_id = @app.WorkspaceId("urn:mc:ws:payments-11223344")
   let root = @core.FolderPath("/repo", Linux)
   let local_dict = @core.FolderPath("/repo/.mission-control/dictionary", Linux)
@@ -185,12 +185,14 @@ test "merge_local_concept_turtle prevents slug collisions between distinct label
 
 ///|
 /// A fake file tree for dictionary inquiries. Each file path makes its parent
-/// folders. `links` gives the real path of a path that is a symbolic link. The
-/// runner records each read, so that tests can check the read limit.
+/// folders. `links` gives the real path of a path that is a symbolic link, and
+/// of each path below a link to a folder. `looks` gives the `Look` answer of a
+/// path. The runner records each read, so that tests can check the read limit.
 priv struct DictTree {
   dirs : Map[String, Unit]
   files : Map[String, String]
   links : Map[String, @core.FolderPath]
+  looks : Map[String, @core.Looked]
   too_large : Array[String]
   limited_reads : Array[(String, @core.ReadLimit)]
   standard_reads : Array[String]
@@ -202,6 +204,7 @@ fn DictTree::DictTree(
   files : Array[(String, String)],
   dirs~ : Array[String] = [],
   links~ : Array[(String, @core.FolderPath)] = [],
+  looks~ : Array[(String, @core.Looked)] = [],
   too_large~ : Array[String] = [],
 ) -> DictTree {
   let dir_map : Map[String, Unit] = Map([])
@@ -225,6 +228,7 @@ fn DictTree::DictTree(
     dirs: dir_map,
     files: file_map,
     links: Map::from_array(links),
+    looks: Map::from_array(looks),
     too_large,
     limited_reads: [],
     standard_reads: [],
@@ -266,6 +270,26 @@ fn DictTree::read(self : DictTree, path : String) -> @core.FileText {
 }
 
 ///|
+/// The real path of a path: the target of a link, or the target of a link to
+/// a folder plus the rest of the path.
+fn DictTree::real_path(
+  self : DictTree,
+  path : @core.FolderPath,
+) -> @core.FolderPath {
+  let text = path.to_string()
+  for link, target in self.links {
+    if text == link {
+      return target
+    }
+    if text.has_prefix(link + "/") {
+      let rest = text[link.length() + 1:].to_owned()
+      return @core.FolderPath::resolve(rest, target) catch { _ => path }
+    }
+  }
+  path
+}
+
+///|
 fn[T] DictTree::run(self : DictTree, inquiry : @core.Inquiry[T]) -> T {
   let mut step = inquiry
   while true {
@@ -277,7 +301,9 @@ fn[T] DictTree::run(self : DictTree, inquiry : @core.Inquiry[T]) -> T {
       }
       Look(path, next) => {
         let text = path.to_string()
-        let looked : @core.Looked = if self.dirs.contains(text) {
+        let looked : @core.Looked = if self.looks.get(text) is Some(answer) {
+          answer
+        } else if self.dirs.contains(text) {
           Folder
         } else if self.files.contains(text) {
           File
@@ -295,15 +321,7 @@ fn[T] DictTree::run(self : DictTree, inquiry : @core.Inquiry[T]) -> T {
         self.limited_reads.push((path.to_string(), limit))
         step = next(self.read(path.to_string()))
       }
-      RealPath(path, next) =>
-        step = next(
-          Resolved(
-            match self.links.get(path.to_string()) {
-              Some(real) => real
-              None => path
-            },
-          ),
-        )
+      RealPath(path, next) => step = next(Resolved(self.real_path(path)))
     }
   }
   panic()
@@ -958,5 +976,129 @@ test "walk stops at folder depth 32" {
   let dict = inspect_repo([Bundle(bundle)], tree)
   assert_eq(dict.problems, ["kb/deep: stopped at folder depth 32"])
   assert_eq(tree.read_paths(), [level_31, level_32])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "folder link into another bundle loads the file once" {
+  let root = linux_path("/repo")
+  let finance = bundle_source(repo_ws_id(), root, "kb/finance")
+  let ops = bundle_source(repo_ws_id(), root, "kb/ops")
+  let ops_ttl =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|<https://example.org/ops/Incident> a skos:Concept .
+  let tree = DictTree(
+    [
+      ("/repo/kb/finance/glossary.ttl", glossary_ttl),
+      ("/repo/kb/ops/fin/glossary.ttl", glossary_ttl),
+      ("/repo/kb/ops/ops.ttl", ops_ttl),
+    ],
+    links=[("/repo/kb/ops/fin", linux_path("/repo/kb/finance"))],
+  )
+  let dict = inspect_repo([Bundle(finance), Bundle(ops)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(tree.read_paths(), [
+    "/repo/kb/finance/glossary.ttl", "/repo/kb/ops/ops.ttl",
+  ])
+  let loans = dict.concepts
+    .iter()
+    .filter(c => c.iri == "https://example.org/glossary/Loan")
+    .collect()
+  assert_eq(loans.length(), 1)
+  assert_eq(loans[0].graph_id, finance.id.to_string())
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "file link into another bundle is skipped" {
+  let root = linux_path("/repo")
+  let finance = bundle_source(repo_ws_id(), root, "kb/finance")
+  let ops = bundle_source(repo_ws_id(), root, "kb/ops")
+  let ops_ttl =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|<https://example.org/ops/Incident> a skos:Concept .
+  let tree = DictTree(
+    [
+      ("/repo/kb/finance/glossary.ttl", glossary_ttl),
+      ("/repo/kb/ops/loan.ttl", glossary_ttl),
+      ("/repo/kb/ops/ops.ttl", ops_ttl),
+    ],
+    links=[
+      ("/repo/kb/ops/loan.ttl", linux_path("/repo/kb/finance/glossary.ttl")),
+    ],
+  )
+  let dict = inspect_repo([Bundle(finance), Bundle(ops)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(tree.read_paths(), [
+    "/repo/kb/finance/glossary.ttl", "/repo/kb/ops/ops.ttl",
+  ])
+  assert_eq(dict.graphs.map(g => g.concept_count), [1, 1])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "file reached twice in one source is read once" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let restriction_ttl =
+    #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+    #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    #|@prefix ex: <https://example.org/> .
+    #|ex:A a owl:Class ; rdfs:subClassOf [ a owl:Restriction ; owl:onProperty ex:p ] .
+  let tree = DictTree(
+    [
+      ("/repo/kb/finance/alias.ttl", restriction_ttl),
+      ("/repo/kb/finance/restriction.ttl", restriction_ttl),
+      ("/repo/kb/finance/a-link/t.ttl", glossary_ttl),
+      ("/repo/kb/finance/terms/t.ttl", glossary_ttl),
+    ],
+    links=[
+      (
+        "/repo/kb/finance/alias.ttl",
+        linux_path("/repo/kb/finance/restriction.ttl"),
+      ),
+      ("/repo/kb/finance/a-link", linux_path("/repo/kb/finance/terms")),
+    ],
+  )
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(tree.read_paths(), [
+    "/repo/kb/finance/restriction.ttl", "/repo/kb/finance/terms/t.ttl",
+  ])
+  let class_a = find_concept(dict, "https://example.org/A")
+  let snippet = @rdf.parse_turtle(class_a.turtle)
+  assert_eq(
+    snippet
+    .quads()
+    .iter()
+    .filter(q => q.predicate() == @rdf.Iri::rdfs_sub_class_of())
+    .count(),
+    1,
+  )
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "entry that cannot be checked gives a problem" {
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let tree = DictTree(
+    [
+      ("/repo/kb/finance/glossary.ttl", glossary_ttl),
+      ("/repo/kb/finance/notes.md", "# Notes\n"),
+      ("/repo/kb/finance/slow.owl", currency_amount_rdf),
+      ("/repo/kb/finance/slow2.ttl", glossary_ttl),
+    ],
+    looks=[
+      ("/repo/kb/finance/notes.md", Failed("share offline")),
+      ("/repo/kb/finance/slow.owl", Failed("share offline")),
+      ("/repo/kb/finance/slow2.ttl", TimedOut),
+    ],
+  )
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [
+    "kb/finance/slow.owl: cannot read (share offline)", "kb/finance/slow2.ttl: cannot read (timed out)",
+  ])
+  assert_eq(tree.read_paths(), ["/repo/kb/finance/glossary.ttl"])
   tree.assert_dictionary_reads()
 }

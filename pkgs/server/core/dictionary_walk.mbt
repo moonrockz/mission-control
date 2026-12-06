@@ -71,15 +71,40 @@ fn dictionary_base_iri(
 }
 
 ///|
+/// The root folder of a bundle, dictionary or OpenSpec source, with its real
+/// path when the path resolves.
+priv struct SourceRoot {
+  folder : FolderPath
+  real : FolderPath?
+}
+
+///|
+/// One RDF file that a source loads: its lexical path, and its path from the
+/// source folder (`/`-separated).
+priv struct DictFile {
+  path : FolderPath
+  rel : String
+}
+
+///|
 /// The state of one walk of a source folder.
 priv struct DictWalk {
   spec : DictGraphSpec
-  /// The canonical keys of the folders that the walk does not enter.
+  /// The real path of the source folder.
+  own_real : FolderPath?
+  /// The roots of the other sources.
+  others : ReadOnlyArray[SourceRoot]
+  /// The canonical keys of the lexical roots of the other sources.
   skip_keys : Map[String, Unit]
   problems : Array[String]
-  files : Array[(FolderPath, String)]
+  /// The RDF files that the walk found, before the check of their real paths.
+  found : Array[DictFile]
   /// The canonical keys of the real paths of the visited folders.
   seen : Map[String, Unit]
+  /// The links to folders, as names from the source folder. The walk visits
+  /// them after the other folders, so that a folder gets its real location
+  /// first.
+  links : Array[Array[String]]
   mut stopped : Bool
   mut depth_reported : Bool
 }
@@ -96,42 +121,74 @@ fn DictWalk::label(self : DictWalk, rel : Array[String]) -> String {
 }
 
 ///|
-/// Walks the folder of `spec` and gives each RDF file with its path from the
-/// source folder (`/`-separated). The order is depth first, with the names of
-/// each folder in character order. The walk skips hidden names,
-/// `node_modules`, `_build`, `target` and each folder in `skip_roots`. It does
-/// not enter a folder whose real path is outside the containment root, or a
-/// folder deeper than 32 levels. It stops at 4,096 RDF files. Each run of the
-/// inquiry makes new state.
-fn walk_rdf_files(
-  spec : DictGraphSpec,
-  skip_roots : ReadOnlyArray[FolderPath],
-  problems : Array[String],
-) -> Inquiry[Array[(FolderPath, String)]] {
-  RealPath(spec.folder, answer => {
-    let skip_keys : Map[String, Unit] = Map([])
-    for root in skip_roots {
-      skip_keys.set(root.canonical_key(), ())
+/// True when a real path belongs to another source, which loads it: the real
+/// root of the other source holds the path, and the other root is inside this
+/// source folder or this source folder does not hold the path. Thus each file
+/// goes to the innermost source that holds it.
+fn DictWalk::owned_by_other(self : DictWalk, real : FolderPath) -> Bool {
+  self.others
+  .iter()
+  .any(root => {
+    match (root.real, self.own_real) {
+      (Some(other), Some(own)) =>
+        other.contains(real) && (!own.contains(real) || !other.contains(own))
+      (Some(other), None) => other.contains(real)
+      (None, _) => false
     }
-    let walk : DictWalk = {
-      spec,
-      skip_keys,
-      problems,
-      files: [],
-      seen: Map([]),
-      stopped: false,
-      depth_reported: false,
-    }
-    walk_folder(walk, [], answer).map(_ => walk.files)
   })
 }
 
 ///|
-/// Visits one folder from the answer to its real path.
+/// Walks the folder of `spec` and gives each RDF file that the source loads,
+/// with its path from the source folder. The order is depth first, with the
+/// names of each folder in character order, and links to folders last. The
+/// walk skips hidden names, `node_modules`, `_build`, `target` and the root of
+/// each other source. It does not enter a folder deeper than 32 levels. It
+/// skips each folder and file whose real path is outside the containment root
+/// or belongs to another source, and reads a real file one time only. It stops
+/// at 4,096 RDF files. Each run of the inquiry makes new state.
+fn walk_rdf_files(
+  spec : DictGraphSpec,
+  others : ReadOnlyArray[SourceRoot],
+  problems : Array[String],
+) -> Inquiry[Array[DictFile]] {
+  RealPath(spec.folder, answer => {
+    let skip_keys : Map[String, Unit] = Map([])
+    for root in others {
+      skip_keys.set(root.folder.canonical_key(), ())
+    }
+    let walk : DictWalk = {
+      spec,
+      own_real: match answer {
+        Resolved(real) => Some(real)
+        Missing | TimedOut | Failed(_) => None
+      },
+      others,
+      skip_keys,
+      problems,
+      found: [],
+      seen: Map([]),
+      links: [],
+      stopped: false,
+      depth_reported: false,
+    }
+    walk_folder(walk, [], None, answer, link_ok=true)
+    .then(_ => walk_links(walk, 0))
+    .then(_ => resolve_found_files(walk))
+  })
+}
+
+///|
+/// Visits one folder from the answer to its real path. `parent_real` is the
+/// real path of the folder that holds it. A folder is a link when its real
+/// path is not the real path of its parent plus its name. When `link_ok` is
+/// false, the walk puts a link aside for later.
 fn walk_folder(
   walk : DictWalk,
   rel : Array[String],
+  parent_real : FolderPath?,
   answer : RealPathAnswer,
+  link_ok~ : Bool,
 ) -> Inquiry[Unit] {
   match answer {
     Missing => Done(())
@@ -148,6 +205,16 @@ fn walk_folder(
         walk.problems.push(
           "\{walk.label(rel)}: skipped (outside the source root)",
         )
+        return Done(())
+      }
+      if walk.owned_by_other(real) {
+        return Done(())
+      }
+      if !link_ok &&
+        parent_real is Some(parent) &&
+        rel.last() is Some(name) &&
+        !parent.join([name]).same_folder(real) {
+        walk.links.push(rel)
         return Done(())
       }
       let key = real.canonical_key()
@@ -168,7 +235,7 @@ fn walk_folder(
               .filter(name => !is_skipped_folder(name))
               .collect()
             sorted.sort_by(compare_names)
-            walk_entry(walk, rel, sorted, 0)
+            walk_entry(walk, rel, real, sorted, 0)
           }
         }
       })
@@ -177,10 +244,26 @@ fn walk_folder(
 }
 
 ///|
-/// Visits the entry at `index` of a folder, then the next entries.
+/// Visits the links to folders that the walk put aside, in the order that it
+/// found them. The walk adds the links inside a linked folder to the end of
+/// the list.
+fn walk_links(walk : DictWalk, at : Int32) -> Inquiry[Unit] {
+  if walk.stopped || at >= walk.links.length() {
+    return Done(())
+  }
+  let rel = walk.links[at]
+  RealPath(walk.spec.folder.join(rel), answer => {
+    walk_folder(walk, rel, None, answer, link_ok=true)
+  }).then(_ => walk_links(walk, at + 1))
+}
+
+///|
+/// Visits the entry at `index` of a folder whose real path is `real`, then the
+/// next entries.
 fn walk_entry(
   walk : DictWalk,
   rel : Array[String],
+  real : FolderPath,
   names : Array[String],
   index : Int32,
 ) -> Inquiry[Unit] {
@@ -190,11 +273,13 @@ fn walk_entry(
   let name = names[index]
   let child_rel = rel + [name]
   let path = walk.spec.folder.join(child_rel)
+  let is_rdf = @rdf.RdfFormat::of_path(name) is Some(_)
+  let next = () => walk_entry(walk, rel, real, names, index + 1)
   Look(path, looked => {
     match looked {
       Folder =>
         if walk.skip_keys.contains(path.canonical_key()) {
-          walk_entry(walk, rel, names, index + 1)
+          next()
         } else if rel.length() >= dictionary_walk_depth_limit {
           if !walk.depth_reported {
             walk.depth_reported = true
@@ -202,36 +287,100 @@ fn walk_entry(
               "\{walk.spec.name}: stopped at folder depth \{dictionary_walk_depth_limit}",
             )
           }
-          walk_entry(walk, rel, names, index + 1)
+          next()
         } else {
-          RealPath(path, answer => walk_folder(walk, child_rel, answer)).then(_ => {
-            walk_entry(walk, rel, names, index + 1)
-          })
+          RealPath(path, answer => {
+            walk_folder(walk, child_rel, Some(real), answer, link_ok=false)
+          }).then(_ => next())
         }
       File =>
-        if @rdf.RdfFormat::of_path(name) is None {
-          walk_entry(walk, rel, names, index + 1)
-        } else if walk.files.length() >= max_rdf_files_per_source {
+        if !is_rdf {
+          next()
+        } else if walk.found.length() >= max_rdf_files_per_source {
           walk.stopped = true
           walk.problems.push(
             "\{walk.spec.name}: stopped at \{max_rdf_files_per_source} RDF files",
           )
           Done(())
         } else {
-          walk.files.push((path, child_rel.join("/")))
-          walk_entry(walk, rel, names, index + 1)
+          walk.found.push({ path, rel: child_rel.join("/"), })
+          next()
         }
-      Missing | TimedOut | Failed(_) => walk_entry(walk, rel, names, index + 1)
+      TimedOut => {
+        if is_rdf {
+          walk.problems.push(
+            "\{walk.label(child_rel)}: cannot read (timed out)",
+          )
+        }
+        next()
+      }
+      Failed(reason) => {
+        if is_rdf {
+          walk.problems.push(
+            "\{walk.label(child_rel)}: cannot read (\{reason})",
+          )
+        }
+        next()
+      }
+      // The entry was removed after the listing.
+      Missing => next()
     }
   })
 }
 
 ///|
-/// Reads and parses the files that the walk found, and gives one dataset with
+/// Resolves the real path of each file that the walk found. The function
+/// skips a file outside the containment root (with a problem) and a file that
+/// belongs to another source. When two locations have one real file, it keeps
+/// one: the location that is the real path, else the first location.
+fn resolve_found_files(walk : DictWalk) -> Inquiry[Array[DictFile]] {
+  let kept : Array[(DictFile, FolderPath)] = []
+  let by_real : Map[String, Int32] = Map([])
+  fn resolve_at(index : Int32) -> Inquiry[Array[DictFile]] {
+    if index >= walk.found.length() {
+      return Done(kept.map(item => item.0))
+    }
+    let file = walk.found[index]
+    let label = "\{walk.spec.name}/\{file.rel}"
+    RealPath(file.path, answer => {
+      match answer {
+        Resolved(real) =>
+          if !walk.spec.containment_root.contains(real) {
+            walk.problems.push("\{label}: skipped (outside the source root)")
+          } else if !walk.owned_by_other(real) {
+            let key = real.canonical_key()
+            match by_real.get(key) {
+              None => {
+                by_real.set(key, kept.length())
+                kept.push((file, real))
+              }
+              Some(at) => {
+                let (first, first_real) = kept[at]
+                if !first.path.same_folder(first_real) &&
+                  file.path.same_folder(real) {
+                  kept[at] = (file, real)
+                }
+              }
+            }
+          }
+        Missing => ()
+        TimedOut => walk.problems.push("\{label}: cannot read (timed out)")
+        Failed(reason) =>
+          walk.problems.push("\{label}: cannot read (\{reason})")
+      }
+      resolve_at(index + 1)
+    })
+  }
+
+  resolve_at(0)
+}
+
+///|
+/// Reads and parses the files that the walk kept, and gives one dataset with
 /// the quads of all files. A file that cannot be read or parsed adds a problem.
 fn read_rdf_files(
   spec : DictGraphSpec,
-  files : Array[(FolderPath, String)],
+  files : Array[DictFile],
   problems : Array[String],
 ) -> Inquiry[@rdf.Dataset] {
   let quads : Array[@rdf.Quad] = []
@@ -239,43 +388,24 @@ fn read_rdf_files(
     if index >= files.length() {
       return Done(@rdf.Dataset(quads))
     }
-    let (path, rel) = files[index]
-    let label = "\{spec.name}/\{rel}"
-    RealPath(path, answer => {
-      match answer {
-        Resolved(real) if spec.containment_root.contains(real) =>
-          ReadFileUpTo(path, ReadLimit::dictionary(), text => {
-            match text {
-              Found(content) =>
-                match parse_dictionary_file(spec, rel, index, content) {
-                  Ok(dataset) =>
-                    for quad in dataset.quads() {
-                      quads.push(quad)
-                    }
-                  Err(problem) => problems.push("\{label}: \{problem}")
-                }
-              TooLarge => problems.push("\{label}: skipped (exceeds 16 MiB)")
-              TimedOut => problems.push("\{label}: cannot read (timed out)")
-              Failed(reason) =>
-                problems.push("\{label}: cannot read (\{reason})")
-              Missing => ()
-            }
-            read_at(index + 1)
-          })
-        Resolved(_) => {
-          problems.push("\{label}: skipped (outside the source root)")
-          read_at(index + 1)
-        }
-        Missing => read_at(index + 1)
-        TimedOut => {
-          problems.push("\{label}: cannot read (timed out)")
-          read_at(index + 1)
-        }
-        Failed(reason) => {
-          problems.push("\{label}: cannot read (\{reason})")
-          read_at(index + 1)
-        }
+    let file = files[index]
+    let label = "\{spec.name}/\{file.rel}"
+    ReadFileUpTo(file.path, ReadLimit::dictionary(), text => {
+      match text {
+        Found(content) =>
+          match parse_dictionary_file(spec, file.rel, index, content) {
+            Ok(dataset) =>
+              for quad in dataset.quads() {
+                quads.push(quad)
+              }
+            Err(problem) => problems.push("\{label}: \{problem}")
+          }
+        TooLarge => problems.push("\{label}: skipped (exceeds 16 MiB)")
+        TimedOut => problems.push("\{label}: cannot read (timed out)")
+        Failed(reason) => problems.push("\{label}: cannot read (\{reason})")
+        Missing => ()
       }
+      read_at(index + 1)
     })
   }
 
