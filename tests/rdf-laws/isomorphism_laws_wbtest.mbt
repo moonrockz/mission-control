@@ -229,3 +229,28 @@ test "a renamed 6-cycle pair stays isomorphic and uses blank graph names" {
     s.expect(@support.isomorphic(d, in_graph)).to_be_false()
   })
 }
+
+///|
+test "law: first_difference names the added ground quad" {
+  @expect.for_all(
+    (input : DatasetSeed) => {
+      let d = dataset_of(input)
+      let extra = fresh_ground_quad()
+      let text = "<https://example.org/fresh> <https://example.org/fresh-p> <https://example.org/fresh-o> @default"
+      @expect.expect_all(s => {
+        match @support.first_difference(d, d.with_quad(extra)) {
+          Some(m) => s.expect(m.contains(text)).to_be_true()
+          None => s.expect(false).to_be_true()
+        }
+        match @support.first_difference(d.with_quad(extra), d) {
+          Some(m) => s.expect(m.contains(text)).to_be_true()
+          None => s.expect(false).to_be_true()
+        }
+      })
+    },
+    count=80U,
+    max_size=12U,
+    max_shrinks=100U,
+    seed=0x1493_0106UL,
+  )
+}

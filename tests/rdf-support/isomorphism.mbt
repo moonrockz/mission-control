@@ -186,9 +186,6 @@ fn refine(a : Side, b : Side) -> (Map[String, Int32], Map[String, Int32]) {
 ///|
 /// Result of the comparison: `None` when isomorphic, else a description.
 fn compare_datasets(a : @rdf.Dataset, b : @rdf.Dataset) -> String? {
-  if a.length() != b.length() {
-    return Some("quad count differs: \{a.length()} in a, \{b.length()} in b")
-  }
   let sa = Side::new(a)
   let sb = Side::new(b)
   // Ground quads are in canonical order on both sides.
@@ -212,11 +209,30 @@ fn compare_datasets(a : @rdf.Dataset, b : @rdf.Dataset) -> String? {
       return Some("quad only in b: \{t}")
     }
   }
-  if sa.nodes.length() != sb.nodes.length() ||
-    sa.blank_quads.length() != sb.blank_quads.length() {
+  if sa.blank_quads.length() != sb.blank_quads.length() {
+    let (side, name) = if sa.blank_quads.length() > sb.blank_quads.length() {
+      (sa, "a")
+    } else {
+      (sb, "b")
+    }
     return Some(
-      "blank node structure differs: \{sa.nodes.length()} blank nodes and \{sa.blank_quads.length()} blank quads in a, \{sb.nodes.length()} and \{sb.blank_quads.length()} in b",
+      "quad only in \{name} (blank quad count differs: \{sa.blank_quads.length()} in a, \{sb.blank_quads.length()} in b), for example: \{quad_text(side.blank_quads[0], l => "_:" + l)}",
     )
+  }
+  if sa.nodes.length() != sb.nodes.length() {
+    let (side, name) = if sa.nodes.length() > sb.nodes.length() {
+      (sa, "a")
+    } else {
+      (sb, "b")
+    }
+    let node = side.nodes[0]
+    let qi = side.incident[node][0]
+    return Some(
+      "blank node count differs: \{sa.nodes.length()} in a, \{sb.nodes.length()} in b; a quad of \{name} with a blank node that has no counterpart: \{quad_text(side.blank_quads[qi], l => "_:" + l)}",
+    )
+  }
+  if a.length() != b.length() {
+    return Some("quad count differs: \{a.length()} in a, \{b.length()} in b")
   }
   if sa.nodes.is_empty() {
     return None
@@ -241,28 +257,38 @@ fn compare_datasets(a : @rdf.Dataset, b : @rdf.Dataset) -> String? {
   for _, pair in classes {
     if pair.0.length() != pair.1.length() {
       return Some(
-        "blank node structure differs: the blank nodes of a and b do not match by their neighbourhood, for example \{first_unbalanced(sa, ca, classes)}",
+        "blank node structure differs: the blank nodes of a and b do not match by their neighbourhood, for example \{first_unbalanced(sa, sb, ca, cb, classes)}",
       )
     }
   }
   match search(sa, sb, ca, classes) {
     None => None
-    Some(best) => Some(describe_failure(sa, sb, best))
+    Some((best, failed)) => Some(describe_failure(sa, best, failed))
   }
 }
 
 ///|
-/// Text of one quad of `a` that sits in a colour class with a different size.
+/// Names one quad that uses a blank node of a colour class with different
+/// sizes on the two sides.
 fn first_unbalanced(
   a : Side,
+  b : Side,
   ca : Map[String, Int32],
+  cb : Map[String, Int32],
   classes : Map[Int32, (Array[String], Array[String])],
 ) -> String {
   for n in a.nodes {
     let (xs, ys) = classes[ca[n]]
     if xs.length() != ys.length() {
       let qi = a.incident[n][0]
-      return quad_text(a.blank_quads[qi], l => "_:" + l)
+      return "quad of a: \{quad_text(a.blank_quads[qi], l => "_:" + l)}"
+    }
+  }
+  for n in b.nodes {
+    let (xs, ys) = classes[cb[n]]
+    if xs.length() != ys.length() {
+      let qi = b.incident[n][0]
+      return "quad of b: \{quad_text(b.blank_quads[qi], l => "_:" + l)}"
     }
   }
   "(none)"
@@ -276,11 +302,12 @@ fn search(
   b : Side,
   ca : Map[String, Int32],
   classes : Map[Int32, (Array[String], Array[String])],
-) -> Map[String, String]? {
+) -> (Map[String, String], String)? {
   let order = search_order(a, ca, classes)
   let mapping : Map[String, String] = Map([])
   let used : Map[String, Bool] = Map([])
   let best : Array[Map[String, String]] = [Map([])]
+  let failed : Array[String] = []
   // Checks the quads of `x` that have all blank nodes mapped.
   fn consistent(x : String) -> Bool {
     for qi in a.incident[x] {
@@ -289,6 +316,10 @@ fn search(
       if labels.all(l => mapping.contains(l)) {
         let t = quad_text(q, l => "_:" + mapping[l])
         if !b.keys.contains(t) {
+          if mapping.length() >= best[0].length() {
+            failed.clear()
+            failed.push(t)
+          }
           return false
         }
       }
@@ -323,7 +354,7 @@ fn search(
   if go(0) {
     None
   } else {
-    Some(best[0])
+    Some((best[0], if failed.is_empty() { "" } else { failed[0] }))
   }
 }
 
@@ -376,13 +407,19 @@ fn search_order(
 }
 
 ///|
-/// Names one quad of `a` that the best partial mapping cannot place in `b`.
-fn describe_failure(a : Side, b : Side, best : Map[String, String]) -> String {
-  ignore(b)
+/// Describes a failed search. `failed` is the mapped text of a quad of `a`
+/// that has no match in `b` when the search tried to extend the best mapping.
+fn describe_failure(
+  a : Side,
+  best : Map[String, String],
+  failed : String,
+) -> String {
+  if !failed.is_empty() {
+    return "no blank node mapping exists; after mapping \{best.length()} blank nodes, a quad of a becomes this quad, which b does not have: \{failed}"
+  }
   for q in a.blank_quads {
-    let labels = quad_blanks(q)
-    if !labels.all(l => best.contains(l)) {
-      return "no blank node mapping exists; under the best mapping found, this quad of a has no counterpart in b: \{quad_text(q, l => "_:" + l)}"
+    if !quad_blanks(q).all(l => best.contains(l)) {
+      return "no blank node mapping exists; this quad of a has blank nodes that the best mapping found does not cover: \{quad_text(q, l => "_:" + l)}"
     }
   }
   "no blank node mapping exists"
