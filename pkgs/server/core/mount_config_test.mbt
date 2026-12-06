@@ -492,3 +492,131 @@ test "workspace.discovery precedence and type errors" {
   assert_eq(key, "legacy")
   assert_eq(reason, "expected true or false")
 }
+
+///|
+/// The name and the reason of each `InvalidBundleEntry` problem.
+fn bundle_entry_problems(
+  res : @core.MountConfigResult,
+) -> Array[(String, String)] {
+  res.problems
+  .iter()
+  .filter_map(p => {
+    match p {
+      InvalidBundleEntry(name~, reason~, ..) => Some((name, reason))
+      _ => None
+    }
+  })
+  .collect()
+}
+
+///|
+/// The key and the reason of each `InvalidDiscoverySetting` problem.
+fn discovery_setting_problems(
+  res : @core.MountConfigResult,
+) -> Array[(String, String)] {
+  res.problems
+  .iter()
+  .filter_map(p => {
+    match p {
+      InvalidDiscoverySetting(key~, reason~, ..) => Some((key, reason))
+      _ => None
+    }
+  })
+  .collect()
+}
+
+///|
+test "workspace.bundles refuses a bad name, a missing or wrong path, and an entry that is not a table" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles]
+        #|plain = "notes"
+        #|
+        #|[workspace.bundles."Bad Name"]
+        #|path = "notes"
+        #|
+        #|[workspace.bundles.empty]
+        #|
+        #|[workspace.bundles.number]
+        #|path = 3
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.length(), 0)
+  assert_eq(bundle_entry_problems(res), [
+    ("Bad Name", "name must start with a lower-case letter or digit"),
+    ("empty", "path is required"),
+    ("number", "path must be a string"),
+    ("plain", "expected a table with a path"),
+  ])
+}
+
+///|
+test "workspace.bundles reports an unknown key and keeps the entry" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.glossary]
+        #|path = "glossary"
+        #|title = "Glossary"
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.map(d => d.path.to_string()), ["glossary"])
+  assert_eq(bundle_entry_problems(res), [
+    ("glossary", "`title` is not a bundle setting; the server ignores it"),
+  ])
+}
+
+///|
+test "workspace.bundles that is not a table is refused" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace]
+        #|bundles = 3
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.length(), 0)
+  assert_eq(bundle_entry_problems(res), [
+    ("workspace.bundles", "expected a table of named bundles"),
+  ])
+}
+
+///|
+test "workspace.discovery reports an unknown key and keeps the defaults" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.discovery]
+        #|okf_scan = false
+      ),
+    ),
+  })
+  assert_true(res.plan.okf_scan)
+  assert_true(res.plan.legacy)
+  assert_eq(discovery_setting_problems(res), [
+    (
+      "okf_scan", "`okf_scan` is not a discovery setting; use okf-scan or legacy",
+    ),
+  ])
+}
+
+///|
+test "workspace.discovery that is not a table is refused" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace]
+        #|discovery = false
+      ),
+    ),
+  })
+  assert_true(res.plan.okf_scan)
+  assert_true(res.plan.legacy)
+  assert_eq(discovery_setting_problems(res), [
+    ("workspace.discovery", "expected a table of discovery settings"),
+  ])
+}

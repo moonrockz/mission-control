@@ -93,24 +93,94 @@ fn extract_file_discovery(
   ) catch {
     err => Err(err)
   }
-  if bundles is Ok(Some(Object(entries))) {
-    read_bundle_entries(entries, tier, origin, acc, problems)
+  match bundles {
+    Ok(Some(Object(entries))) =>
+      read_bundle_entries(entries, tier, origin, acc, problems)
+    Ok(Some(_)) =>
+      problems.push(
+        @app.SourceProblem::InvalidBundleEntry(
+          origin~,
+          name="workspace.bundles",
+          reason="expected a table of named bundles",
+        ),
+      )
+    Ok(None) | Err(_) => ()
   }
   let discovery : Result[Json?, @config.ConfigError] = Ok(
     config_table_json(cfg, "workspace.discovery"),
   ) catch {
     err => Err(err)
   }
-  if discovery is Ok(Some(Object(fields))) {
-    read_discovery_setting(
-      fields,
-      "okf-scan",
-      tier,
-      origin,
-      acc.okf_scan,
-      problems,
+  match discovery {
+    Ok(Some(Object(fields))) => {
+      report_unknown_discovery_keys(fields, origin, problems)
+      read_discovery_setting(
+        fields,
+        "okf-scan",
+        tier,
+        origin,
+        acc.okf_scan,
+        problems,
+      )
+      read_discovery_setting(
+        fields,
+        "legacy",
+        tier,
+        origin,
+        acc.legacy,
+        problems,
+      )
+    }
+    Ok(Some(_)) =>
+      problems.push(
+        @app.SourceProblem::InvalidDiscoverySetting(
+          origin~,
+          key="workspace.discovery",
+          reason="expected a table of discovery settings",
+        ),
+      )
+    Ok(None) | Err(_) => ()
+  }
+}
+
+///|
+/// The keys of `[workspace.discovery]`.
+let discovery_keys : Array[String] = ["okf-scan", "legacy"]
+
+///|
+/// The keys of a `[workspace.bundles.<name>]` entry.
+let bundle_entry_keys : Array[String] = ["path"]
+
+///|
+/// The keys of `fields` that are not in `known`, sorted by character.
+fn unknown_keys(
+  fields : Map[String, Json],
+  known : Array[String],
+) -> Array[String] {
+  let keys : Array[String] = fields
+    .keys()
+    .filter(key => !known.contains(key))
+    .collect()
+  keys.sort_by(compare_names)
+  keys
+}
+
+///|
+/// Reports each key of `[workspace.discovery]` that the server does not know.
+/// The defaults stay for the settings that the file does not give.
+fn report_unknown_discovery_keys(
+  fields : Map[String, Json],
+  origin : @app.ConfigOrigin,
+  problems : Array[@app.SourceProblem],
+) -> Unit {
+  for key in unknown_keys(fields, discovery_keys) {
+    problems.push(
+      @app.SourceProblem::InvalidDiscoverySetting(
+        origin~,
+        key~,
+        reason="`\{key}` is not a discovery setting; use okf-scan or legacy",
+      ),
     )
-    read_discovery_setting(fields, "legacy", tier, origin, acc.legacy, problems)
   }
 }
 
@@ -174,6 +244,10 @@ fn read_bundle_entries(
     guard entry is Object(fields) else {
       refuse("expected a table with a path")
       continue
+    }
+    // Report an unknown key and continue, as for a mount.
+    for key in unknown_keys(fields, bundle_entry_keys) {
+      refuse("`\{key}` is not a bundle setting; the server ignores it")
     }
     let raw_path = match fields.get("path") {
       Some(String(path)) => path
