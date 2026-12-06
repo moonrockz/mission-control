@@ -49,8 +49,8 @@
 
 <!-- Beads: create an issue for this group when the database is available. -->
 
-- [ ] 6.1 Decode `kind` and `source_graph` in `apps/web`, show the kind badge in the concept list and the inspector, and show the source graph row in the inspector. Verify with `apps/web/knowledge` tests and `mise exec -- moon test apps/web --target js`.
-- [ ] 6.2 Run `mise run web:bundle`, commit `pkgs/server/ui/bundle.mbt`, and add a check to `tests/launch-browser/launch.spec.cjs` that a workspace with an OWL class in a knowledge bundle shows the `Class` badge. Verify with `mise run test:browser`.
+- [x] 6.1 Decode `kind` and `source_graph` in `apps/web`, show the kind badge in the concept list and the inspector, and show the source graph row in the inspector. Verify with `apps/web/knowledge` tests and `mise exec -- moon test apps/web --target js`.
+- [x] 6.2 Run `mise run web:bundle`, commit `pkgs/server/ui/bundle.mbt`, and add a check to `tests/launch-browser/launch.spec.cjs` that a workspace with an OWL class in a knowledge bundle shows the `Class` badge. Verify with `mise run test:browser`.
 
 ## 7. Integration checks
 
