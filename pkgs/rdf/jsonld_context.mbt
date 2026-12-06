@@ -286,6 +286,39 @@ priv struct TermScope {
 }
 
 ///|
+/// Returns `true` when `term` is a key of the local context that is not
+/// defined yet.
+fn TermScope::waits_for(self : TermScope, term : String) -> Bool {
+  self.local_ctx.contains(term) && self.defined.get(term) != Some(true)
+}
+
+///|
+/// How `define_term` starts: for the first time, or again after the terms
+/// that it uses are defined. `previous` is the definition that the first
+/// attempt removed from the active context.
+priv enum TermAttempt {
+  First
+  Resume(previous~ : TermDef?)
+}
+
+///|
+/// The result of `define_term`. `Waiting` stops the definition because it
+/// uses `dependency`, a term of the local context that is not defined yet.
+/// The stopped attempt has removed the earlier definition of the term from
+/// the active context, and `previous` keeps it for the next attempt.
+priv enum TermOutcome {
+  Defined
+  Waiting(dependency~ : String, previous~ : TermDef?)
+}
+
+///|
+/// The result of `expand_iri_in_scope`.
+priv enum ScopedIri {
+  Ready(String?)
+  Needs(String)
+}
+
+///|
 /// Section 4.1.2: updates `active` with `local`. Remote contexts and
 /// scoped contexts make nested calls. A nesting deeper than
 /// `max_nesting_depth` gives `context overflow`, so that the call stack
@@ -490,11 +523,46 @@ fn JsonLdProcessor::process_context(
         | "@protected"
         | "@version"
         | "@vocab" => ()
-        _ => self.create_term(result, scope, key)
+        _ => self.define_local_term(result, scope, key)
       }
     }
   }
   result
+}
+
+///|
+/// Section 4.2.2 defines the terms that a term uses before the term, by
+/// recursion. A chain of terms such as `{"a0": "a1", "a1": "a2", ...}` would
+/// then use one stack frame for each term. This loop keeps the waiting terms
+/// on a stack in the heap instead: a term that uses an undefined term stops,
+/// and starts again after that term is defined. The second attempt sees the
+/// same context as the recursive algorithm at that point, so the result is
+/// the same. A term starts with `First` at most once, and a `Waiting` term
+/// names a term that has not started (otherwise the next attempt raises
+/// `cyclic IRI mapping`), so the loop ends.
+fn JsonLdProcessor::define_local_term(
+  self : JsonLdProcessor,
+  active : ActiveContext,
+  scope : TermScope,
+  term : String,
+) -> Unit raise JsonLdParseError {
+  guard self.create_term(active, scope, term, First)
+    is Waiting(dependency~, previous~) else {
+    return
+  }
+  let stack : Array[(String, TermAttempt)] = [
+    (term, Resume(previous~)),
+    (dependency, First),
+  ]
+  while stack.pop() is Some((current, attempt)) {
+    match self.create_term(active, scope, current, attempt) {
+      Defined => ()
+      Waiting(dependency~, previous~) => {
+        stack.push((current, Resume(previous~)))
+        stack.push((dependency, First))
+      }
+    }
+  }
 }
 
 ///|
@@ -577,32 +645,39 @@ fn JsonLdProcessor::create_term(
   active : ActiveContext,
   scope : TermScope,
   term : String,
-) -> Unit raise JsonLdParseError {
+  attempt : TermAttempt,
+) -> TermOutcome raise JsonLdParseError {
   if scope.imported_keys.contains(term) {
     self.at(scope.local_ctx.line_of(term))
     self.in_remote += 1
     errdefer {
       self.in_remote -= 1
     }
-    self.define_term(active, scope, term)
+    let outcome = self.define_term(active, scope, term, attempt)
     self.in_remote -= 1
+    outcome
   } else {
-    self.define_term(active, scope, term)
+    self.define_term(active, scope, term, attempt)
   }
 }
 
 ///|
-/// The steps of section 4.2.2 for `create_term`.
+/// The steps of section 4.2.2 for `create_term`. Where the steps would
+/// define a term of the local context first, this function returns
+/// `Waiting` (see `define_local_term`).
 fn JsonLdProcessor::define_term(
   self : JsonLdProcessor,
   active : ActiveContext,
   scope : TermScope,
   term : String,
-) -> Unit raise JsonLdParseError {
-  match scope.defined.get(term) {
-    Some(true) => return
-    Some(false) => raise self.error("cyclic IRI mapping")
-    None => ()
+  attempt : TermAttempt,
+) -> TermOutcome raise JsonLdParseError {
+  if attempt is First {
+    match scope.defined.get(term) {
+      Some(true) => return Defined
+      Some(false) => raise self.error("cyclic IRI mapping")
+      None => ()
+    }
   }
   self.spend()
   let local_ctx = scope.local_ctx
@@ -632,9 +707,12 @@ fn JsonLdProcessor::define_term(
     raise self.error("keyword redefinition")
   } else if has_keyword_form(term) {
     scope.defined[term] = true
-    return
+    return Defined
   }
-  let previous = active.terms.get(term)
+  let previous = match attempt {
+    First => active.terms.get(term)
+    Resume(previous~) => previous
+  }
   active.terms = active.terms.remove(term)
   let (value, simple) = match raw {
     JNull => (jobj([("@id", JNull)]), false)
@@ -642,7 +720,7 @@ fn JsonLdProcessor::define_term(
     JObj(_) => (raw, false)
     _ => raise self.error("invalid term definition")
   }
-  guard value is JObj(v) else { return }
+  guard value is JObj(v) else { return Defined }
   let default_protected = local_ctx.get("@protected") is Some(JBool(true))
   let mut is_protected = default_protected
   if v.get("@protected") is Some(p) {
@@ -652,7 +730,10 @@ fn JsonLdProcessor::define_term(
   let mut type_mapping : String? = None
   if v.get("@type") is Some(t) {
     guard t is JStr(type_text) else { raise self.error("invalid type mapping") }
-    let expanded = self.expand_iri(active, type_text, vocab=true, scope~)
+    let expanded = match self.expand_iri_in_scope(active, type_text, scope) {
+      Ready(expanded) => expanded
+      Needs(dependency) => return Waiting(dependency~, previous~)
+    }
     match expanded {
       Some("@id" | "@json" | "@none" | "@vocab" as kw) =>
         type_mapping = Some(kw)
@@ -669,11 +750,12 @@ fn JsonLdProcessor::define_term(
     }
     if has_keyword_form(reverse_text) {
       scope.defined[term] = true
-      return
+      return Defined
     }
-    let iri = match self.expand_iri(active, reverse_text, vocab=true, scope~) {
-      Some(iri) if is_absolute_iri(iri) || is_blank_node_text(iri) => iri
-      _ => raise self.error("invalid IRI mapping")
+    let iri = match self.expand_iri_in_scope(active, reverse_text, scope) {
+      Needs(dependency) => return Waiting(dependency~, previous~)
+      Ready(Some(iri)) if is_absolute_iri(iri) || is_blank_node_text(iri) => iri
+      Ready(_) => raise self.error("invalid IRI mapping")
     }
     let container : Array[String] = []
     match v.get("@container") {
@@ -696,7 +778,7 @@ fn JsonLdProcessor::define_term(
       type_mapping,
     })
     scope.defined[term] = true
-    return
+    return Defined
   }
   let mut iri : String? = None
   let mut prefix = false
@@ -707,9 +789,13 @@ fn JsonLdProcessor::define_term(
         JStr(id_text) => {
           if !is_jsonld_keyword(id_text) && has_keyword_form(id_text) {
             scope.defined[term] = true
-            return
+            return Defined
           }
-          let expanded = self.expand_iri(active, id_text, vocab=true, scope~)
+          let expanded = match
+            self.expand_iri_in_scope(active, id_text, scope) {
+            Ready(expanded) => expanded
+            Needs(dependency) => return Waiting(dependency~, previous~)
+          }
           match expanded {
             Some(e) if is_jsonld_keyword(e) ||
               is_absolute_iri(e) ||
@@ -722,8 +808,14 @@ fn JsonLdProcessor::define_term(
             _ => raise self.error("invalid IRI mapping")
           }
           if term_looks_like_iri(term) {
+            // The term counts as defined for the expansion of the term
+            // itself. A `Resume` attempt does not check this mark, so the
+            // term starts again after its prefix is defined.
             scope.defined[term] = true
-            let term_iri = self.expand_iri(active, term, vocab=true, scope~)
+            let term_iri = match self.expand_iri_in_scope(active, term, scope) {
+              Ready(term_iri) => term_iri
+              Needs(dependency) => return Waiting(dependency~, previous~)
+            }
             if term_iri != iri {
               raise self.error("invalid IRI mapping")
             }
@@ -740,9 +832,8 @@ fn JsonLdProcessor::define_term(
       }
     _ =>
       if split_compact_iri(term) is Some((term_prefix, suffix)) {
-        if local_ctx.contains(term_prefix) {
-          self.create_term(active, scope, term_prefix)
-          self.at(local_ctx.line_of(term))
+        if scope.waits_for(term_prefix) {
+          return Waiting(dependency=term_prefix, previous~)
         }
         match active.term(term_prefix) {
           Some({ iri: Some(prefix_iri), .. }) => iri = Some(prefix_iri + suffix)
@@ -886,30 +977,53 @@ fn JsonLdProcessor::define_term(
   }
   active.terms = active.terms.insert(term, definition)
   scope.defined[term] = true
+  Defined
+}
+
+///|
+/// Section 5.2.2 during context processing, with `vocab` set: returns
+/// `Needs` with the term of the local context that the expansion of `value`
+/// would define first (steps 3 and 6.3), otherwise the result of
+/// `expand_iri`.
+fn JsonLdProcessor::expand_iri_in_scope(
+  self : JsonLdProcessor,
+  active : ActiveContext,
+  value : String,
+  scope : TermScope,
+) -> ScopedIri raise JsonLdParseError {
+  if !is_jsonld_keyword(value) && !has_keyword_form(value) {
+    if scope.waits_for(value) {
+      return Needs(value)
+    }
+    // With `vocab` set, a term gives its own IRI and the prefix is not used.
+    if active.term(value) is None &&
+      split_compact_iri(value) is Some((prefix, suffix)) &&
+      prefix != "_" &&
+      !suffix.has_prefix("//") &&
+      scope.waits_for(prefix) {
+      return Needs(prefix)
+    }
+  }
+  Ready(self.expand_iri(active, value, vocab=true))
 }
 
 ///|
 /// Section 5.2.2: expands `value` to an IRI, a blank node identifier or a
-/// keyword. `None` is the null result. `scope` is set during context
-/// processing, so that the terms that `value` uses are defined first.
+/// keyword. `None` is the null result. During context processing,
+/// `expand_iri_in_scope` first finds the terms of the local context that
+/// `value` uses.
 fn JsonLdProcessor::expand_iri(
   self : JsonLdProcessor,
   active : ActiveContext,
   value : String,
   document_relative~ : Bool = false,
   vocab~ : Bool = false,
-  scope? : TermScope,
 ) -> String? raise JsonLdParseError {
   if is_jsonld_keyword(value) {
     return Some(value)
   }
   if has_keyword_form(value) {
     return None
-  }
-  if scope is Some(s) &&
-    s.local_ctx.contains(value) &&
-    s.defined.get(value) != Some(true) {
-    self.create_term(active, s, value)
   }
   match active.term(value) {
     Some({ iri: Some(iri), .. }) if is_jsonld_keyword(iri) => return Some(iri)
@@ -919,11 +1033,6 @@ fn JsonLdProcessor::expand_iri(
   if split_compact_iri(value) is Some((prefix, suffix)) {
     if prefix == "_" || suffix.has_prefix("//") {
       return Some(value)
-    }
-    if scope is Some(s) &&
-      s.local_ctx.contains(prefix) &&
-      s.defined.get(prefix) != Some(true) {
-      self.create_term(active, s, prefix)
     }
     match active.term(prefix) {
       Some({ iri: Some(prefix_iri), prefix: true, .. }) =>

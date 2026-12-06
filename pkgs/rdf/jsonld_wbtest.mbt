@@ -701,3 +701,118 @@ test "an embedded context does not change the context of a sibling node" {
     s.expect(ds.length()).to_equal(2)
   })
 }
+
+///|
+/// A document whose context has the terms `<name>0` to `<name><length>`.
+/// Each term but the last has `value(next)` as its value, and the last
+/// term is `last`. The node uses `property` with the value `"v"`.
+fn term_chain_doc(
+  name : String,
+  length : Int32,
+  value : (String) -> String,
+  last : String,
+  property : String,
+) -> String {
+  let doc = StringBuilder()
+  doc.write_string("{\"@context\": {")
+  for i in 0..<length {
+    doc.write_string(
+      "\"\{name}\{i}\": \"\{value(name + (i + 1).to_string())}\", ",
+    )
+  }
+  doc.write_string("\"\{name}\{length}\": \"\{last}\"}, ")
+  doc.write_string(
+    "\"@id\": \"https://example.org/s\", \"\{property}\": \"v\"}",
+  )
+  doc.to_string()
+}
+
+///|
+test "a long chain of term aliases does not overflow the stack" {
+  let doc = term_chain_doc(
+    "t",
+    10000,
+    next => next,
+    "https://example.org/end",
+    "t0",
+  )
+  @expect.expect(
+    single_object(parse_jsonld_text(doc), IriSubject(ex("s")), ex("end")),
+  ).to_equal(Some(LiteralObject(Plain("v"))))
+}
+
+///|
+test "a long chain of compact IRI prefixes does not overflow the stack" {
+  let doc = term_chain_doc(
+    "p",
+    10000,
+    next => next + ":",
+    "https://example.org/",
+    "p0:q",
+  )
+  @expect.expect(
+    single_object(parse_jsonld_text(doc), IriSubject(ex("s")), ex("q")),
+  ).to_equal(Some(LiteralObject(Plain("v"))))
+}
+
+///|
+test "a cycle of term aliases gives cyclic IRI mapping at the last term" {
+  let doc =
+    #|{"@context": {
+    #|  "a": "b",
+    #|  "b": "a"
+    #| },
+    #| "@id": "https://example.org/s", "a": "v"}
+  @expect.expect(jsonld_error(doc)).to_equal(
+    Some(JsonLd(Processing(code="cyclic IRI mapping", line=3))),
+  )
+}
+
+///|
+test "a compact IRI term whose prefix comes later keeps its definition" {
+  let doc =
+    #|{"@context": {
+    #|  "ex:foo": {"@id": "https://example.org/foo", "@type": "@id"},
+    #|  "ex": "https://example.org/"
+    #| },
+    #| "@id": "https://example.org/s", "ex:foo": "ex:bar"}
+  @expect.expect(
+    single_object(parse_jsonld_text(doc), IriSubject(ex("s")), ex("foo")),
+  ).to_equal(Some(IriObject(ex("bar"))))
+}
+
+///|
+test "a compact IRI term that differs from its later prefix is an error" {
+  let doc =
+    #|{"@context": {
+    #|  "ex:foo": {"@id": "https://example.org/other"},
+    #|  "ex": "https://example.org/"
+    #| },
+    #| "@id": "https://example.org/s"}
+  @expect.expect(
+    jsonld_error(doc)
+    is Some(JsonLd(Processing(code="invalid IRI mapping", ..))),
+  ).to_equal(true)
+}
+
+///|
+test "a type mapping and a reverse property may name later terms" {
+  let doc =
+    #|{"@context": {
+    #|  "knows": {"@id": "rel", "@type": "kind"},
+    #|  "knownBy": {"@reverse": "rel"},
+    #|  "rel": "https://example.org/knows",
+    #|  "kind": "https://example.org/Kind"
+    #| },
+    #| "@id": "https://example.org/s", "knows": "x",
+    #| "knownBy": {"@id": "https://example.org/o"}}
+  let ds = parse_jsonld_text(doc)
+  @expect.expect_all(s => {
+    s
+    .expect(single_object(ds, IriSubject(ex("s")), ex("knows")))
+    .to_equal(Some(LiteralObject(Typed(value="x", datatype=ex("Kind")))))
+    s
+    .expect(single_object(ds, IriSubject(ex("o")), ex("knows")))
+    .to_equal(Some(IriObject(ex("s"))))
+  })
+}
