@@ -224,6 +224,28 @@ pub let list_diagnostics : @proton_contract.Command[
 ] = @proton_contract.command("list_diagnostics")
 
 ///|
+/// Lists all running Mission Control server instances on this machine and live
+/// connected views on the current server.
+pub let list_activity : @proton_contract.Command[
+  @proton_contract.EmptyRequest,
+  ActivityMonitorSnapshot,
+] = @proton_contract.command("list_activity")
+
+///|
+/// Gracefully stops a running Mission Control server instance by name.
+pub let stop_instance : @proton_contract.Command[
+  StopInstanceRequest,
+  StopInstanceResult,
+] = @proton_contract.command("stop_instance")
+
+///|
+/// Mints a short-lived authenticated browser launch URL for a running instance.
+pub let instance_launch_link : @proton_contract.Command[
+  LaunchInstanceLinkRequest,
+  LaunchInstanceLinkResult,
+] = @proton_contract.command("instance_launch_link")
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -290,6 +312,9 @@ pub let server_commands : ReadOnlyArray[String] = [
   reset_workspace.name(),
   delete_workspace.name(),
   list_diagnostics.name(),
+  list_activity.name(),
+  stop_instance.name(),
+  instance_launch_link.name(),
   stop_app.name(),
 ]
 

@@ -112,7 +112,7 @@ site.
 | `GET /`, `GET /app.js` | cookie | The page of the UI and its script. |
 | `GET /session` | cookie, and view key in `Authorization: Bearer` | 204, or 403 when the session does not exist. |
 | `/hub`, `/hub/negotiate` | cookie, and view key in `Authorization: Bearer` or `access_token` | The SignalR hub, with the commands and the events. A message has 32768 bytes and 64 levels of JSON at most. |
-| `GET /control/status` | secret | `{"app":"mission-control","instance":…,"version":…,"views":…}` |
+| `GET /control/status` | secret | `{"app":"mission-control","instance":…,"version":…,"views":…,"browser_views":…,"desktop_views":…}` |
 | `POST /control/link?surface=&project=` | secret | `{"url":…}`. `surface` is `browser` or `desktop`. `project` can be absent. |
 | `POST /control/call?command=&request=` | secret | 200 with the reply of the command, or 422 with the text of a refusal. |
 | `POST /control/stop` | secret | 202, and then the server stops. |

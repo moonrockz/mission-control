@@ -11,6 +11,8 @@ fn Site::status(self : Site) -> Reply {
     "instance": self.app.folder.name().to_json(),
     "version": self.app.version.to_json(),
     "views": ToJson::to_json(self.views.count()),
+    "browser_views": ToJson::to_json(self.views.count_of(Browser)),
+    "desktop_views": ToJson::to_json(self.views.count_of(Desktop)),
   })
 }
 

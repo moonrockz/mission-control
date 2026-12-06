@@ -24,10 +24,12 @@ pub(all) enum AuthDiagnosticEvent {
 }
 
 ///|
-/// Returns `true` when `name` is diagnostic self-traffic (`list_diagnostics` or
-/// `diagnostic_recorded`) that must never be re-recorded or re-broadcast.
+/// Returns `true` when `name` is diagnostic self-traffic (`list_diagnostics`,
+/// `list_activity`, or `diagnostic_recorded`) that must never be re-recorded
+/// or re-broadcast.
 pub fn is_diagnostic_self_traffic(name : String) -> Bool {
   name == @app.list_diagnostics.name() ||
+  name == @app.list_activity.name() ||
   name == @app.diagnostic_recorded.name()
 }
 

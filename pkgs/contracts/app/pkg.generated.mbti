@@ -29,6 +29,10 @@ pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry]
 
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
 
+pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
+
+pub let list_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ActivityMonitorSnapshot]
+
 pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
@@ -64,6 +68,8 @@ pub let server_commands : ReadOnlyArray[String]
 pub let show_project : @proton_contract.Command[ShownProject, Project]
 
 pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopping]
+
+pub let stop_instance : @proton_contract.Command[StopInstanceRequest, StopInstanceResult]
 
 pub fn wire_name(String) -> String
 
@@ -285,6 +291,20 @@ pub fn WorkspaceSetError::to_json(Self) -> @json.Json
 pub fn WorkspaceSetError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ActivityMonitorSnapshot {
+  current_instance : InstanceName
+  servers : ReadOnlyArray[RunningInstanceEntry]
+  clients : ReadOnlyArray[ConnectedClientEntry]
+}
+pub fn ActivityMonitorSnapshot::equal(Self, Self) -> Bool
+pub fn ActivityMonitorSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ActivityMonitorSnapshot::not_equal(Self, Self) -> Bool
+pub fn ActivityMonitorSnapshot::to_json(Self) -> @json.Json
+pub fn ActivityMonitorSnapshot::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ActivityMonitorSnapshot
+pub impl @json.ToJson for ActivityMonitorSnapshot
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type AdapterId
 pub fn AdapterId::AdapterId(String) -> Self raise AdapterIdError
@@ -454,6 +474,17 @@ pub fn ConfigOrigin::to_string(Self) -> String
 pub impl Show for ConfigOrigin
 pub impl @json.FromJson for ConfigOrigin
 pub impl @json.ToJson for ConfigOrigin
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ConnectedClientEntry {
+  id : String
+  surface : Surface
+}
+pub fn ConnectedClientEntry::equal(Self, Self) -> Bool
+pub fn ConnectedClientEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConnectedClientEntry::not_equal(Self, Self) -> Bool
+pub fn ConnectedClientEntry::to_json(Self) -> @json.Json
+pub fn ConnectedClientEntry::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct CreateWorkspace {
@@ -712,6 +743,42 @@ pub fn InstanceNameRule::to_json(Self) -> @json.Json
 pub fn InstanceNameRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for InstanceNameRule
 pub impl @json.ToJson for InstanceNameRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstanceRuntimeState {
+  Running(version~ : @mission-control-contracts.Version, address~ : String, total_views~ : ViewCount, browser_views~ : ViewCount, desktop_views~ : ViewCount)
+  Silent
+  NewerFormat(Int32)
+}
+pub fn InstanceRuntimeState::equal(Self, Self) -> Bool
+pub fn InstanceRuntimeState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InstanceRuntimeState::not_equal(Self, Self) -> Bool
+pub fn InstanceRuntimeState::to_json(Self) -> @json.Json
+pub fn InstanceRuntimeState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for InstanceRuntimeState
+pub impl @json.ToJson for InstanceRuntimeState
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct LaunchInstanceLinkRequest {
+  instance : InstanceName
+}
+pub fn LaunchInstanceLinkRequest::equal(Self, Self) -> Bool
+pub fn LaunchInstanceLinkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LaunchInstanceLinkRequest::not_equal(Self, Self) -> Bool
+pub fn LaunchInstanceLinkRequest::to_json(Self) -> @json.Json
+pub fn LaunchInstanceLinkRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct LaunchInstanceLinkResult {
+  instance : InstanceName
+  url : String
+}
+pub fn LaunchInstanceLinkResult::equal(Self, Self) -> Bool
+pub fn LaunchInstanceLinkResult::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LaunchInstanceLinkResult::not_equal(Self, Self) -> Bool
+pub fn LaunchInstanceLinkResult::to_json(Self) -> @json.Json
+pub fn LaunchInstanceLinkResult::to_repr(Self) -> @debug.Repr
+pub impl @debug.Debug for LaunchInstanceLinkResult
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type LineName
@@ -1053,6 +1120,18 @@ pub impl @json.FromJson for RevisionIdRule
 pub impl @json.ToJson for RevisionIdRule
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RunningInstanceEntry {
+  instance : InstanceName
+  is_current : Bool
+  state : InstanceRuntimeState
+}
+pub fn RunningInstanceEntry::equal(Self, Self) -> Bool
+pub fn RunningInstanceEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RunningInstanceEntry::not_equal(Self, Self) -> Bool
+pub fn RunningInstanceEntry::to_json(Self) -> @json.Json
+pub fn RunningInstanceEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SaveWorkspaceWorkflow {
   workspace : WorkspaceRef
   preset : String
@@ -1195,6 +1274,28 @@ pub fn SourceRole::to_repr(Self) -> @debug.Repr
 pub fn SourceRole::wire_name(Self) -> String
 pub impl @json.FromJson for SourceRole
 pub impl @json.ToJson for SourceRole
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StopInstanceRequest {
+  instance : InstanceName
+}
+pub fn StopInstanceRequest::equal(Self, Self) -> Bool
+pub fn StopInstanceRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StopInstanceRequest::not_equal(Self, Self) -> Bool
+pub fn StopInstanceRequest::to_json(Self) -> @json.Json
+pub fn StopInstanceRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StopInstanceResult {
+  instance : InstanceName
+  stopped : Bool
+  message : String
+}
+pub fn StopInstanceResult::equal(Self, Self) -> Bool
+pub fn StopInstanceResult::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StopInstanceResult::not_equal(Self, Self) -> Bool
+pub fn StopInstanceResult::to_json(Self) -> @json.Json
+pub fn StopInstanceResult::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Stopping {

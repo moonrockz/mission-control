@@ -256,6 +256,153 @@ async fn open_server(
   let secret = new_secret()
   let views = Views()
   let stop = StopRequest()
+  let bound_address : Ref[String] = Ref("")
+  let site : Ref[Site?] = Ref(None)
+  let view_count_of = (n : Int32) => {
+    @app.ViewCount(n) catch {
+      _ => @app.ViewCount::zero()
+    }
+  }
+  let list_activity_cb : async () -> @app.ActivityMonitorSnapshot noraise = () => {
+    let self_name = folder.name()
+    let servers : Array[@app.RunningInstanceEntry] = [
+      {
+        instance: self_name,
+        is_current: true,
+        state: Running(
+          version=options.version,
+          address=bound_address.val,
+          total_views=view_count_of(views.count()),
+          browser_views=view_count_of(views.count_of(Browser)),
+          desktop_views=view_count_of(views.count_of(Desktop)),
+        ),
+      },
+    ]
+    let found = find_all(folder.base()) catch { _ => [] }
+    for item in found {
+      match item {
+        Answers(srv) => {
+          let name = srv.instance()
+          if name == self_name {
+            continue
+          }
+          let (total, browser, desktop) = srv.view_counts() catch {
+            _ => (0, 0, 0)
+          }
+          servers.push({
+            instance: name,
+            is_current: false,
+            state: Running(
+              version=srv.version(),
+              address=srv.address(),
+              total_views=view_count_of(total),
+              browser_views=view_count_of(browser),
+              desktop_views=view_count_of(desktop),
+            ),
+          })
+        }
+        Silent(name) =>
+          if name != self_name {
+            servers.push({ instance: name, is_current: false, state: Silent, })
+          }
+        NewerFormat(name, fmt) =>
+          if name != self_name {
+            servers.push({
+              instance: name,
+              is_current: false,
+              state: NewerFormat(fmt),
+            })
+          }
+      }
+    }
+    {
+      current_instance: self_name,
+      servers: ReadOnlyArray::from_array(servers),
+      clients: views.clients(),
+    }
+  }
+  let stop_instance_cb : async (@app.InstanceName) -> @app.StopInstanceResult noraise = target => {
+    if target == folder.name() {
+      views.publish(@app.app_stopping.name(), @app.Stopping::{ }.to_json())
+      stop.request()
+      return {
+        instance: target,
+        stopped: true,
+        message: "Stopping current server instance \{target.to_string()}.",
+      }
+    }
+    match find(folder.base().instance(target)) {
+      None =>
+        {
+          instance: target,
+          stopped: true,
+          message: "Instance \{target.to_string()} is already stopped.",
+        }
+      Some(Answers(srv)) =>
+        try {
+          srv.stop()
+          {
+            instance: target,
+            stopped: true,
+            message: "Stopped server instance \{target.to_string()}.",
+          }
+        } catch {
+          Refused(reason) | NotReachable(reason) | BadReply(reason) =>
+            {
+              instance: target,
+              stopped: false,
+              message: "Could not stop \{target.to_string()}: \{reason}",
+            }
+        }
+      Some(Silent(_)) =>
+        {
+          instance: target,
+          stopped: false,
+          message: "Instance \{target.to_string()} holds the lock but did not respond to control requests.",
+        }
+      Some(NewerFormat(_, fmt)) =>
+        {
+          instance: target,
+          stopped: false,
+          message: "Instance \{target.to_string()} uses newer server.json format \{fmt}.",
+        }
+    }
+  }
+  let launch_link_cb : async (@app.InstanceName) -> String raise Refusal = target => {
+    if target == folder.name() {
+      match site.val {
+        Some(current_site) => {
+          let url = current_site.login.issue({
+            surface: Browser,
+            project: None,
+          }) catch {
+            err =>
+              raise Refusal("Could not create launch link: \{reason_of(err)}")
+          }
+          current_site.app.record_auth_diagnostic(LinkIssued(Browser))
+          url
+        }
+        None => raise Refusal("Server is still starting.")
+      }
+    } else {
+      match find(folder.base().instance(target)) {
+        Some(Answers(srv)) =>
+          srv.link(Browser, None) catch {
+            Refused(reason) | NotReachable(reason) | BadReply(reason) =>
+              raise Refusal("Could not open \{target.to_string()}: \{reason}")
+          }
+        Some(Silent(_)) =>
+          raise Refusal(
+            "Instance \{target.to_string()} holds the lock but did not respond.",
+          )
+        Some(NewerFormat(_, fmt)) =>
+          raise Refusal(
+            "Instance \{target.to_string()} uses newer server.json format \{fmt}.",
+          )
+        None => raise Refusal("Instance \{target.to_string()} is not running.")
+      }
+    }
+  }
   let app = App(
     folder,
     options.version,
@@ -273,13 +420,16 @@ async fn open_server(
     },
     has_view=surface => views.has(surface),
     view_count=() => views.count(),
+    list_activity=Some(list_activity_cb),
+    stop_instance=Some(stop_instance_cb),
+    instance_launch_link=Some(launch_link_cb),
     stop=() => stop.request(),
     now=machine.now,
     diagnostic_now=Some(machine.now),
   )
-  let site : Ref[Site?] = Ref(None)
   let hub = listen(options.port, port => {
     HubServer::bind(port, views~, commands=app.operation_names(), handlers=port => {
+      bound_address.val = port.address().to_string()
       let made = Site::{
         app,
         login: Login(folder.name(), port~, secret~, now=machine.now),

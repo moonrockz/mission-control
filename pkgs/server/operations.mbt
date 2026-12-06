@@ -29,6 +29,12 @@ priv struct App {
   has_view : (@app.Surface) -> Bool
   /// Current connected view count for diagnostics snapshots.
   view_count : () -> Int32
+  /// Lists running server instances and connected local views for Activity Monitor.
+  list_activity_fn : async () -> @app.ActivityMonitorSnapshot noraise
+  /// Gracefully stops a running Mission Control server instance by name.
+  stop_instance_fn : async (@app.InstanceName) -> @app.StopInstanceResult noraise
+  /// Mints a short-lived authenticated browser launch URL for a running instance.
+  instance_launch_link_fn : async (@app.InstanceName) -> String raise Refusal
   /// Asks for the stop of the server. It returns before the server stops.
   stop : () -> Unit
   now : () -> @app.UnixMillis
@@ -89,6 +95,9 @@ fn App::App(
   publish_diagnostic~ : (@app.DiagnosticEntry) -> Unit = _ => (),
   has_view~ : (@app.Surface) -> Bool,
   view_count~ : () -> Int32 = () => 0,
+  list_activity~ : (async () -> @app.ActivityMonitorSnapshot noraise)? = None,
+  stop_instance~ : (async (@app.InstanceName) -> @app.StopInstanceResult noraise)? = None,
+  instance_launch_link~ : (async (@app.InstanceName) -> String raise Refusal)? = None,
   stop~ : () -> Unit,
   now~ : () -> @app.UnixMillis,
   diagnostic_now~ : (() -> @app.UnixMillis)? = None,
@@ -97,6 +106,30 @@ fn App::App(
     Some(clock) => clock
     None => () => @app.UnixMillis(0L) catch { _ => abort("zero millis") }
   }
+  let default_list_activity : async () -> @app.ActivityMonitorSnapshot noraise = () => {
+    current_instance: folder.name(),
+    servers: [],
+    clients: [],
+  }
+  let default_stop_instance : async (@app.InstanceName) -> @app.StopInstanceResult noraise = target => {
+    if target == folder.name() {
+      stop()
+      {
+        instance: target,
+        stopped: true,
+        message: "Stopping current server instance \{target.to_string()}.",
+      }
+    } else {
+      {
+        instance: target,
+        stopped: false,
+        message: "Instance control is unavailable in this runtime.",
+      }
+    }
+  }
+  let default_launch_link : async (@app.InstanceName) -> String raise Refusal = _ => {
+    raise Refusal("Launching browser links is unavailable in this runtime.")
+  }
   {
     folder,
     version,
@@ -104,6 +137,9 @@ fn App::App(
     publish_diagnostic,
     has_view,
     view_count,
+    list_activity_fn: list_activity.unwrap_or(default_list_activity),
+    stop_instance_fn: stop_instance.unwrap_or(default_stop_instance),
+    instance_launch_link_fn: instance_launch_link.unwrap_or(default_launch_link),
     stop,
     now,
     diagnostic_now: diag_clock,
@@ -176,6 +212,9 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.reset_workspace, App::reset_workspace),
   on(@app.delete_workspace, App::delete_workspace),
   on(@app.list_diagnostics, (app, _) => app.list_diagnostics()),
+  on(@app.list_activity, (app, _) => app.list_activity()),
+  on(@app.stop_instance, (app, req) => app.stop_instance(req)),
+  on(@app.instance_launch_link, (app, req) => app.instance_launch_link(req)),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 
@@ -249,6 +288,44 @@ fn App::list_diagnostics(self : App) -> @app.DiagnosticsSnapshot {
     version=self.version,
     active_views~,
   )
+}
+
+///|
+/// Lists all discovered running Mission Control server instances on this machine
+/// and live connected Desktop/Browser views on the current server.
+async fn App::list_activity(self : App) -> @app.ActivityMonitorSnapshot noraise {
+  (self.list_activity_fn)()
+}
+
+///|
+/// Gracefully stops a running Mission Control server instance by name.
+async fn App::stop_instance(
+  self : App,
+  request : @app.StopInstanceRequest,
+) -> @app.StopInstanceResult noraise {
+  let result = (self.stop_instance_fn)(request.instance)
+  self.record_diagnostic(
+    source=ServerLifecycle,
+    severity=if result.stopped { Info } else { Warn },
+    name=if result.stopped {
+      "instance_stopped"
+    } else {
+      "instance_stop_failed"
+    },
+    summary=result.message,
+    ok=result.stopped,
+  )
+  result
+}
+
+///|
+/// Mints a short-lived authenticated browser launch URL for a running instance.
+async fn App::instance_launch_link(
+  self : App,
+  request : @app.LaunchInstanceLinkRequest,
+) -> @app.LaunchInstanceLinkResult raise Refusal {
+  let url = (self.instance_launch_link_fn)(request.instance)
+  { instance: request.instance, url, }
 }
 
 ///|

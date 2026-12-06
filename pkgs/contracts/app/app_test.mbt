@@ -690,7 +690,8 @@ test "names of the commands and events" {
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
     "list_workspace_intent", "list_workspace_dictionary", "add_dictionary_concept",
     "evaluate_workspace_sdlc", "save_workspace_workflow", "create_workspace", "rename_workspace",
-    "reset_workspace", "delete_workspace", "list_diagnostics", "stop_app",
+    "reset_workspace", "delete_workspace", "list_diagnostics", "list_activity", "stop_instance",
+    "instance_launch_link", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -1324,4 +1325,89 @@ test "diagnostics snapshot and entries round-trip and reject invalid values" {
     _ => None
   }
   assert_true(bad_name_json is None)
+}
+
+///|
+test "Activity Monitor wire DTOs round-trip through JSON and reject invalid runtime states" {
+  let cur = @app.InstanceName("preview-pr72")
+  let peer = @app.InstanceName("dev")
+  let newer = @app.InstanceName("canary")
+  let ver = @contracts.Version::Version("0.7.0")
+  let v2 = @app.ViewCount(2)
+  let v1 = @app.ViewCount(1)
+  let v0 = @app.ViewCount::zero()
+  let snap : @app.ActivityMonitorSnapshot = {
+    current_instance: cur,
+    servers: [
+      {
+        instance: cur,
+        is_current: true,
+        state: Running(
+          version=ver,
+          address="http://127.0.0.1:49360",
+          total_views=v2,
+          browser_views=v1,
+          desktop_views=v1,
+        ),
+      },
+      { instance: peer, is_current: false, state: Silent, },
+      { instance: newer, is_current: false, state: NewerFormat(9), },
+    ],
+    clients: [
+      { id: "v-1", surface: Browser, },
+      { id: "v-2", surface: Desktop, },
+    ],
+  }
+  let decoded_snap : @app.ActivityMonitorSnapshot = @json.from_json(
+    @json.parse(snap.to_json().stringify()),
+  )
+  assert_eq(decoded_snap, snap)
+
+  let stop_req : @app.StopInstanceRequest = { instance: peer, }
+  let decoded_stop_req : @app.StopInstanceRequest = @json.from_json(
+    stop_req.to_json(),
+  )
+  assert_eq(decoded_stop_req, stop_req)
+
+  let stop_res : @app.StopInstanceResult = {
+    instance: peer,
+    stopped: true,
+    message: "Stopped server instance dev.",
+  }
+  let decoded_stop_res : @app.StopInstanceResult = @json.from_json(
+    stop_res.to_json(),
+  )
+  assert_eq(decoded_stop_res, stop_res)
+
+  let launch_req : @app.LaunchInstanceLinkRequest = { instance: peer, }
+  let decoded_launch_req : @app.LaunchInstanceLinkRequest = @json.from_json(
+    launch_req.to_json(),
+  )
+  assert_eq(decoded_launch_req, launch_req)
+
+  let launch_res : @app.LaunchInstanceLinkResult = {
+    instance: peer,
+    url: "http://127.0.0.1:3093/?access_token=tok",
+  }
+  let decoded_launch_res : @app.LaunchInstanceLinkResult = @json.from_json(
+    launch_res.to_json(),
+  )
+  assert_eq(decoded_launch_res, launch_res)
+
+  let bad_state : @app.InstanceRuntimeState? = Some(
+    @json.from_json(@json.parse("{\"state\":\"unknown\"}")),
+  ) catch {
+    _ => None
+  }
+  assert_true(bad_state is None)
+
+  let missing_addr : @app.InstanceRuntimeState? = Some(
+    @json.from_json(
+      @json.parse("{\"state\":\"running\",\"version\":\"0.7.0\"}"),
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(missing_addr is None)
+  let _ = v0
 }

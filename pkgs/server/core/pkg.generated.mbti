@@ -643,6 +643,7 @@ pub fn[T, U] Inquiry::then(Self[T], (T) -> Self[U]) -> Self[U]
 
 #derive(Eq, @debug.Debug)
 type InstanceFolder
+pub fn InstanceFolder::base(Self) -> BaseFolder
 pub fn InstanceFolder::equal(Self, Self) -> Bool
 pub fn InstanceFolder::lock(Self) -> String
 pub fn InstanceFolder::log(Self) -> String
