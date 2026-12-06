@@ -175,12 +175,12 @@ random bytes, and gives them to the package.
 
 - The server runs three strategies in each scope, in this order: `declared`, `okf-scan` and `legacy`. `BundleDiscoveryStrategies` holds the list and refuses two strategies with the same ID.
 - `declared` reports the folders that a Project or Local `mission-control.toml` names in `[workspace.bundles.<name>]`, and the root of each mount. It always runs.
-- `okf-scan` reports each folder whose `index.md` frontmatter has `okf_version`. It does not report a folder inside a folder that it reports. It goes down 32 levels and visits 8,192 folders in each scope.
-- `legacy` reports the scope root and each top-level folder that has an `index.md`, up to 64 folders. In the workspace scope it skips `openspec`.
-- Each strategy skips hidden folders, `node_modules`, `_build` and `target`.
+- `okf-scan` reports each folder whose `index.md` frontmatter has `okf_version`. It does not report a folder inside a folder that it reports. It goes down 32 levels and visits 8,192 folders in each scope. It visits each real folder one time, and it visits a link to a folder after the other folders, so a bundle gets its real location. It skips hidden folders, `node_modules`, `_build` and `target`.
+- `legacy` reports the scope root and each top-level folder that has an `index.md`. It checks the first 64 top-level names in character order that are not hidden. Files are included in this count. In the workspace scope it also skips `openspec`.
+- `declared` skips no folder.
 - The kind of a bundle comes from its `index.md`, not from the strategy. With `okf_version` the kind is OKF with that version. Without it the kind is folder.
-- When more than one strategy reports a folder, the reply has one bundle with all the strategies, in list order. When a workspace folder and a mount folder have the same real path, the reply has one bundle in the mount.
-- A folder whose real path is outside its scope has the status `EscapesContainer`. The server reads no file in it. A limit or an unreadable scope adds a problem and keeps the bundles that the strategy found before.
+- When more than one strategy reports a folder, the reply has one bundle with all the strategies, in list order. The composer records the ID of the strategy that ran. When a workspace folder and a mount folder have the same real path, the reply has one bundle in the mount. When two other locations have the same real path, the reply keeps the location that is the real path, not a link to it.
+- A folder whose real path is outside its scope has the status `EscapesContainer`. The server reads no file in it. A limit or an unreadable scope adds a problem and keeps the bundles that the strategy found before. The problem names the strategy, the container, and the limit and its kind (`folders`, `depth` or `names`) or the reason.
 
 Configuration:
 
@@ -196,6 +196,7 @@ legacy = false             # default: true
 
 - `[workspace.bundles.<name>]` is valid only in a Project or Local file. A Local entry replaces a Project entry with the same name. The server refuses an entry in a System or User file, and an entry with an absolute path, with `.`, or with `..`, and it reports a problem that names the entry, the file and the reason.
 - `[workspace.discovery]` turns `okf-scan` and `legacy` on or off. The order of precedence is Local, Project, User, System. `declared` cannot be turned off.
+- The server reports a key that it does not know in `[workspace.discovery]` or in a bundle entry, and a `workspace.discovery` or `workspace.bundles` value that is not a table. An unknown discovery key does not change the defaults. A bundle entry with an unknown key stays when its path is valid.
 
 ### Login rules
 

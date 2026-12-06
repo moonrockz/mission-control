@@ -640,8 +640,8 @@ fn source_problem_text(
 }
 
 ///|
-/// `workspace sources`: lists the composed in-tree and mounted sources of one
-/// workspace, writing configuration problems to stderr (or `workspace.source.problem`
+/// `workspace sources`: lists the composed in-tree, mounted and bundle sources
+/// of one workspace, writing configuration problems to stderr (or `workspace.source.problem`
 /// JSONL records).
 async fn workspace_sources(
   host : Host,

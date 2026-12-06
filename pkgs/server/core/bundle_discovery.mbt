@@ -83,7 +83,8 @@ pub impl BundleDiscoveryStrategy for DeclaredRootsStrategy with fn discover(
 }
 
 ///|
-/// The most top-level folders that the `legacy` strategy checks.
+/// The most top-level names that the `legacy` strategy checks: the first names
+/// in character order that are not hidden. Files are included in this count.
 let legacy_folder_limit : Int32 = 64
 
 ///|
