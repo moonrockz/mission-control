@@ -44,8 +44,9 @@ Add `pkgs/contracts/app/diagnostics.mbt` defining:
 - `DiagnosticSeverity`: `Info | Warn | Error`
 - `DiagnosticEntry`: `{ id : Int64, timestamp_ms : UnixMillis, source : DiagnosticSource, severity : DiagnosticSeverity, name : String, summary : String, duration_ms : Int32?, ok : Bool }`
 - `DiagnosticsSnapshot`: `{ instance : InstanceName, version : @contracts.Version, active_views : Int32, capacity : Int32, entries : ReadOnlyArray[DiagnosticEntry] }`
-- Register `list_diagnostics` in `server_commands` and `diagnostic_recorded` as a typed `@proton_contract.Event[DiagnosticEntry]`.
-- Instrumentation sits once in `App::call` (measuring `now()` before/after handler execution) and `Site` auth handlers. Both `list_diagnostics` and `diagnostic_recorded` are explicitly excluded from recording/re-broadcasting so inspecting diagnostics never causes an infinite feedback loop.
+- Register `list_diagnostics`, `list_activity`, `stop_instance`, and `instance_launch_link` in `server_commands`, plus `diagnostic_recorded` as a typed `@proton_contract.Event[DiagnosticEntry]`.
+- Add `pkgs/contracts/app/activity.mbt` defining `InstanceRuntimeState`, `RunningInstanceEntry`, `ConnectedClientEntry`, `ActivityMonitorSnapshot`, `StopInstanceRequest`, `StopInstanceResult`, `LaunchInstanceLinkRequest`, and `LaunchInstanceLinkResult`.
+- Instrumentation sits once in `App::call` (measuring `now()` before/after handler execution) and `Site` auth handlers. `list_diagnostics`, `list_activity`, and `diagnostic_recorded` are explicitly excluded from recording/re-broadcasting so inspecting diagnostics or refreshing activity never causes an infinite feedback loop.
 
 ### DIAG-2. Pure immutable `DiagnosticLog` ring buffer and redaction
 
@@ -57,18 +58,20 @@ Add `pkgs/server/core/diagnostics.mbt`:
 
 ### DIAG-3. Client action buffer and merged timeline
 
-In `apps/web/state/diagnostics.mbt` (Layer 3, pure) and `apps/web/connection/rpc.mbt` (Layer 5), keep a pure bounded `ClientDiagnosticLog` (capacity `200`, verified by QuickCheck laws in `tests/web-laws/laws_wbtest.mbt`) updated in `step` for meaningful high-signal events (avoiding noisy per-keystroke input spam like `PaletteTyped` or `ReviewChangeQueryTyped`):
-- Records `ConnectionChanged`, `ConnectionFailed`, `ActionChosen`, `CallFailed`, `WorkspaceMutated`, `WorkspaceMutationFailed`, `LiveIntentOpened`/`LivePacketOpened`, and `ReconnectOpened`/`ReconnectSubmitted`/`ReconnectFailed` (omitting raw credentials).
-- Merges server entries (loaded once on opening Diagnostics via `list_diagnostics`, then appended live via `diagnostic_recorded` deduplicated by `id`) with client entries sorted newest-first using pure `lower_case` (`moonbit-community/casefold`) for case-insensitive search.
-- When `paused == true`, incoming entries still accumulate in the ring buffer (so nothing is lost) while the rendered view in `apps/web/chrome/diagnostics.mbt` holds a frozen snapshot until `Resume`.
+In `apps/web/state/diagnostics.mbt` (Layer 3, pure) and `apps/web/connection/rpc.mbt` (Layer 5), keep a pure bounded `ClientDiagnosticLog` (capacity `200`, verified by QuickCheck laws in `tests/web-laws/laws_wbtest.mbt`) updated in `step` with real browser wall-clock timestamps (`@browser.now_millis()` injected into `@state.step`) for meaningful high-signal events (avoiding noisy per-keystroke input spam like `PaletteTyped` or `ReviewChangeQueryTyped`):
+- Records `ConnectionChanged`, `ConnectionFailed`, `ActionChosen`, `CallFailed`, `WorkspaceMutated`, `WorkspaceMutationFailed`, `LiveIntentOpened`/`LivePacketOpened`, inspector/dialog/settings/view interactions, and `ReconnectOpened`/`ReconnectSubmitted`/`ReconnectFailed` (omitting raw credentials).
+- Merges server entries (loaded on opening Diagnostics via `list_diagnostics` using a non-destructive merge/deduplicate by `id` so concurrent `diagnostic_recorded` pushes are never dropped) with client entries sorted newest-first using pure `lower_case` (`moonbit-community/casefold`) for case-insensitive search.
+- When paused (`DiagnosticsStream::Paused(frozen)`), incoming entries still accumulate in the ring buffer while the header displays a `Paused` pill and `+N new` queued count until `Resume` returns to `Live`.
 
-### DIAG-4. Non-intrusive Diagnostics drawer and status-bar trigger
+### DIAG-4. Resizable, maximizable Diagnostics drawer and Activity Monitor tab
 
 - Add a compact `Diagnostics` button to the bottom status bar (always enabled, even when disconnected, showing an error badge count when `error_count > 0`) and `Open Diagnostics` / `Close Diagnostics` in the Command Palette.
-- Opening Diagnostics reveals a resizable/collapsible bottom drawer (or overlay sheet on narrow viewports) with:
-  - Summary header: connection state, active views count, total captured count, error count, Pause/Resume, Refresh snapshot, Clear, and Close (`Esc` closes when no modal dialog or diagram overlay is open).
-  - Filter strip: source/severity pills (`All`, `RPC`, `Events`, `Actions`, `Auth`, `Errors`) + instant text filter.
-  - Monospace tabular feed showing relative/wall time, severity dot, source pill, event/command name, duration badge (`12 ms`), and summary text.
+- Model drawer sizing with `DiagnosticsHeight` (`160`–`720px`, default `280px`) and `DiagnosticsLayout { Docked(DiagnosticsHeight); Maximized(restore~ : DiagnosticsHeight) }`:
+  - Top horizontal splitter (`#mc-diagnostics-splitter`, bound in `apps/web/browser/splitter.mbt`) supports pointer drag, keyboard resize (`ArrowUp`/`ArrowDown` ±16px, `Shift` ±48px, `Home`/`End`, `Enter`/`0` reset), and double-click height reset.
+  - Maximize button (`#mc-diag-maximize`) and header double-click toggle full-stage maximize (marking `.mc-shell-body` `inert` while maximized) and restore the prior docked height cleanly.
+- Provide two sub-tabs (`DiagnosticsTab { EventStream; ActivityMonitor }`):
+  - **Events**: connection state, active views count, total count, error badge, `Live`/`Paused` pill (`+N new`), Pause/Resume, Refresh snapshot, Clear client log, source/severity filter pills (`All`, `RPC`, `Events`, `Actions`, `Auth`, `Errors`), instant text filter, and monospace tabular feed.
+  - **Activity**: calls `list_activity` to list all discovered local server instances (`Running`, `Silent`, `NewerFormat`) and connected Desktop/Browser views on the current server. Each running server renders a clickable loopback address link (`instance_launch_link` RPC minting a short-lived authenticated browser URL validated via `LocalLaunchUrl::parse`, opened in a new tab with a clickable fallback link if popup-blocked) and a `Stop` action (`stop_instance` RPC — immediate for peer servers, inline `Confirm stop` / `Cancel` for the current server).
 
 ## Risks / Trade-offs
 
