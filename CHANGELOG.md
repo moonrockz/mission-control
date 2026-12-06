@@ -6,6 +6,82 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.8.0] - 2026-12-06
+
+Mission Control 0.8.0 finds the knowledge bundles of a workspace and reads the
+RDF data dictionaries in them. Bundle discovery has declared, legacy and OKF
+scan strategies, configured in `mission-control.toml`, and the web UI and the
+`workspace.source` 0.2 records show the kind of each bundle and the strategies
+that found it. `moonrockz/rdf` now reads Turtle, TriG, N-Triples, N-Quads,
+RDF/XML and JSON-LD 1.1, passes the W3C RDF 1.1 and JSON-LD toRdf conformance
+suites, and limits entity expansion, remote contexts, nesting and context work.
+The Data Dictionary loads the FIBO production release (3,026 classes and
+properties) with no problems. The web UI shows live workspace data, with
+worktree dialogs, a Change and Gate Inspector, a diagnostics monitor, zoomable
+diagrams and word wrap, and an 8-digit access code reconnects a browser to its
+server. This release also fixes failures that showed only on Windows, and the
+OKF browser store now reports a `createWritable()` write that the browser did
+not keep. It has breaking changes in `moonrockz/rdf`, the dictionary wire
+format (`WireDictionaryConcept` has a required `kind`) and
+`Machine::read_file`, which now takes a read limit.
+
+### ⚠️ Breaking changes
+
+- *(dictionary)* JsonLdParseError now has the cases InvalidJson(line, detail), RemoteContext(url) and Processing(code, line). The cases InvalidStructure and InvalidTerm are removed. ([#74](https://github.com/moonrockz/mission-control/pull/74))
+
+### 🚀 Features
+
+- *(server)* Add single-use 8-digit access codes and POST /session/redeem endpoint by @DamianReeves
+- *(cli)* Add mission-control token command with clipboard copy by @DamianReeves
+- *(web)* Add clickable status reconnect trigger and floating 8-digit access code dialog by @DamianReeves
+- *(server)* Add 8-digit access code recovery form to no-session page by @DamianReeves
+- *(web)* Redesign Review reading packet sidebar for multi-change navigation and document context by @DamianReeves
+- *(web)* Add persistent word-wrap toggle for code viewers and editors by @DamianReeves
+- *(web)* Render spec Purpose sections and fenced diagrams via moonrockz/diagrams by @DamianReeves
+- *(web)* Add Fit framing and per-diagram zoom slider controls by @DamianReeves
+- *(web)* Step diagram zoom from actual Fit size and add lightbox overlay, fullscreen, and new-tab viewer by @DamianReeves
+- *(web)* Add mouse drag-pan and keyboard spatial navigation for zoomed diagrams by @DamianReeves
+- *(web)* Diversify flowchart and state diagram node colors across archify palette families by @DamianReeves
+- Live workspace lifecycle UI, change navigation, and diagnostics monitor ([#72](https://github.com/moonrockz/mission-control/pull/72)) by @DamianReeves
+- *(dictionary)* [**breaking**] Discover knowledge bundles and read RDF data dictionaries ([#74](https://github.com/moonrockz/mission-control/pull/74)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(web)* Drive sidebar cards and project strip from live workspace telemetry by @DamianReeves
+- *(web)* Render live specs and empty states instead of mockup fallback in Plan, Build, and Review by @DamianReeves
+- *(web)* Render live Data Dictionary and Knowledge Base views without mockup fallback by @DamianReeves
+- *(web)* Drive State Machine and BPMN 2.0 diagrams from live workspace intent and workflow by @DamianReeves
+- *(server)* Resolve meaningful OpenSpec titles and canonical reading packet order by @DamianReeves
+- *(web)* Render structured Markdown section cards and formatted Preview instead of raw source by @DamianReeves
+- Harden loopback URL parsing, diagram tab CSP isolation, domain types, and QuickCheck laws by @DamianReeves
+- Distinguish main-spec review target, clear diagram overlay on disconnect, and add access-code OpenSpec change by @DamianReeves
+- *(web)* Use full Unicode case folding in search and document 7-layer DAG by @DamianReeves
+
+### 🚜 Refactoring
+
+- *(web)* Modularize web UI into layered packages and embed static SVG/CSS assets by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Archive access-code-reconnect and ui-diagrams-and-word-wrap specs by @DamianReeves
+- *(openspec)* Add modularize-web-ui change proposal, design, specs, and tasks by @DamianReeves
+- *(web)* Add web agent instructions and ui-design skill across tools by @DamianReeves
+- *(openspec)* Archive modularize-web-ui and sync main specs by @DamianReeves
+- *(openspec)* Sync specs and archive completed changes ([#73](https://github.com/moonrockz/mission-control/pull/73)) by @DamianReeves
+
+### 🧪 Testing
+
+- *(browser)* Verify live workspace telemetry, empty states, and zero mockup bleed by @DamianReeves
+- *(browser)* Verify clickable Reconnecting flow and 8-digit access code reconnect by @DamianReeves
+- *(web)* Add QuickCheck domain laws for pure web UI types by @DamianReeves
+- *(web)* Verify diagram overlay clears on terminal disconnect by @DamianReeves
+
+### ⚙️ Maintenance
+
+- *(server)* Update generated interface for access codes by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.7.0...v0.8.0
+
 ## [0.7.0] - 2026-12-05
 
 Mission Control 0.7.0 introduces the live workspace platform across the web UI,

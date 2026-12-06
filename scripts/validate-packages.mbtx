@@ -13,6 +13,9 @@ import {
 /// - Each active member has `moon.mod`, and `moon.pkg` in its root or in a sub-directory.
 /// - Each directory under `pkgs/` and `apps/` that has `moon.mod` is an active member, but not
 ///   `apps/desktop-host`.
+/// - The `moon.work` of `apps/desktop-host` lists each workspace module that one of its members
+///   imports. Else the build of the desktop app takes that module from mooncakes.io, and the
+///   release build fails before the release publishes the version.
 ///
 /// A member is active when its line starts, after whitespace, with a quoted path (`"pkgs/x"` or
 /// `"./pkgs/x"`). A commented-out entry starts with `#`, so it does not count.
@@ -74,6 +77,83 @@ fn members(work : String) -> Array[String] {
 }
 
 ///|
+/// A module of a workspace: its folder, its name and the module names that it imports.
+struct Module {
+  dir : String
+  name : String
+  imports : Array[String]
+}
+
+///|
+/// Reads the name and the imports of the module in `dir` from the text of its `moon.mod`. An
+/// import is a line that starts with a quoted `name@version`.
+fn Module::Module(dir : String, moon_mod : String) -> Module {
+  let mut name = ""
+  let imports = []
+  for line in moon_mod.split("\n") {
+    let entry = line.trim(chars=" \t\r").to_owned()
+    if entry.has_prefix("name = \"") {
+      let rest = entry["name = \"".length():]
+      if rest.find("\"") is Some(end) {
+        name = rest[:end].to_owned()
+      }
+    } else if entry.has_prefix("\"") && entry[1:].find("@") is Some(at) {
+      imports.push(entry[1:1 + at].to_owned())
+    }
+  }
+  { dir, name, imports, }
+}
+
+///|
+/// The folder of the member `path` of the `moon.work` in `base`, relative to the root.
+fn member_dir(base : String, path : String) -> String {
+  let parts : Array[String] = base.split("/").map(p => p.to_owned()).collect()
+  for part in path.split("/") {
+    match part.to_owned() {
+      "" | "." => ()
+      ".." => ignore(parts.pop())
+      name => parts.push(name)
+    }
+  }
+  parts.join("/")
+}
+
+///|
+/// The workspace modules that a module of `members` imports and that `members` does not have,
+/// as pairs of the importing folder and the missing folder.
+fn missing_members(
+  workspace : Array[Module],
+  members : Array[Module],
+) -> Array[(String, String)] {
+  let member_names = members.map(m => m.name)
+  let missing = []
+  for importer in members {
+    for name in importer.imports {
+      guard !member_names.contains(name) else { continue }
+      for candidate in workspace {
+        if candidate.name == name {
+          missing.push((importer.dir, candidate.dir))
+        }
+      }
+    }
+  }
+  missing
+}
+
+///|
+/// Reads the module of each folder in `dirs` that has `moon.mod`.
+async fn read_modules(dirs : Array[String]) -> Array[Module] {
+  let modules = []
+  for dir in dirs {
+    let path = "\{dir}/moon.mod"
+    if @fs.exists(path) {
+      modules.push(Module(dir, @fs.read_file(path).text()))
+    }
+  }
+  modules
+}
+
+///|
 /// Whether any directory at or below `dir` contains `moon.pkg`.
 async fn has_package(dir : String) -> Bool {
   if @fs.exists("\{dir}/moon.pkg") {
@@ -129,10 +209,24 @@ async fn main {
     println("✓ \{path}")
   }
   if active.contains(desktop_host) {
-    error("\{desktop_host} must not be a moon.work member: each build would need the CEF SDK")
+    error(
+      "\{desktop_host} must not be a moon.work member: each build would need the CEF SDK",
+    )
   }
   if !@fs.exists("\{desktop_host}/moon.work") {
     error("\{desktop_host} has no moon.work of its own")
+  } else {
+    let workspace = read_modules(["."] + active)
+    let desktop_dirs = [desktop_host] +
+      members(@fs.read_file("\{desktop_host}/moon.work").text()).map(path => {
+        member_dir(desktop_host, path)
+      })
+    for pair in missing_members(workspace, read_modules(desktop_dirs)) {
+      let (importer, dir) = pair
+      error(
+        "\{desktop_host}/moon.work does not list \{dir}, which \{importer} imports: the desktop build would take it from mooncakes.io",
+      )
+    }
   }
   for root in member_roots {
     guard @fs.exists(root) else { continue }
@@ -150,4 +244,41 @@ async fn main {
     println("❌ Found \{errors} configuration error(s)")
     ExitCode::Failure.exit()
   }
+}
+
+///|
+test "a module reads its name and its imports" {
+  let okf = Module(
+    "pkgs/okf", "name = \"moonrockz/okf\"\n\nversion = \"0.8.0\"\n\nimport {\n  \"moonrockz/mdc@0.8.0\",\n  \"moonbitlang/async@0.22.10\",\n}\n\nkeywords = [ \"okf\", \"knowledge\" ]\n",
+  )
+  assert_eq(okf.name, "moonrockz/okf")
+  assert_eq(okf.imports, ["moonrockz/mdc", "moonbitlang/async"])
+}
+
+///|
+test "a member of the desktop workspace has its folder from the root" {
+  assert_eq(member_dir("apps/desktop-host", "../../pkgs/okf"), "pkgs/okf")
+  assert_eq(member_dir("apps/desktop-host", "../desktop"), "apps/desktop")
+  assert_eq(member_dir("apps/desktop-host", "."), "apps/desktop-host")
+}
+
+///|
+test "a workspace module that a member imports must be a member" {
+  let okf = {
+    dir: "pkgs/okf",
+    name: "moonrockz/okf",
+    imports: ["moonrockz/mdc", "moonbitlang/async"],
+  }
+  let mdc = { dir: "pkgs/mdc", name: "moonrockz/mdc", imports: [], }
+  let server = {
+    dir: "pkgs/server",
+    name: "moonrockz/server",
+    imports: ["moonrockz/okf"],
+  }
+  let workspace = [okf, mdc, server]
+  assert_eq(missing_members(workspace, [server, okf]), [
+    ("pkgs/okf", "pkgs/mdc"),
+  ])
+  assert_eq(missing_members(workspace, [server, okf, mdc]), [])
+  assert_eq(missing_members(workspace, [server]), [("pkgs/server", "pkgs/okf")])
 }
