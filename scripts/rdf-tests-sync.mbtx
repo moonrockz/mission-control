@@ -1,0 +1,588 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/json",
+  "moonbitlang/x@0.5.8/crypto",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Download the W3C RDF test suites at two commits into `tests/rdf-conformance/w3c/` and write the lock.
+///
+/// The script resolves each commit to its full name, fetches only that commit of the GitHub repository into a
+/// temporary folder outside the repository, copies the folders and files of the source and its license files,
+/// and writes `tests/rdf-conformance/w3c/LOCK.toml`. The lock has the repository, the full commit, the commit
+/// date, the license terms, the copied paths and the SHA-256 of each copied file. The script reads only from
+/// GitHub and never pushes. It copies the bytes of the files without any change of line ends.
+/// `scripts/rdf-tests-check.mbtx` verifies the result.
+///
+/// Usage: `mise run rdf:tests:sync -- --rdf-tests <commit> --json-ld-api <commit>`, or
+/// `moonx scripts/rdf-tests-sync.mbtx --rdf-tests <commit> --json-ld-api <commit>`.
+/// A commit is a name of 7 to 40 hexadecimal digits.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run rdf:tests:sync -- --rdf-tests <commit> --json-ld-api <commit>"
+
+///|
+let suite_root : String = "tests/rdf-conformance/w3c"
+
+///|
+/// An argument or a repository answer that the script cannot use.
+suberror SyncError {
+  SyncError(String)
+}
+
+///|
+/// The name of a commit as the user gives it: 7 to 40 small hexadecimal digits.
+#derive(Eq, Debug)
+struct CommitName {
+  text : String
+}
+
+///|
+fn is_hex(text : String) -> Bool {
+  text.iter().all(fn(c) { c is ('0'..='9' | 'a'..='f') })
+}
+
+///|
+fn CommitName::parse(text : String) -> CommitName raise SyncError {
+  let lower = text.to_lower()
+  guard lower.length() >= 7 && lower.length() <= 40 && is_hex(lower) else {
+    raise SyncError("`\{text}` is not a commit name of 7 to 40 hexadecimal digits.")
+  }
+  { text: lower }
+}
+
+///|
+/// True for the 40 digits of a full commit name.
+fn CommitName::is_full(self : CommitName) -> Bool {
+  self.text.length() == 40
+}
+
+///|
+/// The two commits that the arguments give.
+#derive(Eq, Debug)
+struct Pins {
+  rdf_tests : CommitName
+  json_ld_api : CommitName
+}
+
+///|
+/// The pins of the arguments `--rdf-tests <commit> --json-ld-api <commit>` in any order. Each option is needed once.
+fn Pins::parse(args : ArrayView[String]) -> Pins raise SyncError {
+  let mut rdf_tests : CommitName? = None
+  let mut json_ld_api : CommitName? = None
+  let mut index = 0
+  while index < args.length() {
+    guard index + 1 < args.length() else {
+      raise SyncError("`\{args[index]}` needs a commit name.")
+    }
+    let commit = CommitName::parse(args[index + 1])
+    match args[index] {
+      "--rdf-tests" if rdf_tests is None => rdf_tests = Some(commit)
+      "--json-ld-api" if json_ld_api is None => json_ld_api = Some(commit)
+      other => raise SyncError("`\{other}` is not an option, or it is twice.")
+    }
+    index += 2
+  }
+  match (rdf_tests, json_ld_api) {
+    (Some(rdf_tests), Some(json_ld_api)) => { rdf_tests, json_ld_api }
+    _ => raise SyncError("Both --rdf-tests and --json-ld-api are needed.")
+  }
+}
+
+///|
+/// A repository of the W3C test suites, what to copy from it and where the copy goes.
+struct Source {
+  /// The name of the folder under the suite folder, and the key of the lock table.
+  name : String
+  /// The `owner/name` of the GitHub repository.
+  repository : String
+  /// The folders and files to copy, relative to the root of the repository.
+  paths : Array[String]
+  /// The license files to copy, relative to the root of the repository.
+  license_files : Array[String]
+}
+
+///|
+/// The folders of the RDF 1.1 syntax suites (design RDF-5).
+let rdf_tests : Source = {
+  name: "rdf-tests",
+  repository: "w3c/rdf-tests",
+  paths: [
+    "rdf/rdf11/rdf-n-triples", "rdf/rdf11/rdf-n-quads", "rdf/rdf11/rdf-turtle", "rdf/rdf11/rdf-trig",
+    "rdf/rdf11/rdf-xml",
+  ],
+  license_files: ["LICENSE.md"],
+}
+
+///|
+/// The JSON-LD 1.1 `toRdf` suite: its manifest, the folder of its tests and contexts, and the files outside that
+/// folder that the manifest names (`tests/context.jsonld`, the context of the manifest, and the input of the test
+/// `#ter56` in `tests/expand/`). `check_manifest_files` fails when the manifest names a file that is not copied.
+let json_ld_api : Source = {
+  name: "json-ld-api",
+  repository: "w3c/json-ld-api",
+  paths: [
+    "tests/toRdf-manifest.jsonld", "tests/context.jsonld", "tests/toRdf", "tests/expand/er56-in.jsonld",
+  ],
+  license_files: ["LICENSE.md", "tests/LICENSE.md"],
+}
+
+///|
+fn fail_with(message : String) -> Unit {
+  eprintln("❌ \{message}")
+  ExitCode::Failure.exit()
+}
+
+///|
+/// Runs a program without a console window and gives its standard output. The script stops when it fails.
+async fn run_captured(
+  command : String,
+  args : Array[String],
+  cwd? : StringView,
+) -> String raise {
+  let (code, out, err) = @process.collect_output(
+    command,
+    args,
+    cwd?,
+    no_console_window=true,
+  ) catch {
+    error => raise SyncError("Cannot start `\{command}`: \{error}")
+  }
+  guard code == 0 else {
+    raise SyncError(
+      "`\{command} \{args.join(" ")}` failed with exit code \{code}: \{err.text().trim()}",
+    )
+  }
+  out.text()
+}
+
+///|
+/// Runs `git` in `dir`. Git writes the bytes of the files as they are in the commit: no conversion of line ends.
+async fn git_in(dir : String, args : Array[String]) -> String raise {
+  run_captured(
+    "git",
+    ["-c", "core.autocrlf=false", "-c", "core.longpaths=true", ..args],
+    cwd=dir,
+  )
+}
+
+///|
+/// The full name of a commit. GitHub resolves a short name.
+async fn resolve_commit(
+  repository : String,
+  commit : CommitName,
+) -> String raise {
+  if commit.is_full() {
+    return commit.text
+  }
+  let answer = run_captured("curl", [
+    "--fail", "--silent", "--show-error", "--location", "--header", "Accept: application/vnd.github.sha",
+    "https://api.github.com/repos/\{repository}/commits/\{commit.text}",
+  ]).trim().to_owned()
+  guard answer.length() == 40 && is_hex(answer) && answer.has_prefix(commit.text) else {
+    raise SyncError(
+      "GitHub gave `\{answer}` for the commit `\{commit.text}` of \{repository}.",
+    )
+  }
+  answer
+}
+
+///|
+/// Makes a folder and its parents when it does not exist.
+async fn make_folder(path : String) -> Unit raise {
+  if !@fs.exists(path) {
+    @fs.mkdir(path, recursive=true)
+  }
+}
+
+///|
+/// Copies a file or a folder byte for byte. A link or a special file stops the script.
+async fn copy_tree(from : String, to : String) -> Unit raise {
+  match @fs.kind(from, follow_symlink=false) {
+    Directory => {
+      make_folder(to)
+      for name in @fs.readdir(from, include_hidden=true, sort=true) {
+        copy_tree("\{from}/\{name}", "\{to}/\{name}")
+      }
+    }
+    Regular => {
+      let parent = to.rev_find("/").map(fn(i) { to[:i].to_owned() })
+      if parent is Some(dir) {
+        make_folder(dir)
+      }
+      @fs.write_file(to, @fs.read_file(from).binary(), create_mode=CreateOrTruncate)
+    }
+    _ => raise SyncError("\{from} is not a file or a folder.")
+  }
+}
+
+///|
+/// The lines of a TOML basic string, with the quote and the backslash escaped.
+fn toml_string(text : String) -> String {
+  let out = StringBuilder()
+  out.write_char('"')
+  for c in text {
+    match c {
+      '"' => out.write_string("\\\"")
+      '\\' => out.write_string("\\\\")
+      _ => out.write_char(c)
+    }
+  }
+  out.write_char('"')
+  out.to_string()
+}
+
+///|
+/// The text of a license file in one line: the runs of white space are one space.
+fn one_line(text : String) -> String {
+  let words = []
+  let mut word = ""
+  for c in text {
+    if c is (' ' | '\t' | '\r' | '\n') {
+      if word != "" {
+        words.push(word)
+        word = ""
+      }
+    } else {
+      word += c.to_string()
+    }
+  }
+  if word != "" {
+    words.push(word)
+  }
+  words.join(" ")
+}
+///|
+/// The lock text of one source (without the file table).
+fn source_table(
+  source : Source,
+  commit : String,
+  date : String,
+  license : String,
+) -> String {
+  let paths = source.paths
+    .map(fn(path) { toml_string(path) })
+    .iter()
+    .collect()
+    .join(", ")
+  let license_files = source.license_files
+    .map(fn(path) { toml_string(path) })
+    .iter()
+    .collect()
+    .join(", ")
+  "[sources.\{source.name}]\n" +
+  "repository = \{toml_string("https://github.com/" + source.repository)}\n" +
+  "commit = \{toml_string(commit)}\n" +
+  "date = \{toml_string(date)}\n" +
+  "license = \{toml_string(license)}\n" +
+  "license-files = [\{license_files}]\n" +
+  "paths = [\{paths}]\n\n"
+}
+
+///|
+/// The order of two paths: character by character, and a path before the paths that it starts. The `compare` of a
+/// `String` puts the shorter text first, so it does not give the order of a file listing.
+fn path_order(a : String, b : String) -> Int {
+  let x : Array[Char] = a.iter().collect()
+  let y : Array[Char] = b.iter().collect()
+  for i in 0..<@cmp.minimum(x.length(), y.length()) {
+    if x[i] != y[i] {
+      return x[i].to_int().compare(y[i].to_int())
+    }
+  }
+  x.length().compare(y.length())
+}
+///|
+/// The lines of the file table, in path order.
+fn file_table(files : Array[(String, String)]) -> String {
+  let sorted = files.copy()
+  sorted.sort_by(fn(a, b) { path_order(a.0, b.0) })
+  let out = StringBuilder()
+  out.write_string("[files]\n")
+  for file in sorted {
+    out.write_string("\{toml_string(file.0)} = \{toml_string(file.1)}\n")
+  }
+  out.to_string()
+}
+
+///|
+/// The SHA-256 of some bytes as `sha256:` and 64 small hexadecimal digits.
+fn digest(bytes : Bytes) -> String {
+  let text = StringBuilder()
+  text.write_string("sha256:")
+  for byte in @crypto.sha256(bytes) {
+    text.write_string(byte.to_hex().to_lower())
+  }
+  text.to_string()
+}
+
+///|
+/// The digest of each file under `dir`, with the key `prefix/relative/path`.
+async fn hash_tree(
+  dir : String,
+  prefix : String,
+  into : Array[(String, String)],
+) -> Unit raise {
+  for name in @fs.readdir(dir, include_hidden=true, sort=true) {
+    let path = "\{dir}/\{name}"
+    let key = "\{prefix}/\{name}"
+    match @fs.kind(path, follow_symlink=false) {
+      Directory => hash_tree(path, key, into)
+      Regular => into.push((key, digest(@fs.read_file(path).binary())))
+      _ => raise SyncError("\{path} is not a file or a folder.")
+    }
+  }
+}
+
+///|
+/// The strings of the entries of the `toRdf` manifest that name a file: `input`, `expect`, `context` and each
+/// string value of `option` that ends with `.json` or `.jsonld`. The paths are relative to `tests/`.
+fn manifest_files(manifest : Json) -> Array[String] raise SyncError {
+  guard manifest is { "sequence": Array(entries), .. } else {
+    raise SyncError("The toRdf manifest has no `sequence` array.")
+  }
+  let files = []
+  for entry in entries {
+    guard entry is Object(fields) else {
+      raise SyncError("An entry of the toRdf manifest is not an object.")
+    }
+    for key in ["input", "expect", "context"] {
+      if fields.get(key) is Some(String(path)) {
+        files.push(path)
+      }
+    }
+    if fields.get("option") is Some(Object(options)) {
+      for _, value in options {
+        if value is String(path) && (path.has_suffix(".json") || path.has_suffix(".jsonld")) {
+          files.push(path)
+        }
+      }
+    }
+  }
+  files
+}
+
+///|
+/// Stops when the manifest names a file that the copy does not have.
+async fn check_manifest_files(folder : String) -> Unit raise {
+  let manifest_path = "\{folder}/tests/toRdf-manifest.jsonld"
+  let manifest = @fs.read_file(manifest_path).json() catch {
+    error => raise SyncError("Cannot read \{manifest_path}: \{error}")
+  }
+  let missing = []
+  for path in manifest_files(manifest) {
+    if !@fs.exists("\{folder}/tests/\{path}") {
+      missing.push(path)
+    }
+  }
+  guard missing.length() == 0 else {
+    raise SyncError(
+      "The toRdf manifest names files that the copy does not have: \{missing.join(", ")}. Add them to `paths` of the json-ld-api source.",
+    )
+  }
+}
+
+///|
+/// The result of a download of one source.
+struct Fetched {
+  table : String
+  files : Array[(String, String)]
+}
+
+///|
+/// Fetches one commit of a source into a temporary folder outside the repository, copies its paths into the suite
+/// folder, and gives the lock lines of the source.
+async fn sync_source(
+  source : Source,
+  commit : CommitName,
+  work_dir : String,
+) -> Fetched raise {
+  let full = resolve_commit(source.repository, commit)
+  println("⬇️  \{source.repository} at \{full}")
+  let checkout = "\{work_dir}/\{source.name}"
+  make_folder(checkout)
+  ignore(git_in(checkout, ["init", "--quiet"]))
+  ignore(
+    git_in(checkout, ["fetch", "--quiet", "--depth", "1", "https://github.com/\{source.repository}", full]),
+  )
+  let date = git_in(checkout, ["log", "-1", "--format=%cs", "FETCH_HEAD"]).trim().to_owned()
+  ignore(
+    git_in(checkout, ["checkout", "--quiet", "FETCH_HEAD", "--", ..source.paths, ..source.license_files]),
+  )
+  let target = "\{suite_root}/\{source.name}"
+  if @fs.exists(target) {
+    @fs.rmdir(target, recursive=true)
+  }
+  for path in [..source.paths, ..source.license_files] {
+    copy_tree("\{checkout}/\{path}", "\{target}/\{path}")
+  }
+  if source.name == "json-ld-api" {
+    check_manifest_files(target)
+  }
+  let license_texts = []
+  for path in source.license_files {
+    license_texts.push(
+      "\{path}: " + one_line(@fs.read_file("\{target}/\{path}").text()),
+    )
+  }
+  let license = license_texts.join(" | ")
+  let files = []
+  hash_tree(target, source.name, files)
+  { table: source_table(source, full, date, license), files }
+}
+
+///|
+/// Removes the temporary folder. Git writes its pack files as read-only, and Windows does not remove them, so on
+/// Windows the script clears the read-only flag first. A folder that stays is only a warning: the sync is complete.
+async fn remove_work_dir(dir : String) -> Unit {
+  if dir.contains("\\") {
+    let _ = @process.collect_output(
+      "attrib",
+      ["-R", "\{dir}\\*", "/S", "/D"],
+      no_console_window=true,
+    ) catch {
+      _ => (0, "", "")
+    }
+  }
+  @fs.rmdir(dir, recursive=true) catch {
+    error => eprintln("⚠️  Cannot remove the temporary folder \{dir}: \{error}")
+  }
+}
+///|
+async fn main {
+  let pins = Pins::parse(@env.args()[1:]) catch {
+    SyncError(message) => {
+      eprintln("\{message}\n\{usage}")
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let work_dir = @fs.tmpdir(prefix="rdf-tests-sync")
+  let mut failure : String? = None
+  try {
+    let first = sync_source(rdf_tests, pins.rdf_tests, work_dir)
+    let second = sync_source(json_ld_api, pins.json_ld_api, work_dir)
+    let lock = "# Made by `mise run rdf:tests:sync`. Do not edit by hand.\n# `mise run validate:rdf-tests` checks the files against this lock.\n\n" +
+      first.table +
+      second.table +
+      file_table([..first.files, ..second.files])
+    @fs.write_file("\{suite_root}/LOCK.toml", lock, create_mode=CreateOrTruncate)
+    println(
+      "✅ \{first.files.length() + second.files.length()} files written to \{suite_root}/LOCK.toml",
+    )
+  } catch {
+    SyncError(message) => failure = Some(message)
+    error => failure = Some("\{error}")
+  }
+  remove_work_dir(work_dir)
+  if failure is Some(message) {
+    fail_with(message)
+  }
+}
+
+///|
+test "a commit name has 7 to 40 small hexadecimal digits" {
+  @expect.expect(CommitName::parse("5D724D7").text).to_equal("5d724d7")
+  @expect.expect(CommitName::parse("5d724d7").is_full()).to_be_false()
+  @expect.expect(CommitName::parse("ab".repeat(20)).is_full()).to_be_true()
+  for bad in ["", "abcdef", "main", "5d724d7g", "ab".repeat(21)] {
+    @expect.expect(
+      try {
+        ignore(CommitName::parse(bad))
+        false
+      } catch {
+        _ => true
+      },
+    ).to_be_true()
+  }
+}
+
+///|
+test "the arguments give both pins in any order" {
+  let pins = Pins::parse(["--json-ld-api", "fd4f7eb", "--rdf-tests", "5d724d7"])
+  @expect.expect(pins.rdf_tests.text).to_equal("5d724d7")
+  @expect.expect(pins.json_ld_api.text).to_equal("fd4f7eb")
+}
+
+///|
+test "the arguments need each pin once" {
+  for bad in [
+    [],
+    ["--rdf-tests", "5d724d7"],
+    ["--rdf-tests", "5d724d7", "--rdf-tests", "5d724d7"],
+    ["--rdf-tests", "5d724d7", "--other", "fd4f7eb"],
+    ["--rdf-tests", "5d724d7", "--json-ld-api"],
+  ] {
+    @expect.expect(
+      try {
+        ignore(Pins::parse(bad))
+        false
+      } catch {
+        _ => true
+      },
+    ).to_be_true()
+  }
+}
+
+///|
+test "a TOML string escapes the quote and the backslash" {
+  @expect.expect(toml_string("a\"b\\c")).to_equal("\"a\\\"b\\\\c\"")
+}
+
+///|
+test "a license text is one line" {
+  @expect.expect(one_line("a  b\r\nc\n\n")).to_equal("a b c")
+}
+
+///|
+test "the file table is in path order" {
+  @expect.expect(file_table([("b", "sha256:2"), ("a/c", "sha256:3"), ("a", "sha256:1")])).to_equal(
+    "[files]\n\"a\" = \"sha256:1\"\n\"a/c\" = \"sha256:3\"\n\"b\" = \"sha256:2\"\n",
+  )
+}
+
+///|
+test "the manifest files are the input, expect, context and option files" {
+  let manifest : Json = {
+    "sequence": [
+      { "input": "toRdf/a-in.jsonld", "expect": "toRdf/a-out.nq" },
+      {
+        "input": "expand/b.jsonld",
+        "context": "toRdf/c.jsonld",
+        "option": { "expandContext": "toRdf/d.jsonld", "specVersion": "json-ld-1.1" },
+      },
+    ],
+  }
+  @expect.expect(manifest_files(manifest)).to_equal([
+    "toRdf/a-in.jsonld", "toRdf/a-out.nq", "expand/b.jsonld", "toRdf/c.jsonld", "toRdf/d.jsonld",
+  ])
+}
