@@ -60,13 +60,54 @@ fn run_test(
 }
 
 ///|
+/// The documents for the remote contexts of the JSON-LD tests: each vendored `.jsonld` file of the JSON-LD
+/// API tests, at its URL under `https://w3c.github.io/json-ld-api/tests/`.
+fn json_ld_context_documents() -> @rdf.ContextDocuments {
+  let pairs : Array[(String, String)] = []
+  let prefix = json_ld_folder + "/"
+  for path in embedded_paths() {
+    if path.has_prefix(prefix) &&
+      path.has_suffix(".jsonld") &&
+      embedded_text(path) is Some(text) {
+      pairs.push((json_ld_base + path[prefix.length():].to_owned(), text))
+    }
+  }
+  @rdf.ContextDocuments(pairs)
+}
+
+///|
+let json_ld_contexts : @rdf.ContextDocuments = json_ld_context_documents()
+
+///|
+/// Reads the action text of `test_case` with its base IRI. The readers of the other formats ignore the
+/// context documents of the JSON-LD suite and `expand_context`.
+fn read_action(
+  test_case : ManifestTest,
+  text : String,
+  expand_context : String?,
+) -> @rdf.Dataset raise @rdf.RdfParseError {
+  @rdf.parse_rdf(
+    text,
+    test_case.format,
+    base=test_case.base,
+    contexts=json_ld_contexts,
+    expand_context?,
+  )
+}
+
+///|
 /// The outcome of `test_case` without the exclusion table.
 fn check(test_case : ManifestTest) -> Outcome {
   let text = read_embedded(test_case.action) catch {
     error => return Failed("\{error}")
   }
+  let expand_context = match test_case.json_ld {
+    Some({ expand_context: Some(path), .. }) =>
+      Some(read_embedded(path) catch { error => return Failed("\{error}") })
+    _ => None
+  }
   let parsed : Result[@rdf.Dataset, @rdf.RdfParseError] = Ok(
-    @rdf.parse_rdf(text, test_case.format, base=test_case.base),
+    read_action(test_case, text, expand_context),
   ) catch {
     error => Err(error)
   }
@@ -78,7 +119,13 @@ fn check(test_case : ManifestTest) -> Outcome {
       Failed("the reader read the action, but the test expects a parse error")
     (NegativeSyntax | NegativeEval, Err(error)) =>
       if is_error_of(error, test_case.format) {
-        Passed
+        match (test_case.expect_error, error) {
+          (Some(code), JsonLd(Processing(code=actual, ..))) if actual != code =>
+            Failed(
+              "the reader raised the error code `\{actual}`, but the test expects `\{code}`: \{describe(error)}",
+            )
+          _ => Passed
+        }
       } else {
         Failed(
           "the reader raised the error of another format: \{describe(error)}",
@@ -126,6 +173,28 @@ fn check_eval(test_case : ManifestTest, actual : @rdf.Dataset) -> Outcome raise 
         "the Turtle writer round trip of graph \{graph_text(graph)} is not isomorphic (a is the read output, b is the expected graph): \{difference}\n\{written}",
       )
     }
+  }
+  check_jsonld_round_trip(expected)
+}
+
+///|
+/// The outcome of the JSON-LD writer round trip for the default graph of `expected`: the output of
+/// `serialize_jsonld` must parse to a dataset that is isomorphic to the graph. The writer supports the default
+/// graph only.
+fn check_jsonld_round_trip(expected : @rdf.Dataset) -> Outcome {
+  let triples = expected.triples_in(DefaultGraph)
+  let written = @rdf.serialize_jsonld(triples)
+  let reread = @rdf.parse_rdf(written, JsonLd) catch {
+    error =>
+      return Failed(
+        "the JSON-LD writer output of the default graph does not parse: \{describe(error)}\n\{written}",
+      )
+  }
+  let want = @rdf.Dataset::from_triples(triples.iter().collect())
+  if @support.first_difference(reread, want) is Some(difference) {
+    return Failed(
+      "the JSON-LD writer round trip of the default graph is not isomorphic (a is the read output, b is the expected graph): \{difference}\n\{written}",
+    )
   }
   Passed
 }

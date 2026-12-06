@@ -31,6 +31,26 @@ priv struct ManifestTest {
   result : String?
   /// The base IRI of the action: the URL of the action file.
   base : @rdf.Iri
+  /// The `expectErrorCode` of a JSON-LD negative test: the error code that the reader must give.
+  expect_error : String?
+  /// The options of a JSON-LD test, or `None` for a test of another suite.
+  json_ld : JsonLdOptions?
+}
+
+///|
+/// The `option` object of a JSON-LD `toRdf` test, as far as the conformance suite uses it. The base IRI
+/// option is in `ManifestTest::base`.
+priv struct JsonLdOptions {
+  /// `option.specVersion`: the version of JSON-LD that the test needs.
+  spec_version : String?
+  /// `option.processingMode`.
+  processing_mode : String?
+  /// `option.produceGeneralizedRdf`.
+  produce_generalized_rdf : Bool
+  /// `option.rdfDirection`.
+  rdf_direction : String?
+  /// The path under `tests/rdf-conformance/w3c/` of the file that `option.expandContext` names.
+  expand_context : String?
 }
 
 ///|
@@ -267,6 +287,8 @@ fn read_entry(
     action: file_path(action.as_str(), base, folder),
     result,
     base: action,
+    expect_error: None,
+    json_ld: None,
   }
 }
 
@@ -344,4 +366,216 @@ test "a test twice in the list fails the manifest" {
   )
   assert_true(outcome.has_prefix("failure: "), msg=outcome)
   assert_true(outcome.contains("twice"), msg=outcome)
+}
+
+///|
+/// The base IRI of the JSON-LD API tests (`baseIri` of the `toRdf` manifest).
+let json_ld_base : String = "https://w3c.github.io/json-ld-api/tests/"
+
+///|
+/// The IRI of the `toRdf` manifest. The test IRIs are `#t...` fragments of it, as in the W3C JSON-LD
+/// implementation reports.
+let to_rdf_manifest_iri : String = "https://w3c.github.io/json-ld-api/tests/toRdf-manifest"
+
+///|
+/// The folder of the vendored JSON-LD API tests under `tests/rdf-conformance/w3c/`.
+let json_ld_folder : String = "json-ld-api/tests"
+
+///|
+/// The number of tests in the `toRdf` manifest at the pinned commit. A change of the pin can change it.
+let to_rdf_count : Int32 = 468
+
+///|
+/// The string at `key` of `object`, `None` when it has no such key.
+fn json_string(
+  object : Map[String, Json],
+  key : String,
+  owner : String,
+) -> String? raise {
+  match object.get(key) {
+    None => None
+    Some(String(text)) => Some(text)
+    Some(_) => fail("\{owner} has a \{key} that is not a string")
+  }
+}
+
+///|
+/// The `@type` strings of the JSON object `object`.
+fn json_types(object : Map[String, Json]) -> Array[String] {
+  match object.get("@type") {
+    Some(String(text)) => [text]
+    Some(Array(items)) =>
+      items
+      .iter()
+      .filter_map(fn(item) {
+        match item {
+          String(text) => Some(text)
+          _ => None
+        }
+      })
+      .collect()
+    _ => []
+  }
+}
+
+///|
+/// The number of objects in `json`, at any depth, with the type `jld:ToRDFTest`. This count is independent of
+/// the `sequence` array, so a manifest that has a test outside the array fails the cross-check.
+fn typed_to_rdf_count(json : Json) -> Int32 {
+  match json {
+    Object(object) => {
+      let mut count = if json_types(object).contains("jld:ToRDFTest") {
+        1
+      } else {
+        0
+      }
+      for _, value in object {
+        count += typed_to_rdf_count(value)
+      }
+      count
+    }
+    Array(items) => {
+      let mut count = 0
+      for item in items {
+        count += typed_to_rdf_count(item)
+      }
+      count
+    }
+    _ => 0
+  }
+}
+
+///|
+/// The path under `tests/rdf-conformance/w3c/` of the file that the manifest names with `reference`, a path
+/// relative to the base IRI of the manifest.
+fn json_ld_path(reference : String) -> String {
+  "\{json_ld_folder}/\{reference}"
+}
+
+///|
+/// The tests of the JSON-LD `toRdf` manifest, in the order of `sequence`. The manifest is read with the plain
+/// JSON reader, not with the JSON-LD reader under test, so that a reader defect cannot hide a test.
+///
+/// The read fails when the number of entries is not `to_rdf_count`, when it is not the number of objects with
+/// the type `jld:ToRDFTest`, when an id is twice in the manifest, or when an entry lacks a field that its type
+/// needs. The `name` of a test is the fragment of its id (`te014`), because the `name` entries of the
+/// manifest are not unique.
+fn to_rdf_tests() -> Array[ManifestTest] raise {
+  let path = "\{json_ld_folder}/toRdf-manifest.jsonld"
+  let json = @json.parse(read_embedded(path)) catch {
+    error => fail("\{path}: \{error}")
+  }
+  guard json is Object(root) else { fail("\{path} is not a JSON object") }
+  guard json_string(root, "baseIri", path) is Some(base_text) &&
+    base_text == json_ld_base else {
+    fail("\{path}: baseIri is not \{json_ld_base}")
+  }
+  guard root.get("sequence") is Some(Array(entries)) else {
+    fail("\{path} has no sequence")
+  }
+  let typed = typed_to_rdf_count(json)
+  guard entries.length() == typed else {
+    fail(
+      "the sequence has \{entries.length()} entries, but \{typed} objects have the type jld:ToRDFTest",
+    )
+  }
+  guard entries.length() == to_rdf_count else {
+    fail("the manifest has \{entries.length()} tests, not \{to_rdf_count}")
+  }
+  let seen : Map[String, Bool] = Map([])
+  let tests : Array[ManifestTest] = []
+  for entry in entries {
+    guard entry is Object(object) else {
+      fail("a sequence entry is not an object")
+    }
+    let test_case = read_to_rdf_entry(object)
+    guard !seen.contains(test_case.id) else {
+      fail("the test <\{test_case.id}> is twice in the sequence")
+    }
+    seen[test_case.id] = true
+    tests.push(test_case)
+  }
+  tests
+}
+
+///|
+/// The test of one entry of the `toRdf` sequence.
+fn read_to_rdf_entry(object : Map[String, Json]) -> ManifestTest raise {
+  guard json_string(object, "@id", "a sequence entry") is Some(fragment) &&
+    fragment.has_prefix("#") else {
+    fail("a sequence entry has no id that is a fragment")
+  }
+  let name = fragment[1:].to_owned()
+  let id = to_rdf_manifest_iri + fragment
+  guard json_string(object, "input", id) is Some(input) else {
+    fail("<\{id}> has no input")
+  }
+  let types = json_types(object)
+  let expect = json_string(object, "expect", id)
+  let expect_error = json_string(object, "expectErrorCode", id)
+  let test_type = if types.contains("jld:PositiveEvaluationTest") {
+    guard expect is Some(_) && expect_error is None else {
+      fail(
+        "<\{id}> is an evaluation test and needs expect and no expectErrorCode",
+      )
+    }
+    TestType::Eval
+  } else if types.contains("jld:NegativeEvaluationTest") {
+    guard expect is None && expect_error is Some(_) else {
+      fail("<\{id}> is a negative test and needs expectErrorCode and no expect")
+    }
+    TestType::NegativeEval
+  } else if types.contains("jld:PositiveSyntaxTest") {
+    guard expect is None && expect_error is None else {
+      fail("<\{id}> is a syntax test and has no expect and no expectErrorCode")
+    }
+    TestType::PositiveSyntax
+  } else {
+    fail("<\{id}> has no known test type")
+  }
+  let mut base_text = json_ld_base + input
+  let mut options = {
+    spec_version: None,
+    processing_mode: None,
+    produce_generalized_rdf: false,
+    rdf_direction: None,
+    expand_context: None,
+  }
+  match object.get("option") {
+    None => ()
+    Some(Object(option)) => {
+      if json_string(option, "base", id) is Some(base) {
+        base_text = base
+      }
+      let produce = match option.get("produceGeneralizedRdf") {
+        None => false
+        Some(True) => true
+        Some(False) => false
+        Some(_) =>
+          fail("<\{id}> has a produceGeneralizedRdf that is not a boolean")
+      }
+      options = {
+        spec_version: json_string(option, "specVersion", id),
+        processing_mode: json_string(option, "processingMode", id),
+        produce_generalized_rdf: produce,
+        rdf_direction: json_string(option, "rdfDirection", id),
+        expand_context: json_string(option, "expandContext", id).map(
+          json_ld_path,
+        ),
+      }
+    }
+    Some(_) => fail("<\{id}> has an option that is not an object")
+  }
+  {
+    id,
+    name,
+    manifest: "toRdf",
+    test_type,
+    format: JsonLd,
+    action: json_ld_path(input),
+    result: expect.map(json_ld_path),
+    base: iri(base_text),
+    expect_error,
+    json_ld: Some(options),
+  }
 }

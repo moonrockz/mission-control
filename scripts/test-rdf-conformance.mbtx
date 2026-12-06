@@ -1,0 +1,260 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Run the W3C conformance suites of the RDF readers (`tests/rdf-conformance`), and optionally write the EARL
+/// implementation report.
+///
+/// Usage: `mise run test:rdf-conformance [-- --earl <file>]`, or
+/// `moonx scripts/test-rdf-conformance.mbtx [--earl <file>]`.
+///
+/// The script runs the package on the native target (`mise run test` runs it on the four targets). It prints
+/// the output of the tests and ends with a failure when a test fails. With `--earl`, it reads the version of
+/// `moonrockz/rdf` from `pkgs/rdf/moon.mod` and gives it to the test `EARL report is written when asked` in
+/// the environment. That test prints the report between two marker lines. The script writes the lines between
+/// the markers to the file and makes the folder of the file when it is missing.
+///
+/// The test package is the host of the report because it holds the manifest reader, the embedded test files and
+/// the exclusion table in white-box test files, and no other package can import them. A native `main` package
+/// would need those files moved out of the tests, which is a larger change.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run test:rdf-conformance [-- --earl <file>]"
+
+///|
+/// The module file of the library that the report describes.
+let module_file : String = "pkgs/rdf/moon.mod"
+
+///|
+/// The package of the conformance suites.
+let suite_package : String = "tests/rdf-conformance"
+
+///|
+/// The environment variable that gives the version to the report test. The test file
+/// `tests/rdf-conformance/earl_wbtest.mbt` names the same variable.
+let version_variable : String = "RDF_CONFORMANCE_EARL_VERSION"
+
+///|
+/// The line that the report test prints before the report.
+let earl_begin : String = "-----BEGIN EARL REPORT-----"
+
+///|
+/// The line that the report test prints after the report.
+let earl_end : String = "-----END EARL REPORT-----"
+
+///|
+/// The file that the arguments ask for: `Ok(None)` for no report, `Ok(Some(file))` for `--earl <file>`, and
+/// `Err` for any other arguments.
+fn parse_args(args : ArrayView[String]) -> Result[String?, Unit] {
+  match args {
+    [] => Ok(None)
+    ["--earl", file] if !file.is_empty() => Ok(Some(file))
+    _ => Err(())
+  }
+}
+
+///|
+/// The value of the `version` entry of the module file `text`, or `None` when it has no such line.
+fn module_version(text : String) -> String? {
+  for line in text.split("\n") {
+    let line = line.trim().to_owned()
+    if line.has_prefix("version") {
+      let rest = line["version".length():].trim().to_owned()
+      if rest.has_prefix("=") {
+        let value = rest[1:].trim().to_owned()
+        if value.length() > 2 && value.has_prefix("\"") && value.has_suffix("\"") {
+          return Some(value[1:value.length() - 1].to_owned())
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+/// The lines of `output` between the begin and end markers, joined with line feeds and ended with one, or
+/// `None` when `output` has no complete pair of markers. A carriage return before a line feed is not part of a
+/// line.
+fn extract_report(output : String) -> String? {
+  let lines = output.split("\n").map(fn(l) { l.trim_end(chars="\r").to_owned() }).collect()
+  guard lines.search(earl_begin) is Some(start) else { return None }
+  let mut stop : Int? = None
+  for i in (start + 1)..<lines.length() {
+    if lines[i] == earl_end {
+      stop = Some(i)
+      break
+    }
+  }
+  guard stop is Some(stop) else { return None }
+  let body = lines[start + 1:stop].iter().collect()
+  Some(body.join("\n") + "\n")
+}
+
+///|
+/// The output without the report block, so that the console does not show a file of many lines.
+fn without_report(output : String) -> String {
+  let lines = output.split("\n").map(fn(l) { l.to_owned() }).collect()
+  let kept : Array[String] = []
+  let mut inside = false
+  for line in lines {
+    let plain = line.trim_end(chars="\r").to_owned()
+    if plain == earl_begin {
+      inside = true
+    } else if plain == earl_end {
+      inside = false
+    } else if !inside {
+      kept.push(line)
+    }
+  }
+  kept.join("\n")
+}
+
+///|
+/// The folder part of `path`, or `None` when it has none.
+fn parent_folder(path : String) -> String? {
+  let slash = path.rev_find("/")
+  let back = path.rev_find("\\")
+  let cut = match (slash, back) {
+    (Some(a), Some(b)) => Some(if a > b { a } else { b })
+    (Some(a), None) => Some(a)
+    (None, Some(b)) => Some(b)
+    (None, None) => None
+  }
+  match cut {
+    Some(i) if i > 0 => Some(path[:i].to_owned())
+    _ => None
+  }
+}
+
+///|
+fn fail_with(message : String) -> Unit {
+  eprintln("❌ \{message}")
+  ExitCode::Failure.exit()
+}
+
+///|
+async fn main {
+  guard parse_args(@env.args()[1:]) is Ok(earl_file) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  let extra_env : Map[String, String] = Map([])
+  if earl_file is Some(_) {
+    let text = @fs.read_file(module_file).text() catch {
+      error => {
+        fail_with("Cannot read \{module_file}: \{error}")
+        return
+      }
+    }
+    guard module_version(text) is Some(version) else {
+      fail_with("\{module_file} has no version.")
+      return
+    }
+    extra_env[version_variable] = version
+  }
+  println("🧪 Running the W3C conformance suites of \{suite_package}...")
+  let (code, out, err) = @process.collect_output(
+    "moon",
+    ["test", suite_package, "--target", "native"],
+    extra_env~,
+    no_console_window=true,
+  ) catch {
+    error => {
+      fail_with("Cannot start `moon`. Run 'mise install', and then the mise task. (\{error})")
+      return
+    }
+  }
+  let output = out.text()
+  println(without_report(output))
+  eprintln(err.text())
+  if earl_file is Some(file) {
+    guard extract_report(output) is Some(report) else {
+      fail_with("The test output has no EARL report.")
+      return
+    }
+    if parent_folder(file) is Some(folder) {
+      @fs.mkdir(folder, recursive=true, allow_exist=true)
+    }
+    @fs.write_file(file, report, create_mode=CreateOrTruncate)
+    println("✏️  \{file}")
+  }
+  if code != 0 {
+    fail_with("The conformance tests failed with exit code \{code}.")
+    return
+  }
+  println("✅ The conformance tests passed")
+}
+
+///|
+test "no argument asks for no report, and --earl asks for a file" {
+  assert_eq(parse_args([]), Ok(None))
+  assert_eq(parse_args(["--earl", ".dev/out/earl.ttl"]), Ok(Some(".dev/out/earl.ttl")))
+  assert_eq(parse_args(["--earl"]), Err(()))
+  assert_eq(parse_args(["--earl", ""]), Err(()))
+  assert_eq(parse_args(["earl", "x"]), Err(()))
+  assert_eq(parse_args(["--earl", "a", "b"]), Err(()))
+}
+
+///|
+test "the version is the version entry of the module file" {
+  assert_eq(
+    module_version("name = \"moonrockz/rdf\"\n\nversion = \"0.7.0\"\n\nimport {\n}\n"),
+    Some("0.7.0"),
+  )
+  assert_eq(module_version("name = \"x\"\r\nversion = \"1.2.3\"\r\n"), Some("1.2.3"))
+  assert_eq(module_version("name = \"x\"\n"), None)
+  assert_eq(module_version("version = 3\n"), None)
+}
+
+///|
+test "the report is the text between the markers" {
+  let output = "Total\n\{earl_begin}\n@prefix a: <b> .\n\n<x> a:p 1 .\n\{earl_end}\nTotal tests: 1\n"
+  assert_eq(extract_report(output), Some("@prefix a: <b> .\n\n<x> a:p 1 .\n"))
+  assert_eq(without_report(output), "Total\nTotal tests: 1\n")
+  let crlf = "\{earl_begin}\r\n<x> a:p 1 .\r\n\{earl_end}\r\n"
+  assert_eq(extract_report(crlf), Some("<x> a:p 1 .\n"))
+}
+
+///|
+test "output with no complete pair of markers has no report" {
+  assert_eq(extract_report("no markers"), None)
+  assert_eq(extract_report("\{earl_begin}\nunfinished"), None)
+  assert_eq(extract_report("\{earl_end}\n\{earl_begin}\n"), None)
+}
+
+///|
+test "the folder of a path" {
+  assert_eq(parent_folder(".dev/out/earl.ttl"), Some(".dev/out"))
+  assert_eq(parent_folder(".dev\\out\\earl.ttl"), Some(".dev\\out"))
+  assert_eq(parent_folder("earl.ttl"), None)
+}

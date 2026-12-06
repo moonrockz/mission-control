@@ -37,26 +37,43 @@ fn run_family(family : ReadOnlyArray[(String, Int32)]) -> Unit raise {
     guard tests.length() == count else {
       fail("\{suite}: the manifest has \{tests.length()} tests, not \{count}")
     }
-    let outcomes = tests.map(fn(t) { (t, run_test(t)) })
-    println(summary(suite, outcomes.map(fn(o) { o.1 })))
-    for e in exclusions {
-      if e.manifest == suite {
-        println("  excluded: \{e.test_name} (\{e.feature}): \{e.reason}")
-      }
-    }
-    for item in outcomes {
-      match item {
-        (t, Failed(reason)) => problems.push("failed: \{t.id}: \{reason}")
-        (t, ExcludedButPassed) =>
-          problems.push(
-            "excluded but passed: \{t.id} (remove it from `exclusions`)",
-          )
-        (_, Passed | Excluded) => ()
-      }
-    }
+    run_suite(suite, tests, problems)
   }
+  fail_on(problems)
+}
+
+///|
+/// Fails with the list `problems`, when it is not empty.
+fn fail_on(problems : Array[String]) -> Unit raise {
   if problems.length() > 0 {
     fail("\{problems.length()} W3C tests did not pass:\n" + problems.join("\n"))
+  }
+}
+
+///|
+/// Runs the `tests` of the manifest `suite`, prints the summary and the exclusions, and adds each problem
+/// (a failed test, or an excluded test that passed) to `problems`.
+fn run_suite(
+  suite : String,
+  tests : Array[ManifestTest],
+  problems : Array[String],
+) -> Unit {
+  let outcomes = tests.map(fn(t) { (t, run_test(t)) })
+  println(summary(suite, outcomes.map(fn(o) { o.1 })))
+  for e in exclusions {
+    if e.manifest == suite {
+      println("  excluded: \{e.test_name} (\{e.feature}): \{e.reason}")
+    }
+  }
+  for item in outcomes {
+    match item {
+      (t, Failed(reason)) => problems.push("failed: \{t.id}: \{reason}")
+      (t, ExcludedButPassed) =>
+        problems.push(
+          "excluded but passed: \{t.id} (remove it from `exclusions`)",
+        )
+      (_, Passed | Excluded) => ()
+    }
   }
 }
 
@@ -68,6 +85,13 @@ test "W3C RDF 1.1 Turtle family manifests" {
 ///|
 test "W3C RDF 1.1 RDF/XML manifest" {
   run_family(rdf_xml_suites)
+}
+
+///|
+test "W3C JSON-LD 1.1 toRdf manifest" {
+  let problems : Array[String] = []
+  run_suite("toRdf", to_rdf_tests(), problems)
+  fail_on(problems)
 }
 
 ///|
@@ -188,4 +212,72 @@ test "an RDF/XML negative syntax input with CRLF line ends reports the same line
   let lf_line = xml_error_line(text, t.base)
   assert_true(lf_line > 1)
   assert_eq(xml_error_line(crlf, t.base), lf_line)
+}
+
+///|
+/// The option of `test_case` that puts it outside JSON-LD 1.1 toRdf processing, or `None`.
+fn outside_option(test_case : ManifestTest) -> String? {
+  guard test_case.json_ld is Some(options) else { return None }
+  if options.produce_generalized_rdf {
+    Some("produceGeneralizedRdf")
+  } else if options.rdf_direction is Some(direction) {
+    Some("rdfDirection \{direction}")
+  } else if options.spec_version == Some("json-ld-1.0") {
+    Some("specVersion json-ld-1.0")
+  } else if options.processing_mode == Some("json-ld-1.0") {
+    Some("processingMode json-ld-1.0")
+  } else {
+    None
+  }
+}
+
+///|
+test "each toRdf exclusion names a test and its option as the feature" {
+  let tests = to_rdf_tests()
+  for e in exclusions {
+    guard e.manifest == "toRdf" else { continue }
+    guard tests.search_by(fn(t) { t.name == e.test_name }) is Some(index) else {
+      fail("the exclusion \{e.test_name} is not a test of the toRdf manifest")
+    }
+    assert_eq(outside_option(tests[index]), Some(e.feature))
+    assert_eq(e.reason, "outside JSON-LD 1.1 toRdf processing (design RDF-5)")
+  }
+}
+
+///|
+test "the toRdf manifest reader maps the types, the options and the bases" {
+  let tests = to_rdf_tests()
+  assert_eq(tests.length(), 468)
+  fn find(name : String) -> ManifestTest raise {
+    guard tests.search_by(fn(t) { t.name == name }) is Some(index) else {
+      fail("\{name} is not in the manifest")
+    }
+    tests[index]
+  }
+
+  let eval = find("t0001")
+  assert_true(eval.test_type is Eval)
+  assert_true(eval.format is JsonLd)
+  assert_eq(
+    eval.id,
+    "https://w3c.github.io/json-ld-api/tests/toRdf-manifest#t0001",
+  )
+  assert_eq(eval.action, "json-ld-api/tests/toRdf/0001-in.jsonld")
+  assert_eq(eval.result, Some("json-ld-api/tests/toRdf/0001-out.nq"))
+  assert_eq(
+    eval.base.as_str(),
+    "https://w3c.github.io/json-ld-api/tests/toRdf/0001-in.jsonld",
+  )
+  let negative = find("tc029")
+  assert_true(negative.test_type is NegativeEval)
+  assert_eq(negative.expect_error, Some("invalid context entry"))
+  assert_eq(negative.result, None)
+  let based = find("te076")
+  assert_eq(based.base.as_str(), "http://example/base/")
+  let expanded = find("te077")
+  assert_eq(
+    expanded.json_ld.bind(fn(o) { o.expand_context }),
+    Some("json-ld-api/tests/toRdf/e077-context.jsonld"),
+  )
+  assert_true(tests.any(fn(t) { t.test_type is PositiveSyntax }))
 }

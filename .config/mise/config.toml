@@ -223,6 +223,10 @@ description = "Run the OKF browser store checks, the UI checks and the Rego poli
 tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" } }
 run = "moonx scripts/browser.mbtx"
 
+[tasks."test:rdf-conformance"]
+description = "Run the W3C conformance suites of the RDF readers on the native target (args: --earl FILE writes the EARL implementation report)"
+run = "moonx scripts/test-rdf-conformance.mbtx"
+
 [tasks."test:scripts"]
 description = "Run the tests of the task scripts (scripts/*.mbtx that have a scripts/features/*.feature)"
 run = "moonx scripts/test-scripts.mbtx"
