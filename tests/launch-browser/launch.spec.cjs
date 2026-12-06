@@ -12,12 +12,25 @@ if (!cli) throw new Error("MISSION_CONTROL_TEST_CLI is not set. Run 'mise run te
 // A token, a secret, a cookie or a view key.
 const hideSecrets = text => text.replace(/[A-Za-z0-9_-]{43,}/g, "SECRET");
 
+// The environment of a Git that reads only `configFile`: no configuration of the user or of the
+// system, and no Git variable of the shell. A setting of one machine then does not change a
+// result. For example, Git for Windows sets `core.autocrlf` for the system, and a file that Git
+// writes then has other line ends than on Linux.
+const isolatedGitEnv = (inherited, configFile) => ({
+  ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !/^GIT_/i.test(name))),
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: configFile,
+});
+
 const test = base.extend({
   // The command, and folders for projects.
   machine: async ({}, use, testInfo) => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mc-browser-")));
+    // The one configuration of each Git of the test: of the test, of the command and of the server.
+    const gitConfig = path.join(root, "gitconfig");
+    fs.writeFileSync(gitConfig, "[user]\n\tname = Test User\n\temail = test@example.com\n");
     const env = {
-      ...process.env,
+      ...isolatedGitEnv(process.env, gitConfig),
       MISSION_CONTROL_HOME: path.join(root, "base"),
       MISSION_CONTROL_INSTANCE: "review-42",
       MISSION_CONTROL_BACKGROUND: "",
@@ -37,6 +50,9 @@ const test = base.extend({
     };
     const machine = {
       run,
+      // Runs Git in a folder. A test must not start Git in another way, because that Git reads
+      // the configuration of the machine.
+      git: runGit,
       // Makes a folder in the folder of the test.
       folder: name => {
         const folder = path.join(root, "code", name);
@@ -47,8 +63,6 @@ const test = base.extend({
       gitRepo: name => {
         const folder = machine.folder(name);
         runGit(folder, "init", "-b", "main");
-        runGit(folder, "config", "user.email", "test@example.com");
-        runGit(folder, "config", "user.name", "Test User");
         fs.writeFileSync(path.join(folder, "README.md"), `# ${name}\n`);
         runGit(folder, "add", "README.md");
         runGit(folder, "commit", "-m", "initial");
@@ -1399,9 +1413,8 @@ test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-
   const repo = machine.gitRepo("lifecycle-demo");
   const trackedFile = path.join(repo, "README.md");
   fs.writeFileSync(trackedFile, "# Lifecycle Demo\n");
-  const { execFileSync } = require("node:child_process");
-  execFileSync("git", ["add", "README.md"], { cwd: repo });
-  execFileSync("git", ["commit", "-m", "Add README"], { cwd: repo });
+  machine.git(repo, "add", "README.md");
+  machine.git(repo, "commit", "-m", "Add README");
   machine.run("project", "add", repo);
   const projId = machine.projectId("lifecycle-demo");
   const link = machine.run("web", "--no-open");
