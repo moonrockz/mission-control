@@ -8,7 +8,22 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.8.0] - 2026-12-06
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+Mission Control 0.8.0 finds the knowledge bundles of a workspace and reads the
+RDF data dictionaries in them. Bundle discovery has declared, legacy and OKF
+scan strategies, configured in `mission-control.toml`, and the web UI and the
+`workspace.source` 0.2 records show the kind of each bundle and the strategies
+that found it. `moonrockz/rdf` now reads Turtle, TriG, N-Triples, N-Quads,
+RDF/XML and JSON-LD 1.1, passes the W3C RDF 1.1 and JSON-LD toRdf conformance
+suites, and limits entity expansion, remote contexts, nesting and context work.
+The Data Dictionary loads the FIBO production release (3,026 classes and
+properties) with no problems. The web UI shows live workspace data, with
+worktree dialogs, a Change and Gate Inspector, a diagnostics monitor, zoomable
+diagrams and word wrap, and an 8-digit access code reconnects a browser to its
+server. This release also fixes failures that showed only on Windows, and the
+OKF browser store now reports a `createWritable()` write that the browser did
+not keep. It has breaking changes in `moonrockz/rdf`, the dictionary wire
+format (`WireDictionaryConcept` has a required `kind`) and
+`Machine::read_file`, which now takes a read limit.
 
 ### ⚠️ Breaking changes
 
