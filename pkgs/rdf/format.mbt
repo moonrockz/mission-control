@@ -228,13 +228,16 @@ pub fn ContextDocuments::get(self : ContextDocuments, url : String) -> String? {
 
 ///|
 /// Parses `text` as `format` into a dataset. Triples go into `graph`. `base`
-/// and `contexts` are for the readers that need them.
+/// and `contexts` are for the readers that need them. `expand_context` is the
+/// `expandContext` option of the JSON-LD reader (see `parse_jsonld_full`);
+/// the other readers ignore it.
 pub fn parse_rdf(
   text : String,
   format : RdfFormat,
   graph~ : GraphName = DefaultGraph,
   base? : Iri,
   contexts~ : ContextDocuments = ContextDocuments::empty(),
+  expand_context? : String,
 ) -> Dataset raise RdfParseError {
   match format {
     Turtle =>
@@ -254,7 +257,7 @@ pub fn parse_rdf(
         e => raise NQuads(e)
       }
     JsonLd =>
-      parse_jsonld_full(text, graph, base, contexts) catch {
+      parse_jsonld_full(text, graph, base, contexts, expand_context?) catch {
         e => raise JsonLd(e)
       }
     RdfXml => parse_rdfxml(text, graph, base) catch { e => raise RdfXml(e) }

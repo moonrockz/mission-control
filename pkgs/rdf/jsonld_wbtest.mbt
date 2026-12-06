@@ -566,3 +566,31 @@ test "expand_context that is not JSON raises a processing error" {
     },
   ).to_equal("invalid local context")
 }
+
+///|
+test "parse_rdf passes expand_context to the JSON-LD reader" {
+  let doc =
+    #|{"@id": "https://example.org/a", "p": "v"}
+  let ds = parse_rdf(
+    doc,
+    RdfFormat::JsonLd,
+    expand_context="{\"@context\": {\"p\": \"https://example.org/p\"}}",
+  )
+  @expect.expect(single_object(ds, IriSubject(ex("a")), ex("p"))).to_equal(
+    Some(LiteralObject(Plain("v"))),
+  )
+}
+
+///|
+test "serialize_jsonld writes a blank node or literal rdf:type object so that it reads back" {
+  let ds = parse_rdf(
+    (
+      #|_:b0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> _:b0 .
+      #|<https://example.org/s> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> "a literal" .
+      #|<https://example.org/s> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/Class> .
+    ),
+    RdfFormat::NQuads,
+  )
+  let written = serialize_jsonld(ds.triples_in(DefaultGraph))
+  @expect.expect(parse_rdf(written, RdfFormat::JsonLd)).to_equal(ds)
+}

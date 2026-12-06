@@ -100,15 +100,26 @@ pub fn serialize_jsonld(
     while i < total && sorted[i].subject() == subj {
       let pred = sorted[i].predicate()
       if pred == Iri::rdf_type() {
+        // `@type` takes IRIs and blank node identifiers only. A literal object
+        // goes into an ordinary property.
+        let literals : Array[Json] = []
         while i < total &&
               sorted[i].subject() == subj &&
               sorted[i].predicate() == pred {
           match sorted[i].object() {
             IriObject(t_iri) =>
               types.push(Json::string(compact_iri_jsonld(t_iri, prefixes)))
-            other => types.push(object_to_jsonld(other, prefixes))
+            BlankObject(id) => types.push(Json::string("_:\{id.as_str()}"))
+            other => literals.push(object_to_jsonld(other, prefixes))
           }
           i += 1
+        }
+        if literals.length() > 0 {
+          node[compact_iri_jsonld(pred, prefixes)] = if literals.length() == 1 {
+            literals[0]
+          } else {
+            Json::array(literals)
+          }
         }
       } else {
         let key = compact_iri_jsonld(pred, prefixes)

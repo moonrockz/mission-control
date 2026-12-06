@@ -14,7 +14,7 @@ pub fn parse_jsonld(String, graph? : GraphName) -> Dataset raise JsonLdParseErro
 
 pub fn parse_jsonld_full(String, GraphName, Iri?, ContextDocuments, expand_context? : String) -> Dataset raise JsonLdParseError
 
-pub fn parse_rdf(String, RdfFormat, graph? : GraphName, base? : Iri, contexts? : ContextDocuments) -> Dataset raise RdfParseError
+pub fn parse_rdf(String, RdfFormat, graph? : GraphName, base? : Iri, contexts? : ContextDocuments, expand_context? : String) -> Dataset raise RdfParseError
 
 pub fn parse_turtle(String, graph? : GraphName) -> Dataset raise TurtleParseError
 
