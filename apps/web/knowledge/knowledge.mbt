@@ -24,8 +24,8 @@ pub fn view_switch(
 }
 
 ///|
-/// Live Knowledge Base workbench showing real mounted and in-tree knowledge
-/// sources for the active workspace (never substituting fake PCI runbooks).
+/// Live Knowledge Base workbench showing the real bundles of the active
+/// workspace (never substituting fake PCI runbooks).
 fn live_kb_workbench(
   model : Model,
   workspace : @app.Workspace,
@@ -43,64 +43,7 @@ fn live_kb_workbench(
       let kb_cards : Array[@html.Html] = []
       for src in ws_sources.sources {
         match src {
-          InTree(it) if it.role is KnowledgeBase =>
-            kb_cards.push(
-              @html.div(
-                class="mc-surface-card",
-                style=[
-                  "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.35rem",
-                ],
-                [
-                  @html.div(
-                    style=[
-                      "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
-                    ],
-                    [
-                      @html.strong(it.name.to_string()),
-                      @html.span(class="mc-pill-good", "In-Tree"),
-                    ],
-                  ),
-                  @html.span(
-                    style=[
-                      "font-family:var(--mc-mono);font-size:0.75rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
-                    ],
-                    it.path,
-                  ),
-                ],
-              ),
-            )
-          Mounted(Resolved(m)) if m.role is KnowledgeBase =>
-            kb_cards.push(
-              @html.div(
-                class="mc-surface-card",
-                style=[
-                  "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.35rem",
-                ],
-                [
-                  @html.div(
-                    style=[
-                      "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
-                    ],
-                    [
-                      @html.strong(m.name.to_string()),
-                      @html.span(
-                        class="mc-pill-brand",
-                        match m.access {
-                          ReadOnly => "Mounted RO"
-                          ReadWrite => "Mounted RW"
-                        },
-                      ),
-                    ],
-                  ),
-                  @html.span(
-                    style=[
-                      "font-family:var(--mc-mono);font-size:0.75rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
-                    ],
-                    m.resolved_path,
-                  ),
-                ],
-              ),
-            )
+          Bundle(b) => kb_cards.push(@ui.bundle_row(b, card=true))
           _ => ()
         }
       }
@@ -141,7 +84,7 @@ fn live_kb_workbench(
                   style=[
                     "margin:0;font-size:0.8125rem;line-height:1.5;color:var(--rui-muted-foreground)",
                   ],
-                  "Add a `knowledge-base` mount under `[workspace.mounts.<name>]` in mission-control.toml to inspect shared runbooks, ADRs, and OKF knowledge bundles here.",
+                  "Add an OKF `index.md`, declare a folder under `[workspace.bundles.<name>]`, or add a `knowledge-base` mount in mission-control.toml to inspect runbooks, ADRs, and OKF knowledge bundles here.",
                 ),
               ],
             )

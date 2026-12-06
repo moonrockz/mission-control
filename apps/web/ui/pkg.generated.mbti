@@ -8,6 +8,7 @@ import {
   "moonbit-community/rabbita/html",
   "moonbitlang/core/debug",
   "moonbitlang/editor/syntax",
+  "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/theme",
 }
@@ -16,6 +17,14 @@ import {
 pub fn brand_emblem_view(BrandEmblemKind) -> @html.Html
 
 pub fn brand_header_button(title~ : String, emblem~ : BrandEmblemKind, on_click~ : @cmd.Cmd) -> @html.Html
+
+pub fn bundle_kind_label(@app.BundleKind) -> String
+
+pub fn bundle_row(@app.BundleSource, card? : Bool) -> @html.Html
+
+pub fn bundle_status_pill(@app.BundleStatus) -> (String, String)
+
+pub fn bundle_strategies_label(ReadOnlyArray[@app.StrategyId]) -> String
 
 pub fn code_viewer(String, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool) -> @html.Html
 

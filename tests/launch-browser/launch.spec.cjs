@@ -620,6 +620,35 @@ test("Knowledge perspective shows real empty state, persists new concepts to loc
   await expect(page.getByText("PCI Log Redaction Runbook")).toHaveCount(0);
 });
 
+test("Knowledge Base source cards show the kind and strategies of an OKF bundle at depth and a declared folder", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("payments");
+  fs.mkdirSync(path.join(repo, "kb", "bundles", "x"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "kb", "bundles", "x", "index.md"), "---\nokf_version: 0.3\n---\n# X\n");
+  fs.mkdirSync(path.join(repo, "glossary"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    ["[workspace.bundles.glossary]", 'path = "glossary"', ""].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("payments");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "payments");
+
+  await page.keyboard.press("4");
+  await page.getByRole("button", { name: "Knowledge Base", exact: true }).click();
+  const main = page.getByRole("main");
+  const okfCard = main.locator(".mc-surface-card", { hasText: "OKF 0.3" });
+  await expect(okfCard).toHaveCount(1);
+  await expect(okfCard).toContainText("okf-scan");
+  const folderCard = main.locator(".mc-surface-card", { hasText: "glossary" });
+  await expect(folderCard).toHaveCount(1);
+  await expect(folderCard).toContainText("Folder");
+  await expect(folderCard).toContainText("declared");
+});
+
 test("Settings Mounts & Workspaces shows live in-tree sources, valid/refused mounts, and live rail badge", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");

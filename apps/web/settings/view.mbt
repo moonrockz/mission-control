@@ -821,6 +821,34 @@ fn source_problem_summary(problem : @app.SourceProblem) -> (String, String) {
 }
 
 ///|
+/// The bundles whose container is `container`, in the order of the server.
+fn bundles_in(
+  bundles : Array[@app.BundleSource],
+  container : @app.BundleContainer,
+) -> Array[@app.BundleSource] {
+  bundles.filter(b => b.container == container)
+}
+
+///|
+/// A labeled list of bundle rows, or nothing when the list is empty.
+fn bundle_list(
+  title : String,
+  bundles : Array[@app.BundleSource],
+) -> @html.Html {
+  if bundles.is_empty() {
+    return @html.nothing
+  }
+  @html.div(
+    style=["display:flex;flex-direction:column;gap:0.4rem"],
+    attrs=@html.Attrs::build().role("group").aria_label(title),
+    [
+      @html.span(class="mc-kicker", "\{title} (\{bundles.length()})"),
+      ..bundles.map(b => @ui.bundle_row(b)),
+    ],
+  )
+}
+
+///|
 let mount_example_toml : String =
   #|[workspace.mounts.shared-glossary]
   #|kind = "folder"
@@ -916,11 +944,12 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         Ready(ws_sources) => {
           let in_tree_items : Array[@app.InTreeSource] = []
           let mount_items : Array[@app.MountedSource] = []
+          let bundle_items : Array[@app.BundleSource] = []
           for src in ws_sources.sources {
             match src {
               InTree(it) => in_tree_items.push(it)
               Mounted(m) => mount_items.push(m)
-              Bundle(_) => ()
+              Bundle(b) => bundle_items.push(b)
             }
           }
           let problems_section : @html.Html = if ws_sources.problems.is_empty() {
@@ -1121,6 +1150,10 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                           ],
                           "Origin: \{r.origin}",
                         ),
+                        bundle_list(
+                          "Bundles in this mount",
+                          bundles_in(bundle_items, Mount(r.id)),
+                        ),
                       ],
                     )
                   }
@@ -1215,6 +1248,10 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                   ],
                 ),
                 in_tree_body,
+                bundle_list(
+                  "Workspace bundles",
+                  bundles_in(bundle_items, Workspace),
+                ),
               ],
             ),
             @html.div(

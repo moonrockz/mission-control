@@ -20,3 +20,95 @@ test "settings overlay renders all tabs without JS FFI" {
     @settings.overlay(model, tab, emit) |> ignore
   }
 }
+
+///|
+test "mounts tab lists bundles under their mount and under the workspace" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000001")
+  let w1 : @app.Workspace = {
+    id: @app.WorkspaceId("urn:mc:ws:w-00000001"),
+    name: @app.WorkspaceName("main"),
+    path: "/code/payments",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let mount_id = @app.SourceId("urn:mc:src:org-kb-22222222")
+  let sources : @app.WorkspaceSources = {
+    workspace: w1.id,
+    sources: [
+      Mounted(
+        Resolved({
+          id: mount_id,
+          name: @app.SourceName("org-kb"),
+          kind: @app.MountKind::folder(),
+          role: KnowledgeBase,
+          target: "/org/pci-kb",
+          resolved_path: "/org/pci-kb",
+          access: ReadOnly,
+          trust: UserMount,
+          origin: @app.ConfigOrigin("/code/payments/mission-control.toml"),
+          status: Available,
+        }),
+      ),
+      Bundle({
+        id: @app.SourceId("urn:mc:src:runbooks-33333333"),
+        name: @app.SourceName("runbooks"),
+        kind: Okf(version="0.3"),
+        container: Mount(mount_id),
+        location: Subpath(@app.TreePath("runbooks")),
+        path: "/org/pci-kb/runbooks",
+        access: ReadOnly,
+        status: Available,
+        found_by: [@app.StrategyId::okf_scan()],
+      }),
+      Bundle({
+        id: @app.SourceId("urn:mc:src:glossary-44444444"),
+        name: @app.SourceName("glossary"),
+        kind: Folder,
+        container: Workspace,
+        location: Subpath(@app.TreePath("docs/glossary")),
+        path: "/code/payments/docs/glossary",
+        access: ReadWrite,
+        status: Available,
+        found_by: [@app.StrategyId::declared()],
+      }),
+    ],
+    problems: [],
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project)),
+      WorkspacesListed(
+        project,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      SourcesListed(w1.id, sources),
+    ] {
+    model = @state.step(model, msg).0
+  }
+  let html = @settings.overlay(model, Mounts, emit).render_to_string()
+  inspect(html.contains("runbooks"), content="true")
+  inspect(html.contains("OKF 0.3"), content="true")
+  inspect(html.contains("okf-scan"), content="true")
+  inspect(html.contains("glossary"), content="true")
+  inspect(html.contains("declared"), content="true")
+  // The workspace bundle is in the workspace card; the mount bundle follows
+  // its mount in the mount card.
+  let workspace_bundle_at = html.find("/code/payments/docs/glossary").unwrap()
+  let mount_at = html.find("/org/pci-kb").unwrap()
+  let mount_bundle_at = html.find("/org/pci-kb/runbooks").unwrap()
+  inspect(workspace_bundle_at < mount_at, content="true")
+  inspect(mount_at < mount_bundle_at, content="true")
+}
