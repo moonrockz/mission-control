@@ -64,6 +64,8 @@ pub fn inspect_workspace_sdlc(@app.WorkspaceId, FolderPath, @app.WorkspaceIntent
 
 pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> @app.WorkspaceIntent
 
+pub fn is_diagnostic_self_traffic(String) -> Bool
+
 pub fn is_workspace_mount_key(String) -> Bool
 
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
@@ -71,6 +73,8 @@ pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
 
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
+
+pub let max_diagnostic_summary_chars : Int32
 
 pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : String, alt_labels? : ReadOnlyArray[String]) -> String raise DictionaryConceptError
 
@@ -328,6 +332,19 @@ pub fn Anchor::not_equal(Self, Self) -> Bool
 pub fn Anchor::same_anchor(Self, Self) -> Bool
 pub fn Anchor::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum AuthDiagnosticEvent {
+  CodeIssued(@app.Surface)
+  LinkIssued(@app.Surface)
+  SessionRedeemed
+  InvalidToken
+  LockedOut
+  SessionRejected
+}
+pub fn AuthDiagnosticEvent::equal(Self, Self) -> Bool
+pub fn AuthDiagnosticEvent::not_equal(Self, Self) -> Bool
+pub fn AuthDiagnosticEvent::to_repr(Self) -> @debug.Repr
+
 type Backends
 pub fn Backends::Backends(ArrayView[&VcsBackend]) -> Self raise DuplicateBackend
 pub fn Backends::empty() -> Self
@@ -410,6 +427,20 @@ pub fn DerivedMetadata::equal(Self, Self) -> Bool
 pub fn DerivedMetadata::not_equal(Self, Self) -> Bool
 pub fn DerivedMetadata::or_else(Self, Self) -> Self
 pub fn DerivedMetadata::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type DiagnosticLog
+pub fn DiagnosticLog::DiagnosticLog(capacity? : @app.DiagnosticCapacity) -> Self
+pub fn DiagnosticLog::capacity(Self) -> @app.DiagnosticCapacity
+pub fn DiagnosticLog::entries(Self) -> ReadOnlyArray[@app.DiagnosticEntry]
+pub fn DiagnosticLog::equal(Self, Self) -> Bool
+pub fn DiagnosticLog::length(Self) -> Int32
+pub fn DiagnosticLog::next_id(Self) -> @app.DiagnosticId
+pub fn DiagnosticLog::not_equal(Self, Self) -> Bool
+pub fn DiagnosticLog::record(Self, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : @app.DiagnosticName, summary~ : String, duration_ms? : @app.DiagnosticDuration?, ok? : Bool, at~ : @app.UnixMillis) -> (Self, @app.DiagnosticEntry)
+pub fn DiagnosticLog::record_auth(Self, AuthDiagnosticEvent, @app.UnixMillis) -> (Self, @app.DiagnosticEntry)
+pub fn DiagnosticLog::snapshot(Self, instance~ : @app.InstanceName, version~ : @mission-control-contracts.Version, active_views~ : @app.ViewCount) -> @app.DiagnosticsSnapshot
+pub fn DiagnosticLog::to_repr(Self) -> @debug.Repr
 
 pub struct DictionaryHygieneScorer {
 }
@@ -704,6 +735,7 @@ pub fn[T, U] Inquiry::then(Self[T], (T) -> Self[U]) -> Self[U]
 
 #derive(Eq, @debug.Debug)
 type InstanceFolder
+pub fn InstanceFolder::base(Self) -> BaseFolder
 pub fn InstanceFolder::equal(Self, Self) -> Bool
 pub fn InstanceFolder::lock(Self) -> String
 pub fn InstanceFolder::log(Self) -> String

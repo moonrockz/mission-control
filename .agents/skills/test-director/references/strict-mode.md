@@ -1,0 +1,89 @@
+# Strict Mode (Default)
+
+`Strict` mode is Mission Control's default verification standard. Use it for all production changes, pre-push verification, pull requests, CI parity, and releases.
+
+All rules in `.agents/skills/test-director/references/non-negotiables.md` apply here.
+
+## Required test layers
+
+### 1. Package unit and smart-constructor boundary tests
+
+- Keep focused unit and regression tests beside each production package (`*_test.mbt` for black-box public API tests; `*_wbtest.mbt` only when white-box coverage of internal transitions is needed).
+- Test every smart-constructor rule with boundary values on **both sides** of each limit (valid minimum, valid maximum, just below minimum, just above maximum, empty/whitespace, invalid characters or formats).
+- Use `moonrockz/expect` with `expect_all` and `s.expect` for independent assertions, keeping prerequisite checks outside `expect_all`.
+- When you fix a bug found by a law test or user report, keep a focused regression test for the discovered counterexample.
+
+### 2. Property-based laws (`tests/<area>-laws/`)
+
+- Add or update property-based laws under `tests/<area>-laws/` for domain types, state transitions, parsers, codecs, and pure web models.
+- Use `moonrockz/expect`'s `for_all` with MoonBit QuickCheck.
+- Generate valid domain inputs by construction, provide shrinkers that preserve validity, and declare explicit seeds, case counts, and size limits so failures reproduce across machines and backends.
+- Verify law packages on all four targets (`wasm`, `wasm-gc`, `js`, `native`) unless `moon.pkg` explicitly restricts `supported_targets` with a comment explaining why (for example, `tests/web-laws` sets `supported_targets = "js"` to match `apps/web/moon.mod`).
+
+### 3. Gherkin acceptance tests (`tests/<area>-acceptance/`)
+
+- Write behavioral scenarios in `.feature` files with `moonrockz/moonspec` step definitions under `tests/<area>-acceptance/`.
+- Test through public APIs only and verify observable outcomes, not private internals.
+- Keep all scenario state local to each `World`.
+
+### 4. CLI launch acceptance (`mise run test:launch`)
+
+- `mise run test` excludes `tests/launch-acceptance` because it requires built CLI binaries.
+- Run `mise run test:launch` to build `apps/cli` in release mode and execute all launch scenarios against **both** the `native` and `wasm` CLI builds.
+
+### 5. Browser E2E and store conformance (`mise run test:browser`)
+
+- Run `mise run test:browser` whenever you change `apps/web/`, server web UI endpoints or bundle, OKF browser storage, or Rego browser policy modules.
+- This runs all three Playwright suites in headless Chromium, WebKit, and Firefox:
+  - `tests/okf-browser` (OPFS store conformance)
+  - `tests/launch-browser` (real server + web UI workflows)
+  - `tests/rego-wasm-sdk/browser` (OPA npm SDK policy modules in browsers)
+- Run `mise run test:browser -- --install` once on a fresh machine to install the pinned browsers.
+
+### 6. Rego WASM SDK and OPA oracle
+
+- Run `mise run test:rego-wasm` whenever you change Rego compilation, VM evaluation, WASM engine/bundler output, or policy modules. It verifies modules against the OPA npm (Node) and Java SDKs and compares against `opa build`.
+- Use `mise run rego:oracle` when adding or auditing Rego v1 syntax, negative syntax fixtures, or compliance corpus cases against the pinned OPA `v1.23.0` oracle.
+
+### 7. Task script tests and OpenSpec validation
+
+- Run `mise run test:scripts` whenever you change `scripts/*.mbtx` or `scripts/features/*.feature`. Package-wide `moon test` excludes standalone `.mbtx` scripts, so `mise run test:scripts` is their test runner (on the `wasm` backend) and verifies shared script copies such as `ExitCode`.
+- Run `mise run validate:openspec` (included in `mise run validate`) whenever you touch `openspec/` or OpenSpec checks. It runs `openspec validate --all --strict` and `moon test tests/okf-openspec-acceptance --deny-warn --target js`.
+
+### 8. Docs site tests
+
+- Run `mise run test:site` when changing `apps/site/` or docs site generation.
+
+## Pre-push and pre-PR gate
+
+Before pushing to a pull request, merging, or ticking tasks complete in `openspec/changes/<name>/tasks.md`, run and pass:
+
+1. **Refresh generated assets and bundle (if web UI or its dependencies changed):**
+   ```shell
+   mise run web:bundle
+   ```
+2. **Format MoonBit code:**
+   ```shell
+   mise run format
+   ```
+3. **Run lint and validate:**
+   ```shell
+   mise run lint
+   mise run validate
+   ```
+   (`mise run validate` checks workspace packages, version consistency, `web:assets` freshness, `web:bundle` freshness, `validate:openspec`, and `openspec:check`.)
+4. **Run the full CI parity gate:**
+   ```shell
+   mise run check
+   ```
+   (`mise run check` executes `lint`, `validate`, `test` on all 4 targets, `test:launch` on `native` and `wasm`, `test:rego-wasm`, and `build`.)
+5. **Run cross-browser E2E checks when relevant:**
+   ```shell
+   mise run test:browser
+   ```
+6. **Run task script tests when scripts changed:**
+   ```shell
+   mise run test:scripts
+   ```
+7. **Review the diff** against `.agents/skills/code-review/SKILL.md`.
+8. **CI note:** Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, because a new push cancels an in-flight CI run.

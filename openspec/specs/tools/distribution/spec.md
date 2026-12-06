@@ -24,11 +24,15 @@ WHEN the tools release workflow releases version X.Y.Z, the tools release workfl
 - **THEN** the tags `v0.1.0` and `tools-v0.1.0` are separate and each release has only its own assets
 
 ### Requirement: Release assets
-A tools release SHALL hold exactly `mission-control-tools-linux-x64.tar.gz`, `mission-control-tools-linux-arm64.tar.gz`, `mission-control-tools-darwin-arm64.tar.gz`, `mission-control-tools-darwin-x64.tar.gz`, `mission-control-tools-windows-x64.zip` and `checksums.txt`, with the executable at the root of each archive and the SHA-256 of each archive in `checksums.txt`.
+A tools release SHALL hold `mission-control-tools-linux-x64.tar.gz`, `mission-control-tools-linux-arm64.tar.gz`, `mission-control-tools-darwin-arm64.tar.gz`, `mission-control-tools-darwin-x64.tar.gz`, `mission-control-tools-windows-x64.zip`, `moonrockz-design.zip` and `checksums.txt`. Each binary archive SHALL contain its executable at the root. The checksums file SHALL contain the SHA-256 of each archive.
 
 #### Scenario: Verify a download
-- **WHEN** a user downloads the six assets and runs `sha256sum -c checksums.txt`
+- **WHEN** a user downloads the release assets and runs `sha256sum -c checksums.txt`
 - **THEN** each archive reports OK
+
+#### Scenario: Install the Markdown schema from a release
+- **WHEN** a consumer extracts `moonrockz-design.zip` under `openspec/schemas/`
+- **THEN** the resulting `moonrockz-design` directory contains the schema, its four templates and its license and notice files
 
 ### Requirement: Windows build host
 The tools release SHALL build the Windows x64 executable on a Windows runner and the other four executables with the pinned zig cross compiler.
@@ -100,3 +104,10 @@ WHEN a consumer also installs the main CLI from `github:moonrockz/mission-contro
 #### Scenario: Both tools in one file
 - **WHEN** a consumer declares the main CLI and the alias form of the tools CLI in one mise file
 - **THEN** `mise install` installs both, each from its own tag family
+
+### Requirement: Validate the Markdown schema archive
+WHEN the tools release workflow builds the Markdown schema archive, the tools release workflow SHALL verify its attestation and SHALL validate the extracted schema with the pinned OpenSpec CLI before release.
+
+#### Scenario: Missing design template
+- **WHEN** the released archive omits the Markdown design template
+- **THEN** the workflow fails before it publishes the release

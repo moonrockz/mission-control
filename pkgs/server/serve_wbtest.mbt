@@ -327,7 +327,7 @@ async test "a view stops the server, and each view gets the event" {
           }
           assert_eq(first.reply(id), Ok({}))
           for view in [first, second] {
-            assert_eq(view.next(), close_message)
+            assert_eq(view.next_non_diagnostic(), close_message)
           }
           serving.wait()
         })

@@ -40,13 +40,13 @@ test "a view with no project can add one, open settings, and stop" {
   let view = TestView()
   view.send(ConnectionChanged(Connected))
   assert_eq(titles(view), [
-    "Add project…", "-Navigate Back", "-Navigate Forward", "Open Settings", "Hide primary sidebar",
-    "Stop Mission Control",
+    "Add project…", "-Navigate Back", "-Navigate Forward", "Open Settings", "Open Diagnostics",
+    "Hide primary sidebar", "Stop Mission Control",
   ])
   view.send(ProjectsListed([]))
   assert_eq(titles(view), [
-    "Add project…", "-Navigate Back", "-Navigate Forward", "Open Settings", "Hide primary sidebar",
-    "Stop Mission Control",
+    "Add project…", "-Navigate Back", "-Navigate Forward", "Open Settings", "Open Diagnostics",
+    "Hide primary sidebar", "Stop Mission Control",
   ])
 }
 
@@ -55,18 +55,19 @@ test "the actions are the projects of the list and then the commands" {
   let view = connected_view()
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "-Navigate Back", "-Navigate Forward",
-    "Open Settings", "Hide primary sidebar", "Stop Mission Control",
+    "Open Settings", "Open Diagnostics", "Hide primary sidebar", "Stop Mission Control",
   ])
   // Only the open project can go from the list, and perspectives appear when a project is open.
   view.send(HashChanged(ProjectRoute(id(2))))
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
     "Switch to Build", "Switch to Review", "Switch to Knowledge", "-Navigate Back",
-    "-Navigate Forward", "Open Settings", "Hide primary sidebar", "Stop Mission Control",
+    "-Navigate Forward", "Open Settings", "Open Diagnostics", "Hide primary sidebar",
+    "Stop Mission Control",
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(ProjectRoute(id(99))))
-  assert_eq(titles(view).length(), 8)
+  assert_eq(titles(view).length(), 9)
 }
 
 ///|
@@ -78,7 +79,8 @@ test "an action that needs the server is disabled with no connection" {
     assert_eq(titles(view), [
       "research", "docs", "-Add project…", "-Remove project from list", "Switch to Plan",
       "Switch to Build", "Switch to Review", "Switch to Knowledge", "-Navigate Back",
-      "-Navigate Forward", "Open Settings", "Hide primary sidebar", "-Stop Mission Control",
+      "-Navigate Forward", "Open Settings", "Open Diagnostics", "Hide primary sidebar",
+      "-Stop Mission Control",
     ])
   }
   view.send(ConnectionChanged(Connected))
@@ -86,7 +88,8 @@ test "an action that needs the server is disabled with no connection" {
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
     "Switch to Build", "Switch to Review", "Switch to Knowledge", "-Navigate Back",
-    "-Navigate Forward", "Open Settings", "Hide primary sidebar", "Stop Mission Control",
+    "-Navigate Forward", "Open Settings", "Open Diagnostics", "Hide primary sidebar",
+    "Stop Mission Control",
   ])
 }
 
@@ -97,6 +100,7 @@ test "the projects and the commands are two groups" {
   assert_eq(actions(view.model).map(Action::group), [
     Projects,
     Projects,
+    Commands,
     Commands,
     Commands,
     Commands,
@@ -132,6 +136,7 @@ test "the search finds an action by its title, a similar word or the path" {
   assert_eq(found("review"), ["Switch to Review"])
   assert_eq(found("build"), ["Switch to Build"])
   assert_eq(found("settings"), ["Open Settings"])
+  assert_eq(found("diagnostics"), ["Open Diagnostics"])
   assert_eq(found("back"), ["Navigate Back"])
   assert_eq(found("forward"), ["Navigate Forward"])
   for

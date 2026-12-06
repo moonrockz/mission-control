@@ -62,6 +62,35 @@ fn Views::has(self : Views, surface : @app.Surface) -> Bool {
 }
 
 ///|
+/// The number of connected views of this surface kind.
+fn Views::count_of(self : Views, surface : @app.Surface) -> Int32 {
+  let mut count = 0
+  for view in self.connections.values() {
+    if view.surface == surface {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+/// Non-secret summary of all views currently connected to this server hub.
+fn Views::clients(self : Views) -> ReadOnlyArray[@app.ConnectedClientEntry] {
+  let out : Array[@app.ConnectedClientEntry] = []
+  let entries = self.connections.iter().to_array()
+  entries.sort_by((a, b) => a.0.lexical_compare(b.0))
+  for idx = 0; idx < entries.length(); idx = idx + 1 {
+    let (_, view) = entries[idx]
+    let prefix = match view.surface {
+      Desktop => "desktop"
+      Browser => "browser"
+    }
+    out.push({ id: "\{prefix}-\{idx + 1}", surface: view.surface, })
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
 /// Sends an event of the contract to each view.
 fn Views::publish(self : Views, name : String, payload : Json) -> Unit {
   // A copy, because a connection that ends leaves the map.

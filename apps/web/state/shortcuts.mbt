@@ -122,6 +122,7 @@ pub fn Shortcut::aria(self : Shortcut, mac~ : Bool) -> String {
 /// Resolves a `Shortcut` into the corresponding `Msg` for the current `Model`,
 /// or `None` when the shortcut does nothing in this state.
 pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
+  let diag_maximized = self.diagnostics.open && self.diagnostics.is_maximized()
   match shortcut {
     OpenPalette => Some(PaletteOpened)
     ChangePrimarySidebar => {
@@ -129,6 +130,7 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
       guard self.dialog is NoDialog &&
         self.diagram_overlay is None &&
         self.settings is Closed &&
+        !diag_maximized &&
         action.enabled(self) else {
         None
       }
@@ -138,6 +140,7 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
       guard self.dialog is NoDialog &&
         self.diagram_overlay is None &&
         self.settings is Closed &&
+        !diag_maximized &&
         NavigateBack.enabled(self) else {
         None
       }
@@ -147,6 +150,7 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
       guard self.dialog is NoDialog &&
         self.diagram_overlay is None &&
         self.settings is Closed &&
+        !diag_maximized &&
         NavigateForward.enabled(self) else {
         None
       }
@@ -156,6 +160,7 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
       guard self.dialog is NoDialog &&
         self.diagram_overlay is None &&
         self.settings is Closed &&
+        !diag_maximized &&
         SetPerspective(perspective).enabled(self) else {
         None
       }
@@ -165,10 +170,18 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
       if self.dialog is NoDialog {
         if self.diagram_overlay is Some(_) {
           Some(DiagramOverlayClosed)
+        } else if diag_maximized {
+          Some(DiagnosticsClosed)
         } else if self.settings is Open(_) {
           Some(CloseSettings)
+        } else if self.is_live_inspector_open() {
+          Some(CloseLiveInspector)
         } else if self.active_mockup().inspector_open() {
           Some(CloseInspector)
+        } else if self.diagnostics.open {
+          Some(DiagnosticsClosed)
+        } else if self.sidebar_hover is Some(_) {
+          Some(SidebarHoverCleared)
         } else {
           None
         }

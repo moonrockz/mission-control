@@ -21,9 +21,19 @@ pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, 
 
 pub let create_workspace : @proton_contract.Command[CreateWorkspace, WorkspaceMutation]
 
+pub let default_diagnostic_capacity : Int32
+
 pub let delete_workspace : @proton_contract.Command[DeleteWorkspace, WorkspaceMutation]
 
+pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry]
+
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
+
+pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
+
+pub let list_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ActivityMonitorSnapshot]
+
+pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
@@ -34,6 +44,8 @@ pub let list_workspace_intent : @proton_contract.Command[WorkspaceRef, Workspace
 pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
 
 pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
+
+pub let max_diagnostic_name_chars : Int32
 
 pub let open_project : @proton_contract.Command[ProjectId, Project]
 
@@ -56,6 +68,8 @@ pub let server_commands : ReadOnlyArray[String]
 pub let show_project : @proton_contract.Command[ShownProject, Project]
 
 pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopping]
+
+pub let stop_instance : @proton_contract.Command[StopInstanceRequest, StopInstanceResult]
 
 pub fn wire_name(String) -> String
 
@@ -91,6 +105,40 @@ pub fn ConfigOriginError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn ConfigOriginError::not_equal(Self, Self) -> Bool
 pub fn ConfigOriginError::to_json(Self) -> @json.Json
 pub fn ConfigOriginError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DiagnosticCapacityError {
+  NonPositiveCapacity(Int32)
+}
+pub fn DiagnosticCapacityError::equal(Self, Self) -> Bool
+pub fn DiagnosticCapacityError::not_equal(Self, Self) -> Bool
+pub fn DiagnosticCapacityError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DiagnosticDurationError {
+  NegativeDuration(Int32)
+}
+pub fn DiagnosticDurationError::equal(Self, Self) -> Bool
+pub fn DiagnosticDurationError::not_equal(Self, Self) -> Bool
+pub fn DiagnosticDurationError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DiagnosticIdError {
+  NonPositiveId(Int64)
+}
+pub fn DiagnosticIdError::equal(Self, Self) -> Bool
+pub fn DiagnosticIdError::not_equal(Self, Self) -> Bool
+pub fn DiagnosticIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DiagnosticNameError {
+  EmptyName
+  NameTooLong(Int32)
+  NameContainsControlChar(String)
+}
+pub fn DiagnosticNameError::equal(Self, Self) -> Bool
+pub fn DiagnosticNameError::not_equal(Self, Self) -> Bool
+pub fn DiagnosticNameError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror InstanceNameError {
@@ -212,6 +260,14 @@ pub fn UnixMillisError::not_equal(Self, Self) -> Bool
 pub fn UnixMillisError::to_json(Self) -> @json.Json
 pub fn UnixMillisError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror ViewCountError {
+  NegativeViewCount(Int32)
+}
+pub fn ViewCountError::equal(Self, Self) -> Bool
+pub fn ViewCountError::not_equal(Self, Self) -> Bool
+pub fn ViewCountError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror WorkspaceIdError {
   InvalidWorkspaceId(text~ : String, rule~ : UrnRule)
@@ -245,6 +301,20 @@ pub fn WorkspaceSetError::to_json(Self) -> @json.Json
 pub fn WorkspaceSetError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ActivityMonitorSnapshot {
+  current_instance : InstanceName
+  servers : ReadOnlyArray[RunningInstanceEntry]
+  clients : ReadOnlyArray[ConnectedClientEntry]
+}
+pub fn ActivityMonitorSnapshot::equal(Self, Self) -> Bool
+pub fn ActivityMonitorSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ActivityMonitorSnapshot::not_equal(Self, Self) -> Bool
+pub fn ActivityMonitorSnapshot::to_json(Self) -> @json.Json
+pub fn ActivityMonitorSnapshot::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ActivityMonitorSnapshot
+pub impl @json.ToJson for ActivityMonitorSnapshot
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type AdapterId
 pub fn AdapterId::AdapterId(String) -> Self raise AdapterIdError
@@ -488,6 +558,17 @@ pub impl Show for ConfigOrigin
 pub impl @json.FromJson for ConfigOrigin
 pub impl @json.ToJson for ConfigOrigin
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ConnectedClientEntry {
+  id : String
+  surface : Surface
+}
+pub fn ConnectedClientEntry::equal(Self, Self) -> Bool
+pub fn ConnectedClientEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConnectedClientEntry::not_equal(Self, Self) -> Bool
+pub fn ConnectedClientEntry::to_json(Self) -> @json.Json
+pub fn ConnectedClientEntry::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct CreateWorkspace {
   project : ProjectId
@@ -512,6 +593,153 @@ pub fn DeleteWorkspace::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn DeleteWorkspace::not_equal(Self, Self) -> Bool
 pub fn DeleteWorkspace::to_json(Self) -> @json.Json
 pub fn DeleteWorkspace::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type DiagnosticCapacity
+pub fn DiagnosticCapacity::DiagnosticCapacity(Int32) -> Self raise DiagnosticCapacityError
+pub fn DiagnosticCapacity::compare(Self, Self) -> Int32
+pub fn DiagnosticCapacity::default() -> Self
+pub fn DiagnosticCapacity::equal(Self, Self) -> Bool
+pub fn DiagnosticCapacity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticCapacity::hash(Self) -> Int32
+pub fn DiagnosticCapacity::hash_combine(Self, Hasher) -> Unit
+pub fn DiagnosticCapacity::not_equal(Self, Self) -> Bool
+pub fn DiagnosticCapacity::op_ge(Self, Self) -> Bool
+pub fn DiagnosticCapacity::op_gt(Self, Self) -> Bool
+pub fn DiagnosticCapacity::op_le(Self, Self) -> Bool
+pub fn DiagnosticCapacity::op_lt(Self, Self) -> Bool
+pub fn DiagnosticCapacity::to_int(Self) -> Int32
+pub fn DiagnosticCapacity::to_json(Self) -> @json.Json
+pub fn DiagnosticCapacity::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticCapacity
+pub impl @json.ToJson for DiagnosticCapacity
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type DiagnosticDuration
+pub fn DiagnosticDuration::DiagnosticDuration(Int32) -> Self raise DiagnosticDurationError
+pub fn DiagnosticDuration::compare(Self, Self) -> Int32
+pub fn DiagnosticDuration::equal(Self, Self) -> Bool
+pub fn DiagnosticDuration::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticDuration::hash(Self) -> Int32
+pub fn DiagnosticDuration::hash_combine(Self, Hasher) -> Unit
+pub fn DiagnosticDuration::not_equal(Self, Self) -> Bool
+pub fn DiagnosticDuration::of_elapsed(Int64) -> Self
+pub fn DiagnosticDuration::op_ge(Self, Self) -> Bool
+pub fn DiagnosticDuration::op_gt(Self, Self) -> Bool
+pub fn DiagnosticDuration::op_le(Self, Self) -> Bool
+pub fn DiagnosticDuration::op_lt(Self, Self) -> Bool
+pub fn DiagnosticDuration::to_int(Self) -> Int32
+pub fn DiagnosticDuration::to_json(Self) -> @json.Json
+pub fn DiagnosticDuration::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticDuration
+pub impl @json.ToJson for DiagnosticDuration
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiagnosticEntry {
+  id : DiagnosticId
+  timestamp_ms : UnixMillis
+  source : DiagnosticSource
+  severity : DiagnosticSeverity
+  name : DiagnosticName
+  summary : String
+  duration_ms : DiagnosticDuration?
+  ok : Bool
+}
+pub fn DiagnosticEntry::equal(Self, Self) -> Bool
+pub fn DiagnosticEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticEntry::not_equal(Self, Self) -> Bool
+pub fn DiagnosticEntry::to_json(Self) -> @json.Json
+pub fn DiagnosticEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticEntry
+pub impl @json.ToJson for DiagnosticEntry
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type DiagnosticId
+pub fn DiagnosticId::DiagnosticId(Int64) -> Self raise DiagnosticIdError
+pub fn DiagnosticId::compare(Self, Self) -> Int32
+pub fn DiagnosticId::equal(Self, Self) -> Bool
+pub fn DiagnosticId::first() -> Self
+pub fn DiagnosticId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticId::hash(Self) -> Int32
+pub fn DiagnosticId::hash_combine(Self, Hasher) -> Unit
+pub fn DiagnosticId::next(Self) -> Self
+pub fn DiagnosticId::not_equal(Self, Self) -> Bool
+pub fn DiagnosticId::op_ge(Self, Self) -> Bool
+pub fn DiagnosticId::op_gt(Self, Self) -> Bool
+pub fn DiagnosticId::op_le(Self, Self) -> Bool
+pub fn DiagnosticId::op_lt(Self, Self) -> Bool
+pub fn DiagnosticId::to_int64(Self) -> Int64
+pub fn DiagnosticId::to_json(Self) -> @json.Json
+pub fn DiagnosticId::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticId
+pub impl @json.ToJson for DiagnosticId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type DiagnosticName
+pub fn DiagnosticName::DiagnosticName(String) -> Self raise DiagnosticNameError
+pub fn DiagnosticName::as_str(Self) -> String
+pub fn DiagnosticName::compare(Self, Self) -> Int32
+pub fn DiagnosticName::equal(Self, Self) -> Bool
+pub fn DiagnosticName::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticName::hash(Self) -> Int32
+pub fn DiagnosticName::hash_combine(Self, Hasher) -> Unit
+pub fn DiagnosticName::not_equal(Self, Self) -> Bool
+pub fn DiagnosticName::op_ge(Self, Self) -> Bool
+pub fn DiagnosticName::op_gt(Self, Self) -> Bool
+pub fn DiagnosticName::op_le(Self, Self) -> Bool
+pub fn DiagnosticName::op_lt(Self, Self) -> Bool
+pub fn DiagnosticName::sanitized(String, fallback? : String) -> Self
+pub fn DiagnosticName::to_json(Self) -> @json.Json
+pub fn DiagnosticName::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticName
+pub impl @json.ToJson for DiagnosticName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticSeverity {
+  Info
+  Warn
+  Error
+}
+pub fn DiagnosticSeverity::equal(Self, Self) -> Bool
+pub fn DiagnosticSeverity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticSeverity::not_equal(Self, Self) -> Bool
+pub fn DiagnosticSeverity::to_json(Self) -> @json.Json
+pub fn DiagnosticSeverity::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticSeverity
+pub impl @json.ToJson for DiagnosticSeverity
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticSource {
+  ServerLifecycle
+  RpcCommand
+  ServerEvent
+  AuthSession
+  ClientAction
+  ClientConnection
+}
+pub fn DiagnosticSource::equal(Self, Self) -> Bool
+pub fn DiagnosticSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticSource::not_equal(Self, Self) -> Bool
+pub fn DiagnosticSource::to_json(Self) -> @json.Json
+pub fn DiagnosticSource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticSource
+pub impl @json.ToJson for DiagnosticSource
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiagnosticsSnapshot {
+  instance : InstanceName
+  version : @mission-control-contracts.Version
+  active_views : ViewCount
+  capacity : DiagnosticCapacity
+  entries : ReadOnlyArray[DiagnosticEntry]
+}
+pub fn DiagnosticsSnapshot::equal(Self, Self) -> Bool
+pub fn DiagnosticsSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiagnosticsSnapshot::not_equal(Self, Self) -> Bool
+pub fn DiagnosticsSnapshot::to_json(Self) -> @json.Json
+pub fn DiagnosticsSnapshot::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DiagnosticsSnapshot
+pub impl @json.ToJson for DiagnosticsSnapshot
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DictionaryTermKind {
@@ -626,6 +854,42 @@ pub fn InstanceNameRule::to_json(Self) -> @json.Json
 pub fn InstanceNameRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for InstanceNameRule
 pub impl @json.ToJson for InstanceNameRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstanceRuntimeState {
+  Running(version~ : @mission-control-contracts.Version, address~ : String, total_views~ : ViewCount, browser_views~ : ViewCount, desktop_views~ : ViewCount)
+  Silent
+  NewerFormat(Int32)
+}
+pub fn InstanceRuntimeState::equal(Self, Self) -> Bool
+pub fn InstanceRuntimeState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InstanceRuntimeState::not_equal(Self, Self) -> Bool
+pub fn InstanceRuntimeState::to_json(Self) -> @json.Json
+pub fn InstanceRuntimeState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for InstanceRuntimeState
+pub impl @json.ToJson for InstanceRuntimeState
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct LaunchInstanceLinkRequest {
+  instance : InstanceName
+}
+pub fn LaunchInstanceLinkRequest::equal(Self, Self) -> Bool
+pub fn LaunchInstanceLinkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LaunchInstanceLinkRequest::not_equal(Self, Self) -> Bool
+pub fn LaunchInstanceLinkRequest::to_json(Self) -> @json.Json
+pub fn LaunchInstanceLinkRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct LaunchInstanceLinkResult {
+  instance : InstanceName
+  url : String
+}
+pub fn LaunchInstanceLinkResult::equal(Self, Self) -> Bool
+pub fn LaunchInstanceLinkResult::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LaunchInstanceLinkResult::not_equal(Self, Self) -> Bool
+pub fn LaunchInstanceLinkResult::to_json(Self) -> @json.Json
+pub fn LaunchInstanceLinkResult::to_repr(Self) -> @debug.Repr
+pub impl @debug.Debug for LaunchInstanceLinkResult
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type LineName
@@ -967,6 +1231,18 @@ pub impl @json.FromJson for RevisionIdRule
 pub impl @json.ToJson for RevisionIdRule
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RunningInstanceEntry {
+  instance : InstanceName
+  is_current : Bool
+  state : InstanceRuntimeState
+}
+pub fn RunningInstanceEntry::equal(Self, Self) -> Bool
+pub fn RunningInstanceEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RunningInstanceEntry::not_equal(Self, Self) -> Bool
+pub fn RunningInstanceEntry::to_json(Self) -> @json.Json
+pub fn RunningInstanceEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SaveWorkspaceWorkflow {
   workspace : WorkspaceRef
   preset : String
@@ -1115,6 +1391,28 @@ pub impl @json.FromJson for SourceRole
 pub impl @json.ToJson for SourceRole
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StopInstanceRequest {
+  instance : InstanceName
+}
+pub fn StopInstanceRequest::equal(Self, Self) -> Bool
+pub fn StopInstanceRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StopInstanceRequest::not_equal(Self, Self) -> Bool
+pub fn StopInstanceRequest::to_json(Self) -> @json.Json
+pub fn StopInstanceRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StopInstanceResult {
+  instance : InstanceName
+  stopped : Bool
+  message : String
+}
+pub fn StopInstanceResult::equal(Self, Self) -> Bool
+pub fn StopInstanceResult::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StopInstanceResult::not_equal(Self, Self) -> Bool
+pub fn StopInstanceResult::to_json(Self) -> @json.Json
+pub fn StopInstanceResult::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Stopping {
 }
 pub fn Stopping::equal(Self, Self) -> Bool
@@ -1259,6 +1557,7 @@ pub fn UnixMillis::equal(Self, Self) -> Bool
 pub fn UnixMillis::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn UnixMillis::hash(Self) -> Int32
 pub fn UnixMillis::hash_combine(Self, Hasher) -> Unit
+pub fn UnixMillis::next(Self) -> Self
 pub fn UnixMillis::not_equal(Self, Self) -> Bool
 pub fn UnixMillis::op_ge(Self, Self) -> Bool
 pub fn UnixMillis::op_gt(Self, Self) -> Bool
@@ -1267,6 +1566,7 @@ pub fn UnixMillis::op_lt(Self, Self) -> Bool
 pub fn UnixMillis::to_int64(Self) -> Int64
 pub fn UnixMillis::to_json(Self) -> @json.Json
 pub fn UnixMillis::to_repr(Self) -> @debug.Repr
+pub fn UnixMillis::zero() -> Self
 pub impl @json.FromJson for UnixMillis
 pub impl @json.ToJson for UnixMillis
 
@@ -1284,6 +1584,26 @@ pub fn UrnRule::to_json(Self) -> @json.Json
 pub fn UrnRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for UrnRule
 pub impl @json.ToJson for UrnRule
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type ViewCount
+pub fn ViewCount::ViewCount(Int32) -> Self raise ViewCountError
+pub fn ViewCount::compare(Self, Self) -> Int32
+pub fn ViewCount::equal(Self, Self) -> Bool
+pub fn ViewCount::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ViewCount::hash(Self) -> Int32
+pub fn ViewCount::hash_combine(Self, Hasher) -> Unit
+pub fn ViewCount::not_equal(Self, Self) -> Bool
+pub fn ViewCount::op_ge(Self, Self) -> Bool
+pub fn ViewCount::op_gt(Self, Self) -> Bool
+pub fn ViewCount::op_le(Self, Self) -> Bool
+pub fn ViewCount::op_lt(Self, Self) -> Bool
+pub fn ViewCount::to_int(Self) -> Int32
+pub fn ViewCount::to_json(Self) -> @json.Json
+pub fn ViewCount::to_repr(Self) -> @debug.Repr
+pub fn ViewCount::zero() -> Self
+pub impl @json.FromJson for ViewCount
+pub impl @json.ToJson for ViewCount
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WireArtifactRole {

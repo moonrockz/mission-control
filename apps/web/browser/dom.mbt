@@ -2,6 +2,20 @@
 // dialog, navigation, and token redemption adapters.
 
 ///|
+/// Current browser wall-clock time in milliseconds since the Unix epoch.
+extern "js" fn wall_clock_millis_js() -> Double =
+  #| () => Date.now()
+
+///|
+/// Current browser wall-clock time as `@app.UnixMillis`.
+pub fn now_millis() -> @app.UnixMillis {
+  let ms = wall_clock_millis_js().to_int64()
+  @app.UnixMillis(if ms < 0L { 0L } else { ms }) catch {
+    _ => @app.UnixMillis::zero()
+  }
+}
+
+///|
 /// The HTTP origin of the loaded page (e.g. `http://127.0.0.1:3090`).
 pub extern "js" fn page_origin() -> String =
   #| () => (typeof location !== "undefined" ? location.origin : "")
@@ -178,6 +192,34 @@ pub fn navigate_to_local_url_cmd(url : @state.LocalLaunchUrl) -> @cmd.Cmd {
 }
 
 ///|
+/// Opens a validated local loopback Mission Control URL in a new browser tab,
+/// severing `window.opener` while accurately detecting popup blocking.
+/// Returns `true` when the tab opened, or `false` if blocked by a popup blocker.
+extern "js" fn open_local_tab_js(url : String) -> Bool =
+  #| (url) => {
+  #|   if (typeof window === "undefined" || typeof window.open !== "function") return false;
+  #|   const opened = window.open(url, "_blank");
+  #|   if (!opened) return false;
+  #|   try { opened.opener = null; } catch {}
+  #|   return true;
+  #| }
+
+///|
+/// Opens a validated `@state.LocalLaunchUrl` in a new browser tab and emits
+/// `InstanceTabBlocked` if the browser's popup blocker prevented opening it.
+pub fn open_local_tab_cmd(
+  instance : @app.InstanceName,
+  url : @state.LocalLaunchUrl,
+  emit : @cmd.Emit[@state.Msg],
+) -> @cmd.Cmd {
+  @cmd.custom_cmd(scheduler => {
+    if !open_local_tab_js(url.as_str()) {
+      scheduler.add(emit(@state.InstanceTabBlocked(instance, url)))
+    }
+  })
+}
+
+///|
 /// Post-render command that focuses an element by DOM ID.
 pub fn focus_element_cmd(id : String) -> @cmd.Cmd {
   @cmd.custom_cmd(_ => focus_element_js(id), kind=@cmd.after_render)
@@ -230,4 +272,124 @@ pub fn push_hash_cmd(hash : String) -> @cmd.Cmd {
 /// Replaces the current URL hash fragment without adding a history entry.
 pub fn replace_hash_cmd(hash : String) -> @cmd.Cmd {
   @nav.replace_url(hash)
+}
+
+///|
+extern "js" fn bind_sidebar_hover_js(
+  hover_active : Bool,
+  on_show : (String, String, String, Int32, Int32) -> Unit,
+  on_clear : () -> Unit,
+) -> Unit =
+  #| (hoverActive, onShow, onClear) => {
+  #|   if (typeof document === "undefined") return;
+  #|   const nodes = document.querySelectorAll('[data-mc-sidebar-hover="true"]');
+  #|   for (const el of nodes) {
+  #|     if (!hoverActive) {
+  #|       el._mcLastHover = "";
+  #|     }
+  #|     if (el._mcHoverBound) continue;
+  #|     el._mcHoverBound = true;
+  #|     el._mcLastHover = "";
+  #|     const clear = () => {
+  #|       if (el._mcLastHover) {
+  #|         el._mcLastHover = "";
+  #|         onClear();
+  #|       }
+  #|     };
+  #|     const showFor = (target) => {
+  #|       const wrap = target && target.closest ? target.closest("[data-hover-kind]") : null;
+  #|       if (!wrap || !el.contains(wrap)) {
+  #|         clear();
+  #|         return;
+  #|       }
+  #|       const kind = wrap.dataset.hoverKind || "";
+  #|       const projectId = wrap.dataset.projectId || "";
+  #|       const workspaceId = wrap.dataset.workspaceId || "";
+  #|       const cardRect = wrap.getBoundingClientRect();
+  #|       const aside = wrap.closest("[data-sidebar], aside") || el;
+  #|       const asideRect = aside.getBoundingClientRect();
+  #|       const maxLeft = Math.max(12, window.innerWidth - 336);
+  #|       const left = Math.max(12, Math.min(Math.round(asideRect.right + 8), maxLeft));
+  #|       const maxTop = Math.max(12, window.innerHeight - 250);
+  #|       const top = Math.max(12, Math.min(Math.round(cardRect.top), maxTop));
+  #|       const key = `${kind}|${projectId}|${workspaceId}|${top}|${left}`;
+  #|       if (el._mcLastHover === key) return;
+  #|       el._mcLastHover = key;
+  #|       onShow(kind, projectId, workspaceId, top, left);
+  #|     };
+  #|     el.addEventListener("pointerover", (e) => showFor(e.target));
+  #|     el.addEventListener("focusin", (e) => showFor(e.target));
+  #|     el.addEventListener("pointerleave", () => clear());
+  #|     el.addEventListener("focusout", (e) => {
+  #|       if (!e.relatedTarget || !el.contains(e.relatedTarget)) clear();
+  #|     });
+  #|     const scroller = el.closest('[data-slot="sidebar-content"], .mc-review-packet-body') || el;
+  #|     scroller.addEventListener("scroll", () => clear(), { passive: true });
+  #|   }
+  #| }
+
+///|
+fn parse_non_neg_index(text : String) -> Int32? {
+  if text.is_empty() {
+    return None
+  }
+  let mut acc = 0
+  for c in text {
+    if c < '0' || c > '9' {
+      return None
+    }
+    acc = acc * 10 + (c.to_int() - '0'.to_int())
+  }
+  Some(acc)
+}
+
+///|
+/// Post-render command binding delegated hover/focus viewport measurements for
+/// primary sidebar and Reading Packet cards so the floating detail popover
+/// renders outside scroll containers without clipping. Synchronizes cached
+/// hover state when `hover_active` is `false` (e.g. after Escape or dismissal).
+pub fn sync_sidebar_hover_cmd(
+  emit : @cmd.Emit[@state.Msg],
+  hover_active~ : Bool = false,
+) -> @cmd.Cmd {
+  @cmd.custom_cmd(
+    scheduler => {
+      bind_sidebar_hover_js(
+        hover_active,
+        (kind, project_raw, workspace_raw, top_px, left_px) => {
+          let target : @state.SidebarHoverTarget? = match kind {
+            "project" =>
+              Some(@state.HoveredProject(@app.ProjectId(project_raw))) catch {
+                _ => None
+              }
+            "workspace" =>
+              Some(
+                @state.HoveredWorkspace(
+                  @app.ProjectId(project_raw),
+                  @app.WorkspaceId(workspace_raw),
+                ),
+              ) catch {
+                _ => None
+              }
+            "packet_doc" =>
+              parse_non_neg_index(project_raw).map(idx => {
+                @state.HoveredPacketDoc(idx)
+              })
+            "main_spec" =>
+              parse_non_neg_index(project_raw).map(idx => {
+                @state.HoveredMainSpec(idx)
+              })
+            _ => None
+          }
+          if target is Some(t) {
+            scheduler.add(
+              emit(@state.SidebarHoverShown({ target: t, top_px, left_px, })),
+            )
+          }
+        },
+        () => scheduler.add(emit(@state.SidebarHoverCleared)),
+      )
+    },
+    kind=@cmd.after_render,
+  )
 }

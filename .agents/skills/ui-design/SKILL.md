@@ -19,6 +19,7 @@ Read on demand before designing or editing UI code:
 | Rabbita TEA patterns, `@rui` components, event types, post-render hooks, and pitfalls | `.agents/skills/ui-design/references/rabbita-rui-guide.md` |
 | Keyboard navigation, ARIA roles, `<dialog>` focus traps, focus recovery, and mobile sheets | `.agents/skills/ui-design/references/accessibility-and-focus.md` |
 | Reusable SVG icons (`apps/web/assets`), CSS theme tokens (`apps/web/theme`), WCAG AA contrast, and `@rui` style overrides | `.agents/skills/ui-design/references/svg-and-styling.md` |
+| Choosing Strict, opt-in Focused, or opt-in Rapid Prototyping test scopes, inner-loop filters, and browser/bundle verification gates | `.agents/skills/test-director/SKILL.md` |
 
 ## Design & implementation workflow
 

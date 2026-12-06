@@ -72,6 +72,31 @@ pub async fn RunningServer::views(
 }
 
 ///|
+/// Total, browser, and desktop view counts reported by `/control/status`.
+/// Falls back to `(total, 0, 0)` when talking to a server that only reports `views`.
+async fn RunningServer::view_counts(
+  self : RunningServer,
+) -> (Int32, Int32, Int32) raise ServerCallError {
+  let answer = self.send(Get, "/control/status", answer_limit)
+  let total = self.views_of(answer)
+  let (browser, desktop) = match answer.success() {
+    Object(map) => {
+      let b : Int32 = match map.get("browser_views") {
+        Some(v) => @json.from_json(v) catch { _ => 0 }
+        None => 0
+      }
+      let d : Int32 = match map.get("desktop_views") {
+        Some(v) => @json.from_json(v) catch { _ => 0 }
+        None => 0
+      }
+      (b, d)
+    }
+    _ => (0, 0)
+  }
+  (total, browser, desktop)
+}
+
+///|
 /// Asks for a link that opens the UI, with the project when there is one. The link
 /// gives access to the server for 10 minutes, so show it only to the user.
 pub async fn RunningServer::link(

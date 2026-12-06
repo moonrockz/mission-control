@@ -90,7 +90,25 @@ pub(all) enum Icon {
   Copy
   Check
   Maximize
+  Minimize
   ExternalLink
+  Activity
+  Pause
+  Play
+  Refresh
+  Trash
+  Pencil
+  RotateCcw
+  Pin
+  Terminal
+  Shield
+  BookOpen
+  Database
+  FileText
+  Wrench
+  LayoutGrid
+  List
+  Columns
 }
 pub fn Icon::all() -> ReadOnlyArray[Self]
 pub fn Icon::equal(Self, Self) -> Bool
@@ -140,27 +158,45 @@ pub fn IconSpec::to_repr(Self) -> @debug.Repr
 pub fn IconSpec::view_box(Self) -> String
 
 pub struct IconsFixture {
+  pin_svg : String
   sun_svg : String
   copy_svg : String
   link_svg : String
+  list_svg : String
   menu_svg : String
   moon_svg : String
+  play_svg : String
   plus_svg : String
   repo_svg : String
   check_svg : String
   close_svg : String
+  pause_svg : String
   power_svg : String
+  trash_svg : String
   branch_svg : String
   commit_svg : String
   folder_svg : String
   layers_svg : String
+  pencil_svg : String
   search_svg : String
+  shield_svg : String
+  wrench_svg : String
+  columns_svg : String
   monitor_svg : String
+  refresh_svg : String
   warning_svg : String
+  activity_svg : String
+  database_svg : String
   maximize_svg : String
+  minimize_svg : String
   settings_svg : String
+  terminal_svg : String
+  book_open_svg : String
+  file_text_svg : String
   wrap_text_svg : String
   chevron_up_svg : String
+  rotate_ccw_svg : String
+  layout_grid_svg : String
   chevron_down_svg : String
   chevron_left_svg : String
   chevron_right_svg : String

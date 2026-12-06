@@ -1297,5 +1297,254 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   const purposeImg = purposeCard.locator('.mc-diagram-card[data-diagram-kind="mermaid"] img.mc-diagram-img');
   await expect(purposeImg).toBeVisible();
   await expect.poll(async () => purposeImg.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
-  await expect(canvas.locator(".mc-delta-block", { hasText: "Validate amount" })).toBeVisible();
+  const reqCard = canvas.locator(".mc-spec-req", { hasText: "Validate amount" });
+  await expect(reqCard).toBeVisible();
+  await expect(reqCard.locator(".mc-spec-req-num")).toHaveText("R1");
+  await expect(reqCard.locator(".mc-ears-modal")).toContainText("SHALL");
+
+  // Plan -> Specifications exposes Cards, Grid, and Panels (1/2/3) with domain glyphs.
+  await page.getByRole("tab", { name: "Switch to Plan" }).click();
+  await page.getByRole("button", { name: "Specifications", exact: true }).click();
+  await expect(page.locator(".mc-spec-small-card").first()).toBeVisible();
+  await page.locator('[aria-label="Specifications layout"]').getByRole("button", { name: "Grid", exact: true }).click();
+  await expect(page.locator(".mc-specs-table")).toBeVisible();
+  await page.locator('[aria-label="Specifications layout"]').getByRole("button", { name: "Panels", exact: true }).click();
+  await expect(page.locator(".mc-spec-panel-card").first()).toBeVisible();
+  await page.locator('[aria-label="Visible specification panel columns"]').getByRole("button", { name: "3 columns" }).click();
+  await expect(page.locator(".mc-specs-panels.cols-3")).toBeVisible();
+});
+
+test("Diagnostics Monitor streams live server RPCs and client actions, filters errors, pauses/resumes, and redacts credentials", async ({ page, machine }) => {
+  const link = machine.link("diag-demo");
+  const projId = machine.projectId("diag-demo");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "diag-demo");
+
+  // Issue a real 8-digit access code so auth diagnostics are recorded without leaking the secret.
+  const issuedCode = machine.run("token", "--no-copy");
+  expect(issuedCode).toMatch(/^\d{4}-\d{4}$/);
+  const issuedDigits = issuedCode.replace("-", "");
+
+  // Open Diagnostics Monitor from the status bar.
+  const trigger = page.locator("#mc-diagnostics-trigger");
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  const drawer = page.getByRole("region", { name: "Diagnostics Monitor" });
+  await expect(drawer).toBeVisible();
+
+  // Server snapshot RPC entries (e.g., list_projects) and auth event are visible.
+  await expect(drawer.locator(".mc-diag-row", { hasText: "list_projects" }).first()).toBeVisible();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "code_issued" }).first()).toBeVisible();
+
+  // Trigger a live client action (switch to Build) and verify it appears.
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "Switch to Build" }).first()).toBeVisible();
+
+  // Trigger a refused RPC error (Add project with non-existent path) and verify Errors filter & status badge.
+  await page.getByRole("button", { name: "Add project…" }).click();
+  const addDialog = page.getByRole("dialog", { name: "Add a project" });
+  await addDialog.getByRole("textbox", { name: "Folder path" }).fill("/nonexistent/mc-diag-missing-folder");
+  await addDialog.getByRole("button", { name: "Add project", exact: true }).click();
+  await expect(addDialog.locator("#add-path-error")).toBeVisible();
+  await addDialog.getByRole("button", { name: "Cancel" }).click();
+
+  await expect(trigger.locator(".mc-diag-error-badge")).toBeVisible();
+  await drawer.getByRole("button", { name: "Errors", exact: true }).click();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "add_project" }).first()).toBeVisible();
+  await drawer.getByRole("button", { name: "All", exact: true }).click();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "list_projects" }).first()).toBeVisible();
+
+  // Pause freezes visible rows while new actions still buffer underneath until Resume.
+  await drawer.locator("#mc-diag-pause").click();
+  await expect(drawer.getByText("Paused", { exact: true })).toBeVisible();
+  const pausedCount = await drawer.locator(".mc-diag-row").count();
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await expect(drawer.locator(".mc-diag-row")).toHaveCount(pausedCount);
+  await drawer.locator("#mc-diag-pause").click();
+  await expect(drawer.locator(".mc-diag-row", { hasText: "Switch to Review" }).first()).toBeVisible();
+
+  // Confirm raw access code and view key never appear in diagnostic text.
+  const viewKey = await page.evaluate(() => sessionStorage.getItem("mission-control-view-key") || "");
+  const drawerText = await drawer.innerText();
+  expect(drawerText).not.toContain(issuedCode);
+  expect(drawerText).not.toContain(issuedDigits);
+  if (viewKey) {
+    expect(drawerText).not.toContain(viewKey);
+  }
+
+  // Escape closes the Diagnostics drawer, and Command Palette can toggle it back open.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  const paletteDialog = page.getByRole("dialog", { name: "Command palette" });
+  await paletteDialog.getByRole("combobox").fill("diagnostics");
+  await page.keyboard.press("Enter");
+  await expect(drawer).toBeVisible();
+
+  // Maximize & restore Diagnostics drawer.
+  await drawer.locator("#mc-diag-maximize").click();
+  await expect(drawer).toHaveAttribute("data-maximized", "true");
+  await drawer.locator("#mc-diag-maximize").click();
+  await expect(drawer).toHaveAttribute("data-maximized", "false");
+
+  // Activity Monitor tab lists the current running server with a clickable launch link.
+  await drawer.locator("#mc-diag-tab-activity").click();
+  await expect(drawer.locator(".mc-activity-row.current")).toBeVisible();
+  await expect(drawer.locator(".mc-activity-addr-link").first()).toBeVisible();
+});
+
+test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-action overlay work end to end", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("lifecycle-demo");
+  const trackedFile = path.join(repo, "README.md");
+  fs.writeFileSync(trackedFile, "# Lifecycle Demo\n");
+  const { execFileSync } = require("node:child_process");
+  execFileSync("git", ["add", "README.md"], { cwd: repo });
+  execFileSync("git", ["commit", "-m", "Add README"], { cwd: repo });
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("lifecycle-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "lifecycle-demo");
+
+  // Hover over the Git project card -> floating detail popover appears to the right of sidebar + quick actions reveal.
+  const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
+  const projWrap = sidebar.locator('.mc-card-wrap[data-hover-kind="project"]').first();
+  await projWrap.hover();
+  const popover = page.locator("#mc-sidebar-hover-popover");
+  await expect(popover).toBeVisible();
+  await expect(popover).toContainText(repo);
+  const asideBox = await sidebar.boundingBox();
+  const popBox = await popover.boundingBox();
+  expect(popBox.x).toBeGreaterThanOrEqual(asideBox.x + asideBox.width - 2);
+
+  // Create a linked peer worktree from the hover overlay "+" button.
+  const worktreePath = path.join(path.dirname(repo), "lifecycle-demo-ui");
+  const createBtn = projWrap.getByRole("button", { name: "Create worktree workspace…" });
+  await expect(createBtn).toBeVisible();
+  await createBtn.click();
+
+  const dialog = page.getByRole("dialog", { name: "Create worktree workspace" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Worktree folder path" }).fill(worktreePath);
+  await dialog.getByRole("textbox", { name: "Branch name" }).fill("feat/ui-worktree");
+  await dialog.getByRole("button", { name: "Create worktree", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // New peer worktree appears in sidebar and becomes active.
+  const peerWrap = sidebar.locator('.mc-card-wrap[data-hover-kind="workspace"]', { hasText: "feat/ui-worktree" });
+  await expect(peerWrap).toBeVisible();
+  await expect(page.locator(".mc-ws-pill").first()).toContainText("feat/ui-worktree");
+
+  // Default workspace card does NOT expose Delete workspace…
+  const defaultWrap = sidebar.locator('.mc-card-wrap[data-hover-kind="workspace"]').filter({ hasNotText: "feat/ui-worktree" }).first();
+  await defaultWrap.hover();
+  await expect(defaultWrap.getByRole("button", { name: "Delete workspace…" })).toHaveCount(0);
+
+  // Hover peer worktree -> detail popover shows Worktree & path, and Rename updates the branch.
+  await peerWrap.hover();
+  await expect(popover).toBeVisible();
+  await expect(popover).toContainText(worktreePath);
+  await peerWrap.getByRole("button", { name: "Rename workspace branch…" }).click();
+  const renameDialog = page.getByRole("dialog", { name: "Rename workspace branch" });
+  await expect(renameDialog).toBeVisible();
+  await renameDialog.getByRole("textbox", { name: "New branch name" }).fill("feat/ui-renamed");
+  await renameDialog.getByRole("button", { name: "Rename branch", exact: true }).click();
+  await expect(renameDialog).toHaveCount(0);
+  await expect(page.locator(".mc-ws-pill").first()).toContainText("feat/ui-renamed");
+
+  // Dirty the peer worktree, open Reset workspace… via Command Palette -> non-hard refused -> hard reset succeeds.
+  const peerReadme = path.join(worktreePath, "README.md");
+  fs.writeFileSync(peerReadme, "# Dirty local edit\n");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  const pal = page.getByRole("dialog", { name: "Command palette" });
+  await pal.getByRole("combobox").fill("reset workspace");
+  await page.keyboard.press("Enter");
+  const resetDialog = page.getByRole("dialog", { name: "Reset workspace" });
+  await expect(resetDialog).toBeVisible();
+  await resetDialog.getByRole("button", { name: "Reset workspace", exact: true }).click();
+  await expect(resetDialog.locator("#ws-lifecycle-error")).toBeVisible();
+  await resetDialog.getByRole("checkbox", { name: /Hard reset/ }).check();
+  await resetDialog.getByRole("button", { name: "Hard reset workspace", exact: true }).click();
+  await expect(resetDialog).toHaveCount(0);
+  expect(fs.readFileSync(peerReadme, "utf8")).toBe("# Lifecycle Demo\n");
+
+  // Delete the non-default peer worktree from its hover overlay -> switches back to default workspace.
+  const renamedWrap = sidebar.locator('.mc-card-wrap[data-hover-kind="workspace"]', { hasText: "feat/ui-renamed" });
+  await renamedWrap.hover();
+  await renamedWrap.getByRole("button", { name: "Delete workspace…" }).click();
+  const deleteDialog = page.getByRole("dialog", { name: "Delete workspace" });
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog.getByRole("button", { name: "Delete workspace", exact: true }).click();
+  await expect(deleteDialog).toHaveCount(0);
+  await expect(renamedWrap).toHaveCount(0);
+  await expect(page.locator(".mc-ws-pill").first()).not.toContainText("feat/ui-renamed");
+});
+
+test("clicking live OpenSpec changes in Plan and Build opens Change & Gate Inspector and jumps to Review with Back history", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("live-nav-demo");
+  const changeDir = path.join(repo, "openspec", "changes", "add-live-nav");
+  fs.mkdirSync(changeDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    "# Live Navigation Proposal\n\nVerify clicking changes opens the live Change & Gate Inspector.\n",
+  );
+  fs.writeFileSync(
+    path.join(changeDir, "design.md"),
+    "# Live Navigation Design\n\nUNIQUE_DESIGN_SENTINEL_CONTENT for jumping straight to design.md.\n",
+  );
+  fs.writeFileSync(
+    path.join(changeDir, "tasks.md"),
+    "# Tasks\n\n- [x] 1.1 Wire live inspector\n- [ ] 1.2 Add E2E check\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("live-nav-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "live-nav-demo");
+
+  // Plan Board: clicking the live change card opens the Change & Gate Inspector.
+  const card = page.locator(".mc-zen-card", { hasText: "Live Navigation Proposal" });
+  await expect(card).toBeVisible();
+  const cardId = await card.getAttribute("id");
+  await card.click();
+
+  const inspector = page.getByRole("complementary", { name: "Change and gate inspector" });
+  await expect(inspector).toBeVisible();
+  await expect(inspector).toContainText("Live Navigation Proposal");
+  await expect(inspector).toContainText("Rego Transition Gates");
+  await expect(inspector).toContainText("1/2 complete");
+
+  // Escape dismisses the inspector and returns focus to the triggering card.
+  await page.keyboard.press("Escape");
+  await expect(inspector).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? "")).toBe(cardId);
+
+  // Re-clicking the same already-selected card re-opens the inspector.
+  await card.click();
+  await expect(inspector).toBeVisible();
+
+  // Clicking Design inside the inspector jumps directly to Review at design.md with Back history.
+  await inspector.getByRole("button", { name: /Design/ }).click();
+  await expect(inspector).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("main")).toContainText("UNIQUE_DESIGN_SENTINEL_CONTENT");
+
+  // Back returns cleanly to Plan.
+  await page.getByRole("button", { name: "Navigate Back" }).click();
+  await expect(page.getByRole("tab", { name: "Switch to Plan" })).toHaveAttribute("aria-selected", "true");
+
+  // Build pipeline row also opens the live inspector and jumps to Review via primary button.
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
+  const pipeRow = page.locator(".mc-pipe-row", { hasText: "Live Navigation Proposal" });
+  await expect(pipeRow).toBeVisible();
+  await pipeRow.click();
+  await expect(inspector).toBeVisible();
+  await inspector.getByRole("button", { name: "Open Reading & Review Packet →" }).click();
+  await expect(inspector).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("main")).toContainText("Verify clicking changes opens the live Change & Gate Inspector.");
 });

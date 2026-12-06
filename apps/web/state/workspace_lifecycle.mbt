@@ -1,0 +1,363 @@
+// Pure workspace lifecycle modal dialog state machine and primary sidebar hover
+// detail popover state (workspace-lifecycle-ui: UI-1, UI-2, UI-3).
+
+///|
+/// Phase of a workspace lifecycle modal dialog (`WsEditing`, `WsSubmitting(request_id)`,
+/// or `WsRefused`). Carrying the monotonic `request_id` ensures stale replies from
+/// a cancelled submission never close or overwrite a subsequently opened dialog.
+#derive(Eq, Debug)
+pub(all) enum WorkspaceDialogPhase {
+  WsEditing
+  WsSubmitting(Int64)
+  WsRefused(String)
+}
+
+///|
+pub extend WorkspaceDialogPhase with Eq::{equal, not_equal}
+
+///|
+pub extend WorkspaceDialogPhase with @debug.Debug::{to_repr}
+
+///|
+/// Discriminated union of the four Git worktree lifecycle modal dialogs.
+#derive(Eq, Debug)
+pub(all) enum WorkspaceDialogKind {
+  CreateWorktree(
+    project~ : @app.Project,
+    path~ : String,
+    branch~ : String,
+    start_point~ : String,
+  )
+  RenameBranch(
+    project~ : @app.Project,
+    workspace~ : @app.Workspace,
+    new_branch~ : String,
+  )
+  ResetWorktree(
+    project~ : @app.Project,
+    workspace~ : @app.Workspace,
+    target~ : String,
+    hard~ : Bool,
+  )
+  DeleteWorktree(
+    project~ : @app.Project,
+    workspace~ : @app.Workspace,
+    force~ : Bool,
+  )
+}
+
+///|
+pub extend WorkspaceDialogKind with Eq::{equal, not_equal}
+
+///|
+pub extend WorkspaceDialogKind with @debug.Debug::{to_repr}
+
+///|
+/// Pure state of the active workspace lifecycle modal dialog.
+#derive(Eq, Debug)
+pub struct WorkspaceDialogState {
+  kind : WorkspaceDialogKind
+  phase : WorkspaceDialogPhase
+}
+
+///|
+pub extend WorkspaceDialogState with Eq::{equal, not_equal}
+
+///|
+pub extend WorkspaceDialogState with @debug.Debug::{to_repr}
+
+///|
+/// Returns the current Git branch name of a workspace when checked out on a branch.
+pub fn workspace_branch_name(workspace : @app.Workspace) -> String {
+  match workspace.position {
+    OnLine(line~, ..) | Unborn(line~) => line.to_string()
+    Detached(..) | Unversioned => ""
+  }
+}
+
+///|
+/// Opens a `CreateWorktree` dialog with clean default fields.
+pub fn WorkspaceDialogState::create(
+  project : @app.Project,
+) -> WorkspaceDialogState {
+  {
+    kind: CreateWorktree(project~, path="", branch="", start_point=""),
+    phase: WsEditing,
+  }
+}
+
+///|
+/// Opens a `RenameBranch` dialog pre-filled with the workspace's active branch.
+pub fn WorkspaceDialogState::rename(
+  project : @app.Project,
+  workspace : @app.Workspace,
+) -> WorkspaceDialogState {
+  {
+    kind: RenameBranch(
+      project~,
+      workspace~,
+      new_branch=workspace_branch_name(workspace),
+    ),
+    phase: WsEditing,
+  }
+}
+
+///|
+/// Opens a `ResetWorktree` dialog with `hard` explicitly defaulting to `false`.
+pub fn WorkspaceDialogState::reset(
+  project : @app.Project,
+  workspace : @app.Workspace,
+) -> WorkspaceDialogState {
+  {
+    kind: ResetWorktree(project~, workspace~, target="", hard=false),
+    phase: WsEditing,
+  }
+}
+
+///|
+/// Opens a `DeleteWorktree` dialog with `force` explicitly defaulting to `false`.
+pub fn WorkspaceDialogState::delete(
+  project : @app.Project,
+  workspace : @app.Workspace,
+) -> WorkspaceDialogState {
+  { kind: DeleteWorktree(project~, workspace~, force=false), phase: WsEditing, }
+}
+
+///|
+/// Updates the target folder path in `CreateWorktree`, ignoring edits while submitting.
+pub fn WorkspaceDialogState::with_path(
+  self : WorkspaceDialogState,
+  path : String,
+) -> WorkspaceDialogState {
+  guard !(self.phase is WsSubmitting(_)) else { self }
+  match self.kind {
+    CreateWorktree(project~, branch~, start_point~, ..) =>
+      {
+        kind: CreateWorktree(project~, path~, branch~, start_point~),
+        phase: WsEditing,
+      }
+    _ => self
+  }
+}
+
+///|
+/// Updates the branch name in `CreateWorktree`, ignoring edits while submitting.
+pub fn WorkspaceDialogState::with_branch(
+  self : WorkspaceDialogState,
+  branch : String,
+) -> WorkspaceDialogState {
+  guard !(self.phase is WsSubmitting(_)) else { self }
+  match self.kind {
+    CreateWorktree(project~, path~, start_point~, ..) =>
+      {
+        kind: CreateWorktree(project~, path~, branch~, start_point~),
+        phase: WsEditing,
+      }
+    _ => self
+  }
+}
+
+///|
+/// Updates the optional start point in `CreateWorktree`, ignoring edits while submitting.
+pub fn WorkspaceDialogState::with_start_point(
+  self : WorkspaceDialogState,
+  start_point : String,
+) -> WorkspaceDialogState {
+  guard !(self.phase is WsSubmitting(_)) else { self }
+  match self.kind {
+    CreateWorktree(project~, path~, branch~, ..) =>
+      {
+        kind: CreateWorktree(project~, path~, branch~, start_point~),
+        phase: WsEditing,
+      }
+    _ => self
+  }
+}
+
+///|
+/// Updates the new branch name in `RenameBranch`, ignoring edits while submitting.
+pub fn WorkspaceDialogState::with_new_branch(
+  self : WorkspaceDialogState,
+  new_branch : String,
+) -> WorkspaceDialogState {
+  guard !(self.phase is WsSubmitting(_)) else { self }
+  match self.kind {
+    RenameBranch(project~, workspace~, ..) =>
+      {
+        kind: RenameBranch(project~, workspace~, new_branch~),
+        phase: WsEditing,
+      }
+    _ => self
+  }
+}
+
+///|
+/// Updates the optional target ref in `ResetWorktree`, ignoring edits while submitting.
+pub fn WorkspaceDialogState::with_target(
+  self : WorkspaceDialogState,
+  target : String,
+) -> WorkspaceDialogState {
+  guard !(self.phase is WsSubmitting(_)) else { self }
+  match self.kind {
+    ResetWorktree(project~, workspace~, hard~, ..) =>
+      {
+        kind: ResetWorktree(project~, workspace~, target~, hard~),
+        phase: WsEditing,
+      }
+    _ => self
+  }
+}
+
+///|
+/// Toggles the `hard` reset opt-in flag in `ResetWorktree`, ignoring edits while submitting.
+pub fn WorkspaceDialogState::with_hard(
+  self : WorkspaceDialogState,
+  hard : Bool,
+) -> WorkspaceDialogState {
+  guard !(self.phase is WsSubmitting(_)) else { self }
+  match self.kind {
+    ResetWorktree(project~, workspace~, target~, ..) =>
+      {
+        kind: ResetWorktree(project~, workspace~, target~, hard~),
+        phase: WsEditing,
+      }
+    _ => self
+  }
+}
+
+///|
+/// Toggles the `force` delete opt-in flag in `DeleteWorktree`, ignoring edits while submitting.
+pub fn WorkspaceDialogState::with_force(
+  self : WorkspaceDialogState,
+  force : Bool,
+) -> WorkspaceDialogState {
+  guard !(self.phase is WsSubmitting(_)) else { self }
+  match self.kind {
+    DeleteWorktree(project~, workspace~, ..) =>
+      { kind: DeleteWorktree(project~, workspace~, force~), phase: WsEditing, }
+    _ => self
+  }
+}
+
+///|
+/// Transitions the dialog to `WsSubmitting(request_id)`.
+pub fn WorkspaceDialogState::submitting(
+  self : WorkspaceDialogState,
+  request_id~ : Int64 = 0L,
+) -> WorkspaceDialogState {
+  { ..self, phase: WsSubmitting(request_id), }
+}
+
+///|
+/// Transitions the dialog to `WsRefused(message)` while preserving every user draft field.
+pub fn WorkspaceDialogState::refused(
+  self : WorkspaceDialogState,
+  message : String,
+) -> WorkspaceDialogState {
+  { ..self, phase: WsRefused(message), }
+}
+
+///|
+/// Validates the current draft and constructs the typed `ServerCall` to send,
+/// or returns a plain-English refusal message if required inputs are missing.
+pub fn WorkspaceDialogState::build_call(
+  self : WorkspaceDialogState,
+  request_id~ : Int64 = 0L,
+) -> Result[ServerCall, String] {
+  match self.kind {
+    CreateWorktree(project~, path~, branch~, start_point~) => {
+      let clean_path = path.trim().to_owned()
+      guard !clean_path.is_empty() else {
+        return Err("Enter a folder path for the new worktree.")
+      }
+      let clean_branch = branch.trim().to_owned()
+      guard !clean_branch.is_empty() else {
+        return Err("Enter a branch name for the new worktree.")
+      }
+      let clean_start = start_point.trim().to_owned()
+      let start_opt : String? = if clean_start.is_empty() {
+        None
+      } else {
+        Some(clean_start)
+      }
+      Ok(
+        CreateWorkspace(request_id, {
+          project: project.id,
+          path: clean_path,
+          branch: clean_branch,
+          start_point: start_opt,
+        }),
+      )
+    }
+    RenameBranch(project~, workspace~, new_branch~) => {
+      let clean_branch = new_branch.trim().to_owned()
+      guard !clean_branch.is_empty() else {
+        return Err("Enter a new branch name.")
+      }
+      Ok(
+        RenameWorkspace(request_id, {
+          workspace: { project: project.id, workspace: workspace.id, },
+          new_branch: clean_branch,
+        }),
+      )
+    }
+    ResetWorktree(project~, workspace~, target~, hard~) => {
+      let clean_target = target.trim().to_owned()
+      let target_opt : String? = if clean_target.is_empty() {
+        None
+      } else {
+        Some(clean_target)
+      }
+      Ok(
+        ResetWorkspace(request_id, {
+          workspace: { project: project.id, workspace: workspace.id, },
+          target: target_opt,
+          hard,
+        }),
+      )
+    }
+    DeleteWorktree(project~, workspace~, force~) =>
+      Ok(
+        DeleteWorkspace(request_id, {
+          workspace: { project: project.id, workspace: workspace.id, },
+          force,
+        }),
+      )
+  }
+}
+
+///|
+/// Identifies which sidebar or Reading Packet card is currently hovered or
+/// focused for the floating detail popover.
+#derive(Eq, Debug)
+pub(all) enum SidebarHoverTarget {
+  HoveredProject(@app.ProjectId)
+  HoveredWorkspace(@app.ProjectId, @app.WorkspaceId)
+  HoveredPacketDoc(Int32)
+  HoveredMainSpec(Int32)
+}
+
+///|
+pub extend SidebarHoverTarget with Eq::{equal, not_equal}
+
+///|
+pub extend SidebarHoverTarget with @debug.Debug::{to_repr}
+
+///|
+/// Viewport-anchored position and identity of the primary sidebar hover detail popover.
+#derive(Eq, Debug)
+pub(all) struct SidebarHoverPopover {
+  target : SidebarHoverTarget
+  top_px : Int32
+  left_px : Int32
+}
+
+///|
+pub extend SidebarHoverPopover with Eq::{equal, not_equal}
+
+///|
+pub extend SidebarHoverPopover with @debug.Debug::{to_repr}
+
+///|
+/// DOM element ID of the primary input inside the workspace lifecycle modal dialog.
+pub let workspace_dialog_primary_input_id : String = "ws-lifecycle-primary-input"

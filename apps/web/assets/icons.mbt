@@ -88,7 +88,25 @@ pub(all) enum Icon {
   Copy
   Check
   Maximize
+  Minimize
   ExternalLink
+  Activity
+  Pause
+  Play
+  Refresh
+  Trash
+  Pencil
+  RotateCcw
+  Pin
+  Terminal
+  Shield
+  BookOpen
+  Database
+  FileText
+  Wrench
+  LayoutGrid
+  List
+  Columns
 }
 
 ///|
@@ -126,7 +144,25 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     Copy,
     Check,
     Maximize,
+    Minimize,
     ExternalLink,
+    Activity,
+    Pause,
+    Play,
+    Refresh,
+    Trash,
+    Pencil,
+    RotateCcw,
+    Pin,
+    Terminal,
+    Shield,
+    BookOpen,
+    Database,
+    FileText,
+    Wrench,
+    LayoutGrid,
+    List,
+    Columns,
   ]
 }
 
@@ -160,7 +196,25 @@ pub fn Icon::svg_source(self : Icon) -> String {
     Copy => svg.icons.copy_svg
     Check => svg.icons.check_svg
     Maximize => svg.icons.maximize_svg
+    Minimize => svg.icons.minimize_svg
     ExternalLink => svg.icons.external_link_svg
+    Activity => svg.icons.activity_svg
+    Pause => svg.icons.pause_svg
+    Play => svg.icons.play_svg
+    Refresh => svg.icons.refresh_svg
+    Trash => svg.icons.trash_svg
+    Pencil => svg.icons.pencil_svg
+    RotateCcw => svg.icons.rotate_ccw_svg
+    Pin => svg.icons.pin_svg
+    Terminal => svg.icons.terminal_svg
+    Shield => svg.icons.shield_svg
+    BookOpen => svg.icons.book_open_svg
+    Database => svg.icons.database_svg
+    FileText => svg.icons.file_text_svg
+    Wrench => svg.icons.wrench_svg
+    LayoutGrid => svg.icons.layout_grid_svg
+    List => svg.icons.list_svg
+    Columns => svg.icons.columns_svg
   }
 }
 

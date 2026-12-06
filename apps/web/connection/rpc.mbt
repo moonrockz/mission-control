@@ -125,6 +125,72 @@ pub fn start_server_call(
         _ => send(@state.ProjectRemoved(id)),
         error => send(@state.RemoveFailed(id, failure_text(error))),
       )
+    ReadDiagnostics =>
+      client.invoke_with_callbacks(
+        @app.list_diagnostics,
+        @proton_contract.EmptyRequest::{ },
+        snapshot => send(@state.DiagnosticsLoaded(snapshot)),
+        error => send(@state.DiagnosticsFailed(failure_text(error))),
+      )
+    ReadActivity =>
+      client.invoke_with_callbacks(
+        @app.list_activity,
+        @proton_contract.EmptyRequest::{ },
+        snapshot => send(@state.ActivityLoaded(snapshot)),
+        error => send(@state.ActivityFailed(failure_text(error))),
+      )
+    StopInstance(instance) =>
+      client.invoke_with_callbacks(
+        @app.stop_instance,
+        { instance, },
+        result => send(@state.InstanceStopped(result)),
+        error => send(@state.InstanceStopFailed(instance, failure_text(error))),
+      )
+    LaunchInstanceLink(instance) =>
+      client.invoke_with_callbacks(
+        @app.instance_launch_link,
+        { instance, },
+        result => send(@state.InstanceLaunchLinkReady(result)),
+        error => {
+          send(@state.InstanceLaunchFailed(instance, failure_text(error)))
+        },
+      )
+    CreateWorkspace(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.create_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
+      )
+    RenameWorkspace(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.rename_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
+      )
+    ResetWorkspace(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.reset_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
+      )
+    DeleteWorkspace(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.delete_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
+      )
     Stop =>
       client.invoke_with_callbacks(
         @app.stop_app,
@@ -199,6 +265,12 @@ pub fn server_subscriptions(
     @proton_rabbita.subscribe(
       @app.app_stopping,
       _ => emit(@state.AppStopping),
+      failed,
+      client~,
+    ),
+    @proton_rabbita.subscribe(
+      @app.diagnostic_recorded,
+      entry => emit(@state.DiagnosticRecorded(entry)),
       failed,
       client~,
     ),

@@ -958,3 +958,38 @@ async test "a hub that refuses or does not answer gives the cause and does not h
     assert_eq(server.log, ["No connection to Mission Control: \{cause}"])
   }
 }
+
+///|
+async test "diagnostic_recorded subscription decodes live SignalR HubValue payloads" {
+  let server = test_server(runs=true)
+  let connection = server.connection()
+  let received : Array[@app.DiagnosticEntry] = []
+  let failures : Array[String] = []
+  ignore(
+    connection.client.subscribe(
+      @app.diagnostic_recorded,
+      entry => received.push(entry),
+      error => failures.push(failure_text(error)),
+    ),
+  )
+  let expected : @app.DiagnosticEntry = {
+    id: @app.DiagnosticId(7L),
+    timestamp_ms: @app.UnixMillis(1_796_508_123_456L),
+    source: RpcCommand,
+    severity: Info,
+    name: @app.DiagnosticName("list_workspace_intent"),
+    summary: "ok",
+    duration_ms: Some(@app.DiagnosticDuration(12)),
+    ok: true,
+  }
+  // Round-trip through SignalR's HubValue JSON codec just like ConnectedView::send
+  // and open_hub's connection.on handler do over the real WebSocket.
+  let wire_payload = @signalr.HubValue::from_json(expected.to_json()).to_json_text()
+  ignore(
+    states_of(connection, () => {
+      server.send(@app.wire_name(@app.diagnostic_recorded.name()), wire_payload)
+    }),
+  )
+  assert_eq(failures, [])
+  assert_eq(received, [expected])
+}

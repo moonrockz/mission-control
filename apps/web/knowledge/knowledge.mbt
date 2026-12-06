@@ -103,11 +103,31 @@ fn live_kb_workbench(
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   match model.sources_load(workspace.id) {
-    Idle | Loading =>
-      live_intent_status_view(
-        "Loading workspace Knowledge Base sources…",
-        "Inspecting \{workspace.path} and configured workspace mounts.",
-      )
+    Idle | Loading => {
+      let stages = model.workspace_loading_stages(workspace.id)
+      match model.connection {
+        Connected =>
+          @ui.loading_progress_card(
+            "Loading workspace Knowledge Base sources…",
+            "Inspecting \{workspace.path} and configured workspace mounts.",
+            stages~,
+          )
+        Connecting | Reconnecting =>
+          @ui.loading_progress_card(
+            "Reconnecting to Mission Control…",
+            "Connection was interrupted while loading \{workspace.path}. Loading will resume automatically once reconnected.",
+            stages~,
+            interrupted=true,
+          )
+        Restarted | Stopped =>
+          @ui.loading_progress_card(
+            "Server disconnected",
+            "Mission Control is no longer connected, so \{workspace.path} could not finish loading.",
+            stages~,
+            interrupted=true,
+          )
+      }
+    }
     Failed(err) =>
       live_intent_status_view("Could not load Knowledge Base sources", err)
     Ready(ws_sources) => {
@@ -185,11 +205,31 @@ pub fn view(
     Dictionary =>
       match (active_ws, model.active_dictionary_load()) {
         (_, Ready(dict)) => live_dictionary_workbench(model, dict, emit)
-        (Some(live), Loading | Idle) =>
-          live_intent_status_view(
-            "Loading workspace Data Dictionary…",
-            "Inspecting \{live.path}/.mission-control/dictionary and mounted dictionary graphs.",
-          )
+        (Some(live), Loading | Idle) => {
+          let stages = model.workspace_loading_stages(live.id)
+          match model.connection {
+            Connected =>
+              @ui.loading_progress_card(
+                "Loading workspace Data Dictionary…",
+                "Inspecting \{live.path}/.mission-control/dictionary and mounted dictionary graphs.",
+                stages~,
+              )
+            Connecting | Reconnecting =>
+              @ui.loading_progress_card(
+                "Reconnecting to Mission Control…",
+                "Connection was interrupted while loading \{live.path}. Loading will resume automatically once reconnected.",
+                stages~,
+                interrupted=true,
+              )
+            Restarted | Stopped =>
+              @ui.loading_progress_card(
+                "Server disconnected",
+                "Mission Control is no longer connected, so \{live.path} could not finish loading.",
+                stages~,
+                interrupted=true,
+              )
+          }
+        }
         (Some(_), Failed(err)) =>
           live_intent_status_view("Could not load Data Dictionary", err)
         (None, _) => dictionary_workbench(model, ws, emit)

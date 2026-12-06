@@ -256,7 +256,10 @@ test "an action of the palette closes it and does the same as its control" {
     palette.take_page() |> ignore
     control.send(ActionChosen(action))
     palette.send(ActionChosen(action))
-    assert_eq(palette.model, control.model)
+    assert_eq(
+      { ..palette.model, diagnostics: control.model.diagnostics, },
+      control.model,
+    )
     assert_eq(palette.waiting(), control.waiting())
     // The palette closes first, so a dialog can give the focus back to the element
     // that had it before the palette.
@@ -335,6 +338,7 @@ test "the arrow keys go through the results and around" {
     NavigateBackId,
     NavigateForwardId,
     SettingsId,
+    DiagnosticsId,
     PrimarySidebarId,
     StopId,
     OpenId(id(1)),
@@ -558,6 +562,6 @@ test "each entry has its own element" {
     "palette-open-p-00000001", "palette-open-p-00000002", "palette-add", "palette-remove-p-00000001",
     "palette-perspective-plan", "palette-perspective-build", "palette-perspective-review",
     "palette-perspective-knowledge", "palette-nav-back", "palette-nav-forward", "palette-settings",
-    "palette-primary-sidebar", "palette-stop",
+    "palette-diagnostics", "palette-primary-sidebar", "palette-stop",
   ])
 }

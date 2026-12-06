@@ -182,6 +182,98 @@ fn TestApp::record_call(
         success: _ => send(ProjectRemoved(id)),
         failure: msg => send(RemoveFailed(id, msg)),
       })
+    ReadDiagnostics =>
+      self.calls.push({
+        route: @app.wire_name("list_diagnostics"),
+        request: "{}",
+        success: raw => {
+          decode_or_fail(raw, v => send(DiagnosticsLoaded(v)), msg => {
+            send(DiagnosticsFailed(msg))
+          })
+        },
+        failure: msg => send(DiagnosticsFailed(msg)),
+      })
+    ReadActivity =>
+      self.calls.push({
+        route: @app.wire_name("list_activity"),
+        request: "{}",
+        success: raw => {
+          decode_or_fail(raw, v => send(ActivityLoaded(v)), msg => {
+            send(ActivityFailed(msg))
+          })
+        },
+        failure: msg => send(ActivityFailed(msg)),
+      })
+    StopInstance(name) =>
+      self.calls.push({
+        route: @app.wire_name("stop_instance"),
+        request: @app.StopInstanceRequest::{ instance: name, }
+        .to_json()
+        .stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(InstanceStopped(v)), msg => {
+            send(InstanceStopFailed(name, msg))
+          })
+        },
+        failure: msg => send(InstanceStopFailed(name, msg)),
+      })
+    LaunchInstanceLink(name) =>
+      self.calls.push({
+        route: @app.wire_name("instance_launch_link"),
+        request: @app.LaunchInstanceLinkRequest::{ instance: name, }
+        .to_json()
+        .stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(InstanceLaunchLinkReady(v)), msg => {
+            send(InstanceLaunchFailed(name, msg))
+          })
+        },
+        failure: msg => send(InstanceLaunchFailed(name, msg)),
+      })
+    CreateWorkspace(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("create_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
+      })
+    RenameWorkspace(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("rename_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
+      })
+    ResetWorkspace(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("reset_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
+      })
+    DeleteWorkspace(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("delete_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
+      })
     Stop =>
       self.calls.push({
         route: @app.wire_name("stop_app"),

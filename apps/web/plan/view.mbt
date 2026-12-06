@@ -2,7 +2,8 @@
 // for both mockup and live OpenSpec workspaces.
 
 ///|
-/// Segmented view switcher for the Plan perspective (`Board`, `State Machine`, `BPMN 2.0`).
+/// Segmented view switcher for the Plan perspective (`Board`, `Specifications`,
+/// `State Machine`, `BPMN 2.0`).
 pub fn view_switch(
   current : @state.PlanView,
   emit : @cmd.Emit[@state.Msg],
@@ -21,6 +22,7 @@ pub fn view_switch(
     attrs=@html.Attrs::build().role("group").aria_label("Plan view"),
     [
       item(Board, "Board"),
+      item(Specs, "Specifications"),
       item(StateMachine, "State Machine"),
       item(Bpmn, "BPMN 2.0"),
     ],
@@ -36,6 +38,7 @@ fn plan_diagram_card(
   live_intent~ : @app.WorkspaceIntent? = None,
   live_sdlc~ : @app.WorkspaceSdlc? = None,
   selected_live_id~ : String? = None,
+  live_inspector_open~ : Bool = false,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   let stages = @state.workflow_stages_for_live(ws, live_sdlc)
@@ -105,15 +108,29 @@ fn plan_diagram_card(
             .iter()
             .find_first(i => @state.live_stage_of(i.stage) == stage.id) {
             Some(item) => {
+              let diagram_view : @state.PlanView = if is_bpmn {
+                Bpmn
+              } else {
+                StateMachine
+              }
+              let trigger_id = @state.live_item_trigger_id(
+                Plan,
+                diagram_view,
+                item.id,
+              )
               let is_selected = active_stage_id == Some(stage.id)
+              let is_expanded = is_selected && live_inspector_open
               @html.button(
+                id=trigger_id,
                 class=if is_selected {
                   "mc-chip-btn active"
                 } else {
                   "mc-chip-btn"
                 },
-                attrs=@html.Attrs::build().aria_pressed(is_selected.to_string()),
-                on_click=emit(@state.LiveIntentSelected(item.id)),
+                attrs=@html.Attrs::build().aria_expanded(
+                  is_expanded.to_string(),
+                ),
+                on_click=emit(@state.LiveIntentOpened(item.id, trigger_id)),
                 "\{stage.id.label()} (\{count_in})",
               )
             }
@@ -249,6 +266,10 @@ pub fn mockup_view(
         .to_array()
       @html.div(class="mc-zen-board", cols)
     }
+    Specs =>
+      @ui.status_notice_card(
+        "Workspace Specifications", "Open a live OpenSpec workspace with committed openspec/specs/ documents to browse and filter its specifications here.",
+      )
     StateMachine => plan_diagram_card(project.name, ws, is_bpmn=false, emit)
     Bpmn => plan_diagram_card(project.name, ws, is_bpmn=true, emit)
   }
@@ -380,6 +401,7 @@ fn live_plan_card(
   item : @app.WireIntentItem,
   eval : @app.WireItemEvaluation?,
   selected : Bool,
+  inspector_open : Bool,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   let (status_text, status_color) = match eval {
@@ -410,10 +432,13 @@ fn live_plan_card(
       )
     })
     .to_array()
+  let trigger_id = @state.live_item_trigger_id(Plan, Board, item.id)
+  let is_expanded = selected && inspector_open
   @html.button(
+    id=trigger_id,
     class=if selected { "mc-zen-card selected" } else { "mc-zen-card" },
-    attrs=@html.Attrs::build().aria_pressed(selected.to_string()),
-    on_click=emit(@state.LiveIntentSelected(item.id)),
+    attrs=@html.Attrs::build().aria_expanded(is_expanded.to_string()),
+    on_click=emit(@state.LiveIntentOpened(item.id, trigger_id)),
     [
       @html.div(
         style=[
@@ -481,83 +506,510 @@ fn live_plan_card(
 }
 
 ///|
-fn live_main_specs_section(
+fn short_plan_spec_domain(path : String) -> String {
+  let trimmed = match path.strip_prefix("openspec/specs/") {
+    Some(rest) => rest.to_owned()
+    None => path
+  }
+  match trimmed.strip_suffix("/spec.md") {
+    Some(rest) => rest.to_owned()
+    None =>
+      match trimmed.strip_suffix(".md") {
+        Some(rest) => rest.to_owned()
+        None => trimmed
+      }
+  }
+}
+
+///|
+fn clean_spec_summary(raw : String) -> String {
+  raw
+  .trim()
+  .to_owned()
+  .replace_all(old="`", new="")
+  .replace_all(old="**", new="")
+}
+
+///|
+priv enum SpecDomainTone {
+  Brand
+  Cobalt
+  Good
+  Wait
+}
+
+///|
+fn SpecDomainTone::css_class(self : SpecDomainTone) -> String {
+  match self {
+    Brand => "tone-brand"
+    Cobalt => "tone-cobalt"
+    Good => "tone-good"
+    Wait => "tone-wait"
+  }
+}
+
+///|
+fn spec_domain_visual(domain : String) -> (@assets.Icon, SpecDomainTone) {
+  if domain.has_prefix("app/") || domain == "app" {
+    (@assets.Monitor, Brand)
+  } else if domain.has_prefix("cli/") || domain == "cli" {
+    (@assets.Terminal, Cobalt)
+  } else if domain.has_prefix("rego/") || domain == "rego" {
+    (@assets.Shield, Wait)
+  } else if domain.has_prefix("okf/") ||
+    domain == "okf" ||
+    domain.has_prefix("docs-") {
+    (@assets.BookOpen, Good)
+  } else if domain.has_prefix("rdf/") || domain == "rdf" {
+    (@assets.Database, Cobalt)
+  } else if domain.has_prefix("ears/") || domain.has_prefix("mdc/") {
+    (@assets.FileText, Brand)
+  } else if domain.has_prefix("contracts/") || domain == "contracts" {
+    (@assets.Link, Cobalt)
+  } else if domain.has_prefix("tooling/") || domain.has_prefix("tools/") {
+    (@assets.Wrench, Wait)
+  } else {
+    (@assets.Layers, Good)
+  }
+}
+
+///|
+fn spec_glyph_tile(
+  domain : String,
+  compact~ : Bool = false,
+) -> (@html.Html, String) {
+  let (icon, tone) = spec_domain_visual(domain)
+  let tone_cls = tone.css_class()
+  let size : @assets.IconSize = if compact { Lg } else { Icon }
+  let cls = if compact {
+    "mc-spec-glyph sm \{tone_cls}"
+  } else {
+    "mc-spec-glyph \{tone_cls}"
+  }
+  (@html.span(class=cls, @assets.decorative_icon(icon, size~)), tone_cls)
+}
+
+///|
+fn live_main_specs_view(
   specs : ReadOnlyArray[@app.WirePacketDocument],
+  query : String,
+  layout : @state.SpecsLayout,
+  preferred_cols : @state.SpecsPanelColumns,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   if specs.is_empty() {
-    return @html.nothing
+    return @ui.status_notice_card(
+      "No committed Main Specifications", "Add specifications under openspec/specs/<domain>/spec.md to browse, filter, and open them in Review.",
+    )
   }
-  let cards : Array[@html.Html] = []
+  let q = query.trim().to_owned().to_lower()
+  let mut total_reqs = 0
+  let mut total_scenarios = 0
+  let filtered : Array[(Int32, @app.WirePacketDocument, Int32, String)] = []
   for idx = 0; idx < specs.length(); idx = idx + 1 {
     let spec = specs[idx]
     let req_count = spec.requirements.length()
-    cards.push(
-      @html.button(
-        class="mc-surface-card",
-        style=[
-          "padding:0.75rem 0.875rem;display:flex;flex-direction:column;gap:0.35rem;text-align:left;cursor:pointer;border:1px solid var(--rui-border)",
-        ],
-        on_click=emit(@state.LiveSpecOpened(idx)),
-        [
-          @html.div(
-            style=[
-              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;width:100%",
-            ],
-            [
-              @html.span(
-                class="mc-cut",
-                style=["font-size:0.8125rem;font-weight:600"],
-                spec.title,
-              ),
-              if req_count > 0 {
-                @html.span(class="mc-pill-good", "\{req_count} req")
-              } else {
-                @html.span(class="mc-pill-brand", "Spec")
-              },
-            ],
-          ),
-          @html.span(
-            class="mc-cut",
-            style=[
-              "font-size:0.6875rem;font-family:var(--mc-mono);color:var(--rui-muted-foreground);width:100%",
-            ],
-            spec.path,
-          ),
-          if !spec.summary.is_empty() {
-            @html.span(
-              class="mc-cut",
-              style=[
-                "font-size:0.75rem;color:var(--rui-muted-foreground);width:100%",
-              ],
-              spec.summary,
-            )
-          } else {
-            @html.nothing
-          },
-        ],
-      ),
+    total_reqs += req_count
+    let mut sc_count = 0
+    for r in spec.requirements {
+      sc_count += r.scenarios.length()
+    }
+    total_scenarios += sc_count
+    let clean_summary = clean_spec_summary(spec.summary)
+    let matches = q.is_empty() ||
+      spec.title.to_lower().contains(q) ||
+      spec.path.to_lower().contains(q) ||
+      clean_summary.to_lower().contains(q)
+    if matches {
+      filtered.push((idx, spec, sc_count, clean_summary))
+    }
+  }
+  let is_cards = layout is SmallCards
+  let is_grid = layout is DataGrid
+  let is_panels = layout is CardPanels(_)
+  let active_cols : @state.SpecsPanelColumns = match layout {
+    CardPanels(cols) => cols
+    SmallCards | DataGrid => preferred_cols
+  }
+  let mode_btn = (
+    active : Bool,
+    target : @state.SpecsLayout,
+    icon : @assets.Icon,
+    label : String,
+  ) => {
+    @html.button(
+      type_="button",
+      class=if active {
+        "mc-seg-btn mc-seg-btn-icon active"
+      } else {
+        "mc-seg-btn mc-seg-btn-icon"
+      },
+      attrs=@html.Attrs::build().aria_pressed(active.to_string()),
+      on_click=emit(@state.PlanSpecsLayoutChosen(target)),
+      [@assets.decorative_icon(icon, size=Md), @html.span(label)],
     )
   }
-  @html.div(style=["display:flex;flex-direction:column;gap:0.625rem"], [
+  let col_picker : @html.Html = if is_panels {
+    let col_btn = (cols : @state.SpecsPanelColumns, label : String) => {
+      let active = active_cols == cols
+      @html.button(
+        type_="button",
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        title="Show \{cols.count()} specification panel(s) per row",
+        attrs=@html.Attrs::build()
+          .aria_label("\{cols.count()} columns")
+          .aria_pressed(active.to_string()),
+        on_click=emit(@state.PlanSpecsLayoutChosen(CardPanels(cols))),
+        label,
+      )
+    }
+    @html.div(
+      class="mc-seg",
+      attrs=@html.Attrs::build()
+        .role("group")
+        .aria_label("Visible specification panel columns"),
+      [col_btn(OneCol, "1"), col_btn(TwoCols, "2"), col_btn(ThreeCols, "3")],
+    )
+  } else {
+    @html.nothing
+  }
+  let layout_controls = @html.div(
+    style=["display:inline-flex;align-items:center;gap:0.45rem;flex-wrap:wrap"],
+    [
+      @html.div(
+        class="mc-seg",
+        attrs=@html.Attrs::build()
+          .role("group")
+          .aria_label("Specifications layout"),
+        [
+          mode_btn(is_cards, SmallCards, @assets.LayoutGrid, "Cards"),
+          mode_btn(is_grid, DataGrid, @assets.List, "Grid"),
+          mode_btn(
+            is_panels,
+            CardPanels(active_cols),
+            @assets.Columns,
+            "Panels",
+          ),
+        ],
+      ),
+      col_picker,
+    ],
+  )
+  let body : @html.Html = if filtered.is_empty() {
+    @html.div(
+      class="mc-surface-card",
+      style=[
+        "padding:1rem 1.25rem;font-size:0.8125rem;color:var(--rui-muted-foreground)",
+      ],
+      "No specifications match \"\{query}\".",
+    )
+  } else {
+    match layout {
+      SmallCards => {
+        let cards = filtered
+          .iter()
+          .map(entry => {
+            let (idx, spec, sc_count, clean_summary) = entry
+            let req_count = spec.requirements.length()
+            let line_count = spec.source_lines.length()
+            let domain = short_plan_spec_domain(spec.path)
+            let (glyph, tone_cls) = spec_glyph_tile(domain)
+            @html.button(
+              type_="button",
+              class="mc-surface-card mc-spec-small-card \{tone_cls}",
+              title="Open \{spec.title} (\{spec.path}) in Review",
+              on_click=emit(@state.LiveSpecOpened(idx)),
+              [
+                @html.div(class="mc-spec-small-head", [
+                  glyph,
+                  @html.div(class="mc-spec-small-heading", [
+                    @html.span(class="mc-cut mc-spec-small-title", spec.title),
+                    @html.span(class="mc-cut mc-spec-small-domain", domain),
+                  ]),
+                ]),
+                if !clean_summary.is_empty() {
+                  @html.span(class="mc-spec-small-summary", clean_summary)
+                } else {
+                  @html.nothing
+                },
+                @html.div(class="mc-spec-small-foot", [
+                  @html.div(class="mc-spec-small-metrics", [
+                    if req_count > 0 {
+                      @html.span(class="mc-pill-good mc-spec-metric-pill", [
+                        @assets.decorative_icon(@assets.Check, size=Xs),
+                        @html.span("\{req_count} req"),
+                      ])
+                    } else {
+                      @html.span(class="mc-pill-brand mc-spec-metric-pill", [
+                        @assets.decorative_icon(@assets.FileText, size=Xs),
+                        @html.span("Spec"),
+                      ])
+                    },
+                    if sc_count > 0 {
+                      @html.span(
+                        class="mc-spec-micro-meta",
+                        title="\{sc_count} scenario(s)",
+                        [
+                          @assets.decorative_icon(@assets.Play, size=Xs),
+                          @html.span("\{sc_count} sc"),
+                        ],
+                      )
+                    } else {
+                      @html.nothing
+                    },
+                    if line_count > 0 {
+                      @html.span(
+                        class="mc-spec-micro-meta",
+                        title="\{line_count} source lines",
+                        [
+                          @assets.decorative_icon(@assets.FileText, size=Xs),
+                          @html.span("\{line_count}L"),
+                        ],
+                      )
+                    } else {
+                      @html.nothing
+                    },
+                  ]),
+                  @html.span(
+                    class="mc-spec-small-arrow",
+                    @assets.decorative_icon(@assets.ChevronRight, size=Lg),
+                  ),
+                ]),
+              ],
+            )
+          })
+          .to_array()
+        @html.div(class="mc-specs-small-grid", cards)
+      }
+      DataGrid => {
+        let rows = filtered
+          .iter()
+          .map(entry => {
+            let (idx, spec, sc_count, clean_summary) = entry
+            let req_count = spec.requirements.length()
+            let domain = short_plan_spec_domain(spec.path)
+            let (glyph, _) = spec_glyph_tile(domain, compact=true)
+            @html.tr(class="mc-specs-grid-row", [
+              @html.td(class="mc-specs-grid-num", "\{idx + 1}"),
+              @html.td(class="mc-specs-grid-title-cell", [
+                @html.button(
+                  type_="button",
+                  class="mc-specs-grid-title-btn",
+                  on_click=emit(@state.LiveSpecOpened(idx)),
+                  [
+                    glyph,
+                    @html.span(class="mc-specs-grid-title-stack", [
+                      @html.span(class="mc-specs-grid-title", spec.title),
+                      if !clean_summary.is_empty() {
+                        @html.span(
+                          class="mc-cut mc-specs-grid-sub",
+                          clean_summary,
+                        )
+                      } else {
+                        @html.nothing
+                      },
+                    ]),
+                  ],
+                ),
+              ]),
+              @html.td(class="mc-specs-grid-domain", domain),
+              @html.td(class="mc-specs-grid-metric", [
+                if req_count > 0 {
+                  @html.span(class="mc-pill-good", "\{req_count} req")
+                } else {
+                  @html.span(class="mc-specs-grid-muted", "—")
+                },
+              ]),
+              @html.td(
+                class="mc-specs-grid-metric",
+                if sc_count > 0 {
+                  "\{sc_count}"
+                } else {
+                  "—"
+                },
+              ),
+              @html.td(
+                class="mc-specs-grid-metric",
+                "\{spec.source_lines.length()}",
+              ),
+              @html.td(class="mc-specs-grid-action", [
+                @rui.button(
+                  variant=Ghost,
+                  size=Sm,
+                  on_click=emit(@state.LiveSpecOpened(idx)),
+                  "Review →",
+                ),
+              ]),
+            ])
+          })
+          .to_array()
+        @html.div(class="mc-specs-table-wrap", [
+          @html.table(class="mc-specs-table", [
+            @html.thead([
+              @html.tr([
+                @html.th("#"),
+                @html.th("Specification"),
+                @html.th("Domain"),
+                @html.th("Requirements"),
+                @html.th("Scenarios"),
+                @html.th("Lines"),
+                @html.th(""),
+              ]),
+            ]),
+            @html.tbody(rows),
+          ]),
+        ])
+      }
+      CardPanels(cols) => {
+        let cols_cls = match cols {
+          OneCol => "mc-specs-panels cols-1"
+          TwoCols => "mc-specs-panels cols-2"
+          ThreeCols => "mc-specs-panels cols-3"
+        }
+        let max_preview = match cols {
+          OneCol => 8
+          TwoCols => 5
+          ThreeCols => 4
+        }
+        let panels = filtered
+          .iter()
+          .map(entry => {
+            let (idx, spec, sc_count, clean_summary) = entry
+            let req_count = spec.requirements.length()
+            let domain = short_plan_spec_domain(spec.path)
+            let (glyph, tone_cls) = spec_glyph_tile(domain)
+            let preview_limit = if req_count < max_preview {
+              req_count
+            } else {
+              max_preview
+            }
+            let req_rows : Array[@html.Html] = []
+            for r_idx = 0; r_idx < preview_limit; r_idx = r_idx + 1 {
+              let req = spec.requirements[r_idx]
+              let r_sc = req.scenarios.length()
+              req_rows.push(
+                @html.div(class="mc-spec-panel-req-row", [
+                  @html.span(class="mc-spec-req-num", "R\{r_idx + 1}"),
+                  @html.span(class="mc-cut mc-spec-panel-req-title", req.title),
+                  if r_sc > 0 {
+                    @html.span(class="mc-spec-panel-req-sc", "\{r_sc} sc")
+                  } else {
+                    @html.nothing
+                  },
+                ]),
+              )
+            }
+            if req_count > preview_limit {
+              req_rows.push(
+                @html.div(
+                  class="mc-spec-panel-req-more",
+                  "+\{req_count - preview_limit} more requirement(s)",
+                ),
+              )
+            }
+            @html.article(class="mc-spec-panel-card \{tone_cls}", [
+              @html.header(class="mc-spec-panel-head", [
+                @html.div(class="mc-spec-panel-head-top", [
+                  @html.div(class="mc-spec-panel-title-wrap", [
+                    glyph,
+                    @html.div(style=["min-width:0;flex:1"], [
+                      @html.h3(class="mc-spec-panel-title", spec.title),
+                      @html.span(class="mc-spec-panel-path", spec.path),
+                    ]),
+                  ]),
+                  @html.div(class="mc-spec-panel-badges", [
+                    if req_count > 0 {
+                      @html.span(class="mc-pill-good mc-spec-metric-pill", [
+                        @assets.decorative_icon(@assets.Check, size=Xs),
+                        @html.span("\{req_count} req"),
+                      ])
+                    } else {
+                      @html.span(class="mc-pill-brand", "Spec")
+                    },
+                    if sc_count > 0 {
+                      @html.span(class="mc-activity-chip", "\{sc_count} sc")
+                    } else {
+                      @html.nothing
+                    },
+                    @html.span(
+                      class="mc-activity-chip",
+                      "\{spec.source_lines.length()} lines",
+                    ),
+                  ]),
+                ]),
+              ]),
+              @html.div(class="mc-spec-panel-body", [
+                if !clean_summary.is_empty() {
+                  @html.p(class="mc-spec-panel-summary", clean_summary)
+                } else {
+                  @html.nothing
+                },
+                if !req_rows.is_empty() {
+                  @html.div(class="mc-spec-panel-reqs", req_rows)
+                } else {
+                  @html.nothing
+                },
+              ]),
+              @html.footer(class="mc-spec-panel-foot", [
+                @html.span(class="mc-spec-panel-domain", domain),
+                @rui.button(
+                  variant=Outline,
+                  size=Sm,
+                  on_click=emit(@state.LiveSpecOpened(idx)),
+                  "Open in Review →",
+                ),
+              ]),
+            ])
+          })
+          .to_array()
+        @html.div(class=cols_cls, panels)
+      }
+    }
+  }
+  let shown_text = if q.is_empty() {
+    "\{specs.length()} specifications · \{total_reqs} requirements · \{total_scenarios} scenarios"
+  } else {
+    "Showing \{filtered.length()} of \{specs.length()} specifications"
+  }
+  @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
     @html.div(
       style=[
-        "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
+        "display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap",
       ],
       [
-        @html.span(class="mc-kicker", "Main Specifications (\{specs.length()})"),
-        @html.span(
-          style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
-          "Select any specification to open it in Review",
+        @html.div(style=["display:flex;flex-direction:column;gap:0.15rem"], [
+          @html.span(
+            class="mc-kicker",
+            "Committed Main Specifications (\{specs.length()})",
+          ),
+          @html.span(
+            style=[
+              "font-size:0.75rem;color:var(--rui-muted-foreground);font-variant-numeric:tabular-nums",
+            ],
+            shown_text,
+          ),
+        ]),
+        @html.div(
+          style=["display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap"],
+          [
+            layout_controls,
+            @html.input(
+              id="mc-plan-specs-filter",
+              class="mc-review-filter",
+              style=["width:16rem;max-width:100%"],
+              input_type=Search,
+              value=query,
+              placeholder="Filter \{specs.length()} specifications…",
+              attrs=@html.Attrs::build()
+                .aria_label("Filter specifications")
+                .spellcheck(false),
+              on_input=@cmd.Emit(text => emit(@state.PlanSpecsQueryTyped(text))),
+            ),
+          ],
         ),
       ],
     ),
-    @html.div(
-      style=[
-        "display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:0.625rem",
-      ],
-      cards,
-    ),
+    body,
   ])
 }
 
@@ -625,6 +1077,7 @@ pub fn live_view(
                     item,
                     @state.live_eval_for(live_sdlc, item.id),
                     item.id == selected_id,
+                    model.is_live_inspector_open(),
                     emit,
                   )
                 })
@@ -642,36 +1095,62 @@ pub fn live_view(
           @html.span(
             "Live OpenSpec adapter · \{intent.items.length()} active change(s) · \{intent.specs.length()} main spec(s)",
           ),
-          if !intent.items.is_empty() || !intent.specs.is_empty() {
-            @rui.button(
-              variant=Outline,
-              size=Sm,
-              on_click=emit(@state.ActionChosen(SetPerspective(Review))),
-              if intent.items.is_empty() {
-                "Browse Main Specs in Review ->"
+          @html.div(
+            style=["display:inline-flex;align-items:center;gap:0.4rem"],
+            [
+              if !intent.specs.is_empty() {
+                @rui.button(
+                  variant=Outline,
+                  size=Sm,
+                  on_click=emit(@state.PlanViewChosen(Specs)),
+                  "Specifications (\{intent.specs.length()})",
+                )
               } else {
-                "Open Reading Packet ->"
+                @html.nothing
               },
-            )
-          } else {
-            @html.nothing
-          },
+              if !intent.items.is_empty() {
+                @rui.button(
+                  variant=Outline,
+                  size=Sm,
+                  on_click=emit(@state.ActionChosen(SetPerspective(Review))),
+                  "Open Reading Packet ->",
+                )
+              } else {
+                @html.nothing
+              },
+            ],
+          ),
         ],
       )
       let empty_notice = if intent.items.is_empty() {
         @html.div(
           class="mc-surface-card",
           style=[
-            "padding:1rem 1.25rem;display:flex;flex-direction:column;gap:0.35rem",
+            "padding:1rem 1.25rem;display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap",
           ],
           [
-            @html.span(class="mc-kicker", "No Active Changes"),
-            @html.p(
-              style=[
-                "margin:0;font-size:0.8125rem;color:var(--rui-muted-foreground)",
+            @html.div(
+              style=["display:flex;flex-direction:column;gap:0.35rem"],
+              [
+                @html.span(class="mc-kicker", "No Active Changes"),
+                @html.p(
+                  style=[
+                    "margin:0;font-size:0.8125rem;color:var(--rui-muted-foreground)",
+                  ],
+                  "This workspace currently has no unarchived changes under openspec/changes/. Propose a new change to track it on the SDLC board.",
+                ),
               ],
-              "This workspace currently has no unarchived changes under openspec/changes/. Propose a new change to track it on the SDLC board.",
             ),
+            if !intent.specs.is_empty() {
+              @rui.button(
+                variant=Outline,
+                size=Sm,
+                on_click=emit(@state.PlanViewChosen(Specs)),
+                "Browse \{intent.specs.length()} Specifications",
+              )
+            } else {
+              @html.nothing
+            },
           ],
         )
       } else {
@@ -681,9 +1160,16 @@ pub fn live_view(
         summary_bar,
         empty_notice,
         @html.div(class="mc-zen-board", cols),
-        live_main_specs_section(intent.specs, emit),
       ])
     }
+    Specs =>
+      live_main_specs_view(
+        intent.specs,
+        model.plan_specs_query,
+        model.plan_specs_layout,
+        model.plan_specs_panel_cols,
+        emit,
+      )
     StateMachine =>
       plan_diagram_card(
         project.name,
@@ -692,6 +1178,7 @@ pub fn live_view(
         live_intent=Some(intent),
         live_sdlc~,
         selected_live_id=selected_item.map(i => i.id),
+        live_inspector_open=model.is_live_inspector_open(),
         emit,
       )
     Bpmn =>
@@ -702,6 +1189,7 @@ pub fn live_view(
         live_intent=Some(intent),
         live_sdlc~,
         selected_live_id=selected_item.map(i => i.id),
+        live_inspector_open=model.is_live_inspector_open(),
         emit,
       )
   }

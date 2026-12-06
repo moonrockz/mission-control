@@ -386,6 +386,7 @@ let all_perspectives : ReadOnlyArray[@state.Perspective] = [
 ///|
 let all_plan_views : ReadOnlyArray[@state.PlanView] = [
   Board,
+  Specs,
   StateMachine,
   Bpmn,
 ]
@@ -815,5 +816,446 @@ test "law: ReconnectDraft OTP typing, paste, and backspace preserve 8-digit inva
     max_size=10,
     max_shrinks=20,
     seed=2026120509UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct DiagLogCase {
+  capacity : Int32
+  events : Int32
+}
+
+///|
+impl @quickcheck.Arbitrary for DiagLogCase with fn arbitrary(size, state) {
+  let (cap_raw, ev_raw) : (UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  {
+    capacity: (cap_raw % 25U).reinterpret_as_int() + 1,
+    events: (ev_raw % 60U).reinterpret_as_int(),
+  }
+}
+
+///|
+impl @shrink.Shrink for DiagLogCase with fn shrink(self) {
+  let out : Array[DiagLogCase] = []
+  if self.capacity > 1 {
+    out.push({ ..self, capacity: self.capacity - 1, })
+  }
+  if self.events > 0 {
+    out.push({ ..self, events: self.events - 1, })
+  }
+  out.iter()
+}
+
+///|
+test "law: ClientDiagnosticLog preserves bounded capacity, contiguous monotonic IDs, and summary length" {
+  @expect.for_all(
+    (case_ : DiagLogCase) => {
+      let cap = try! @app.DiagnosticCapacity(case_.capacity)
+      let mut log = @state.ClientDiagnosticLog::ClientDiagnosticLog(
+        capacity=cap,
+      )
+      let long_summary = "x".repeat(300)
+      for i in 0..<case_.events {
+        let ts = try! @app.UnixMillis((i + 1).to_int64() * 10L)
+        log = log.record(
+          at=ts,
+          source=ClientAction,
+          severity=Info,
+          name=@app.DiagnosticName::sanitized("action.\{i}"),
+          summary=if i % 3 == 0 { long_summary } else { "short \{i}" },
+        )
+      }
+      let entries = log.entries()
+      let expected_len = if case_.events > case_.capacity {
+        case_.capacity
+      } else {
+        case_.events
+      }
+      let mut monotonic = true
+      let mut truncated_ok = true
+      for i in 0..<entries.length() {
+        if i > 0 &&
+          entries[i].id.to_int64() != entries[i - 1].id.to_int64() + 1L {
+          monotonic = false
+        }
+        if entries[i].summary.iter().count() > 241 {
+          truncated_ok = false
+        }
+      }
+      @expect.expect_all(s => {
+        s
+        .expect(entries.length(), label="bounded entry count")
+        .to_equal(expected_len)
+        s.expect(monotonic, label="contiguous monotonic IDs").to_be_true()
+        s
+        .expect(truncated_ok, label="summaries stay bounded <= 241 chars")
+        .to_be_true()
+      })
+    },
+    count=120,
+    max_size=12,
+    max_shrinks=20,
+    seed=2026120510UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct WsDialogCase {
+  kind : UInt32
+  ops : ReadOnlyArray[(UInt32, UInt32)]
+}
+
+///|
+impl @quickcheck.Arbitrary for WsDialogCase with fn arbitrary(size, state) {
+  let (kind, raw_ops) : (UInt32, Array[(UInt32, UInt32)]) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { kind: kind % 4U, ops: ReadOnlyArray::from_iter(raw_ops.iter().take(40)), }
+}
+
+///|
+impl @shrink.Shrink for WsDialogCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.ops).map(ops => { ..self, ops, })
+}
+
+///|
+let sample_ws_strings : ReadOnlyArray[String] = [
+  "", "   ", "../wt-alpha", "feat/demo", "HEAD", "main", "  feat/trimmed  ",
+]
+
+///|
+test "law: WorkspaceDialogState preserves draft across refusals, ignores edits while submitting, and enforces build_call invariants" {
+  let project : @app.Project = {
+    id: make_project_id(1U),
+    title: try! @app.ProjectTitle("Demo"),
+    caption: None,
+    name: "demo",
+    parent: None,
+    backend: @app.BackendId::git(),
+    path: "/tmp/demo",
+    folder: Present,
+    added: try! @app.UnixMillis(1000L),
+    opened: None,
+  }
+  let workspace : @app.Workspace = {
+    id: make_workspace_id(1U),
+    name: try! @app.WorkspaceName("peer"),
+    backend: @app.BackendId::git(),
+    path: "/tmp/demo-peer",
+    folder: Present,
+    position: OnLine(
+      line=try! @app.LineName("feat/peer"),
+      revision=try! @app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    opened: None,
+  }
+  @expect.for_all(
+    (case_ : WsDialogCase) => {
+      let initial : @state.WorkspaceDialogState = match case_.kind {
+        0U => @state.WorkspaceDialogState::create(project)
+        1U => @state.WorkspaceDialogState::rename(project, workspace)
+        2U => @state.WorkspaceDialogState::reset(project, workspace)
+        _ => @state.WorkspaceDialogState::delete(project, workspace)
+      }
+      let mut st = initial
+      @expect.expect_all(s => {
+        // Destructive defaults are always safe (hard=false, force=false).
+        match initial.kind {
+          ResetWorktree(hard~, ..) =>
+            s.expect(hard, label="reset defaults hard=false").to_be_false()
+          DeleteWorktree(force~, ..) =>
+            s.expect(force, label="delete defaults force=false").to_be_false()
+          _ => ()
+        }
+        for op in case_.ops {
+          let (code, arg) = op
+          let text = sample_ws_strings[pick(arg, sample_ws_strings.length())]
+          let flag = arg % 2U == 1U
+          let prev = st
+          match code % 10U {
+            0U => {
+              let next = st.with_path(text)
+              if prev.phase is WsSubmitting(_) {
+                s
+                .expect(
+                  next == prev,
+                  label="with_path ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            1U => {
+              let next = st.with_branch(text)
+              if prev.phase is WsSubmitting(_) {
+                s
+                .expect(
+                  next == prev,
+                  label="with_branch ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            2U => {
+              let next = st.with_start_point(text)
+              if prev.phase is WsSubmitting(_) {
+                s
+                .expect(
+                  next == prev,
+                  label="with_start_point ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            3U => {
+              let next = st.with_new_branch(text)
+              if prev.phase is WsSubmitting(_) {
+                s
+                .expect(
+                  next == prev,
+                  label="with_new_branch ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            4U => {
+              let next = st.with_target(text)
+              if prev.phase is WsSubmitting(_) {
+                s
+                .expect(
+                  next == prev,
+                  label="with_target ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            5U => {
+              let next = st.with_hard(flag)
+              if prev.phase is WsSubmitting(_) {
+                s
+                .expect(
+                  next == prev,
+                  label="with_hard ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            6U => {
+              let next = st.with_force(flag)
+              if prev.phase is WsSubmitting(_) {
+                s
+                .expect(
+                  next == prev,
+                  label="with_force ignored while submitting",
+                )
+                .to_be_true()
+              }
+              st = next
+            }
+            7U => st = st.submitting()
+            8U => {
+              let next = st.refused("Refused by server")
+              s
+              .expect(
+                next.kind == prev.kind,
+                label="refused preserves every draft field",
+              )
+              .to_be_true()
+              st = next
+            }
+            _ =>
+              match (st.kind, st.build_call()) {
+                (CreateWorktree(path~, branch~, ..), Ok(CreateWorkspace(_, req))
+                ) =>
+                  s
+                  .expect(
+                    !req.path.is_empty() &&
+                    !req.branch.is_empty() &&
+                    req.path == path.trim().to_owned() &&
+                    req.branch == branch.trim().to_owned(),
+                    label="CreateWorktree call trims non-empty inputs",
+                  )
+                  .to_be_true()
+                (CreateWorktree(path~, branch~, ..), Err(_)) =>
+                  s
+                  .expect(
+                    path.trim().is_empty() || branch.trim().is_empty(),
+                    label="CreateWorktree rejects only empty path or branch",
+                  )
+                  .to_be_true()
+                (RenameBranch(new_branch~, ..), Ok(RenameWorkspace(_, req))) =>
+                  s
+                  .expect(
+                    !req.new_branch.is_empty() &&
+                    req.new_branch == new_branch.trim().to_owned(),
+                    label="RenameBranch call trims non-empty branch",
+                  )
+                  .to_be_true()
+                (RenameBranch(new_branch~, ..), Err(_)) =>
+                  s
+                  .expect(
+                    new_branch.trim().is_empty(),
+                    label="RenameBranch rejects only empty branch",
+                  )
+                  .to_be_true()
+                (ResetWorktree(hard~, ..), Ok(ResetWorkspace(_, req))) =>
+                  s
+                  .expect(req.hard, label="ResetWorktree preserves hard flag")
+                  .to_equal(hard)
+                (DeleteWorktree(force~, ..), Ok(DeleteWorkspace(_, req))) =>
+                  s
+                  .expect(
+                    req.force,
+                    label="DeleteWorktree preserves force flag",
+                  )
+                  .to_equal(force)
+                _ =>
+                  s
+                  .expect(false, label="build_call matches dialog kind")
+                  .to_be_true()
+              }
+          }
+        }
+      })
+    },
+    count=120,
+    max_size=40,
+    max_shrinks=30,
+    seed=2026120511UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct DiagResizeCase {
+  raw_px : Int32
+  steps : ReadOnlyArray[Int32]
+}
+
+///|
+impl @quickcheck.Arbitrary for DiagResizeCase with fn arbitrary(size, state) {
+  let (raw, raw_steps) : (Int32, Array[Int32]) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  {
+    raw_px: raw % 1200,
+    steps: ReadOnlyArray::from_iter(raw_steps.iter().take(20).map(d => d % 200)),
+  }
+}
+
+///|
+impl @shrink.Shrink for DiagResizeCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.steps).map(steps => { ..self, steps, })
+}
+
+///|
+test "law: DiagnosticsHeight clamps into [160, 720] and DiagnosticsLayout maximize toggle is an involution preserving docked height" {
+  @expect.for_all(
+    (case_ : DiagResizeCase) => {
+      let mut h = @state.DiagnosticsHeight::clamped(case_.raw_px)
+      let mut all_bounded = h.pixels() >= @state.min_diagnostics_height &&
+        h.pixels() <= @state.max_diagnostics_height
+      for delta in case_.steps {
+        h = h.step_by(delta)
+        if h.pixels() < @state.min_diagnostics_height ||
+          h.pixels() > @state.max_diagnostics_height {
+          all_bounded = false
+        }
+      }
+      let docked = @state.DiagnosticsLayout::Docked(h)
+      let maxed = docked.toggle_maximize()
+      let restored = maxed.toggle_maximize()
+      @expect.expect_all(s => {
+        s
+        .expect(all_bounded, label="clamped height stays in [160, 720]")
+        .to_be_true()
+        s
+        .expect(maxed.is_maximized(), label="first toggle maximizes")
+        .to_be_true()
+        s
+        .expect(maxed.height(), label="maximized preserves restore height")
+        .to_equal(h)
+        s
+        .expect(
+          restored == docked,
+          label="second toggle restores docked layout",
+        )
+        .to_be_true()
+      })
+    },
+    count=150,
+    max_size=20,
+    max_shrinks=30,
+    seed=2026120512UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct SpecsLayoutSeqCase {
+  choices : ReadOnlyArray[UInt32]
+}
+
+///|
+impl @quickcheck.Arbitrary for SpecsLayoutSeqCase with fn arbitrary(size, state) {
+  let raw : Array[UInt32] = @quickcheck.Arbitrary::arbitrary(size, state)
+  { choices: ReadOnlyArray::from_iter(raw.iter().take(25).map(c => c % 5U)), }
+}
+
+///|
+impl @shrink.Shrink for SpecsLayoutSeqCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.choices).map(choices => { choices, })
+}
+
+///|
+test "law: PlanSpecsLayoutChosen updates layout and remembers last panel column count across switches" {
+  let base = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  @expect.for_all(
+    (case_ : SpecsLayoutSeqCase) => {
+      let mut model = base
+      let mut expected_cols : @state.SpecsPanelColumns = TwoCols
+      let mut all_ok = true
+      for choice in case_.choices {
+        let layout : @state.SpecsLayout = match choice {
+          0U => SmallCards
+          1U => DataGrid
+          2U => CardPanels(OneCol)
+          3U => CardPanels(TwoCols)
+          _ => CardPanels(ThreeCols)
+        }
+        match layout {
+          CardPanels(cols) => expected_cols = cols
+          SmallCards | DataGrid => ()
+        }
+        let (next, _) = @state.step(model, PlanSpecsLayoutChosen(layout))
+        model = next
+        if model.plan_specs_layout != layout ||
+          model.plan_specs_panel_cols != expected_cols {
+          all_ok = false
+        }
+      }
+      @expect.expect(
+        all_ok,
+        label="SpecsLayout and remembered panel columns remain consistent",
+      ).to_be_true()
+    },
+    count=120,
+    max_size=20,
+    max_shrinks=20,
+    seed=2026120513UL,
   )
 }
