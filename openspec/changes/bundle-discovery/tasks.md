@@ -37,7 +37,7 @@
 
 ## 6. Integration checks
 
-- [ ] 6.1 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch` and `mise run test:browser`, and verify that all pass.
+- [x] 6.1 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch` and `mise run test:browser`, and verify that all pass.
 
 ## Workflow follow-up
 
