@@ -1,5 +1,6 @@
 import {
   "moonrockz/intent",
+  "moonrockz/okf",
   "moonrockz/rdf",
   "moonrockz/rego",
   "moonrockz/rego/value" @rego_value,

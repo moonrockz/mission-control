@@ -50,6 +50,8 @@ pub fn git_rename_worktree(FolderPath, String) -> Inquiry[LifecycleOutcome]
 
 pub fn git_reset_worktree(FolderPath, target? : String?, hard? : Bool) -> Inquiry[LifecycleOutcome]
 
+pub fn index_okf_version(String) -> String?
+
 pub fn inspect_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[@app.WorkspaceDictionary]
 
 pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[&@intent.IntentAdapter]) -> Inquiry[@app.WorkspaceIntent]
@@ -152,6 +154,11 @@ pub(all) suberror DuplicateMountProvider {
 pub fn DuplicateMountProvider::equal(Self, Self) -> Bool
 pub fn DuplicateMountProvider::not_equal(Self, Self) -> Bool
 pub fn DuplicateMountProvider::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DuplicateStrategy {
+  DuplicateStrategy(@app.StrategyId)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror FolderPathError {
@@ -327,6 +334,15 @@ pub fn BaseFolder::not_equal(Self, Self) -> Bool
 pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolderError
 pub fn BaseFolder::to_repr(Self) -> @debug.Repr
 
+pub(all) struct BundleCandidate {
+  location : @app.BundleLocation
+  strategy : @app.StrategyId
+}
+
+type BundleDiscoveryStrategies
+pub fn BundleDiscoveryStrategies::BundleDiscoveryStrategies(ArrayView[&BundleDiscoveryStrategy]) -> Self raise DuplicateStrategy
+pub fn BundleDiscoveryStrategies::all(Self) -> ReadOnlyArray[&BundleDiscoveryStrategy]
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Checkout {
   root : FolderPath
@@ -354,6 +370,12 @@ pub fn CookieName::equal(Self, Self) -> Bool
 pub fn CookieName::not_equal(Self, Self) -> Bool
 pub fn CookieName::to_repr(Self) -> @debug.Repr
 
+pub(all) struct DeclaredRoot {
+  name : @app.SourceName
+  path : @app.TreePath
+  origin : @app.ConfigOrigin
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DerivedMetadata {
   title : @app.ProjectTitle?
@@ -376,6 +398,31 @@ pub fn DictionarySourceAdapter::DictionarySourceAdapter() -> Self
 pub fn DictionarySourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
 pub fn DictionarySourceAdapter::id(Self) -> @app.AdapterId
 pub impl SourceAdapter for DictionarySourceAdapter
+
+pub(all) struct DiscoveryPlan {
+  okf_scan : Bool
+  legacy : Bool
+  declared : ReadOnlyArray[DeclaredRoot]
+}
+pub fn DiscoveryPlan::default() -> Self
+
+pub(all) enum DiscoveryProblem {
+  LimitReached(limit~ : Int32)
+  ScopeUnreadable(reason~ : String)
+}
+
+pub(all) struct DiscoveryResult {
+  candidates : ReadOnlyArray[BundleCandidate]
+  problems : ReadOnlyArray[DiscoveryProblem]
+}
+pub fn DiscoveryResult::empty() -> Self
+
+pub(all) struct DiscoveryScope {
+  container : @app.BundleContainer
+  root : FolderPath
+  real_root : FolderPath
+  declared : ReadOnlyArray[DeclaredRoot]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DomainEvent {
@@ -1042,6 +1089,11 @@ pub fn WorkspaceRoot::to_repr(Self) -> @debug.Repr
 // Type aliases
 
 // Traits
+pub(open) trait BundleDiscoveryStrategy {
+  fn id(Self) -> @app.StrategyId
+  fn discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+}
+
 pub(open) trait DocumentScorer {
   fn id(Self) -> String
   fn evaluate(Self, @app.WirePacketDocument, @app.WorkspaceDictionary) -> (Int32, Array[@app.WireScoreFinding])
