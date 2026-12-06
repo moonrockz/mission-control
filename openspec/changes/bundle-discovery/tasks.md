@@ -26,7 +26,7 @@
 
 <!-- Beads: create an issue for this group when the database is available. -->
 
-- [ ] 4.1 Write bundle records from `mission-control workspace sources`, add `apps/cli/schemas/workspace.source/0.2.json` and `apps/cli/schemas/workspace.source.problem/0.2.json`, write the new problem kinds, and add a kind column to the table output. Update `tests/cli-acceptance/features/workspace-sources.feature` and `tests/cli-laws` schema checks. Verify with `mise run test`.
+- [x] 4.1 Write bundle records from `mission-control workspace sources`, add `apps/cli/schemas/workspace.source/0.2.json` and `apps/cli/schemas/workspace.source.problem/0.2.json`, write the new problem kinds, and add a kind column to the table output. Update `tests/cli-acceptance/features/workspace-sources.feature` and `tests/cli-laws` schema checks. Verify with `mise run test`.
 
 ## 5. Web UI (DISC-7)
 
