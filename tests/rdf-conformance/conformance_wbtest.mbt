@@ -5,9 +5,13 @@
 let rdf_tests_base : String = "https://w3c.github.io/rdf-tests/rdf/rdf11/"
 
 ///|
-/// The Turtle-family manifests. Each is a folder of `w3c/rdf-tests/rdf/rdf11`.
-let turtle_family : ReadOnlyArray[String] = [
-  "rdf-n-triples", "rdf-n-quads", "rdf-turtle", "rdf-trig",
+/// The Turtle-family manifests, each a folder of `w3c/rdf-tests/rdf/rdf11`, with the number of tests at the
+/// pinned commit. A change of the pin can change the numbers.
+let turtle_family : ReadOnlyArray[(String, Int32)] = [
+  ("rdf-n-triples", 70),
+  ("rdf-n-quads", 87),
+  ("rdf-turtle", 313),
+  ("rdf-trig", 357),
 ]
 
 ///|
@@ -22,10 +26,11 @@ fn suite_tests(suite : String) -> Array[ManifestTest] raise {
 ///|
 test "W3C RDF 1.1 Turtle family manifests" {
   let problems : Array[String] = []
-  for suite in turtle_family {
+  for item in turtle_family {
+    let (suite, count) = item
     let tests = suite_tests(suite)
-    guard tests.length() > 0 else {
-      fail("\{suite}: the manifest has no tests")
+    guard tests.length() == count else {
+      fail("\{suite}: the manifest has \{tests.length()} tests, not \{count}")
     }
     let outcomes = tests.map(fn(t) { (t, run_test(t)) })
     println(summary(suite, outcomes.map(fn(o) { o.1 })))

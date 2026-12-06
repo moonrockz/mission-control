@@ -145,22 +145,82 @@ fn read_rdf_manifest(path : String, base : String) -> Array[ManifestTest] raise 
   let data = @rdf.parse_rdf(manifest_text, Turtle, base=manifest_base) catch {
     error => fail("\{path}: line \{error.line()}: \{error.message()}")
   }
+  let entries = manifest_entries(data, manifest_iri) catch {
+    Failure(message) => fail("\{path}: \{message}")
+    error => fail("\{path}: \{error}")
+  }
   let tests : Array[ManifestTest] = []
-  let mut node = object_of(data, IriSubject(iri(manifest_iri)), mf + "entries")
-  while node is Some(current) {
-    let cell : @rdf.Subject = match current {
+  for entry in entries {
+    tests.push(read_entry(data, entry, base~, folder~, manifest~))
+  }
+  tests
+}
+
+///|
+/// The entries of the `mf:entries` list of the manifest `manifest_iri` in `data`, in list order.
+///
+/// The Turtle reader under test also reads the manifests, so a reader defect must not hide tests. Thus the
+/// walk fails when the manifest has no list, when a cell has no `rdf:first` IRI or no `rdf:rest`, when the
+/// list has a cycle or has a test twice, and when the number of entries is not the number of subjects that
+/// have an `rdft:Test...` type.
+fn manifest_entries(
+  data : @rdf.Dataset,
+  manifest_iri : String,
+) -> Array[@rdf.Iri] raise {
+  let entries : Array[@rdf.Iri] = []
+  let seen_entries : Map[String, Bool] = Map([])
+  let seen_cells : Map[String, Bool] = Map([])
+  guard object_of(data, IriSubject(iri(manifest_iri)), mf + "entries")
+    is Some(first_cell) else {
+    fail("<\{manifest_iri}> has no mf:entries")
+  }
+  let mut node = first_cell
+  while true {
+    let cell : @rdf.Subject = match node {
       IriObject(i) if i.as_str() == rdf_ns + "nil" => break
       IriObject(i) => IriSubject(i)
       BlankObject(b) => BlankSubject(b)
-      LiteralObject(_) => fail("\{path}: a literal in the list of entries")
+      LiteralObject(_) => fail("a literal in the list of entries")
     }
+    let cell_text = subject_text(cell)
+    guard !seen_cells.contains(cell_text) else {
+      fail("the list of entries has a cycle at \{cell_text}")
+    }
+    seen_cells[cell_text] = true
     guard object_of(data, cell, rdf_ns + "first") is Some(IriObject(entry)) else {
-      fail("\{path}: an entry of the list is not an IRI")
+      fail("the list cell \{cell_text} has no rdf:first IRI")
     }
-    tests.push(read_entry(data, entry, base~, folder~, manifest~))
-    node = object_of(data, cell, rdf_ns + "rest")
+    guard !seen_entries.contains(entry.as_str()) else {
+      fail("the test <\{entry.as_str()}> is twice in the list of entries")
+    }
+    seen_entries[entry.as_str()] = true
+    entries.push(entry)
+    guard object_of(data, cell, rdf_ns + "rest") is Some(rest) else {
+      fail(
+        "the list cell \{cell_text} has no rdf:rest, so the list does not end with rdf:nil",
+      )
+    }
+    node = rest
   }
-  tests
+  let typed = typed_test_count(data)
+  guard entries.length() == typed else {
+    fail(
+      "the list has \{entries.length()} entries, but \{typed} subjects have an rdft:Test type",
+    )
+  }
+  entries
+}
+
+///|
+/// The number of subjects in `data` with an `rdf:type` whose IRI starts with `rdft:Test`.
+fn typed_test_count(data : @rdf.Dataset) -> Int32 raise {
+  let subjects : Map[String, Bool] = Map([])
+  for q in data.match_quads(predicate=Some(iri(rdf_ns + "type"))) {
+    if q.object() is IriObject(t) && t.as_str().has_prefix(rdft + "Test") {
+      subjects[subject_text(q.subject())] = true
+    }
+  }
+  subjects.length()
 }
 
 ///|
@@ -208,4 +268,80 @@ fn read_entry(
     result,
     base: action,
   }
+}
+
+///|
+/// The text of the failure of `manifest_entries` for the Turtle manifest `text`, or the entries when it does
+/// not fail.
+fn entries_outcome(text : String) -> String {
+  try {
+    let data = @rdf.parse_rdf(text, Turtle)
+    let entries = manifest_entries(data, "http://x.example/m")
+    "entries: " + entries.map(fn(e) { e.as_str() }).join(" ")
+  } catch {
+    Failure(message) => "failure: \{message}"
+    error => "error: \{error}"
+  }
+}
+
+///|
+let synthetic_prefixes : String =
+  #|@prefix mf: <http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#> .
+  #|@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+  #|@prefix rdft: <http://www.w3.org/ns/rdftest#> .
+  #|<http://x.example/m#a> a rdft:TestTurtleEval .
+  #|<http://x.example/m#b> a rdft:TestTurtleEval .
+  #|<http://x.example/m> mf:entries _:c1 .
+  #|_:c1 rdf:first <http://x.example/m#a> .
+  #|
+
+///|
+test "the manifest list gives its entries in order" {
+  assert_eq(
+    entries_outcome(
+      synthetic_prefixes +
+      "_:c1 rdf:rest _:c2 .\n_:c2 rdf:first <http://x.example/m#b> ; rdf:rest rdf:nil .\n",
+    ),
+    "entries: http://x.example/m#a http://x.example/m#b",
+  )
+}
+
+///|
+test "a list cell without rdf:rest fails the manifest" {
+  let outcome = entries_outcome(
+    synthetic_prefixes +
+    "_:c1 rdf:rest _:c2 .\n_:c2 rdf:first <http://x.example/m#b> .\n",
+  )
+  assert_true(outcome.has_prefix("failure: "), msg=outcome)
+  assert_true(outcome.contains("rdf:rest"), msg=outcome)
+}
+
+///|
+test "a cyclic list fails the manifest" {
+  let outcome = entries_outcome(
+    synthetic_prefixes +
+    "_:c1 rdf:rest _:c2 .\n_:c2 rdf:first <http://x.example/m#b> ; rdf:rest _:c1 .\n",
+  )
+  assert_true(outcome.has_prefix("failure: "), msg=outcome)
+  assert_true(outcome.contains("cycle"), msg=outcome)
+}
+
+///|
+test "a list shorter than the typed tests fails the manifest" {
+  let outcome = entries_outcome(
+    synthetic_prefixes + "_:c1 rdf:rest rdf:nil .\n",
+  )
+  assert_true(outcome.has_prefix("failure: "), msg=outcome)
+  assert_true(outcome.contains("1 entries"), msg=outcome)
+  assert_true(outcome.contains("2 subjects"), msg=outcome)
+}
+
+///|
+test "a test twice in the list fails the manifest" {
+  let outcome = entries_outcome(
+    synthetic_prefixes +
+    "_:c1 rdf:rest _:c2 .\n_:c2 rdf:first <http://x.example/m#a> ; rdf:rest rdf:nil .\n",
+  )
+  assert_true(outcome.has_prefix("failure: "), msg=outcome)
+  assert_true(outcome.contains("twice"), msg=outcome)
 }
