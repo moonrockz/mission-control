@@ -20,6 +20,17 @@ priv enum StandInKind {
 }
 
 ///|
+/// What the `createWritable()` stream of a stand-in handle does with the
+/// content.
+priv enum StandInStream {
+  /// The file gets the content when the stream closes.
+  KeepsContent
+  /// The stream closes with no error and the file is empty, as in the WebKit
+  /// build of Playwright on Windows.
+  LosesContent
+}
+
+///|
 /// The writer of one stand-in write.
 #derive(Eq, Debug)
 priv enum StandInWriter {
@@ -33,8 +44,14 @@ priv enum StandInWriter {
 fn memory_directory_handle(
   access~ : Access = ReadWrite,
   kind~ : StandInKind = Modern,
+  stream~ : StandInStream = KeepsContent,
 ) -> DirectoryHandle {
-  memory_handle(access is ReadWrite, !(kind is NoWritable), kind is Picked)
+  memory_handle(
+    access is ReadWrite,
+    !(kind is NoWritable),
+    kind is Picked,
+    stream is LosesContent,
+  )
 }
 
 ///|
@@ -74,8 +91,9 @@ extern "js" fn memory_handle(
   writable : Bool,
   with_writable : Bool,
   picked : Bool,
+  loses_content : Bool,
 ) -> DirectoryHandle =
-  #| (writable, withWritable, picked) => {
+  #| (writable, withWritable, picked, losesContent) => {
   #|   const log = [];
   #|   const fail = (name, message) => { const e = new Error(message); e.name = name; throw e; };
   #|   const makeFile = (name) => ({ kind: "file", name, data: new Uint8Array(), lastModified: Date.now() });
@@ -85,6 +103,7 @@ extern "js" fn memory_handle(
   #|       const data = node.data;
   #|       return {
   #|         lastModified: node.lastModified,
+  #|         size: data.length,
   #|         async text() { return new TextDecoder().decode(data); },
   #|         async arrayBuffer() { return data.slice().buffer; },
   #|       };
@@ -97,7 +116,11 @@ extern "js" fn memory_handle(
   #|           async write(chunk) {
   #|             pending = typeof chunk === "string" ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
   #|           },
-  #|           async close() { node.data = pending; node.lastModified = Date.now(); log.push("writable"); },
+  #|           async close() {
+  #|             node.data = losesContent ? new Uint8Array() : pending;
+  #|             node.lastModified = Date.now();
+  #|             log.push("writable");
+  #|           },
   #|         };
   #|       },
   #|     } : {}),

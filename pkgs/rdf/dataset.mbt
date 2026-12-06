@@ -106,16 +106,24 @@ pub fn Dataset::is_empty(self : Dataset) -> Bool {
 }
 
 ///|
-/// Distinct graph names present in the dataset in canonical order.
-pub fn Dataset::graph_names(self : Dataset) -> ReadOnlyArray[GraphName] {
-  let names : Array[GraphName] = []
+/// The quads of the dataset in one run for each graph, in canonical order.
+/// `Quad` compares the graph first and the quads are sorted, so the quads of
+/// one graph are adjacent. One pass finds the runs.
+fn Dataset::graph_runs(self : Dataset) -> Array[(GraphName, Array[Quad])] {
+  let runs : Array[(GraphName, Array[Quad])] = []
   for q in self.quads {
-    if !names.contains(q.graph()) {
-      names.push(q.graph())
+    match runs.last() {
+      Some((graph, quads)) if graph == q.graph() => quads.push(q)
+      _ => runs.push((q.graph(), [q]))
     }
   }
-  names.sort_by((a, b) => a.compare(b))
-  ReadOnlyArray::from_array(names)
+  runs
+}
+
+///|
+/// Distinct graph names present in the dataset in canonical order.
+pub fn Dataset::graph_names(self : Dataset) -> ReadOnlyArray[GraphName] {
+  ReadOnlyArray::from_array(self.graph_runs().map(run => run.0))
 }
 
 ///|
@@ -159,4 +167,54 @@ pub fn Dataset::match_quads(
     out.push(q)
   }
   ReadOnlyArray::from_array(out)
+}
+
+///|
+/// Returns a dataset where each blank node label has `prefix` in front of it.
+/// The change applies to subjects, objects and graph names. IRIs and literals
+/// stay the same.
+///
+/// The prefix must give labels that the Turtle family reads back
+/// (BLANK_NODE_LABEL): one or more of `A-Z a-z 0-9 _ - .`, and the first
+/// character is a letter, a digit or `_`. Another prefix raises
+/// `InvalidBlankNodeId` with the prefix as input.
+pub fn Dataset::relabel_blank_nodes(
+  self : Dataset,
+  prefix : String,
+) -> Dataset raise BlankNodeIdError {
+  let mut first = true
+  for ch in prefix {
+    let ok = is_ascii_letter(ch) ||
+      (ch >= '0' && ch <= '9') ||
+      ch == '_' ||
+      (!first && (ch == '-' || ch == '.'))
+    if !ok {
+      raise InvalidBlankNodeId(input=prefix)
+    }
+    first = false
+  }
+  if first {
+    raise InvalidBlankNodeId(input=prefix)
+  }
+  // A valid prefix and a valid label give a valid label.
+  let relabel = (id : BlankNodeId) => BlankNodeId::{
+    label: "\{prefix}\{id.as_str()}",
+  }
+  let quads : Array[Quad] = []
+  for q in self.quads {
+    let graph = match q.graph() {
+      BlankGraph(id) => BlankGraph(relabel(id))
+      other => other
+    }
+    let subject = match q.subject() {
+      BlankSubject(id) => BlankSubject(relabel(id))
+      other => other
+    }
+    let object = match q.object() {
+      BlankObject(id) => BlankObject(relabel(id))
+      other => other
+    }
+    quads.push(Quad(graph~, subject~, predicate=q.predicate(), object~))
+  }
+  Dataset(quads)
 }

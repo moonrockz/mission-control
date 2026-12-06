@@ -231,6 +231,16 @@ pub fn SourceNameError::to_json(Self) -> @json.Json
 pub fn SourceNameError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror StrategyIdError {
+  InvalidStrategyId(text~ : String, rule~ : StrategyIdRule)
+}
+pub fn StrategyIdError::equal(Self, Self) -> Bool
+pub fn StrategyIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StrategyIdError::not_equal(Self, Self) -> Bool
+pub fn StrategyIdError::to_json(Self) -> @json.Json
+pub fn StrategyIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror TreePathError {
   InvalidTreePath(text~ : String, rule~ : TreePathRule)
 }
@@ -315,7 +325,6 @@ pub fn AdapterId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json
 pub fn AdapterId::hash(Self) -> Int32
 pub fn AdapterId::hash_combine(Self, Hasher) -> Unit
 pub fn AdapterId::not_equal(Self, Self) -> Bool
-pub fn AdapterId::okf() -> Self
 pub fn AdapterId::op_ge(Self, Self) -> Bool
 pub fn AdapterId::op_gt(Self, Self) -> Bool
 pub fn AdapterId::op_le(Self, Self) -> Bool
@@ -442,6 +451,80 @@ pub fn BackendIdRule::to_json(Self) -> @json.Json
 pub fn BackendIdRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for BackendIdRule
 pub impl @json.ToJson for BackendIdRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BundleContainer {
+  Workspace
+  Mount(SourceId)
+}
+pub fn BundleContainer::equal(Self, Self) -> Bool
+pub fn BundleContainer::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BundleContainer::key(Self) -> String
+pub fn BundleContainer::not_equal(Self, Self) -> Bool
+pub fn BundleContainer::to_json(Self) -> @json.Json
+pub fn BundleContainer::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BundleContainer
+pub impl @json.ToJson for BundleContainer
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BundleKind {
+  Okf(version~ : String)
+  Folder
+}
+pub fn BundleKind::equal(Self, Self) -> Bool
+pub fn BundleKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BundleKind::not_equal(Self, Self) -> Bool
+pub fn BundleKind::to_json(Self) -> @json.Json
+pub fn BundleKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BundleKind
+pub impl @json.ToJson for BundleKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BundleLocation {
+  Root
+  Subpath(TreePath)
+}
+pub fn BundleLocation::equal(Self, Self) -> Bool
+pub fn BundleLocation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BundleLocation::key(Self) -> String
+pub fn BundleLocation::not_equal(Self, Self) -> Bool
+pub fn BundleLocation::to_json(Self) -> @json.Json
+pub fn BundleLocation::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BundleLocation
+pub impl @json.ToJson for BundleLocation
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct BundleSource {
+  id : SourceId
+  name : SourceName
+  kind : BundleKind
+  container : BundleContainer
+  location : BundleLocation
+  path : String
+  access : SourceAccess
+  status : BundleStatus
+  found_by : ReadOnlyArray[StrategyId]
+}
+pub fn BundleSource::equal(Self, Self) -> Bool
+pub fn BundleSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BundleSource::not_equal(Self, Self) -> Bool
+pub fn BundleSource::to_json(Self) -> @json.Json
+pub fn BundleSource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BundleSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BundleStatus {
+  Available
+  EscapesContainer
+  Unavailable(String)
+}
+pub fn BundleStatus::equal(Self, Self) -> Bool
+pub fn BundleStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BundleStatus::not_equal(Self, Self) -> Bool
+pub fn BundleStatus::to_json(Self) -> @json.Json
+pub fn BundleStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BundleStatus
+pub impl @json.ToJson for BundleStatus
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ChosenFolder {
@@ -657,6 +740,34 @@ pub fn DiagnosticsSnapshot::to_json(Self) -> @json.Json
 pub fn DiagnosticsSnapshot::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DiagnosticsSnapshot
 pub impl @json.ToJson for DiagnosticsSnapshot
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DictionaryTermKind {
+  Concept
+  Class
+  Property
+}
+pub fn DictionaryTermKind::equal(Self, Self) -> Bool
+pub fn DictionaryTermKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DictionaryTermKind::not_equal(Self, Self) -> Bool
+pub fn DictionaryTermKind::to_json(Self) -> @json.Json
+pub fn DictionaryTermKind::to_repr(Self) -> @debug.Repr
+pub fn DictionaryTermKind::wire_name(Self) -> String
+pub impl @json.FromJson for DictionaryTermKind
+pub impl @json.ToJson for DictionaryTermKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiscoveryLimit {
+  Folders(Int32)
+  Depth(Int32)
+  Names(Int32)
+}
+pub fn DiscoveryLimit::equal(Self, Self) -> Bool
+pub fn DiscoveryLimit::kind_name(Self) -> String
+pub fn DiscoveryLimit::not_equal(Self, Self) -> Bool
+pub fn DiscoveryLimit::of_kind(String, Int32) -> Self?
+pub fn DiscoveryLimit::to_repr(Self) -> @debug.Repr
+pub fn DiscoveryLimit::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FolderState {
@@ -1249,6 +1360,10 @@ pub(all) enum SourceProblem {
   ConfigParseFailed(origin~ : ConfigOrigin, reason~ : String)
   ConfigTooLarge(origin~ : ConfigOrigin)
   InvalidMountName(origin~ : ConfigOrigin, name~ : String, rule~ : SourceNameRule)
+  InvalidBundleEntry(origin~ : ConfigOrigin, name~ : String, reason~ : String)
+  InvalidDiscoverySetting(origin~ : ConfigOrigin, key~ : String, reason~ : String)
+  DiscoveryLimitReached(strategy~ : StrategyId, container~ : BundleContainer, limit~ : DiscoveryLimit)
+  DiscoveryScopeUnreadable(strategy~ : StrategyId, container~ : BundleContainer, reason~ : String)
 }
 pub fn SourceProblem::equal(Self, Self) -> Bool
 pub fn SourceProblem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -1305,6 +1420,45 @@ pub fn Stopping::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.
 pub fn Stopping::not_equal(Self, Self) -> Bool
 pub fn Stopping::to_json(Self) -> @json.Json
 pub fn Stopping::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type StrategyId
+pub fn StrategyId::StrategyId(String) -> Self raise StrategyIdError
+pub fn StrategyId::compare(Self, Self) -> Int32
+pub fn StrategyId::declared() -> Self
+pub fn StrategyId::equal(Self, Self) -> Bool
+pub fn StrategyId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StrategyId::hash(Self) -> Int32
+pub fn StrategyId::hash_combine(Self, Hasher) -> Unit
+pub fn StrategyId::legacy() -> Self
+pub fn StrategyId::not_equal(Self, Self) -> Bool
+pub fn StrategyId::okf_scan() -> Self
+pub fn StrategyId::op_ge(Self, Self) -> Bool
+pub fn StrategyId::op_gt(Self, Self) -> Bool
+pub fn StrategyId::op_le(Self, Self) -> Bool
+pub fn StrategyId::op_lt(Self, Self) -> Bool
+pub fn StrategyId::output(Self, &Logger) -> Unit
+pub fn StrategyId::to_json(Self) -> @json.Json
+pub fn StrategyId::to_repr(Self) -> @debug.Repr
+pub fn StrategyId::to_string(Self) -> String
+pub impl Show for StrategyId
+pub impl @json.FromJson for StrategyId
+pub impl @json.ToJson for StrategyId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StrategyIdRule {
+  Empty
+  TooLong
+  InvalidChar
+  InvalidDash
+}
+pub fn StrategyIdRule::equal(Self, Self) -> Bool
+pub fn StrategyIdRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StrategyIdRule::not_equal(Self, Self) -> Bool
+pub fn StrategyIdRule::to_json(Self) -> @json.Json
+pub fn StrategyIdRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for StrategyIdRule
+pub impl @json.ToJson for StrategyIdRule
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Surface {
@@ -1472,6 +1626,8 @@ pub impl @json.ToJson for WireArtifactRole
 #derive(Eq, @debug.Debug)
 pub(all) struct WireDictionaryConcept {
   iri : String
+  kind : DictionaryTermKind
+  source_graph : String?
   graph_id : String
   graph_name : String
   access : SourceAccess
@@ -1898,6 +2054,7 @@ pub impl @json.ToJson for WorkspaceSet
 pub(all) enum WorkspaceSource {
   InTree(InTreeSource)
   Mounted(MountedSource)
+  Bundle(BundleSource)
 }
 pub fn WorkspaceSource::equal(Self, Self) -> Bool
 pub fn WorkspaceSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError

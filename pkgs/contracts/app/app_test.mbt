@@ -781,7 +781,6 @@ test "workspace source identifiers and TreePath enforce all boundary rules" {
 
   // AdapterId and MountKind rules
   assert_eq(@app.AdapterId::openspec().to_string(), "openspec")
-  assert_eq(@app.AdapterId::okf().to_string(), "okf")
   assert_eq(@app.AdapterId::dictionary().to_string(), "dictionary")
   assert_eq(@app.MountKind::folder().to_string(), "folder")
   let kind_rule = (text : String) => {
@@ -871,7 +870,7 @@ test "WorkspaceSources JSON round-trip preserves in-tree, resolved, refused, and
       InTree({
         id: @app.SourceId::SourceId("urn:mc:src:root-okf-22222222"),
         name: @app.SourceName::SourceName("root-okf"),
-        adapter: @app.AdapterId::okf(),
+        adapter: @app.AdapterId::AdapterId("notes"),
         role: KnowledgeBase,
         location: WorkspaceRoot,
         path: "/code/payments",
@@ -1038,6 +1037,8 @@ test "workspace dictionary reply and add request round-trip through JSON" {
     concepts: [
       {
         iri: "https://mission-control.local/dict/merchant-account",
+        kind: Concept,
+        source_graph: None,
         graph_id: "urn:mc:dict:local",
         graph_name: "Local Dictionary",
         access: ReadWrite,
@@ -1079,6 +1080,77 @@ test "workspace dictionary reply and add request round-trip through JSON" {
     @json.parse(req.to_json().stringify()),
   )
   assert_eq(req_decoded, req)
+}
+
+///|
+fn dictionary_term(
+  kind : @app.DictionaryTermKind,
+  source_graph : String?,
+) -> @app.WireDictionaryConcept {
+  {
+    iri: "https://example.org/lending#Loan",
+    kind,
+    source_graph,
+    graph_id: "urn:mc:dict:lending",
+    graph_name: "kb/lending",
+    access: ReadOnly,
+    pref_label: "Loan",
+    definition: "",
+    alt_labels: [],
+    deprecated: false,
+    broader: [],
+    narrower: [],
+    related: [],
+    constraints: [],
+    turtle: "",
+    jsonld: "{}",
+  }
+}
+
+///|
+test "dictionary term with a kind and a source graph round-trips through JSON" {
+  let term = dictionary_term(Class, Some("https://example.org/lending"))
+  let json = term.to_json()
+  let text = json.stringify()
+  assert_true(text.contains("\"kind\":\"class\""))
+  assert_true(text.contains("\"source_graph\":\"https://example.org/lending\""))
+  let decoded : @app.WireDictionaryConcept = @json.from_json(json)
+  assert_eq(decoded, term)
+  for
+    kind in [
+      @app.DictionaryTermKind::Concept,
+      @app.DictionaryTermKind::Class,
+      @app.DictionaryTermKind::Property,
+    ] {
+    let decoded : @app.DictionaryTermKind = @json.from_json(kind.to_json())
+    assert_eq(decoded, kind)
+  }
+  inspect(
+    @app.DictionaryTermKind::Property.to_json().stringify(),
+    content="\"property\"",
+  )
+}
+
+///|
+test "dictionary term without a source graph writes no source_graph key" {
+  let term = dictionary_term(Property, None)
+  let text = term.to_json().stringify()
+  assert_false(text.contains("source_graph"))
+  let decoded : @app.WireDictionaryConcept = @json.from_json(@json.parse(text))
+  assert_eq(decoded, term)
+}
+
+///|
+test "dictionary term refuses an unknown or a missing kind" {
+  let text = dictionary_term(Concept, None).to_json().stringify()
+  let widget = text.replace(
+    old="\"kind\":\"concept\"",
+    new="\"kind\":\"widget\"",
+  )
+  assert_true(refuses(widget, (_ : @app.WireDictionaryConcept) => ()))
+  let missing = text.replace(old="\"kind\":\"concept\",", new="")
+  assert_false(missing == text)
+  assert_true(refuses(missing, (_ : @app.WireDictionaryConcept) => ()))
 }
 
 ///|
@@ -1166,6 +1238,174 @@ test "workspace lifecycle requests and mutation reply round-trip through JSON" {
     @json.parse(mutation.to_json().stringify()),
   )
   assert_eq(decoded, mutation)
+}
+
+///|
+fn strategy_rule_of(text : String) -> @app.StrategyIdRule? {
+  try {
+    ignore(@app.StrategyId::StrategyId(text))
+    None
+  } catch {
+    InvalidStrategyId(rule~, ..) => Some(rule)
+  }
+}
+
+///|
+fn json_kind_of(json : Json) -> String? {
+  match json {
+    Object(fields) =>
+      match fields.get("kind") {
+        Some(String(kind)) => Some(kind)
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+test "StrategyId accepts kebab case and refuses bad text" {
+  assert_eq(@app.StrategyId::StrategyId("okf-scan").to_string(), "okf-scan")
+  assert_eq(
+    @app.StrategyId::okf_scan(),
+    @app.StrategyId::StrategyId("okf-scan"),
+  )
+  assert_eq(@app.StrategyId::declared().to_string(), "declared")
+  assert_eq(@app.StrategyId::legacy().to_string(), "legacy")
+  assert_eq(strategy_rule_of(""), Some(Empty))
+  assert_eq(strategy_rule_of("Okf"), Some(InvalidChar))
+  assert_eq(strategy_rule_of("-a"), Some(InvalidDash))
+  assert_eq(strategy_rule_of("a-"), Some(InvalidDash))
+  assert_eq(strategy_rule_of("a--b"), Some(InvalidDash))
+  assert_eq(strategy_rule_of("a".repeat(65)), Some(TooLong))
+  assert_eq(strategy_rule_of("a".repeat(64)), None)
+}
+
+///|
+test "BundleSource JSON round trip" {
+  let source : @app.WorkspaceSource = Bundle({
+    id: @app.SourceId::SourceId("urn:mc:src:fx-0a1b2c3d"),
+    name: @app.SourceName::SourceName("fx"),
+    kind: Okf(version="0.3"),
+    container: Mount(@app.SourceId::SourceId("urn:mc:src:org-kb-33333333")),
+    location: Subpath(@app.TreePath::TreePath("bundles/fx")),
+    path: "/org/pci-kb/bundles/fx",
+    access: ReadOnly,
+    status: Unavailable("folder missing"),
+    found_by: [@app.StrategyId::okf_scan(), @app.StrategyId::legacy()],
+  })
+  let json = source.to_json()
+  assert_eq(json_kind_of(json), Some("bundle"))
+  let decoded : @app.WorkspaceSource = @json.from_json(
+    @json.parse(json.stringify()),
+  )
+  assert_eq(decoded, source)
+  let folder : @app.WorkspaceSource = Bundle({
+    id: @app.SourceId::SourceId("urn:mc:src:kb-0a1b2c3d"),
+    name: @app.SourceName::SourceName("kb"),
+    kind: Folder,
+    container: Workspace,
+    location: Root,
+    path: "/code",
+    access: ReadWrite,
+    status: EscapesContainer,
+    found_by: [@app.StrategyId::declared()],
+  })
+  let decoded : @app.WorkspaceSource = @json.from_json(
+    @json.parse(folder.to_json().stringify()),
+  )
+  assert_eq(decoded, folder)
+  assert_eq(@app.BundleContainer::Workspace.key(), "in-tree")
+  assert_eq(@app.BundleLocation::Root.key(), ".")
+}
+
+///|
+test "new SourceProblem cases JSON round trip" {
+  let origin = @app.ConfigOrigin::ConfigOrigin("/code/mission-control.toml")
+  let strategy = @app.StrategyId::okf_scan()
+  let cases : Array[(@app.SourceProblem, String)] = [
+    (
+      InvalidBundleEntry(origin~, name="a", reason="path is not relative"),
+      "invalid_bundle_entry",
+    ),
+    (
+      InvalidDiscoverySetting(origin~, key="okf-scan", reason="not a boolean"),
+      "invalid_discovery_setting",
+    ),
+    (
+      DiscoveryLimitReached(strategy~, container=Workspace, limit=Folders(8192)),
+      "discovery_limit_reached",
+    ),
+    (
+      DiscoveryLimitReached(strategy~, container=Workspace, limit=Depth(32)),
+      "discovery_limit_reached",
+    ),
+    (
+      DiscoveryLimitReached(
+        strategy=@app.StrategyId::legacy(),
+        container=Workspace,
+        limit=Names(64),
+      ),
+      "discovery_limit_reached",
+    ),
+    (
+      DiscoveryScopeUnreadable(
+        strategy~,
+        container=Mount(@app.SourceId::SourceId("urn:mc:src:org-kb-33333333")),
+        reason="denied",
+      ),
+      "discovery_scope_unreadable",
+    ),
+  ]
+  for pair in cases {
+    let (problem, kind) = pair
+    let json = problem.to_json()
+    assert_eq(json_kind_of(json), Some(kind))
+    let decoded : @app.SourceProblem = @json.from_json(
+      @json.parse(json.stringify()),
+    )
+    assert_eq(decoded, problem)
+  }
+}
+
+///|
+test "DiscoveryLimitReached JSON names the kind of the limit" {
+  let problem : @app.SourceProblem = DiscoveryLimitReached(
+    strategy=@app.StrategyId::okf_scan(),
+    container=Workspace,
+    limit=Depth(32),
+  )
+  guard problem.to_json() is Object(fields) else { fail("expected an object") }
+  assert_eq(fields.get("limit"), Some(Json::number(32.0)))
+  assert_eq(fields.get("limit_kind"), Some(Json::string("depth")))
+  let kinds = [@app.DiscoveryLimit::Folders(8192), Depth(32), Names(64)].map(limit => {
+    limit.kind_name()
+  })
+  assert_eq(kinds, ["folders", "depth", "names"])
+  assert_eq(@app.DiscoveryLimit::Names(64).value(), 64)
+}
+
+///|
+test "DiscoveryLimitReached JSON without limit_kind does not decode" {
+  let json = @json.parse(
+    (
+      #|{"kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32}
+    ),
+  )
+  let decoded : Result[@app.SourceProblem, Error] = Ok(@json.from_json(json)) catch {
+    err => Err(err)
+  }
+  assert_true(decoded is Err(_))
+  let unknown = @json.parse(
+    (
+      #|{"kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"files"}
+    ),
+  )
+  let decoded_unknown : Result[@app.SourceProblem, Error] = Ok(
+    @json.from_json(unknown),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(decoded_unknown is Err(_))
 }
 
 ///|

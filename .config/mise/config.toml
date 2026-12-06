@@ -146,7 +146,7 @@ run = "moonx scripts/lint-yaml.mbtx"
 
 [tasks.validate]
 description = "Run all validation checks"
-depends = ["validate:packages", "validate:versions", "validate:web-assets", "validate:web-bundle", "validate:openspec", "openspec:check"]
+depends = ["validate:packages", "validate:versions", "validate:web-assets", "validate:web-bundle", "validate:openspec", "validate:rdf-tests", "openspec:check"]
 
 [tasks."validate:packages"]
 description = "Verify the workspace package structure against moon.work"
@@ -176,6 +176,19 @@ run = [
   "openspec validate --all --strict",
   "moon test tests/okf-openspec-acceptance --deny-warn --target js",
 ]
+
+[tasks."validate:rdf-tests"]
+description = "Verify that the vendored W3C RDF test suites under tests/rdf-conformance/w3c match LOCK.toml"
+run = "moonx scripts/rdf-tests-check.mbtx"
+
+[tasks."rdf:tests:sync"]
+description = "Download the W3C RDF test suites at two commits into tests/rdf-conformance/w3c and write LOCK.toml (args: --rdf-tests COMMIT --json-ld-api COMMIT)"
+run = "moonx scripts/rdf-tests-sync.mbtx"
+depends_post = ["rdf:tests:embed"]
+
+[tasks."rdf:tests:embed"]
+description = "Embed the test files of the vendored W3C RDF test suites into tests/rdf-conformance/embedded.generated.mbt"
+run = "moonx scripts/rdf-tests-embed.mbtx"
 
 [tasks."build:release"]
 description = "Build the release outputs (5 native binaries with zig, 2 wasm files) and pack them into dist/. Pack needs the windows-x64 binary from build:windows in _build/binaries/"
@@ -209,6 +222,10 @@ run = "moonx scripts/test-launch.mbtx"
 description = "Run the OKF browser store checks, the UI checks and the Rego policy modules in headless Chromium, WebKit and Firefox with Playwright (args: --install)"
 tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" } }
 run = "moonx scripts/browser.mbtx"
+
+[tasks."test:rdf-conformance"]
+description = "Run the W3C conformance suites of the RDF readers on the native target (args: --earl FILE writes the EARL implementation report)"
+run = "moonx scripts/test-rdf-conformance.mbtx"
 
 [tasks."test:scripts"]
 description = "Run the tests of the task scripts (scripts/*.mbtx that have a scripts/features/*.feature)"
@@ -326,5 +343,10 @@ run = "moonx scripts/rego-engine.mbtx"
 
 [tasks."test:rego-wasm"]
 description = "Run Rego policy modules in the OPA SDKs for npm and Java (args: node | java | modules | engine <file>; default: both SDKs)"
-tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "temurin-25.0.5.1+2.0.LTS" }
+# The JDK must have a build that runs on each system of a developer (CODING_STANDARDS.md, section 6).
+# The Microsoft build of OpenJDK has one for Linux, macOS and Windows, on x64 and on ARM64. Temurin
+# has no JDK 25 for Windows on ARM64, so the task did not start there. Before you change this pin,
+# find the new version in `https://mise-java.jdx.dev/jvm/ga/<os>/<arch>.json` for `linux`, `macosx`
+# and `windows` with `x86_64` and `aarch64`.
+tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "microsoft-25.0.5.1" }
 run = "moonx scripts/rego-wasm.mbtx"

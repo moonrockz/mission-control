@@ -588,3 +588,80 @@ pub let title_style : String = "margin:0;font-size:1.125rem;line-height:1.625rem
 ///|
 /// Shared inline style for secondary body copy.
 pub let text_style : String = "margin:0;color:var(--rui-muted-foreground);font-size:0.875rem;line-height:1.375rem;text-wrap:pretty"
+
+///|
+/// Label for the kind of a bundle: `OKF 0.3` for an OKF bundle, else `Folder`.
+pub fn bundle_kind_label(kind : @app.BundleKind) -> String {
+  match kind {
+    Okf(version~) => "OKF \{version}"
+    Folder => "Folder"
+  }
+}
+
+///|
+/// Strategy names that found a bundle, in strategy order, joined by `, `.
+pub fn bundle_strategies_label(
+  found_by : ReadOnlyArray[@app.StrategyId],
+) -> String {
+  found_by.iter().map(id => id.to_string()).to_array().join(", ")
+}
+
+///|
+/// Status pill class and text for a bundle.
+pub fn bundle_status_pill(status : @app.BundleStatus) -> (String, String) {
+  match status {
+    Available => ("mc-pill-good", "Available")
+    EscapesContainer => ("mc-pill-warn", "Escapes container")
+    Unavailable(reason) => ("mc-pill-warn", "Unavailable: \{reason}")
+  }
+}
+
+///|
+/// One row for a bundle: name, kind, strategies, access, status and path.
+/// Used by the Knowledge Base source cards and the Settings mount listing.
+pub fn bundle_row(
+  bundle : @app.BundleSource,
+  card~ : Bool = false,
+) -> @html.Html {
+  let (status_class, status_label) = bundle_status_pill(bundle.status)
+  let container_style = if card {
+    "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.35rem"
+  } else {
+    "display:flex;flex-direction:column;gap:0.35rem;padding:0.625rem 0.75rem;border-radius:0.5rem;background:var(--rui-background);border:1px solid var(--rui-border)"
+  }
+  @html.div(
+    class=if card { "mc-surface-card" } else { "" },
+    style=[container_style],
+    [
+      @html.div(
+        style=[
+          "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem",
+        ],
+        [
+          @html.div(
+            style=["display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap"],
+            [
+              @html.strong(
+                style=["font-size:0.8125rem"],
+                bundle.name.to_string(),
+              ),
+              @html.span(class="mc-pill-brand", bundle_kind_label(bundle.kind)),
+              @html.span(
+                class="mc-chip-tag",
+                bundle_strategies_label(bundle.found_by),
+              ),
+              @html.span(class="mc-chip-tag", bundle.access.wire_name()),
+            ],
+          ),
+          @html.span(class=status_class, status_label),
+        ],
+      ),
+      @html.span(
+        style=[
+          "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);word-break:break-all",
+        ],
+        bundle.path,
+      ),
+    ],
+  )
+}

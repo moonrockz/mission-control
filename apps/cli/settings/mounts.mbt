@@ -20,7 +20,7 @@ async fn run_mount_config_inquiry(
   for _ in 0..<4096 {
     match step {
       Done(result) => return result
-      ReadFile(path, next) => {
+      ReadFile(path, next) | ReadFileUpTo(path, _, next) => {
         let ftp : @config.FileTreePath? = Some(
           @config.FileTreePath::from_native(path.to_string(), platform),
         ) catch {
@@ -66,7 +66,13 @@ async fn run_mount_config_inquiry(
       Run(_, next) => step = next(NotInstalled)
     }
   }
-  { mounts: [], problems: [], warnings: [], errors: [], }
+  {
+    mounts: [],
+    problems: [],
+    warnings: [],
+    errors: [],
+    plan: @core.DiscoveryPlan::default(),
+  }
 }
 
 ///|
@@ -178,7 +184,12 @@ pub fn WorkspaceMountsConfig::problems(
           origin: Some(origin.to_string()),
           message: "cannot read mount configuration file: \{reason}",
         })
-      ConfigParseFailed(..) | InvalidMountName(..) => ()
+      ConfigParseFailed(..)
+      | InvalidMountName(..)
+      | InvalidBundleEntry(..)
+      | InvalidDiscoverySetting(..)
+      | DiscoveryLimitReached(..)
+      | DiscoveryScopeUnreadable(..) => ()
     }
   }
   let warnings = ReadOnlyArray::from_iter(

@@ -1003,11 +1003,104 @@ async test "list_workspace_sources composes real in-tree and configured mounts a
 }
 
 ///|
+async test "list_workspace_sources returns bundle sources with kind and strategies" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("payments")
+    let finance = below(below(ws_dir, "kb"), "finance")
+    @fs.mkdir(below(ws_dir, "kb"))
+    @fs.mkdir(finance)
+    @fs.write_file(
+      below(finance, "index.md"),
+      (
+        #|---
+        #|okf_version: "0.3"
+        #|---
+        #|# Finance
+      ),
+    )
+    @fs.mkdir(below(ws_dir, "glossary"))
+    @fs.write_file(
+      below(ws_dir, "mission-control.toml"),
+      (
+        #|[workspace.bundles.glossary]
+        #|path = "glossary"
+      ),
+    )
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("payments"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: None,
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let req : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      let reply : @app.WorkspaceSources = @json.from_json(
+        app.call(@app.list_workspace_sources.name(), req.to_json()),
+      )
+      assert_eq(reply.problems.length(), 0)
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Bundle(b) &&
+          b.location.key() == "kb/finance" &&
+          b.kind == Okf(version="0.3") &&
+          b.found_by == [@app.StrategyId::okf_scan()] &&
+          b.status == Available
+        }),
+      )
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Bundle(b) &&
+          b.location.key() == "glossary" &&
+          b.kind == Folder &&
+          b.found_by == [@app.StrategyId::declared()]
+        }),
+      )
+    })
+  })
+}
+
+///|
 async test "list_workspace_sources skips in-tree discovery and returns trusted mounts when workspace is missing" {
   with_case(async fn(case) {
     let platform = test_platform()
     let missing_dir = below(case.folder, "vanished")
     let org_kb = case.make("org-kb")
+    @fs.write_file(
+      below(org_kb, "index.md"),
+      (
+        #|---
+        #|okf_version: "0.3"
+        #|---
+      ),
+    )
     let user_cfg_dir = case.make("user-cfg")
     @fs.write_file(
       below(user_cfg_dir, "mission-control.toml"),
@@ -1064,6 +1157,22 @@ async test "list_workspace_sources skips in-tree discovery and returns trusted m
           m.name.to_string() == "org-kb" &&
           m.status == Available
         }),
+      )
+      // A missing workspace still reports the bundles of an available mount.
+      assert_true(
+        reply.sources
+        .iter()
+        .any(s => {
+          s is Bundle(b) &&
+          b.container is Mount(_) &&
+          b.location == Root &&
+          b.kind == Okf(version="0.3")
+        }),
+      )
+      assert_false(
+        reply.sources
+        .iter()
+        .any(s => s is Bundle(b) && b.container == Workspace),
       )
     })
   })
@@ -1334,16 +1443,10 @@ async test "evaluate_workspace_sdlc and save_workspace_workflow evaluate Rego ga
 async test "create_workspace, rename_workspace, reset_workspace, and delete_workspace manage real Git worktrees" {
   with_case(async fn(case) {
     let repo_dir = case.make("lifecycle-repo")
-    let run_git = async fn(args : Array[String]) {
-      let (code, _, _) = @process.collect_output("git", args, cwd=repo_dir)
-      assert_eq(code, 0)
-    }
-    run_git(["init", "-b", "main"])
-    run_git(["config", "user.email", "test@example.com"])
-    run_git(["config", "user.name", "Test User"])
+    init_repository(repo_dir)
     @fs.write_file(below(repo_dir, "README.md"), "# Lifecycle Repo\n")
-    run_git(["add", "README.md"])
-    run_git(["commit", "-m", "init"])
+    run_git(repo_dir, ["add", "README.md"])
+    run_git(repo_dir, ["commit", "-m", "init"])
     let wt_dir = below(case.folder, "lifecycle-wt")
     @async.with_task_group(async fn(group) {
       let events : Array[(String, Json)] = []
@@ -1442,6 +1545,218 @@ async test "create_workspace, rename_workspace, reset_workspace, and delete_work
       )
       assert_eq(deleted.action, "delete")
       assert_true(events.iter().any(e => e.0 == "workspaces_changed"))
+    })
+  })
+}
+
+///|
+/// Writes a file below `root` and makes the folders above it.
+async fn write_below(root : String, rel : String, text : String) -> Unit {
+  let mut folder = root
+  let parts = rel.split("/").collect()
+  for i in 0..<(parts.length() - 1) {
+    folder = below(folder, parts[i].to_owned())
+    @fs.mkdir(folder, allow_exist=true)
+  }
+  @fs.write_file(below(folder, parts[parts.length() - 1].to_owned()), text)
+}
+
+///|
+/// Admits the folder `ws_dir` as a project and gives `run` an app over the
+/// real file system with the reference of that workspace. `config_text` is the
+/// user configuration file, if there is one.
+async fn with_dictionary_app(
+  case : Case,
+  ws_dir : String,
+  config_text : String?,
+  run : async (App, @app.WorkspaceRef) -> Unit,
+) -> Unit {
+  let platform = test_platform()
+  let user_cfg_dir = case.make("user-cfg")
+  if config_text is Some(text) {
+    @fs.write_file(below(user_cfg_dir, "mission-control.toml"), text)
+  }
+  let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+  let ws_id = @core.workspace_id_of(ws_path)
+  let (list1, admission, _) = @core.ProjectList::empty().admit(
+    PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+    title=@app.ProjectTitle::ProjectTitle("bundle-dict"),
+    caption=None,
+    millis(1000L),
+  )
+  let proj_id = match admission {
+    Added(entry, _) | Existing(entry, _) => entry.id
+  }
+  let host_env : @core.HostEnv = {
+    platform,
+    system_config_dir: None,
+    user_config_dir: Some(@core.FolderPath::FolderPath(user_cfg_dir, platform)),
+    env_vars: [],
+  }
+  @async.with_task_group(async fn(group) {
+    let app = App(
+      case.app.folder,
+      case.app.version,
+      list1,
+      states=FolderStates(group, check=folder_state),
+      machine=RealMachine::RealMachine(group) as &Machine,
+      host_env~,
+      publish=(_, _) => (),
+      has_view=_ => false,
+      stop=() => (),
+      now=case.app.now,
+    )
+    run(app, { project: proj_id, workspace: ws_id, })
+  })
+}
+
+///|
+fn graph_named(
+  dict : @app.WorkspaceDictionary,
+  name : String,
+) -> @app.WireDictionaryGraph raise {
+  match dict.graphs.iter().find_first(g => g.name == name) {
+    Some(graph) => graph
+    None => fail("no graph \{name}")
+  }
+}
+
+///|
+fn concept_labels_in(
+  dict : @app.WorkspaceDictionary,
+  graph : @app.WireDictionaryGraph,
+) -> Array[String] {
+  let labels = dict.concepts
+    .iter()
+    .filter(c => c.graph_id == graph.id)
+    .map(c => c.pref_label)
+    .collect()
+  labels.sort_by((a, b) => a.lexical_compare(b))
+  labels
+}
+
+///|
+async test "list_workspace_dictionary loads bundle graphs from real folders" {
+  with_case(async fn(case) {
+    let ws_dir = case.make("bundle-dict")
+    let org_kb = case.make("org-kb")
+    let ttl = (name : String, kind : String) => {
+      "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n<https://example.org/t/\{name}> a \{kind} ; rdfs:label \"\{name}\" .\n"
+    }
+    let okf_index = "---\nokf_version: \"0.3\"\n---\n# Index\n"
+    // OKF bundle at depth with Turtle, TriG and RDF/XML files.
+    write_below(ws_dir, "kb/finance/index.md", okf_index)
+    write_below(ws_dir, "kb/finance/glossary.ttl", ttl("Loan", "owl:Class"))
+    write_below(
+      ws_dir, "kb/finance/lending.trig", "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n<https://example.org/lending> {\n  <https://example.org/t/Mortgage> a owl:Class ; rdfs:label \"Mortgage\" .\n}\n",
+    )
+    write_below(
+      ws_dir, "kb/finance/fibo/FND/Terms.rdf", "<?xml version=\"1.0\"?>\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:rdfs=\"http://www.w3.org/2000/01/rdf-schema#\" xmlns:owl=\"http://www.w3.org/2002/07/owl#\">\n  <owl:Class rdf:about=\"https://example.org/t/Currency\"><rdfs:label>Currency</rdfs:label></owl:Class>\n</rdf:RDF>\n",
+    )
+    write_below(
+      ws_dir,
+      "kb/finance/node_modules/pkg/skipped.ttl",
+      ttl("Skipped", "owl:Class"),
+    )
+    // Declared folder bundle that contains the OKF bundle `docs/kb`.
+    write_below(ws_dir, "docs/overview.ttl", ttl("Overview", "owl:Class"))
+    write_below(ws_dir, "docs/kb/index.md", okf_index)
+    write_below(ws_dir, "docs/kb/inner.ttl", ttl("Inner", "owl:ObjectProperty"))
+    write_below(
+      ws_dir, "mission-control.toml", "[workspace.bundles.docs]\npath = \"docs\"\n",
+    )
+    // Root bundle of a knowledge base mount.
+    write_below(org_kb, "index.md", okf_index)
+    write_below(org_kb, "vocab/org.ttl", ttl("Team", "skos:Concept"))
+    let org_path = org_kb.replace_all(old="\\", new="\\\\")
+    let config =
+      $|[workspace.mounts.org-kb]
+      $|kind = "folder"
+      $|role = "knowledge-base"
+      $|access = "read-write"
+      $|path = "\{org_path}"
+      $|
+    with_dictionary_app(case, ws_dir, Some(config), async fn(app, ws_ref) {
+      let dict : @app.WorkspaceDictionary = @json.from_json(
+        app.call(@app.list_workspace_dictionary.name(), ws_ref.to_json()),
+      )
+      assert_eq(dict.problems, [])
+      let finance = graph_named(dict, "kb/finance")
+      assert_eq(finance.access, ReadOnly)
+      assert_eq(finance.concept_count, 3)
+      assert_eq(concept_labels_in(dict, finance), [
+        "Currency", "Loan", "Mortgage",
+      ])
+      let docs = graph_named(dict, "docs")
+      assert_eq(docs.access, ReadOnly)
+      assert_eq(concept_labels_in(dict, docs), ["Overview"])
+      let inner = graph_named(dict, "docs/kb")
+      assert_eq(inner.access, ReadOnly)
+      assert_eq(concept_labels_in(dict, inner), ["Inner"])
+      let mounted = graph_named(dict, "org-kb:.")
+      assert_eq(mounted.access, ReadWrite)
+      assert_eq(concept_labels_in(dict, mounted), ["Team"])
+      assert_eq(dict.graphs.length(), 4)
+      assert_false(dict.concepts.iter().any(c => c.pref_label == "Skipped"))
+      let mortgage = dict.concepts
+        .iter()
+        .find_first(c => c.pref_label == "Mortgage")
+        .unwrap()
+      assert_eq(mortgage.kind, Class)
+      assert_eq(mortgage.source_graph, Some("https://example.org/lending"))
+      let loan = dict.concepts
+        .iter()
+        .find_first(c => c.pref_label == "Loan")
+        .unwrap()
+      assert_eq(loan.source_graph, None)
+      let inner_term = dict.concepts
+        .iter()
+        .find_first(c => c.pref_label == "Inner")
+        .unwrap()
+      assert_eq(inner_term.kind, Property)
+      let team = dict.concepts
+        .iter()
+        .find_first(c => c.pref_label == "Team")
+        .unwrap()
+      assert_eq(team.kind, Concept)
+      assert_eq(team.access, ReadWrite)
+    })
+  })
+}
+
+///|
+async test "dictionary of 3000 terms" {
+  with_case(async fn(case) {
+    let ws_dir = case.make("big-dict")
+    let text = StringBuilder()
+    text.write_string(
+      "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n@prefix ex: <https://example.org/t/> .\n",
+    )
+    for i in 0..<3000 {
+      text.write_string(
+        "ex:T\{i} a owl:Class ; rdfs:label \"Term \{i}\"@en ; rdfs:comment \"Meaning of term \{i}.\" .\n",
+      )
+    }
+    write_below(
+      ws_dir, "kb/big/index.md", "---\nokf_version: \"0.3\"\n---\n# Big\n",
+    )
+    write_below(ws_dir, "kb/big/terms.ttl", text.to_string())
+    with_dictionary_app(case, ws_dir, None, async fn(app, ws_ref) {
+      let mut reply : Json = Json::null()
+      let elapsed = time_of(async fn() {
+        reply = app.call(
+          @app.list_workspace_dictionary.name(),
+          ws_ref.to_json(),
+        )
+      })
+      let size = @utf8.encode(reply.stringify()).length()
+      println(
+        "dictionary of 3000 terms: reply bytes = \{size}, elapsed ms = \{elapsed}",
+      )
+      let dict : @app.WorkspaceDictionary = @json.from_json(reply)
+      assert_eq(dict.problems, [])
+      assert_eq(dict.concepts.length(), 3000)
+      assert_eq(dict.graphs.length(), 1)
     })
   })
 }

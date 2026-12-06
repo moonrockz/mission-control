@@ -3,6 +3,7 @@ members = [
   "../desktop",
   "../../pkgs/contracts",
   "../../pkgs/intent",
+  "../../pkgs/okf",
   "../../pkgs/rdf",
   "../../pkgs/rego",
   "../../pkgs/server",

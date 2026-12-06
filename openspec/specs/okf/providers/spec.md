@@ -120,6 +120,10 @@ The library SHALL give a reusable set of conformance tests for each provider tra
 - **WHEN** the browser checks run in Chromium, WebKit and Firefox
 - **THEN** the browser store passes with each available write method, and the IndexedDB store passes, in each engine
 
+#### Scenario: Engine that cannot do a write method
+- **WHEN** the browser checks run in an engine whose `createWritable()` leaves the file empty or whose `createSyncAccessHandle()` is not supported
+- **THEN** the check of each write method that the engine cannot do reports a skip that names the reason, and only after the store reported a write as a store error
+
 ### Requirement: Typed store inputs
 The stores SHALL take their root as a checked store root that is not empty, directories as store directories, and SHALL give entry names that are one non-empty segment. Index metadata SHALL hold a schema version of at least 1 and a document count of at least 0.
 
@@ -194,3 +198,22 @@ The IndexedDB store SHALL report a storage quota error, a blocked or failed data
 #### Scenario: Quota exceeded
 - **WHEN** a write exceeds the storage quota of the browser
 - **THEN** the store reports a store error for that path, and the earlier content of the file stays
+
+### Requirement: Verified createWritable writes
+WHEN a write with `createWritable()` closes with no error, the browser store SHALL compare the size of the file with the size of the written content. IF the sizes are different, THEN the browser store SHALL report a store error that names the file. WHEN a caller starts a write or a delete of a file while a `createWritable()` write of the same file runs, the browser store SHALL start it after that write and its size check.
+
+#### Scenario: Writes to one file at the same time
+- **WHEN** a caller starts three `createWritable()` writes of contents with different sizes to one file at the same time, in a browser that keeps the content
+- **THEN** each write succeeds, and the file has the content of the write that the caller started last
+
+#### Scenario: Browser that loses the content
+- **WHEN** a caller writes `# A` to a browser store in a browser whose `createWritable()` closes with no error and leaves the file empty
+- **THEN** the store reports a store error for that file, with the default write method and with the `createWritable()` write method
+
+#### Scenario: Empty content
+- **WHEN** a caller writes an empty text with `createWritable()`
+- **THEN** the write succeeds
+
+#### Scenario: Text with characters outside ASCII
+- **WHEN** a caller writes a text whose UTF-8 size is different from its number of characters with `createWritable()` in a browser that keeps the content
+- **THEN** the write succeeds, and a later read gives the same text

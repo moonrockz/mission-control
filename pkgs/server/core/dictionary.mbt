@@ -1,7 +1,4 @@
 ///|
-let max_dictionary_files_per_graph : Int32 = 64
-
-///|
 /// Raised when creating or merging a local SKOS concept fails validation or parsing.
 #derive(Eq, Debug)
 pub(all) suberror DictionaryConceptError {
@@ -120,38 +117,67 @@ pub fn merge_local_concept_turtle(
 }
 
 ///|
+fn term_kind_wire(kind : @rdf.TermKind) -> @app.DictionaryTermKind {
+  match kind {
+    Concept => Concept
+    Class => Class
+    Property => Property
+  }
+}
+
+///|
+/// The name of the graph of a term when it is not the graph of the source:
+/// the IRI, or `_:<label>` for a blank graph name.
+fn source_graph_of(
+  graph : @rdf.GraphName,
+  spec_graph : @rdf.GraphName,
+) -> String? {
+  if graph == spec_graph {
+    return None
+  }
+  match graph {
+    NamedGraph(iri) => Some(iri.as_str())
+    BlankGraph(id) => Some("_:\{id.as_str()}")
+    DefaultGraph => None
+  }
+}
+
+///|
 fn render_concept_wire(
-  concept : @rdf.SkosConcept,
-  graph_id~ : String,
-  graph_name~ : String,
-  access~ : @app.SourceAccess,
+  term : @rdf.VocabularyTerm,
+  spec : DictGraphSpec,
 ) -> @app.WireDictionaryConcept {
-  let quads = @rdf.concept_to_quads(concept)
-  let triples : Array[@rdf.Triple] = quads.iter().map(q => q.triple()).collect()
+  let triples : Array[@rdf.Triple] = term
+    .to_quads()
+    .iter()
+    .map(q => q.triple())
+    .collect()
   let ro_triples = ReadOnlyArray::from_array(triples)
   let prefixes = local_dictionary_prefixes()
   let turtle = @rdf.serialize_turtle(ro_triples, prefixes~)
   let jsonld = @rdf.serialize_jsonld(ro_triples, prefixes~)
   {
-    iri: concept.iri().as_str(),
-    graph_id,
-    graph_name,
-    access,
-    pref_label: concept.pref_label(),
-    definition: concept.definition(),
-    alt_labels: concept.alt_labels(),
-    deprecated: concept.deprecated(),
+    iri: term.iri().as_str(),
+    kind: term_kind_wire(term.kind()),
+    source_graph: source_graph_of(term.graph(), spec.graph_name()),
+    graph_id: spec.id,
+    graph_name: spec.name,
+    access: spec.access,
+    pref_label: term.label(),
+    definition: term.definition(),
+    alt_labels: term.alt_labels(),
+    deprecated: term.deprecated(),
     broader: ReadOnlyArray::from_array(
-      concept.broader().iter().map(i => i.as_str()).collect(),
+      term.broader().iter().map(i => i.as_str()).collect(),
     ),
     narrower: ReadOnlyArray::from_array(
-      concept.narrower().iter().map(i => i.as_str()).collect(),
+      term.narrower().iter().map(i => i.as_str()).collect(),
     ),
     related: ReadOnlyArray::from_array(
-      concept.related().iter().map(i => i.as_str()).collect(),
+      term.related().iter().map(i => i.as_str()).collect(),
     ),
     constraints: ReadOnlyArray::from_array(
-      concept.constraints().iter().map(c => c.summary()).collect(),
+      term.constraints().iter().map(c => c.summary()).collect(),
     ),
     turtle,
     jsonld,
@@ -172,6 +198,57 @@ fn ascii_lower(text : String) -> String {
 }
 
 ///|
+/// The terms of one concept that the prose term audit looks for, each with
+/// its lower-case form. The audit computes them one time for each concept.
+/// A term must have two or more characters after the trim.
+priv enum AuditTerms {
+  /// A deprecated concept: its preferred label and its alternative labels.
+  DeprecatedLabels(Array[(String, String)])
+  /// A concept that is not deprecated: the lower-case preferred label, and
+  /// the alternative labels.
+  AltLabels(pref_lower~ : String, alts~ : Array[(String, String)])
+}
+
+///|
+/// Each label that has two or more characters after the trim, with its
+/// lower-case form.
+fn audit_labels(labels : Array[String]) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  for label in labels {
+    let clean = label.trim().to_owned()
+    if clean.length() >= 2 {
+      out.push((clean, ascii_lower(clean)))
+    }
+  }
+  out
+}
+
+///|
+/// The audit terms of a concept, or `None` when the concept can give no
+/// finding.
+fn audit_terms_of(concept : @app.WireDictionaryConcept) -> AuditTerms? {
+  if concept.deprecated {
+    let labels = [concept.pref_label]
+    for alt in concept.alt_labels {
+      labels.push(alt)
+    }
+    let terms = audit_labels(labels)
+    if terms.is_empty() {
+      None
+    } else {
+      Some(DeprecatedLabels(terms))
+    }
+  } else {
+    let alts = audit_labels(concept.alt_labels.iter().collect())
+    if alts.is_empty() {
+      None
+    } else {
+      Some(AltLabels(pref_lower=ascii_lower(concept.pref_label), alts~))
+    }
+  }
+}
+
+///|
 /// Runs deterministic Prose Term Audit over live workspace intent documents
 /// against all loaded Data Dictionary concepts.
 pub fn audit_intent_prose(
@@ -181,6 +258,12 @@ pub fn audit_intent_prose(
   let by_iri : Map[String, @app.WireDictionaryConcept] = Map([])
   for c in concepts {
     by_iri[c.iri] = c
+  }
+  let audited : Array[(@app.WireDictionaryConcept, AuditTerms)] = []
+  for c in concepts {
+    if audit_terms_of(c) is Some(terms) {
+      audited.push((c, terms))
+    }
   }
   let findings : Array[@app.WireTermAuditFinding] = []
   let seen : Map[String, Bool] = Map([])
@@ -193,65 +276,55 @@ pub fn audit_intent_prose(
           continue
         }
         let lower_line = ascii_lower(trimmed)
-        for c in concepts {
-          if c.deprecated {
-            let terms : Array[String] = [c.pref_label]
-            for alt in c.alt_labels {
-              terms.push(alt)
-            }
-            for term in terms {
-              let clean_term = term.trim().to_owned()
-              if clean_term.length() < 2 {
-                continue
-              }
-              if lower_line.contains(ascii_lower(clean_term)) {
-                let dedup = "\{doc.path}::\{clean_term}"
-                if !seen.contains(dedup) {
-                  seen[dedup] = true
-                  let (suggested_label, suggested_iri) = match
-                    c.related.get(0).bind(iri => by_iri.get(iri)) {
-                    Some(target) => (target.pref_label, target.iri)
-                    None => (c.pref_label, c.iri)
+        for entry in audited {
+          let (c, terms) = entry
+          match terms {
+            DeprecatedLabels(labels) =>
+              for label in labels {
+                let (clean_term, term_lower) = label
+                if lower_line.contains(term_lower) {
+                  let dedup = "\{doc.path}::\{clean_term}"
+                  if !seen.contains(dedup) {
+                    seen[dedup] = true
+                    let (suggested_label, suggested_iri) = match
+                      c.related.get(0).bind(iri => by_iri.get(iri)) {
+                      Some(target) => (target.pref_label, target.iri)
+                      None => (c.pref_label, c.iri)
+                    }
+                    findings.push({
+                      id: "audit-\{seq}",
+                      kind: "deprecated_synonym",
+                      term: clean_term,
+                      suggested_label,
+                      suggested_iri,
+                      document_path: doc.path,
+                      excerpt: truncate_chars(trimmed, 160),
+                    })
+                    seq += 1
                   }
-                  findings.push({
-                    id: "audit-\{seq}",
-                    kind: "deprecated_synonym",
-                    term: clean_term,
-                    suggested_label,
-                    suggested_iri,
-                    document_path: doc.path,
-                    excerpt: truncate_chars(trimmed, 160),
-                  })
-                  seq += 1
                 }
               }
-            }
-          } else {
-            let pref_lower = ascii_lower(c.pref_label)
-            for alt in c.alt_labels {
-              let clean_alt = alt.trim().to_owned()
-              if clean_alt.length() < 2 {
-                continue
-              }
-              let alt_lower = ascii_lower(clean_alt)
-              if lower_line.contains(alt_lower) &&
-                !lower_line.contains(pref_lower) {
-                let dedup = "\{doc.path}::\{clean_alt}"
-                if !seen.contains(dedup) {
-                  seen[dedup] = true
-                  findings.push({
-                    id: "audit-\{seq}",
-                    kind: "synonym_normalization",
-                    term: clean_alt,
-                    suggested_label: c.pref_label,
-                    suggested_iri: c.iri,
-                    document_path: doc.path,
-                    excerpt: truncate_chars(trimmed, 160),
-                  })
-                  seq += 1
+            AltLabels(pref_lower~, alts~) =>
+              for alt in alts {
+                let (clean_alt, alt_lower) = alt
+                if lower_line.contains(alt_lower) &&
+                  !lower_line.contains(pref_lower) {
+                  let dedup = "\{doc.path}::\{clean_alt}"
+                  if !seen.contains(dedup) {
+                    seen[dedup] = true
+                    findings.push({
+                      id: "audit-\{seq}",
+                      kind: "synonym_normalization",
+                      term: clean_alt,
+                      suggested_label: c.pref_label,
+                      suggested_iri: c.iri,
+                      document_path: doc.path,
+                      excerpt: truncate_chars(trimmed, 160),
+                    })
+                    seq += 1
+                  }
                 }
               }
-            }
           }
         }
       }
@@ -261,120 +334,51 @@ pub fn audit_intent_prose(
 }
 
 ///|
-priv struct DictGraphSpec {
-  id : String
-  name : String
-  access : @app.SourceAccess
-  origin_path : String
-  folder : FolderPath
-  confine_to_root : FolderPath?
+/// What makes a dictionary graph.
+priv enum DictSourceKind {
+  /// A local or mounted dictionary folder. It gives a graph also when it has
+  /// no RDF files.
+  DictionaryFolder
+  /// A knowledge bundle. It gives a graph only when it has RDF files.
+  KnowledgeBundle
 }
 
 ///|
-fn read_graph_files(
-  spec : DictGraphSpec,
-  entries : Array[String],
-  idx : Int32,
-  dataset : @rdf.Dataset,
-  problems : Array[String],
-) -> Inquiry[@rdf.Dataset] {
-  if idx >= entries.length() {
-    return Done(dataset)
+/// One source that gives a named graph of the Data Dictionary.
+priv struct DictGraphSpec {
+  id : String
+  name : String
+  kind : DictSourceKind
+  access : @app.SourceAccess
+  origin_path : String
+  /// The lexical folder of the source.
+  folder : FolderPath
+  container : FileContainer
+  /// The real path of the workspace root or of the mount root. The walk
+  /// skips each file and folder whose real path is outside it.
+  containment_root : FolderPath
+  /// The folder path from the container root, `/`-separated. Empty for the
+  /// container root.
+  rel_folder : String
+}
+
+///|
+/// The graph of the source: the graph id as an IRI.
+fn DictGraphSpec::graph_name(self : DictGraphSpec) -> @rdf.GraphName {
+  match (Some(@rdf.Iri(self.id)) catch { _ => None }) {
+    Some(iri) => NamedGraph(iri)
+    None => DefaultGraph
   }
-  let name = entries[idx]
-  let is_ttl = name.has_suffix(".ttl")
-  let is_jsonld = name.has_suffix(".jsonld")
-  if !is_ttl && !is_jsonld {
-    return read_graph_files(spec, entries, idx + 1, dataset, problems)
-  }
-  let file_path = spec.folder.join([name])
-  let read_and_merge = () => {
-    ReadFile(file_path, text => {
-      let next_ds = match text {
-        Found(content) => {
-          let graph_name : @rdf.GraphName = match
-            (Some(@rdf.Iri(spec.id)) catch { _ => None }) {
-            Some(iri) => NamedGraph(iri)
-            None => DefaultGraph
-          }
-          if is_ttl {
-            let parsed : @rdf.Dataset? = Some(
-              @rdf.parse_turtle(content, graph=graph_name),
-            ) catch {
-              err => {
-                problems.push(
-                  "\{spec.name}/\{name}: Turtle parse error: \{@debug.to_string(err)}",
-                )
-                None
-              }
-            }
-            match parsed {
-              Some(ds) => dataset.merge(ds)
-              None => dataset
-            }
-          } else {
-            let parsed : @rdf.Dataset? = Some(
-              @rdf.parse_jsonld(content, graph=graph_name),
-            ) catch {
-              err => {
-                problems.push(
-                  "\{spec.name}/\{name}: JSON-LD parse error: \{@debug.to_string(err)}",
-                )
-                None
-              }
-            }
-            match parsed {
-              Some(ds) => dataset.merge(ds)
-              None => dataset
-            }
-          }
-        }
-        TooLarge => {
-          problems.push("\{spec.name}/\{name}: skipped (exceeds 1 MiB)")
-          dataset
-        }
-        TimedOut => {
-          problems.push("\{spec.name}/\{name}: timed out reading file")
-          dataset
-        }
-        Failed(reason) => {
-          problems.push("\{spec.name}/\{name}: \{reason}")
-          dataset
-        }
-        Missing => dataset
-      }
-      read_graph_files(spec, entries, idx + 1, next_ds, problems)
-    })
-  }
-  match spec.confine_to_root {
-    Some(real_root) =>
-      RealPath(file_path, real_ans => {
-        match real_ans {
-          Resolved(real_file) =>
-            if real_root.contains(real_file) {
-              read_and_merge()
-            } else {
-              problems.push(
-                "\{spec.name}/\{name}: skipped symlink escaping workspace root",
-              )
-              read_graph_files(spec, entries, idx + 1, dataset, problems)
-            }
-          Missing => read_graph_files(spec, entries, idx + 1, dataset, problems)
-          TimedOut => {
-            problems.push(
-              "\{spec.name}/\{name}: timed out verifying canonical path",
-            )
-            read_graph_files(spec, entries, idx + 1, dataset, problems)
-          }
-          Failed(reason) => {
-            problems.push(
-              "\{spec.name}/\{name}: failed verifying canonical path (\{reason})",
-            )
-            read_graph_files(spec, entries, idx + 1, dataset, problems)
-          }
-        }
-      })
-    None => read_and_merge()
+}
+
+///|
+/// The path of a file from the container root, from its path in the source
+/// folder.
+fn DictGraphSpec::container_path(self : DictGraphSpec, rel : String) -> String {
+  if self.rel_folder.is_empty() {
+    rel
+  } else {
+    "\{self.rel_folder}/\{rel}"
   }
 }
 
@@ -396,9 +400,67 @@ fn truncate_chars(text : String, max_chars : Int32) -> String {
 }
 
 ///|
+/// The key of the folder of a source: the canonical key of its real path when
+/// the path resolves, and of its lexical folder otherwise.
+fn folder_owner_key(
+  folder : FolderPath,
+  source_roots : Array[SourceRoot],
+) -> String {
+  let lexical = folder.canonical_key()
+  for root in source_roots {
+    if root.folder.canonical_key() == lexical && root.real is Some(real) {
+      return real.canonical_key()
+    }
+  }
+  lexical
+}
+
+///|
+/// The specs with one owner for each folder. Two sources can have the same
+/// folder, for example a dictionary mount whose root also has an OKF index.
+/// Without one owner, the walk of each of them loads all the files of the
+/// folder. A dictionary folder owns the folder over a bundle, because the
+/// user configured it and it gives a graph also with no RDF files. Of two
+/// sources of the same kind, the first one owns the folder.
+fn one_owner_per_folder(
+  specs : Array[DictGraphSpec],
+  source_roots : Array[SourceRoot],
+) -> Array[DictGraphSpec] {
+  let owners : Array[DictGraphSpec] = []
+  let index_of : Map[String, Int32] = Map([])
+  for spec in specs {
+    let key = folder_owner_key(spec.folder, source_roots)
+    match index_of.get(key) {
+      None => {
+        index_of.set(key, owners.length())
+        owners.push(spec)
+      }
+      Some(i) =>
+        if owners[i].kind is KnowledgeBundle && spec.kind is DictionaryFolder {
+          owners[i] = spec
+        }
+    }
+  }
+  owners
+}
+
+///|
+/// The roots of the sources other than `spec`.
+fn other_roots(
+  spec : DictGraphSpec,
+  source_roots : Array[SourceRoot],
+) -> ReadOnlyArray[SourceRoot] {
+  let own = spec.folder.canonical_key()
+  ReadOnlyArray::from_array(
+    source_roots.filter(root => root.folder.canonical_key() != own),
+  )
+}
+
+///|
 fn load_graph_specs(
   specs : Array[DictGraphSpec],
   idx : Int32,
+  source_roots : Array[SourceRoot],
   graphs_acc : Array[@app.WireDictionaryGraph],
   concepts_acc : Array[@app.WireDictionaryConcept],
   problems : Array[String],
@@ -407,101 +469,256 @@ fn load_graph_specs(
     return Done(())
   }
   let spec = specs[idx]
-  let read_dir = () => {
-    Names(spec.folder, listing => {
-      match listing {
-        Entries(raw_entries) => {
-          let filtered : Array[String] = []
-          for entry in raw_entries {
-            if !entry.has_prefix(".") &&
-              (entry.has_suffix(".ttl") || entry.has_suffix(".jsonld")) {
-              filtered.push(entry)
-            }
-          }
-          filtered.sort_by((a, b) => a.lexical_compare(b))
-          let capped : Array[String] = []
-          for entry in filtered {
-            if capped.length() < max_dictionary_files_per_graph {
-              capped.push(entry)
-            }
-          }
-          read_graph_files(spec, capped, 0, @rdf.Dataset::empty(), problems).then(ds => {
-              let skos_list = @rdf.extract_skos_concepts(ds)
-              for c in skos_list {
-                concepts_acc.push(
-                  render_concept_wire(
-                    c,
-                    graph_id=spec.id,
-                    graph_name=spec.name,
-                    access=spec.access,
-                  ),
-                )
-              }
-              graphs_acc.push({
-                id: spec.id,
-                name: spec.name,
-                access: spec.access,
-                origin_path: spec.origin_path,
-                concept_count: skos_list.length(),
-              })
-              load_graph_specs(
-                specs,
-                idx + 1,
-                graphs_acc,
-                concepts_acc,
-                problems,
-              )
-            },
-          )
-        }
-        Missing | Failed(_) =>
-          load_graph_specs(specs, idx + 1, graphs_acc, concepts_acc, problems)
-      }
-    })
+  let next = () => {
+    load_graph_specs(
+      specs,
+      idx + 1,
+      source_roots,
+      graphs_acc,
+      concepts_acc,
+      problems,
+    )
   }
-  match spec.confine_to_root {
-    Some(real_root) =>
-      RealPath(spec.folder, dir_ans => {
-        match dir_ans {
-          Resolved(real_dir) =>
-            if real_root.contains(real_dir) {
-              read_dir()
-            } else {
-              problems.push(
-                "\{spec.name}: skipped dictionary folder escaping workspace root",
-              )
-              load_graph_specs(
-                specs,
-                idx + 1,
-                graphs_acc,
-                concepts_acc,
-                problems,
-              )
-            }
-          Missing =>
-            load_graph_specs(specs, idx + 1, graphs_acc, concepts_acc, problems)
-          TimedOut => {
-            problems.push(
-              "\{spec.name}: timed out verifying canonical dictionary folder path",
-            )
-            load_graph_specs(specs, idx + 1, graphs_acc, concepts_acc, problems)
-          }
-          Failed(reason) => {
-            problems.push(
-              "\{spec.name}: failed verifying canonical dictionary folder path (\{reason})",
-            )
-            load_graph_specs(specs, idx + 1, graphs_acc, concepts_acc, problems)
-          }
-        }
+  walk_rdf_files(spec, other_roots(spec, source_roots), problems).then(files => {
+    if files.is_empty() && spec.kind is KnowledgeBundle {
+      return next()
+    }
+    read_rdf_files(spec, files, problems).then(dataset => {
+      let terms = @rdf.extract_vocabulary_terms(dataset)
+      for term in terms {
+        concepts_acc.push(render_concept_wire(term, spec))
+      }
+      graphs_acc.push({
+        id: spec.id,
+        name: spec.name,
+        access: spec.access,
+        origin_path: spec.origin_path,
+        concept_count: terms.length(),
       })
-    None => read_dir()
+      next()
+    })
+  })
+}
+
+///|
+/// The roots of the bundle, dictionary and OpenSpec sources. The walk of one
+/// source does not enter the root of another source, so each file goes to one
+/// graph only.
+fn dictionary_source_roots(
+  sources : DomainWorkspaceSources,
+) -> Array[FolderPath] {
+  let roots : Array[FolderPath] = []
+  for src in sources.sources {
+    match src {
+      InTree(in_tree) => roots.push(in_tree.path)
+      Mounted(Resolved(mount)) if mount.role is (Dictionary | Intent) =>
+        roots.push(mount.resolved_root)
+      Bundle(bundle) => roots.push(bundle.path)
+      Mounted(_) => ()
+    }
+  }
+  roots
+}
+
+///|
+/// Resolves the real path of each source root. A root whose real path does
+/// not resolve keeps only its lexical folder.
+fn resolve_source_roots(
+  folders : Array[FolderPath],
+  idx : Int32,
+  roots : Array[SourceRoot],
+) -> Inquiry[Unit] {
+  if idx >= folders.length() {
+    return Done(())
+  }
+  let folder = folders[idx]
+  RealPath(folder, answer => {
+    let real = match answer {
+      Resolved(real) => Some(real)
+      Missing | TimedOut | Failed(_) => None
+    }
+    roots.push({ folder, real, })
+    resolve_source_roots(folders, idx + 1, roots)
+  })
+}
+
+///|
+/// The available mounts that a dictionary graph needs: the dictionary mounts
+/// and the mounts that hold an available bundle.
+fn dictionary_mounts(
+  sources : DomainWorkspaceSources,
+) -> Array[DomainResolvedMount] {
+  let bundle_mounts : Array[@app.SourceId] = []
+  for src in sources.sources {
+    if src is Bundle(bundle) &&
+      bundle.status is Available &&
+      bundle.container is Mount(mount_id) {
+      bundle_mounts.push(mount_id)
+    }
+  }
+  sources.sources
+  .iter()
+  .filter_map(src => {
+    match src {
+      Mounted(Resolved(mount)) if mount.status is Available &&
+        (mount.role is Dictionary || bundle_mounts.contains(mount.id)) =>
+        Some(mount)
+      _ => None
+    }
+  })
+  .collect()
+}
+
+///|
+/// Resolves the real path of the root of each mount, keyed by the mount source
+/// id. A mount whose root does not resolve gives no entry.
+fn resolve_mount_roots(
+  mounts : Array[DomainResolvedMount],
+  idx : Int32,
+  roots : Map[@app.SourceId, FolderPath],
+  problems : Array[String],
+) -> Inquiry[Unit] {
+  if idx >= mounts.length() {
+    return Done(())
+  }
+  let mount = mounts[idx]
+  RealPath(mount.resolved_root, answer => {
+    match answer {
+      Resolved(real) => roots.set(mount.id, real)
+      Missing => ()
+      TimedOut =>
+        problems.push(
+          "\{mount.name.to_string()}: cannot resolve the mount root (timed out)",
+        )
+      Failed(reason) =>
+        problems.push(
+          "\{mount.name.to_string()}: cannot resolve the mount root (\{reason})",
+        )
+    }
+    resolve_mount_roots(mounts, idx + 1, roots, problems)
+  })
+}
+
+///|
+/// The folder path of a bundle from its container root. Empty for the root.
+fn bundle_rel_folder(location : @app.BundleLocation) -> String {
+  match location {
+    Root => ""
+    Subpath(path) => path.to_string()
   }
 }
 
 ///|
+/// Makes the graph spec of each local dictionary, mounted dictionary and
+/// available bundle source.
+fn dictionary_graph_specs(
+  sources : DomainWorkspaceSources,
+  real_root : FolderPath?,
+  mount_roots : Map[@app.SourceId, FolderPath],
+  problems : Array[String],
+) -> Array[DictGraphSpec] {
+  let specs : Array[DictGraphSpec] = []
+  for src in sources.sources {
+    match src {
+      InTree(in_tree) if in_tree.role is Dictionary &&
+        in_tree.status is Available =>
+        match real_root {
+          Some(root) =>
+            specs.push({
+              id: "urn:mc:dict:local",
+              name: "Local Dictionary",
+              kind: DictionaryFolder,
+              access: ReadWrite,
+              origin_path: in_tree.location.key(),
+              folder: in_tree.path,
+              container: Workspace,
+              containment_root: root,
+              rel_folder: match in_tree.location {
+                WorkspaceRoot => ""
+                Subpath(path) => path.to_string()
+              },
+            })
+          None =>
+            problems.push(
+              "Local Dictionary: skipped because workspace root canonical path could not be verified.",
+            )
+        }
+      Mounted(Resolved(mount)) if mount.role is Dictionary &&
+        mount.status is Available =>
+        if mount_roots.get(mount.id) is Some(root) {
+          specs.push({
+            id: "urn:mc:dict:mount:\{mount.name.to_string()}",
+            name: mount.name.to_string(),
+            kind: DictionaryFolder,
+            access: mount.access,
+            origin_path: mount.target.display(),
+            folder: mount.resolved_root,
+            container: Mount(mount.name.to_string()),
+            containment_root: root,
+            rel_folder: "",
+          })
+        }
+      Bundle(bundle) if bundle.status is Available =>
+        match bundle.container {
+          Workspace =>
+            match real_root {
+              Some(root) =>
+                specs.push({
+                  id: bundle.id.to_string(),
+                  name: bundle.location.key(),
+                  kind: KnowledgeBundle,
+                  access: ReadOnly,
+                  origin_path: bundle.location.key(),
+                  folder: bundle.path,
+                  container: Workspace,
+                  containment_root: root,
+                  rel_folder: bundle_rel_folder(bundle.location),
+                })
+              None =>
+                problems.push(
+                  "\{bundle.location.key()}: skipped because workspace root canonical path could not be verified.",
+                )
+            }
+          Mount(mount_id) => {
+            let mount = sources.sources
+              .iter()
+              .filter_map(other => {
+                match other {
+                  Mounted(Resolved(m)) if m.id == mount_id => Some(m)
+                  _ => None
+                }
+              })
+              .head()
+            match mount {
+              None => problems.push("\{bundle.id.to_string()}: mount not found")
+              Some(m) =>
+                if mount_roots.get(m.id) is Some(root) {
+                  specs.push({
+                    id: bundle.id.to_string(),
+                    name: "\{m.name.to_string()}:\{bundle.location.key()}",
+                    kind: KnowledgeBundle,
+                    access: m.access,
+                    origin_path: "\{m.name.to_string()}:\{bundle.location.key()}",
+                    folder: bundle.path,
+                    container: Mount(m.name.to_string()),
+                    containment_root: root,
+                    rel_folder: bundle_rel_folder(bundle.location),
+                  })
+                }
+            }
+          }
+        }
+      _ => ()
+    }
+  }
+  specs
+}
+
+///|
 /// Pure `Inquiry` loading all available local (`.mission-control/dictionary`)
-/// and mounted (`role = "dictionary"`) RDF/SKOS graphs for a workspace and
-/// running live Prose Term Audit against `intent`.
+/// and mounted (`role = "dictionary"`) dictionaries and all available
+/// knowledge bundles into named graphs for a workspace, and running live Prose
+/// Term Audit against `intent`.
 pub fn inspect_workspace_dictionary(
   workspace_id : @app.WorkspaceId,
   workspace_root : FolderPath,
@@ -531,52 +748,35 @@ pub fn inspect_workspace_dictionary(
         None
       }
     }
-    let specs : Array[DictGraphSpec] = []
-    for src in sources.sources {
-      match src {
-        InTree(in_tree) if in_tree.role is Dictionary &&
-          in_tree.status is Available =>
-          match real_root_opt {
-            Some(real_root) =>
-              specs.push({
-                id: "urn:mc:dict:local",
-                name: "Local Dictionary",
-                access: ReadWrite,
-                origin_path: in_tree.location.key(),
-                folder: in_tree.path,
-                confine_to_root: Some(real_root),
-              })
-            None =>
-              problems.push(
-                "Local Dictionary: skipped because workspace root canonical path could not be verified.",
-              )
-          }
-        Mounted(Resolved(mount)) if mount.role is Dictionary &&
-          mount.status is Available =>
-          specs.push({
-            id: "urn:mc:dict:mount:\{mount.name.to_string()}",
-            name: mount.name.to_string(),
-            access: mount.access,
-            origin_path: mount.target.display(),
-            folder: mount.resolved_root,
-            confine_to_root: None,
-          })
-        _ => ()
-      }
-    }
-    let graphs_acc : Array[@app.WireDictionaryGraph] = []
-    let concepts_acc : Array[@app.WireDictionaryConcept] = []
-    load_graph_specs(specs, 0, graphs_acc, concepts_acc, problems).map(_ => {
-      concepts_acc.sort_by((a, b) => a.pref_label.lexical_compare(b.pref_label))
-      let ro_concepts = ReadOnlyArray::from_array(concepts_acc)
-      let findings = audit_intent_prose(ro_concepts, intent)
-      {
-        workspace: workspace_id,
-        graphs: ReadOnlyArray::from_array(graphs_acc),
-        concepts: ro_concepts,
-        findings,
-        problems: ReadOnlyArray::from_array(problems),
-      }
+    let mount_roots : Map[@app.SourceId, FolderPath] = Map([])
+    let source_roots : Array[SourceRoot] = []
+    resolve_mount_roots(dictionary_mounts(sources), 0, mount_roots, problems)
+    .then(_ => {
+      resolve_source_roots(dictionary_source_roots(sources), 0, source_roots)
+    })
+    .then(_ => {
+      let specs = one_owner_per_folder(
+        dictionary_graph_specs(sources, real_root_opt, mount_roots, problems),
+        source_roots,
+      )
+      let graphs_acc : Array[@app.WireDictionaryGraph] = []
+      let concepts_acc : Array[@app.WireDictionaryConcept] = []
+      load_graph_specs(
+        specs, 0, source_roots, graphs_acc, concepts_acc, problems,
+      ).map(_ => {
+        concepts_acc.sort_by((a, b) => {
+          a.pref_label.lexical_compare(b.pref_label)
+        })
+        let ro_concepts = ReadOnlyArray::from_array(concepts_acc)
+        let findings = audit_intent_prose(ro_concepts, intent)
+        {
+          workspace: workspace_id,
+          graphs: ReadOnlyArray::from_array(graphs_acc),
+          concepts: ro_concepts,
+          findings,
+          problems: ReadOnlyArray::from_array(problems),
+        }
+      })
     })
   })
 }

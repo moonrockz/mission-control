@@ -163,6 +163,25 @@ pub fn source_id_mounted(
 }
 
 ///|
+/// Derives the deterministic workspace-scoped RFC 8141 URN `SourceId`
+/// (`urn:mc:src:<slug>-<fnv1a32hex>`) for a discovered bundle. The hash key has
+/// the container key and the location key, so a bundle in a mount and a bundle
+/// at the same location in the workspace get different ids.
+pub fn source_id_bundle(
+  workspace_id : @app.WorkspaceId,
+  container : @app.BundleContainer,
+  location : @app.BundleLocation,
+  name : @app.SourceName,
+) -> @app.SourceId {
+  let slug = slug_of(name.to_string(), "source")
+  let key = "\{workspace_id.to_string()}|bundle|\{container.key()}|\{location.key()}"
+  let urn = "urn:mc:src:\{slug}-\{fnv1a_32_hex(key)}"
+  @app.SourceId::SourceId(urn) catch {
+    _ => abort("derived bundle source URN is invalid: \{urn}")
+  }
+}
+
+///|
 /// Total derivation of a valid default `ProjectTitle` from a project anchor.
 pub fn default_project_title(anchor : Anchor) -> @app.ProjectTitle {
   let text = sanitize_single_line(anchor.name(), 120, "project")

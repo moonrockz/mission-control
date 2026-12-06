@@ -561,8 +561,10 @@ fn project_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
         @expect.expect(code, label=args.join(" ")).to_equal(0)
       }
       git(["init", "-b", "main"])
-      git(["config", "user.email", "test@example.com"])
-      git(["config", "user.name", "Test User"])
+      // The settings of the machine do not change the scenario.
+      for setting in @core.isolated_git_settings() {
+        git(["config", setting.name, setting.value])
+      }
       @fs.write_file("\{real}\{separator}README.md", "# Test\n")
       git(["add", "README.md"])
       git(["commit", "-m", "initial"])

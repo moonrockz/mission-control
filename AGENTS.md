@@ -34,6 +34,7 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 
 - **Core principles (summary):** Functional core / imperative shell; Domain Modeling Made Functional (no primitive obsession; parse, do not validate; smart constructors; discriminated unions and typestate; keep serializable wire/persistence DTOs distinct from core business types; open-closed traits); MoonBit custom constructors (`fn Foo::Foo(...)`); immutable value graphs; property-based laws under `tests/<area>-laws/` and Gherkin acceptance tests under `tests/<area>-acceptance/`.
 - **Task scripts:** Write task and automation scripts in MoonBit as standalone `.mbtx` files under `scripts/` (never bash or PowerShell), run via `moonx scripts/<name>.mbtx`, and declared in `.config/mise/config.toml`. Follow the `.mbtx` rules in [CODING_STANDARDS.md](CODING_STANDARDS.md#4-task-scripts).
+- **Cross-platform rules:** The code runs on Linux, macOS and Windows, and most CI jobs run only on Linux. Follow the [cross-platform rules](CODING_STANDARDS.md#6-cross-platform-rules): a platform is a value, a path has a type, a generated file is the same on each system, a capability is verified, an external tool reads no settings of the machine, and `remove_tree` removes a folder tree that Git wrote.
 
 ## Pre-push checks
 

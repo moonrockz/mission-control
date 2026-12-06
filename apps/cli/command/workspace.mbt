@@ -511,6 +511,7 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
       [
         src.id.short_id(),
         src.name.to_string(),
+        "-",
         src.role.wire_name(),
         "in-tree",
         src.access.wire_name(),
@@ -527,6 +528,7 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
       [
         m.id.short_id(),
         m.name.to_string(),
+        "-",
         m.role.wire_name(),
         m.trust.wire_name(),
         m.access.wire_name(),
@@ -538,17 +540,81 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
       [
         m.id.short_id(),
         m.name.to_string(),
+        "-",
         m.role.map(r => r.wire_name()).unwrap_or("-"),
         m.trust.wire_name(),
         "-",
         "refused",
         "\{@core.mount_refusal_summary(m.reason)} (\{m.origin})",
       ]
+    Bundle(b) => {
+      let status = match b.status {
+        Available => "available"
+        EscapesContainer => "escapes-container"
+        Unavailable(reason) => "unavailable (\{reason})"
+      }
+      let scope = match b.container {
+        Workspace => "in-tree"
+        Mount(_) => "mounted"
+      }
+      let kind = match b.kind {
+        Okf(version~) => "OKF \{version}"
+        Folder => "Folder"
+      }
+      [
+        b.id.short_id(),
+        b.name.to_string(),
+        kind,
+        @app.SourceRole::KnowledgeBase.wire_name(),
+        scope,
+        b.access.wire_name(),
+        status,
+        b.path,
+      ]
+    }
   }
 }
 
 ///|
-fn source_problem_text(problem : @app.SourceProblem) -> String {
+/// The limit of a discovery problem, such as `its depth limit of 32`.
+fn discovery_limit_text(limit : @app.DiscoveryLimit) -> String {
+  match limit {
+    Folders(value) => "its folder limit of \{value}"
+    Depth(value) => "its depth limit of \{value}"
+    Names(value) => "its limit of \{value} top-level names"
+  }
+}
+
+///|
+/// The container of a discovery problem: `the workspace`, or `mount` and the
+/// name of the mount. The text has the mount identifier when `sources` has no
+/// mount with that identifier.
+fn discovery_container_text(
+  container : @app.BundleContainer,
+  sources : ReadOnlyArray[@app.WorkspaceSource],
+) -> String {
+  match container {
+    Workspace => "the workspace"
+    Mount(id) => {
+      for source in sources {
+        match source {
+          Mounted(Resolved(mount)) if mount.id == id =>
+            return "mount \{mount.name.to_string()}"
+          Mounted(Refused(mount)) if mount.id == id =>
+            return "mount \{mount.name.to_string()}"
+          _ => ()
+        }
+      }
+      "mount \{id.to_string()}"
+    }
+  }
+}
+
+///|
+fn source_problem_text(
+  problem : @app.SourceProblem,
+  sources : ReadOnlyArray[@app.WorkspaceSource],
+) -> String {
   match problem {
     ConfigReadFailed(origin~, reason~) =>
       "Problem: cannot read \{origin}: \{reason}"
@@ -558,12 +624,24 @@ fn source_problem_text(problem : @app.SourceProblem) -> String {
       "Problem: \{origin} exceeds the 1 MiB configuration size limit"
     InvalidMountName(origin~, name~, ..) =>
       "Problem: invalid mount name '\{name}' in \{origin}"
+    InvalidBundleEntry(origin~, name~, reason~) =>
+      "Problem: invalid bundle entry '\{name}' in \{origin}: \{reason}"
+    InvalidDiscoverySetting(origin~, key~, reason~) =>
+      "Problem: invalid discovery setting '\{key}' in \{origin}: \{reason}"
+    DiscoveryLimitReached(strategy~, container~, limit~) => {
+      let scope_text = discovery_container_text(container, sources)
+      "Problem: discovery strategy '\{strategy}' reached \{discovery_limit_text(limit)} in \{scope_text}"
+    }
+    DiscoveryScopeUnreadable(strategy~, container~, reason~) => {
+      let scope_text = discovery_container_text(container, sources)
+      "Problem: discovery strategy '\{strategy}' cannot read \{scope_text}: \{reason}"
+    }
   }
 }
 
 ///|
-/// `workspace sources`: lists the composed in-tree and mounted sources of one
-/// workspace, writing configuration problems to stderr (or `workspace.source.problem`
+/// `workspace sources`: lists the composed in-tree, mounted and bundle sources
+/// of one workspace, writing configuration problems to stderr (or `workspace.source.problem`
 /// JSONL records).
 async fn workspace_sources(
   host : Host,
@@ -595,7 +673,7 @@ async fn workspace_sources(
   for problem in reply.problems {
     command.writer.stderr_record(
       WorkspaceSourceProblem({ workspace: reply.workspace, problem, }),
-      source_problem_text(problem),
+      source_problem_text(problem, reply.sources),
     )
   }
   command.writer.done(ExitCode::success())

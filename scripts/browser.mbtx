@@ -59,6 +59,46 @@ let built : String = "_build/js/debug/build/moonrockz/mission-control-tests/okf-
 let cli : String = "_build/native/release/build/moonrockz/mission-control-cli/mission-control-cli.exe"
 
 ///|
+/// Where the packages of an npm prefix are. mise installs
+/// `npm:@playwright/test` into a prefix of its own. The layout comes from the
+/// package manager that mise uses, and not from the system: `npm install -g`
+/// writes `lib/node_modules` on Linux and macOS, and a package manager that
+/// installs a project writes `node_modules` on each system. So the script
+/// looks for the package in each layout.
+enum NpmLayout {
+  /// `<prefix>/node_modules`.
+  ProjectLayout
+  /// `<prefix>/lib/node_modules`.
+  GlobalLayout
+}
+
+///|
+/// The layouts in the order that the script tries them.
+let npm_layouts : ReadOnlyArray[NpmLayout] = [ProjectLayout, GlobalLayout]
+
+///|
+/// The folder of the packages of the npm prefix `prefix`.
+fn NpmLayout::node_modules(self : NpmLayout, prefix : String) -> String {
+  match self {
+    ProjectLayout => "\{prefix}/node_modules"
+    GlobalLayout => "\{prefix}/lib/node_modules"
+  }
+}
+
+///|
+/// The folder of the packages of `prefix` that has the package `name`, or
+/// `None`.
+async fn find_node_modules(prefix : String, name : String) -> String? {
+  for layout in npm_layouts {
+    let folder = layout.node_modules(prefix)
+    if @fs.exists("\{folder}/\{name}") {
+      return Some(folder)
+    }
+  }
+  None
+}
+
+///|
 async fn run(
   command : String,
   args : Array[String],
@@ -118,8 +158,17 @@ async fn main {
     "where", "npm:@playwright/test",
   ])
   let package_dir = out.text().trim(chars=" \n\r").to_owned()
+  // A suite fails with a message about a module that Node cannot find when
+  // the folder is wrong, so the script stops here with a clearer message.
+  guard find_node_modules(package_dir, "@playwright/test") is Some(node_modules) else {
+    println(
+      "❌ \{package_dir} has no @playwright/test in node_modules or lib/node_modules. Run 'mise install'.",
+    )
+    ExitCode::Failure.exit()
+    return
+  }
   let env : Map[String, String] = {
-    "NODE_PATH": package_dir + "/lib/node_modules",
+    "NODE_PATH": node_modules,
     "OKF_BROWSER_DIR": @fs.realpath(site),
     "MISSION_CONTROL_TEST_CLI": @fs.realpath(cli),
   }
@@ -148,4 +197,27 @@ async fn main {
     ExitCode::Failure.exit()
   }
   println("✅ The browser checks passed")
+}
+
+///|
+test "each npm layout has its folder of packages" {
+  let prefix = "/home/dev/.local/share/mise/installs/npm-playwright-test/1"
+  assert_eq(npm_layouts.map(layout => layout.node_modules(prefix)), [
+    "\{prefix}/node_modules",
+    "\{prefix}/lib/node_modules",
+  ])
+}
+
+///|
+async test "the script finds the package in the layout that has it, on each system" {
+  for layout in npm_layouts {
+    let prefix = @fs.realpath(@fs.tmpdir(prefix="npm-prefix-"))
+    let folder = layout.node_modules(prefix)
+    @fs.mkdir("\{folder}/@playwright/test", recursive=true)
+    let found = find_node_modules(prefix, "@playwright/test")
+    let missing = find_node_modules(prefix, "@playwright/other")
+    @fs.rmdir(prefix, recursive=true)
+    assert_eq(found, Some(folder))
+    assert_eq(missing, None)
+  }
 }

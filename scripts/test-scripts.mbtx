@@ -114,6 +114,63 @@ async test "every script keeps the same copy of the exit codes" {
 }
 
 ///|
+/// A script cannot import a package of this repository, so each script that
+/// removes a folder that a tool wrote has a copy of the removal. One copy that
+/// changes alone gives a different result on one system.
+async test "each script with the removal of a folder tree keeps the same copy" {
+  let start = "/// The system whose rules remove a file."
+  let end = "// End of the removal of a folder tree."
+  let first = shared_block(@fs.read_file("ci-scope.mbtx").text(), start, end)
+  assert_true(first is Some(_))
+  let copies = []
+  for file in @fs.readdir(".", sort=true) {
+    // This script has the two lines as texts, and no copy.
+    guard file.has_suffix(".mbtx") && file != "test-scripts.mbtx" else {
+      continue
+    }
+    let source = @fs.read_file(file).text()
+    guard source.contains(end) else { continue }
+    assert_eq(shared_block(source, start, end), first, msg=file)
+    copies.push(file)
+  }
+  assert_eq(copies, ["ci-scope.mbtx", "rdf-tests-sync.mbtx"])
+}
+
+///|
+/// The embed tool writes the path of the system into the first line of its
+/// output. Each script that runs the tool has a copy of the rule that writes
+/// this line again, so a generated file is the same on each system.
+async test "each script that embeds files keeps the same copy of the header rule" {
+  let start = "/// A path in the repository, with `/` between its names on each system."
+  let end = "// End of the header of an embedded file."
+  let first = shared_block(@fs.read_file("web-assets.mbtx").text(), start, end)
+  assert_true(first is Some(_))
+  let copies = []
+  let runs_embed = []
+  for file in @fs.readdir(".", sort=true) {
+    // This script has the lines as texts, and no copy.
+    guard file.has_suffix(".mbtx") && file != "test-scripts.mbtx" else {
+      continue
+    }
+    let source = @fs.read_file(file).text()
+    if source.contains("moonbit-community/embed@") {
+      runs_embed.push(file)
+    }
+    guard source.contains(end) else { continue }
+    assert_eq(shared_block(source, start, end), first, msg=file)
+    copies.push(file)
+  }
+  // The order of the folder is not a part of the rule.
+  let expected = ["rdf-tests-embed.mbtx", "web-assets.mbtx"]
+  expected.sort()
+  copies.sort()
+  runs_embed.sort()
+  assert_eq(copies, expected)
+  // A script that runs the tool without the rule writes the path of its system.
+  assert_eq(runs_embed, expected)
+}
+
+///|
 async test "the build and the test scripts keep the same backends" {
   let start = "/// A MoonBit backend that the build and the tests target."
   let end = "// End of the backends."

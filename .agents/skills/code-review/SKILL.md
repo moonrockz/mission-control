@@ -112,7 +112,40 @@ validate; make invalid states unrepresentable.
   versions, shebang lines, raw CLI argument handling without parsing into types,
   or exit codes that bypass `ExitCode` (1 for failure, 2 for usage error).
 
-### 6. Specs, tasks, docs and commits
+### 6. Cross-platform rules
+
+Most CI jobs run only on Linux. Look for code that can fail on macOS or Windows,
+or on ARM64.
+
+- A decision of the core that reads the platform of the machine
+  (`@async.platform`, an environment variable) instead of a platform that the
+  caller gives as a value, or a rule of one platform without a test that runs
+  on each machine.
+- A new copy of the function that changes the platform of the machine into a
+  `@core.Platform`.
+- A path of the machine that is a raw `String` in the core, a separator of such
+  a path written as `/` or `\` in the code, or a path of the machine in a
+  generated or committed file.
+- A generator whose output can be different on Windows: `\` in a path, CRLF line
+  ends, or the output of a tool copied without a correction.
+- A capability that the code assumes from the presence of a method or a tool,
+  without a look at the result of the operation.
+- A test or a harness that starts Git or another tool with the settings of the
+  user or of the system, for example a raw `execFileSync("git", ...)`.
+- `@fs.rmdir(recursive=true)` on a folder that has a Git repository, or files
+  that another tool can write read-only, in place of `remove_tree`.
+- A program of the system that changes a folder tree (`attrib`, `chmod`,
+  `icacls`) while the tree can have a link, or with a path that can be a link.
+- A rule that two scripts have in two versions, or a shared block without its
+  test in `scripts/test-scripts.mbtx`.
+- A new or changed tool pin without a build that runs on each system of the
+  MoonBit pin: Linux x64, macOS ARM64, Windows x64 and Windows ARM64.
+- A skip without a reason, a skip that each system or engine can give, or a skip
+  that the test gives before the code under test reported the fault.
+- Independent results of a harness behind one hard expectation, so the first
+  failure hides the other ones.
+
+### 7. Specs, tasks, docs and commits
 
 - Behavior, a public API or a requirement changing without an OpenSpec change,
   or code disagreeing with its spec, design or ticked tasks.

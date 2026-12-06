@@ -76,9 +76,17 @@ extern "js" fn browser_call(
   #|       case "writeText":
   #|       case "writeBytes": {
   #|         const fh = await (await dirOf(parent(), true)).getFileHandle(name(), { create: true });
+  #|         // The text as UTF-8, so the size of the content is known.
+  #|         const data = op === "writeText" ? new TextEncoder().encode(text) : bytes;
   #|         const w = await fh.createWritable();
-  #|         await w.write(op === "writeText" ? text : bytes);
+  #|         await w.write(data);
   #|         await w.close();
+  #|         // The presence of createWritable() does not show that it works. A
+  #|         // browser can close the stream with no error and keep no content.
+  #|         const kept = (await fh.getFile()).size;
+  #|         if (kept !== data.length) {
+  #|           return { ok: false, code: "", message: "createWritable() kept " + kept + " of " + data.length + " bytes of the content" };
+  #|         }
   #|         return { ok: true, value: null };
   #|       }
   #|       case "delete": {
@@ -101,6 +109,35 @@ extern "js" fn browser_call(
   #|     return { ok: false, code: (e && e.name) || "", message: String((e && e.message) || e) };
   #|   }
   #| })()
+
+///|
+/// The calls of one store that change a file and that wait for an earlier
+/// call on the same path. A JavaScript `Map` from a path to the promise of
+/// the last call on it.
+#external
+priv type PathQueue
+
+///|
+extern "js" fn PathQueue::empty() -> PathQueue =
+  #| () => new Map()
+
+///|
+/// Starts `start` after the earlier calls on `path` in `queue` settled, and
+/// gives its promise. Calls on other paths do not wait. `browser_call` does
+/// not reject, so a failed call does not stop the next one.
+extern "js" fn PathQueue::in_turn(
+  self : PathQueue,
+  path : String,
+  start : () -> @js_async.Promise[CallResult],
+) -> @js_async.Promise[CallResult] =
+  #| (queue, path, start) => {
+  #|   const before = queue.get(path) || Promise.resolve();
+  #|   const result = before.then(() => start());
+  #|   const last = result.then(() => {}, () => {});
+  #|   queue.set(path, last);
+  #|   last.then(() => { if (queue.get(path) === last) queue.delete(path); });
+  #|   return result;
+  #| }
 
 ///|
 extern "js" fn storage_root() -> @js_async.Promise[CallResult] =
@@ -322,7 +359,9 @@ pub async fn pick_directory() -> DirectoryHandle raise @provider.StoreError {
 pub(all) enum WriteMethod {
   /// `createWritable()` when the browser has it, and the worker otherwise.
   Auto
-  /// `FileSystemFileHandle.createWritable()` on the page.
+  /// `FileSystemFileHandle.createWritable()` on the page. After each write,
+  /// the store compares the size of the file with the size of the content,
+  /// and raises `Failed` when they are different.
   Writable
   /// A dedicated worker that writes with `createSyncAccessHandle()`. It needs
   /// a store on the origin private file system.
@@ -385,6 +424,10 @@ struct BrowserStore {
   worker_root : WorkerRoot?
   /// The writer that the store chose at its first write.
   mut writer : Writer?
+  /// The `createWritable()` writes and the deletes of the store, by path.
+  /// After a write, the store reads the size of the file, so a second write
+  /// to the file must not close in the meantime.
+  changes : PathQueue
 }
 
 ///|
@@ -397,7 +440,7 @@ pub fn BrowserStore::BrowserStore(
   writes~ : WriteMethod = Auto,
 ) -> BrowserStore {
   let worker_root = if has_sync_writer(root) { Some(StandIn) } else { None }
-  { root, writes, worker_root, writer: None, }
+  { root, writes, worker_root, writer: None, changes: PathQueue::empty(), }
 }
 
 ///|
@@ -413,7 +456,13 @@ pub async fn BrowserStore::origin_private(
     at,
     browser_call(opfs, OpenDir.tag(), path.to_string(), "", b""),
   ).handle()
-  { root, writes, worker_root: Some(OriginPrivate(path)), writer: None, }
+  {
+    root,
+    writes,
+    worker_root: Some(OriginPrivate(path)),
+    writer: None,
+    changes: PathQueue::empty(),
+  }
 }
 
 ///|
@@ -434,7 +483,13 @@ async fn BrowserStore::call(
     FileAt(path) => path.to_string()
     DirectoryAt(dir) => dir.to_string()
   }
-  settle(at, browser_call(self.root, op.tag(), path, text, bytes))
+  let start = () => browser_call(self.root, op.tag(), path, text, bytes)
+  match op {
+    // A change of a file waits for the earlier changes of the same file.
+    WriteText | WriteBytes | Delete =>
+      settle(at, self.changes.in_turn(path, start))
+    List | ReadText | ReadBytes | Mtime | OpenDir => settle(at, start())
+  }
 }
 
 ///|

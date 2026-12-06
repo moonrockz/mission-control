@@ -796,7 +796,45 @@ fn trust_tier_label(tier : @app.TrustTier) -> String {
 }
 
 ///|
-fn source_problem_summary(problem : @app.SourceProblem) -> (String, String) {
+/// The limit of a discovery problem, such as `its depth limit of 32`.
+fn discovery_limit_text(limit : @app.DiscoveryLimit) -> String {
+  match limit {
+    Folders(value) => "its folder limit of \{value}"
+    Depth(value) => "its depth limit of \{value}"
+    Names(value) => "its limit of \{value} top-level names"
+  }
+}
+
+///|
+/// The container of a discovery problem: `the workspace`, or `mount` and the
+/// name of the mount. The text has the mount identifier when `sources` has no
+/// mount with that identifier.
+fn discovery_container_text(
+  container : @app.BundleContainer,
+  sources : ReadOnlyArray[@app.WorkspaceSource],
+) -> String {
+  match container {
+    Workspace => "the workspace"
+    Mount(id) => {
+      for source in sources {
+        match source {
+          Mounted(Resolved(mount)) if mount.id == id =>
+            return "mount \{mount.name.to_string()}"
+          Mounted(Refused(mount)) if mount.id == id =>
+            return "mount \{mount.name.to_string()}"
+          _ => ()
+        }
+      }
+      "mount \{id.to_string()}"
+    }
+  }
+}
+
+///|
+fn source_problem_summary(
+  problem : @app.SourceProblem,
+  sources : ReadOnlyArray[@app.WorkspaceSource],
+) -> (String, String) {
   match problem {
     ConfigReadFailed(origin~, reason~) =>
       (origin.to_string(), "Cannot read configuration file: \{reason}")
@@ -809,7 +847,53 @@ fn source_problem_summary(problem : @app.SourceProblem) -> (String, String) {
       )
     InvalidMountName(origin~, name~, ..) =>
       (origin.to_string(), "Invalid mount name '\{name}'.")
+    InvalidBundleEntry(origin~, name~, ..) =>
+      (origin.to_string(), "Invalid bundle entry '\{name}'.")
+    InvalidDiscoverySetting(origin~, key~, ..) =>
+      (origin.to_string(), "Invalid discovery setting '\{key}'.")
+    DiscoveryLimitReached(strategy~, container~, limit~) => {
+      let scope_text = discovery_container_text(container, sources)
+      (
+        "-",
+        "Discovery strategy '\{strategy}' reached \{discovery_limit_text(limit)} in \{scope_text}.",
+      )
+    }
+    DiscoveryScopeUnreadable(strategy~, container~, reason~) => {
+      let scope_text = discovery_container_text(container, sources)
+      (
+        "-",
+        "Discovery strategy '\{strategy}' cannot read \{scope_text}: \{reason}",
+      )
+    }
   }
+}
+
+///|
+/// The bundles whose container is `container`, in the order of the server.
+fn bundles_in(
+  bundles : Array[@app.BundleSource],
+  container : @app.BundleContainer,
+) -> Array[@app.BundleSource] {
+  bundles.filter(b => b.container == container)
+}
+
+///|
+/// A labeled list of bundle rows, or nothing when the list is empty.
+fn bundle_list(
+  title : String,
+  bundles : Array[@app.BundleSource],
+) -> @html.Html {
+  if bundles.is_empty() {
+    return @html.nothing
+  }
+  @html.div(
+    style=["display:flex;flex-direction:column;gap:0.4rem"],
+    attrs=@html.Attrs::build().role("group").aria_label(title),
+    [
+      @html.span(class="mc-kicker", "\{title} (\{bundles.length()})"),
+      ..bundles.map(b => @ui.bundle_row(b)),
+    ],
+  )
 }
 
 ///|
@@ -914,10 +998,12 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         Ready(ws_sources) => {
           let in_tree_items : Array[@app.InTreeSource] = []
           let mount_items : Array[@app.MountedSource] = []
+          let bundle_items : Array[@app.BundleSource] = []
           for src in ws_sources.sources {
             match src {
               InTree(it) => in_tree_items.push(it)
               Mounted(m) => mount_items.push(m)
+              Bundle(b) => bundle_items.push(b)
             }
           }
           let problems_section : @html.Html = if ws_sources.problems.is_empty() {
@@ -926,7 +1012,10 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             let problem_rows = ws_sources.problems
               .iter()
               .map(p => {
-                let (origin, detail) = source_problem_summary(p)
+                let (origin, detail) = source_problem_summary(
+                  p,
+                  ws_sources.sources,
+                )
                 @html.div(
                   style=[
                     "display:flex;flex-direction:column;gap:0.2rem;padding:0.5rem 0.625rem;border-radius:0.45rem;background:var(--mc-wait-surface);border:1px solid var(--mc-wait)",
@@ -1118,6 +1207,10 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                           ],
                           "Origin: \{r.origin}",
                         ),
+                        bundle_list(
+                          "Bundles in this mount",
+                          bundles_in(bundle_items, Mount(r.id)),
+                        ),
                       ],
                     )
                   }
@@ -1212,6 +1305,10 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                   ],
                 ),
                 in_tree_body,
+                bundle_list(
+                  "Workspace bundles",
+                  bundles_in(bundle_items, Workspace),
+                ),
               ],
             ),
             @html.div(

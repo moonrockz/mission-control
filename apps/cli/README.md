@@ -45,7 +45,7 @@ mission-control project show docs                      # a URN, short ID, path, 
 mission-control project remove docs                    # keeps the files
 mission-control workspace list                         # peer workspaces of the current project
 mission-control workspace show payments/main           # details of one peer workspace
-mission-control workspace sources                      # composed in-tree and mounted sources of the workspace
+mission-control workspace sources                      # composed in-tree, mounted and bundle sources of the workspace
 ```
 
 Each of these commands, also `list`, starts the server if it does not run.

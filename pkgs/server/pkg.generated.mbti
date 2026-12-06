@@ -26,7 +26,11 @@ pub async fn find_all(@core.BaseFolder) -> Array[FoundServer] raise FindError
 
 pub async fn find_or_start(@core.InstanceFolder, Starter) -> RunningServer raise StartError
 
+pub fn machine_platform() -> @core.Platform
+
 pub async fn[X] real_folder(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath noraise
+
+pub async fn remove_tree(@core.FolderPath) -> Unit nocancel
 
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X]) -> Unit raise ServeError
 
@@ -91,7 +95,7 @@ pub fn FakeMachine::FakeMachine(on_run? : (@core.ToolCall) -> @core.ToolAnswer, 
 pub fn[T] FakeMachine::answer_sync(Self, @core.Inquiry[T]) -> T
 pub async fn FakeMachine::look(Self, @core.FolderPath) -> @core.Looked noraise
 pub async fn FakeMachine::names(Self, @core.FolderPath) -> @core.Listing noraise
-pub async fn FakeMachine::read_file(Self, @core.FolderPath) -> @core.FileText noraise
+pub async fn FakeMachine::read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
 pub async fn FakeMachine::real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 pub async fn FakeMachine::run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
 pub impl Machine for FakeMachine
@@ -127,7 +131,7 @@ pub struct RealMachine {
 pub fn[X] RealMachine::RealMachine(@async.TaskGroup[X], timeout? : MachineTimeout) -> Self
 pub async fn RealMachine::look(Self, @core.FolderPath) -> @core.Looked noraise
 pub async fn RealMachine::names(Self, @core.FolderPath) -> @core.Listing noraise
-pub async fn RealMachine::read_file(Self, @core.FolderPath) -> @core.FileText noraise
+pub async fn RealMachine::read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
 pub async fn RealMachine::real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 pub async fn RealMachine::run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
 pub impl Machine for RealMachine
@@ -173,6 +177,6 @@ pub(open) trait Machine {
   async fn run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
   async fn look(Self, @core.FolderPath) -> @core.Looked noraise
   async fn names(Self, @core.FolderPath) -> @core.Listing noraise
-  async fn read_file(Self, @core.FolderPath) -> @core.FileText noraise
+  async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 }

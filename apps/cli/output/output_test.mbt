@@ -431,9 +431,13 @@ test "a written line reads back as the same line" {
 }
 
 ///|
-test "every record type starts at 0.1.0" {
+test "every record type is at its version" {
   for t in @output.record_types {
-    inspect(t.version(), content="0.1.0")
+    let expected = match t {
+      WorkspaceSourceType | WorkspaceSourceProblemType => "0.2.0"
+      _ => "0.1.0"
+    }
+    inspect(t.version(), content=expected)
     assert_eq(@output.RecordType::of_key(t.key()), Some(t))
   }
   assert_true(@output.RecordType::of_key("nope") is None)
@@ -572,5 +576,37 @@ test "a count is 0 or more" {
       "{\"v\":\"0.1.0\",\"summary\":{\"errors\":-1,\"warnings\":0,\"info\":0,\"fails\":true,\"checked\":1}}",
     ),
     Some(InvalidField(SummaryType, "errors", "is less than 0")),
+  )
+}
+
+///|
+test "a discovery limit record needs a known limit_kind" {
+  let missing = refusal(
+    (
+      #|{"v":"0.2.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32}}
+    ),
+  )
+  assert_true(missing is Some(_))
+  let unknown = refusal(
+    (
+      #|{"v":"0.2.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"files"}}
+    ),
+  )
+  assert_true(unknown is Some(_))
+  let line = @output.Line::parse(
+    (
+      #|{"v":"0.2.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"depth"}}
+    ),
+  )
+  guard line.record() is WorkspaceSourceProblem({ problem, .. }) else {
+    fail("expected a workspace.source.problem record")
+  }
+  assert_eq(
+    problem,
+    DiscoveryLimitReached(
+      strategy=@app.StrategyId::okf_scan(),
+      container=Workspace,
+      limit=Depth(32),
+    ),
   )
 }

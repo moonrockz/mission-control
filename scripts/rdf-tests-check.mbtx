@@ -1,0 +1,309 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/env",
+  "moonbitlang/x@0.5.8/crypto",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Verify that the vendored W3C test suites match their lock.
+///
+/// The script reads `tests/rdf-conformance/w3c/LOCK.toml`, lists each file under
+/// `tests/rdf-conformance/w3c/` (except the lock), and computes the SHA-256 of each file. It prints each
+/// added, missing or changed file and exits with 1 when there is one. It then runs
+/// `scripts/rdf-tests-embed.mbtx --check`, which fails when `tests/rdf-conformance/embedded.generated.mbt` is old.
+/// It does not write any file. `scripts/rdf-tests-sync.mbtx` makes the vendored files and the lock.
+///
+/// Usage: `mise run validate:rdf-tests`, or `moonx scripts/rdf-tests-check.mbtx`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run validate:rdf-tests"
+
+///|
+let suite_root : String = "tests/rdf-conformance/w3c"
+
+///|
+let lock_name : String = "LOCK.toml"
+
+///|
+/// The lock has a text that the script cannot read.
+suberror LockError {
+  LockError(String)
+}
+
+///|
+/// A SHA-256 digest as the lock writes it: `sha256:` and 64 small hexadecimal digits.
+#derive(Eq, Debug)
+struct Digest {
+  text : String
+}
+
+///|
+/// The digest of some bytes.
+fn Digest::of_bytes(bytes : Bytes) -> Digest {
+  let text = StringBuilder()
+  text.write_string("sha256:")
+  for byte in @crypto.sha256(bytes) {
+    text.write_string(byte.to_hex().to_lower())
+  }
+  { text: text.to_string() }
+}
+
+///|
+/// The digest that a lock value writes, or an error for any other text.
+fn Digest::parse(value : String) -> Digest raise LockError {
+  guard value.has_prefix("sha256:") else {
+    raise LockError("The hash `\{value}` does not start with `sha256:`.")
+  }
+  let hex = value[7:].to_owned()
+  guard hex.length() == 64 &&
+    hex.iter().all(fn(c) { c is ('0'..='9' | 'a'..='f') }) else {
+    raise LockError("The hash `\{value}` is not 64 small hexadecimal digits.")
+  }
+  { text: value }
+}
+
+///|
+/// The files of the `[files]` table of a lock: each line has a quoted path, `=` and a quoted hash.
+/// Other tables and lines are not read, so the checks of the sources stay with the sync script.
+fn parse_lock_files(text : String) -> Map[String, Digest] raise LockError {
+  let files : Map[String, Digest] = Map([])
+  let mut in_files = false
+  for raw in text.split("\n") {
+    let line = raw.trim().to_owned()
+    if line.has_prefix("[") {
+      in_files = line == "[files]"
+      continue
+    }
+    guard in_files && line != "" && !line.has_prefix("#") else { continue }
+    guard line.split_once("\" = \"") is Some((key, value)) &&
+      key.has_prefix("\"") &&
+      value.has_suffix("\"") else {
+      raise LockError("Cannot read the line `\{line}` of the [files] table.")
+    }
+    let path = key[1:].to_owned()
+    let hash = Digest::parse(value[:value.length() - 1].to_owned())
+    guard !files.contains(path) else {
+      raise LockError("The file `\{path}` is twice in the lock.")
+    }
+    files[path] = hash
+  }
+  files
+}
+
+///|
+/// The order of two paths: character by character, and a path before the paths that it starts. The `compare` of a
+/// `String` puts the shorter text first, so it does not give the order of a file listing.
+fn path_order(a : String, b : String) -> Int {
+  let x : Array[Char] = a.iter().collect()
+  let y : Array[Char] = b.iter().collect()
+  for i in 0..<@cmp.minimum(x.length(), y.length()) {
+    if x[i] != y[i] {
+      return x[i].to_int().compare(y[i].to_int())
+    }
+  }
+  x.length().compare(y.length())
+}
+///|
+/// The differences between the locked files and the files on disk, one line for each file, in path order.
+fn diff_files(
+  locked : Map[String, Digest],
+  actual : Map[String, Digest],
+) -> Array[String] {
+  let problems = []
+  for path, hash in locked {
+    match actual.get(path) {
+      None => problems.push((path, "missing: \{path}"))
+      Some(found) if found != hash => problems.push((path, "changed: \{path}"))
+      Some(_) => ()
+    }
+  }
+  for path, _ in actual {
+    if !locked.contains(path) {
+      problems.push((path, "added: \{path}"))
+    }
+  }
+  problems.sort_by(fn(a, b) { path_order(a.0, b.0) })
+  problems.map(fn(problem) { problem.1 })
+}
+
+///|
+fn fail_with(message : String) -> Unit {
+  eprintln("❌ \{message}")
+  ExitCode::Failure.exit()
+}
+
+///|
+/// The digest of each file under `dir`, with paths relative to `dir` and `/` between the names.
+/// The lock itself is not listed.
+async fn hash_tree(
+  dir : String,
+  prefix : String,
+  into : Map[String, Digest],
+) -> Unit {
+  for name in @fs.readdir(dir, include_hidden=true, sort=true) {
+    let path = "\{dir}/\{name}"
+    let relative = if prefix == "" { name } else { "\{prefix}/\{name}" }
+    match @fs.kind(path, follow_symlink=false) {
+      Directory => hash_tree(path, relative, into)
+      Regular =>
+        if relative != lock_name {
+          into[relative] = Digest::of_bytes(@fs.read_file(path).binary())
+        }
+      _ => fail_with("\{path} is not a file or a folder.")
+    }
+  }
+}
+
+///|
+async fn main {
+  guard @env.args().length() <= 1 else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  let lock_path = "\{suite_root}/\{lock_name}"
+  guard @fs.exists(lock_path) else {
+    fail_with(
+      "\{lock_path} is missing. Run 'mise run rdf:tests:sync -- --rdf-tests <commit> --json-ld-api <commit>'.",
+    )
+    return
+  }
+  let locked = parse_lock_files(@fs.read_file(lock_path).text()) catch {
+    LockError(message) => {
+      fail_with("\{lock_path}: \{message}")
+      return
+    }
+    error => {
+      fail_with("\{lock_path}: \{error}")
+      return
+    }
+  }
+  let actual : Map[String, Digest] = Map([])
+  hash_tree(suite_root, "", actual)
+  let problems = diff_files(locked, actual)
+  if problems.length() > 0 {
+    for problem in problems {
+      eprintln("   \{problem}")
+    }
+    fail_with(
+      "The vendored W3C test suites do not match \{lock_path} (\{problems.length()} differences). Do not edit them by hand. Run 'mise run rdf:tests:sync' to make them again.",
+    )
+    return
+  }
+  println("✅ \{locked.length()} vendored W3C test files match \{lock_path}")
+  let code = @process.run(
+    "moonx",
+    ["scripts/rdf-tests-embed.mbtx", "--check"],
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  ) catch {
+    error => {
+      fail_with(
+        "Cannot start moonx. Run 'mise install', and then the mise task. (\{error})",
+      )
+      return
+    }
+  }
+  if code != 0 {
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+fn hash_is_refused(value : String) -> Bool {
+  try {
+    ignore(Digest::parse(value))
+    false
+  } catch {
+    LockError(_) => true
+  }
+}
+
+///|
+fn lock_is_refused(text : String) -> Bool {
+  try {
+    ignore(parse_lock_files(text))
+    false
+  } catch {
+    LockError(_) => true
+  }
+}
+
+///|
+test "a hash needs the sha256 prefix and 64 small hexadecimal digits" {
+  let good = "sha256:" + "ab".repeat(32)
+  @expect.expect(Digest::parse(good).text).to_equal(good)
+  @expect.expect(hash_is_refused("md5:" + "ab".repeat(32))).to_be_true()
+  @expect.expect(hash_is_refused("sha256:" + "AB".repeat(32))).to_be_true()
+  @expect.expect(hash_is_refused("sha256:ab")).to_be_true()
+}
+
+///|
+test "the digest of empty bytes is the known SHA-256" {
+  @expect.expect(Digest::of_bytes(b"").text).to_equal(
+    "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  )
+}
+
+///|
+test "the lock reader takes only the files table" {
+  let hash = "sha256:" + "0f".repeat(32)
+  let text = "[sources.a]\ncommit = \"x\"\n[files]\n\"a/b.ttl\" = \"\{hash}\"\n\n# note\n\"c d.nt\" = \"\{hash}\"\n"
+  let files = parse_lock_files(text)
+  @expect.expect(files.length()).to_equal(2)
+  @expect.expect(files.get("c d.nt").map(fn(d) { d.text })).to_equal(Some(hash))
+}
+
+///|
+test "the lock reader refuses a bad line and a path that is twice in the lock" {
+  let hash = "sha256:" + "0f".repeat(32)
+  @expect.expect(lock_is_refused("[files]\nnot a line\n")).to_be_true()
+  @expect.expect(
+    lock_is_refused("[files]\n\"a\" = \"\{hash}\"\n\"a\" = \"\{hash}\"\n"),
+  ).to_be_true()
+}
+
+///|
+test "the differences name each added, missing and changed file in path order" {
+  let one = Digest::of_bytes(b"1")
+  let two = Digest::of_bytes(b"2")
+  let locked : Map[String, Digest] = { "b": one, "c": one, "d": one }
+  let actual : Map[String, Digest] = { "a": one, "b": two, "d": one }
+  @expect.expect(diff_files(locked, actual)).to_equal([
+    "added: a", "changed: b", "missing: c",
+  ])
+  let long : Map[String, Digest] = { "a/b": one, "ab": one, "b": one }
+  @expect.expect(diff_files(Map([]), long)).to_equal([
+    "added: a/b", "added: ab", "added: b",
+  ])
+  @expect.expect(diff_files(locked, locked)).to_equal([])
+}

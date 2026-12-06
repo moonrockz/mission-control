@@ -142,7 +142,7 @@ pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace] = @pr
 )
 
 ///|
-/// Lists the composed in-tree and mounted sources of one peer workspace.
+/// Lists the composed in-tree, mounted and bundle sources of one peer workspace.
 pub let list_workspace_sources : @proton_contract.Command[
   WorkspaceRef,
   WorkspaceSources,

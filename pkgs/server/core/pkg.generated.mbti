@@ -14,7 +14,9 @@ pub let access_code_life_seconds : Int32
 
 pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent) -> ReadOnlyArray[@app.WireTermAuditFinding]
 
-pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem]) -> Inquiry[DomainWorkspaceSources]
+pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem], strategies? : BundleDiscoveryStrategies, plan? : DiscoveryPlan) -> Inquiry[DomainWorkspaceSources]
+
+pub fn default_bundle_strategies() -> BundleDiscoveryStrategies
 
 pub fn default_document_scorers() -> Array[&DocumentScorer]
 
@@ -36,6 +38,8 @@ pub fn desktop_program(FolderPath) -> FolderPath
 
 pub let desktop_variable : String
 
+pub fn discover_bundles(@app.WorkspaceId, ReadOnlyArray[BundleScope], BundleDiscoveryStrategies, DiscoveryPlan) -> Inquiry[(ReadOnlyArray[DomainBundleSource], ReadOnlyArray[@app.SourceProblem])]
+
 pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.WorkspaceDictionary, @app.WireWorkflowConfig, scorers? : Array[&DocumentScorer], initial_notes? : Array[String]) -> @app.WorkspaceSdlc
 
 pub fn fnv1a_32_hex(String) -> String
@@ -50,6 +54,8 @@ pub fn git_rename_worktree(FolderPath, String) -> Inquiry[LifecycleOutcome]
 
 pub fn git_reset_worktree(FolderPath, target? : String?, hard? : Bool) -> Inquiry[LifecycleOutcome]
 
+pub fn index_okf_version(String) -> String?
+
 pub fn inspect_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[@app.WorkspaceDictionary]
 
 pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[&@intent.IntentAdapter]) -> Inquiry[@app.WorkspaceIntent]
@@ -61,6 +67,8 @@ pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> 
 pub fn is_diagnostic_self_traffic(String) -> Bool
 
 pub fn is_workspace_mount_key(String) -> Bool
+
+pub fn isolated_git_settings() -> ReadOnlyArray[GitSetting]
 
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
@@ -92,11 +100,15 @@ pub fn set_cookie(CookieName, Secret) -> String
 
 pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
 
+pub fn source_id_bundle(@app.WorkspaceId, @app.BundleContainer, @app.BundleLocation, @app.SourceName) -> @app.SourceId
+
 pub fn source_id_in_tree(@app.WorkspaceId, @app.AdapterId, @app.SourceName, @app.InTreeLocation) -> @app.SourceId
 
 pub fn source_id_mounted(@app.WorkspaceId, @app.TrustTier, @app.MountKind?, @app.SourceName) -> @app.SourceId
 
 pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
+
+pub fn unlock_call(FolderPath) -> UnlockCall raise TreeRemovalError
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -158,6 +170,11 @@ pub fn DuplicateMountProvider::not_equal(Self, Self) -> Bool
 pub fn DuplicateMountProvider::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror DuplicateStrategy {
+  DuplicateStrategy(@app.StrategyId)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror FolderPathError {
   EmptyPath
   RelativePath(String)
@@ -195,6 +212,11 @@ pub(all) suberror ProjectRefError {
 pub fn ProjectRefError::equal(Self, Self) -> Bool
 pub fn ProjectRefError::not_equal(Self, Self) -> Bool
 pub fn ProjectRefError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ReadLimitError {
+  InvalidReadLimit(value~ : Int32)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SecretError {
@@ -240,6 +262,11 @@ pub(all) suberror ToolNameError {
 pub fn ToolNameError::equal(Self, Self) -> Bool
 pub fn ToolNameError::not_equal(Self, Self) -> Bool
 pub fn ToolNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TreeRemovalError {
+  RootFolder(FolderPath)
+}
 
 #derive(Eq, @debug.Debug)
 pub suberror UnknownProject {
@@ -344,6 +371,20 @@ pub fn BaseFolder::not_equal(Self, Self) -> Bool
 pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolderError
 pub fn BaseFolder::to_repr(Self) -> @debug.Repr
 
+pub(all) struct BundleCandidate {
+  location : @app.BundleLocation
+}
+
+type BundleDiscoveryStrategies
+pub fn BundleDiscoveryStrategies::BundleDiscoveryStrategies(ArrayView[&BundleDiscoveryStrategy]) -> Self raise DuplicateStrategy
+pub fn BundleDiscoveryStrategies::all(Self) -> ReadOnlyArray[&BundleDiscoveryStrategy]
+
+pub(all) struct BundleScope {
+  scope : DiscoveryScope
+  access : @app.SourceAccess
+  root_name : @app.SourceName
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Checkout {
   root : FolderPath
@@ -370,6 +411,20 @@ pub fn CookieName::CookieName(@app.InstanceName, Port) -> Self
 pub fn CookieName::equal(Self, Self) -> Bool
 pub fn CookieName::not_equal(Self, Self) -> Bool
 pub fn CookieName::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclaredRoot {
+  name : @app.SourceName
+  path : @app.TreePath
+  origin : @app.ConfigOrigin
+}
+
+pub(all) struct DeclaredRootsStrategy {
+}
+pub fn DeclaredRootsStrategy::DeclaredRootsStrategy() -> Self
+pub fn DeclaredRootsStrategy::discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+pub fn DeclaredRootsStrategy::id(Self) -> @app.StrategyId
+pub impl BundleDiscoveryStrategy for DeclaredRootsStrategy
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DerivedMetadata {
@@ -407,6 +462,50 @@ pub fn DictionarySourceAdapter::DictionarySourceAdapter() -> Self
 pub fn DictionarySourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
 pub fn DictionarySourceAdapter::id(Self) -> @app.AdapterId
 pub impl SourceAdapter for DictionarySourceAdapter
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiscoveryPlan {
+  okf_scan : Bool
+  legacy : Bool
+  declared : ReadOnlyArray[DeclaredRoot]
+}
+pub fn DiscoveryPlan::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiscoveryProblem {
+  LimitReached(limit~ : @app.DiscoveryLimit)
+  ScopeUnreadable(reason~ : String)
+}
+
+pub(all) struct DiscoveryResult {
+  candidates : ReadOnlyArray[BundleCandidate]
+  problems : ReadOnlyArray[DiscoveryProblem]
+}
+pub fn DiscoveryResult::empty() -> Self
+
+pub(all) struct DiscoveryScope {
+  container : @app.BundleContainer
+  root : FolderPath
+  real_root : FolderPath
+  declared : ReadOnlyArray[DeclaredRoot]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DomainBundleSource {
+  id : @app.SourceId
+  name : @app.SourceName
+  kind : @app.BundleKind
+  container : @app.BundleContainer
+  location : @app.BundleLocation
+  path : FolderPath
+  access : @app.SourceAccess
+  status : @app.BundleStatus
+  found_by : ReadOnlyArray[@app.StrategyId]
+}
+pub fn DomainBundleSource::equal(Self, Self) -> Bool
+pub fn DomainBundleSource::not_equal(Self, Self) -> Bool
+pub fn DomainBundleSource::to_repr(Self) -> @debug.Repr
+pub fn DomainBundleSource::to_wire(Self) -> @app.BundleSource
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DomainEvent {
@@ -521,6 +620,7 @@ pub fn DomainWorkspaceSet::workspaces(Self) -> ReadOnlyArray[DomainWorkspace]
 pub(all) enum DomainWorkspaceSource {
   InTree(DomainInTreeSource)
   Mounted(DomainMountedSource)
+  Bundle(DomainBundleSource)
 }
 pub fn DomainWorkspaceSource::equal(Self, Self) -> Bool
 pub fn DomainWorkspaceSource::not_equal(Self, Self) -> Bool
@@ -601,6 +701,7 @@ pub fn FolderPath::parent_name(Self) -> String?
 pub fn FolderPath::platform(Self) -> Platform
 pub fn FolderPath::resolve(String, Self) -> Self raise FolderPathError
 pub fn FolderPath::same_folder(Self, Self) -> Bool
+pub fn FolderPath::separator(Self) -> String
 pub fn FolderPath::to_repr(Self) -> @debug.Repr
 pub fn FolderPath::to_string(Self) -> String
 
@@ -608,6 +709,12 @@ pub(all) struct FolderPathDeriver {
 }
 pub fn FolderPathDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FolderPathDeriver
+
+#derive(Eq, @debug.Debug)
+pub struct GitSetting {
+  name : String
+  value : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Grant {
@@ -636,6 +743,7 @@ pub(all) enum Inquiry[T] {
   Look(FolderPath, (Looked) -> Inquiry[T])
   Names(FolderPath, (Listing) -> Inquiry[T])
   ReadFile(FolderPath, (FileText) -> Inquiry[T])
+  ReadFileUpTo(FolderPath, ReadLimit, (FileText) -> Inquiry[T])
   RealPath(FolderPath, (RealPathAnswer) -> Inquiry[T])
 }
 pub fn[T, U] Inquiry::map(Self[T], (T) -> U) -> Self[U]
@@ -655,6 +763,13 @@ pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
 
+pub(all) struct LegacyStrategy {
+}
+pub fn LegacyStrategy::LegacyStrategy() -> Self
+pub fn LegacyStrategy::discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+pub fn LegacyStrategy::id(Self) -> @app.StrategyId
+pub impl BundleDiscoveryStrategy for LegacyStrategy
+
 #derive(Eq, @debug.Debug)
 pub(all) enum LifecycleOutcome {
   Succeeded(String)
@@ -663,6 +778,12 @@ pub(all) enum LifecycleOutcome {
 pub fn LifecycleOutcome::equal(Self, Self) -> Bool
 pub fn LifecycleOutcome::not_equal(Self, Self) -> Bool
 pub fn LifecycleOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LinkEffect {
+  ChangesTarget
+  LeavesTarget
+}
 
 #derive(Eq, @debug.Debug)
 type Links
@@ -734,6 +855,7 @@ pub(all) struct MountConfigResult {
   problems : ReadOnlyArray[@app.SourceProblem]
   warnings : ReadOnlyArray[MountConfigDiagnostic]
   errors : ReadOnlyArray[MountConfigDiagnostic]
+  plan : DiscoveryPlan
 }
 pub fn MountConfigResult::equal(Self, Self) -> Bool
 pub fn MountConfigResult::not_equal(Self, Self) -> Bool
@@ -789,12 +911,12 @@ pub fn Observation::equal(Self, Self) -> Bool
 pub fn Observation::not_equal(Self, Self) -> Bool
 pub fn Observation::to_repr(Self) -> @debug.Repr
 
-pub struct OkfSourceAdapter {
+pub(all) struct OkfScanStrategy {
 }
-pub fn OkfSourceAdapter::OkfSourceAdapter() -> Self
-pub fn OkfSourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
-pub fn OkfSourceAdapter::id(Self) -> @app.AdapterId
-pub impl SourceAdapter for OkfSourceAdapter
+pub fn OkfScanStrategy::OkfScanStrategy() -> Self
+pub fn OkfScanStrategy::discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+pub fn OkfScanStrategy::id(Self) -> @app.StrategyId
+pub impl BundleDiscoveryStrategy for OkfScanStrategy
 
 pub struct OpenSpecIntentAdapter {
 }
@@ -866,6 +988,13 @@ pub fn ProjectRef::equal(Self, Self) -> Bool
 pub fn ProjectRef::find(Self, ArrayView[@app.Project]) -> @app.Project raise ProjectRefError
 pub fn ProjectRef::not_equal(Self, Self) -> Bool
 pub fn ProjectRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type ReadLimit
+pub fn ReadLimit::ReadLimit(Int32) -> Self raise ReadLimitError
+pub fn ReadLimit::bytes(Self) -> Int32
+pub fn ReadLimit::dictionary() -> Self
+pub fn ReadLimit::standard() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RealPathAnswer {
@@ -1026,6 +1155,12 @@ pub fn ToolNameRule::not_equal(Self, Self) -> Bool
 pub fn ToolNameRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum TreeRemains {
+  NoLink
+  WithLink
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum TrustedTier {
   User
   System
@@ -1034,6 +1169,14 @@ pub fn TrustedTier::equal(Self, Self) -> Bool
 pub fn TrustedTier::not_equal(Self, Self) -> Bool
 pub fn TrustedTier::to_repr(Self) -> @debug.Repr
 pub fn TrustedTier::to_trust_tier(Self) -> @app.TrustTier
+
+#derive(Eq, @debug.Debug)
+pub struct UnlockCall {
+  program : String
+  args : ReadOnlyArray[String]
+  links : LinkEffect
+}
+pub fn UnlockCall::is_safe_for(Self, TreeRemains) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UnvalidatedFolderPath {
@@ -1074,6 +1217,11 @@ pub fn WorkspaceRoot::to_repr(Self) -> @debug.Repr
 // Type aliases
 
 // Traits
+pub(open) trait BundleDiscoveryStrategy {
+  fn id(Self) -> @app.StrategyId
+  fn discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+}
+
 pub(open) trait DocumentScorer {
   fn id(Self) -> String
   fn evaluate(Self, @app.WirePacketDocument, @app.WorkspaceDictionary) -> (Int32, Array[@app.WireScoreFinding])

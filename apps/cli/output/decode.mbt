@@ -379,6 +379,43 @@ fn Fields::time_of(
 }
 
 ///|
+fn Fields::config_origin(self : Fields) -> @app.ConfigOrigin raise LineError {
+  let text = self.text("origin")
+  @app.ConfigOrigin::ConfigOrigin(text) catch {
+    _ => raise self.fail("origin", "`\{text}` is not a config origin")
+  }
+}
+
+///|
+fn Fields::strategy_id(
+  self : Fields,
+  key : String,
+  text : String,
+) -> @app.StrategyId raise LineError {
+  @app.StrategyId::StrategyId(text) catch {
+    _ => raise self.fail(key, "`\{text}` is not a strategy ID")
+  }
+}
+
+///|
+/// The container of a bundle: `workspace`, or the URN of a mount.
+fn Fields::bundle_container(
+  self : Fields,
+  key : String,
+) -> @app.BundleContainer raise LineError {
+  match self.text(key) {
+    "workspace" => Workspace
+    text =>
+      Mount(
+        @app.SourceId::SourceId(text) catch {
+          _ =>
+            raise self.fail(key, "`\{text}` is not workspace or a source URN")
+        },
+      )
+  }
+}
+
+///|
 fn decode_record(
   record_type : RecordType,
   fields : Map[String, Json],
@@ -673,31 +710,104 @@ fn decode_record(
             )
           }
         }
+        "bundle" => {
+          let kind : @app.BundleKind = match f.text("bundle_kind") {
+            "okf" => Okf(version=f.text("okf_version"))
+            "folder" => Folder
+            other =>
+              raise f.fail("bundle_kind", "`\{other}` is not okf or folder")
+          }
+          let access_text = f.text("access")
+          let access : @app.SourceAccess = match
+            @app.SourceAccess::of_wire_name(access_text) {
+            Some(a) => a
+            None =>
+              raise f.fail("access", "`\{access_text}` is not a source access")
+          }
+          let location : @app.BundleLocation = match fields.get("location") {
+            Some(json) =>
+              @json.from_json(json) catch {
+                _ => raise f.fail("location", "is not a bundle location")
+              }
+            None => raise f.fail("location", "is missing")
+          }
+          let status : @app.BundleStatus = match status_text {
+            "available" => Available
+            "escapes_container" => EscapesContainer
+            "unavailable" => Unavailable(f.text("reason"))
+            other => raise f.fail("status", "`\{other}` is not a bundle status")
+          }
+          Bundle({
+            id,
+            name,
+            kind,
+            container: f.bundle_container("container"),
+            location,
+            path: f.text("path"),
+            access,
+            status,
+            found_by: ReadOnlyArray::from_array(
+              f.texts("found_by").map(text => f.strategy_id("found_by", text)),
+            ),
+          })
+        }
         other =>
-          raise f.fail("origin_kind", "`\{other}` is not in_tree or mounted")
+          raise f.fail(
+            "origin_kind",
+            "`\{other}` is not in_tree, mounted or bundle",
+          )
       }
       WorkspaceSource({ workspace, source, })
     }
     WorkspaceSourceProblemType => {
       let workspace = f.workspace_id("workspace", f.text("workspace"))
-      let origin_text = f.text("origin")
-      let origin = @app.ConfigOrigin::ConfigOrigin(origin_text) catch {
-        _ => raise f.fail("origin", "`\{origin_text}` is not a config origin")
-      }
       let problem : @app.SourceProblem = match f.text("kind") {
         "config_read_failed" =>
-          ConfigReadFailed(origin~, reason=f.text("reason"))
+          ConfigReadFailed(origin=f.config_origin(), reason=f.text("reason"))
         "config_parse_failed" =>
-          ConfigParseFailed(origin~, reason=f.text("reason"))
-        "config_too_large" => ConfigTooLarge(origin~)
+          ConfigParseFailed(origin=f.config_origin(), reason=f.text("reason"))
+        "config_too_large" => ConfigTooLarge(origin=f.config_origin())
         "invalid_mount_name" => {
           let rule : @app.SourceNameRule = @json.from_json(
             Json::string(f.text("rule")),
           ) catch {
             _ => raise f.fail("rule", "is not a source name rule")
           }
-          InvalidMountName(origin~, name=f.text("name"), rule~)
+          InvalidMountName(origin=f.config_origin(), name=f.text("name"), rule~)
         }
+        "invalid_bundle_entry" =>
+          InvalidBundleEntry(
+            origin=f.config_origin(),
+            name=f.text("name"),
+            reason=f.text("reason"),
+          )
+        "invalid_discovery_setting" =>
+          InvalidDiscoverySetting(
+            origin=f.config_origin(),
+            key=f.text("key"),
+            reason=f.text("reason"),
+          )
+        "discovery_limit_reached" => {
+          let kind = f.text("limit_kind")
+          guard @app.DiscoveryLimit::of_kind(kind, f.int("limit"))
+            is Some(limit) else {
+            raise f.fail(
+              "limit_kind",
+              "`\{kind}` is not folders, depth or names",
+            )
+          }
+          DiscoveryLimitReached(
+            strategy=f.strategy_id("strategy", f.text("strategy")),
+            container=f.bundle_container("container"),
+            limit~,
+          )
+        }
+        "discovery_scope_unreadable" =>
+          DiscoveryScopeUnreadable(
+            strategy=f.strategy_id("strategy", f.text("strategy")),
+            container=f.bundle_container("container"),
+            reason=f.text("reason"),
+          )
         other => raise f.fail("kind", "`\{other}` is not a source problem kind")
       }
       WorkspaceSourceProblem({ workspace, problem, })

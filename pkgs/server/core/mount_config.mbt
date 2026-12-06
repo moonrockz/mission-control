@@ -41,6 +41,7 @@ pub(all) struct MountConfigResult {
   problems : ReadOnlyArray[@app.SourceProblem]
   warnings : ReadOnlyArray[MountConfigDiagnostic]
   errors : ReadOnlyArray[MountConfigDiagnostic]
+  plan : DiscoveryPlan
 }
 
 ///|
@@ -472,16 +473,23 @@ fn has_mount_name(
 }
 
 ///|
-fn single_file_mounts_json(
+/// Parses one file into a configuration. Each pass does this once for each file.
+fn parse_single_file_config(
   raw_path : String,
   text : String,
   role : @config.FileRole,
-) -> Json? raise @config.ConfigError {
+) -> @config.Config raise @config.ConfigError {
   let value = @config.parse_file(mount_formats(), raw_path, text)
-  let cfg = @config.build([
-    @config.ConfigSource::parsed_file(raw_path, value, role~),
-  ])
-  let wrapped : Json? = Some(@config.get_json(cfg, "workspace.mounts")) catch {
+  @config.build([@config.ConfigSource::parsed_file(raw_path, value, role~)])
+}
+
+///|
+/// Reads the table at `key`. Returns `None` when the key is absent.
+fn config_table_json(
+  cfg : @config.Config,
+  key : String,
+) -> Json? raise @config.ConfigError {
+  let wrapped : Json? = Some(@config.get_json(cfg, key)) catch {
     KeyNotFound(..) => None
     err => raise err
   }
@@ -518,7 +526,7 @@ fn refused_mount(
 fn extract_file_mounts(
   workspace_id : @app.WorkspaceId,
   raw_path : String,
-  text : String,
+  cfg : @config.Config,
   role : @config.FileRole,
   platform : Platform,
   dest : Array[(@app.SourceName, EvaluatedMount)],
@@ -529,7 +537,7 @@ fn extract_file_mounts(
   let origin = display_origin_of(raw_path, platform)
   let tier = trust_tier_of_file_role(role)
   let maybe_json : Result[Json?, @config.ConfigError] = Ok(
-    single_file_mounts_json(raw_path, text, role),
+    config_table_json(cfg, "workspace.mounts"),
   ) catch {
     err => Err(err)
   }
@@ -844,6 +852,7 @@ fn extract_pass_reports(
   skip_paths : Map[String, Bool]?,
   record_paths : Map[String, Bool]?,
   dest : Array[(@app.SourceName, EvaluatedMount)],
+  layers : DiscoveryLayers,
   problems : Array[@app.SourceProblem],
   warnings : Array[MountConfigDiagnostic],
   errors : Array[MountConfigDiagnostic],
@@ -861,9 +870,27 @@ fn extract_pass_reports(
       recorded[raw_path] = true
     }
     guard output.raw_files.get(raw_path) is Some(text) else { continue }
-    extract_file_mounts(
-      workspace_id, raw_path, text, role, platform, dest, problems, warnings, errors,
-    )
+    let parsed : Result[@config.Config, @config.ConfigError] = Ok(
+      parse_single_file_config(raw_path, text, role),
+    ) catch {
+      err => Err(err)
+    }
+    match parsed {
+      Err(err) =>
+        problems.push(
+          @app.SourceProblem::ConfigParseFailed(
+            origin=display_origin_of(raw_path, platform),
+            reason=err.message(),
+          ),
+        )
+      Ok(cfg) => {
+        extract_file_mounts(
+          workspace_id, raw_path, cfg, role, platform, dest, problems, warnings,
+          errors,
+        )
+        extract_file_discovery(cfg, raw_path, role, platform, layers, problems)
+      }
+    }
   }
 }
 
@@ -923,6 +950,7 @@ pub fn load_workspace_mounts(
   let trusted_paths : Map[String, Bool] = Map([])
   let trusted_mounts : Array[(@app.SourceName, EvaluatedMount)] = []
   let workspace_mounts : Array[(@app.SourceName, EvaluatedMount)] = []
+  let layers = DiscoveryLayers::new()
   let reported_io : Map[String, Bool] = Map([])
   // Pass 1: System config (`SystemMount`)
   drive_config_pass(
@@ -942,6 +970,7 @@ pub fn load_workspace_mounts(
       None,
       Some(trusted_paths),
       trusted_mounts,
+      layers,
       problems,
       warnings,
       errors,
@@ -964,6 +993,7 @@ pub fn load_workspace_mounts(
         None,
         Some(trusted_paths),
         trusted_mounts,
+        layers,
         problems,
         warnings,
         errors,
@@ -989,6 +1019,7 @@ pub fn load_workspace_mounts(
               Some(trusted_paths),
               None,
               workspace_mounts,
+              layers,
               problems,
               warnings,
               errors,
@@ -1012,6 +1043,7 @@ pub fn load_workspace_mounts(
           problems: ReadOnlyArray::from_array(problems),
           warnings: ReadOnlyArray::from_array(warnings),
           errors: ReadOnlyArray::from_array(errors),
+          plan: layers.to_plan(),
         }
       })
     })

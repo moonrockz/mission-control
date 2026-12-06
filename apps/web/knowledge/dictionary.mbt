@@ -21,6 +21,22 @@ fn live_concept_matches(
 }
 
 ///|
+/// The label of a term kind in the kind badge.
+fn kind_label(kind : @app.DictionaryTermKind) -> String {
+  match kind {
+    Concept => "Concept"
+    Class => "Class"
+    Property => "Property"
+  }
+}
+
+///|
+/// A small badge that names the kind of a dictionary term.
+fn kind_badge(kind : @app.DictionaryTermKind) -> @html.Html {
+  @html.span(class="mc-pill-brand mc-kind-badge", kind_label(kind))
+}
+
+///|
 /// Three-pane live RDF/SKOS Data Dictionary workbench backed by server RPCs.
 fn live_dictionary_workbench(
   model : Model,
@@ -111,6 +127,7 @@ fn live_dictionary_workbench(
                     style=["font-size:0.75rem;font-weight:600"],
                     c.pref_label,
                   ),
+                  kind_badge(c.kind),
                   @html.span(
                     class=if c.deprecated {
                       "mc-pill-warn"
@@ -339,6 +356,7 @@ fn live_dictionary_workbench(
                 style=["display:flex;align-items:center;gap:0.375rem"],
                 [
                   @html.span(class="mc-pill-good", "Live RDF"),
+                  kind_badge(c.kind),
                   @html.span(
                     class=match c.access {
                       ReadWrite => "mc-pill-good"
@@ -366,6 +384,24 @@ fn live_dictionary_workbench(
             ],
             c.iri,
           ),
+          match c.source_graph {
+            Some(graph) =>
+              @html.div(
+                style=[
+                  "display:flex;align-items:baseline;gap:0.5rem;flex-wrap:wrap;font-size:0.75rem",
+                ],
+                [
+                  @html.span(class="mc-kicker", "Source graph"),
+                  @html.span(
+                    style=[
+                      "font-family:var(--mc-mono);color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+                    ],
+                    graph,
+                  ),
+                ],
+              )
+            None => @html.nothing
+          },
           body,
         ],
       )

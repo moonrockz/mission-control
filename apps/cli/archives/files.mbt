@@ -41,8 +41,8 @@ async fn kind_of(path : String) -> @fs.FileKind? {
 
 ///|
 /// Deletes a file, or a folder with its content. A link goes, and its target stays.
-/// `@fs.rmdir(recursive=true)` would delete the content of the target of a junction on
-/// Windows.
+/// The function reads the kind of each path without the target of a link, so this
+/// rule does not depend on what `@fs.rmdir(recursive=true)` does with a link.
 async fn remove_tree(path : String) -> Unit {
   match kind_of(path) {
     None => ()

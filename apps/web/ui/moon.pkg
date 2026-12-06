@@ -14,6 +14,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/editor/syntax" @ed_syntax,
   "moonbitlang/editor/viewer/html" @ed_html,
+  "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/theme",

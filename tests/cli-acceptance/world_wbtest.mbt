@@ -121,7 +121,7 @@ fn[T] AcceptanceLauncher::run_inquiry(
           },
         )
       }
-      ReadFile(path, next) =>
+      ReadFile(path, next) | ReadFileUpTo(path, _, next) =>
         step = next(
           match self.files.get(path.to_string()) {
             Some(text) => Found(text)

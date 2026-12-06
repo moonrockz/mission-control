@@ -12,12 +12,45 @@ if (!cli) throw new Error("MISSION_CONTROL_TEST_CLI is not set. Run 'mise run te
 // A token, a secret, a cookie or a view key.
 const hideSecrets = text => text.replace(/[A-Za-z0-9_-]{43,}/g, "SECRET");
 
+// The environment of a Git that reads only `configFile`: no configuration of the user or of the
+// system, no attributes of the system, and no Git variable of the shell. A setting of one machine
+// then does not change a result. For example, Git for Windows sets `core.autocrlf` for the
+// system, and a file that Git writes then has other line ends than on Linux.
+const isolatedGitEnv = (inherited, configFile) => ({
+  ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !/^GIT_/i.test(name))),
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_ATTR_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: configFile,
+});
+
+// The text of the one configuration file of each Git of a test. Git also reads an attributes
+// file and an ignore file of the user, from a default path. The two paths here are files that
+// are not there, so Git reads no such file. `folder` is the folder of the test.
+const isolatedGitConfig = folder => {
+  // Git reads `\` in a configuration file as the start of an escape.
+  const inFolder = name => path.join(folder, name).replaceAll("\\", "/");
+  return [
+    "[user]",
+    "\tname = Test User",
+    "\temail = test@example.com",
+    "[core]",
+    "\tautocrlf = false",
+    "\teol = lf",
+    `\tattributesFile = ${inFolder("no-gitattributes")}`,
+    `\texcludesFile = ${inFolder("no-gitignore")}`,
+    "",
+  ].join("\n");
+};
+
 const test = base.extend({
   // The command, and folders for projects.
   machine: async ({}, use, testInfo) => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mc-browser-")));
+    // The one configuration of each Git of the test: of the test, of the command and of the server.
+    const gitConfig = path.join(root, "gitconfig");
+    fs.writeFileSync(gitConfig, isolatedGitConfig(root));
     const env = {
-      ...process.env,
+      ...isolatedGitEnv(process.env, gitConfig),
       MISSION_CONTROL_HOME: path.join(root, "base"),
       MISSION_CONTROL_INSTANCE: "review-42",
       MISSION_CONTROL_BACKGROUND: "",
@@ -35,8 +68,20 @@ const test = base.extend({
       if (done.status !== 0) throw new Error(`git ${args.join(" ")} failed:\n${done.stdout}${done.stderr}`);
       return done.stdout.trim();
     };
+    // Git older than 2.32 does not know GIT_CONFIG_GLOBAL, and reads the file of the user.
+    const identity = spawnSync("git", ["config", "--global", "--get", "user.name"], {
+      cwd: root, env, windowsHide: true, encoding: "utf8", timeout: 20_000,
+    });
+    if (identity.stdout.trim() !== "Test User") {
+      throw new Error(
+        `Git does not read the configuration file of the test. Use Git 2.32 or later.\n${identity.stdout}${identity.stderr}`,
+      );
+    }
     const machine = {
       run,
+      // Runs Git in a folder. A test must not start Git in another way, because that Git reads
+      // the configuration of the machine.
+      git: runGit,
       // Makes a folder in the folder of the test.
       folder: name => {
         const folder = path.join(root, "code", name);
@@ -47,8 +92,6 @@ const test = base.extend({
       gitRepo: name => {
         const folder = machine.folder(name);
         runGit(folder, "init", "-b", "main");
-        runGit(folder, "config", "user.email", "test@example.com");
-        runGit(folder, "config", "user.name", "Test User");
         fs.writeFileSync(path.join(folder, "README.md"), `# ${name}\n`);
         runGit(folder, "add", "README.md");
         runGit(folder, "commit", "-m", "initial");
@@ -620,6 +663,35 @@ test("Knowledge perspective shows real empty state, persists new concepts to loc
   await expect(page.getByText("PCI Log Redaction Runbook")).toHaveCount(0);
 });
 
+test("Knowledge Base source cards show the kind and strategies of an OKF bundle at depth and a declared folder", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("payments");
+  fs.mkdirSync(path.join(repo, "kb", "bundles", "x"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "kb", "bundles", "x", "index.md"), "---\nokf_version: 0.3\n---\n# X\n");
+  fs.mkdirSync(path.join(repo, "glossary"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    ["[workspace.bundles.glossary]", 'path = "glossary"', ""].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("payments");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "payments");
+
+  await page.keyboard.press("4");
+  await page.getByRole("button", { name: "Knowledge Base", exact: true }).click();
+  const main = page.getByRole("main");
+  const okfCard = main.locator(".mc-surface-card", { hasText: "OKF 0.3" });
+  await expect(okfCard).toHaveCount(1);
+  await expect(okfCard).toContainText("okf-scan");
+  const folderCard = main.locator(".mc-surface-card", { hasText: "glossary" });
+  await expect(folderCard).toHaveCount(1);
+  await expect(folderCard).toContainText("Folder");
+  await expect(folderCard).toContainText("declared");
+});
+
 test("Settings Mounts & Workspaces shows live in-tree sources, valid/refused mounts, and live rail badge", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");
@@ -761,6 +833,34 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   await page.locator(".mc-review-outline .mc-out-item", { hasText: "Tasks" }).click();
   await expect(page.getByText("Define audit DTO")).toBeVisible();
   await expect(page.getByText("Wire server handler")).toBeVisible();
+});
+
+test("Data Dictionary lists an OWL class of a knowledge bundle with a Class badge", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("dict-bundle");
+  fs.mkdirSync(path.join(repo, "kb", "x"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "kb", "x", "index.md"), "---\nokf_version: \"0.1\"\n---\n# X\n");
+  fs.writeFileSync(
+    path.join(repo, "kb", "x", "terms.ttl"),
+    [
+      "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+      "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
+      "<https://example.org/Loan> a owl:Class ;",
+      "  rdfs:label \"Loan\" .",
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("dict-bundle");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "dict-bundle");
+
+  await page.keyboard.press("4");
+  const row = page.locator(".mc-review-outline .mc-out-item", { hasText: "Loan" });
+  await expect(row).toBeVisible();
+  await expect(row.locator(".mc-kind-badge")).toHaveText("Class");
 });
 
 test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and persists new concepts to disk", async ({ page, machine }) => {
@@ -1342,9 +1442,8 @@ test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-
   const repo = machine.gitRepo("lifecycle-demo");
   const trackedFile = path.join(repo, "README.md");
   fs.writeFileSync(trackedFile, "# Lifecycle Demo\n");
-  const { execFileSync } = require("node:child_process");
-  execFileSync("git", ["add", "README.md"], { cwd: repo });
-  execFileSync("git", ["commit", "-m", "Add README"], { cwd: repo });
+  machine.git(repo, "add", "README.md");
+  machine.git(repo, "commit", "-m", "Add README");
   machine.run("project", "add", repo);
   const projId = machine.projectId("lifecycle-demo");
   const link = machine.run("web", "--no-open");

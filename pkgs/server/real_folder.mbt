@@ -14,8 +14,10 @@ async fn real_path(folder : @core.FolderPath) -> @core.FolderPath {
 }
 
 ///|
-/// The platform whose rules read the paths of this machine.
-fn machine_platform() -> @core.Platform {
+/// The platform whose rules read the paths of this machine. This is the one
+/// place that reads the platform of the machine. Give the result to the
+/// functions of `@core`, which take the platform as a value.
+pub fn machine_platform() -> @core.Platform {
   match @async.platform {
     Windows => Windows
     MacOS => MacOs

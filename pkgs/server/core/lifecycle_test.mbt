@@ -10,7 +10,8 @@ fn run_lifecycle_fake(
       Run(call, resume_fn) => cur = resume_fn(handler(call))
       Look(_, resume_fn) => cur = resume_fn(Folder)
       Names(_, resume_fn) => cur = resume_fn(Entries([]))
-      ReadFile(_, resume_fn) => cur = resume_fn(Missing)
+      ReadFile(_, resume_fn) | ReadFileUpTo(_, _, resume_fn) =>
+        cur = resume_fn(Missing)
       RealPath(p, resume_fn) => cur = resume_fn(Resolved(p))
     }
   } nobreak {

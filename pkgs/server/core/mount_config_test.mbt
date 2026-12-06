@@ -7,7 +7,7 @@ fn run_mount_inquiry(
   for _ in 0..<2048 {
     match step {
       Done(value) => return value
-      ReadFile(path, next) => {
+      ReadFile(path, next) | ReadFileUpTo(path, _, next) => {
         let answer = files.get(path.to_string()).unwrap_or(Missing)
         step = next(answer)
       }
@@ -342,4 +342,281 @@ test "load_workspace_mounts does not misclassify user config in HOME when worksp
     fail("expected single Accepted UserMount")
   }
   assert_eq(spec.trust(), UserMount)
+}
+
+///|
+fn load_plan_result(
+  files : Map[String, @core.FileText],
+) -> @core.MountConfigResult raise {
+  let env : @core.HostEnv = {
+    platform: Linux,
+    system_config_dir: None,
+    user_config_dir: None,
+    env_vars: [("HOME", "/home/ada"), ("XDG_CONFIG_HOME", "/home/ada/.config")],
+  }
+  run_mount_inquiry(
+    @core.load_workspace_mounts(
+      None,
+      Some(@core.FolderPath::FolderPath("/code/payments", Linux)),
+      env,
+    ),
+    files,
+  )
+}
+
+///|
+test "workspace.bundles entry gives a declared root" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.glossary]
+        #|path = "glossary"
+      ),
+    ),
+  })
+  assert_eq(res.problems.length(), 0)
+  assert_eq(res.plan.declared.length(), 1)
+  assert_eq(res.plan.declared[0].name.to_string(), "glossary")
+  assert_eq(res.plan.declared[0].path.to_string(), "glossary")
+  assert_true(res.plan.okf_scan)
+  assert_true(res.plan.legacy)
+}
+
+///|
+test "workspace.bundles refuses bad paths" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.abs]
+        #|path = "/org/kb"
+        #|
+        #|[workspace.bundles.dot]
+        #|path = "."
+        #|
+        #|[workspace.bundles.back]
+        #|path = 'docs\kb'
+        #|
+        #|[workspace.bundles.up]
+        #|path = "../x"
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.length(), 0)
+  assert_eq(res.problems.length(), 4)
+  let expected = [
+    ("abs", "InvalidPath(AbsolutePath)"),
+    ("back", "InvalidPath(BackslashNotAllowed)"),
+    ("dot", "InvalidPath(DotSegment)"),
+    ("up", "InvalidPath(PathTraversal)"),
+  ]
+  for i in 0..<4 {
+    guard res.problems[i] is InvalidBundleEntry(name~, reason~, ..) else {
+      fail("expected InvalidBundleEntry")
+    }
+    assert_eq((name, reason), expected[i])
+  }
+}
+
+///|
+test "workspace.bundles in the user file is refused" {
+  let res = load_plan_result({
+    "/home/ada/.config/mission-control/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.notes]
+        #|path = "notes"
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.length(), 0)
+  assert_eq(res.problems.length(), 1)
+  guard res.problems[0] is InvalidBundleEntry(origin~, name~, reason~) else {
+    fail("expected InvalidBundleEntry")
+  }
+  assert_eq(name, "notes")
+  assert_eq(reason, "use a mount for a folder outside the workspace")
+  assert_eq(
+    origin.to_string(),
+    "/home/ada/.config/mission-control/mission-control.toml",
+  )
+}
+
+///|
+test "Local bundle entry replaces Project entry" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.kb]
+        #|path = "project-kb"
+      ),
+    ),
+    "/code/payments/mission-control.user.toml": Found(
+      (
+        #|[workspace.bundles.kb]
+        #|path = "local-kb"
+      ),
+    ),
+  })
+  assert_eq(res.problems.length(), 0)
+  assert_eq(res.plan.declared.length(), 1)
+  assert_eq(res.plan.declared[0].path.to_string(), "local-kb")
+}
+
+///|
+test "workspace.discovery precedence and type errors" {
+  let res = load_plan_result({
+    "/home/ada/.config/mission-control/mission-control.toml": Found(
+      (
+        #|[workspace.discovery]
+        #|legacy = false
+      ),
+    ),
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.discovery]
+        #|legacy = "no"
+      ),
+    ),
+    "/code/payments/mission-control.user.toml": Found(
+      (
+        #|[workspace.discovery]
+        #|okf-scan = false
+      ),
+    ),
+  })
+  assert_false(res.plan.legacy)
+  assert_false(res.plan.okf_scan)
+  assert_eq(res.problems.length(), 1)
+  guard res.problems[0] is InvalidDiscoverySetting(key~, reason~, ..) else {
+    fail("expected InvalidDiscoverySetting")
+  }
+  assert_eq(key, "legacy")
+  assert_eq(reason, "expected true or false")
+}
+
+///|
+/// The name and the reason of each `InvalidBundleEntry` problem.
+fn bundle_entry_problems(
+  res : @core.MountConfigResult,
+) -> Array[(String, String)] {
+  res.problems
+  .iter()
+  .filter_map(p => {
+    match p {
+      InvalidBundleEntry(name~, reason~, ..) => Some((name, reason))
+      _ => None
+    }
+  })
+  .collect()
+}
+
+///|
+/// The key and the reason of each `InvalidDiscoverySetting` problem.
+fn discovery_setting_problems(
+  res : @core.MountConfigResult,
+) -> Array[(String, String)] {
+  res.problems
+  .iter()
+  .filter_map(p => {
+    match p {
+      InvalidDiscoverySetting(key~, reason~, ..) => Some((key, reason))
+      _ => None
+    }
+  })
+  .collect()
+}
+
+///|
+test "workspace.bundles refuses a bad name, a missing or wrong path, and an entry that is not a table" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles]
+        #|plain = "notes"
+        #|
+        #|[workspace.bundles."Bad Name"]
+        #|path = "notes"
+        #|
+        #|[workspace.bundles.empty]
+        #|
+        #|[workspace.bundles.number]
+        #|path = 3
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.length(), 0)
+  assert_eq(bundle_entry_problems(res), [
+    ("Bad Name", "name must start with a lower-case letter or digit"),
+    ("empty", "path is required"),
+    ("number", "path must be a string"),
+    ("plain", "expected a table with a path"),
+  ])
+}
+
+///|
+test "workspace.bundles reports an unknown key and keeps the entry" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.glossary]
+        #|path = "glossary"
+        #|title = "Glossary"
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.map(d => d.path.to_string()), ["glossary"])
+  assert_eq(bundle_entry_problems(res), [
+    ("glossary", "`title` is not a bundle setting; the server ignores it"),
+  ])
+}
+
+///|
+test "workspace.bundles that is not a table is refused" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace]
+        #|bundles = 3
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.length(), 0)
+  assert_eq(bundle_entry_problems(res), [
+    ("workspace.bundles", "expected a table of named bundles"),
+  ])
+}
+
+///|
+test "workspace.discovery reports an unknown key and keeps the defaults" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.discovery]
+        #|okf_scan = false
+      ),
+    ),
+  })
+  assert_true(res.plan.okf_scan)
+  assert_true(res.plan.legacy)
+  assert_eq(discovery_setting_problems(res), [
+    (
+      "okf_scan", "`okf_scan` is not a discovery setting; use okf-scan or legacy",
+    ),
+  ])
+}
+
+///|
+test "workspace.discovery that is not a table is refused" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace]
+        #|discovery = false
+      ),
+    ),
+  })
+  assert_true(res.plan.okf_scan)
+  assert_true(res.plan.legacy)
+  assert_eq(discovery_setting_problems(res), [
+    ("workspace.discovery", "expected a table of discovery settings"),
+  ])
 }

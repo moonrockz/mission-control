@@ -496,3 +496,40 @@ test "the text of a server address has one form" {
     assert_eq(refused, text)
   }
 }
+
+///|
+test "ReadLimit accepts 1 byte to 64 MiB and refuses other sizes" {
+  for bytes in [1, 1_048_576, 67_108_864] {
+    assert_eq(@core.ReadLimit::ReadLimit(bytes).bytes(), bytes)
+  }
+  for bytes in [0, -1, 67_108_865] {
+    let refused : Result[@core.ReadLimit, @core.ReadLimitError] = Ok(
+      @core.ReadLimit::ReadLimit(bytes),
+    ) catch {
+      err => Err(err)
+    }
+    assert_eq(refused, Err(InvalidReadLimit(value=bytes)))
+  }
+}
+
+///|
+test "ReadLimit standard is 1 MiB and dictionary is 16 MiB" {
+  assert_eq(@core.ReadLimit::standard().bytes(), 1_048_576)
+  assert_eq(@core.ReadLimit::dictionary().bytes(), 16_777_216)
+}
+
+///|
+test "Inquiry::then keeps the limit of a ReadFileUpTo step" {
+  let limit = @core.ReadLimit::dictionary()
+  let path = @core.FolderPath::FolderPath("/repo/a.ttl", Linux)
+  let step : @core.Inquiry[Int32] = @core.Inquiry::ReadFileUpTo(path, limit, _ => {
+    Done(1)
+  }).then(n => Done(n + 1))
+  match step {
+    ReadFileUpTo(_, seen, resume_fn) => {
+      assert_eq(seen, limit)
+      assert_eq(resume_fn(Missing) is Done(2), true)
+    }
+    _ => fail("expected a ReadFileUpTo step")
+  }
+}

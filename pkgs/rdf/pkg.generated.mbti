@@ -10,7 +10,13 @@ pub fn concept_to_quads(SkosConcept) -> Array[Quad]
 
 pub fn extract_skos_concepts(Dataset) -> ReadOnlyArray[SkosConcept]
 
+pub fn extract_vocabulary_terms(Dataset) -> ReadOnlyArray[VocabularyTerm]
+
 pub fn parse_jsonld(String, graph? : GraphName) -> Dataset raise JsonLdParseError
+
+pub fn parse_jsonld_full(String, GraphName, Iri?, ContextDocuments, expand_context? : String) -> Dataset raise JsonLdParseError
+
+pub fn parse_rdf(String, RdfFormat, graph? : GraphName, base? : Iri, contexts? : ContextDocuments, expand_context? : String) -> Dataset raise RdfParseError
 
 pub fn parse_turtle(String, graph? : GraphName) -> Dataset raise TurtleParseError
 
@@ -39,9 +45,10 @@ pub fn IriError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub suberror JsonLdParseError {
-  InvalidJson(detail~ : String)
-  InvalidStructure(detail~ : String)
-  InvalidTerm(detail~ : String)
+  InvalidJson(line~ : Int32, detail~ : String)
+  RemoteContext(url~ : String)
+  Processing(code~ : String, line~ : Int32)
+  NoBase(line~ : Int32, reference~ : String)
 }
 pub fn JsonLdParseError::equal(Self, Self) -> Bool
 pub fn JsonLdParseError::not_equal(Self, Self) -> Bool
@@ -56,11 +63,38 @@ pub fn LangTagError::not_equal(Self, Self) -> Bool
 pub fn LangTagError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub suberror RdfParseError {
+  Turtle(TurtleParseError)
+  TriG(TurtleParseError)
+  NTriples(TurtleParseError)
+  NQuads(TurtleParseError)
+  JsonLd(JsonLdParseError)
+  RdfXml(RdfXmlParseError)
+}
+pub fn RdfParseError::equal(Self, Self) -> Bool
+pub fn RdfParseError::line(Self) -> Int32
+pub fn RdfParseError::message(Self) -> String
+pub fn RdfParseError::not_equal(Self, Self) -> Bool
+pub fn RdfParseError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RdfXmlParseError {
+  Xml(line~ : Int32, detail~ : String)
+  Grammar(line~ : Int32, detail~ : String)
+  NoBase(line~ : Int32, reference~ : String)
+}
+pub fn RdfXmlParseError::equal(Self, Self) -> Bool
+pub fn RdfXmlParseError::not_equal(Self, Self) -> Bool
+pub fn RdfXmlParseError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror TurtleParseError {
   UnexpectedEnd(line~ : Int32, expected~ : String)
   UnexpectedToken(line~ : Int32, found~ : String, expected~ : String)
   UndeclaredPrefix(line~ : Int32, prefix~ : String)
   InvalidTerm(line~ : Int32, detail~ : String)
+  NoBase(line~ : Int32, reference~ : String)
+  TooDeep(line~ : Int32, limit~ : Int32)
 }
 pub fn TurtleParseError::equal(Self, Self) -> Bool
 pub fn TurtleParseError::not_equal(Self, Self) -> Bool
@@ -81,6 +115,17 @@ pub fn BlankNodeId::to_repr(Self) -> @debug.Repr
 pub impl Show for BlankNodeId
 
 #derive(Eq, @debug.Debug)
+pub struct ContextDocuments {
+  // private fields
+}
+pub fn ContextDocuments::ContextDocuments(ArrayView[(String, String)]) -> Self
+pub fn ContextDocuments::empty() -> Self
+pub fn ContextDocuments::equal(Self, Self) -> Bool
+pub fn ContextDocuments::get(Self, String) -> String?
+pub fn ContextDocuments::not_equal(Self, Self) -> Bool
+pub fn ContextDocuments::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct Dataset {
   // private fields
 }
@@ -95,6 +140,7 @@ pub fn Dataset::match_quads(Self, subject? : Subject?, predicate? : Iri?, object
 pub fn Dataset::merge(Self, Self) -> Self
 pub fn Dataset::not_equal(Self, Self) -> Bool
 pub fn Dataset::quads(Self) -> ReadOnlyArray[Quad]
+pub fn Dataset::relabel_blank_nodes(Self, String) -> Self raise BlankNodeIdError
 pub fn Dataset::to_repr(Self) -> @debug.Repr
 pub fn Dataset::triples_in(Self, GraphName) -> ReadOnlyArray[Triple]
 pub fn Dataset::with_quad(Self, Quad) -> Self
@@ -103,6 +149,7 @@ pub fn Dataset::with_quad(Self, Quad) -> Self
 pub(all) enum GraphName {
   DefaultGraph
   NamedGraph(Iri)
+  BlankGraph(BlankNodeId)
 }
 pub fn GraphName::compare(Self, Self) -> Int32
 pub fn GraphName::equal(Self, Self) -> Bool
@@ -120,8 +167,18 @@ pub fn Iri::compare(Self, Self) -> Int32
 pub fn Iri::equal(Self, Self) -> Bool
 pub fn Iri::hash_combine(Self, Hasher) -> Unit
 pub fn Iri::not_equal(Self, Self) -> Bool
+pub fn Iri::owl_annotation_property() -> Self
+pub fn Iri::owl_class() -> Self
+pub fn Iri::owl_datatype_property() -> Self
 pub fn Iri::owl_deprecated() -> Self
+pub fn Iri::owl_object_property() -> Self
+pub fn Iri::rdf_property() -> Self
 pub fn Iri::rdf_type() -> Self
+pub fn Iri::rdfs_class() -> Self
+pub fn Iri::rdfs_comment() -> Self
+pub fn Iri::rdfs_label() -> Self
+pub fn Iri::rdfs_sub_class_of() -> Self
+pub fn Iri::rdfs_sub_property_of() -> Self
 pub fn Iri::sh_datatype() -> Self
 pub fn Iri::sh_max_length() -> Self
 pub fn Iri::sh_message() -> Self
@@ -207,6 +264,22 @@ pub fn Quad::subject(Self) -> Subject
 pub fn Quad::to_repr(Self) -> @debug.Repr
 pub fn Quad::triple(Self) -> Triple
 
+#derive(Eq, @debug.Debug)
+pub(all) enum RdfFormat {
+  Turtle
+  TriG
+  NTriples
+  NQuads
+  JsonLd
+  RdfXml
+}
+pub fn RdfFormat::equal(Self, Self) -> Bool
+pub fn RdfFormat::not_equal(Self, Self) -> Bool
+pub fn RdfFormat::of_extension(String) -> Self?
+pub fn RdfFormat::of_path(String) -> Self?
+pub fn RdfFormat::to_repr(Self) -> @debug.Repr
+pub impl Show for RdfFormat
+
 #derive(Compare, Eq, @debug.Debug)
 pub(all) enum ShaclConstraint {
   MinLength(Int32)
@@ -252,6 +325,18 @@ pub fn Subject::hash_combine(Self, Hasher) -> Unit
 pub fn Subject::not_equal(Self, Self) -> Bool
 pub fn Subject::to_repr(Self) -> @debug.Repr
 
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum TermKind {
+  Concept
+  Class
+  Property
+}
+pub fn TermKind::compare(Self, Self) -> Int32
+pub fn TermKind::equal(Self, Self) -> Bool
+pub fn TermKind::not_equal(Self, Self) -> Bool
+pub fn TermKind::to_repr(Self) -> @debug.Repr
+pub impl Show for TermKind
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct Triple {
   // private fields
@@ -265,6 +350,28 @@ pub fn Triple::object(Self) -> ObjectTerm
 pub fn Triple::predicate(Self) -> Iri
 pub fn Triple::subject(Self) -> Subject
 pub fn Triple::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct VocabularyTerm {
+  // private fields
+}
+pub fn VocabularyTerm::VocabularyTerm(iri~ : Iri, graph? : GraphName, kind~ : TermKind, label~ : String, definition? : String, alt_labels? : Array[String], hidden_labels? : Array[String], deprecated? : Bool, broader? : Array[Iri], narrower? : Array[Iri], related? : Array[Iri], constraints? : Array[ShaclConstraint], quads? : Array[Quad]) -> Self
+pub fn VocabularyTerm::alt_labels(Self) -> ReadOnlyArray[String]
+pub fn VocabularyTerm::broader(Self) -> ReadOnlyArray[Iri]
+pub fn VocabularyTerm::constraints(Self) -> ReadOnlyArray[ShaclConstraint]
+pub fn VocabularyTerm::definition(Self) -> String
+pub fn VocabularyTerm::deprecated(Self) -> Bool
+pub fn VocabularyTerm::equal(Self, Self) -> Bool
+pub fn VocabularyTerm::graph(Self) -> GraphName
+pub fn VocabularyTerm::hidden_labels(Self) -> ReadOnlyArray[String]
+pub fn VocabularyTerm::iri(Self) -> Iri
+pub fn VocabularyTerm::kind(Self) -> TermKind
+pub fn VocabularyTerm::label(Self) -> String
+pub fn VocabularyTerm::narrower(Self) -> ReadOnlyArray[Iri]
+pub fn VocabularyTerm::not_equal(Self, Self) -> Bool
+pub fn VocabularyTerm::related(Self) -> ReadOnlyArray[Iri]
+pub fn VocabularyTerm::to_quads(Self) -> ReadOnlyArray[Quad]
+pub fn VocabularyTerm::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

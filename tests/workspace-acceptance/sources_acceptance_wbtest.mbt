@@ -5,7 +5,14 @@ priv struct SourcesWorld {
   symlinks : Map[String, String]
   realpath_timeouts : Map[String, Bool]
   missing_roots : Map[String, Bool]
+  /// Folders that have this many empty subfolders named `d0`, `d1`, and so on.
+  bulk_folders : Map[String, Int32]
+  /// The files that the machine read, in order.
+  reads : Array[String]
   mut last_sources : @app.WorkspaceSources?
+  mut previous_sources : @app.WorkspaceSources?
+  mut strategy_ids : Array[String]
+  mut strategy_error : String?
 }
 
 ///|
@@ -16,7 +23,12 @@ fn SourcesWorld::SourcesWorld() -> SourcesWorld {
     symlinks: Map([]),
     realpath_timeouts: Map([]),
     missing_roots: Map([]),
+    bulk_folders: Map([]),
+    reads: [],
     last_sources: None,
+    previous_sources: None,
+    strategy_ids: [],
+    strategy_error: None,
   }
 }
 
@@ -31,13 +43,36 @@ fn SourcesWorld::host_env(_self : SourcesWorld) -> @core.HostEnv {
 }
 
 ///|
+/// True when `key` is one of the generated subfolders of a bulk folder.
+fn SourcesWorld::is_bulk_child(self : SourcesWorld, key : String) -> Bool {
+  match key.rev_find("/") {
+    Some(at) => {
+      let name = key[at + 1:].to_owned()
+      name.has_prefix("d") &&
+      self.bulk_folders.get(key[:at].to_owned()) is Some(_)
+    }
+    None => false
+  }
+}
+
+///|
+/// True when a folder or a file of the world is below `key`.
+fn SourcesWorld::has_descendant(self : SourcesWorld, key : String) -> Bool {
+  let prefix = key + "/"
+  self.folders.keys().any(p => p.has_prefix(prefix)) ||
+  self.files.keys().any(p => p.has_prefix(prefix))
+}
+
+///|
 fn SourcesWorld::machine(self : SourcesWorld) -> @server.FakeMachine {
   @server.FakeMachine::FakeMachine(
     on_look=path => {
       let key = path.to_string()
       if self.missing_roots.contains(key) {
         Missing
-      } else if self.folders.contains(key) {
+      } else if self.folders.contains(key) ||
+        self.is_bulk_child(key) ||
+        self.has_descendant(key) {
         Folder
       } else if self.files.contains(key) {
         File
@@ -66,13 +101,21 @@ fn SourcesWorld::machine(self : SourcesWorld) -> @server.FakeMachine {
       for p, _ in self.files {
         collect_from(p)
       }
+      if self.bulk_folders.get(dir_str) is Some(count) {
+        for i in 0..<count {
+          entries.push("d\{i}")
+        }
+      }
       if entries.is_empty() {
         Missing
       } else {
         Entries(ReadOnlyArray::from_array(entries))
       }
     },
-    on_read_file=path => self.files.get(path.to_string()).unwrap_or(Missing),
+    on_read_file=path => {
+      self.reads.push(path.to_string())
+      self.files.get(path.to_string()).unwrap_or(Missing)
+    },
     on_real_path=path => {
       let key = path.to_string()
       if self.realpath_timeouts.contains(key) {
@@ -84,7 +127,10 @@ fn SourcesWorld::machine(self : SourcesWorld) -> @server.FakeMachine {
           _ => return Failed("invalid test symlink target")
         }
         Resolved(target_fp)
-      } else if self.folders.contains(key) || self.files.contains(key) {
+      } else if self.folders.contains(key) ||
+        self.files.contains(key) ||
+        self.is_bulk_child(key) ||
+        self.has_descendant(key) {
         Resolved(path)
       } else {
         Missing
@@ -119,7 +165,81 @@ fn problem_kind_and_origin(problem : @app.SourceProblem) -> (String, String) {
       ("config_parse_failed", origin.to_string())
     ConfigTooLarge(origin~) => ("config_too_large", origin.to_string())
     InvalidMountName(origin~, ..) => ("invalid_mount_name", origin.to_string())
+    InvalidBundleEntry(origin~, ..) =>
+      ("invalid_bundle_entry", origin.to_string())
+    InvalidDiscoverySetting(origin~, ..) =>
+      ("invalid_discovery_setting", origin.to_string())
+    DiscoveryLimitReached(..) => ("discovery_limit_reached", "")
+    DiscoveryScopeUnreadable(..) => ("discovery_scope_unreadable", "")
   }
+}
+
+///|
+fn bundle_kind_tag(kind : @app.BundleKind) -> String {
+  match kind {
+    Okf(version~) => "okf \{version}"
+    Folder => "folder"
+  }
+}
+
+///|
+fn bundle_status_tag(status : @app.BundleStatus) -> String {
+  match status {
+    Available => "available"
+    EscapesContainer => "escapes_container"
+    Unavailable(reason) => "unavailable: \{reason}"
+  }
+}
+
+///|
+fn strategies_tag(ids : ReadOnlyArray[@app.StrategyId]) -> String {
+  ids.iter().map(id => id.to_string()).collect().join(", ")
+}
+
+///|
+fn mount_id_of(
+  ws : @app.WorkspaceSources,
+  name : String,
+) -> @app.SourceId raise {
+  for s in ws.sources {
+    if s is Mounted(Resolved(m)) && m.name.to_string() == name {
+      return m.id
+    }
+  }
+  fail("no resolved mount \{name}")
+}
+
+///|
+fn bundle_id_at(ws : @app.WorkspaceSources, location : String) -> String {
+  for s in ws.sources {
+    if s is Bundle(b) && b.location.key() == location {
+      return b.id.to_string()
+    }
+  }
+  ""
+}
+
+///|
+fn SourcesWorld::compose(self : SourcesWorld, raw_root : String) -> Unit raise {
+  let root = @core.FolderPath::FolderPath(raw_root, Linux)
+  let ws_id = @core.workspace_id_of(root)
+  let machine = self.machine()
+  let cfg = machine.answer_sync(
+    @core.load_workspace_mounts(Some(ws_id), Some(root), self.host_env()),
+  )
+  let composed = machine.answer_sync(
+    @core.compose_workspace_sources(
+      ws_id,
+      root,
+      @core.default_source_adapters(),
+      @core.default_mount_providers(),
+      cfg.mounts,
+      cfg.problems,
+      plan=cfg.plan,
+    ),
+  )
+  self.previous_sources = self.last_sources
+  self.last_sources = Some(composed.to_wire())
 }
 
 ///|
@@ -150,25 +270,53 @@ impl @moonspec.World for SourcesWorld with fn configure(self, setup) {
   setup.given1("config file {string} exceeds the size limit", (path : String) => {
     self.files[path] = TooLarge
   })
-  setup.when1("sources are composed for workspace {string}", (raw_root : String) => {
-    let root = @core.FolderPath::FolderPath(raw_root, Linux)
-    let ws_id = @core.workspace_id_of(root)
-    let machine = self.machine()
-    let cfg = machine.answer_sync(
-      @core.load_workspace_mounts(Some(ws_id), Some(root), self.host_env()),
-    )
-    let composed = machine.answer_sync(
-      @core.compose_workspace_sources(
-        ws_id,
-        root,
-        @core.default_source_adapters(),
-        @core.default_mount_providers(),
-        cfg.mounts,
-        cfg.problems,
-      ),
-    )
-    self.last_sources = Some(composed.to_wire())
+  setup.given2("file {string} declares okf_version {string}", (
+    path : String,
+    version : String,
+  ) => {
+    self.files[path] = Found("---\nokf_version: \"\{version}\"\n---\n# Index\n")
   })
+  setup.given2("folder {string} has {int} empty subfolders", (
+    path : String,
+    count : Int32,
+  ) => {
+    self.folders[path] = true
+    self.bulk_folders[path] = count
+  })
+  setup.when1("sources are composed for workspace {string}", (raw_root : String) => {
+    self.compose(raw_root)
+  })
+  setup.when1("sources are composed again for workspace {string}", (
+    raw_root : String,
+  ) => self.compose(raw_root))
+  setup.when0("the default strategy list is built", () => {
+    self.strategy_ids = @core.default_bundle_strategies()
+      .all()
+      .iter()
+      .map(s => s.id().to_string())
+      .collect()
+  })
+  setup.when1("a strategy list is built with the strategy {string} twice", (
+    id : String,
+  ) => {
+    guard id == "okf-scan" else { fail("the step knows only okf-scan") }
+    let built = @core.BundleDiscoveryStrategies::BundleDiscoveryStrategies([
+      @core.OkfScanStrategy::OkfScanStrategy(),
+      @core.OkfScanStrategy::OkfScanStrategy(),
+    ]) catch {
+      DuplicateStrategy(strategy) => {
+        self.strategy_error = Some(strategy.to_string())
+        return
+      }
+    }
+    ignore(built)
+  })
+  setup.then1("the strategy list is {string}", (expected : String) => {
+    @expect.expect(self.strategy_ids.join(", ")).to_equal(expected)
+  })
+  setup.then1("building the strategy list fails naming {string}", (
+    expected : String,
+  ) => @expect.expect(self.strategy_error).to_equal(Some(expected)))
   setup.then1("composed sources have {int} in-tree sources", (expected : Int32) => {
     guard self.last_sources is Some(ws) else { fail("no composed sources") }
     let count = ws.sources.iter().filter(s => s is InTree(_)).count()
@@ -187,7 +335,7 @@ impl @moonspec.World for SourcesWorld with fn configure(self, setup) {
               src.role.wire_name() == role &&
               in_tree_status_tag(src.status) == status &&
               src.path == path
-            Mounted(_) => false
+            Mounted(_) | Bundle(_) => false
           }
         })
       @expect.expect(found, label="in-tree source \{name}").to_equal(true)
@@ -230,6 +378,145 @@ impl @moonspec.World for SourcesWorld with fn configure(self, setup) {
       @expect.expect(found, label="refused mount \{name}").to_equal(true)
     },
   )
+  setup.then1("composed sources have {int} bundles in the workspace", (
+    expected : Int32,
+  ) => {
+    guard self.last_sources is Some(ws) else { fail("no composed sources") }
+    let count = ws.sources
+      .iter()
+      .filter(s => s is Bundle(b) && b.container == Workspace)
+      .count()
+    @expect.expect(count).to_equal(expected)
+  })
+  setup.then3(
+    "composed sources include bundle {string} in the workspace with kind {string} found by {string}",
+    (location : String, kind : String, found_by : String) => {
+      guard self.last_sources is Some(ws) else { fail("no composed sources") }
+      let found = ws.sources
+        .iter()
+        .any(s => {
+          s is Bundle(b) &&
+          b.container == Workspace &&
+          b.location.key() == location &&
+          bundle_kind_tag(b.kind) == kind &&
+          strategies_tag(b.found_by) == found_by
+        })
+      @expect.expect(found, label="bundle \{location}").to_equal(true)
+    },
+  )
+  setup.then5(
+    "composed sources include bundle {string} in mount {string} with kind {string}, found by {string}, and access {string}",
+    (
+      location : String,
+      mount : String,
+      kind : String,
+      found_by : String,
+      access : String,
+    ) => {
+      guard self.last_sources is Some(ws) else { fail("no composed sources") }
+      let mount_id = mount_id_of(ws, mount)
+      let found = ws.sources
+        .iter()
+        .any(s => {
+          s is Bundle(b) &&
+          b.container == Mount(mount_id) &&
+          b.location.key() == location &&
+          bundle_kind_tag(b.kind) == kind &&
+          strategies_tag(b.found_by) == found_by &&
+          b.access.wire_name() == access
+        })
+      @expect.expect(found, label="bundle \{location} in \{mount}").to_equal(
+        true,
+      )
+    },
+  )
+  setup.then3(
+    "composed sources include bundle {string} in the workspace with status {string} and access {string}",
+    (location : String, status : String, access : String) => {
+      guard self.last_sources is Some(ws) else { fail("no composed sources") }
+      let found = ws.sources
+        .iter()
+        .any(s => {
+          s is Bundle(b) &&
+          b.container == Workspace &&
+          b.location.key() == location &&
+          bundle_status_tag(b.status) == status &&
+          b.access.wire_name() == access
+        })
+      @expect.expect(found, label="bundle \{location}").to_equal(true)
+    },
+  )
+  setup.then1("composed sources have no bundle at {string}", (location : String) => {
+    guard self.last_sources is Some(ws) else { fail("no composed sources") }
+    let found = ws.sources
+      .iter()
+      .any(s => s is Bundle(b) && b.location.key() == location)
+    @expect.expect(found, label="bundle \{location}").to_equal(false)
+  })
+  setup.then2("composed sources have {int} bundles at {string}", (
+    expected : Int32,
+    location : String,
+  ) => {
+    guard self.last_sources is Some(ws) else { fail("no composed sources") }
+    let count = ws.sources
+      .iter()
+      .filter(s => s is Bundle(b) && b.location.key() == location)
+      .count()
+    @expect.expect(count).to_equal(expected)
+  })
+  setup.then2("composed sources have no bundle at {string} in mount {string}", (
+    location : String,
+    mount : String,
+  ) => {
+    guard self.last_sources is Some(ws) else { fail("no composed sources") }
+    let mount_id = mount_id_of(ws, mount)
+    let found = ws.sources
+      .iter()
+      .any(s => {
+        s is Bundle(b) &&
+        b.container == Mount(mount_id) &&
+        b.location.key() == location
+      })
+    @expect.expect(found, label="bundle \{location}").to_equal(false)
+  })
+  setup.then1("composed sources include a mounted source {string}", (
+    mount : String,
+  ) => {
+    guard self.last_sources is Some(ws) else { fail("no composed sources") }
+    let found = ws.sources
+      .iter()
+      .any(s => s is Mounted(Resolved(m)) && m.name.to_string() == mount)
+    @expect.expect(found, label="mount \{mount}").to_equal(true)
+  })
+  setup.then1("both replies give the bundle {string} the same identifier", (
+    location : String,
+  ) => {
+    guard self.last_sources is Some(now) else { fail("no composed sources") }
+    guard self.previous_sources is Some(before) else {
+      fail("no earlier composed sources")
+    }
+    let a = bundle_id_at(before, location)
+    let b = bundle_id_at(now, location)
+    @expect.expect(a.is_empty(), label="bundle found").to_equal(false)
+    @expect.expect(a).to_equal(b)
+  })
+  setup.then1("no file below {string} was read", (folder : String) => {
+    let hit = self.reads.iter().any(r => r.has_prefix(folder + "/"))
+    @expect.expect(hit, label="read below \{folder}").to_equal(false)
+  })
+  setup.then2("composed problems include {string} naming {string}", (
+    kind : String,
+    text : String,
+  ) => {
+    guard self.last_sources is Some(ws) else { fail("no composed sources") }
+    let found = ws.problems
+      .iter()
+      .any(p => {
+        let (k, _) = problem_kind_and_origin(p)
+        k == kind && p.to_json().stringify().contains(text)
+      })
+    @expect.expect(found, label="problem \{kind} naming \{text}").to_equal(true)
+  })
   setup.then2("composed problems include {string} for {string}", (
     kind : String,
     origin : String,
@@ -252,6 +539,18 @@ async test "acceptance: composed workspace sources and layered mounts (SRC-2, SR
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File(
         "workspace-acceptance/features/workspace_sources.feature",
+      ),
+    ]),
+  )
+}
+
+///|
+async test "acceptance: bundle discovery (BDL-1)" {
+  @moonspec.run_or_fail(
+    () => SourcesWorld::SourcesWorld(),
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File(
+        "workspace-acceptance/features/bundle_discovery.feature",
       ),
     ]),
   )
@@ -286,8 +585,10 @@ async test "async answer composes workspace sources and mounts over Machine" {
       @core.default_mount_providers(),
       cfg.mounts,
       cfg.problems,
+      plan=cfg.plan,
     ),
     machine,
   )
-  @expect.expect(composed.sources.length()).to_equal(2)
+  // The OpenSpec folder, the mount, and the root bundle of the mount.
+  @expect.expect(composed.sources.length()).to_equal(3)
 }

@@ -1,0 +1,112 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workspace.source.problem/0.2.json",
+  "title": "workspace.source.problem record, version 0.2",
+  "description": "One configuration or discovery problem encountered while composing workspace sources. The object under the key \"workspace.source.problem\" of a JSONL line with v 0.2.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "kind"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace being inspected.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "kind": {
+      "description": "The category of problem.",
+      "type": "string",
+      "enum": [
+        "config_read_failed",
+        "config_parse_failed",
+        "config_too_large",
+        "invalid_mount_name",
+        "invalid_bundle_entry",
+        "invalid_discovery_setting",
+        "discovery_limit_reached",
+        "discovery_scope_unreadable"
+      ],
+      "x-since": "0.1.0"
+    },
+    "origin": {
+      "description": "The configuration file path where the problem occurred. Absent for a discovery limit or an unreadable discovery scope.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "reason": {
+      "description": "Details of a read, parse, entry, setting or scope failure.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "name": {
+      "description": "The invalid mount table key for an invalid_mount_name problem, or the invalid bundle table key for an invalid_bundle_entry problem.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "rule": {
+      "description": "The SourceName validation rule broken by an invalid_mount_name problem.",
+      "type": "string",
+      "enum": [
+        "empty",
+        "too_long",
+        "invalid_start",
+        "invalid_char"
+      ],
+      "x-since": "0.1.0"
+    },
+    "key": {
+      "description": "The discovery setting key of an invalid_discovery_setting problem.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "strategy": {
+      "description": "The discovery strategy that stopped or failed, such as okf-scan.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "container": {
+      "description": "The scope in which a discovery strategy stopped or failed: the text workspace, or the URN of the mounted source.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "limit": {
+      "description": "The value of the limit that a discovery strategy reached. limit_kind gives its unit.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.2.0"
+    },
+    "limit_kind": {
+      "description": "The kind of the limit that a discovery strategy reached: folders (the number of folders that it visits in one container), depth (the deepest folder level that it enters) or names (the number of top-level names that it checks).",
+      "type": "string",
+      "enum": [
+        "folders",
+        "depth",
+        "names"
+      ],
+      "x-since": "0.2.0"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "discovery_limit_reached"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "strategy",
+          "container",
+          "limit",
+          "limit_kind"
+        ]
+      }
+    }
+  ]
+}

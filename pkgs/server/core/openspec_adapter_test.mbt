@@ -30,7 +30,7 @@ fn run_fake_intent_inquiry(
         }
         cur = resume_fn(listing)
       }
-      ReadFile(path, resume_fn) => {
+      ReadFile(path, resume_fn) | ReadFileUpTo(path, _, resume_fn) => {
         let p = path.to_string()
         let text : @core.FileText = match files.get(p) {
           Some(content) => Found(content)

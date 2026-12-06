@@ -92,11 +92,7 @@ let separator : String = if @async.platform is Windows { "\\" } else { "/" }
 
 ///|
 fn platform() -> @core.Platform {
-  match @async.platform {
-    Windows => Windows
-    MacOS => MacOs
-    Linux => Linux
-  }
+  @server.machine_platform()
 }
 
 ///|
@@ -163,36 +159,16 @@ async fn with_place(
 }
 
 ///|
-/// Removes a folder. On Windows, Git marks object files read-only and a program
-/// that ends can have a file open for a moment.
+/// Removes the folder of a scenario, which can have Git repositories. A
+/// program that ends can have a file open for a moment, so the function tries
+/// for some time.
 async fn remove_folder(path : String) -> Unit {
-  if @async.platform is Windows {
-    ignore(
-      @process.run(
-        "attrib",
-        ["-R", "-H", "/S", "/D", "\{path}\\*"],
-        no_console_window=true,
-      ) catch {
-        _ => 0
-      },
-    )
-  }
+  let folder = @core.FolderPath(path, platform())
   let end = @async.now() + wait_limit.to_int64()
   for ;; {
-    @fs.rmdir(path, recursive=true, allow_missing=true) catch {
+    @server.remove_tree(folder) catch {
       error => {
         guard @async.now() < end else { raise error }
-        if @async.platform is Windows {
-          ignore(
-            @process.run(
-              "attrib",
-              ["-R", "-H", "/S", "/D", "\{path}\\*"],
-              no_console_window=true,
-            ) catch {
-              _ => 0
-            },
-          )
-        }
         @async.sleep(100)
         continue
       }
