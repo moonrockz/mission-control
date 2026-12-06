@@ -711,13 +711,31 @@ fn JsonLdProcessor::finish_expanded(
 
 ///|
 /// The expansion of a document, as the `expand()` method of the API gives
-/// it: always an array.
+/// it: always an array. `expand_context` is the text of the `expandContext`
+/// option: the reader applies it to the active context before the document.
 fn JsonLdProcessor::expand_document(
   self : JsonLdProcessor,
   document : JVal,
   base : String?,
+  expand_context : String?,
 ) -> Array[JVal] raise JsonLdParseError {
-  let active = ActiveContext(base)
+  let mut active = ActiveContext(base)
+  if expand_context is Some(text) {
+    let parsed = parse_json_text(text) catch {
+      _ => raise self.error("invalid local context")
+    }
+    let local_ctx = match parsed {
+      JObj(m) if m.get("@context") is Some(inner) => inner
+      other => other
+    }
+    // The lines of the option text are not lines of the document.
+    self.in_remote += 1
+    errdefer {
+      self.in_remote -= 1
+    }
+    active = self.process_context(active, local_ctx, base)
+    self.in_remote -= 1
+  }
   let expanded = self.expand(active, None, document, base)
   match expanded {
     JObj(m) if m.size() == 1 && m.get("@graph") is Some(g) => as_array(g)

@@ -12,7 +12,7 @@ pub fn extract_skos_concepts(Dataset) -> ReadOnlyArray[SkosConcept]
 
 pub fn parse_jsonld(String, graph? : GraphName) -> Dataset raise JsonLdParseError
 
-pub fn parse_jsonld_full(String, GraphName, Iri?, ContextDocuments) -> Dataset raise JsonLdParseError
+pub fn parse_jsonld_full(String, GraphName, Iri?, ContextDocuments, expand_context? : String) -> Dataset raise JsonLdParseError
 
 pub fn parse_rdf(String, RdfFormat, graph? : GraphName, base? : Iri, contexts? : ContextDocuments) -> Dataset raise RdfParseError
 

@@ -465,3 +465,104 @@ test "parse_jsonld_full takes the base and the contexts" {
     .to_equal(Some(LiteralObject(Plain("v"))))
   })
 }
+
+///|
+test "expand_context is the first local context of the document" {
+  let doc =
+    #|{"@id": "https://example.org/a", "p": "v", "q": "w"}
+  let wrapped =
+    #|{"@context": {"p": "https://example.org/p"}}
+  let ds = parse_jsonld_full(
+    doc,
+    DefaultGraph,
+    None,
+    ContextDocuments::empty(),
+    expand_context=wrapped,
+  )
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(1)
+    s
+    .expect(single_object(ds, IriSubject(ex("a")), ex("p")))
+    .to_equal(Some(LiteralObject(Plain("v"))))
+  })
+}
+
+///|
+test "expand_context may be the context value itself" {
+  let doc =
+    #|{"@id": "https://example.org/a", "p": "v"}
+  let ds = parse_jsonld_full(
+    doc,
+    DefaultGraph,
+    None,
+    ContextDocuments::empty(),
+    expand_context="{\"p\": \"https://example.org/p\"}",
+  )
+  @expect.expect(single_object(ds, IriSubject(ex("a")), ex("p"))).to_equal(
+    Some(LiteralObject(Plain("v"))),
+  )
+}
+
+///|
+test "the context of the document overrides expand_context" {
+  let doc =
+    #|{"@context": {"p": "https://example.org/other"}, "@id": "https://example.org/a", "p": "v"}
+  let ds = parse_jsonld_full(
+    doc,
+    DefaultGraph,
+    None,
+    ContextDocuments::empty(),
+    expand_context="{\"@context\": {\"p\": \"https://example.org/p\"}}",
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(single_object(ds, IriSubject(ex("a")), ex("other")))
+    .to_equal(Some(LiteralObject(Plain("v"))))
+    s.expect(single_object(ds, IriSubject(ex("a")), ex("p"))).to_equal(None)
+  })
+}
+
+///|
+test "expand_context refers to a remote context of the caller" {
+  let doc =
+    #|{"@id": "https://example.org/a", "p": "v"}
+  let contexts = ContextDocuments([
+    (
+      "https://example.org/ctx", "{\"@context\":{\"p\":\"https://example.org/p\"}}",
+    ),
+  ])
+  let ds = parse_jsonld_full(
+    doc,
+    DefaultGraph,
+    None,
+    contexts,
+    expand_context="\"https://example.org/ctx\"",
+  )
+  @expect.expect(single_object(ds, IriSubject(ex("a")), ex("p"))).to_equal(
+    Some(LiteralObject(Plain("v"))),
+  )
+}
+
+///|
+test "expand_context that is not JSON raises a processing error" {
+  let outcome : JsonLdParseError? = try {
+    ignore(
+      parse_jsonld_full(
+        "{}",
+        DefaultGraph,
+        None,
+        ContextDocuments::empty(),
+        expand_context="{",
+      ),
+    )
+    None
+  } catch {
+    e => Some(e)
+  }
+  @expect.expect(
+    match outcome {
+      Some(Processing(code~, ..)) => code
+      _ => "no processing error"
+    },
+  ).to_equal("invalid local context")
+}

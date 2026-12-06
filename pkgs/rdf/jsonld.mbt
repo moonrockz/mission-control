@@ -173,16 +173,23 @@ pub fn parse_jsonld(
 /// `contexts`: a reference that `contexts` does not have raises
 /// `RemoteContext`. A relative IRI reference with no base raises `NoBase`.
 /// One leading U+FEFF is ignored.
+///
+/// `expand_context` is the JSON text of the `expandContext` option of the
+/// JSON-LD 1.1 API. The reader applies it as the first local context, before
+/// the context of the document. When the text is an object with `@context`,
+/// the reader uses the value of that entry. Text that is not JSON raises
+/// `Processing(code="invalid local context")`.
 pub fn parse_jsonld_full(
   text : String,
   graph : GraphName,
   base : Iri?,
   contexts : ContextDocuments,
+  expand_context? : String,
 ) -> Dataset raise JsonLdParseError {
   let document = parse_json_text(text)
   let processor = JsonLdProcessor(contexts)
   let base_text = base.map(b => b.as_str())
-  let expanded = processor.expand_document(document, base_text)
+  let expanded = processor.expand_document(document, base_text, expand_context)
   let node_map : NodeMap = { graphs: Map([]), }
   ignore(node_map.graph("@default"))
   processor.generate_node_map(
