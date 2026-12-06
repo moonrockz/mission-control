@@ -70,6 +70,8 @@ The [data flow](#data-flow) diagram shows the stages. The server makes graph spe
 
 The existing functions `parse_turtle` and `parse_jsonld` stay public with the same signatures. They become wrappers of the full readers.
 
+Each reader limits nesting to 128 levels (Turtle blank node property lists and collections, open XML elements, and JSON arrays and objects), so a deep document gives a typed parse error with its line and not a stack overflow. The JSON-LD reader also has a work budget of 1,000,000 units for context processing and term definitions. When the budget runs out, the reader raises `Processing(code="processing budget exceeded", line~)`. A vocabulary with one top-level context uses about one unit for each term and each node.
+
 In the example, `glossary.ttl` selects `Turtle`, `lending.trig` selects `TriG`, and the two `.rdf` files select `RdfXml`. `index.md` selects no format, and the walk ignores it.
 
 Alternatives considered:
