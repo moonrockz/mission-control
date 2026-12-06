@@ -13,9 +13,11 @@ Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) RDF 1.1 dataset,
 | N-Triples | `.nt` | Supported |
 | N-Quads | `.nq` | Supported |
 | JSON-LD | `.jsonld` | Supported (JSON-LD 1.1, see below) |
-| RDF/XML | `.rdf`, `.owl` | Not yet supported. `parse_rdf` refuses it with a parse error. |
+| RDF/XML | `.rdf`, `.owl` | Supported (RDF 1.1 XML Syntax, see below) |
 
 The JSON-LD reader applies the JSON-LD 1.1 Processing Algorithms and API: context processing, expansion, node map generation and the deserialization to RDF. The processing mode is `json-ld-1.1`. The reader does not use `rdfDirection`, so `@direction` gives no special literals. The reader does not make generalized RDF, so it drops triples with a blank node predicate. `parse_jsonld_full` is the same reader with all of its inputs. Its optional `expand_context` is the text of the `expandContext` option of the API: the reader applies it as the first local context, before the context of the document. `parse_rdf` takes the same `expand_context`.
+
+The RDF/XML reader uses the XML parser `Milky2018/xml`. Before the XML parser reads a document, the reader expands each reference to a simple internal entity. A simple internal entity has a declaration in the internal DTD subset and a replacement text with no markup, no references, no quotes and no line ends. OWL tools declare one such entity for each namespace (for example `<!ENTITY owl "http://www.w3.org/2002/07/owl#">`) and use it in each IRI. The XML parser has a budget of 262,144 characters for all entity expansions in one document, and a large ontology file uses more than this budget. The expansion of the reader can add at most 16,777,216 UTF-16 code units to a document. If it must add more, the XML parser reads the document without changes, and the budget of the XML parser applies. References in comments, CDATA sections and processing instructions do not change.
 
 ## Use
 

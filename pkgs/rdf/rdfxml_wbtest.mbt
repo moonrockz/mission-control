@@ -570,3 +570,67 @@ test "RDF 1.2 syntax is refused" {
     .to_equal("RDF 1.2 its:version is not supported")
   })
 }
+
+///|
+/// Puts `body` inside `rdf:RDF` after an internal DTD subset that declares
+/// entities for namespaces, as OWL tools write RDF/XML. The `rdf:RDF` start
+/// tag is on line 6.
+fn with_entities(body : String) -> String {
+  "<?xml version=\"1.0\"?>\n<!DOCTYPE rdf:RDF [\n  <!ENTITY ex \"https://example.org/\">\n  <!ENTITY long \"https://example.org/a/long/namespace/for/the/entity/expansion/test/\">\n]>\n" +
+  in_rdf(body)
+}
+
+///|
+test "entity references that expand to more than 262,144 characters" {
+  // FIBO MarketsIndividuals.rdf has 40,649 references to namespace entities.
+  let body = StringBuilder()
+  for i in 0..<5000 {
+    body.write_string("<owl:Class rdf:about=\"&long;C\{i}\"/>\n")
+  }
+  let ds = parse_rdf(with_entities(body.to_string()), RdfFormat::RdfXml)
+  let last = IriSubject(
+    Iri(
+      "https://example.org/a/long/namespace/for/the/entity/expansion/test/C4999",
+    ),
+  )
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(5000)
+    s
+    .expect(single_object(ds, last, Iri::rdf_type()))
+    .to_equal(Some(IriObject(owl_iri("Class"))))
+  })
+}
+
+///|
+test "entity references in comments, CDATA and escaped text stay as written" {
+  let xml = with_entities(
+    "<rdf:Description rdf:about=\"&ex;a\"><!-- &ex; --><rdfs:label>&amp;ex;</rdfs:label><rdfs:comment><![CDATA[&ex;b]]></rdfs:comment><rdfs:seeAlso rdf:resource=\"&ex;b\"/><ex:p>x &ex; y</ex:p></rdf:Description>",
+  )
+  let ds = parse_rdf(xml, RdfFormat::RdfXml)
+  let a = IriSubject(ex("a"))
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(4)
+    s
+    .expect(single_object(ds, a, rdfs_iri("label")))
+    .to_equal(Some(LiteralObject(Plain("&ex;"))))
+    s
+    .expect(single_object(ds, a, rdfs_iri("comment")))
+    .to_equal(Some(LiteralObject(Plain("&ex;b"))))
+    s
+    .expect(single_object(ds, a, rdfs_iri("seeAlso")))
+    .to_equal(Some(IriObject(ex("b"))))
+    s
+    .expect(single_object(ds, a, ex("p")))
+    .to_equal(Some(LiteralObject(Plain("x https://example.org/ y"))))
+  })
+}
+
+///|
+test "an error after entity references has its line" {
+  let xml = with_entities(
+    "<owl:Class rdf:about=\"&long;A\"/>\n<owl:Class rdf:about=\"&ex;B\">\n<rdfs:label>B</rdfs:label>\n",
+  )
+  // Line 6 is rdf:RDF, line 8 has the element that is not closed.
+  let err = parse_error(xml, RdfFormat::RdfXml)
+  assert_eq(err.map(e => e.line()), Some(8))
+}

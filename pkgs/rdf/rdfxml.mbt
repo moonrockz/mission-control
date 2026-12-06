@@ -966,12 +966,14 @@ fn RdfXmlReader::empty_property_elt(
 ///|
 /// Parses an RDF/XML document (RDF 1.1 XML Syntax). Triples go into `graph`.
 /// `base` resolves relative IRIs until `xml:base` sets another base. The
-/// root element is `rdf:RDF` or one node element.
+/// root element is `rdf:RDF` or one node element. References to simple
+/// internal entities are expanded before the XML parser reads the text.
 fn parse_rdfxml(
   text : String,
   graph : GraphName,
   base : Iri?,
 ) -> Dataset raise RdfXmlParseError {
+  let text = expand_simple_entities(text)
   let events = xml_events(text)
   let reader : RdfXmlReader = {
     text,
