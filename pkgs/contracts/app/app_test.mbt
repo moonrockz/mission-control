@@ -1166,3 +1166,118 @@ test "workspace lifecycle requests and mutation reply round-trip through JSON" {
   )
   assert_eq(decoded, mutation)
 }
+
+///|
+fn strategy_rule_of(text : String) -> @app.StrategyIdRule? {
+  try {
+    ignore(@app.StrategyId::StrategyId(text))
+    None
+  } catch {
+    InvalidStrategyId(rule~, ..) => Some(rule)
+  }
+}
+
+///|
+fn json_kind_of(json : Json) -> String? {
+  match json {
+    Object(fields) =>
+      match fields.get("kind") {
+        Some(String(kind)) => Some(kind)
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+test "StrategyId accepts kebab case and refuses bad text" {
+  assert_eq(@app.StrategyId::StrategyId("okf-scan").to_string(), "okf-scan")
+  assert_eq(
+    @app.StrategyId::okf_scan(),
+    @app.StrategyId::StrategyId("okf-scan"),
+  )
+  assert_eq(@app.StrategyId::declared().to_string(), "declared")
+  assert_eq(@app.StrategyId::legacy().to_string(), "legacy")
+  assert_eq(strategy_rule_of(""), Some(Empty))
+  assert_eq(strategy_rule_of("Okf"), Some(InvalidChar))
+  assert_eq(strategy_rule_of("-a"), Some(InvalidDash))
+  assert_eq(strategy_rule_of("a-"), Some(InvalidDash))
+  assert_eq(strategy_rule_of("a--b"), Some(InvalidDash))
+  assert_eq(strategy_rule_of("a".repeat(65)), Some(TooLong))
+  assert_eq(strategy_rule_of("a".repeat(64)), None)
+}
+
+///|
+test "BundleSource JSON round trip" {
+  let source : @app.WorkspaceSource = Bundle({
+    id: @app.SourceId::SourceId("urn:mc:src:fx-0a1b2c3d"),
+    name: @app.SourceName::SourceName("fx"),
+    kind: Okf(version="0.3"),
+    container: Mount(@app.SourceId::SourceId("urn:mc:src:org-kb-33333333")),
+    location: Subpath(@app.TreePath::TreePath("bundles/fx")),
+    path: "/org/pci-kb/bundles/fx",
+    access: ReadOnly,
+    status: Unavailable("folder missing"),
+    found_by: [@app.StrategyId::okf_scan(), @app.StrategyId::legacy()],
+  })
+  let json = source.to_json()
+  assert_eq(json_kind_of(json), Some("bundle"))
+  let decoded : @app.WorkspaceSource = @json.from_json(
+    @json.parse(json.stringify()),
+  )
+  assert_eq(decoded, source)
+  let folder : @app.WorkspaceSource = Bundle({
+    id: @app.SourceId::SourceId("urn:mc:src:kb-0a1b2c3d"),
+    name: @app.SourceName::SourceName("kb"),
+    kind: Folder,
+    container: Workspace,
+    location: Root,
+    path: "/code",
+    access: ReadWrite,
+    status: EscapesContainer,
+    found_by: [@app.StrategyId::declared()],
+  })
+  let decoded : @app.WorkspaceSource = @json.from_json(
+    @json.parse(folder.to_json().stringify()),
+  )
+  assert_eq(decoded, folder)
+  assert_eq(@app.BundleContainer::Workspace.key(), "in-tree")
+  assert_eq(@app.BundleLocation::Root.key(), ".")
+}
+
+///|
+test "new SourceProblem cases JSON round trip" {
+  let origin = @app.ConfigOrigin::ConfigOrigin("/code/mission-control.toml")
+  let strategy = @app.StrategyId::okf_scan()
+  let cases : Array[(@app.SourceProblem, String)] = [
+    (
+      InvalidBundleEntry(origin~, name="a", reason="path is not relative"),
+      "invalid_bundle_entry",
+    ),
+    (
+      InvalidDiscoverySetting(origin~, key="okf-scan", reason="not a boolean"),
+      "invalid_discovery_setting",
+    ),
+    (
+      DiscoveryLimitReached(strategy~, container=Workspace, limit=8192),
+      "discovery_limit_reached",
+    ),
+    (
+      DiscoveryScopeUnreadable(
+        strategy~,
+        container=Mount(@app.SourceId::SourceId("urn:mc:src:org-kb-33333333")),
+        reason="denied",
+      ),
+      "discovery_scope_unreadable",
+    ),
+  ]
+  for pair in cases {
+    let (problem, kind) = pair
+    let json = problem.to_json()
+    assert_eq(json_kind_of(json), Some(kind))
+    let decoded : @app.SourceProblem = @json.from_json(
+      @json.parse(json.stringify()),
+    )
+    assert_eq(decoded, problem)
+  }
+}

@@ -253,6 +253,7 @@ pub fn Record::payload(self : Record) -> Json {
           fields["reason"] = Json::string(@core.mount_refusal_summary(m.reason))
           fields["refusal"] = m.reason.to_json()
         }
+        Bundle(_) => ()
       }
     }
     WorkspaceSourceProblem(wp) => {
@@ -278,6 +279,10 @@ pub fn Record::payload(self : Record) -> Json {
           fields["name"] = Json::string(name)
           fields["rule"] = rule.to_json()
         }
+        InvalidBundleEntry(..)
+        | InvalidDiscoverySetting(..)
+        | DiscoveryLimitReached(..)
+        | DiscoveryScopeUnreadable(..) => ()
       }
     }
     DoctorCheck(d) => {

@@ -178,7 +178,12 @@ pub fn WorkspaceMountsConfig::problems(
           origin: Some(origin.to_string()),
           message: "cannot read mount configuration file: \{reason}",
         })
-      ConfigParseFailed(..) | InvalidMountName(..) => ()
+      ConfigParseFailed(..)
+      | InvalidMountName(..)
+      | InvalidBundleEntry(..)
+      | InvalidDiscoverySetting(..)
+      | DiscoveryLimitReached(..)
+      | DiscoveryScopeUnreadable(..) => ()
     }
   }
   let warnings = ReadOnlyArray::from_iter(

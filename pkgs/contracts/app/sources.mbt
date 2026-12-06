@@ -1024,6 +1024,7 @@ pub impl @json.FromJson for MountedSource with fn from_json(json, path) {
 pub(all) enum WorkspaceSource {
   InTree(InTreeSource)
   Mounted(MountedSource)
+  Bundle(BundleSource)
 }
 
 ///|
@@ -1039,6 +1040,11 @@ pub impl ToJson for WorkspaceSource with fn to_json(self) {
         "kind": Json::string("mounted"),
         "source": source.to_json(),
       })
+    Bundle(source) =>
+      Json::object({
+        "kind": Json::string("bundle"),
+        "source": source.to_json(),
+      })
   }
 }
 
@@ -1048,13 +1054,14 @@ pub impl @json.FromJson for WorkspaceSource with fn from_json(json, path) {
   match kind {
     "in_tree" => InTree(required_field(json, path, "source"))
     "mounted" => Mounted(required_field(json, path, "source"))
+    "bundle" => Bundle(required_field(json, path, "source"))
     other => raise path.error("unknown workspace source kind \"\{other}\"")
   }
 }
 
 ///|
-/// File-level or key-level configuration problem encountered while composing
-/// workspace sources.
+/// File-level or key-level configuration and discovery problems encountered
+/// while composing workspace sources.
 #derive(Eq, Debug)
 pub(all) enum SourceProblem {
   /// Reading a configuration file failed or timed out.
@@ -1068,6 +1075,26 @@ pub(all) enum SourceProblem {
     origin~ : ConfigOrigin,
     name~ : String,
     rule~ : SourceNameRule,
+  )
+  /// A `[workspace.bundles.<name>]` entry is not valid.
+  InvalidBundleEntry(origin~ : ConfigOrigin, name~ : String, reason~ : String)
+  /// A `[workspace.discovery]` key is not valid.
+  InvalidDiscoverySetting(
+    origin~ : ConfigOrigin,
+    key~ : String,
+    reason~ : String,
+  )
+  /// A discovery strategy stopped at its limit in a container.
+  DiscoveryLimitReached(
+    strategy~ : StrategyId,
+    container~ : BundleContainer,
+    limit~ : Int32,
+  )
+  /// A discovery strategy could not read a container.
+  DiscoveryScopeUnreadable(
+    strategy~ : StrategyId,
+    container~ : BundleContainer,
+    reason~ : String,
   )
 }
 
@@ -1098,6 +1125,34 @@ pub impl ToJson for SourceProblem with fn to_json(self) {
         "name": Json::string(name),
         "rule": rule.to_json(),
       })
+    InvalidBundleEntry(origin~, name~, reason~) =>
+      Json::object({
+        "kind": Json::string("invalid_bundle_entry"),
+        "origin": origin.to_json(),
+        "name": Json::string(name),
+        "reason": Json::string(reason),
+      })
+    InvalidDiscoverySetting(origin~, key~, reason~) =>
+      Json::object({
+        "kind": Json::string("invalid_discovery_setting"),
+        "origin": origin.to_json(),
+        "key": Json::string(key),
+        "reason": Json::string(reason),
+      })
+    DiscoveryLimitReached(strategy~, container~, limit~) =>
+      Json::object({
+        "kind": Json::string("discovery_limit_reached"),
+        "strategy": strategy.to_json(),
+        "container": container.to_json(),
+        "limit": Json::number(limit.to_double()),
+      })
+    DiscoveryScopeUnreadable(strategy~, container~, reason~) =>
+      Json::object({
+        "kind": Json::string("discovery_scope_unreadable"),
+        "strategy": strategy.to_json(),
+        "container": container.to_json(),
+        "reason": Json::string(reason),
+      })
   }
 }
 
@@ -1122,6 +1177,30 @@ pub impl @json.FromJson for SourceProblem with fn from_json(json, path) {
         origin=required_field(json, path, "origin"),
         name=required_field(json, path, "name"),
         rule=required_field(json, path, "rule"),
+      )
+    "invalid_bundle_entry" =>
+      InvalidBundleEntry(
+        origin=required_field(json, path, "origin"),
+        name=required_field(json, path, "name"),
+        reason=required_field(json, path, "reason"),
+      )
+    "invalid_discovery_setting" =>
+      InvalidDiscoverySetting(
+        origin=required_field(json, path, "origin"),
+        key=required_field(json, path, "key"),
+        reason=required_field(json, path, "reason"),
+      )
+    "discovery_limit_reached" =>
+      DiscoveryLimitReached(
+        strategy=required_field(json, path, "strategy"),
+        container=required_field(json, path, "container"),
+        limit=required_field(json, path, "limit"),
+      )
+    "discovery_scope_unreadable" =>
+      DiscoveryScopeUnreadable(
+        strategy=required_field(json, path, "strategy"),
+        container=required_field(json, path, "container"),
+        reason=required_field(json, path, "reason"),
       )
     other => raise path.error("unknown source problem kind \"\{other}\"")
   }

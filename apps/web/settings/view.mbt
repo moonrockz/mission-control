@@ -809,6 +809,14 @@ fn source_problem_summary(problem : @app.SourceProblem) -> (String, String) {
       )
     InvalidMountName(origin~, name~, ..) =>
       (origin.to_string(), "Invalid mount name '\{name}'.")
+    InvalidBundleEntry(origin~, name~, ..) =>
+      (origin.to_string(), "Invalid bundle entry '\{name}'.")
+    InvalidDiscoverySetting(origin~, key~, ..) =>
+      (origin.to_string(), "Invalid discovery setting '\{key}'.")
+    DiscoveryLimitReached(strategy~, limit~, ..) =>
+      ("-", "Discovery strategy '\{strategy}' reached its limit of \{limit}.")
+    DiscoveryScopeUnreadable(strategy~, reason~, ..) =>
+      ("-", "Discovery strategy '\{strategy}' cannot read a scope: \{reason}")
   }
 }
 
@@ -912,6 +920,7 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             match src {
               InTree(it) => in_tree_items.push(it)
               Mounted(m) => mount_items.push(m)
+              Bundle(_) => ()
             }
           }
           let problems_section : @html.Html = if ws_sources.problems.is_empty() {

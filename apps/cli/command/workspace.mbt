@@ -544,6 +544,20 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
         "refused",
         "\{@core.mount_refusal_summary(m.reason)} (\{m.origin})",
       ]
+    Bundle(b) =>
+      [
+        b.id.short_id(),
+        b.name.to_string(),
+        "knowledge-base",
+        b.container.key(),
+        b.access.wire_name(),
+        match b.status {
+          Available => "available"
+          EscapesContainer => "escapes-container"
+          Unavailable(reason) => "unavailable (\{reason})"
+        },
+        b.path,
+      ]
   }
 }
 
@@ -558,6 +572,14 @@ fn source_problem_text(problem : @app.SourceProblem) -> String {
       "Problem: \{origin} exceeds the 1 MiB configuration size limit"
     InvalidMountName(origin~, name~, ..) =>
       "Problem: invalid mount name '\{name}' in \{origin}"
+    InvalidBundleEntry(origin~, name~, reason~) =>
+      "Problem: invalid bundle entry '\{name}' in \{origin}: \{reason}"
+    InvalidDiscoverySetting(origin~, key~, reason~) =>
+      "Problem: invalid discovery setting '\{key}' in \{origin}: \{reason}"
+    DiscoveryLimitReached(strategy~, limit~, ..) =>
+      "Problem: discovery strategy '\{strategy}' reached its limit of \{limit}"
+    DiscoveryScopeUnreadable(strategy~, reason~, ..) =>
+      "Problem: discovery strategy '\{strategy}' cannot read a scope: \{reason}"
   }
 }
 
