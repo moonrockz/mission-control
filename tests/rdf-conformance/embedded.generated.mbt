@@ -2,6 +2,8966 @@
 // `mise run rdf:tests:embed` writes this file. Do not edit it by hand.
 
 ///|
+let _embed_test001_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/dir/file#frag> <http://example.org/value> "v" .
+  #|
+
+///|
+let _embed_test002_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test002.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|_:j0 <http://example.org/value> <http://example.org/dir/relFile> .
+  #|
+
+///|
+let _embed_test003_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test003.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/dir/relfile> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/type> .
+  #|
+
+///|
+let _embed_test004_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test004.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|_:j0 <http://example.org/value> "v" .
+  #|<http://example.org/dir/file#frag> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<http://example.org/dir/file#frag> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> _:j0 .
+  #|<http://example.org/dir/file#frag> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/value> .
+  #|<http://example.org/dir/file#frag> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> "v" .
+  #|
+
+///|
+let _embed_test006_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test006.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/file2#frag> <http://example.org/value> "v" .
+  #|<http://example.org/dir/relFile> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/type> .
+  #|
+
+///|
+let _embed_test007_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test007.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/relfile> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/type> .
+  #|
+
+///|
+let _embed_test008_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test008.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/dir/file> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/type> .
+  #|
+
+///|
+let _embed_test009_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test009.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/absfile> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/type> .
+  #|
+
+///|
+let _embed_test010_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test010.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|<http://another.example.org/absfile> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/type> .
+  #|
+
+///|
+let _embed_test011_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test011.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/relfile> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/type> .
+  #|
+
+///|
+let _embed_test013_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test013.nt,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/dir/file> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/type> .
+  #|<http://example.org/dir/file#foo> <http://example.org/value> <http://example.org/dir/relpath> .
+  #|
+
+///|
+let _embed_test014_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|# $Id: test014.nt,v 1.2 2002/11/15 11:45:42 jgrant Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/dir/file#frag> <http://example.org/value> "v" .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test014.rdf#frag> <http://example.org/value> "v" .
+  #|
+
+///|
+let _embed_test001_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: xml:base applies to an rdf:ID on an 
+  #|               rdf:Description element.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test001.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file">
+  #|
+  #| <rdf:Description rdf:ID="frag" eg:value="v" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test002_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: xml:base applies to an rdf:resource attribute.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test002.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file">
+  #|
+  #| <rdf:Description>
+  #|   <eg:value rdf:resource="relFile" />
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test003_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: xml:base applies to an rdf:about attribute.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test003.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file">
+  #|
+  #| <eg:type rdf:about="relfile" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test004_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: xml:base applies to an rdf:ID on a property element.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test004.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file">
+  #|
+  #| <rdf:Description>
+  #|  <eg:value rdf:ID="frag">v</eg:value>
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test006_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: xml:base scoping.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test006.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file">
+  #|
+  #| <rdf:Description rdf:ID="frag" eg:value="v" xml:base="http://example.org/file2"/>
+  #| <eg:type rdf:about="relFile" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test007_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: example of relative URI resolution.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test007.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file">
+  #|
+  #| <eg:type rdf:about="../relfile" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test008_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: example of empty same document ref resolution.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test008.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file">
+  #|
+  #| <eg:type rdf:about="" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test009_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: Example of relative uri with absolute path resolution.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test009.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file">
+  #|
+  #| <eg:type rdf:about="/absfile" />
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test010_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: Example of relative uri with net path resolution.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test010.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file">
+  #|
+  #| <eg:type rdf:about="//another.example.org/absfile" />
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test011_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: Example of xml:base with no path component.
+  #|  Note: The algorithm in RFC 2396 does not handle this case correctly.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test011.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org">
+  #|
+  #| <eg:type rdf:about="relfile" />
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test013_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: With an xml:base with fragment the fragment is ignored.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test013.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.org/dir/file#frag">
+  #|
+  #| <eg:type rdf:about="" />
+  #| <rdf:Description rdf:ID="foo" >
+  #|   <eg:value rdf:resource="relpath" />
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test014_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: two identical rdf:ID's are allowed, as long as they
+  #|               refer to different resources.
+  #|  Author: Jeremy Carroll (jjc@hpl.hp.com)
+  #|
+  #|  $Id: test014.rdf,v 1.1 2002/03/08 12:21:41 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         >
+  #|
+  #| <rdf:Description xml:base="http://example.org/dir/file"
+  #|                rdf:ID="frag" eg:value="v" />
+  #| <rdf:Description rdf:ID="frag" eg:value="v" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.3 2003/08/18 09:29:18 jgrant Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/foo> <http://example.org/bar> "10"^^<http://www.w3.org/2001/XMLSchema#integer> .
+  #|<http://example.org/foo> <http://example.org/baz> "10"^^<http://www.w3.org/2001/XMLSchema#integer> .
+  #|
+
+///|
+let _embed_test002_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test002.nt,v 1.1 2002/11/19 14:04:16 jgrant Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/foo> <http://example.org/bar> "flargh"^^<http://www.w3.org/2001/XMLSchema#integer> .
+  #|
+
+///|
+let _embed_test001_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: A simple datatype production; a language+
+  #|	datatype production. Simply duplicate the constructs under
+  #|	https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-n-triples/test.nt
+  #|
+  #|  $Id: test001.rdf,v 1.2 2002/11/20 14:51:34 jgrant Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description rdf:about="http://example.org/foo">
+  #|   <eg:bar rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">10</eg:bar>
+  #|   <eg:baz rdf:datatype="http://www.w3.org/2001/XMLSchema#integer" xml:lang="fr">10</eg:baz>
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test002_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: A parser is not required to know about well-formed
+  #|	datatyped literals.
+  #|
+  #|  $Id: test002.rdf,v 1.1 2002/11/19 14:04:16 jgrant Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description rdf:about="http://example.org/foo">
+  #|   <eg:bar rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">flargh</eg:bar>
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_3 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# Semantic equivalence between members of different datatypes.
+  #|#
+  #|# $Id: test001.nt,v 1.1 2003/08/18 10:09:29 jgrant Exp $
+  #|#
+  #|#####################################################################
+  #|<http://www.example.org/a> <http://example.org/prop> "<br></br>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|
+
+///|
+let _embed_test002_nt_3 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# Canonicalization of XMLLiterals with reification.
+  #|#
+  #|#####################################################################
+  #|<http://www.example.org/a> <http://example.org/prop> "<br></br>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|<http://example.com/#reif> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://www.example.org/a> .
+  #|<http://example.com/#reif> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/prop> .
+  #|<http://example.com/#reif> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> "<br></br>"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|<http://example.com/#reif> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|
+
+///|
+let _embed_test001_rdf_3 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, European Research Consortium for Informatics and
+  #|  Mathematics, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: Demonstrating XML Literal canonicalisation
+  #|
+  #|  $Id: test001.rdf,v 1.1 2003/08/18 10:09:29 jgrant Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|
+  #|  <rdf:Description rdf:about="http://www.example.org/a">
+  #|    <eg:prop rdf:parseType="Literal"><br /></eg:prop>
+  #|  </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test002_rdf_3 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, European Research Consortium for Informatics and
+  #|  Mathematics, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: Canonicalization of XMLLiterals with reification
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/"
+  #|         xml:base="http://example.com/">
+  #|
+  #|  <rdf:Description rdf:about="http://www.example.org/a">
+  #|    <eg:prop rdf:ID="reif" rdf:parseType="Literal"><br /></eg:prop>
+  #|  </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test001_nt_4 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# Author: Dan Connolly
+  #|#
+  #|# $Id: test001.nt,v 1.2 2001/09/06 21:07:19 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example/q?abc=1&def=2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "xxx" .
+  #|
+
+///|
+let _embed_test001_rdf_4 : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Author: Dan Connolly
+  #|
+  #|  Description: the purpose of this test case is to show
+  #|  how one of XML's Predefined Entities - in this case the
+  #|  ampersand - is represented when it is used in the value of
+  #|  an rdf:about attribute.  The ampersand is represented
+  #|  by its numeric character reference as specified in:
+  #|
+  #|   http://www.w3.org/TR/REC-xml#sec-predefined-ent
+  #|
+  #|  In the associated N-Triples file, the ampersand will be
+  #|  represented with a single ampersand character (and not the
+  #|  ampersand's numeric character reference).
+  #|
+  #|  Note: when a XML/HTML browser is used to display this file,
+  #|  a single ampersand character may be displayed and not the
+  #|  ampersand's numeric character reference.  In this case, the
+  #|  browser may provide an alternate way to view the file (such
+  #|  as viewing the file's source or saving to a file).
+  #|
+  #|  $Id: test001.rdf,v 1.5 2001/09/27 21:39:27 barstow Exp $
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|
+  #|  <rdf:Description rdf:about="http://example/q?abc=1&#38;def=2">
+  #|    <rdf:value>xxx</rdf:value>
+  #|  </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_manifest_ttl : String =
+  #|# RDF/XML Syntax tests
+  #|## Distributed under both the W3C Test Suite License[1] and the W3C 3-
+  #|## clause BSD License[2]. To contribute to a W3C Test Suite, see the
+  #|## policies and contribution forms [3]
+  #|##
+  #|## 1. http://www.w3.org/Consortium/Legal/2008/04-testsuite-license
+  #|## 2. http://www.w3.org/Consortium/Legal/2008/03-bsd-license
+  #|## 3. http://www.w3.org/2004/10/27-testcases
+  #|
+  #|@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+  #|@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+  #|@prefix mf: <http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#> .
+  #|@prefix rdft:   <http://www.w3.org/ns/rdftest#> .
+  #|
+  #|<> rdf:type mf:Manifest ;
+  #|  rdfs:label "RDF/XML Syntax tests" ;
+  #|  mf:assumedTestBase <https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/> ;
+  #|  mf:entries (
+  #|    <#amp-in-url-test001>
+  #|    <#datatypes-test001>
+  #|    <#datatypes-test002>
+  #|    <#rdf-charmod-literals-test001>
+  #|    <#rdf-charmod-uris-test001>
+  #|    <#rdf-charmod-uris-test002>
+  #|    <#rdf-containers-syntax-vs-schema-error001>
+  #|    <#rdf-containers-syntax-vs-schema-error002>
+  #|    <#rdf-containers-syntax-vs-schema-test001>
+  #|    <#rdf-containers-syntax-vs-schema-test002>
+  #|    <#rdf-containers-syntax-vs-schema-test003>
+  #|    <#rdf-containers-syntax-vs-schema-test004>
+  #|    <#rdf-containers-syntax-vs-schema-test006>
+  #|    <#rdf-containers-syntax-vs-schema-test007>
+  #|    <#rdf-containers-syntax-vs-schema-test008>
+  #|    <#rdf-element-not-mandatory-test001>
+  #|    <#rdf-node-element-test001>
+  #|    <#rdf-ns-prefix-confusion-test0001>
+  #|    <#rdf-ns-prefix-confusion-test0003>
+  #|    <#rdf-ns-prefix-confusion-test0004>
+  #|    <#rdf-ns-prefix-confusion-test0005>
+  #|    <#rdf-ns-prefix-confusion-test0006>
+  #|    <#rdf-ns-prefix-confusion-test0009>
+  #|    <#rdf-ns-prefix-confusion-test0010>
+  #|    <#rdf-ns-prefix-confusion-test0011>
+  #|    <#rdf-ns-prefix-confusion-test0012>
+  #|    <#rdf-ns-prefix-confusion-test0013>
+  #|    <#rdf-ns-prefix-confusion-test0014>
+  #|    <#rdfms-abouteach-error001>
+  #|    <#rdfms-abouteach-error002>
+  #|    <#rdfms-difference-between-ID-and-about-error1>
+  #|    <#rdfms-difference-between-ID-and-about-test1>
+  #|    <#rdfms-difference-between-ID-and-about-test2>
+  #|    <#rdfms-difference-between-ID-and-about-test3>
+  #|    <#rdfms-duplicate-member-props-test001>
+  #|    <#rdfms-empty-property-elements-error001>
+  #|    <#rdfms-empty-property-elements-error002>
+  #|    #<#rdfms-empty-property-elements-error003>
+  #|    <#rdfms-empty-property-elements-test001>
+  #|    <#rdfms-empty-property-elements-test002>
+  #|    #<#rdfms-empty-property-elements-test003>
+  #|    <#rdfms-empty-property-elements-test004>
+  #|    <#rdfms-empty-property-elements-test005>
+  #|    <#rdfms-empty-property-elements-test006>
+  #|    <#rdfms-empty-property-elements-test007>
+  #|    <#rdfms-empty-property-elements-test008>
+  #|    #<#rdfms-empty-property-elements-test009>
+  #|    <#rdfms-empty-property-elements-test010>
+  #|    <#rdfms-empty-property-elements-test011>
+  #|    <#rdfms-empty-property-elements-test012>
+  #|    <#rdfms-empty-property-elements-test013>
+  #|    <#rdfms-empty-property-elements-test014>
+  #|    <#rdfms-empty-property-elements-test015>
+  #|    <#rdfms-empty-property-elements-test016>
+  #|    <#rdfms-empty-property-elements-test017>
+  #|    <#rdfms-identity-anon-resources-test001>
+  #|    <#rdfms-identity-anon-resources-test002>
+  #|    <#rdfms-identity-anon-resources-test003>
+  #|    <#rdfms-identity-anon-resources-test004>
+  #|    <#rdfms-identity-anon-resources-test005>
+  #|    <#rdfms-not-id-and-resource-attr-test001>
+  #|    <#rdfms-not-id-and-resource-attr-test002>
+  #|    <#rdfms-not-id-and-resource-attr-test004>
+  #|    <#rdfms-not-id-and-resource-attr-test005>
+  #|    <#rdfms-para196-test001>
+  #|    <#rdfms-rdf-id-error001>
+  #|    <#rdfms-rdf-id-error002>
+  #|    <#rdfms-rdf-id-error003>
+  #|    <#rdfms-rdf-id-error004>
+  #|    <#rdfms-rdf-id-error005>
+  #|    <#rdfms-rdf-id-error006>
+  #|    <#rdfms-rdf-id-error007>
+  #|    <#rdfms-rdf-names-use-error-001>
+  #|    <#rdfms-rdf-names-use-error-002>
+  #|    <#rdfms-rdf-names-use-error-003>
+  #|    <#rdfms-rdf-names-use-error-004>
+  #|    <#rdfms-rdf-names-use-error-005>
+  #|    <#rdfms-rdf-names-use-error-006>
+  #|    <#rdfms-rdf-names-use-error-007>
+  #|    <#rdfms-rdf-names-use-error-008>
+  #|    <#rdfms-rdf-names-use-error-009>
+  #|    <#rdfms-rdf-names-use-error-010>
+  #|    <#rdfms-rdf-names-use-error-011>
+  #|    <#rdfms-rdf-names-use-error-012>
+  #|    <#rdfms-rdf-names-use-error-013>
+  #|    <#rdfms-rdf-names-use-error-014>
+  #|    <#rdfms-rdf-names-use-error-015>
+  #|    <#rdfms-rdf-names-use-error-016>
+  #|    <#rdfms-rdf-names-use-error-017>
+  #|    <#rdfms-rdf-names-use-error-018>
+  #|    <#rdfms-rdf-names-use-error-019>
+  #|    <#rdfms-rdf-names-use-error-020>
+  #|    <#rdfms-rdf-names-use-test-001>
+  #|    <#rdfms-rdf-names-use-test-002>
+  #|    <#rdfms-rdf-names-use-test-003>
+  #|    <#rdfms-rdf-names-use-test-004>
+  #|    <#rdfms-rdf-names-use-test-005>
+  #|    <#rdfms-rdf-names-use-test-006>
+  #|    <#rdfms-rdf-names-use-test-007>
+  #|    <#rdfms-rdf-names-use-test-008>
+  #|    <#rdfms-rdf-names-use-test-009>
+  #|    <#rdfms-rdf-names-use-test-010>
+  #|    <#rdfms-rdf-names-use-test-011>
+  #|    <#rdfms-rdf-names-use-test-012>
+  #|    <#rdfms-rdf-names-use-test-013>
+  #|    <#rdfms-rdf-names-use-test-014>
+  #|    <#rdfms-rdf-names-use-test-015>
+  #|    <#rdfms-rdf-names-use-test-016>
+  #|    <#rdfms-rdf-names-use-test-017>
+  #|    <#rdfms-rdf-names-use-test-018>
+  #|    <#rdfms-rdf-names-use-test-019>
+  #|    <#rdfms-rdf-names-use-test-020>
+  #|    <#rdfms-rdf-names-use-test-021>
+  #|    <#rdfms-rdf-names-use-test-022>
+  #|    <#rdfms-rdf-names-use-test-023>
+  #|    <#rdfms-rdf-names-use-test-024>
+  #|    <#rdfms-rdf-names-use-test-025>
+  #|    <#rdfms-rdf-names-use-test-026>
+  #|    <#rdfms-rdf-names-use-test-027>
+  #|    <#rdfms-rdf-names-use-test-028>
+  #|    <#rdfms-rdf-names-use-test-029>
+  #|    <#rdfms-rdf-names-use-test-030>
+  #|    <#rdfms-rdf-names-use-test-031>
+  #|    <#rdfms-rdf-names-use-test-032>
+  #|    <#rdfms-rdf-names-use-test-033>
+  #|    <#rdfms-rdf-names-use-test-034>
+  #|    <#rdfms-rdf-names-use-test-035>
+  #|    <#rdfms-rdf-names-use-test-036>
+  #|    <#rdfms-rdf-names-use-test-037>
+  #|    <#rdfms-rdf-names-use-warn-001>
+  #|    <#rdfms-rdf-names-use-warn-002>
+  #|    <#rdfms-rdf-names-use-warn-003>
+  #|    <#rdfms-reification-required-test001>
+  #|    <#rdfms-reification-required-test002>
+  #|    <#rdfms-seq-representation-test001>
+  #|    <#rdfms-seq-representation-test002>
+  #|    <#rdfms-syntax-incomplete-test001>
+  #|    <#rdfms-syntax-incomplete-test002>
+  #|    <#rdfms-syntax-incomplete-test003>
+  #|    <#rdfms-syntax-incomplete-test004>
+  #|    <#rdfms-syntax-incomplete-error001>
+  #|    <#rdfms-syntax-incomplete-error002>
+  #|    <#rdfms-syntax-incomplete-error003>
+  #|    <#rdfms-syntax-incomplete-error004>
+  #|    <#rdfms-syntax-incomplete-error005>
+  #|    <#rdfms-syntax-incomplete-error006>
+  #|    <#rdfms-uri-substructure-test001>
+  #|    #<#rdfms-xml-literal-namespaces-test001>
+  #|    #<#rdfms-xml-literal-namespaces-test002>
+  #|    #<#rdfms-xmllang-test001>
+  #|    #<#rdfms-xmllang-test002>
+  #|    <#rdfms-xmllang-test003>
+  #|    <#rdfms-xmllang-test004>
+  #|    <#rdfms-xmllang-test005>
+  #|    <#rdfms-xmllang-test006>
+  #|    <#rdfs-domain-and-range-test001>
+  #|    <#rdfs-domain-and-range-test002>
+  #|    <#unrecognised-xml-attributes-test001>
+  #|    <#unrecognised-xml-attributes-test002>
+  #|    <#xml-canon-test001>
+  #|    <#xml-canon-test002>
+  #|    <#xmlbase-test001>
+  #|    <#xmlbase-test002>
+  #|    <#xmlbase-test003>
+  #|    <#xmlbase-test004>
+  #|    <#xmlbase-test006>
+  #|    <#xmlbase-test007>
+  #|    <#xmlbase-test008>
+  #|    <#xmlbase-test009>
+  #|    <#xmlbase-test010>
+  #|    <#xmlbase-test011>
+  #|    <#xmlbase-test013>
+  #|    <#xmlbase-test014>
+  #|  ) .
+  #|
+  #|<#amp-in-url-test001> a rdft:TestXMLEval;
+  #|  mf:name "amp-in-url-test001";
+  #|  rdfs:comment """
+  #|    Description: the purpose of this test case is to show how one
+  #|of XML's Predefined Entities - in this case the ampersand - is
+  #|represented when it is used in the value of an rdf:about
+  #|attribute. The ampersand is represented by its numeric
+  #|character reference as specified in:
+  #|http://www.w3.org/TR/REC-xml#sec-predefined-ent In the
+  #|associated N-Triples file, the ampersand will be represented
+  #|with a single ampersand character (and not the ampersand's
+  #|numeric character reference). Note: when a XML/HTML browser is
+  #|used to display this file, a single ampersand character may be
+  #|displayed and not the ampersand's numeric character reference.
+  #|In this case, the browser may provide an alternate way to view
+  #|the file (such as viewing the file's source or saving to a
+  #|file).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <amp-in-url/test001.rdf>;
+  #|  mf:result <amp-in-url/test001.nt> .
+  #|
+  #|<#datatypes-test001> a rdft:TestXMLEval;
+  #|  mf:name "datatypes-test001";
+  #|  rdfs:comment """
+  #|    A simple datatype production; a language+datatype production.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <datatypes/test001.rdf>;
+  #|  mf:result <datatypes/test001.nt> .
+  #|
+  #|<#datatypes-test002> a rdft:TestXMLEval;
+  #|  mf:name "datatypes-test002";
+  #|  rdfs:comment """
+  #|    A parser is not required to know about well-formed datatyped
+  #|literals.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <datatypes/test002.rdf>;
+  #|  mf:result <datatypes/test002.nt> .
+  #|
+  #|<#rdf-charmod-literals-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdf-charmod-literals-test001";
+  #|  rdfs:comment """
+  #|    Does the treatment of literals conform to charmod ? Test for
+  #|success of legal Normal Form C literal
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-charmod-literals/test001.rdf>;
+  #|  mf:result <rdf-charmod-literals/test001.nt> .
+  #|
+  #|<#rdf-charmod-uris-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdf-charmod-uris-test001";
+  #|  rdfs:comment """
+  #|    A uriref is allowed to match non-US ASCII forms conforming to
+  #|Unicode Normal Form C. No escaping algorithm is applied.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-charmod-uris/test001.rdf>;
+  #|  mf:result <rdf-charmod-uris/test001.nt> .
+  #|
+  #|<#rdf-charmod-uris-test002> a rdft:TestXMLEval;
+  #|  mf:name "rdf-charmod-uris-test002";
+  #|  rdfs:comment """
+  #|    A uriref which already has % escaping is permitted. No
+  #|unescaping algorithm is applied.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-charmod-uris/test002.rdf>;
+  #|  mf:result <rdf-charmod-uris/test002.nt> .
+  #|
+  #|<#rdf-containers-syntax-vs-schema-error001> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdf-containers-syntax-vs-schema-error001";
+  #|  rdfs:comment """
+  #|    rdf:li is not allowed as as an attribute
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-containers-syntax-vs-schema/error001.rdf> .
+  #|
+  #|<#rdf-containers-syntax-vs-schema-error002> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdf-containers-syntax-vs-schema-error002";
+  #|  rdfs:comment """
+  #|    rdf:li elements as typed nodes - a bizarre case As specified
+  #|in
+  #|http://lists.w3.org/Archives/Public/w3c-rdfcore-wg/2001Nov/0651.html
+  #|is not an error.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-containers-syntax-vs-schema/error002.rdf> .
+  #|
+  #|<#rdf-containers-syntax-vs-schema-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdf-containers-syntax-vs-schema-test001";
+  #|  rdfs:comment """
+  #|    Simple container
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-containers-syntax-vs-schema/test001.rdf>;
+  #|  mf:result <rdf-containers-syntax-vs-schema/test001.nt> .
+  #|
+  #|<#rdf-containers-syntax-vs-schema-test002> a rdft:TestXMLEval;
+  #|  mf:name "rdf-containers-syntax-vs-schema-test002";
+  #|  rdfs:comment """
+  #|    rdf:li is unaffected by other rdf:_nnn properties. This test
+  #|case is concerned only with defining the triples that this
+  #|particular example RDF/XML represents. It is not concerned
+  #|with whether that collection of triples violates any other
+  #|constraints, e.g. restrictions on the number of rdf:_1
+  #|properties that may be defined for a resource.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-containers-syntax-vs-schema/test002.rdf>;
+  #|  mf:result <rdf-containers-syntax-vs-schema/test002.nt> .
+  #|
+  #|<#rdf-containers-syntax-vs-schema-test003> a rdft:TestXMLEval;
+  #|  mf:name "rdf-containers-syntax-vs-schema-test003";
+  #|  rdfs:comment """
+  #|    rdf:li elements can exist in any description element
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-containers-syntax-vs-schema/test003.rdf>;
+  #|  mf:result <rdf-containers-syntax-vs-schema/test003.nt> .
+  #|
+  #|<#rdf-containers-syntax-vs-schema-test004> a rdft:TestXMLEval;
+  #|  mf:name "rdf-containers-syntax-vs-schema-test004";
+  #|  rdfs:comment """
+  #|    rdf:li elements match any of the property element productions
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-containers-syntax-vs-schema/test004.rdf>;
+  #|  mf:result <rdf-containers-syntax-vs-schema/test004.nt> .
+  #|
+  #|<#rdf-containers-syntax-vs-schema-test006> a rdft:TestXMLEval;
+  #|  mf:name "rdf-containers-syntax-vs-schema-test006";
+  #|  rdfs:comment """
+  #|    containers match the typed node production
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-containers-syntax-vs-schema/test006.rdf>;
+  #|  mf:result <rdf-containers-syntax-vs-schema/test006.nt> .
+  #|
+  #|<#rdf-containers-syntax-vs-schema-test007> a rdft:TestXMLEval;
+  #|  mf:name "rdf-containers-syntax-vs-schema-test007";
+  #|  rdfs:comment """
+  #|    rdf:li processing within each element is independent
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-containers-syntax-vs-schema/test007.rdf>;
+  #|  mf:result <rdf-containers-syntax-vs-schema/test007.nt> .
+  #|
+  #|<#rdf-containers-syntax-vs-schema-test008> a rdft:TestXMLEval;
+  #|  mf:name "rdf-containers-syntax-vs-schema-test008";
+  #|  rdfs:comment """
+  #|    rdf:li processing is per element, not per resource.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-containers-syntax-vs-schema/test008.rdf>;
+  #|  mf:result <rdf-containers-syntax-vs-schema/test008.nt> .
+  #|
+  #|<#rdf-element-not-mandatory-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdf-element-not-mandatory-test001";
+  #|  rdfs:comment """
+  #|    A surrounding rdf:RDF element is no longer mandatory.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-element-not-mandatory/test001.rdf>;
+  #|  mf:result <rdf-element-not-mandatory/test001.nt> .
+  #|
+  #|<#rdf-node-element-test001>  a rdft:TestXMLEval;
+  #|  mf:name "rdf-node-element-test001";
+  #|  rdfs:comment """
+  #|    A node element that does not use rdf:Description creates a type.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-node-element/test001.rdf>;
+  #|  mf:result <rdf-node-element/test001.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0001> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0001";
+  #|  rdfs:comment """
+  #|    RDF attributes that are required to have an rdf: prefix about
+  #|ID type resource parseType
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0001.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0001.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0003> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0003";
+  #|  rdfs:comment """
+  #|    RDF attributes that are required to have an rdf: prefix about
+  #|ID type resource parseType
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0003.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0003.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0004> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0004";
+  #|  rdfs:comment """
+  #|    RDF attributes that are required to have an rdf: prefix about
+  #|ID type resource parseType
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0004.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0004.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0005> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0005";
+  #|  rdfs:comment """
+  #|    RDF attributes that are required to have an rdf: prefix about
+  #|aboutEach ID bagID type resource parseType
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0005.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0005.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0006> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0006";
+  #|  rdfs:comment """
+  #|    RDF attributes that are required to have an rdf: prefix about
+  #|aboutEach ID bagID type resource parseType
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0006.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0006.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0009> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0009";
+  #|  rdfs:comment """
+  #|    Namespace qualification MUST be used for all property
+  #|attributes.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0009.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0009.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0010> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0010";
+  #|  rdfs:comment """
+  #|    Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|default XML element namespace is defined with an
+  #|xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0010.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0010.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0011> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0011";
+  #|  rdfs:comment """
+  #|    Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|default XML element namespace is defined with an
+  #|xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0011.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0011.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0012> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0012";
+  #|  rdfs:comment """
+  #|    Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|default XML element namespace is defined with an
+  #|xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0012.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0012.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0013> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0013";
+  #|  rdfs:comment """
+  #|    Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|default XML element namespace is defined with an
+  #|xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0013.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0013.nt> .
+  #|
+  #|<#rdf-ns-prefix-confusion-test0014> a rdft:TestXMLEval;
+  #|  mf:name "rdf-ns-prefix-confusion-test0014";
+  #|  rdfs:comment """
+  #|    Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|default XML element namespace is defined with an
+  #|xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdf-ns-prefix-confusion/test0014.rdf>;
+  #|  mf:result <rdf-ns-prefix-confusion/test0014.nt> .
+  #|
+  #|<#rdfms-abouteach-error001> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-abouteach-error001";
+  #|  rdfs:comment """
+  #|    aboutEach removed from the RDF specifications.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-abouteach/error001.rdf> .
+  #|
+  #|<#rdfms-abouteach-error002> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-abouteach-error002";
+  #|  rdfs:comment """
+  #|    aboutEach removed from the RDF specifications.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-abouteach/error002.rdf> .
+  #|
+  #|<#rdfms-difference-between-ID-and-about-error1> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-difference-between-ID-and-about-error1";
+  #|  rdfs:comment """
+  #|    two elements cannot use the same ID
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-difference-between-ID-and-about/error1.rdf> .
+  #|
+  #|<#rdfms-difference-between-ID-and-about-test1> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-difference-between-ID-and-about-test1";
+  #|  rdfs:comment """
+  #|    A statement with an rdf:ID creates a regular triple.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-difference-between-ID-and-about/test1.rdf>;
+  #|  mf:result <rdfms-difference-between-ID-and-about/test1.nt> .
+  #|
+  #|<#rdfms-difference-between-ID-and-about-test2> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-difference-between-ID-and-about-test2";
+  #|  rdfs:comment """
+  #|    This test shows the treatment of non-ASCII characters in the
+  #|value of rdf:ID attribute.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-difference-between-ID-and-about/test2.rdf>;
+  #|  mf:result <rdfms-difference-between-ID-and-about/test2.nt> .
+  #|
+  #|<#rdfms-difference-between-ID-and-about-test3> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-difference-between-ID-and-about-test3";
+  #|  rdfs:comment """
+  #|    This test shows the treatment of non-ASCII characters in the
+  #|value of rdf:about attribute.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-difference-between-ID-and-about/test3.rdf>;
+  #|  mf:result <rdfms-difference-between-ID-and-about/test3.nt> .
+  #|
+  #|<#rdfms-duplicate-member-props-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-duplicate-member-props-test001";
+  #|  rdfs:comment """
+  #|    The question posed to the RDF WG was: should an RDF document
+  #|containing multiple rdf:_n properties (with the same n) on an
+  #|element be rejected as illegal? The WG decided that a parser
+  #|should accept that case as legal RDF.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-duplicate-member-props/test001.rdf>;
+  #|  mf:result <rdfms-duplicate-member-props/test001.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-error001> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-empty-property-elements-error001";
+  #|  rdfs:comment """
+  #|    This is not legal RDF; specifying an rdf:parseType of
+  #|"Literal" and an rdf:resource attribute at the same time is an
+  #|error.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/error001.rdf> .
+  #|
+  #|<#rdfms-empty-property-elements-error002> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-empty-property-elements-error002";
+  #|  rdfs:comment """
+  #|    This is not legal RDF; specifying an rdf:parseType of
+  #|"Literal" and an rdf:resource attribute at the same time is an
+  #|error.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/error002.rdf> .
+  #|
+  #|#<#rdfms-empty-property-elements-error003> a rdft:TestXMLNegativeSyntax;
+  #|#  mf:name "rdfms-empty-property-elements-error003";
+  #|#  rdfs:comment """
+  #|#    From the original RDFMS document, paragraphs 229-234 and
+  #|#production [6.12], last clause: rdf:parseType="Literal" is
+  #|#forbidden here since we're creating an additional resource
+  #|#node.
+  #|#  """;
+  #|#  rdft:approval rdft:Approved;
+  #|#  mf:action <rdfms-empty-property-elements/error003.rdf> .
+  #|
+  #|<#rdfms-empty-property-elements-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test001";
+  #|  rdfs:comment """
+  #|    The rdf:resource attribute means that the value of this
+  #|property element is a resource.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test001.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test001.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test002> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test002";
+  #|  rdfs:comment """
+  #|    The basic case. An empty property element just gives an empty
+  #|literal.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test002.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test002.nt> .
+  #|
+  #|#<#rdfms-empty-property-elements-test003> a rdft:TestXMLEval;
+  #|#  mf:name "rdfms-empty-property-elements-test003";
+  #|#  rdfs:comment """
+  #|#    An empty property element just gives an empty literal. Here we
+  #|#make the parseType explicit.
+  #|#  """;
+  #|#  rdft:approval rdft:Approved;
+  #|#  mf:action <rdfms-empty-property-elements/test003.rdf>;
+  #|#  mf:result <rdfms-empty-property-elements/test003.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test004> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test004";
+  #|  rdfs:comment """
+  #|    If the parseType indicates the value is a resource, we must
+  #|create one. With no additional information, the resource is
+  #|anonymous.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test004.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test004.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test005> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test005";
+  #|  rdfs:comment """
+  #|    An empty property element just gives an empty literal. We
+  #|reify the statement at the same time.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test005.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test005.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test006> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test006";
+  #|  rdfs:comment """
+  #|    Here the parseType indicates that we should create a resource.
+  #|We also reify the generated statement.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test006.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test006.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test007> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test007";
+  #|  rdfs:comment """
+  #|    As test001.rdf; this uses an explicit closing tag.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test007.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test007.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test008> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test008";
+  #|  rdfs:comment """
+  #|    As test002.rdf; this uses an explicit closing tag.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test008.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test008.nt> .
+  #|
+  #|#<#rdfms-empty-property-elements-test009> a rdft:TestXMLEval;
+  #|#  mf:name "rdfms-empty-property-elements-test009";
+  #|#  rdfs:comment """
+  #|#    As test003.rdf; this uses an explicit closing tag.
+  #|#  """;
+  #|#  rdft:approval rdft:Approved;
+  #|#  mf:action <rdfms-empty-property-elements/test009.rdf>;
+  #|#  mf:result <rdfms-empty-property-elements/test009.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test010> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test010";
+  #|  rdfs:comment """
+  #|    As test004.rdf; this uses an explicit closing tag.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test010.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test010.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test011> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test011";
+  #|  rdfs:comment """
+  #|    As test005.rdf; this uses an explicit closing tag.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test011.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test011.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test012> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test012";
+  #|  rdfs:comment """
+  #|    As test006.rdf; this uses an explicit closing tag.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test012.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test012.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test013> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test013";
+  #|  rdfs:comment """
+  #|    Test of the last alternative for production [6.12],
+  #|interpreted according to RDFMS paragraphs 229-234:
+  #|http://lists.w3.org/Archives/Public/www-archive/2001Jun/att-0021/00-part#229
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test013.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test013.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test014> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test014";
+  #|  rdfs:comment """
+  #|    Test of the last alternative for production [6.12],
+  #|interpreted according to RDFMS paragraphs 229-234:
+  #|http://lists.w3.org/Archives/Public/www-archive/2001Jun/att-0021/00-part#229
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test014.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test014.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test015> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test015";
+  #|  rdfs:comment """
+  #|    Test of the last alternative for production [6.12],
+  #|interpreted according to RDFMS paragraphs 229-234:
+  #|http://lists.w3.org/Archives/Public/www-archive/2001Jun/att-0021/00-part#229
+  #|Here we have an explicit closing tag. This does not match any
+  #|of the productions in the original document, but is
+  #|indistinguishable from test014 as far as XML is concerned.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test015.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test015.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test016> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test016";
+  #|  rdfs:comment """
+  #|    Like rdfms-empty-property-elements/test001.rdf but with a
+  #|processing instruction as the only content of the otherwise
+  #|empty element.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test016.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test016.nt> .
+  #|
+  #|<#rdfms-empty-property-elements-test017> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-empty-property-elements-test017";
+  #|  rdfs:comment """
+  #|    Like rdfms-empty-property-elements/test001.rdf but with a
+  #|comment as the only content of the otherwise empty element.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-empty-property-elements/test017.rdf>;
+  #|  mf:result <rdfms-empty-property-elements/test017.nt> .
+  #|
+  #|<#rdfms-identity-anon-resources-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-identity-anon-resources-test001";
+  #|  rdfs:comment """
+  #|    a RDF Description with no ID or about attribute describes an
+  #|un-named resource, aka a bNode.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-identity-anon-resources/test001.rdf>;
+  #|  mf:result <rdfms-identity-anon-resources/test001.nt> .
+  #|
+  #|<#rdfms-identity-anon-resources-test002> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-identity-anon-resources-test002";
+  #|  rdfs:comment """
+  #|    a RDF Description with no ID or about attribute describes an
+  #|un-named resource, aka a bNode.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-identity-anon-resources/test002.rdf>;
+  #|  mf:result <rdfms-identity-anon-resources/test002.nt> .
+  #|
+  #|<#rdfms-identity-anon-resources-test003> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-identity-anon-resources-test003";
+  #|  rdfs:comment """
+  #|    a RDF container (in this case a Bag) without an ID attribute
+  #|describes an un-named resource, aka a bNode.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-identity-anon-resources/test003.rdf>;
+  #|  mf:result <rdfms-identity-anon-resources/test003.nt> .
+  #|
+  #|<#rdfms-identity-anon-resources-test004> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-identity-anon-resources-test004";
+  #|  rdfs:comment """
+  #|    a RDF container (in this case an Alt) without an ID attribute
+  #|describes an un-named resource, aka a bNode.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-identity-anon-resources/test004.rdf>;
+  #|  mf:result <rdfms-identity-anon-resources/test004.nt> .
+  #|
+  #|<#rdfms-identity-anon-resources-test005> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-identity-anon-resources-test005";
+  #|  rdfs:comment """
+  #|    a RDF container (in this case an Seq) without an ID attribute
+  #|describes an un-named resource, aka a bNode.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-identity-anon-resources/test005.rdf>;
+  #|  mf:result <rdfms-identity-anon-resources/test005.nt> .
+  #|
+  #|<#rdfms-not-id-and-resource-attr-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-not-id-and-resource-attr-test001";
+  #|  rdfs:comment """
+  #|    rdf:ID on an empty property element indicates reification.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-not-id-and-resource-attr/test001.rdf>;
+  #|  mf:result <rdfms-not-id-and-resource-attr/test001.nt> .
+  #|
+  #|<#rdfms-not-id-and-resource-attr-test002> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-not-id-and-resource-attr-test002";
+  #|  rdfs:comment """
+  #|    rdf:reource on an empty property element indicates the URI of
+  #|the object.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-not-id-and-resource-attr/test002.rdf>;
+  #|  mf:result <rdfms-not-id-and-resource-attr/test002.nt> .
+  #|
+  #|<#rdfms-not-id-and-resource-attr-test004> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-not-id-and-resource-attr-test004";
+  #|  rdfs:comment """
+  #|    rdf:ID and rdf:resource are allowed together on empty property
+  #|element.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-not-id-and-resource-attr/test004.rdf>;
+  #|  mf:result <rdfms-not-id-and-resource-attr/test004.nt> .
+  #|
+  #|<#rdfms-not-id-and-resource-attr-test005> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-not-id-and-resource-attr-test005";
+  #|  rdfs:comment """
+  #|    rdf:ID and rdf:resource are allowed together on empty property
+  #|element.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-not-id-and-resource-attr/test005.rdf>;
+  #|  mf:result <rdfms-not-id-and-resource-attr/test005.nt> .
+  #|
+  #|<#rdfms-para196-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-para196-test001";
+  #|  rdfs:comment """
+  #|    test case showing that the 2nd URI in M Paragraph 196 is
+  #|permitted as a namespace URI (and any namespace URI starting
+  #|with that URI)
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-para196/test001.rdf>;
+  #|  mf:result <rdfms-para196/test001.nt> .
+  #|
+  #|<#rdfms-rdf-id-error001> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-id-error001";
+  #|  rdfs:comment """
+  #|    The value of rdf:ID must match the XML Name production, (as
+  #|modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-id/error001.rdf> .
+  #|
+  #|<#rdfms-rdf-id-error002> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-id-error002";
+  #|  rdfs:comment """
+  #|    The value of rdf:ID must match the XML Name production, (as
+  #|modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-id/error002.rdf> .
+  #|
+  #|<#rdfms-rdf-id-error003> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-id-error003";
+  #|  rdfs:comment """
+  #|    The value of rdf:ID must match the XML Name production, (as
+  #|modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-id/error003.rdf> .
+  #|
+  #|<#rdfms-rdf-id-error004> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-id-error004";
+  #|  rdfs:comment """
+  #|    The value of rdf:ID must match the XML Name production, (as
+  #|modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-id/error004.rdf> .
+  #|
+  #|<#rdfms-rdf-id-error005> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-id-error005";
+  #|  rdfs:comment """
+  #|    The value of rdf:ID must match the XML Name production, (as
+  #|modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-id/error005.rdf> .
+  #|
+  #|<#rdfms-rdf-id-error006> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-id-error006";
+  #|  rdfs:comment """
+  #|    The value of rdf:bagID must match the XML Name production, (as
+  #|modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-id/error006.rdf> .
+  #|
+  #|<#rdfms-rdf-id-error007> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-id-error007";
+  #|  rdfs:comment """
+  #|    The value of rdf:bagID must match the XML Name production, (as
+  #|modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-id/error007.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-001> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-001";
+  #|  rdfs:comment """
+  #|    RDF is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-001.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-002> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-002";
+  #|  rdfs:comment """
+  #|    ID is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-002.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-003> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-003";
+  #|  rdfs:comment """
+  #|    about is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-003.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-004> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-004";
+  #|  rdfs:comment """
+  #|    bagID is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-004.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-005> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-005";
+  #|  rdfs:comment """
+  #|    parseType is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-005.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-006> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-006";
+  #|  rdfs:comment """
+  #|    resource is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-006.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-007> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-007";
+  #|  rdfs:comment """
+  #|    nodeID is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-007.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-008> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-008";
+  #|  rdfs:comment """
+  #|    li is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-008.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-009> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-009";
+  #|  rdfs:comment """
+  #|    aboutEach is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-009.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-010> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-010";
+  #|  rdfs:comment """
+  #|    aboutEachPrefix is forbidden as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-010.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-011> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-011";
+  #|  rdfs:comment """
+  #|    Description is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-011.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-012> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-012";
+  #|  rdfs:comment """
+  #|    RDF is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-012.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-013> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-013";
+  #|  rdfs:comment """
+  #|    ID is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-013.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-014> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-014";
+  #|  rdfs:comment """
+  #|    about is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-014.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-015> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-015";
+  #|  rdfs:comment """
+  #|    bagID is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-015.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-016> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-016";
+  #|  rdfs:comment """
+  #|    parseType is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-016.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-017> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-017";
+  #|  rdfs:comment """
+  #|    resource is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-017.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-018> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-018";
+  #|  rdfs:comment """
+  #|    nodeID is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-018.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-019> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-019";
+  #|  rdfs:comment """
+  #|    aboutEach is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-019.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-error-020> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-rdf-names-use-error-020";
+  #|  rdfs:comment """
+  #|    aboutEachPrefix is forbidden as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/error-020.rdf> .
+  #|
+  #|<#rdfms-rdf-names-use-test-001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-001";
+  #|  rdfs:comment """
+  #|    Description is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-001.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-001.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-002> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-002";
+  #|  rdfs:comment """
+  #|    Seq is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-002.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-002.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-003> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-003";
+  #|  rdfs:comment """
+  #|    Bag is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-003.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-003.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-004> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-004";
+  #|  rdfs:comment """
+  #|    Alt is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-004.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-004.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-005> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-005";
+  #|  rdfs:comment """
+  #|    Statement is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-005.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-005.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-006> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-006";
+  #|  rdfs:comment """
+  #|    Property is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-006.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-006.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-007> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-007";
+  #|  rdfs:comment """
+  #|    List is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-007.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-007.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-008> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-008";
+  #|  rdfs:comment """
+  #|    subject is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-008.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-008.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-009> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-009";
+  #|  rdfs:comment """
+  #|    predicate is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-009.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-009.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-010> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-010";
+  #|  rdfs:comment """
+  #|    object is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-010.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-010.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-011> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-011";
+  #|  rdfs:comment """
+  #|    type is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-011.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-011.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-012> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-012";
+  #|  rdfs:comment """
+  #|    value is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-012.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-012.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-013> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-013";
+  #|  rdfs:comment """
+  #|    first is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-013.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-013.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-014> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-014";
+  #|  rdfs:comment """
+  #|    rest is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-014.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-014.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-015> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-015";
+  #|  rdfs:comment """
+  #|    _1 is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-015.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-015.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-016> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-016";
+  #|  rdfs:comment """
+  #|    nil is allowed as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-016.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-016.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-017> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-017";
+  #|  rdfs:comment """
+  #|    Seq is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-017.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-017.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-018> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-018";
+  #|  rdfs:comment """
+  #|    Bag is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-018.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-018.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-019> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-019";
+  #|  rdfs:comment """
+  #|    Alt is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-019.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-019.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-020> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-020";
+  #|  rdfs:comment """
+  #|    Statement is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-020.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-020.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-021> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-021";
+  #|  rdfs:comment """
+  #|    Property is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-021.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-021.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-022> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-022";
+  #|  rdfs:comment """
+  #|    List is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-022.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-022.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-023> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-023";
+  #|  rdfs:comment """
+  #|    subject is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-023.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-023.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-024> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-024";
+  #|  rdfs:comment """
+  #|    predicate is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-024.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-024.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-025> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-025";
+  #|  rdfs:comment """
+  #|    object is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-025.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-025.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-026> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-026";
+  #|  rdfs:comment """
+  #|    type is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-026.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-026.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-027> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-027";
+  #|  rdfs:comment """
+  #|    value is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-027.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-027.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-028> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-028";
+  #|  rdfs:comment """
+  #|    first is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-028.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-028.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-029> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-029";
+  #|  rdfs:comment """
+  #|    rest is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-029.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-029.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-030> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-030";
+  #|  rdfs:comment """
+  #|    _1 is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-030.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-030.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-031> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-031";
+  #|  rdfs:comment """
+  #|    li is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-031.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-031.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-032> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-032";
+  #|  rdfs:comment """
+  #|    Seq is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-032.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-032.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-033> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-033";
+  #|  rdfs:comment """
+  #|    Bag is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-033.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-033.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-034> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-034";
+  #|  rdfs:comment """
+  #|    Alt is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-034.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-034.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-035> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-035";
+  #|  rdfs:comment """
+  #|    Statement is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-035.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-035.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-036> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-036";
+  #|  rdfs:comment """
+  #|    Property is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-036.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-036.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-test-037> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-test-037";
+  #|  rdfs:comment """
+  #|    List is allowed as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/test-037.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/test-037.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-warn-001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-warn-001";
+  #|  rdfs:comment """
+  #|    foo is allowed with warnings as a node element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/warn-001.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/warn-001.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-warn-002> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-warn-002";
+  #|  rdfs:comment """
+  #|    foo is allowed with warnings as a property element name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/warn-002.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/warn-002.nt> .
+  #|
+  #|<#rdfms-rdf-names-use-warn-003> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-rdf-names-use-warn-003";
+  #|  rdfs:comment """
+  #|    foo is allowed with warnings as a property attribute name.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-rdf-names-use/warn-003.rdf>;
+  #|  mf:result <rdfms-rdf-names-use/warn-003.nt> .
+  #|
+  #|<#rdfms-reification-required-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-reification-required-test001";
+  #|  rdfs:comment """
+  #|    A parser is not required to generate a bag of reified
+  #|statements for all description elements.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-reification-required/test001.rdf>;
+  #|  mf:result <rdfms-reification-required/test001.nt> .
+  #|
+  #|<#rdfms-reification-required-test002> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-reification-required-test002";
+  #|  rdfs:comment """
+  #|    A parser must generate inside of other reifications
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-reification-required/test002.rdf>;
+  #|  mf:result <rdfms-reification-required/test002.nt> .
+  #|
+  #|<#rdfms-seq-representation-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-seq-representation-test001";
+  #|  rdfs:comment """
+  #|    rdf:parseType="Collection" is parsed like the nonstandard
+  #|daml:collection.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-seq-representation/test001.rdf>;
+  #|  mf:result <rdfms-seq-representation/test001.nt> .
+  #|
+  #|<#rdfms-seq-representation-test002> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-seq-representation-test002";
+  #|  rdfs:comment """
+  #|    rdf:parseType="Collection" and rdf:ID.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-seq-representation/test002.rdf>;
+  #|  mf:result <rdfms-seq-representation/test002.nt> .
+  #|
+  #|<#rdfms-syntax-incomplete-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-syntax-incomplete-test001";
+  #|  rdfs:comment """
+  #|    rdf:nodeID can be used to label a blank node.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/test001.rdf>;
+  #|  mf:result <rdfms-syntax-incomplete/test001.nt> .
+  #|
+  #|<#rdfms-syntax-incomplete-test002> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-syntax-incomplete-test002";
+  #|  rdfs:comment """
+  #|    rdf:nodeID can be used to label a blank node. These have file
+  #|scope and are distinct from any unlabelled blank nodes.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/test002.rdf>;
+  #|  mf:result <rdfms-syntax-incomplete/test002.nt> .
+  #|
+  #|<#rdfms-syntax-incomplete-test003> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-syntax-incomplete-test003";
+  #|  rdfs:comment """
+  #|    On an rdf:Description or typed node rdf:nodeID behaves
+  #|similarly to an rdf:about.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/test003.rdf>;
+  #|  mf:result <rdfms-syntax-incomplete/test003.nt> .
+  #|
+  #|<#rdfms-syntax-incomplete-test004> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-syntax-incomplete-test004";
+  #|  rdfs:comment """
+  #|    On a property element rdf:nodeID behaves similarly to
+  #|rdf:resource.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/test004.rdf>;
+  #|  mf:result <rdfms-syntax-incomplete/test004.nt> .
+  #|
+  #|<#rdfms-syntax-incomplete-error001> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-syntax-incomplete-error001";
+  #|  rdfs:comment """
+  #|    The value of rdf:nodeID must match the XML Name production,
+  #|(as modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/error001.rdf> .
+  #|
+  #|<#rdfms-syntax-incomplete-error002> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-syntax-incomplete-error002";
+  #|  rdfs:comment """
+  #|    The value of rdf:nodeID must match the XML Name production,
+  #|(as modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/error002.rdf> .
+  #|
+  #|<#rdfms-syntax-incomplete-error003> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-syntax-incomplete-error003";
+  #|  rdfs:comment """
+  #|    The value of rdf:nodeID must match the XML Name production,
+  #|(as modified by XML Namespaces).
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/error003.rdf> .
+  #|
+  #|<#rdfms-syntax-incomplete-error004> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-syntax-incomplete-error004";
+  #|  rdfs:comment """
+  #|    Cannot have rdf:nodeID and rdf:ID.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/error004.rdf> .
+  #|
+  #|<#rdfms-syntax-incomplete-error005> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-syntax-incomplete-error005";
+  #|  rdfs:comment """
+  #|    Cannot have rdf:nodeID and rdf:about.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/error005.rdf> .
+  #|
+  #|<#rdfms-syntax-incomplete-error006> a rdft:TestXMLNegativeSyntax;
+  #|  mf:name "rdfms-syntax-incomplete-error006";
+  #|  rdfs:comment """
+  #|    Cannot have rdf:nodeID and rdf:resource.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-syntax-incomplete/error006.rdf> .
+  #|
+  #|<#rdfms-uri-substructure-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-uri-substructure-test001";
+  #|  rdfs:comment """
+  #|    Demonstrates the Recommended partitioning of a URI into a
+  #|namespace part and a localname part
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-uri-substructure/test001.rdf>;
+  #|  mf:result <rdfms-uri-substructure/test001.nt> .
+  #|
+  #|#<#rdfms-xml-literal-namespaces-test001> a rdft:TestXMLEval;
+  #|#  mf:name "rdfms-xml-literal-namespaces-test001";
+  #|#  rdfs:comment """
+  #|#    Visibly used namespaces must be included in XML Literal
+  #|#values. Treatment of namespaces that are not visibly used
+  #|#(e.g. rdf: in this example) is implementation dependent. Based
+  #|#on example from Issues List.
+  #|#  """;
+  #|#  rdft:approval rdft:Approved;
+  #|#  mf:action <rdfms-xml-literal-namespaces/test001.rdf>;
+  #|#  mf:result <rdfms-xml-literal-namespaces/test001.nt> .
+  #|
+  #|#<#rdfms-xml-literal-namespaces-test002> a rdft:TestXMLEval;
+  #|#  mf:name "rdfms-xml-literal-namespaces-test002";
+  #|#  rdfs:comment """
+  #|#    Visibly used namespaces must be included in XML Literal
+  #|#values. Treatment of namespaces that are not visibly used
+  #|#(e.g. rdf: in this example) is implementation dependent.
+  #|#Example from Model Syntax.
+  #|#  """;
+  #|#  rdft:approval rdft:Approved;
+  #|#  mf:action <rdfms-xml-literal-namespaces/test002.rdf>;
+  #|#  mf:result <rdfms-xml-literal-namespaces/test002.nt> .
+  #|
+  #|#<#rdfms-xmllang-test001> a rdft:TestXMLEval;
+  #|#  mf:name "rdfms-xmllang-test001";
+  #|#  rdfs:comment """
+  #|#    In-scope xml:lang applies to rdf:parseType="Literal" element
+  #|#content values
+  #|#  """;
+  #|#  rdft:approval rdft:Approved;
+  #|#  mf:action <rdfms-xmllang/test001.rdf>;
+  #|#  mf:result <rdfms-xmllang/test001.nt> .
+  #|
+  #|#<#rdfms-xmllang-test002> a rdft:TestXMLEval;
+  #|#  mf:name "rdfms-xmllang-test002";
+  #|#  rdfs:comment """
+  #|#    In-scope xml:lang does not apply to rdf:parseType="Literal"
+  #|#element content values
+  #|#  """;
+  #|#  rdft:approval rdft:Approved;
+  #|#  mf:action <rdfms-xmllang/test002.rdf>;
+  #|#  mf:result <rdfms-xmllang/test002.nt> .
+  #|
+  #|<#rdfms-xmllang-test003> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-xmllang-test003";
+  #|  rdfs:comment """
+  #|    In-scope xml:lang applies to element content literal values
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-xmllang/test003.rdf>;
+  #|  mf:result <rdfms-xmllang/test003.nt> .
+  #|
+  #|<#rdfms-xmllang-test004> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-xmllang-test004";
+  #|  rdfs:comment """
+  #|    In-scope xml:lang applies to element content literal values
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-xmllang/test004.rdf>;
+  #|  mf:result <rdfms-xmllang/test004.nt> .
+  #|
+  #|<#rdfms-xmllang-test005> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-xmllang-test005";
+  #|  rdfs:comment """
+  #|    In-scope xml:lang applies to element content literal values
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-xmllang/test005.rdf>;
+  #|  mf:result <rdfms-xmllang/test005.nt> .
+  #|
+  #|<#rdfms-xmllang-test006> a rdft:TestXMLEval;
+  #|  mf:name "rdfms-xmllang-test006";
+  #|  rdfs:comment """
+  #|    In-scope xml:lang applies to element content literal values
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfms-xmllang/test006.rdf>;
+  #|  mf:result <rdfms-xmllang/test006.nt> .
+  #|
+  #|<#rdfs-domain-and-range-test001> a rdft:TestXMLEval;
+  #|  mf:name "rdfs-domain-and-range-test001";
+  #|  rdfs:comment """
+  #|    a RDF Property may have more than one domain property
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfs-domain-and-range/test001.rdf>;
+  #|  mf:result <rdfs-domain-and-range/test001.nt> .
+  #|
+  #|<#rdfs-domain-and-range-test002> a rdft:TestXMLEval;
+  #|  mf:name "rdfs-domain-and-range-test002";
+  #|  rdfs:comment """
+  #|    a RDF Property may have more than one domain property
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <rdfs-domain-and-range/test002.rdf>;
+  #|  mf:result <rdfs-domain-and-range/test002.nt> .
+  #|
+  #|<#unrecognised-xml-attributes-test001> a rdft:TestXMLEval;
+  #|  mf:name "unrecognised-xml-attributes-test001";
+  #|  rdfs:comment """
+  #|    Unrecognized attributes in the xml namespace should be
+  #|ignored.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <unrecognised-xml-attributes/test001.rdf>;
+  #|  mf:result <unrecognised-xml-attributes/test001.nt> .
+  #|
+  #|<#unrecognised-xml-attributes-test002> a rdft:TestXMLEval;
+  #|  mf:name "unrecognised-xml-attributes-test002";
+  #|  rdfs:comment """
+  #|    Unrecognized attributes in the xml namespace should be
+  #|ignored.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <unrecognised-xml-attributes/test002.rdf>;
+  #|  mf:result <unrecognised-xml-attributes/test002.nt> .
+  #|
+  #|<#xml-canon-test001> a rdft:TestXMLEval;
+  #|  mf:name "xml-canon-test001";
+  #|  rdfs:comment """
+  #|    Demonstrating the canonicalisation of XMLLiterals.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xml-canon/test001.rdf>;
+  #|  mf:result <xml-canon/test001.nt> .
+  #|
+  #|<#xml-canon-test002> a rdft:TestXMLEval;
+  #|  mf:name "xml-canon-test002";
+  #|  rdfs:comment """
+  #|    Canonicalization of XMLLiterals with reification.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xml-canon/test002.rdf>;
+  #|  mf:result <xml-canon/test002.nt> .
+  #|
+  #|<#xmlbase-test001> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test001";
+  #|  rdfs:comment """
+  #|    xml:base applies to an rdf:ID on an rdf:Description element.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test001.rdf>;
+  #|  mf:result <xmlbase/test001.nt> .
+  #|
+  #|<#xmlbase-test002> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test002";
+  #|  rdfs:comment """
+  #|    xml:base applies to an rdf:resource attribute.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test002.rdf>;
+  #|  mf:result <xmlbase/test002.nt> .
+  #|
+  #|<#xmlbase-test003> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test003";
+  #|  rdfs:comment """
+  #|    xml:base applies to an rdf:about attribute.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test003.rdf>;
+  #|  mf:result <xmlbase/test003.nt> .
+  #|
+  #|<#xmlbase-test004> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test004";
+  #|  rdfs:comment """
+  #|    xml:base applies to an rdf:ID on a property element.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test004.rdf>;
+  #|  mf:result <xmlbase/test004.nt> .
+  #|
+  #|<#xmlbase-test006> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test006";
+  #|  rdfs:comment """
+  #|    xml:base scoping.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test006.rdf>;
+  #|  mf:result <xmlbase/test006.nt> .
+  #|
+  #|<#xmlbase-test007> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test007";
+  #|  rdfs:comment """
+  #|    example of relative URI resolution.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test007.rdf>;
+  #|  mf:result <xmlbase/test007.nt> .
+  #|
+  #|<#xmlbase-test008> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test008";
+  #|  rdfs:comment """
+  #|    example of empty same document ref resolution.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test008.rdf>;
+  #|  mf:result <xmlbase/test008.nt> .
+  #|
+  #|<#xmlbase-test009> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test009";
+  #|  rdfs:comment """
+  #|    Example of relative uri with absolute path resolution.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test009.rdf>;
+  #|  mf:result <xmlbase/test009.nt> .
+  #|
+  #|<#xmlbase-test010> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test010";
+  #|  rdfs:comment """
+  #|    Example of relative uri with net path resolution.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test010.rdf>;
+  #|  mf:result <xmlbase/test010.nt> .
+  #|
+  #|<#xmlbase-test011> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test011";
+  #|  rdfs:comment """
+  #|    Example of xml:base with no path component.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test011.rdf>;
+  #|  mf:result <xmlbase/test011.nt> .
+  #|
+  #|<#xmlbase-test013> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test013";
+  #|  rdfs:comment """
+  #|    With an xml:base with fragment the fragment is ignored.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test013.rdf>;
+  #|  mf:result <xmlbase/test013.nt> .
+  #|
+  #|<#xmlbase-test014> a rdft:TestXMLEval;
+  #|  mf:name "xmlbase-test014";
+  #|  rdfs:comment """
+  #|    Test output corrected to use correct base URL.
+  #|  """;
+  #|  rdft:approval rdft:Approved;
+  #|  mf:action <xmlbase/test014.rdf>;
+  #|  mf:result <xmlbase/test014.nt> .
+  #|
+
+///|
+let _embed_error001_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:ID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error001.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|
+  #| <rdf:Description rdf:ID='333-555-666' />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error002_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:ID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error002.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|
+  #| <rdf:Description rdf:ID="_:xx" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error003_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:ID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error003.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description>
+  #|   <eg:prop rdf:ID="q:name" />
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error004_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:ID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error004.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description rdf:ID="a/b" eg:prop="val" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error005_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:ID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error005.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <!-- &#x301; is a non-spacing acute accent.
+  #|      It is legal within an XML Name, but not as the first
+  #|      character.     -->
+  #|
+  #| <rdf:Description rdf:ID="&#x301;bb" eg:prop="val" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error006_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:bagID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error006.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|
+  #| <rdf:Description rdf:bagID='333-555-666' />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error007_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:bagID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error007.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description>
+  #|   <eg:prop rdf:bagID="q:name" />
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_5 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2002/02/14 19:10:34 dajobe Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/> <http://www.w3.org/TR/REC-rdf-syntaxfoo> "permitted" .
+  #|<http://example.org/> <http://www.w3.org/TR/REC-rdf-syntax-blah-blahbar> "also permitted" .
+  #|<http://example.org/> <http://www.w3.org/TR/REC-rdf-syntax#baz> "this one also permitted" .
+  #|
+  #|
+
+///|
+let _embed_test001_rdf_5 : String =
+  #|<?xml version="1.0"?>
+  #|<!-- 	Issue: none
+  #|        Test:  test001
+  #|        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdfms-para196/test001.rdf,v 1.1 2002/02/14 19:10:34 dajobe Exp $
+  #|
+  #|        test case showing that the 2nd URI in M&S Paragraph 196 is
+  #|        permitted as a namespace URI (and any namespace URI starting
+  #|        with that URI)
+  #|
+  #|        http://lists.w3.org/Archives/Public/www-archive/2001Jun/att-0021/00-part#196
+  #|-->
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test001.rdf,v 1.1 2002/02/14 19:10:34 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:a="http://www.w3.org/TR/REC-rdf-syntax"
+  #|         xmlns:b="http://www.w3.org/TR/REC-rdf-syntax-blah-blah"
+  #|         xmlns:c="http://www.w3.org/TR/REC-rdf-syntax#">
+  #|  <rdf:Description rdf:about="http://example.org/">
+  #|     <a:foo>permitted</a:foo>
+  #|     <b:bar>also permitted</b:bar>
+  #|     <c:baz>this one also permitted</c:baz>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_6 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.2 2002/11/22 11:20:52 jgrant Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/node> <http://example.org/property> "chat"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|
+
+///|
+let _embed_test002_nt_4 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test002.nt,v 1.3 2003/07/24 15:51:08 jcarroll Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/node> <http://example.org/property> "chat"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|
+
+///|
+let _embed_test003_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test003.nt,v 1.1 2002/04/05 22:22:30 dajobe Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/node> <http://example.org/property> "chat" .
+  #|
+
+///|
+let _embed_test004_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test004.nt,v 1.2 2002/12/13 11:32:46 jgrant Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/node> <http://example.org/property> "chat"@fr .
+  #|
+
+///|
+let _embed_test005_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test005.nt,v 1.1 2002/04/05 22:22:30 dajobe Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/node> <http://example.org/property> "chat" .
+  #|
+
+///|
+let _embed_test006_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test006.nt,v 1.2 2002/12/13 11:32:46 jgrant Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/node> <http://example.org/property> "chat"@fr .
+  #|
+
+///|
+let _embed_test001_rdf_6 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdfms-xmllang
+  #|  Test:  1
+  #|  Author: Dave Beckett
+  #|
+  #|    In-scope xml:lang applies to rdf:parseType="Literal"
+  #|    element content values
+  #|
+  #|
+  #|  $Id: test001.rdf,v 1.2 2002/04/08 14:42:17 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description rdf:about="http://example.org/node">
+  #|     <eg:property rdf:parseType="Literal">chat</eg:property>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test002_rdf_4 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdfms-xmllang
+  #|  Test:  2
+  #|  Author: Dave Beckett
+  #|
+  #|    In-scope xml:lang does not apply to rdf:parseType="Literal"
+  #|    element content values
+  #|
+  #|  $Id: test002.rdf,v 1.3 2003/07/24 19:56:32 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description rdf:about="http://example.org/node">
+  #|     <eg:property xml:lang="fr" rdf:parseType="Literal">chat</eg:property>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test003_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdfms-xmllang
+  #|  Test:  3
+  #|  Author: Dave Beckett
+  #|
+  #|    In-scope xml:lang applies to element content literal values
+  #|
+  #|  $Id: test003.rdf,v 1.1 2002/04/05 22:22:30 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description rdf:about="http://example.org/node">
+  #|     <eg:property>chat</eg:property>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test004_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdfms-xmllang
+  #|  Test:  4
+  #|  Author: Dave Beckett
+  #|
+  #|    In-scope xml:lang applies to element content literal values
+  #|
+  #|  $Id: test004.rdf,v 1.1 2002/04/05 22:22:30 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description rdf:about="http://example.org/node">
+  #|     <eg:property xml:lang="fr">chat</eg:property>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test005_rdf : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdfms-xmllang
+  #|  Test:  5
+  #|  Author: Dave Beckett
+  #|
+  #|    In-scope xml:lang applies to attribute content literal values
+  #|
+  #|  $Id: test005.rdf,v 1.1 2002/04/05 22:22:30 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description rdf:about="http://example.org/node"
+  #|                   eg:property="chat" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test006_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdfms-xmllang
+  #|  Test:  6
+  #|  Author: Dave Beckett
+  #|
+  #|    In-scope xml:lang applies to attribute content literal values
+  #|
+  #|  $Id: test006.rdf,v 1.1 2002/04/05 22:22:30 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description rdf:about="http://example.org/node"
+  #|                   xml:lang="fr"
+  #|                   eg:property="chat" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error001_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdfms-abouteach
+  #|  Test:  1 (error)
+  #|  Author: Dave Beckett
+  #|
+  #|    aboutEach removed from the RDF specifications.
+  #|    See URI above for further details.
+  #|
+  #|
+  #|  $Id: error001.rdf,v 1.1 2002/04/05 23:01:15 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Bag rdf:ID="node">
+  #|    <rdf:li rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Bag>
+  #|
+  #|  <rdf:Description rdf:aboutEach="#node">
+  #|    <dc:rights xmlns:dc="http://purl.org/dc/elements/1.1/">me</dc:rights>
+  #|  </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error002_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdfms-abouteach
+  #|  Test:  2 (error)
+  #|  Author: Dave Beckett
+  #|
+  #|    aboutEachPrefix removed from the RDF specifications.
+  #|    See URI above for further details.
+  #|
+  #|
+  #|  $Id: error002.rdf,v 1.1 2002/04/05 23:01:15 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description rdf:about="http://example.org/node">
+  #|    <eg:property>foo</eg:property>
+  #|  </rdf:Description>
+  #|
+  #|  <rdf:Description rdf:aboutEachPrefix="http://example.org/">
+  #|    <dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">me</dc:creator>
+  #|  </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_7 : String = "#\r\n# Copyright World Wide Web Consortium, (Massachusetts Institute of\r\n# Technology, Institut National de Recherche en Informatique et en\r\n# Automatique, Keio University).\r\n#\r\n# All Rights Reserved.\r\n#\r\n# Please see the full Copyright clause at\r\n# <http://www.w3.org/Consortium/Legal/copyright-software.html>\r\n#\r\n# $Id: test001.nt,v 1.1 2002/04/29 09:46:57 dbeckett2 Exp $\r\n# \r\n#####################################################################\r\n<http://example.org/#Andr\\u00E9> <http://example.org/#owes> \"2000\" .\r\n"
+
+///|
+let _embed_test002_nt_5 : String = "#\r\n# Copyright World Wide Web Consortium, (Massachusetts Institute of\r\n# Technology, Institut National de Recherche en Informatique et en\r\n# Automatique, Keio University).\r\n#\r\n# All Rights Reserved.\r\n#\r\n# Please see the full Copyright clause at\r\n# <http://www.w3.org/Consortium/Legal/copyright-software.html>\r\n#\r\n# $Id: test002.nt,v 1.1 2002/04/29 09:46:57 dbeckett2 Exp $\r\n# \r\n#####################################################################\r\n<http://example.org/#Andr%C3%A9> <http://example.org/#owes> \"2000\" .\r\n\r\n"
+
+///|
+let _embed_test001_rdf_7 : String = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<!--\r\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\r\n  Technology, Institut National de Recherche en Informatique et en\r\n  Automatique, Keio University).\r\n \r\n  All Rights Reserved.\r\n \r\n  Please see the full Copyright clause at\r\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\r\n\r\n  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdf-charmod-uris\r\n  Test:  1\r\n  Author: Jeremy Carroll, HP\r\n\r\n  Description:\r\n        Non US-ASCII characters are permitted in the uriref labels\r\n        on the RDF graph. The % escaping algorithm is not applied\r\n        during graph construction.\r\n\r\n  $Id: test001.rdf,v 1.1 2002/04/29 09:46:57 dbeckett2 Exp $\r\n-->\r\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:eg=\"http://example.org/#\">\r\n\r\n  <!-- The é below is a single Unicode character #xE9 in\r\n       Unicode Normal Form C, NFC (here encoded as\r\n       two UTF-8 octets #C3,#A9) -->\r\n\r\n   <rdf:Description rdf:about=\"http://example.org/#André\">\r\n      <eg:owes>2000</eg:owes>\r\n   </rdf:Description>\r\n</rdf:RDF>\r\n"
+
+///|
+let _embed_test002_rdf_5 : String = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<!--\r\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\r\n  Technology, Institut National de Recherche en Informatique et en\r\n  Automatique, Keio University).\r\n \r\n  All Rights Reserved.\r\n \r\n  Please see the full Copyright clause at\r\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\r\n\r\n  Issue: http://www.w3.org/2000/03/rdf-tracking/#rdf-charmod-uris\r\n  Test:  2\r\n  Author: Jeremy Carroll, HP\r\n\r\n  Description:\r\n        An explicit % escaped URI is treated like any other US ASCII URI. \r\n        Non US-ASCII characters are permitted in the uriref labels\r\n        on the RDF graph. The % escaping algorithm is not applied\r\n        during graph construction.\r\n\r\n  $Id: test002.rdf,v 1.1 2002/04/29 09:46:57 dbeckett2 Exp $\r\n-->\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:eg=\"http://example.org/#\">\r\n \r\n  <!-- The %C3%A9 below corresponds to é under the standard\r\n        %-escaping algorithm for URIs. -->\r\n\r\n   <rdf:Description rdf:about=\"http://example.org/#Andr%C3%A9\">\r\n      <eg:owes>2000</eg:owes>\r\n   </rdf:Description>\r\n</rdf:RDF> \r\n"
+
+///|
+let _embed_test001_nt_8 : String =
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/Book> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/terms#Book> .
+  #|<http://example.org/Book> <http://example.org/terms#title> "Dogs in Hats" .
+  #|
+
+///|
+let _embed_test001_rdf_8 : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: A node element that does not use rdf:Description creates a type.
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:ex="http://example.org/terms#">
+  #|
+  #|  <ex:Book rdf:about="http://example.org/Book">
+  #|    <ex:title>Dogs in Hats</ex:title>
+  #|  </ex:Book>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_001_nt : String =
+  #|# Empty - no triples are generated
+  #|
+
+///|
+let _embed_test_002_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Seq> .
+  #|
+
+///|
+let _embed_test_003_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag> .
+  #|
+
+///|
+let _embed_test_004_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Alt> .
+  #|
+
+///|
+let _embed_test_005_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|
+
+///|
+let _embed_test_006_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> .
+  #|
+
+///|
+let _embed_test_007_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> .
+  #|
+
+///|
+let _embed_test_008_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> .
+  #|
+
+///|
+let _embed_test_009_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> .
+  #|
+
+///|
+let _embed_test_010_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> .
+  #|
+
+///|
+let _embed_test_011_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> .
+  #|
+
+///|
+let _embed_test_012_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> .
+  #|
+
+///|
+let _embed_test_013_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> .
+  #|
+
+///|
+let _embed_test_014_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> .
+  #|
+
+///|
+let _embed_test_015_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> .
+  #|
+
+///|
+let _embed_test_016_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+  #|
+
+///|
+let _embed_test_017_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Seq> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_018_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_019_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Alt> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_020_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_021_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_022_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_023_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_024_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_025_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_026_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_027_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_028_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_029_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_030_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_031_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_test_032_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Seq> "string" .
+  #|
+
+///|
+let _embed_test_033_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag> "string" .
+  #|
+
+///|
+let _embed_test_034_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Alt> "string" .
+  #|
+
+///|
+let _embed_test_035_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> "string" .
+  #|
+
+///|
+let _embed_test_036_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> "string" .
+  #|
+
+///|
+let _embed_test_037_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#List> "string" .
+  #|
+
+///|
+let _embed_warn_001_nt : String =
+  #|<http://example.org/node> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#foo> .
+  #|
+
+///|
+let _embed_warn_002_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#foo> <http://example.org/node2> .
+  #|
+
+///|
+let _embed_warn_003_nt : String =
+  #|<http://example.org/node1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#foo> "string" .
+  #|
+
+///|
+let _embed_test_001_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Description is allowed as a node element name.
+  #|
+  #|  $Id: test-001.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_002_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Seq is allowed as a node element name.
+  #|
+  #|  $Id: test-002.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Seq rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_003_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Bag is allowed as a node element name.
+  #|
+  #|  $Id: test-003.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Bag rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_004_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Alt is allowed as a node element name.
+  #|
+  #|  $Id: test-004.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Alt rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_005_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Statement is allowed as a node element name.
+  #|
+  #|  $Id: test-005.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Statement rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_006_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Property is allowed as a node element name.
+  #|
+  #|  $Id: test-006.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Property rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_007_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    List is allowed as a node element name.
+  #|
+  #|  $Id: test-007.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:List rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_008_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    subject is allowed as a node element name.
+  #|
+  #|  $Id: test-008.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:subject rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_009_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    predicate is allowed as a node element name.
+  #|
+  #|  $Id: test-009.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:predicate rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_010_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    object is allowed as a node element name.
+  #|
+  #|  $Id: test-010.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:object rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_011_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    type is allowed as a node element name.
+  #|
+  #|  $Id: test-011.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:type rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_012_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    value is allowed as a node element name.
+  #|
+  #|  $Id: test-012.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:value rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_013_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    first is allowed as a node element name.
+  #|
+  #|  $Id: test-013.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:first rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_014_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    rest is allowed as a node element name.
+  #|
+  #|  $Id: test-014.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:rest rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_015_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    _1 is allowed as a node element name.
+  #|
+  #|  $Id: test-015.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:_1 rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_016_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    nil is allowed as a node element name.
+  #|
+  #|  $Id: test-016.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:nil rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_017_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Seq is allowed as a property element name.
+  #|
+  #|  $Id: test-017.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:Seq rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_018_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Bag is allowed as a property element name.
+  #|
+  #|  $Id: test-018.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:Bag rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_019_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Alt is allowed as a property element name.
+  #|
+  #|  $Id: test-019.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:Alt rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_020_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Statement is allowed as a property element name.
+  #|
+  #|  $Id: test-020.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:Statement rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_021_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Property is allowed as a property element name.
+  #|
+  #|  $Id: test-021.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:Property rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_022_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    List is allowed as a property element name.
+  #|
+  #|  $Id: test-022.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:List rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_023_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    subject is allowed as a property element name.
+  #|
+  #|  $Id: test-023.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:subject rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_024_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    predicate is allowed as a property element name.
+  #|
+  #|  $Id: test-024.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:predicate rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_025_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    object is allowed as a property element name.
+  #|
+  #|  $Id: test-025.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:object rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_026_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    type is allowed as a property element name.
+  #|
+  #|  $Id: test-026.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:type rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_027_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    value is allowed as a property element name.
+  #|
+  #|  $Id: test-027.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:value rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_028_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    first is allowed as a property element name.
+  #|
+  #|  $Id: test-028.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:first rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_029_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    rest is allowed as a property element name.
+  #|
+  #|  $Id: test-029.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:rest rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_030_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    _1 is allowed as a property element name.
+  #|
+  #|  $Id: test-030.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:_1 rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_031_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    li is allowed as a property element name.
+  #|
+  #|  $Id: test-031.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:li rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_032_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Seq is allowed as a property attribute name.
+  #|
+  #|  $Id: test-032.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1"
+  #|    rdf:Seq="string" />
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_033_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Bag is allowed as a property attribute name.
+  #|
+  #|  $Id: test-033.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1"
+  #|    rdf:Bag="string" />
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_034_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Alt is allowed as a property attribute name.
+  #|
+  #|  $Id: test-034.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1"
+  #|    rdf:Alt="string" />
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_035_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Statement is allowed as a property attribute name.
+  #|
+  #|  $Id: test-035.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1"
+  #|    rdf:Statement="string" />
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_036_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Property is allowed as a property attribute name.
+  #|
+  #|  $Id: test-036.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1"
+  #|    rdf:Property="string" />
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test_037_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    List is allowed as a property attribute name.
+  #|
+  #|  $Id: test-037.rdf,v 1.2 2002/08/07 13:17:50 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1"
+  #|    rdf:List="string" />
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_warn_001_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    foo is allowed with warnings as a node element name.
+  #|
+  #|  $Id: warn-001.rdf,v 1.2 2002/08/07 13:17:51 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:foo rdf:about="http://example.org/node"/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_warn_002_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    foo is allowed with warnings as a property element name.
+  #|
+  #|  $Id: warn-002.rdf,v 1.2 2002/08/07 13:17:51 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:foo rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_warn_003_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    foo is allowed with warnings as a property attribute name.
+  #|
+  #|  $Id: warn-003.rdf,v 1.2 2002/08/07 13:17:51 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1"
+  #|    rdf:foo="string" />
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_001_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    RDF is forbidden as a node element name.
+  #|
+  #|  $Id: error-001.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:RDF/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_002_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    ID is forbidden as a node element name.
+  #|
+  #|  $Id: error-002.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:ID/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_003_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    about is forbidden as a node element name.
+  #|
+  #|  $Id: error-003.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:about/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_004_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    bagID is forbidden as a node element name.
+  #|
+  #|  $Id: error-004.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:bagID/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_005_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    parseType is forbidden as a node element name.
+  #|
+  #|  $Id: error-005.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:parseType/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_006_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    resource is forbidden as a node element name.
+  #|
+  #|  $Id: error-006.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:resource/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_007_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    nodeID is forbidden as a node element name.
+  #|
+  #|  $Id: error-007.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:nodeID/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_008_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    li is forbidden as a node element name.
+  #|
+  #|  $Id: error-008.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:li/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_009_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    aboutEach is forbidden as a node element name.
+  #|
+  #|  $Id: error-009.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:aboutEach/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_010_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    aboutEachPrefix is forbidden as a node element name.
+  #|
+  #|  $Id: error-010.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:aboutEachPrefix/>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_011_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    Description is forbidden as a property element name.
+  #|
+  #|  $Id: error-011.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:Description rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_012_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    RDF is forbidden as a property element name.
+  #|
+  #|  $Id: error-012.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:RDF rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_013_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    ID is forbidden as a property element name.
+  #|
+  #|  $Id: error-013.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:ID rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_014_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    about is forbidden as a property element name.
+  #|
+  #|  $Id: error-014.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:about rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_015_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    bagID is forbidden as a property element name.
+  #|
+  #|  $Id: error-015.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:bagID rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_016_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    parseType is forbidden as a property element name.
+  #|
+  #|  $Id: error-016.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:parseType rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_017_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    resource is forbidden as a property element name.
+  #|
+  #|  $Id: error-017.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:resource rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_018_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    nodeID is forbidden as a property element name.
+  #|
+  #|  $Id: error-018.rdf,v 1.2 2002/08/07 13:17:48 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:nodeID rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_019_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    aboutEach is forbidden as a property element name.
+  #|
+  #|  $Id: error-019.rdf,v 1.2 2002/08/07 13:17:49 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:aboutEach rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error_020_rdf : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdfms-rdf-names-use
+  #|    Illegal or unusual use of names from the RDF namespace
+  #|
+  #|  Description: 
+  #|    aboutEachPrefix is forbidden as a property element name.
+  #|
+  #|  $Id: error-020.rdf,v 1.2 2002/08/07 13:17:49 dbeckett2 Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Description rdf:about="http://example.org/node1">
+  #|    <rdf:aboutEachPrefix rdf:resource="http://example.org/node2"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_9 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2002/04/29 10:35:03 jgrant Exp $
+  #|# 
+  #|#####################################################################
+  #|_:a <http://example.org/named> "D\u00FCrst" .
+  #|<http://www.w3.org/TR/2002/WD-charmod-20020220> <http://example.org/Creator> _:a .
+  #|
+
+///|
+let _embed_test001_rdf_9 : String =
+  #|<?xml version="1.0" encoding="utf-8"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Issue: rdf-charmod-literals
+  #|
+  #|  Description: Legal NFC character sequence in the literal.
+  #|
+  #|    White test case from
+  #|     http://lists.w3.org/Archives/Public/w3c-rdfcore-wg/2002Apr/0016.html
+  #|
+  #|  $Id: test001.rdf,v 1.1 2002/04/29 10:35:03 jgrant Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|   <!-- Dürst registers himself as a creator of the Charmod WD. -->
+  #|
+  #|   <rdf:Description rdf:about="http://www.w3.org/TR/2002/WD-charmod-20020220">
+  #|
+  #|   <!-- The ü below is a single character #xFC in NFC
+  #|        (encoded as two UTF-8 octets #xC3 #xBC)  -->
+  #|      <eg:Creator eg:named="Dürst"/>
+  #|
+  #|   </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_10 : String = "# Copyright World Wide Web Consortium, (Massachusetts Institute of\r\n# Technology, Institut National de Recherche en Informatique et en\r\n# Automatique, Keio University).\r\n#\r\n# All Rights Reserved.\r\n#\r\n# Please see the full Copyright clause at\r\n# <http://www.w3.org/Consortium/Legal/copyright-software.html>\r\n#\r\n# $Id: test001.nt,v 1.5 2001/10/17 08:19:32 josderoo Exp $\r\n##################################################################\r\n\r\n<http://example.org/bar> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> .\r\n<http://example.org/bar> <http://www.w3.org/2000/01/rdf-schema#domain> <http://example.org/Domain1> .\r\n<http://example.org/bar> <http://www.w3.org/2000/01/rdf-schema#domain> <http://example.org/Domain2> .\r\n    \r\n"
+
+///|
+let _embed_test002_nt_6 : String = "# Copyright World Wide Web Consortium, (Massachusetts Institute of\r\n# Technology, Institut National de Recherche en Informatique et en\r\n# Automatique, Keio University).\r\n#\r\n# All Rights Reserved.\r\n#\r\n# Please see the full Copyright clause at\r\n# <http://www.w3.org/Consortium/Legal/copyright-software.html>\r\n#\r\n# $Id: test002.nt,v 1.5 2001/10/17 08:21:13 josderoo Exp $\r\n##################################################################\r\n\r\n<http://example.org/bar> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> .\r\n<http://example.org/bar> <http://www.w3.org/2000/01/rdf-schema#range> <http://example.org/Range1> .\r\n<http://example.org/bar> <http://www.w3.org/2000/01/rdf-schema#range> <http://example.org/Range2> .\r\n\r\n"
+
+///|
+let _embed_test001_rdf_10 : String = "<?xml version=\"1.0\"?>\r\n<!--\r\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\r\n  Technology, Institut National de Recherche en Informatique et en\r\n  Automatique, Keio University).\r\n \r\n  All Rights Reserved.\r\n \r\n  Please see the full Copyright clause at\r\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\r\n\r\n  Description: a RDF Property may have more than one domain property\r\n\r\n  Related issue:\r\n\r\n    http://www.w3.org/2000/03/rdf-tracking/#rdfs-domain-and-range\r\n\r\n  $Id$\r\n-->\r\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:rdfs=\"http://www.w3.org/2000/01/rdf-schema#\">\r\n\r\n  <rdf:Property rdf:about=\"http://example.org/bar\">\r\n    <rdfs:domain rdf:resource=\"http://example.org/Domain1\"/>\r\n    <rdfs:domain rdf:resource=\"http://example.org/Domain2\"/>\r\n  </rdf:Property>\r\n\r\n</rdf:RDF>\r\n"
+
+///|
+let _embed_test002_rdf_6 : String = "<?xml version=\"1.0\"?>\r\n<!--\r\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\r\n  Technology, Institut National de Recherche en Informatique et en\r\n  Automatique, Keio University).\r\n \r\n  All Rights Reserved.\r\n \r\n  Please see the full Copyright clause at\r\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\r\n\r\n  Description: a RDF property may have more than one range property.\r\n\r\n  Related issue:\r\n\r\n    http://www.w3.org/2000/03/rdf-tracking/#rdfs-domain-and-range\r\n\r\n  $Id$\r\n-->\r\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:rdfs=\"http://www.w3.org/2000/01/rdf-schema#\">\r\n\r\n  <rdf:Property rdf:about=\"http://example.org/bar\">\r\n    <rdfs:range rdf:resource=\"http://example.org/Range1\"/>\r\n    <rdfs:range rdf:resource=\"http://example.org/Range2\"/>\r\n  </rdf:Property>\r\n\r\n</rdf:RDF>\r\n"
+
+///|
+let _embed_test001_nt_11 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2002/03/29 15:09:58 bmcbride Exp $
+  #|#
+  #|# Input file for a serialization test
+  #|# 
+  #|#####################################################################
+  #|_:a <http://example.org/property> "10" .
+  #|
+  #|
+
+///|
+let _embed_test001_rdf_11 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|$Id: test001.rdf,v 1.1 2002/03/29 15:09:58 bmcbride Exp $
+  #|-->
+  #|<!--
+  #|
+  #| Description:
+  #|
+  #| Demonstrates the Recommended partitioning of a URI into a namespace
+  #| part and a localname part
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|<rdf:Description>
+  #|  <eg:property>10</eg:property>
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test0001_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0001.nt,v 1.2 2001/09/06 21:07:19 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/resource1/> <http://example.org/property> "bar" .
+  #|
+
+///|
+let _embed_test0003_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0003.nt,v 1.2 2001/09/06 21:07:19 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/resource1/> <http://example.org/property> <http://example.org/resource2/> .
+  #|
+
+///|
+let _embed_test0004_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0004.nt,v 1.3 2001/10/04 16:01:45 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0004.rdf#foo> <http://example.org/property> "bar" .
+  #|
+
+///|
+let _embed_test0005_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0005.nt,v 1.2 2001/09/06 21:07:19 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/resource1/> <http://example.org/property> _:genid .
+  #|_:genid <http://example.org/property2> "bar" .
+  #|
+
+///|
+let _embed_test0006_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0006.nt,v 1.2 2001/09/06 21:07:19 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/resource/> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/class/> .
+  #|
+
+///|
+let _embed_test0009_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0009.nt,v 1.2 2001/09/06 21:07:19 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/resource/> <http://example.org/property> "bar" .
+  #|
+
+///|
+let _embed_test0010_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0010.nt,v 1.2 2001/09/06 21:07:19 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/resource/> <http://example.org/property> "bar" .
+  #|
+
+///|
+let _embed_test0011_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0011.nt,v 1.3 2001/10/04 16:01:45 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0011.rdf#container> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Seq> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0011.rdf#container> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "bar" .
+  #|
+
+///|
+let _embed_test0012_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0012.nt,v 1.3 2001/10/04 16:01:45 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0012.rdf#container> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0012.rdf#container> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "bar" .
+  #|
+
+///|
+let _embed_test0013_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0013.nt,v 1.3 2001/10/04 16:01:45 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0013.rdf#container> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Alt> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0013.rdf#container> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "bar" .
+  #|
+
+///|
+let _embed_test0014_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test0014.nt,v 1.3 2001/10/04 16:01:45 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0014.rdf#container> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Seq> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0014.rdf#container> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "bar" .
+  #|
+
+///|
+let _embed_test0001_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0001.rdf,v 1.3 2001/10/18 21:04:11 barstow Exp $
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  List of RDF attributes that are required to have an rdf: prefix
+  #|    about 
+  #|    ID type resource parseType 
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Test rdf:about attribute - expect 1 triple -->
+  #|
+  #|  <!-- 6.3 description, part 2; 6.7 aboutAttr -->
+  #|  <rdf:Description rdf:about="http://example.org/resource1/">
+  #|    <eg:property>bar</eg:property>
+  #|  </rdf:Description>
+  #|   
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test0003_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0003.rdf,v 1.3 2001/10/18 21:04:11 barstow Exp $
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  List of RDF attributes that are required to have an rdf: prefix
+  #|    about 
+  #|    ID type resource parseType 
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Test rdf:resource - expect 1 triple -->
+  #|
+  #|  <!-- 6.3 description, part 2 -->
+  #|  <rdf:Description rdf:about="http://example.org/resource1/">
+  #|    <!-- 6.12 propertyElt part 4; 6.16 idRefAttr; 6.18 resourceAttr -->
+  #|    <eg:property rdf:resource="http://example.org/resource2/"/>
+  #|   
+  #| </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test0004_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0004.rdf,v 1.3 2001/10/18 21:04:11 barstow Exp $
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  List of RDF attributes that are required to have an rdf: prefix
+  #|    about 
+  #|    ID type resource parseType 
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Test rdf:ID - expect 1 triple  -->
+  #|
+  #|  <!-- 6.3 description, part 2; 6.5 idAboutAttr; 6.6 idAttr -->
+  #|  <rdf:Description rdf:ID="foo">
+  #|    <eg:property>bar</eg:property>
+  #|  </rdf:Description>
+  #|  
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test0005_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0005.rdf,v 1.3 2001/10/18 21:04:11 barstow Exp $
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  List of RDF attributes that are required to have an rdf: prefix
+  #|    about 
+  #|    ID type resource parseType 
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Test rdf:parseType - expect 2 triples -->
+  #|
+  #|  <!-- 6.3 description, part 2; 6.5 idAboutAttr; 6.7 aboutAbout -->
+  #|  <rdf:Description rdf:about="http://example.org/resource1/">
+  #|
+  #|    <!-- 6.12 propertyElt, part 3; 6.33 parseResource -->
+  #|    <eg:property rdf:parseType="Resource">
+  #|
+  #|       <!-- 6.12 propertyElt, part 1 -->
+  #|       <eg:property2>bar</eg:property2>
+  #|    </eg:property>
+  #|  </rdf:Description>
+  #|  
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test0006_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0006.rdf,v 1.3 2001/10/18 21:04:11 barstow Exp $
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  List of RDF attributes that are required to have an rdf: prefix
+  #|    about 
+  #|    ID type resource parseType 
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Test rdf:type attribute - expect 1 triple -->
+  #|
+  #|  <!-- 6.3 description, part 1; 6.10 propAttr, part 1; 6.11 typeAttr -->
+  #|  <rdf:Description rdf:about="http://example.org/resource/"
+  #|                   rdf:type="http://example.org/class/"/>
+  #|  
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test0009_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0009.rdf,v 1.2 2001/09/06 21:23:35 barstow Exp $
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  Namespace qualification MUST be used for all property attributes.
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Test namespace-qualified property attribute - expect 1 triple -->
+  #|
+  #|  <!-- 6.3 description, part 1; 6.10 propAttr; 6.14 propName; 6.19 Qname -->
+  #|
+  #|  <rdf:Description rdf:about="http://example.org/resource/" eg:property="bar" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test0010_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0010.rdf,v 1.2 2001/09/06 21:23:35 barstow Exp $
+  #|-->
+  #|<RDF xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:eg="http://example.org/">
+  #|
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|  default XML element namespace is defined with an
+  #|  xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Testing outer bare RDF element (using default namespace) -->
+  #|
+  #|  <!-- Testing bare Description element (using default namespace) 
+  #|       - expect 1 triple -->
+  #|
+  #|  <!-- 6.3 description, part 1; 6.10 propAttr; 6.14 propName; 6.19 Qname -->
+  #|
+  #|  <Description rdf:about="http://example.org/resource/" eg:property="bar" />
+  #|
+  #|</RDF>
+  #|
+
+///|
+let _embed_test0011_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0011.rdf,v 1.2 2001/09/06 21:23:35 barstow Exp $
+  #|-->
+  #|<RDF xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:eg="http://example.org/">
+  #|
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|  default XML element namespace is defined with an
+  #|  xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Testing outer bare RDF element (using default namespace) -->
+  #|
+  #|  <!-- Testing bare Seq element (using default namespace)
+  #|       - expect 2 triples  -->
+  #|
+  #|  <!-- 6.2 obj; 6.4 container; 6.25 sequence, part 1; idAttr; --> 
+  #|  <Seq rdf:ID="container">
+  #|    <!-- 6.28 member; 6.29 inlineItem, part 1 -->
+  #|    <rdf:li>bar</rdf:li>
+  #|  </Seq>
+  #|
+  #|</RDF>
+  #|
+
+///|
+let _embed_test0012_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0012.rdf,v 1.2 2001/09/06 21:23:35 barstow Exp $
+  #|-->
+  #|<RDF xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:eg="http://example.org/">
+  #|
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|  default XML element namespace is defined with an
+  #|  xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Testing outer bare RDF element (using default namespace) -->
+  #|
+  #|  <!-- Testing bare Bag element (using default namespace)
+  #|       - expect 2 triples  -->
+  #|
+  #|  <!-- 6.2 obj; 6.4 container; 6.26 bag, part 1; idAttr; --> 
+  #|  <Bag rdf:ID="container">
+  #|    <!-- 6.28 member; 6.29 inlineItem, part 1 -->
+  #|    <rdf:li>bar</rdf:li>
+  #|  </Bag>
+  #|
+  #|</RDF>
+  #|
+
+///|
+let _embed_test0013_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0013.rdf,v 1.2 2001/09/06 21:23:35 barstow Exp $
+  #|-->
+  #|<RDF xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:eg="http://example.org/">
+  #|
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|  default XML element namespace is defined with an
+  #|  xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Testing outer bare RDF element (using default namespace) -->
+  #|
+  #|  <!-- Testing bare Alt element (using default namespace)
+  #|       - expect 2 triples  -->
+  #|
+  #|  <!-- 6.2 obj; 6.4 container; 6.27 alternative, part 1; idAttr; --> 
+  #|  <Alt rdf:ID="container">
+  #|    <!-- 6.28 member; 6.29 inlineItem, part 1 -->
+  #|    <rdf:li>bar</rdf:li>
+  #|  </Alt>
+  #|
+  #|</RDF>
+  #|
+
+///|
+let _embed_test0014_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test0014.rdf,v 1.2 2001/09/06 21:23:35 barstow Exp $
+  #|-->
+  #|<RDF xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|     xmlns:eg="http://example.org/">
+  #|
+  #| <!-- 
+  #|  Test case for
+  #|  Issue http://www.w3.org/2000/03/rdf-tracking/#rdf-ns-prefix-confusion
+  #|
+  #|  Non-prefixed RDF elements (NOT attributes) are allowed when a
+  #|  default XML element namespace is defined with an
+  #|  xmlns="http://www.w3.org/1999/02/22-rdf-syntax-ns#" attribute.
+  #|
+  #|  Dave Beckett - http://purl.org/net/dajobe/
+  #|
+  #| -->
+  #|
+  #|  <!-- Testing outer bare RDF element (using default namespace) -->
+  #|
+  #|  <!-- Testing bare Seq element (using default namespace) -->
+  #|
+  #|  <!-- Testing bare li element (using default namespace) 
+  #|       - expect 2 triples -->
+  #|
+  #|  <!-- 6.2 obj; 6.4 container; 6.25 sequence, part 1; idAttr; --> 
+  #|  <Seq rdf:ID="container">
+  #|    <!-- 6.28 member; 6.29 inlineItem, part 1 -->
+  #|    <li>bar</li>
+  #|  </Seq>
+  #|
+  #|</RDF>
+  #|
+
+///|
+let _embed_test001_nt_12 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2002/07/30 09:46:05 jcarroll Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j0 <http://example.org/property> _:j0 .
+  #|
+
+///|
+let _embed_test002_nt_7 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test002.nt,v 1.1 2002/07/30 09:46:05 jcarroll Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j0A <http://example.org/property1> _:j0A .
+  #|_:j2 <http://example.org/property2> _:j1B .
+  #|_:j1B <http://example.org/property3> _:j0A .
+  #|
+  #|
+  #|
+  #|
+
+///|
+let _embed_test003_nt_3 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test003.nt,v 1.2 2003/07/24 15:51:06 jcarroll Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j0A <http://example.org/property1> "value" .
+  #|
+  #|
+  #|
+  #|
+
+///|
+let _embed_test004_nt_3 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test004.nt,v 1.1 2002/07/30 09:46:05 jcarroll Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j0 <http://example.org/property1> _:j1A .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test004.rdf#reify>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test004.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> _:j0 .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test004.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/property1> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test004.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> _:j1A .
+  #|_:j2 <http://example.org/property2> _:j1A .
+  #|
+  #|
+  #|
+
+///|
+let _embed_test001_rdf_12 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  rdf:nodeID can be used to label a blank node.
+  #|  $Id: test001.rdf,v 1.1 2002/07/30 09:46:05 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description rdf:nodeID="a">
+  #|   <eg:property rdf:nodeID="a" />
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test002_rdf_7 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  rdf:nodeID can be used to label a blank node.
+  #|  These have file scope and are distinct from any
+  #|  unlabelled blank nodes.
+  #|  $Id: test002.rdf,v 1.1 2002/07/30 09:46:05 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description rdf:nodeID="a">
+  #|   <eg:property1 rdf:nodeID="a" />
+  #| </rdf:Description>
+  #| <rdf:Description>
+  #|   <eg:property2>
+  #|<!-- Note the rdf:nodeID="b" is redundant. -->
+  #|      <rdf:Description rdf:nodeID="b">
+  #|            <eg:property3 rdf:nodeID="a" />
+  #|      </rdf:Description>
+  #|   </eg:property2>
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test003_rdf_3 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  On an rdf:Description or typed node rdf:nodeID behaves
+  #|  similarly to an rdf:about.
+  #|  $Id: test003.rdf,v 1.2 2003/07/24 15:51:06 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <!-- In this example the rdf:nodeID is redundant. -->
+  #| <rdf:Description rdf:nodeID="a" eg:property1="value" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test004_rdf_3 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  On a property element rdf:nodeID behaves
+  #|  similarly to rdf:resource.
+  #|  $Id: test004.rdf,v 1.1 2002/07/30 09:46:05 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <!-- The rdf:nodeID allows two references to the same node
+  #|      as an object of triples in the graph. -->
+  #| <rdf:Description >
+  #|   <eg:property1 rdf:ID="reify" rdf:nodeID="a" />
+  #| </rdf:Description>
+  #|
+  #| <rdf:Description>
+  #|   <eg:property2 rdf:nodeID="a"/>
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error001_rdf_3 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:nodeID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error001.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|
+  #| <rdf:Description rdf:nodeID='333-555-666' />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error002_rdf_3 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:nodeID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error002.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|
+  #| <rdf:Description rdf:nodeID="_:bnode" />
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error003_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  The value of rdf:nodeID must match the XML Name production,
+  #|  (as modified by XML Namespaces). 
+  #|  $Id: error003.rdf,v 1.1 2002/07/30 09:45:51 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description>
+  #|   <eg:prop rdf:nodeID="q:name" />
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error004_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  Cannot have rdf:nodeID and rdf:ID.
+  #|  $Id: error004.rdf,v 1.1 2002/08/03 05:32:32 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|
+  #| <rdf:Description rdf:nodeID='a' rdf:ID='b'/>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error005_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  Cannot have rdf:nodeID and rdf:about
+  #|  $Id: error005.rdf,v 1.1 2002/08/03 05:32:32 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|
+  #| <rdf:Description rdf:nodeID="a" rdf:about="http://example.org/"/>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error006_rdf_2 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #|  Cannot have rdf:nodeID and rdf:resource.
+  #|  $Id: error006.rdf,v 1.1 2002/08/03 05:32:31 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description>
+  #|   <eg:prop rdf:nodeID="a" rdf:resource="http://www.example.org/" />
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_13 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.2 2003/07/24 15:51:04 jcarroll Exp $
+  #|#
+  #|#####################################################################
+  #|<http://example.org/eg#eric> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> _:a0 .
+  #|_:a0 <http://example.org/eg#intersectionOf> _:a1 .
+  #|_:a1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <http://example.org/eg#Person> .
+  #|_:a1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:a2 .
+  #|_:a2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <http://example.org/eg#Male> .
+  #|_:a2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+  #|
+
+///|
+let _embed_test002_nt_8 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|#####################################################################
+  #|<http://example.org/eg#eric> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> _:a0 .
+  #|_:a0 <http://example.org/eg#intersectionOf> _:a1 .
+  #|<http://example.com/#reif> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> _:a0 .
+  #|<http://example.com/#reif> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/eg#intersectionOf> .
+  #|<http://example.com/#reif> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> _:a1 .
+  #|<http://example.com/#reif> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|_:a1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <http://example.org/eg#Person> .
+  #|_:a1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:a2 .
+  #|_:a2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <http://example.org/eg#Male> .
+  #|_:a2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+  #|
+
+///|
+let _embed_test001_rdf_13 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: rdf:parseType="Collection" is parsed like the
+  #|             nonstandard daml:collection.
+  #|  Author: Jos De Roo (test case), Jeremy Carroll (comment)
+  #|
+  #|  $Id: test001.rdf,v 1.1 2002/09/17 19:03:20 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF
+  #|    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|    xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+  #|    xmlns:eg="http://example.org/eg#">
+  #|
+  #|    <rdf:Description rdf:about="http://example.org/eg#eric">
+  #|        <rdf:type rdf:parseType="Resource">
+  #|            <eg:intersectionOf rdf:parseType="Collection">
+  #|                <rdf:Description rdf:about="http://example.org/eg#Person"/>
+  #|                <rdf:Description rdf:about="http://example.org/eg#Male"/>
+  #|            </eg:intersectionOf>
+  #|        </rdf:type>
+  #|    </rdf:Description>
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test002_rdf_8 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: rdf:parseType="Collection" and rdf:ID
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF
+  #|    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|    xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+  #|    xmlns:eg="http://example.org/eg#"
+  #|    xml:base="http://example.com/">
+  #|
+  #|    <rdf:Description rdf:about="http://example.org/eg#eric">
+  #|        <rdf:type rdf:parseType="Resource">
+  #|            <eg:intersectionOf rdf:ID="reif" rdf:parseType="Collection">
+  #|                <rdf:Description rdf:about="http://example.org/eg#Person"/>
+  #|                <rdf:Description rdf:about="http://example.org/eg#Male"/>
+  #|            </eg:intersectionOf>
+  #|        </rdf:type>
+  #|    </rdf:Description>
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test001_nt_14 : String =
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2003/10/08 13:00:58 jgrant Exp $
+  #|# 
+  #|#####################################################################
+  #|_:a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/terms#Book> .
+  #|_:a <http://example.org/terms#title> "Dogs in Hats" .
+  #|
+  #|
+
+///|
+let _embed_test001_rdf_14 : String =
+  #|<?xml version="1.0" encoding="utf-8"?>
+  #|<!--
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: the rdf:RDF element is no longer mandatory.
+  #|
+  #|  $Id: test001.rdf,v 1.1 2003/10/08 13:00:58 jgrant Exp $
+  #|
+  #|-->
+  #|
+  #|<Book xmlns="http://example.org/terms#">
+  #|  <title>Dogs in Hats</title>
+  #|</Book>
+  #|
+
+///|
+let _embed_test001_nt_15 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.3 2002/04/05 11:32:03 bmcbride Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/> <http://example.org#prop> "10" .
+  #|
+  #|
+
+///|
+let _embed_test002_nt_9 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/b> <http://example.org/prop> <http://example.org/c> .
+  #|<http://example.com/#reify2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://example.org/b> .
+  #|<http://example.com/#reify2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/prop> .
+  #|<http://example.com/#reify2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> <http://example.org/c> .
+  #|<http://example.com/#reify2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<http://example.org/a> <http://example.org/prop> <http://example.org/b> .
+  #|<http://example.com/#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://example.org/a> .
+  #|<http://example.com/#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/prop> .
+  #|<http://example.com/#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> <http://example.org/b> .
+  #|<http://example.com/#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|
+
+///|
+let _embed_test001_rdf_15 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|$Id: test001.rdf,v 1.3 2002/04/05 11:32:03 bmcbride Exp $
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-reification-required/test001.rdf
+  #|
+  #| Description:
+  #|
+  #| A parser is not required to generate a bag of reified statements for all
+  #| description elements.
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org#">
+  #|  <rdf:Description rdf:about="http://example.org/" eg:prop="10"/>
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test002_rdf_9 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|-->
+  #|<!--
+  #|
+  #| Description:
+  #|
+  #| A parser must generate inside of other reifications.
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #| xmlns:eg="http://example.org/"
+  #| xml:base="http://example.com/">
+  #|
+  #| <rdf:Description rdf:about="http://example.org/a">
+  #|   <eg:prop rdf:ID="reify">
+  #|     <rdf:Description rdf:about="http://example.org/b">
+  #|       <eg:prop rdf:ID="reify2" rdf:resource="http://example.org/c"/>
+  #|     </rdf:Description>
+  #|   </eg:prop>
+  #| </rdf:Description>
+  #|</rdf:RDF>
+
+///|
+let _embed_test001_nt_16 : String =
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2002/04/13 13:30:00 jgrant Exp $
+  #|##################################################################
+  #|
+  #|<http://example.org/thing> <http://example.org/schema#prop1> "blah" .
+  #|<http://example.org/thing> <http://example.org/schema#prop2> "more" .
+  #|
+  #|
+
+///|
+let _embed_test002_nt_10 : String =
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test002.nt,v 1.1 2002/04/13 13:30:00 jgrant Exp $
+  #|##################################################################
+  #|
+  #|<http://example.org/thing> <http://example.org/schema#prop1> "stuff" .
+  #|
+  #|
+
+///|
+let _embed_test001_rdf_16 : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: Test case for the proposal:
+  #|    Unrecognized attributes in the xml namespace should be ignored.
+  #|
+  #|  in http://lists.w3.org/Archives/Public/w3c-rdfcore-wg/2002Jan/0152.html
+  #|
+  #|
+  #|  Related issue:
+  #|
+  #|    NONE
+  #|
+  #|  $Id: test001.rdf,v 1.1 2002/04/13 13:30:00 jgrant Exp $
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:ex="http://example.org/schema#">
+  #|  <rdf:Description rdf:about="http://example.org/thing">
+  #|    <ex:prop1 xml:space="default">blah</ex:prop1>
+  #|    <ex:prop2 xml:foo="anything">more</ex:prop2>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test002_rdf_10 : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: Test case for the proposal:
+  #|    Unrecognized attributes in the xml namespace should be ignored.
+  #|
+  #|  in http://lists.w3.org/Archives/Public/w3c-rdfcore-wg/2002Jan/0152.html
+  #|
+  #|  Although here it is not testing something in the xml namespace; but
+  #|  showing that an attribute that XML reserves is ignored.
+  #|
+  #|  Related issue:
+  #|
+  #|    NONE
+  #|
+  #|  $Id: test002.rdf,v 1.1 2002/04/13 13:30:00 jgrant Exp $
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:ex="http://example.org/schema#">
+  #|  <rdf:Description rdf:about="http://example.org/thing">
+  #|    <ex:prop1 xmlnewthing="anything">stuff</ex:prop1>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test001_nt_17 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2002/05/08 13:37:09 jgrant Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag> .
+  #|<http://example.org/foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> <http://example.org/a> .
+  #|<http://example.org/foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> <http://example.org/b> .
+  #|
+  #|
+
+///|
+let _embed_test001_rdf_17 : String =
+  #|<?xml version="1.0"?>
+  #|<!-- 	Issue: rdfms-duplicate-member-props
+  #|        Test:  test001
+  #|        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdfms-duplicate-member-props/test001.rdf,v 1.1 2002/05/08 13:37:09 jgrant Exp $
+  #|
+  #|        Test case showing that duplicate rdf:_n properties are syntactically
+  #|        legal RDF.
+  #|
+  #|        http://lists.w3.org/Archives/Public/w3c-rdfcore-wg/2002May/0028.html
+  #|-->
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test001.rdf,v 1.1 2002/05/08 13:37:09 jgrant Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|  <rdf:Bag rdf:about="http://example.org/foo">
+  #|     <rdf:_1 rdf:resource="http://example.org/a" />
+  #|     <rdf:_1 rdf:resource="http://example.org/b" />
+  #|  </rdf:Bag>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_18 : String =
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2002/11/22 13:59:59 jcarroll Exp $
+  #|##################################################################
+  #|
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-xml-literal-namespaces/test001.rdf#John_Smith> <http://my.example.org/Name>  "\n      <html:h1 xmlns:html=\"http://NoHTML.example.org\">\n        <b xmlns=\"http://www.w3.org/1999/xhtml\">John</b>\n      </html:h1>\n   "^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|
+
+///|
+let _embed_test002_nt_11 : String =
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test002.nt,v 1.1 2002/11/22 13:59:59 jcarroll Exp $
+  #|##################################################################
+  #|
+  #|<http://mycorp.example.com/papers/NobelPaper1> <http://purl.org/metadata/dublin_core#Title> "\n    Ramifications of\n       <apply xmlns=\"http://www.w3.org/TR/REC-mathml\">\n      <power></power>\n      <apply>\n\t<plus></plus>\n\t<ci>a</ci>\n\t<ci>b</ci>\n      </apply>\n      <cn>2</cn>\n    </apply>\n    to World Peace\n  "^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|<http://mycorp.example.com/papers/NobelPaper1> <http://purl.org/metadata/dublin_core#Creator> "David Hume" . 
+  #|
+
+///|
+let _embed_test001_rdf_18 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: Visibly used namespaces must be included in XML
+  #|         Literal values. Treatment of namespaces that are not 
+  #|         visibly used (e.g. rdf: in this example) is implementation
+  #|         dependent. Based on example from Issues List.
+  #|
+  #|
+  #|  $Id: test001.rdf,v 1.2 2002/11/22 13:52:15 jcarroll Exp $
+  #|
+  #|-->
+  #|<rdf:RDF xmlns="http://www.w3.org/1999/xhtml"
+  #|   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|   xmlns:html="http://NoHTML.example.org"
+  #|   xmlns:my="http://my.example.org/">
+  #|   <rdf:Description rdf:ID="John_Smith">
+  #|    <my:Name rdf:parseType="Literal">
+  #|      <html:h1>
+  #|        <b>John</b>
+  #|      </html:h1>
+  #|   </my:Name>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test002_rdf_11 : String =
+  #|<?xml version="1.0"?>
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: Visibly used namespaces must be included in XML
+  #|         Literal values. Treatment of namespaces that are not 
+  #|         visibly used (e.g. rdf: in this example) is implementation
+  #|         dependent. Example from Model & Syntax.
+  #|
+  #|
+  #|  $Id: test002.rdf,v 1.2 2002/11/22 13:59:59 jcarroll Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         >
+  #|
+  #|<rdf:Description
+  #|  xmlns:dc="http://purl.org/metadata/dublin_core#"
+  #|  xmlns="http://www.w3.org/TR/REC-mathml"
+  #|  rdf:about="http://mycorp.example.com/papers/NobelPaper1">
+  #|
+  #|  <dc:Title rdf:parseType="Literal">
+  #|    Ramifications of
+  #|       <apply>
+  #|      <power/>
+  #|      <apply>
+  #|	<plus/>
+  #|	<ci>a</ci>
+  #|	<ci>b</ci>
+  #|      </apply>
+  #|      <cn>2</cn>
+  #|    </apply>
+  #|    to World Peace
+  #|  </dc:Title>
+  #|  <dc:Creator>David Hume</dc:Creator>
+  #|</rdf:Description>
+  #|
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_19 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> <http://random.ioctl.org/#foo> .
+  #|
+
+///|
+let _embed_test002_nt_12 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> "" .
+  #|
+
+///|
+let _embed_test003_nt_4 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> ""^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|
+
+///|
+let _embed_test004_nt_4 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> _:a1 .
+  #|
+
+///|
+let _embed_test005_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> "" .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test005.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test005.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://random.ioctl.org/#bar> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test005.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://random.ioctl.org/#someProperty> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test005.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> "" .
+  #|
+
+///|
+let _embed_test006_nt_3 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> _:a1 .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test006.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test006.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://random.ioctl.org/#bar> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test006.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://random.ioctl.org/#someProperty> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test006.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> _:a1 .
+  #|
+
+///|
+let _embed_test007_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> <http://random.ioctl.org/#foo> .
+  #|
+
+///|
+let _embed_test008_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> "" .
+  #|
+
+///|
+let _embed_test009_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> ""^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|
+
+///|
+let _embed_test010_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> _:a1 .
+  #|
+
+///|
+let _embed_test011_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> "" .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test011.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test011.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://random.ioctl.org/#bar> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test011.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://random.ioctl.org/#someProperty> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test011.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> "" .
+  #|
+
+///|
+let _embed_test012_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> _:a1 .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test012.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test012.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://random.ioctl.org/#bar> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test012.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://random.ioctl.org/#someProperty> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test012.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> _:a1 .
+  #|
+
+///|
+let _embed_test013_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> <http://random.ioctl.org/#foo> .
+  #|<http://random.ioctl.org/#foo> <http://random.ioctl.org/#prop2> "baz" .
+  #|
+
+///|
+let _embed_test014_nt_2 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> _:a1 .
+  #|_:a1 <http://random.ioctl.org/#prop2> "baz" .
+  #|
+
+///|
+let _embed_test015_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> _:a1 .
+  #|_:a1 <http://random.ioctl.org/#prop2> "baz" .
+  #|
+
+///|
+let _embed_test016_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test016.nt,v 1.1 2002/07/26 04:26:56 jcarroll Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> <http://random.ioctl.org/#foo> .
+  #|
+
+///|
+let _embed_test017_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test017.nt,v 1.1 2002/07/26 04:26:56 jcarroll Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://random.ioctl.org/#bar> <http://random.ioctl.org/#someProperty> <http://random.ioctl.org/#foo> .
+  #|
+
+///|
+let _embed_test001_rdf_19 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test001.rdf
+  #|
+  #| Description:
+  #|
+  #| The rdf:resource attribute means that the value of this property element
+  #| is a resource.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:resource="http://random.ioctl.org/#foo" />
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test002_rdf_12 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test002.rdf
+  #|
+  #| Description:
+  #|
+  #| The basic case. An empty property element just gives an empty literal.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty />
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test003_rdf_4 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test003.rdf
+  #|
+  #| Description:
+  #|
+  #| An empty property element just gives an empty literal. Here we make the parseType
+  #| explicit.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:parseType="Literal"/>
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test004_rdf_4 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test004.rdf
+  #|
+  #| Description:
+  #|
+  #| If the parseType indicates the value is a resource, we must create one. With
+  #| no additional information, the resource is anonymous.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:parseType="Resource" />
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test005_rdf_2 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test005.rdf
+  #|
+  #| Description:
+  #|
+  #| An empty property element just gives an empty literal. We reify the statement
+  #| at the same time.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|   xmlns:random="http://random.ioctl.org/#">
+  #| 
+  #| <rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|   <random:someProperty rdf:ID="foo" />
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test006_rdf_3 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test006.rdf
+  #|
+  #| Description:
+  #|
+  #| Here the parseType indicates that we should create a resource. We also
+  #| reify the generated statement.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|   xmlns:random="http://random.ioctl.org/#">
+  #| 
+  #| <rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|   <random:someProperty rdf:ID="foo" rdf:parseType="Resource" />
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test007_rdf_2 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test007.rdf
+  #|
+  #| Description:
+  #|
+  #| As test001.rdf; this uses an explicit closing tag.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:resource="http://random.ioctl.org/#foo"></random:someProperty>
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test008_rdf_2 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test008.rdf
+  #|
+  #| Description:
+  #|
+  #| As test002.rdf; this uses an explicit closing tag.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty></random:someProperty>
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test009_rdf_2 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test009.rdf
+  #|
+  #| Description:
+  #|
+  #| As test003.rdf; this uses an explicit closing tag.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:parseType="Literal"></random:someProperty>
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test010_rdf_2 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test010.rdf
+  #|
+  #| Description:
+  #|
+  #| As test004.rdf; this uses an explicit closing tag.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:parseType="Resource"></random:someProperty>
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test011_rdf_2 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test011.rdf
+  #|
+  #| Description:
+  #|
+  #| As test005.rdf; this uses an explicit closing tag.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|   xmlns:random="http://random.ioctl.org/#">
+  #| 
+  #| <rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|   <random:someProperty rdf:ID="foo"></random:someProperty>
+  #| </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test012_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test012.rdf
+  #|
+  #| Description:
+  #|
+  #| As test006.rdf; this uses an explicit closing tag.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|   xmlns:random="http://random.ioctl.org/#">
+  #| 
+  #| <rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|   <random:someProperty rdf:ID="foo" rdf:parseType="Resource"></random:someProperty>
+  #| </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test013_rdf_2 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test013.rdf
+  #|
+  #| Description:
+  #|
+  #| Test of the last alternative for production [6.12],
+  #| interpreted according to RDFMS paragraphs 229-234:
+  #|http://lists.w3.org/Archives/Public/www-archive/2001Jun/att-0021/00-part#229
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #| 
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:resource="http://random.ioctl.org/#foo"
+  #|        random:prop2="baz" />
+  #|</rdf:Description>
+  #|</rdf:RDF>
+  #| 
+  #|
+
+///|
+let _embed_test014_rdf_2 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test014.rdf
+  #|
+  #| Description:
+  #|
+  #| Test of the last alternative for production [6.12],
+  #| interpreted according to RDFMS paragraphs 229-234:
+  #|http://lists.w3.org/Archives/Public/www-archive/2001Jun/att-0021/00-part#229
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #| 
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty random:prop2="baz" />
+  #|</rdf:Description>
+  #|</rdf:RDF>
+  #| 
+  #|
+
+///|
+let _embed_test015_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test015.rdf
+  #|
+  #| Description:
+  #|
+  #| Test of the last alternative for production [6.12],
+  #| interpreted according to RDFMS paragraphs 229-234:
+  #|http://lists.w3.org/Archives/Public/www-archive/2001Jun/att-0021/00-part#229
+  #| Here we have an explicit closing tag. This does not match any
+  #| of the productions in the original document, but is indistinguishable
+  #| from test014 as far as XML is concerned.
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #| 
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty random:prop2="baz"></random:someProperty>
+  #|</rdf:Description>
+  #|</rdf:RDF>
+  #| 
+  #|
+
+///|
+let _embed_test016_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test016.rdf,v 1.1 2002/07/26 04:26:56 jcarroll Exp $
+  #|-->
+  #|<!--
+  #|
+  #| Description:
+  #| Like test001.rdf but with a processing instruction 
+  #| as the only content of the otherwise empty element.
+  #|
+  #| Author: Jeremy Carroll
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:resource="http://random.ioctl.org/#foo"><?a 
+  #|       processing    instruction?></random:someProperty>
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_test017_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test017.rdf,v 1.1 2002/07/26 04:26:56 jcarroll Exp $
+  #|-->
+  #|<!--
+  #|
+  #| Description:
+  #| Like test001.rdf but with a comment 
+  #| as the only content of the otherwise empty element.
+  #|
+  #| Author: Jeremy Carroll
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:resource="http://random.ioctl.org/#foo"><!--
+  #|      A comment
+  #|
+  #| Even with a comment or a processing instruction within an empty
+  #| property element, it is still empty because an RDF Parser ignores
+  #| the processing instruction and comment nodes when not within an 
+  #| XML Literal.
+  #|
+  #|--></random:someProperty>
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+  #|
+
+///|
+let _embed_error001_rdf_4 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: error001.rdf,v 1.1 2001/09/10 14:31:48 barstow Exp $
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/error001.nrdf
+  #|
+  #| Description:
+  #|
+  #| This is not legal RDF; specifying an rdf:parseType of "Literal" and an
+  #| rdf:resource attribute at the same time is an error.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:parseType="Literal"
+  #|    rdf:resource="http://random.ioctl.org/#foo" />
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error002_rdf_4 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: error002.rdf,v 1.1 2001/09/10 14:33:09 barstow Exp $
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/error002.nrdf
+  #|
+  #| Description:
+  #|
+  #| This is not legal RDF; specifying an rdf:parseType of "Literal" and an
+  #| rdf:resource attribute at the same time is an error.
+  #|
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #|
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty rdf:parseType="Literal"
+  #|    rdf:resource="http://random.ioctl.org/#foo"></random:someProperty>
+  #|</rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error003_rdf_3 : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: error003.rdf,v 1.1 2001/09/10 14:33:52 barstow Exp $
+  #|-->
+  #|<!--
+  #|
+  #| Assumed base URI:
+  #|
+  #|https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/error003.nrdf
+  #|
+  #| Description:
+  #|
+  #| This is not legal RDF.
+  #| From the original RDFMS document, paragraphs 229-234 and production [6.12],
+  #| last clause: rdf:parseType="Literal" is forbidden here since we're
+  #| creating an additional resource node.
+  #|
+  #| See
+  #|http://lists.w3.org/Archives/Public/www-archive/2001Jun/att-0021/00-part#229
+  #| for details.
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|  xmlns:random="http://random.ioctl.org/#">
+  #| 
+  #|<rdf:Description rdf:about="http://random.ioctl.org/#bar">
+  #|  <random:someProperty random:prop2="baz" rdf:parseType="Literal" />
+  #|</rdf:Description>
+  #|</rdf:RDF>
+  #| 
+  #|
+
+///|
+let _embed_test001_nt_20 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.2 2001/10/10 13:10:05 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j0 <http://example.org/property> "property value" .
+  #|
+
+///|
+let _embed_test002_nt_13 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test002.nt,v 1.2 2001/10/10 13:10:05 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j0 <http://example.org/property> "property value" .
+  #|_:j0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/node> .
+  #|
+
+///|
+let _embed_test003_nt_5 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test003.nt,v 1.2 2001/10/10 13:10:05 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag> .
+  #|
+
+///|
+let _embed_test004_nt_5 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test004.nt,v 1.2 2001/10/10 13:10:05 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "some value" .
+  #|_:j0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Alt> .
+  #|
+
+///|
+let _embed_test005_nt_3 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test005.nt,v 1.2 2001/10/10 13:10:05 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Seq> .
+  #|
+
+///|
+let _embed_test001_rdf_20 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: a RDF Description with no ID or about attribute
+  #|   describes an un-named resource, aka a bNode.
+  #|
+  #|  Related issue:  
+  #|
+  #|   http://www.w3.org/2000/03/rdf-tracking/#rdfms-identity-anon-resources
+  #|
+  #|  Author: Art Barstow (barstow@w3.org)
+  #|
+  #|  $Id: test001.rdf,v 1.1 2001/10/10 12:54:15 barstow Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Description>
+  #|   <eg:property>property value</eg:property>
+  #| </rdf:Description>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test002_rdf_13 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: a RDF typedNode with no ID or about attribute
+  #|   describes an un-named resource, aka a bNode.
+  #|
+  #|  Related issue:  
+  #|
+  #|   http://www.w3.org/2000/03/rdf-tracking/#rdfms-identity-anon-resources
+  #|
+  #|  Author: Art Barstow (barstow@w3.org)
+  #|
+  #|  $Id: test002.rdf,v 1.1 2001/10/10 12:55:18 barstow Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <eg:node>
+  #|   <eg:property>property value</eg:property>
+  #| </eg:node>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test003_rdf_5 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: a RDF container (in this case a Bag) without an ID 
+  #|   attribute describes an un-named resource, aka a bNode.
+  #|
+  #|  Related issue:  
+  #|
+  #|   http://www.w3.org/2000/03/rdf-tracking/#rdfms-identity-anon-resources
+  #|
+  #|  Author: Art Barstow (barstow@w3.org)
+  #|
+  #|  $Id: test003.rdf,v 1.1 2001/10/10 13:06:59 barstow Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Bag/>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test004_rdf_5 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: a RDF container (in this case an Alt) without an ID 
+  #|   attribute describes an un-named resource, aka a bNode.
+  #|
+  #|  Related issue:  
+  #|
+  #|   http://www.w3.org/2000/03/rdf-tracking/#rdfms-identity-anon-resources
+  #|
+  #|  Author: Art Barstow (barstow@w3.org)
+  #|
+  #|  $Id: test004.rdf,v 1.1 2001/10/10 13:07:07 barstow Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Alt>
+  #|  <rdf:li>some value</rdf:li>
+  #| </rdf:Alt>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test005_rdf_3 : String =
+  #|<?xml version="1.0"?>
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  Description: a RDF container (in this case a Seq) without an ID 
+  #|   attribute describes an un-named resource, aka a bNode.
+  #|
+  #|  Related issue:  
+  #|
+  #|   http://www.w3.org/2000/03/rdf-tracking/#rdfms-identity-anon-resources
+  #|
+  #|  Author: Art Barstow (barstow@w3.org)
+  #|
+  #|  $Id: test005.rdf,v 1.1 2001/10/10 13:07:07 barstow Exp $
+  #|
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #| <rdf:Seq/>
+  #|
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_21 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test001.nt,v 1.1 2002/03/08 10:55:12 dajobe Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j88091 <http://example.org/prop2> "val" .
+  #|_:j88090 <http://example.org/prop1> _:j88091 .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test001.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test001.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> _:j88090 .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test001.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/prop1> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test001.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> _:j88091 .
+  #|
+
+///|
+let _embed_test002_nt_14 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test002.nt,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/object#uriRef> <http://example.org/prop2> "val" .
+  #|_:j88093 <http://example.org/prop1> <http://example.org/object#uriRef> .
+  #|
+
+///|
+let _embed_test004_nt_6 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test004.nt,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|# 
+  #|#####################################################################
+  #|_:j88101 <http://example.org/prop1> <http://example.org/object> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test004.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test004.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> _:j88101 .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test004.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/prop1> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test004.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> <http://example.org/object> .
+  #|
+
+///|
+let _embed_test005_nt_4 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test005.nt,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|# 
+  #|#####################################################################
+  #|<http://example.org/object> <http://example.org/prop2> "val" .
+  #|_:j88106 <http://example.org/prop1> <http://example.org/object> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test005.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test005.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> _:j88106 .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test005.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://example.org/prop1> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test005.rdf#reify> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> <http://example.org/object> .
+  #|
+
+///|
+let _embed_test001_rdf_21 : String =
+  #|<?xml version="1.0"?>
+  #|<!-- 	Issue: rdfms-not-id-and-resource-attr
+  #|        Test:  1
+  #|        Author: Jeremy Carroll, HP
+  #|        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdfms-not-id-and-resource-attr/test001.rdf,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|
+  #|        rdf:ID on an empty property element indicates reification.
+  #|-->
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test001.rdf,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description>
+  #|    <eg:prop1  rdf:ID="reify" eg:prop2="val"></eg:prop1>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test002_rdf_14 : String =
+  #|<?xml version="1.0"?>
+  #|<!-- 	Issue: rdfms-not-id-and-resource-attr
+  #|        Test:  2
+  #|        Author: Jeremy Carroll, HP
+  #|        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdfms-not-id-and-resource-attr/test002.rdf,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|
+  #|        rdf:reource on an empty property element indicates the URI of the object.
+  #|-->
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test002.rdf,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description>
+  #|    <eg:prop1  rdf:resource="http://example.org/object#uriRef" eg:prop2="val"></eg:prop1>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test004_rdf_6 : String =
+  #|<?xml version="1.0"?>
+  #|<!-- 	Issue: rdfms-not-id-and-resource-attr
+  #|        Test:  4
+  #|        Author: Jeremy Carroll, HP
+  #|        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdfms-not-id-and-resource-attr/test004.rdf,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|
+  #|        rdf:ID and rdf:resource are allowed together on empty property element.
+  #|-->
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test004.rdf,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description>
+  #|    <eg:prop1  rdf:ID="reify" rdf:resource="http://example.org/object"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test005_rdf_4 : String =
+  #|<?xml version="1.0"?>
+  #|<!-- 	Issue: rdfms-not-id-and-resource-attr
+  #|        Test:  5
+  #|        Author: Jeremy Carroll, HP
+  #|        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdfms-not-id-and-resource-attr/test005.rdf,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|
+  #|        rdf:ID and rdf:resource are allowed together on empty property element.
+  #|-->
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test005.rdf,v 1.1 2002/03/08 10:55:13 dajobe Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:eg="http://example.org/">
+  #|
+  #|  <rdf:Description>
+  #|    <eg:prop1  rdf:resource="http://example.org/object" rdf:ID="reify" eg:prop2="val"/>
+  #|  </rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test001_nt_22 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|_:bag <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag> .
+  #|_:bag <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "1" .
+  #|_:bag <http://www.w3.org/1999/02/22-rdf-syntax-ns#_2> "2" .
+  #|
+  #|
+
+///|
+let _embed_test002_nt_15 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|_:bag <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://foo/Bar> .
+  #|_:bag <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "_1" .
+  #|_:bag <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "1" .
+  #|_:bag <http://www.w3.org/1999/02/22-rdf-syntax-ns#_3> "_3" .
+  #|_:bag <http://www.w3.org/1999/02/22-rdf-syntax-ns#_2> "2" .
+  #|
+  #|
+
+///|
+let _embed_test003_nt_6 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|_:bar <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>  <http://foo/Bar> .
+  #|_:bar <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "1" .
+  #|_:bar <http://www.w3.org/1999/02/22-rdf-syntax-ns#_2> "2" .
+  #|
+  #|
+  #|
+
+///|
+let _embed_test004_nt_7 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|_:bar <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://foo/Bar> .
+  #|_:bar <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "1" .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.rdf#e1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.rdf#e1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> _:bar .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.rdf#e1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.rdf#e1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> "1" .
+  #|_:bar <http://www.w3.org/1999/02/22-rdf-syntax-ns#_2> "2"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral> .
+  #|_:bar <http://www.w3.org/1999/02/22-rdf-syntax-ns#_3> _:res .
+  #|_:res <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://foo/Bar> .
+  #|_:bar <http://www.w3.org/1999/02/22-rdf-syntax-ns#_4> _:res2 .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.rdf#e4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.rdf#e4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> _:bar .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.rdf#e4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_4> .
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.rdf#e4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> _:res2 . 
+  #|_:res2 <http://foo/bar> "foobar" .
+  #|
+  #|
+
+///|
+let _embed_test006_nt_4 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test006.rdf#e1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#Seq> .
+  #|
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test006.rdf#e1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_3> "3" .
+  #|
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test006.rdf#e1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "foobar" .
+  #|
+  #|
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test006.rdf#e2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#Alt> .
+  #|
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test006.rdf#e2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_2> "2" .
+  #|
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test006.rdf#e2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "foobar" .
+  #|
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test006.rdf#e2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "barfoo" .
+  #|
+  #|
+  #|
+  #|
+  #|_:bag <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag> .
+  #|
+  #|
+  #|
+  #|
+  #|
+  #|
+  #|
+  #|
+  #|
+
+///|
+let _embed_test007_nt_3 : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id$
+  #|# 
+  #|#####################################################################
+  #|_:d1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> _:d2 .
+  #|
+  #|_:d2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> "1" .
+  #|_:d2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#_2> "2" .
+  #|
+  #|_:d1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#_2> "2" .
+  #|
+  #|
+
+///|
+let _embed_test008_nt_3 : String = "#\n# Copyright World Wide Web Consortium, (Massachusetts Institute of\n# Technology, Institut National de Recherche en Informatique et en\n# Automatique, Keio University).\n#\n# All Rights Reserved.\n#\n# Please see the full Copyright clause at\n# <http://www.w3.org/Consortium/Legal/copyright-software.html>\n#\n# $Id$\n# \n#####################################################################\n<http://desc> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> \"1\" .\r\n<http://desc> <http://www.w3.org/1999/02/22-rdf-syntax-ns#_1> \"1-again\" .\n"
+
+///|
+let _embed_test001_rdf_22 : String = "<?xml version=\"1.0\"?>\r\n<!-- \tIssue: rdf-containers-syntax-vs-schema\r\n        Test:  01\r\n        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdf-containers-syntax-vs-schema/test001.rdf,v 1.8 2001/09/06 21:23:35 barstow Exp $\r\n\r\n        Simple container\r\n-->\r\n\r\n<!--\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\n  Technology, Institut National de Recherche en Informatique et en\n  Automatique, Keio University).\n \n  All Rights Reserved.\n \n  Please see the full Copyright clause at\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\n\n  $Id: test001.rdf,v 1.8 2001/09/06 21:23:35 barstow Exp $\n-->\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\r\n\r\n  <rdf:Bag> \r\n    <rdf:li>1</rdf:li>\r\n    <rdf:li>2</rdf:li>\r\n  </rdf:Bag>\r\n</rdf:RDF>\r\n"
+
+///|
+let _embed_test002_rdf_15 : String = "<?xml version=\"1.0\"?>\r\n<!-- \tIssue: rdf-containers-syntax-vs-schema\r\n        Test:  02\r\n        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdf-containers-syntax-vs-schema/test002.rdf,v 1.6 2001/09/06 21:23:35 barstow Exp $\r\n\r\n        rdf:li is unaffected by other rdf:_nnn properties.\r\n\r\n        This test case is concerned only with defining the \r\n        triples that this particular example RDF/XML represents.\r\n        It is not concerned with whether that collection of\r\n        triples violates any other constraints, e.g.\r\n        restrictions on the number of rdf:_1 properties that\r\n        may be defined for a resource.\r\n-->\r\n<!--\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\n  Technology, Institut National de Recherche en Informatique et en\n  Automatique, Keio University).\n \n  All Rights Reserved.\n \n  Please see the full Copyright clause at\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\n\n  $Id: test002.rdf,v 1.6 2001/09/06 21:23:35 barstow Exp $\n-->\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:foo=\"http://foo/\">\r\n\r\n  <foo:Bar>\r\n    <rdf:_1>_1</rdf:_1>\r\n    <rdf:li>1</rdf:li>\r\n    <rdf:_3>_3</rdf:_3>\r\n    <rdf:li>2</rdf:li>\r\n  </foo:Bar>\r\n</rdf:RDF>\n"
+
+///|
+let _embed_test003_rdf_6 : String = "<?xml version=\"1.0\"?>\r\n<!-- \tIssue: rdf-containers-syntax-vs-schema\r\n        Test:  03\r\n        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdf-containers-syntax-vs-schema/test003.rdf,v 1.4 2001/09/06 21:23:35 barstow Exp $\r\n\r\n        rdf:li elements can exist in any description element\r\n-->\r\n<!--\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\n  Technology, Institut National de Recherche en Informatique et en\n  Automatique, Keio University).\n \n  All Rights Reserved.\n \n  Please see the full Copyright clause at\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\n\n  $Id: test003.rdf,v 1.4 2001/09/06 21:23:35 barstow Exp $\n-->\n\r\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:foo=\"http://foo/\">\r\n\r\n  <foo:Bar>\r\n    <rdf:li>1</rdf:li>\r\n    <rdf:li>2</rdf:li>\r\n  </foo:Bar>\r\n</rdf:RDF>\n"
+
+///|
+let _embed_test004_rdf_7 : String = "<?xml version=\"1.0\"?>\r\n<!-- \tIssue: rdf-containers-syntax-vs-schema\r\n        Test:  04\r\n        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdf-containers-syntax-vs-schema/test004.rdf,v 1.4 2001/09/06 21:23:35 barstow Exp $\r\n\r\n        rdf:li elements match any of the property element productions\r\n-->\r\n\r\n<!--\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\n  Technology, Institut National de Recherche en Informatique et en\n  Automatique, Keio University).\n \n  All Rights Reserved.\n \n  Please see the full Copyright clause at\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\n\n  $Id: test004.rdf,v 1.4 2001/09/06 21:23:35 barstow Exp $\n-->\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:foo=\"http://foo/\">\r\n\r\n  <foo:Bar>\r\n    <rdf:li rdf:ID=\"e1\">1</rdf:li>\r\n    <rdf:li rdf:parseType=\"Literal\">2</rdf:li>\r\n    <rdf:li rdf:parseType=\"Resource\">\r\n      <rdf:type rdf:resource=\"http://foo/Bar\"/>\r\n    </rdf:li>\r\n    <rdf:li rdf:ID=\"e4\" foo:bar=\"foobar\"/>\r\n  </foo:Bar>\r\n</rdf:RDF>\n"
+
+///|
+let _embed_test006_rdf_4 : String = "<?xml version=\"1.0\"?>\r\n<!-- \tIssue: rdf-containers-syntax-vs-schema\r\n        Test:  test06\r\n        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdf-containers-syntax-vs-schema/test006.rdf,v 1.6 2003/07/24 15:51:02 jcarroll Exp $\r\n\r\n        containers match the typed node production\r\n-->\r\n\r\n<!--\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\n  Technology, Institut National de Recherche en Informatique et en\n  Automatique, Keio University).\n \n  All Rights Reserved.\n \n  Please see the full Copyright clause at\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\n-->\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:foo=\"http://foo/\">\r\n\r\n  <rdf:Seq rdf:ID=\"e1\" rdf:_3=\"3\" rdf:value=\"foobar\"/>\r\n  <rdf:Alt rdf:about=\"#e2\" rdf:_2=\"2\" rdf:value=\"foobar\">\r\n    <rdf:value>barfoo</rdf:value>\r\n  </rdf:Alt>\r\n  <rdf:Bag />\r\n</rdf:RDF>\n"
+
+///|
+let _embed_test007_rdf_3 : String = "<?xml version=\"1.0\"?>\r\n<!-- \tIssue: rdf-containers-syntax-vs-schema\r\n        Test:  test07\r\n        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdf-containers-syntax-vs-schema/test007.rdf,v 1.5 2001/09/06 21:23:35 barstow Exp $\r\n\r\n        rdf:li processing within each element is independent\r\n-->\r\n\r\n<!--\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\n  Technology, Institut National de Recherche en Informatique et en\n  Automatique, Keio University).\n \n  All Rights Reserved.\n \n  Please see the full Copyright clause at\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\n-->\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:foo=\"http://foo/\">\r\n\r\n  <rdf:Description>\r\n    <rdf:li>\r\n      <rdf:Description>\r\n        <rdf:li>1</rdf:li>\r\n        <rdf:li>2</rdf:li>\r\n      </rdf:Description>\r\n    </rdf:li>\r\n    <rdf:li>2</rdf:li>\r\n  </rdf:Description>\r\n</rdf:RDF>\n"
+
+///|
+let _embed_test008_rdf_3 : String = "<?xml version=\"1.0\"?>\r\n<!-- \tIssue: rdf-containers-syntax-vs-schema\r\n        Test:  08\r\n        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdf-containers-syntax-vs-schema/test008.rdf,v 1.2 2001/09/06 21:23:35 barstow Exp $\r\n\r\n        rdf:li processing is per element, not per resource.\r\n-->\r\n<!--\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\n  Technology, Institut National de Recherche en Informatique et en\n  Automatique, Keio University).\n \n  All Rights Reserved.\n \n  Please see the full Copyright clause at\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\n-->\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\r\n\r\n  <rdf:Description rdf:about=\"http://desc\"> \r\n    <rdf:li>1</rdf:li>\r\n  </rdf:Description>\r\n\r\n  <rdf:Description rdf:about=\"http://desc\"> \r\n    <rdf:li>1-again</rdf:li>\r\n  </rdf:Description>\r\n</rdf:RDF>\r\n"
+
+///|
+let _embed_error001_rdf_5 : String = "<?xml version=\"1.0\"?>\r\n<!-- \tIssue: rdf-containers-syntax-vs-schema\r\n        Test:  error01\r\n        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdf-containers-syntax-vs-schema/error001.rdf,v 1.6 2001/09/06 21:23:35 barstow Exp $\r\n\r\n        rdf:li is not allowed as as an attribute\r\n-->\r\n\n<!--\n  Copyright World Wide Web Consortium, (Massachusetts Institute of\n  Technology, Institut National de Recherche en Informatique et en\n  Automatique, Keio University).\n \n  All Rights Reserved.\n \n  Please see the full Copyright clause at\n  <http://www.w3.org/Consortium/Legal/copyright-software.html>\n\n  $Id: error001.rdf,v 1.6 2001/09/06 21:23:35 barstow Exp $\n-->\n\r\n\r\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\r\n         xmlns:foo=\"http://foo/\">\r\n\r\n  <foo:bar rdf:li=\"1\"/>\r\n</rdf:RDF>\n"
+
+///|
+let _embed_error002_rdf_5 : String =
+  #|<?xml version="1.0"?>
+  #|<!-- 	Issue: rdf-containers-syntax-vs-schema
+  #|        Test:  error002
+  #|        $Header: /w3ccvs/WWW/2000/10/rdf-tests/rdfcore/rdf-containers-syntax-vs-schema/error002.rdf,v 1.4 2001/12/20 22:10:28 bmcbride Exp $
+  #|
+  #|        rdf:li elements as typed nodes - a bizarre case
+  #|As specified in
+  #|
+  #|  http://lists.w3.org/Archives/Public/w3c-rdfcore-wg/2001Nov/0651.html
+  #|
+  #|is now an error.
+  #|-->
+  #|
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: error002.rdf,v 1.4 2001/12/20 22:10:28 bmcbride Exp $
+  #|-->
+  #|
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  #|         xmlns:foo="http://foo/">
+  #|  <rdf:li/>
+  #|</rdf:RDF>
+  #|
+  #|
+  #|
+  #|
+  #|
+
+///|
+let _embed_test1_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test1.nt,v 1.2 2001/09/06 21:07:20 barstow Exp $
+  #|# 
+  #|#####################################################################
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test1.rdf#foo> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "abc" .
+  #|
+
+///|
+let _embed_test2_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test2.nt,v 1.4 2002/07/26 04:06:56 jcarroll Exp $
+  #|# 
+  #|#####################################################################
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test2.rdf#D\u00FCrst> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "abc" .
+  #|
+
+///|
+let _embed_test3_nt : String =
+  #|#
+  #|# Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|# Technology, Institut National de Recherche en Informatique et en
+  #|# Automatique, Keio University).
+  #|#
+  #|# All Rights Reserved.
+  #|#
+  #|# Please see the full Copyright clause at
+  #|# <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|#
+  #|# $Id: test3.nt,v 1.1 2002/07/26 04:06:57 jcarroll Exp $
+  #|# 
+  #|#####################################################################
+  #|<https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test3.rdf#D\u00FCrst> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "abc" .
+  #|
+
+///|
+let _embed_test1_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id$
+  #|-->
+  #|<!--  
+  #|Base URI: https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test1.rdf
+  #|
+  #|A statement with an rdf:ID creates a regular triple.
+  #|--> 
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|<rdf:Description rdf:ID="foo">
+  #|  <rdf:value>abc</rdf:value>
+  #|</rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test2_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test2.rdf,v 1.9 2002/07/26 04:06:56 jcarroll Exp $
+  #|-->
+  #|<!--  
+  #|Base URI: https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test2.rdf
+  #|
+  #|Non-ASCII characters in IDs are not converted.
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|<rdf:Description rdf:ID="D&#xFC;rst">
+  #|  <rdf:value>abc</rdf:value>
+  #|</rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_test3_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: test3.rdf,v 1.1 2002/07/26 04:06:57 jcarroll Exp $
+  #|-->
+  #|<!--  
+  #|Base URI: https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test3.rdf
+  #|
+  #|Non-ASCII characters in URIs are not converted.
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|<rdf:Description rdf:about="#D&#xFC;rst">
+  #|  <rdf:value>abc</rdf:value>
+  #|</rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
+let _embed_error1_rdf : String =
+  #|<!--
+  #|  Copyright World Wide Web Consortium, (Massachusetts Institute of
+  #|  Technology, Institut National de Recherche en Informatique et en
+  #|  Automatique, Keio University).
+  #| 
+  #|  All Rights Reserved.
+  #| 
+  #|  Please see the full Copyright clause at
+  #|  <http://www.w3.org/Consortium/Legal/copyright-software.html>
+  #|
+  #|  $Id: error1.rdf,v 1.2 2001/09/06 21:23:35 barstow Exp $
+  #|-->
+  #|<!-- 
+  #|Base URI: https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/error1.rdf
+  #|
+  #|This is illegal RDF: two elements cannot use the same ID. 
+  #|-->
+  #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  #|<rdf:Description rdf:ID="foo">
+  #|  <rdf:value>abc</rdf:value>
+  #|</rdf:Description>
+  #|<rdf:Description rdf:ID="foo">
+  #|  <rdf:value>abc</rdf:value>
+  #|</rdf:Description>
+  #|</rdf:RDF>
+  #|
+
+///|
 let _embed_last_nq : String =
   #|<http://a.example/s> <http://a.example/p> _:outerEl1 .
   #|_:outerEl1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
@@ -62,7 +9022,7 @@ let _embed_literal1_nq : String =
   #|
 
 ///|
-let _embed_manifest_ttl : String =
+let _embed_manifest_ttl_2 : String =
   #|# TriG tests
   #|## Distributed under both the W3C Test Suite License[1] and the W3C 3-
   #|## clause BSD License[2]. To contribute to a W3C Test Suite, see the
@@ -7015,7 +15975,7 @@ let _embed_literal2_ttl : String =
   #|
 
 ///|
-let _embed_manifest_ttl_2 : String =
+let _embed_manifest_ttl_3 : String =
   #|## Distributed under both the W3C Test Suite License[1] and the W3C 3-
   #|## clause BSD License[2]. To contribute to a W3C Test Suite, see the
   #|## policies and contribution forms [3]
@@ -12693,7 +21653,7 @@ let _embed_literal_nq : String =
   #|
 
 ///|
-let _embed_manifest_ttl_3 : String =
+let _embed_manifest_ttl_4 : String =
   #|# N-Quads Syntax tests
   #|
   #|@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
@@ -13948,7 +22908,7 @@ let _embed_literal_nt : String =
   #|
 
 ///|
-let _embed_manifest_ttl_4 : String =
+let _embed_manifest_ttl_5 : String =
   #|# N-Triples Syntax tests
   #|
   #|@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -14939,10 +23899,456 @@ pub struct RdfFixture {
 
 ///|
 pub struct Rdf11Fixture {
+  rdf_xml : RdfXmlFixture
   rdf_trig : RdfTrigFixture
   rdf_turtle : RdfTurtleFixture
   rdf_n_quads : RdfNQuadsFixture
   rdf_n_triples : RdfNTriplesFixture
+}
+
+///|
+pub struct RdfXmlFixture {
+  xmlbase : XmlbaseFixture
+  datatypes : DatatypesFixture
+  xml_canon : XmlCanonFixture
+  amp_in_url : AmpInUrlFixture
+  manifest_ttl : String
+  rdfms_rdf_id : RdfmsRdfIdFixture
+  rdfms_para196 : RdfmsPara196Fixture
+  rdfms_xmllang : RdfmsXmllangFixture
+  rdfms_abouteach : RdfmsAbouteachFixture
+  rdf_charmod_uris : RdfCharmodUrisFixture
+  rdf_node_element : RdfNodeElementFixture
+  rdfms_rdf_names_use : RdfmsRdfNamesUseFixture
+  rdf_charmod_literals : RdfCharmodLiteralsFixture
+  rdfs_domain_and_range : RdfsDomainAndRangeFixture
+  rdfms_uri_substructure : RdfmsUriSubstructureFixture
+  rdf_ns_prefix_confusion : RdfNsPrefixConfusionFixture
+  rdfms_syntax_incomplete : RdfmsSyntaxIncompleteFixture
+  rdfms_seq_representation : RdfmsSeqRepresentationFixture
+  rdf_element_not_mandatory : RdfElementNotMandatoryFixture
+  rdfms_reification_required : RdfmsReificationRequiredFixture
+  unrecognised_xml_attributes : UnrecognisedXmlAttributesFixture
+  rdfms_duplicate_member_props : RdfmsDuplicateMemberPropsFixture
+  rdfms_xml_literal_namespaces : RdfmsXmlLiteralNamespacesFixture
+  rdfms_empty_property_elements : RdfmsEmptyPropertyElementsFixture
+  rdfms_identity_anon_resources : RdfmsIdentityAnonResourcesFixture
+  rdfms_not_id_and_resource_attr : RdfmsNotIdAndResourceAttrFixture
+  rdf_containers_syntax_vs_schema : RdfContainersSyntaxVsSchemaFixture
+  rdfms_difference_between_id_and_about : RdfmsDifferenceBetweenIdAndAboutFixture
+}
+
+///|
+pub struct XmlbaseFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test006_nt : String
+  test007_nt : String
+  test008_nt : String
+  test009_nt : String
+  test010_nt : String
+  test011_nt : String
+  test013_nt : String
+  test014_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test006_rdf : String
+  test007_rdf : String
+  test008_rdf : String
+  test009_rdf : String
+  test010_rdf : String
+  test011_rdf : String
+  test013_rdf : String
+  test014_rdf : String
+}
+
+///|
+pub struct DatatypesFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+///|
+pub struct XmlCanonFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+///|
+pub struct AmpInUrlFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+///|
+pub struct RdfmsRdfIdFixture {
+  error001_rdf : String
+  error002_rdf : String
+  error003_rdf : String
+  error004_rdf : String
+  error005_rdf : String
+  error006_rdf : String
+  error007_rdf : String
+}
+
+///|
+pub struct RdfmsPara196Fixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+///|
+pub struct RdfmsXmllangFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test005_nt : String
+  test006_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test005_rdf : String
+  test006_rdf : String
+}
+
+///|
+pub struct RdfmsAbouteachFixture {
+  error001_rdf : String
+  error002_rdf : String
+}
+
+///|
+pub struct RdfCharmodUrisFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+///|
+pub struct RdfNodeElementFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+///|
+pub struct RdfmsRdfNamesUseFixture {
+  test_001_nt : String
+  test_002_nt : String
+  test_003_nt : String
+  test_004_nt : String
+  test_005_nt : String
+  test_006_nt : String
+  test_007_nt : String
+  test_008_nt : String
+  test_009_nt : String
+  test_010_nt : String
+  test_011_nt : String
+  test_012_nt : String
+  test_013_nt : String
+  test_014_nt : String
+  test_015_nt : String
+  test_016_nt : String
+  test_017_nt : String
+  test_018_nt : String
+  test_019_nt : String
+  test_020_nt : String
+  test_021_nt : String
+  test_022_nt : String
+  test_023_nt : String
+  test_024_nt : String
+  test_025_nt : String
+  test_026_nt : String
+  test_027_nt : String
+  test_028_nt : String
+  test_029_nt : String
+  test_030_nt : String
+  test_031_nt : String
+  test_032_nt : String
+  test_033_nt : String
+  test_034_nt : String
+  test_035_nt : String
+  test_036_nt : String
+  test_037_nt : String
+  warn_001_nt : String
+  warn_002_nt : String
+  warn_003_nt : String
+  test_001_rdf : String
+  test_002_rdf : String
+  test_003_rdf : String
+  test_004_rdf : String
+  test_005_rdf : String
+  test_006_rdf : String
+  test_007_rdf : String
+  test_008_rdf : String
+  test_009_rdf : String
+  test_010_rdf : String
+  test_011_rdf : String
+  test_012_rdf : String
+  test_013_rdf : String
+  test_014_rdf : String
+  test_015_rdf : String
+  test_016_rdf : String
+  test_017_rdf : String
+  test_018_rdf : String
+  test_019_rdf : String
+  test_020_rdf : String
+  test_021_rdf : String
+  test_022_rdf : String
+  test_023_rdf : String
+  test_024_rdf : String
+  test_025_rdf : String
+  test_026_rdf : String
+  test_027_rdf : String
+  test_028_rdf : String
+  test_029_rdf : String
+  test_030_rdf : String
+  test_031_rdf : String
+  test_032_rdf : String
+  test_033_rdf : String
+  test_034_rdf : String
+  test_035_rdf : String
+  test_036_rdf : String
+  test_037_rdf : String
+  warn_001_rdf : String
+  warn_002_rdf : String
+  warn_003_rdf : String
+  error_001_rdf : String
+  error_002_rdf : String
+  error_003_rdf : String
+  error_004_rdf : String
+  error_005_rdf : String
+  error_006_rdf : String
+  error_007_rdf : String
+  error_008_rdf : String
+  error_009_rdf : String
+  error_010_rdf : String
+  error_011_rdf : String
+  error_012_rdf : String
+  error_013_rdf : String
+  error_014_rdf : String
+  error_015_rdf : String
+  error_016_rdf : String
+  error_017_rdf : String
+  error_018_rdf : String
+  error_019_rdf : String
+  error_020_rdf : String
+}
+
+///|
+pub struct RdfCharmodLiteralsFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+///|
+pub struct RdfsDomainAndRangeFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+///|
+pub struct RdfmsUriSubstructureFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+///|
+pub struct RdfNsPrefixConfusionFixture {
+  test0001_nt : String
+  test0003_nt : String
+  test0004_nt : String
+  test0005_nt : String
+  test0006_nt : String
+  test0009_nt : String
+  test0010_nt : String
+  test0011_nt : String
+  test0012_nt : String
+  test0013_nt : String
+  test0014_nt : String
+  test0001_rdf : String
+  test0003_rdf : String
+  test0004_rdf : String
+  test0005_rdf : String
+  test0006_rdf : String
+  test0009_rdf : String
+  test0010_rdf : String
+  test0011_rdf : String
+  test0012_rdf : String
+  test0013_rdf : String
+  test0014_rdf : String
+}
+
+///|
+pub struct RdfmsSyntaxIncompleteFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  error001_rdf : String
+  error002_rdf : String
+  error003_rdf : String
+  error004_rdf : String
+  error005_rdf : String
+  error006_rdf : String
+}
+
+///|
+pub struct RdfmsSeqRepresentationFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+///|
+pub struct RdfElementNotMandatoryFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+///|
+pub struct RdfmsReificationRequiredFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+///|
+pub struct UnrecognisedXmlAttributesFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+///|
+pub struct RdfmsDuplicateMemberPropsFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+///|
+pub struct RdfmsXmlLiteralNamespacesFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+///|
+pub struct RdfmsEmptyPropertyElementsFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test005_nt : String
+  test006_nt : String
+  test007_nt : String
+  test008_nt : String
+  test009_nt : String
+  test010_nt : String
+  test011_nt : String
+  test012_nt : String
+  test013_nt : String
+  test014_nt : String
+  test015_nt : String
+  test016_nt : String
+  test017_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test005_rdf : String
+  test006_rdf : String
+  test007_rdf : String
+  test008_rdf : String
+  test009_rdf : String
+  test010_rdf : String
+  test011_rdf : String
+  test012_rdf : String
+  test013_rdf : String
+  test014_rdf : String
+  test015_rdf : String
+  test016_rdf : String
+  test017_rdf : String
+  error001_rdf : String
+  error002_rdf : String
+  error003_rdf : String
+}
+
+///|
+pub struct RdfmsIdentityAnonResourcesFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test005_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test005_rdf : String
+}
+
+///|
+pub struct RdfmsNotIdAndResourceAttrFixture {
+  test001_nt : String
+  test002_nt : String
+  test004_nt : String
+  test005_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test004_rdf : String
+  test005_rdf : String
+}
+
+///|
+pub struct RdfContainersSyntaxVsSchemaFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test006_nt : String
+  test007_nt : String
+  test008_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test006_rdf : String
+  test007_rdf : String
+  test008_rdf : String
+  error001_rdf : String
+  error002_rdf : String
+}
+
+///|
+pub struct RdfmsDifferenceBetweenIdAndAboutFixture {
+  test1_nt : String
+  test2_nt : String
+  test3_nt : String
+  test1_rdf : String
+  test2_rdf : String
+  test3_rdf : String
+  error1_rdf : String
 }
 
 ///|
@@ -16029,6 +25435,368 @@ pub let w3c : W3cFixture = {
   rdf_tests: {
     rdf: {
       rdf11: {
+        rdf_xml: {
+          xmlbase: {
+            test001_nt: _embed_test001_nt,
+            test002_nt: _embed_test002_nt,
+            test003_nt: _embed_test003_nt,
+            test004_nt: _embed_test004_nt,
+            test006_nt: _embed_test006_nt,
+            test007_nt: _embed_test007_nt,
+            test008_nt: _embed_test008_nt,
+            test009_nt: _embed_test009_nt,
+            test010_nt: _embed_test010_nt,
+            test011_nt: _embed_test011_nt,
+            test013_nt: _embed_test013_nt,
+            test014_nt: _embed_test014_nt,
+            test001_rdf: _embed_test001_rdf,
+            test002_rdf: _embed_test002_rdf,
+            test003_rdf: _embed_test003_rdf,
+            test004_rdf: _embed_test004_rdf,
+            test006_rdf: _embed_test006_rdf,
+            test007_rdf: _embed_test007_rdf,
+            test008_rdf: _embed_test008_rdf,
+            test009_rdf: _embed_test009_rdf,
+            test010_rdf: _embed_test010_rdf,
+            test011_rdf: _embed_test011_rdf,
+            test013_rdf: _embed_test013_rdf,
+            test014_rdf: _embed_test014_rdf,
+          },
+          datatypes: {
+            test001_nt: _embed_test001_nt_2,
+            test002_nt: _embed_test002_nt_2,
+            test001_rdf: _embed_test001_rdf_2,
+            test002_rdf: _embed_test002_rdf_2,
+          },
+          xml_canon: {
+            test001_nt: _embed_test001_nt_3,
+            test002_nt: _embed_test002_nt_3,
+            test001_rdf: _embed_test001_rdf_3,
+            test002_rdf: _embed_test002_rdf_3,
+          },
+          amp_in_url: {
+            test001_nt: _embed_test001_nt_4,
+            test001_rdf: _embed_test001_rdf_4,
+          },
+          manifest_ttl: _embed_manifest_ttl,
+          rdfms_rdf_id: {
+            error001_rdf: _embed_error001_rdf,
+            error002_rdf: _embed_error002_rdf,
+            error003_rdf: _embed_error003_rdf,
+            error004_rdf: _embed_error004_rdf,
+            error005_rdf: _embed_error005_rdf,
+            error006_rdf: _embed_error006_rdf,
+            error007_rdf: _embed_error007_rdf,
+          },
+          rdfms_para196: {
+            test001_nt: _embed_test001_nt_5,
+            test001_rdf: _embed_test001_rdf_5,
+          },
+          rdfms_xmllang: {
+            test001_nt: _embed_test001_nt_6,
+            test002_nt: _embed_test002_nt_4,
+            test003_nt: _embed_test003_nt_2,
+            test004_nt: _embed_test004_nt_2,
+            test005_nt: _embed_test005_nt,
+            test006_nt: _embed_test006_nt_2,
+            test001_rdf: _embed_test001_rdf_6,
+            test002_rdf: _embed_test002_rdf_4,
+            test003_rdf: _embed_test003_rdf_2,
+            test004_rdf: _embed_test004_rdf_2,
+            test005_rdf: _embed_test005_rdf,
+            test006_rdf: _embed_test006_rdf_2,
+          },
+          rdfms_abouteach: {
+            error001_rdf: _embed_error001_rdf_2,
+            error002_rdf: _embed_error002_rdf_2,
+          },
+          rdf_charmod_uris: {
+            test001_nt: _embed_test001_nt_7,
+            test002_nt: _embed_test002_nt_5,
+            test001_rdf: _embed_test001_rdf_7,
+            test002_rdf: _embed_test002_rdf_5,
+          },
+          rdf_node_element: {
+            test001_nt: _embed_test001_nt_8,
+            test001_rdf: _embed_test001_rdf_8,
+          },
+          rdfms_rdf_names_use: {
+            test_001_nt: _embed_test_001_nt,
+            test_002_nt: _embed_test_002_nt,
+            test_003_nt: _embed_test_003_nt,
+            test_004_nt: _embed_test_004_nt,
+            test_005_nt: _embed_test_005_nt,
+            test_006_nt: _embed_test_006_nt,
+            test_007_nt: _embed_test_007_nt,
+            test_008_nt: _embed_test_008_nt,
+            test_009_nt: _embed_test_009_nt,
+            test_010_nt: _embed_test_010_nt,
+            test_011_nt: _embed_test_011_nt,
+            test_012_nt: _embed_test_012_nt,
+            test_013_nt: _embed_test_013_nt,
+            test_014_nt: _embed_test_014_nt,
+            test_015_nt: _embed_test_015_nt,
+            test_016_nt: _embed_test_016_nt,
+            test_017_nt: _embed_test_017_nt,
+            test_018_nt: _embed_test_018_nt,
+            test_019_nt: _embed_test_019_nt,
+            test_020_nt: _embed_test_020_nt,
+            test_021_nt: _embed_test_021_nt,
+            test_022_nt: _embed_test_022_nt,
+            test_023_nt: _embed_test_023_nt,
+            test_024_nt: _embed_test_024_nt,
+            test_025_nt: _embed_test_025_nt,
+            test_026_nt: _embed_test_026_nt,
+            test_027_nt: _embed_test_027_nt,
+            test_028_nt: _embed_test_028_nt,
+            test_029_nt: _embed_test_029_nt,
+            test_030_nt: _embed_test_030_nt,
+            test_031_nt: _embed_test_031_nt,
+            test_032_nt: _embed_test_032_nt,
+            test_033_nt: _embed_test_033_nt,
+            test_034_nt: _embed_test_034_nt,
+            test_035_nt: _embed_test_035_nt,
+            test_036_nt: _embed_test_036_nt,
+            test_037_nt: _embed_test_037_nt,
+            warn_001_nt: _embed_warn_001_nt,
+            warn_002_nt: _embed_warn_002_nt,
+            warn_003_nt: _embed_warn_003_nt,
+            test_001_rdf: _embed_test_001_rdf,
+            test_002_rdf: _embed_test_002_rdf,
+            test_003_rdf: _embed_test_003_rdf,
+            test_004_rdf: _embed_test_004_rdf,
+            test_005_rdf: _embed_test_005_rdf,
+            test_006_rdf: _embed_test_006_rdf,
+            test_007_rdf: _embed_test_007_rdf,
+            test_008_rdf: _embed_test_008_rdf,
+            test_009_rdf: _embed_test_009_rdf,
+            test_010_rdf: _embed_test_010_rdf,
+            test_011_rdf: _embed_test_011_rdf,
+            test_012_rdf: _embed_test_012_rdf,
+            test_013_rdf: _embed_test_013_rdf,
+            test_014_rdf: _embed_test_014_rdf,
+            test_015_rdf: _embed_test_015_rdf,
+            test_016_rdf: _embed_test_016_rdf,
+            test_017_rdf: _embed_test_017_rdf,
+            test_018_rdf: _embed_test_018_rdf,
+            test_019_rdf: _embed_test_019_rdf,
+            test_020_rdf: _embed_test_020_rdf,
+            test_021_rdf: _embed_test_021_rdf,
+            test_022_rdf: _embed_test_022_rdf,
+            test_023_rdf: _embed_test_023_rdf,
+            test_024_rdf: _embed_test_024_rdf,
+            test_025_rdf: _embed_test_025_rdf,
+            test_026_rdf: _embed_test_026_rdf,
+            test_027_rdf: _embed_test_027_rdf,
+            test_028_rdf: _embed_test_028_rdf,
+            test_029_rdf: _embed_test_029_rdf,
+            test_030_rdf: _embed_test_030_rdf,
+            test_031_rdf: _embed_test_031_rdf,
+            test_032_rdf: _embed_test_032_rdf,
+            test_033_rdf: _embed_test_033_rdf,
+            test_034_rdf: _embed_test_034_rdf,
+            test_035_rdf: _embed_test_035_rdf,
+            test_036_rdf: _embed_test_036_rdf,
+            test_037_rdf: _embed_test_037_rdf,
+            warn_001_rdf: _embed_warn_001_rdf,
+            warn_002_rdf: _embed_warn_002_rdf,
+            warn_003_rdf: _embed_warn_003_rdf,
+            error_001_rdf: _embed_error_001_rdf,
+            error_002_rdf: _embed_error_002_rdf,
+            error_003_rdf: _embed_error_003_rdf,
+            error_004_rdf: _embed_error_004_rdf,
+            error_005_rdf: _embed_error_005_rdf,
+            error_006_rdf: _embed_error_006_rdf,
+            error_007_rdf: _embed_error_007_rdf,
+            error_008_rdf: _embed_error_008_rdf,
+            error_009_rdf: _embed_error_009_rdf,
+            error_010_rdf: _embed_error_010_rdf,
+            error_011_rdf: _embed_error_011_rdf,
+            error_012_rdf: _embed_error_012_rdf,
+            error_013_rdf: _embed_error_013_rdf,
+            error_014_rdf: _embed_error_014_rdf,
+            error_015_rdf: _embed_error_015_rdf,
+            error_016_rdf: _embed_error_016_rdf,
+            error_017_rdf: _embed_error_017_rdf,
+            error_018_rdf: _embed_error_018_rdf,
+            error_019_rdf: _embed_error_019_rdf,
+            error_020_rdf: _embed_error_020_rdf,
+          },
+          rdf_charmod_literals: {
+            test001_nt: _embed_test001_nt_9,
+            test001_rdf: _embed_test001_rdf_9,
+          },
+          rdfs_domain_and_range: {
+            test001_nt: _embed_test001_nt_10,
+            test002_nt: _embed_test002_nt_6,
+            test001_rdf: _embed_test001_rdf_10,
+            test002_rdf: _embed_test002_rdf_6,
+          },
+          rdfms_uri_substructure: {
+            test001_nt: _embed_test001_nt_11,
+            test001_rdf: _embed_test001_rdf_11,
+          },
+          rdf_ns_prefix_confusion: {
+            test0001_nt: _embed_test0001_nt,
+            test0003_nt: _embed_test0003_nt,
+            test0004_nt: _embed_test0004_nt,
+            test0005_nt: _embed_test0005_nt,
+            test0006_nt: _embed_test0006_nt,
+            test0009_nt: _embed_test0009_nt,
+            test0010_nt: _embed_test0010_nt,
+            test0011_nt: _embed_test0011_nt,
+            test0012_nt: _embed_test0012_nt,
+            test0013_nt: _embed_test0013_nt,
+            test0014_nt: _embed_test0014_nt,
+            test0001_rdf: _embed_test0001_rdf,
+            test0003_rdf: _embed_test0003_rdf,
+            test0004_rdf: _embed_test0004_rdf,
+            test0005_rdf: _embed_test0005_rdf,
+            test0006_rdf: _embed_test0006_rdf,
+            test0009_rdf: _embed_test0009_rdf,
+            test0010_rdf: _embed_test0010_rdf,
+            test0011_rdf: _embed_test0011_rdf,
+            test0012_rdf: _embed_test0012_rdf,
+            test0013_rdf: _embed_test0013_rdf,
+            test0014_rdf: _embed_test0014_rdf,
+          },
+          rdfms_syntax_incomplete: {
+            test001_nt: _embed_test001_nt_12,
+            test002_nt: _embed_test002_nt_7,
+            test003_nt: _embed_test003_nt_3,
+            test004_nt: _embed_test004_nt_3,
+            test001_rdf: _embed_test001_rdf_12,
+            test002_rdf: _embed_test002_rdf_7,
+            test003_rdf: _embed_test003_rdf_3,
+            test004_rdf: _embed_test004_rdf_3,
+            error001_rdf: _embed_error001_rdf_3,
+            error002_rdf: _embed_error002_rdf_3,
+            error003_rdf: _embed_error003_rdf_2,
+            error004_rdf: _embed_error004_rdf_2,
+            error005_rdf: _embed_error005_rdf_2,
+            error006_rdf: _embed_error006_rdf_2,
+          },
+          rdfms_seq_representation: {
+            test001_nt: _embed_test001_nt_13,
+            test002_nt: _embed_test002_nt_8,
+            test001_rdf: _embed_test001_rdf_13,
+            test002_rdf: _embed_test002_rdf_8,
+          },
+          rdf_element_not_mandatory: {
+            test001_nt: _embed_test001_nt_14,
+            test001_rdf: _embed_test001_rdf_14,
+          },
+          rdfms_reification_required: {
+            test001_nt: _embed_test001_nt_15,
+            test002_nt: _embed_test002_nt_9,
+            test001_rdf: _embed_test001_rdf_15,
+            test002_rdf: _embed_test002_rdf_9,
+          },
+          unrecognised_xml_attributes: {
+            test001_nt: _embed_test001_nt_16,
+            test002_nt: _embed_test002_nt_10,
+            test001_rdf: _embed_test001_rdf_16,
+            test002_rdf: _embed_test002_rdf_10,
+          },
+          rdfms_duplicate_member_props: {
+            test001_nt: _embed_test001_nt_17,
+            test001_rdf: _embed_test001_rdf_17,
+          },
+          rdfms_xml_literal_namespaces: {
+            test001_nt: _embed_test001_nt_18,
+            test002_nt: _embed_test002_nt_11,
+            test001_rdf: _embed_test001_rdf_18,
+            test002_rdf: _embed_test002_rdf_11,
+          },
+          rdfms_empty_property_elements: {
+            test001_nt: _embed_test001_nt_19,
+            test002_nt: _embed_test002_nt_12,
+            test003_nt: _embed_test003_nt_4,
+            test004_nt: _embed_test004_nt_4,
+            test005_nt: _embed_test005_nt_2,
+            test006_nt: _embed_test006_nt_3,
+            test007_nt: _embed_test007_nt_2,
+            test008_nt: _embed_test008_nt_2,
+            test009_nt: _embed_test009_nt_2,
+            test010_nt: _embed_test010_nt_2,
+            test011_nt: _embed_test011_nt_2,
+            test012_nt: _embed_test012_nt,
+            test013_nt: _embed_test013_nt_2,
+            test014_nt: _embed_test014_nt_2,
+            test015_nt: _embed_test015_nt,
+            test016_nt: _embed_test016_nt,
+            test017_nt: _embed_test017_nt,
+            test001_rdf: _embed_test001_rdf_19,
+            test002_rdf: _embed_test002_rdf_12,
+            test003_rdf: _embed_test003_rdf_4,
+            test004_rdf: _embed_test004_rdf_4,
+            test005_rdf: _embed_test005_rdf_2,
+            test006_rdf: _embed_test006_rdf_3,
+            test007_rdf: _embed_test007_rdf_2,
+            test008_rdf: _embed_test008_rdf_2,
+            test009_rdf: _embed_test009_rdf_2,
+            test010_rdf: _embed_test010_rdf_2,
+            test011_rdf: _embed_test011_rdf_2,
+            test012_rdf: _embed_test012_rdf,
+            test013_rdf: _embed_test013_rdf_2,
+            test014_rdf: _embed_test014_rdf_2,
+            test015_rdf: _embed_test015_rdf,
+            test016_rdf: _embed_test016_rdf,
+            test017_rdf: _embed_test017_rdf,
+            error001_rdf: _embed_error001_rdf_4,
+            error002_rdf: _embed_error002_rdf_4,
+            error003_rdf: _embed_error003_rdf_3,
+          },
+          rdfms_identity_anon_resources: {
+            test001_nt: _embed_test001_nt_20,
+            test002_nt: _embed_test002_nt_13,
+            test003_nt: _embed_test003_nt_5,
+            test004_nt: _embed_test004_nt_5,
+            test005_nt: _embed_test005_nt_3,
+            test001_rdf: _embed_test001_rdf_20,
+            test002_rdf: _embed_test002_rdf_13,
+            test003_rdf: _embed_test003_rdf_5,
+            test004_rdf: _embed_test004_rdf_5,
+            test005_rdf: _embed_test005_rdf_3,
+          },
+          rdfms_not_id_and_resource_attr: {
+            test001_nt: _embed_test001_nt_21,
+            test002_nt: _embed_test002_nt_14,
+            test004_nt: _embed_test004_nt_6,
+            test005_nt: _embed_test005_nt_4,
+            test001_rdf: _embed_test001_rdf_21,
+            test002_rdf: _embed_test002_rdf_14,
+            test004_rdf: _embed_test004_rdf_6,
+            test005_rdf: _embed_test005_rdf_4,
+          },
+          rdf_containers_syntax_vs_schema: {
+            test001_nt: _embed_test001_nt_22,
+            test002_nt: _embed_test002_nt_15,
+            test003_nt: _embed_test003_nt_6,
+            test004_nt: _embed_test004_nt_7,
+            test006_nt: _embed_test006_nt_4,
+            test007_nt: _embed_test007_nt_3,
+            test008_nt: _embed_test008_nt_3,
+            test001_rdf: _embed_test001_rdf_22,
+            test002_rdf: _embed_test002_rdf_15,
+            test003_rdf: _embed_test003_rdf_6,
+            test004_rdf: _embed_test004_rdf_7,
+            test006_rdf: _embed_test006_rdf_4,
+            test007_rdf: _embed_test007_rdf_3,
+            test008_rdf: _embed_test008_rdf_3,
+            error001_rdf: _embed_error001_rdf_5,
+            error002_rdf: _embed_error002_rdf_5,
+          },
+          rdfms_difference_between_id_and_about: {
+            test1_nt: _embed_test1_nt,
+            test2_nt: _embed_test2_nt,
+            test3_nt: _embed_test3_nt,
+            test1_rdf: _embed_test1_rdf,
+            test2_rdf: _embed_test2_rdf,
+            test3_rdf: _embed_test3_rdf,
+            error1_rdf: _embed_error1_rdf,
+          },
+        },
         rdf_trig: {
           last_nq: _embed_last_nq,
           first_nq: _embed_first_nq,
@@ -16036,7 +25804,7 @@ pub let w3c : W3cFixture = {
           iri_spo_nq: _embed_iri_spo_nq,
           first_trig: _embed_first_trig,
           literal1_nq: _embed_literal1_nq,
-          manifest_ttl: _embed_manifest_ttl,
+          manifest_ttl: _embed_manifest_ttl_2,
           literal1_trig: _embed_literal1_trig,
           literal2_trig: _embed_literal2_trig,
           literal_true_nq: _embed_literal_true_nq,
@@ -16511,7 +26279,7 @@ pub let w3c : W3cFixture = {
           test_38_ttl: _embed_test_38_ttl,
           literal1_ttl: _embed_literal1_ttl,
           literal2_ttl: _embed_literal2_ttl,
-          manifest_ttl: _embed_manifest_ttl_2,
+          manifest_ttl: _embed_manifest_ttl_3,
           iri_subject_ttl: _embed_iri_subject_ttl,
           literal_true_nt: _embed_literal_true_nt,
           literal_false_nt: _embed_literal_false_nt,
@@ -16935,7 +26703,7 @@ pub let w3c : W3cFixture = {
         },
         rdf_n_quads: {
           literal_nq: _embed_literal_nq,
-          manifest_ttl: _embed_manifest_ttl_3,
+          manifest_ttl: _embed_manifest_ttl_4,
           literal_true_nq: _embed_literal_true_nq_2,
           literal_false_nq: _embed_literal_false_nq_2,
           nq_syntax_uri_01_nq: _embed_nq_syntax_uri_01_nq,
@@ -17027,7 +26795,7 @@ pub let w3c : W3cFixture = {
         },
         rdf_n_triples: {
           literal_nt: _embed_literal_nt,
-          manifest_ttl: _embed_manifest_ttl_4,
+          manifest_ttl: _embed_manifest_ttl_5,
           literal_true_nt: _embed_literal_true_nt_2,
           literal_false_nt: _embed_literal_false_nt_2,
           nt_syntax_uri_01_nt: _embed_nt_syntax_uri_01_nt,
@@ -17118,13 +26886,1847 @@ impl EmbeddedContent for String with fn text(self) {
 
 ///|
 impl EmbeddedContent for Bytes with fn text(self) {
-  @utf8.decode_lossy(self)
+  @utf8.decode(self) catch {
+    _ => abort("an embedded file is not UTF-8")
+  }
 }
 
 ///|
 /// The text of the embedded file at `path` (relative to `tests/rdf-conformance/w3c/`), or `None` when the file is not embedded.
 pub fn embedded_text(path : String) -> String? {
   match path {
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test003.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test003_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test004.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test004_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test006.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test006_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test007.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test007_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test008.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test008_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test009.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test009_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test010.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test010_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test011.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test011_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test013.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test013_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test014.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test014_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test006.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test006_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test007.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test007_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test008.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test008_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test009.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test009_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test010.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test010_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test011.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test011_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test013.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test013_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xmlbase/test014.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xmlbase.test014_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/datatypes/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.datatypes.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/datatypes/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.datatypes.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/datatypes/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.datatypes.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/datatypes/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.datatypes.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xml-canon/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xml_canon.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xml-canon/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xml_canon.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xml-canon/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xml_canon.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/xml-canon/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.xml_canon.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/amp-in-url/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.amp_in_url.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/amp-in-url/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.amp_in_url.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/manifest.ttl" =>
+      Some(EmbeddedContent::text(w3c.rdf_tests.rdf.rdf11.rdf_xml.manifest_ttl))
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-id/error001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_id.error001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-id/error002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_id.error002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-id/error003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_id.error003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-id/error004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_id.error004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-id/error005.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_id.error005_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-id/error006.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_id.error006_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-id/error007.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_id.error007_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-para196/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_para196.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-para196/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_para196.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test003.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test003_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test004.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test004_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test005.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test005_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test006.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test006_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test005.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test005_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xmllang/test006.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xmllang.test006_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-abouteach/error001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_abouteach.error001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-abouteach/error002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_abouteach.error002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-charmod-uris/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_charmod_uris.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-charmod-uris/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_charmod_uris.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-charmod-uris/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_charmod_uris.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-charmod-uris/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_charmod_uris.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-node-element/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_node_element.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-node-element/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_node_element.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-003.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_003_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-004.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_004_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-005.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_005_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-006.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_006_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-007.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_007_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-008.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_008_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-009.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_009_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-010.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_010_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-011.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_011_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-012.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_012_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-013.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_013_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-014.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_014_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-015.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_015_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-016.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_016_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-017.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_017_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-018.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_018_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-019.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_019_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-020.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_020_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-021.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_021_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-022.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_022_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-023.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_023_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-024.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_024_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-025.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_025_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-026.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_026_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-027.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_027_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-028.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_028_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-029.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_029_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-030.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_030_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-031.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_031_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-032.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_032_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-033.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_033_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-034.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_034_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-035.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_035_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-036.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_036_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-037.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_037_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/warn-001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.warn_001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/warn-002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.warn_002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/warn-003.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.warn_003_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-005.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_005_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-006.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_006_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-007.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_007_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-008.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_008_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-009.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_009_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-010.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_010_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-011.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_011_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-012.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_012_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-013.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_013_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-014.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_014_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-015.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_015_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-016.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_016_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-017.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_017_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-018.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_018_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-019.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_019_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-020.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_020_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-021.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_021_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-022.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_022_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-023.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_023_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-024.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_024_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-025.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_025_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-026.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_026_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-027.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_027_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-028.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_028_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-029.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_029_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-030.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_030_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-031.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_031_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-032.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_032_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-033.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_033_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-034.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_034_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-035.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_035_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-036.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_036_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/test-037.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.test_037_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/warn-001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.warn_001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/warn-002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.warn_002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/warn-003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.warn_003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-005.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_005_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-006.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_006_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-007.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_007_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-008.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_008_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-009.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_009_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-010.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_010_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-011.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_011_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-012.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_012_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-013.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_013_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-014.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_014_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-015.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_015_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-016.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_016_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-017.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_017_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-018.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_018_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-019.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_019_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-rdf-names-use/error-020.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_rdf_names_use.error_020_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-charmod-literals/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_charmod_literals.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-charmod-literals/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_charmod_literals.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfs-domain-and-range/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfs_domain_and_range.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfs-domain-and-range/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfs_domain_and_range.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfs-domain-and-range/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfs_domain_and_range.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfs-domain-and-range/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfs_domain_and_range.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-uri-substructure/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_uri_substructure.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-uri-substructure/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_uri_substructure.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0003.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0003_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0004.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0004_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0005.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0005_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0006.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0006_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0009.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0009_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0010.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0010_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0011.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0011_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0012.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0012_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0013.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0013_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0014.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0014_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0005.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0005_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0006.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0006_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0009.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0009_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0010.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0010_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0011.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0011_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0012.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0012_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0013.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0013_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-ns-prefix-confusion/test0014.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_ns_prefix_confusion.test0014_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test003.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.test003_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test004.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.test004_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.test003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/test004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.test004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/error001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.error001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/error002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.error002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/error003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.error003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/error004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.error004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/error005.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.error005_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-syntax-incomplete/error006.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_syntax_incomplete.error006_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-seq-representation/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_seq_representation.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-seq-representation/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_seq_representation.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-seq-representation/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_seq_representation.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-seq-representation/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_seq_representation.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-element-not-mandatory/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_element_not_mandatory.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-element-not-mandatory/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_element_not_mandatory.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-reification-required/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_reification_required.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-reification-required/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_reification_required.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-reification-required/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_reification_required.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-reification-required/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_reification_required.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/unrecognised-xml-attributes/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.unrecognised_xml_attributes.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/unrecognised-xml-attributes/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.unrecognised_xml_attributes.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/unrecognised-xml-attributes/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.unrecognised_xml_attributes.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/unrecognised-xml-attributes/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.unrecognised_xml_attributes.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-duplicate-member-props/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_duplicate_member_props.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-duplicate-member-props/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_duplicate_member_props.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xml-literal-namespaces/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xml_literal_namespaces.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xml-literal-namespaces/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xml_literal_namespaces.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xml-literal-namespaces/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xml_literal_namespaces.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-xml-literal-namespaces/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_xml_literal_namespaces.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test003.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test003_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test004.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test004_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test005.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test005_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test006.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test006_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test007.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test007_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test008.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test008_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test009.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test009_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test010.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test010_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test011.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test011_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test012.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test012_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test013.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test013_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test014.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test014_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test015.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test015_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test016.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test016_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test017.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test017_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test005.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test005_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test006.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test006_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test007.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test007_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test008.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test008_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test009.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test009_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test010.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test010_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test011.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test011_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test012.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test012_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test013.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test013_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test014.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test014_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test015.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test015_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test016.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test016_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/test017.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.test017_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/error001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.error001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/error002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.error002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-empty-property-elements/error003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_empty_property_elements.error003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test003.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test003_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test004.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test004_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test005.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test005_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-identity-anon-resources/test005.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_identity_anon_resources.test005_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_not_id_and_resource_attr.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_not_id_and_resource_attr.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test004.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_not_id_and_resource_attr.test004_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test005.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_not_id_and_resource_attr.test005_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_not_id_and_resource_attr.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_not_id_and_resource_attr.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_not_id_and_resource_attr.test004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-not-id-and-resource-attr/test005.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_not_id_and_resource_attr.test005_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test001.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test001_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test002.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test002_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test003.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test003_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test004_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test006.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test006_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test007.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test007_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test008.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test008_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test003.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test003_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test004.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test004_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test006.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test006_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test007.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test007_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/test008.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.test008_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/error001.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.error001_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdf-containers-syntax-vs-schema/error002.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdf_containers_syntax_vs_schema.error002_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test1.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_difference_between_id_and_about.test1_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test2.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_difference_between_id_and_about.test2_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test3.nt" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_difference_between_id_and_about.test3_nt,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test1.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_difference_between_id_and_about.test1_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test2.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_difference_between_id_and_about.test2_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/test3.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_difference_between_id_and_about.test3_rdf,
+        ),
+      )
+    "rdf-tests/rdf/rdf11/rdf-xml/rdfms-difference-between-ID-and-about/error1.rdf" =>
+      Some(
+        EmbeddedContent::text(
+          w3c.rdf_tests.rdf.rdf11.rdf_xml.rdfms_difference_between_id_and_about.error1_rdf,
+        ),
+      )
     "rdf-tests/rdf/rdf11/rdf-trig/last.nq" =>
       Some(EmbeddedContent::text(w3c.rdf_tests.rdf.rdf11.rdf_trig.last_nq))
     "rdf-tests/rdf/rdf11/rdf-trig/first.nq" =>

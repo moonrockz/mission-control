@@ -96,3 +96,47 @@ Feature: RDF format selection and Turtle family reading
       """
     When the document is parsed as "N-Triples"
     Then the RDF library raises a "N-Triples" parse error with line 3
+
+  Scenario: OWL class in RDF/XML
+    Given the document:
+      """
+      <?xml version="1.0"?>
+      <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+               xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+               xmlns:owl="http://www.w3.org/2002/07/owl#">
+        <owl:Class rdf:about="https://example.org/Loan">
+          <rdfs:label xml:lang="en">loan</rdfs:label>
+          <rdfs:subClassOf rdf:resource="https://example.org/Contract"/>
+        </owl:Class>
+      </rdf:RDF>
+      """
+    When the document is parsed as "RDF/XML"
+    Then the dataset is isomorphic to the N-Quads:
+      """
+      <https://example.org/Loan> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .
+      <https://example.org/Loan> <http://www.w3.org/2000/01/rdf-schema#label> "loan"@en .
+      <https://example.org/Loan> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://example.org/Contract> .
+      """
+
+  Scenario: Malformed XML is refused
+    Given the document:
+      """
+      <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description rdf:about="https://example.org/a">
+      </rdf:RDF>
+      """
+    When the document is parsed as "RDF/XML"
+    Then the RDF library raises a "RDF/XML" parse error with line 2
+
+  Scenario: Fragment reference resolved against the caller base
+    Given the document:
+      """
+      <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+               xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#">
+        <rdf:Description rdf:about="#Loan">
+          <rdfs:label>loan</rdfs:label>
+        </rdf:Description>
+      </rdf:RDF>
+      """
+    When the document is parsed as "RDF/XML" with the base IRI "https://example.org/terms.rdf"
+    Then the dataset has the subject "https://example.org/terms.rdf#Loan"

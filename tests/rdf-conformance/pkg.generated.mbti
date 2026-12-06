@@ -9,11 +9,60 @@ pub let w3c : W3cFixture
 // Errors
 
 // Types and methods
+pub struct AmpInUrlFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+pub struct DatatypesFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
 pub struct Rdf11Fixture {
+  rdf_xml : RdfXmlFixture
   rdf_trig : RdfTrigFixture
   rdf_turtle : RdfTurtleFixture
   rdf_n_quads : RdfNQuadsFixture
   rdf_n_triples : RdfNTriplesFixture
+}
+
+pub struct RdfCharmodLiteralsFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+pub struct RdfCharmodUrisFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+pub struct RdfContainersSyntaxVsSchemaFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test006_nt : String
+  test007_nt : String
+  test008_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test006_rdf : String
+  test007_rdf : String
+  test008_rdf : String
+  error001_rdf : String
+  error002_rdf : String
+}
+
+pub struct RdfElementNotMandatoryFixture {
+  test001_nt : String
+  test001_rdf : String
 }
 
 pub struct RdfFixture {
@@ -187,6 +236,36 @@ pub struct RdfNTriplesFixture {
   literal_with_numeric_escape8_nt : String
   literal_with_reverse_solidus2_nt : String
   literal_with_character_tabulation_nt : String
+}
+
+pub struct RdfNodeElementFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+pub struct RdfNsPrefixConfusionFixture {
+  test0001_nt : String
+  test0003_nt : String
+  test0004_nt : String
+  test0005_nt : String
+  test0006_nt : String
+  test0009_nt : String
+  test0010_nt : String
+  test0011_nt : String
+  test0012_nt : String
+  test0013_nt : String
+  test0014_nt : String
+  test0001_rdf : String
+  test0003_rdf : String
+  test0004_rdf : String
+  test0005_rdf : String
+  test0006_rdf : String
+  test0009_rdf : String
+  test0010_rdf : String
+  test0011_rdf : String
+  test0012_rdf : String
+  test0013_rdf : String
+  test0014_rdf : String
 }
 
 pub struct RdfTestsFixture {
@@ -1099,8 +1178,347 @@ pub struct RdfTurtleFixture {
   blanknodepropertylist_as_object_containing_objectlist_of_two_objects_ttl : String
 }
 
+pub struct RdfXmlFixture {
+  xmlbase : XmlbaseFixture
+  datatypes : DatatypesFixture
+  xml_canon : XmlCanonFixture
+  amp_in_url : AmpInUrlFixture
+  manifest_ttl : String
+  rdfms_rdf_id : RdfmsRdfIdFixture
+  rdfms_para196 : RdfmsPara196Fixture
+  rdfms_xmllang : RdfmsXmllangFixture
+  rdfms_abouteach : RdfmsAbouteachFixture
+  rdf_charmod_uris : RdfCharmodUrisFixture
+  rdf_node_element : RdfNodeElementFixture
+  rdfms_rdf_names_use : RdfmsRdfNamesUseFixture
+  rdf_charmod_literals : RdfCharmodLiteralsFixture
+  rdfs_domain_and_range : RdfsDomainAndRangeFixture
+  rdfms_uri_substructure : RdfmsUriSubstructureFixture
+  rdf_ns_prefix_confusion : RdfNsPrefixConfusionFixture
+  rdfms_syntax_incomplete : RdfmsSyntaxIncompleteFixture
+  rdfms_seq_representation : RdfmsSeqRepresentationFixture
+  rdf_element_not_mandatory : RdfElementNotMandatoryFixture
+  rdfms_reification_required : RdfmsReificationRequiredFixture
+  unrecognised_xml_attributes : UnrecognisedXmlAttributesFixture
+  rdfms_duplicate_member_props : RdfmsDuplicateMemberPropsFixture
+  rdfms_xml_literal_namespaces : RdfmsXmlLiteralNamespacesFixture
+  rdfms_empty_property_elements : RdfmsEmptyPropertyElementsFixture
+  rdfms_identity_anon_resources : RdfmsIdentityAnonResourcesFixture
+  rdfms_not_id_and_resource_attr : RdfmsNotIdAndResourceAttrFixture
+  rdf_containers_syntax_vs_schema : RdfContainersSyntaxVsSchemaFixture
+  rdfms_difference_between_id_and_about : RdfmsDifferenceBetweenIdAndAboutFixture
+}
+
+pub struct RdfmsAbouteachFixture {
+  error001_rdf : String
+  error002_rdf : String
+}
+
+pub struct RdfmsDifferenceBetweenIdAndAboutFixture {
+  test1_nt : String
+  test2_nt : String
+  test3_nt : String
+  test1_rdf : String
+  test2_rdf : String
+  test3_rdf : String
+  error1_rdf : String
+}
+
+pub struct RdfmsDuplicateMemberPropsFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+pub struct RdfmsEmptyPropertyElementsFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test005_nt : String
+  test006_nt : String
+  test007_nt : String
+  test008_nt : String
+  test009_nt : String
+  test010_nt : String
+  test011_nt : String
+  test012_nt : String
+  test013_nt : String
+  test014_nt : String
+  test015_nt : String
+  test016_nt : String
+  test017_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test005_rdf : String
+  test006_rdf : String
+  test007_rdf : String
+  test008_rdf : String
+  test009_rdf : String
+  test010_rdf : String
+  test011_rdf : String
+  test012_rdf : String
+  test013_rdf : String
+  test014_rdf : String
+  test015_rdf : String
+  test016_rdf : String
+  test017_rdf : String
+  error001_rdf : String
+  error002_rdf : String
+  error003_rdf : String
+}
+
+pub struct RdfmsIdentityAnonResourcesFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test005_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test005_rdf : String
+}
+
+pub struct RdfmsNotIdAndResourceAttrFixture {
+  test001_nt : String
+  test002_nt : String
+  test004_nt : String
+  test005_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test004_rdf : String
+  test005_rdf : String
+}
+
+pub struct RdfmsPara196Fixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+pub struct RdfmsRdfIdFixture {
+  error001_rdf : String
+  error002_rdf : String
+  error003_rdf : String
+  error004_rdf : String
+  error005_rdf : String
+  error006_rdf : String
+  error007_rdf : String
+}
+
+pub struct RdfmsRdfNamesUseFixture {
+  test_001_nt : String
+  test_002_nt : String
+  test_003_nt : String
+  test_004_nt : String
+  test_005_nt : String
+  test_006_nt : String
+  test_007_nt : String
+  test_008_nt : String
+  test_009_nt : String
+  test_010_nt : String
+  test_011_nt : String
+  test_012_nt : String
+  test_013_nt : String
+  test_014_nt : String
+  test_015_nt : String
+  test_016_nt : String
+  test_017_nt : String
+  test_018_nt : String
+  test_019_nt : String
+  test_020_nt : String
+  test_021_nt : String
+  test_022_nt : String
+  test_023_nt : String
+  test_024_nt : String
+  test_025_nt : String
+  test_026_nt : String
+  test_027_nt : String
+  test_028_nt : String
+  test_029_nt : String
+  test_030_nt : String
+  test_031_nt : String
+  test_032_nt : String
+  test_033_nt : String
+  test_034_nt : String
+  test_035_nt : String
+  test_036_nt : String
+  test_037_nt : String
+  warn_001_nt : String
+  warn_002_nt : String
+  warn_003_nt : String
+  test_001_rdf : String
+  test_002_rdf : String
+  test_003_rdf : String
+  test_004_rdf : String
+  test_005_rdf : String
+  test_006_rdf : String
+  test_007_rdf : String
+  test_008_rdf : String
+  test_009_rdf : String
+  test_010_rdf : String
+  test_011_rdf : String
+  test_012_rdf : String
+  test_013_rdf : String
+  test_014_rdf : String
+  test_015_rdf : String
+  test_016_rdf : String
+  test_017_rdf : String
+  test_018_rdf : String
+  test_019_rdf : String
+  test_020_rdf : String
+  test_021_rdf : String
+  test_022_rdf : String
+  test_023_rdf : String
+  test_024_rdf : String
+  test_025_rdf : String
+  test_026_rdf : String
+  test_027_rdf : String
+  test_028_rdf : String
+  test_029_rdf : String
+  test_030_rdf : String
+  test_031_rdf : String
+  test_032_rdf : String
+  test_033_rdf : String
+  test_034_rdf : String
+  test_035_rdf : String
+  test_036_rdf : String
+  test_037_rdf : String
+  warn_001_rdf : String
+  warn_002_rdf : String
+  warn_003_rdf : String
+  error_001_rdf : String
+  error_002_rdf : String
+  error_003_rdf : String
+  error_004_rdf : String
+  error_005_rdf : String
+  error_006_rdf : String
+  error_007_rdf : String
+  error_008_rdf : String
+  error_009_rdf : String
+  error_010_rdf : String
+  error_011_rdf : String
+  error_012_rdf : String
+  error_013_rdf : String
+  error_014_rdf : String
+  error_015_rdf : String
+  error_016_rdf : String
+  error_017_rdf : String
+  error_018_rdf : String
+  error_019_rdf : String
+  error_020_rdf : String
+}
+
+pub struct RdfmsReificationRequiredFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+pub struct RdfmsSeqRepresentationFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+pub struct RdfmsSyntaxIncompleteFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  error001_rdf : String
+  error002_rdf : String
+  error003_rdf : String
+  error004_rdf : String
+  error005_rdf : String
+  error006_rdf : String
+}
+
+pub struct RdfmsUriSubstructureFixture {
+  test001_nt : String
+  test001_rdf : String
+}
+
+pub struct RdfmsXmlLiteralNamespacesFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+pub struct RdfmsXmllangFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test005_nt : String
+  test006_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test005_rdf : String
+  test006_rdf : String
+}
+
+pub struct RdfsDomainAndRangeFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+pub struct UnrecognisedXmlAttributesFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
 pub struct W3cFixture {
   rdf_tests : RdfTestsFixture
+}
+
+pub struct XmlCanonFixture {
+  test001_nt : String
+  test002_nt : String
+  test001_rdf : String
+  test002_rdf : String
+}
+
+pub struct XmlbaseFixture {
+  test001_nt : String
+  test002_nt : String
+  test003_nt : String
+  test004_nt : String
+  test006_nt : String
+  test007_nt : String
+  test008_nt : String
+  test009_nt : String
+  test010_nt : String
+  test011_nt : String
+  test013_nt : String
+  test014_nt : String
+  test001_rdf : String
+  test002_rdf : String
+  test003_rdf : String
+  test004_rdf : String
+  test006_rdf : String
+  test007_rdf : String
+  test008_rdf : String
+  test009_rdf : String
+  test010_rdf : String
+  test011_rdf : String
+  test013_rdf : String
+  test014_rdf : String
 }
 
 // Type aliases

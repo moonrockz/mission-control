@@ -32,6 +32,7 @@ fn format_of_name(name : String) -> @rdf.RdfFormat raise {
     "TriG" => TriG
     "N-Triples" => NTriples
     "N-Quads" => NQuads
+    "RDF/XML" => RdfXml
     _ => fail("unknown format \{name}")
   }
 }
@@ -62,6 +63,22 @@ fn RdfWorld::parsed(self : RdfWorld) -> @rdf.Dataset raise {
 }
 
 ///|
+/// Parses the document of the scenario as the format `name` and keeps the dataset or the failure.
+fn RdfWorld::parse(
+  self : RdfWorld,
+  name : String,
+  base~ : @rdf.Iri?,
+) -> Unit raise {
+  let format = format_of_name(name)
+  self.dataset = None
+  self.failure = None
+  match (Ok(@rdf.parse_rdf(self.text, format, base?)) catch { e => Err(e) }) {
+    Ok(dataset) => self.dataset = Some(dataset)
+    Err(e) => self.failure = Some(e)
+  }
+}
+
+///|
 impl @moonspec.World for RdfWorld with fn configure(self, setup) {
   setup.given1("the document:", (doc : @moonspec.DocString) => {
     self.text = doc.content
@@ -70,13 +87,16 @@ impl @moonspec.World for RdfWorld with fn configure(self, setup) {
     self.selected = @rdf.RdfFormat::of_path(path).map(format_name)
   })
   setup.when1("the document is parsed as {string}", (name : String) => {
-    let format = format_of_name(name)
-    self.dataset = None
-    self.failure = None
-    match (Ok(@rdf.parse_rdf(self.text, format)) catch { e => Err(e) }) {
-      Ok(dataset) => self.dataset = Some(dataset)
-      Err(e) => self.failure = Some(e)
+    self.parse(name, base=None)
+  })
+  setup.when2("the document is parsed as {string} with the base IRI {string}", (
+    name : String,
+    base : String,
+  ) => {
+    let iri = @rdf.Iri(base) catch {
+      _ => fail("the base IRI is not valid: \{base}")
     }
+    self.parse(name, base=Some(iri))
   })
   setup.then1("the RDF library selects {string}", (name : String) => {
     @expect.expect(self.selected).to_equal(Some(name))
@@ -95,6 +115,13 @@ impl @moonspec.World for RdfWorld with fn configure(self, setup) {
       None => ()
       Some(difference) => fail(difference)
     }
+  })
+  setup.then1("the dataset has the subject {string}", (subject : String) => {
+    let iri = @rdf.Iri(subject) catch {
+      _ => fail("the subject is not an IRI: \{subject}")
+    }
+    let quads = self.parsed().match_quads(subject=Some(IriSubject(iri)))
+    @expect.expect(quads.length() > 0).to_be_true()
   })
   setup.then2("the RDF library raises a {string} parse error with line {int}", (
     name : String,

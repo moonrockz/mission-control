@@ -15,6 +15,10 @@ let turtle_family : ReadOnlyArray[(String, Int32)] = [
 ]
 
 ///|
+/// The RDF/XML manifest, a folder of `w3c/rdf-tests/rdf/rdf11`, with the number of tests at the pinned commit.
+let rdf_xml_suites : ReadOnlyArray[(String, Int32)] = [("rdf-xml", 166)]
+
+///|
 /// The tests of the manifest of `suite`.
 fn suite_tests(suite : String) -> Array[ManifestTest] raise {
   read_rdf_manifest(
@@ -24,9 +28,10 @@ fn suite_tests(suite : String) -> Array[ManifestTest] raise {
 }
 
 ///|
-test "W3C RDF 1.1 Turtle family manifests" {
+/// Runs each manifest of `family` and fails with the list of the tests that did not pass.
+fn run_family(family : ReadOnlyArray[(String, Int32)]) -> Unit raise {
   let problems : Array[String] = []
-  for item in turtle_family {
+  for item in family {
     let (suite, count) = item
     let tests = suite_tests(suite)
     guard tests.length() == count else {
@@ -53,6 +58,16 @@ test "W3C RDF 1.1 Turtle family manifests" {
   if problems.length() > 0 {
     fail("\{problems.length()} W3C tests did not pass:\n" + problems.join("\n"))
   }
+}
+
+///|
+test "W3C RDF 1.1 Turtle family manifests" {
+  run_family(turtle_family)
+}
+
+///|
+test "W3C RDF 1.1 RDF/XML manifest" {
+  run_family(rdf_xml_suites)
 }
 
 ///|
@@ -112,4 +127,65 @@ test "the manifest reader maps the test types and the base" {
     t.id,
     "https://w3c.github.io/rdf-tests/rdf/rdf11/rdf-turtle/manifest.ttl#IRI_subject",
   )
+}
+
+///|
+/// The test `name` of the RDF/XML manifest.
+fn xml_test(name : String) -> ManifestTest raise {
+  let tests = suite_tests("rdf-xml")
+  guard tests.search_by(fn(t) { t.name == name }) is Some(index) else {
+    fail("\{name} is not in the manifest")
+  }
+  tests[index]
+}
+
+///|
+/// `text` with each line end `\n`. The vendored files can have `\r\n` or `\n`.
+fn with_lf(text : String) -> String {
+  text.replace_all(old="\r\n", new="\n")
+}
+
+///|
+/// `text` with each line end `\r\n`.
+fn with_crlf(text : String) -> String {
+  with_lf(text).replace_all(old="\n", new="\r\n")
+}
+
+///|
+test "an RDF/XML evaluation input with CRLF line ends gives the same dataset" {
+  let t = xml_test("rdf-charmod-uris-test001")
+  let text = with_lf(read_embedded(t.action))
+  let crlf = with_crlf(text)
+  assert_true(crlf != text)
+  assert_true(!text.contains("\r"))
+  assert_true(crlf.contains("\r\n"))
+  let lf_data = @rdf.parse_rdf(text, RdfXml, base=t.base)
+  let crlf_data = @rdf.parse_rdf(crlf, RdfXml, base=t.base)
+  assert_true(lf_data.length() > 0)
+  assert_true(@support.first_difference(crlf_data, lf_data) is None)
+}
+
+///|
+/// The line of the RDF/XML error of `text`.
+fn xml_error_line(text : String, base : @rdf.Iri) -> Int32 raise {
+  let parsed : Result[@rdf.Dataset, @rdf.RdfParseError] = Ok(
+    @rdf.parse_rdf(text, RdfXml, base~),
+  ) catch {
+    error => Err(error)
+  }
+  match parsed {
+    Err(e) if is_error_of(e, RdfXml) => e.line()
+    _ => fail("the input did not give an RDF/XML error")
+  }
+}
+
+///|
+test "an RDF/XML negative syntax input with CRLF line ends reports the same line" {
+  let t = xml_test("rdf-containers-syntax-vs-schema-error001")
+  let text = with_lf(read_embedded(t.action))
+  let crlf = with_crlf(text)
+  assert_true(crlf != text)
+  let lf_line = xml_error_line(text, t.base)
+  assert_true(lf_line > 1)
+  assert_eq(xml_error_line(crlf, t.base), lf_line)
 }
