@@ -85,3 +85,116 @@ test "knowledge base cards show kind and strategies" {
   inspect(html.contains("Folder"), content="true")
   inspect(html.contains("declared"), content="true")
 }
+
+///|
+/// Renders the live Knowledge Base view for the workspace `/code/payments`
+/// with `entries` as its source list.
+fn live_kb_html(entries : ReadOnlyArray[@app.WorkspaceSource]) -> String raise {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000001")
+  let w1 : @app.Workspace = {
+    id: @app.WorkspaceId("urn:mc:ws:w-00000001"),
+    name: @app.WorkspaceName("main"),
+    path: "/code/payments",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let sources : @app.WorkspaceSources = {
+    workspace: w1.id,
+    sources: entries,
+    problems: [],
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project)),
+      WorkspacesListed(
+        project,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      SourcesListed(w1.id, sources),
+      KnowledgeViewChosen(KnowledgeBase),
+    ] {
+    model = @state.step(model, msg).0
+  }
+  @knowledge.view(model, @state.MockupWorkspace::seed(), emit).render_to_string()
+}
+
+///|
+fn resolved_mount(
+  slug : String,
+  role : @app.SourceRole,
+  status : @app.ResolvedMountStatus,
+) -> @app.WorkspaceSource raise {
+  Mounted(
+    Resolved({
+      id: @app.SourceId("urn:mc:src:\{slug}-22222222"),
+      name: @app.SourceName(slug),
+      kind: @app.MountKind::folder(),
+      role,
+      target: "/org/\{slug}",
+      resolved_path: "/org/\{slug}",
+      access: ReadOnly,
+      trust: UserMount,
+      origin: @app.ConfigOrigin(
+        "/home/ada/.config/mission-control/mission-control.toml",
+      ),
+      status,
+    }),
+  )
+}
+
+///|
+test "knowledge base shows a knowledge-base mount that is not available" {
+  let html = live_kb_html([
+    resolved_mount("org-kb", KnowledgeBase, Missing),
+    resolved_mount("team-kb", KnowledgeBase, Unavailable("permission denied")),
+    resolved_mount("terms", Dictionary, Missing),
+    Mounted(
+      Refused({
+        id: @app.SourceId("urn:mc:src:escape-33333333"),
+        name: @app.SourceName("escape"),
+        kind: Some(@app.MountKind::folder()),
+        role: Some(KnowledgeBase),
+        target: Some("../secrets"),
+        trust: ProjectMount,
+        origin: @app.ConfigOrigin("/code/payments/mission-control.toml"),
+        reason: EscapesWorkspace,
+      }),
+    ),
+  ])
+  assert_true(html.contains("org-kb"))
+  assert_true(html.contains("/org/org-kb"))
+  assert_true(html.contains("Missing"))
+  assert_true(html.contains("team-kb"))
+  assert_true(html.contains("Unavailable: permission denied"))
+  assert_true(html.contains("escape"))
+  assert_true(html.contains("../secrets"))
+  assert_true(html.contains("Refused: EscapesWorkspace"))
+  assert_false(html.contains("/org/terms"))
+  assert_true(html.contains("Workspace Knowledge Base Sources (3)"))
+  assert_false(html.contains("No Knowledge Base sources configured"))
+}
+
+///|
+test "knowledge base shows no status card for an available mount" {
+  let html = live_kb_html([
+    resolved_mount("org-kb", KnowledgeBase, Available),
+    kb_bundle("glossary", Folder, [@app.StrategyId::declared()]),
+  ])
+  assert_false(html.contains("/org/org-kb"))
+  assert_true(html.contains("Workspace Knowledge Base Sources (1)"))
+  let empty = live_kb_html([resolved_mount("org-kb", KnowledgeBase, Available)])
+  assert_true(empty.contains("No Knowledge Base sources configured"))
+}

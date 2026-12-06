@@ -24,8 +24,79 @@ pub fn view_switch(
 }
 
 ///|
+/// A card for a knowledge-base mount that is not available: its name, its
+/// status and its path.
+fn kb_mount_status_card(
+  name : @app.SourceName,
+  status : String,
+  path : String,
+) -> @html.Html {
+  @html.div(
+    class="mc-surface-card",
+    style=[
+      "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.35rem",
+    ],
+    [
+      @html.div(
+        style=[
+          "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem",
+        ],
+        [
+          @html.div(
+            style=["display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap"],
+            [
+              @html.strong(style=["font-size:0.8125rem"], name.to_string()),
+              @html.span(class="mc-chip-tag", "Mount"),
+            ],
+          ),
+          @html.span(class="mc-pill-warn", status),
+        ],
+      ),
+      @html.span(
+        style=[
+          "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);word-break:break-all",
+        ],
+        path,
+      ),
+    ],
+  )
+}
+
+///|
+/// The status card of a knowledge-base mount that is not available, or `None`
+/// for another source. An available mount shows its bundles instead.
+fn kb_mount_card(source : @app.WorkspaceSource) -> @html.Html? {
+  match source {
+    Mounted(Resolved(m)) if m.role is KnowledgeBase =>
+      match m.status {
+        Available => None
+        Missing =>
+          Some(kb_mount_status_card(m.name, "Missing", m.resolved_path))
+        Unavailable(reason) =>
+          Some(
+            kb_mount_status_card(
+              m.name,
+              "Unavailable: \{reason}",
+              m.resolved_path,
+            ),
+          )
+      }
+    Mounted(Refused(m)) if m.role is Some(KnowledgeBase) =>
+      Some(
+        kb_mount_status_card(
+          m.name,
+          "Refused: \{m.reason.summary()}",
+          m.target.unwrap_or("-"),
+        ),
+      )
+    _ => None
+  }
+}
+
+///|
 /// Live Knowledge Base workbench showing the real bundles of the active
-/// workspace (never substituting fake PCI runbooks).
+/// workspace, and each knowledge-base mount that is not available (never
+/// substituting fake PCI runbooks).
 fn live_kb_workbench(
   model : Model,
   workspace : @app.Workspace,
@@ -44,7 +115,7 @@ fn live_kb_workbench(
       for src in ws_sources.sources {
         match src {
           Bundle(b) => kb_cards.push(@ui.bundle_row(b, card=true))
-          _ => ()
+          _ => if kb_mount_card(src) is Some(card) { kb_cards.push(card) }
         }
       }
       @html.div(
