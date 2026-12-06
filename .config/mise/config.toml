@@ -184,6 +184,11 @@ run = "moonx scripts/rdf-tests-check.mbtx"
 [tasks."rdf:tests:sync"]
 description = "Download the W3C RDF test suites at two commits into tests/rdf-conformance/w3c and write LOCK.toml (args: --rdf-tests COMMIT --json-ld-api COMMIT)"
 run = "moonx scripts/rdf-tests-sync.mbtx"
+depends_post = ["rdf:tests:embed"]
+
+[tasks."rdf:tests:embed"]
+description = "Embed the test files of the vendored W3C RDF test suites into tests/rdf-conformance/embedded.generated.mbt"
+run = "moonx scripts/rdf-tests-embed.mbtx"
 
 [tasks."build:release"]
 description = "Build the release outputs (5 native binaries with zig, 2 wasm files) and pack them into dist/. Pack needs the windows-x64 binary from build:windows in _build/binaries/"

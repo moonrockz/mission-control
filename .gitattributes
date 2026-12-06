@@ -4,3 +4,5 @@ tests/openspec-ext-fixtures/openspec/schemas/html-design/** text eol=lf
 pkgs/server/ui/bundle.mbt text eol=lf linguist-generated -whitespace
 # Vendored W3C test suites keep their exact bytes. Some tests depend on CRLF or on no final newline.
 tests/rdf-conformance/w3c/** -text
+# `mise run rdf:tests:embed` makes this file, and `mise run validate` compares it byte for byte.
+tests/rdf-conformance/embedded.generated.mbt text eol=lf linguist-generated -whitespace

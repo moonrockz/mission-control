@@ -2,6 +2,8 @@
 import {
   "moonbitlang/async@0.22.10",
   "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
   "moonbitlang/core/cmp",
   "moonbitlang/core/env",
   "moonbitlang/x@0.5.8/crypto",
@@ -14,8 +16,9 @@ import {
 ///
 /// The script reads `tests/rdf-conformance/w3c/LOCK.toml`, lists each file under
 /// `tests/rdf-conformance/w3c/` (except the lock), and computes the SHA-256 of each file. It prints each
-/// added, missing or changed file and exits with 1 when there is one. It does not write any file.
-/// `scripts/rdf-tests-sync.mbtx` makes the vendored files and the lock.
+/// added, missing or changed file and exits with 1 when there is one. It then runs
+/// `scripts/rdf-tests-embed.mbtx --check`, which fails when `tests/rdf-conformance/embedded.generated.mbt` is old.
+/// It does not write any file. `scripts/rdf-tests-sync.mbtx` makes the vendored files and the lock.
 ///
 /// Usage: `mise run validate:rdf-tests`, or `moonx scripts/rdf-tests-check.mbtx`.
 
@@ -217,6 +220,22 @@ async fn main {
     return
   }
   println("✅ \{locked.length()} vendored W3C test files match \{lock_path}")
+  let code = @process.run(
+    "moonx",
+    ["scripts/rdf-tests-embed.mbtx", "--check"],
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  ) catch {
+    error => {
+      fail_with(
+        "Cannot start moonx. Run 'mise install', and then the mise task. (\{error})",
+      )
+      return
+    }
+  }
+  if code != 0 {
+    ExitCode::Failure.exit()
+  }
 }
 
 ///|

@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "moonrockz/rdf",
+  "moonrockz/mission-control-tests/rdf-support" @support,
+} for "wbtest"

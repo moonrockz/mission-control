@@ -1,0 +1,438 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Embed the test files of the vendored W3C test suites into `tests/rdf-conformance/embedded.generated.mbt`,
+/// or verify that the committed file is up to date.
+///
+/// The script runs the pinned `moonbit-community/embed@0.1.7` package via `moonx` on
+/// `tests/rdf-conformance/w3c/`. It keeps only the test files of the suites in `suites` and prunes all other
+/// files and folders (reports, archives, licenses, the lock). It then adds `embedded_text`, a public function
+/// that gives the text of an embedded file by its path under `tests/rdf-conformance/w3c/`, and formats the file
+/// with `moonfmt`. The output has `/` in each path, so it is the same on each system. The package writes a
+/// carriage return of a text file as it is into a `#|` line, and MoonBit does not accept that. The script
+/// writes each such file as one string literal with escapes, so the text of each file stays exact.
+/// `--check` compares the result with the committed file and does not write.
+///
+/// Usage: `mise run rdf:tests:embed` and `mise run validate:rdf-tests`, or
+/// `moonx scripts/rdf-tests-embed.mbtx [--check]`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: rdf-tests-embed.mbtx [--check]"
+
+///|
+/// Pinned `moonbit-community/embed` package coordinate used by `moonx`.
+let embed_package : String = "moonbit-community/embed@0.1.7"
+
+///|
+/// The folder that the script embeds. The name of its last segment is the name of the embedded value.
+let suite_root : String = "tests/rdf-conformance/w3c"
+
+///|
+/// The generated file.
+let output_path : String = "tests/rdf-conformance/embedded.generated.mbt"
+
+///|
+/// The suite folders (relative to `suite_root`) whose test files the conformance suite reads.
+let suites : ReadOnlyArray[String] = [
+  "rdf-tests/rdf/rdf11/rdf-n-triples", "rdf-tests/rdf/rdf11/rdf-n-quads", "rdf-tests/rdf/rdf11/rdf-turtle",
+  "rdf-tests/rdf/rdf11/rdf-trig",
+]
+
+///|
+/// The file name extensions of test files. The script prunes each other file in a suite folder.
+let test_extensions : ReadOnlyArray[String] = [".nt", ".nq", ".ttl", ".trig"]
+
+///|
+/// The folders in a suite folder that have no test files.
+let skipped_folders : ReadOnlyArray[String] = ["reports"]
+
+///|
+/// What the script does with the generated file.
+#derive(Eq, Debug)
+enum Mode {
+  /// Write the generated file.
+  Write
+  /// Compare with the committed file without writing.
+  Check
+}
+
+///|
+/// The mode that the arguments select, or `None` for arguments that the script does not know.
+fn Mode::parse(args : ArrayView[String]) -> Mode? {
+  match args {
+    [] => Some(Write)
+    ["--check"] => Some(Check)
+    _ => None
+  }
+}
+
+///|
+/// What the script does with one entry of the tree, by its path relative to `suite_root`.
+#derive(Eq, Debug)
+enum Choice {
+  /// Embed the file.
+  Keep
+  /// Read the entries of the folder.
+  Descend
+  /// Give the path to `--prune`.
+  Prune
+}
+
+///|
+/// The choice for a folder at `path`.
+fn choose_folder(path : String) -> Choice {
+  for suite in suites {
+    if path == suite || suite.has_prefix(path + "/") {
+      return Descend
+    }
+    if path.has_prefix(suite + "/") {
+      let name = match path.rev_split_once("/") {
+        Some((_, last)) => last.to_owned()
+        None => path
+      }
+      return if skipped_folders.contains(name) { Prune } else { Descend }
+    }
+  }
+  Prune
+}
+
+///|
+/// The choice for a file at `path`.
+fn choose_file(path : String) -> Choice {
+  let in_suite = suites.iter().any(fn(suite) { path.has_prefix(suite + "/") })
+  let is_test = test_extensions.iter().any(fn(ext) { path.has_suffix(ext) })
+  if in_suite && is_test {
+    Keep
+  } else {
+    Prune
+  }
+}
+
+///|
+/// The MoonBit name that `moonbit-community/embed` gives to a file or folder name: small letters, `_` for each
+/// other character, and `v_` before a name that starts with a digit. The compiler checks each name that the
+/// script writes, so a different rule of the package stops the build and does not give a wrong file.
+fn embed_name(name : String) -> String {
+  let buf = StringBuilder()
+  for c in name {
+    match c {
+      'a'..='z' | '0'..='9' => buf.write_char(c)
+      'A'..='Z' => buf.write_char((c.to_int() + 32).unsafe_to_char())
+      _ => buf.write_char('_')
+    }
+  }
+  let text = buf.to_string()
+  match text.get_char(0) {
+    Some('0'..='9') => "v_" + text
+    _ => text
+  }
+}
+
+///|
+/// The MoonBit expression that reads the embedded file at `path` (relative to `suite_root`).
+fn field_path(path : String) -> String {
+  let root = match suite_root.rev_split_once("/") {
+    Some((_, last)) => last.to_owned()
+    None => suite_root
+  }
+  let parts = [embed_name(root)]
+  for segment in path.split("/") {
+    parts.push(embed_name(segment.to_owned()))
+  }
+  parts.join(".")
+}
+
+///|
+/// The MoonBit source that gives the text of an embedded file by its path: the trait `EmbeddedContent` (the
+/// package gives a text file as `String` and a file with control characters as `Bytes`) and the function
+/// `embedded_text` for the embedded files at `paths`. The package that has the generated file must import
+/// `moonbitlang/core/encoding/utf8`.
+fn index_source(paths : ArrayView[String]) -> String {
+  let buf = StringBuilder()
+  buf.write_string(
+    "\n///|\n/// The content of an embedded file: `String` for a text file, `Bytes` for a file with control characters.\npriv trait EmbeddedContent {\n  text(Self) -> String\n}\n",
+  )
+  buf.write_string(
+    "\n///|\nimpl EmbeddedContent for String with text(self) {\n  self\n}\n",
+  )
+  buf.write_string(
+    "\n///|\nimpl EmbeddedContent for Bytes with text(self) {\n  @utf8.decode_lossy(self)\n}\n",
+  )
+  buf.write_string(
+    "\n///|\n/// The text of the embedded file at `path` (relative to `tests/rdf-conformance/w3c/`), or `None` when the file is not embedded.\n",
+  )
+  buf.write_string(
+    "pub fn embedded_text(path : String) -> String? {\n  match path {\n",
+  )
+  for path in paths {
+    buf.write_string(
+      "    \"\{path}\" => Some(EmbeddedContent::text(\{field_path(path)}))\n",
+    )
+  }
+  buf.write_string("    _ => None\n  }\n}\n")
+  buf.to_string()
+}
+
+///|
+/// A MoonBit string literal with the exact text `text`.
+fn string_literal(text : String) -> String {
+  let buf = StringBuilder()
+  buf.write_char('"')
+  for c in text {
+    match c {
+      '\\' => buf.write_string("\\\\")
+      '"' => buf.write_string("\\\"")
+      '\n' => buf.write_string("\\n")
+      '\r' => buf.write_string("\\r")
+      '\t' => buf.write_string("\\t")
+      _ if c.to_int() < 0x20 || c.to_int() == 0x7F =>
+        buf.write_string("\\u{\{c.to_int().to_string(radix=16)}}")
+      _ => buf.write_char(c)
+    }
+  }
+  buf.write_char('"')
+  buf.to_string()
+}
+
+///|
+/// The output of `moonbit-community/embed` with each `#|` string that has a carriage return written as one
+/// string literal with escapes. A `#|` string is the lines after a line that ends with `=`, each with
+/// `  #|` before the text of one line of the file.
+fn escape_carriage_returns(embedded : String) -> String {
+  let lines : Array[String] = embedded.split("\n").map(fn(l) { l.to_owned() }).collect()
+  let out : Array[String] = []
+  let mut i = 0
+  while i < lines.length() {
+    let line = lines[i]
+    out.push(line)
+    i += 1
+    guard line.has_suffix("=") else { continue }
+    let start = i
+    while i < lines.length() && lines[i].has_prefix("  #|") {
+      i += 1
+    }
+    let block = lines[start:i]
+    if block.iter().any(fn(l) { l.contains("\r") }) {
+      let text = block.map(fn(l) { l[4:].to_owned() }).join("\n")
+      out.push("  \{string_literal(text)}")
+    } else {
+      out.append(block.to_owned())
+    }
+  }
+  out.join("\n")
+}
+
+///|
+/// The output of `moonbit-community/embed` with `/` in the path of its first line and a note that this script
+/// writes the file.
+fn with_header(embedded : String) -> String {
+  match embedded.split_once("\n") {
+    Some((first, rest)) =>
+      first.to_owned().replace_all(old="\\", new="/") +
+      "\n// `mise run rdf:tests:embed` writes this file. Do not edit it by hand.\n" +
+      rest.to_owned()
+    None => embedded
+  }
+}
+
+///|
+fn fail_with(message : String) -> Unit {
+  eprintln("❌ \{message}")
+  ExitCode::Failure.exit()
+}
+
+///|
+/// Run a command and stop the script when it fails or cannot start.
+async fn run_or_fail(command : String, args : Array[String]) -> Unit {
+  let code = @process.run(
+    command,
+    args,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  ) catch {
+    error => {
+      fail_with(
+        "Cannot start \{command}. Run 'mise install', and then the mise task. (\{error})",
+      )
+      return
+    }
+  }
+  if code != 0 {
+    fail_with("`\{command} \{args.join(" ")}` failed with exit code \{code}.")
+  }
+}
+
+///|
+/// Walks the tree under `suite_root`. It adds each embedded file to `kept` and each pruned path to `pruned`,
+/// with paths relative to `suite_root` and in sorted order.
+async fn walk(
+  prefix : String,
+  kept : Array[String],
+  pruned : Array[String],
+) -> Unit {
+  let dir = if prefix == "" { suite_root } else { "\{suite_root}/\{prefix}" }
+  for name in @fs.readdir(dir, include_hidden=true, sort=true) {
+    let path = if prefix == "" { name } else { "\{prefix}/\{name}" }
+    let choice = match @fs.kind("\{dir}/\{name}", follow_symlink=false) {
+      Directory => choose_folder(path)
+      Regular => choose_file(path)
+      _ => {
+        fail_with("\{dir}/\{name} is not a file or a folder.")
+        return
+      }
+    }
+    match choice {
+      Keep => kept.push(path)
+      Descend => walk(path, kept, pruned)
+      Prune => pruned.push(path)
+    }
+  }
+}
+
+///|
+/// The text of the generated file.
+async fn generate(work_dir : String) -> String {
+  let kept : Array[String] = []
+  let pruned : Array[String] = []
+  walk("", kept, pruned)
+  let embed_output = "\{work_dir}/embed.mbt"
+  let args = [embed_package, suite_root, "-o", embed_output]
+  for path in pruned {
+    args.push("-p")
+    args.push(path)
+  }
+  run_or_fail("moonx", args)
+  let text = with_header(
+      escape_carriage_returns(@fs.read_file(embed_output).text()),
+    ) +
+    index_source(kept)
+  let formatted = "\{work_dir}/embedded.generated.mbt"
+  @fs.write_file(formatted, text, create_mode=CreateOrTruncate)
+  run_or_fail("moonfmt", ["-w", formatted])
+  @fs.read_file(formatted).text()
+}
+
+///|
+async fn main {
+  guard Mode::parse(@env.args()[1:]) is Some(mode) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  guard @fs.exists(suite_root) else {
+    fail_with(
+      "\{suite_root} is missing. Run 'mise run rdf:tests:sync -- --rdf-tests <commit> --json-ld-api <commit>'.",
+    )
+    return
+  }
+  let work_dir = @fs.tmpdir(prefix="rdf-tests-embed")
+  defer @fs.rmdir(work_dir, recursive=true)
+  let generated = generate(work_dir)
+  let same = @fs.exists(output_path) &&
+    @fs.read_file(output_path).text() == generated
+  match mode {
+    Check if !same =>
+      fail_with("\{output_path} is old. Run 'mise run rdf:tests:embed'.")
+    Write if !same => {
+      @fs.write_file(output_path, generated, create_mode=CreateOrTruncate)
+      println("✏️  \{output_path}")
+    }
+    Check | Write => ()
+  }
+  println("✅ \{output_path} is up to date")
+}
+
+///|
+test "the arguments select the mode" {
+  @expect.expect(Mode::parse([])).to_equal(Some(Write))
+  @expect.expect(Mode::parse(["--check"])).to_equal(Some(Check))
+  @expect.expect(Mode::parse(["check"])).to_equal(None)
+}
+
+///|
+test "the walk keeps test files of the suites and prunes the rest" {
+  @expect.expect(choose_folder("rdf-tests")).to_equal(Descend)
+  @expect.expect(choose_folder("rdf-tests/rdf/rdf11")).to_equal(Descend)
+  @expect.expect(choose_folder("rdf-tests/rdf/rdf11/rdf-turtle")).to_equal(
+    Descend,
+  )
+  @expect.expect(choose_folder("rdf-tests/rdf/rdf11/rdf-turtle/reports")).to_equal(
+    Prune,
+  )
+  @expect.expect(choose_folder("rdf-tests/rdf/rdf11/rdf-xml")).to_equal(Prune)
+  @expect.expect(choose_folder("json-ld-api")).to_equal(Prune)
+  @expect.expect(choose_file("rdf-tests/rdf/rdf11/rdf-trig/manifest.ttl")).to_equal(
+    Keep,
+  )
+  @expect.expect(choose_file("rdf-tests/rdf/rdf11/rdf-trig/README")).to_equal(
+    Prune,
+  )
+  @expect.expect(choose_file("rdf-tests/rdf/rdf11/rdf-turtle/TESTS.zip")).to_equal(
+    Prune,
+  )
+  @expect.expect(choose_file("LOCK.toml")).to_equal(Prune)
+  @expect.expect(choose_file("rdf-tests/LICENSE.md")).to_equal(Prune)
+}
+
+///|
+test "embed names are small letters, digits and underscores" {
+  @expect.expect(embed_name("literal_with_CARRIAGE_RETURN.ttl")).to_equal(
+    "literal_with_carriage_return_ttl",
+  )
+  @expect.expect(embed_name("rdf-n-triples")).to_equal("rdf_n_triples")
+  @expect.expect(embed_name("0001-in.jsonld")).to_equal("v_0001_in_jsonld")
+  @expect.expect(field_path("rdf-tests/rdf/rdf11/rdf-turtle/manifest.ttl")).to_equal(
+    "w3c.rdf_tests.rdf.rdf11.rdf_turtle.manifest_ttl",
+  )
+}
+
+///|
+test "a string with a carriage return becomes one literal with escapes" {
+  let embedded = "let _embed_a : String =\n  #|x '\r' \\ \"q\"\n  #|\n\n///|\nlet _embed_b : String =\n  #|plain\n  #|\n"
+  @expect.expect(escape_carriage_returns(embedded)).to_equal(
+    "let _embed_a : String =\n  \"x '\\r' \\\\ \\\"q\\\"\\n\"\n\n///|\nlet _embed_b : String =\n  #|plain\n  #|\n",
+  )
+  @expect.expect(string_literal("a\tb\u{1}")).to_equal("\"a\\tb\\u{1}\"")
+}
+
+///|
+test "the header has forward slashes and the note" {
+  @expect.expect(
+    with_header(
+      "// Generated by moonbit-community/embed from tests\\rdf-conformance\\w3c.\n\nlet x : String = \"\\\\\"\n",
+    ),
+  ).to_equal(
+    "// Generated by moonbit-community/embed from tests/rdf-conformance/w3c.\n// `mise run rdf:tests:embed` writes this file. Do not edit it by hand.\n\nlet x : String = \"\\\\\"\n",
+  )
+}
