@@ -68,6 +68,8 @@ pub fn is_diagnostic_self_traffic(String) -> Bool
 
 pub fn is_workspace_mount_key(String) -> Bool
 
+pub fn isolated_git_settings() -> ReadOnlyArray[GitSetting]
+
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
 pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
@@ -105,6 +107,8 @@ pub fn source_id_in_tree(@app.WorkspaceId, @app.AdapterId, @app.SourceName, @app
 pub fn source_id_mounted(@app.WorkspaceId, @app.TrustTier, @app.MountKind?, @app.SourceName) -> @app.SourceId
 
 pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
+
+pub fn unlock_call(FolderPath) -> UnlockCall raise TreeRemovalError
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -258,6 +262,11 @@ pub(all) suberror ToolNameError {
 pub fn ToolNameError::equal(Self, Self) -> Bool
 pub fn ToolNameError::not_equal(Self, Self) -> Bool
 pub fn ToolNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TreeRemovalError {
+  RootFolder(FolderPath)
+}
 
 #derive(Eq, @debug.Debug)
 pub suberror UnknownProject {
@@ -692,6 +701,7 @@ pub fn FolderPath::parent_name(Self) -> String?
 pub fn FolderPath::platform(Self) -> Platform
 pub fn FolderPath::resolve(String, Self) -> Self raise FolderPathError
 pub fn FolderPath::same_folder(Self, Self) -> Bool
+pub fn FolderPath::separator(Self) -> String
 pub fn FolderPath::to_repr(Self) -> @debug.Repr
 pub fn FolderPath::to_string(Self) -> String
 
@@ -699,6 +709,12 @@ pub(all) struct FolderPathDeriver {
 }
 pub fn FolderPathDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FolderPathDeriver
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitSetting {
+  name : String
+  value : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Grant {
@@ -1141,6 +1157,12 @@ pub fn TrustedTier::equal(Self, Self) -> Bool
 pub fn TrustedTier::not_equal(Self, Self) -> Bool
 pub fn TrustedTier::to_repr(Self) -> @debug.Repr
 pub fn TrustedTier::to_trust_tier(Self) -> @app.TrustTier
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnlockCall {
+  program : String
+  args : ReadOnlyArray[String]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UnvalidatedFolderPath {

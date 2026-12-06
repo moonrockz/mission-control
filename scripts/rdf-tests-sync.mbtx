@@ -461,22 +461,69 @@ async fn sync_source(
 }
 
 ///|
-/// Removes the temporary folder. Git writes its pack files as read-only, and Windows does not remove them, so on
-/// Windows the script clears the read-only flag first. A folder that stays is only a warning: the sync is complete.
-async fn remove_work_dir(dir : String) -> Unit {
-  if dir.contains("\\") {
-    let _ = @process.collect_output(
-      "attrib",
-      ["-R", "\{dir}\\*", "/S", "/D"],
-      no_console_window=true,
-    ) catch {
-      _ => (0, "", "")
+/// The system whose rules remove a file. Each script that removes a folder
+/// that a tool wrote keeps this copy, and `scripts/test-scripts.mbtx` checks
+/// that the copies are equal.
+enum TreeHost {
+  /// The system does not delete a file that has the read-only flag. Git
+  /// writes its object files with this flag.
+  WindowsHost
+  /// The system does not delete a file from a folder that the owner cannot
+  /// change.
+  PosixHost
+}
+
+///|
+/// The system of this machine.
+fn TreeHost::of_machine() -> TreeHost {
+  if @async.platform is Windows {
+    WindowsHost
+  } else {
+    PosixHost
+  }
+}
+
+///|
+/// The program of the system, with its arguments, that lets the owner delete
+/// each file and folder in the tree of `path`.
+fn TreeHost::unlock_call(
+  self : TreeHost,
+  path : String,
+) -> (String, Array[String]) {
+  match self {
+    WindowsHost => ("attrib", ["-R", "-H", "-S", "\{path}\\*", "/S", "/D"])
+    PosixHost => ("chmod", ["-R", "u+rwX", path])
+  }
+}
+
+///|
+/// Removes a folder and all that it has. A folder that is not there is not an
+/// error. Use this function, and not `@fs.rmdir(recursive=true)`, for a folder
+/// that a tool wrote, such as a Git repository. When the removal fails, the
+/// function runs the unlock call of the system, and removes the folder again.
+async fn remove_tree(path : String) -> Unit {
+  @fs.rmdir(path, recursive=true, allow_missing=true) catch {
+    _ => {
+      let (program, args) = TreeHost::of_machine().unlock_call(path)
+      // The program can fail. The second removal gives the error.
+      let _ = @process.collect_output(program, args, no_console_window=true) catch {
+        _ => (0, "", "")
+      }
+      @fs.rmdir(path, recursive=true, allow_missing=true)
     }
   }
-  @fs.rmdir(dir, recursive=true) catch {
+}
+// End of the removal of a folder tree.
+
+///|
+/// Removes the temporary folder, which has a Git repository. A folder that
+/// stays is only a warning: the sync is complete.
+async fn remove_work_dir(dir : String) -> Unit {
+  remove_tree(dir) catch {
     error => eprintln("⚠️  Cannot remove the temporary folder \{dir}: \{error}")
   }
 }
+
 ///|
 async fn main {
   let pins = Pins::parse(@env.args()[1:]) catch {

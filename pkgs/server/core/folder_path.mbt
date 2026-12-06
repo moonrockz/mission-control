@@ -274,7 +274,8 @@ fn has_drive_prefix(text : String) -> Bool {
 }
 
 ///|
-fn FolderPath::separator(self : FolderPath) -> String {
+/// The separator between the names of a path on the platform of the path.
+pub fn FolderPath::separator(self : FolderPath) -> String {
   match self.platform {
     Windows => "\\"
     MacOs | Linux => "/"

@@ -1,11 +1,7 @@
 ///|
 /// The platform that runs the tests.
 fn test_platform() -> @core.Platform {
-  match @async.platform {
-    Windows => Windows
-    MacOS => MacOs
-    Linux => Linux
-  }
+  machine_platform()
 }
 
 ///|
@@ -21,10 +17,37 @@ fn below(folder : String, name : String) -> String {
 /// canonical, because the folder for temporary files can be a link or a short
 /// name.
 async fn with_folder(prefix : String, run : async (String) -> Unit) -> Unit {
-  let made = @fs.tmpdir(prefix~)
-  defer @fs.rmdir(made, recursive=true)
-  let text = @fs.realpath(made)
-  run(@core.FolderPath(text, test_platform()).to_string())
+  let folder = @core.FolderPath(
+    @fs.realpath(@fs.tmpdir(prefix~)),
+    test_platform(),
+  )
+  // A test can make a Git repository in the folder, so `@fs.rmdir` is not
+  // sufficient: see `remove_tree`.
+  defer remove_tree(folder)
+  run(folder.to_string())
+}
+
+///|
+/// Runs Git in a folder. The test fails when Git fails.
+async fn run_git(folder : String, args : Array[String]) -> Unit {
+  let (code, _, err) = @process.collect_output(
+    "git",
+    args,
+    cwd=folder,
+    no_console_window=true,
+  )
+  assert_eq(code, 0, msg="git \{args.join(" ")}: \{err.text()}")
+}
+
+///|
+/// Makes a Git repository with the branch `main` in a folder. The repository
+/// has the settings of `@core.isolated_git_settings`, so the settings of the
+/// machine do not change the test.
+async fn init_repository(folder : String) -> Unit {
+  run_git(folder, ["init", "--quiet", "--initial-branch=main"])
+  for setting in @core.isolated_git_settings() {
+    run_git(folder, ["config", setting.name, setting.value])
+  }
 }
 
 ///|

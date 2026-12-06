@@ -114,6 +114,29 @@ async test "every script keeps the same copy of the exit codes" {
 }
 
 ///|
+/// A script cannot import a package of this repository, so each script that
+/// removes a folder that a tool wrote has a copy of the removal. One copy that
+/// changes alone gives a different result on one system.
+async test "each script with the removal of a folder tree keeps the same copy" {
+  let start = "/// The system whose rules remove a file."
+  let end = "// End of the removal of a folder tree."
+  let first = shared_block(@fs.read_file("ci-scope.mbtx").text(), start, end)
+  assert_true(first is Some(_))
+  let copies = []
+  for file in @fs.readdir(".", sort=true) {
+    // This script has the two lines as texts, and no copy.
+    guard file.has_suffix(".mbtx") && file != "test-scripts.mbtx" else {
+      continue
+    }
+    let source = @fs.read_file(file).text()
+    guard source.contains(end) else { continue }
+    assert_eq(shared_block(source, start, end), first, msg=file)
+    copies.push(file)
+  }
+  assert_eq(copies, ["ci-scope.mbtx", "rdf-tests-sync.mbtx"])
+}
+
+///|
 async test "the build and the test scripts keep the same backends" {
   let start = "/// A MoonBit backend that the build and the tests target."
   let end = "// End of the backends."

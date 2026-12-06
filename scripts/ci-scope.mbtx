@@ -515,11 +515,81 @@ async test "ci scope feature" {
 }
 
 ///|
+/// The system whose rules remove a file. Each script that removes a folder
+/// that a tool wrote keeps this copy, and `scripts/test-scripts.mbtx` checks
+/// that the copies are equal.
+enum TreeHost {
+  /// The system does not delete a file that has the read-only flag. Git
+  /// writes its object files with this flag.
+  WindowsHost
+  /// The system does not delete a file from a folder that the owner cannot
+  /// change.
+  PosixHost
+}
+
+///|
+/// The system of this machine.
+fn TreeHost::of_machine() -> TreeHost {
+  if @async.platform is Windows {
+    WindowsHost
+  } else {
+    PosixHost
+  }
+}
+
+///|
+/// The program of the system, with its arguments, that lets the owner delete
+/// each file and folder in the tree of `path`.
+fn TreeHost::unlock_call(
+  self : TreeHost,
+  path : String,
+) -> (String, Array[String]) {
+  match self {
+    WindowsHost => ("attrib", ["-R", "-H", "-S", "\{path}\\*", "/S", "/D"])
+    PosixHost => ("chmod", ["-R", "u+rwX", path])
+  }
+}
+
+///|
+/// Removes a folder and all that it has. A folder that is not there is not an
+/// error. Use this function, and not `@fs.rmdir(recursive=true)`, for a folder
+/// that a tool wrote, such as a Git repository. When the removal fails, the
+/// function runs the unlock call of the system, and removes the folder again.
+async fn remove_tree(path : String) -> Unit {
+  @fs.rmdir(path, recursive=true, allow_missing=true) catch {
+    _ => {
+      let (program, args) = TreeHost::of_machine().unlock_call(path)
+      // The program can fail. The second removal gives the error.
+      let _ = @process.collect_output(program, args, no_console_window=true) catch {
+        _ => (0, "", "")
+      }
+      @fs.rmdir(path, recursive=true, allow_missing=true)
+    }
+  }
+}
+// End of the removal of a folder tree.
+
+///|
+test "the unlock call of each system names the tree" {
+  @expect.expect_all(s => {
+    s
+    .expect(TreeHost::WindowsHost.unlock_call("C:\\Temp\\ci scope-1"))
+    .to_equal(
+      ("attrib", ["-R", "-H", "-S", "C:\\Temp\\ci scope-1\\*", "/S", "/D"]),
+    )
+    s
+    .expect(TreeHost::PosixHost.unlock_call("/tmp/ci scope-1"))
+    .to_equal(("chmod", ["-R", "u+rwX", "/tmp/ci scope-1"]))
+  })
+}
+
+///|
 /// A repository with one code file, one task list and the branches `main` and `work`. `work` has the same commit
 /// as `main` at the start. The settings of the user have no effect.
 async fn with_repository(run : async (String) -> Unit) -> Unit {
   let dir = @fs.realpath(@fs.tmpdir(prefix="ci scope-"))
-  defer @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
+  // Git writes its object files read-only, so `@fs.rmdir` is not sufficient.
+  defer @async.protect_from_cancel(() => remove_tree(dir))
   ignore(git(dir, ["init", "--quiet", "--initial-branch=main"]))
   for
     setting in [

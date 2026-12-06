@@ -1443,16 +1443,10 @@ async test "evaluate_workspace_sdlc and save_workspace_workflow evaluate Rego ga
 async test "create_workspace, rename_workspace, reset_workspace, and delete_workspace manage real Git worktrees" {
   with_case(async fn(case) {
     let repo_dir = case.make("lifecycle-repo")
-    let run_git = async fn(args : Array[String]) {
-      let (code, _, _) = @process.collect_output("git", args, cwd=repo_dir)
-      assert_eq(code, 0)
-    }
-    run_git(["init", "-b", "main"])
-    run_git(["config", "user.email", "test@example.com"])
-    run_git(["config", "user.name", "Test User"])
+    init_repository(repo_dir)
     @fs.write_file(below(repo_dir, "README.md"), "# Lifecycle Repo\n")
-    run_git(["add", "README.md"])
-    run_git(["commit", "-m", "init"])
+    run_git(repo_dir, ["add", "README.md"])
+    run_git(repo_dir, ["commit", "-m", "init"])
     let wt_dir = below(case.folder, "lifecycle-wt")
     @async.with_task_group(async fn(group) {
       let events : Array[(String, Json)] = []
