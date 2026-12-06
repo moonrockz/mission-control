@@ -54,8 +54,8 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run test` and `mise run test:browser`, and verify that all pass.
-- [ ] 7.2 Copy the FIBO production release into a local test workspace bundle, open Knowledge → Data Dictionary, and verify that the FIBO classes show with no parse problems except the ones that the exclusion table explains. Record the result in the pull request description.
+- [x] 7.1 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run test` and `mise run test:browser`, and verify that all pass.
+- [x] 7.2 Copy the FIBO production release into a local test workspace bundle, open Knowledge → Data Dictionary, and verify that the FIBO classes show with no parse problems except the ones that the exclusion table explains. Record the result in the pull request description.
 
 ## Workflow follow-up
 
