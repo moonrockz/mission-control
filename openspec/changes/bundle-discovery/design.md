@@ -145,7 +145,7 @@ The server builds a `DiscoveryPlan` value (enabled strategies and declared roots
 `compose_workspace_sources` keeps its signature for adapters and mounts and gets the strategy registry and the plan as new parameters. The steps:
 
 1. Resolve the workspace root (unchanged).
-2. Run the in-tree adapters (`openspec`, `dictionary`). `OkfSourceAdapter` leaves the default list. It stays in the code as `legacy` logic only.
+2. Run the in-tree adapters (`openspec`, `dictionary`). The server removes `OkfSourceAdapter` and the `okf` adapter id. The `legacy` strategy does its rule.
 3. Resolve the mounts (unchanged).
 4. Build the scopes: the workspace root when present, and each `Resolved` mount with the knowledge base role and status `Available`.
 5. Run the strategies in each scope, merge, set kinds, ids and status.
