@@ -388,3 +388,85 @@ async test "workspace lifecycle commands print help and validate required argume
   let missing_ws = @command.execute(["workspace", "delete"], fake.host())
   assert_eq(missing_ws.exit.to_int(), 2)
 }
+
+///|
+fn bundle_sources() -> @app.WorkspaceSources {
+  let origin = @app.ConfigOrigin("/code/payments/mission-control.toml") catch {
+    _ => panic()
+  }
+  {
+    workspace: wid("payments-a1b2c3d4"),
+    sources: [
+      Bundle({
+        id: @app.SourceId("urn:mc:src:fx-0a1b2c3d") catch {
+          _ => panic()
+        },
+        name: @app.SourceName("fx") catch {
+          _ => panic()
+        },
+        kind: Okf(version="0.3"),
+        container: Workspace,
+        location: Subpath(@app.TreePath("bundles/fx") catch { _ => panic() }),
+        path: "/code/payments/bundles/fx",
+        access: ReadWrite,
+        status: Unavailable("folder missing"),
+        found_by: [@app.StrategyId::okf_scan()],
+      }),
+    ],
+    problems: [
+      InvalidBundleEntry(origin~, name="fx", reason="path is not relative"),
+      DiscoveryLimitReached(
+        strategy=@app.StrategyId::okf_scan(),
+        container=Workspace,
+        limit=8192,
+      ),
+    ],
+  }
+}
+
+///|
+async test "workspace sources prints a bundle row under the right columns" {
+  let (proj, workspaces) = sample_git_project()
+  let ws_sources = bundle_sources()
+  let sources : Map[String, @app.WorkspaceSources] = Map([
+    (ws_sources.workspace.to_string(), ws_sources),
+  ])
+  let outcome = @command.execute(
+    ["workspace", "sources"],
+    launcher(projects=[proj], workspaces~, sources~).host(
+      working_dir="/code/payments",
+    ),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  let out = stdout(outcome)
+  assert_eq(out.length(), 1)
+  let cells = out[0].split(" ").filter(c => !c.is_empty()).collect()
+  assert_eq(cells[0], "fx-0a1b2c3d")
+  assert_eq(cells[1], "fx")
+  assert_eq(cells[2], "knowledge-base")
+  assert_eq(cells[3], "in-tree")
+  assert_eq(cells[4], "read-write")
+  assert_true(out[0].contains("unavailable (folder missing)"))
+  assert_true(out[0].contains("/code/payments/bundles/fx"))
+}
+
+///|
+async test "workspace sources writes no malformed JSONL record for bundles and new problems" {
+  let (proj, workspaces) = sample_git_project()
+  let ws_sources = bundle_sources()
+  let sources : Map[String, @app.WorkspaceSources] = Map([
+    (ws_sources.workspace.to_string(), ws_sources),
+  ])
+  let outcome = @command.execute(
+    ["workspace", "sources", "payments/payments-a1b2c3d4", "--format", "jsonl"],
+    launcher(projects=[proj], workspaces~, sources~).host(),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  let lines = stdout(outcome)
+  assert_eq(lines.length(), 3)
+  assert_true(lines[0].contains("\"origin_kind\":\"bundle\""))
+  assert_true(lines[0].contains("\"id\":\"urn:mc:src:fx-0a1b2c3d\""))
+  assert_true(lines[0].contains("\"status\":\"unavailable\""))
+  assert_true(lines[1].contains("\"kind\":\"invalid_bundle_entry\""))
+  assert_true(lines[2].contains("\"kind\":\"discovery_limit_reached\""))
+}

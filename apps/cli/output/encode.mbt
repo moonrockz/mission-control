@@ -253,7 +253,24 @@ pub fn Record::payload(self : Record) -> Json {
           fields["reason"] = Json::string(@core.mount_refusal_summary(m.reason))
           fields["refusal"] = m.reason.to_json()
         }
-        Bundle(_) => ()
+        // Task 8 (CLI records and schemas 0.2) completes the bundle record
+        // (container, location, kind and found_by).
+        Bundle(b) => {
+          fields["id"] = Json::string(b.id.to_string())
+          fields["name"] = Json::string(b.name.to_string())
+          fields["origin_kind"] = Json::string("bundle")
+          fields["access"] = b.access.to_json()
+          fields["path"] = Json::string(b.path)
+          match b.status {
+            Available => fields["status"] = Json::string("available")
+            EscapesContainer =>
+              fields["status"] = Json::string("escapes_container")
+            Unavailable(reason) => {
+              fields["status"] = Json::string("unavailable")
+              fields["reason"] = Json::string(reason)
+            }
+          }
+        }
       }
     }
     WorkspaceSourceProblem(wp) => {
@@ -279,10 +296,31 @@ pub fn Record::payload(self : Record) -> Json {
           fields["name"] = Json::string(name)
           fields["rule"] = rule.to_json()
         }
-        InvalidBundleEntry(..)
-        | InvalidDiscoverySetting(..)
-        | DiscoveryLimitReached(..)
-        | DiscoveryScopeUnreadable(..) => ()
+        // Task 8 (CLI records and schemas 0.2) completes these records.
+        InvalidBundleEntry(origin~, name~, reason~) => {
+          fields["kind"] = Json::string("invalid_bundle_entry")
+          fields["origin"] = Json::string(origin.to_string())
+          fields["name"] = Json::string(name)
+          fields["reason"] = Json::string(reason)
+        }
+        InvalidDiscoverySetting(origin~, key~, reason~) => {
+          fields["kind"] = Json::string("invalid_discovery_setting")
+          fields["origin"] = Json::string(origin.to_string())
+          fields["key"] = Json::string(key)
+          fields["reason"] = Json::string(reason)
+        }
+        DiscoveryLimitReached(strategy~, container~, limit~) => {
+          fields["kind"] = Json::string("discovery_limit_reached")
+          fields["strategy"] = Json::string(strategy.to_string())
+          fields["container"] = container.to_json()
+          fields["limit"] = int_json(limit)
+        }
+        DiscoveryScopeUnreadable(strategy~, container~, reason~) => {
+          fields["kind"] = Json::string("discovery_scope_unreadable")
+          fields["strategy"] = Json::string(strategy.to_string())
+          fields["container"] = container.to_json()
+          fields["reason"] = Json::string(reason)
+        }
       }
     }
     DoctorCheck(d) => {

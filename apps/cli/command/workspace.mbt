@@ -544,20 +544,26 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
         "refused",
         "\{@core.mount_refusal_summary(m.reason)} (\{m.origin})",
       ]
-    Bundle(b) =>
+    Bundle(b) => {
+      let status = match b.status {
+        Available => "available"
+        EscapesContainer => "escapes-container"
+        Unavailable(reason) => "unavailable (\{reason})"
+      }
+      let scope = match b.container {
+        Workspace => "in-tree"
+        Mount(_) => "mounted"
+      }
       [
         b.id.short_id(),
         b.name.to_string(),
-        "knowledge-base",
-        b.container.key(),
+        @app.SourceRole::KnowledgeBase.wire_name(),
+        scope,
         b.access.wire_name(),
-        match b.status {
-          Available => "available"
-          EscapesContainer => "escapes-container"
-          Unavailable(reason) => "unavailable (\{reason})"
-        },
+        status,
         b.path,
       ]
+    }
   }
 }
 
