@@ -68,19 +68,15 @@ pub fn RdfFormat::of_extension(extension : String) -> RdfFormat? {
 /// Selects a format from a path. Only the last segment (after `/` or `\`)
 /// counts, and only the text after its last dot.
 pub fn RdfFormat::of_path(path : String) -> RdfFormat? {
-  let mut start = 0
-  let mut dot : Int32? = None
-  let mut index = 0
-  for ch in path {
-    if ch == '/' || ch == '\\' {
-      start = index + 1
-      dot = None
-    } else if ch == '.' {
-      dot = Some(index)
-    }
-    index += 1
+  let slash = path.rev_find("/")
+  let backslash = path.rev_find("\\")
+  let start = match (slash, backslash) {
+    (Some(a), Some(b)) => (if a > b { a } else { b }) + 1
+    (Some(a), None) => a + 1
+    (None, Some(b)) => b + 1
+    (None, None) => 0
   }
-  match dot {
+  match path.rev_find(".") {
     Some(position) if position >= start =>
       RdfFormat::of_extension(path[position + 1:].to_owned())
     _ => None

@@ -121,6 +121,12 @@ test "RdfFormat of extension" {
     s.expect(RdfFormat::of_extension("md")).to_equal(None)
     s.expect(RdfFormat::of_path("FIBO-Accounting.OWL")).to_equal(Some(RdfXml))
     s.expect(RdfFormat::of_path("notes.md")).to_equal(None)
+    s.expect(RdfFormat::of_path("😀.ttl")).to_equal(Some(Turtle))
+    s.expect(RdfFormat::of_path("a😀b.OWL")).to_equal(Some(RdfXml))
+    s.expect(RdfFormat::of_path("😀😀.ttl")).to_equal(Some(Turtle))
+    s
+    .expect(RdfFormat::of_path("Währung/Geld Betrag.ttl"))
+    .to_equal(Some(Turtle))
     s.expect(RdfFormat::of_path("dir.ttl/readme")).to_equal(None)
     s.expect(RdfFormat::of_path("C:\\kb\\x.NQ")).to_equal(Some(NQuads))
   })
@@ -159,26 +165,71 @@ test "relabel_blank_nodes" {
     graph_test_quad(BlankGraph(BlankNodeId("f1xg")), "f1xa"),
   ])
   let iris = Dataset([graph_test_quad(NamedGraph(Iri("urn:g")), "a")])
+  let named = NamedGraph(Iri("urn:g"))
+  let with_object = Dataset([
+    Quad(
+      graph=named,
+      subject=BlankSubject(BlankNodeId("s")),
+      predicate=Iri("urn:p"),
+      object=BlankObject(BlankNodeId("o")),
+    ),
+  ])
+  let with_object_expected = Dataset([
+    Quad(
+      graph=named,
+      subject=BlankSubject(BlankNodeId("f1xs")),
+      predicate=Iri("urn:p"),
+      object=BlankObject(BlankNodeId("f1xo")),
+    ),
+  ])
   @expect.expect_all(s => {
     s.expect(ds.relabel_blank_nodes("f1x")).to_equal(expected)
     s
     .expect(iris.relabel_blank_nodes("f1x").graph_names().iter().collect())
-    .to_equal([NamedGraph(Iri("urn:g"))])
+    .to_equal([named])
+    s
+    .expect(with_object.relabel_blank_nodes("f1x"))
+    .to_equal(with_object_expected)
   })
 }
 
 ///|
 test "parse_rdf routes formats" {
   let ds = parse_rdf("<urn:s> <urn:p> <urn:o> .", RdfFormat::Turtle)
-  let err : Result[Dataset, RdfParseError] = Ok(
+  let jsonld = parse_rdf(
+    "{\"@id\":\"urn:s\",\"urn:p\":{\"@id\":\"urn:o\"}}",
+    RdfFormat::JsonLd,
+  )
+  let xml : Result[Dataset, RdfParseError] = Ok(
     parse_rdf("", RdfFormat::RdfXml),
   ) catch {
     e => Err(e)
   }
+  let trig : Result[Dataset, RdfParseError] = Ok(parse_rdf("", RdfFormat::TriG)) catch {
+    e => Err(e)
+  }
+  let nt : Result[Dataset, RdfParseError] = Ok(
+    parse_rdf("", RdfFormat::NTriples),
+  ) catch {
+    e => Err(e)
+  }
+  let nq : Result[Dataset, RdfParseError] = Ok(parse_rdf("", RdfFormat::NQuads)) catch {
+    e => Err(e)
+  }
   @expect.expect_all(s => {
     s.expect(ds.length()).to_equal(1)
+    s.expect(jsonld.length()).to_equal(1)
     s
-    .expect(err is Err(RdfParseError::RdfXml(Grammar(line=1, ..))))
+    .expect(xml is Err(RdfParseError::RdfXml(Grammar(line=1, ..))))
+    .to_equal(true)
+    s
+    .expect(trig is Err(RdfParseError::TriG(InvalidTerm(line=1, ..))))
+    .to_equal(true)
+    s
+    .expect(nt is Err(RdfParseError::NTriples(InvalidTerm(line=1, ..))))
+    .to_equal(true)
+    s
+    .expect(nq is Err(RdfParseError::NQuads(InvalidTerm(line=1, ..))))
     .to_equal(true)
   })
 }
