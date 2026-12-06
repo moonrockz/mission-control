@@ -76,33 +76,11 @@ fn DiscoveryLayers::to_plan(self : DiscoveryLayers) -> DiscoveryPlan {
 }
 
 ///|
-/// Reads the table at `key` from one file. Returns `None` when the key is absent.
-fn single_file_table_json(
-  raw_path : String,
-  text : String,
-  role : @config.FileRole,
-  key : String,
-) -> Json? raise @config.ConfigError {
-  let value = @config.parse_file(mount_formats(), raw_path, text)
-  let cfg = @config.build([
-    @config.ConfigSource::parsed_file(raw_path, value, role~),
-  ])
-  let wrapped : Json? = Some(@config.get_json(cfg, key)) catch {
-    KeyNotFound(..) => None
-    err => raise err
-  }
-  match wrapped {
-    Some(Object(fields)) => fields.get("value")
-    other => other
-  }
-}
-
-///|
 /// Reads `workspace.bundles` and `workspace.discovery` from one file into `acc`.
-/// A file that cannot be parsed is skipped: the mount extractor reports it.
+/// The caller parses the file once and reports a parse error.
 fn extract_file_discovery(
+  cfg : @config.Config,
   raw_path : String,
-  text : String,
   role : @config.FileRole,
   platform : Platform,
   acc : DiscoveryLayers,
@@ -111,7 +89,7 @@ fn extract_file_discovery(
   let origin = display_origin_of(raw_path, platform)
   let tier = trust_tier_of_file_role(role)
   let bundles : Result[Json?, @config.ConfigError] = Ok(
-    single_file_table_json(raw_path, text, role, "workspace.bundles"),
+    config_table_json(cfg, "workspace.bundles"),
   ) catch {
     err => Err(err)
   }
@@ -119,7 +97,7 @@ fn extract_file_discovery(
     read_bundle_entries(entries, tier, origin, acc, problems)
   }
   let discovery : Result[Json?, @config.ConfigError] = Ok(
-    single_file_table_json(raw_path, text, role, "workspace.discovery"),
+    config_table_json(cfg, "workspace.discovery"),
   ) catch {
     err => Err(err)
   }
