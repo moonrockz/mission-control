@@ -151,10 +151,6 @@ fn JVal::same(self : JVal, other : JVal) -> Bool {
 }
 
 ///|
-/// The deepest nesting of arrays and objects that the parser accepts.
-let max_json_depth : Int32 = 512
-
-///|
 /// Parser state over the code points of one JSON text.
 priv struct JsonParser {
   chars : Array[Char]
@@ -236,8 +232,8 @@ fn JsonParser::object(
   self : JsonParser,
   depth : Int32,
 ) -> JVal raise JsonLdParseError {
-  if depth > max_json_depth {
-    raise self.fail("the nesting is deeper than \{max_json_depth}")
+  if depth > max_nesting_depth {
+    raise self.fail("the nesting is deeper than \{max_nesting_depth}")
   }
   let m = JMap(line=self.line)
   self.pos += 1
@@ -281,8 +277,8 @@ fn JsonParser::array(
   self : JsonParser,
   depth : Int32,
 ) -> JVal raise JsonLdParseError {
-  if depth > max_json_depth {
-    raise self.fail("the nesting is deeper than \{max_json_depth}")
+  if depth > max_nesting_depth {
+    raise self.fail("the nesting is deeper than \{max_nesting_depth}")
   }
   let items : Array[JVal] = []
   self.pos += 1

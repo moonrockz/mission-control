@@ -63,6 +63,8 @@ fn push_text(events : Array[XmlEvent], text : String, line : Int32) -> Unit {
 /// Reads `text` as a namespace-aware XML 1.0 document and gives its events.
 /// An XML error gives `Xml` with the line of the error. For an end tag that
 /// does not match, the line is the line of the element that is not closed.
+/// An element deeper than `max_nesting_depth` gives `Xml` with the line
+/// of its start tag.
 fn xml_events(text : String) -> Array[XmlEvent] raise RdfXmlParseError {
   let reader = @xml.NamespaceReader::from_string(text)
   let events : Array[XmlEvent] = []
@@ -85,6 +87,13 @@ fn xml_events(text : String) -> Array[XmlEvent] raise RdfXmlParseError {
       }
     }
     let span = event.span
+    if event.kind is (Start(_) | Empty(_)) &&
+      open_lines.length() >= max_nesting_depth {
+      raise Xml(
+        line=span.start.line,
+        detail="nesting deeper than \{max_nesting_depth}",
+      )
+    }
     match event.kind {
       Start(element) => {
         open_lines.push(span.start.line)

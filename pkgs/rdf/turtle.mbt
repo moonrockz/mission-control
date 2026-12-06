@@ -9,6 +9,7 @@ pub suberror TurtleParseError {
   UndeclaredPrefix(line~ : Int32, prefix~ : String)
   InvalidTerm(line~ : Int32, detail~ : String)
   NoBase(line~ : Int32, reference~ : String)
+  TooDeep(line~ : Int32, limit~ : Int32)
 }
 
 ///|

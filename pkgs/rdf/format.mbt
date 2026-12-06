@@ -84,6 +84,13 @@ pub fn RdfFormat::of_path(path : String) -> RdfFormat? {
 }
 
 ///|
+/// The deepest nesting that a reader accepts: `[ ]` and `( )` in the Turtle
+/// family, elements in RDF/XML, and arrays and objects in JSON-LD. A deeper
+/// nesting gives a parse error. The readers are recursive, so the limit keeps
+/// the call stack small on each target.
+let max_nesting_depth : Int32 = 128
+
+///|
 /// Typed parse error of the RDF/XML reader. Each case has a 1-based line.
 #derive(Eq, Debug)
 pub(all) suberror RdfXmlParseError {
@@ -125,6 +132,7 @@ fn turtle_error_line(err : TurtleParseError) -> Int32 {
     UndeclaredPrefix(line~, ..) => line
     InvalidTerm(line~, ..) => line
     NoBase(line~, ..) => line
+    TooDeep(line~, ..) => line
   }
 }
 
@@ -137,6 +145,7 @@ fn turtle_error_message(err : TurtleParseError) -> String {
     UndeclaredPrefix(prefix~, ..) => "undeclared prefix \{prefix}"
     InvalidTerm(detail~, ..) => detail
     NoBase(reference~, ..) => "no base IRI for \{reference}"
+    TooDeep(limit~, ..) => "nesting deeper than \{limit}"
   }
 }
 

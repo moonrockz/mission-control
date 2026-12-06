@@ -60,6 +60,8 @@ priv struct TurtleParser {
   mut last_line : Int32
   mut base : Iri?
   mut fresh_count : Int32
+  /// The number of `[ ]` and `( )` that are open now.
+  mut depth : Int32
 }
 
 ///|
@@ -118,6 +120,7 @@ fn TurtleParser::TurtleParser(
     last_line: current.line,
     base,
     fresh_count: 0,
+    depth: 0,
   }
 }
 
@@ -378,19 +381,35 @@ fn TurtleParser::object(
 }
 
 ///|
+/// Records that one more `[ ]` or `( )` is open. Nesting deeper than
+/// `max_nesting_depth` gives `TooDeep` with the line of the token.
+fn TurtleParser::enter(
+  self : TurtleParser,
+  line : Int32,
+) -> Unit raise TurtleParseError {
+  if self.depth >= max_nesting_depth {
+    raise TooDeep(line~, limit=max_nesting_depth)
+  }
+  self.depth += 1
+}
+
+///|
 /// The rest of `[ ... ]` after `[`. Gives the node and `true` when the
 /// brackets are empty (ANON).
 fn TurtleParser::bracket_node(
   self : TurtleParser,
   graph : GraphName,
 ) -> (BlankNodeId, Bool) raise TurtleParseError {
+  self.enter(self.last_line)
   let node = self.fresh_blank()
   if self.current.token is CloseBracket {
     self.advance()
+    self.depth -= 1
     return (node, true)
   }
   self.predicate_object_list(BlankSubject(node), graph)
   self.expect(CloseBracket)
+  self.depth -= 1
   (node, false)
 }
 
@@ -401,12 +420,14 @@ fn TurtleParser::collection(
   self : TurtleParser,
   graph : GraphName,
 ) -> BlankNodeId? raise TurtleParseError {
+  self.enter(self.current.line)
   self.expect(OpenParen)
   let items : Array[ObjectTerm] = []
   while !(self.current.token is CloseParen) {
     items.push(self.object(graph))
   }
   self.advance()
+  self.depth -= 1
   let cells = items.map(_ => self.fresh_blank())
   for i, item in items {
     let cell = BlankSubject(cells[i])

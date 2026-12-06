@@ -94,6 +94,7 @@ pub suberror TurtleParseError {
   UndeclaredPrefix(line~ : Int32, prefix~ : String)
   InvalidTerm(line~ : Int32, detail~ : String)
   NoBase(line~ : Int32, reference~ : String)
+  TooDeep(line~ : Int32, limit~ : Int32)
 }
 pub fn TurtleParseError::equal(Self, Self) -> Bool
 pub fn TurtleParseError::not_equal(Self, Self) -> Bool

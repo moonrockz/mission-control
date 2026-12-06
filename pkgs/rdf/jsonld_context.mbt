@@ -153,6 +153,8 @@ priv struct JsonLdProcessor {
   /// More than zero while the run processes a remote context. Lines of a
   /// remote document do not replace the line of the reference.
   mut in_remote : Int32
+  /// The number of calls of `process_context` that are open now.
+  mut context_depth : Int32
   /// The blank node identifier map of the node map generation.
   blank_labels : Map[String, String]
   mut blank_count : Int32
@@ -167,6 +169,7 @@ fn JsonLdProcessor::JsonLdProcessor(
     loaded: Map([]),
     line: 1,
     in_remote: 0,
+    context_depth: 0,
     blank_labels: Map([]),
     blank_count: 0,
   }
@@ -258,7 +261,10 @@ priv struct TermScope {
 }
 
 ///|
-/// Section 4.1.2: updates `active` with `local`.
+/// Section 4.1.2: updates `active` with `local`. Remote contexts and
+/// scoped contexts make nested calls. A nesting deeper than
+/// `max_nesting_depth` gives `context overflow`, so that the call stack
+/// stays small.
 fn JsonLdProcessor::process_context(
   self : JsonLdProcessor,
   active : ActiveContext,
@@ -269,6 +275,13 @@ fn JsonLdProcessor::process_context(
   propagate~ : Bool = true,
   validate_scoped~ : Bool = true,
 ) -> ActiveContext raise JsonLdParseError {
+  if self.context_depth >= max_nesting_depth {
+    raise self.error("context overflow")
+  }
+  self.context_depth += 1
+  defer {
+    self.context_depth -= 1
+  }
   let mut result = active.clone()
   let mut propagate = propagate
   if local_ctx is JObj(m) && m.get("@propagate") is Some(p) {
