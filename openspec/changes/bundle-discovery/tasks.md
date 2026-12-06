@@ -10,8 +10,8 @@
 
 <!-- Beads: create an issue for this group when the database is available. -->
 
-- [ ] 2.1 Add `moonrockz/okf` to `pkgs/server/moon.mod` and `pkgs/server/core/moon.pkg` (and to `apps/desktop-host/moon.work` if that workspace needs the path), and add `BundleDiscoveryStrategy`, `DiscoveryScope`, `BundleCandidate`, `DiscoveryResult`, `DiscoveryProblem`, `BundleDiscoveryStrategies` with `DuplicateStrategy`, and `default_bundle_strategies()` in `pkgs/server/core/bundle_discovery.mbt`. Verify with tests for the default order and the duplicate refusal.
-- [ ] 2.2 Implement `DeclaredRootsStrategy`, `OkfScanStrategy` and `LegacyStrategy`, each with fake tree tests in `pkgs/server/core/bundle_discovery_test.mbt` for each `app/bundle-discovery` strategy scenario: nested OKF bundles, OKF inside OKF, skipped folders, depth and folder limits, link out of the scope, legacy root and top-level folders, and the `openspec` skip.
+- [x] 2.1 Add `moonrockz/okf` to `pkgs/server/moon.mod` and `pkgs/server/core/moon.pkg` (and to `apps/desktop-host/moon.work` if that workspace needs the path), and add `BundleDiscoveryStrategy`, `DiscoveryScope`, `BundleCandidate`, `DiscoveryResult`, `DiscoveryProblem`, `BundleDiscoveryStrategies` with `DuplicateStrategy`, and `default_bundle_strategies()` in `pkgs/server/core/bundle_discovery.mbt`. Verify with tests for the default order and the duplicate refusal.
+- [x] 2.2 Implement `DeclaredRootsStrategy`, `OkfScanStrategy` and `LegacyStrategy`, each with fake tree tests in `pkgs/server/core/bundle_discovery_test.mbt` for each `app/bundle-discovery` strategy scenario: nested OKF bundles, OKF inside OKF, skipped folders, depth and folder limits, link out of the scope, legacy root and top-level folders, and the `openspec` skip.
 
 ## 3. Configuration, composer and source list (DISC-3 to DISC-6)
 
