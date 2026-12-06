@@ -69,6 +69,23 @@ test "malformed XML is refused" {
 }
 
 ///|
+test "an error in an end tag gives the line of the element that it closes" {
+  // The end tag on line 4 has the correct name, but text after it. Non-ASCII
+  // text before the end tag checks the offsets.
+  let xml =
+    #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    #|         xmlns:ex="https://example.org/">
+    #|  <rdf:Description rdf:about="https://example.org/a"><ex:p>Währung 𝄞
+    #|  </ex:p junk></rdf:Description>
+    #|</rdf:RDF>
+  let err = parse_error(xml, RdfFormat::RdfXml)
+  @expect.expect_all(s => {
+    s.expect(err is Some(RdfXml(Xml(line=3, ..)))).to_equal(true)
+    s.expect(err.map(e => e.line())).to_equal(Some(3))
+  })
+}
+
+///|
 test "CRLF line ends give the correct error line" {
   let lf =
     #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"

@@ -60,9 +60,20 @@ fn push_text(events : Array[XmlEvent], text : String, line : Int32) -> Unit {
 }
 
 ///|
+/// Returns `true` when an end tag (`</`) starts at the UTF-16 offset
+/// `offset` of `text`.
+fn starts_end_tag(text : String, offset : Int32) -> Bool {
+  offset >= 0 &&
+  offset + 1 < text.length() &&
+  text.code_unit_at(offset) == '<'.to_int().to_uint16() &&
+  text.code_unit_at(offset + 1) == '/'.to_int().to_uint16()
+}
+
+///|
 /// Reads `text` as a namespace-aware XML 1.0 document and gives its events.
-/// An XML error gives `Xml` with the line of the error. For an end tag that
-/// does not match, the line is the line of the element that is not closed.
+/// An XML error gives `Xml` with the line of the error. For an error in an
+/// end tag (for example a name that does not match), the line is the line of
+/// the open element that the end tag closes.
 /// An element deeper than `max_nesting_depth` gives `Xml` with the line
 /// of its start tag.
 fn xml_events(text : String) -> Array[XmlEvent] raise RdfXmlParseError {
@@ -72,12 +83,9 @@ fn xml_events(text : String) -> Array[XmlEvent] raise RdfXmlParseError {
   for ;; {
     let event = reader.read_event() catch {
       At(error~, span~) => {
-        // Version 0.6.1 reports a mismatched end tag as `InvalidSyntax`.
-        let unclosed = match error {
-          UnmatchedTag(_) => true
-          InvalidSyntax(message) => message.has_prefix("end tag mismatch")
-          _ => false
-        }
+        // The span of an error in a tag starts at its `<`.
+        let unclosed = error is UnmatchedTag(_) ||
+          starts_end_tag(text, span.start.offset)
         let line = if unclosed {
           open_lines.last().unwrap_or(span.start.line)
         } else {
