@@ -32,6 +32,26 @@ test "Linux and macOS give the owner the right to change each folder and file in
 }
 
 ///|
+test "the program of Windows goes into a link, and the program of Linux and macOS does not" {
+  assert_eq(unlock_of("C:\\Temp\\mc-app-1", Windows).links, ChangesTarget)
+  for platform in [@core.Platform::Linux, MacOs] {
+    assert_eq(unlock_of("/tmp/mc-app-1", platform).links, LeavesTarget)
+  }
+}
+
+///|
+test "an unlock call runs only when it changes nothing out of the tree" {
+  let windows = unlock_of("C:\\Temp\\mc-app-1", Windows)
+  assert_true(windows.is_safe_for(NoLink))
+  assert_false(windows.is_safe_for(WithLink))
+  for platform in [@core.Platform::Linux, MacOs] {
+    let call = unlock_of("/tmp/mc-app-1", platform)
+    assert_true(call.is_safe_for(NoLink))
+    assert_true(call.is_safe_for(WithLink))
+  }
+}
+
+///|
 test "no platform removes the tree of a root" {
   let refused = (text : String, platform : @core.Platform) => {
     try {

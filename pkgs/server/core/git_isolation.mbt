@@ -1,7 +1,7 @@
 ///|
-/// One setting of a Git repository.
+/// One setting of a Git repository. Only `isolated_git_settings` makes one.
 #derive(Eq, Debug)
-pub(all) struct GitSetting {
+pub struct GitSetting {
   name : String
   value : String
 }

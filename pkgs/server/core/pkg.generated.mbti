@@ -711,7 +711,7 @@ pub fn FolderPathDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FolderPathDeriver
 
 #derive(Eq, @debug.Debug)
-pub(all) struct GitSetting {
+pub struct GitSetting {
   name : String
   value : String
 }
@@ -778,6 +778,12 @@ pub(all) enum LifecycleOutcome {
 pub fn LifecycleOutcome::equal(Self, Self) -> Bool
 pub fn LifecycleOutcome::not_equal(Self, Self) -> Bool
 pub fn LifecycleOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LinkEffect {
+  ChangesTarget
+  LeavesTarget
+}
 
 #derive(Eq, @debug.Debug)
 type Links
@@ -1149,6 +1155,12 @@ pub fn ToolNameRule::not_equal(Self, Self) -> Bool
 pub fn ToolNameRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum TreeRemains {
+  NoLink
+  WithLink
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum TrustedTier {
   User
   System
@@ -1159,10 +1171,12 @@ pub fn TrustedTier::to_repr(Self) -> @debug.Repr
 pub fn TrustedTier::to_trust_tier(Self) -> @app.TrustTier
 
 #derive(Eq, @debug.Debug)
-pub(all) struct UnlockCall {
+pub struct UnlockCall {
   program : String
   args : ReadOnlyArray[String]
+  links : LinkEffect
 }
+pub fn UnlockCall::is_safe_for(Self, TreeRemains) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UnvalidatedFolderPath {
