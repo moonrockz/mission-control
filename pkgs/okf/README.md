@@ -213,7 +213,10 @@ with no error, and the file is empty. The WebKit build that Playwright installs
 on Windows does this. So the store does not trust the presence of the method.
 After each `createWritable()` write, it compares the size of the file with the
 size of the content. When they are different, the write raises `Failed` for the
-file, and the message says how many bytes the file kept.
+file, and the message says how many bytes the file kept. So that another write
+of the same file does not change the size before the check, a store does its
+writes and deletes of one file one at a time, in the order that the caller
+started them. Writes to other files run at the same time.
 
 Safari 15.2 to 18 has no `createWritable()`, so `Auto` writes through the worker
 there. Safari 26 has `createWritable()`; one report says that Safari 26.5 keeps a

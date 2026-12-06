@@ -111,6 +111,35 @@ extern "js" fn browser_call(
   #| })()
 
 ///|
+/// The calls of one store that change a file and that wait for an earlier
+/// call on the same path. A JavaScript `Map` from a path to the promise of
+/// the last call on it.
+#external
+priv type PathQueue
+
+///|
+extern "js" fn PathQueue::empty() -> PathQueue =
+  #| () => new Map()
+
+///|
+/// Starts `start` after the earlier calls on `path` in `queue` settled, and
+/// gives its promise. Calls on other paths do not wait. `browser_call` does
+/// not reject, so a failed call does not stop the next one.
+extern "js" fn PathQueue::in_turn(
+  self : PathQueue,
+  path : String,
+  start : () -> @js_async.Promise[CallResult],
+) -> @js_async.Promise[CallResult] =
+  #| (queue, path, start) => {
+  #|   const before = queue.get(path) || Promise.resolve();
+  #|   const result = before.then(() => start());
+  #|   const last = result.then(() => {}, () => {});
+  #|   queue.set(path, last);
+  #|   last.then(() => { if (queue.get(path) === last) queue.delete(path); });
+  #|   return result;
+  #| }
+
+///|
 extern "js" fn storage_root() -> @js_async.Promise[CallResult] =
   #| () => (async () => {
   #|   try {
@@ -395,6 +424,10 @@ struct BrowserStore {
   worker_root : WorkerRoot?
   /// The writer that the store chose at its first write.
   mut writer : Writer?
+  /// The `createWritable()` writes and the deletes of the store, by path.
+  /// After a write, the store reads the size of the file, so a second write
+  /// to the file must not close in the meantime.
+  changes : PathQueue
 }
 
 ///|
@@ -407,7 +440,7 @@ pub fn BrowserStore::BrowserStore(
   writes~ : WriteMethod = Auto,
 ) -> BrowserStore {
   let worker_root = if has_sync_writer(root) { Some(StandIn) } else { None }
-  { root, writes, worker_root, writer: None, }
+  { root, writes, worker_root, writer: None, changes: PathQueue::empty(), }
 }
 
 ///|
@@ -423,7 +456,13 @@ pub async fn BrowserStore::origin_private(
     at,
     browser_call(opfs, OpenDir.tag(), path.to_string(), "", b""),
   ).handle()
-  { root, writes, worker_root: Some(OriginPrivate(path)), writer: None, }
+  {
+    root,
+    writes,
+    worker_root: Some(OriginPrivate(path)),
+    writer: None,
+    changes: PathQueue::empty(),
+  }
 }
 
 ///|
@@ -444,7 +483,13 @@ async fn BrowserStore::call(
     FileAt(path) => path.to_string()
     DirectoryAt(dir) => dir.to_string()
   }
-  settle(at, browser_call(self.root, op.tag(), path, text, bytes))
+  let start = () => browser_call(self.root, op.tag(), path, text, bytes)
+  match op {
+    // A change of a file waits for the earlier changes of the same file.
+    WriteText | WriteBytes | Delete =>
+      settle(at, self.changes.in_turn(path, start))
+    List | ReadText | ReadBytes | Mtime | OpenDir => settle(at, start())
+  }
 }
 
 ///|

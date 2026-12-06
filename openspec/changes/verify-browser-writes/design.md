@@ -57,6 +57,19 @@ Alternatives:
 - Write a test file once for each store and trust `createWritable()` after that. It adds a file that the caller did not ask for, and a later fault of the browser stays hidden.
 - Move a store with `Auto` to the worker after a lost write. An earlier version of this design had it. The probe above shows that the one known browser with this fault has no worker that works, so the move would only change the text of the error.
 
+### BRW-2. The store changes one file at a time
+
+Without an order, two `createWritable()` writes to one file at the same time give a false error: write A closes, write B closes, and A reads the size of the content of B. A test with three such writes on the stand-in handle showed two false `Failed` errors.
+
+Each store has a queue of its changes by path, a JavaScript `Map` from a path to the promise of the last change. A `createWritable()` write and a delete start after the earlier changes of the same path settled. A change of another path, and each read, does not wait. The calls of the File System Access API do not reject in the store, so a failed change does not stop the next one. The queue removes the entry of a path when its last change settled.
+
+The last write that the caller started stays in the file, because the changes run in the order of their start.
+
+Alternatives:
+
+- Lock with `navigator.locks`. It also orders the writes of two stores and two pages, but WebKit on Windows and the stand-in handle of the package tests do not have it, and a lock for each write costs more than a promise.
+- Accept a size that is not equal when another write of the file ran. The store cannot know if the other write or the browser changed the size, so it would hide a lost write.
+
 ### TST-1. The stand-in handle can lose the content
 
 The stand-in `FileSystemDirectoryHandle` of the package tests gets a `size` on its files and a second kind of stream: one that closes with no error and leaves the file empty. The tests then run each scenario of the spec delta on Node.js, on each machine, with no browser.
@@ -115,7 +128,7 @@ Alternatives:
 | --- | --- |
 | A browser gives an old size from `getFile()` directly after `close()`, and a good write raises an error. | Chromium, Firefox and WebKit on Windows do not do this. The CI run on Linux shows the same for its three engines before a merge. |
 | The size is correct and the bytes are wrong. | Out of scope. See BRW-1. |
-| Two `createWritable()` writes to one file run at the same time, with contents of different sizes. The file has the content of the write that closed last. The other write reads that size, and raises `Failed` for a write that the browser did not lose. | The requirements have no rule for two writes to one file at the same time, and a caller that waits for each write does not see this. The worker does its writes one at a time, so it does not have this fault. If a caller needs such writes with `createWritable()`, a later change makes the store do the writes to one file one at a time. |
+| Two stores on one directory write to one file at the same time. Each store has its own queue (BRW-2), so a size check can read the content of the other store. | A caller that writes one file from two stores at the same time has no rule for the content of the file either. The worker does its writes one at a time for each page, so worker writes do not have this fault. |
 | The WebKit build for Windows gets a write method that works. | The probe then gives `Works`, and the check must pass. The test needs no change. |
 
 ## Migration Plan

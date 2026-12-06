@@ -186,6 +186,60 @@ async test "an empty write succeeds, because the file has the size of the conten
 }
 
 ///|
+async test "createWritable writes to one file at the same time all succeed, and the last one stays" {
+  let handle = memory_directory_handle()
+  let store = BrowserStore(handle, writes=Writable)
+  let path = @okf.StorePath("kb/a.md")
+  let texts = ["# A", "# Bbbbbb", "# Cc"]
+  let failures = []
+  @async.with_task_group(group => {
+    for text in texts {
+      group.spawn_bg(() => {
+        store.write_text(path, text) catch {
+          e => failures.push(e)
+        }
+      })
+    }
+  })
+  assert_eq(failures, [])
+  assert_eq(store.read_text(path), "# Cc")
+  assert_eq(stand_in_writes(handle), [
+    WritableWrite,
+    WritableWrite,
+    WritableWrite,
+  ])
+}
+
+///|
+async test "a delete after a createWritable write that runs at the same time leaves no file" {
+  let store = BrowserStore(memory_directory_handle(), writes=Writable)
+  let path = @okf.StorePath("a.md")
+  let failures = []
+  @async.with_task_group(group => {
+    group.spawn_bg(() => {
+      store.write_text(path, "# A") catch {
+        e => failures.push(e)
+      }
+    })
+    group.spawn_bg(() => store.delete(path) catch { e => failures.push(e) })
+  })
+  assert_eq(failures, [])
+  assert_eq(store.list(@okf.StoreDir::root()).length(), 0)
+}
+
+///|
+async test "createWritable writes to two files run at the same time" {
+  let store = BrowserStore(memory_directory_handle(), writes=Writable)
+  @async.with_task_group(group => {
+    for name in ["a.md", "b.md"] {
+      group.spawn_bg(() => store.write_text(@okf.StorePath(name), name))
+    }
+  })
+  assert_eq(store.read_text(@okf.StorePath("a.md")), "a.md")
+  assert_eq(store.read_text(@okf.StorePath("b.md")), "b.md")
+}
+
+///|
 async test "createWritable keeps a text whose UTF-8 size is not its length" {
   let handle = memory_directory_handle()
   let store = BrowserStore(handle)

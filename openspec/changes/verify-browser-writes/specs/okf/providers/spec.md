@@ -20,7 +20,11 @@ The library SHALL give a reusable set of conformance tests for each provider tra
 ## ADDED Requirements
 
 ### Requirement: Verified createWritable writes
-WHEN a write with `createWritable()` closes with no error, the browser store SHALL compare the size of the file with the size of the written content. IF the sizes are different, THEN the browser store SHALL report a store error that names the file.
+WHEN a write with `createWritable()` closes with no error, the browser store SHALL compare the size of the file with the size of the written content. IF the sizes are different, THEN the browser store SHALL report a store error that names the file. WHEN a caller starts a write or a delete of a file while a `createWritable()` write of the same file runs, the browser store SHALL start it after that write and its size check.
+
+#### Scenario: Writes to one file at the same time
+- **WHEN** a caller starts three `createWritable()` writes of contents with different sizes to one file at the same time, in a browser that keeps the content
+- **THEN** each write succeeds, and the file has the content of the write that the caller started last
 
 #### Scenario: Browser that loses the content
 - **WHEN** a caller writes `# A` to a browser store in a browser whose `createWritable()` closes with no error and leaves the file empty
