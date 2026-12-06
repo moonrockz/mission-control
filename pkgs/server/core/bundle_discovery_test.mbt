@@ -754,3 +754,68 @@ test "two locations with one real path in the workspace are one bundle" {
     .collect()
   assert_eq(found, [("kb/link", ["declared", "okf-scan"])])
 }
+
+///|
+/// Gives OKF text for `/w/kb/index.md` and for its target `/etc/okf-index.md`.
+fn read_linked_index(path : @core.FolderPath) -> @core.FileText {
+  match path.to_string() {
+    "/w/kb/index.md" | "/etc/okf-index.md" => Found(OKF_INDEX)
+    _ => Missing
+  }
+}
+
+///|
+/// Resolves `/w/kb/index.md` to `/etc/okf-index.md`, outside the scope.
+fn real_path_of_linked_index(path : @core.FolderPath) -> @core.RealPathAnswer {
+  if path.to_string() == "/w/kb/index.md" {
+    Resolved(@core.FolderPath::FolderPath("/etc/okf-index.md", Linux)) catch {
+      _ => Failed("bad path")
+    }
+  } else {
+    Resolved(path)
+  }
+}
+
+///|
+test "okf-scan does not read an index.md that links out of the scope" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let (look, names, _) = fake_tree(["/w/kb"], [])
+  let reads : Array[String] = []
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=look,
+    on_names=names,
+    on_read=read_linked_index,
+    on_real_path=real_path_of_linked_index,
+    reads~,
+  )
+  assert_eq(result.candidates.length(), 0)
+  assert_false(reads.contains("/w/kb/index.md"))
+  assert_false(reads.contains("/etc/okf-index.md"))
+}
+
+///|
+test "the composer does not read an index.md that links out of the scope" {
+  let workspace_id = @core.workspace_id_of(
+    @core.FolderPath::FolderPath("/w", Linux),
+  )
+  let reads : Array[String] = []
+  let (bundles, _) = run_discovery_inquiry(
+    @core.discover_bundles(
+      workspace_id,
+      [workspace_bundle_scope(declared=[declared_root("kb", "kb")])],
+      @core.default_bundle_strategies(),
+      declared_only(),
+    ),
+    on_look=path => if path.to_string() == "/w/kb" { Folder } else { Missing },
+    on_read=read_linked_index,
+    on_real_path=real_path_of_linked_index,
+    reads~,
+  )
+  assert_eq(
+    bundles.iter().map(b => (b.location.key(), b.status, b.kind)).collect(),
+    [("kb", Available, Folder)],
+  )
+  assert_false(reads.contains("/w/kb/index.md"))
+  assert_false(reads.contains("/etc/okf-index.md"))
+}

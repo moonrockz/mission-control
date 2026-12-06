@@ -395,6 +395,29 @@ fn add_problem(state : ScanState, problem : DiscoveryProblem) -> Unit {
 }
 
 ///|
+/// Reads the `index.md` of `folder` only when its real path is inside
+/// `real_root`. Gives `None` when the file is missing, cannot be read, cannot
+/// be resolved, or is a link to a file outside `real_root`.
+fn read_contained_index(
+  folder : FolderPath,
+  real_root : FolderPath,
+) -> Inquiry[String?] {
+  let index = folder.join_index()
+  RealPath(index, answer => {
+    match answer {
+      Resolved(real) if is_within(real_root, real) =>
+        ReadFile(index, text => {
+          match text {
+            Found(content) => Done(Some(content))
+            Missing | TooLarge | TimedOut | Failed(_) => Done(None)
+          }
+        })
+      Resolved(_) | Missing | TimedOut | Failed(_) => Done(None)
+    }
+  })
+}
+
+///|
 /// Visits one folder. `rel` is the list of names from the scope root.
 fn scan_folder(
   scope : DiscoveryScope,
@@ -430,9 +453,9 @@ fn scan_folder(
           Done(())
         } else {
           state.visited += 1
-          ReadFile(folder.join_index(), text => {
+          read_contained_index(folder, scope.real_root).then(text => {
             match text {
-              Found(content) if index_okf_version(content) is Some(_) => {
+              Some(content) if index_okf_version(content) is Some(_) => {
                 let location : @app.BundleLocation? = if is_root {
                   Some(Root)
                 } else {
@@ -770,16 +793,13 @@ fn check_bundle(
           Look(folder, looked => {
             match looked {
               Folder =>
-                ReadFile(folder.join_index(), text => {
-                  let kind : @app.BundleKind = match text {
-                    Found(content) =>
-                      match index_okf_version(content) {
-                        Some(version) => Okf(version~)
-                        None => Folder
-                      }
-                    Missing | TooLarge | TimedOut | Failed(_) => Folder
+                read_contained_index(folder, scope.real_root).map(text => {
+                  let kind : @app.BundleKind = match
+                    text.bind(index_okf_version) {
+                    Some(version) => Okf(version~)
+                    None => Folder
                   }
-                  Done(make(kind, Available, Some(real)))
+                  make(kind, Available, Some(real))
                 })
               File => Done(make(Folder, Unavailable("not a folder"), None))
               Missing => Done(make(Folder, Unavailable("folder missing"), None))
