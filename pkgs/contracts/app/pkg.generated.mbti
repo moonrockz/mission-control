@@ -514,6 +514,21 @@ pub fn DeleteWorkspace::to_json(Self) -> @json.Json
 pub fn DeleteWorkspace::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DictionaryTermKind {
+  Concept
+  Class
+  Property
+}
+pub fn DictionaryTermKind::equal(Self, Self) -> Bool
+pub fn DictionaryTermKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DictionaryTermKind::not_equal(Self, Self) -> Bool
+pub fn DictionaryTermKind::to_json(Self) -> @json.Json
+pub fn DictionaryTermKind::to_repr(Self) -> @debug.Repr
+pub fn DictionaryTermKind::wire_name(Self) -> String
+pub impl @json.FromJson for DictionaryTermKind
+pub impl @json.ToJson for DictionaryTermKind
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DiscoveryLimit {
   Folders(Int32)
   Depth(Int32)
@@ -1291,6 +1306,8 @@ pub impl @json.ToJson for WireArtifactRole
 #derive(Eq, @debug.Debug)
 pub(all) struct WireDictionaryConcept {
   iri : String
+  kind : DictionaryTermKind
+  source_graph : String?
   graph_id : String
   graph_name : String
   access : SourceAccess

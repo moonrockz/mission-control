@@ -13,7 +13,8 @@ fn[T] run_source_inquiry(
       Run(_, next) => step = next(NotInstalled)
       Look(path, next) => step = next(on_look(path))
       Names(path, next) => step = next(on_names(path))
-      ReadFile(path, next) => step = next(on_read(path))
+      ReadFile(path, next) | ReadFileUpTo(path, _, next) =>
+        step = next(on_read(path))
       RealPath(path, next) => step = next(on_real(path))
     }
   }

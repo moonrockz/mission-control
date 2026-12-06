@@ -134,6 +134,8 @@ fn render_concept_wire(
   let jsonld = @rdf.serialize_jsonld(ro_triples, prefixes~)
   {
     iri: concept.iri().as_str(),
+    kind: Concept,
+    source_graph: None,
     graph_id,
     graph_name,
     access,

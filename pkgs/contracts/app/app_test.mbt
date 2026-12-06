@@ -1036,6 +1036,8 @@ test "workspace dictionary reply and add request round-trip through JSON" {
     concepts: [
       {
         iri: "https://mission-control.local/dict/merchant-account",
+        kind: Concept,
+        source_graph: None,
         graph_id: "urn:mc:dict:local",
         graph_name: "Local Dictionary",
         access: ReadWrite,
@@ -1077,6 +1079,77 @@ test "workspace dictionary reply and add request round-trip through JSON" {
     @json.parse(req.to_json().stringify()),
   )
   assert_eq(req_decoded, req)
+}
+
+///|
+fn dictionary_term(
+  kind : @app.DictionaryTermKind,
+  source_graph : String?,
+) -> @app.WireDictionaryConcept {
+  {
+    iri: "https://example.org/lending#Loan",
+    kind,
+    source_graph,
+    graph_id: "urn:mc:dict:lending",
+    graph_name: "kb/lending",
+    access: ReadOnly,
+    pref_label: "Loan",
+    definition: "",
+    alt_labels: [],
+    deprecated: false,
+    broader: [],
+    narrower: [],
+    related: [],
+    constraints: [],
+    turtle: "",
+    jsonld: "{}",
+  }
+}
+
+///|
+test "dictionary term with a kind and a source graph round-trips through JSON" {
+  let term = dictionary_term(Class, Some("https://example.org/lending"))
+  let json = term.to_json()
+  let text = json.stringify()
+  assert_true(text.contains("\"kind\":\"class\""))
+  assert_true(text.contains("\"source_graph\":\"https://example.org/lending\""))
+  let decoded : @app.WireDictionaryConcept = @json.from_json(json)
+  assert_eq(decoded, term)
+  for
+    kind in [
+      @app.DictionaryTermKind::Concept,
+      @app.DictionaryTermKind::Class,
+      @app.DictionaryTermKind::Property,
+    ] {
+    let decoded : @app.DictionaryTermKind = @json.from_json(kind.to_json())
+    assert_eq(decoded, kind)
+  }
+  inspect(
+    @app.DictionaryTermKind::Property.to_json().stringify(),
+    content="\"property\"",
+  )
+}
+
+///|
+test "dictionary term without a source graph writes no source_graph key" {
+  let term = dictionary_term(Property, None)
+  let text = term.to_json().stringify()
+  assert_false(text.contains("source_graph"))
+  let decoded : @app.WireDictionaryConcept = @json.from_json(@json.parse(text))
+  assert_eq(decoded, term)
+}
+
+///|
+test "dictionary term refuses an unknown or a missing kind" {
+  let text = dictionary_term(Concept, None).to_json().stringify()
+  let widget = text.replace(
+    old="\"kind\":\"concept\"",
+    new="\"kind\":\"widget\"",
+  )
+  assert_true(refuses(widget, (_ : @app.WireDictionaryConcept) => ()))
+  let missing = text.replace(old="\"kind\":\"concept\",", new="")
+  assert_false(missing == text)
+  assert_true(refuses(missing, (_ : @app.WireDictionaryConcept) => ()))
 }
 
 ///|

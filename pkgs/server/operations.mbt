@@ -631,7 +631,8 @@ async fn App::add_dictionary_concept(
         "Could not verify canonical path of .mission-control/dictionary/local.ttl: \{reason}.",
       )
   }
-  let existing_ttl : String = match self.machine.read_file(local_ttl) {
+  let existing_ttl : String = match
+    self.machine.read_file(local_ttl, @core.ReadLimit::standard()) {
     Found(content) => content
     Missing => ""
     TooLarge =>

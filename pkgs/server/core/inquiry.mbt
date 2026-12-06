@@ -100,7 +100,49 @@ pub(all) enum Listing {
 }
 
 ///|
-/// The answer returned by `Machine::read_file` for one text file read (capped at 1 MiB).
+/// Raised when a byte count is not a valid read limit.
+#derive(Eq, Debug)
+pub(all) suberror ReadLimitError {
+  /// The count is less than 1 or more than 64 MiB.
+  InvalidReadLimit(value~ : Int32)
+}
+
+///|
+/// The most bytes that a file read can return: from 1 byte to 64 MiB.
+#derive(Eq, Debug)
+struct ReadLimit {
+  bytes : Int32
+}
+
+///|
+/// Parses a read limit in bytes (1 to 67,108,864).
+pub fn ReadLimit::ReadLimit(bytes : Int32) -> ReadLimit raise ReadLimitError {
+  guard bytes >= 1 && bytes <= 67_108_864 else {
+    raise InvalidReadLimit(value=bytes)
+  }
+  { bytes, }
+}
+
+///|
+/// The limit in bytes.
+pub fn ReadLimit::bytes(self : ReadLimit) -> Int32 {
+  self.bytes
+}
+
+///|
+/// The limit of a `ReadFile` step: 1 MiB.
+pub fn ReadLimit::standard() -> ReadLimit {
+  { bytes: 1_048_576, }
+}
+
+///|
+/// The limit of a Data Dictionary file read: 16 MiB.
+pub fn ReadLimit::dictionary() -> ReadLimit {
+  { bytes: 16_777_216, }
+}
+
+///|
+/// The answer returned by `Machine::read_file` for one text file read (capped at its `ReadLimit`).
 #derive(Eq, Debug)
 pub(all) enum FileText {
   Found(String)
@@ -128,7 +170,10 @@ pub(all) enum Inquiry[T] {
   Run(ToolCall, (ToolAnswer) -> Inquiry[T])
   Look(FolderPath, (Looked) -> Inquiry[T])
   Names(FolderPath, (Listing) -> Inquiry[T])
+  /// Reads a text file with the standard limit of 1 MiB.
   ReadFile(FolderPath, (FileText) -> Inquiry[T])
+  /// Reads a text file with a given limit.
+  ReadFileUpTo(FolderPath, ReadLimit, (FileText) -> Inquiry[T])
   RealPath(FolderPath, (RealPathAnswer) -> Inquiry[T])
 }
 
@@ -146,6 +191,8 @@ pub fn[T, U] Inquiry::then(
       Names(path, answer => resume_fn(answer).then(next))
     ReadFile(path, resume_fn) =>
       ReadFile(path, answer => resume_fn(answer).then(next))
+    ReadFileUpTo(path, limit, resume_fn) =>
+      ReadFileUpTo(path, limit, answer => resume_fn(answer).then(next))
     RealPath(path, resume_fn) =>
       RealPath(path, answer => resume_fn(answer).then(next))
   }

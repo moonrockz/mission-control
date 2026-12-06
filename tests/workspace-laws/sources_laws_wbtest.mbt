@@ -309,7 +309,7 @@ fn run_mount_cfg(
   for _ in 0..<2048 {
     match step {
       Done(res) => return res
-      ReadFile(path, next) =>
+      ReadFile(path, next) | ReadFileUpTo(path, _, next) =>
         step = next(files.get(path.to_string()).unwrap_or(Missing))
       Names(dir, next) => {
         let dir_str = dir.to_string()
@@ -742,7 +742,7 @@ fn run_discovery(
   for _ in 0..<100000 {
     match step {
       Done(res) => return res
-      ReadFile(path, next) =>
+      ReadFile(path, next) | ReadFileUpTo(path, _, next) =>
         step = next(files.get(path.to_string()).unwrap_or(Missing))
       Look(path, next) => {
         let key = path.to_string()

@@ -7,7 +7,7 @@ fn run_mount_inquiry(
   for _ in 0..<2048 {
     match step {
       Done(value) => return value
-      ReadFile(path, next) => {
+      ReadFile(path, next) | ReadFileUpTo(path, _, next) => {
         let answer = files.get(path.to_string()).unwrap_or(Missing)
         step = next(answer)
       }

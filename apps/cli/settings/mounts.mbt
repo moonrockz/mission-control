@@ -20,7 +20,7 @@ async fn run_mount_config_inquiry(
   for _ in 0..<4096 {
     match step {
       Done(result) => return result
-      ReadFile(path, next) => {
+      ReadFile(path, next) | ReadFileUpTo(path, _, next) => {
         let ftp : @config.FileTreePath? = Some(
           @config.FileTreePath::from_native(path.to_string(), platform),
         ) catch {

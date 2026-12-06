@@ -4,7 +4,7 @@ pub(open) trait Machine {
   async fn run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
   async fn look(Self, @core.FolderPath) -> @core.Looked noraise
   async fn names(Self, @core.FolderPath) -> @core.Listing noraise
-  async fn read_file(Self, @core.FolderPath) -> @core.FileText noraise
+  async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 }
 
@@ -21,7 +21,10 @@ pub async fn[T] answer(
       Run(call, resume_fn) => step = resume_fn(machine.run(call))
       Look(path, resume_fn) => step = resume_fn(machine.look(path))
       Names(path, resume_fn) => step = resume_fn(machine.names(path))
-      ReadFile(path, resume_fn) => step = resume_fn(machine.read_file(path))
+      ReadFile(path, resume_fn) =>
+        step = resume_fn(machine.read_file(path, @core.ReadLimit::standard()))
+      ReadFileUpTo(path, limit, resume_fn) =>
+        step = resume_fn(machine.read_file(path, limit))
       RealPath(path, resume_fn) => step = resume_fn(machine.real_path(path))
     }
   }
@@ -69,18 +72,15 @@ pub fn MachineTimeout::millis(self : MachineTimeout) -> Int32 {
 let allowed_tools : ReadOnlyArray[@core.ToolName] = [@core.ToolName::git()]
 
 ///|
-let max_machine_file_bytes : Int64 = 1_048_576L
-
-///|
 /// Production `Machine` implementation enforcing an allow-list of tools,
-/// positive bounded timeouts, 1 MiB file reads, and detached filesystem probes
+/// positive bounded timeouts, file reads with a limit, and detached filesystem probes
 /// so hung network shares or slow subprocesses cannot stall calls.
 pub struct RealMachine {
   priv spawn : (async () -> Unit) -> Unit
   priv timeout : MachineTimeout
   priv read_kind : async (@core.FolderPath) -> @core.Looked noraise
   priv read_names : async (@core.FolderPath) -> @core.Listing noraise
-  priv read_text : async (@core.FolderPath) -> @core.FileText noraise
+  priv read_text : async (@core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
   priv resolve_real : async (@core.FolderPath) -> @core.RealPathAnswer noraise
 }
 
@@ -102,14 +102,18 @@ pub fn[X] RealMachine::RealMachine(
 }
 
 ///|
-async fn read_text_path(path : @core.FolderPath) -> @core.FileText noraise {
+async fn read_text_path(
+  path : @core.FolderPath,
+  limit : @core.ReadLimit,
+) -> @core.FileText noraise {
+  let max_bytes = limit.bytes().to_int64()
   try {
     let file = @fs.open(path.to_string(), mode=ReadOnly)
     defer file.close()
     guard file.kind() is Regular else {
       return Failed("path is not a regular file")
     }
-    if file.size() > max_machine_file_bytes {
+    if file.size() > max_bytes {
       return TooLarge
     }
     let chunks : Array[Bytes] = []
@@ -119,7 +123,7 @@ async fn read_text_path(path : @core.FolderPath) -> @core.FileText noraise {
         None => break
         Some(chunk) => {
           total += chunk.length().to_int64()
-          if total > max_machine_file_bytes {
+          if total > max_bytes {
             return TooLarge
           }
           chunks.push(chunk)
@@ -252,8 +256,13 @@ pub impl Machine for RealMachine with fn names(self, path) {
 }
 
 ///|
-pub impl Machine for RealMachine with fn read_file(self, path) {
-  run_detached(self.spawn, self.timeout, () => (self.read_text)(path), TimedOut)
+pub impl Machine for RealMachine with fn read_file(self, path, limit) {
+  run_detached(
+    self.spawn,
+    self.timeout,
+    () => (self.read_text)(path, limit),
+    TimedOut,
+  )
 }
 
 ///|
@@ -306,7 +315,7 @@ pub impl Machine for FakeMachine with fn names(self, path) {
 }
 
 ///|
-pub impl Machine for FakeMachine with fn read_file(self, path) {
+pub impl Machine for FakeMachine with fn read_file(self, path, _limit) {
   (self.on_read_file)(path)
 }
 
@@ -329,7 +338,8 @@ pub fn[T] FakeMachine::answer_sync(
       Run(call, resume_fn) => step = resume_fn((self.on_run)(call))
       Look(path, resume_fn) => step = resume_fn((self.on_look)(path))
       Names(path, resume_fn) => step = resume_fn((self.on_names)(path))
-      ReadFile(path, resume_fn) => step = resume_fn((self.on_read_file)(path))
+      ReadFile(path, resume_fn) | ReadFileUpTo(path, _, resume_fn) =>
+        step = resume_fn((self.on_read_file)(path))
       RealPath(path, resume_fn) => step = resume_fn((self.on_real_path)(path))
     }
   }

@@ -32,10 +32,52 @@ pub impl @json.FromJson for WireDictionaryGraph with fn from_json(json, path) {
 }
 
 ///|
-/// Wire DTO for one SKOS concept in the workspace Data Dictionary.
+/// The kind of a term in the workspace Data Dictionary.
+#derive(Eq, Debug)
+pub(all) enum DictionaryTermKind {
+  /// A SKOS concept.
+  Concept
+  /// An RDFS or OWL class.
+  Class
+  /// An RDF, RDFS or OWL property.
+  Property
+}
+
+///|
+/// The canonical machine name of a term kind (`concept`, `class`, `property`).
+pub fn DictionaryTermKind::wire_name(self : DictionaryTermKind) -> String {
+  match self {
+    Concept => "concept"
+    Class => "class"
+    Property => "property"
+  }
+}
+
+///|
+pub impl ToJson for DictionaryTermKind with fn to_json(self) {
+  Json::string(self.wire_name())
+}
+
+///|
+pub impl @json.FromJson for DictionaryTermKind with fn from_json(json, path) {
+  case_of_name(
+    json,
+    path,
+    [Concept, Class, Property],
+    DictionaryTermKind::wire_name,
+  )
+}
+
+///|
+/// Wire DTO for one term (SKOS concept, class or property) in the workspace
+/// Data Dictionary.
 #derive(Eq, Debug)
 pub(all) struct WireDictionaryConcept {
   iri : String
+  kind : DictionaryTermKind
+  /// The IRI of the graph in which the term is declared, when the source has
+  /// named graphs. The server writes the field only when it has a value.
+  source_graph : String?
   graph_id : String
   graph_name : String
   access : SourceAccess
@@ -53,8 +95,9 @@ pub(all) struct WireDictionaryConcept {
 
 ///|
 pub impl ToJson for WireDictionaryConcept with fn to_json(self) {
-  Json::object({
+  let fields : Map[String, Json] = {
     "iri": Json::string(self.iri),
+    "kind": self.kind.to_json(),
     "graph_id": Json::string(self.graph_id),
     "graph_name": Json::string(self.graph_name),
     "access": self.access.to_json(),
@@ -78,7 +121,11 @@ pub impl ToJson for WireDictionaryConcept with fn to_json(self) {
     ),
     "turtle": Json::string(self.turtle),
     "jsonld": Json::string(self.jsonld),
-  })
+  }
+  if self.source_graph is Some(graph) {
+    fields["source_graph"] = Json::string(graph)
+  }
+  Json::object(fields)
 }
 
 ///|
@@ -90,6 +137,8 @@ pub impl @json.FromJson for WireDictionaryConcept with fn from_json(json, path) 
   let constraints : Array[String] = required_field(json, path, "constraints")
   {
     iri: required_field(json, path, "iri"),
+    kind: required_field(json, path, "kind"),
+    source_graph: optional_field(json, path, "source_graph"),
     graph_id: required_field(json, path, "graph_id"),
     graph_name: required_field(json, path, "graph_name"),
     access: required_field(json, path, "access"),
@@ -211,6 +260,18 @@ pub extend WireDictionaryGraph with ToJson::{to_json}
 
 ///|
 pub extend WireDictionaryGraph with @json.FromJson::{from_json}
+
+///|
+pub extend DictionaryTermKind with Eq::{not_equal, equal}
+
+///|
+pub extend DictionaryTermKind with @debug.Debug::{to_repr}
+
+///|
+pub extend DictionaryTermKind with ToJson::{to_json}
+
+///|
+pub extend DictionaryTermKind with @json.FromJson::{from_json}
 
 ///|
 pub extend WireDictionaryConcept with Eq::{not_equal, equal}

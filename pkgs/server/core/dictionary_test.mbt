@@ -17,7 +17,7 @@ fn run_fake_dict_inquiry(
         }
         cur = resume_fn(listing)
       }
-      ReadFile(path, resume_fn) => {
+      ReadFile(path, resume_fn) | ReadFileUpTo(path, _, resume_fn) => {
         let text : @core.FileText = match files.get(path.to_string()) {
           Some(content) => Found(content)
           None => Missing

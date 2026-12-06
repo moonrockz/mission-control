@@ -92,7 +92,7 @@ fn[T] run_discovery_inquiry(
       Run(_, next) => step = next(NotInstalled)
       Look(path, next) => step = next(on_look(path))
       Names(path, next) => step = next(on_names(path))
-      ReadFile(path, next) => {
+      ReadFile(path, next) | ReadFileUpTo(path, _, next) => {
         reads.push(path.to_string())
         step = next(on_read(path))
       }

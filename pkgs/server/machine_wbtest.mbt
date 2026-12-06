@@ -80,7 +80,7 @@ async test "RealMachine::look and names time out without stalling on hung reads"
           }
           @core.Listing::Entries([])
         },
-        read_text: async fn(_) -> @core.FileText noraise {
+        read_text: async fn(_, _) -> @core.FileText noraise {
           while !done.val {
             release.wait()
           }
@@ -95,7 +95,10 @@ async test "RealMachine::look and names time out without stalling on hung reads"
       }
       assert_eq(machine.look(path), @core.Looked::TimedOut)
       assert_eq(machine.names(path), @core.Listing::Failed("listing timed out"))
-      assert_eq(machine.read_file(path), @core.FileText::TimedOut)
+      assert_eq(
+        machine.read_file(path, @core.ReadLimit::standard()),
+        @core.FileText::TimedOut,
+      )
       assert_eq(machine.real_path(path), @core.RealPathAnswer::TimedOut)
       done.val = true
       release.broadcast()
@@ -119,15 +122,51 @@ async test "RealMachine::read_file reads UTF-8 text, reports Missing, and reject
     @async.with_task_group(async fn(reads) {
       let machine = RealMachine::RealMachine(reads)
       assert_eq(
-        machine.read_file(@core.FolderPath::FolderPath(small, platform)),
+        machine.read_file(
+          @core.FolderPath::FolderPath(small, platform),
+          @core.ReadLimit::standard(),
+        ),
         @core.FileText::Found("key = 'value'\n"),
       )
       assert_eq(
-        machine.read_file(@core.FolderPath::FolderPath(missing, platform)),
+        machine.read_file(
+          @core.FolderPath::FolderPath(missing, platform),
+          @core.ReadLimit::standard(),
+        ),
         @core.FileText::Missing,
       )
       assert_eq(
-        machine.read_file(@core.FolderPath::FolderPath(big, platform)),
+        machine.read_file(
+          @core.FolderPath::FolderPath(big, platform),
+          @core.ReadLimit::standard(),
+        ),
+        @core.FileText::TooLarge,
+      )
+    })
+  })
+}
+
+///|
+async test "RealMachine::read_file honors the read limit" {
+  with_limited_folder("mc-machine-limit-", async fn(folder) {
+    let file = below(folder, "two-mib.ttl")
+    let buf = StringBuilder()
+    for _ in 0..<(2 * 1024 * 1024) {
+      buf.write_char('a')
+    }
+    @fs.write_file(file, buf.to_string())
+    let path = @core.FolderPath::FolderPath(file, test_platform())
+    @async.with_task_group(async fn(reads) {
+      let machine = RealMachine::RealMachine(
+        reads,
+        timeout=MachineTimeout::MachineTimeout(20000),
+      )
+      match machine.read_file(path, @core.ReadLimit::dictionary()) {
+        Found(text) => assert_eq(text.length(), 2 * 1024 * 1024)
+        _ => fail("expected Found")
+      }
+      assert_eq(
+        machine.read_file(path, @core.ReadLimit::standard()),
         @core.FileText::TooLarge,
       )
     })

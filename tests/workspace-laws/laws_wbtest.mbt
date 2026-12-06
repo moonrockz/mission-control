@@ -542,7 +542,7 @@ fn[T] interpret(inquiry : @core.Inquiry[T]) -> T {
       Run(_, next) => cur = next(Exited(code=0, stdout="ok", stderr=""))
       Look(_, next) => cur = next(Folder)
       Names(_, next) => cur = next(Entries([]))
-      ReadFile(_, next) => cur = next(Missing)
+      ReadFile(_, next) | ReadFileUpTo(_, _, next) => cur = next(Missing)
       RealPath(path, next) => cur = next(Resolved(path))
     }
   }
