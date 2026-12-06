@@ -8,7 +8,8 @@
 // a `parseType="Literal"` value (design RDF-4). The toRdf manifest excludes only the tests whose option is
 // outside JSON-LD 1.1 toRdf processing (design RDF-5): `specVersion` `json-ld-1.0`, `produceGeneralizedRdf`
 // and `rdfDirection`. The name of a toRdf test is the fragment of its id (`te014`), because the `mf:name`
-// values of that manifest are not unique. The feature of an entry is the option, and a test checks it.
+// values of that manifest are not unique. The feature of an entry is the option, and a test checks it. The last six
+// entries have the option processingMode json-ld-1.0.
 //
 // The suite runs on all four targets (wasm, wasm-gc, js and native). The embedded test files do not make a
 // target build fail.
@@ -135,6 +136,44 @@ let exclusions : Array[Exclusion] = [
     manifest: "toRdf",
     test_name: "tdi12",
     feature: "rdfDirection compound-literal",
+    reason: "outside JSON-LD 1.1 toRdf processing (design RDF-5)",
+  },
+  // The reader has no processingMode option and always runs in JSON-LD 1.1 mode. These tests need
+  // json-ld-1.0 mode. They have none of the three options that the plan names, so the plan owner must confirm these six entries.
+  {
+    manifest: "toRdf",
+    test_name: "tc029",
+    feature: "processingMode json-ld-1.0",
+    reason: "outside JSON-LD 1.1 toRdf processing (design RDF-5)",
+  },
+  {
+    manifest: "toRdf",
+    test_name: "tep02",
+    feature: "processingMode json-ld-1.0",
+    reason: "outside JSON-LD 1.1 toRdf processing (design RDF-5)",
+  },
+  {
+    manifest: "toRdf",
+    test_name: "ter21",
+    feature: "processingMode json-ld-1.0",
+    reason: "outside JSON-LD 1.1 toRdf processing (design RDF-5)",
+  },
+  {
+    manifest: "toRdf",
+    test_name: "ter42",
+    feature: "processingMode json-ld-1.0",
+    reason: "outside JSON-LD 1.1 toRdf processing (design RDF-5)",
+  },
+  {
+    manifest: "toRdf",
+    test_name: "tpi01",
+    feature: "processingMode json-ld-1.0",
+    reason: "outside JSON-LD 1.1 toRdf processing (design RDF-5)",
+  },
+  {
+    manifest: "toRdf",
+    test_name: "ttn01",
+    feature: "processingMode json-ld-1.0",
     reason: "outside JSON-LD 1.1 toRdf processing (design RDF-5)",
   },
 ]
