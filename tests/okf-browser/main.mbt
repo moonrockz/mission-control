@@ -28,12 +28,7 @@ async fn main {
     missing=no_sync_access_skip,
     loses=lost_sync_access_skip,
   )
-  // Automatic selection writes with createWritable() when the browser has
-  // it, and through the worker otherwise.
-  let with_auto = match writable_probe {
-    Missing => with_worker
-    LosesContent | Works | Unknown(_) => with_writable
-  }
+  let with_auto = auto_expectation(writable_probe, with_writable, with_worker)
   let worker_store : async () -> @browser.BrowserStore = () => {
     @browser.BrowserStore::origin_private(
       path=@okf.StoreDir("okf-worker"),
@@ -205,6 +200,22 @@ fn MethodProbe::expectation(
 }
 
 ///|
+/// The expectation for a store with automatic selection. The store writes
+/// with createWritable() when the browser has the method, and through the
+/// worker when it does not. `writable` is the probe of createWritable(), and
+/// `with_writable` and `with_worker` are the expectations of the two methods.
+fn auto_expectation(
+  writable : MethodProbe,
+  with_writable : Expectation,
+  with_worker : Expectation,
+) -> Expectation {
+  match writable {
+    Missing => with_worker
+    LosesContent | Works | Unknown(_) => with_writable
+  }
+}
+
+///|
 /// The skips of the checks. `opfs.spec.cjs` has the same texts, and says which
 /// engine on which system can give each of them.
 let no_writable_skip : String = "skipped: this browser has no createWritable()"
@@ -242,11 +253,15 @@ async fn reported_write(
   make : async () -> @browser.BrowserStore,
   skip : String,
 ) -> String {
+  // A store that the page cannot make is a failure, and not a skip.
+  let store = make() catch { e => return "failed: " + describe(e) }
+  let path = @okf.StorePath("okf-reported/a.md")
   try {
-    make().write_text(@okf.StorePath("okf-reported/a.md"), "# A")
+    store.write_text(path, "# A")
     "failed: the store did not report a write that the browser cannot do"
   } catch {
-    @provider.Failed(_, _) => skip
+    // Only the error of the write of this file is the report.
+    @provider.Failed(FileAt(at), _) if at == path => skip
     e => "failed: " + describe(e)
   }
 }

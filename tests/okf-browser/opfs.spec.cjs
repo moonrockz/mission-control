@@ -5,6 +5,9 @@ const skips = {
   noWritable: "skipped: this browser has no createWritable()",
   lostWritable: "skipped: createWritable() of this browser does not keep the content of a file",
   noSyncAccess: "skipped: createSyncAccessHandle() of this browser is not supported",
+  // No engine gives this skip now, so `allowedSkips` does not have it, and it
+  // is a failure in each engine.
+  lostSyncAccess: "skipped: createSyncAccessHandle() of this browser does not keep the content of a file",
 };
 
 // The skips that each check can give in one engine on one system. Each other

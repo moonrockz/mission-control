@@ -70,10 +70,10 @@ The probe sets an `Expectation` for each check before the check runs:
 | Probe of the method | Expectation | Result of the check |
 | --- | --- | --- |
 | `Works` | `MustPass` | `ok`, or `failed: <error>` |
-| `Missing` or `LosesContent` | `MustReport(skip)` | The store must raise `Failed` for a write with content. Then the result is the skip. A write that succeeds is `failed`. |
+| `Missing` or `LosesContent` | `MustReport(skip)` | The store must raise `Failed` for the file of a write with content. Then the result is the skip. A write that succeeds, an error for another location, and a store that the page cannot make are `failed`. |
 | `Unknown` | `NoAnswer` | `failed`, with the answer of the probe |
 
-The check of automatic selection takes the expectation of `createWritable()` when the browser has the method, and the expectation of the worker otherwise, as the store does.
+The check of automatic selection takes the expectation of `createWritable()` when the browser has the method, and the expectation of the worker otherwise, as the store does. The two functions of this table are pure, and `tests/okf-browser/expectation_wbtest.mbt` tests each row on each machine, with no browser.
 
 The store cannot tell the page why a worker write failed, because `StoreError` has no case for an operation that the browser does not support, and the page must not compare message texts. The probe gives this fact from the browser directly.
 
@@ -115,6 +115,7 @@ Alternatives:
 | --- | --- |
 | A browser gives an old size from `getFile()` directly after `close()`, and a good write raises an error. | Chromium, Firefox and WebKit on Windows do not do this. The CI run on Linux shows the same for its three engines before a merge. |
 | The size is correct and the bytes are wrong. | Out of scope. See BRW-1. |
+| Two `createWritable()` writes to one file run at the same time, with contents of different sizes. The file has the content of the write that closed last. The other write reads that size, and raises `Failed` for a write that the browser did not lose. | The requirements have no rule for two writes to one file at the same time, and a caller that waits for each write does not see this. The worker does its writes one at a time, so it does not have this fault. If a caller needs such writes with `createWritable()`, a later change makes the store do the writes to one file one at a time. |
 | The WebKit build for Windows gets a write method that works. | The probe then gives `Works`, and the check must pass. The test needs no change. |
 
 ## Migration Plan

@@ -153,7 +153,7 @@ async test "a createWritable write that the file does not keep is a store error"
 async test "a lost write of bytes is a store error" {
   let store = BrowserStore(memory_directory_handle(stream=LosesContent))
   let path = @okf.StorePath("a.bin")
-  let failed = try store.write_bytes(path, b"") catch {
+  let failed = try store.write_bytes(path, b"\x01\x02") catch {
     Failed(at, message) =>
       at == FileAt(path) && message.contains("0 of 2 bytes")
     _ => false
