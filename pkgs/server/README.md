@@ -198,6 +198,21 @@ legacy = false             # default: true
 - `[workspace.discovery]` turns `okf-scan` and `legacy` on or off. The order of precedence is Local, Project, User, System. `declared` cannot be turned off.
 - The server reports a key that it does not know in `[workspace.discovery]` or in a bundle entry, and a `workspace.discovery` or `workspace.bundles` value that is not a table. An unknown discovery key does not change the defaults. A bundle entry with an unknown key stays when its path is valid.
 
+### Bundle dictionaries
+
+`list_workspace_dictionary` loads the RDF files of each available bundle, of each kind, and of each dictionary source. The Data Dictionary shows the terms of these files.
+
+- A source is the folder of a dictionary (`.mission-control/dictionary/` or a mount with the `dictionary` role) or the folder of an available bundle (in the workspace or in a mount). Each source gives one named graph. For a bundle, the graph ID is the source ID of the bundle.
+- The graph name of a bundle is its location, for example `kb/finance`. A bundle at the root of the workspace has the name `.`. A bundle in a mount has the name `<mount-name>:<location>`, for example `org-kb:.`.
+- A bundle in the workspace is `read-only`. A bundle in a mount has the access mode of the mount.
+- The server reads these extensions, in any letter case: `.ttl`, `.trig`, `.nt`, `.nq`, `.jsonld`, `.rdf` and `.owl`. It selects the format from the extension. It ignores other files. A bundle that has no RDF file gives no graph.
+- The walk skips hidden entries, `node_modules`, `_build` and `target`. It also skips each folder that is the root of another bundle, dictionary or OpenSpec source. A file loads into the graph of the innermost source that contains it, and into one graph only.
+- Limits: 32 folder levels, 4,096 RDF files for each source, and 16 MiB for each file. A file that is larger than the limit, a file that cannot be read, and a file with a syntax error give a problem that names the source and the path. The server continues with the other files.
+- Containment: the real path of each folder and file must be inside the real path of the root of its source. This root is the workspace root for a source in the workspace, and the mount root for a mounted source. The server skips a symbolic link that leaves the root, and it adds a problem that names the path.
+- Base IRI: the server gives the parser `https://mission-control.local/files/workspace/<path>` for a file in the workspace, and `https://mission-control.local/files/mount/<mount-name>/<path>` for a file in a mount. `<path>` is relative to the workspace root or the mount root. Each segment is percent-encoded. The IRI has no host path, so it is the same on each machine.
+- JSON-LD files do not load remote contexts. A file that refers to a remote context gives a problem that names the file and the URL.
+- Each entry has a `kind` (`concept`, `class` or `property`). An entry from a named graph of a TriG, N-Quads or JSON-LD file also has `source_graph`: the IRI of that graph, or `_:<label>` for a blank graph name.
+
 ### Login rules
 
 - `Secret::of_bytes(bytes)` makes a secret from 32 random bytes or more. Its debug
