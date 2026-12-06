@@ -816,3 +816,75 @@ test "a type mapping and a reverse property may name later terms" {
     .to_equal(Some(IriObject(ex("s"))))
   })
 }
+
+///|
+/// A term definition with the IRI `https://example.org/<name>`.
+fn sample_term(name : String, is_protected : Bool) -> TermDef {
+  {
+    iri: Some("https://example.org/\{name}"),
+    prefix: false,
+    is_protected,
+    reverse: false,
+    base_url: None,
+    context: None,
+    container: [],
+    direction: None,
+    index: None,
+    language: None,
+    nest: None,
+    type_mapping: None,
+  }
+}
+
+///|
+test "a term map knows when it has a protected term" {
+  let empty = TermMap::empty()
+  let one = empty.insert("a", sample_term("a", true))
+  let two = one.insert("b", sample_term("b", true))
+  @expect.expect_all(s => {
+    s.expect(empty.has_protected()).to_equal(false)
+    s.expect(one.has_protected()).to_equal(true)
+    s
+    .expect(one.insert("a", sample_term("a", false)).has_protected())
+    .to_equal(false)
+    s
+    .expect(one.insert("a", sample_term("a", true)).has_protected())
+    .to_equal(true)
+    s.expect(one.remove("a").has_protected()).to_equal(false)
+    s.expect(one.remove("other").has_protected()).to_equal(true)
+    s.expect(two.remove("a").has_protected()).to_equal(true)
+    s.expect(two.remove("a").remove("b").has_protected()).to_equal(false)
+    s
+    .expect(empty.insert("c", sample_term("c", false)).has_protected())
+    .to_equal(false)
+    // The maps are persistent: a change does not change the map it starts from.
+    s.expect(empty.has_protected()).to_equal(false)
+    s.expect(one.get("a").map(d => d.is_protected)).to_equal(Some(true))
+  })
+}
+
+///|
+test "a null context after a protected term is invalid context nullification" {
+  let doc =
+    #|{"@context": {"@protected": true, "name": "https://example.org/name"},
+    #| "@graph": [
+    #|  {"@context": null, "@id": "https://example.org/a"}
+    #| ]}
+  @expect.expect(
+    jsonld_error(doc)
+    is Some(JsonLd(Processing(code="invalid context nullification", ..))),
+  ).to_equal(true)
+}
+
+///|
+test "a null context after a protected term is replaced keeps no protected term" {
+  // The scoped context of `wrap` may override protected terms, so `name` is
+  // no longer protected inside it, and the null context there is valid.
+  let doc =
+    #|{"@context": {"@protected": true, "name": "https://example.org/name",
+    #|  "wrap": {"@id": "https://example.org/wrap", "@protected": false,
+    #|   "@context": {"name": {"@id": "https://example.org/name", "@protected": false}}}},
+    #| "@id": "https://example.org/s",
+    #| "wrap": {"@context": [{"wrap": null}, null], "@id": "https://example.org/o"}}
+  @expect.expect(jsonld_error(doc)).to_equal(None)
+}

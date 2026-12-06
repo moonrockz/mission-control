@@ -98,12 +98,74 @@ fn TermDef::same_as(self : TermDef, other : TermDef) -> Bool {
 }
 
 ///|
+/// The term definitions of an active context. The map is persistent, so a
+/// copy shares it and a change makes a new map. `protected_count` is the
+/// number of protected definitions in `map`, so that the check of a null
+/// context does not look at each term.
+priv struct TermMap {
+  map : @hashmap.HashMap[String, TermDef]
+  protected_count : Int32
+}
+
+///|
+fn TermMap::empty() -> TermMap {
+  { map: @hashmap.HashMap::empty(), protected_count: 0, }
+}
+
+///|
+fn TermMap::get(self : TermMap, term : String) -> TermDef? {
+  self.map.get(term)
+}
+
+///|
+/// Returns `true` when a definition of the map is protected.
+fn TermMap::has_protected(self : TermMap) -> Bool {
+  self.protected_count > 0
+}
+
+///|
+/// The number of protected definitions in `definition`: 0 or 1.
+fn protected_units(definition : TermDef?) -> Int32 {
+  match definition {
+    Some({ is_protected: true, .. }) => 1
+    _ => 0
+  }
+}
+
+///|
+/// The map with `definition` for `term`, in place of an earlier definition.
+fn TermMap::insert(
+  self : TermMap,
+  term : String,
+  definition : TermDef,
+) -> TermMap {
+  {
+    map: self.map.insert(term, definition),
+    protected_count: self.protected_count -
+    protected_units(self.map.get(term)) +
+    protected_units(Some(definition)),
+  }
+}
+
+///|
+/// The map without a definition for `term`.
+fn TermMap::remove(self : TermMap, term : String) -> TermMap {
+  match self.map.get(term) {
+    None => self
+    old =>
+      {
+        map: self.map.remove(term),
+        protected_count: self.protected_count - protected_units(old),
+      }
+  }
+}
+
+///|
 /// The active context of the JSON-LD algorithms. The algorithms clone it
-/// before they change it. The term map is persistent, so a clone shares it
-/// and a change makes a new map: the cost of a clone does not grow with the
-/// number of terms.
+/// before they change it. The term map is persistent, so a clone shares it:
+/// the cost of a clone does not grow with the number of terms.
 priv struct ActiveContext {
-  mut terms : @hashmap.HashMap[String, TermDef]
+  mut terms : TermMap
   mut base : String?
   /// `true` after `"@base": null` in the document. A relative reference then
   /// stays relative and the RDF conversion drops it.
@@ -119,7 +181,7 @@ priv struct ActiveContext {
 /// A new active context with no term definitions.
 fn ActiveContext::ActiveContext(base : String?) -> ActiveContext {
   {
-    terms: @hashmap.HashMap::empty(),
+    terms: TermMap::empty(),
     base,
     base_nulled: false,
     original_base: base,
@@ -358,7 +420,7 @@ fn JsonLdProcessor::process_context(
   for item in items {
     match item {
       JNull => {
-        if !override_protected && result.terms.values().any(d => d.is_protected) {
+        if !override_protected && result.terms.has_protected() {
           raise self.error("invalid context nullification")
         }
         let previous = result
