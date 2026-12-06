@@ -594,3 +594,110 @@ test "serialize_jsonld writes a blank node or literal rdf:type object so that it
   let written = serialize_jsonld(ds.triples_in(DefaultGraph))
   @expect.expect(parse_rdf(written, RdfFormat::JsonLd)).to_equal(ds)
 }
+
+///|
+/// Context documents `c0` to `c<count>`. In each document but the last, the
+/// terms `a` and `b` both have the next document as scoped context, so the
+/// check of the scoped contexts doubles at each document.
+fn doubling_scoped_contexts(count : Int32) -> ContextDocuments {
+  let docs : Array[(String, String)] = []
+  for i in 0..<count {
+    let next = "https://example.org/c\{i + 1}"
+    docs.push(
+      (
+        "https://example.org/c\{i}",
+        "{\"@context\": {\"a\": {\"@id\": \"https://example.org/a\", \"@context\": \"\{next}\"}, \"b\": {\"@id\": \"https://example.org/b\", \"@context\": \"\{next}\"}}}",
+      ),
+    )
+  }
+  docs.push(
+    (
+      "https://example.org/c\{count}",
+      "{\"@context\": {\"q\": \"https://example.org/q\"}}",
+    ),
+  )
+  ContextDocuments(docs)
+}
+
+///|
+let doubling_doc : String =
+  #|{"@context": "https://example.org/c0",
+  #| "@id": "https://example.org/s", "a": "x"}
+
+///|
+/// The error of the expansion of `doc` with a processing budget of `budget`.
+fn expansion_error(
+  doc : String,
+  contexts : ContextDocuments,
+  budget : Int32,
+) -> JsonLdParseError? {
+  let processor = JsonLdProcessor(contexts, budget~)
+  try {
+    ignore(processor.expand_document(parse_json_text(doc), None, None))
+    None
+  } catch {
+    e => Some(e)
+  }
+}
+
+///|
+test "processing budget stops the doubling check of scoped contexts" {
+  @expect.expect_all(s => {
+    s
+    .expect(expansion_error(doubling_doc, doubling_scoped_contexts(4), 1000))
+    .to_equal(None)
+    s
+    .expect(expansion_error(doubling_doc, doubling_scoped_contexts(10), 1000))
+    .to_equal(Some(Processing(code="processing budget exceeded", line=1)))
+  })
+}
+
+///|
+test "default processing budget stops a long doubling chain" {
+  @expect.expect(
+    jsonld_error(doubling_doc, contexts=doubling_scoped_contexts(19)),
+  ).to_equal(
+    Some(JsonLd(Processing(code="processing budget exceeded", line=1))),
+  )
+}
+
+///|
+test "empty embedded contexts give the same dataset" {
+  let plain =
+    #|{"@context": {"@vocab": "https://example.org/", "name": "https://example.org/name"},
+    #| "@graph": [
+    #|  {"@id": "https://example.org/a", "name": "A", "knows": {"@id": "https://example.org/b", "name": "B"}},
+    #|  {"@id": "https://example.org/c", "name": "C"}
+    #| ]}
+  let with_empty =
+    #|{"@context": {"@vocab": "https://example.org/", "name": "https://example.org/name"},
+    #| "@graph": [
+    #|  {"@context": {}, "@id": "https://example.org/a", "name": "A", "knows": {"@context": [], "@id": "https://example.org/b", "name": "B"}},
+    #|  {"@context": {}, "@id": "https://example.org/c", "name": "C"}
+    #| ]}
+  let expected = parse_jsonld_text(plain)
+  @expect.expect_all(s => {
+    s.expect(expected.length()).to_equal(4)
+    s.expect(parse_jsonld_text(with_empty)).to_equal(expected)
+  })
+}
+
+///|
+test "an embedded context does not change the context of a sibling node" {
+  let doc =
+    #|{"@context": {"name": "https://example.org/name"},
+    #| "@graph": [
+    #|  {"@context": {"name": "https://example.org/other"}, "@id": "https://example.org/a", "name": "A"},
+    #|  {"@id": "https://example.org/b", "name": "B"}
+    #| ]}
+  let ds = parse_jsonld_text(doc)
+  @expect.expect_all(s => {
+    s
+    .expect(single_object(ds, IriSubject(ex("a")), ex("other")))
+    .to_equal(Some(LiteralObject(Plain("A"))))
+    s
+    .expect(single_object(ds, IriSubject(ex("b")), ex("name")))
+    .to_equal(Some(LiteralObject(Plain("B"))))
+    s.expect(ds.length()).to_equal(2)
+  })
+}

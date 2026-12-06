@@ -99,9 +99,11 @@ fn TermDef::same_as(self : TermDef, other : TermDef) -> Bool {
 
 ///|
 /// The active context of the JSON-LD algorithms. The algorithms clone it
-/// before they change it.
+/// before they change it. The term map is persistent, so a clone shares it
+/// and a change makes a new map: the cost of a clone does not grow with the
+/// number of terms.
 priv struct ActiveContext {
-  terms : Map[String, TermDef]
+  mut terms : @hashmap.HashMap[String, TermDef]
   mut base : String?
   /// `true` after `"@base": null` in the document. A relative reference then
   /// stays relative and the RDF conversion drops it.
@@ -117,7 +119,7 @@ priv struct ActiveContext {
 /// A new active context with no term definitions.
 fn ActiveContext::ActiveContext(base : String?) -> ActiveContext {
   {
-    terms: Map([]),
+    terms: @hashmap.HashMap::empty(),
     base,
     base_nulled: false,
     original_base: base,
@@ -130,11 +132,7 @@ fn ActiveContext::ActiveContext(base : String?) -> ActiveContext {
 
 ///|
 fn ActiveContext::clone(self : ActiveContext) -> ActiveContext {
-  let terms : Map[String, TermDef] = Map([])
-  for k, v in self.terms {
-    terms[k] = v
-  }
-  { ..self, terms, }
+  { ..self, }
 }
 
 ///|
@@ -158,11 +156,24 @@ priv struct JsonLdProcessor {
   /// The blank node identifier map of the node map generation.
   blank_labels : Map[String, String]
   mut blank_count : Int32
+  /// The most units of context work that the run can do.
+  budget : Int32
+  /// The units of context work that the run did: one for each call of
+  /// `process_context` and one for each term definition.
+  mut work : Int32
 }
+
+///|
+/// The default processing budget. A context can apply many times, for
+/// example a scoped context for each node, and the check of scoped contexts
+/// can double at each remote context. The budget stops such a run with an
+/// error in a few seconds.
+let max_context_work : Int32 = 1_000_000
 
 ///|
 fn JsonLdProcessor::JsonLdProcessor(
   contexts : ContextDocuments,
+  budget~ : Int32 = max_context_work,
 ) -> JsonLdProcessor {
   {
     contexts,
@@ -172,6 +183,20 @@ fn JsonLdProcessor::JsonLdProcessor(
     context_depth: 0,
     blank_labels: Map([]),
     blank_count: 0,
+    budget,
+    work: 0,
+  }
+}
+
+///|
+/// Counts one unit of context work. More work than the budget gives
+/// `processing budget exceeded`.
+fn JsonLdProcessor::spend(
+  self : JsonLdProcessor,
+) -> Unit raise JsonLdParseError {
+  self.work += 1
+  if self.work > self.budget {
+    raise self.error("processing budget exceeded")
   }
 }
 
@@ -275,6 +300,7 @@ fn JsonLdProcessor::process_context(
   propagate~ : Bool = true,
   validate_scoped~ : Bool = true,
 ) -> ActiveContext raise JsonLdParseError {
+  self.spend()
   if self.context_depth >= max_nesting_depth {
     raise self.error("context overflow")
   }
@@ -578,6 +604,7 @@ fn JsonLdProcessor::define_term(
     Some(false) => raise self.error("cyclic IRI mapping")
     None => ()
   }
+  self.spend()
   let local_ctx = scope.local_ctx
   self.at(local_ctx.line_of(term))
   if term.is_empty() {
@@ -608,7 +635,7 @@ fn JsonLdProcessor::define_term(
     return
   }
   let previous = active.terms.get(term)
-  active.terms.remove(term)
+  active.terms = active.terms.remove(term)
   let (value, simple) = match raw {
     JNull => (jobj([("@id", JNull)]), false)
     JStr(_) => (jobj([("@id", raw)]), true)
@@ -654,7 +681,7 @@ fn JsonLdProcessor::define_term(
       Some(JStr("@set" | "@index" as c)) => container.push(c)
       _ => raise self.error("invalid reverse property")
     }
-    active.terms[term] = {
+    active.terms = active.terms.insert(term, {
       iri: Some(iri),
       prefix: false,
       is_protected,
@@ -667,7 +694,7 @@ fn JsonLdProcessor::define_term(
       language: None,
       nest: None,
       type_mapping,
-    }
+    })
     scope.defined[term] = true
     return
   }
@@ -775,6 +802,9 @@ fn JsonLdProcessor::define_term(
     }
     match validated {
       Err(RemoteContext(_) as e) => raise e
+      // The budget is for the whole run, so it stays exceeded.
+      Err(_) if self.work > self.budget =>
+        raise self.error("processing budget exceeded")
       Err(_) => {
         self.at(local_ctx.line_of(term))
         raise self.error("invalid scoped context")
@@ -854,7 +884,7 @@ fn JsonLdProcessor::define_term(
     }
     definition = prev
   }
-  active.terms[term] = definition
+  active.terms = active.terms.insert(term, definition)
   scope.defined[term] = true
 }
 
