@@ -794,69 +794,75 @@ fn render_discovery(
 
 ///|
 test "law: discover_bundles gives the same bundles for any order of the folder names and of the scopes" {
-  @expect.for_all((input : DiscoveryInput) => {
-    let files : Map[String, @core.FileText] = Map([])
-    add_pool_files(files, "/w", workspace_bundle_pool, input.workspace_cells)
-    add_pool_files(files, "/m", mount_bundle_pool, input.mount_cells)
-    files["/w/keep.txt"] = Found("")
-    files["/m/keep.txt"] = Found("")
-    let ws_root = @core.FolderPath::FolderPath("/w", Linux)
-    let mount_root = @core.FolderPath::FolderPath("/m", Linux)
-    let ws_id = @core.workspace_id_of(ws_root)
-    let mount_id = @core.source_id_bundle(
-      ws_id,
-      Workspace,
-      Root,
-      @app.SourceName::SourceName("org-kb"),
-    )
-    let workspace_scope : @core.BundleScope = {
-      scope: {
-        container: Workspace,
-        root: ws_root,
-        real_root: ws_root,
-        declared: [],
-      },
-      access: ReadWrite,
-      root_name: @app.SourceName::SourceName("kb-root"),
-    }
-    let mount_scope : @core.BundleScope = {
-      scope: {
-        container: Mount(mount_id),
-        root: mount_root,
-        real_root: mount_root,
-        declared: [],
-      },
-      access: ReadOnly,
-      root_name: @app.SourceName::SourceName("org-kb"),
-    }
-    let discover = fn(
-      scopes : ReadOnlyArray[@core.BundleScope],
-      rotation : Int32,
-      reversed : Bool,
-    ) {
-      render_discovery(
-        run_discovery(
-          @core.discover_bundles(
-            ws_id,
-            scopes,
-            @core.default_bundle_strategies(),
-            @core.DiscoveryPlan::default(),
-          ),
-          files,
-          rotation~,
-          reversed~,
-        ),
+  @expect.for_all(
+    (input : DiscoveryInput) => {
+      let files : Map[String, @core.FileText] = Map([])
+      add_pool_files(files, "/w", workspace_bundle_pool, input.workspace_cells)
+      add_pool_files(files, "/m", mount_bundle_pool, input.mount_cells)
+      files["/w/keep.txt"] = Found("")
+      files["/m/keep.txt"] = Found("")
+      let ws_root = @core.FolderPath::FolderPath("/w", Linux)
+      let mount_root = @core.FolderPath::FolderPath("/m", Linux)
+      let ws_id = @core.workspace_id_of(ws_root)
+      let mount_id = @core.source_id_bundle(
+        ws_id,
+        Workspace,
+        Root,
+        @app.SourceName::SourceName("org-kb"),
       )
-    }
-    let base = discover([workspace_scope, mount_scope], 0, false)
-    let scopes : ReadOnlyArray[@core.BundleScope] = if input.scopes_swapped {
-      [mount_scope, workspace_scope]
-    } else {
-      [workspace_scope, mount_scope]
-    }
-    let turned = discover(scopes, pick(input.rotation, 7), input.reversed)
-    assert_eq(turned, base)
-  })
+      let workspace_scope : @core.BundleScope = {
+        scope: {
+          container: Workspace,
+          root: ws_root,
+          real_root: ws_root,
+          declared: [],
+        },
+        access: ReadWrite,
+        root_name: @app.SourceName::SourceName("kb-root"),
+      }
+      let mount_scope : @core.BundleScope = {
+        scope: {
+          container: Mount(mount_id),
+          root: mount_root,
+          real_root: mount_root,
+          declared: [],
+        },
+        access: ReadOnly,
+        root_name: @app.SourceName::SourceName("org-kb"),
+      }
+      let discover = fn(
+        scopes : ReadOnlyArray[@core.BundleScope],
+        rotation : Int32,
+        reversed : Bool,
+      ) {
+        render_discovery(
+          run_discovery(
+            @core.discover_bundles(
+              ws_id,
+              scopes,
+              @core.default_bundle_strategies(),
+              @core.DiscoveryPlan::default(),
+            ),
+            files,
+            rotation~,
+            reversed~,
+          ),
+        )
+      }
+      let base = discover([workspace_scope, mount_scope], 0, false)
+      let scopes : ReadOnlyArray[@core.BundleScope] = if input.scopes_swapped {
+        [mount_scope, workspace_scope]
+      } else {
+        [workspace_scope, mount_scope]
+      }
+      let turned = discover(scopes, pick(input.rotation, 7), input.reversed)
+      assert_eq(turned, base)
+    },
+    count=100,
+    max_size=16,
+    max_shrinks=100,
+    seed=0x53524335UL,
+  )
 }
 
 ///|
@@ -927,13 +933,19 @@ test "law: source_id_bundle is injective over the container and the location of 
       Subpath(@app.TreePath::TreePath(text))
     }
   }
-  @expect.for_all((input : BundleIdInput) => {
-    let c1 = container_of(input.first_container)
-    let l1 = location_of(input.first_location)
-    let c2 = container_of(input.second_container)
-    let l2 = location_of(input.second_location)
-    let same_id = @core.source_id_bundle(ws_id, c1, l1, name) ==
-      @core.source_id_bundle(ws_id, c2, l2, name)
-    assert_eq(same_id, c1 == c2 && l1 == l2)
-  })
+  @expect.for_all(
+    (input : BundleIdInput) => {
+      let c1 = container_of(input.first_container)
+      let l1 = location_of(input.first_location)
+      let c2 = container_of(input.second_container)
+      let l2 = location_of(input.second_location)
+      let same_id = @core.source_id_bundle(ws_id, c1, l1, name) ==
+        @core.source_id_bundle(ws_id, c2, l2, name)
+      assert_eq(same_id, c1 == c2 && l1 == l2)
+    },
+    count=300,
+    max_size=16,
+    max_shrinks=100,
+    seed=0x53524336UL,
+  )
 }
