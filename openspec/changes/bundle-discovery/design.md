@@ -73,12 +73,13 @@ pub(open) trait BundleDiscoveryStrategy {
 }
 ```
 
-- `DiscoveryResult` is an immutable record with `candidates : ReadOnlyArray[BundleCandidate]` and `problems : ReadOnlyArray[DiscoveryProblem]`. A record, not a pair, so that a later field (for example timing) does not break implementations. `DiscoveryProblem` has the cases `LimitReached(limit~ : Int)` and `ScopeUnreadable(reason~ : String)`. The composer adds the strategy id and the scope, and maps each one to a `SourceProblem` (CON-1).
+- `DiscoveryResult` is an immutable record with `candidates : ReadOnlyArray[BundleCandidate]` and `problems : ReadOnlyArray[DiscoveryProblem]`. A record, not a pair, so that a later field (for example timing) does not break implementations. `DiscoveryProblem` has the cases `LimitReached(limit~ : DiscoveryLimit)` and `ScopeUnreadable(reason~ : String)`. The composer adds the strategy id and the scope, and maps each one to a `SourceProblem` (CON-1).
 - A strategy that reaches a limit keeps the candidates that it found before the limit.
 
 - `StrategyId` is a contract type with a smart constructor (lower-case kebab case, 1 to 64 characters) and the constants `declared()`, `okf_scan()` and `legacy()`.
 - `DiscoveryScope` is an immutable record: the container (`Workspace` or `Mount(SourceId)`), the scope root `FolderPath`, its real path, the scope kind (workspace or mount), and the declared roots that apply to this scope.
-- `BundleCandidate` is the location in the scope (`Root` or `Subpath(TreePath)`) and the id of the strategy.
+- `BundleCandidate` is the location in the scope (`Root` or `Subpath(TreePath)`). The composer records the id of the strategy that ran, so a strategy cannot report a candidate in the name of a different strategy.
+- `DiscoveryLimit` is a closed contract enum that tells which limit a strategy reached: `Folders(Int)` (the `okf-scan` folder count, 8,192), `Depth(Int)` (the `okf-scan` depth, 32) or `Names(Int)` (the `legacy` top-level names, 64).
 - `BundleDiscoveryStrategies` is the ordered registry. Its constructor refuses duplicate ids with `DuplicateStrategy(StrategyId)`, as `SourceAdapters` does. `default_bundle_strategies()` gives `declared`, `okf-scan` and `legacy`.
 
 A strategy only finds candidate folders. It does not set the kind, the id or the status. The composer does those once for all strategies (DISC-3, DISC-5). Thus a new strategy cannot give a wrong kind, and the rules for ids and containment stay in one place.
@@ -160,7 +161,7 @@ In the example, the reply has `openspec` (intent), the `org-kb` mount, and the b
 - `WorkspaceSource::Bundle(BundleSource)`, a new variant.
 - `BundleSource { id, name, kind : BundleKind, container : BundleContainer, location : BundleLocation, path : String, access, status : BundleStatus, found_by : ReadOnlyArray[StrategyId] }`.
 - `BundleKind` (`Okf(version~ : String)`, `Folder`), `BundleContainer` (`Workspace`, `Mount(SourceId)`), `BundleLocation` (`Root`, `Subpath(TreePath)`), `BundleStatus` (`Available`, `EscapesContainer`, `Unavailable(String)`), and `StrategyId`.
-- `SourceProblem::InvalidBundleEntry`, `SourceProblem::InvalidDiscoverySetting`, `SourceProblem::DiscoveryLimitReached(strategy, container, limit)` and `SourceProblem::DiscoveryScopeUnreadable(strategy, container, reason)`. The doc comment of `SourceProblem` changes from "configuration problems" to "configuration and discovery problems".
+- `SourceProblem::InvalidBundleEntry`, `SourceProblem::InvalidDiscoverySetting`, `SourceProblem::DiscoveryLimitReached(strategy, container, limit : DiscoveryLimit)` and `SourceProblem::DiscoveryScopeUnreadable(strategy, container, reason)`. The JSON form of a limit problem has `limit` (the number) and `limit_kind` (`folders`, `depth` or `names`). The doc comment of `SourceProblem` changes from "configuration problems" to "configuration and discovery problems".
 
 The JSON forms follow the style of the existing source types. The server domain gets `DomainBundleSource` with a `FolderPath` and a `to_wire` projection, as for the other sources.
 
