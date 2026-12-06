@@ -209,6 +209,48 @@ test "legacy stops at 64 folders" {
   assert_eq(keys.length(), 64)
   assert_eq(keys[0], "f00@legacy")
   assert_eq(keys[63], "f63@legacy")
+  assert_eq(result.problems.length(), 1)
+  guard result.problems[0] is LimitReached(limit~) else {
+    fail("expected LimitReached")
+  }
+  assert_eq(limit, 64)
+}
+
+///|
+test "legacy gives no problem for exactly 64 folders" {
+  let strategy = @core.LegacyStrategy::LegacyStrategy()
+  let names = Array::makei(64, i => "f\{if i < 10 { "0" } else { "" }}\{i}")
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=path => {
+      if path.to_string().has_suffix("/index.md") {
+        File
+      } else {
+        Missing
+      }
+    },
+    on_names=_ => Entries(ReadOnlyArray::from_array(names)),
+  )
+  assert_eq(result.candidates.length(), 65)
+  assert_eq(result.problems.length(), 0)
+}
+
+///|
+test "legacy gives only the root for a missing listing" {
+  let strategy = @core.LegacyStrategy::LegacyStrategy()
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=path => {
+      if path.to_string() == "/w/index.md" {
+        File
+      } else {
+        Missing
+      }
+    },
+    on_names=_ => Missing,
+  )
+  assert_eq(candidate_keys(result), [".@legacy"])
+  assert_eq(result.problems.length(), 0)
 }
 
 ///|

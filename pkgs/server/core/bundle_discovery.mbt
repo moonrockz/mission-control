@@ -123,7 +123,9 @@ pub impl BundleDiscoveryStrategy for LegacyStrategy with fn discover(_, scope) {
         Missing =>
           Done({ candidates: ReadOnlyArray::from_array(root), problems: [], })
         Entries(names) => {
-          let folders : Array[(String, @app.TreePath)] = []
+          // The cap counts top-level names, as the old OKF adapter did.
+          // A name is a folder candidate when it is not hidden and is a valid path.
+          let eligible : Array[@app.TreePath] = []
           let sorted = names
             .iter()
             .filter(name => {
@@ -132,17 +134,25 @@ pub impl BundleDiscoveryStrategy for LegacyStrategy with fn discover(_, scope) {
             .collect()
           sorted.sort()
           for name in sorted {
-            if folders.length() >= legacy_folder_limit {
-              break
-            }
             let parsed : @app.TreePath? = Some(@app.TreePath::TreePath(name)) catch {
               _ => None
             }
             if parsed is Some(path) {
-              folders.push((name, path))
+              eligible.push(path)
             }
           }
-          legacy_folders(scope, folders, 0, root, strategy)
+          let limited = eligible.length() > legacy_folder_limit
+          let folders = if limited {
+            eligible[:legacy_folder_limit].to_owned()
+          } else {
+            eligible
+          }
+          let problems : Array[DiscoveryProblem] = if limited {
+            [LimitReached(limit=legacy_folder_limit)]
+          } else {
+            []
+          }
+          legacy_folders(scope, folders, 0, root, problems, strategy)
         }
       }
     })
@@ -157,20 +167,24 @@ fn FolderPath::join_index(self : FolderPath) -> FolderPath {
 ///|
 fn legacy_folders(
   scope : DiscoveryScope,
-  folders : Array[(String, @app.TreePath)],
+  folders : Array[@app.TreePath],
   index : Int32,
   found : Array[BundleCandidate],
+  problems : Array[DiscoveryProblem],
   strategy : @app.StrategyId,
 ) -> Inquiry[DiscoveryResult] {
   if index >= folders.length() {
-    return Done({ candidates: ReadOnlyArray::from_array(found), problems: [], })
+    return Done({
+      candidates: ReadOnlyArray::from_array(found),
+      problems: ReadOnlyArray::from_array(problems),
+    })
   }
-  let (_, path) = folders[index]
+  let path = folders[index]
   Look(scope.root.join_tree(path).join_index(), looked => {
     if looked is File {
       found.push({ location: Subpath(path), strategy, })
     }
-    legacy_folders(scope, folders, index + 1, found, strategy)
+    legacy_folders(scope, folders, index + 1, found, problems, strategy)
   })
 }
 
