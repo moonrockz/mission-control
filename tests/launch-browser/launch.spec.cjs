@@ -1240,7 +1240,21 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   const purposeImg = purposeCard.locator('.mc-diagram-card[data-diagram-kind="mermaid"] img.mc-diagram-img');
   await expect(purposeImg).toBeVisible();
   await expect.poll(async () => purposeImg.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
-  await expect(canvas.locator(".mc-delta-block", { hasText: "Validate amount" })).toBeVisible();
+  const reqCard = canvas.locator(".mc-spec-req", { hasText: "Validate amount" });
+  await expect(reqCard).toBeVisible();
+  await expect(reqCard.locator(".mc-spec-req-num")).toHaveText("R1");
+  await expect(reqCard.locator(".mc-ears-modal")).toContainText("SHALL");
+
+  // Plan -> Specifications exposes Cards, Grid, and Panels (1/2/3) with domain glyphs.
+  await page.getByRole("tab", { name: "Switch to Plan" }).click();
+  await page.getByRole("button", { name: "Specifications", exact: true }).click();
+  await expect(page.locator(".mc-spec-small-card").first()).toBeVisible();
+  await page.locator('[aria-label="Specifications layout"]').getByRole("button", { name: "Grid", exact: true }).click();
+  await expect(page.locator(".mc-specs-table")).toBeVisible();
+  await page.locator('[aria-label="Specifications layout"]').getByRole("button", { name: "Panels", exact: true }).click();
+  await expect(page.locator(".mc-spec-panel-card").first()).toBeVisible();
+  await page.locator('[aria-label="Visible specification panel columns"]').getByRole("button", { name: "3 columns" }).click();
+  await expect(page.locator(".mc-specs-panels.cols-3")).toBeVisible();
 });
 
 test("Diagnostics Monitor streams live server RPCs and client actions, filters errors, pauses/resumes, and redacts credentials", async ({ page, machine }) => {
@@ -1309,6 +1323,17 @@ test("Diagnostics Monitor streams live server RPCs and client actions, filters e
   await paletteDialog.getByRole("combobox").fill("diagnostics");
   await page.keyboard.press("Enter");
   await expect(drawer).toBeVisible();
+
+  // Maximize & restore Diagnostics drawer.
+  await drawer.locator("#mc-diag-maximize").click();
+  await expect(drawer).toHaveAttribute("data-maximized", "true");
+  await drawer.locator("#mc-diag-maximize").click();
+  await expect(drawer).toHaveAttribute("data-maximized", "false");
+
+  // Activity Monitor tab lists the current running server with a clickable launch link.
+  await drawer.locator("#mc-diag-tab-activity").click();
+  await expect(drawer.locator(".mc-activity-row.current")).toBeVisible();
+  await expect(drawer.locator(".mc-activity-addr-link").first()).toBeVisible();
 });
 
 test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-action overlay work end to end", async ({ page, machine }) => {

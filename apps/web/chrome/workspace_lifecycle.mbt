@@ -17,13 +17,206 @@ fn workspace_position_detail(workspace : @app.Workspace) -> String {
 }
 
 ///|
-/// Renders the floating primary sidebar detail popover outside the sidebar scroll
-/// container so it is never clipped and never intercepts pointer clicks.
+fn clean_popover_snippet(raw : String) -> String {
+  raw
+  .trim()
+  .to_owned()
+  .replace_all(old="`", new="")
+  .replace_all(old="**", new="")
+}
+
+///|
+fn packet_doc_popover_view(
+  popover : @state.SidebarHoverPopover,
+  doc : @app.WirePacketDocument,
+  step_label : String,
+) -> @html.Html {
+  let (role_mod, chip_label) = match doc.role {
+    Proposal => ("role-proposal", "Intent")
+    Design => ("role-design", "Arch")
+    SpecDelta => {
+      let n = doc.requirements.length()
+      ("role-spec", if n > 0 { "Spec · \{n}" } else { "Spec" })
+    }
+    MainSpec => {
+      let n = doc.requirements.length()
+      ("role-spec", if n > 0 { "\{n} req" } else { "Main Spec" })
+    }
+    Tasks => {
+      let total = doc.tasks.length()
+      if total > 0 {
+        let done = doc.tasks.iter().filter(t => t.completed).count()
+        (
+          if done == total {
+            "role-tasks-done"
+          } else {
+            "role-tasks"
+          },
+          "\{done}/\{total}",
+        )
+      } else {
+        ("role-tasks", "Checklist")
+      }
+    }
+    Custom(_) => ("role-custom", "Doc")
+  }
+  let snippet = clean_popover_snippet(doc.summary)
+  let summary_node = if !snippet.is_empty() {
+    @html.div(class="mc-popover-context", snippet)
+  } else {
+    @html.nothing
+  }
+  let mut scenario_count = 0
+  for req in doc.requirements {
+    scenario_count += req.scenarios.length()
+  }
+  let chips : Array[@html.Html] = []
+  if !step_label.is_empty() {
+    chips.push(@html.span(class="mc-popover-chip", step_label))
+  }
+  let line_count = doc.source_lines.length()
+  if line_count > 0 {
+    chips.push(@html.span(class="mc-popover-chip", "\{line_count} lines"))
+  }
+  if !doc.requirements.is_empty() {
+    let n = doc.requirements.length()
+    let noun = if n == 1 { "requirement" } else { "requirements" }
+    chips.push(@html.span(class="mc-popover-chip", "\{n} \{noun}"))
+  }
+  if scenario_count > 0 {
+    let noun = if scenario_count == 1 { "scenario" } else { "scenarios" }
+    chips.push(@html.span(class="mc-popover-chip", "\{scenario_count} \{noun}"))
+  }
+  let detail_section : @html.Html = if !doc.tasks.is_empty() {
+    let total = doc.tasks.length()
+    let done = doc.tasks.iter().filter(t => t.completed).count()
+    let pct = done * 100 / total
+    let complete = done == total
+    let next_open = doc.tasks.iter().find_first(t => !t.completed)
+    @html.div(style=["display:flex;flex-direction:column;gap:0.3rem"], [
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;font-size:0.72rem;color:var(--rui-muted-foreground);font-variant-numeric:tabular-nums",
+        ],
+        [
+          @html.span("\{done} of \{total} tasks complete"),
+          @html.span("\{pct}%"),
+        ],
+      ),
+      @html.div(class="mc-out-progress-track", [
+        @html.div(
+          class=if complete {
+            "mc-out-progress-fill done"
+          } else {
+            "mc-out-progress-fill"
+          },
+          style=["width:\{pct}%"],
+          @html.nothing,
+        ),
+      ]),
+      match next_open {
+        Some(task) =>
+          @html.div(
+            class="mc-popover-req-item",
+            "Next: \{clean_popover_snippet(task.label)}",
+          )
+        None => @html.div(class="mc-popover-req-item", "All tasks completed.")
+      },
+    ])
+  } else if !doc.requirements.is_empty() {
+    let preview : Array[@html.Html] = []
+    let limit = if doc.requirements.length() < 3 {
+      doc.requirements.length()
+    } else {
+      3
+    }
+    for i = 0; i < limit; i = i + 1 {
+      let r = doc.requirements[i]
+      preview.push(
+        @html.div(class="mc-popover-req-item", [
+          @html.span(class="mc-popover-req-num", "R\{i + 1}"),
+          @html.span(class="mc-cut", r.title),
+        ]),
+      )
+    }
+    if doc.requirements.length() > 3 {
+      let more = doc.requirements.length() - 3
+      preview.push(
+        @html.div(class="mc-popover-req-more", "+\{more} more requirements"),
+      )
+    }
+    @html.div(class="mc-popover-req-list", preview)
+  } else {
+    @html.nothing
+  }
+  @html.aside(
+    id="mc-sidebar-hover-popover",
+    class="mc-sidebar-popover",
+    style=["left:\{popover.left_px}px", "top:\{popover.top_px}px"],
+    attrs=@html.Attrs::build().role("tooltip").aria_label("Document details"),
+    [
+      @html.div(class="mc-popover-header", [
+        @html.strong(class="mc-popover-title", doc.title),
+        @html.div(class="mc-popover-badges", [
+          @html.span(class="mc-doc-role-chip \{role_mod}", chip_label),
+        ]),
+      ]),
+      @html.div(class="mc-popover-path", doc.path),
+      summary_node,
+      detail_section,
+      if !chips.is_empty() {
+        @html.div(class="mc-popover-metrics", chips)
+      } else {
+        @html.nothing
+      },
+    ],
+  )
+}
+
+///|
+/// Renders the floating detail popover outside sidebar/packet scroll containers
+/// so it is never clipped and never intercepts pointer clicks.
 fn sidebar_hover_popover_view(model : Model) -> @html.Html {
-  guard model.dialog is NoDialog && model.settings is Closed else {
+  guard model.dialog is NoDialog &&
+    model.settings is Closed &&
+    !(model.diagnostics.open && model.diagnostics.is_maximized()) else {
     return @html.nothing
   }
   guard model.sidebar_hover is Some(popover) else { return @html.nothing }
+  match popover.target {
+    HoveredPacketDoc(idx) => {
+      guard model.perspective == Review else { return @html.nothing }
+      guard model.active_live_intent() is Some(intent) else {
+        return @html.nothing
+      }
+      guard model.selected_live_intent_item(intent) is Some(item) else {
+        return @html.nothing
+      }
+      guard item.packet.documents.get(idx) is Some(doc) else {
+        return @html.nothing
+      }
+      let total = item.packet.documents.length()
+      return packet_doc_popover_view(
+        popover,
+        doc,
+        "Step \{doc.step} of \{total}",
+      )
+    }
+    HoveredMainSpec(idx) => {
+      guard model.perspective == Review else { return @html.nothing }
+      guard model.active_live_intent() is Some(intent) else {
+        return @html.nothing
+      }
+      guard intent.specs.get(idx) is Some(doc) else { return @html.nothing }
+      let total = intent.specs.length()
+      return packet_doc_popover_view(
+        popover,
+        doc,
+        "Spec \{idx + 1} of \{total}",
+      )
+    }
+    _ => ()
+  }
   let (title, badge_text, path, position_text, ws_opt) : (
     String,
     String,
@@ -91,6 +284,7 @@ fn sidebar_hover_popover_view(model : Model) -> @html.Html {
         Some(ws),
       )
     }
+    HoveredPacketDoc(_) | HoveredMainSpec(_) => return @html.nothing
   }
   let (grade_opt, summary_opt) = match ws_opt {
     Some(ws) => live_sidebar_telemetry(model, ws)

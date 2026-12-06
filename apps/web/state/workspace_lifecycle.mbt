@@ -323,12 +323,14 @@ pub fn WorkspaceDialogState::build_call(
 }
 
 ///|
-/// Identifies which primary sidebar card is currently hovered or focused for the
-/// floating detail popover.
+/// Identifies which sidebar or Reading Packet card is currently hovered or
+/// focused for the floating detail popover.
 #derive(Eq, Debug)
 pub(all) enum SidebarHoverTarget {
   HoveredProject(@app.ProjectId)
   HoveredWorkspace(@app.ProjectId, @app.WorkspaceId)
+  HoveredPacketDoc(Int32)
+  HoveredMainSpec(Int32)
 }
 
 ///|

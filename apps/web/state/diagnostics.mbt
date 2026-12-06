@@ -207,11 +207,175 @@ pub fn ClientDiagnosticLog::clear(
 }
 
 ///|
+/// Default Diagnostics Monitor drawer height in pixels when docked.
+pub let default_diagnostics_height : Int32 = 280
+
+///|
+/// Minimum Diagnostics Monitor drawer height in pixels when docked.
+pub let min_diagnostics_height : Int32 = 160
+
+///|
+/// Maximum Diagnostics Monitor drawer height in pixels when docked.
+pub let max_diagnostics_height : Int32 = 720
+
+///|
+/// DOM ID of the Diagnostics Monitor horizontal resize splitter.
+pub const DiagnosticsSplitterId : String = "mc-diagnostics-splitter"
+
+///|
+/// Clamped pixel height of the docked Diagnostics Monitor drawer.
+#derive(Eq, Debug)
+pub struct DiagnosticsHeight {
+  priv px : Int32
+}
+
+///|
+pub extend DiagnosticsHeight with Eq::{equal, not_equal}
+
+///|
+pub extend DiagnosticsHeight with @debug.Debug::{to_repr}
+
+///|
+/// Returns the default docked Diagnostics Monitor height.
+pub fn DiagnosticsHeight::default() -> DiagnosticsHeight {
+  { px: default_diagnostics_height, }
+}
+
+///|
+/// Clamps a raw pixel height to the valid docked Diagnostics Monitor range.
+pub fn DiagnosticsHeight::clamped(px : Int32) -> DiagnosticsHeight {
+  { px: clamp_int(px, min_diagnostics_height, max_diagnostics_height), }
+}
+
+///|
+/// Returns the clamped Diagnostics Monitor height in pixels.
+pub fn DiagnosticsHeight::pixels(self : DiagnosticsHeight) -> Int32 {
+  self.px
+}
+
+///|
+/// Steps the Diagnostics Monitor height by `delta` pixels within bounds.
+pub fn DiagnosticsHeight::step_by(
+  self : DiagnosticsHeight,
+  delta : Int32,
+) -> DiagnosticsHeight {
+  DiagnosticsHeight::clamped(self.px + delta)
+}
+
+///|
+/// Docked vs maximized layout state for the Diagnostics Monitor drawer.
+/// Using a discriminated union guarantees restoring from maximized always
+/// returns to the user's prior resized height.
+#derive(Eq, Debug)
+pub(all) enum DiagnosticsLayout {
+  Docked(DiagnosticsHeight)
+  Maximized(restore~ : DiagnosticsHeight)
+}
+
+///|
+pub extend DiagnosticsLayout with Eq::{equal, not_equal}
+
+///|
+pub extend DiagnosticsLayout with @debug.Debug::{to_repr}
+
+///|
+/// Returns the default docked Diagnostics Monitor layout.
+pub fn DiagnosticsLayout::default() -> DiagnosticsLayout {
+  Docked(DiagnosticsHeight::default())
+}
+
+///|
+/// Reports whether the Diagnostics Monitor drawer is currently maximized.
+pub fn DiagnosticsLayout::is_maximized(self : DiagnosticsLayout) -> Bool {
+  self is Maximized(..)
+}
+
+///|
+/// Returns the active docked height, or the saved restore height when maximized.
+pub fn DiagnosticsLayout::height(self : DiagnosticsLayout) -> DiagnosticsHeight {
+  match self {
+    Docked(h) => h
+    Maximized(restore=h) => h
+  }
+}
+
+///|
+/// Toggles between `Docked(h)` and `Maximized(restore=h)` while preserving `h`.
+pub fn DiagnosticsLayout::toggle_maximize(
+  self : DiagnosticsLayout,
+) -> DiagnosticsLayout {
+  match self {
+    Docked(h) => Maximized(restore=h)
+    Maximized(restore=h) => Docked(h)
+  }
+}
+
+///|
+/// Maps a keyboard key press on the Diagnostics horizontal splitter into a resize message.
+pub fn diagnostics_splitter_key(
+  key~ : String,
+  shift~ : Bool,
+  height : DiagnosticsHeight,
+) -> Msg? {
+  let step = if shift { 48 } else { 16 }
+  match key {
+    "ArrowUp" => Some(DiagnosticsResized(height.step_by(step)))
+    "ArrowDown" => Some(DiagnosticsResized(height.step_by(-step)))
+    "Home" =>
+      Some(
+        DiagnosticsResized(DiagnosticsHeight::clamped(min_diagnostics_height)),
+      )
+    "End" =>
+      Some(
+        DiagnosticsResized(DiagnosticsHeight::clamped(max_diagnostics_height)),
+      )
+    "Enter" | "0" => Some(DiagnosticsHeightReset)
+    _ => None
+  }
+}
+
+///|
+/// Active sub-tab inside the Diagnostics Monitor drawer.
+#derive(Eq, Debug)
+pub(all) enum DiagnosticsTab {
+  /// Realtime redacted server and client diagnostic event feed.
+  EventStream
+  /// Running Mission Control servers and connected local Desktop/Browser views.
+  ActivityMonitor
+}
+
+///|
+pub extend DiagnosticsTab with Eq::{equal, not_equal}
+
+///|
+pub extend DiagnosticsTab with @debug.Debug::{to_repr}
+
+///|
+/// Mutually exclusive per-instance action state inside the Activity Monitor tab.
+/// Makes concurrent confirm/stopping/launching/popup-blocked states unrepresentable.
+#derive(Eq, Debug)
+pub(all) enum InstanceActionState {
+  NoInstanceAction
+  ConfirmStop(@app.InstanceName)
+  Stopping(@app.InstanceName)
+  Launching(@app.InstanceName)
+  LaunchBlocked(@app.InstanceName, LocalLaunchUrl)
+}
+
+///|
+pub extend InstanceActionState with Eq::{equal, not_equal}
+
+///|
+pub extend InstanceActionState with @debug.Debug::{to_repr}
+
+///|
 /// Complete pure state for the in-app Diagnostics Monitor drawer.
 #derive(Eq, Debug)
 pub struct DiagnosticsState {
   open : Bool
+  tab : DiagnosticsTab
   loading : Bool
+  layout : DiagnosticsLayout
   stream : DiagnosticsStream
   filter : DiagnosticFilter
   query : String
@@ -220,6 +384,11 @@ pub struct DiagnosticsState {
   last_timestamp : @app.UnixMillis
   server_entries : ReadOnlyArray[@app.DiagnosticEntry]
   client_log : ClientDiagnosticLog
+  activity : @app.ActivityMonitorSnapshot?
+  activity_loading : Bool
+  activity_error : String?
+  instance_action : InstanceActionState
+  activity_notice : String?
 }
 
 ///|
@@ -233,7 +402,9 @@ pub extend DiagnosticsState with @debug.Debug::{to_repr}
 pub fn DiagnosticsState::initial() -> DiagnosticsState {
   {
     open: false,
+    tab: EventStream,
     loading: false,
+    layout: DiagnosticsLayout::default(),
     stream: Live,
     filter: All,
     query: "",
@@ -242,6 +413,38 @@ pub fn DiagnosticsState::initial() -> DiagnosticsState {
     last_timestamp: @app.UnixMillis::zero(),
     server_entries: [],
     client_log: ClientDiagnosticLog(),
+    activity: None,
+    activity_loading: false,
+    activity_error: None,
+    instance_action: NoInstanceAction,
+    activity_notice: None,
+  }
+}
+
+///|
+/// Stores a fresh Activity Monitor snapshot and clears transient error/loading flags.
+pub fn DiagnosticsState::apply_activity(
+  self : DiagnosticsState,
+  snapshot : @app.ActivityMonitorSnapshot,
+) -> DiagnosticsState {
+  {
+    ..self,
+    activity: Some(snapshot),
+    activity_loading: false,
+    activity_error: None,
+  }
+}
+
+///|
+/// Clears in-flight loading and instance action indicators when the connection drops.
+pub fn DiagnosticsState::clear_in_flight(
+  self : DiagnosticsState,
+) -> DiagnosticsState {
+  {
+    ..self,
+    loading: false,
+    activity_loading: false,
+    instance_action: NoInstanceAction,
   }
 }
 
@@ -249,6 +452,43 @@ pub fn DiagnosticsState::initial() -> DiagnosticsState {
 /// Reports whether the Diagnostics Monitor view is currently paused on a frozen snapshot.
 pub fn DiagnosticsState::is_paused(self : DiagnosticsState) -> Bool {
   self.stream is Paused(_)
+}
+
+///|
+/// Reports whether the Diagnostics Monitor drawer is currently maximized.
+pub fn DiagnosticsState::is_maximized(self : DiagnosticsState) -> Bool {
+  self.layout.is_maximized()
+}
+
+///|
+/// Returns the docked height (or the saved restore height when maximized).
+pub fn DiagnosticsState::height(self : DiagnosticsState) -> DiagnosticsHeight {
+  self.layout.height()
+}
+
+///|
+/// Updates the drawer height (clamped) and exits maximized mode into `Docked`.
+pub fn DiagnosticsState::resize(
+  self : DiagnosticsState,
+  height : DiagnosticsHeight,
+) -> DiagnosticsState {
+  { ..self, layout: Docked(height), }
+}
+
+///|
+/// Resets the drawer to the default docked height.
+pub fn DiagnosticsState::reset_height(
+  self : DiagnosticsState,
+) -> DiagnosticsState {
+  { ..self, layout: DiagnosticsLayout::default(), }
+}
+
+///|
+/// Toggles between docked and maximized layout while preserving the prior height.
+pub fn DiagnosticsState::toggle_maximize(
+  self : DiagnosticsState,
+) -> DiagnosticsState {
+  { ..self, layout: self.layout.toggle_maximize(), }
 }
 
 ///|
@@ -275,25 +515,58 @@ pub fn diagnostic_severity_label(severity : @app.DiagnosticSeverity) -> String {
 }
 
 ///|
-/// Replaces the cached server entries from a `list_diagnostics` snapshot.
+/// Merges a `list_diagnostics` snapshot into the cached server entries without
+/// dropping live `diagnostic_recorded` pushes that arrived after the snapshot
+/// was captured on the server.
 pub fn DiagnosticsState::apply_snapshot(
   self : DiagnosticsState,
   snapshot : @app.DiagnosticsSnapshot,
 ) -> DiagnosticsState {
   let cap = snapshot.capacity.to_int()
-  let start = if snapshot.entries.length() > cap {
-    snapshot.entries.length() - cap
-  } else {
-    0
-  }
-  let bounded : Array[@app.DiagnosticEntry] = []
+  let merged : Array[@app.DiagnosticEntry] = []
+  let seen : Map[@app.DiagnosticId, Unit] = Map([])
+  let mut max_snap_id : @app.DiagnosticId? = None
   let mut max_ts = self.last_timestamp
-  for i in start..<snapshot.entries.length() {
-    let entry = snapshot.entries[i]
+  for entry in snapshot.entries {
+    if !seen.contains(entry.id) {
+      seen[entry.id] = ()
+      merged.push(entry)
+    }
+    match max_snap_id {
+      Some(prev) if entry.id <= prev => ()
+      _ => max_snap_id = Some(entry.id)
+    }
     if entry.timestamp_ms > max_ts {
       max_ts = entry.timestamp_ms
     }
-    bounded.push(entry)
+  }
+  // Preserve live pushes received while `list_diagnostics` was in flight.
+  for existing in self.server_entries {
+    let is_newer_push = match max_snap_id {
+      Some(snap_id) => existing.id > snap_id
+      None => false
+    }
+    if is_newer_push && !seen.contains(existing.id) {
+      seen[existing.id] = ()
+      merged.push(existing)
+      if existing.timestamp_ms > max_ts {
+        max_ts = existing.timestamp_ms
+      }
+    }
+  }
+  merged.sort_by((a, b) => {
+    if a.id < b.id {
+      -1
+    } else if a.id > b.id {
+      1
+    } else {
+      0
+    }
+  })
+  let start = if merged.length() > cap { merged.length() - cap } else { 0 }
+  let bounded : Array[@app.DiagnosticEntry] = []
+  for i in start..<merged.length() {
+    bounded.push(merged[i])
   }
   {
     ..self,
@@ -341,6 +614,10 @@ pub fn DiagnosticsState::record_server(
 
 ///|
 /// Records one local client diagnostic event into the bounded client ring buffer.
+/// When `at` is provided (from the imperative browser clock), the entry uses the
+/// real wall-clock timestamp (monotonically clamped against prior client entries)
+/// so client actions align accurately with server events. When `at` is `None`,
+/// falls back to a deterministic monotonic tick for pure unit tests.
 pub fn DiagnosticsState::record_client(
   self : DiagnosticsState,
   source~ : @app.DiagnosticSource,
@@ -348,17 +625,30 @@ pub fn DiagnosticsState::record_client(
   name~ : String,
   summary~ : String,
   ok~ : Bool = true,
+  at~ : @app.UnixMillis? = None,
 ) -> DiagnosticsState {
-  let next_ts = self.last_timestamp.next()
+  let entry_ts = match at {
+    Some(wall) =>
+      match self.client_log.entries().last() {
+        Some(prev) if prev.timestamp_ms > wall => prev.timestamp_ms
+        _ => wall
+      }
+    None => self.last_timestamp.next()
+  }
+  let next_last = if entry_ts > self.last_timestamp {
+    entry_ts
+  } else {
+    self.last_timestamp
+  }
   let client_log = self.client_log.record(
-    at=next_ts,
+    at=entry_ts,
     source~,
     severity~,
     name=@app.DiagnosticName::sanitized(name),
     summary~,
     ok~,
   )
-  { ..self, last_timestamp: next_ts, client_log, }
+  { ..self, last_timestamp: next_last, client_log, }
 }
 
 ///|
@@ -419,6 +709,28 @@ pub fn DiagnosticsState::error_count(self : DiagnosticsState) -> Int32 {
     }
   }
   count
+}
+
+///|
+/// Reports how many live entries have arrived since the feed was paused.
+/// Returns `0` while streaming live.
+pub fn DiagnosticsState::paused_queued_count(self : DiagnosticsState) -> Int32 {
+  match self.stream {
+    Live => 0
+    Paused(frozen) => {
+      let frozen_keys : Map[String, Unit] = Map([])
+      for row in frozen {
+        frozen_keys[row.key] = ()
+      }
+      let mut queued = 0
+      for row in self.merged_rows() {
+        if !frozen_keys.contains(row.key) {
+          queued = queued + 1
+        }
+      }
+      queued
+    }
+  }
 }
 
 ///|

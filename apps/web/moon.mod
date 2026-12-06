@@ -17,6 +17,7 @@ supported_targets = "js"
 keywords = [ "mission-control", "rabbita", "web", "ui" ]
 
 import {
+  "moonrockz/ears@0.7.0",
   "moonrockz/mission-control-contracts@0.7.0",
   "moonbit-community/casefold@0.1.7",
   "moonbit-community/rabbita@0.18.0",

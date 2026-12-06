@@ -154,11 +154,11 @@ pub fn loading_progress_card(
             (
               @html.span(
                 style=[
-                  "display:inline-flex;align-items:center;color:var(--mc-bad);flex-shrink:0",
+                  "display:inline-flex;align-items:center;color:var(--mc-bad-fg);flex-shrink:0",
                 ],
                 [@assets.decorative_icon(Warning, size=Xs)],
               ),
-              "var(--mc-bad)",
+              "var(--mc-bad-fg)",
             )
         }
         @html.div(
@@ -172,7 +172,7 @@ pub fn loading_progress_card(
     body_children.push(
       @html.div(
         style=[
-          "display:flex;flex-direction:column;gap:0.55rem;margin-top:0.35rem;padding-top:0.75rem;border-top:1px solid var(--mc-hairline)",
+          "display:flex;flex-direction:column;gap:0.55rem;margin-top:0.35rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
         ],
         [
           @html.div(
@@ -277,6 +277,41 @@ pub fn vertical_splitter(
     attrs=@html.Attrs::build()
       .role("separator")
       .aria_orientation("vertical")
+      .aria_label(aria_label)
+      .aria_valuemin(min_px.to_string())
+      .aria_valuemax(max_px.to_string())
+      .aria_valuenow(now_px.to_string())
+      .aria_valuetext("\{now_px}px")
+      .tabindex(0),
+    on_keydown=@cmd.Emit(on_keydown),
+    @html.nothing,
+  )
+}
+
+///|
+/// Renders a draggable, keyboard-accessible horizontal splitter separator.
+pub fn horizontal_splitter(
+  id~ : String,
+  extra_class~ : String = "",
+  title~ : String,
+  aria_label~ : String,
+  min_px~ : Int32,
+  max_px~ : Int32,
+  now_px~ : Int32,
+  on_keydown~ : (@html.Keyboard) -> @cmd.Cmd,
+) -> @html.Html {
+  let cls = if extra_class.is_empty() {
+    "mc-diag-splitter"
+  } else {
+    "mc-diag-splitter \{extra_class}"
+  }
+  @html.div(
+    id~,
+    class=cls,
+    title~,
+    attrs=@html.Attrs::build()
+      .role("separator")
+      .aria_orientation("horizontal")
       .aria_label(aria_label)
       .aria_valuemin(min_px.to_string())
       .aria_valuemax(max_px.to_string())

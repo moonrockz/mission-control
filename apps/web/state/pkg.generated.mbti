@@ -11,6 +11,8 @@ import {
 }
 
 // Values
+pub const DiagnosticsSplitterId : String = "mc-diagnostics-splitter"
+
 pub const DiagramOverlayCanvasId : String = "mc-diagram-overlay-canvas"
 
 pub const SecondarySplitterId : String = "mc-secondary-splitter"
@@ -37,6 +39,8 @@ pub fn concept_matches_filter(ConceptCard, NamedGraphFilter, String) -> Bool
 
 pub fn default_concept_card() -> ConceptCard
 
+pub let default_diagnostics_height : Int32
+
 pub let default_secondary_width : Int32
 
 pub let default_sidebar_width : Int32
@@ -44,6 +48,8 @@ pub let default_sidebar_width : Int32
 pub fn diagnostic_severity_label(@app.DiagnosticSeverity) -> String
 
 pub fn diagnostic_source_label(@app.DiagnosticSource) -> String
+
+pub fn diagnostics_splitter_key(key~ : String, shift~ : Bool, DiagnosticsHeight) -> Msg?
 
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
@@ -71,9 +77,13 @@ pub fn lower_case(String) -> String
 
 pub let main_title_id : String
 
+pub let max_diagnostics_height : Int32
+
 pub let max_secondary_width : Int32
 
 pub let max_sidebar_width : Int32
+
+pub let min_diagnostics_height : Int32
 
 pub let min_secondary_width : Int32
 
@@ -107,7 +117,7 @@ pub fn spans_plain_text(ReadOnlyArray[ProseSpan]) -> String
 
 pub fn stage_accent(StageId) -> String
 
-pub fn step(Model, Msg) -> (Model, ReadOnlyArray[Effect])
+pub fn step(Model, Msg, now? : @app.UnixMillis?) -> (Model, ReadOnlyArray[Effect])
 
 pub fn studio_format_code_language(StudioFormat) -> @ui.CodeLanguage
 
@@ -568,9 +578,36 @@ pub fn DiagnosticRow::not_equal(Self, Self) -> Bool
 pub fn DiagnosticRow::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct DiagnosticsHeight {
+  // private fields
+}
+pub fn DiagnosticsHeight::clamped(Int32) -> Self
+pub fn DiagnosticsHeight::default() -> Self
+pub fn DiagnosticsHeight::equal(Self, Self) -> Bool
+pub fn DiagnosticsHeight::not_equal(Self, Self) -> Bool
+pub fn DiagnosticsHeight::pixels(Self) -> Int32
+pub fn DiagnosticsHeight::step_by(Self, Int32) -> Self
+pub fn DiagnosticsHeight::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticsLayout {
+  Docked(DiagnosticsHeight)
+  Maximized(restore~ : DiagnosticsHeight)
+}
+pub fn DiagnosticsLayout::default() -> Self
+pub fn DiagnosticsLayout::equal(Self, Self) -> Bool
+pub fn DiagnosticsLayout::height(Self) -> DiagnosticsHeight
+pub fn DiagnosticsLayout::is_maximized(Self) -> Bool
+pub fn DiagnosticsLayout::not_equal(Self, Self) -> Bool
+pub fn DiagnosticsLayout::to_repr(Self) -> @debug.Repr
+pub fn DiagnosticsLayout::toggle_maximize(Self) -> Self
+
+#derive(Eq, @debug.Debug)
 pub struct DiagnosticsState {
   open : Bool
+  tab : DiagnosticsTab
   loading : Bool
+  layout : DiagnosticsLayout
   stream : DiagnosticsStream
   filter : DiagnosticFilter
   query : String
@@ -579,18 +616,31 @@ pub struct DiagnosticsState {
   last_timestamp : @app.UnixMillis
   server_entries : ReadOnlyArray[@app.DiagnosticEntry]
   client_log : ClientDiagnosticLog
+  activity : @app.ActivityMonitorSnapshot?
+  activity_loading : Bool
+  activity_error : String?
+  instance_action : InstanceActionState
+  activity_notice : String?
 }
+pub fn DiagnosticsState::apply_activity(Self, @app.ActivityMonitorSnapshot) -> Self
 pub fn DiagnosticsState::apply_snapshot(Self, @app.DiagnosticsSnapshot) -> Self
 pub fn DiagnosticsState::clear_client(Self) -> Self
+pub fn DiagnosticsState::clear_in_flight(Self) -> Self
 pub fn DiagnosticsState::equal(Self, Self) -> Bool
 pub fn DiagnosticsState::error_count(Self) -> Int32
+pub fn DiagnosticsState::height(Self) -> DiagnosticsHeight
 pub fn DiagnosticsState::initial() -> Self
+pub fn DiagnosticsState::is_maximized(Self) -> Bool
 pub fn DiagnosticsState::is_paused(Self) -> Bool
 pub fn DiagnosticsState::merged_rows(Self) -> ReadOnlyArray[DiagnosticRow]
 pub fn DiagnosticsState::not_equal(Self, Self) -> Bool
-pub fn DiagnosticsState::record_client(Self, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : String, summary~ : String, ok? : Bool) -> Self
+pub fn DiagnosticsState::paused_queued_count(Self) -> Int32
+pub fn DiagnosticsState::record_client(Self, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : String, summary~ : String, ok? : Bool, at? : @app.UnixMillis?) -> Self
 pub fn DiagnosticsState::record_server(Self, @app.DiagnosticEntry) -> Self
+pub fn DiagnosticsState::reset_height(Self) -> Self
+pub fn DiagnosticsState::resize(Self, DiagnosticsHeight) -> Self
 pub fn DiagnosticsState::to_repr(Self) -> @debug.Repr
+pub fn DiagnosticsState::toggle_maximize(Self) -> Self
 pub fn DiagnosticsState::toggle_pause(Self) -> Self
 pub fn DiagnosticsState::total_count(Self) -> Int32
 pub fn DiagnosticsState::visible_rows(Self) -> ReadOnlyArray[DiagnosticRow]
@@ -603,6 +653,15 @@ pub(all) enum DiagnosticsStream {
 pub fn DiagnosticsStream::equal(Self, Self) -> Bool
 pub fn DiagnosticsStream::not_equal(Self, Self) -> Bool
 pub fn DiagnosticsStream::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticsTab {
+  EventStream
+  ActivityMonitor
+}
+pub fn DiagnosticsTab::equal(Self, Self) -> Bool
+pub fn DiagnosticsTab::not_equal(Self, Self) -> Bool
+pub fn DiagnosticsTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Dialog {
@@ -712,6 +771,7 @@ pub(all) enum Effect {
   FocusSettingsBack
   FocusElementId(String)
   RedeemReconnect(@reconnect.ReconnectSubmission)
+  OpenLocalTab(@app.InstanceName, @reconnect.LocalLaunchUrl)
   Focus(FocusTarget)
   KeepFocus
   FocusPrimarySidebarControl(PrimarySidebar)
@@ -814,6 +874,27 @@ pub fn GraphAccess::equal(Self, Self) -> Bool
 pub fn GraphAccess::label(Self) -> String
 pub fn GraphAccess::not_equal(Self, Self) -> Bool
 pub fn GraphAccess::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InspectorDock {
+  Floating
+  Pinned
+}
+pub fn InspectorDock::equal(Self, Self) -> Bool
+pub fn InspectorDock::not_equal(Self, Self) -> Bool
+pub fn InspectorDock::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstanceActionState {
+  NoInstanceAction
+  ConfirmStop(@app.InstanceName)
+  Stopping(@app.InstanceName)
+  Launching(@app.InstanceName)
+  LaunchBlocked(@app.InstanceName, @reconnect.LocalLaunchUrl)
+}
+pub fn InstanceActionState::equal(Self, Self) -> Bool
+pub fn InstanceActionState::not_equal(Self, Self) -> Bool
+pub fn InstanceActionState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum IntentLoad {
@@ -1006,10 +1087,14 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   selected_live_intent : String?
   live_inspector : LiveInspector
+  inspector_dock : InspectorDock
   live_review_target : LiveReviewTarget
   selected_live_doc : Int32
   review_change_picker_open : Bool
   review_change_query : String
+  plan_specs_query : String
+  plan_specs_layout : SpecsLayout
+  plan_specs_panel_cols : SpecsPanelColumns
   dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
   selected_live_concept : String?
   selected_live_dict_graph : String?
@@ -1104,6 +1189,7 @@ pub(all) enum Msg {
   LiveIntentSelected(String)
   LiveIntentOpened(String, String)
   CloseLiveInspector
+  InspectorDockToggled
   LivePacketOpened(String, Int32)
   LiveDocSelected(Int32)
   LiveSpecOpened(Int32)
@@ -1152,6 +1238,8 @@ pub(all) enum Msg {
   NoticeDismissed
   PerspectiveTabMoved(Perspective)
   PlanViewChosen(PlanView)
+  PlanSpecsQueryTyped(String)
+  PlanSpecsLayoutChosen(SpecsLayout)
   ReadModeChosen(ReadMode)
   ReviewDocChosen(ReviewDocId)
   KnowledgeViewChosen(KnowledgeView)
@@ -1220,6 +1308,23 @@ pub(all) enum Msg {
   DiagnosticsQueryChanged(String)
   DiagnosticsPauseToggled
   DiagnosticsCleared
+  DiagnosticsResized(DiagnosticsHeight)
+  DiagnosticsHeightReset
+  DiagnosticsMaximizeToggled
+  DiagnosticsTabChosen(DiagnosticsTab)
+  ActivityLoaded(@app.ActivityMonitorSnapshot)
+  ActivityFailed(String)
+  ActivityRefreshRequested
+  StopInstancePrompted(@app.InstanceName)
+  StopInstanceCancelled
+  StopInstanceConfirmed(@app.InstanceName)
+  InstanceStopped(@app.StopInstanceResult)
+  InstanceStopFailed(@app.InstanceName, String)
+  InstanceLaunchRequested(@app.InstanceName)
+  InstanceLaunchLinkReady(@app.LaunchInstanceLinkResult)
+  InstanceLaunchFailed(@app.InstanceName, String)
+  InstanceTabBlocked(@app.InstanceName, @reconnect.LocalLaunchUrl)
+  InstanceLaunchLinkDismissed
   WorkspaceDialogPathTyped(String)
   WorkspaceDialogBranchTyped(String)
   WorkspaceDialogStartPointTyped(String)
@@ -1309,6 +1414,7 @@ pub fn Perspective::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum PlanView {
   Board
+  Specs
   StateMachine
   Bpmn
 }
@@ -1489,6 +1595,9 @@ pub(all) enum ServerCall {
   RecordOpenWorkspace(@app.WorkspaceRef)
   Remove(@app.ProjectId)
   ReadDiagnostics
+  ReadActivity
+  StopInstance(@app.InstanceName)
+  LaunchInstanceLink(@app.InstanceName)
   CreateWorkspace(@app.CreateWorkspace)
   RenameWorkspace(@app.RenameWorkspace)
   ResetWorkspace(@app.ResetWorkspace)
@@ -1552,6 +1661,8 @@ pub fn SidebarHoverPopover::to_repr(Self) -> @debug.Repr
 pub(all) enum SidebarHoverTarget {
   HoveredProject(@app.ProjectId)
   HoveredWorkspace(@app.ProjectId, @app.WorkspaceId)
+  HoveredPacketDoc(Int32)
+  HoveredMainSpec(Int32)
 }
 pub fn SidebarHoverTarget::equal(Self, Self) -> Bool
 pub fn SidebarHoverTarget::not_equal(Self, Self) -> Bool
@@ -1581,6 +1692,27 @@ pub(all) enum SourcesLoad {
 pub fn SourcesLoad::equal(Self, Self) -> Bool
 pub fn SourcesLoad::not_equal(Self, Self) -> Bool
 pub fn SourcesLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpecsLayout {
+  SmallCards
+  DataGrid
+  CardPanels(SpecsPanelColumns)
+}
+pub fn SpecsLayout::equal(Self, Self) -> Bool
+pub fn SpecsLayout::not_equal(Self, Self) -> Bool
+pub fn SpecsLayout::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpecsPanelColumns {
+  OneCol
+  TwoCols
+  ThreeCols
+}
+pub fn SpecsPanelColumns::count(Self) -> Int32
+pub fn SpecsPanelColumns::equal(Self, Self) -> Bool
+pub fn SpecsPanelColumns::not_equal(Self, Self) -> Bool
+pub fn SpecsPanelColumns::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StageId {

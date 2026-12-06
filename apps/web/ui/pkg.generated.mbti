@@ -37,6 +37,8 @@ pub fn highlight_tag_of_cm_style(String?) -> @syntax.HighlightTag
 
 pub fn highlighted_numbered_source(String, CodeLanguage) -> @html.Html
 
+pub fn horizontal_splitter(id~ : String, extra_class? : String, title~ : String, aria_label~ : String, min_px~ : Int32, max_px~ : Int32, now_px~ : Int32, on_keydown~ : (@common.Keyboard) -> @cmd.Cmd) -> @html.Html
+
 pub fn is_requirements_section_heading(String) -> Bool
 
 pub fn loading_inline(String) -> @html.Html

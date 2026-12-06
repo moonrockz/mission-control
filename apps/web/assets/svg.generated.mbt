@@ -10,6 +10,13 @@ let _embed_moonrockz_emblem_svg : String =
   #|
 
 ///|
+let _embed_pin_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+  #|</svg>
+  #|
+
+///|
 let _embed_sun_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
@@ -27,6 +34,13 @@ let _embed_copy_svg : String =
 let _embed_link_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+  #|</svg>
+  #|
+
+///|
+let _embed_list_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
   #|</svg>
   #|
 
@@ -143,6 +157,27 @@ let _embed_search_svg : String =
   #|
 
 ///|
+let _embed_shield_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  #|</svg>
+  #|
+
+///|
+let _embed_wrench_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+  #|</svg>
+  #|
+
+///|
+let _embed_columns_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18M15 3v18" />
+  #|</svg>
+  #|
+
+///|
 let _embed_monitor_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M2 4h20v12H2zM8 20h8M12 16v4" />
@@ -171,6 +206,13 @@ let _embed_activity_svg : String =
   #|
 
 ///|
+let _embed_database_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M12 2c4.97 0 9 1.34 9 3s-4.03 3-9 3-9-1.34-9-3 4.03-3 9-3zM3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3" />
+  #|</svg>
+  #|
+
+///|
 let _embed_maximize_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />
@@ -178,9 +220,37 @@ let _embed_maximize_svg : String =
   #|
 
 ///|
+let _embed_minimize_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3" />
+  #|</svg>
+  #|
+
+///|
 let _embed_settings_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z" />
+  #|</svg>
+  #|
+
+///|
+let _embed_terminal_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M4 17l6-6-6-6M12 19h8" />
+  #|</svg>
+  #|
+
+///|
+let _embed_book_open_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+  #|</svg>
+  #|
+
+///|
+let _embed_file_text_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8" />
   #|</svg>
   #|
 
@@ -202,6 +272,13 @@ let _embed_chevron_up_svg : String =
 let _embed_rotate_ccw_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />
+  #|</svg>
+  #|
+
+///|
+let _embed_layout_grid_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z" />
   #|</svg>
   #|
 
@@ -253,9 +330,11 @@ pub struct BrandFixture {
 
 ///|
 pub struct IconsFixture {
+  pin_svg : String
   sun_svg : String
   copy_svg : String
   link_svg : String
+  list_svg : String
   menu_svg : String
   moon_svg : String
   play_svg : String
@@ -272,15 +351,24 @@ pub struct IconsFixture {
   layers_svg : String
   pencil_svg : String
   search_svg : String
+  shield_svg : String
+  wrench_svg : String
+  columns_svg : String
   monitor_svg : String
   refresh_svg : String
   warning_svg : String
   activity_svg : String
+  database_svg : String
   maximize_svg : String
+  minimize_svg : String
   settings_svg : String
+  terminal_svg : String
+  book_open_svg : String
+  file_text_svg : String
   wrap_text_svg : String
   chevron_up_svg : String
   rotate_ccw_svg : String
+  layout_grid_svg : String
   chevron_down_svg : String
   chevron_left_svg : String
   chevron_right_svg : String
@@ -292,9 +380,11 @@ pub struct IconsFixture {
 pub let svg : SvgFixture = {
   brand: { moonrockz_emblem_svg: _embed_moonrockz_emblem_svg, },
   icons: {
+    pin_svg: _embed_pin_svg,
     sun_svg: _embed_sun_svg,
     copy_svg: _embed_copy_svg,
     link_svg: _embed_link_svg,
+    list_svg: _embed_list_svg,
     menu_svg: _embed_menu_svg,
     moon_svg: _embed_moon_svg,
     play_svg: _embed_play_svg,
@@ -311,15 +401,24 @@ pub let svg : SvgFixture = {
     layers_svg: _embed_layers_svg,
     pencil_svg: _embed_pencil_svg,
     search_svg: _embed_search_svg,
+    shield_svg: _embed_shield_svg,
+    wrench_svg: _embed_wrench_svg,
+    columns_svg: _embed_columns_svg,
     monitor_svg: _embed_monitor_svg,
     refresh_svg: _embed_refresh_svg,
     warning_svg: _embed_warning_svg,
     activity_svg: _embed_activity_svg,
+    database_svg: _embed_database_svg,
     maximize_svg: _embed_maximize_svg,
+    minimize_svg: _embed_minimize_svg,
     settings_svg: _embed_settings_svg,
+    terminal_svg: _embed_terminal_svg,
+    book_open_svg: _embed_book_open_svg,
+    file_text_svg: _embed_file_text_svg,
     wrap_text_svg: _embed_wrap_text_svg,
     chevron_up_svg: _embed_chevron_up_svg,
     rotate_ccw_svg: _embed_rotate_ccw_svg,
+    layout_grid_svg: _embed_layout_grid_svg,
     chevron_down_svg: _embed_chevron_down_svg,
     chevron_left_svg: _embed_chevron_left_svg,
     chevron_right_svg: _embed_chevron_right_svg,

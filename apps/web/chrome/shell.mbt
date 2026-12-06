@@ -508,20 +508,28 @@ fn shell_project_view(
       ]),
     ),
   ])
-  let inspector = if model.perspective != Review &&
+  let (inspector, inspector_open) : (@html.Html, Bool) = if model.perspective !=
+    Review &&
     model.perspective != Knowledge {
     match (model.live_inspector_item_id(), model.active_live_intent()) {
-      (Some(item_id), Some(intent)) =>
-        live_change_inspector(model, intent, item_id, emit)
+      (Some(item_id), Some(intent)) if intent.items
+        .iter()
+        .any(item => item.id == item_id) =>
+        (live_change_inspector(model, intent, item_id, emit), true)
       _ =>
         if ws.inspector_open() {
-          floating_inspector(ws, emit)
+          (floating_inspector(model, ws, emit), true)
         } else {
-          @html.nothing
+          (@html.nothing, false)
         }
     }
   } else {
-    @html.nothing
+    (@html.nothing, false)
+  }
+  let stage_cls = if inspector_open && model.inspector_dock is Pinned {
+    "mc-perspective-stage inspector-pinned"
+  } else {
+    "mc-perspective-stage"
   }
   @html.div(
     style=[
@@ -531,7 +539,7 @@ fn shell_project_view(
       project_strip,
       @html.div(
         id=perspective_panel_id,
-        class="mc-perspective-stage",
+        class=stage_cls,
         attrs=@html.Attrs::build()
           .role("tabpanel")
           .aria_labelledby(model.perspective.tab_id()),
@@ -542,8 +550,34 @@ fn shell_project_view(
 }
 
 ///|
-/// On-demand floating Gate Inspector sheet shown in Plan and Build perspectives.
+fn inspector_pin_button(pinned : Bool, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let label = if pinned {
+    "Unpin inspector to floating sheet"
+  } else {
+    "Pin inspector to sidebar"
+  }
+  @rui.button(
+    id="mc-inspector-pin",
+    variant=Ghost,
+    size=IconSm,
+    class=if pinned {
+      "mc-inspector-pin-btn active"
+    } else {
+      "mc-inspector-pin-btn"
+    },
+    title=label,
+    attrs=@html.Attrs::build()
+      .aria_label(label)
+      .aria_pressed(pinned.to_string()),
+    on_click=emit(InspectorDockToggled),
+    @assets.decorative_icon(Pin, size=Sm),
+  )
+}
+
+///|
+/// On-demand floating or pinned Gate Inspector shown in Plan and Build perspectives.
 fn floating_inspector(
+  model : Model,
   ws : MockupWorkspace,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
@@ -551,9 +585,12 @@ fn floating_inspector(
   let stage = ws.stage_spec(item.stage)
   let eval = ws.evaluate_gates(item)
   let all_passed = eval.all_passed()
+  let pinned = model.inspector_dock is Pinned
   @html.aside(
-    class="mc-float-sheet",
-    attrs=@html.Attrs::build().aria_label("Transition gate inspector"),
+    class=if pinned { "mc-float-sheet pinned" } else { "mc-float-sheet" },
+    attrs=@html.Attrs::build()
+      .aria_label("Transition gate inspector")
+      .data_set("pinned", pinned.to_string()),
     [
       @html.div(
         style=[
@@ -573,12 +610,20 @@ fn floating_inspector(
             ]),
             @html.strong(style=["font-size:0.875rem"], item.title),
           ]),
-          @rui.button(
-            variant=Ghost,
-            size=IconSm,
-            attrs=@html.Attrs::build().aria_label("Close gate inspector"),
-            on_click=emit(CloseInspector),
-            @assets.decorative_icon(Close),
+          @html.div(
+            style=[
+              "display:inline-flex;align-items:center;gap:0.2rem;flex:none",
+            ],
+            [
+              inspector_pin_button(pinned, emit),
+              @rui.button(
+                variant=Ghost,
+                size=IconSm,
+                attrs=@html.Attrs::build().aria_label("Close gate inspector"),
+                on_click=emit(CloseInspector),
+                @assets.decorative_icon(Close),
+              ),
+            ],
           ),
         ],
       ),
@@ -728,48 +773,60 @@ fn live_change_inspector(
   let artifact_buttons : Array[@html.Html] = []
   for idx = 0; idx < item.packet.documents.length(); idx = idx + 1 {
     let doc = item.packet.documents[idx]
+    let (role_mod, chip_label) = match doc.role {
+      Proposal => ("role-proposal", "Intent")
+      Design => ("role-design", "Arch")
+      SpecDelta => {
+        let n = doc.requirements.length()
+        ("role-spec", if n > 0 { "Spec · \{n}" } else { "Spec" })
+      }
+      MainSpec => {
+        let n = doc.requirements.length()
+        ("role-spec", if n > 0 { "\{n} req" } else { "Spec" })
+      }
+      Tasks => {
+        let total = doc.tasks.length()
+        if total > 0 {
+          let done = doc.tasks.iter().filter(t => t.completed).count()
+          (
+            if done == total {
+              "role-tasks-done"
+            } else {
+              "role-tasks"
+            },
+            "\{done}/\{total}",
+          )
+        } else {
+          ("role-tasks", "Checklist")
+        }
+      }
+      Custom(_) => ("role-custom", "Doc")
+    }
+    let clean_summary = doc.summary
+      .trim()
+      .to_owned()
+      .replace_all(old="`", new="")
+      .replace_all(old="**", new="")
     artifact_buttons.push(
       @html.button(
         type_="button",
-        class="mc-out-item",
+        class="mc-out-item mc-packet-item \{role_mod}",
         style=["text-align:left;cursor:pointer"],
         on_click=emit(LivePacketOpened(item.id, idx)),
         [
-          @html.span(
-            style=[
-              "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);min-width:1.1rem",
-            ],
-            "\{doc.step}.",
-          ),
-          @html.div(
-            style=[
-              "display:flex;flex-direction:column;gap:0.125rem;min-width:0;flex:1",
-            ],
-            [
-              @html.span(
-                style=[
-                  "font-size:0.8125rem;font-weight:600;color:var(--rui-foreground)",
-                ],
-                doc.title,
-              ),
-              @html.span(
-                class="mc-cut",
-                style=[
-                  "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
-                ],
-                doc.path,
-              ),
-              if !doc.summary.is_empty() {
-                @html.span(
-                  class="mc-cut",
-                  style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
-                  doc.summary,
-                )
-              } else {
-                @html.nothing
-              },
-            ],
-          ),
+          @html.span(class="mc-out-num \{role_mod}", "\{doc.step}"),
+          @html.span(class="mc-out-body", [
+            @html.span(class="mc-out-top", [
+              @html.span(class="mc-cut mc-out-title", doc.title),
+              @html.span(class="mc-doc-role-chip \{role_mod}", chip_label),
+            ]),
+            @html.span(class="mc-cut mc-out-meta-mono", doc.path),
+            if !clean_summary.is_empty() {
+              @html.span(class="mc-cut mc-out-meta", clean_summary)
+            } else {
+              @html.nothing
+            },
+          ]),
         ],
       ),
     )
@@ -866,10 +923,13 @@ fn live_change_inspector(
     }
     None => @html.nothing
   }
+  let pinned = model.inspector_dock is Pinned
   @html.aside(
     id="mc-live-change-inspector",
-    class="mc-float-sheet",
-    attrs=@html.Attrs::build().aria_label("Change and gate inspector"),
+    class=if pinned { "mc-float-sheet pinned" } else { "mc-float-sheet" },
+    attrs=@html.Attrs::build()
+      .aria_label("Change and gate inspector")
+      .data_set("pinned", pinned.to_string()),
     [
       @html.div(
         style=[
@@ -910,12 +970,20 @@ fn live_change_inspector(
               ),
             ],
           ),
-          @rui.button(
-            variant=Ghost,
-            size=IconSm,
-            attrs=@html.Attrs::build().aria_label("Close change inspector"),
-            on_click=emit(CloseLiveInspector),
-            @assets.decorative_icon(Close),
+          @html.div(
+            style=[
+              "display:inline-flex;align-items:center;gap:0.2rem;flex:none",
+            ],
+            [
+              inspector_pin_button(pinned, emit),
+              @rui.button(
+                variant=Ghost,
+                size=IconSm,
+                attrs=@html.Attrs::build().aria_label("Close change inspector"),
+                on_click=emit(CloseLiveInspector),
+                @assets.decorative_icon(Close),
+              ),
+            ],
           ),
         ],
       ),

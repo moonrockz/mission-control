@@ -11,6 +11,7 @@ test "browser adapters safely handle headless environment without DOM" {
   @browser.sync_diagram_pan_cmd() |> ignore
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
   @browser.sync_sidebar_splitter_cmd(emit) |> ignore
+  @browser.sync_diagnostics_splitter_cmd(emit) |> ignore
   let model = @state.Model(
     surface=Browser,
     instance=@app.InstanceName::of_channel(Stable),

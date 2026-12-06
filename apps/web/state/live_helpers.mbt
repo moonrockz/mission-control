@@ -108,6 +108,7 @@ pub fn live_item_trigger_id(
     Plan =>
       match plan_view {
         Board => "plan-board"
+        Specs => "plan-specs"
         StateMachine => "plan-state"
         Bpmn => "plan-bpmn"
       }

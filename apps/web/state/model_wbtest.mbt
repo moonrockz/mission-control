@@ -193,6 +193,43 @@ fn TestApp::record_call(
         },
         failure: msg => send(DiagnosticsFailed(msg)),
       })
+    ReadActivity =>
+      self.calls.push({
+        route: @app.wire_name("list_activity"),
+        request: "{}",
+        success: raw => {
+          decode_or_fail(raw, v => send(ActivityLoaded(v)), msg => {
+            send(ActivityFailed(msg))
+          })
+        },
+        failure: msg => send(ActivityFailed(msg)),
+      })
+    StopInstance(name) =>
+      self.calls.push({
+        route: @app.wire_name("stop_instance"),
+        request: @app.StopInstanceRequest::{ instance: name, }
+        .to_json()
+        .stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(InstanceStopped(v)), msg => {
+            send(InstanceStopFailed(name, msg))
+          })
+        },
+        failure: msg => send(InstanceStopFailed(name, msg)),
+      })
+    LaunchInstanceLink(name) =>
+      self.calls.push({
+        route: @app.wire_name("instance_launch_link"),
+        request: @app.LaunchInstanceLinkRequest::{ instance: name, }
+        .to_json()
+        .stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(InstanceLaunchLinkReady(v)), msg => {
+            send(InstanceLaunchFailed(name, msg))
+          })
+        },
+        failure: msg => send(InstanceLaunchFailed(name, msg)),
+      })
     CreateWorkspace(req) =>
       self.calls.push({
         route: @app.wire_name("create_workspace"),

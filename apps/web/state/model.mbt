@@ -318,6 +318,21 @@ pub(all) enum LiveReviewTarget {
 }
 
 ///|
+/// Whether the Change & Gate Inspector in Plan and Build floats as a pop-out
+/// sheet or docks into the right secondary sidebar column.
+#derive(Eq, Debug)
+pub(all) enum InspectorDock {
+  Floating
+  Pinned
+}
+
+///|
+pub extend InspectorDock with Eq::{equal, not_equal}
+
+///|
+pub extend InspectorDock with @debug.Debug::{to_repr}
+
+///|
 /// Discriminated union representing the live Change & Gate Inspector sheet state.
 /// Makes impossible states (open without an item or focus-restore target) unrepresentable.
 #derive(Eq, Debug)
@@ -357,6 +372,8 @@ pub struct Model {
   selected_live_intent : String?
   /// Live Change & Gate Inspector sheet state in Plan or Build.
   live_inspector : LiveInspector
+  /// Whether the Change & Gate Inspector floats or is pinned as a right sidebar.
+  inspector_dock : InspectorDock
   /// Whether Review is focused on an active change packet or Main Specifications.
   live_review_target : LiveReviewTarget
   /// Currently selected 0-based document index inside the focused live reading packet.
@@ -365,6 +382,12 @@ pub struct Model {
   review_change_picker_open : Bool
   /// Filter text for narrowing active changes or main specifications in Review.
   review_change_query : String
+  /// Filter text for narrowing Main Specifications in the Plan → Specifications view.
+  plan_specs_query : String
+  /// Active display layout inside Plan → Specifications (`SmallCards`, `DataGrid`, `CardPanels`).
+  plan_specs_layout : SpecsLayout
+  /// Last selected column count (`1`, `2`, or `3`) for `CardPanels` mode.
+  plan_specs_panel_cols : SpecsPanelColumns
   /// Live RDF/SKOS Data Dictionary loading state per workspace ID.
   dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
   /// Currently selected live dictionary concept IRI.
@@ -489,10 +512,14 @@ pub fn Model::Model(
     intents: [],
     selected_live_intent: None,
     live_inspector: LiveInspectorClosed,
+    inspector_dock: Floating,
     live_review_target: ActiveChangePacket,
     selected_live_doc: 0,
     review_change_picker_open: false,
     review_change_query: "",
+    plan_specs_query: "",
+    plan_specs_layout: SmallCards,
+    plan_specs_panel_cols: TwoCols,
     dictionaries: [],
     selected_live_concept: None,
     selected_live_dict_graph: None,
@@ -827,7 +854,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     intents: self.intents.filter(pair => !(pair.1 is Loading)),
     dictionaries: self.dictionaries.filter(pair => !(pair.1 is Loading)),
     sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
-    diagnostics: { ..self.diagnostics, loading: false, },
+    diagnostics: self.diagnostics.clear_in_flight(),
   }
 }
 
@@ -1169,6 +1196,8 @@ pub(all) enum Msg {
   LiveIntentOpened(String, String)
   /// Closes the live Change & Gate Inspector sheet and restores focus to its trigger.
   CloseLiveInspector
+  /// Toggles the Change & Gate Inspector between floating pop-out and pinned sidebar.
+  InspectorDockToggled
   /// Jumps directly from a live change or artifact into the Review reading packet.
   LivePacketOpened(String, Int32)
   /// Selects a 0-based document index inside the active live reading packet.
@@ -1267,6 +1296,10 @@ pub(all) enum Msg {
   PerspectiveTabMoved(Perspective)
   /// Switches the view inside the Plan perspective.
   PlanViewChosen(PlanView)
+  /// Updates the filter query inside the Plan → Specifications view.
+  PlanSpecsQueryTyped(String)
+  /// Switches the Plan → Specifications layout (`SmallCards`, `DataGrid`, or `CardPanels(1|2|3)`).
+  PlanSpecsLayoutChosen(SpecsLayout)
   /// Switches document reading mode inside Review.
   ReadModeChosen(ReadMode)
   /// Selects a document in the Review reading packet.
@@ -1403,6 +1436,40 @@ pub(all) enum Msg {
   DiagnosticsPauseToggled
   /// Clears client-side diagnostic entries.
   DiagnosticsCleared
+  /// Resizes the Diagnostics Monitor drawer to a validated docked height and exits maximized mode.
+  DiagnosticsResized(DiagnosticsHeight)
+  /// Resets the Diagnostics Monitor drawer to its default docked height.
+  DiagnosticsHeightReset
+  /// Toggles the Diagnostics Monitor drawer between docked and maximized layout.
+  DiagnosticsMaximizeToggled
+  /// Switches between the Event Stream and Activity Monitor tabs inside Diagnostics.
+  DiagnosticsTabChosen(DiagnosticsTab)
+  /// The server returned an Activity Monitor snapshot of running instances and clients.
+  ActivityLoaded(@app.ActivityMonitorSnapshot)
+  /// Loading the Activity Monitor snapshot failed.
+  ActivityFailed(String)
+  /// User requested an Activity Monitor refresh.
+  ActivityRefreshRequested
+  /// User clicked Stop on an instance (confirms inline when stopping current instance).
+  StopInstancePrompted(@app.InstanceName)
+  /// User cancelled an inline stop confirmation in Activity Monitor.
+  StopInstanceCancelled
+  /// User confirmed stopping a running server instance from Activity Monitor.
+  StopInstanceConfirmed(@app.InstanceName)
+  /// The server returned the outcome of stopping a running server instance.
+  InstanceStopped(@app.StopInstanceResult)
+  /// Stopping a running server instance failed at transport/RPC level.
+  InstanceStopFailed(@app.InstanceName, String)
+  /// User clicked a running instance's link in Activity Monitor to launch a web client.
+  InstanceLaunchRequested(@app.InstanceName)
+  /// The server minted a short-lived authenticated browser launch URL for the instance.
+  InstanceLaunchLinkReady(@app.LaunchInstanceLinkResult)
+  /// Minting a browser launch URL for the instance failed.
+  InstanceLaunchFailed(@app.InstanceName, String)
+  /// Browser blocked opening the launched instance tab; show a clickable fallback link.
+  InstanceTabBlocked(@app.InstanceName, LocalLaunchUrl)
+  /// Clears a displayed popup-blocked fallback launch link after click or dismissal.
+  InstanceLaunchLinkDismissed
   /// Updates the worktree path input in `CreateWorktree`.
   WorkspaceDialogPathTyped(String)
   /// Updates the branch name input in `CreateWorktree`.
@@ -1449,6 +1516,9 @@ pub(all) enum ServerCall {
   RecordOpenWorkspace(@app.WorkspaceRef)
   Remove(@app.ProjectId)
   ReadDiagnostics
+  ReadActivity
+  StopInstance(@app.InstanceName)
+  LaunchInstanceLink(@app.InstanceName)
   CreateWorkspace(@app.CreateWorkspace)
   RenameWorkspace(@app.RenameWorkspace)
   ResetWorkspace(@app.ResetWorkspace)
@@ -1511,6 +1581,8 @@ pub(all) enum Effect {
   FocusElementId(String)
   /// Redeems an access code/token on this origin or navigates to a local launch URL.
   RedeemReconnect(ReconnectSubmission)
+  /// Opens a validated local Mission Control launch URL in a new browser tab.
+  OpenLocalTab(@app.InstanceName, LocalLaunchUrl)
   /// Moves focus to a typed control target after render, falling back to `main_title_id`.
   Focus(FocusTarget)
   /// Puts the focus in the title of the main area, if the control that had it is gone.
@@ -2106,7 +2178,13 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       (model, [Call(Remove(project.id)), ..effects])
     }
     SetPerspective(perspective) => {
-      let base = self.update_active_mockup(ws => ws.close_inspector())
+      let keep_pinned = self.inspector_dock is Pinned &&
+        (perspective is Plan || perspective is Build)
+      let base = if keep_pinned {
+        self
+      } else {
+        self.update_active_mockup(ws => ws.close_inspector())
+      }
       let target : NavTarget = { ..base.nav_target(), perspective, }
       let history = base.history.push(target)
       (
@@ -2114,7 +2192,12 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
           ..base,
           perspective,
           settings: Closed,
-          live_inspector: LiveInspectorClosed,
+          sidebar_hover: None,
+          live_inspector: if keep_pinned {
+            base.live_inspector
+          } else {
+            LiveInspectorClosed
+          },
           history,
         },
         [],
@@ -2149,20 +2232,34 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
     ToggleDiagnostics(open) =>
       if open {
         let should_fetch = self.connection is Connected
+        let fetch_activity = should_fetch &&
+          self.diagnostics.tab is ActivityMonitor
         let next_diag : DiagnosticsState = {
           ..self.diagnostics,
           open: true,
           loading: should_fetch,
+          activity_loading: fetch_activity,
         }
         let effects : Array[Effect] = if should_fetch {
-          [Call(ReadDiagnostics)]
+          if fetch_activity {
+            [Call(ReadDiagnostics), Call(ReadActivity)]
+          } else {
+            [Call(ReadDiagnostics)]
+          }
         } else {
           []
         }
-        ({ ..self, diagnostics: next_diag, }, effects)
+        ({ ..self, sidebar_hover: None, diagnostics: next_diag, }, effects)
       } else {
         (
-          { ..self, diagnostics: { ..self.diagnostics, open: false, }, },
+          {
+            ..self,
+            diagnostics: {
+              ..self.diagnostics,
+              open: false,
+              instance_action: NoInstanceAction,
+            },
+          },
           [KeepFocus],
         )
       }
@@ -2227,7 +2324,24 @@ fn is_diagnostics_msg(msg : Msg) -> Bool {
     | DiagnosticsFilterChosen(_)
     | DiagnosticsQueryChanged(_)
     | DiagnosticsPauseToggled
-    | DiagnosticsCleared => true
+    | DiagnosticsCleared
+    | DiagnosticsResized(_)
+    | DiagnosticsHeightReset
+    | DiagnosticsMaximizeToggled
+    | DiagnosticsTabChosen(_)
+    | ActivityLoaded(_)
+    | ActivityFailed(_)
+    | ActivityRefreshRequested
+    | StopInstancePrompted(_)
+    | StopInstanceCancelled
+    | StopInstanceConfirmed(_)
+    | InstanceStopped(_)
+    | InstanceStopFailed(_, _)
+    | InstanceLaunchRequested(_)
+    | InstanceLaunchLinkReady(_)
+    | InstanceLaunchFailed(_, _)
+    | InstanceTabBlocked(_, _)
+    | InstanceLaunchLinkDismissed => true
     _ => false
   }
 }
@@ -2244,17 +2358,118 @@ fn connection_state_label(state : ConnectionState) -> String {
 }
 
 ///|
+fn plan_view_label(view : PlanView) -> String {
+  match view {
+    Board => "Board"
+    Specs => "Specifications"
+    StateMachine => "State Machine"
+    Bpmn => "BPMN"
+  }
+}
+
+///|
+fn read_mode_label(mode : ReadMode) -> String {
+  match mode {
+    Structured => "Structured"
+    Preview => "Preview"
+    Source => "Source"
+  }
+}
+
+///|
+fn review_doc_label(doc : ReviewDocId) -> String {
+  match doc {
+    Proposal => "Proposal"
+    Design => "Design"
+    Spec => "Spec"
+    Adr => "ADR"
+    Kb => "Knowledge Base"
+    Tasks => "Tasks"
+  }
+}
+
+///|
+fn review_tab_label(tab : ReviewTab) -> String {
+  match tab {
+    ConceptPeek => "Concept Peek"
+    ScoreReview => "Score Review"
+  }
+}
+
+///|
+fn settings_tab_label(tab : SettingsTab) -> String {
+  match tab {
+    Workflow => "Workflow"
+    Studio => "Studio"
+    Adapters => "Adapters"
+    Scorecards => "Scorecards"
+    Mounts => "Mounts"
+    Appearance => "Appearance"
+    Perspectives => "Perspectives"
+  }
+}
+
+///|
+fn studio_diagram_label(kind : StudioDiagramKind) -> String {
+  match kind {
+    MermaidState => "Mermaid State"
+    BpmnFlow => "BPMN Flow"
+  }
+}
+
+///|
+fn studio_format_label(format : StudioFormat) -> String {
+  match format {
+    Mermaid => "Mermaid"
+    BpmnXml => "BPMN XML"
+    ArtifactYaml => "Artifact YAML"
+  }
+}
+
+///|
+fn dialog_label(dialog : Dialog) -> String {
+  match dialog {
+    NoDialog => "dialog"
+    AddDialog(..) => "Add project"
+    ConfirmStop => "Confirm stop"
+    Palette(..) => "Command palette"
+    ReconnectDialog(_) => "Reconnect"
+    WorkspaceLifecycleDialog(_) => "Workspace lifecycle"
+  }
+}
+
+///|
 /// Appends a bounded high-signal client diagnostic entry for semantic state
-/// transitions, skipping per-keystroke input messages and disabled no-op actions,
-/// and never recording raw credentials or tokens.
+/// transitions, skipping per-keystroke input messages, hover/resize chatter,
+/// diagnostics self-traffic, and disabled no-op actions, and never recording
+/// raw credentials or tokens.
 fn record_client_diagnostic(
   before : Model,
   next : Model,
   effects : Array[Effect],
   msg : Msg,
+  at~ : @app.UnixMillis? = None,
 ) -> Model {
   let changed = next != before || !effects.is_empty()
   guard changed else { return next }
+  let rec = (
+    source : @app.DiagnosticSource,
+    severity : @app.DiagnosticSeverity,
+    name : String,
+    summary : String,
+    ok : Bool,
+  ) => {
+    Some(
+      next.diagnostics.record_client(
+        source~,
+        severity~,
+        name~,
+        summary~,
+        ok~,
+        at~,
+      ),
+    )
+  }
   let diag = match msg {
     ConnectionChanged(state) =>
       if state != before.connection {
@@ -2264,224 +2479,739 @@ fn record_client_diagnostic(
           Restarted | Stopped => Error
         }
         let label = connection_state_label(state)
-        Some(
-          next.diagnostics.record_client(
-            source=ClientConnection,
-            severity~,
-            name="connection.\{lower_case(label)}",
-            summary="Connection state changed to \{label}",
-            ok=!(state is (Restarted | Stopped)),
-          ),
+        rec(
+          ClientConnection,
+          severity,
+          "connection.\{lower_case(label)}",
+          "Connection state changed to \{label}",
+          !(state is (Restarted | Stopped)),
         )
       } else {
         None
       }
     ConnectionFailed(err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientConnection,
-          severity=Error,
-          name="connection.failed",
-          summary=err,
-          ok=false,
-        ),
+      rec(ClientConnection, Error, "connection.failed", err, false)
+    AppStopping =>
+      rec(
+        ClientConnection,
+        Warn,
+        "connection.stopping",
+        "Mission Control server is stopping",
+        true,
       )
     ActionChosen(action) =>
       if action.enabled(before) && before.dialog is (NoDialog | Palette(..)) {
-        Some(
-          next.diagnostics.record_client(
-            source=ClientAction,
-            severity=Info,
-            name="action.\{action.id().key()}",
-            summary=action.title(),
-          ),
+        rec(
+          ClientAction,
+          Info,
+          "action.\{action.id().key()}",
+          action.title(),
+          true,
         )
       } else {
         None
       }
-    CallFailed(err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.failed",
-          summary=err,
-          ok=false,
-        ),
+    PaletteOpened =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.palette_opened",
+        "Opened command palette",
+        true,
       )
+    PaletteEntered(seen~) =>
+      match before.dialog {
+        Palette(selected=Some(selected), ..) =>
+          match
+            seen
+            .iter()
+            .find_first(action => {
+              action.id() == selected && action.enabled(before)
+            }) {
+            Some(action) =>
+              rec(
+                ClientAction,
+                Info,
+                "action.\{action.id().key()}",
+                action.title(),
+                true,
+              )
+            None => None
+          }
+        _ => None
+      }
+    PerspectiveTabMoved(perspective) => {
+      let action = Action::SetPerspective(perspective)
+      rec(
+        ClientAction,
+        Info,
+        "action.\{action.id().key()}",
+        action.title(),
+        true,
+      )
+    }
+    HashChanged(route) =>
+      rec(
+        ClientAction,
+        Info,
+        "nav.route",
+        "Navigated to \{route.to_hash()}",
+        true,
+      )
+    CloseDialog | DialogClosed(_) =>
+      if !(before.dialog is NoDialog) && next.dialog is NoDialog {
+        rec(
+          ClientAction,
+          Info,
+          "ui.dialog_closed",
+          "Closed \{dialog_label(before.dialog)} dialog",
+          true,
+        )
+      } else {
+        None
+      }
+    AddSubmitted =>
+      if next.dialog is AddDialog(state=Sending, ..) {
+        rec(
+          ClientAction,
+          Info,
+          "ui.add_project_submitted",
+          "Submitted project path",
+          true,
+        )
+      } else {
+        None
+      }
+    BrowseChosen =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.browse_folder",
+        "Opened system folder picker",
+        true,
+      )
+    BrowseFailed(err) =>
+      rec(ClientAction, Error, "ui.browse_folder", err, false)
+    StopConfirmed =>
+      rec(
+        ClientAction,
+        Warn,
+        "ui.stop_confirmed",
+        "Confirmed stopping Mission Control",
+        true,
+      )
+    WorkspaceDialogSubmitted =>
+      if next.dialog is WorkspaceLifecycleDialog(_) && !effects.is_empty() {
+        rec(
+          ClientAction,
+          Info,
+          "ui.workspace_action_submitted",
+          "Submitted workspace lifecycle action",
+          true,
+        )
+      } else {
+        None
+      }
+    ProjectsListed(projects) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.projects_loaded",
+        "Loaded \{projects.length()} projects",
+        true,
+      )
+    WorkspacesListed(_, result) => {
+      let summary = match result {
+        Populated(set) => "Loaded \{set.length()} workspaces"
+        Empty => "Project has no workspaces"
+        Unavailable(reason~, ..) =>
+          match reason {
+            StoreMissing => "Workspaces unavailable: repository store missing"
+            BackendNotKnown(id) =>
+              "Workspaces unavailable: unknown backend \{id}"
+            ToolMissing => "Workspaces unavailable: VCS tool missing"
+            TimedOut => "Workspaces unavailable: timed out"
+            Failed(msg) => "Workspaces unavailable: \{msg}"
+          }
+      }
+      rec(ClientAction, Info, "client.workspaces_loaded", summary, true)
+    }
+    SourcesListed(_, sources) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.sources_loaded",
+        "Loaded \{sources.sources.length()} workspace sources",
+        true,
+      )
+    IntentListed(_, intent) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.intent_loaded",
+        "Loaded \{intent.items.length()} changes and \{intent.specs.length()} specs",
+        true,
+      )
+    DictionaryListed(_, dict) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.dictionary_loaded",
+        "Loaded \{dict.concepts.length()} dictionary concepts",
+        true,
+      )
+    SdlcEvaluated(_, eval) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.sdlc_evaluated",
+        "Evaluated SDLC gates (\{eval.evaluations.length()} items, score \{eval.rollup_score})",
+        true,
+      )
+    ProjectAdded(added, ..) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.project_added",
+        "Added project \{added.project.name}",
+        true,
+      )
+    ProjectRemoved(id) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.project_removed",
+        "Removed project \{id}",
+        true,
+      )
+    LiveConceptAdded(_, pref_label, _) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.concept_added",
+        "Added dictionary concept \{pref_label}",
+        true,
+      )
+    CallFailed(err) => rec(ClientAction, Error, "rpc.failed", err, false)
     AddFailed(err, ..) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.add_project",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.add_project", err, false)
     RemoveFailed(_, err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.remove_project",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.remove_project", err, false)
     WorkspacesFailed(_, err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.list_workspaces",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.list_workspaces", err, false)
     SourcesFailed(_, err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.list_workspace_sources",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.list_workspace_sources", err, false)
     IntentFailed(_, err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.list_workspace_intent",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.list_workspace_intent", err, false)
     DictionaryFailed(_, err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.list_workspace_dictionary",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.list_workspace_dictionary", err, false)
     SdlcFailed(_, err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.evaluate_workspace_sdlc",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.evaluate_workspace_sdlc", err, false)
     LiveConceptAddFailed(err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.add_dictionary_concept",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.add_dictionary_concept", err, false)
     DiagnosticsFailed(err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.list_diagnostics",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.list_diagnostics", err, false)
     WorkspaceMutated(mutation) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Info,
-          name="workspace.\{mutation.action}",
-          summary=mutation.detail,
-        ),
+      rec(
+        ClientAction,
+        Info,
+        "workspace.\{mutation.action}",
+        mutation.detail,
+        true,
       )
     WorkspaceMutationFailed(err) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Error,
-          name="rpc.workspace_lifecycle",
-          summary=err,
-          ok=false,
-        ),
-      )
+      rec(ClientAction, Error, "rpc.workspace_lifecycle", err, false)
     ReconnectOpened =>
-      Some(
-        next.diagnostics.record_client(
-          source=AuthSession,
-          severity=Info,
-          name="auth.reconnect_opened",
-          summary="Opened reconnect dialog",
-        ),
+      rec(
+        AuthSession,
+        Info,
+        "auth.reconnect_opened",
+        "Opened reconnect dialog",
+        true,
       )
     ReconnectSubmitted =>
-      Some(
-        next.diagnostics.record_client(
-          source=AuthSession,
-          severity=Info,
-          name="auth.reconnect_submitted",
-          summary="Submitted reconnect credentials",
-        ),
+      rec(
+        AuthSession,
+        Info,
+        "auth.reconnect_submitted",
+        "Submitted reconnect credentials",
+        true,
       )
     ReconnectFailed(_) =>
-      Some(
-        next.diagnostics.record_client(
-          source=AuthSession,
-          severity=Error,
-          name="auth.reconnect_failed",
-          summary="Reconnect credentials were rejected",
-          ok=false,
-        ),
+      rec(
+        AuthSession,
+        Error,
+        "auth.reconnect_failed",
+        "Reconnect credentials were rejected",
+        false,
       )
     LiveIntentSelected(item_id) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Info,
-          name="ui.select_intent",
-          summary="Selected change \{item_id}",
-        ),
+      rec(
+        ClientAction,
+        Info,
+        "ui.select_intent",
+        "Selected change \{item_id}",
+        true,
       )
     LiveIntentOpened(item_id, _) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Info,
-          name="ui.open_live_inspector",
-          summary="Opened change inspector for \{item_id}",
-        ),
+      rec(
+        ClientAction,
+        Info,
+        "ui.open_live_inspector",
+        "Opened change inspector for \{item_id}",
+        true,
+      )
+    CloseLiveInspector =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.close_live_inspector",
+        "Closed change inspector",
+        true,
+      )
+    InspectorDockToggled =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.toggle_inspector_dock",
+        if before.inspector_dock is Pinned {
+          "Unpinned inspector to floating sheet"
+        } else {
+          "Pinned inspector to secondary sidebar"
+        },
+        true,
       )
     LivePacketOpened(item_id, doc_idx) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Info,
-          name="ui.open_live_packet",
-          summary="Opened Review packet for \{item_id} (doc #\{doc_idx + 1})",
-        ),
+      rec(
+        ClientAction,
+        Info,
+        "ui.open_live_packet",
+        "Opened Review packet for \{item_id} (doc #\{doc_idx + 1})",
+        true,
+      )
+    LiveDocSelected(doc_idx) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.select_live_doc",
+        "Selected Review document #\{doc_idx + 1}",
+        true,
       )
     LiveSpecOpened(doc_idx) =>
-      Some(
-        next.diagnostics.record_client(
-          source=ClientAction,
-          severity=Info,
-          name="ui.open_main_spec",
-          summary="Opened main specification #\{doc_idx + 1}",
-        ),
+      rec(
+        ClientAction,
+        Info,
+        "ui.open_main_spec",
+        "Opened main specification #\{doc_idx + 1}",
+        true,
       )
+    ReviewChangePickerToggled =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.review_change_picker",
+        if next.review_change_picker_open {
+          "Opened Review change picker"
+        } else {
+          "Closed Review change picker"
+        },
+        true,
+      )
+    PlanViewChosen(plan_view) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.plan_view",
+        "Switched Plan view to \{plan_view_label(plan_view)}",
+        true,
+      )
+    ReadModeChosen(read_mode) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.review_mode",
+        "Switched Review mode to \{read_mode_label(read_mode)}",
+        true,
+      )
+    ReviewDocChosen(review_doc) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.review_doc",
+        "Selected Review document \{review_doc_label(review_doc)}",
+        true,
+      )
+    KnowledgeViewChosen(knowledge_view) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.knowledge_view",
+        "Switched Knowledge view to \{knowledge_view.label()}",
+        true,
+      )
+    LiveConceptSelected(iri) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.select_concept",
+        "Selected dictionary concept \{iri}",
+        true,
+      )
+    LiveDictGraphSelected(graph_id) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.filter_dict_graph",
+        match graph_id {
+          Some(id) => "Filtered Data Dictionary graph to \{id}"
+          None => "Cleared Data Dictionary graph filter"
+        },
+        true,
+      )
+    DictGraphChosen(graph) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.dict_graph",
+        "Filtered Data Dictionary to \{graph.label()}",
+        true,
+      )
+    DictFormatChosen(format) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.dict_format",
+        "Switched Data Dictionary format to \{format.label()}",
+        true,
+      )
+    DictConceptSubmitted =>
+      if next.dict_draft_error is None {
+        rec(
+          ClientAction,
+          Info,
+          "ui.dict_concept_submitted",
+          "Submitted local dictionary concept",
+          true,
+        )
+      } else {
+        None
+      }
+    TermAuditResolved(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.term_audit_resolved",
+        "Resolved prose term audit item",
+        true,
+      )
+    OpenConceptInDictionary(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.open_concept",
+        "Opened concept in Data Dictionary",
+        true,
+      )
+    OpenBacklinkInReview(_, doc) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.open_backlink",
+        "Opened \{review_doc_label(doc)} backlink in Review",
+        true,
+      )
+    KbSourceChosen(source) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.kb_source",
+        "Filtered Knowledge Base source to \{source.label()}",
+        true,
+      )
+    KbDocChosen(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.kb_doc",
+        "Selected Knowledge Base document",
+        true,
+      )
+    KbReadModeChosen(mode) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.kb_read_mode",
+        "Switched Knowledge Base mode to \{mode.label()}",
+        true,
+      )
+    ToggleDocRead(doc) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.toggle_doc_read",
+        "Toggled read marker on \{review_doc_label(doc)}",
+        true,
+      )
+    ReviewTabChosen(tab) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.review_companion_tab",
+        "Switched Review companion to \{review_tab_label(tab)}",
+        true,
+      )
+    ConceptSelected(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.select_concept",
+        "Selected dictionary concept",
+        true,
+      )
+    NormalizeDeprecatedTerm =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.normalize_term",
+        "Normalized deprecated term",
+        true,
+      )
+    ReviewApproved =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.review_approved",
+        "Approved Review packet",
+        true,
+      )
+    ReviewRequestedChanges =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.review_changes_requested",
+        "Requested changes on Review packet",
+        true,
+      )
+    ItemSelected(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.open_inspector",
+        "Opened workflow gate inspector",
+        true,
+      )
+    CloseInspector =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.close_inspector",
+        "Closed workflow gate inspector",
+        true,
+      )
+    ResolveOpenGates(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.resolve_gates",
+        "Resolved open workflow gates",
+        true,
+      )
+    AdvanceWorkflowItem(_) =>
+      rec(ClientAction, Info, "ui.advance_item", "Advanced workflow item", true)
+    SendBackWorkflowItem(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.send_back_item",
+        "Sent workflow item back",
+        true,
+      )
+    OpenSettingsTab(tab) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.open_settings",
+        "Opened Settings (\{settings_tab_label(tab)})",
+        true,
+      )
+    SettingsTabChosen(tab) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.settings_tab",
+        "Switched Settings tab to \{settings_tab_label(tab)}",
+        true,
+      )
+    CloseSettings =>
+      rec(ClientAction, Info, "ui.close_settings", "Closed Settings", true)
+    AppearanceCycled =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.appearance",
+        "Changed appearance to \{next.appearance.label()}",
+        true,
+      )
+    AppearanceChosen(appearance) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.appearance",
+        "Changed appearance to \{appearance.label()}",
+        true,
+      )
+    ColorSchemeChosen(scheme) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.color_scheme",
+        "Changed color scheme to \{scheme.label()}",
+        true,
+      )
+    WordWrapToggled | WordWrapChosen(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.word_wrap",
+        "Changed code word wrap to \{next.word_wrap.label()}",
+        true,
+      )
+    BrandMarkChosen(_) =>
+      rec(ClientAction, Info, "ui.brand_mark", "Updated brand mark", true)
+    BrandImageSelected(_) =>
+      if next.brand_error is None {
+        rec(
+          ClientAction,
+          Info,
+          "ui.brand_image",
+          "Updated custom brand image",
+          true,
+        )
+      } else {
+        None
+      }
+    BrandReset =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.brand_reset",
+        "Reset brand identity to defaults",
+        true,
+      )
+    PresetChosen(preset) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.workflow_preset",
+        "Selected workflow preset \{preset.id()}",
+        true,
+      )
+    MinScorecardChosen(score) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.min_scorecard",
+        "Set Verify Gate minimum scorecard to \{score.value()}",
+        true,
+      )
+    ToggleSecurityGate =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.toggle_security_gate",
+        "Toggled Security Gate stage",
+        true,
+      )
+    StudioDiagramChosen(kind) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.studio_diagram",
+        "Switched Workflow Studio diagram to \{studio_diagram_label(kind)}",
+        true,
+      )
+    StudioFormatChosen(format) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.studio_format",
+        "Switched Workflow Studio source to \{studio_format_label(format)}",
+        true,
+      )
+    StudioStageChosen(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.studio_stage",
+        "Selected Workflow Studio stage",
+        true,
+      )
+    StudioExtraInputToggled(_, _) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.studio_stage_input",
+        "Toggled Workflow Studio stage input",
+        true,
+      )
+    ProjectTreeToggled(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.toggle_project_tree",
+        "Toggled project workspace list",
+        true,
+      )
+    SecondarySidebarToggled =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.toggle_secondary_sidebar",
+        "Toggled secondary sidebar",
+        true,
+      )
+    CompanionPanelToggled =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.toggle_companion_panel",
+        "Toggled companion panel",
+        true,
+      )
+    DiagramOverlayOpened(_) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.diagram_overlay_opened",
+        "Opened diagram lightbox",
+        true,
+      )
+    DiagramOverlayClosed =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.diagram_overlay_closed",
+        "Closed diagram lightbox",
+        true,
+      )
+    DiagramZoomChanged(_, zoom) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.diagram_zoom",
+        "Changed diagram zoom to \{zoom.label()}",
+        true,
+      )
+    CopyCodeRequested(_, _) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.copy_code",
+        "Copied snippet to clipboard",
+        true,
+      )
+    NoticeDismissed =>
+      rec(ClientAction, Info, "ui.notice_dismissed", "Dismissed notice", true)
     _ => None
   }
   match diag {
@@ -2492,12 +3222,16 @@ fn record_client_diagnostic(
 
 ///|
 /// The model after a message, and what the step asks of the server and the page.
-pub fn step(model : Model, msg : Msg) -> (Model, ReadOnlyArray[Effect]) {
+pub fn step(
+  model : Model,
+  msg : Msg,
+  now~ : @app.UnixMillis? = None,
+) -> (Model, ReadOnlyArray[Effect]) {
   guard !model.is_over() || is_reconnect_msg(msg) || is_diagnostics_msg(msg) else {
     (model, [])
   }
   let (next, effects) = step_alone(model, msg)
-  let next = record_client_diagnostic(model, next, effects, msg)
+  let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, show) = next.keep_selection(before=model)
   (next, ReadOnlyArray::from_array([..effects, ..show]))
 }
@@ -2511,13 +3245,25 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         ReconnectDialog(_) => model.close_dialog()
         _ => (model, [])
       }
+      let fetch_activity = base.diagnostics.open &&
+        base.diagnostics.tab is ActivityMonitor
       let next = {
         ..base,
         connection: Connected,
         diagnostics: if base.diagnostics.open {
-          { ..base.diagnostics, loading: true, }
+          {
+            ..base.diagnostics,
+            loading: true,
+            server_entries: [],
+            activity_loading: fetch_activity,
+            activity_error: if fetch_activity {
+              None
+            } else {
+              base.diagnostics.activity_error
+            },
+          }
         } else {
-          base.diagnostics
+          { ..base.diagnostics, server_entries: [], }
         },
       }
       let (next, ws_effects) = match next.open_id() {
@@ -2526,7 +3272,11 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
       let (next, src_effects) = next.ensure_active_sources()
       let diag_effects : Array[Effect] = if next.diagnostics.open {
-        [Call(ReadDiagnostics)]
+        if fetch_activity {
+          [Call(ReadDiagnostics), Call(ReadActivity)]
+        } else {
+          [Call(ReadDiagnostics)]
+        }
       } else {
         []
       }
@@ -2620,6 +3370,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           selected_live_doc: 0,
           review_change_picker_open: false,
           review_change_query: "",
+          sidebar_hover: None,
         },
         [],
       )
@@ -2645,6 +3396,13 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         LiveInspectorOpen(trigger~, ..) =>
           ({ ..model, live_inspector: LiveInspectorClosed, }, [Focus(trigger)])
       }
+    InspectorDockToggled => {
+      let inspector_dock : InspectorDock = match model.inspector_dock {
+        Floating => Pinned
+        Pinned => Floating
+      }
+      ({ ..model, inspector_dock, }, [])
+    }
     LivePacketOpened(item_id, doc_idx) => {
       let target : NavTarget = { ..model.nav_target(), perspective: Review, }
       let history = if model.perspective != Review {
@@ -2668,7 +3426,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         [],
       )
     }
-    LiveDocSelected(doc_idx) => ({ ..model, selected_live_doc: doc_idx, }, [])
+    LiveDocSelected(doc_idx) =>
+      ({ ..model, selected_live_doc: doc_idx, sidebar_hover: None, }, [])
     LiveSpecOpened(doc_idx) => {
       let target : NavTarget = { ..model.nav_target(), perspective: Review, }
       let history = if model.perspective != Review {
@@ -3102,6 +3861,15 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let history = model.history.push(target)
       ({ ..model, plan_view, history, }, [])
     }
+    PlanSpecsQueryTyped(plan_specs_query) =>
+      ({ ..model, plan_specs_query, }, [])
+    PlanSpecsLayoutChosen(plan_specs_layout) => {
+      let plan_specs_panel_cols = match plan_specs_layout {
+        CardPanels(cols) => cols
+        SmallCards | DataGrid => model.plan_specs_panel_cols
+      }
+      ({ ..model, plan_specs_layout, plan_specs_panel_cols, }, [])
+    }
     ReadModeChosen(read_mode) => ({ ..model, read_mode, }, [])
     ReviewDocChosen(review_doc) => {
       let target : NavTarget = { ..model.nav_target(), review_doc, }
@@ -3433,7 +4201,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     SecondarySidebarToggled => {
       let secondary_sidebar = model.secondary_sidebar.other()
       (
-        { ..model, secondary_sidebar, },
+        { ..model, secondary_sidebar, sidebar_hover: None, },
         [StoreSecondarySidebar(secondary_sidebar)],
       )
     }
@@ -3498,7 +4266,14 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     DiagnosticsClosed =>
       if model.diagnostics.open {
         (
-          { ..model, diagnostics: { ..model.diagnostics, open: false, }, },
+          {
+            ..model,
+            diagnostics: {
+              ..model.diagnostics,
+              open: false,
+              instance_action: NoInstanceAction,
+            },
+          },
           [KeepFocus],
         )
       } else {
@@ -3506,13 +4281,251 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     DiagnosticsRefreshRequested =>
       if model.connection is Connected {
+        match model.diagnostics.tab {
+          EventStream =>
+            (
+              { ..model, diagnostics: { ..model.diagnostics, loading: true, }, },
+              [Call(ReadDiagnostics)],
+            )
+          ActivityMonitor =>
+            (
+              {
+                ..model,
+                diagnostics: {
+                  ..model.diagnostics,
+                  activity_loading: true,
+                  activity_error: None,
+                },
+              },
+              [Call(ReadActivity)],
+            )
+        }
+      } else {
+        (model, [])
+      }
+    DiagnosticsTabChosen(tab) => {
+      let fetch_activity = tab is ActivityMonitor &&
+        model.connection is Connected
+      let next_diag : DiagnosticsState = {
+        ..model.diagnostics,
+        tab,
+        activity_loading: if fetch_activity {
+          true
+        } else {
+          model.diagnostics.activity_loading
+        },
+        activity_error: if fetch_activity {
+          None
+        } else {
+          model.diagnostics.activity_error
+        },
+        instance_action: NoInstanceAction,
+      }
+      (
+        { ..model, diagnostics: next_diag, },
+        if fetch_activity {
+          [Call(ReadActivity)]
+        } else {
+          []
+        },
+      )
+    }
+    ActivityLoaded(snapshot) =>
+      (
+        { ..model, diagnostics: model.diagnostics.apply_activity(snapshot), },
+        [],
+      )
+    ActivityFailed(err) =>
+      (
+        {
+          ..model,
+          diagnostics: {
+            ..model.diagnostics,
+            activity_loading: false,
+            activity_error: Some(err),
+          },
+        },
+        [],
+      )
+    ActivityRefreshRequested =>
+      if model.connection is Connected {
         (
-          { ..model, diagnostics: { ..model.diagnostics, loading: true, }, },
-          [Call(ReadDiagnostics)],
+          {
+            ..model,
+            diagnostics: {
+              ..model.diagnostics,
+              activity_loading: true,
+              activity_error: None,
+            },
+          },
+          [Call(ReadActivity)],
         )
       } else {
         (model, [])
       }
+    StopInstancePrompted(name) =>
+      (
+        {
+          ..model,
+          diagnostics: {
+            ..model.diagnostics,
+            instance_action: ConfirmStop(name),
+            activity_notice: None,
+          },
+        },
+        [],
+      )
+    StopInstanceCancelled =>
+      (
+        {
+          ..model,
+          diagnostics: {
+            ..model.diagnostics,
+            instance_action: NoInstanceAction,
+          },
+        },
+        [],
+      )
+    StopInstanceConfirmed(name) =>
+      if model.connection is Connected {
+        (
+          {
+            ..model,
+            diagnostics: {
+              ..model.diagnostics,
+              instance_action: Stopping(name),
+              activity_error: None,
+              activity_notice: None,
+            },
+          },
+          [Call(StopInstance(name))],
+        )
+      } else {
+        (model, [])
+      }
+    InstanceStopped(result) => {
+      let should_refresh = model.connection is Connected &&
+        result.instance != model.instance
+      (
+        {
+          ..model,
+          diagnostics: {
+            ..model.diagnostics,
+            instance_action: NoInstanceAction,
+            activity_loading: should_refresh,
+            activity_notice: Some(result.message),
+            activity_error: if result.stopped {
+              None
+            } else {
+              Some(result.message)
+            },
+          },
+        },
+        if should_refresh {
+          [Call(ReadActivity)]
+        } else {
+          []
+        },
+      )
+    }
+    InstanceStopFailed(_, err) =>
+      (
+        {
+          ..model,
+          diagnostics: {
+            ..model.diagnostics,
+            instance_action: NoInstanceAction,
+            activity_error: Some(err),
+          },
+        },
+        [],
+      )
+    InstanceLaunchRequested(name) =>
+      if model.connection is Connected {
+        (
+          {
+            ..model,
+            diagnostics: {
+              ..model.diagnostics,
+              instance_action: Launching(name),
+              activity_error: None,
+              activity_notice: None,
+            },
+          },
+          [Call(LaunchInstanceLink(name))],
+        )
+      } else {
+        (model, [])
+      }
+    InstanceLaunchLinkReady(result) =>
+      match LocalLaunchUrl::parse(result.url) {
+        Some(url) =>
+          (
+            {
+              ..model,
+              diagnostics: {
+                ..model.diagnostics,
+                instance_action: NoInstanceAction,
+                activity_error: None,
+                activity_notice: Some(
+                  "Launched web client for \{result.instance.to_string()}.",
+                ),
+              },
+            },
+            [OpenLocalTab(result.instance, url)],
+          )
+        None =>
+          (
+            {
+              ..model,
+              diagnostics: {
+                ..model.diagnostics,
+                instance_action: NoInstanceAction,
+                activity_error: Some(
+                  "Refused to open non-local launch URL for \{result.instance.to_string()}.",
+                ),
+              },
+            },
+            [],
+          )
+      }
+    InstanceLaunchFailed(name, err) =>
+      (
+        {
+          ..model,
+          diagnostics: {
+            ..model.diagnostics,
+            instance_action: NoInstanceAction,
+            activity_error: Some("Could not open \{name.to_string()}: \{err}"),
+          },
+        },
+        [],
+      )
+    InstanceTabBlocked(name, url) =>
+      (
+        {
+          ..model,
+          diagnostics: {
+            ..model.diagnostics,
+            instance_action: LaunchBlocked(name, url),
+            activity_notice: Some(
+              "Browser blocked opening a new tab for \{name.to_string()}. Click below to open it:",
+            ),
+          },
+        },
+        [],
+      )
+    InstanceLaunchLinkDismissed =>
+      (
+        {
+          ..model,
+          diagnostics: {
+            ..model.diagnostics,
+            instance_action: NoInstanceAction,
+          },
+        },
+        [],
+      )
     DiagnosticsFilterChosen(filter) =>
       ({ ..model, diagnostics: { ..model.diagnostics, filter, }, }, [])
     DiagnosticsQueryChanged(query) =>
@@ -3521,6 +4534,19 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, diagnostics: model.diagnostics.toggle_pause(), }, [])
     DiagnosticsCleared =>
       ({ ..model, diagnostics: model.diagnostics.clear_client(), }, [])
+    DiagnosticsResized(height) =>
+      ({ ..model, diagnostics: model.diagnostics.resize(height), }, [])
+    DiagnosticsHeightReset =>
+      ({ ..model, diagnostics: model.diagnostics.reset_height(), }, [])
+    DiagnosticsMaximizeToggled =>
+      (
+        {
+          ..model,
+          sidebar_hover: None,
+          diagnostics: model.diagnostics.toggle_maximize(),
+        },
+        [],
+      )
     WorkspaceDialogPathTyped(path) =>
       match model.dialog {
         WorkspaceLifecycleDialog(state) =>

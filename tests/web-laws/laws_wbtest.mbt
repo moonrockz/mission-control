@@ -386,6 +386,7 @@ let all_perspectives : ReadOnlyArray[@state.Perspective] = [
 ///|
 let all_plan_views : ReadOnlyArray[@state.PlanView] = [
   Board,
+  Specs,
   StateMachine,
   Bpmn,
 ]
@@ -1129,5 +1130,131 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
     max_size=40,
     max_shrinks=30,
     seed=2026120511UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct DiagResizeCase {
+  raw_px : Int32
+  steps : ReadOnlyArray[Int32]
+}
+
+///|
+impl @quickcheck.Arbitrary for DiagResizeCase with fn arbitrary(size, state) {
+  let (raw, raw_steps) : (Int32, Array[Int32]) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  {
+    raw_px: raw % 1200,
+    steps: ReadOnlyArray::from_iter(raw_steps.iter().take(20).map(d => d % 200)),
+  }
+}
+
+///|
+impl @shrink.Shrink for DiagResizeCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.steps).map(steps => { ..self, steps, })
+}
+
+///|
+test "law: DiagnosticsHeight clamps into [160, 720] and DiagnosticsLayout maximize toggle is an involution preserving docked height" {
+  @expect.for_all(
+    (case_ : DiagResizeCase) => {
+      let mut h = @state.DiagnosticsHeight::clamped(case_.raw_px)
+      let mut all_bounded = h.pixels() >= @state.min_diagnostics_height &&
+        h.pixels() <= @state.max_diagnostics_height
+      for delta in case_.steps {
+        h = h.step_by(delta)
+        if h.pixels() < @state.min_diagnostics_height ||
+          h.pixels() > @state.max_diagnostics_height {
+          all_bounded = false
+        }
+      }
+      let docked = @state.DiagnosticsLayout::Docked(h)
+      let maxed = docked.toggle_maximize()
+      let restored = maxed.toggle_maximize()
+      @expect.expect_all(s => {
+        s
+        .expect(all_bounded, label="clamped height stays in [160, 720]")
+        .to_be_true()
+        s
+        .expect(maxed.is_maximized(), label="first toggle maximizes")
+        .to_be_true()
+        s
+        .expect(maxed.height(), label="maximized preserves restore height")
+        .to_equal(h)
+        s
+        .expect(
+          restored == docked,
+          label="second toggle restores docked layout",
+        )
+        .to_be_true()
+      })
+    },
+    count=150,
+    max_size=20,
+    max_shrinks=30,
+    seed=2026120512UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct SpecsLayoutSeqCase {
+  choices : ReadOnlyArray[UInt32]
+}
+
+///|
+impl @quickcheck.Arbitrary for SpecsLayoutSeqCase with fn arbitrary(size, state) {
+  let raw : Array[UInt32] = @quickcheck.Arbitrary::arbitrary(size, state)
+  { choices: ReadOnlyArray::from_iter(raw.iter().take(25).map(c => c % 5U)), }
+}
+
+///|
+impl @shrink.Shrink for SpecsLayoutSeqCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.choices).map(choices => { choices, })
+}
+
+///|
+test "law: PlanSpecsLayoutChosen updates layout and remembers last panel column count across switches" {
+  let base = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  @expect.for_all(
+    (case_ : SpecsLayoutSeqCase) => {
+      let mut model = base
+      let mut expected_cols : @state.SpecsPanelColumns = TwoCols
+      let mut all_ok = true
+      for choice in case_.choices {
+        let layout : @state.SpecsLayout = match choice {
+          0U => SmallCards
+          1U => DataGrid
+          2U => CardPanels(OneCol)
+          3U => CardPanels(TwoCols)
+          _ => CardPanels(ThreeCols)
+        }
+        match layout {
+          CardPanels(cols) => expected_cols = cols
+          SmallCards | DataGrid => ()
+        }
+        let (next, _) = @state.step(model, PlanSpecsLayoutChosen(layout))
+        model = next
+        if model.plan_specs_layout != layout ||
+          model.plan_specs_panel_cols != expected_cols {
+          all_ok = false
+        }
+      }
+      @expect.expect(
+        all_ok,
+        label="SpecsLayout and remembered panel columns remain consistent",
+      ).to_be_true()
+    },
+    count=120,
+    max_size=20,
+    max_shrinks=20,
+    seed=2026120513UL,
   )
 }

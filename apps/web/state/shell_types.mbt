@@ -415,6 +415,7 @@ pub fn ConceptDefinition::as_str(self : ConceptDefinition) -> String {
 #derive(Eq, Debug)
 pub(all) enum PlanView {
   Board
+  Specs
   StateMachine
   Bpmn
 }
@@ -424,6 +425,49 @@ pub extend PlanView with Eq::{equal, not_equal}
 
 ///|
 pub extend PlanView with @debug.Debug::{to_repr}
+
+///|
+/// Number of rich specification panels shown side by side in `CardPanels` mode.
+#derive(Eq, Debug)
+pub(all) enum SpecsPanelColumns {
+  OneCol
+  TwoCols
+  ThreeCols
+}
+
+///|
+pub extend SpecsPanelColumns with Eq::{equal, not_equal}
+
+///|
+pub extend SpecsPanelColumns with @debug.Debug::{to_repr}
+
+///|
+/// Returns the numeric column count (`1`, `2`, or `3`).
+pub fn SpecsPanelColumns::count(self : SpecsPanelColumns) -> Int32 {
+  match self {
+    OneCol => 1
+    TwoCols => 2
+    ThreeCols => 3
+  }
+}
+
+///|
+/// Display layout for the Plan -> Specifications catalog.
+#derive(Eq, Debug)
+pub(all) enum SpecsLayout {
+  /// Compact auto-fill small cards.
+  SmallCards
+  /// Structured tabular data grid.
+  DataGrid
+  /// Rich side-by-side specification panels (1, 2, or 3 visible columns).
+  CardPanels(SpecsPanelColumns)
+}
+
+///|
+pub extend SpecsLayout with Eq::{equal, not_equal}
+
+///|
+pub extend SpecsLayout with @debug.Debug::{to_repr}
 
 ///|
 /// The reading mode of a document inside the Review perspective.
@@ -923,6 +967,7 @@ pub fn workflow_item_trigger_id(
     Plan =>
       match plan_view {
         Board => "plan-board"
+        Specs => "plan-specs"
         StateMachine => "plan-state"
         Bpmn => "plan-bpmn"
       }

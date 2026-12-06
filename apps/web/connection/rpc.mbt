@@ -132,6 +132,29 @@ pub fn start_server_call(
         snapshot => send(@state.DiagnosticsLoaded(snapshot)),
         error => send(@state.DiagnosticsFailed(failure_text(error))),
       )
+    ReadActivity =>
+      client.invoke_with_callbacks(
+        @app.list_activity,
+        @proton_contract.EmptyRequest::{ },
+        snapshot => send(@state.ActivityLoaded(snapshot)),
+        error => send(@state.ActivityFailed(failure_text(error))),
+      )
+    StopInstance(instance) =>
+      client.invoke_with_callbacks(
+        @app.stop_instance,
+        { instance, },
+        result => send(@state.InstanceStopped(result)),
+        error => send(@state.InstanceStopFailed(instance, failure_text(error))),
+      )
+    LaunchInstanceLink(instance) =>
+      client.invoke_with_callbacks(
+        @app.instance_launch_link,
+        { instance, },
+        result => send(@state.InstanceLaunchLinkReady(result)),
+        error => {
+          send(@state.InstanceLaunchFailed(instance, failure_text(error)))
+        },
+      )
     CreateWorkspace(req) =>
       client.invoke_with_callbacks(
         @app.create_workspace,

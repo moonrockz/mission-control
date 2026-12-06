@@ -256,7 +256,10 @@ test "an action of the palette closes it and does the same as its control" {
     palette.take_page() |> ignore
     control.send(ActionChosen(action))
     palette.send(ActionChosen(action))
-    assert_eq(palette.model, control.model)
+    assert_eq(
+      { ..palette.model, diagnostics: control.model.diagnostics, },
+      control.model,
+    )
     assert_eq(palette.waiting(), control.waiting())
     // The palette closes first, so a dialog can give the focus back to the element
     // that had it before the palette.

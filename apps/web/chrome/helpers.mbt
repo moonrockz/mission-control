@@ -27,12 +27,15 @@ using @state {
   add_path_id,
   diagnostic_severity_label,
   diagnostic_source_label,
+  diagnostics_splitter_key,
   live_eval_for,
   live_preset_title,
   live_stage_of,
   live_status_label,
   main_title_id,
+  max_diagnostics_height,
   max_sidebar_width,
+  min_diagnostics_height,
   min_sidebar_width,
   perspective_panel_id,
   sidebar_splitter_key,
@@ -90,6 +93,37 @@ fn sidebar_splitter_view(
     on_keydown=event => {
       match
         sidebar_splitter_key(key=event.key(), shift=event.shift_key(), width) {
+        Some(msg) => emit(msg)
+        None => @cmd.none
+      }
+    },
+  )
+}
+
+///|
+fn diagnostics_splitter_view(
+  height : @state.DiagnosticsHeight,
+  maximized~ : Bool,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  @ui.horizontal_splitter(
+    id=@state.DiagnosticsSplitterId,
+    title=if maximized {
+      "Drag down to restore and resize Diagnostics · Double-click to reset"
+    } else {
+      "Drag to resize Diagnostics · Double-click to reset"
+    },
+    aria_label="Resize Diagnostics Monitor",
+    min_px=min_diagnostics_height,
+    max_px=max_diagnostics_height,
+    now_px=height.pixels(),
+    on_keydown=event => {
+      match
+        diagnostics_splitter_key(
+          key=event.key(),
+          shift=event.shift_key(),
+          height,
+        ) {
         Some(msg) => emit(msg)
         None => @cmd.none
       }

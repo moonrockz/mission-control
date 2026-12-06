@@ -137,8 +137,38 @@ test "disconnect clears in-flight workspace loads and reconnect resumes them wit
   view.send(ConnectionChanged(Connected))
   let resumed = view.waiting()
   assert_true(resumed.contains("app:list_workspaces"))
-  assert_true(resumed.contains("app:read_workspace_sources"))
-  assert_true(resumed.contains("app:read_workspace_intent"))
-  assert_true(resumed.contains("app:read_workspace_dictionary"))
+  assert_true(resumed.contains("app:list_workspace_sources"))
+  assert_true(resumed.contains("app:list_workspace_intent"))
+  assert_true(resumed.contains("app:list_workspace_dictionary"))
   assert_true(resumed.contains("app:evaluate_workspace_sdlc"))
+}
+
+///|
+test "InspectorDockToggled pins and unpins inspector and preserves pinned inspector across Plan and Build" {
+  let view = connected_view()
+  view.send(HashChanged(ProjectRoute(id(1))))
+  let trigger = live_item_trigger_id(Plan, Board, "chg-audit")
+  assert_eq(view.model.inspector_dock, Floating)
+
+  view.send(LiveIntentOpened("chg-audit", trigger))
+  assert_true(view.model.is_live_inspector_open())
+
+  // Pinning docks the inspector and keeps it open when switching between Plan and Build.
+  view.send(InspectorDockToggled)
+  assert_eq(view.model.inspector_dock, Pinned)
+  view.send(ActionChosen(SetPerspective(Build)))
+  assert_true(view.model.is_live_inspector_open())
+  assert_eq(view.model.live_inspector_item_id(), Some("chg-audit"))
+
+  // Switching to Review closes it cleanly.
+  view.send(ActionChosen(SetPerspective(Review)))
+  assert_false(view.model.is_live_inspector_open())
+
+  // Unpinning returns to Floating mode where Plan -> Build closes the floating sheet.
+  view.send(ActionChosen(SetPerspective(Plan)))
+  view.send(LiveIntentOpened("chg-audit", trigger))
+  view.send(InspectorDockToggled)
+  assert_eq(view.model.inspector_dock, Floating)
+  view.send(ActionChosen(SetPerspective(Build)))
+  assert_false(view.model.is_live_inspector_open())
 }

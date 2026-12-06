@@ -142,19 +142,33 @@ pub fn screen(
       )
     }
   }
+  let diag_maximized = model.diagnostics.open &&
+    model.diagnostics.is_maximized()
+  let stage_body = if diag_maximized {
+    @html.div(
+      class="mc-shell-body",
+      attrs=@html.Attrs::build().aria_hidden("true").attribute("inert", ""),
+      body,
+    )
+  } else {
+    @html.div(class="mc-shell-body", body)
+  }
   @html.div(
     class="mc-shell-root",
     style=[
       "--rui-sidebar-width:\{model.sidebar_width.pixels()}px",
       "--mc-secondary-width:\{model.secondary_sidebar_width.pixels()}px",
+      "--mc-diag-h:\{model.diagnostics.height().pixels()}px",
     ],
     attrs=@html.Attrs::build()
       .data_set("scheme", model.color_scheme.stored())
       .data_set("appearance", model.appearance.stored())
       .data_set("word-wrap", model.word_wrap.stored()),
     [
-      body,
-      diagnostics_drawer(model, emit),
+      @html.div(class="mc-shell-stage", [
+        stage_body,
+        diagnostics_drawer(model, emit),
+      ]),
       status_bar(model, emit),
       // A dialog must be in the page before a command opens it.
       add_dialog(model, emit),
