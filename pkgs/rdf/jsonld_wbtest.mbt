@@ -1,0 +1,370 @@
+// Tests for the JSON-LD 1.1 reader.
+
+///|
+fn parse_jsonld_text(
+  text : String,
+  base? : Iri,
+  contexts~ : ContextDocuments = ContextDocuments::empty(),
+) -> Dataset raise RdfParseError {
+  parse_rdf(text, RdfFormat::JsonLd, base?, contexts~)
+}
+
+///|
+fn jsonld_error(
+  text : String,
+  contexts~ : ContextDocuments = ContextDocuments::empty(),
+) -> RdfParseError? {
+  try {
+    ignore(parse_jsonld_text(text, contexts~))
+    None
+  } catch {
+    e => Some(e)
+  }
+}
+
+///|
+test "vocabulary mapping and list" {
+  let doc =
+    #|{
+    #|  "@context": {"@vocab": "https://example.org/"},
+    #|  "@id": "https://example.org/team",
+    #|  "members": {"@list": ["a", "b"]}
+    #|}
+  let ds = parse_jsonld_text(doc)
+  guard single_object(ds, IriSubject(ex("team")), ex("members"))
+    is Some(BlankObject(l1)) else {
+    fail("no list head for <https://example.org/members>")
+  }
+  guard single_object(ds, BlankSubject(l1), rdf_iri("rest"))
+    is Some(BlankObject(l2)) else {
+    fail("no second list cell")
+  }
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(5)
+    s
+    .expect(single_object(ds, BlankSubject(l1), rdf_iri("first")))
+    .to_equal(Some(LiteralObject(Plain("a"))))
+    s
+    .expect(single_object(ds, BlankSubject(l2), rdf_iri("first")))
+    .to_equal(Some(LiteralObject(Plain("b"))))
+    s
+    .expect(single_object(ds, BlankSubject(l2), rdf_iri("rest")))
+    .to_equal(Some(IriObject(rdf_iri("nil"))))
+  })
+}
+
+///|
+let schema_doc : String =
+  #|{
+  #|  "@context": "https://schema.org/",
+  #|  "@id": "https://example.org/acme",
+  #|  "name": "Acme"
+  #|}
+
+///|
+test "remote context is refused" {
+  @expect.expect_all(s => {
+    s
+    .expect(jsonld_error(schema_doc))
+    .to_equal(Some(JsonLd(RemoteContext(url="https://schema.org/"))))
+    s
+    .expect(jsonld_error(schema_doc).map(e => e.message()))
+    .to_equal(Some("no context document for https://schema.org/"))
+  })
+}
+
+///|
+test "remote context from the map" {
+  let contexts = ContextDocuments([
+    (
+      "https://schema.org/", "{\"@context\":{\"@vocab\":\"https://schema.org/\"}}",
+    ),
+  ])
+  let ds = parse_jsonld_text(schema_doc, contexts~)
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(1)
+    s
+    .expect(
+      single_object(ds, IriSubject(ex("acme")), Iri("https://schema.org/name")),
+    )
+    .to_equal(Some(LiteralObject(Plain("Acme"))))
+  })
+}
+
+///|
+test "relative remote context resolves against the base" {
+  let doc =
+    #|{"@context": "ctx.jsonld", "@id": "item", "name": "x"}
+  let contexts = ContextDocuments([
+    (
+      "https://example.org/data/ctx.jsonld", "{\"@context\":{\"name\":\"https://example.org/name\"}}",
+    ),
+  ])
+  let ds = parse_jsonld_text(
+    doc,
+    base=Iri("https://example.org/data/doc.jsonld"),
+    contexts~,
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(
+      single_object(
+        ds,
+        IriSubject(Iri("https://example.org/data/item")),
+        ex("name"),
+      ),
+    )
+    .to_equal(Some(LiteralObject(Plain("x"))))
+  })
+}
+
+///|
+test "invalid JSON line" {
+  let doc = "{\n  \"@id\": \"https://example.org/a\",\n  \"p\": tru\n}"
+  let crlf = "{\r\n  \"@id\": \"https://example.org/a\",\r\n  \"p\": tru\r\n}"
+  @expect.expect_all(s => {
+    s
+    .expect(jsonld_error(doc) is Some(JsonLd(InvalidJson(line=3, ..))))
+    .to_equal(true)
+    s.expect(jsonld_error(doc).map(e => e.line())).to_equal(Some(3))
+    s.expect(jsonld_error(crlf).map(e => e.line())).to_equal(Some(3))
+  })
+}
+
+///|
+test "processing error carries the code and line" {
+  let doc =
+    #|{
+    #|  "@context": {"@vocab": "https://example.org/"},
+    #|  "@id": 5
+    #|}
+  @expect.expect_all(s => {
+    s
+    .expect(jsonld_error(doc))
+    .to_equal(Some(JsonLd(Processing(code="invalid @id value", line=3))))
+    s.expect(jsonld_error(doc).map(e => e.line())).to_equal(Some(3))
+    s
+    .expect(jsonld_error(doc).map(e => e.message()))
+    .to_equal(Some("invalid @id value"))
+  })
+}
+
+///|
+test "BOM is ignored" {
+  let doc = "{\"@id\": \"https://example.org/a\", \"https://example.org/p\": \"v\"}"
+  let with_bom = parse_jsonld_text("\u{FEFF}" + doc)
+  let without_bom = parse_jsonld_text(doc)
+  @expect.expect_all(s => {
+    s.expect(with_bom).to_equal(without_bom)
+    s.expect(with_bom.length()).to_equal(1)
+  })
+}
+
+///|
+test "named graph with blank id" {
+  let doc =
+    #|{
+    #|  "@id": "_:g",
+    #|  "@graph": [{"@id": "https://example.org/s", "https://example.org/p": "o"}]
+    #|}
+  let ds = parse_jsonld_text(doc)
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(1)
+    s.expect(ds.quads()[0].graph() is BlankGraph(_)).to_equal(true)
+    s.expect(ds.quads()[0].subject()).to_equal(IriSubject(ex("s")))
+  })
+}
+
+///|
+test "named graph with IRI id and the target default graph" {
+  let doc =
+    #|{
+    #|  "@context": {"@vocab": "https://example.org/"},
+    #|  "@graph": [
+    #|    {"@id": "https://example.org/s1", "p": "a"},
+    #|    {"@id": "https://example.org/g", "@graph": {"@id": "https://example.org/s2", "p": "b"}}
+    #|  ]
+    #|}
+  let target = NamedGraph(Iri("urn:mc:graph:target"))
+  let ds = parse_rdf(doc, RdfFormat::JsonLd, graph=target)
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(2)
+    s.expect(ds.match_quads(graph=Some(target)).length()).to_equal(1)
+    s
+    .expect(ds.match_quads(graph=Some(NamedGraph(ex("g")))).length())
+    .to_equal(1)
+  })
+}
+
+///|
+test "native numbers and booleans" {
+  let doc =
+    #|{
+    #|  "@context": {"@vocab": "https://example.org/"},
+    #|  "@id": "https://example.org/a",
+    #|  "int": 5,
+    #|  "whole": 2.0,
+    #|  "dec": 1.1,
+    #|  "big": 1e21,
+    #|  "neg": -0.5,
+    #|  "flag": true,
+    #|  "typed": {"@value": 3, "@type": "http://www.w3.org/2001/XMLSchema#double"},
+    #|  "str": {"@value": "x", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+    #|  "lang": {"@value": "Darlehen", "@language": "DE"}
+    #|}
+  let ds = parse_jsonld_text(doc)
+  let a = IriSubject(ex("a"))
+  let typed = (value : String, dt : String) => {
+    Some(LiteralObject(Typed(value~, datatype=xsd_iri(dt))))
+  }
+  @expect.expect_all(s => {
+    s.expect(single_object(ds, a, ex("int"))).to_equal(typed("5", "integer"))
+    s.expect(single_object(ds, a, ex("whole"))).to_equal(typed("2", "integer"))
+    s.expect(single_object(ds, a, ex("dec"))).to_equal(typed("1.1E0", "double"))
+    s
+    .expect(single_object(ds, a, ex("big")))
+    .to_equal(typed("1.0E21", "double"))
+    s
+    .expect(single_object(ds, a, ex("neg")))
+    .to_equal(typed("-5.0E-1", "double"))
+    s
+    .expect(single_object(ds, a, ex("flag")))
+    .to_equal(typed("true", "boolean"))
+    s
+    .expect(single_object(ds, a, ex("typed")))
+    .to_equal(typed("3.0E0", "double"))
+    s
+    .expect(single_object(ds, a, ex("str")))
+    .to_equal(Some(LiteralObject(Plain("x"))))
+    s
+    .expect(single_object(ds, a, ex("lang")))
+    .to_equal(
+      Some(LiteralObject(LangString(value="Darlehen", lang=LangTag("de")))),
+    )
+  })
+}
+
+///|
+test "JSON literal is canonical" {
+  let doc =
+    #|{
+    #|  "@context": {"e": {"@id": "https://example.org/json", "@type": "@json"}},
+    #|  "@id": "https://example.org/a",
+    #|  "e": [56.0, {"d": true, "10": null, "1": [ ]}]
+    #|}
+  let ds = parse_jsonld_text(doc)
+  @expect.expect_all(s => {
+    s
+    .expect(single_object(ds, IriSubject(ex("a")), ex("json")))
+    .to_equal(
+      Some(
+        LiteralObject(
+          Typed(
+            value="[56,{\"1\":[],\"10\":null,\"d\":true}]",
+            datatype=rdf_iri("JSON"),
+          ),
+        ),
+      ),
+    )
+  })
+}
+
+///|
+test "type coercion, reverse property and relative IRIs" {
+  let doc =
+    #|{
+    #|  "@context": {
+    #|    "@base": "https://example.org/base/",
+    #|    "ex": "https://example.org/",
+    #|    "knows": {"@id": "ex:knows", "@type": "@id"},
+    #|    "parent": {"@reverse": "ex:child"}
+    #|  },
+    #|  "@id": "alice",
+    #|  "@type": "ex:Person",
+    #|  "knows": "bob",
+    #|  "parent": {"@id": "ex:carol"}
+    #|}
+  let ds = parse_jsonld_text(doc)
+  let alice = Iri("https://example.org/base/alice")
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(3)
+    s
+    .expect(single_object(ds, IriSubject(alice), Iri::rdf_type()))
+    .to_equal(Some(IriObject(ex("Person"))))
+    s
+    .expect(single_object(ds, IriSubject(alice), ex("knows")))
+    .to_equal(Some(IriObject(Iri("https://example.org/base/bob"))))
+    s
+    .expect(single_object(ds, IriSubject(ex("carol")), ex("child")))
+    .to_equal(Some(IriObject(alice)))
+  })
+}
+
+///|
+test "relative IRI with no base is dropped" {
+  let doc =
+    #|{"@id": "relative", "https://example.org/p": "v"}
+  @expect.expect_all(s => {
+    s.expect(parse_jsonld_text(doc).length()).to_equal(0)
+    s
+    .expect(parse_jsonld_text(doc, base=Iri("https://example.org/")).length())
+    .to_equal(1)
+  })
+}
+
+///|
+test "context overflow" {
+  let contexts = ContextDocuments([
+    ("https://example.org/loop", "{\"@context\": \"https://example.org/loop\"}"),
+  ])
+  let doc =
+    #|{"@context": "https://example.org/loop", "@id": "https://example.org/a"}
+  @expect.expect_all(s => {
+    s
+    .expect(jsonld_error(doc, contexts~))
+    .to_equal(Some(JsonLd(Processing(code="context overflow", line=1))))
+  })
+}
+
+///|
+test "protected term redefinition" {
+  let doc =
+    #|{
+    #|  "@context": [
+    #|    {"@protected": true, "name": "https://example.org/name"},
+    #|    {"name": "https://example.org/other"}
+    #|  ],
+    #|  "@id": "https://example.org/a",
+    #|  "name": "x"
+    #|}
+  @expect.expect_all(s => {
+    s
+    .expect(
+      jsonld_error(doc)
+      is Some(JsonLd(Processing(code="protected term redefinition", ..))),
+    )
+    .to_equal(true)
+  })
+}
+
+///|
+test "parse_jsonld_full takes the base and the contexts" {
+  let doc =
+    #|{"@context": "https://example.org/ctx", "@id": "a", "p": "v"}
+  let contexts = ContextDocuments([
+    (
+      "https://example.org/ctx", "{\"@context\":{\"p\":\"https://example.org/p\"}}",
+    ),
+  ])
+  let ds = parse_jsonld_full(
+    doc,
+    DefaultGraph,
+    Some(Iri("https://example.org/")),
+    contexts,
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(single_object(ds, IriSubject(ex("a")), ex("p")))
+    .to_equal(Some(LiteralObject(Plain("v"))))
+  })
+}

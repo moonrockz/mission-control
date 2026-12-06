@@ -1,13 +1,20 @@
-// Pure MoonBit JSON-LD 1.1 serializer and parser built over
-// `moonbitlang/core/json`.
+// The JSON-LD 1.1 reader entry points and the JSON-LD serializer.
 
 ///|
-/// Typed parse error for JSON-LD documents.
+/// Typed parse error of the JSON-LD reader.
+///
+/// - `InvalidJson`: the text is not JSON. `line` is the 1-based line of the
+///   error.
+/// - `RemoteContext`: the document refers to a remote context, and the
+///   context documents of the caller do not have `url`.
+/// - `Processing`: a JSON-LD 1.1 algorithm stopped. `code` is the error code
+///   of the JSON-LD 1.1 API, for example `invalid @id value`. `line` is the
+///   1-based line of the JSON value that caused it, or 1 when it is not known.
 #derive(Eq, Debug)
 pub suberror JsonLdParseError {
-  InvalidJson(detail~ : String)
-  InvalidStructure(detail~ : String)
-  InvalidTerm(detail~ : String)
+  InvalidJson(line~ : Int32, detail~ : String)
+  RemoteContext(url~ : String)
+  Processing(code~ : String, line~ : Int32)
 }
 
 ///|
@@ -138,184 +145,47 @@ pub fn serialize_jsonld(
 }
 
 ///|
-fn expand_jsonld_iri(
-  raw : String,
-  ctx : Map[String, String],
-) -> Iri raise JsonLdParseError {
-  if raw.find(":") is Some(colon) {
-    let prefix = raw[:colon].to_owned()
-    let rest = raw[colon + 1:].to_owned()
-    if ctx.get(prefix) is Some(ns) && !rest.has_prefix("//") {
-      let full = ns + rest
-      return Iri(full) catch {
-        _ => raise InvalidTerm(detail="Invalid expanded IRI \{full}")
-      }
-    }
-  }
-  Iri(raw) catch {
-    _ => raise InvalidTerm(detail="Invalid IRI \{raw}")
-  }
-}
-
-///|
-fn parse_jsonld_subject(
-  raw : String,
-  ctx : Map[String, String],
-) -> Subject raise JsonLdParseError {
-  if raw.has_prefix("_:") {
-    let label = raw[2:].to_owned()
-    let bnode = BlankNodeId(label) catch {
-      _ => raise InvalidTerm(detail="Invalid blank node \{raw}")
-    }
-    BlankSubject(bnode)
-  } else {
-    IriSubject(expand_jsonld_iri(raw, ctx))
-  }
-}
-
-///|
-fn parse_jsonld_object(
-  val : Json,
-  ctx : Map[String, String],
-) -> ObjectTerm raise JsonLdParseError {
-  match val {
-    String(s) => LiteralObject(Plain(s))
-    True => LiteralObject(Typed(value="true", datatype=Iri::xsd_boolean()))
-    False => LiteralObject(Typed(value="false", datatype=Iri::xsd_boolean()))
-    Number(n, ..) =>
-      LiteralObject(Typed(value=n.to_string(), datatype=Iri::xsd_integer()))
-    Object(obj) =>
-      if obj.get("@id") is Some(String(id_str)) {
-        if id_str.has_prefix("_:") {
-          let label = id_str[2:].to_owned()
-          let bnode = BlankNodeId(label) catch {
-            _ => raise InvalidTerm(detail="Invalid blank node \{id_str}")
-          }
-          BlankObject(bnode)
-        } else {
-          IriObject(expand_jsonld_iri(id_str, ctx))
-        }
-      } else if obj.get("@value") is Some(String(v)) {
-        if obj.get("@language") is Some(String(raw_lang)) {
-          let lang = LangTag(raw_lang) catch {
-            _ => raise InvalidTerm(detail="Invalid language tag \{raw_lang}")
-          }
-          LiteralObject(LangString(value=v, lang~))
-        } else if obj.get("@type") is Some(String(raw_dt)) {
-          let datatype = expand_jsonld_iri(raw_dt, ctx)
-          if datatype == Iri::xsd_string() {
-            LiteralObject(Plain(v))
-          } else {
-            LiteralObject(Typed(value=v, datatype~))
-          }
-        } else {
-          LiteralObject(Plain(v))
-        }
-      } else {
-        raise InvalidStructure(
-          detail="JSON-LD object value must contain '@id' or '@value'",
-        )
-      }
-    _ => raise InvalidStructure(detail="Unsupported JSON-LD object value kind")
-  }
-}
-
-///|
-fn parse_jsonld_node(
-  node : Map[String, Json],
-  ctx : Map[String, String],
-  graph : GraphName,
-  quads : Array[Quad],
-) -> Unit raise JsonLdParseError {
-  guard node.get("@id") is Some(String(id_str)) else {
-    raise InvalidStructure(detail="JSON-LD node is missing string '@id'")
-  }
-  let subject = parse_jsonld_subject(id_str, ctx)
-  for key, val in node {
-    if key == "@context" || key == "@id" || key == "@graph" {
-      continue
-    }
-    if key == "@type" {
-      match val {
-        String(t) =>
-          quads.push(
-            Quad(
-              graph~,
-              subject~,
-              predicate=Iri::rdf_type(),
-              object=IriObject(expand_jsonld_iri(t, ctx)),
-            ),
-          )
-        Array(arr) =>
-          for item in arr {
-            guard item is String(t) else {
-              raise InvalidStructure(detail="'@type' array must hold strings")
-            }
-            quads.push(
-              Quad(
-                graph~,
-                subject~,
-                predicate=Iri::rdf_type(),
-                object=IriObject(expand_jsonld_iri(t, ctx)),
-              ),
-            )
-          }
-        _ =>
-          raise InvalidStructure(
-            detail="'@type' must be a string or string array",
-          )
-      }
-      continue
-    }
-    let predicate = expand_jsonld_iri(key, ctx)
-    match val {
-      Array(items) =>
-        for item in items {
-          let object = parse_jsonld_object(item, ctx)
-          quads.push(Quad(graph~, subject~, predicate~, object~))
-        }
-      single => {
-        let object = parse_jsonld_object(single, ctx)
-        quads.push(Quad(graph~, subject~, predicate~, object~))
-      }
-    }
-  }
-}
-
-///|
-/// Parses a JSON-LD 1.1 document into an immutable `Dataset` in `graph`.
+/// Parses a JSON-LD 1.1 document into a dataset with no base IRI and no
+/// remote context documents. Triples of the default graph of the document go
+/// into `graph`.
 pub fn parse_jsonld(
   input : String,
   graph~ : GraphName = DefaultGraph,
 ) -> Dataset raise JsonLdParseError {
-  let doc = @json.parse(input) catch {
-    err => raise InvalidJson(detail="\{err}")
-  }
-  guard doc is Object(root) else {
-    raise InvalidStructure(detail="JSON-LD root must be a JSON object")
-  }
-  let ctx : Map[String, String] = Map([])
-  if root.get("@context") is Some(Object(ctx_obj)) {
-    for k, v in ctx_obj {
-      if v is String(ns) {
-        ctx[k] = ns
-      }
-    }
-  }
-  let quads : Array[Quad] = []
-  if root.get("@graph") is Some(Array(graph_nodes)) {
-    for item in graph_nodes {
-      guard item is Object(node) else {
-        raise InvalidStructure(detail="'@graph' entries must be JSON objects")
-      }
-      parse_jsonld_node(node, ctx, graph, quads)
-    }
-  } else if root.get("@id") is Some(_) {
-    parse_jsonld_node(root, ctx, graph, quads)
-  } else {
-    raise InvalidStructure(
-      detail="JSON-LD document must contain '@graph' or '@id'",
-    )
-  }
-  Dataset(quads)
+  parse_jsonld_full(input, graph, None, ContextDocuments::empty())
+}
+
+///|
+/// Parses a JSON-LD 1.1 document into a dataset. The reader applies context
+/// processing, expansion, node map generation and the deserialization to RDF
+/// of the JSON-LD 1.1 Processing Algorithms and API. `rdfDirection` is null
+/// and generalized RDF is off, so triples with a blank node predicate are
+/// dropped.
+///
+/// Triples of the default graph of the document go into `graph`. A node
+/// with `@graph` and an `@id` gives a named graph or a blank node graph.
+/// `base` is the base IRI of the document. A remote context comes only from
+/// `contexts`: a reference that `contexts` does not have raises
+/// `RemoteContext`. One leading U+FEFF is ignored.
+pub fn parse_jsonld_full(
+  text : String,
+  graph : GraphName,
+  base : Iri?,
+  contexts : ContextDocuments,
+) -> Dataset raise JsonLdParseError {
+  let document = parse_json_text(text)
+  let processor = JsonLdProcessor(contexts)
+  let base_text = base.map(b => b.as_str())
+  let expanded = processor.expand_document(document, base_text)
+  let node_map : NodeMap = { graphs: Map([]), }
+  ignore(node_map.graph("@default"))
+  processor.generate_node_map(
+    JArr(expanded),
+    node_map,
+    "@default",
+    NoSubject,
+    None,
+    None,
+  )
+  Dataset(processor.node_map_to_quads(node_map, graph))
 }

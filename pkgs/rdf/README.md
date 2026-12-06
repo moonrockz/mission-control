@@ -12,10 +12,10 @@ Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) RDF 1.1 dataset,
 | TriG | `.trig` | Supported |
 | N-Triples | `.nt` | Supported |
 | N-Quads | `.nq` | Supported |
-| JSON-LD | `.jsonld` | Goes to the existing reader (see below) |
+| JSON-LD | `.jsonld` | Supported (JSON-LD 1.1, see below) |
 | RDF/XML | `.rdf`, `.owl` | Not yet supported. `parse_rdf` refuses it with a parse error. |
 
-The JSON-LD reader is the compact-form reader that was there before. It is not yet the full JSON-LD 1.1 reader.
+The JSON-LD reader applies the JSON-LD 1.1 Processing Algorithms and API: context processing, expansion, node map generation and the deserialization to RDF. The processing mode is `json-ld-1.1`. The reader does not use `rdfDirection`, so `@direction` gives no special literals. The reader does not make generalized RDF, so it drops triples with a blank node predicate. `parse_jsonld_full` is the same reader with all of its inputs.
 
 ## Use
 
@@ -31,11 +31,13 @@ let dataset = @rdf.parse_rdf(
 ```
 
 - `graph` is the target graph. Triples that the document does not put into a named graph go into this graph.
-- `base` is the base IRI for relative references. A document can set its own base. If a relative reference has no base, the reader raises a parse error.
-- `contexts` gives the JSON-LD context documents. The readers never do I/O.
+- `base` is the base IRI for relative references. A document can set its own base. If a relative reference has no base, the reader raises a parse error. The JSON-LD reader is different: as JSON-LD 1.1 specifies, it drops a triple that has an IRI that is not absolute.
+- `contexts` is a `ContextDocuments` value: pairs of an absolute URL and the JSON text of the document at that URL. The JSON-LD reader gets each remote context (`"@context": "<url>"` and `@import`) from this map, after it resolves the URL against the base. The readers never do I/O. If the map does not have a URL, the reader raises `JsonLdParseError::RemoteContext(url~)`. The default map is empty, so each remote context gives this error.
+- A JSON-LD error that is not a remote context error has a line: `InvalidJson` for text that is not JSON, and `Processing` with the error code of the JSON-LD 1.1 API (for example `invalid @id value`) for an error of the algorithms.
 - A parse error is an `RdfParseError`. Its `line()` is the line number of the error, counted from 1.
 - The Turtle family readers accept RDF 1.1 syntax only. They refuse RDF 1.2 syntax.
-- A TriG or N-Quads graph name can be a blank node. The dataset keeps it as `GraphName::BlankGraph`.
+- A UTF-8 byte order mark (U+FEFF) at the start of a Turtle-family or JSON-LD document has no effect.
+- A TriG, N-Quads or JSON-LD graph name can be a blank node. The dataset keeps it as `GraphName::BlankGraph`.
 
 ## Specifications and conformance
 
@@ -49,6 +51,8 @@ Each reader follows the W3C Recommendation of its format:
 | Turtle | RDF 1.1 Turtle |
 | TriG | RDF 1.1 TriG |
 | IRIs and relative references | RFC 3987, RFC 3986 section 5 |
+| JSON-LD | JSON-LD 1.1, JSON-LD 1.1 Processing Algorithms and API |
+| JSON literals (`rdf:JSON`) | RFC 8785 JSON Canonicalization Scheme |
 | Language tags | BCP 47 |
 
 The package `tests/rdf-conformance` runs this implementation against test files that are copied from the W3C `rdf-tests` repository, at commit `5d724d7c47aa213e62d396e914093b80c734fb34` (folders `rdf/rdf11/rdf-n-triples`, `rdf-n-quads`, `rdf-turtle` and `rdf-trig`). The file `tests/rdf-conformance/w3c/LOCK.toml` records the commit and the license. The results of the last run:

@@ -152,7 +152,14 @@ fn merge_iri_paths(base : IriParts, reference_path : String) -> String {
 /// Resolves an IRI reference against an absolute base IRI (RFC 3986
 /// section 5.2.2, strict). The base fragment never reaches the result.
 fn resolve_iri(base : Iri, reference : String) -> Iri raise IriError {
-  let base_parts = parse_iri_parts(base.as_str())
+  Iri(resolve_iri_text(base.as_str(), reference))
+}
+
+///|
+/// Resolves an IRI reference against the text of an absolute base IRI (RFC
+/// 3986 section 5.2.2, strict). This function does not validate the result.
+fn resolve_iri_text(base : String, reference : String) -> String {
+  let base_parts = parse_iri_parts(base)
   let r = parse_iri_parts(reference)
   let target : IriParts = if r.scheme is Some(_) {
     { ..r, path: remove_dot_segments(r.path), }
@@ -190,5 +197,5 @@ fn resolve_iri(base : Iri, reference : String) -> Iri raise IriError {
       fragment: r.fragment,
     }
   }
-  Iri(recompose_iri_parts(target))
+  recompose_iri_parts(target)
 }

@@ -12,6 +12,8 @@ pub fn extract_skos_concepts(Dataset) -> ReadOnlyArray[SkosConcept]
 
 pub fn parse_jsonld(String, graph? : GraphName) -> Dataset raise JsonLdParseError
 
+pub fn parse_jsonld_full(String, GraphName, Iri?, ContextDocuments) -> Dataset raise JsonLdParseError
+
 pub fn parse_rdf(String, RdfFormat, graph? : GraphName, base? : Iri, contexts? : ContextDocuments) -> Dataset raise RdfParseError
 
 pub fn parse_turtle(String, graph? : GraphName) -> Dataset raise TurtleParseError
@@ -41,9 +43,9 @@ pub fn IriError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub suberror JsonLdParseError {
-  InvalidJson(detail~ : String)
-  InvalidStructure(detail~ : String)
-  InvalidTerm(detail~ : String)
+  InvalidJson(line~ : Int32, detail~ : String)
+  RemoteContext(url~ : String)
+  Processing(code~ : String, line~ : Int32)
 }
 pub fn JsonLdParseError::equal(Self, Self) -> Bool
 pub fn JsonLdParseError::not_equal(Self, Self) -> Bool

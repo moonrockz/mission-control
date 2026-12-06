@@ -141,11 +141,14 @@ fn turtle_error_message(err : TurtleParseError) -> String {
 }
 
 ///|
-/// 1-based line of the error. JSON-LD errors have no line yet and give 1.
+/// 1-based line of the error. `JsonLd(RemoteContext(..))` has no line and
+/// gives 1.
 pub fn RdfParseError::line(self : RdfParseError) -> Int32 {
   match self {
     Turtle(e) | TriG(e) | NTriples(e) | NQuads(e) => turtle_error_line(e)
-    JsonLd(_) => 1
+    JsonLd(InvalidJson(line~, ..)) => line
+    JsonLd(Processing(line~, ..)) => line
+    JsonLd(RemoteContext(_)) => 1
     RdfXml(Xml(line~, ..)) => line
     RdfXml(Grammar(line~, ..)) => line
     RdfXml(NoBase(line~, ..)) => line
@@ -157,9 +160,9 @@ pub fn RdfParseError::line(self : RdfParseError) -> Int32 {
 pub fn RdfParseError::message(self : RdfParseError) -> String {
   match self {
     Turtle(e) | TriG(e) | NTriples(e) | NQuads(e) => turtle_error_message(e)
-    JsonLd(InvalidJson(detail~)) => detail
-    JsonLd(InvalidStructure(detail~)) => detail
-    JsonLd(InvalidTerm(detail~)) => detail
+    JsonLd(InvalidJson(detail~, ..)) => detail
+    JsonLd(RemoteContext(url~)) => "no context document for \{url}"
+    JsonLd(Processing(code~, ..)) => code
     RdfXml(Xml(detail~, ..)) => detail
     RdfXml(Grammar(detail~, ..)) => detail
     RdfXml(NoBase(reference~, ..)) => "no base IRI for \{reference}"
@@ -231,7 +234,6 @@ pub fn parse_rdf(
   base? : Iri,
   contexts~ : ContextDocuments = ContextDocuments::empty(),
 ) -> Dataset raise RdfParseError {
-  ignore(contexts)
   match format {
     Turtle =>
       parse_turtle_family(text, TurtleMode::Turtle, graph, base) catch {
@@ -249,7 +251,10 @@ pub fn parse_rdf(
       parse_turtle_family(text, TurtleMode::NQuads, graph, base) catch {
         e => raise NQuads(e)
       }
-    JsonLd => parse_jsonld(text, graph~) catch { e => raise JsonLd(e) }
+    JsonLd =>
+      parse_jsonld_full(text, graph, base, contexts) catch {
+        e => raise JsonLd(e)
+      }
     RdfXml => parse_rdfxml(text, graph, base) catch { e => raise RdfXml(e) }
   }
 }
