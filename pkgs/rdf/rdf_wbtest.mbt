@@ -200,11 +200,10 @@ test "parse_rdf routes formats" {
     "{\"@id\":\"urn:s\",\"urn:p\":{\"@id\":\"urn:o\"}}",
     RdfFormat::JsonLd,
   )
-  let xml : Result[Dataset, RdfParseError] = Ok(
-    parse_rdf("", RdfFormat::RdfXml),
-  ) catch {
-    e => Err(e)
-  }
+  let xml = parse_rdf(
+    "<rdf:Description xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:u=\"urn:\" rdf:about=\"urn:s\"><u:p rdf:resource=\"urn:o\"/></rdf:Description>",
+    RdfFormat::RdfXml,
+  )
   let statement = "<urn:s> <urn:p> <urn:o> <urn:g> ."
   let trig = parse_rdf("<urn:g> { <urn:s> <urn:p> <urn:o> }", RdfFormat::TriG)
   let nt = parse_rdf("<urn:s> <urn:p> <urn:o> .", RdfFormat::NTriples)
@@ -213,9 +212,7 @@ test "parse_rdf routes formats" {
   @expect.expect_all(s => {
     s.expect(ds.length()).to_equal(1)
     s.expect(jsonld.length()).to_equal(1)
-    s
-    .expect(xml is Err(RdfParseError::RdfXml(Grammar(line=1, ..))))
-    .to_equal(true)
+    s.expect(xml.match_quads(predicate=Some(Iri("urn:p"))).length()).to_equal(1)
     s.expect(trig.triples_in(named).length()).to_equal(1)
     s.expect(nt.triples_in(DefaultGraph).length()).to_equal(1)
     s.expect(nq.triples_in(named).length()).to_equal(1)

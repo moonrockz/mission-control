@@ -250,7 +250,6 @@ pub fn parse_rdf(
         e => raise NQuads(e)
       }
     JsonLd => parse_jsonld(text, graph~) catch { e => raise JsonLd(e) }
-    RdfXml =>
-      raise RdfXml(Grammar(line=1, detail="RDF/XML reader not available"))
+    RdfXml => parse_rdfxml(text, graph, base) catch { e => raise RdfXml(e) }
   }
 }
