@@ -343,5 +343,10 @@ run = "moonx scripts/rego-engine.mbtx"
 
 [tasks."test:rego-wasm"]
 description = "Run Rego policy modules in the OPA SDKs for npm and Java (args: node | java | modules | engine <file>; default: both SDKs)"
-tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "temurin-25.0.5.1+2.0.LTS" }
+# The JDK must have a build for each system of a developer: Linux, macOS and Windows, on x64 and on
+# ARM64. The Microsoft build of OpenJDK has them. Temurin has no JDK 25 for Windows on ARM64, so the
+# task did not start there. Before you change this pin, find the new version in
+# `https://mise-java.jdx.dev/jvm/ga/<os>/<arch>.json` for `linux`, `macosx` and `windows` with
+# `x86_64` and `aarch64`.
+tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "microsoft-25.0.5.1" }
 run = "moonx scripts/rego-wasm.mbtx"
