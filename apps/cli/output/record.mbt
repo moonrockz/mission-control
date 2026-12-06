@@ -478,11 +478,14 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ProjectType
     | ProjectRemovedType
     | WorkspaceType
-    | WorkspaceSourceType
-    | WorkspaceSourceProblemType
     | DoctorCheckType
     | DoctorSummaryType
     | ErrorType => RecordVersion::initial()
+    // Bundle sources and the discovery problems are a breaking change.
+    WorkspaceSourceType | WorkspaceSourceProblemType =>
+      RecordVersion::RecordVersion("0.2.0") catch {
+        _ => panic()
+      }
   }
 }
 

@@ -138,7 +138,7 @@ test "the schema check finds a wrong field" {
 }
 
 ///|
-test "every workspace.source and workspace.source.problem variant matches its 0.1 schema" {
+test "every workspace.source and workspace.source.problem variant matches its 0.2 schema" {
   let ws_id = @app.WorkspaceId("urn:mc:ws:payments-a1b2c3d4")
   let src_id = @app.SourceId("urn:mc:src:openspec-a1b2c3d4")
   let name = @app.SourceName("shared")
@@ -292,6 +292,39 @@ test "every workspace.source and workspace.source.problem variant matches its 0.
         reason: InvalidEntry("missing kind"),
       }),
     ),
+    Bundle({
+      id: src_id,
+      name,
+      kind: Okf(version="0.3"),
+      container: Workspace,
+      location: Subpath(@app.TreePath("kb/finance")),
+      path: "/code/payments/kb/finance",
+      access: ReadWrite,
+      status: Available,
+      found_by: [@app.StrategyId::okf_scan()],
+    }),
+    Bundle({
+      id: src_id,
+      name,
+      kind: Folder,
+      container: Mount(@app.SourceId("urn:mc:src:org-kb-0a1b2c3d")),
+      location: Root,
+      path: "/org/pci-kb",
+      access: ReadOnly,
+      status: EscapesContainer,
+      found_by: [@app.StrategyId::declared(), @app.StrategyId::legacy()],
+    }),
+    Bundle({
+      id: src_id,
+      name,
+      kind: Folder,
+      container: Workspace,
+      location: Subpath(@app.TreePath("docs")),
+      path: "/code/payments/docs",
+      access: ReadWrite,
+      status: Unavailable("not a folder"),
+      found_by: [@app.StrategyId::legacy()],
+    }),
   ]
   for source in source_cases {
     let rec = @output.Record::WorkspaceSource({ workspace: ws_id, source, })
@@ -307,6 +340,18 @@ test "every workspace.source and workspace.source.problem variant matches its 0.
     ConfigParseFailed(origin~, reason="syntax error"),
     ConfigTooLarge(origin~),
     InvalidMountName(origin~, name="Bad Name", rule=InvalidStart),
+    InvalidBundleEntry(origin~, name="fx", reason="path is not relative"),
+    InvalidDiscoverySetting(origin~, key="okf-scan", reason="is not a boolean"),
+    DiscoveryLimitReached(
+      strategy=@app.StrategyId::okf_scan(),
+      container=Workspace,
+      limit=8192,
+    ),
+    DiscoveryScopeUnreadable(
+      strategy=@app.StrategyId::legacy(),
+      container=Mount(@app.SourceId("urn:mc:src:org-kb-0a1b2c3d")),
+      reason="timed out",
+    ),
   ]
   for problem in problem_cases {
     let rec = @output.Record::WorkspaceSourceProblem({

@@ -511,6 +511,7 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
       [
         src.id.short_id(),
         src.name.to_string(),
+        "-",
         src.role.wire_name(),
         "in-tree",
         src.access.wire_name(),
@@ -527,6 +528,7 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
       [
         m.id.short_id(),
         m.name.to_string(),
+        "-",
         m.role.wire_name(),
         m.trust.wire_name(),
         m.access.wire_name(),
@@ -538,6 +540,7 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
       [
         m.id.short_id(),
         m.name.to_string(),
+        "-",
         m.role.map(r => r.wire_name()).unwrap_or("-"),
         m.trust.wire_name(),
         "-",
@@ -554,9 +557,14 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
         Workspace => "in-tree"
         Mount(_) => "mounted"
       }
+      let kind = match b.kind {
+        Okf(version~) => "OKF \{version}"
+        Folder => "Folder"
+      }
       [
         b.id.short_id(),
         b.name.to_string(),
+        kind,
         @app.SourceRole::KnowledgeBase.wire_name(),
         scope,
         b.access.wire_name(),

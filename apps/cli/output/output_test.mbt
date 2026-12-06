@@ -431,9 +431,13 @@ test "a written line reads back as the same line" {
 }
 
 ///|
-test "every record type starts at 0.1.0" {
+test "every record type is at its version" {
   for t in @output.record_types {
-    inspect(t.version(), content="0.1.0")
+    let expected = match t {
+      WorkspaceSourceType | WorkspaceSourceProblemType => "0.2.0"
+      _ => "0.1.0"
+    }
+    inspect(t.version(), content=expected)
     assert_eq(@output.RecordType::of_key(t.key()), Some(t))
   }
   assert_true(@output.RecordType::of_key("nope") is None)

@@ -77,6 +77,24 @@ Feature: Workspace sources CLI command
     And JSONL records include a "workspace.source" record
     And JSONL records include a "workspace.source.problem" record
 
+  Scenario: Bundle record
+    Given the folder "/w/kb" exists
+    And the folder "/w/kb/finance" exists
+    And the file "kb/finance/index.md":
+      """
+      ---
+      okf_version: 0.3
+      ---
+      # Finance
+      """
+    When I run "mission-control workspace sources --format jsonl"
+    Then the exit code is 0
+    And JSONL records include a "workspace.source" record
+    And standard output mentions "\"origin_kind\":\"bundle\""
+    And standard output mentions "\"bundle_kind\":\"okf\""
+    And standard output mentions "\"okf_version\":\"0.3\""
+    And standard output mentions "\"found_by\":[\"okf-scan\"]"
+
   Scenario: Unknown workspace argument exits with 1
     When I run "mission-control workspace sources nope"
     Then the exit code is 1

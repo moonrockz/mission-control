@@ -443,9 +443,11 @@ async test "workspace sources prints a bundle row under the right columns" {
   let cells = out[0].split(" ").filter(c => !c.is_empty()).collect()
   assert_eq(cells[0], "fx-0a1b2c3d")
   assert_eq(cells[1], "fx")
-  assert_eq(cells[2], "knowledge-base")
-  assert_eq(cells[3], "in-tree")
-  assert_eq(cells[4], "read-write")
+  assert_eq(cells[2], "OKF")
+  assert_eq(cells[3], "0.3")
+  assert_eq(cells[4], "knowledge-base")
+  assert_eq(cells[5], "in-tree")
+  assert_eq(cells[6], "read-write")
   assert_true(out[0].contains("unavailable (folder missing)"))
   assert_true(out[0].contains("/code/payments/bundles/fx"))
 }
@@ -469,4 +471,111 @@ async test "workspace sources writes no malformed JSONL record for bundles and n
   assert_true(lines[0].contains("\"status\":\"unavailable\""))
   assert_true(lines[1].contains("\"kind\":\"invalid_bundle_entry\""))
   assert_true(lines[2].contains("\"kind\":\"discovery_limit_reached\""))
+}
+
+///|
+fn finance_sources() -> @app.WorkspaceSources {
+  {
+    workspace: wid("payments-a1b2c3d4"),
+    sources: [
+      Bundle({
+        id: @app.SourceId("urn:mc:src:finance-0a1b2c3d") catch {
+          _ => panic()
+        },
+        name: @app.SourceName("finance") catch {
+          _ => panic()
+        },
+        kind: Okf(version="0.3"),
+        container: Workspace,
+        location: Subpath(@app.TreePath("kb/finance") catch { _ => panic() }),
+        path: "/code/payments/kb/finance",
+        access: ReadWrite,
+        status: Available,
+        found_by: [@app.StrategyId::okf_scan()],
+      }),
+      Bundle({
+        id: @app.SourceId("urn:mc:src:notes-1a1b2c3d") catch {
+          _ => panic()
+        },
+        name: @app.SourceName("notes") catch {
+          _ => panic()
+        },
+        kind: Folder,
+        container: Mount(
+          @app.SourceId("urn:mc:src:org-kb-2a1b2c3d") catch {
+            _ => panic()
+          },
+        ),
+        location: Root,
+        path: "/org/pci-kb",
+        access: ReadOnly,
+        status: EscapesContainer,
+        found_by: [@app.StrategyId::declared(), @app.StrategyId::legacy()],
+      }),
+    ],
+    problems: [],
+  }
+}
+
+///|
+async test "workspace sources writes a bundle record" {
+  let (proj, workspaces) = sample_git_project()
+  let ws_sources = finance_sources()
+  let sources : Map[String, @app.WorkspaceSources] = Map([
+    (ws_sources.workspace.to_string(), ws_sources),
+  ])
+  let outcome = @command.execute(
+    ["workspace", "sources", "payments/payments-a1b2c3d4", "--format", "jsonl"],
+    launcher(projects=[proj], workspaces~, sources~).host(),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  let lines = stdout(outcome)
+  assert_eq(lines.length(), 2)
+  assert_true(lines[0].contains("\"v\":\"0.2.0\""), msg=lines[0])
+  assert_true(lines[0].contains("\"origin_kind\":\"bundle\""), msg=lines[0])
+  assert_true(lines[0].contains("\"bundle_kind\":\"okf\""), msg=lines[0])
+  assert_true(lines[0].contains("\"okf_version\":\"0.3\""), msg=lines[0])
+  assert_true(lines[0].contains("\"container\":\"workspace\""), msg=lines[0])
+  assert_true(lines[0].contains("\"found_by\":[\"okf-scan\"]"), msg=lines[0])
+  assert_true(lines[1].contains("\"bundle_kind\":\"folder\""), msg=lines[1])
+  assert_false(lines[1].contains("okf_version"), msg=lines[1])
+  assert_true(
+    lines[1].contains("\"container\":\"urn:mc:src:org-kb-2a1b2c3d\""),
+    msg=lines[1],
+  )
+  assert_true(lines[1].contains("\"status\":\"escapes_container\""))
+  let recs = records(outcome)
+  assert_eq(
+    recs[0],
+    WorkspaceSource({
+      workspace: ws_sources.workspace,
+      source: ws_sources.sources[0],
+    }),
+  )
+  assert_eq(
+    recs[1],
+    WorkspaceSource({
+      workspace: ws_sources.workspace,
+      source: ws_sources.sources[1],
+    }),
+  )
+}
+
+///|
+async test "workspace sources shows the kind of a bundle in the table" {
+  let (proj, workspaces) = sample_git_project()
+  let ws_sources = finance_sources()
+  let sources : Map[String, @app.WorkspaceSources] = Map([
+    (ws_sources.workspace.to_string(), ws_sources),
+  ])
+  let outcome = @command.execute(
+    ["workspace", "sources"],
+    launcher(projects=[proj], workspaces~, sources~).host(
+      working_dir="/code/payments",
+    ),
+  )
+  let out = stdout(outcome)
+  assert_true(out[0].contains("OKF 0.3"), msg=out[0])
+  assert_true(out[1].contains("Folder"), msg=out[1])
+  assert_true(out[1].contains("escapes-container"), msg=out[1])
 }

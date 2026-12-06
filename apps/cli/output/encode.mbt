@@ -4,6 +4,15 @@ fn int_json(n : Int32) -> Json {
 }
 
 ///|
+/// The container of a bundle in a record: `workspace`, or the URN of the mount.
+fn container_json(container : @app.BundleContainer) -> Json {
+  match container {
+    Workspace => Json::string("workspace")
+    Mount(id) => Json::string(id.to_string())
+  }
+}
+
+///|
 fn severity_json(s : @okf.Severity) -> Json {
   Json::string(s.to_string())
 }
@@ -253,12 +262,22 @@ pub fn Record::payload(self : Record) -> Json {
           fields["reason"] = Json::string(@core.mount_refusal_summary(m.reason))
           fields["refusal"] = m.reason.to_json()
         }
-        // Task 8 (CLI records and schemas 0.2) completes the bundle record
-        // (container, location, kind and found_by).
         Bundle(b) => {
           fields["id"] = Json::string(b.id.to_string())
           fields["name"] = Json::string(b.name.to_string())
           fields["origin_kind"] = Json::string("bundle")
+          match b.kind {
+            Okf(version~) => {
+              fields["bundle_kind"] = Json::string("okf")
+              fields["okf_version"] = Json::string(version)
+            }
+            Folder => fields["bundle_kind"] = Json::string("folder")
+          }
+          fields["container"] = container_json(b.container)
+          fields["location"] = b.location.to_json()
+          fields["found_by"] = Json::array(
+            b.found_by.iter().map(id => Json::string(id.to_string())).collect(),
+          )
           fields["access"] = b.access.to_json()
           fields["path"] = Json::string(b.path)
           match b.status {
@@ -296,7 +315,6 @@ pub fn Record::payload(self : Record) -> Json {
           fields["name"] = Json::string(name)
           fields["rule"] = rule.to_json()
         }
-        // Task 8 (CLI records and schemas 0.2) completes these records.
         InvalidBundleEntry(origin~, name~, reason~) => {
           fields["kind"] = Json::string("invalid_bundle_entry")
           fields["origin"] = Json::string(origin.to_string())
@@ -312,13 +330,13 @@ pub fn Record::payload(self : Record) -> Json {
         DiscoveryLimitReached(strategy~, container~, limit~) => {
           fields["kind"] = Json::string("discovery_limit_reached")
           fields["strategy"] = Json::string(strategy.to_string())
-          fields["container"] = container.to_json()
+          fields["container"] = container_json(container)
           fields["limit"] = int_json(limit)
         }
         DiscoveryScopeUnreadable(strategy~, container~, reason~) => {
           fields["kind"] = Json::string("discovery_scope_unreadable")
           fields["strategy"] = Json::string(strategy.to_string())
-          fields["container"] = container.to_json()
+          fields["container"] = container_json(container)
           fields["reason"] = Json::string(reason)
         }
       }
