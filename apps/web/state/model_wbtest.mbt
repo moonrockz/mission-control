@@ -230,49 +230,49 @@ fn TestApp::record_call(
         },
         failure: msg => send(InstanceLaunchFailed(name, msg)),
       })
-    CreateWorkspace(req) =>
+    CreateWorkspace(req_id, req) =>
       self.calls.push({
         route: @app.wire_name("create_workspace"),
         request: req.to_json().stringify(),
         success: raw => {
-          decode_or_fail(raw, v => send(WorkspaceMutated(v)), msg => {
-            send(WorkspaceMutationFailed(msg))
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
           })
         },
-        failure: msg => send(WorkspaceMutationFailed(msg)),
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
       })
-    RenameWorkspace(req) =>
+    RenameWorkspace(req_id, req) =>
       self.calls.push({
         route: @app.wire_name("rename_workspace"),
         request: req.to_json().stringify(),
         success: raw => {
-          decode_or_fail(raw, v => send(WorkspaceMutated(v)), msg => {
-            send(WorkspaceMutationFailed(msg))
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
           })
         },
-        failure: msg => send(WorkspaceMutationFailed(msg)),
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
       })
-    ResetWorkspace(req) =>
+    ResetWorkspace(req_id, req) =>
       self.calls.push({
         route: @app.wire_name("reset_workspace"),
         request: req.to_json().stringify(),
         success: raw => {
-          decode_or_fail(raw, v => send(WorkspaceMutated(v)), msg => {
-            send(WorkspaceMutationFailed(msg))
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
           })
         },
-        failure: msg => send(WorkspaceMutationFailed(msg)),
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
       })
-    DeleteWorkspace(req) =>
+    DeleteWorkspace(req_id, req) =>
       self.calls.push({
         route: @app.wire_name("delete_workspace"),
         request: req.to_json().stringify(),
         success: raw => {
-          decode_or_fail(raw, v => send(WorkspaceMutated(v)), msg => {
-            send(WorkspaceMutationFailed(msg))
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
           })
         },
-        failure: msg => send(WorkspaceMutationFailed(msg)),
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
       })
     Stop =>
       self.calls.push({

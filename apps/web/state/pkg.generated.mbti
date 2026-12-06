@@ -1135,6 +1135,7 @@ pub struct Model {
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
   diagnostics : DiagnosticsState
   sidebar_hover : SidebarHoverPopover?
+  next_mutation_id : Int64
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, brand? : BrandConfig) -> Self
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
@@ -1333,8 +1334,8 @@ pub(all) enum Msg {
   WorkspaceDialogHardToggled(Bool)
   WorkspaceDialogForceToggled(Bool)
   WorkspaceDialogSubmitted
-  WorkspaceMutated(@app.WorkspaceMutation)
-  WorkspaceMutationFailed(String)
+  WorkspaceMutated(Int64, @app.WorkspaceMutation)
+  WorkspaceMutationFailed(Int64, String)
   SidebarHoverShown(SidebarHoverPopover)
   SidebarHoverCleared
 }
@@ -1598,10 +1599,10 @@ pub(all) enum ServerCall {
   ReadActivity
   StopInstance(@app.InstanceName)
   LaunchInstanceLink(@app.InstanceName)
-  CreateWorkspace(@app.CreateWorkspace)
-  RenameWorkspace(@app.RenameWorkspace)
-  ResetWorkspace(@app.ResetWorkspace)
-  DeleteWorkspace(@app.DeleteWorkspace)
+  CreateWorkspace(Int64, @app.CreateWorkspace)
+  RenameWorkspace(Int64, @app.RenameWorkspace)
+  ResetWorkspace(Int64, @app.ResetWorkspace)
+  DeleteWorkspace(Int64, @app.DeleteWorkspace)
   Stop
 }
 pub fn ServerCall::equal(Self, Self) -> Bool
@@ -1920,7 +1921,7 @@ pub fn WorkspaceDialogKind::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceDialogPhase {
   WsEditing
-  WsSubmitting
+  WsSubmitting(Int64)
   WsRefused(String)
 }
 pub fn WorkspaceDialogPhase::equal(Self, Self) -> Bool
@@ -1932,7 +1933,7 @@ pub struct WorkspaceDialogState {
   kind : WorkspaceDialogKind
   phase : WorkspaceDialogPhase
 }
-pub fn WorkspaceDialogState::build_call(Self) -> Result[ServerCall, String]
+pub fn WorkspaceDialogState::build_call(Self, request_id? : Int64) -> Result[ServerCall, String]
 pub fn WorkspaceDialogState::create(@app.Project) -> Self
 pub fn WorkspaceDialogState::delete(@app.Project, @app.Workspace) -> Self
 pub fn WorkspaceDialogState::equal(Self, Self) -> Bool
@@ -1940,7 +1941,7 @@ pub fn WorkspaceDialogState::not_equal(Self, Self) -> Bool
 pub fn WorkspaceDialogState::refused(Self, String) -> Self
 pub fn WorkspaceDialogState::rename(@app.Project, @app.Workspace) -> Self
 pub fn WorkspaceDialogState::reset(@app.Project, @app.Workspace) -> Self
-pub fn WorkspaceDialogState::submitting(Self) -> Self
+pub fn WorkspaceDialogState::submitting(Self, request_id? : Int64) -> Self
 pub fn WorkspaceDialogState::to_repr(Self) -> @debug.Repr
 pub fn WorkspaceDialogState::with_branch(Self, String) -> Self
 pub fn WorkspaceDialogState::with_force(Self, Bool) -> Self

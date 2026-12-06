@@ -538,7 +538,7 @@ fn workspace_lifecycle_error(phase : WorkspaceDialogPhase) -> @html.Html {
         style=["overflow-wrap:anywhere"],
         text,
       )
-    WsEditing | WsSubmitting => @html.nothing
+    WsEditing | WsSubmitting(_) => @html.nothing
   }
 }
 
@@ -568,7 +568,7 @@ fn workspace_lifecycle_form(
   model : Model,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let busy = state.phase is WsSubmitting
+  let busy = state.phase is WsSubmitting(_)
   let refused = state.phase is WsRefused(_)
   let connected = model.connection is Connected
   let error_node = workspace_lifecycle_error(state.phase)

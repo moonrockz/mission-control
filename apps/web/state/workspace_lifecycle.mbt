@@ -2,11 +2,13 @@
 // detail popover state (workspace-lifecycle-ui: UI-1, UI-2, UI-3).
 
 ///|
-/// Phase of a workspace lifecycle modal dialog (`WsEditing`, `WsSubmitting`, or `WsRefused`).
+/// Phase of a workspace lifecycle modal dialog (`WsEditing`, `WsSubmitting(request_id)`,
+/// or `WsRefused`). Carrying the monotonic `request_id` ensures stale replies from
+/// a cancelled submission never close or overwrite a subsequently opened dialog.
 #derive(Eq, Debug)
 pub(all) enum WorkspaceDialogPhase {
   WsEditing
-  WsSubmitting
+  WsSubmitting(Int64)
   WsRefused(String)
 }
 
@@ -127,7 +129,7 @@ pub fn WorkspaceDialogState::with_path(
   self : WorkspaceDialogState,
   path : String,
 ) -> WorkspaceDialogState {
-  guard !(self.phase is WsSubmitting) else { self }
+  guard !(self.phase is WsSubmitting(_)) else { self }
   match self.kind {
     CreateWorktree(project~, branch~, start_point~, ..) =>
       {
@@ -144,7 +146,7 @@ pub fn WorkspaceDialogState::with_branch(
   self : WorkspaceDialogState,
   branch : String,
 ) -> WorkspaceDialogState {
-  guard !(self.phase is WsSubmitting) else { self }
+  guard !(self.phase is WsSubmitting(_)) else { self }
   match self.kind {
     CreateWorktree(project~, path~, start_point~, ..) =>
       {
@@ -161,7 +163,7 @@ pub fn WorkspaceDialogState::with_start_point(
   self : WorkspaceDialogState,
   start_point : String,
 ) -> WorkspaceDialogState {
-  guard !(self.phase is WsSubmitting) else { self }
+  guard !(self.phase is WsSubmitting(_)) else { self }
   match self.kind {
     CreateWorktree(project~, path~, branch~, ..) =>
       {
@@ -178,7 +180,7 @@ pub fn WorkspaceDialogState::with_new_branch(
   self : WorkspaceDialogState,
   new_branch : String,
 ) -> WorkspaceDialogState {
-  guard !(self.phase is WsSubmitting) else { self }
+  guard !(self.phase is WsSubmitting(_)) else { self }
   match self.kind {
     RenameBranch(project~, workspace~, ..) =>
       {
@@ -195,7 +197,7 @@ pub fn WorkspaceDialogState::with_target(
   self : WorkspaceDialogState,
   target : String,
 ) -> WorkspaceDialogState {
-  guard !(self.phase is WsSubmitting) else { self }
+  guard !(self.phase is WsSubmitting(_)) else { self }
   match self.kind {
     ResetWorktree(project~, workspace~, hard~, ..) =>
       {
@@ -212,7 +214,7 @@ pub fn WorkspaceDialogState::with_hard(
   self : WorkspaceDialogState,
   hard : Bool,
 ) -> WorkspaceDialogState {
-  guard !(self.phase is WsSubmitting) else { self }
+  guard !(self.phase is WsSubmitting(_)) else { self }
   match self.kind {
     ResetWorktree(project~, workspace~, target~, ..) =>
       {
@@ -229,7 +231,7 @@ pub fn WorkspaceDialogState::with_force(
   self : WorkspaceDialogState,
   force : Bool,
 ) -> WorkspaceDialogState {
-  guard !(self.phase is WsSubmitting) else { self }
+  guard !(self.phase is WsSubmitting(_)) else { self }
   match self.kind {
     DeleteWorktree(project~, workspace~, ..) =>
       { kind: DeleteWorktree(project~, workspace~, force~), phase: WsEditing, }
@@ -238,11 +240,12 @@ pub fn WorkspaceDialogState::with_force(
 }
 
 ///|
-/// Transitions the dialog to `WsSubmitting`.
+/// Transitions the dialog to `WsSubmitting(request_id)`.
 pub fn WorkspaceDialogState::submitting(
   self : WorkspaceDialogState,
+  request_id~ : Int64 = 0L,
 ) -> WorkspaceDialogState {
-  { ..self, phase: WsSubmitting, }
+  { ..self, phase: WsSubmitting(request_id), }
 }
 
 ///|
@@ -259,6 +262,7 @@ pub fn WorkspaceDialogState::refused(
 /// or returns a plain-English refusal message if required inputs are missing.
 pub fn WorkspaceDialogState::build_call(
   self : WorkspaceDialogState,
+  request_id~ : Int64 = 0L,
 ) -> Result[ServerCall, String] {
   match self.kind {
     CreateWorktree(project~, path~, branch~, start_point~) => {
@@ -277,7 +281,7 @@ pub fn WorkspaceDialogState::build_call(
         Some(clean_start)
       }
       Ok(
-        CreateWorkspace({
+        CreateWorkspace(request_id, {
           project: project.id,
           path: clean_path,
           branch: clean_branch,
@@ -291,7 +295,7 @@ pub fn WorkspaceDialogState::build_call(
         return Err("Enter a new branch name.")
       }
       Ok(
-        RenameWorkspace({
+        RenameWorkspace(request_id, {
           workspace: { project: project.id, workspace: workspace.id, },
           new_branch: clean_branch,
         }),
@@ -305,7 +309,7 @@ pub fn WorkspaceDialogState::build_call(
         Some(clean_target)
       }
       Ok(
-        ResetWorkspace({
+        ResetWorkspace(request_id, {
           workspace: { project: project.id, workspace: workspace.id, },
           target: target_opt,
           hard,
@@ -314,7 +318,7 @@ pub fn WorkspaceDialogState::build_call(
     }
     DeleteWorktree(project~, workspace~, force~) =>
       Ok(
-        DeleteWorkspace({
+        DeleteWorkspace(request_id, {
           workspace: { project: project.id, workspace: workspace.id, },
           force,
         }),

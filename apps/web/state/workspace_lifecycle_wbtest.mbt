@@ -98,7 +98,8 @@ test "CreateWorktree preserves draft inputs on server refusal and opens new work
   view.send(WorkspaceDialogStartPointTyped("main"))
   view.send(WorkspaceDialogSubmitted)
   assert_true(
-    view.model.dialog is WorkspaceLifecycleDialog({ phase: WsSubmitting, .. }),
+    view.model.dialog
+    is WorkspaceLifecycleDialog({ phase: WsSubmitting(_), .. }),
   )
   assert_true(view.waiting().contains("app:create_workspace"))
 
@@ -227,4 +228,55 @@ test "sidebar hover popover tracks hovered target and clears on Escape or dialog
   view.send(SidebarHoverShown(pop))
   view.send(ActionChosen(AddProject))
   assert_eq(view.model.sidebar_hover, None)
+}
+
+///|
+test "stale workspace mutation reply or refusal does not close or corrupt a newly opened dialog" {
+  let git_proj = git_project(2, "/code/payments")
+  let main_ws = git_ws(1, "payments", "/code/payments", "main")
+  let peer_ws = git_ws(2, "payments-peer", "/code/payments-peer", "feat/peer")
+  let ws_set = try! @app.WorkspaceSet([main_ws, peer_ws], default_id=main_ws.id)
+  let view = TestView()
+  view.send(ConnectionChanged(Connected))
+  view.send(ProjectsListed([git_proj]))
+  view.send(HashChanged(ProjectRoute(git_proj.id)))
+  view.reply("open_project", git_proj)
+  view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(ws_set))
+
+  // Submit a CreateWorktree dialog, cancel it while in flight, then open a RenameBranch dialog.
+  view.send(ActionChosen(CreateWorkspaceAction(git_proj)))
+  view.send(WorkspaceDialogPathTyped("/code/payments-slow"))
+  view.send(WorkspaceDialogBranchTyped("feat/slow"))
+  view.send(WorkspaceDialogSubmitted)
+  assert_true(view.waiting().contains("app:create_workspace"))
+  view.send(DialogClosed(WorkspaceLifecycleElement))
+  view.send(ActionChosen(RenameWorkspaceAction(git_proj, peer_ws)))
+  let expected_rename = view.model.dialog
+  assert_true(
+    expected_rename
+    is WorkspaceLifecycleDialog({ kind: RenameBranch(..), phase: WsEditing, }),
+  )
+
+  // Stale failure from the cancelled create_workspace must NOT corrupt the open Rename dialog.
+  view.refuse("create_workspace", "Slow create failed")
+  assert_eq(view.model.dialog, expected_rename)
+  assert_eq(view.model.notice, Some("Slow create failed"))
+
+  // Submit another create, cancel it, open Reset dialog; stale success reconciles workspaces without closing Reset.
+  view.send(DialogClosed(WorkspaceLifecycleElement))
+  view.send(ActionChosen(CreateWorkspaceAction(git_proj)))
+  view.send(WorkspaceDialogPathTyped("/code/payments-slow2"))
+  view.send(WorkspaceDialogBranchTyped("feat/slow2"))
+  view.send(WorkspaceDialogSubmitted)
+  view.send(DialogClosed(WorkspaceLifecycleElement))
+  view.send(ActionChosen(ResetWorkspaceAction(git_proj, peer_ws)))
+  let expected_reset = view.model.dialog
+  view.reply("create_workspace", @app.WorkspaceMutation::{
+    project: git_proj.id,
+    workspace: Some(peer_ws.id),
+    action: "create",
+    detail: "Created slow2",
+    workspaces: @app.ProjectWorkspaces::Populated(ws_set),
+  })
+  assert_eq(view.model.dialog, expected_reset)
 }

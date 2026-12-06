@@ -979,7 +979,7 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
           match code % 10U {
             0U => {
               let next = st.with_path(text)
-              if prev.phase is WsSubmitting {
+              if prev.phase is WsSubmitting(_) {
                 s
                 .expect(
                   next == prev,
@@ -991,7 +991,7 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
             }
             1U => {
               let next = st.with_branch(text)
-              if prev.phase is WsSubmitting {
+              if prev.phase is WsSubmitting(_) {
                 s
                 .expect(
                   next == prev,
@@ -1003,7 +1003,7 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
             }
             2U => {
               let next = st.with_start_point(text)
-              if prev.phase is WsSubmitting {
+              if prev.phase is WsSubmitting(_) {
                 s
                 .expect(
                   next == prev,
@@ -1015,7 +1015,7 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
             }
             3U => {
               let next = st.with_new_branch(text)
-              if prev.phase is WsSubmitting {
+              if prev.phase is WsSubmitting(_) {
                 s
                 .expect(
                   next == prev,
@@ -1027,7 +1027,7 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
             }
             4U => {
               let next = st.with_target(text)
-              if prev.phase is WsSubmitting {
+              if prev.phase is WsSubmitting(_) {
                 s
                 .expect(
                   next == prev,
@@ -1039,7 +1039,7 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
             }
             5U => {
               let next = st.with_hard(flag)
-              if prev.phase is WsSubmitting {
+              if prev.phase is WsSubmitting(_) {
                 s
                 .expect(
                   next == prev,
@@ -1051,7 +1051,7 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
             }
             6U => {
               let next = st.with_force(flag)
-              if prev.phase is WsSubmitting {
+              if prev.phase is WsSubmitting(_) {
                 s
                 .expect(
                   next == prev,
@@ -1074,7 +1074,8 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
             }
             _ =>
               match (st.kind, st.build_call()) {
-                (CreateWorktree(path~, branch~, ..), Ok(CreateWorkspace(req))) =>
+                (CreateWorktree(path~, branch~, ..), Ok(CreateWorkspace(_, req))
+                ) =>
                   s
                   .expect(
                     !req.path.is_empty() &&
@@ -1091,7 +1092,7 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
                     label="CreateWorktree rejects only empty path or branch",
                   )
                   .to_be_true()
-                (RenameBranch(new_branch~, ..), Ok(RenameWorkspace(req))) =>
+                (RenameBranch(new_branch~, ..), Ok(RenameWorkspace(_, req))) =>
                   s
                   .expect(
                     !req.new_branch.is_empty() &&
@@ -1106,11 +1107,11 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
                     label="RenameBranch rejects only empty branch",
                   )
                   .to_be_true()
-                (ResetWorktree(hard~, ..), Ok(ResetWorkspace(req))) =>
+                (ResetWorktree(hard~, ..), Ok(ResetWorkspace(_, req))) =>
                   s
                   .expect(req.hard, label="ResetWorktree preserves hard flag")
                   .to_equal(hard)
-                (DeleteWorktree(force~, ..), Ok(DeleteWorkspace(req))) =>
+                (DeleteWorktree(force~, ..), Ok(DeleteWorkspace(_, req))) =>
                   s
                   .expect(
                     req.force,

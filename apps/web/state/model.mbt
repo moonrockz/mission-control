@@ -466,6 +466,8 @@ pub struct Model {
   diagnostics : DiagnosticsState
   /// Active viewport-positioned hover detail popover for a primary sidebar card.
   sidebar_hover : SidebarHoverPopover?
+  /// Monotonic correlation ID for in-flight workspace lifecycle dialog RPCs.
+  next_mutation_id : Int64
 }
 
 ///|
@@ -560,6 +562,7 @@ pub fn Model::Model(
     mockups: [],
     diagnostics: DiagnosticsState::initial(),
     sidebar_hover: None,
+    next_mutation_id: 1L,
   }
 }
 
@@ -1487,9 +1490,9 @@ pub(all) enum Msg {
   /// Submits the open workspace lifecycle modal dialog.
   WorkspaceDialogSubmitted
   /// The server completed a workspace lifecycle mutation (`create`, `rename`, `reset`, `delete`).
-  WorkspaceMutated(@app.WorkspaceMutation)
+  WorkspaceMutated(Int64, @app.WorkspaceMutation)
   /// The server refused a workspace lifecycle mutation.
-  WorkspaceMutationFailed(String)
+  WorkspaceMutationFailed(Int64, String)
   /// Displays the floating primary sidebar card detail popover at measured viewport coords.
   SidebarHoverShown(SidebarHoverPopover)
   /// Dismisses the floating primary sidebar card detail popover.
@@ -1519,10 +1522,10 @@ pub(all) enum ServerCall {
   ReadActivity
   StopInstance(@app.InstanceName)
   LaunchInstanceLink(@app.InstanceName)
-  CreateWorkspace(@app.CreateWorkspace)
-  RenameWorkspace(@app.RenameWorkspace)
-  ResetWorkspace(@app.ResetWorkspace)
-  DeleteWorkspace(@app.DeleteWorkspace)
+  CreateWorkspace(Int64, @app.CreateWorkspace)
+  RenameWorkspace(Int64, @app.RenameWorkspace)
+  ResetWorkspace(Int64, @app.ResetWorkspace)
+  DeleteWorkspace(Int64, @app.DeleteWorkspace)
   Stop
 }
 
@@ -2711,7 +2714,7 @@ fn record_client_diagnostic(
       rec(ClientAction, Error, "rpc.add_dictionary_concept", err, false)
     DiagnosticsFailed(err) =>
       rec(ClientAction, Error, "rpc.list_diagnostics", err, false)
-    WorkspaceMutated(mutation) =>
+    WorkspaceMutated(_, mutation) =>
       rec(
         ClientAction,
         Info,
@@ -2719,7 +2722,7 @@ fn record_client_diagnostic(
         mutation.detail,
         true,
       )
-    WorkspaceMutationFailed(err) =>
+    WorkspaceMutationFailed(_, err) =>
       rec(ClientAction, Error, "rpc.workspace_lifecycle", err, false)
     ReconnectOpened =>
       rec(
@@ -4638,7 +4641,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     WorkspaceDialogSubmitted =>
       match model.dialog {
         WorkspaceLifecycleDialog(state) => {
-          guard !(state.phase is WsSubmitting) && model.connection is Connected else {
+          guard !(state.phase is WsSubmitting(_)) &&
+            model.connection is Connected else {
             return (model, [])
           }
           if state.kind is DeleteWorktree(project~, workspace~, ..) &&
@@ -4655,12 +4659,16 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
               [],
             )
           }
-          match state.build_call() {
+          let req_id = model.next_mutation_id
+          match state.build_call(request_id=req_id) {
             Ok(call) =>
               (
                 {
                   ..model,
-                  dialog: WorkspaceLifecycleDialog(state.submitting()),
+                  next_mutation_id: req_id + 1L,
+                  dialog: WorkspaceLifecycleDialog(
+                    state.submitting(request_id=req_id),
+                  ),
                 },
                 [Call(call)],
               )
@@ -4676,10 +4684,15 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         }
         _ => (model, [])
       }
-    WorkspaceMutated(mutation) => {
-      let (base, close_effects) = match model.dialog {
-        WorkspaceLifecycleDialog(_) => model.close_dialog()
-        _ => (model, [])
+    WorkspaceMutated(req_id, mutation) => {
+      let matched_dialog = match model.dialog {
+        WorkspaceLifecycleDialog(state) => state.phase == WsSubmitting(req_id)
+        _ => false
+      }
+      let (base, close_effects) = if matched_dialog {
+        model.close_dialog()
+      } else {
+        (model, [])
       }
       let (reconciled, ws_effects) = base.apply_workspaces(
         mutation.project,
@@ -4687,7 +4700,9 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       )
       let effects : Array[Effect] = [..close_effects, ..ws_effects]
       let mut final_model = reconciled
-      if mutation.action == "create" && mutation.workspace is Some(new_ws) {
+      if matched_dialog &&
+        mutation.action == "create" &&
+        mutation.workspace is Some(new_ws) {
         let (opened, open_effects) = final_model.show_workspace(
           mutation.project,
           new_ws,
@@ -4708,9 +4723,9 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
       (final_model, effects)
     }
-    WorkspaceMutationFailed(message) =>
+    WorkspaceMutationFailed(req_id, message) =>
       match model.dialog {
-        WorkspaceLifecycleDialog(state) =>
+        WorkspaceLifecycleDialog(state) if state.phase == WsSubmitting(req_id) =>
           (
             {
               ..model,

@@ -155,33 +155,41 @@ pub fn start_server_call(
           send(@state.InstanceLaunchFailed(instance, failure_text(error)))
         },
       )
-    CreateWorkspace(req) =>
+    CreateWorkspace(req_id, req) =>
       client.invoke_with_callbacks(
         @app.create_workspace,
         req,
-        mutation => send(@state.WorkspaceMutated(mutation)),
-        error => send(@state.WorkspaceMutationFailed(failure_text(error))),
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
       )
-    RenameWorkspace(req) =>
+    RenameWorkspace(req_id, req) =>
       client.invoke_with_callbacks(
         @app.rename_workspace,
         req,
-        mutation => send(@state.WorkspaceMutated(mutation)),
-        error => send(@state.WorkspaceMutationFailed(failure_text(error))),
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
       )
-    ResetWorkspace(req) =>
+    ResetWorkspace(req_id, req) =>
       client.invoke_with_callbacks(
         @app.reset_workspace,
         req,
-        mutation => send(@state.WorkspaceMutated(mutation)),
-        error => send(@state.WorkspaceMutationFailed(failure_text(error))),
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
       )
-    DeleteWorkspace(req) =>
+    DeleteWorkspace(req_id, req) =>
       client.invoke_with_callbacks(
         @app.delete_workspace,
         req,
-        mutation => send(@state.WorkspaceMutated(mutation)),
-        error => send(@state.WorkspaceMutationFailed(failure_text(error))),
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
       )
     Stop =>
       client.invoke_with_callbacks(
