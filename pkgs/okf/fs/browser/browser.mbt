@@ -76,9 +76,17 @@ extern "js" fn browser_call(
   #|       case "writeText":
   #|       case "writeBytes": {
   #|         const fh = await (await dirOf(parent(), true)).getFileHandle(name(), { create: true });
+  #|         // The text as UTF-8, so the size of the content is known.
+  #|         const data = op === "writeText" ? new TextEncoder().encode(text) : bytes;
   #|         const w = await fh.createWritable();
-  #|         await w.write(op === "writeText" ? text : bytes);
+  #|         await w.write(data);
   #|         await w.close();
+  #|         // The presence of createWritable() does not show that it works. A
+  #|         // browser can close the stream with no error and keep no content.
+  #|         const kept = (await fh.getFile()).size;
+  #|         if (kept !== data.length) {
+  #|           return { ok: false, code: "", message: "createWritable() kept " + kept + " of " + data.length + " bytes of the content" };
+  #|         }
   #|         return { ok: true, value: null };
   #|       }
   #|       case "delete": {
@@ -322,7 +330,9 @@ pub async fn pick_directory() -> DirectoryHandle raise @provider.StoreError {
 pub(all) enum WriteMethod {
   /// `createWritable()` when the browser has it, and the worker otherwise.
   Auto
-  /// `FileSystemFileHandle.createWritable()` on the page.
+  /// `FileSystemFileHandle.createWritable()` on the page. After each write,
+  /// the store compares the size of the file with the size of the content,
+  /// and raises `Failed` when they are different.
   Writable
   /// A dedicated worker that writes with `createSyncAccessHandle()`. It needs
   /// a store on the origin private file system.

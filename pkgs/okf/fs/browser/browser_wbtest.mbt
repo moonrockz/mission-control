@@ -114,3 +114,84 @@ async test "worker writes report a permission error for a read-only handle" {
   assert_eq(denied, Some(@provider.PermissionDenied(FileAt(path))))
   assert_eq(store.list(@okf.StoreDir::root()).length(), 0)
 }
+
+///|
+/// The error of a write of `text` to `path`, or `None` for a write that
+/// succeeds.
+async fn write_error(
+  store : BrowserStore,
+  path : @okf.StorePath,
+  text : String,
+) -> @provider.StoreError? {
+  try store.write_text(path, text) catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+async test "a createWritable write that the file does not keep is a store error" {
+  // The caller selected the method, or automatic selection chose it because
+  // the browser has it.
+  for writes in [WriteMethod::Writable, WriteMethod::Auto] {
+    let handle = memory_directory_handle(stream=LosesContent)
+    let store = BrowserStore(handle, writes~)
+    let path = @okf.StorePath("kb/a.md")
+    guard write_error(store, path, "# A") is Some(Failed(at, message)) else {
+      fail("the store did not report the lost content")
+    }
+    assert_eq(at, FileAt(path))
+    assert_true(message.contains("createWritable()"))
+    assert_true(message.contains("0 of 3 bytes"))
+    // The store does not change its write method.
+    assert_eq(stand_in_writes(handle), [WritableWrite])
+  }
+}
+
+///|
+async test "a lost write of bytes is a store error" {
+  let store = BrowserStore(memory_directory_handle(stream=LosesContent))
+  let path = @okf.StorePath("a.bin")
+  let failed = try store.write_bytes(path, b"") catch {
+    Failed(at, message) =>
+      at == FileAt(path) && message.contains("0 of 2 bytes")
+    _ => false
+  } noraise {
+    _ => false
+  }
+  assert_true(failed)
+}
+
+///|
+async test "a lost write to a picked directory is a store error" {
+  let handle = memory_directory_handle(kind=Picked, stream=LosesContent)
+  let store = BrowserStore(handle)
+  let path = @okf.StorePath("a.md")
+  guard write_error(store, path, "# A") is Some(Failed(at, message)) else {
+    fail("the store did not report the lost content")
+  }
+  assert_eq(at, FileAt(path))
+  assert_true(message.contains("0 of 3 bytes"))
+}
+
+///|
+async test "an empty write succeeds, because the file has the size of the content" {
+  let handle = memory_directory_handle(stream=LosesContent)
+  let store = BrowserStore(handle)
+  let path = @okf.StorePath("a.md")
+  store.write_text(path, "")
+  assert_eq(store.read_text(path), "")
+  assert_eq(stand_in_writes(handle), [WritableWrite])
+}
+
+///|
+async test "createWritable keeps a text whose UTF-8 size is not its length" {
+  let handle = memory_directory_handle()
+  let store = BrowserStore(handle)
+  let path = @okf.StorePath("a.md")
+  let text = "é — 😀 \u{10FFFF}"
+  store.write_text(path, text)
+  assert_eq(store.read_text(path), text)
+  assert_eq(stand_in_writes(handle), [WritableWrite])
+}
