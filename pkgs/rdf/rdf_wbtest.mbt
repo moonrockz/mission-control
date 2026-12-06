@@ -66,6 +66,29 @@ test "Turtle and JSON-LD round-trip SKOS concepts with SHACL constraints" {
 }
 
 ///|
+test "serialize_turtle writes a full IRI for a local name that Turtle does not allow" {
+  // PN_LOCAL cannot start with `-`. It can start with a digit, and it can
+  // have `-` after the first character.
+  let ds = parse_rdf(
+    (
+      #|<http://www.w3.org/2004/02/skos/core#-legacy> <http://www.w3.org/2004/02/skos/core#note> "a" .
+      #|<http://www.w3.org/2004/02/skos/core#1st> <http://www.w3.org/2004/02/skos/core#a-b> "b" .
+    ),
+    RdfFormat::NTriples,
+  )
+  let ttl = serialize_turtle(ds.triples_in(DefaultGraph))
+  @expect.expect_all(s => {
+    s.expect(parse_turtle(ttl)).to_equal(ds)
+    s.expect(ttl.contains("skos:-legacy")).to_equal(false)
+    s
+    .expect(ttl.contains("<http://www.w3.org/2004/02/skos/core#-legacy>"))
+    .to_equal(true)
+    s.expect(ttl.contains("skos:1st")).to_equal(true)
+    s.expect(ttl.contains("skos:a-b")).to_equal(true)
+  })
+}
+
+///|
 test "parse_turtle reports undeclared prefix with 1-based line number" {
   let err_line : Int32? = try {
     ignore(parse_turtle("\nunknown:Foo a skos:Concept .\n"))

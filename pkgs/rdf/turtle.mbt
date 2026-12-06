@@ -36,7 +36,9 @@ fn escape_turtle_string(text : String) -> String {
 
 ///|
 fn is_pn_local_safe(local_part : String) -> Bool {
-  if local_part.is_empty() {
+  // PN_LOCAL of Turtle 1.1 cannot start with `-`. The serializer then writes
+  // the full IRI.
+  if local_part.is_empty() || local_part.has_prefix("-") {
     return false
   }
   for ch in local_part {
