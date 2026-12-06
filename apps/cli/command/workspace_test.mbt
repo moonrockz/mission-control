@@ -418,7 +418,7 @@ fn bundle_sources() -> @app.WorkspaceSources {
       DiscoveryLimitReached(
         strategy=@app.StrategyId::okf_scan(),
         container=Workspace,
-        limit=8192,
+        limit=Folders(8192),
       ),
     ],
   }
@@ -471,6 +471,70 @@ async test "workspace sources writes no malformed JSONL record for bundles and n
   assert_true(lines[0].contains("\"status\":\"unavailable\""))
   assert_true(lines[1].contains("\"kind\":\"invalid_bundle_entry\""))
   assert_true(lines[2].contains("\"kind\":\"discovery_limit_reached\""))
+  assert_true(lines[2].contains("\"limit\":8192"), msg=lines[2])
+  assert_true(lines[2].contains("\"limit_kind\":\"folders\""), msg=lines[2])
+}
+
+///|
+async test "workspace sources names the limit and the container of a discovery problem" {
+  let (proj, workspaces) = sample_git_project()
+  let base = sample_workspace_sources()
+  let org_kb = @app.BundleContainer::Mount(
+    @app.SourceId("urn:mc:src:org-kb-22222222") catch {
+      _ => panic()
+    },
+  )
+  let gone = @app.BundleContainer::Mount(
+    @app.SourceId("urn:mc:src:gone-44444444") catch {
+      _ => panic()
+    },
+  )
+  let ws_sources = {
+    ..base,
+    problems: [
+      DiscoveryLimitReached(
+        strategy=@app.StrategyId::okf_scan(),
+        container=Workspace,
+        limit=Folders(8192),
+      ),
+      DiscoveryLimitReached(
+        strategy=@app.StrategyId::okf_scan(),
+        container=org_kb,
+        limit=Depth(32),
+      ),
+      DiscoveryLimitReached(
+        strategy=@app.StrategyId::legacy(),
+        container=gone,
+        limit=Names(64),
+      ),
+      DiscoveryScopeUnreadable(
+        strategy=@app.StrategyId::okf_scan(),
+        container=Workspace,
+        reason="denied",
+      ),
+      DiscoveryScopeUnreadable(
+        strategy=@app.StrategyId::legacy(),
+        container=org_kb,
+        reason="timed out",
+      ),
+    ],
+  }
+  let sources : Map[String, @app.WorkspaceSources] = Map([
+    (ws_sources.workspace.to_string(), ws_sources),
+  ])
+  let outcome = @command.execute(
+    ["workspace", "sources"],
+    launcher(projects=[proj], workspaces~, sources~).host(
+      working_dir="/code/payments",
+    ),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_eq(stderr(outcome), [
+    "Problem: discovery strategy 'okf-scan' reached its folder limit of 8192 in the workspace",
+    "Problem: discovery strategy 'okf-scan' reached its depth limit of 32 in mount org-kb",
+    "Problem: discovery strategy 'legacy' reached its limit of 64 top-level names in mount urn:mc:src:gone-44444444",
+    "Problem: discovery strategy 'okf-scan' cannot read the workspace: denied", "Problem: discovery strategy 'legacy' cannot read mount org-kb: timed out",
+  ])
 }
 
 ///|

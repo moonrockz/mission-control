@@ -148,6 +148,7 @@ Feature: Bundle discovery
     And composed problems include "discovery_limit_reached" naming "okf-scan"
     And composed problems include "discovery_limit_reached" naming "workspace"
     And composed problems include "discovery_limit_reached" naming "8192"
+    And composed problems include "discovery_limit_reached" naming "folders"
 
   Scenario: Stable bundle identifier
     Given a workspace folder "/code/payments"

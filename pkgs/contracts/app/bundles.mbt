@@ -303,6 +303,48 @@ pub impl @json.FromJson for BundleSource with fn from_json(json, path) {
 }
 
 ///|
+/// A limit that stops a discovery strategy, with its value.
+#derive(Eq, Debug)
+pub(all) enum DiscoveryLimit {
+  /// The most folders that a strategy visits in one container.
+  Folders(Int32)
+  /// The deepest folder level that a strategy enters.
+  Depth(Int32)
+  /// The most top-level names that a strategy checks.
+  Names(Int32)
+}
+
+///|
+/// The value of the limit.
+pub fn DiscoveryLimit::value(self : DiscoveryLimit) -> Int32 {
+  match self {
+    Folders(value) | Depth(value) | Names(value) => value
+  }
+}
+
+///|
+/// The wire name of the kind of the limit: `folders`, `depth` or `names`.
+pub fn DiscoveryLimit::kind_name(self : DiscoveryLimit) -> String {
+  match self {
+    Folders(_) => "folders"
+    Depth(_) => "depth"
+    Names(_) => "names"
+  }
+}
+
+///|
+/// Makes a limit from the wire name of its kind and its value. Gives `None`
+/// for a kind that is not known.
+pub fn DiscoveryLimit::of_kind(kind : String, value : Int32) -> DiscoveryLimit? {
+  match kind {
+    "folders" => Some(Folders(value))
+    "depth" => Some(Depth(value))
+    "names" => Some(Names(value))
+    _ => None
+  }
+}
+
+///|
 pub extend StrategyIdRule with Eq::{not_equal, equal}
 
 ///|
@@ -406,3 +448,9 @@ pub extend BundleSource with ToJson::{to_json}
 
 ///|
 pub extend BundleSource with @json.FromJson::{from_json}
+
+///|
+pub extend DiscoveryLimit with Eq::{not_equal, equal}
+
+///|
+pub extend DiscoveryLimit with @debug.Debug::{to_repr}

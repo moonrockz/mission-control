@@ -208,10 +208,7 @@ test "legacy stops at 64 folders" {
   assert_eq(keys[0], "f00")
   assert_eq(keys[63], "f63")
   assert_eq(result.problems.length(), 1)
-  guard result.problems[0] is LimitReached(limit~) else {
-    fail("expected LimitReached")
-  }
-  assert_eq(limit, 64)
+  assert_eq(result.problems[0], LimitReached(limit=Names(64)))
 }
 
 ///|
@@ -417,7 +414,7 @@ test "okf-scan keeps candidates when the folder limit is reached" {
     on_read=read,
   )
   assert_eq(candidate_keys(result), ["a"])
-  assert_eq(result.problems, [LimitReached(limit=8192)])
+  assert_eq(result.problems, [LimitReached(limit=Folders(8192))])
 }
 
 ///|
@@ -437,7 +434,7 @@ test "okf-scan reports the depth limit once" {
     on_read=read,
   )
   assert_eq(result.candidates.length(), 0)
-  assert_eq(result.problems, [LimitReached(limit=32)])
+  assert_eq(result.problems, [LimitReached(limit=Depth(32))])
 }
 
 ///|
@@ -663,7 +660,10 @@ impl @core.BundleDiscoveryStrategy for LimitedStrategy with fn discover(_, _) {
   }
   Done({
     candidates: [{ location, }],
-    problems: [LimitReached(limit=8192), ScopeUnreadable(reason="denied")],
+    problems: [
+      LimitReached(limit=Folders(8192)),
+      ScopeUnreadable(reason="denied"),
+    ],
   })
 }
 
@@ -698,7 +698,7 @@ test "discovery problems keep found bundles" {
     DiscoveryLimitReached(
       strategy=@app.StrategyId::okf_scan(),
       container=Workspace,
-      limit=8192,
+      limit=Folders(8192),
     ),
     DiscoveryScopeUnreadable(
       strategy=@app.StrategyId::okf_scan(),

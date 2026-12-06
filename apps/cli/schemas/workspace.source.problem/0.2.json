@@ -71,10 +71,42 @@
       "x-since": "0.2.0"
     },
     "limit": {
-      "description": "The limit that a discovery strategy reached, as a number of folders.",
+      "description": "The value of the limit that a discovery strategy reached. limit_kind gives its unit.",
       "type": "integer",
       "minimum": 0,
       "x-since": "0.2.0"
+    },
+    "limit_kind": {
+      "description": "The kind of the limit that a discovery strategy reached: folders (the number of folders that it visits in one container), depth (the deepest folder level that it enters) or names (the number of top-level names that it checks).",
+      "type": "string",
+      "enum": [
+        "folders",
+        "depth",
+        "names"
+      ],
+      "x-since": "0.2.0"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "discovery_limit_reached"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "strategy",
+          "container",
+          "limit",
+          "limit_kind"
+        ]
+      }
+    }
+  ]
 }

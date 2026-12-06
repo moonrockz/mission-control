@@ -576,7 +576,45 @@ fn source_row(source : @app.WorkspaceSource) -> Array[String] {
 }
 
 ///|
-fn source_problem_text(problem : @app.SourceProblem) -> String {
+/// The limit of a discovery problem, such as `its depth limit of 32`.
+fn discovery_limit_text(limit : @app.DiscoveryLimit) -> String {
+  match limit {
+    Folders(value) => "its folder limit of \{value}"
+    Depth(value) => "its depth limit of \{value}"
+    Names(value) => "its limit of \{value} top-level names"
+  }
+}
+
+///|
+/// The container of a discovery problem: `the workspace`, or `mount` and the
+/// name of the mount. The text has the mount identifier when `sources` has no
+/// mount with that identifier.
+fn discovery_container_text(
+  container : @app.BundleContainer,
+  sources : ReadOnlyArray[@app.WorkspaceSource],
+) -> String {
+  match container {
+    Workspace => "the workspace"
+    Mount(id) => {
+      for source in sources {
+        match source {
+          Mounted(Resolved(mount)) if mount.id == id =>
+            return "mount \{mount.name.to_string()}"
+          Mounted(Refused(mount)) if mount.id == id =>
+            return "mount \{mount.name.to_string()}"
+          _ => ()
+        }
+      }
+      "mount \{id.to_string()}"
+    }
+  }
+}
+
+///|
+fn source_problem_text(
+  problem : @app.SourceProblem,
+  sources : ReadOnlyArray[@app.WorkspaceSource],
+) -> String {
   match problem {
     ConfigReadFailed(origin~, reason~) =>
       "Problem: cannot read \{origin}: \{reason}"
@@ -590,10 +628,14 @@ fn source_problem_text(problem : @app.SourceProblem) -> String {
       "Problem: invalid bundle entry '\{name}' in \{origin}: \{reason}"
     InvalidDiscoverySetting(origin~, key~, reason~) =>
       "Problem: invalid discovery setting '\{key}' in \{origin}: \{reason}"
-    DiscoveryLimitReached(strategy~, limit~, ..) =>
-      "Problem: discovery strategy '\{strategy}' reached its limit of \{limit}"
-    DiscoveryScopeUnreadable(strategy~, reason~, ..) =>
-      "Problem: discovery strategy '\{strategy}' cannot read a scope: \{reason}"
+    DiscoveryLimitReached(strategy~, container~, limit~) => {
+      let scope_text = discovery_container_text(container, sources)
+      "Problem: discovery strategy '\{strategy}' reached \{discovery_limit_text(limit)} in \{scope_text}"
+    }
+    DiscoveryScopeUnreadable(strategy~, container~, reason~) => {
+      let scope_text = discovery_container_text(container, sources)
+      "Problem: discovery strategy '\{strategy}' cannot read \{scope_text}: \{reason}"
+    }
   }
 }
 
@@ -631,7 +673,7 @@ async fn workspace_sources(
   for problem in reply.problems {
     command.writer.stderr_record(
       WorkspaceSourceProblem({ workspace: reply.workspace, problem, }),
-      source_problem_text(problem),
+      source_problem_text(problem, reply.sources),
     )
   }
   command.writer.done(ExitCode::success())

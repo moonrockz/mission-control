@@ -331,7 +331,8 @@ pub fn Record::payload(self : Record) -> Json {
           fields["kind"] = Json::string("discovery_limit_reached")
           fields["strategy"] = Json::string(strategy.to_string())
           fields["container"] = container_json(container)
-          fields["limit"] = int_json(limit)
+          fields["limit"] = int_json(limit.value())
+          fields["limit_kind"] = Json::string(limit.kind_name())
         }
         DiscoveryScopeUnreadable(strategy~, container~, reason~) => {
           fields["kind"] = Json::string("discovery_scope_unreadable")

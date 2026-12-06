@@ -787,12 +787,21 @@ fn decode_record(
             key=f.text("key"),
             reason=f.text("reason"),
           )
-        "discovery_limit_reached" =>
+        "discovery_limit_reached" => {
+          let kind = f.text("limit_kind")
+          guard @app.DiscoveryLimit::of_kind(kind, f.int("limit"))
+            is Some(limit) else {
+            raise f.fail(
+              "limit_kind",
+              "`\{kind}` is not folders, depth or names",
+            )
+          }
           DiscoveryLimitReached(
             strategy=f.strategy_id("strategy", f.text("strategy")),
             container=f.bundle_container("container"),
-            limit=f.int("limit"),
+            limit~,
           )
+        }
         "discovery_scope_unreadable" =>
           DiscoveryScopeUnreadable(
             strategy=f.strategy_id("strategy", f.text("strategy")),

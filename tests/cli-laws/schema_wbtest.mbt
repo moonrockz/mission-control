@@ -71,12 +71,48 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
       }
     }
   }
+  // A rule of `allOf` with `if` and `then` adds the required keys of `then`
+  // when each `const` of `if` holds.
+  if value is Object(fields) && s.get("allOf") is Some(Array(rules)) {
+    for rule in rules {
+      guard rule is Object(r) &&
+        r.get("if") is Some(condition) &&
+        r.get("then") is Some(Object(then)) &&
+        then.get("required") is Some(Array(required)) else {
+        continue
+      }
+      if condition_holds(condition, fields) {
+        for key in required {
+          if key is String(k) && !fields.contains(k) {
+            out.push("\{at}: \{k} is missing")
+          }
+        }
+      }
+    }
+  }
   if value is Array(items) && s.get("items") is Some(item_schema) {
     for i, item in items {
       out.append(schema_problems(item_schema, item, "\{at}[\{i}]"))
     }
   }
   out
+}
+
+///|
+/// True when each property of `condition` with a `const` has that value in `fields`.
+fn condition_holds(condition : Json, fields : Map[String, Json]) -> Bool {
+  guard condition is Object(c) &&
+    c.get("properties") is Some(Object(properties)) else {
+    return false
+  }
+  for key, property in properties {
+    if property is Object(p) &&
+      p.get("const") is Some(expected) &&
+      fields.get(key) != Some(expected) {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -121,6 +157,25 @@ test "law: every written record matches the schema of its type" {
     max_shrinks=200,
     seed=3005,
   )
+}
+
+///|
+test "the schema check finds a discovery limit without its kind" {
+  let schema = schema_of(WorkspaceSourceProblemType)
+  let wrong = @json.parse(
+    (
+      #|{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32}
+    ),
+  )
+  assert_eq(schema_problems(schema, wrong, "problem"), [
+    "problem: limit_kind is missing",
+  ])
+  let other = @json.parse(
+    (
+      #|{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"config_too_large","origin":"/code/mission-control.toml"}
+    ),
+  )
+  assert_eq(schema_problems(schema, other, "problem"), [])
 }
 
 ///|
@@ -345,7 +400,17 @@ test "every workspace.source and workspace.source.problem variant matches its 0.
     DiscoveryLimitReached(
       strategy=@app.StrategyId::okf_scan(),
       container=Workspace,
-      limit=8192,
+      limit=Folders(8192),
+    ),
+    DiscoveryLimitReached(
+      strategy=@app.StrategyId::okf_scan(),
+      container=Mount(@app.SourceId("urn:mc:src:org-kb-0a1b2c3d")),
+      limit=Depth(32),
+    ),
+    DiscoveryLimitReached(
+      strategy=@app.StrategyId::legacy(),
+      container=Workspace,
+      limit=Names(64),
     ),
     DiscoveryScopeUnreadable(
       strategy=@app.StrategyId::legacy(),

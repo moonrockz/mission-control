@@ -796,7 +796,45 @@ fn trust_tier_label(tier : @app.TrustTier) -> String {
 }
 
 ///|
-fn source_problem_summary(problem : @app.SourceProblem) -> (String, String) {
+/// The limit of a discovery problem, such as `its depth limit of 32`.
+fn discovery_limit_text(limit : @app.DiscoveryLimit) -> String {
+  match limit {
+    Folders(value) => "its folder limit of \{value}"
+    Depth(value) => "its depth limit of \{value}"
+    Names(value) => "its limit of \{value} top-level names"
+  }
+}
+
+///|
+/// The container of a discovery problem: `the workspace`, or `mount` and the
+/// name of the mount. The text has the mount identifier when `sources` has no
+/// mount with that identifier.
+fn discovery_container_text(
+  container : @app.BundleContainer,
+  sources : ReadOnlyArray[@app.WorkspaceSource],
+) -> String {
+  match container {
+    Workspace => "the workspace"
+    Mount(id) => {
+      for source in sources {
+        match source {
+          Mounted(Resolved(mount)) if mount.id == id =>
+            return "mount \{mount.name.to_string()}"
+          Mounted(Refused(mount)) if mount.id == id =>
+            return "mount \{mount.name.to_string()}"
+          _ => ()
+        }
+      }
+      "mount \{id.to_string()}"
+    }
+  }
+}
+
+///|
+fn source_problem_summary(
+  problem : @app.SourceProblem,
+  sources : ReadOnlyArray[@app.WorkspaceSource],
+) -> (String, String) {
   match problem {
     ConfigReadFailed(origin~, reason~) =>
       (origin.to_string(), "Cannot read configuration file: \{reason}")
@@ -813,10 +851,20 @@ fn source_problem_summary(problem : @app.SourceProblem) -> (String, String) {
       (origin.to_string(), "Invalid bundle entry '\{name}'.")
     InvalidDiscoverySetting(origin~, key~, ..) =>
       (origin.to_string(), "Invalid discovery setting '\{key}'.")
-    DiscoveryLimitReached(strategy~, limit~, ..) =>
-      ("-", "Discovery strategy '\{strategy}' reached its limit of \{limit}.")
-    DiscoveryScopeUnreadable(strategy~, reason~, ..) =>
-      ("-", "Discovery strategy '\{strategy}' cannot read a scope: \{reason}")
+    DiscoveryLimitReached(strategy~, container~, limit~) => {
+      let scope_text = discovery_container_text(container, sources)
+      (
+        "-",
+        "Discovery strategy '\{strategy}' reached \{discovery_limit_text(limit)} in \{scope_text}.",
+      )
+    }
+    DiscoveryScopeUnreadable(strategy~, container~, reason~) => {
+      let scope_text = discovery_container_text(container, sources)
+      (
+        "-",
+        "Discovery strategy '\{strategy}' cannot read \{scope_text}: \{reason}",
+      )
+    }
   }
 }
 
@@ -958,7 +1006,10 @@ fn settings_mounts_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             let problem_rows = ws_sources.problems
               .iter()
               .map(p => {
-                let (origin, detail) = source_problem_summary(p)
+                let (origin, detail) = source_problem_summary(
+                  p,
+                  ws_sources.sources,
+                )
                 @html.div(
                   style=[
                     "display:flex;flex-direction:column;gap:0.2rem;padding:0.5rem 0.625rem;border-radius:0.45rem;background:var(--mc-wait-surface);border:1px solid var(--mc-wait)",

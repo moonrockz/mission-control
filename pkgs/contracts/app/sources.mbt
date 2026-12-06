@@ -1088,7 +1088,7 @@ pub(all) enum SourceProblem {
   DiscoveryLimitReached(
     strategy~ : StrategyId,
     container~ : BundleContainer,
-    limit~ : Int32,
+    limit~ : DiscoveryLimit,
   )
   /// A discovery strategy could not read a container.
   DiscoveryScopeUnreadable(
@@ -1144,7 +1144,8 @@ pub impl ToJson for SourceProblem with fn to_json(self) {
         "kind": Json::string("discovery_limit_reached"),
         "strategy": strategy.to_json(),
         "container": container.to_json(),
-        "limit": Json::number(limit.to_double()),
+        "limit": Json::number(limit.value().to_double()),
+        "limit_kind": Json::string(limit.kind_name()),
       })
     DiscoveryScopeUnreadable(strategy~, container~, reason~) =>
       Json::object({
@@ -1190,12 +1191,18 @@ pub impl @json.FromJson for SourceProblem with fn from_json(json, path) {
         key=required_field(json, path, "key"),
         reason=required_field(json, path, "reason"),
       )
-    "discovery_limit_reached" =>
+    "discovery_limit_reached" => {
+      let value : Int32 = required_field(json, path, "limit")
+      let kind : String = required_field(json, path, "limit_kind")
+      guard DiscoveryLimit::of_kind(kind, value) is Some(limit) else {
+        raise path.error("unknown discovery limit kind \"\{kind}\"")
+      }
       DiscoveryLimitReached(
         strategy=required_field(json, path, "strategy"),
         container=required_field(json, path, "container"),
-        limit=required_field(json, path, "limit"),
+        limit~,
       )
+    }
     "discovery_scope_unreadable" =>
       DiscoveryScopeUnreadable(
         strategy=required_field(json, path, "strategy"),

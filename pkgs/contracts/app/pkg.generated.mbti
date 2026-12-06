@@ -515,6 +515,19 @@ pub fn DeleteWorkspace::to_json(Self) -> @json.Json
 pub fn DeleteWorkspace::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DiscoveryLimit {
+  Folders(Int32)
+  Depth(Int32)
+  Names(Int32)
+}
+pub fn DiscoveryLimit::equal(Self, Self) -> Bool
+pub fn DiscoveryLimit::kind_name(Self) -> String
+pub fn DiscoveryLimit::not_equal(Self, Self) -> Bool
+pub fn DiscoveryLimit::of_kind(String, Int32) -> Self?
+pub fn DiscoveryLimit::to_repr(Self) -> @debug.Repr
+pub fn DiscoveryLimit::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FolderState {
   Present
   Missing
@@ -1059,7 +1072,7 @@ pub(all) enum SourceProblem {
   InvalidMountName(origin~ : ConfigOrigin, name~ : String, rule~ : SourceNameRule)
   InvalidBundleEntry(origin~ : ConfigOrigin, name~ : String, reason~ : String)
   InvalidDiscoverySetting(origin~ : ConfigOrigin, key~ : String, reason~ : String)
-  DiscoveryLimitReached(strategy~ : StrategyId, container~ : BundleContainer, limit~ : Int32)
+  DiscoveryLimitReached(strategy~ : StrategyId, container~ : BundleContainer, limit~ : DiscoveryLimit)
   DiscoveryScopeUnreadable(strategy~ : StrategyId, container~ : BundleContainer, reason~ : String)
 }
 pub fn SourceProblem::equal(Self, Self) -> Bool

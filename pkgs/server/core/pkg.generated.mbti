@@ -428,7 +428,7 @@ pub fn DiscoveryPlan::default() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DiscoveryProblem {
-  LimitReached(limit~ : Int32)
+  LimitReached(limit~ : @app.DiscoveryLimit)
   ScopeUnreadable(reason~ : String)
 }
 

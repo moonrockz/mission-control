@@ -27,7 +27,7 @@ pub(all) struct BundleCandidate {
 /// A problem that stops a strategy from searching a scope completely.
 #derive(Eq, Debug)
 pub(all) enum DiscoveryProblem {
-  LimitReached(limit~ : Int32)
+  LimitReached(limit~ : @app.DiscoveryLimit)
   ScopeUnreadable(reason~ : String)
 }
 
@@ -145,7 +145,7 @@ pub impl BundleDiscoveryStrategy for LegacyStrategy with fn discover(_, scope) {
             eligible
           }
           let problems : Array[DiscoveryProblem] = if limited {
-            [LimitReached(limit=legacy_folder_limit)]
+            [LimitReached(limit=Names(legacy_folder_limit))]
           } else {
             []
           }
@@ -489,7 +489,7 @@ fn visit_folder(
       }
       if state.visited >= okf_scan_folder_limit {
         state.stopped = true
-        add_problem(state, LimitReached(limit=okf_scan_folder_limit))
+        add_problem(state, LimitReached(limit=Folders(okf_scan_folder_limit)))
         return Done(())
       }
       state.seen.set(key, ())
@@ -562,7 +562,7 @@ fn scan_child_at(
   Look(scope.root.join(rel + [name]), looked => {
     if looked is Folder {
       if rel.length() >= okf_scan_depth_limit {
-        add_problem(state, LimitReached(limit=okf_scan_depth_limit))
+        add_problem(state, LimitReached(limit=Depth(okf_scan_depth_limit)))
         Done(())
       } else {
         scan_folder(scope, rel + [name], real, state).then(_ => {

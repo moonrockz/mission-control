@@ -1259,7 +1259,19 @@ test "new SourceProblem cases JSON round trip" {
       "invalid_discovery_setting",
     ),
     (
-      DiscoveryLimitReached(strategy~, container=Workspace, limit=8192),
+      DiscoveryLimitReached(strategy~, container=Workspace, limit=Folders(8192)),
+      "discovery_limit_reached",
+    ),
+    (
+      DiscoveryLimitReached(strategy~, container=Workspace, limit=Depth(32)),
+      "discovery_limit_reached",
+    ),
+    (
+      DiscoveryLimitReached(
+        strategy=@app.StrategyId::legacy(),
+        container=Workspace,
+        limit=Names(64),
+      ),
       "discovery_limit_reached",
     ),
     (
@@ -1280,4 +1292,45 @@ test "new SourceProblem cases JSON round trip" {
     )
     assert_eq(decoded, problem)
   }
+}
+
+///|
+test "DiscoveryLimitReached JSON names the kind of the limit" {
+  let problem : @app.SourceProblem = DiscoveryLimitReached(
+    strategy=@app.StrategyId::okf_scan(),
+    container=Workspace,
+    limit=Depth(32),
+  )
+  guard problem.to_json() is Object(fields) else { fail("expected an object") }
+  assert_eq(fields.get("limit"), Some(Json::number(32.0)))
+  assert_eq(fields.get("limit_kind"), Some(Json::string("depth")))
+  let kinds = [@app.DiscoveryLimit::Folders(8192), Depth(32), Names(64)].map(limit => {
+    limit.kind_name()
+  })
+  assert_eq(kinds, ["folders", "depth", "names"])
+  assert_eq(@app.DiscoveryLimit::Names(64).value(), 64)
+}
+
+///|
+test "DiscoveryLimitReached JSON without limit_kind does not decode" {
+  let json = @json.parse(
+    (
+      #|{"kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32}
+    ),
+  )
+  let decoded : Result[@app.SourceProblem, Error] = Ok(@json.from_json(json)) catch {
+    err => Err(err)
+  }
+  assert_true(decoded is Err(_))
+  let unknown = @json.parse(
+    (
+      #|{"kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"files"}
+    ),
+  )
+  let decoded_unknown : Result[@app.SourceProblem, Error] = Ok(
+    @json.from_json(unknown),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(decoded_unknown is Err(_))
 }
