@@ -59,6 +59,35 @@ let built : String = "_build/js/debug/build/moonrockz/mission-control-tests/okf-
 let cli : String = "_build/native/release/build/moonrockz/mission-control-cli/mission-control-cli.exe"
 
 ///|
+/// How npm puts the packages of a prefix on a system. mise installs
+/// `npm:@playwright/test` into a prefix of its own.
+enum NpmPrefix {
+  /// Linux and macOS: the packages are in `lib/node_modules`.
+  PosixPrefix
+  /// Windows: the packages are in `node_modules`.
+  WindowsPrefix
+}
+
+///|
+/// The layout of this machine.
+fn NpmPrefix::of_machine() -> NpmPrefix {
+  if @async.platform is Windows {
+    WindowsPrefix
+  } else {
+    PosixPrefix
+  }
+}
+
+///|
+/// The folder of the packages of the npm prefix `prefix`.
+fn NpmPrefix::node_modules(self : NpmPrefix, prefix : String) -> String {
+  match self {
+    PosixPrefix => "\{prefix}/lib/node_modules"
+    WindowsPrefix => "\{prefix}/node_modules"
+  }
+}
+
+///|
 async fn run(
   command : String,
   args : Array[String],
@@ -119,7 +148,7 @@ async fn main {
   ])
   let package_dir = out.text().trim(chars=" \n\r").to_owned()
   let env : Map[String, String] = {
-    "NODE_PATH": package_dir + "/lib/node_modules",
+    "NODE_PATH": NpmPrefix::of_machine().node_modules(package_dir),
     "OKF_BROWSER_DIR": @fs.realpath(site),
     "MISSION_CONTROL_TEST_CLI": @fs.realpath(cli),
   }
@@ -148,4 +177,20 @@ async fn main {
     ExitCode::Failure.exit()
   }
   println("✅ The browser checks passed")
+}
+
+///|
+test "the packages of an npm prefix are in the folder of the system" {
+  assert_eq(
+    NpmPrefix::PosixPrefix.node_modules(
+      "/home/dev/.local/share/mise/installs/npm-playwright-test/1",
+    ),
+    "/home/dev/.local/share/mise/installs/npm-playwright-test/1/lib/node_modules",
+  )
+  assert_eq(
+    NpmPrefix::WindowsPrefix.node_modules(
+      "C:\\Users\\dev\\mise\\npm-playwright-test",
+    ),
+    "C:\\Users\\dev\\mise\\npm-playwright-test/node_modules",
+  )
 }
