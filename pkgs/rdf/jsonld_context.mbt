@@ -344,7 +344,7 @@ priv struct TermScope {
   remote_contexts : Array[String]
   /// The keys that come from an `@import` document and not from the local
   /// context itself.
-  imported_keys : Array[String]
+  imported_keys : @set.Set[String]
 }
 
 ///|
@@ -461,7 +461,7 @@ fn JsonLdProcessor::process_context(
     guard item is JObj(original) else { continue }
     self.at(original.line)
     let mut ctx = original
-    let imported_keys : Array[String] = []
+    let imported_keys : @set.Set[String] = @set.Set([])
     let mut term_remote_contexts = remote_contexts
     if ctx.get("@version") is Some(v) {
       self.at(ctx.line_of("@version"))
@@ -491,7 +491,7 @@ fn JsonLdProcessor::process_context(
         for key in import_ctx.keys() {
           merged.lines[key] = import_line
           if !original.contains(key) {
-            imported_keys.push(key)
+            imported_keys.insert(key)
           }
         }
         for key in ctx.keys() {
@@ -740,8 +740,10 @@ fn JsonLdProcessor::define_term(
       Some(false) => raise self.error("cyclic IRI mapping")
       None => ()
     }
+    // One unit for each term definition. A `Resume` attempt continues the
+    // same definition, so it is not a new unit.
+    self.spend()
   }
-  self.spend()
   let local_ctx = scope.local_ctx
   self.at(local_ctx.line_of(term))
   if term.is_empty() {

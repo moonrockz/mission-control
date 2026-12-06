@@ -818,6 +818,113 @@ test "a type mapping and a reverse property may name later terms" {
 }
 
 ///|
+test "a reverse property may name a term that comes later" {
+  // No other term uses `rel`, so only the reverse property waits for it.
+  let doc =
+    #|{"@context": {
+    #|  "knownBy": {"@reverse": "rel"},
+    #|  "rel": "https://example.org/knows"
+    #| },
+    #| "@id": "https://example.org/s",
+    #| "knownBy": {"@id": "https://example.org/o"}}
+  @expect.expect(
+    single_object(parse_jsonld_text(doc), IriSubject(ex("o")), ex("knows")),
+  ).to_equal(Some(IriObject(ex("s"))))
+}
+
+///|
+test "a compact IRI term with no @id takes the IRI of a prefix that comes later" {
+  let doc =
+    #|{"@context": {
+    #|  "ex:foo": {"@type": "@id"},
+    #|  "ex": "https://example.org/"
+    #| },
+    #| "@id": "https://example.org/s", "ex:foo": "https://example.org/bar"}
+  @expect.expect(
+    single_object(parse_jsonld_text(doc), IriSubject(ex("s")), ex("foo")),
+  ).to_equal(Some(IriObject(ex("bar"))))
+}
+
+///|
+test "a prefix whose value is a compact IRI term of the prefix gives cyclic IRI mapping" {
+  let doc =
+    #|{"@context": {
+    #|  "ex:foo": {"@id": "https://example.org/foo"},
+    #|  "ex": "ex:foo"
+    #| },
+    #| "@id": "https://example.org/s"}
+  @expect.expect(jsonld_error(doc)).to_equal(
+    Some(JsonLd(Processing(code="cyclic IRI mapping", line=3))),
+  )
+}
+
+///|
+test "an error of a term that waited for a later term has the line of the term" {
+  let doc =
+    #|{"@context": {
+    #|  "a": {"@id": "b", "@container": "@bogus"},
+    #|  "b": "https://example.org/b"
+    #| },
+    #| "@id": "https://example.org/s"}
+  @expect.expect(jsonld_error(doc)).to_equal(
+    Some(JsonLd(Processing(code="invalid container mapping", line=2))),
+  )
+}
+
+///|
+test "a protected term that waits for a later term cannot get another IRI" {
+  let doc =
+    #|{"@context": [
+    #|  {"@protected": true, "name": "https://example.org/name"},
+    #|  {"name": "alias", "alias": "https://example.org/other"}
+    #| ],
+    #| "@id": "https://example.org/a", "name": "x"}
+  @expect.expect(
+    jsonld_error(doc)
+    is Some(JsonLd(Processing(code="protected term redefinition", ..))),
+  ).to_equal(true)
+}
+
+///|
+test "a protected term that waits for a later term and keeps its IRI stays protected" {
+  // The second context gives `name` the same IRI, which is not an error.
+  // The term must stay protected, so the null context is an error.
+  let doc =
+    #|{"@context": [
+    #|  {"@protected": true, "name": "https://example.org/name"},
+    #|  {"name": "alias", "alias": "https://example.org/name"},
+    #|  null
+    #| ],
+    #| "@id": "https://example.org/a", "name": "x"}
+  @expect.expect(
+    jsonld_error(doc)
+    is Some(JsonLd(Processing(code="invalid context nullification", ..))),
+  ).to_equal(true)
+}
+
+///|
+test "a chain of term aliases uses one unit of the processing budget for each term" {
+  // The context is one unit, and the terms `t0` to `t10` are eleven units.
+  let doc = term_chain_doc(
+    "t",
+    10,
+    next => next,
+    "https://example.org/end",
+    "t0",
+  )
+  let no_documents = ContextDocuments([])
+  @expect.expect_all(s => {
+    s.expect(expansion_error(doc, no_documents, 12)).to_equal(None)
+    s
+    .expect(
+      expansion_error(doc, no_documents, 11)
+      is Some(Processing(code="processing budget exceeded", ..)),
+    )
+    .to_equal(true)
+  })
+}
+
+///|
 /// A term definition with the IRI `https://example.org/<name>`.
 fn sample_term(name : String, is_protected : Bool) -> TermDef {
   {
@@ -860,6 +967,43 @@ test "a term map knows when it has a protected term" {
     // The maps are persistent: a change does not change the map it starts from.
     s.expect(empty.has_protected()).to_equal(false)
     s.expect(one.get("a").map(d => d.is_protected)).to_equal(Some(true))
+  })
+}
+
+///|
+/// The count that a term map keeps, and the number of protected definitions
+/// that the map has.
+fn protected_counts(terms : TermMap) -> (Int32, Int32) {
+  (
+    terms.protected_count,
+    terms.map.iter().filter(entry => entry.1.is_protected).count(),
+  )
+}
+
+///|
+test "the count of a term map is the number of its protected definitions" {
+  let open = TermMap::empty().insert("a", sample_term("a", false))
+  let closed = TermMap::empty().insert("a", sample_term("a", true))
+  let both = closed.insert("b", sample_term("b", false))
+  @expect.expect_all(s => {
+    // A definition in place of an earlier one, for each pair of states.
+    s
+    .expect(protected_counts(open.insert("a", sample_term("a", false))))
+    .to_equal((0, 0))
+    s
+    .expect(protected_counts(open.insert("a", sample_term("a", true))))
+    .to_equal((1, 1))
+    s
+    .expect(protected_counts(closed.insert("a", sample_term("a", false))))
+    .to_equal((0, 0))
+    s
+    .expect(protected_counts(closed.insert("a", sample_term("a", true))))
+    .to_equal((1, 1))
+    // The removal of a protected definition, of one that is not protected,
+    // and of a term that the map does not have.
+    s.expect(protected_counts(both.remove("a"))).to_equal((0, 0))
+    s.expect(protected_counts(both.remove("b"))).to_equal((1, 1))
+    s.expect(protected_counts(both.remove("other"))).to_equal((1, 1))
   })
 }
 
