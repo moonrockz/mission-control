@@ -194,6 +194,49 @@ test "relabel_blank_nodes" {
 }
 
 ///|
+/// The error of `relabel_blank_nodes` with `prefix`, or `None`.
+fn relabel_error(ds : Dataset, prefix : String) -> BlankNodeIdError? {
+  try {
+    ignore(ds.relabel_blank_nodes(prefix))
+    None
+  } catch {
+    e => Some(e)
+  }
+}
+
+///|
+test "relabel_blank_nodes refuses a prefix that makes an invalid label" {
+  let ds = Dataset([graph_test_quad(BlankGraph(BlankNodeId("g")), "a")])
+  @expect.expect_all(s => {
+    for prefix in ["", " ", "-x", ".x", "a b", "f:x", "é"] {
+      s
+      .expect(relabel_error(ds, prefix))
+      .to_equal(Some(InvalidBlankNodeId(input=prefix)))
+    }
+    for prefix in ["f1x", "_x", "9", "a.b-", "A_."] {
+      s.expect(relabel_error(ds, prefix)).to_equal(None)
+    }
+  })
+}
+
+///|
+test "relabeled blank nodes read back from Turtle" {
+  let ds = parse_rdf("_:b0 <urn:p> _:b1 .", RdfFormat::Turtle)
+  for prefix in ["f1x", "_x", "9", "a.b-", "A_."] {
+    let relabeled = ds.relabel_blank_nodes(prefix)
+    let text = serialize_turtle(relabeled.triples_in(DefaultGraph))
+    let again = parse_rdf(text, RdfFormat::Turtle)
+    @expect.expect(again.length()).to_equal(1)
+    let labels = again
+      .quads()
+      .iter()
+      .map(q => @debug.to_string(q.subject()))
+      .collect()
+    @expect.expect(labels[0].contains(prefix)).to_equal(true)
+  }
+}
+
+///|
 test "parse_rdf routes formats" {
   let ds = parse_rdf("<urn:s> <urn:p> <urn:o> .", RdfFormat::Turtle)
   let jsonld = parse_rdf(

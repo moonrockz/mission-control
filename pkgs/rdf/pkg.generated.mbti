@@ -140,7 +140,7 @@ pub fn Dataset::match_quads(Self, subject? : Subject?, predicate? : Iri?, object
 pub fn Dataset::merge(Self, Self) -> Self
 pub fn Dataset::not_equal(Self, Self) -> Bool
 pub fn Dataset::quads(Self) -> ReadOnlyArray[Quad]
-pub fn Dataset::relabel_blank_nodes(Self, String) -> Self
+pub fn Dataset::relabel_blank_nodes(Self, String) -> Self raise BlankNodeIdError
 pub fn Dataset::to_repr(Self) -> @debug.Repr
 pub fn Dataset::triples_in(Self, GraphName) -> ReadOnlyArray[Triple]
 pub fn Dataset::with_quad(Self, Quad) -> Self

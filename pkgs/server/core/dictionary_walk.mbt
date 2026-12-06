@@ -441,5 +441,10 @@ fn parse_dictionary_file(
         "\{format} parse error on line \{err.line()}: \{err.message()}",
       )
   }
-  Ok(parsed.relabel_blank_nodes("f\{index}x"))
+  let prefix = "f\{index}x"
+  let relabeled = parsed.relabel_blank_nodes(prefix) catch {
+    // `f`, decimal digits and `x` are always a valid prefix.
+    _ => return Err("invalid blank node prefix \{prefix}")
+  }
+  Ok(relabeled)
 }

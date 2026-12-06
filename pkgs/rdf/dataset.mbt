@@ -173,7 +173,30 @@ pub fn Dataset::match_quads(
 /// Returns a dataset where each blank node label has `prefix` in front of it.
 /// The change applies to subjects, objects and graph names. IRIs and literals
 /// stay the same.
-pub fn Dataset::relabel_blank_nodes(self : Dataset, prefix : String) -> Dataset {
+///
+/// The prefix must give labels that the Turtle family reads back
+/// (BLANK_NODE_LABEL): one or more of `A-Z a-z 0-9 _ - .`, and the first
+/// character is a letter, a digit or `_`. Another prefix raises
+/// `InvalidBlankNodeId` with the prefix as input.
+pub fn Dataset::relabel_blank_nodes(
+  self : Dataset,
+  prefix : String,
+) -> Dataset raise BlankNodeIdError {
+  let mut first = true
+  for ch in prefix {
+    let ok = is_ascii_letter(ch) ||
+      (ch >= '0' && ch <= '9') ||
+      ch == '_' ||
+      (!first && (ch == '-' || ch == '.'))
+    if !ok {
+      raise InvalidBlankNodeId(input=prefix)
+    }
+    first = false
+  }
+  if first {
+    raise InvalidBlankNodeId(input=prefix)
+  }
+  // A valid prefix and a valid label give a valid label.
   let relabel = (id : BlankNodeId) => BlankNodeId::{
     label: "\{prefix}\{id.as_str()}",
   }
