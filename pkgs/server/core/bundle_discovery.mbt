@@ -133,7 +133,7 @@ pub impl BundleDiscoveryStrategy for LegacyStrategy with fn discover(_, scope) {
               !name.has_prefix(".") && !(skip_openspec && name == "openspec")
             })
             .collect()
-          sorted.sort()
+          sorted.sort_by(compare_names)
           for name in sorted {
             let parsed : @app.TreePath? = Some(@app.TreePath::TreePath(name)) catch {
               _ => None

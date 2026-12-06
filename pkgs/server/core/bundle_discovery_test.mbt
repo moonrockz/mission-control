@@ -467,3 +467,21 @@ test "default list order" {
     .collect()
   assert_eq(ids, ["declared", "okf-scan", "legacy"])
 }
+
+///|
+test "legacy sorts names by character, not by length" {
+  let strategy = @core.LegacyStrategy::LegacyStrategy()
+  let result = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=path => {
+      if path.to_string().has_suffix("/index.md") &&
+        path.to_string() != "/w/index.md" {
+        File
+      } else {
+        Missing
+      }
+    },
+    on_names=_ => Entries(["zz", "aaa"]),
+  )
+  assert_eq(candidate_keys(result), ["aaa@legacy", "zz@legacy"])
+}
