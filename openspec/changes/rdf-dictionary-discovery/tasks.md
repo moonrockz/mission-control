@@ -18,7 +18,7 @@
 
 - [x] 2.1 Add `Milky2018/xml` 0.6.1 to `pkgs/rdf/moon.mod` and the package imports, add the private XML event interface and its adapter file, and verify that `moon check --deny-warn` passes for `pkgs/rdf` on the four targets.
 - [x] 2.2 Implement the RDF/XML state machine (node and property elements, property attributes, `rdf:ID`, `rdf:nodeID`, `rdf:resource`, `rdf:datatype`, `rdf:li`, `xml:base`, `xml:lang`, and `parseType` `Resource`, `Collection` and `Literal`) with `RdfXmlParseError` and line numbers. Verify with tests for the `rdf/core` RDF/XML scenarios.
-- [ ] 2.3 Run the W3C RDF 1.1 RDF/XML manifest in `tests/rdf-conformance/`, with exclusions only for tests that need Exclusive XML Canonicalization, and add the RDF/XML scenarios to `tests/rdf-acceptance/`. Verify with `mise run test`, with each RDF/XML test passed or excluded with a reason.
+- [x] 2.3 Run the W3C RDF 1.1 RDF/XML manifest in `tests/rdf-conformance/`, with exclusions only for tests that need Exclusive XML Canonicalization, and add the RDF/XML scenarios to `tests/rdf-acceptance/`. Verify with `mise run test`, with each RDF/XML test passed or excluded with a reason.
 
 ## 3. JSON-LD 1.1 reader (RDF-3)
 
