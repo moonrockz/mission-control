@@ -25,8 +25,8 @@
 <!-- Beads: create an issue for this group when the database is available. -->
 
 - [x] 3.1 Implement JSON-LD 1.1 context processing, expansion, node map generation and RDF deserialization, with the optional `ContextDocuments` map for remote contexts, `JsonLdParseError::RemoteContext(url~)` when the map does not have a URL, and line numbers for JSON that is not valid. Keep `parse_jsonld` as a wrapper and `serialize_jsonld` unchanged. Verify that the existing JSON-LD round trip tests pass and that new tests cover the `rdf/core` JSON-LD scenarios.
-- [ ] 3.2 Run the W3C JSON-LD 1.1 `toRdf` manifest in `tests/rdf-conformance/` with the vendored context documents, with exclusions only for tests outside JSON-LD 1.1 `toRdf` processing, add the JSON-LD writer round trip, and add the JSON-LD scenarios to `tests/rdf-acceptance/`. Verify with `mise run test`, with each `toRdf` test passed or excluded with a reason.
-- [ ] 3.3 Add the `test:rdf-conformance` mise task with the `--earl <file>` option, which runs the suite on native and writes an EARL 1.0 Turtle report. Verify that the report parses with the Turtle reader and has one `earl:Assertion` for each test of each manifest.
+- [x] 3.2 Run the W3C JSON-LD 1.1 `toRdf` manifest in `tests/rdf-conformance/` with the vendored context documents, with exclusions only for tests outside JSON-LD 1.1 `toRdf` processing, add the JSON-LD writer round trip, and add the JSON-LD scenarios to `tests/rdf-acceptance/`. Verify with `mise run test`, with each `toRdf` test passed or excluded with a reason.
+- [x] 3.3 Add the `test:rdf-conformance` mise task with the `--earl <file>` option, which runs the suite on native and writes an EARL 1.0 Turtle report. Verify that the report parses with the Turtle reader and has one `earl:Assertion` for each test of each manifest.
 
 ## 4. Vocabulary term projection (VOC-1)
 
