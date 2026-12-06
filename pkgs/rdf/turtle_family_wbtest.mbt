@@ -274,9 +274,21 @@ test "N-Triples and N-Quads refuse Turtle features" {
   ]
   @expect.expect_all(s => {
     for c in cases {
-      s.expect((c.0, parse_error(c.0, c.1) is Some(_))).to_equal((c.0, true))
+      s
+      .expect((c.0, refused_by_reader_of(parse_error(c.0, c.1), c.1)))
+      .to_equal((c.0, true))
     }
   })
+}
+
+///|
+/// Returns `true` when `error` is the parse error of the reader of `format`.
+fn refused_by_reader_of(error : RdfParseError?, format : RdfFormat) -> Bool {
+  match (format, error) {
+    (NTriples, Some(NTriples(_))) => true
+    (NQuads, Some(NQuads(_))) => true
+    _ => false
+  }
 }
 
 ///|
@@ -311,7 +323,55 @@ test "N-Triples error on line three" {
 }
 
 ///|
-test "CRLF line ends give the same dataset" {
+test "N-Triples error on line three with CR line ends" {
+  let cr = "<https://e/s> <https://e/p> <https://e/o> .\r<https://e/s> <https://e/p> <https://e/o2> .\r<https://e/s> <https://e/p> <https://e/o3>\r"
+  let error = parse_error(cr, RdfFormat::NTriples)
+  @expect.expect_all(s => {
+    s.expect(error is Some(NTriples(_))).to_equal(true)
+    s.expect(error.map(e => e.line())).to_equal(Some(3))
+  })
+}
+
+///|
+test "CRLF line ends give the same Turtle dataset" {
+  let lf =
+    #|# Loan terms
+    #|@prefix ex: <https://example.org/> .
+    #|PREFIX owl: <http://www.w3.org/2002/07/owl#>
+    #|ex:Loan a owl:Class ; # a class
+    #|  ex:hasPart [ ex:amount 10 ; ex:currency "EUR" ] ;
+    #|  ex:label "loan"@en .
+    #|ex:Lender a owl:Class .
+    #|
+  let crlf = lf.replace_all(old="\n", new="\r\n")
+  let from_lf = parse_rdf(lf, RdfFormat::Turtle)
+  let from_crlf = parse_rdf(crlf, RdfFormat::Turtle)
+  @expect.expect_all(s => {
+    s.expect(from_lf.length()).to_equal(6)
+    s.expect(from_crlf == from_lf).to_equal(true)
+  })
+}
+
+///|
+test "CRLF line ends give the same N-Triples dataset" {
+  let lf =
+    #|# Loan terms
+    #|<https://e/Loan> <https://e/p> _:b0 . # first
+    #|
+    #|_:b0 <https://e/amount> "10"^^<http://www.w3.org/2001/XMLSchema#integer> .
+    #|_:b0 <https://e/label> "loan"@en .
+    #|
+  let crlf = lf.replace_all(old="\n", new="\r\n")
+  let from_lf = parse_rdf(lf, RdfFormat::NTriples)
+  let from_crlf = parse_rdf(crlf, RdfFormat::NTriples)
+  @expect.expect_all(s => {
+    s.expect(from_lf.length()).to_equal(3)
+    s.expect(from_crlf == from_lf).to_equal(true)
+  })
+}
+
+///|
+test "CRLF in a long literal stays in the value" {
   let lf = "@prefix ex: <https://example.org/> .\nex:s ex:p \"\"\"a\nb\"\"\" .\n"
   let crlf = lf.replace_all(old="\n", new="\r\n")
   let from_lf = parse_rdf(lf, RdfFormat::Turtle)
@@ -421,6 +481,42 @@ test "fresh blank labels avoid document labels" {
   @expect.expect_all(s => {
     s.expect(ds.length()).to_equal(5)
     s.expect(subjects.length()).to_equal(5)
+  })
+}
+
+///|
+test "non-ASCII blank node labels" {
+  let doc =
+    #|_:ä <https://e/p> "1" .
+    #|_:ä <https://e/p> "2" .
+    #|_:ö <https://e/p> "3" .
+  let ds = parse_rdf(doc, RdfFormat::NTriples)
+  let subject_of = (value : String) => {
+    ds
+    .match_quads(object=Some(LiteralObject(Plain(value))))
+    .iter()
+    .map(q => q.subject())
+    .collect()
+  }
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(3)
+    s.expect(subject_of("1")).to_equal(subject_of("2"))
+    s.expect(subject_of("1") == subject_of("3")).to_equal(false)
+  })
+}
+
+///|
+test "IRI resolution error names the IRI rule" {
+  let error = parse_error(
+    "<a\\u0020b> <https://e/p> <https://e/o> .",
+    RdfFormat::Turtle,
+    base=Iri("https://example.org/"),
+  )
+  @expect.expect_all(s => {
+    s.expect(error is Some(Turtle(InvalidTerm(line=1, ..)))).to_equal(true)
+    s
+    .expect(error.map(e => e.message().contains("IllegalCharacter")))
+    .to_equal(Some(true))
   })
 }
 

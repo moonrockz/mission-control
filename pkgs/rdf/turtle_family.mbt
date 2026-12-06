@@ -212,10 +212,10 @@ fn TurtleParser::resolve(
   }
   guard self.base is Some(base) else { raise NoBase(line~, reference~) }
   resolve_iri(base, reference) catch {
-    _ =>
+    InvalidIri(input~, rule~) =>
       raise InvalidTerm(
         line~,
-        detail="<\{reference}> gives no valid IRI against the base",
+        detail="<\{reference}> gives the invalid IRI <\{input}> against the base (rule \{@debug.to_string(rule)})",
       )
   }
 }

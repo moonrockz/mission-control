@@ -91,11 +91,12 @@ fn TurtleLexer::peek(self : TurtleLexer, offset : Int32) -> Char? {
 }
 
 ///|
-/// Moves past one character and counts `\n` as a line end. A `\r\n` pair is
-/// one line end.
+/// Moves past one character and counts line ends: `\n`, and `\r` that has no
+/// `\n` after it. A `\r\n` pair is one line end.
 fn TurtleLexer::bump(self : TurtleLexer) -> Unit {
   if self.pos < self.chars.length() {
-    if self.chars[self.pos] == '\n' {
+    let ch = self.chars[self.pos]
+    if ch == '\n' || (ch == '\r' && self.peek(1) != Some('\n')) {
       self.line += 1
     }
     self.pos += 1
@@ -444,23 +445,7 @@ fn TurtleLexer::read_blank_label(
   let buf = StringBuilder()
   buf.write_char(first)
   self.pos += 1
-  let mut dots = 0
-  while self.peek(0) is Some(ch) {
-    if ch == '.' {
-      dots += 1
-    } else if is_pn_chars(ch) {
-      for _ in 0..<dots {
-        buf.write_char('.')
-      }
-      dots = 0
-      buf.write_char(ch)
-    } else {
-      break
-    }
-    self.pos += 1
-  }
-  // A label does not end with '.'. The dots belong to the next token.
-  self.pos -= dots
+  self.read_pn_tail(buf)
   BlankLabel(buf.to_string())
 }
 
@@ -534,12 +519,10 @@ fn TurtleLexer::read_number(
 }
 
 ///|
-/// The part of PN_PREFIX after its first character, which the caller has
-/// checked. A trailing '.' is not part of the prefix.
-fn TurtleLexer::read_prefix_text(self : TurtleLexer) -> String {
-  let buf = StringBuilder()
-  buf.write_char(self.chars[self.pos])
-  self.pos += 1
+/// Reads `(PN_CHARS | '.')* PN_CHARS` into `buf`: the tail of PN_PREFIX and
+/// of BLANK_NODE_LABEL. Dots at the end are not part of the name, so they
+/// stay for the next token.
+fn TurtleLexer::read_pn_tail(self : TurtleLexer, buf : StringBuilder) -> Unit {
   let mut dots = 0
   while self.peek(0) is Some(ch) {
     if ch == '.' {
@@ -556,6 +539,16 @@ fn TurtleLexer::read_prefix_text(self : TurtleLexer) -> String {
     self.pos += 1
   }
   self.pos -= dots
+}
+
+///|
+/// The part of PN_PREFIX after its first character, which the caller has
+/// checked. A trailing '.' is not part of the prefix.
+fn TurtleLexer::read_prefix_text(self : TurtleLexer) -> String {
+  let buf = StringBuilder()
+  buf.write_char(self.chars[self.pos])
+  self.pos += 1
+  self.read_pn_tail(buf)
   buf.to_string()
 }
 
