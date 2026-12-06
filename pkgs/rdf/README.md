@@ -1,6 +1,6 @@
 # `moonrockz/rdf`
 
-Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) RDF 1.1 dataset, SKOS/SHACL domain projection, and Turtle / JSON-LD codecs for Mission Control.
+Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) RDF 1.1 dataset, SKOS/SHACL and RDFS/OWL vocabulary projection, readers for Turtle, TriG, N-Triples, N-Quads, JSON-LD 1.1 and RDF/XML, and Turtle and JSON-LD writers for Mission Control.
 
 ## Formats
 
@@ -17,18 +17,21 @@ Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) RDF 1.1 dataset,
 
 The JSON-LD reader applies the JSON-LD 1.1 Processing Algorithms and API: context processing, expansion, node map generation and the deserialization to RDF. The processing mode is `json-ld-1.1`. The reader does not use `rdfDirection`, so `@direction` gives no special literals. The reader does not make generalized RDF, so it drops triples with a blank node predicate. `parse_jsonld_full` is the same reader with all of its inputs. Its optional `expand_context` is the text of the `expandContext` option of the API: the reader applies it as the first local context, before the context of the document. `parse_rdf` takes the same `expand_context`.
 
-The RDF/XML reader uses the XML parser `Milky2018/xml`. Before the XML parser reads a document, the reader expands each reference to a simple internal entity. A simple internal entity has a declaration in the internal DTD subset and a replacement text with no markup, no references, no quotes and no line ends. OWL tools declare one such entity for each namespace (for example `<!ENTITY owl "http://www.w3.org/2002/07/owl#">`) and use it in each IRI. The XML parser has a budget of 262,144 characters for all entity expansions in one document, and a large ontology file uses more than this budget. The expansion of the reader can add at most 16,777,216 UTF-16 code units to a document. If it must add more, the XML parser reads the document without changes, and the budget of the XML parser applies. The reader expands references only in content and in attribute values. References in element names, attribute names, comments, CDATA sections and processing instructions do not change, so the XML parser refuses a reference in a name.
+The RDF/XML reader uses the XML parser `Milky2018/xml`. Before the XML parser reads a document, the reader expands each reference to a simple internal entity. A simple internal entity has a declaration in the internal DTD subset and a replacement text with no markup, no references, no quotes and no line ends. OWL tools declare one such entity for each namespace (for example `<!ENTITY owl "http://www.w3.org/2002/07/owl#">`) and use it in each IRI. The XML parser has a budget of 262,144 characters for all entity expansions in one document, and a large ontology file uses more than this budget. The expansion of the reader can add at most 16,777,216 UTF-16 code units to a document. If it must add more, the XML parser reads the document without changes, and the budget of the XML parser applies. The reader expands references only in content and in attribute values. References in element names, attribute names, comments, CDATA sections and processing instructions do not change, so the XML parser refuses a reference in a name. The expansion is off for the whole document when the internal subset has a parameter entity declaration or reference, an external or unparsed entity, or a declaration that the reader does not know. Then the XML parser reads the document without changes.
 
 ## Use
 
 ```mbt nocheck
-let dataset = @rdf.parse_rdf(
-  text,
-  Turtle,
-  graph=@rdf.GraphName::DefaultGraph,
-  base=@rdf.Iri("https://example.org/terms.ttl"),
-) catch {
-  e => fail("line \{e.line()}: \{e.message()}")
+fn read_terms(text : String) -> @rdf.Dataset raise {
+  let base = @rdf.Iri("https://example.org/terms.ttl")
+  @rdf.parse_rdf(
+    text,
+    @rdf.RdfFormat::Turtle,
+    graph=@rdf.GraphName::DefaultGraph,
+    base~,
+  ) catch {
+    e => fail("line \{e.line()}: \{e.message()}")
+  }
 }
 ```
 
@@ -40,6 +43,9 @@ let dataset = @rdf.parse_rdf(
 - The Turtle family readers accept RDF 1.1 syntax only. They refuse RDF 1.2 syntax.
 - A UTF-8 byte order mark (U+FEFF) at the start of a Turtle-family or JSON-LD document has no effect.
 - A TriG, N-Quads or JSON-LD graph name can be a blank node. The dataset keeps it as `GraphName::BlankGraph`.
+- The readers are recursive, so each reader has a nesting limit of 128 levels: `[ ]` and `( )` in the Turtle family (`TurtleParseError::TooDeep`), elements in RDF/XML (`RdfXmlParseError::Xml`), arrays and objects in JSON-LD (`JsonLdParseError::InvalidJson`), and nested remote and scoped contexts in JSON-LD (`context overflow`, or `invalid scoped context` in a scoped context). A deeper document gives the parse error with its line, not a stack overflow.
+- The JSON-LD reader has a processing budget of 1,000,000 units of context work: one unit for each context that it processes and one for each term definition. More work gives `JsonLdParseError::Processing(code="processing budget exceeded", line~)`.
+- `Dataset::relabel_blank_nodes(prefix)` puts `prefix` in front of each blank node label. The prefix must give labels that the Turtle family reads: one or more of `A-Z a-z 0-9 _ - .`, with a letter, a digit or `_` first. Another prefix raises `BlankNodeIdError::InvalidBlankNodeId`.
 
 ## Vocabulary terms
 
@@ -67,12 +73,20 @@ Each reader follows the W3C Recommendation of its format:
 | N-Quads | RDF 1.1 N-Quads |
 | Turtle | RDF 1.1 Turtle |
 | TriG | RDF 1.1 TriG |
+| RDF/XML | RDF 1.1 XML Syntax |
+| XML documents, namespaces, entities | XML 1.0, Namespaces in XML 1.0 |
 | IRIs and relative references | RFC 3987, RFC 3986 section 5 |
 | JSON-LD | JSON-LD 1.1, JSON-LD 1.1 Processing Algorithms and API |
+| Implementation report | Evaluation and Report Language (EARL) 1.0 Schema |
 | JSON literals (`rdf:JSON`) | RFC 8785 JSON Canonicalization Scheme |
 | Language tags | BCP 47 |
 
-The package `tests/rdf-conformance` runs this implementation against test files that are copied from the W3C `rdf-tests` repository, at commit `5d724d7c47aa213e62d396e914093b80c734fb34` (folders `rdf/rdf11/rdf-n-triples`, `rdf-n-quads`, `rdf-turtle` and `rdf-trig`). The file `tests/rdf-conformance/w3c/LOCK.toml` records the commit and the license. The results of the last run:
+The package `tests/rdf-conformance` runs this implementation against test files that are copied from two W3C repositories:
+
+- `w3c/rdf-tests` at commit `5d724d7c47aa213e62d396e914093b80c734fb34`: folders `rdf/rdf11/rdf-n-triples`, `rdf-n-quads`, `rdf-turtle`, `rdf-trig` and `rdf-xml`.
+- `w3c/json-ld-api` at commit `fd4f7eb41f679fb73a54923143c473c3a1d06093`: `tests/toRdf-manifest.jsonld`, `tests/toRdf/` and the context files that those tests load.
+
+The file `tests/rdf-conformance/w3c/LOCK.toml` records the commits and the licenses. The results of the last run:
 
 | Test files | Passed | Failed | Excluded |
 | --- | --- | --- | --- |
@@ -80,11 +94,15 @@ The package `tests/rdf-conformance` runs this implementation against test files 
 | `rdf-n-quads` | 87 | 0 | 0 |
 | `rdf-turtle` | 313 | 0 | 0 |
 | `rdf-trig` | 357 | 0 | 0 |
+| `rdf-xml` | 164 | 0 | 2 |
+| JSON-LD `toRdf` | 446 | 0 | 22 |
 
-These are results of this implementation against those copied files. They are not a claim of conformance that the W3C has checked. The W3C does not certify this implementation. The tests of the RDF/XML and JSON-LD readers are not part of these results.
+The excluded RDF/XML tests are the two `xml-canon` tests, because the reader does not apply Exclusive XML Canonicalization to `parseType="Literal"`. The excluded JSON-LD tests need options outside JSON-LD 1.1 toRdf processing: `rdfDirection`, `produceGeneralizedRdf`, or the `json-ld-1.0` processing mode or specification version. `tests/rdf-conformance/exclusions_wbtest.mbt` gives the reason for each excluded test.
+
+These are results of this implementation against those copied files at the pinned commits. They are not an official W3C implementation report, and the W3C does not certify this implementation.
 
 ## Tests
 
 - `tests/rdf-laws` has the property laws. Two of them check the Turtle family readers: the output of `serialize_turtle` gives an isomorphic dataset when it is read as Turtle or as TriG, and N-Triples lines give the same dataset in all four formats.
-- `tests/rdf-acceptance` has the Gherkin scenarios for format selection and for the Turtle family readers.
-- `tests/rdf-conformance` has the conformance suites.
+- `tests/rdf-acceptance` has the Gherkin scenarios: format selection, the Turtle family, RDF/XML and JSON-LD readers (`features/formats.feature`), and the vocabulary term projection of an OWL ontology in RDF/XML (`features/vocabulary.feature`).
+- `tests/rdf-conformance` has the conformance suites. `mise run test:rdf-conformance` runs them on the native target. `mise run test:rdf-conformance -- --earl <file>` also writes the EARL implementation report to `<file>`.
