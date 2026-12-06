@@ -606,7 +606,7 @@ fn dictionary_graph_specs(
                     name: "\{m.name.to_string()}:\{bundle.location.key()}",
                     kind: KnowledgeBundle,
                     access: m.access,
-                    origin_path: bundle.path.to_string(),
+                    origin_path: "\{m.name.to_string()}:\{bundle.location.key()}",
                     folder: bundle.path,
                     container: Mount(m.name.to_string()),
                     containment_root: root,

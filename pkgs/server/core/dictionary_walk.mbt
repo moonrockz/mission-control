@@ -87,6 +87,15 @@ priv struct DictFile {
 }
 
 ///|
+/// One RDF file that a source reads: its real path, and its path from the
+/// source folder (`/`-separated). The path from the source folder gives the
+/// base IRI and the name in problems.
+priv struct RdfFileToRead {
+  real : FolderPath
+  rel : String
+}
+
+///|
 /// The state of one walk of a source folder.
 priv struct DictWalk {
   spec : DictGraphSpec
@@ -146,12 +155,13 @@ fn DictWalk::owned_by_other(self : DictWalk, real : FolderPath) -> Bool {
 /// each other source. It does not enter a folder deeper than 32 levels. It
 /// skips each folder and file whose real path is outside the containment root
 /// or belongs to another source, and reads a real file one time only. It stops
-/// at 4,096 RDF files. Each run of the inquiry makes new state.
+/// at 4,096 RDF files. Each entry that cannot be checked or listed gives a
+/// problem. Each run of the inquiry makes new state.
 fn walk_rdf_files(
   spec : DictGraphSpec,
   others : ReadOnlyArray[SourceRoot],
   problems : Array[String],
-) -> Inquiry[Array[DictFile]] {
+) -> Inquiry[Array[RdfFileToRead]] {
   RealPath(spec.folder, answer => {
     let skip_keys : Map[String, Unit] = Map([])
     for root in others {
@@ -306,20 +316,13 @@ fn walk_entry(
           walk.found.push({ path, rel: child_rel.join("/"), })
           next()
         }
+      // A folder, or a file with any name, can hold or be an RDF file.
       TimedOut => {
-        if is_rdf {
-          walk.problems.push(
-            "\{walk.label(child_rel)}: cannot read (timed out)",
-          )
-        }
+        walk.problems.push("\{walk.label(child_rel)}: cannot read (timed out)")
         next()
       }
       Failed(reason) => {
-        if is_rdf {
-          walk.problems.push(
-            "\{walk.label(child_rel)}: cannot read (\{reason})",
-          )
-        }
+        walk.problems.push("\{walk.label(child_rel)}: cannot read (\{reason})")
         next()
       }
       // The entry was removed after the listing.
@@ -332,13 +335,14 @@ fn walk_entry(
 /// Resolves the real path of each file that the walk found. The function
 /// skips a file outside the containment root (with a problem) and a file that
 /// belongs to another source. When two locations have one real file, it keeps
-/// one: the location that is the real path, else the first location.
-fn resolve_found_files(walk : DictWalk) -> Inquiry[Array[DictFile]] {
+/// one: the location that is the real path, else the first location. Each
+/// kept file is read at its real path, the path that the checks used.
+fn resolve_found_files(walk : DictWalk) -> Inquiry[Array[RdfFileToRead]] {
   let kept : Array[(DictFile, FolderPath)] = []
   let by_real : Map[String, Int32] = Map([])
-  fn resolve_at(index : Int32) -> Inquiry[Array[DictFile]] {
+  fn resolve_at(index : Int32) -> Inquiry[Array[RdfFileToRead]] {
     if index >= walk.found.length() {
-      return Done(kept.map(item => item.0))
+      return Done(kept.map(item => { real: item.1, rel: item.0.rel, }))
     }
     let file = walk.found[index]
     let label = "\{walk.spec.name}/\{file.rel}"
@@ -380,7 +384,7 @@ fn resolve_found_files(walk : DictWalk) -> Inquiry[Array[DictFile]] {
 /// the quads of all files. A file that cannot be read or parsed adds a problem.
 fn read_rdf_files(
   spec : DictGraphSpec,
-  files : Array[DictFile],
+  files : Array[RdfFileToRead],
   problems : Array[String],
 ) -> Inquiry[@rdf.Dataset] {
   let quads : Array[@rdf.Quad] = []
@@ -390,7 +394,7 @@ fn read_rdf_files(
     }
     let file = files[index]
     let label = "\{spec.name}/\{file.rel}"
-    ReadFileUpTo(file.path, ReadLimit::dictionary(), text => {
+    ReadFileUpTo(file.real, ReadLimit::dictionary(), text => {
       match text {
         Found(content) =>
           match parse_dictionary_file(spec, file.rel, index, content) {

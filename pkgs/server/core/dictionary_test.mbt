@@ -560,12 +560,37 @@ test "Bundle in a knowledge base mount" {
   assert_eq(dict.graphs.length(), 1)
   assert_eq(dict.graphs[0].id, bundle.id.to_string())
   assert_eq(dict.graphs[0].name, "org-kb:.")
+  assert_eq(dict.graphs[0].origin_path, "org-kb:.")
   assert_eq(dict.graphs[0].access, ReadWrite)
   assert_eq(concept_iris(dict), [
     "https://mission-control.local/files/mount/org-kb/vocab/org.jsonld#Team",
   ])
   assert_eq(dict.concepts[0].access, ReadWrite)
   tree.assert_dictionary_reads()
+}
+
+///|
+test "Bundle in a mount subfolder has no host path in its origin" {
+  let mount_root = linux_path("/mnt/org-kb")
+  let mount = mount_source(
+    "org-kb",
+    mount_root,
+    role=KnowledgeBase,
+    access=ReadOnly,
+  )
+  let bundle = bundle_source(
+    repo_ws_id(),
+    mount_root,
+    "teams/finance",
+    container=Mount(mount.id),
+    access=ReadOnly,
+  )
+  let tree = DictTree([("/mnt/org-kb/teams/finance/glossary.ttl", glossary_ttl)])
+  let dict = inspect_repo([Mounted(Resolved(mount)), Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(dict.graphs.length(), 1)
+  assert_eq(dict.graphs[0].name, "org-kb:teams/finance")
+  assert_eq(dict.graphs[0].origin_path, "org-kb:teams/finance")
 }
 
 ///|
@@ -1080,25 +1105,63 @@ test "file reached twice in one source is read once" {
 
 ///|
 test "entry that cannot be checked gives a problem" {
+  // A folder or a file with another extension can hold or be an RDF file,
+  // so each entry that cannot be checked gives a problem. A missing entry
+  // gives no problem.
   let root = linux_path("/repo")
   let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
   let tree = DictTree(
     [
       ("/repo/kb/finance/glossary.ttl", glossary_ttl),
+      ("/repo/kb/finance/gone.ttl", glossary_ttl),
       ("/repo/kb/finance/notes.md", "# Notes\n"),
       ("/repo/kb/finance/slow.owl", currency_amount_rdf),
       ("/repo/kb/finance/slow2.ttl", glossary_ttl),
+      ("/repo/kb/finance/slowdir/terms.ttl", glossary_ttl),
     ],
     looks=[
+      ("/repo/kb/finance/gone.ttl", Missing),
       ("/repo/kb/finance/notes.md", Failed("share offline")),
       ("/repo/kb/finance/slow.owl", Failed("share offline")),
       ("/repo/kb/finance/slow2.ttl", TimedOut),
+      ("/repo/kb/finance/slowdir", TimedOut),
     ],
   )
   let dict = inspect_repo([Bundle(bundle)], tree)
   assert_eq(dict.problems, [
-    "kb/finance/slow.owl: cannot read (share offline)", "kb/finance/slow2.ttl: cannot read (timed out)",
+    "kb/finance/notes.md: cannot read (share offline)", "kb/finance/slow.owl: cannot read (share offline)",
+    "kb/finance/slow2.ttl: cannot read (timed out)", "kb/finance/slowdir: cannot read (timed out)",
   ])
   assert_eq(tree.read_paths(), ["/repo/kb/finance/glossary.ttl"])
+  tree.assert_dictionary_reads()
+}
+
+///|
+test "a file link is read at its real path" {
+  // The walk does not enter the hidden folder, so the link is the only
+  // location of the file. The base IRI keeps the path of the link.
+  let root = linux_path("/repo")
+  let bundle = bundle_source(repo_ws_id(), root, "kb/finance")
+  let relative_ttl =
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|<#Loan> a skos:Concept .
+  let tree = DictTree(
+    [
+      ("/repo/kb/finance/loan.ttl", relative_ttl),
+      ("/repo/kb/finance/.store/loan-v2.ttl", relative_ttl),
+    ],
+    links=[
+      (
+        "/repo/kb/finance/loan.ttl",
+        linux_path("/repo/kb/finance/.store/loan-v2.ttl"),
+      ),
+    ],
+  )
+  let dict = inspect_repo([Bundle(bundle)], tree)
+  assert_eq(dict.problems, [])
+  assert_eq(tree.read_paths(), ["/repo/kb/finance/.store/loan-v2.ttl"])
+  assert_eq(concept_iris(dict), [
+    "https://mission-control.local/files/workspace/kb/finance/loan.ttl#Loan",
+  ])
   tree.assert_dictionary_reads()
 }
