@@ -3,7 +3,11 @@
 
 ///|
 fn xname_of(name : @xml.XmlName) -> XName {
-  { ns: name.namespace_uri.unwrap_or(""), local_name: name.local_name, }
+  {
+    ns: name.namespace_uri.unwrap_or(""),
+    local_name: name.local_name,
+    prefix: name.prefix.unwrap_or(""),
+  }
 }
 
 ///|
@@ -30,10 +34,15 @@ fn start_event(
       attrs.push((xname_of(attribute.name), attribute.value))
     }
   }
+  let declares = element.namespace_declarations.map(declaration => {
+    declaration.prefix.unwrap_or("")
+  })
   Start(
     name=xname_of(element.name),
     attrs~,
+    declares~,
     line=span.start.line,
+    name_end=span.start.offset + 1 + element.name.qualified_name.length(),
     content_start=span.end.offset,
   )
 }

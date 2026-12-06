@@ -216,7 +216,7 @@ fn classify_attrs(
     let name = if raw_name.ns.is_empty() {
       match raw_name.local_name {
         "ID" | "about" | "resource" | "parseType" | "type" =>
-          { ns: rdf_namespace(), local_name: raw_name.local_name, }
+          { ns: rdf_namespace(), local_name: raw_name.local_name, prefix: "", }
         other =>
           raise Grammar(line~, detail="the attribute \{other} has no namespace")
       }
@@ -570,7 +570,7 @@ fn RdfXmlReader::property_elt_list(
         if !is_xml_whitespace(text) {
           raise Grammar(line~, detail="text is not allowed here")
         }
-      Start(name~, attrs~, line~, content_start~) =>
+      Start(name~, attrs~, line~, content_start~, ..) =>
         self.property_elt(
           subject, scope, li_counter, name, attrs, line, content_start,
         )
@@ -616,23 +616,93 @@ fn property_predicate(
 }
 
 ///|
-/// Skips the content of the current element up to its end tag. Gives the
-/// offset of the end tag.
-fn RdfXmlReader::skip_content(self : RdfXmlReader) -> Int32 {
-  let mut depth = 0
+/// Text of a namespace declaration attribute, with a space in front.
+fn namespace_declaration(prefix : String, uri : String) -> String {
+  let value = uri
+    .replace_all(old="&", new="&amp;")
+    .replace_all(old="<", new="&lt;")
+    .replace_all(old="\"", new="&quot;")
+  if prefix.is_empty() {
+    " xmlns=\"\{value}\""
+  } else {
+    " xmlns:\{prefix}=\"\{value}\""
+  }
+}
+
+///|
+/// Reads the content of a parseType Literal element up to its end tag and
+/// gives the content as written, with CR LF changed to LF. Each top-level
+/// element of the content gets a declaration for each namespace binding
+/// from outside the literal that the element or its descendants use: the
+/// prefixes of element and attribute names, and the default namespace of
+/// an element name with no prefix. A binding that the literal declares on
+/// the element or on an ancestor inside the literal is not added.
+fn RdfXmlReader::literal_content(
+  self : RdfXmlReader,
+  content_start : Int32,
+) -> String {
+  let insertions : Array[(Int32, String)] = []
+  // Prefixes that the literal declares, for each open element.
+  let declared : Array[Set[String]] = []
+  let used : Array[String] = []
+  let declarations = StringBuilder()
+  let mut insert_at = content_start
+  let mut content_end = self.text.length()
   while self.next_event() is Some(event) {
     match event {
-      Start(..) => depth += 1
-      End(content_end~) => {
-        if depth == 0 {
-          return content_end
+      Start(name~, attrs~, declares~, name_end~, ..) => {
+        let in_scope : Set[String] = Set::from_array(declares)
+        match declared.last() {
+          Some(outer) =>
+            for prefix in outer {
+              in_scope.insert(prefix)
+            }
+          None => {
+            insert_at = name_end
+            used.clear()
+            declarations.reset()
+          }
         }
-        depth -= 1
+        let uses = (prefix : String, ns : String) => {
+          if !ns.is_empty() &&
+            prefix != "xml" &&
+            !in_scope.contains(prefix) &&
+            !used.contains(prefix) {
+            used.push(prefix)
+            declarations.write_string(namespace_declaration(prefix, ns))
+          }
+        }
+        uses(name.prefix, name.ns)
+        for attr in attrs {
+          let (attr_name, _) = attr
+          if !attr_name.prefix.is_empty() {
+            uses(attr_name.prefix, attr_name.ns)
+          }
+        }
+        declared.push(in_scope)
+      }
+      End(content_end=end) => {
+        guard declared.pop() is Some(_) else {
+          content_end = end
+          break
+        }
+        if declared.is_empty() && !declarations.is_empty() {
+          insertions.push((insert_at, declarations.to_string()))
+        }
       }
       Text(_, ..) => ()
     }
   }
-  self.text.length()
+  let out = StringBuilder()
+  let mut from = content_start
+  for insertion in insertions {
+    let (at, text) = insertion
+    out.write_string(self.text[from:at].to_owned())
+    out.write_string(text)
+    from = at
+  }
+  out.write_string(self.text[from:content_end].to_owned())
+  normalize_xml_line_ends(out.to_string())
 }
 
 ///|
@@ -691,7 +761,7 @@ fn RdfXmlReader::property_elt(
 /// parseTypeResourcePropertyElt, parseTypeCollectionPropertyElt,
 /// parseTypeLiteralPropertyElt and parseTypeOtherPropertyElt. A value other
 /// than `Resource` and `Collection` gives an `rdf:XMLLiteral` with the
-/// content as written.
+/// content as written and the namespace declarations that it needs.
 fn RdfXmlReader::parse_type_elt(
   self : RdfXmlReader,
   subject : Subject,
@@ -734,10 +804,7 @@ fn RdfXmlReader::parse_type_elt(
       }
     }
     _ => {
-      let content_end = self.skip_content()
-      let value = normalize_xml_line_ends(
-        self.text[content_start:content_end].to_owned(),
-      )
+      let value = self.literal_content(content_start)
       let literal = Typed(value~, datatype=rdf_term("XMLLiteral"))
       self.emit_property(
         id,

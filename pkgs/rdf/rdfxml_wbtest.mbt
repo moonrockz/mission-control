@@ -381,6 +381,70 @@ test "parseType Literal keeps the inner XML as written" {
 }
 
 ///|
+test "parseType Literal declares the in-scope namespaces it uses" {
+  let with_default =
+    #|<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    #|         xmlns:ex="https://example.org/"
+    #|         xmlns="http://www.w3.org/1999/xhtml">
+    #|  <rdf:Description rdf:about="https://example.org/a">
+    #|    <ex:p rdf:parseType="Literal"><b>x</b><ex:q/></ex:p>
+    #|  </rdf:Description>
+    #|</rdf:RDF>
+  let xml = in_rdf(
+    (
+      #|<rdf:Description rdf:about="https://example.org/a">
+      #|  <ex:inside rdf:parseType="Literal"><ex:r xmlns:ex="https://example.org/"><ex:s/></ex:r></ex:inside>
+      #|  <ex:child rdf:parseType="Literal"><a:r xmlns:a="urn:a"><ex:s/></a:r> tail</ex:child>
+      #|  <ex:attr rdf:parseType="Literal"><span ex:note="n">t</span></ex:attr>
+      #|  <ex:unused rdf:parseType="Literal"><ex:q/></ex:unused>
+      #|  <ex:undeclared rdf:parseType="Literal"><i xmlns="">x</i></ex:undeclared>
+      #|</rdf:Description>
+    ),
+  )
+  let a = IriSubject(ex("a"))
+  let xml_literal = (value : String) => {
+    Some(LiteralObject(Typed(value~, datatype=rdf_iri("XMLLiteral"))))
+  }
+  let ds = parse_rdf(xml, RdfFormat::RdfXml)
+  @expect.expect_all(s => {
+    s
+    .expect(
+      single_object(parse_rdf(with_default, RdfFormat::RdfXml), a, ex("p")),
+    )
+    .to_equal(
+      xml_literal(
+        "<b xmlns=\"http://www.w3.org/1999/xhtml\">x</b><ex:q xmlns:ex=\"https://example.org/\"/>",
+      ),
+    )
+    s
+    .expect(single_object(ds, a, ex("inside")))
+    .to_equal(
+      xml_literal("<ex:r xmlns:ex=\"https://example.org/\"><ex:s/></ex:r>"),
+    )
+    s
+    .expect(single_object(ds, a, ex("child")))
+    .to_equal(
+      xml_literal(
+        "<a:r xmlns:ex=\"https://example.org/\" xmlns:a=\"urn:a\"><ex:s/></a:r> tail",
+      ),
+    )
+    s
+    .expect(single_object(ds, a, ex("attr")))
+    .to_equal(
+      xml_literal(
+        "<span xmlns:ex=\"https://example.org/\" ex:note=\"n\">t</span>",
+      ),
+    )
+    s
+    .expect(single_object(ds, a, ex("unused")))
+    .to_equal(xml_literal("<ex:q xmlns:ex=\"https://example.org/\"/>"))
+    s
+    .expect(single_object(ds, a, ex("undeclared")))
+    .to_equal(xml_literal("<i xmlns=\"\">x</i>"))
+  })
+}
+
+///|
 test "property attributes, nodeID and empty property elements" {
   let xml = in_rdf(
     (
