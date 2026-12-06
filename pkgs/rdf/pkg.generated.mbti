@@ -12,6 +12,8 @@ pub fn extract_skos_concepts(Dataset) -> ReadOnlyArray[SkosConcept]
 
 pub fn parse_jsonld(String, graph? : GraphName) -> Dataset raise JsonLdParseError
 
+pub fn parse_rdf(String, RdfFormat, graph? : GraphName, base? : Iri, contexts? : ContextDocuments) -> Dataset raise RdfParseError
+
 pub fn parse_turtle(String, graph? : GraphName) -> Dataset raise TurtleParseError
 
 pub fn serialize_jsonld(ReadOnlyArray[Triple], prefixes? : Array[(String, Iri)]) -> String
@@ -56,6 +58,31 @@ pub fn LangTagError::not_equal(Self, Self) -> Bool
 pub fn LangTagError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub suberror RdfParseError {
+  Turtle(TurtleParseError)
+  TriG(TurtleParseError)
+  NTriples(TurtleParseError)
+  NQuads(TurtleParseError)
+  JsonLd(JsonLdParseError)
+  RdfXml(RdfXmlParseError)
+}
+pub fn RdfParseError::equal(Self, Self) -> Bool
+pub fn RdfParseError::line(Self) -> Int32
+pub fn RdfParseError::message(Self) -> String
+pub fn RdfParseError::not_equal(Self, Self) -> Bool
+pub fn RdfParseError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RdfXmlParseError {
+  Xml(line~ : Int32, detail~ : String)
+  Grammar(line~ : Int32, detail~ : String)
+  NoBase(line~ : Int32, reference~ : String)
+}
+pub fn RdfXmlParseError::equal(Self, Self) -> Bool
+pub fn RdfXmlParseError::not_equal(Self, Self) -> Bool
+pub fn RdfXmlParseError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror TurtleParseError {
   UnexpectedEnd(line~ : Int32, expected~ : String)
   UnexpectedToken(line~ : Int32, found~ : String, expected~ : String)
@@ -81,6 +108,17 @@ pub fn BlankNodeId::to_repr(Self) -> @debug.Repr
 pub impl Show for BlankNodeId
 
 #derive(Eq, @debug.Debug)
+pub struct ContextDocuments {
+  // private fields
+}
+pub fn ContextDocuments::ContextDocuments(ArrayView[(String, String)]) -> Self
+pub fn ContextDocuments::empty() -> Self
+pub fn ContextDocuments::equal(Self, Self) -> Bool
+pub fn ContextDocuments::get(Self, String) -> String?
+pub fn ContextDocuments::not_equal(Self, Self) -> Bool
+pub fn ContextDocuments::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct Dataset {
   // private fields
 }
@@ -95,6 +133,7 @@ pub fn Dataset::match_quads(Self, subject? : Subject?, predicate? : Iri?, object
 pub fn Dataset::merge(Self, Self) -> Self
 pub fn Dataset::not_equal(Self, Self) -> Bool
 pub fn Dataset::quads(Self) -> ReadOnlyArray[Quad]
+pub fn Dataset::relabel_blank_nodes(Self, String) -> Self
 pub fn Dataset::to_repr(Self) -> @debug.Repr
 pub fn Dataset::triples_in(Self, GraphName) -> ReadOnlyArray[Triple]
 pub fn Dataset::with_quad(Self, Quad) -> Self
@@ -103,6 +142,7 @@ pub fn Dataset::with_quad(Self, Quad) -> Self
 pub(all) enum GraphName {
   DefaultGraph
   NamedGraph(Iri)
+  BlankGraph(BlankNodeId)
 }
 pub fn GraphName::compare(Self, Self) -> Int32
 pub fn GraphName::equal(Self, Self) -> Bool
@@ -206,6 +246,22 @@ pub fn Quad::predicate(Self) -> Iri
 pub fn Quad::subject(Self) -> Subject
 pub fn Quad::to_repr(Self) -> @debug.Repr
 pub fn Quad::triple(Self) -> Triple
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RdfFormat {
+  Turtle
+  TriG
+  NTriples
+  NQuads
+  JsonLd
+  RdfXml
+}
+pub fn RdfFormat::equal(Self, Self) -> Bool
+pub fn RdfFormat::not_equal(Self, Self) -> Bool
+pub fn RdfFormat::of_extension(String) -> Self?
+pub fn RdfFormat::of_path(String) -> Self?
+pub fn RdfFormat::to_repr(Self) -> @debug.Repr
+pub impl Show for RdfFormat
 
 #derive(Compare, Eq, @debug.Debug)
 pub(all) enum ShaclConstraint {

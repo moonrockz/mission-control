@@ -160,3 +160,30 @@ pub fn Dataset::match_quads(
   }
   ReadOnlyArray::from_array(out)
 }
+
+///|
+/// Returns a dataset where each blank node label has `prefix` in front of it.
+/// The change applies to subjects, objects and graph names. IRIs and literals
+/// stay the same.
+pub fn Dataset::relabel_blank_nodes(self : Dataset, prefix : String) -> Dataset {
+  let relabel = (id : BlankNodeId) => BlankNodeId::{
+    label: "\{prefix}\{id.as_str()}",
+  }
+  let quads : Array[Quad] = []
+  for q in self.quads {
+    let graph = match q.graph() {
+      BlankGraph(id) => BlankGraph(relabel(id))
+      other => other
+    }
+    let subject = match q.subject() {
+      BlankSubject(id) => BlankSubject(relabel(id))
+      other => other
+    }
+    let object = match q.object() {
+      BlankObject(id) => BlankObject(relabel(id))
+      other => other
+    }
+    quads.push(Quad(graph~, subject~, predicate=q.predicate(), object~))
+  }
+  Dataset(quads)
+}

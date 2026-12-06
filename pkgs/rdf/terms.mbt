@@ -459,11 +459,13 @@ pub extend ObjectTerm with Hash::{hash_combine}
 pub extend ObjectTerm with @debug.Debug::{to_repr}
 
 ///|
-/// Target graph inside an RDF dataset (`DefaultGraph` or `NamedGraph(Iri)`).
+/// Target graph inside an RDF dataset: the default graph, a graph with an IRI
+/// name, or a graph with a blank node name.
 #derive(Eq, Compare, Hash, Debug)
 pub(all) enum GraphName {
   DefaultGraph
   NamedGraph(Iri)
+  BlankGraph(BlankNodeId)
 }
 
 ///|

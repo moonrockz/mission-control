@@ -1,0 +1,252 @@
+// RDF format selection and the single parse entry point.
+
+///|
+/// Serialization formats that `parse_rdf` can select.
+#derive(Eq, Debug)
+pub(all) enum RdfFormat {
+  Turtle
+  TriG
+  NTriples
+  NQuads
+  JsonLd
+  RdfXml
+}
+
+///|
+pub extend RdfFormat with Eq::{equal, not_equal}
+
+///|
+pub extend RdfFormat with @debug.Debug::{to_repr}
+
+///|
+pub impl Show for RdfFormat with fn output(self, logger) {
+  let name = match self {
+    Turtle => "Turtle"
+    TriG => "TriG"
+    NTriples => "N-Triples"
+    NQuads => "N-Quads"
+    JsonLd => "JSON-LD"
+    RdfXml => "RDF/XML"
+  }
+  logger.write_string(name)
+}
+
+///|
+fn ascii_lower(text : String) -> String {
+  let buf = StringBuilder()
+  for ch in text {
+    if ch >= 'A' && ch <= 'Z' {
+      buf.write_char((ch.to_int() + 32).unsafe_to_char())
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Selects a format from a file extension, with or without the leading dot.
+/// The match ignores case. Unknown extensions give `None`.
+pub fn RdfFormat::of_extension(extension : String) -> RdfFormat? {
+  let bare = if extension.has_prefix(".") {
+    extension[1:].to_owned()
+  } else {
+    extension
+  }
+  match ascii_lower(bare) {
+    "ttl" => Some(Turtle)
+    "trig" => Some(TriG)
+    "nt" => Some(NTriples)
+    "nq" => Some(NQuads)
+    "jsonld" => Some(JsonLd)
+    "rdf" | "owl" => Some(RdfXml)
+    _ => None
+  }
+}
+
+///|
+/// Selects a format from a path. Only the last segment (after `/` or `\`)
+/// counts, and only the text after its last dot.
+pub fn RdfFormat::of_path(path : String) -> RdfFormat? {
+  let mut start = 0
+  let mut dot : Int32? = None
+  let mut index = 0
+  for ch in path {
+    if ch == '/' || ch == '\\' {
+      start = index + 1
+      dot = None
+    } else if ch == '.' {
+      dot = Some(index)
+    }
+    index += 1
+  }
+  match dot {
+    Some(position) if position >= start =>
+      RdfFormat::of_extension(path[position + 1:].to_owned())
+    _ => None
+  }
+}
+
+///|
+/// Typed parse error of the RDF/XML reader. Each case has a 1-based line.
+#derive(Eq, Debug)
+pub(all) suberror RdfXmlParseError {
+  Xml(line~ : Int32, detail~ : String)
+  Grammar(line~ : Int32, detail~ : String)
+  NoBase(line~ : Int32, reference~ : String)
+}
+
+///|
+pub extend RdfXmlParseError with Eq::{equal, not_equal}
+
+///|
+pub extend RdfXmlParseError with @debug.Debug::{to_repr}
+
+///|
+/// Parse error of `parse_rdf`. Each case holds the error of the reader for
+/// that format.
+#derive(Eq, Debug)
+pub suberror RdfParseError {
+  Turtle(TurtleParseError)
+  TriG(TurtleParseError)
+  NTriples(TurtleParseError)
+  NQuads(TurtleParseError)
+  JsonLd(JsonLdParseError)
+  RdfXml(RdfXmlParseError)
+}
+
+///|
+pub extend RdfParseError with Eq::{equal, not_equal}
+
+///|
+pub extend RdfParseError with @debug.Debug::{to_repr}
+
+///|
+fn turtle_error_line(err : TurtleParseError) -> Int32 {
+  match err {
+    UnexpectedEnd(line~, ..) => line
+    UnexpectedToken(line~, ..) => line
+    UndeclaredPrefix(line~, ..) => line
+    InvalidTerm(line~, ..) => line
+  }
+}
+
+///|
+fn turtle_error_message(err : TurtleParseError) -> String {
+  match err {
+    UnexpectedEnd(expected~, ..) => "unexpected end, expected \{expected}"
+    UnexpectedToken(found~, expected~, ..) =>
+      "unexpected \{found}, expected \{expected}"
+    UndeclaredPrefix(prefix~, ..) => "undeclared prefix \{prefix}"
+    InvalidTerm(detail~, ..) => detail
+  }
+}
+
+///|
+/// 1-based line of the error. JSON-LD errors have no line yet and give 1.
+pub fn RdfParseError::line(self : RdfParseError) -> Int32 {
+  match self {
+    Turtle(e) | TriG(e) | NTriples(e) | NQuads(e) => turtle_error_line(e)
+    JsonLd(_) => 1
+    RdfXml(Xml(line~, ..)) => line
+    RdfXml(Grammar(line~, ..)) => line
+    RdfXml(NoBase(line~, ..)) => line
+  }
+}
+
+///|
+/// Text that describes the error, without the line.
+pub fn RdfParseError::message(self : RdfParseError) -> String {
+  match self {
+    Turtle(e) | TriG(e) | NTriples(e) | NQuads(e) => turtle_error_message(e)
+    JsonLd(InvalidJson(detail~)) => detail
+    JsonLd(InvalidStructure(detail~)) => detail
+    JsonLd(InvalidTerm(detail~)) => detail
+    RdfXml(Xml(detail~, ..)) => detail
+    RdfXml(Grammar(detail~, ..)) => detail
+    RdfXml(NoBase(reference~, ..)) => "no base IRI for \{reference}"
+  }
+}
+
+///|
+/// Documents for remote JSON-LD contexts. The readers do no I/O, so a context
+/// is available only when the caller gives its text here.
+#derive(Eq, Debug)
+pub struct ContextDocuments {
+  priv entries : Array[(String, String)]
+}
+
+///|
+pub extend ContextDocuments with Eq::{equal, not_equal}
+
+///|
+pub extend ContextDocuments with @debug.Debug::{to_repr}
+
+///|
+/// A set of context documents with no entry.
+pub fn ContextDocuments::empty() -> ContextDocuments {
+  { entries: [], }
+}
+
+///|
+/// Builds a set from pairs of URL and JSON text. A later pair with the same
+/// URL replaces an earlier one.
+pub fn ContextDocuments::ContextDocuments(
+  entries : ArrayView[(String, String)],
+) -> ContextDocuments {
+  let kept : Array[(String, String)] = []
+  for entry in entries {
+    let (url, _) = entry
+    let mut replaced = false
+    for i in 0..<kept.length() {
+      if kept[i].0 == url {
+        kept[i] = entry
+        replaced = true
+        break
+      }
+    }
+    if !replaced {
+      kept.push(entry)
+    }
+  }
+  { entries: kept, }
+}
+
+///|
+/// JSON text of the context at `url`, if the set has it.
+pub fn ContextDocuments::get(self : ContextDocuments, url : String) -> String? {
+  for entry in self.entries {
+    if entry.0 == url {
+      return Some(entry.1)
+    }
+  }
+  None
+}
+
+///|
+fn turtle_family_unavailable(name : String) -> TurtleParseError {
+  InvalidTerm(line=1, detail="\{name} reader not available")
+}
+
+///|
+/// Parses `text` as `format` into a dataset. Triples go into `graph`. `base`
+/// and `contexts` are for the readers that need them.
+pub fn parse_rdf(
+  text : String,
+  format : RdfFormat,
+  graph~ : GraphName = DefaultGraph,
+  base? : Iri,
+  contexts~ : ContextDocuments = ContextDocuments::empty(),
+) -> Dataset raise RdfParseError {
+  ignore(base)
+  ignore(contexts)
+  match format {
+    Turtle => parse_turtle(text, graph~) catch { e => raise Turtle(e) }
+    JsonLd => parse_jsonld(text, graph~) catch { e => raise JsonLd(e) }
+    TriG => raise TriG(turtle_family_unavailable("TriG"))
+    NTriples => raise NTriples(turtle_family_unavailable("N-Triples"))
+    NQuads => raise NQuads(turtle_family_unavailable("N-Quads"))
+    RdfXml =>
+      raise RdfXml(Grammar(line=1, detail="RDF/XML reader not available"))
+  }
+}

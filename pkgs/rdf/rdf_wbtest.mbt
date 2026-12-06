@@ -107,3 +107,78 @@ test "parse_turtle decodes \\u and \\U Unicode escapes and rejects invalid escap
   }
   assert_true(bad_surrogate is Err(InvalidTerm(..)))
 }
+
+///|
+test "RdfFormat of extension" {
+  @expect.expect_all(s => {
+    s.expect(RdfFormat::of_extension("ttl")).to_equal(Some(Turtle))
+    s.expect(RdfFormat::of_extension(".trig")).to_equal(Some(TriG))
+    s.expect(RdfFormat::of_extension("nt")).to_equal(Some(NTriples))
+    s.expect(RdfFormat::of_extension("nq")).to_equal(Some(NQuads))
+    s.expect(RdfFormat::of_extension("jsonld")).to_equal(Some(JsonLd))
+    s.expect(RdfFormat::of_extension("rdf")).to_equal(Some(RdfXml))
+    s.expect(RdfFormat::of_extension("owl")).to_equal(Some(RdfXml))
+    s.expect(RdfFormat::of_extension("md")).to_equal(None)
+    s.expect(RdfFormat::of_path("FIBO-Accounting.OWL")).to_equal(Some(RdfXml))
+    s.expect(RdfFormat::of_path("notes.md")).to_equal(None)
+    s.expect(RdfFormat::of_path("dir.ttl/readme")).to_equal(None)
+    s.expect(RdfFormat::of_path("C:\\kb\\x.NQ")).to_equal(Some(NQuads))
+  })
+}
+
+///|
+fn graph_test_quad(graph : GraphName, label : String) -> Quad raise Error {
+  Quad(
+    graph~,
+    subject=BlankSubject(BlankNodeId(label)),
+    predicate=Iri("urn:p"),
+    object=IriObject(Iri("urn:o")),
+  )
+}
+
+///|
+test "BlankGraph is distinct" {
+  let blank = BlankGraph(BlankNodeId("g"))
+  let named = NamedGraph(Iri("urn:g"))
+  let ds = Dataset([
+    graph_test_quad(blank, "a"),
+    graph_test_quad(named, "a"),
+    graph_test_quad(DefaultGraph, "a"),
+  ])
+  @expect.expect_all(s => {
+    s
+    .expect(ds.graph_names().iter().collect())
+    .to_equal([DefaultGraph, named, blank])
+  })
+}
+
+///|
+test "relabel_blank_nodes" {
+  let ds = Dataset([graph_test_quad(BlankGraph(BlankNodeId("g")), "a")])
+  let expected = Dataset([
+    graph_test_quad(BlankGraph(BlankNodeId("f1xg")), "f1xa"),
+  ])
+  let iris = Dataset([graph_test_quad(NamedGraph(Iri("urn:g")), "a")])
+  @expect.expect_all(s => {
+    s.expect(ds.relabel_blank_nodes("f1x")).to_equal(expected)
+    s
+    .expect(iris.relabel_blank_nodes("f1x").graph_names().iter().collect())
+    .to_equal([NamedGraph(Iri("urn:g"))])
+  })
+}
+
+///|
+test "parse_rdf routes formats" {
+  let ds = parse_rdf("<urn:s> <urn:p> <urn:o> .", RdfFormat::Turtle)
+  let err : Result[Dataset, RdfParseError] = Ok(
+    parse_rdf("", RdfFormat::RdfXml),
+  ) catch {
+    e => Err(e)
+  }
+  @expect.expect_all(s => {
+    s.expect(ds.length()).to_equal(1)
+    s
+    .expect(err is Err(RdfParseError::RdfXml(Grammar(line=1, ..))))
+    .to_equal(true)
+  })
+}
