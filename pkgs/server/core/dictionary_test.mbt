@@ -1165,3 +1165,131 @@ test "a file link is read at its real path" {
   ])
   tree.assert_dictionary_reads()
 }
+
+///|
+fn audit_concept(
+  name : String,
+  label : String,
+  alt_labels~ : Array[String] = [],
+  deprecated~ : Bool = false,
+  related~ : Array[String] = [],
+) -> @app.WireDictionaryConcept {
+  {
+    iri: "https://example.org/\{name}",
+    kind: Concept,
+    source_graph: None,
+    graph_id: "urn:mc:dict:local",
+    graph_name: "Local Dictionary",
+    access: ReadWrite,
+    pref_label: label,
+    definition: "",
+    alt_labels: ReadOnlyArray::from_array(alt_labels),
+    deprecated,
+    broader: [],
+    narrower: [],
+    related: ReadOnlyArray::from_array(
+      related.map(r => "https://example.org/\{r}"),
+    ),
+    constraints: [],
+    turtle: "",
+    jsonld: "",
+  }
+}
+
+///|
+fn audit_document(
+  path : String,
+  lines : Array[String],
+) -> @app.WirePacketDocument {
+  {
+    step: 1,
+    role: Proposal,
+    title: path,
+    path,
+    summary: "",
+    source_lines: ReadOnlyArray::from_array(lines),
+    requirements: [],
+    tasks: [],
+  }
+}
+
+///|
+test "prose term audit findings" {
+  let ws_id = repo_ws_id()
+  let concepts : Array[@app.WireDictionaryConcept] = [
+    audit_concept("cc", "CC#", alt_labels=["Card No", "x"], deprecated=true, related=[
+      "pan",
+    ]),
+    audit_concept("pan", "Credit Card Number (PAN)", alt_labels=[
+      "PAN", "Primary Account Number",
+    ]),
+    audit_concept("key", "Idempotency Key"),
+    audit_concept("old", "Old Term", deprecated=true),
+    audit_concept("ledger", "Ledger", alt_labels=["Book", " Book "]),
+  ]
+  let intent : @app.WorkspaceIntent = {
+    workspace: ws_id,
+    items: [
+      {
+        id: "urn:mc:intent:audit-11111111",
+        slug: "audit",
+        title: "Audit",
+        adapter: @app.AdapterId::openspec(),
+        stage: "implement",
+        status: Active,
+        origin_path: "openspec/changes/audit",
+        task_progress: { completed: 0, total: 1, },
+        packet: {
+          documents: [
+            audit_document("proposal.md", [
+              "Never emit raw cc# values.", "", "The card no is secret.", "x marks the spot.",
+              "Store the PAN here.", "The Credit Card Number (PAN) is a PAN.", "Use the OLD TERM.",
+              "Write it in the book.", "Never emit cc# again.",
+            ]),
+            audit_document("design.md", [
+              "The PAN again.", "An idempotency key.",
+            ]),
+          ],
+        },
+      },
+    ],
+    specs: [],
+    diagnostics: [],
+  }
+  let findings = @core.audit_intent_prose(
+    ReadOnlyArray::from_array(concepts),
+    intent,
+  )
+  assert_eq(
+    findings
+    .iter()
+    .map(f => {
+      (f.id, f.kind, f.term, f.suggested_label, f.document_path, f.excerpt)
+    })
+    .collect(),
+    [
+      (
+        "audit-1", "deprecated_synonym", "CC#", "Credit Card Number (PAN)", "proposal.md",
+        "Never emit raw cc# values.",
+      ),
+      (
+        "audit-2", "deprecated_synonym", "Card No", "Credit Card Number (PAN)", "proposal.md",
+        "The card no is secret.",
+      ),
+      (
+        "audit-3", "synonym_normalization", "PAN", "Credit Card Number (PAN)", "proposal.md",
+        "Store the PAN here.",
+      ),
+      (
+        "audit-4", "deprecated_synonym", "Old Term", "Old Term", "proposal.md", "Use the OLD TERM.",
+      ),
+      (
+        "audit-5", "synonym_normalization", "Book", "Ledger", "proposal.md", "Write it in the book.",
+      ),
+      (
+        "audit-6", "synonym_normalization", "PAN", "Credit Card Number (PAN)", "design.md",
+        "The PAN again.",
+      ),
+    ],
+  )
+}

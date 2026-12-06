@@ -198,6 +198,57 @@ fn ascii_lower(text : String) -> String {
 }
 
 ///|
+/// The terms of one concept that the prose term audit looks for, each with
+/// its lower-case form. The audit computes them one time for each concept.
+/// A term must have two or more characters after the trim.
+priv enum AuditTerms {
+  /// A deprecated concept: its preferred label and its alternative labels.
+  DeprecatedLabels(Array[(String, String)])
+  /// A concept that is not deprecated: the lower-case preferred label, and
+  /// the alternative labels.
+  AltLabels(pref_lower~ : String, alts~ : Array[(String, String)])
+}
+
+///|
+/// Each label that has two or more characters after the trim, with its
+/// lower-case form.
+fn audit_labels(labels : Array[String]) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  for label in labels {
+    let clean = label.trim().to_owned()
+    if clean.length() >= 2 {
+      out.push((clean, ascii_lower(clean)))
+    }
+  }
+  out
+}
+
+///|
+/// The audit terms of a concept, or `None` when the concept can give no
+/// finding.
+fn audit_terms_of(concept : @app.WireDictionaryConcept) -> AuditTerms? {
+  if concept.deprecated {
+    let labels = [concept.pref_label]
+    for alt in concept.alt_labels {
+      labels.push(alt)
+    }
+    let terms = audit_labels(labels)
+    if terms.is_empty() {
+      None
+    } else {
+      Some(DeprecatedLabels(terms))
+    }
+  } else {
+    let alts = audit_labels(concept.alt_labels.iter().collect())
+    if alts.is_empty() {
+      None
+    } else {
+      Some(AltLabels(pref_lower=ascii_lower(concept.pref_label), alts~))
+    }
+  }
+}
+
+///|
 /// Runs deterministic Prose Term Audit over live workspace intent documents
 /// against all loaded Data Dictionary concepts.
 pub fn audit_intent_prose(
@@ -207,6 +258,12 @@ pub fn audit_intent_prose(
   let by_iri : Map[String, @app.WireDictionaryConcept] = Map([])
   for c in concepts {
     by_iri[c.iri] = c
+  }
+  let audited : Array[(@app.WireDictionaryConcept, AuditTerms)] = []
+  for c in concepts {
+    if audit_terms_of(c) is Some(terms) {
+      audited.push((c, terms))
+    }
   }
   let findings : Array[@app.WireTermAuditFinding] = []
   let seen : Map[String, Bool] = Map([])
@@ -219,65 +276,55 @@ pub fn audit_intent_prose(
           continue
         }
         let lower_line = ascii_lower(trimmed)
-        for c in concepts {
-          if c.deprecated {
-            let terms : Array[String] = [c.pref_label]
-            for alt in c.alt_labels {
-              terms.push(alt)
-            }
-            for term in terms {
-              let clean_term = term.trim().to_owned()
-              if clean_term.length() < 2 {
-                continue
-              }
-              if lower_line.contains(ascii_lower(clean_term)) {
-                let dedup = "\{doc.path}::\{clean_term}"
-                if !seen.contains(dedup) {
-                  seen[dedup] = true
-                  let (suggested_label, suggested_iri) = match
-                    c.related.get(0).bind(iri => by_iri.get(iri)) {
-                    Some(target) => (target.pref_label, target.iri)
-                    None => (c.pref_label, c.iri)
+        for entry in audited {
+          let (c, terms) = entry
+          match terms {
+            DeprecatedLabels(labels) =>
+              for label in labels {
+                let (clean_term, term_lower) = label
+                if lower_line.contains(term_lower) {
+                  let dedup = "\{doc.path}::\{clean_term}"
+                  if !seen.contains(dedup) {
+                    seen[dedup] = true
+                    let (suggested_label, suggested_iri) = match
+                      c.related.get(0).bind(iri => by_iri.get(iri)) {
+                      Some(target) => (target.pref_label, target.iri)
+                      None => (c.pref_label, c.iri)
+                    }
+                    findings.push({
+                      id: "audit-\{seq}",
+                      kind: "deprecated_synonym",
+                      term: clean_term,
+                      suggested_label,
+                      suggested_iri,
+                      document_path: doc.path,
+                      excerpt: truncate_chars(trimmed, 160),
+                    })
+                    seq += 1
                   }
-                  findings.push({
-                    id: "audit-\{seq}",
-                    kind: "deprecated_synonym",
-                    term: clean_term,
-                    suggested_label,
-                    suggested_iri,
-                    document_path: doc.path,
-                    excerpt: truncate_chars(trimmed, 160),
-                  })
-                  seq += 1
                 }
               }
-            }
-          } else {
-            let pref_lower = ascii_lower(c.pref_label)
-            for alt in c.alt_labels {
-              let clean_alt = alt.trim().to_owned()
-              if clean_alt.length() < 2 {
-                continue
-              }
-              let alt_lower = ascii_lower(clean_alt)
-              if lower_line.contains(alt_lower) &&
-                !lower_line.contains(pref_lower) {
-                let dedup = "\{doc.path}::\{clean_alt}"
-                if !seen.contains(dedup) {
-                  seen[dedup] = true
-                  findings.push({
-                    id: "audit-\{seq}",
-                    kind: "synonym_normalization",
-                    term: clean_alt,
-                    suggested_label: c.pref_label,
-                    suggested_iri: c.iri,
-                    document_path: doc.path,
-                    excerpt: truncate_chars(trimmed, 160),
-                  })
-                  seq += 1
+            AltLabels(pref_lower~, alts~) =>
+              for alt in alts {
+                let (clean_alt, alt_lower) = alt
+                if lower_line.contains(alt_lower) &&
+                  !lower_line.contains(pref_lower) {
+                  let dedup = "\{doc.path}::\{clean_alt}"
+                  if !seen.contains(dedup) {
+                    seen[dedup] = true
+                    findings.push({
+                      id: "audit-\{seq}",
+                      kind: "synonym_normalization",
+                      term: clean_alt,
+                      suggested_label: c.pref_label,
+                      suggested_iri: c.iri,
+                      document_path: doc.path,
+                      excerpt: truncate_chars(trimmed, 160),
+                    })
+                    seq += 1
+                  }
                 }
               }
-            }
           }
         }
       }
