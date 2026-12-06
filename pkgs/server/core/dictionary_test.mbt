@@ -680,6 +680,38 @@ test "Nested bundle files load once" {
 }
 
 ///|
+test "A dictionary mount that is also a bundle loads its files once, into the dictionary graph" {
+  let mount_root = linux_path("/mnt/finance")
+  let mount = mount_source(
+    "finance",
+    mount_root,
+    role=Dictionary,
+    access=ReadOnly,
+  )
+  // The mount root has an OKF index, so discovery also gives a bundle there.
+  let bundle = bundle_source(
+    repo_ws_id(),
+    mount_root,
+    "",
+    container=Mount(mount.id),
+    access=ReadOnly,
+  )
+  let tree = DictTree([
+    ("/mnt/finance/index.md", "# Finance\n"),
+    ("/mnt/finance/glossary.ttl", glossary_ttl),
+  ])
+  // The order of the sources does not change the owner.
+  let mounted = @core.DomainWorkspaceSource::Mounted(Resolved(mount))
+  let found = @core.DomainWorkspaceSource::Bundle(bundle)
+  for sources in [[mounted, found], [found, mounted]] {
+    let dict = inspect_repo(sources, tree)
+    assert_eq(dict.problems, [])
+    assert_eq(dict.graphs.map(g => g.id), ["urn:mc:dict:mount:finance"])
+    assert_eq(concept_iris(dict), ["https://example.org/glossary/Loan"])
+  }
+}
+
+///|
 test "Symbolic link out of the workspace" {
   let root = linux_path("/repo")
   let bundle = bundle_source(repo_ws_id(), root, "kb/finance")

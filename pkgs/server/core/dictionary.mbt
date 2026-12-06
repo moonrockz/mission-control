@@ -400,6 +400,51 @@ fn truncate_chars(text : String, max_chars : Int32) -> String {
 }
 
 ///|
+/// The key of the folder of a source: the canonical key of its real path when
+/// the path resolves, and of its lexical folder otherwise.
+fn folder_owner_key(
+  folder : FolderPath,
+  source_roots : Array[SourceRoot],
+) -> String {
+  let lexical = folder.canonical_key()
+  for root in source_roots {
+    if root.folder.canonical_key() == lexical && root.real is Some(real) {
+      return real.canonical_key()
+    }
+  }
+  lexical
+}
+
+///|
+/// The specs with one owner for each folder. Two sources can have the same
+/// folder, for example a dictionary mount whose root also has an OKF index.
+/// Without one owner, the walk of each of them loads all the files of the
+/// folder. A dictionary folder owns the folder over a bundle, because the
+/// user configured it and it gives a graph also with no RDF files. Of two
+/// sources of the same kind, the first one owns the folder.
+fn one_owner_per_folder(
+  specs : Array[DictGraphSpec],
+  source_roots : Array[SourceRoot],
+) -> Array[DictGraphSpec] {
+  let owners : Array[DictGraphSpec] = []
+  let index_of : Map[String, Int32] = Map([])
+  for spec in specs {
+    let key = folder_owner_key(spec.folder, source_roots)
+    match index_of.get(key) {
+      None => {
+        index_of.set(key, owners.length())
+        owners.push(spec)
+      }
+      Some(i) =>
+        if owners[i].kind is KnowledgeBundle && spec.kind is DictionaryFolder {
+          owners[i] = spec
+        }
+    }
+  }
+  owners
+}
+
+///|
 /// The roots of the sources other than `spec`.
 fn other_roots(
   spec : DictGraphSpec,
@@ -710,8 +755,9 @@ pub fn inspect_workspace_dictionary(
       resolve_source_roots(dictionary_source_roots(sources), 0, source_roots)
     })
     .then(_ => {
-      let specs = dictionary_graph_specs(
-        sources, real_root_opt, mount_roots, problems,
+      let specs = one_owner_per_folder(
+        dictionary_graph_specs(sources, real_root_opt, mount_roots, problems),
+        source_roots,
       )
       let graphs_acc : Array[@app.WireDictionaryGraph] = []
       let concepts_acc : Array[@app.WireDictionaryConcept] = []
