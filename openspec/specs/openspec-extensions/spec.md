@@ -79,3 +79,14 @@ WHEN a check reads a format 1 lock, the extension tool SHALL report `Extension l
 #### Scenario: Consumer not yet migrated
 - **WHEN** a consumer runs `mission-control-tools openspec check` before install
 - **THEN** the command prints the format 1 message and exits with 1
+
+### Requirement: Portable Markdown design schema
+The moonrockz-design schema SHALL define a narrative Markdown design and SHALL defer tracker, approval and landing rules to the consuming repository.
+
+#### Scenario: Use the schema in another repository
+- **WHEN** a consumer copies the schema directory into its project and selects moonrockz-design
+- **THEN** OpenSpec resolves the schema and the design artifact uses `design.md`
+
+#### Scenario: Start a change in Mission Control
+- **WHEN** a maintainer starts a new OpenSpec change in Mission Control
+- **THEN** the change uses moonrockz-design
