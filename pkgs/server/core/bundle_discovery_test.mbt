@@ -387,7 +387,7 @@ test "okf-scan does not follow a link out of the scope" {
     on_look=look,
     on_names=names,
     on_read=path => {
-      if path.to_string().has_prefix("/etc") {
+      if path.to_string() == "/w/kb/linked/index.md" {
         Found(OKF_INDEX)
       } else {
         Missing
@@ -403,6 +403,7 @@ test "okf-scan does not follow a link out of the scope" {
     reads~,
   )
   assert_eq(result.candidates.length(), 0)
+  assert_false(reads.contains("/w/kb/linked/index.md"))
   assert_false(reads.any(r => r.has_prefix("/etc")))
 }
 
@@ -484,4 +485,32 @@ test "legacy sorts names by character, not by length" {
     on_names=_ => Entries(["zz", "aaa"]),
   )
   assert_eq(candidate_keys(result), ["aaa@legacy", "zz@legacy"])
+}
+
+///|
+test "okf-scan finds a bundle at depth 32 and not at depth 33" {
+  let strategy = @core.OkfScanStrategy::OkfScanStrategy()
+  let dirs : Array[String] = []
+  let mut path = "/w"
+  let paths : Array[String] = []
+  for i in 0..<33 {
+    path = path + "/d\{i}"
+    dirs.push(path)
+    paths.push(path)
+  }
+  // paths[31] has depth 32, paths[32] has depth 33.
+  let at_32 = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=fake_tree(dirs, [paths[31]]).0,
+    on_names=fake_tree(dirs, [paths[31]]).1,
+    on_read=fake_tree(dirs, [paths[31]]).2,
+  )
+  assert_eq(at_32.candidates.length(), 1)
+  let at_33 = run_discovery_inquiry(
+    strategy.discover(discovery_scope()),
+    on_look=fake_tree(dirs, [paths[32]]).0,
+    on_names=fake_tree(dirs, [paths[32]]).1,
+    on_read=fake_tree(dirs, [paths[32]]).2,
+  )
+  assert_eq(at_33.candidates.length(), 0)
 }
