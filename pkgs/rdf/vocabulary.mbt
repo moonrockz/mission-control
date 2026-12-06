@@ -359,6 +359,23 @@ fn constraints_of(triples : Array[Triple]) -> Array[ShaclConstraint] {
 }
 
 ///|
+/// The quads of each IRI subject in `quads` (the quads of one graph, in
+/// canonical order), in one run for each subject, in dataset order. `Triple`
+/// compares the subject first, so the quads of one subject are adjacent. The
+/// function skips blank node subjects.
+fn subject_runs(quads : Array[Quad]) -> Array[(Iri, Array[Quad])] {
+  let runs : Array[(Iri, Array[Quad])] = []
+  for q in quads {
+    guard q.subject() is IriSubject(iri) else { continue }
+    match runs.last() {
+      Some((subject, list)) if subject == iri => list.push(q)
+      _ => runs.push((iri, [q]))
+    }
+  }
+  runs
+}
+
+///|
 /// Projects the vocabulary terms of every graph in `dataset`: one term for
 /// each IRI subject that has a SKOS, RDFS or OWL term type, or a
 /// `skos:prefLabel`. The result is ordered by graph, then by IRI.
@@ -366,23 +383,14 @@ pub fn extract_vocabulary_terms(
   dataset : Dataset,
 ) -> ReadOnlyArray[VocabularyTerm] {
   let out : Array[VocabularyTerm] = []
-  let graphs = dataset.graph_names().iter().collect()
-  graphs.sort_by(compare_graphs)
-  for graph in graphs {
-    let by_subject : Map[Iri, Array[Quad]] = Map([])
-    for q in dataset.quads() {
-      guard q.graph() == graph else { continue }
-      if q.subject() is IriSubject(iri) {
-        match by_subject.get(iri) {
-          Some(list) => list.push(q)
-          None => by_subject[iri] = [q]
-        }
-      }
-    }
-    let subjects = by_subject.keys().collect()
-    subjects.sort_by(compare_iris)
-    for iri in subjects {
-      let quads = by_subject[iri]
+  let graphs = dataset.graph_runs()
+  graphs.sort_by((a, b) => compare_graphs(a.0, b.0))
+  for run in graphs {
+    let graph = run.0
+    let subjects = subject_runs(run.1)
+    subjects.sort_by((a, b) => compare_iris(a.0, b.0))
+    for subject in subjects {
+      let (iri, quads) = subject
       let triples = quads.map(q => q.triple())
       guard term_kind(triples) is Some(kind) else { continue }
       let label = choose_field(triples, [

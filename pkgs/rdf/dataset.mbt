@@ -106,16 +106,24 @@ pub fn Dataset::is_empty(self : Dataset) -> Bool {
 }
 
 ///|
-/// Distinct graph names present in the dataset in canonical order.
-pub fn Dataset::graph_names(self : Dataset) -> ReadOnlyArray[GraphName] {
-  let names : Array[GraphName] = []
+/// The quads of the dataset in one run for each graph, in canonical order.
+/// `Quad` compares the graph first and the quads are sorted, so the quads of
+/// one graph are adjacent. One pass finds the runs.
+fn Dataset::graph_runs(self : Dataset) -> Array[(GraphName, Array[Quad])] {
+  let runs : Array[(GraphName, Array[Quad])] = []
   for q in self.quads {
-    if !names.contains(q.graph()) {
-      names.push(q.graph())
+    match runs.last() {
+      Some((graph, quads)) if graph == q.graph() => quads.push(q)
+      _ => runs.push((q.graph(), [q]))
     }
   }
-  names.sort_by((a, b) => a.compare(b))
-  ReadOnlyArray::from_array(names)
+  runs
+}
+
+///|
+/// Distinct graph names present in the dataset in canonical order.
+pub fn Dataset::graph_names(self : Dataset) -> ReadOnlyArray[GraphName] {
+  ReadOnlyArray::from_array(self.graph_runs().map(run => run.0))
 }
 
 ///|

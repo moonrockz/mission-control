@@ -213,3 +213,72 @@ test "graphs are ordered default first, then in character order" {
     NamedGraph(ex("gb")),
   ])
 }
+
+///|
+test "graph_runs gives each graph one run in canonical order" {
+  let trig = prefixes +
+    "ex:gb { ex:B a owl:Class . ex:A a owl:Class . }\n" +
+    "ex:A a owl:Class .\n" +
+    "_:g { ex:C a owl:Class . }\n" +
+    "ex:ga { ex:A a owl:Class ; rdfs:label \"a\" . }\n" +
+    "ex:gb { ex:C a owl:Class . }"
+  let ds = parse_rdf(trig, RdfFormat::TriG)
+  let runs = ds.graph_runs()
+  @expect.expect_all(s => {
+    s.expect(runs.map(run => run.0)).to_equal(ds.graph_names().iter().collect())
+    s.expect(runs.length()).to_equal(4)
+    for run in runs {
+      s
+      .expect(run.1)
+      .to_equal(ds.match_quads(graph=Some(run.0)).iter().collect())
+    }
+  })
+}
+
+///|
+test "subject_runs gives each IRI subject one run in dataset order" {
+  let ds = parse_rdf(
+    prefixes +
+    "ex:B a owl:Class ; rdfs:label \"b\" .\n" +
+    "ex:A a owl:Class .\n" +
+    "[] a owl:Class .\n" +
+    "ex:A rdfs:label \"a\" .",
+    RdfFormat::Turtle,
+  )
+  let runs = subject_runs(ds.quads().iter().collect())
+  @expect.expect_all(s => {
+    s.expect(runs.map(run => run.0)).to_equal([ex("A"), ex("B")])
+    for run in runs {
+      s
+      .expect(run.1)
+      .to_equal(
+        ds.match_quads(subject=Some(IriSubject(run.0))).iter().collect(),
+      )
+    }
+  })
+}
+
+///|
+test "many graphs give one term each, ordered by graph" {
+  let quads : Array[Quad] = []
+  let count = 500
+  for i in 0..<count {
+    let graph = NamedGraph(ex("g\{count - 1 - i}"))
+    quads.push(
+      Quad(
+        graph~,
+        subject=IriSubject(ex("T")),
+        predicate=Iri::rdf_type(),
+        object=IriObject(Iri::owl_class()),
+      ),
+    )
+  }
+  let ds = Dataset(quads)
+  let expected = quads.map(q => q.graph())
+  expected.sort_by(compare_graphs)
+  let terms = extract_vocabulary_terms(ds)
+  @expect.expect_all(s => {
+    s.expect(ds.graph_names().length()).to_equal(count)
+    s.expect(terms.iter().map(t => t.graph()).collect()).to_equal(expected)
+  })
+}
