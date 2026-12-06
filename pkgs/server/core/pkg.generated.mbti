@@ -372,6 +372,7 @@ pub fn CookieName::equal(Self, Self) -> Bool
 pub fn CookieName::not_equal(Self, Self) -> Bool
 pub fn CookieName::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeclaredRoot {
   name : @app.SourceName
   path : @app.TreePath
@@ -408,6 +409,7 @@ pub fn DictionarySourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, Fol
 pub fn DictionarySourceAdapter::id(Self) -> @app.AdapterId
 pub impl SourceAdapter for DictionarySourceAdapter
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DiscoveryPlan {
   okf_scan : Bool
   legacy : Bool
@@ -766,6 +768,7 @@ pub(all) struct MountConfigResult {
   problems : ReadOnlyArray[@app.SourceProblem]
   warnings : ReadOnlyArray[MountConfigDiagnostic]
   errors : ReadOnlyArray[MountConfigDiagnostic]
+  plan : DiscoveryPlan
 }
 pub fn MountConfigResult::equal(Self, Self) -> Bool
 pub fn MountConfigResult::not_equal(Self, Self) -> Bool

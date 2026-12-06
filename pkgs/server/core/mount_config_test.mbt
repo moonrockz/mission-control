@@ -343,3 +343,152 @@ test "load_workspace_mounts does not misclassify user config in HOME when worksp
   }
   assert_eq(spec.trust(), UserMount)
 }
+
+///|
+fn load_plan_result(
+  files : Map[String, @core.FileText],
+) -> @core.MountConfigResult raise {
+  let env : @core.HostEnv = {
+    platform: Linux,
+    system_config_dir: None,
+    user_config_dir: None,
+    env_vars: [("HOME", "/home/ada"), ("XDG_CONFIG_HOME", "/home/ada/.config")],
+  }
+  run_mount_inquiry(
+    @core.load_workspace_mounts(
+      None,
+      Some(@core.FolderPath::FolderPath("/code/payments", Linux)),
+      env,
+    ),
+    files,
+  )
+}
+
+///|
+test "workspace.bundles entry gives a declared root" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.glossary]
+        #|path = "glossary"
+      ),
+    ),
+  })
+  assert_eq(res.problems.length(), 0)
+  assert_eq(res.plan.declared.length(), 1)
+  assert_eq(res.plan.declared[0].name.to_string(), "glossary")
+  assert_eq(res.plan.declared[0].path.to_string(), "glossary")
+  assert_true(res.plan.okf_scan)
+  assert_true(res.plan.legacy)
+}
+
+///|
+test "workspace.bundles refuses bad paths" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.abs]
+        #|path = "/org/kb"
+        #|
+        #|[workspace.bundles.dot]
+        #|path = "."
+        #|
+        #|[workspace.bundles.back]
+        #|path = 'docs\kb'
+        #|
+        #|[workspace.bundles.up]
+        #|path = "../x"
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.length(), 0)
+  assert_eq(res.problems.length(), 4)
+  let expected = [
+    ("abs", "InvalidPath(AbsolutePath)"),
+    ("back", "InvalidPath(BackslashNotAllowed)"),
+    ("dot", "InvalidPath(DotSegment)"),
+    ("up", "InvalidPath(PathTraversal)"),
+  ]
+  for i in 0..<4 {
+    guard res.problems[i] is InvalidBundleEntry(name~, reason~, ..) else {
+      fail("expected InvalidBundleEntry")
+    }
+    assert_eq((name, reason), expected[i])
+  }
+}
+
+///|
+test "workspace.bundles in the user file is refused" {
+  let res = load_plan_result({
+    "/home/ada/.config/mission-control/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.notes]
+        #|path = "notes"
+      ),
+    ),
+  })
+  assert_eq(res.plan.declared.length(), 0)
+  assert_eq(res.problems.length(), 1)
+  guard res.problems[0] is InvalidBundleEntry(origin~, name~, reason~) else {
+    fail("expected InvalidBundleEntry")
+  }
+  assert_eq(name, "notes")
+  assert_eq(reason, "use a mount for a folder outside the workspace")
+  assert_eq(
+    origin.to_string(),
+    "/home/ada/.config/mission-control/mission-control.toml",
+  )
+}
+
+///|
+test "Local bundle entry replaces Project entry" {
+  let res = load_plan_result({
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.bundles.kb]
+        #|path = "project-kb"
+      ),
+    ),
+    "/code/payments/mission-control.user.toml": Found(
+      (
+        #|[workspace.bundles.kb]
+        #|path = "local-kb"
+      ),
+    ),
+  })
+  assert_eq(res.problems.length(), 0)
+  assert_eq(res.plan.declared.length(), 1)
+  assert_eq(res.plan.declared[0].path.to_string(), "local-kb")
+}
+
+///|
+test "workspace.discovery precedence and type errors" {
+  let res = load_plan_result({
+    "/home/ada/.config/mission-control/mission-control.toml": Found(
+      (
+        #|[workspace.discovery]
+        #|legacy = false
+      ),
+    ),
+    "/code/payments/mission-control.toml": Found(
+      (
+        #|[workspace.discovery]
+        #|legacy = "no"
+      ),
+    ),
+    "/code/payments/mission-control.user.toml": Found(
+      (
+        #|[workspace.discovery]
+        #|okf-scan = false
+      ),
+    ),
+  })
+  assert_false(res.plan.legacy)
+  assert_false(res.plan.okf_scan)
+  assert_eq(res.problems.length(), 1)
+  guard res.problems[0] is InvalidDiscoverySetting(key~, reason~, ..) else {
+    fail("expected InvalidDiscoverySetting")
+  }
+  assert_eq(key, "legacy")
+  assert_eq(reason, "expected true or false")
+}

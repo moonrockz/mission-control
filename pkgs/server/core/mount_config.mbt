@@ -41,6 +41,7 @@ pub(all) struct MountConfigResult {
   problems : ReadOnlyArray[@app.SourceProblem]
   warnings : ReadOnlyArray[MountConfigDiagnostic]
   errors : ReadOnlyArray[MountConfigDiagnostic]
+  plan : DiscoveryPlan
 }
 
 ///|
@@ -844,6 +845,7 @@ fn extract_pass_reports(
   skip_paths : Map[String, Bool]?,
   record_paths : Map[String, Bool]?,
   dest : Array[(@app.SourceName, EvaluatedMount)],
+  layers : DiscoveryLayers,
   problems : Array[@app.SourceProblem],
   warnings : Array[MountConfigDiagnostic],
   errors : Array[MountConfigDiagnostic],
@@ -864,6 +866,7 @@ fn extract_pass_reports(
     extract_file_mounts(
       workspace_id, raw_path, text, role, platform, dest, problems, warnings, errors,
     )
+    extract_file_discovery(raw_path, text, role, platform, layers, problems)
   }
 }
 
@@ -923,6 +926,7 @@ pub fn load_workspace_mounts(
   let trusted_paths : Map[String, Bool] = Map([])
   let trusted_mounts : Array[(@app.SourceName, EvaluatedMount)] = []
   let workspace_mounts : Array[(@app.SourceName, EvaluatedMount)] = []
+  let layers = DiscoveryLayers::new()
   let reported_io : Map[String, Bool] = Map([])
   // Pass 1: System config (`SystemMount`)
   drive_config_pass(
@@ -942,6 +946,7 @@ pub fn load_workspace_mounts(
       None,
       Some(trusted_paths),
       trusted_mounts,
+      layers,
       problems,
       warnings,
       errors,
@@ -964,6 +969,7 @@ pub fn load_workspace_mounts(
         None,
         Some(trusted_paths),
         trusted_mounts,
+        layers,
         problems,
         warnings,
         errors,
@@ -989,6 +995,7 @@ pub fn load_workspace_mounts(
               Some(trusted_paths),
               None,
               workspace_mounts,
+              layers,
               problems,
               warnings,
               errors,
@@ -1012,6 +1019,7 @@ pub fn load_workspace_mounts(
           problems: ReadOnlyArray::from_array(problems),
           warnings: ReadOnlyArray::from_array(warnings),
           errors: ReadOnlyArray::from_array(errors),
+          plan: layers.to_plan(),
         }
       })
     })

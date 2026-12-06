@@ -66,7 +66,13 @@ async fn run_mount_config_inquiry(
       Run(_, next) => step = next(NotInstalled)
     }
   }
-  { mounts: [], problems: [], warnings: [], errors: [], }
+  {
+    mounts: [],
+    problems: [],
+    warnings: [],
+    errors: [],
+    plan: @core.DiscoveryPlan::default(),
+  }
 }
 
 ///|

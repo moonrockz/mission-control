@@ -1,5 +1,6 @@
 ///|
 /// One bundle root that the user declared in a Project or Local file.
+#derive(Eq, Debug)
 pub(all) struct DeclaredRoot {
   name : @app.SourceName
   path : @app.TreePath
@@ -230,6 +231,7 @@ pub fn BundleDiscoveryStrategies::all(
 
 ///|
 /// Which strategies run for a workspace, and the roots that the user declared.
+#derive(Eq, Debug)
 pub(all) struct DiscoveryPlan {
   okf_scan : Bool
   legacy : Bool
