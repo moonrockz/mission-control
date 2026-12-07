@@ -32,6 +32,36 @@ test "knowledge view_switch and view render dictionary and knowledge base" {
 }
 
 ///|
+test "the mockup Knowledge Base reader opens in Structured mode with section cards" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let ws = @state.MockupWorkspace::seed()
+  let base = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  let (model, _) = @state.step(base, KnowledgeViewChosen(KnowledgeBase))
+  let canvas = @knowledge.view(model, ws, emit).canvas.render_to_string()
+  guard canvas.find(">Structured<") is Some(structured_at) &&
+    canvas.find(">Preview<") is Some(preview_at) &&
+    canvas.find(">Source<") is Some(source_at) else {
+    fail("the reading mode switch is not complete")
+  }
+  assert_true(structured_at < preview_at && preview_at < source_at)
+  assert_true(canvas.contains("mc-struct-section"))
+  // The cards have no frontmatter.
+  assert_false(canvas.contains("trust: mounted-readonly"))
+  assert_false(canvas.contains("status: accepted"))
+  let (source, _) = @state.step(model, KbReadModeChosen(KbSource))
+  let source_canvas = @knowledge.view(source, ws, emit).canvas.render_to_string()
+  assert_true(
+    source_canvas.contains("trust: mounted-readonly") ||
+    source_canvas.contains("status: accepted"),
+  )
+}
+
+///|
 fn kb_bundle(
   slug : String,
   kind : @app.BundleKind,
@@ -576,6 +606,62 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
     fail("the reader has no Comments panel")
   }
   assert_eq(closed_comments.count, "")
+
+  // Structured is the first mode of the switch and the default: section cards
+  // over the body lines, with no frontmatter.
+  assert_eq(model2.kb_read_mode, KbStructured)
+  let canvas = @knowledge.view(model2, @state.MockupWorkspace::seed(), emit).canvas.render_to_string()
+  guard canvas.find(">Structured<") is Some(structured_at) &&
+    canvas.find(">Preview<") is Some(preview_at) &&
+    canvas.find(">Source<") is Some(source_at) else {
+    fail("the reading mode switch is not complete")
+  }
+  assert_true(structured_at < preview_at && preview_at < source_at)
+  assert_true(canvas.contains("mc-struct-section"))
+  assert_true(canvas.contains("mc-struct-heading"))
+  // The first `#` title is the title of the document, so the text before the
+  // first `##` title is the card `Overview`.
+  assert_true(canvas.contains(">Overview<"))
+  assert_true(canvas.contains("Sum of delivered net_amount."))
+  assert_false(canvas.contains("type: Metric"))
+  // Preview has no section cards.
+  let (previewed, _) = @state.step(model2, KbReadModeChosen(KbPreview))
+  let preview_canvas = @knowledge.view(
+    previewed,
+    @state.MockupWorkspace::seed(),
+    emit,
+  ).canvas.render_to_string()
+  assert_false(preview_canvas.contains("mc-struct-section"))
+  assert_true(preview_canvas.contains("Sum of delivered net_amount."))
+  // A diagram fence in a section card is a diagram with its zoom controls.
+  let with_diagram = {
+    ..kb,
+    documents: kb.documents.map(document => {
+      if document.id == rev_id {
+        {
+          ..document,
+          body_lines: [
+            "# Definition", "", "Sum of delivered net_amount.", "", "## Flow", "",
+            "```mermaid", "flowchart LR", "  Order --> Revenue", "```",
+          ],
+        }
+      } else {
+        document
+      }
+    }),
+  }
+  let (diagrammed, _) = @state.step(
+    model2,
+    KnowledgeListed(w1.id, with_diagram),
+  )
+  let diagram_canvas = @knowledge.view(
+    diagrammed,
+    @state.MockupWorkspace::seed(),
+    emit,
+  ).canvas.render_to_string()
+  assert_true(diagram_canvas.contains(">Flow<"))
+  assert_true(diagram_canvas.contains("kb-doc-\{rev_id}-diag-"))
+  assert_true(diagram_canvas.contains("mc-diagram-zoom-group"))
 
   let (model3, _) = @state.step(model2, KbReadModeChosen(KbSource))
   let src_html = whole_html(

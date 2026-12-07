@@ -80,9 +80,9 @@ pub fn render_md_inline_text(String) -> @html.Html
 
 pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?) -> @html.Html
 
-pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> Array[@html.Html]
+pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?) -> Array[@html.Html]
 
-pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> @html.Html
+pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?) -> @html.Html
 
 pub fn shortcut_kbd(String) -> @html.Html
 

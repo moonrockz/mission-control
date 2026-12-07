@@ -242,6 +242,8 @@ pub fn KbSourceFilter::matches(
 /// Reading mode for a Knowledge Base document.
 #derive(Eq, Debug)
 pub(all) enum KbReadMode {
+  /// Section cards, the same as the `Structured` mode of Review. The default.
+  KbStructured
   KbPreview
   KbSource
 }
@@ -256,6 +258,7 @@ pub extend KbReadMode with @debug.Debug::{to_repr}
 /// Returns the display label of a Knowledge Base reading mode.
 pub fn KbReadMode::label(self : KbReadMode) -> String {
   match self {
+    KbStructured => "Structured"
     KbPreview => "Preview"
     KbSource => "Source"
   }

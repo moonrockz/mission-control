@@ -1230,7 +1230,7 @@ fn live_kb_ready_workbench(
     attrs=@html.Attrs::build()
       .role("group")
       .aria_label("Knowledge base reading mode"),
-    ([KbPreview, KbSource] : Array[KbReadMode])
+    ([KbStructured, KbPreview, KbSource] : Array[KbReadMode])
     .iter()
     .map(mode => {
       let active = model.kb_read_mode == mode
@@ -1293,7 +1293,26 @@ fn live_kb_ready_workbench(
         None
       }
 
+      let on_link = href => {
+        resolve_kb_inline_link(doc, kb, href).map(target_id => {
+          emit(LiveKbDocSelected(target_id))
+        })
+      }
       let doc_body : @html.Html = match model.kb_read_mode {
+        KbStructured =>
+          @ui.render_md_structured(
+            doc.body_lines,
+            "kb-doc-\{doc.id}",
+            word_wrap=model.word_wrap,
+            on_toggle_wrap=emit(WordWrapToggled),
+            on_copy=(src, btn_id) => emit(CopyCodeRequested(src, btn_id)),
+            appearance=model.appearance,
+            diagram_zoom=id => model.diagram_zoom(id),
+            on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+            on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
+            diagram_host~,
+            on_link~,
+          )
         KbPreview =>
           if doc.body_lines.is_empty() {
             @html.p(
@@ -1314,11 +1333,7 @@ fn live_kb_ready_workbench(
               on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
               on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
               diagram_host~,
-              on_link=href => {
-                resolve_kb_inline_link(doc, kb, href).map(target_id => {
-                  emit(LiveKbDocSelected(target_id))
-                })
-              },
+              on_link~,
             )
           }
         KbSource =>
@@ -1468,7 +1483,7 @@ fn live_kb_ready_workbench(
               ],
             ),
             doc_body,
-            if model.kb_read_mode is KbPreview {
+            if model.kb_read_mode is (KbStructured | KbPreview) {
               pager
             } else {
               @html.nothing

@@ -75,18 +75,33 @@ mission-control project remove 1    # remove it from the list, and keep its file
 > The server owns the project list. So each `project` command, also `list`, starts
 > the server if it does not run, and the server continues after the command.
 
+## Read documents
+
+Review and the Knowledge Base show a document in three reading modes. Select the
+mode above the document:
+
+| Mode | What it shows |
+| --- | --- |
+| **Structured** (the default) | a card for each `##` section, with its diagrams and code. In Review, a specification also has a card for each requirement. |
+| **Preview** | the formatted text, as one page |
+| **Source** | the lines of the file, with line numbers |
+
+The cards of the Knowledge Base do not show the frontmatter of the document.
+**Source** shows it.
+
 ## Comments on documents
 
 A comment is a remark on a document of a project, or on a range of its text. A
 reply makes a thread, and a thread is open or resolved.
 
-- The **Comments** section at the end of the **Links** panel of the Knowledge Base,
-  and of each **Metadata** panel of Review, shows the threads of the open
-  document. Add a comment or a reply there, and resolve or reopen a thread.
+- The **Comments** tab of the inspector shows the threads of the open document,
+  next to the **Links** tab of the Knowledge Base and the **Metadata** tab of
+  Review. The number on the tab is the number of open threads. Add a comment or a
+  reply there, and resolve or reopen a thread.
 - To add a comment on a range, open the document in **Source** mode, select the
   text and select **Add comment**. A mark shows the range of each thread. When the
   text of a range is no longer in the document, the thread says so and keeps the
-  quote.
+  quote. Select a mark to show its thread in the **Comments** tab.
 - **Comments** in Review shows the comments of the whole project, with the counts of
   the threads, of the open threads and of the detached documents. It does not
   need an open document.
@@ -110,6 +125,13 @@ Mission Control only adds lines to the two logs. A comment is a
 comment is the `user.email` of `git config`, or `human:local` when the project has
 none. A comment can be on a file of at most 2 MiB, and its text has at most 16384
 bytes.
+
+Mission Control 0.9 kept the comments in `.mission-control/notes.jsonl`. When a
+project has this file, Mission Control does not show its comments and does not
+save a new comment. Select **Convert** in the **Comments** tab, or in **Comments**
+in Review. Mission Control adds the comments of the old file to
+`.mission-control/comments.jsonl` with their identifiers, and then removes the
+old file. Commit the two files together.
 
 ## See and stop the server
 

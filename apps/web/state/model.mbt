@@ -565,7 +565,7 @@ pub struct Model {
   kb_query : String
   /// Selected document in Knowledge Base.
   kb_doc : KbDocId
-  /// Reading mode in Knowledge Base (`KbPreview` or `KbSource`).
+  /// Reading mode in Knowledge Base (`KbStructured`, `KbPreview` or `KbSource`).
   kb_read_mode : KbReadMode
   /// Persisted color scheme.
   color_scheme : ColorScheme
@@ -728,7 +728,7 @@ pub fn Model::Model(
     kb_source: AllKbSources,
     kb_query: "",
     kb_doc: KbPciRunbook,
-    kb_read_mode: KbPreview,
+    kb_read_mode: KbStructured,
     color_scheme,
     appearance,
     word_wrap,

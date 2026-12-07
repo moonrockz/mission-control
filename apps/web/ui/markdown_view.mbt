@@ -677,6 +677,7 @@ pub fn render_md_section_cards(
   },
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
+  on_link~ : (String) -> @cmd.Cmd? = _ => None,
 ) -> Array[@html.Html] {
   let cards : Array[@html.Html] = []
   let mut block_seq = 0
@@ -685,8 +686,18 @@ pub fn render_md_section_cards(
     for blk in sec.blocks {
       body_nodes.push(
         render_md_block(
-          blk, copy_prefix, block_seq, word_wrap, on_toggle_wrap, on_copy, appearance,
-          diagram_zoom, on_diagram_zoom, on_diagram_overlay, diagram_host,
+          blk,
+          copy_prefix,
+          block_seq,
+          word_wrap,
+          on_toggle_wrap,
+          on_copy,
+          appearance,
+          diagram_zoom,
+          on_diagram_zoom,
+          on_diagram_overlay,
+          diagram_host,
+          on_link~,
         ),
       )
       block_seq = block_seq + 1
@@ -732,6 +743,7 @@ pub fn render_md_structured(
   },
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
+  on_link~ : (String) -> @cmd.Cmd? = _ => None,
 ) -> @html.Html {
   let sections = split_md_sections(lines)
   if sections.is_empty() {
@@ -753,6 +765,7 @@ pub fn render_md_structured(
       on_diagram_zoom~,
       on_diagram_overlay~,
       diagram_host~,
+      on_link~,
     ),
   )
 }

@@ -39,7 +39,7 @@
 
 <!-- Beads issue: to be created when the group starts. -->
 
-- [ ] 5.1 Add `KbStructured` as the first and default Knowledge Base reading mode, render it with `@ui.render_md_structured` over `body_lines` in the live and the mockup reader, and update the reader section of `docs/guides/web-ui.md`. Verify with tests in `apps/web/knowledge` for the switch order, the default, the section cards and a diagram.
+- [x] 5.1 Add `KbStructured` as the first and default Knowledge Base reading mode, render it with `@ui.render_md_structured` over `body_lines` in the live and the mockup reader, and update the reader section of `docs/guides/web-ui.md`. Verify with tests in `apps/web/knowledge` for the switch order, the default, the section cards and a diagram.
 
 ## 6. Inline comment composers (UI-3)
 

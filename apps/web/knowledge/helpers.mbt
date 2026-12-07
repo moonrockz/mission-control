@@ -154,3 +154,20 @@ fn with_comments_panel(
     None => [first]
   }
 }
+
+///|
+/// The lines of a Markdown document after its YAML frontmatter: the lines after
+/// the second `---` line when the first line is `---`, or else all lines.
+fn body_after_frontmatter(
+  lines : ReadOnlyArray[String],
+) -> ReadOnlyArray[String] {
+  guard lines.get(0).map(line => line.trim()) == Some("---") else {
+    return lines
+  }
+  for index in 1..<lines.length() {
+    if lines[index].trim() == "---" {
+      return ReadOnlyArray::from_array(lines.iter().drop(index + 1).collect())
+    }
+  }
+  lines
+}
