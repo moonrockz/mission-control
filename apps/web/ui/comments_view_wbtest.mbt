@@ -288,3 +288,32 @@ test "a mark in the skipped region of a long text stays in the Source view" {
   assert_true(html.contains("48 lines skipped"))
   assert_true(html.contains("67 lines skipped"))
 }
+
+///|
+test "a refusal shows next to the Convert control while the notes log is there" {
+  let threads : ReadOnlyArray[CommentThreadView] = [
+    {
+      thread: test_thread(1),
+      place: OnDocument,
+      reply_draft: "",
+      focused: false,
+    },
+  ]
+  let message = "The server did not save the change: no space"
+  let found = section_html(
+    CommentsReady(test_panel(threads~, notes_log=NotesLogFound, error=message)),
+  )
+  guard found.find("Convert the notes log") is Some(convert) &&
+    found.find(message) is Some(error) &&
+    found.find("mc-comment-threads") is Some(list) else {
+    fail("the control, the refusal or the threads are missing")
+  }
+  assert_true(convert < error && error < list)
+  // With no old log, the refusal stays after the threads, next to the form.
+  let plain = section_html(CommentsReady(test_panel(threads~, error=message)))
+  guard plain.find(message) is Some(error) &&
+    plain.find("mc-comment-threads") is Some(list) else {
+    fail("the refusal or the threads are missing")
+  }
+  assert_true(list < error)
+}

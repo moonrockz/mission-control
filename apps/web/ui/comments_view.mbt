@@ -544,6 +544,18 @@ pub fn comments_section(
         ),
       ]
     CommentsReady(panel) => {
+      let error = match panel.error {
+        Some(message) =>
+          @html.p(
+            class="mc-comment-error",
+            attrs=@html.Attrs::build().role("alert"),
+            message,
+          )
+        None => @html.nothing
+      }
+      // While the old notes log blocks the writes, a refusal is about it, so it
+      // shows next to the `Convert` control.
+      let near_convert = panel.notes_log is NotesLogFound
       let items : Array[@html.Html] = [
         @html.button(
           type_="button",
@@ -553,6 +565,11 @@ pub fn comments_section(
         ),
         comment_problems(panel.problems),
         notes_log_control(panel.notes_log, writing=panel.writing, on),
+        if near_convert {
+          error
+        } else {
+          @html.nothing
+        },
       ]
       if panel.threads.is_empty() {
         items.push(
@@ -572,14 +589,8 @@ pub fn comments_section(
           ),
         )
       }
-      if panel.error is Some(message) {
-        items.push(
-          @html.p(
-            class="mc-comment-error",
-            attrs=@html.Attrs::build().role("alert"),
-            message,
-          ),
-        )
+      if !near_convert {
+        items.push(error)
       }
       items.push(new_comment_form(panel, on))
       items.push(detached_rows(panel, on))

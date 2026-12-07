@@ -195,6 +195,15 @@ pub fn CommentDrafts::cancelled(self : CommentDrafts) -> CommentDrafts {
 }
 
 ///|
+/// The view stopped drawing the open composer, for example after a change of
+/// reading mode: the composer closes and its draft keeps its text and its
+/// revision. A reply then still clears a sent draft, and a refusal shows in
+/// the `Comments` tab.
+pub fn CommentDrafts::composer_closed(self : CommentDrafts) -> CommentDrafts {
+  { ..self, composer: NoComposer, composer_error: None, }
+}
+
+///|
 /// The drafts after the reply of `add_comment` for `sent`. Only the draft of
 /// the target of `sent` changes, and only when it still has the sent revision:
 /// then it has no text, and its composer closes.

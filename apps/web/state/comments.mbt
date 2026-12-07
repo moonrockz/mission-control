@@ -636,6 +636,19 @@ pub fn Model::prose_marks(
 }
 
 ///|
+/// The model with the open composer closed and its draft kept: a change of
+/// reading mode draws another view, which does not have the composer.
+fn Model::with_composer_closed(self : Model) -> Model {
+  {
+    ..self,
+    comments: {
+      ..self.comments,
+      drafts: self.comments.drafts.composer_closed(),
+    },
+  }
+}
+
+///|
 /// The range composer of the open document, when it is open: its range and
 /// what it shows.
 pub fn Model::range_composer(

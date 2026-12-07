@@ -102,83 +102,101 @@ fn notes_line_events(seed : UInt32) -> Array[@resource.CommentEvent] {
 
 ///|
 test "law: a v0.9.0 line maps to the comment line with only the names changed" {
-  @expect.for_all((seed : UInt32) => {
-    for event in notes_line_events(seed) {
-      let line = event.to_line()
-      let old = notes_json(line).stringify()
-      let mapped = @resource.convert_notes_line(old)
-      let parsed = @json.parse(mapped[:]) catch { _ => abort("mapped JSON") }
-      @expect.expect_all(s => {
-        // Each field stays, also the extensions, and the body text with an old
-        // identifier does not change.
-        s.expect(parsed).to_equal(expected_json(line))
-        // The mapping of a mapped line is the mapped line.
-        s.expect(@resource.convert_notes_line(mapped)).to_equal(mapped)
-        // The reader reads the old line as the event.
-        s
-        .expect(@resource.read_comment_log(old + "\n").events())
-        .to_equal(@resource.read_comment_log(line + "\n").events())
-      })
-    }
-  })
+  @expect.for_all(
+    (seed : UInt32) => {
+      for event in notes_line_events(seed) {
+        let line = event.to_line()
+        let old = notes_json(line).stringify()
+        let mapped = @resource.convert_notes_line(old)
+        let parsed = @json.parse(mapped[:]) catch { _ => abort("mapped JSON") }
+        @expect.expect_all(s => {
+          // Each field stays, also the extensions, and the body text with an old
+          // identifier does not change.
+          s.expect(parsed).to_equal(expected_json(line))
+          // The mapping of a mapped line is the mapped line.
+          s.expect(@resource.convert_notes_line(mapped)).to_equal(mapped)
+          // The reader reads the old line as the event.
+          s
+          .expect(@resource.read_comment_log(old + "\n").events())
+          .to_equal(@resource.read_comment_log(line + "\n").events())
+        })
+      }
+    },
+    count=200,
+    max_size=20,
+    max_shrinks=20,
+    seed=0xa226_0011UL,
+  )
 }
 
 ///|
 test "law: a line that is not a v0.9.0 event comes back unchanged" {
-  @expect.for_all((seed : UInt32) => {
-    let lines : Array[String] = []
-    for event in notes_line_events(seed) {
-      let line = event.to_line()
-      lines.push(line)
-      let old = notes_json(line).stringify()
-      // Each cut of an old line is damaged JSON.
-      lines.push(old[:pick(seed, old.length() - 1)].to_owned())
-    }
-    let first = notes_json(notes_line_events(seed)[0].to_line())
-    guard first is Object(outer) &&
-      outer.get("NoteAdded") is Some(Object(fields)) else {
-      abort("a NoteAdded line")
-    }
-    // A `comment` field next to `note` would collide with the new name.
-    let collision = fields.copy()
-    collision["comment"] = Json::string("an extension of v0.9.0")
-    lines.push(
-      Json::object(Map([("NoteAdded", Json::object(collision))])).stringify(),
-    )
-    // A `NoteAdded` with no `note` object is damaged.
-    lines.push("{\"NoteAdded\":{}}")
-    lines.push(
-      "{\"NoteAdded\":{\"note\":\"urn:mc:note:01jf2m00000000000000000003\"}}",
-    )
-    lines.push("[\"NoteAdded\",\"urn:mc:note:01jf2m00000000000000000003\"}]")
-    lines.push(
-      "{\"NoteAdded\":{\"note\":{}},\"ThreadStateSet\":{\"thread\":\"urn:mc:note:a\"}}",
-    )
-    @expect.expect_all(s => {
-      for line in lines {
-        s.expect(@resource.convert_notes_line(line)).to_equal(line)
+  @expect.for_all(
+    (seed : UInt32) => {
+      let lines : Array[String] = []
+      for event in notes_line_events(seed) {
+        let line = event.to_line()
+        lines.push(line)
+        let old = notes_json(line).stringify()
+        // Each cut of an old line is damaged JSON.
+        lines.push(old[:pick(seed, old.length() - 1)].to_owned())
       }
-    })
-  })
+      let first = notes_json(notes_line_events(seed)[0].to_line())
+      guard first is Object(outer) &&
+        outer.get("NoteAdded") is Some(Object(fields)) else {
+        abort("a NoteAdded line")
+      }
+      // A `comment` field next to `note` would collide with the new name.
+      let collision = fields.copy()
+      collision["comment"] = Json::string("an extension of v0.9.0")
+      lines.push(
+        Json::object(Map([("NoteAdded", Json::object(collision))])).stringify(),
+      )
+      // A `NoteAdded` with no `note` object is damaged.
+      lines.push("{\"NoteAdded\":{}}")
+      lines.push(
+        "{\"NoteAdded\":{\"note\":\"urn:mc:note:01jf2m00000000000000000003\"}}",
+      )
+      lines.push("[\"NoteAdded\",\"urn:mc:note:01jf2m00000000000000000003\"}]")
+      lines.push(
+        "{\"NoteAdded\":{\"note\":{}},\"ThreadStateSet\":{\"thread\":\"urn:mc:note:a\"}}",
+      )
+      @expect.expect_all(s => {
+        for line in lines {
+          s.expect(@resource.convert_notes_line(line)).to_equal(line)
+        }
+      })
+    },
+    count=200,
+    max_size=20,
+    max_shrinks=20,
+    seed=0xa226_0012UL,
+  )
 }
 
 ///|
 test "law: a raw v0.9.0 line and its mapped line read as one event with no problem" {
-  @expect.for_all((seed : (UInt32, UInt32)) => {
-    let events = notes_line_events(seed.0)
-    let lines : Array[String] = []
-    for event in events {
-      let line = event.to_line()
-      lines.push(line)
-      lines.push(notes_json(line).stringify())
-    }
-    let text = permute(lines, seed.1).join("\n") + "\n"
-    let read = @resource.read_comment_log(text)
-    let sorted = events.copy()
-    sorted.sort_by_key(event => event.event_id())
-    @expect.expect_all(s => {
-      s.expect(read.events()).to_equal(ReadOnlyArray::from_array(sorted))
-      s.expect(read.problems().length()).to_equal(0)
-    })
-  })
+  @expect.for_all(
+    (seed : (UInt32, UInt32)) => {
+      let events = notes_line_events(seed.0)
+      let lines : Array[String] = []
+      for event in events {
+        let line = event.to_line()
+        lines.push(line)
+        lines.push(notes_json(line).stringify())
+      }
+      let text = permute(lines, seed.1).join("\n") + "\n"
+      let read = @resource.read_comment_log(text)
+      let sorted = events.copy()
+      sorted.sort_by_key(event => event.event_id())
+      @expect.expect_all(s => {
+        s.expect(read.events()).to_equal(ReadOnlyArray::from_array(sorted))
+        s.expect(read.problems().length()).to_equal(0)
+      })
+    },
+    count=200,
+    max_size=20,
+    max_shrinks=20,
+    seed=0xa226_0013UL,
+  )
 }

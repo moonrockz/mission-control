@@ -1872,7 +1872,10 @@ test("the inline composer row of Source mode does not change the offsets of a se
   await openComposer({ line: 5, text: "three" }, { line: 6, text: "delta", after: true });
   await expect.poll(quoteText).toBe("three\ndelta");
 
-  // A selection with an end in the row has no add-comment control.
+  // A selection with an end in the row has no add-comment control. A valid selection shows the
+  // control first, so its removal shows that the reader read the selection into the row.
+  await selectSource(page, { line: 3, text: "alpha" }, { line: 3, text: "alpha", after: true });
+  await expect(addComment).toBeVisible();
   await selectSource(page, { line: 3, text: "alpha" }, { composer: true });
   await expect(addComment).toHaveCount(0);
   await expect(inspector).toHaveAttribute("data-panel-id", "metadata");

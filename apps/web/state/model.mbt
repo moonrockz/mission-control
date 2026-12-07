@@ -4971,8 +4971,15 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
       ({ ..model, plan_intents_layout, plan_intents_panel_cols, }, [])
     }
-    ReadModeChosen(read_mode) =>
+    ReadModeChosen(read_mode) => {
+      // The new mode does not draw the composer of the old one (UI-3).
+      let model = if read_mode == model.read_mode {
+        model
+      } else {
+        model.with_composer_closed()
+      }
       ({ ..model, read_mode, review_surface: ReviewReader, }, [])
+    }
     ReviewDocChosen(review_doc) => {
       let target : NavTarget = { ..model.nav_target(), review_doc, }
       let history = model.history.push(target)
@@ -5105,7 +5112,14 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         ({ ..model, kb_doc, kb_source: AllKbSources, kb_query: "", }, [])
       }
     }
-    KbReadModeChosen(kb_read_mode) => ({ ..model, kb_read_mode, }, [])
+    KbReadModeChosen(kb_read_mode) => {
+      let model = if kb_read_mode == model.kb_read_mode {
+        model
+      } else {
+        model.with_composer_closed()
+      }
+      ({ ..model, kb_read_mode, }, [])
+    }
     ToggleDocRead(doc_id) =>
       (model.update_active_mockup(ws => ws.toggle_doc_read(doc_id)), [])
     ReviewTabChosen(review_tab) =>

@@ -560,6 +560,7 @@ pub(all) struct CommentDrafts {
 pub fn CommentDrafts::after_written(Self, SentThread) -> Self
 pub fn CommentDrafts::cancelled(Self) -> Self
 pub fn CommentDrafts::card_opened(Self, CommentDocKey, String) -> Self
+pub fn CommentDrafts::composer_closed(Self) -> Self
 pub fn CommentDrafts::document_typed(Self, String) -> Self
 pub fn CommentDrafts::equal(Self, Self) -> Bool
 pub fn CommentDrafts::initial() -> Self
