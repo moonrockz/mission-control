@@ -1,6 +1,6 @@
 name = "moonrockz/rdf"
 
-version = "0.9.0"
+version = "0.10.0"
 
 import {
   "moonrockz/expect@0.7.0",

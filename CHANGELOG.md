@@ -6,6 +6,24 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.10.0] - 2026-12-07
+
+<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+
+### ⚠️ Breaking changes
+
+- The commands list_workspace_notes and add_note are now list_workspace_comments and add_comment, the reply WorkspaceNotes is WorkspaceComments, and the Reply target field note is comment. The log is .mission-control/comments.jsonl with CommentAdded events, a comment field and urn:mc:comment: identifiers. ([#83](https://github.com/moonrockz/mission-control/pull/83))
+
+### 🚀 Features
+
+- [**breaking**] Rename notes to comments, with a Comments tab, inline composers and marks in every mode ([#83](https://github.com/moonrockz/mission-control/pull/83)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Archive rename-notes-to-comments and sync main specs ([#84](https://github.com/moonrockz/mission-control/pull/84)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.9.0...v0.10.0
+
 ## [0.9.0] - 2026-12-07
 
 Reviewers can now add notes to a document or to a range of its text, reply to them, and resolve or reopen each thread. The notes are W3C Web Annotations in `.mission-control/notes.jsonl`, and `.mission-control/resources.jsonl` records where each document is, so the notes go into Git with the branch and stay on a document after it moves, for example when OpenSpec archives a change. The web UI shows them in a Notes section of the Knowledge Base and Review panels, on a Review Notes surface, and as marks in a new Source view. The new `moonrockz/resource` module has the formats, the readers and the rules for moved documents.

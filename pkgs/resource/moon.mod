@@ -1,9 +1,9 @@
 name = "moonrockz/resource"
 
-version = "0.9.0"
+version = "0.10.0"
 
 import {
-  "moonrockz/rdf@0.9.0",
+  "moonrockz/rdf@0.10.0",
   "moonrockz/expect@0.7.0",
   "moonbitlang/async@0.22.10",
 }
