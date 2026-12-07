@@ -125,6 +125,19 @@ mise exec -- moon test tests/okf-laws --target wasm-gc
 mise run test:browser
 ```
 
+## Resource notes acceptance tests
+
+`resource-acceptance/features/` exercises the server's workspace notes commands
+on real files. It checks archived range notes, documents that reuse a path,
+copies, the Git author fallback, and Git's union merge with `core.autocrlf=true`.
+`mise run test` discovers this package on native and wasm. The smoke workflow
+also runs the Git merge scenario and server file-store tests on Linux, Windows,
+and macOS.
+
+```shell
+mise exec -- moon test tests/resource-acceptance --deny-warn --target native
+```
+
 ## OpenSpec extension fixture
 
 `openspec-ext-fixtures/` is a small consumer repository with an installed copy of
