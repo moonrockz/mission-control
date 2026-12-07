@@ -8,7 +8,7 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.10.0] - 2026-12-07
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+Notes are now comments, in every layer: the commands, the log `.mission-control/comments.jsonl`, the identifiers and the web UI. This is a breaking change for each client of the commands. A workspace that still has a 0.9.0 `notes.jsonl` shows a **Convert** control in the new Comments tab. The server refuses each comment write until the log is converted. The Comments tab is a separate inspector tab in Review and in the Knowledge Base. You can write a comment where you read: below the selected lines in Source mode, or on a section card in Structured mode. Highlights and margin pins in Structured and Preview mode open the thread. The Knowledge Base reader has a Structured mode, which is the default. When the server refuses a comment write, the reason now shows next to the control that sent the write.
 
 ### ⚠️ Breaking changes
 
