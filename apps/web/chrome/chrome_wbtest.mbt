@@ -137,7 +137,363 @@ fn views_with_controls() -> Array[Model] raise {
   let hidden = apply_msgs(connected_model(), [
     ActionChosen(SetPrimarySidebar(Hidden)),
   ])
-  [empty, closed, open, multi_ws, multi_ws_collapsed, empty_ws, offline, hidden]
+  let collapsed_header = apply_msgs(multi_ws, [
+    ActionChosen(SetProjectHeader(HeaderCollapsed)),
+  ])
+  [
+    empty, closed, open, multi_ws, multi_ws_collapsed, empty_ws, offline, hidden,
+    collapsed_header,
+  ]
+}
+
+///|
+test "the collapsed project header hides the title, the path and the remove control" {
+  let p1 = make_project(1, "/code/research")
+  let w1 = make_workspace(1, "main", "/code/research", branch="main")
+  let w2 = make_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  let expanded = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p1.id)),
+    WorkspacesListed(
+      p1.id,
+      Populated(@app.WorkspaceSet([w1, w2], default_id=w1.id)),
+    ),
+  ])
+  let collapsed = apply_msgs(expanded, [
+    ActionChosen(SetProjectHeader(HeaderCollapsed)),
+  ])
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let main = model => main_content(model, emit).render_to_string()
+  let remove = Action::RemoveProject(p1).title()
+  // Expanded: the title and the path. The header has no control that removes the
+  // project.
+  let expanded_main = main(expanded)
+  assert_true(expanded_main.contains("mc-project-strip-path"))
+  assert_false(expanded_main.contains(remove))
+  assert_true(expanded_main.contains("aria-expanded=\"true\""))
+  assert_false(expanded_main.contains("mc-project-strip collapsed"))
+  assert_false(expanded_main.contains("mc-sr-only"))
+  // Collapsed: one line. The path is gone.
+  let collapsed_main = main(collapsed)
+  assert_true(collapsed_main.contains("mc-project-strip collapsed"))
+  assert_true(collapsed_main.contains("mc-project-strip-chips"))
+  assert_false(collapsed_main.contains("mc-project-strip-path"))
+  assert_false(collapsed_main.contains(remove))
+  assert_true(collapsed_main.contains("aria-expanded=\"false\""))
+  // The title stays for assistive technology and for the focus.
+  assert_true(collapsed_main.contains("mc-sr-only"))
+  for model in [expanded, collapsed] {
+    let html = main(model)
+    assert_true(html.contains("id=\"\{main_title_id}\""))
+    assert_true(html.contains("id=\"\{project_header_control_id}\""))
+    assert_true(html.contains("id=\"\{project_header_details_id}\""))
+    // The top bar always has the workspace, so the header does not show it again.
+    assert_false(html.contains("mc-ws-pill"))
+    assert_true(
+      shell_top_bar(model, emit, mac=false)
+      .render_to_string()
+      .contains("mc-ws-pill"),
+    )
+  }
+  let sent = model => sent_actions(emit => main_content(model, emit) |> ignore)
+  assert_true(sent(expanded).contains(Some(SetProjectHeader(HeaderCollapsed))))
+  assert_false(sent(expanded).contains(Some(RemoveProject(p1))))
+  assert_true(sent(collapsed).contains(Some(SetProjectHeader(HeaderExpanded))))
+  assert_false(sent(collapsed).contains(Some(RemoveProject(p1))))
+}
+
+///|
+test "a project with a missing folder has no control for the project header" {
+  let gone = make_project(3, "/code/gone", folder=Missing)
+  // The user collapsed the header of a project that has its folder.
+  let model = apply_msgs(connected_model(), [
+    ProjectsListed([make_project(1, "/code/research"), gone]),
+    HashChanged(ProjectRoute(make_id(1))),
+    ActionChosen(SetProjectHeader(HeaderCollapsed)),
+    HashChanged(ProjectRoute(gone.id)),
+  ])
+  assert_eq(model.project_header, HeaderCollapsed)
+  let html = main_content(model, @cmd.Emit(_ => @cmd.none)).render_to_string()
+  assert_false(html.contains("mc-project-strip collapsed"))
+  assert_false(html.contains(project_header_control_id))
+  // The header tells the user what to do. The control that removes the project is in
+  // the primary sidebar and in the palette.
+  assert_true(html.contains(folder_not_found))
+  assert_false(html.contains(Action::RemoveProject(gone).title()))
+  assert_false(
+    sent_actions(emit => main_content(model, emit) |> ignore)
+    .iter()
+    .any(action => {
+      action is Some(SetProjectHeader(_)) || action is Some(RemoveProject(_))
+    }),
+  )
+}
+
+///|
+/// What the controls of the secondary sidebar in a view do. The control of the top bar
+/// gives "set" with the state. A tab gives "tab" with the panel.
+fn sidebar_msgs(part : (@cmd.Emit[Msg]) -> Unit) -> Array[String] {
+  let sent : Array[String] = []
+  part(
+    @cmd.Emit(msg => {
+      match msg {
+        SecondarySidebarSet(sidebar)
+        | ActionChosen(ToggleSecondarySidebar(sidebar)) =>
+          sent.push("set \{sidebar.stored()}")
+        SecondaryPanelChosen(panel) => sent.push("tab \{panel.stored()}")
+        DockSlotTabChosen(slot, role) =>
+          sent.push("dock-tab \{slot.wire_name()}:\{role.wire_name()}")
+        NavigationPaneSet(nav) | ActionChosen(ToggleNavigationPane(nav)) =>
+          sent.push("nav \{nav.stored()}")
+        CompanionPanelToggled | ActionChosen(ToggleInspectorPane(_)) =>
+          sent.push("inspector toggle")
+        _ => ()
+      }
+      @cmd.none
+    }),
+  )
+  sent
+}
+
+///|
+/// What the controls of the top bar for the dock slots do.
+fn top_bar_sidebar_msgs(
+  model : Model,
+  has_navigation~ : Bool = false,
+  has_inspector~ : Bool = false,
+  has_project~ : Bool = true,
+) -> Array[String] {
+  sidebar_msgs(emit => {
+    shell_top_bar(
+      model,
+      emit,
+      mac=false,
+      has_navigation~,
+      has_inspector~,
+      has_project~,
+    )
+    |> ignore
+  })
+}
+
+///|
+/// A perspective that supplies both Navigation and Inspector dock panels.
+fn view_with_panel() -> PerspectiveView {
+  {
+    navigation: Some({
+      id: "packet",
+      icon: FileText,
+      label: "Packet",
+      title: "Reading Packet",
+      count: "4",
+      content: [@html.p("rows of the packet")],
+    }),
+    canvas: @html.p("canvas of the perspective"),
+    inspector: Some({
+      id: "metadata",
+      icon: Layers,
+      label: "Metadata",
+      title: "Specification Metadata",
+      count: "",
+      content: [@html.p("inspector metadata")],
+    }),
+  }
+}
+
+///|
+test "the shell collapses empty inner slots and toggles Secondary Sidebar cleanly" {
+  let p2 = make_project(2, "/work/docs")
+  let open = apply_msgs(connected_model(), [HashChanged(ProjectRoute(p2.id))])
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let bar = model => {
+    shell_top_bar(model, emit, mac=false, has_project=true).render_to_string()
+  }
+  // No perspective nav/inspector and default SecondaryByPerspective: all three dock slots collapse.
+  let closed = main_content(open, emit).render_to_string()
+  assert_true(closed.contains("mc-shell-workbench"))
+  assert_false(closed.contains("mc-secondary-sidebar"))
+  assert_false(closed.contains("mc-dock-navigation"))
+  assert_false(closed.contains("mc-dock-inspector"))
+  assert_false(closed.contains(@state.SecondarySplitterId))
+  // Top bar exposes quiet icon toggles for Navigation, Inspector, and Secondary Sidebar.
+  assert_true(bar(open).contains("id=\"\{navigation_pane_control_id}\""))
+  assert_true(bar(open).contains("id=\"\{inspector_pane_control_id}\""))
+  assert_true(bar(open).contains("id=\"\{secondary_sidebar_control_id}\""))
+  assert_true(bar(open).contains("Show secondary sidebar"))
+  assert_eq(top_bar_sidebar_msgs(open), ["set shown"])
+
+  // Opening Secondary Sidebar shows Project on the outer right after its splitter and stage.
+  let shown = apply_msgs(open, [SecondarySidebarSet(SecondaryShown)])
+  let panel = main_content(shown, emit).render_to_string()
+  assert_true(panel.contains("mc-secondary-sidebar"))
+  assert_true(panel.contains("aria-label=\"Project\""))
+  assert_true(panel.contains(@state.SecondarySplitterId))
+  assert_true(panel.contains("mc-side-scroll"))
+  assert_true(panel.contains("/work/docs"))
+  // Single panel in Secondary Sidebar renders uniform single-panel header (no redundant tab bar).
+  assert_true(panel.contains("mc-dock-head single"))
+  assert_false(panel.contains("mc-side-tab active"))
+  guard panel.find("id=\"\{perspective_panel_id}\"") is Some(stage_at) &&
+    panel.find("id=\"\{@state.SecondarySplitterId}\"") is Some(splitter_at) &&
+    panel.find("mc-dock-secondary") is Some(sidebar_at) else {
+    fail("the workbench must have the stage, splitter, and secondary sidebar")
+  }
+  assert_true(stage_at < splitter_at)
+  assert_true(splitter_at < sidebar_at)
+  assert_true(bar(shown).contains("Hide secondary sidebar"))
+  assert_eq(top_bar_sidebar_msgs(shown), ["set hidden"])
+
+  // Closing Secondary Sidebar hides it completely.
+  let hidden = apply_msgs(shown, [SecondarySidebarSet(SecondaryHidden)])
+  let hidden_html = main_content(hidden, emit).render_to_string()
+  assert_false(hidden_html.contains("mc-secondary-sidebar"))
+  assert_false(hidden_html.contains("mc-side-scroll"))
+  assert_true(bar(hidden).contains("Show secondary sidebar"))
+}
+
+///|
+test "four-slot dock renders default layout and shared-slot icon tabs cleanly" {
+  let p2 = make_project(2, "/work/docs")
+  let base = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p2.id)),
+    SecondarySidebarSet(SecondaryShown),
+  ])
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let pv = view_with_panel()
+
+  // 1. Default 4-slot order: Navigation Pane < Nav Splitter < Stage < Inspector Splitter < Inspector < Secondary Splitter < Secondary Sidebar
+  let html = main_content(base, emit, perspective_view=pv).render_to_string()
+  guard html.find("mc-dock-navigation") is Some(nav_at) &&
+    html.find(@state.NavigationSplitterId) is Some(nav_split) &&
+    html.find(perspective_panel_id) is Some(stage_at) &&
+    html.find(@state.InspectorSplitterId) is Some(insp_split) &&
+    html.find("mc-dock-inspector") is Some(insp_at) &&
+    html.find(@state.SecondarySplitterId) is Some(sec_split) &&
+    html.find("mc-dock-secondary") is Some(sec_at) else {
+    fail("default 4-slot dock missing slots or splitters")
+  }
+  assert_true(nav_at < nav_split)
+  assert_true(nav_split < stage_at)
+  assert_true(stage_at < insp_split)
+  assert_true(insp_split < insp_at)
+  assert_true(insp_at < sec_split)
+  assert_true(sec_split < sec_at)
+  assert_true(html.contains("rows of the packet"))
+  assert_true(html.contains("inspector metadata"))
+  assert_true(html.contains("/work/docs"))
+
+  // 2. Assigning Inspector to Secondary collapses the empty Inspector slot and renders compact icon tabs in Secondary.
+  let shared = apply_msgs(base, [PanelDockSlotChosen(InspectorRole, Secondary)])
+  let shared_html = main_content(shared, emit, perspective_view=pv).render_to_string()
+  assert_false(shared_html.contains("mc-dock-inspector"))
+  assert_true(shared_html.contains("mc-dock-head tabbed"))
+  assert_true(shared_html.contains("id=\"dock-tab-secondary-inspector\""))
+  assert_true(shared_html.contains("id=\"dock-tab-secondary-project\""))
+  // Switching tab in Secondary activates Project content.
+  let on_proj = apply_msgs(shared, [DockSlotTabChosen(Secondary, ProjectRole)])
+  let on_proj_html = main_content(on_proj, emit, perspective_view=pv).render_to_string()
+  assert_true(on_proj_html.contains("aria-label=\"Project\""))
+  assert_true(on_proj_html.contains("/work/docs"))
+}
+
+///|
+test "the control of the secondary sidebar is to the right of the Settings control" {
+  let p2 = make_project(2, "/work/docs")
+  let open = apply_msgs(connected_model(), [HashChanged(ProjectRoute(p2.id))])
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let bar = shell_top_bar(open, emit, mac=false, has_project=true).render_to_string()
+  guard bar.find("mc-settings-label") is Some(settings_at) &&
+    bar.find(secondary_sidebar_control_id) is Some(control_at) else {
+    fail("the top bar must have the two controls")
+  }
+  assert_true(control_at > settings_at)
+  // A view with no open project has no secondary sidebar, and no control for it.
+  let none = shell_top_bar(connected_model(), emit, mac=false).render_to_string()
+  assert_true(none.contains("mc-settings-label"))
+  assert_false(none.contains(secondary_sidebar_control_id))
+}
+
+///|
+test "main-canvas config editor renders inside the 4-slot shell and palette renders prefixes" {
+  let p2 = make_project(2, "/work/docs")
+  let open = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p2.id)),
+    ActionChosen(OpenConfigEditor(User)),
+  ])
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let html = main_content(open, emit, perspective_view=view_with_panel()).render_to_string()
+  assert_true(html.contains("mc-config-editor-surface"))
+  assert_true(html.contains(@state.ConfigEditorHostId))
+  assert_true(html.contains("mc-config-scope-user"))
+  // Surrounding dock slots remain live while editing configuration on Main Canvas.
+  assert_true(html.contains("mc-dock-navigation"))
+  assert_true(html.contains("mc-dock-inspector"))
+
+  // Command palette renders styled category prefixes and clickable prefix hint chips.
+  let pal_model = apply_msgs(open, [
+    PaletteOpened,
+    PaletteTyped("Preferences: "),
+  ])
+  let pal_html = palette(pal_model, emit, mac=true).render_to_string()
+  assert_true(pal_html.contains("mc-palette-prefixes"))
+  assert_true(pal_html.contains("mc-palette-cat"))
+  assert_true(pal_html.contains("Preferences:"))
+  assert_true(pal_html.contains("Open User Config (TOML)"))
+  assert_true(pal_html.contains("Open Project Config (TOML)"))
+}
+
+///|
+test "a project with no workspace has no secondary sidebar" {
+  let p1 = make_project(1, "/code/research")
+  let model = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p1.id)),
+    WorkspacesListed(p1.id, Empty),
+    SecondaryPanelChosen(ProjectPanel),
+  ])
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let html = main_content(model, emit, perspective_view=view_with_panel()).render_to_string()
+  assert_false(html.contains("mc-shell-workbench"))
+  assert_false(html.contains("mc-secondary-sidebar"))
+  // The top bar then has no control for the sidebar.
+  let bar = shell_top_bar(
+    model,
+    emit,
+    mac=false,
+    has_navigation=true,
+    has_project=true,
+  ).render_to_string()
+  assert_false(bar.contains(secondary_sidebar_control_id))
+}
+
+///|
+test "the project panel shows the active workspace and a missing folder" {
+  let p1 = make_project(1, "/code/research")
+  let w1 = make_workspace(1, "main", "/code/research", branch="main")
+  let w2 = make_workspace(2, "feat", "/worktrees/feat", branch="feat/ui")
+  let model = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p1.id)),
+    WorkspacesListed(
+      p1.id,
+      Populated(@app.WorkspaceSet([w1, w2], default_id=w1.id)),
+    ),
+    SecondaryPanelChosen(ProjectPanel),
+  ])
+  let html = @html.div(project_panel_content(p1, model)).render_to_string()
+  assert_true(html.contains("research"))
+  assert_true(html.contains("/code/research"))
+  assert_true(html.contains("Workspace"))
+  assert_true(html.contains("mc-ws-pill"))
+  // The revision of the workspace, in its short form.
+  assert_true(html.contains("Revision"))
+  assert_false(html.contains(folder_not_found))
+  let gone = make_project(3, "/code/gone", folder=Missing)
+  let gone_model = apply_msgs(connected_model(), [
+    ProjectsListed([gone]),
+    HashChanged(ProjectRoute(gone.id)),
+  ])
+  let gone_html = @html.div(project_panel_content(gone, gone_model)).render_to_string()
+  assert_true(gone_html.contains(folder_not_found))
+  // The panel has no control that removes the project.
+  assert_false(gone_html.contains(Action::RemoveProject(gone).title()))
 }
 
 ///|
@@ -301,7 +657,15 @@ test "each button uses the action list" {
     assert_eq(actual_wide.length(), sheet.length() + 1)
     assert_true(actual_wide.contains(Some(SetPrimarySidebar(Hidden))))
     let top = sent_actions(emit => {
-      shell_top_bar(model, emit, mac=false) |> ignore
+      shell_top_bar(
+        model,
+        emit,
+        mac=false,
+        has_navigation=model.has_perspectives(),
+        has_inspector=model.has_perspectives(),
+        has_project=model.has_perspectives(),
+      )
+      |> ignore
     })
     let sidebar = match model.primary_sidebar {
       Shown => actual_wide
@@ -321,6 +685,7 @@ test "each button uses the action list" {
             true
           OpenWorkspace(project, _) if model.is_project_collapsed(project.id) =>
             true
+          OpenConfigEditor(_) => true
           _ => buttons.contains(action)
         }
       }),
@@ -338,10 +703,10 @@ test "each entry of the palette uses the action list" {
   for model in views_with_controls() {
     assert_eq(sent_actions(emit => palette(model, emit, mac=false) |> ignore), [])
     let (open, _) = @state.step(model, PaletteOpened)
-    assert_eq(
-      sent_actions(emit => palette(open, emit, mac=false) |> ignore),
-      actions(model).iter().map(action => Some(action)).to_array(),
-    )
+    let palette_actions = sent_actions(emit => {
+      palette(open, emit, mac=false) |> ignore
+    }).filter_map(action => action)
+    assert_eq(palette_actions, actions(model).iter().to_array())
   }
 }
 

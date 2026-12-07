@@ -27,11 +27,11 @@ fn empty_intent() -> @app.WorkspaceIntent {
 }
 
 ///|
-test "plan view_switch and mockup_view render across Board, StateMachine, and Bpmn" {
+test "plan view_switch and mockup_view render across Board, Intents, Specs, StateMachine, and Bpmn" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
   let project = sample_project()
   let ws = @state.MockupWorkspace::seed()
-  for mode in [@state.PlanView::Board, Specs, StateMachine, Bpmn] {
+  for mode in [@state.PlanView::Board, Intents, Specs, StateMachine, Bpmn] {
     @plan.view_switch(mode, emit) |> ignore
     @plan.mockup_view(project, ws, mode, emit) |> ignore
   }
@@ -49,7 +49,7 @@ test "plan live_view renders empty live intent across all plan views" {
     window=Wide,
   )
   let intent = empty_intent()
-  for mode in [@state.PlanView::Board, Specs, StateMachine, Bpmn] {
+  for mode in [@state.PlanView::Board, Intents, Specs, StateMachine, Bpmn] {
     @plan.live_view(project, ws, intent, model, mode, emit) |> ignore
   }
 }
@@ -142,4 +142,113 @@ test "plan live_view renders Specifications across SmallCards, DataGrid, and 1/2
   let (back_to_cards, _) = @state.step(model, PlanSpecsLayoutChosen(SmallCards))
   assert_eq(back_to_cards.plan_specs_layout, SmallCards)
   assert_eq(back_to_cards.plan_specs_panel_cols, ThreeCols)
+
+  // Board summary bar renders the spec count as a link without the redundant Specifications button.
+  let board_html = @plan.live_view(project, ws, intent, model, Board, emit).render_to_string()
+  assert_true(board_html.contains("mc-md-link-btn"))
+  assert_true(board_html.contains("9 main spec(s)"))
+  assert_false(board_html.contains("Specifications (9)"))
+}
+
+///|
+fn sample_active_intents() -> @app.WorkspaceIntent {
+  let make_item = (id : String, slug : String, title : String, stage : String) => {
+    let doc : @app.WirePacketDocument = {
+      step: 1,
+      role: Proposal,
+      title: "Proposal",
+      path: "openspec/changes/\{slug}/proposal.md",
+      summary: "Intent summary for \{title}",
+      source_lines: ["# \{title}", "Line 2"],
+      requirements: [],
+      tasks: [],
+    }
+    let item : @app.WireIntentItem = {
+      id,
+      slug,
+      title,
+      adapter: @app.AdapterId::openspec(),
+      stage,
+      status: Active,
+      origin_path: "openspec/changes/\{slug}",
+      task_progress: { completed: 3, total: 5, },
+      packet: { documents: [doc], },
+    }
+    item
+  }
+  {
+    workspace: try! @app.WorkspaceId("urn:mc:ws:w-00000001"),
+    items: [
+      make_item(
+        "urn:mc:intent:dock-1", "workbench-dock", "Workbench Dock Layout", "implement",
+      ),
+      make_item(
+        "urn:mc:intent:audit-2", "audit-trail", "Audit Trail Governance", "verify-gate",
+      ),
+    ],
+    specs: sample_specs_intent().specs,
+    diagnostics: [],
+  }
+}
+
+///|
+test "plan Board links active changes to Intents and renders SmallCards, DataGrid, and 1/2/3 CardPanels" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = sample_project()
+  let ws = @state.MockupWorkspace::seed()
+  let intent = sample_active_intents()
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  // Board summary bar renders active changes as a clickable link alongside main specs.
+  let board_html = @plan.live_view(project, ws, intent, model, Board, emit).render_to_string()
+  assert_true(board_html.contains("2 active change(s)"))
+  assert_true(board_html.contains("9 main spec(s)"))
+
+  // View switcher includes Intents.
+  let switch_html = @plan.view_switch(Intents, emit).render_to_string()
+  assert_true(switch_html.contains("Intents"))
+
+  // All 3 layouts and panel column counts render cleanly and preserve panel columns.
+  let layouts : Array[@state.SpecsLayout] = [
+    SmallCards,
+    DataGrid,
+    CardPanels(OneCol),
+    CardPanels(TwoCols),
+    CardPanels(ThreeCols),
+  ]
+  for layout in layouts {
+    let (next, _) = @state.step(model, PlanIntentsLayoutChosen(layout))
+    model = next
+    assert_eq(model.plan_intents_layout, layout)
+    let html = @plan.live_view(project, ws, intent, model, Intents, emit).render_to_string()
+    assert_true(html.contains("Active Intents &amp; Changes (2)"))
+    assert_true(html.contains("Workbench Dock Layout"))
+    assert_true(html.contains("Audit Trail Governance"))
+  }
+  let (back_to_cards, _) = @state.step(
+    model,
+    PlanIntentsLayoutChosen(SmallCards),
+  )
+  assert_eq(back_to_cards.plan_intents_layout, SmallCards)
+  assert_eq(back_to_cards.plan_intents_panel_cols, ThreeCols)
+
+  // Filtering narrows the Intents catalog by stage, slug, or title.
+  let (filtered, _) = @state.step(
+    back_to_cards,
+    PlanIntentsQueryTyped("verify"),
+  )
+  let filtered_html = @plan.live_view(
+    project,
+    ws,
+    intent,
+    filtered,
+    Intents,
+    emit,
+  ).render_to_string()
+  assert_true(filtered_html.contains("Audit Trail Governance"))
+  assert_false(filtered_html.contains("Workbench Dock Layout"))
 }

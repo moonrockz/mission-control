@@ -74,6 +74,7 @@ extern "js" fn bind_diagram_pan_canvases(
   #| (handleKey) => {
   #|   if (typeof document === "undefined") return;
   #|   const updatePannable = (el) => {
+  #|     if (el.getAttribute("data-diagram-pan") !== "true") return false;
   #|     const canPan =
   #|       el.scrollWidth > el.clientWidth + 1 ||
   #|       el.scrollHeight > el.clientHeight + 1;
@@ -119,6 +120,7 @@ extern "js" fn bind_diagram_pan_canvases(
   #|       }
   #|     }, true);
   #|     el.addEventListener("pointerdown", (e) => {
+  #|       if (el.getAttribute("data-diagram-pan") !== "true") return;
   #|       if (e.button !== 0) return;
   #|       if (!updatePannable(el)) return;
   #|       dragging = true;
@@ -147,6 +149,7 @@ extern "js" fn bind_diagram_pan_canvases(
   #|     el.addEventListener("pointerup", endDrag);
   #|     el.addEventListener("pointercancel", endDrag);
   #|     el.addEventListener("keydown", (e) => {
+  #|       if (el.getAttribute("data-diagram-pan") !== "true") return;
   #|       const target = e.target;
   #|       if (target && target.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
   #|         return;

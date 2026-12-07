@@ -7,10 +7,11 @@ import {
   "moonbit-community/rui",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/state",
+  "moonrockz/mission-control-web/ui",
 }
 
 // Values
-pub fn screen(@rui.SidebarScope, @state.Model, @cmd.Emit[@state.Msg], mac~ : Bool, perspective_toggle~ : @html.Html, perspective_body~ : (@app.Project) -> @html.Html, settings_view~ : (@state.SettingsTab) -> @html.Html, diagram_overlay~ : @html.Html) -> @html.Html
+pub fn screen(@rui.SidebarScope, @state.Model, @cmd.Emit[@state.Msg], mac~ : Bool, perspective_toggle~ : @html.Html, perspective_view~ : (@app.Project) -> @ui.PerspectiveView, settings_view~ : (@state.SettingsTab) -> @html.Html, diagram_overlay~ : @html.Html) -> @html.Html
 
 // Errors
 

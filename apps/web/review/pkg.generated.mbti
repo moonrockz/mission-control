@@ -7,12 +7,13 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/state",
+  "moonrockz/mission-control-web/ui",
 }
 
 // Values
-pub fn live_view(@state.Model, @app.WorkspaceIntent, @state.ReadMode, @cmd.Emit[@state.Msg], diagram_host? : @diagrams.DiagramHost) -> @html.Html
+pub fn live_view(@state.Model, @app.WorkspaceIntent, @state.ReadMode, @cmd.Emit[@state.Msg], diagram_host? : @diagrams.DiagramHost) -> @ui.PerspectiveView
 
-pub fn mockup_view(@state.Model, @state.MockupWorkspace, @state.ReviewDocId, @state.ReadMode, @cmd.Emit[@state.Msg]) -> @html.Html
+pub fn mockup_view(@state.Model, @state.MockupWorkspace, @state.ReviewDocId, @state.ReadMode, @cmd.Emit[@state.Msg]) -> @ui.PerspectiveView
 
 pub fn read_mode_switch(@state.ReadMode, @cmd.Emit[@state.Msg]) -> @html.Html
 

@@ -167,6 +167,12 @@ const row = (page, name) => page.getByRole("complementary", { name: "Primary sid
 const palette = page => page.getByRole("combobox");
 const selected = page => page.locator("[role=option][aria-selected=true]");
 const remove = page => page.getByRole("main").getByRole("button", { name: "Remove project from list" });
+// The control of a project card in the primary sidebar that removes the project.
+const cardRemove = (page, name) =>
+  page
+    .getByRole("complementary", { name: "Primary sidebar" })
+    .getByRole("group", { name: `Actions for ${name}`, exact: true })
+    .getByRole("button", { name: "Remove project from list" });
 
 // Opens the link of a server. The view then has the project of the address.
 async function open(page, link, hash = "") {
@@ -327,11 +333,9 @@ test("a change between the press and the release of the mouse runs no other acti
   await open(page, link, `#/projects/${machine.projectId("alpha")}`);
   await title(page, "alpha");
 
-  // The button of the main area has another project.
-  await press(page, remove(page));
+  // The view goes to a different project than the one of the address.
   await machine.show(new URL(link).port, betaId);
   await title(page, "beta");
-  await page.mouse.up();
 
   // The list moved, so another entry of the palette is below the pointer.
   await openPalette(page);
@@ -353,7 +357,7 @@ test("a change between the press and the release of the mouse runs no other acti
 
   // With no change between them, a press and a release do the action.
   await page.keyboard.press("Escape");
-  await press(page, remove(page));
+  await press(page, cardRemove(page, "beta"));
   await page.mouse.up();
   await expect(row(page, /^beta/)).toHaveCount(0);
 });
@@ -395,6 +399,61 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await page.keyboard.type("primary");
   await page.keyboard.press("Enter");
   await expect(show).toBeFocused();
+});
+
+test("a user collapses and expands the project header", async ({ page, machine }) => {
+  const folder = machine.gitRepo("header-demo");
+  const link = machine.link("header-demo");
+  await open(page, link, `#/projects/${machine.projectId("header-demo")}`);
+  const main = page.getByRole("main");
+  const collapse = main.getByRole("button", { name: "Collapse project header" });
+  const expand = main.getByRole("button", { name: "Expand project header" });
+  const strip = main.locator(".mc-project-strip");
+  // The top bar always has the workspace, so the header does not show it again.
+  const pill = main.locator(".mc-ws-pill");
+  const pathLine = strip.locator(".mc-project-strip-path");
+
+  // Expanded: the title and the path. The main area has no control that removes the project.
+  await title(page, "header-demo");
+  await expect(pill).toHaveCount(1);
+  await expect(pill).toContainText("main");
+  await expect(pathLine).toContainText(path.basename(folder));
+  await expect(remove(page)).toHaveCount(0);
+  await expect(cardRemove(page, "header-demo")).toHaveCount(1);
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  const tall = (await strip.boundingBox()).height;
+  const viewAt = (await main.getByRole("group", { name: "Plan view" }).boundingBox()).y;
+
+  // Collapsed: one line with the view control, which stays at its place.
+  await collapse.click();
+  await expect(expand).toBeFocused();
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expect(pill).toHaveCount(1);
+  await expect(pill).toContainText("main");
+  await expect(pathLine).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Switch project or workspace header-demo" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "header-demo", exact: true })).toHaveCount(1);
+  expect((await main.getByRole("group", { name: "Plan view" }).boundingBox()).y).toBe(viewAt);
+  expect((await strip.boundingBox()).height).toBeLessThan(tall);
+
+  // The browser keeps the choice, also for a different perspective.
+  await page.reload();
+  await connected(page);
+  await expect(expand).toBeVisible();
+  await expect(collapse).toHaveCount(0);
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await expect(expand).toBeVisible();
+  await expect(pathLine).toHaveCount(0);
+
+  // The palette has the same action, and the keyboard gives the control the focus.
+  await openPalette(page);
+  await page.keyboard.type("expand project header");
+  await page.keyboard.press("Enter");
+  await expect(collapse).toBeVisible();
+  await expect(pathLine).toContainText(path.basename(folder));
+  await collapse.focus();
+  await page.keyboard.press("Enter");
+  await expect(expand).toBeFocused();
 });
 
 test("a user flows across Plan, Build, Review, Back/Forward, and Settings without a Mockup chip", async ({ page, machine }) => {
@@ -640,7 +699,7 @@ test("Knowledge perspective shows real empty state, persists new concepts to loc
   await page.getByRole("textbox", { name: "New concept definition" }).fill("Settlement account assigned to a registered merchant.");
   await page.getByRole("button", { name: "+ Add local concept" }).click();
   await expect(page.getByRole("heading", { name: "Merchant Account" })).toBeVisible();
-  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Merchant Account" })).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Merchant Account" })).toHaveAttribute("aria-current", "true");
   const createdTtl = path.join(repo, ".mission-control", "dictionary", "local.ttl");
   await expect.poll(() => fs.existsSync(createdTtl)).toBe(true);
   expect(fs.readFileSync(createdTtl, "utf8")).toContain("Merchant Account");
@@ -683,10 +742,10 @@ test("Knowledge Base source cards show the kind and strategies of an OKF bundle 
   await page.keyboard.press("4");
   await page.getByRole("button", { name: "Knowledge Base", exact: true }).click();
   const main = page.getByRole("main");
-  const okfCard = main.locator(".mc-surface-card", { hasText: "OKF 0.3" });
+  const okfCard = main.locator(".mc-kb-bundle-card", { hasText: "OKF 0.3" });
   await expect(okfCard).toHaveCount(1);
   await expect(okfCard).toContainText("okf-scan");
-  const folderCard = main.locator(".mc-surface-card", { hasText: "glossary" });
+  const folderCard = main.locator(".mc-kb-bundle-card", { hasText: "glossary" });
   await expect(folderCard).toHaveCount(1);
   await expect(folderCard).toContainText("Folder");
   await expect(folderCard).toContainText("declared");
@@ -740,7 +799,7 @@ test("Settings Mounts & Workspaces shows live in-tree sources, valid/refused mou
   await expect(settings.getByText("Refused: InvalidPath(PathTraversal)")).toBeVisible();
 });
 
-test("primary and secondary sidebars resize via draggable splitters and collapse to vertical rails with persistence", async ({ page, machine }) => {
+test("primary and secondary sidebars resize via draggable splitters, and the side panels collapse with persistence", async ({ page, machine }) => {
   const link = machine.link("payments");
   await open(page, link, `#/projects/${machine.projectId("payments")}`);
   await title(page, "payments");
@@ -764,31 +823,139 @@ test("primary and secondary sidebars resize via draggable splitters and collapse
   await page.getByRole("separator", { name: "Resize primary sidebar" }).dblclick();
   await expect(page.getByRole("separator", { name: "Resize primary sidebar" })).toHaveAttribute("aria-valuenow", "272");
 
-  // Switch to Knowledge -> Data Dictionary and test secondary splitter + left/right rail collapse.
+  // Switch to Knowledge -> Data Dictionary and test the Navigation Pane splitter, top-bar
+  // Navigation Pane & Inspector dock toggles, and persistence across reload.
   await page.keyboard.press("4");
-  const secondarySplitter = page.getByRole("separator", { name: "Resize secondary sidebar" });
-  await expect(secondarySplitter).toBeVisible();
-  await secondarySplitter.focus();
+  const navSplitter = page.getByRole("separator", { name: "Resize Navigation Pane" });
+  await expect(navSplitter).toBeVisible();
+  await navSplitter.focus();
+  // Navigation Pane is at the left of its splitter, so the right arrow makes it wider.
   await page.keyboard.press("ArrowRight");
-  await expect(secondarySplitter).toHaveAttribute("aria-valuenow", "264");
+  await expect(navSplitter).toHaveAttribute("aria-valuenow", "264");
 
-  await page.getByRole("button", { name: "Collapse Data dictionary sidebar" }).click();
-  await expect(page.getByRole("button", { name: "Expand Data dictionary sidebar" })).toBeVisible();
-  await expect(secondarySplitter).toHaveCount(0);
+  const navToggle = page.locator("#navigation-pane-control");
+  const inspToggle = page.locator("#inspector-pane-control");
+  await navToggle.click();
+  await expect(navToggle).toHaveAttribute("aria-label", "Show navigation pane");
+  await expect(page.getByRole("complementary", { name: "Data Dictionary", exact: true })).toHaveCount(0);
+  await expect(navSplitter).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Collapse Prose term audit panel" }).click();
-  await expect(page.getByRole("button", { name: "Expand Prose term audit panel" })).toBeVisible();
+  await inspToggle.click();
+  await expect(inspToggle).toHaveAttribute("aria-label", "Show inspector");
+  await expect(page.locator(".mc-dock-inspector")).toHaveCount(0);
 
-  // Collapsed rail states persist across reload and expand cleanly.
+  // The collapsed states persist across reload and expand cleanly.
   await page.reload();
   await connected(page);
   await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
-  await expect(page.getByRole("button", { name: "Expand Data dictionary sidebar" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Expand Prose term audit panel" })).toBeVisible();
-  await page.getByRole("button", { name: "Expand Data dictionary sidebar" }).click();
-  await expect(page.getByRole("separator", { name: "Resize secondary sidebar" })).toBeVisible();
-  await page.getByRole("button", { name: "Expand Prose term audit panel" }).click();
-  await expect(page.locator(".mc-review-companion")).toBeVisible();
+  await expect(navToggle).toHaveAttribute("aria-label", "Show navigation pane");
+  await expect(inspToggle).toHaveAttribute("aria-label", "Show inspector");
+  await navToggle.click();
+  await expect(page.getByRole("separator", { name: "Resize Navigation Pane" })).toBeVisible();
+  await inspToggle.click();
+  await expect(page.locator(".mc-dock-inspector")).toBeVisible();
+});
+
+test("the 4-slot workbench shell keeps Navigation Pane and Secondary Sidebar independent across perspectives", async ({ page, machine }) => {
+  const folder = machine.gitRepo("sidebar-demo");
+  const link = machine.link("sidebar-demo");
+  await open(page, link, `#/projects/${machine.projectId("sidebar-demo")}`);
+  await title(page, "sidebar-demo");
+  const main = page.getByRole("main");
+  const projectPanel = main.getByRole("complementary", { name: "Project", exact: true });
+  const dictionaryPanel = main.getByRole("complementary", { name: "Data Dictionary", exact: true });
+  const secToggle = page.locator("#secondary-sidebar-control");
+  const splitter = main.getByRole("separator", { name: "Resize Secondary Sidebar" });
+
+  // Plan gives no navigation or inspector panel, and Secondary Sidebar defaults to closed.
+  // The Secondary Sidebar toggle sits in the top bar to the right of Settings.
+  await expect(secToggle).toHaveAttribute("aria-label", "Show secondary sidebar");
+  await expect(secToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(main.getByRole("complementary")).toHaveCount(0);
+  await expect(splitter).toHaveCount(0);
+  const settingsBox = await main.getByRole("button", { name: "Open Settings" }).boundingBox();
+  const showBox = await secToggle.boundingBox();
+  expect(showBox.x).toBeGreaterThanOrEqual(settingsBox.x + settingsBox.width);
+  expect(Math.abs(showBox.y + showBox.height / 2 - (settingsBox.y + settingsBox.height / 2))).toBeLessThan(2);
+
+  // Opening Secondary Sidebar shows the Project panel and keeps focus on the top-bar toggle.
+  await secToggle.click();
+  await expect(projectPanel).toBeVisible();
+  await expect(secToggle).toBeFocused();
+  await expect(secToggle).toHaveAttribute("aria-label", "Hide secondary sidebar");
+  await expect(secToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(splitter).toBeVisible();
+  await expect(projectPanel).toContainText("sidebar-demo");
+  await expect(projectPanel).toContainText(path.basename(folder));
+  expect((await secToggle.boundingBox()).x).toBe(showBox.x);
+  await expect(remove(page)).toHaveCount(0);
+
+  // Secondary Sidebar sits at the far right of the main area, after the stage.
+  const mainBox = await main.boundingBox();
+  const panelBox = await projectPanel.boundingBox();
+  const stageBox = await main.locator(".mc-perspective-stage").boundingBox();
+  expect(Math.abs(panelBox.x + panelBox.width - (mainBox.x + mainBox.width))).toBeLessThan(2);
+  expect(stageBox.x + stageBox.width).toBeLessThanOrEqual(panelBox.x + 1);
+  // Its splitter is at its left side: a drag to the left makes the sidebar wider.
+  const splitBox = await splitter.boundingBox();
+  expect(splitBox.x).toBeLessThan(panelBox.x + 4);
+  await page.mouse.move(splitBox.x + splitBox.width / 2, splitBox.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(splitBox.x + splitBox.width / 2 - 60, splitBox.y + 80, { steps: 4 });
+  await page.mouse.up();
+  expect(Number(await splitter.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(300);
+  expect((await projectPanel.boundingBox()).width).toBeGreaterThan(panelBox.width + 50);
+  await splitter.dblclick();
+  await expect(splitter).toHaveAttribute("aria-valuenow", "248");
+
+  // Secondary Sidebar stays open across Build and Knowledge while Knowledge docks Dictionary in Navigation Pane.
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
+  await expect(projectPanel).toBeVisible();
+
+  await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
+  await expect(dictionaryPanel).toBeVisible();
+  await expect(projectPanel).toBeVisible();
+  await expect(dictionaryPanel.getByRole("searchbox", { name: "Filter dictionary concepts" })).toBeVisible();
+  const dictBox = await dictionaryPanel.boundingBox();
+  const projBox = await projectPanel.boundingBox();
+  expect(dictBox.x).toBeLessThan(projBox.x);
+
+  // Returning to Plan collapses the empty Navigation Pane while keeping Project open in Secondary Sidebar.
+  await page.getByRole("tab", { name: "Switch to Plan" }).click();
+  await expect(projectPanel).toBeVisible();
+  await expect(dictionaryPanel).toHaveCount(0);
+
+  // The browser keeps the open Secondary Sidebar across reload.
+  await page.reload();
+  await connected(page);
+  await expect(projectPanel).toBeVisible();
+  await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
+  await expect(dictionaryPanel).toBeVisible();
+  await expect(projectPanel).toBeVisible();
+
+  // Closing Secondary Sidebar hides Project across perspectives without collapsing Navigation Pane, and persists across reload.
+  await secToggle.click();
+  await expect(secToggle).toBeFocused();
+  await expect(secToggle).toHaveAttribute("aria-label", "Show secondary sidebar");
+  await expect(projectPanel).toHaveCount(0);
+  await expect(dictionaryPanel).toBeVisible();
+  await expect(splitter).toHaveCount(0);
+  await page.getByRole("tab", { name: "Switch to Plan" }).click();
+  await expect(secToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(main.getByRole("complementary")).toHaveCount(0);
+  await page.reload();
+  await connected(page);
+  await expect(secToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(main.getByRole("complementary")).toHaveCount(0);
+
+  // Keyboard Enter toggles Secondary Sidebar open and closed while keeping focus on the control.
+  await secToggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(projectPanel).toBeVisible();
+  await expect(secToggle).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(secToggle).toBeFocused();
+  await expect(projectPanel).toHaveCount(0);
 });
 
 test("Live OpenSpec workspace projects real changes and reading packets into Plan, Build, and Review", async ({ page, machine }) => {
@@ -825,12 +992,13 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   await expect(page.getByText("Live OpenSpec delivery pipeline")).toBeVisible();
   await expect(page.getByText("openspec/changes/add-live-audit")).toBeVisible();
 
-  // Review renders the live reading packet, structured deltas, and tasks.
+  // Review opens the landing page first; clicking the active change enters its live reading packet.
   await page.keyboard.press("3");
+  await page.getByRole("button", { name: /Resume: Live Audit Trail/ }).click();
   await expect(page.getByText("Live OpenSpec", { exact: true })).toBeVisible();
-  await page.locator(".mc-review-outline .mc-out-item", { hasText: "Audit Spec" }).click();
+  await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Audit Spec" }).click();
   await expect(page.getByText("Emit audit event")).toBeVisible();
-  await page.locator(".mc-review-outline .mc-out-item", { hasText: "Tasks" }).click();
+  await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Tasks" }).click();
   await expect(page.getByText("Define audit DTO")).toBeVisible();
   await expect(page.getByText("Wire server handler")).toBeVisible();
 });
@@ -858,7 +1026,7 @@ test("Data Dictionary lists an OWL class of a knowledge bundle with a Class badg
   await title(page, "dict-bundle");
 
   await page.keyboard.press("4");
-  const row = page.locator(".mc-review-outline .mc-out-item", { hasText: "Loan" });
+  const row = page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Loan" });
   await expect(row).toBeVisible();
   await expect(row.locator(".mc-kind-badge")).toHaveText("Class");
 });
@@ -899,10 +1067,10 @@ test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and pe
 
   await page.keyboard.press("4");
   await expect(page.getByText("Live RDF", { exact: true })).toBeVisible();
-  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Primary Account Number" })).toBeVisible();
+  await expect(page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Primary Account Number" })).toBeVisible();
   // Live Prose Term Audit flags CC# from openspec/changes/mask-pan/proposal.md.
-  await expect(page.locator(".mc-review-companion")).toContainText("CC#");
-  await expect(page.locator(".mc-review-companion")).toContainText("openspec/changes/mask-pan/proposal.md");
+  await expect(page.locator(".mc-dock-inspector")).toContainText("CC#");
+  await expect(page.locator(".mc-dock-inspector")).toContainText("openspec/changes/mask-pan/proposal.md");
 
   // Author a new local concept and verify it persists to .mission-control/dictionary/local.ttl across reload.
   await page.getByRole("textbox", { name: "New concept label" }).fill("Settlement Ledger");
@@ -914,7 +1082,7 @@ test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and pe
   await connected(page);
   await title(page, "dict-live");
   await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
-  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Settlement Ledger" })).toBeVisible();
+  await expect(page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Settlement Ledger" })).toBeVisible();
   const savedTtl = fs.readFileSync(path.join(dictDir, "local.ttl"), "utf8");
   expect(savedTtl).toContain("Settlement Ledger");
 });
@@ -945,6 +1113,7 @@ test("Live scorecards, Rego gates, and persistent workflow.toml work end to end"
   // Plan renders live Rego gate status and scorecard grade.
   await expect(page.getByText("Rego Gates Passed")).toBeVisible();
   await page.keyboard.press("3");
+  await page.getByRole("button", { name: /Resume: Add Payments Gate/ }).click();
   await expect(page.getByText("Scorecard & Rego Gates")).toBeVisible();
 
   // Changing workflow preset in Settings persists .mission-control/workflow.toml.
@@ -1036,8 +1205,9 @@ test("Review reading packet keeps docs visible with many active changes and show
   await open(page, link, `#/projects/${projId}`);
   await title(page, "many-changes");
 
-  // Open Review perspective.
+  // Open Review perspective landing page and enter the reading packet.
   await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: /Resume: Review Orders Scale/ }).click();
   const outline = page.getByRole("complementary", { name: "Reading Packet" });
   await expect(outline).toBeVisible();
 
@@ -1096,6 +1266,7 @@ test("Word wrap toggle updates code viewers and Workflow Studio CodeMirror and p
 
   // Open Review -> Source code viewer; default word wrap is off.
   await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: /Resume: Long Line Proposal/ }).click();
   await page.getByRole("button", { name: "Source", exact: true }).click();
   const root = page.locator(".mc-shell-root");
   const viewer = page.locator(".mc-review-canvas .mc-code-viewer");
@@ -1127,8 +1298,8 @@ test("Word wrap toggle updates code viewers and Workflow Studio CodeMirror and p
   await expect(studioHost).toHaveAttribute("data-word-wrap", "off");
   await expect(studioCm).not.toHaveClass(/CodeMirror-wrap/);
 
-  // Turn word wrap back on from Settings -> Appearance & Theme, reload, and verify persistence.
-  await settingsNav.getByRole("button", { name: /Appearance & Theme/ }).click();
+  // Turn word wrap back on from Settings -> Appearance & Layout, reload, and verify persistence.
+  await settingsNav.getByRole("button", { name: /Appearance & Layout/ }).click();
   await page.getByRole("button", { name: "Wrap", exact: true }).click();
   await expect(root).toHaveAttribute("data-word-wrap", "on");
 
@@ -1137,6 +1308,7 @@ test("Word wrap toggle updates code viewers and Workflow Studio CodeMirror and p
   await title(page, "wrap-demo");
   await expect(root).toHaveAttribute("data-word-wrap", "on");
   await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: /Resume: Long Line Proposal/ }).click();
   await page.getByRole("button", { name: "Source", exact: true }).click();
   await expect(viewer).toHaveAttribute("data-word-wrap", "on");
   await expect(viewer.getByRole("button", { name: "Disable word wrap" })).toHaveAttribute("aria-pressed", "true");
@@ -1218,6 +1390,7 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
 
   // Open Review -> Active Change Design doc first; verify Mermaid + PlantUML render as images in Structured and Preview.
   await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: /Resume: Add Settlement Flow/ }).click();
   const outline = page.getByRole("complementary", { name: "Reading Packet" });
   await outline.locator(".mc-out-item", { hasText: "Design" }).click();
   const canvas = page.locator(".mc-review-canvas");
@@ -1332,6 +1505,7 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   await connected(page);
   await title(page, "spec-diagrams");
   await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: /Payments Specification/ }).first().click();
   await page.getByRole("button", { name: "Structured", exact: true }).click();
   const purposeCard = canvas.locator(".mc-struct-section.purpose");
   await expect(purposeCard).toBeVisible();

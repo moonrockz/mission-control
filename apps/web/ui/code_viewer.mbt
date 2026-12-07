@@ -283,6 +283,15 @@ fn is_mermaid_ident_part(ch : UInt16) -> Bool {
 }
 
 ///|
+
+///|
+/// Tokenizes one line of TOML using `bobzhang/codemirror-lang`'s TOML lexer
+/// for CodeMirror editor syntax highlighting.
+pub fn tokenize_toml_line(line : String) -> Array[@cm_tok.Span] {
+  @lang_toml.State::new().tokenize_line(line)
+}
+
+///|
 priv enum CmLangDriver {
   MermaidDriver
   YamlDriver(@cm_yaml.State)

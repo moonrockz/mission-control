@@ -1845,3 +1845,179 @@ async test "list_diagnostics returns redacted RPC and event entries without self
     })
   })
 }
+
+///|
+async test "get_ui_config and save_ui_config persist across Global, User, and LocalProject scopes" {
+  with_limited_folder("mc-uiconfig-", async fn(folder) {
+    let platform = test_platform()
+    let home = { "MISSION_CONTROL_HOME": below(folder, "home") }
+    let instance = @core.BaseFolder::of_env(platform, home).instance(
+      @app.InstanceName::dev(),
+    )
+    make_private_folder(instance.path())
+    let sys_dir = @core.FolderPath(below(folder, "sys"), platform)
+    let user_dir = @core.FolderPath(below(folder, "user"), platform)
+    let proj_path = below(folder, "proj")
+    @fs.mkdir(proj_path)
+    // Pre-populate an existing setting in mission-control.toml to verify preservation.
+    let proj_toml = below(proj_path, "mission-control.toml")
+    write_config_file(
+      proj_toml, "# Shared project config\n[logging]\nlevel = \"info\"\n",
+    )
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: Some(sys_dir),
+      user_config_dir: Some(user_dir),
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let real_machine = RealMachine::RealMachine(group)
+      let app = App(
+        instance,
+        @contracts.Version::Version("1.2.3"),
+        @core.ProjectList::empty(),
+        states=FolderStates(group, limit=Duration(60_000)),
+        machine=real_machine as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=() => millis(1000L) catch { _ => abort("time") },
+      )
+      let added : @app.AddedProject = @json.from_json(
+        app.call(
+          @app.add_project.name(),
+          @app.AddProject::{ path: proj_path, title: None, caption: None, }.to_json(),
+        ),
+      )
+      let ws_set : @app.ProjectWorkspaces = @json.from_json(
+        app.call(@app.list_workspaces.name(), added.project.id.to_json()),
+      )
+      guard ws_set is Populated(populated) else { abort("expected workspace") }
+      let ws_ref : @app.WorkspaceRef = {
+        project: added.project.id,
+        workspace: populated.workspaces()[0].id,
+      }
+      // Initial default -> LeftNav
+      let initial : @app.WorkspaceUiConfig = @json.from_json(
+        app.call(
+          @app.get_ui_config.name(),
+          @app.UiConfigRequest::{ workspace: Some(ws_ref), }.to_json(),
+        ),
+      )
+      assert_eq(initial.nav_panel, LeftNav)
+      assert_eq(initial.source_kind, Default)
+
+      // Save Global -> RightSecondary
+      let after_global : @app.WorkspaceUiConfig = @json.from_json(
+        app.call(
+          @app.save_ui_config.name(),
+          @app.SaveUiConfigRequest::{
+            workspace: Some(ws_ref),
+            scope: Global,
+            nav_panel: RightSecondary,
+            panels: Some({
+              navigation: Secondary,
+              inspector: Inspector,
+              project: Secondary,
+            }),
+          }.to_json(),
+        ),
+      )
+      assert_eq(after_global.nav_panel, RightSecondary)
+      assert_eq(after_global.panels.navigation, Secondary)
+      assert_eq(after_global.source_kind, GlobalFile)
+
+      // Save User -> RightNav (overrides Global)
+      let after_user : @app.WorkspaceUiConfig = @json.from_json(
+        app.call(
+          @app.save_ui_config.name(),
+          @app.SaveUiConfigRequest::{
+            workspace: Some(ws_ref),
+            scope: User,
+            nav_panel: RightNav,
+            panels: Some({
+              navigation: Inspector,
+              inspector: Secondary,
+              project: Navigation,
+            }),
+          }.to_json(),
+        ),
+      )
+      assert_eq(after_user.nav_panel, RightNav)
+      assert_eq(after_user.panels, {
+        navigation: Inspector,
+        inspector: Secondary,
+        project: Navigation,
+      })
+      assert_eq(after_user.source_kind, UserFile)
+
+      // Save LocalProject -> custom [ui.panels] (overrides User and preserves [logging])
+      let after_local : @app.WorkspaceUiConfig = @json.from_json(
+        app.call(
+          @app.save_ui_config.name(),
+          @app.SaveUiConfigRequest::{
+            workspace: Some(ws_ref),
+            scope: LocalProject,
+            nav_panel: LeftNav,
+            panels: Some({
+              navigation: Navigation,
+              inspector: Secondary,
+              project: Secondary,
+            }),
+          }.to_json(),
+        ),
+      )
+      assert_eq(after_local.nav_panel, LeftNav)
+      assert_eq(after_local.panels, {
+        navigation: Navigation,
+        inspector: Secondary,
+        project: Secondary,
+      })
+      assert_eq(after_local.source_kind, ProjectFile)
+      let saved_text = @fs.read_file(proj_toml).text()
+      assert_true(saved_text.contains("[logging]"))
+      assert_true(saved_text.contains("level = \"info\""))
+      assert_true(saved_text.contains("[ui.panels]"))
+      assert_true(saved_text.contains("navigation = \"navigation\""))
+      assert_true(saved_text.contains("inspector = \"secondary\""))
+
+      // list_config_files & save_config_file validate syntax and refresh effective_ui
+      let listed : @app.WorkspaceConfigFiles = @json.from_json(
+        app.call(
+          @app.list_config_files.name(),
+          @app.ListConfigFilesRequest::{ workspace: Some(ws_ref), }.to_json(),
+        ),
+      )
+      assert_eq(listed.entries.length(), 4)
+      assert_eq(listed.effective_ui.panels.inspector, Secondary)
+
+      let bad_save : Result[Json, Error] = Ok(
+        app.call(
+          @app.save_config_file.name(),
+          @app.SaveConfigFileRequest::{
+            workspace: Some(ws_ref),
+            scope: Project,
+            content: "[ui.panels\nbroken",
+          }.to_json(),
+        ),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(bad_save is Err(Refusal(_)))
+
+      let saved_raw : @app.WorkspaceConfigFiles = @json.from_json(
+        app.call(
+          @app.save_config_file.name(),
+          @app.SaveConfigFileRequest::{
+            workspace: Some(ws_ref),
+            scope: Project,
+            content: "[logging]\nlevel = \"info\"\n\n[ui.panels]\nnavigation = \"secondary\"\ninspector = \"inspector\"\nproject = \"secondary\"\n",
+          }.to_json(),
+        ),
+      )
+      assert_eq(saved_raw.effective_ui.panels.navigation, Secondary)
+      assert_eq(saved_raw.effective_ui.panels.inspector, Inspector)
+    })
+  })
+}

@@ -259,6 +259,22 @@ pub extend DictionaryLoad with Eq::{equal, not_equal}
 pub extend DictionaryLoad with @debug.Debug::{to_repr}
 
 ///|
+/// Live Knowledge Base loading state for one workspace.
+#derive(Eq, Debug)
+pub(all) enum KnowledgeLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceKnowledge)
+  Failed(String)
+}
+
+///|
+pub extend KnowledgeLoad with Eq::{equal, not_equal}
+
+///|
+pub extend KnowledgeLoad with @debug.Debug::{to_repr}
+
+///|
 /// Live DocumentScorer and Rego SDLC gate evaluation state for one workspace.
 #derive(Eq, Debug)
 pub(all) enum SdlcLoad {
@@ -273,6 +289,70 @@ pub extend SdlcLoad with Eq::{equal, not_equal}
 
 ///|
 pub extend SdlcLoad with @debug.Debug::{to_repr}
+
+///|
+/// Loading state for server-resolved `moon-lander-config` UI layout settings.
+#derive(Eq, Debug)
+pub(all) enum UiConfigLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceUiConfig)
+  Failed(String)
+}
+
+///|
+pub extend UiConfigLoad with Eq::{equal, not_equal}
+
+///|
+pub extend UiConfigLoad with @debug.Debug::{to_repr}
+
+///|
+/// Feedback state for saving UI layout settings to a configuration scope.
+#derive(Eq, Debug)
+pub(all) enum UiConfigSaveState {
+  UiConfigSaveIdle
+  UiConfigSaving(@app.UiConfigScope)
+  UiConfigSaved(@app.UiConfigScope, String)
+  UiConfigSaveFailed(String)
+}
+
+///|
+pub extend UiConfigSaveState with Eq::{equal, not_equal}
+
+///|
+pub extend UiConfigSaveState with @debug.Debug::{to_repr}
+
+///|
+/// Loading state for the Settings Config Editor multi-scope files snapshot.
+#derive(Eq, Debug)
+pub(all) enum ConfigFilesLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceConfigFiles)
+  Failed(String)
+}
+
+///|
+pub extend ConfigFilesLoad with Eq::{equal, not_equal}
+
+///|
+pub extend ConfigFilesLoad with @debug.Debug::{to_repr}
+
+///|
+/// Inline save feedback state for the Settings Config Editor.
+#derive(Eq, Debug)
+pub(all) enum ConfigFileSaveState {
+  ConfigFileSaveIdle
+  ConfigFileSaving(@app.ConfigFileScope)
+  ConfigFileSaved(@app.ConfigFileScope, String)
+  ConfigFileSaveFailed(String)
+}
+
+///|
+pub extend ConfigFileSaveState with Eq::{equal, not_equal}
+
+///|
+pub extend ConfigFileSaveState with @debug.Debug::{to_repr}
 
 ///|
 /// The typed location parsed from the URL hash fragment.
@@ -376,6 +456,12 @@ pub struct Model {
   inspector_dock : InspectorDock
   /// Whether Review is focused on an active change packet or Main Specifications.
   live_review_target : LiveReviewTarget
+  /// Active surface inside live Review (`ReviewLanding` or `ReviewReader`).
+  review_surface : ReviewSurface
+  /// Search query on the live Review landing page.
+  review_landing_query : String
+  /// Selected specification domain filter on the live Review landing page (`None` = All).
+  review_landing_domain : String?
   /// Currently selected 0-based document index inside the focused live reading packet.
   selected_live_doc : Int32
   /// Whether the inline active-change picker drawer is expanded in Review.
@@ -386,14 +472,34 @@ pub struct Model {
   plan_specs_query : String
   /// Active display layout inside Plan → Specifications (`SmallCards`, `DataGrid`, `CardPanels`).
   plan_specs_layout : SpecsLayout
-  /// Last selected column count (`1`, `2`, or `3`) for `CardPanels` mode.
+  /// Last selected column count (`1`, `2`, or `3`) for `CardPanels` mode in Specifications.
   plan_specs_panel_cols : SpecsPanelColumns
+  /// Filter text for narrowing active intents and changes in the Plan → Intents view.
+  plan_intents_query : String
+  /// Active display layout inside Plan → Intents (`SmallCards`, `DataGrid`, `CardPanels`).
+  plan_intents_layout : SpecsLayout
+  /// Last selected column count (`1`, `2`, or `3`) for `CardPanels` mode in Intents.
+  plan_intents_panel_cols : SpecsPanelColumns
   /// Live RDF/SKOS Data Dictionary loading state per workspace ID.
   dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
   /// Currently selected live dictionary concept IRI.
   selected_live_concept : String?
   /// Active live dictionary named graph ID filter (`None` = All graphs).
   selected_live_dict_graph : String?
+  /// Live Knowledge Base loading state per workspace ID.
+  knowledge : ReadOnlyArray[(@app.WorkspaceId, KnowledgeLoad)]
+  /// Active surface inside the live Knowledge Base (`KbLanding` or `KbReader`).
+  kb_surface : KbSurface
+  /// Active live Knowledge Base bundle filter (`None` = All bundles).
+  selected_live_kb_bundle : @app.SourceId?
+  /// Active live Knowledge Base concept-type filter on the landing page (`None` = All types).
+  selected_live_kb_type : String?
+  /// Currently selected live Knowledge Base document ID.
+  selected_live_kb_doc : String?
+  /// Collapsed bundle or folder keys in the live Knowledge Base navigation sidebar.
+  collapsed_kb_groups : ReadOnlyArray[String]
+  /// Collapsed sections on the Knowledge Base and Review landing pages.
+  collapsed_landing_sections : ReadOnlyArray[LandingSection]
   /// Live DocumentScorer & Rego SDLC gate evaluation per workspace ID.
   sdlc : ReadOnlyArray[(@app.WorkspaceId, SdlcLoad)]
   /// Multi-workspace projects whose nested workspace list is collapsed in the sidebar.
@@ -403,12 +509,28 @@ pub struct Model {
   primary_sidebar : PrimarySidebar
   /// Resized width of the desktop primary sidebar in pixels.
   sidebar_width : SidebarWidth
-  /// Open/collapsed state of the secondary left sidebar in Review and Knowledge.
+  /// Open/collapsed state of the inner-left Navigation Pane dock slot.
+  navigation_pane : NavigationPane
+  /// Resized width of the inner-left Navigation Pane in pixels.
+  navigation_pane_width : NavigationPaneWidth
+  /// Open/collapsed state of the secondary sidebar of the shell.
   secondary_sidebar : SecondarySidebar
-  /// Resized width of the secondary left sidebar in pixels.
+  /// The panel of the secondary sidebar that the user selected.
+  secondary_panel : SecondaryPanel
+  /// Resized width of the secondary sidebar in pixels.
   secondary_sidebar_width : SecondarySidebarWidth
-  /// Open/collapsed state of the right companion panel in Review and Knowledge.
+  /// Open/collapsed state of the inner-right Inspector dock slot.
   companion_panel : CompanionPanel
+  /// Resized width of the inner-right Inspector dock slot in pixels.
+  inspector_width : InspectorWidth
+  /// Per-slot active panel role when 2+ panels share one dock slot.
+  nav_slot_active : DockPanelRole?
+  inspector_slot_active : DockPanelRole?
+  secondary_slot_active : DockPanelRole?
+  /// Active center-stage surface on the Main Canvas (`PerspectiveSurface` or `ConfigEditorSurface`).
+  main_surface : MainCanvasSurface
+  /// The choice of the user for the project header. A missing folder shows it expanded.
+  project_header : ProjectHeader
   window : WindowSize
   /// A failure that has no other place, as text for the user.
   notice : String?
@@ -456,6 +578,29 @@ pub struct Model {
   brand : BrandConfig
   /// Validation feedback from custom brand inputs or uploads.
   brand_error : String?
+  /// Effective workbench navigation panel placement (legacy `[ui] nav_panel` mirror).
+  nav_panel_placement : @app.NavPanelPlacement
+  /// Effective per-panel dock slot assignments resolved under `[ui.panels]`.
+  panel_docks : @app.PanelDockConfig
+  /// Server-resolved `moon-lander-config` UI layout configuration & provenance.
+  ui_config : UiConfigLoad
+  /// Workspace for which `ui_config` was last requested.
+  ui_config_workspace : @app.WorkspaceRef?
+  /// Target configuration scope currently selected in Settings for saving UI layout.
+  ui_config_scope : @app.UiConfigScope
+  /// Inline save status/feedback for UI layout persistence.
+  ui_config_save : UiConfigSaveState
+  /// Multi-scope editable configuration files for Settings -> Config Editor.
+  config_files : ConfigFilesLoad
+  /// Active scope selected in the Settings Config Editor.
+  config_editor_scope : @app.ConfigFileScope
+  /// Unsaved per-scope editor buffers in Settings -> Config Editor.
+  config_editor_drafts : ReadOnlyArray[(@app.ConfigFileScope, String)]
+  /// Monotonic counter incremented only on programmatic buffer changes (scope
+  /// switch, load, revert, template insert) so typing never resets CodeMirror.
+  config_editor_version : Int32
+  /// Inline save feedback for Settings -> Config Editor.
+  config_file_save : ConfigFileSaveState
   /// Full-page Settings overlay state.
   settings : SettingsSurface
   /// Immutable Back/Forward shell navigation history.
@@ -485,9 +630,14 @@ pub fn Model::Model(
   default_icon_url~ : String? = None,
   primary_sidebar~ : PrimarySidebar,
   sidebar_width~ : SidebarWidth = SidebarWidth::default(),
-  secondary_sidebar~ : SecondarySidebar = SecondaryShown,
+  navigation_pane~ : NavigationPane = NavigationShown,
+  navigation_pane_width~ : NavigationPaneWidth = NavigationPaneWidth::default(),
+  secondary_sidebar~ : SecondarySidebar = SecondaryByPerspective,
+  secondary_panel~ : SecondaryPanel = PerspectivePanel,
   secondary_sidebar_width~ : SecondarySidebarWidth = SecondarySidebarWidth::default(),
   companion_panel~ : CompanionPanel = CompanionShown,
+  inspector_width~ : InspectorWidth = InspectorWidth::default(),
+  project_header~ : ProjectHeader = HeaderExpanded,
   window~ : WindowSize,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
@@ -516,23 +666,45 @@ pub fn Model::Model(
     live_inspector: LiveInspectorClosed,
     inspector_dock: Floating,
     live_review_target: ActiveChangePacket,
+    review_surface: ReviewLanding,
+    review_landing_query: "",
+    review_landing_domain: None,
     selected_live_doc: 0,
     review_change_picker_open: false,
     review_change_query: "",
     plan_specs_query: "",
     plan_specs_layout: SmallCards,
     plan_specs_panel_cols: TwoCols,
+    plan_intents_query: "",
+    plan_intents_layout: SmallCards,
+    plan_intents_panel_cols: TwoCols,
     dictionaries: [],
     selected_live_concept: None,
     selected_live_dict_graph: None,
+    knowledge: [],
+    kb_surface: KbLanding,
+    selected_live_kb_bundle: None,
+    selected_live_kb_type: None,
+    selected_live_kb_doc: None,
+    collapsed_kb_groups: [],
+    collapsed_landing_sections: [],
     sdlc: [],
     collapsed_projects: [],
     dialog: NoDialog,
     primary_sidebar,
     sidebar_width,
+    navigation_pane,
+    navigation_pane_width,
     secondary_sidebar,
+    secondary_panel,
     secondary_sidebar_width,
     companion_panel,
+    inspector_width,
+    nav_slot_active: None,
+    inspector_slot_active: None,
+    secondary_slot_active: None,
+    main_surface: PerspectiveSurface,
+    project_header,
     window,
     notice: None,
     perspective: Plan,
@@ -557,6 +729,17 @@ pub fn Model::Model(
     diagram_overlay: None,
     brand,
     brand_error: None,
+    nav_panel_placement: @app.NavPanelPlacement::default(),
+    panel_docks: @app.PanelDockConfig::default(),
+    ui_config: Idle,
+    ui_config_workspace: None,
+    ui_config_scope: LocalProject,
+    ui_config_save: UiConfigSaveIdle,
+    config_files: Idle,
+    config_editor_scope: Project,
+    config_editor_drafts: [],
+    config_editor_version: 0,
+    config_file_save: ConfigFileSaveIdle,
     settings: Closed,
     history: NavHistory(initial_target),
     mockups: [],
@@ -679,6 +862,34 @@ pub fn Model::is_default_workspace(
         None => true
       }
     _ => true
+  }
+}
+
+///|
+/// The folder of the active workspace, or of the open project before its workspaces load.
+fn Model::open_folder(self : Model) -> @app.FolderState {
+  match (self.active_workspace_value(), self.open_project()) {
+    (Some(workspace), _) => workspace.folder
+    (None, Some(project)) => project.folder
+    (None, None) => Present
+  }
+}
+
+///|
+/// The user can collapse and expand the project header: the main area shows it, and
+/// its folder is there. A missing folder keeps the header expanded, because the header
+/// has the warning and the control that removes the project.
+pub fn Model::can_change_project_header(self : Model) -> Bool {
+  self.has_perspectives() && self.open_folder() is Present
+}
+
+///|
+/// The state of the project header that the user sees.
+pub fn Model::shown_project_header(self : Model) -> ProjectHeader {
+  if self.can_change_project_header() {
+    self.project_header
+  } else {
+    HeaderExpanded
   }
 }
 
@@ -838,11 +1049,19 @@ pub fn Model::workspace_loading_stages(
     Ready(_) => StageDone
     Failed(_) => StageFailed
   }
+  let kb_status : @ui.LoadingStageStatus = match
+    self.knowledge_load(workspace_id) {
+    Idle => StagePending
+    Loading => StageActive
+    Ready(_) => StageDone
+    Failed(_) => StageFailed
+  }
   [
     { label: "Workspace sources", status: src_status, },
     { label: "OpenSpec intent", status: intent_status, },
     { label: "SDLC gates", status: sdlc_status, },
     { label: "Data Dictionary", status: dict_status, },
+    { label: "Knowledge Base", status: kb_status, },
   ]
 }
 
@@ -856,6 +1075,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     sources: self.sources.filter(pair => !(pair.1 is Loading)),
     intents: self.intents.filter(pair => !(pair.1 is Loading)),
     dictionaries: self.dictionaries.filter(pair => !(pair.1 is Loading)),
+    knowledge: self.knowledge.filter(pair => !(pair.1 is Loading)),
     sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
     diagnostics: self.diagnostics.clear_in_flight(),
   }
@@ -964,6 +1184,74 @@ fn Model::with_dictionary_load(
     next.push((id, load))
   }
   { ..self, dictionaries: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// Returns the live Knowledge Base loading state for one workspace ID.
+pub fn Model::knowledge_load(
+  self : Model,
+  id : @app.WorkspaceId,
+) -> KnowledgeLoad {
+  match self.knowledge.iter().find_first(pair => pair.0 == id) {
+    Some((_, load)) => load
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live Knowledge Base loading state for the active workspace.
+pub fn Model::active_knowledge_load(self : Model) -> KnowledgeLoad {
+  match self.active_workspace_value() {
+    Some(ws) => self.knowledge_load(ws.id)
+    None => Idle
+  }
+}
+
+///|
+/// Returns the live `WorkspaceKnowledge` of the active workspace once loaded.
+pub fn Model::active_live_knowledge(self : Model) -> @app.WorkspaceKnowledge? {
+  match self.active_knowledge_load() {
+    Ready(kb) => Some(kb)
+    Idle | Loading | Failed(_) => None
+  }
+}
+
+///|
+/// Returns whether a bundle or folder group key is collapsed in the Knowledge Base sidebar.
+pub fn Model::is_kb_group_collapsed(self : Model, key : String) -> Bool {
+  self.collapsed_kb_groups.contains(key)
+}
+
+///|
+/// Returns whether a section on the Knowledge Base or Review landing page is collapsed.
+pub fn Model::is_landing_section_collapsed(
+  self : Model,
+  section : LandingSection,
+) -> Bool {
+  self.collapsed_landing_sections.contains(section)
+}
+
+///|
+/// Updates or inserts the live Knowledge Base loading state purely.
+fn Model::with_knowledge_load(
+  self : Model,
+  id : @app.WorkspaceId,
+  load : KnowledgeLoad,
+) -> Model {
+  let mut replaced = false
+  let next : Array[(@app.WorkspaceId, KnowledgeLoad)] = []
+  for pair in self.knowledge {
+    if pair.0 == id {
+      next.push((id, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((id, load))
+  }
+  { ..self, knowledge: ReadOnlyArray::from_array(next), }
 }
 
 ///|
@@ -1211,6 +1499,12 @@ pub(all) enum Msg {
   ReviewChangePickerToggled
   /// Updates the filter query for active changes or main specifications in Review.
   ReviewChangeQueryTyped(String)
+  /// Switches between the Review landing page and the three-pane document reader.
+  ReviewSurfaceChosen(ReviewSurface)
+  /// Updates the search query on the Review landing page.
+  ReviewLandingQueryChanged(String)
+  /// Filters specifications on the Review landing page by domain (`None` = All).
+  ReviewLandingDomainSelected(String?)
   /// The server returned live RDF Data Dictionary state for one workspace.
   DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
   /// Loading the live RDF Data Dictionary failed.
@@ -1223,6 +1517,24 @@ pub(all) enum Msg {
   LiveConceptSelected(String)
   /// Filters live dictionary concepts by named graph ID (`None` = All).
   LiveDictGraphSelected(String?)
+  /// The server returned live Knowledge Base bundles and documents for one workspace.
+  KnowledgeListed(@app.WorkspaceId, @app.WorkspaceKnowledge)
+  /// Loading the live Knowledge Base failed.
+  KnowledgeFailed(@app.WorkspaceId, String)
+  /// Filters live Knowledge Base documents by bundle source ID (`None` = All).
+  LiveKbBundleSelected(@app.SourceId?)
+  /// Opens a bundle from the Knowledge Base landing page directly into the reader.
+  LiveKbBundleOpened(@app.SourceId)
+  /// Filters live Knowledge Base landing page entries by concept type (`None` = All).
+  LiveKbTypeSelected(String?)
+  /// Switches between the Knowledge Base landing page and the document reader.
+  KbSurfaceChosen(KbSurface)
+  /// Selects one live Knowledge Base document by ID and opens the reader.
+  LiveKbDocSelected(String)
+  /// Collapses or expands one bundle or folder group in the Knowledge Base sidebar.
+  LiveKbGroupToggled(String)
+  /// Collapses or expands one section on the Knowledge Base or Review landing page.
+  LandingSectionToggled(LandingSection)
   /// The server returned live DocumentScorer & Rego SDLC evaluation for one workspace.
   SdlcEvaluated(@app.WorkspaceId, @app.WorkspaceSdlc)
   /// Evaluating workspace SDLC failed on the server.
@@ -1303,6 +1615,10 @@ pub(all) enum Msg {
   PlanSpecsQueryTyped(String)
   /// Switches the Plan → Specifications layout (`SmallCards`, `DataGrid`, or `CardPanels(1|2|3)`).
   PlanSpecsLayoutChosen(SpecsLayout)
+  /// Updates the filter query inside the Plan → Intents view.
+  PlanIntentsQueryTyped(String)
+  /// Switches the Plan → Intents layout (`SmallCards`, `DataGrid`, or `CardPanels(1|2|3)`).
+  PlanIntentsLayoutChosen(SpecsLayout)
   /// Switches document reading mode inside Review.
   ReadModeChosen(ReadMode)
   /// Selects a document in the Review reading packet.
@@ -1397,11 +1713,66 @@ pub(all) enum Msg {
   ColorSchemeChosen(ColorScheme)
   /// Selects a light/dark/system appearance override and persists it.
   AppearanceChosen(Appearance)
+  /// Server returned resolved `moon-lander-config` UI layout configuration.
+  UiConfigLoaded(@app.WorkspaceUiConfig)
+  /// Loading UI layout configuration failed.
+  UiConfigFailed(String)
+  /// Server saved UI layout configuration to a target scope.
+  UiConfigSaved(@app.UiConfigScope, @app.WorkspaceUiConfig)
+  /// Saving UI layout configuration failed.
+  UiConfigSaveFailed(String)
+  /// User selected a navigation panel placement in Settings (legacy mirror).
+  NavPanelPlacementChosen(@app.NavPanelPlacement)
+  /// User assigned one dockable panel role (`Navigation`, `Inspector`, `Project`) to a slot in Settings.
+  PanelDockSlotChosen(DockPanelRole, @app.DockSlot)
+  /// Closes a center-stage surface (such as Config Editor) and returns to the active perspective.
+  MainSurfaceClosed
+  /// Opens or closes the inner-left Navigation Pane dock slot.
+  NavigationPaneSet(NavigationPane)
+  /// Resizes the inner-left Navigation Pane and persists its pixel width.
+  NavigationPaneResized(NavigationPaneWidth)
+  /// Resizes the inner-right Inspector and persists its pixel width.
+  InspectorResized(InspectorWidth)
+  /// Switches the active panel tab inside a shared dock slot.
+  DockSlotTabChosen(@app.DockSlot, DockPanelRole)
+  /// User selected a target save scope (`LocalProject`, `User`, or `Global`) in Settings.
+  UiConfigScopeChosen(@app.UiConfigScope)
+  /// User requested saving the current navigation panel placement to the selected scope.
+  SaveUiConfigRequested
+  /// Server returned all resolved configuration files for the Config Editor,
+  /// tagged with the originating workspace reference so stale replies are ignored.
+  ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
+  /// Loading configuration files failed for the originating workspace reference.
+  ConfigFilesFailed(@app.WorkspaceRef?, String)
+  /// Server validated and saved one scope configuration file, tagged with the
+  /// originating workspace reference and the exact submitted content so newer
+  /// edits typed while the save was in flight are preserved.
+  ConfigFileSaved(
+    @app.WorkspaceRef?,
+    @app.ConfigFileScope,
+    String,
+    @app.WorkspaceConfigFiles,
+  )
+  /// Saving a configuration file failed for the originating workspace reference.
+  ConfigFileSaveFailed(@app.WorkspaceRef?, String)
+  /// Switches the active scope tab in Settings -> Config Editor.
+  ConfigEditorScopeChosen(@app.ConfigFileScope)
+  /// User edited text in the Settings Config Editor CodeMirror instance.
+  ConfigEditorEdited(String)
+  /// Reverts unsaved draft edits for the active scope in Settings -> Config Editor.
+  ConfigEditorReverted
+  /// Inserts a commented starter configuration template into an empty scope buffer.
+  ConfigEditorTemplateInserted
+  /// Saves the active scope buffer via `save_config_file`.
+  SaveConfigFileRequested
   /// Resizes the desktop primary sidebar and persists its pixel width.
   SidebarResized(SidebarWidth)
-  /// Collapses or expands the secondary left sidebar in Review and Knowledge.
-  SecondarySidebarToggled
-  /// Resizes the secondary left sidebar and persists its pixel width.
+  /// The control of the top bar for the secondary sidebar of the shell, which
+  /// opens or closes the sidebar for each perspective.
+  SecondarySidebarSet(SecondarySidebar)
+  /// A tab of the open secondary sidebar, which shows this panel.
+  SecondaryPanelChosen(SecondaryPanel)
+  /// Resizes the secondary sidebar and persists its pixel width.
   SecondarySidebarResized(SecondarySidebarWidth)
   /// Collapses or expands the right companion panel in Review and Knowledge.
   CompanionPanelToggled
@@ -1509,6 +1880,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceSources(@app.WorkspaceRef)
   ReadWorkspaceIntent(@app.WorkspaceRef)
   ReadWorkspaceDictionary(@app.WorkspaceRef)
+  ReadWorkspaceKnowledge(@app.WorkspaceRef)
   CreateDictionaryConcept(@app.AddDictionaryConcept)
   EvaluateWorkspaceSdlc(@app.WorkspaceRef)
   PersistWorkspaceWorkflow(@app.SaveWorkspaceWorkflow)
@@ -1526,6 +1898,10 @@ pub(all) enum ServerCall {
   RenameWorkspace(Int64, @app.RenameWorkspace)
   ResetWorkspace(Int64, @app.ResetWorkspace)
   DeleteWorkspace(Int64, @app.DeleteWorkspace)
+  ReadUiConfig(@app.UiConfigRequest)
+  SaveUiConfig(@app.SaveUiConfigRequest)
+  ReadConfigFiles(@app.ListConfigFilesRequest)
+  SaveConfigFile(@app.SaveConfigFileRequest)
   Stop
 }
 
@@ -1593,16 +1969,39 @@ pub(all) enum Effect {
   /// Puts the focus in the control that the user sees in this state of the primary
   /// sidebar, if the control that had it is gone.
   FocusPrimarySidebarControl(PrimarySidebar)
+  /// Puts the focus in the control of the project header, if the control that had it
+  /// is gone.
+  FocusProjectHeaderControl
   /// Keeps the state for the next page of the same browser.
   StorePrimarySidebar(PrimarySidebar)
   /// Keeps the resized primary sidebar width for the next page of the same browser.
   StoreSidebarWidth(SidebarWidth)
-  /// Keeps the secondary left sidebar open/collapsed state.
+  /// Puts the focus in the top-bar Navigation Pane toggle control.
+  FocusNavigationPaneControl
+  /// Puts the focus in the top-bar Inspector toggle control.
+  FocusInspectorPaneControl
+  /// Keeps the Navigation Pane open/collapsed state.
+  StoreNavigationPane(NavigationPane)
+  /// Keeps the resized Navigation Pane width.
+  StoreNavigationPaneWidth(NavigationPaneWidth)
+  /// Keeps the resized Inspector width.
+  StoreInspectorWidth(InspectorWidth)
+  /// Puts the focus in the control of the top bar for the secondary sidebar, if the
+  /// control that had it is gone.
+  FocusSecondarySidebarControl
+  /// Puts the focus in the tab of this panel of the secondary sidebar, if the control
+  /// that had it is gone.
+  FocusSecondaryPanelControl(SecondaryPanel)
+  /// Keeps the secondary sidebar open/collapsed state.
   StoreSecondarySidebar(SecondarySidebar)
-  /// Keeps the resized secondary left sidebar width.
+  /// Keeps the selected panel of the secondary sidebar.
+  StoreSecondaryPanel(SecondaryPanel)
+  /// Keeps the resized secondary sidebar width.
   StoreSecondarySidebarWidth(SecondarySidebarWidth)
   /// Keeps the right companion panel open/collapsed state.
   StoreCompanionPanel(CompanionPanel)
+  /// Keeps the project header expanded/collapsed state.
+  StoreProjectHeader(ProjectHeader)
   /// Keeps the color scheme for the next page of the same browser.
   StoreColorScheme(ColorScheme)
   /// Keeps the appearance choice for the next page of the same browser.
@@ -1687,6 +2086,27 @@ fn Model::ensure_dictionary(
 }
 
 ///|
+fn Model::ensure_knowledge(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.find(project_id) is Some(_) else {
+    return (self, [])
+  }
+  let call : Effect = Call(
+    ReadWorkspaceKnowledge({ project: project_id, workspace: workspace_id, }),
+  )
+  match self.knowledge_load(workspace_id) {
+    Ready(_) if !force => (self, [])
+    Ready(_) => (self, [call])
+    Loading if !force => (self, [])
+    _ => (self.with_knowledge_load(workspace_id, Loading), [call])
+  }
+}
+
+///|
 fn Model::ensure_sdlc(
   self : Model,
   project_id : @app.ProjectId,
@@ -1741,13 +2161,199 @@ fn Model::ensure_sources(
     force~,
   )
   effects.append(dict_effects)
-  let (after_sdlc, sdlc_effects) = after_dict.ensure_sdlc(
+  let (after_kb, kb_effects) = after_dict.ensure_knowledge(
+    project_id,
+    workspace_id,
+    force~,
+  )
+  effects.append(kb_effects)
+  let (after_sdlc, sdlc_effects) = after_kb.ensure_sdlc(
     project_id,
     workspace_id,
     force~,
   )
   effects.append(sdlc_effects)
-  (after_sdlc, effects)
+  let (after_ui, ui_effects) = after_sdlc.ensure_ui_config(
+    workspace=Some({ project: project_id, workspace: workspace_id, }),
+    force~,
+  )
+  effects.append(ui_effects)
+  (after_ui, effects)
+}
+
+///|
+/// Requests resolved UI layout config (`moon-lander-config`) for the optional workspace.
+fn Model::ensure_ui_config(
+  self : Model,
+  workspace~ : @app.WorkspaceRef?,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected else { return (self, []) }
+  let same_target = self.ui_config_workspace == workspace
+  let call : Effect = Call(ReadUiConfig({ workspace, }))
+  match self.ui_config {
+    Ready(_) if same_target && !force => (self, [])
+    Ready(_) => ({ ..self, ui_config_workspace: workspace, }, [call])
+    Loading if same_target && !force => (self, [])
+    _ =>
+      ({ ..self, ui_config: Loading, ui_config_workspace: workspace, }, [call])
+  }
+}
+
+///|
+/// Active `WorkspaceRef` for the currently open project and workspace, if any.
+pub fn Model::active_workspace_ref(self : Model) -> @app.WorkspaceRef? {
+  match (self.open_id(), self.active_workspace_value()) {
+    (Some(project), Some(ws)) => Some({ project, workspace: ws.id, })
+    _ => None
+  }
+}
+
+///|
+/// Returns the loaded `ConfigFileEntry` for `scope`, if config files have loaded.
+pub fn Model::config_file_entry(
+  self : Model,
+  scope : @app.ConfigFileScope,
+) -> @app.ConfigFileEntry? {
+  match self.config_files {
+    Ready(files) => files.entries.iter().find_first(e => e.scope == scope)
+    Idle | Loading | Failed(_) => None
+  }
+}
+
+///|
+/// Returns the active editor buffer text for `scope` (unsaved draft if present,
+/// otherwise the loaded file text from disk).
+pub fn Model::config_editor_text(
+  self : Model,
+  scope : @app.ConfigFileScope,
+) -> String {
+  for pair in self.config_editor_drafts {
+    if pair.0 == scope {
+      return pair.1
+    }
+  }
+  match self.config_file_entry(scope) {
+    Some(entry) => entry.content
+    None => ""
+  }
+}
+
+///|
+/// True when `scope` has unsaved edits differing from its loaded disk content.
+pub fn Model::config_editor_is_dirty(
+  self : Model,
+  scope : @app.ConfigFileScope,
+) -> Bool {
+  for pair in self.config_editor_drafts {
+    if pair.0 == scope {
+      let disk = match self.config_file_entry(scope) {
+        Some(entry) => entry.content
+        None => ""
+      }
+      return pair.1 != disk
+    }
+  }
+  false
+}
+
+///|
+/// True when `scope` is currently editable in the Config Editor.
+pub fn Model::config_editor_can_edit(
+  self : Model,
+  scope : @app.ConfigFileScope,
+) -> Bool {
+  guard self.connection is Connected else { return false }
+  match self.config_file_entry(scope) {
+    Some(entry) => entry.writable
+    None => false
+  }
+}
+
+///|
+fn Model::with_config_draft(
+  self : Model,
+  scope : @app.ConfigFileScope,
+  text : String,
+) -> Model {
+  let disk = match self.config_file_entry(scope) {
+    Some(entry) => entry.content
+    None => ""
+  }
+  let next : Array[(@app.ConfigFileScope, String)] = []
+  for pair in self.config_editor_drafts {
+    if pair.0 != scope {
+      next.push(pair)
+    }
+  }
+  if text != disk {
+    next.push((scope, text))
+  }
+  { ..self, config_editor_drafts: ReadOnlyArray::from_array(next), }
+}
+
+///|
+fn Model::without_config_draft(
+  self : Model,
+  scope : @app.ConfigFileScope,
+) -> Model {
+  let next : Array[(@app.ConfigFileScope, String)] = []
+  for pair in self.config_editor_drafts {
+    if pair.0 != scope {
+      next.push(pair)
+    }
+  }
+  { ..self, config_editor_drafts: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// Drops workspace-scoped config editor drafts (`Project` and `LocalOverride`)
+/// and invalidates cached `config_files` whenever the active workspace changes
+/// so edits from one workspace can never overwrite another workspace's config.
+fn Model::reset_workspace_config_state(self : Model) -> Model {
+  let kept : Array[(@app.ConfigFileScope, String)] = []
+  for pair in self.config_editor_drafts {
+    if pair.0 != Project && pair.0 != LocalOverride {
+      kept.push(pair)
+    }
+  }
+  {
+    ..self,
+    config_files: Idle,
+    config_editor_drafts: ReadOnlyArray::from_array(kept),
+    config_file_save: ConfigFileSaveIdle,
+    config_editor_version: self.config_editor_version + 1,
+  }
+}
+
+///|
+fn Model::ensure_config_files(
+  self : Model,
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected else { return (self, []) }
+  let call : Effect = Call(
+    ReadConfigFiles({ workspace: self.active_workspace_ref(), }),
+  )
+  match self.config_files {
+    Ready(_) if !force => (self, [])
+    Ready(_) => (self, [call])
+    Loading if !force => (self, [])
+    _ => ({ ..self, config_files: Loading, }, [call])
+  }
+}
+
+///|
+fn starter_config_template(
+  scope : @app.ConfigFileScope,
+  format : @app.ConfigFileFormat,
+) -> String {
+  match format {
+    Yaml =>
+      "# Mission Control configuration (\{scope.label()})\nui:\n  panels:\n    # navigation | inspector | secondary\n    navigation: navigation\n    inspector: inspector\n    project: secondary\n"
+    Toml =>
+      "# Mission Control configuration (\{scope.label()})\n\n[ui.panels]\n# Assign each panel to: \"navigation\" | \"inspector\" | \"secondary\"\nnavigation = \"navigation\"\ninspector = \"inspector\"\nproject = \"secondary\"\n\n# [logging]\n# level = \"information\"\n\n# [kb]\n# use = [\"./docs\"]\n"
+  }
 }
 
 ///|
@@ -1864,7 +2470,7 @@ fn Model::show(
     None => self.history.replace_current(target)
   }
   let next = {
-    ..self,
+    ..self.reset_workspace_config_state(),
     route: resolved_route,
     settings: Closed,
     diagram_overlay: None,
@@ -1918,7 +2524,7 @@ fn Model::show_workspace(
     None => self.history.replace_current(target)
   }
   let next = {
-    ..self,
+    ..self.reset_workspace_config_state(),
     route: next_route,
     settings: Closed,
     diagram_overlay: None,
@@ -2144,9 +2750,88 @@ fn Model::show_failure(self : Model, message : String) -> Model {
 /// Does an action that is enabled, with no open dialog.
 fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
   match action {
-    OpenProject(project) => self.show(project.id, record=true)
-    OpenWorkspace(project, workspace) =>
-      self.show_workspace(project.id, workspace.id, record=true)
+    OpenProject(project) => {
+      let (next, effects) = self.show(project.id, record=true)
+      ({ ..next, main_surface: PerspectiveSurface, }, effects)
+    }
+    OpenWorkspace(project, workspace) => {
+      let (next, effects) = self.show_workspace(
+        project.id,
+        workspace.id,
+        record=true,
+      )
+      ({ ..next, main_surface: PerspectiveSurface, }, effects)
+    }
+    JumpToSymbol(iri~, ..) => {
+      let target : NavTarget = { ..self.nav_target(), perspective: Knowledge, }
+      let history = if self.perspective != Knowledge {
+        self.history.push(target)
+      } else {
+        self.history
+      }
+      (
+        {
+          ..self,
+          perspective: Knowledge,
+          knowledge_view: Dictionary,
+          selected_live_concept: Some(iri),
+          main_surface: PerspectiveSurface,
+          settings: Closed,
+          sidebar_hover: None,
+          history,
+        },
+        [],
+      )
+    }
+    JumpToSpec(index~, ..) => {
+      let target : NavTarget = { ..self.nav_target(), perspective: Review, }
+      let history = if self.perspective != Review {
+        self.history.push(target)
+      } else {
+        self.history
+      }
+      (
+        {
+          ..self,
+          perspective: Review,
+          live_review_target: MainSpecifications,
+          review_surface: ReviewReader,
+          selected_live_doc: index,
+          live_inspector: LiveInspectorClosed,
+          review_change_picker_open: false,
+          review_change_query: "",
+          main_surface: PerspectiveSurface,
+          settings: Closed,
+          sidebar_hover: None,
+          history,
+        },
+        [],
+      )
+    }
+    JumpToKbDoc(doc_id~, ..) => {
+      let target : NavTarget = { ..self.nav_target(), perspective: Knowledge, }
+      let history = if self.perspective != Knowledge {
+        self.history.push(target)
+      } else {
+        self.history
+      }
+      (
+        {
+          ..self,
+          perspective: Knowledge,
+          knowledge_view: KnowledgeBase,
+          kb_surface: KbReader,
+          selected_live_kb_doc: Some(doc_id),
+          selected_live_kb_bundle: None,
+          kb_query: "",
+          main_surface: PerspectiveSurface,
+          settings: Closed,
+          sidebar_hover: None,
+          history,
+        },
+        [],
+      )
+    }
     CreateWorkspaceAction(project) => {
       let (next, effects) = self.open_dialog(
         WorkspaceLifecycleDialog(WorkspaceDialogState::create(project)),
@@ -2194,6 +2879,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         {
           ..base,
           perspective,
+          main_surface: PerspectiveSurface,
           settings: Closed,
           sidebar_hover: None,
           live_inspector: if keep_pinned {
@@ -2221,16 +2907,57 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         Some(_) => Workflow
         None => Appearance
       }
-      (
-        {
-          ..self,
-          settings: Open(initial_tab),
-          diagram_overlay: None,
-          sidebar_hover: None,
-          live_inspector: LiveInspectorClosed,
-        },
-        [FocusSettingsBack],
+      let base = {
+        ..self,
+        settings: Open(initial_tab),
+        diagram_overlay: None,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+        ui_config_save: UiConfigSaveIdle,
+      }
+      let (next, ui_effects) = base.ensure_ui_config(
+        workspace=base.active_workspace_ref(),
+        force=true,
       )
+      (next, [FocusSettingsBack, ..ui_effects])
+    }
+    OpenConfigEditor(scope) => {
+      let base = {
+        ..self,
+        settings: Closed,
+        main_surface: ConfigEditorSurface(scope),
+        config_editor_scope: scope,
+        config_editor_version: self.config_editor_version + 1,
+        config_file_save: ConfigFileSaveIdle,
+        diagram_overlay: None,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      base.ensure_config_files(force=true)
+    }
+    ToggleNavigationPane(state) => {
+      let effects : Array[Effect] = []
+      if state != self.navigation_pane {
+        effects.push(StoreNavigationPane(state))
+      }
+      effects.push(FocusNavigationPaneControl)
+      ({ ..self, navigation_pane: state, sidebar_hover: None, }, effects)
+    }
+    ToggleInspectorPane(state) => {
+      let effects : Array[Effect] = []
+      if state != self.companion_panel {
+        effects.push(StoreCompanionPanel(state))
+      }
+      effects.push(FocusInspectorPaneControl)
+      ({ ..self, companion_panel: state, sidebar_hover: None, }, effects)
+    }
+    ToggleSecondarySidebar(state) => {
+      let effects : Array[Effect] = []
+      if state != self.secondary_sidebar {
+        effects.push(StoreSecondarySidebar(state))
+      }
+      effects.push(FocusSecondarySidebarControl)
+      ({ ..self, secondary_sidebar: state, sidebar_hover: None, }, effects)
     }
     ToggleDiagnostics(open) =>
       if open {
@@ -2271,6 +2998,13 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       (
         { ..self, primary_sidebar: state, },
         [StorePrimarySidebar(state), FocusPrimarySidebarControl(state)],
+      )
+    }
+    SetProjectHeader(state) => {
+      guard state != self.project_header else { (self, []) }
+      (
+        { ..self, project_header: state, },
+        [StoreProjectHeader(state), FocusProjectHeaderControl],
       )
     }
     StopApp => self.open_dialog(ConfirmStop)
@@ -2364,6 +3098,7 @@ fn connection_state_label(state : ConnectionState) -> String {
 fn plan_view_label(view : PlanView) -> String {
   match view {
     Board => "Board"
+    Intents => "Intents"
     Specs => "Specifications"
     StateMachine => "State Machine"
     Bpmn => "BPMN"
@@ -2663,6 +3398,54 @@ fn record_client_diagnostic(
         "Loaded \{dict.concepts.length()} dictionary concepts",
         true,
       )
+    KnowledgeListed(_, kb) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.knowledge_loaded",
+        "Loaded \{kb.bundles.length()} bundles and \{kb.documents.length()} knowledge documents",
+        true,
+      )
+    UiConfigLoaded(cfg) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.ui_config_loaded",
+        "Loaded UI layout config (nav_panel=\{cfg.nav_panel.wire_name()}, source=\{cfg.source_kind.wire_name()})",
+        true,
+      )
+    UiConfigSaved(scope, cfg) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.ui_config_saved",
+        "Saved UI layout config to \{scope.wire_name()} (nav_panel=\{cfg.nav_panel.wire_name()})",
+        true,
+      )
+    UiConfigSaveFailed(reason) =>
+      rec(
+        ClientAction,
+        Warn,
+        "client.ui_config_save_failed",
+        "Failed saving UI layout config: \{reason}",
+        false,
+      )
+    ConfigFileSaved(_, scope, _, _) =>
+      rec(
+        ClientAction,
+        Info,
+        "client.config_file_saved",
+        "Saved configuration file for \{scope.wire_name()}",
+        true,
+      )
+    ConfigFileSaveFailed(_, reason) =>
+      rec(
+        ClientAction,
+        Warn,
+        "client.config_file_save_failed",
+        "Failed saving configuration file: \{reason}",
+        false,
+      )
     SdlcEvaluated(_, eval) =>
       rec(
         ClientAction,
@@ -2708,6 +3491,8 @@ fn record_client_diagnostic(
       rec(ClientAction, Error, "rpc.list_workspace_intent", err, false)
     DictionaryFailed(_, err) =>
       rec(ClientAction, Error, "rpc.list_workspace_dictionary", err, false)
+    KnowledgeFailed(_, err) =>
+      rec(ClientAction, Error, "rpc.list_workspace_knowledge", err, false)
     SdlcFailed(_, err) =>
       rec(ClientAction, Error, "rpc.evaluate_workspace_sdlc", err, false)
     LiveConceptAddFailed(err) =>
@@ -3165,12 +3950,20 @@ fn record_client_diagnostic(
         "Toggled project workspace list",
         true,
       )
-    SecondarySidebarToggled =>
+    SecondarySidebarSet(sidebar) =>
       rec(
         ClientAction,
         Info,
         "ui.toggle_secondary_sidebar",
-        "Toggled secondary sidebar",
+        "Set secondary sidebar: \{sidebar.stored()}",
+        true,
+      )
+    SecondaryPanelChosen(panel) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.choose_secondary_panel",
+        "Opened secondary sidebar panel: \{panel.stored()}",
         true,
       )
     CompanionPanelToggled =>
@@ -3274,6 +4067,11 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         None => (next, [])
       }
       let (next, src_effects) = next.ensure_active_sources()
+      let (next, ui_effects) = if next.active_workspace_ref() is None {
+        next.ensure_ui_config(workspace=None, force=true)
+      } else {
+        (next, [])
+      }
       let diag_effects : Array[Effect] = if next.diagnostics.open {
         if fetch_activity {
           [Call(ReadDiagnostics), Call(ReadActivity)]
@@ -3289,6 +4087,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           ..close_effects,
           Call(ReadInfo),
           Call(ReadProjects),
+          ..ui_effects,
           ..ws_effects,
           ..src_effects,
           ..diag_effects,
@@ -3370,6 +4169,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           ..model,
           selected_live_intent: Some(item_id),
           live_review_target: ActiveChangePacket,
+          review_surface: ReviewReader,
           selected_live_doc: 0,
           review_change_picker_open: false,
           review_change_query: "",
@@ -3418,6 +4218,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           ..model,
           selected_live_intent: Some(item_id),
           live_review_target: ActiveChangePacket,
+          review_surface: ReviewReader,
           selected_live_doc: doc_idx,
           live_inspector: LiveInspectorClosed,
           review_change_picker_open: false,
@@ -3430,7 +4231,15 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       )
     }
     LiveDocSelected(doc_idx) =>
-      ({ ..model, selected_live_doc: doc_idx, sidebar_hover: None, }, [])
+      (
+        {
+          ..model,
+          review_surface: ReviewReader,
+          selected_live_doc: doc_idx,
+          sidebar_hover: None,
+        },
+        [],
+      )
     LiveSpecOpened(doc_idx) => {
       let target : NavTarget = { ..model.nav_target(), perspective: Review, }
       let history = if model.perspective != Review {
@@ -3442,6 +4251,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         {
           ..model,
           live_review_target: MainSpecifications,
+          review_surface: ReviewReader,
           selected_live_doc: doc_idx,
           live_inspector: LiveInspectorClosed,
           review_change_picker_open: false,
@@ -3468,6 +4278,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       )
     ReviewChangeQueryTyped(query) =>
       ({ ..model, review_change_query: query, }, [])
+    ReviewSurfaceChosen(review_surface) =>
+      ({ ..model, review_surface, sidebar_hover: None, }, [])
+    ReviewLandingQueryChanged(review_landing_query) =>
+      ({ ..model, review_landing_query, }, [])
+    ReviewLandingDomainSelected(review_landing_domain) =>
+      ({ ..model, review_landing_domain, }, [])
     DictionaryListed(workspace, dict) =>
       (model.with_dictionary_load(workspace, Ready(dict)), [])
     DictionaryFailed(workspace, message) =>
@@ -3501,6 +4317,165 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, selected_live_concept: Some(iri), }, [])
     LiveDictGraphSelected(graph_id) =>
       ({ ..model, selected_live_dict_graph: graph_id, }, [])
+    KnowledgeListed(workspace, kb) =>
+      (model.with_knowledge_load(workspace, Ready(kb)), [])
+    KnowledgeFailed(workspace, message) =>
+      if model.connection is Connected {
+        (model.with_knowledge_load(workspace, Failed(message)), [])
+      } else {
+        (model, [])
+      }
+    LiveKbBundleSelected(bundle_id) => {
+      let next_doc : String? = match
+        (model.active_live_knowledge(), bundle_id) {
+        (Some(kb), Some(bid)) =>
+          match model.selected_live_kb_doc {
+            Some(cur_id) =>
+              match
+                kb.documents
+                .iter()
+                .find_first(d => d.id == cur_id && d.bundle_id == bid) {
+                Some(_) => Some(cur_id)
+                None =>
+                  kb.documents
+                  .iter()
+                  .find_first(d => d.bundle_id == bid)
+                  .map(d => d.id)
+              }
+            None =>
+              kb.documents
+              .iter()
+              .find_first(d => d.bundle_id == bid)
+              .map(d => d.id)
+          }
+        _ => model.selected_live_kb_doc
+      }
+      (
+        {
+          ..model,
+          selected_live_kb_bundle: bundle_id,
+          selected_live_kb_doc: next_doc,
+        },
+        [],
+      )
+    }
+    LiveKbBundleOpened(bundle_id) => {
+      let first_doc : String? = match model.active_live_knowledge() {
+        Some(kb) =>
+          match
+            kb.documents
+            .iter()
+            .find_first(d => {
+              d.bundle_id == bundle_id && d.bundle_path == "/index.md"
+            }) {
+            Some(root_doc) => Some(root_doc.id)
+            None =>
+              kb.documents
+              .iter()
+              .find_first(d => d.bundle_id == bundle_id)
+              .map(d => d.id)
+          }
+        None => None
+      }
+      (
+        {
+          ..model,
+          kb_surface: KbReader,
+          selected_live_kb_bundle: Some(bundle_id),
+          selected_live_kb_doc: first_doc,
+          kb_query: "",
+        },
+        [],
+      )
+    }
+    LiveKbTypeSelected(concept_type) =>
+      ({ ..model, selected_live_kb_type: concept_type, }, [])
+    KbSurfaceChosen(kb_surface) => ({ ..model, kb_surface, }, [])
+    LiveKbDocSelected(doc_id) => {
+      let mut next_bundle = model.selected_live_kb_bundle
+      let mut next_query = model.kb_query
+      let mut next_collapsed = model.collapsed_kb_groups
+      if model.active_live_knowledge() is Some(kb) &&
+        kb.documents.iter().find_first(d => d.id == doc_id) is Some(target) {
+        if next_bundle is Some(bid) && bid != target.bundle_id {
+          next_bundle = None
+        }
+        let needle = lower_case(next_query.trim().to_owned())
+        if !needle.is_empty() {
+          let matches_query = lower_case(target.title).contains(needle) ||
+            lower_case(target.bundle_path).contains(needle) ||
+            lower_case(target.summary).contains(needle) ||
+            lower_case(target.bundle_name.to_string()).contains(needle) ||
+            target.concept_type
+            .map(ct => lower_case(ct).contains(needle))
+            .unwrap_or(false) ||
+            target.tags.iter().any(t => lower_case(t).contains(needle))
+          if !matches_query {
+            next_query = ""
+          }
+        }
+        // Ensure the target document's bundle and folder groups are expanded.
+        let bundle_key = "bundle:\{target.bundle_id.to_string()}"
+        let folder_prefix = match target.bundle_path.rev_find("/") {
+          Some(pos) if pos > 0 => target.bundle_path[:pos].to_owned()
+          _ => ""
+        }
+        let folder_key = "folder:\{target.bundle_id.to_string()}:\{folder_prefix}"
+        if next_collapsed.contains(bundle_key) ||
+          next_collapsed.contains(folder_key) {
+          next_collapsed = ReadOnlyArray::from_array(
+            next_collapsed
+            .iter()
+            .filter(k => k != bundle_key && k != folder_key)
+            .collect(),
+          )
+        }
+      }
+      (
+        {
+          ..model,
+          kb_surface: KbReader,
+          selected_live_kb_bundle: next_bundle,
+          selected_live_kb_doc: Some(doc_id),
+          kb_query: next_query,
+          collapsed_kb_groups: next_collapsed,
+        },
+        [],
+      )
+    }
+    LiveKbGroupToggled(group_key) => {
+      let next : Array[String] = if model.collapsed_kb_groups.contains(
+          group_key,
+        ) {
+        model.collapsed_kb_groups.iter().filter(k => k != group_key).collect()
+      } else {
+        let arr = model.collapsed_kb_groups.iter().collect()
+        arr.push(group_key)
+        arr
+      }
+      ({ ..model, collapsed_kb_groups: ReadOnlyArray::from_array(next), }, [])
+    }
+    LandingSectionToggled(section) => {
+      let next : Array[LandingSection] = if model.collapsed_landing_sections.contains(
+          section,
+        ) {
+        model.collapsed_landing_sections
+        .iter()
+        .filter(s => s != section)
+        .collect()
+      } else {
+        let arr = model.collapsed_landing_sections.iter().collect()
+        arr.push(section)
+        arr
+      }
+      (
+        {
+          ..model,
+          collapsed_landing_sections: ReadOnlyArray::from_array(next),
+        },
+        [],
+      )
+    }
     SdlcEvaluated(workspace, eval) => {
       let updated = model.with_sdlc_load(workspace, Ready(eval))
       let hydrated = if eval.workflow.source_origin != "default" &&
@@ -3809,7 +4784,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       if model.open_id() == Some(id) {
         (
           {
-            ..model,
+            ..model.reset_workspace_config_state(),
             projects,
             route: NoRoute,
             settings: Closed,
@@ -3873,7 +4848,17 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
       ({ ..model, plan_specs_layout, plan_specs_panel_cols, }, [])
     }
-    ReadModeChosen(read_mode) => ({ ..model, read_mode, }, [])
+    PlanIntentsQueryTyped(plan_intents_query) =>
+      ({ ..model, plan_intents_query, }, [])
+    PlanIntentsLayoutChosen(plan_intents_layout) => {
+      let plan_intents_panel_cols = match plan_intents_layout {
+        CardPanels(cols) => cols
+        SmallCards | DataGrid => model.plan_intents_panel_cols
+      }
+      ({ ..model, plan_intents_layout, plan_intents_panel_cols, }, [])
+    }
+    ReadModeChosen(read_mode) =>
+      ({ ..model, read_mode, review_surface: ReviewReader, }, [])
     ReviewDocChosen(review_doc) => {
       let target : NavTarget = { ..model.nav_target(), review_doc, }
       let history = model.history.push(target)
@@ -4061,18 +5046,31 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         brand_error: None,
         sidebar_hover: None,
         live_inspector: LiveInspectorClosed,
+        ui_config_save: UiConfigSaveIdle,
       }
       if tab == Mounts {
         let (next, src_effects) = base.ensure_active_sources(force=true)
         (next, [FocusSettingsBack, ..src_effects])
       } else {
-        (base, [FocusSettingsBack])
+        let (next, ui_effects) = base.ensure_ui_config(
+          workspace=base.active_workspace_ref(),
+          force=true,
+        )
+        (next, [FocusSettingsBack, ..ui_effects])
       }
     }
     SettingsTabChosen(tab) => {
-      let base = { ..model, settings: Open(tab), brand_error: None, }
+      let base = {
+        ..model,
+        settings: Open(tab),
+        brand_error: None,
+        ui_config_save: UiConfigSaveIdle,
+        config_file_save: ConfigFileSaveIdle,
+      }
       if tab == Mounts {
         base.ensure_active_sources(force=true)
+      } else if tab == Appearance {
+        base.ensure_ui_config(workspace=base.active_workspace_ref(), force=true)
       } else {
         (base, [])
       }
@@ -4201,11 +5199,344 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         ({ ..model, sidebar_width, }, [StoreSidebarWidth(sidebar_width)])
       }
-    SecondarySidebarToggled => {
-      let secondary_sidebar = model.secondary_sidebar.other()
+    NavigationPaneSet(navigation_pane) => {
+      let effects : Array[Effect] = []
+      if navigation_pane != model.navigation_pane {
+        effects.push(StoreNavigationPane(navigation_pane))
+      }
+      effects.push(FocusNavigationPaneControl)
+      ({ ..model, navigation_pane, sidebar_hover: None, }, effects)
+    }
+    NavigationPaneResized(navigation_pane_width) =>
+      if navigation_pane_width == model.navigation_pane_width {
+        (model, [])
+      } else {
+        (
+          { ..model, navigation_pane_width, },
+          [StoreNavigationPaneWidth(navigation_pane_width)],
+        )
+      }
+    InspectorResized(inspector_width) =>
+      if inspector_width == model.inspector_width {
+        (model, [])
+      } else {
+        ({ ..model, inspector_width, }, [StoreInspectorWidth(inspector_width)])
+      }
+    DockSlotTabChosen(slot, role) =>
+      (model.with_slot_active_role(slot, role), [])
+    MainSurfaceClosed =>
+      ({ ..model, main_surface: PerspectiveSurface, }, [KeepFocus])
+    SecondarySidebarSet(secondary_sidebar) => {
+      let effects : Array[Effect] = []
+      if secondary_sidebar != model.secondary_sidebar {
+        effects.push(StoreSecondarySidebar(secondary_sidebar))
+      }
+      effects.push(FocusSecondarySidebarControl)
+      ({ ..model, secondary_sidebar, sidebar_hover: None, }, effects)
+    }
+    SecondaryPanelChosen(secondary_panel) => {
+      // A tab is there only in an open sidebar. The sidebar then stays open for each
+      // perspective.
+      let effects : Array[Effect] = []
+      if !(model.secondary_sidebar is SecondaryShown) {
+        effects.push(StoreSecondarySidebar(SecondaryShown))
+      }
+      if secondary_panel != model.secondary_panel {
+        effects.push(StoreSecondaryPanel(secondary_panel))
+      }
+      effects.push(FocusSecondaryPanelControl(secondary_panel))
       (
-        { ..model, secondary_sidebar, sidebar_hover: None, },
-        [StoreSecondarySidebar(secondary_sidebar)],
+        {
+          ..model,
+          secondary_sidebar: SecondaryShown,
+          secondary_panel,
+          sidebar_hover: None,
+        },
+        effects,
+      )
+    }
+    UiConfigLoaded(cfg) => {
+      let next_scope = if model.active_workspace_ref() is None &&
+        model.ui_config_scope == LocalProject {
+        @app.UiConfigScope::User
+      } else {
+        model.ui_config_scope
+      }
+      (
+        {
+          ..model,
+          nav_panel_placement: cfg.nav_panel,
+          panel_docks: cfg.panels,
+          ui_config: Ready(cfg),
+          ui_config_scope: next_scope,
+        },
+        [],
+      )
+    }
+    UiConfigFailed(reason) => ({ ..model, ui_config: Failed(reason), }, [])
+    UiConfigSaved(scope, cfg) => {
+      let saved_path = cfg.scopes
+        .iter()
+        .find_first(s => s.scope == scope)
+        .bind(s => s.target_path)
+        .unwrap_or(scope.label())
+      (
+        {
+          ..model,
+          nav_panel_placement: cfg.nav_panel,
+          panel_docks: cfg.panels,
+          ui_config: Ready(cfg),
+          ui_config_save: UiConfigSaved(scope, saved_path),
+        },
+        [],
+      )
+    }
+    UiConfigSaveFailed(reason) =>
+      ({ ..model, ui_config_save: UiConfigSaveFailed(reason), }, [])
+    NavPanelPlacementChosen(placement) =>
+      (
+        {
+          ..model,
+          nav_panel_placement: placement,
+          panel_docks: {
+            ..model.panel_docks,
+            navigation: placement.to_dock_slot(),
+          },
+          ui_config_save: UiConfigSaveIdle,
+        },
+        [],
+      )
+    PanelDockSlotChosen(role, slot) => {
+      let next_panels : @app.PanelDockConfig = match role {
+        NavigationRole => { ..model.panel_docks, navigation: slot, }
+        InspectorRole => { ..model.panel_docks, inspector: slot, }
+        ProjectRole => { ..model.panel_docks, project: slot, }
+      }
+      (
+        {
+          ..model,
+          panel_docks: next_panels,
+          nav_panel_placement: next_panels.navigation.to_nav_panel(),
+          ui_config_save: UiConfigSaveIdle,
+        },
+        [],
+      )
+    }
+    UiConfigScopeChosen(scope) =>
+      (
+        { ..model, ui_config_scope: scope, ui_config_save: UiConfigSaveIdle, },
+        [],
+      )
+    SaveUiConfigRequested => {
+      guard model.connection is Connected else {
+        return (
+          {
+            ..model,
+            ui_config_save: UiConfigSaveFailed(
+              "Reconnect to Mission Control before saving configuration.",
+            ),
+          },
+          [],
+        )
+      }
+      let scope = model.ui_config_scope
+      let workspace = model.active_workspace_ref()
+      if scope == LocalProject && workspace is None {
+        return (
+          {
+            ..model,
+            ui_config_save: UiConfigSaveFailed(
+              "Open a project workspace before saving at the Local Project level.",
+            ),
+          },
+          [],
+        )
+      }
+      (
+        { ..model, ui_config_save: UiConfigSaving(scope), },
+        [
+          Call(
+            SaveUiConfig({
+              workspace,
+              scope,
+              nav_panel: model.panel_docks.navigation.to_nav_panel(),
+              panels: Some(model.panel_docks),
+            }),
+          ),
+        ],
+      )
+    }
+    ConfigFilesLoaded(req_ws, files) => {
+      guard req_ws == model.active_workspace_ref() else { return (model, []) }
+      let next_scope = if model.active_workspace_ref() is None &&
+        (
+          model.config_editor_scope == Project ||
+          model.config_editor_scope == LocalOverride
+        ) {
+        @app.ConfigFileScope::User
+      } else {
+        model.config_editor_scope
+      }
+      let next_surface : MainCanvasSurface = match model.main_surface {
+        ConfigEditorSurface(_) => ConfigEditorSurface(next_scope)
+        PerspectiveSurface => PerspectiveSurface
+      }
+      (
+        {
+          ..model,
+          config_files: Ready(files),
+          config_editor_scope: next_scope,
+          main_surface: next_surface,
+          config_editor_version: model.config_editor_version + 1,
+          nav_panel_placement: files.effective_ui.nav_panel,
+          panel_docks: files.effective_ui.panels,
+          ui_config: Ready(files.effective_ui),
+        },
+        [],
+      )
+    }
+    ConfigFilesFailed(req_ws, reason) => {
+      guard req_ws == model.active_workspace_ref() else { return (model, []) }
+      ({ ..model, config_files: Failed(reason), }, [])
+    }
+    ConfigFileSaved(req_ws, scope, submitted_content, files) => {
+      guard req_ws == model.active_workspace_ref() else { return (model, []) }
+      let saved_path = files.entries
+        .iter()
+        .find_first(e => e.scope == scope)
+        .bind(e => e.path)
+        .unwrap_or(scope.label())
+      let current_text = model.config_editor_text(scope)
+      let has_newer_edits = current_text != submitted_content
+      let base = {
+        ..model,
+        config_files: Ready(files),
+        nav_panel_placement: files.effective_ui.nav_panel,
+        panel_docks: files.effective_ui.panels,
+        ui_config: Ready(files.effective_ui),
+        config_file_save: ConfigFileSaved(scope, saved_path),
+      }
+      let updated = if has_newer_edits {
+        // Preserve edits typed while the save RPC was in flight without
+        // bumping `config_editor_version` (so CodeMirror keeps the live buffer).
+        base.with_config_draft(scope, current_text)
+      } else {
+        {
+          ..base.without_config_draft(scope),
+          config_editor_version: model.config_editor_version + 1,
+        }
+      }
+      let (next, src_effects) = updated.ensure_active_sources(force=true)
+      (next, src_effects)
+    }
+    ConfigFileSaveFailed(req_ws, reason) => {
+      guard req_ws == model.active_workspace_ref() else { return (model, []) }
+      ({ ..model, config_file_save: ConfigFileSaveFailed(reason), }, [])
+    }
+    ConfigEditorScopeChosen(scope) => {
+      let next_surface : MainCanvasSurface = match model.main_surface {
+        ConfigEditorSurface(_) => ConfigEditorSurface(scope)
+        PerspectiveSurface => PerspectiveSurface
+      }
+      let next_save = match model.config_file_save {
+        ConfigFileSaving(_) => model.config_file_save
+        _ => ConfigFileSaveIdle
+      }
+      (
+        {
+          ..model,
+          config_editor_scope: scope,
+          main_surface: next_surface,
+          config_editor_version: model.config_editor_version + 1,
+          config_file_save: next_save,
+        },
+        [],
+      )
+    }
+    ConfigEditorEdited(text) => {
+      // Retain in-flight `ConfigFileSaving(_)` state so keystrokes typed while
+      // a save is pending do not bypass the duplicate-save guard.
+      let next_save = match model.config_file_save {
+        ConfigFileSaving(_) => model.config_file_save
+        _ => ConfigFileSaveIdle
+      }
+      (
+        {
+          ..model.with_config_draft(model.config_editor_scope, text),
+          config_file_save: next_save,
+        },
+        [],
+      )
+    }
+    ConfigEditorReverted =>
+      (
+        {
+          ..model.without_config_draft(model.config_editor_scope),
+          config_editor_version: model.config_editor_version + 1,
+          config_file_save: ConfigFileSaveIdle,
+        },
+        [],
+      )
+    ConfigEditorTemplateInserted => {
+      let scope = model.config_editor_scope
+      let format = match model.config_file_entry(scope) {
+        Some(entry) => entry.format
+        None => Toml
+      }
+      let tpl = starter_config_template(scope, format)
+      (
+        {
+          ..model.with_config_draft(scope, tpl),
+          config_editor_version: model.config_editor_version + 1,
+          config_file_save: ConfigFileSaveIdle,
+        },
+        [],
+      )
+    }
+    SaveConfigFileRequested => {
+      guard model.connection is Connected else {
+        return (
+          {
+            ..model,
+            config_file_save: ConfigFileSaveFailed(
+              "Reconnect to Mission Control before saving configuration.",
+            ),
+          },
+          [],
+        )
+      }
+      if model.config_file_save is ConfigFileSaving(_) {
+        return (model, [])
+      }
+      let scope = model.config_editor_scope
+      let workspace = model.active_workspace_ref()
+      if (scope == Project || scope == LocalOverride) && workspace is None {
+        return (
+          {
+            ..model,
+            config_file_save: ConfigFileSaveFailed(
+              "Open a project workspace before saving \{scope.label()} configuration.",
+            ),
+          },
+          [],
+        )
+      }
+      guard model.config_files is Ready(_) &&
+        model.config_editor_can_edit(scope) else {
+        return (
+          {
+            ..model,
+            config_file_save: ConfigFileSaveFailed(
+              "Cannot save \{scope.label()} configuration until the file has finished loading and is writable.",
+            ),
+          },
+          [],
+        )
+      }
+      let content = model.config_editor_text(scope)
+      (
+        { ..model, config_file_save: ConfigFileSaving(scope), },
+        [Call(SaveConfigFile({ workspace, scope, content, }))],
       )
     }
     SecondarySidebarResized(secondary_sidebar_width) =>
@@ -4747,6 +6078,32 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
+  }
+}
+
+///|
+/// Returns the active selected panel role for a dock slot, if explicitly chosen.
+pub fn Model::slot_active_role(
+  self : Model,
+  slot : @app.DockSlot,
+) -> DockPanelRole? {
+  match slot {
+    Navigation => self.nav_slot_active
+    Inspector => self.inspector_slot_active
+    Secondary => self.secondary_slot_active
+  }
+}
+
+///|
+fn Model::with_slot_active_role(
+  self : Model,
+  slot : @app.DockSlot,
+  role : DockPanelRole,
+) -> Model {
+  match slot {
+    Navigation => { ..self, nav_slot_active: Some(role), }
+    Inspector => { ..self, inspector_slot_active: Some(role), }
+    Secondary => { ..self, secondary_slot_active: Some(role), }
   }
 }
 

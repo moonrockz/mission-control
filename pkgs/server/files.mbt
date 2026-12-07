@@ -42,19 +42,47 @@ async fn write_private(path : String, text : String) -> Unit nocancel {
 }
 
 ///|
+/// The rights of a shared configuration file on Linux and macOS: owner can
+/// write, all users can read (required for system-wide config files).
+let config_file_mode : Int32 = 0o644
+
+///|
+/// Writes a configuration file atomically (write-beside + rename) with standard
+/// readable file permissions (`0o644` on Unix).
+async fn write_config_file(path : String, text : String) -> Unit nocancel {
+  @async.protect_from_cancel <| () => {
+    let (made, file) = create_beside_with_mode(path, config_file_mode)
+    errdefer (remove_made(made) catch { _ => () })
+    {
+      defer file.close()
+      file.write(text)
+    }
+    replace_file(made, path)
+  }
+}
+
+///|
 /// Makes a new empty file in the folder of `path`, and gives its path.
 ///
 /// The name has the first number that is free. Two writers thus never use the
 /// same file, and a file that a crash left is not used, because it can have
 /// other rights.
 async fn create_beside(path : String) -> (String, @fs.File) {
+  create_beside_with_mode(path, private_file_mode)
+}
+
+///|
+async fn create_beside_with_mode(
+  path : String,
+  permission : Int32,
+) -> (String, @fs.File) {
   for number = 1; ; number = number + 1 {
     let made = "\{path}.new-\{number}"
     let file = @fs.open(
       made,
       mode=WriteOnly,
       create_mode=CreateNew,
-      permission=private_file_mode,
+      permission~,
       sync=Data,
     ) catch {
       @os_error.OSError(_) as error if error.is_EEXIST() => continue number + 1

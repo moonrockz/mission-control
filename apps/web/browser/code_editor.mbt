@@ -34,6 +34,32 @@ fn ensure_cm_modes_registered() -> Unit {
   @cm_yaml.register()
   @cm_xml.register()
   register_mermaid_cm_mode()
+  register_toml_cm_mode()
+}
+
+///|
+fn register_toml_cm_mode() -> Unit {
+  @cm_mode.define_mode("toml", (_cfg, _spec) => {
+    @cm_mode.Mode::stateless("toml", stream => {
+      let line = stream.string
+      let pos = stream.pos
+      for span in @ui.tokenize_toml_line(line) {
+        if span.end > pos {
+          let target = if span.start > pos { span.start } else { span.end }
+          let style = if span.start > pos { None } else { span.style }
+          let steps = target - pos
+          let mut n = 0
+          while n < steps && !stream.eol() {
+            ignore(stream.next())
+            n += 1
+          }
+          return style
+        }
+      }
+      stream.skip_to_end()
+      None
+    })
+  })
 }
 
 ///|
@@ -164,6 +190,154 @@ pub fn sync_studio_editor_cmd(
 ) -> @cmd.Cmd {
   @cmd.custom_cmd(
     scheduler => sync_studio_editor(model, msg => scheduler.add(emit(msg))),
+    kind=@cmd.after_render,
+  )
+}
+
+///|
+priv struct ConfigEditorHost {
+  mut container : @cm_js.Node?
+  mut editor : @cm_core.Editor?
+  mut mode : String
+  mut read_only : Bool
+  mut line_wrapping : Bool
+  mut synced_version : Int32
+  mut syncing : Bool
+}
+
+///|
+let config_editor_host : ConfigEditorHost = {
+  container: None,
+  editor: None,
+  mode: "",
+  read_only: false,
+  line_wrapping: false,
+  synced_version: -1,
+  syncing: false,
+}
+
+///|
+fn detach_config_editor() -> Unit {
+  config_editor_host.container = None
+  config_editor_host.editor = None
+  config_editor_host.mode = ""
+  config_editor_host.read_only = false
+  config_editor_host.line_wrapping = false
+  config_editor_host.synced_version = -1
+  config_editor_host.syncing = false
+}
+
+///|
+/// Mounts or synchronizes the Settings Config Editor CodeMirror instance against
+/// the current `@state.Model`. Safe to call in headless tests (no-ops when DOM is absent).
+pub fn sync_config_editor(
+  model : @state.Model,
+  dispatch : (@state.Msg) -> Unit,
+) -> Unit {
+  if !@cm_js.has_dom() {
+    return
+  }
+  guard model.main_surface is ConfigEditorSurface(_) && model.settings is Closed else {
+    detach_config_editor()
+    return
+  }
+  guard @cm_js.document().get_element_by_id(@state.ConfigEditorHostId)
+    is Some(host) else {
+    detach_config_editor()
+    return
+  }
+  let scope = model.config_editor_scope
+  let desired_source = model.config_editor_text(scope)
+  let desired_mode = match model.config_file_entry(scope) {
+    Some(entry) =>
+      match entry.format {
+        Toml => "toml"
+        Yaml => "yaml"
+      }
+    None => "toml"
+  }
+  let desired_read_only = !model.config_editor_can_edit(scope)
+  let desired_wrapping = model.word_wrap.is_wrapped()
+  ensure_cm_modes_registered()
+  let already_mounted = match
+    (config_editor_host.container, config_editor_host.editor) {
+    (Some(prev), Some(_)) => prev == host
+    _ => false
+  }
+  if !already_mounted {
+    host.set_text_content("")
+    let cm = @cm_core.Editor::create(host, config={
+      "value": Json::string(desired_source),
+      "mode": Json::string(desired_mode),
+      "theme": Json::string("mc-theme"),
+      "lineNumbers": Json::boolean(true),
+      "lineWrapping": Json::boolean(desired_wrapping),
+      "tabSize": Json::number(2.0),
+      "indentUnit": Json::number(2.0),
+      "readOnly": Json::boolean(desired_read_only),
+      "inputStyle": Json::string("textarea"),
+    })
+    cm.set_extra_keys(
+      Some(
+        @cm_core.KeyMap::new({
+          "Esc": Disabled,
+          "Ctrl-S": Fn(_ => dispatch(@state.SaveConfigFileRequested)),
+          "Cmd-S": Fn(_ => dispatch(@state.SaveConfigFileRequested)),
+        }),
+      ),
+    )
+    let input = cm.get_input_field()
+    input.set_attribute("aria-label", "Configuration file editor")
+    input.set_attribute("spellcheck", "false")
+    ignore(
+      cm.on("change", _ => {
+        if !config_editor_host.syncing {
+          dispatch(@state.ConfigEditorEdited(cm.get_value()))
+        }
+      }),
+    )
+    config_editor_host.container = Some(host)
+    config_editor_host.editor = Some(cm)
+    config_editor_host.mode = desired_mode
+    config_editor_host.read_only = desired_read_only
+    config_editor_host.line_wrapping = desired_wrapping
+    config_editor_host.synced_version = model.config_editor_version
+    ignore(@cm_js.request_animation_frame(() => cm.refresh()))
+    return
+  }
+  guard config_editor_host.editor is Some(cm) else { return }
+  if config_editor_host.mode != desired_mode {
+    config_editor_host.mode = desired_mode
+    cm.set_option("mode", Json::string(desired_mode))
+  }
+  if config_editor_host.read_only != desired_read_only {
+    config_editor_host.read_only = desired_read_only
+    cm.set_option("readOnly", Json::boolean(desired_read_only))
+  }
+  if config_editor_host.line_wrapping != desired_wrapping {
+    config_editor_host.line_wrapping = desired_wrapping
+    cm.set_option("lineWrapping", Json::boolean(desired_wrapping))
+    ignore(@cm_js.request_animation_frame(() => cm.refresh()))
+  }
+  if config_editor_host.synced_version != model.config_editor_version {
+    config_editor_host.synced_version = model.config_editor_version
+    if cm.get_value() != desired_source {
+      config_editor_host.syncing = true
+      cm.set_value(desired_source)
+      config_editor_host.syncing = false
+    }
+  }
+}
+
+///|
+/// Post-render command that keeps the imperative Settings Config Editor
+/// CodeMirror instance in sync with `model`.
+pub fn sync_config_editor_cmd(
+  model : @state.Model,
+  emit : @cmd.Emit[@state.Msg],
+) -> @cmd.Cmd {
+  @cmd.custom_cmd(
+    scheduler => sync_config_editor(model, msg => scheduler.add(emit(msg))),
     kind=@cmd.after_render,
   )
 }

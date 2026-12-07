@@ -99,6 +99,37 @@ test "Markdown parser parses safe links, sections, and spec narrative splits" {
 }
 
 ///|
+test "Markdown preview renders internal relative links via on_link callback" {
+  let tokens = parse_md_inlines(
+    "Open [Revenue](metrics/revenue.md) or [`sql`](../computations/rev.md) not [x](javascript:alert(1)).",
+  )
+  assert_true(
+    tokens
+    .iter()
+    .any(t => t is InternalLink(label="Revenue", href="metrics/revenue.md")),
+  )
+  assert_true(
+    tokens
+    .iter()
+    .any(t => t is InternalLink(label="`sql`", href="../computations/rev.md")),
+  )
+  assert_false(tokens.iter().any(t => t is InternalLink(label="x", ..)))
+  let html = render_md_preview(
+    ["* [Revenue](metrics/revenue.md) - Headline number."],
+    "kb-test",
+    on_link=href => {
+      if href == "metrics/revenue.md" {
+        Some(@cmd.none)
+      } else {
+        None
+      }
+    },
+  ).render_to_string()
+  assert_true(html.contains("mc-md-link-btn"))
+  assert_true(html.contains("Revenue"))
+}
+
+///|
 test "shared UI primitives render cleanly including Moonrockz vector fallback" {
   assert_eq(grade_badge_class("A"), "mc-grade mc-grade-good")
   assert_eq(grade_badge_class("C"), "mc-grade mc-grade-warn")

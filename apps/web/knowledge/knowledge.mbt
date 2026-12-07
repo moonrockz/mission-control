@@ -94,22 +94,35 @@ fn kb_mount_card(source : @app.WorkspaceSource) -> @html.Html? {
 }
 
 ///|
-/// Live Knowledge Base workbench showing the real bundles of the active
-/// workspace, and each knowledge-base mount that is not available (never
-/// substituting fake PCI runbooks).
+/// Live Knowledge Base workbench: renders the full three-pane document browser
+/// once `list_workspace_knowledge` has loaded, falling back gracefully to
+/// loading progress or source/mount status cards while loading or unavailable.
 fn live_kb_workbench(
   model : Model,
   workspace : @app.Workspace,
   emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  match model.sources_load(workspace.id) {
-    Idle | Loading => {
+  diagram_host : @diagrams.DiagramHost,
+) -> PerspectiveView {
+  let ws_sources_opt : @app.WorkspaceSources? = match
+    model.sources_load(workspace.id) {
+    Ready(s) => Some(s)
+    Idle | Loading | Failed(_) => None
+  }
+  // Only the reader of loaded documents has a panel for the secondary sidebar.
+  let canvas : @html.Html = match model.knowledge_load(workspace.id) {
+    Ready(kb) =>
+      return live_kb_ready_workbench(
+        model, kb, ws_sources_opt, emit, diagram_host,
+      )
+    Failed(err) =>
+      live_intent_status_view("Could not load Knowledge Base documents", err)
+    Loading => {
       let stages = model.workspace_loading_stages(workspace.id)
       match model.connection {
         Connected =>
           @ui.loading_progress_card(
-            "Loading workspace Knowledge Base sources…",
-            "Inspecting \{workspace.path} and configured workspace mounts.",
+            "Loading workspace Knowledge Base documents…",
+            "Inspecting \{workspace.path} and configured knowledge bundles.",
             stages~,
           )
         Connecting | Reconnecting =>
@@ -128,78 +141,109 @@ fn live_kb_workbench(
           )
       }
     }
-    Failed(err) =>
-      live_intent_status_view("Could not load Knowledge Base sources", err)
-    Ready(ws_sources) => {
-      let kb_cards : Array[@html.Html] = []
-      for src in ws_sources.sources {
-        match src {
-          Bundle(b) => kb_cards.push(@ui.bundle_row(b, card=true))
-          _ => if kb_mount_card(src) is Some(card) { kb_cards.push(card) }
+    Idle =>
+      match model.sources_load(workspace.id) {
+        Idle | Loading => {
+          let stages = model.workspace_loading_stages(workspace.id)
+          match model.connection {
+            Connected =>
+              @ui.loading_progress_card(
+                "Loading workspace Knowledge Base sources…",
+                "Inspecting \{workspace.path} and configured workspace mounts.",
+                stages~,
+              )
+            Connecting | Reconnecting =>
+              @ui.loading_progress_card(
+                "Reconnecting to Mission Control…",
+                "Connection was interrupted while loading \{workspace.path}. Loading will resume automatically once reconnected.",
+                stages~,
+                interrupted=true,
+              )
+            Restarted | Stopped =>
+              @ui.loading_progress_card(
+                "Server disconnected",
+                "Mission Control is no longer connected, so \{workspace.path} could not finish loading.",
+                stages~,
+                interrupted=true,
+              )
+          }
         }
-      }
-      @html.div(
-        style=[
-          "flex:1;min-height:0;overflow:auto;padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:1rem",
-        ],
-        [
+        Failed(err) =>
+          live_intent_status_view("Could not load Knowledge Base sources", err)
+        Ready(ws_sources) => {
+          let kb_cards : Array[@html.Html] = []
+          for src in ws_sources.sources {
+            match src {
+              Bundle(b) => kb_cards.push(@ui.bundle_row(b, card=true))
+              _ => if kb_mount_card(src) is Some(card) { kb_cards.push(card) }
+            }
+          }
           @html.div(
             style=[
-              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
+              "flex:1;min-height:0;overflow:auto;padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:1rem",
             ],
             [
-              @html.span(
-                class="mc-kicker",
-                "Workspace Knowledge Base Sources (\{kb_cards.length()})",
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
+                ],
+                [
+                  @html.span(
+                    class="mc-kicker",
+                    "Workspace Knowledge Base Sources (\{kb_cards.length()})",
+                  ),
+                  @rui.button(
+                    variant=Outline,
+                    size=Sm,
+                    on_click=emit(ActionChosen(OpenSettings)),
+                    "Configure Mounts in Settings",
+                  ),
+                ],
               ),
-              @rui.button(
-                variant=Outline,
-                size=Sm,
-                on_click=emit(ActionChosen(OpenSettings)),
-                "Configure Mounts in Settings",
-              ),
-            ],
-          ),
-          if kb_cards.is_empty() {
-            @html.div(
-              class="mc-surface-card",
-              style=[
-                "max-width:36rem;padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:0.5rem",
-              ],
-              [
-                @html.h2(
-                  style=["margin:0;font-size:1rem;font-weight:650"],
-                  "No Knowledge Base sources configured for this workspace",
-                ),
-                @html.p(
+              if kb_cards.is_empty() {
+                @html.div(
+                  class="mc-surface-card",
                   style=[
-                    "margin:0;font-size:0.8125rem;line-height:1.5;color:var(--rui-muted-foreground)",
+                    "max-width:36rem;padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:0.5rem",
                   ],
-                  "Add an OKF `index.md`, declare a folder under `[workspace.bundles.<name>]`, or add a `knowledge-base` mount in mission-control.toml to inspect runbooks, ADRs, and OKF knowledge bundles here.",
-                ),
-              ],
-            )
-          } else {
-            @html.div(
-              style=[
-                "display:grid;grid-template-columns:repeat(auto-fill,minmax(18rem,1fr));gap:0.75rem",
-              ],
-              kb_cards,
-            )
-          },
-        ],
-      )
-    }
+                  [
+                    @html.h2(
+                      style=["margin:0;font-size:1rem;font-weight:650"],
+                      "No Knowledge Base sources configured for this workspace",
+                    ),
+                    @html.p(
+                      style=[
+                        "margin:0;font-size:0.8125rem;line-height:1.5;color:var(--rui-muted-foreground)",
+                      ],
+                      "Add an OKF `index.md`, declare a folder under `[workspace.bundles.<name>]`, or add a `knowledge-base` mount in mission-control.toml to inspect runbooks, ADRs, and OKF knowledge bundles here.",
+                    ),
+                  ],
+                )
+              } else {
+                @html.div(
+                  style=[
+                    "display:grid;grid-template-columns:repeat(auto-fill,minmax(18rem,1fr));gap:0.75rem",
+                  ],
+                  kb_cards,
+                )
+              },
+            ],
+          )
+        }
+      }
   }
+  PerspectiveView::of_canvas(canvas)
 }
 
 ///|
-/// Top-level Knowledge perspective dispatching between Data Dictionary and Knowledge Base.
+/// Top-level Knowledge perspective dispatching between Data Dictionary and Knowledge
+/// Base. A reader gives its list as a panel for the secondary sidebar of the shell.
 pub fn view(
   model : Model,
   ws : MockupWorkspace,
   emit : @cmd.Emit[Msg],
-) -> @html.Html {
+  diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
+) -> PerspectiveView {
   let active_ws = model.active_workspace_value()
   match model.knowledge_view {
     Dictionary =>
@@ -207,36 +251,40 @@ pub fn view(
         (_, Ready(dict)) => live_dictionary_workbench(model, dict, emit)
         (Some(live), Loading | Idle) => {
           let stages = model.workspace_loading_stages(live.id)
-          match model.connection {
-            Connected =>
-              @ui.loading_progress_card(
-                "Loading workspace Data Dictionary…",
-                "Inspecting \{live.path}/.mission-control/dictionary and mounted dictionary graphs.",
-                stages~,
-              )
-            Connecting | Reconnecting =>
-              @ui.loading_progress_card(
-                "Reconnecting to Mission Control…",
-                "Connection was interrupted while loading \{live.path}. Loading will resume automatically once reconnected.",
-                stages~,
-                interrupted=true,
-              )
-            Restarted | Stopped =>
-              @ui.loading_progress_card(
-                "Server disconnected",
-                "Mission Control is no longer connected, so \{live.path} could not finish loading.",
-                stages~,
-                interrupted=true,
-              )
-          }
+          PerspectiveView::of_canvas(
+            match model.connection {
+              Connected =>
+                @ui.loading_progress_card(
+                  "Loading workspace Data Dictionary…",
+                  "Inspecting \{live.path}/.mission-control/dictionary and mounted dictionary graphs.",
+                  stages~,
+                )
+              Connecting | Reconnecting =>
+                @ui.loading_progress_card(
+                  "Reconnecting to Mission Control…",
+                  "Connection was interrupted while loading \{live.path}. Loading will resume automatically once reconnected.",
+                  stages~,
+                  interrupted=true,
+                )
+              Restarted | Stopped =>
+                @ui.loading_progress_card(
+                  "Server disconnected",
+                  "Mission Control is no longer connected, so \{live.path} could not finish loading.",
+                  stages~,
+                  interrupted=true,
+                )
+            },
+          )
         }
         (Some(_), Failed(err)) =>
-          live_intent_status_view("Could not load Data Dictionary", err)
+          PerspectiveView::of_canvas(
+            live_intent_status_view("Could not load Data Dictionary", err),
+          )
         (None, _) => dictionary_workbench(model, ws, emit)
       }
     KnowledgeBase =>
       match active_ws {
-        Some(live) => live_kb_workbench(model, live, emit)
+        Some(live) => live_kb_workbench(model, live, emit, diagram_host)
         None => kb_workbench(model, ws, emit)
       }
   }
@@ -286,7 +334,7 @@ fn dictionary_workbench(
   model : Model,
   ws : MockupWorkspace,
   emit : @cmd.Emit[Msg],
-) -> @html.Html {
+) -> PerspectiveView {
   let all_concepts = ws.all_concepts()
   let filtered = all_concepts.filter(c => {
     concept_matches_filter(c, model.dict_graph, model.dict_query)
@@ -638,180 +686,160 @@ fn dictionary_workbench(
     })
     .to_array()
 
-  @html.div(class="mc-review-grid", [
-    secondary_sidebar_shell(
-      model,
-      title="Data dictionary",
-      count="\{filtered.length()}/\{all_concepts.length()}",
-      emit,
-      [
-        @html.div(
-          style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
-          attrs=@html.Attrs::build()
-            .role("group")
-            .aria_label("Named graph filter"),
-          graph_chips,
-        ),
-        @rui.input(
-          value=model.dict_query,
-          placeholder="Filter concepts, IRI, synonym…",
-          attrs=@html.Attrs::build().aria_label("Filter dictionary concepts"),
-          on_input=@cmd.Emit(text => emit(DictQueryChanged(text))),
-        ),
-      ],
-      [
-        @html.div(
-          style=[
-            "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
-          ],
-          concept_rows,
-        ),
-        @html.div(
-          style=[
-            "padding:0.75rem;border-top:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.375rem",
-          ],
-          [
-            @html.span(class="mc-pane-title", "Add local concept"),
-            @rui.input(
-              value=model.dict_draft_label,
-              placeholder="Concept label…",
-              attrs=@html.Attrs::build().aria_label("New concept label"),
-              on_input=@cmd.Emit(text => emit(DictDraftLabelChanged(text))),
-            ),
-            @rui.input(
-              value=model.dict_draft_def,
-              placeholder="Short SKOS definition…",
-              attrs=@html.Attrs::build().aria_label("New concept definition"),
-              on_input=@cmd.Emit(text => emit(DictDraftDefChanged(text))),
-            ),
-            match model.dict_draft_error {
-              Some(err) =>
-                @html.p(
-                  class="mc-warning",
-                  style=["margin:0;font-size:0.6875rem;font-weight:500"],
-                  err,
-                )
-              None => @html.nothing
-            },
-            @rui.button(
-              size=Sm,
-              on_click=emit(DictConceptSubmitted),
-              "+ Add local concept",
-            ),
-          ],
-        ),
-      ],
-    ),
-    @html.div(
-      class=if model.dict_format is (DictTurtle | DictJsonLd) {
-        "mc-review-canvas code-mode"
+  // Navigation dock panel for the mockup Data Dictionary.
+  let navigation : DockPanel = {
+    id: "dictionary",
+    icon: Database,
+    label: "Dictionary",
+    title: "Data dictionary",
+    count: "\{filtered.length()}/\{all_concepts.length()}",
+    content: [
+      side_panel_header(
+        title="Data dictionary",
+        count="\{filtered.length()}/\{all_concepts.length()}",
+        extras=[
+          @html.div(
+            style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
+            attrs=@html.Attrs::build()
+              .role("group")
+              .aria_label("Named graph filter"),
+            graph_chips,
+          ),
+          @rui.input(
+            value=model.dict_query,
+            placeholder="Filter concepts, IRI, synonym…",
+            attrs=@html.Attrs::build().aria_label("Filter dictionary concepts"),
+            on_input=@cmd.Emit(text => emit(DictQueryChanged(text))),
+          ),
+        ],
+      ),
+      @html.div(
+        style=[
+          "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
+        ],
+        concept_rows,
+      ),
+      @html.div(
+        style=[
+          "padding:0.75rem;border-top:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.375rem",
+        ],
+        [
+          @html.span(class="mc-pane-title", "Add local concept"),
+          @rui.input(
+            value=model.dict_draft_label,
+            placeholder="Concept label…",
+            attrs=@html.Attrs::build().aria_label("New concept label"),
+            on_input=@cmd.Emit(text => emit(DictDraftLabelChanged(text))),
+          ),
+          @rui.input(
+            value=model.dict_draft_def,
+            placeholder="Short SKOS definition…",
+            attrs=@html.Attrs::build().aria_label("New concept definition"),
+            on_input=@cmd.Emit(text => emit(DictDraftDefChanged(text))),
+          ),
+          match model.dict_draft_error {
+            Some(err) =>
+              @html.p(
+                class="mc-warning",
+                style=["margin:0;font-size:0.6875rem;font-weight:500"],
+                err,
+              )
+            None => @html.nothing
+          },
+          @rui.button(
+            size=Sm,
+            on_click=emit(DictConceptSubmitted),
+            "+ Add local concept",
+          ),
+        ],
+      ),
+    ],
+  }
+  let canvas = @html.div(
+    class=if model.dict_format is (DictTurtle | DictJsonLd) {
+      "mc-review-canvas code-mode"
+    } else {
+      "mc-review-canvas"
+    },
+    @html.article(
+      style=if model.dict_format is (DictTurtle | DictJsonLd) {
+        [
+          "width:100%;flex:1;min-height:100%;display:flex;flex-direction:column;gap:0.875rem",
+        ]
       } else {
-        "mc-review-canvas"
+        [
+          "max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
+        ]
       },
-      @html.article(
-        style=if model.dict_format is (DictTurtle | DictJsonLd) {
+      [
+        @html.div(
+          style=[
+            "display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap;padding-bottom:0.75rem;border-bottom:1px solid var(--rui-border)",
+          ],
           [
-            "width:100%;flex:1;min-height:100%;display:flex;flex-direction:column;gap:0.875rem",
-          ]
-        } else {
-          [
-            "max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
-          ]
-        },
-        [
-          @html.div(
-            style=[
-              "display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap;padding-bottom:0.75rem;border-bottom:1px solid var(--rui-border)",
-            ],
-            [
-              @html.div(
-                style=[
-                  "display:flex;flex-direction:column;gap:0.25rem;min-width:0;flex:1",
-                ],
-                [
-                  @html.div(
-                    style=[
-                      "display:flex;align-items:center;gap:0.375rem;flex-wrap:wrap",
-                    ],
-                    [
-                      @html.h2(
-                        style=["margin:0;font-size:1.25rem;font-weight:700"],
-                        concept.label.as_str(),
-                      ),
-                      @html.span(
-                        class=if concept.is_deprecated() {
-                          "mc-pill-warn"
-                        } else {
-                          "mc-pill-good"
-                        },
-                        if concept.is_deprecated() {
-                          "Deprecated"
-                        } else {
-                          "Active"
-                        },
-                      ),
-                      @html.span(
-                        class="mc-pill-brand",
-                        concept.access().label(),
-                      ),
-                    ],
-                  ),
-                  @html.span(
-                    style=[
-                      "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--mc-cobalt);overflow-wrap:anywhere",
-                    ],
-                    "<\{concept.iri.as_str()}>",
-                  ),
-                  @html.span(
-                    style=[
-                      "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
-                    ],
-                    "Graph: \{concept.graph_display()}",
-                  ),
-                ],
-              ),
-              format_switch,
-            ],
-          ),
-          inspector_body,
-        ],
-      ),
+            @html.div(
+              style=[
+                "display:flex;flex-direction:column;gap:0.25rem;min-width:0;flex:1",
+              ],
+              [
+                @html.div(
+                  style=[
+                    "display:flex;align-items:center;gap:0.375rem;flex-wrap:wrap",
+                  ],
+                  [
+                    @html.h2(
+                      style=["margin:0;font-size:1.25rem;font-weight:700"],
+                      concept.label.as_str(),
+                    ),
+                    @html.span(
+                      class=if concept.is_deprecated() {
+                        "mc-pill-warn"
+                      } else {
+                        "mc-pill-good"
+                      },
+                      if concept.is_deprecated() {
+                        "Deprecated"
+                      } else {
+                        "Active"
+                      },
+                    ),
+                    @html.span(class="mc-pill-brand", concept.access().label()),
+                  ],
+                ),
+                @html.span(
+                  style=[
+                    "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--mc-cobalt);overflow-wrap:anywhere",
+                  ],
+                  "<\{concept.iri.as_str()}>",
+                ),
+                @html.span(
+                  style=[
+                    "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                  ],
+                  "Graph: \{concept.graph_display()}",
+                ),
+              ],
+            ),
+            format_switch,
+          ],
+        ),
+        inspector_body,
+      ],
     ),
-    companion_panel_shell(model, title="Prose term audit", emit, [
-      @html.div(
-        style=[
-          "padding:0.75rem;border-bottom:1px solid var(--rui-border);display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
-        ],
-        [
-          @html.div(
-            style=["display:flex;align-items:center;gap:0.45rem;min-width:0"],
-            [
-              @html.span(class="mc-pane-title", "Prose term audit"),
-              @html.span(
-                class=if open_audits == 0 {
-                  "mc-pill-good"
-                } else {
-                  "mc-pill-warn"
-                },
-                if open_audits == 0 {
-                  "All clean"
-                } else {
-                  "\{open_audits} open"
-                },
-              ),
-            ],
-          ),
-          companion_collapse_button(title="Prose term audit", emit),
-        ],
-      ),
-      @html.div(
-        style=[
-          "flex:1;overflow:auto;padding:0.75rem;display:flex;flex-direction:column;gap:0.625rem",
-        ],
-        audit_cards,
-      ),
-    ]),
-  ])
+  )
+  let inspector : DockPanel = {
+    id: "audit",
+    icon: Shield,
+    label: "Audit",
+    title: "Prose term audit",
+    count: if open_audits == 0 {
+      "Clean"
+    } else {
+      "\{open_audits} open"
+    },
+    content: [@html.div(class="mc-companion-body", audit_cards)],
+  }
+  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
 }
 
 ///|
@@ -821,7 +849,7 @@ fn kb_workbench(
   model : Model,
   ws : MockupWorkspace,
   emit : @cmd.Emit[Msg],
-) -> @html.Html {
+) -> PerspectiveView {
   let all_docs = kb_documents()
   let filtered = all_docs.filter(doc => {
     kb_doc_matches_filter(doc, model.kb_source, model.kb_query)
@@ -954,182 +982,180 @@ fn kb_workbench(
     other.id != doc.id && other.links.contains(doc.id)
   })
 
-  @html.div(class="mc-review-grid", [
-    secondary_sidebar_shell(
-      model,
-      title="Knowledge base",
-      count="\{filtered.length()}/\{all_docs.length()}",
-      emit,
-      [
-        @html.div(
-          style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
-          attrs=@html.Attrs::build()
-            .role("group")
-            .aria_label("Knowledge base source filter"),
-          source_chips,
-        ),
-        @rui.input(
-          value=model.kb_query,
-          placeholder="Search knowledge base…",
-          attrs=@html.Attrs::build().aria_label("Search knowledge base"),
-          on_input=@cmd.Emit(text => emit(KbQueryChanged(text))),
-        ),
-      ],
+  // Navigation dock panel for the mockup Knowledge Base.
+  let navigation : DockPanel = {
+    id: "docs",
+    icon: BookOpen,
+    label: "Docs",
+    title: "Knowledge base",
+    count: "\{filtered.length()}/\{all_docs.length()}",
+    content: [
+      side_panel_header(
+        title="Knowledge base",
+        count="\{filtered.length()}/\{all_docs.length()}",
+        extras=[
+          @html.div(
+            style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
+            attrs=@html.Attrs::build()
+              .role("group")
+              .aria_label("Knowledge base source filter"),
+            source_chips,
+          ),
+          @rui.input(
+            value=model.kb_query,
+            placeholder="Search knowledge base…",
+            attrs=@html.Attrs::build().aria_label("Search knowledge base"),
+            on_input=@cmd.Emit(text => emit(KbQueryChanged(text))),
+          ),
+        ],
+      ),
+      @html.div(
+        style=[
+          "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
+        ],
+        doc_rows,
+      ),
+    ],
+  }
+  let canvas = @html.div(
+    class=if model.kb_read_mode is KbSource {
+      "mc-review-canvas code-mode"
+    } else {
+      "mc-review-canvas"
+    },
+    @html.article(
+      style=if model.kb_read_mode is KbSource {
+        [
+          "width:100%;flex:1;min-height:100%;display:flex;flex-direction:column;gap:0.875rem",
+        ]
+      } else {
+        [
+          "max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
+        ]
+      },
       [
         @html.div(
           style=[
-            "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
+            "display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap;padding-bottom:0.75rem;border-bottom:1px solid var(--rui-border)",
           ],
-          doc_rows,
+          [
+            @html.div(
+              style=[
+                "display:flex;flex-direction:column;gap:0.25rem;min-width:0;flex:1",
+              ],
+              [
+                @html.span(
+                  style=[
+                    "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                  ],
+                  doc.path,
+                ),
+                @html.div(
+                  style=[
+                    "display:flex;align-items:center;gap:0.375rem;flex-wrap:wrap",
+                  ],
+                  [
+                    @html.h2(
+                      style=["margin:0;font-size:1.25rem;font-weight:700"],
+                      doc.title,
+                    ),
+                    @html.span(class="mc-pill-brand", doc.kind.label()),
+                    @html.span(class="mc-pill-good", doc.trust_tier),
+                  ],
+                ),
+              ],
+            ),
+            read_toggle,
+          ],
         ),
+        doc_body,
       ],
     ),
-    @html.div(
-      class=if model.kb_read_mode is KbSource {
-        "mc-review-canvas code-mode"
-      } else {
-        "mc-review-canvas"
-      },
-      @html.article(
-        style=if model.kb_read_mode is KbSource {
-          [
-            "width:100%;flex:1;min-height:100%;display:flex;flex-direction:column;gap:0.875rem",
-          ]
-        } else {
-          [
-            "max-width:44rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
-          ]
-        },
-        [
-          @html.div(
-            style=[
-              "display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap;padding-bottom:0.75rem;border-bottom:1px solid var(--rui-border)",
-            ],
-            [
-              @html.div(
-                style=[
-                  "display:flex;flex-direction:column;gap:0.25rem;min-width:0;flex:1",
-                ],
-                [
-                  @html.span(
-                    style=[
-                      "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
-                    ],
-                    doc.path,
-                  ),
-                  @html.div(
-                    style=[
-                      "display:flex;align-items:center;gap:0.375rem;flex-wrap:wrap",
-                    ],
-                    [
-                      @html.h2(
-                        style=["margin:0;font-size:1.25rem;font-weight:700"],
-                        doc.title,
-                      ),
-                      @html.span(class="mc-pill-brand", doc.kind.label()),
-                      @html.span(class="mc-pill-good", doc.trust_tier),
-                    ],
-                  ),
-                ],
-              ),
-              read_toggle,
-            ],
-          ),
-          doc_body,
-        ],
-      ),
-    ),
-    companion_panel_shell(model, title="Link neighborhood", emit, [
-      @html.div(
-        style=[
-          "padding:0.75rem;border-bottom:1px solid var(--rui-border);display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
-        ],
-        [
-          @html.span(class="mc-pane-title", "Link neighborhood"),
-          companion_collapse_button(title="Link neighborhood", emit),
-        ],
-      ),
-      @html.div(
-        style=[
-          "flex:1;overflow:auto;padding:0.75rem;display:flex;flex-direction:column;gap:0.875rem",
-        ],
-        [
-          @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
-            @html.span(class="mc-kicker", "Linked Documents"),
-            if doc.links.is_empty() {
-              @html.span(
-                style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
-                "None",
-              )
-            } else {
-              @html.fragment(
-                doc.links
-                .iter()
-                .map(target_id => {
-                  let target = kb_document(target_id)
-                  @html.button(
-                    class="mc-out-item",
-                    on_click=emit(KbDocChosen(target.id)),
-                    [
-                      @html.span(
-                        class="mc-cut",
-                        style=["font-size:0.75rem;font-weight:500"],
-                        target.title,
-                      ),
-                    ],
-                  )
-                })
-                .to_array(),
-              )
-            },
-          ]),
-          @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
-            @html.span(class="mc-kicker", "Incoming Backlinks"),
-            if incoming.is_empty() {
-              @html.span(
-                style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
-                "None",
-              )
-            } else {
-              @html.fragment(
-                incoming
-                .iter()
-                .map(other => {
-                  @html.button(
-                    class="mc-out-item",
-                    on_click=emit(KbDocChosen(other.id)),
-                    [
-                      @html.span(
-                        class="mc-cut",
-                        style=["font-size:0.75rem;font-weight:500"],
-                        other.title,
-                      ),
-                    ],
-                  )
-                })
-                .to_array(),
-              )
-            },
-          ]),
-          @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
-            @html.span(class="mc-kicker", "Dictionary Terms"),
-            @html.div(
-              style=["display:flex;flex-wrap:wrap;gap:0.375rem"],
-              doc.concepts
+  )
+  let inspector : DockPanel = {
+    id: "links",
+    icon: Link,
+    label: "Links",
+    title: "Link neighborhood",
+    count: "",
+    content: [
+      @html.div(class="mc-companion-body", [
+        @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
+          @html.span(class="mc-kicker", "Linked Documents"),
+          if doc.links.is_empty() {
+            @html.span(
+              style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+              "None",
+            )
+          } else {
+            @html.fragment(
+              doc.links
               .iter()
-              .map(cid => {
-                let card = ws.concept(cid).unwrap_or(default_concept_card())
+              .map(target_id => {
+                let target = kb_document(target_id)
                 @html.button(
-                  class="mc-chip-btn",
-                  on_click=emit(OpenConceptInDictionary(cid)),
-                  card.label.as_str(),
+                  class="mc-out-item",
+                  on_click=emit(KbDocChosen(target.id)),
+                  [
+                    @html.span(
+                      class="mc-cut",
+                      style=["font-size:0.75rem;font-weight:500"],
+                      target.title,
+                    ),
+                  ],
                 )
               })
               .to_array(),
-            ),
-          ]),
-        ],
-      ),
-    ]),
-  ])
+            )
+          },
+        ]),
+        @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
+          @html.span(class="mc-kicker", "Incoming Backlinks"),
+          if incoming.is_empty() {
+            @html.span(
+              style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+              "None",
+            )
+          } else {
+            @html.fragment(
+              incoming
+              .iter()
+              .map(other => {
+                @html.button(
+                  class="mc-out-item",
+                  on_click=emit(KbDocChosen(other.id)),
+                  [
+                    @html.span(
+                      class="mc-cut",
+                      style=["font-size:0.75rem;font-weight:500"],
+                      other.title,
+                    ),
+                  ],
+                )
+              })
+              .to_array(),
+            )
+          },
+        ]),
+        @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
+          @html.span(class="mc-kicker", "Dictionary Terms"),
+          @html.div(
+            style=["display:flex;flex-wrap:wrap;gap:0.375rem"],
+            doc.concepts
+            .iter()
+            .map(cid => {
+              let card = ws.concept(cid).unwrap_or(default_concept_card())
+              @html.button(
+                class="mc-chip-btn",
+                on_click=emit(OpenConceptInDictionary(cid)),
+                card.label.as_str(),
+              )
+            })
+            .to_array(),
+          ),
+        ]),
+      ]),
+    ],
+  }
+  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
 }

@@ -262,6 +262,52 @@ pub fn KbReadMode::label(self : KbReadMode) -> String {
 }
 
 ///|
+/// Surface displayed inside the live Knowledge Base perspective.
+#derive(Eq, Debug)
+pub(all) enum KbSurface {
+  KbLanding
+  KbReader
+}
+
+///|
+pub extend KbSurface with Eq::{equal, not_equal}
+
+///|
+pub extend KbSurface with @debug.Debug::{to_repr}
+
+///|
+/// Surface displayed inside the live Review perspective.
+#derive(Eq, Debug)
+pub(all) enum ReviewSurface {
+  ReviewLanding
+  ReviewReader
+}
+
+///|
+pub extend ReviewSurface with Eq::{equal, not_equal}
+
+///|
+pub extend ReviewSurface with @debug.Debug::{to_repr}
+
+///|
+/// Collapsible section on the Knowledge Base or Review landing page.
+#derive(Eq, Debug)
+pub(all) enum LandingSection {
+  KbBundles
+  KbEntries
+  KbUnavailable
+  ReviewChanges
+  ReviewDomains
+  ReviewSpecs
+}
+
+///|
+pub extend LandingSection with Eq::{equal, not_equal}
+
+///|
+pub extend LandingSection with @debug.Debug::{to_repr}
+
+///|
 /// Error returned when a local concept sequence identifier is not positive.
 #derive(Eq, Debug)
 pub suberror LocalConceptIdError {
@@ -415,6 +461,7 @@ pub fn ConceptDefinition::as_str(self : ConceptDefinition) -> String {
 #derive(Eq, Debug)
 pub(all) enum PlanView {
   Board
+  Intents
   Specs
   StateMachine
   Bpmn
@@ -967,6 +1014,7 @@ pub fn workflow_item_trigger_id(
     Plan =>
       match plan_view {
         Board => "plan-board"
+        Intents => "plan-intents"
         Specs => "plan-specs"
         StateMachine => "plan-state"
         Bpmn => "plan-bpmn"
@@ -1307,6 +1355,23 @@ pub extend SettingsSurface with Eq::{equal, not_equal}
 pub extend SettingsSurface with @debug.Debug::{to_repr}
 
 ///|
+/// Active center-stage surface rendered on the `Main Canvas` inside the 4-slot
+/// workbench shell.
+#derive(Eq, Debug)
+pub(all) enum MainCanvasSurface {
+  /// Standard activity perspective (`Plan`, `Build`, `Review`, `Knowledge`).
+  PerspectiveSurface
+  /// First-class multi-scope TOML/YAML configuration editor on the Main Canvas.
+  ConfigEditorSurface(@app.ConfigFileScope)
+}
+
+///|
+pub extend MainCanvasSurface with Eq::{equal, not_equal}
+
+///|
+pub extend MainCanvasSurface with @debug.Debug::{to_repr}
+
+///|
 /// A single visited shell location recorded in `NavHistory`.
 /// Stores `Route` rather than paired optional IDs so `(None, Some(workspace))`
 /// is unrepresentable.
@@ -1545,3 +1610,7 @@ pub fn NavHistory::retain_projects(
 ///|
 /// DOM ID of the stable empty container where CodeMirror mounts in Workflow Studio.
 pub const StudioEditorHostId : String = "mc-studio-editor-host"
+
+///|
+/// DOM ID of the Settings Config Editor CodeMirror mount container.
+pub const ConfigEditorHostId : String = "mc-config-editor-host"

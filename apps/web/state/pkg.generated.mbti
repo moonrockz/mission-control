@@ -11,9 +11,15 @@ import {
 }
 
 // Values
+pub const ConfigEditorHostId : String = "mc-config-editor-host"
+
 pub const DiagnosticsSplitterId : String = "mc-diagnostics-splitter"
 
 pub const DiagramOverlayCanvasId : String = "mc-diagram-overlay-canvas"
+
+pub const InspectorSplitterId : String = "mc-inspector-splitter"
+
+pub const NavigationSplitterId : String = "mc-nav-splitter"
 
 pub const SecondarySplitterId : String = "mc-secondary-splitter"
 
@@ -26,6 +32,8 @@ pub fn actions(Model) -> ReadOnlyArray[Action]
 pub let add_path_id : String
 
 pub let appearance_key : String
+
+pub fn assign_dock_roles(@app.PanelDockConfig, has_navigation~ : Bool, has_inspector~ : Bool, has_project~ : Bool) -> SlotRoleAssignment
 
 pub let brand_key : String
 
@@ -40,6 +48,10 @@ pub fn concept_matches_filter(ConceptCard, NamedGraphFilter, String) -> Bool
 pub fn default_concept_card() -> ConceptCard
 
 pub let default_diagnostics_height : Int32
+
+pub let default_inspector_width : Int32
+
+pub let default_navigation_width : Int32
 
 pub let default_secondary_width : Int32
 
@@ -56,6 +68,12 @@ pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 pub fn finds(String, String, Array[String]) -> Bool
 
 pub fn hash_of_project(@app.ProjectId?) -> String
+
+pub let inspector_pane_control_id : String
+
+pub fn inspector_splitter_key(key~ : String, shift~ : Bool, InspectorWidth) -> Msg?
+
+pub let inspector_width_key : String
 
 pub fn kb_doc_matches_filter(KbDocument, KbSourceFilter, String) -> Bool
 
@@ -79,15 +97,31 @@ pub let main_title_id : String
 
 pub let max_diagnostics_height : Int32
 
+pub let max_inspector_width : Int32
+
+pub let max_navigation_width : Int32
+
 pub let max_secondary_width : Int32
 
 pub let max_sidebar_width : Int32
 
 pub let min_diagnostics_height : Int32
 
+pub let min_inspector_width : Int32
+
+pub let min_navigation_width : Int32
+
 pub let min_secondary_width : Int32
 
 pub let min_sidebar_width : Int32
+
+pub let navigation_pane_control_id : String
+
+pub let navigation_pane_key : String
+
+pub let navigation_pane_width_key : String
+
+pub fn navigation_splitter_key(key~ : String, shift~ : Bool, NavigationPaneWidth) -> Msg?
 
 pub fn parse_route(String) -> Route
 
@@ -95,23 +129,37 @@ pub let perspective_panel_id : String
 
 pub let primary_sidebar_key : String
 
+pub let project_header_control_id : String
+
+pub let project_header_details_id : String
+
+pub let project_header_key : String
+
 pub fn project_of_hash(String) -> @app.ProjectId?
 
 pub fn reconnect_digit_id(Int32) -> String
 
 pub let reconnect_raw_input_id : String
 
+pub fn resolve_slot_role(ReadOnlyArray[DockPanelRole], DockPanelRole?) -> DockPanelRole?
+
+pub let secondary_panel_key : String
+
+pub let secondary_sidebar_control_id : String
+
 pub let secondary_sidebar_key : String
 
 pub let secondary_sidebar_width_key : String
 
-pub fn secondary_splitter_key(key~ : String, shift~ : Bool, SecondarySidebarWidth) -> Msg?
+pub fn secondary_splitter_key(key~ : String, shift~ : Bool, SecondarySidebarWidth, placement? : @app.NavPanelPlacement) -> Msg?
 
 pub let settings_back_id : String
 
 pub fn sidebar_splitter_key(key~ : String, shift~ : Bool, SidebarWidth) -> Msg?
 
 pub let sidebar_width_key : String
+
+pub fn slot_is_visible(@app.DockSlot, ReadOnlyArray[DockPanelRole], navigation_pane~ : NavigationPane, inspector_pane~ : CompanionPanel, secondary_sidebar~ : SecondarySidebar) -> Bool
 
 pub fn spans_plain_text(ReadOnlyArray[ProseSpan]) -> String
 
@@ -216,6 +264,9 @@ pub fn WarningCountError::to_repr(Self) -> @debug.Repr
 pub(all) enum Action {
   OpenProject(@app.Project)
   OpenWorkspace(@app.Project, @app.Workspace)
+  JumpToSymbol(iri~ : String, label~ : String, kind~ : String)
+  JumpToSpec(index~ : Int32, title~ : String, path~ : String)
+  JumpToKbDoc(doc_id~ : String, title~ : String, path~ : String)
   CreateWorkspaceAction(@app.Project)
   RenameWorkspaceAction(@app.Project, @app.Workspace)
   ResetWorkspaceAction(@app.Project, @app.Workspace)
@@ -226,23 +277,50 @@ pub(all) enum Action {
   NavigateBack
   NavigateForward
   OpenSettings
+  OpenConfigEditor(@app.ConfigFileScope)
   ToggleDiagnostics(Bool)
   SetPrimarySidebar(PrimarySidebar)
+  ToggleNavigationPane(NavigationPane)
+  ToggleInspectorPane(CompanionPanel)
+  ToggleSecondarySidebar(SecondarySidebar)
+  SetProjectHeader(ProjectHeader)
   StopApp
 }
+pub fn Action::category(Self) -> ActionCategory?
+pub fn Action::display_title(Self) -> String
 pub fn Action::enabled(Self, Model) -> Bool
 pub fn Action::equal(Self, Self) -> Bool
 pub fn Action::group(Self) -> ActionGroup
 pub fn Action::id(Self) -> ActionId
 pub fn Action::not_equal(Self, Self) -> Bool
+pub fn Action::palette_title(Self) -> String
 pub fn Action::search_words(Self) -> Array[String]
 pub fn Action::title(Self) -> String
 pub fn Action::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ActionCategory {
+  Preferences
+  View
+  Navigation
+  Workspace
+  Diagnostics
+  App
+}
+pub fn ActionCategory::all() -> ReadOnlyArray[Self]
+pub fn ActionCategory::equal(Self, Self) -> Bool
+pub fn ActionCategory::label(Self) -> String
+pub fn ActionCategory::not_equal(Self, Self) -> Bool
+pub fn ActionCategory::of_name(String) -> Self?
+pub fn ActionCategory::prefix(Self) -> String
+pub fn ActionCategory::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ActionGroup {
   Projects
   Workspaces
+  Symbols
+  Documents
   Commands
 }
 pub fn ActionGroup::equal(Self, Self) -> Bool
@@ -253,6 +331,9 @@ pub fn ActionGroup::to_repr(Self) -> @debug.Repr
 pub(all) enum ActionId {
   OpenId(@app.ProjectId)
   OpenWorkspaceId(@app.ProjectId, @app.WorkspaceId)
+  SymbolId(String)
+  SpecDocId(Int32)
+  KbDocEntryId(String)
   CreateWorkspaceId(@app.ProjectId)
   RenameWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   ResetWorkspaceId(@app.ProjectId, @app.WorkspaceId)
@@ -263,8 +344,13 @@ pub(all) enum ActionId {
   NavigateBackId
   NavigateForwardId
   SettingsId
+  ConfigEditorId(@app.ConfigFileScope)
   DiagnosticsId
   PrimarySidebarId
+  NavigationPaneId
+  InspectorPaneId
+  SecondarySidebarId
+  ProjectHeaderId
   StopId
 }
 pub fn ActionId::element(Self) -> String
@@ -531,6 +617,28 @@ pub fn ConceptStatus::not_equal(Self, Self) -> Bool
 pub fn ConceptStatus::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ConfigFileSaveState {
+  ConfigFileSaveIdle
+  ConfigFileSaving(@app.ConfigFileScope)
+  ConfigFileSaved(@app.ConfigFileScope, String)
+  ConfigFileSaveFailed(String)
+}
+pub fn ConfigFileSaveState::equal(Self, Self) -> Bool
+pub fn ConfigFileSaveState::not_equal(Self, Self) -> Bool
+pub fn ConfigFileSaveState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConfigFilesLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceConfigFiles)
+  Failed(String)
+}
+pub fn ConfigFilesLoad::equal(Self, Self) -> Bool
+pub fn ConfigFilesLoad::not_equal(Self, Self) -> Bool
+pub fn ConfigFilesLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ConnectionState {
   Connecting
   Connected
@@ -747,6 +855,18 @@ pub fn DocKind::not_equal(Self, Self) -> Bool
 pub fn DocKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DockPanelRole {
+  NavigationRole
+  InspectorRole
+  ProjectRole
+}
+pub fn DockPanelRole::equal(Self, Self) -> Bool
+pub fn DockPanelRole::not_equal(Self, Self) -> Bool
+pub fn DockPanelRole::tab_id(Self, @app.DockSlot) -> String
+pub fn DockPanelRole::to_repr(Self) -> @debug.Repr
+pub fn DockPanelRole::wire_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum EarsKind {
   Ubiquitous
   EventDriven
@@ -775,11 +895,21 @@ pub(all) enum Effect {
   Focus(FocusTarget)
   KeepFocus
   FocusPrimarySidebarControl(PrimarySidebar)
+  FocusProjectHeaderControl
   StorePrimarySidebar(PrimarySidebar)
   StoreSidebarWidth(SidebarWidth)
+  FocusNavigationPaneControl
+  FocusInspectorPaneControl
+  StoreNavigationPane(NavigationPane)
+  StoreNavigationPaneWidth(NavigationPaneWidth)
+  StoreInspectorWidth(InspectorWidth)
+  FocusSecondarySidebarControl
+  FocusSecondaryPanelControl(SecondaryPanel)
   StoreSecondarySidebar(SecondarySidebar)
+  StoreSecondaryPanel(SecondaryPanel)
   StoreSecondarySidebarWidth(SecondarySidebarWidth)
   StoreCompanionPanel(CompanionPanel)
+  StoreProjectHeader(ProjectHeader)
   StoreColorScheme(@theme.ColorScheme)
   StoreAppearance(@theme.Appearance)
   StoreWordWrap(@ui.WordWrap)
@@ -885,6 +1015,20 @@ pub fn InspectorDock::not_equal(Self, Self) -> Bool
 pub fn InspectorDock::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct InspectorWidth {
+  // private fields
+}
+pub fn InspectorWidth::clamped(Int32) -> Self
+pub fn InspectorWidth::default() -> Self
+pub fn InspectorWidth::equal(Self, Self) -> Bool
+pub fn InspectorWidth::not_equal(Self, Self) -> Bool
+pub fn InspectorWidth::of_stored(String) -> Self
+pub fn InspectorWidth::pixels(Self) -> Int32
+pub fn InspectorWidth::step_by(Self, Int32) -> Self
+pub fn InspectorWidth::stored(Self) -> String
+pub fn InspectorWidth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum InstanceActionState {
   NoInstanceAction
   ConfirmStop(@app.InstanceName)
@@ -980,6 +1124,26 @@ pub fn KbSourceFilter::not_equal(Self, Self) -> Bool
 pub fn KbSourceFilter::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum KbSurface {
+  KbLanding
+  KbReader
+}
+pub fn KbSurface::equal(Self, Self) -> Bool
+pub fn KbSurface::not_equal(Self, Self) -> Bool
+pub fn KbSurface::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KnowledgeLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceKnowledge)
+  Failed(String)
+}
+pub fn KnowledgeLoad::equal(Self, Self) -> Bool
+pub fn KnowledgeLoad::not_equal(Self, Self) -> Bool
+pub fn KnowledgeLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum KnowledgeView {
   Dictionary
   KnowledgeBase
@@ -988,6 +1152,19 @@ pub fn KnowledgeView::equal(Self, Self) -> Bool
 pub fn KnowledgeView::label(Self) -> String
 pub fn KnowledgeView::not_equal(Self, Self) -> Bool
 pub fn KnowledgeView::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LandingSection {
+  KbBundles
+  KbEntries
+  KbUnavailable
+  ReviewChanges
+  ReviewDomains
+  ReviewSpecs
+}
+pub fn LandingSection::equal(Self, Self) -> Bool
+pub fn LandingSection::not_equal(Self, Self) -> Bool
+pub fn LandingSection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LiveInspector {
@@ -1010,6 +1187,15 @@ pub fn LocalConceptId::equal(Self, Self) -> Bool
 pub fn LocalConceptId::not_equal(Self, Self) -> Bool
 pub fn LocalConceptId::to_repr(Self) -> @debug.Repr
 pub fn LocalConceptId::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MainCanvasSurface {
+  PerspectiveSurface
+  ConfigEditorSurface(@app.ConfigFileScope)
+}
+pub fn MainCanvasSurface::equal(Self, Self) -> Bool
+pub fn MainCanvasSurface::not_equal(Self, Self) -> Bool
+pub fn MainCanvasSurface::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct MockupWorkspace {
@@ -1089,23 +1275,45 @@ pub struct Model {
   live_inspector : LiveInspector
   inspector_dock : InspectorDock
   live_review_target : LiveReviewTarget
+  review_surface : ReviewSurface
+  review_landing_query : String
+  review_landing_domain : String?
   selected_live_doc : Int32
   review_change_picker_open : Bool
   review_change_query : String
   plan_specs_query : String
   plan_specs_layout : SpecsLayout
   plan_specs_panel_cols : SpecsPanelColumns
+  plan_intents_query : String
+  plan_intents_layout : SpecsLayout
+  plan_intents_panel_cols : SpecsPanelColumns
   dictionaries : ReadOnlyArray[(@app.WorkspaceId, DictionaryLoad)]
   selected_live_concept : String?
   selected_live_dict_graph : String?
+  knowledge : ReadOnlyArray[(@app.WorkspaceId, KnowledgeLoad)]
+  kb_surface : KbSurface
+  selected_live_kb_bundle : @app.SourceId?
+  selected_live_kb_type : String?
+  selected_live_kb_doc : String?
+  collapsed_kb_groups : ReadOnlyArray[String]
+  collapsed_landing_sections : ReadOnlyArray[LandingSection]
   sdlc : ReadOnlyArray[(@app.WorkspaceId, SdlcLoad)]
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   primary_sidebar : PrimarySidebar
   sidebar_width : SidebarWidth
+  navigation_pane : NavigationPane
+  navigation_pane_width : NavigationPaneWidth
   secondary_sidebar : SecondarySidebar
+  secondary_panel : SecondaryPanel
   secondary_sidebar_width : SecondarySidebarWidth
   companion_panel : CompanionPanel
+  inspector_width : InspectorWidth
+  nav_slot_active : DockPanelRole?
+  inspector_slot_active : DockPanelRole?
+  secondary_slot_active : DockPanelRole?
+  main_surface : MainCanvasSurface
+  project_header : ProjectHeader
   window : WindowSize
   notice : String?
   perspective : Perspective
@@ -1130,6 +1338,17 @@ pub struct Model {
   diagram_overlay : @diagrams.DiagramOverlay?
   brand : BrandConfig
   brand_error : String?
+  nav_panel_placement : @app.NavPanelPlacement
+  panel_docks : @app.PanelDockConfig
+  ui_config : UiConfigLoad
+  ui_config_workspace : @app.WorkspaceRef?
+  ui_config_scope : @app.UiConfigScope
+  ui_config_save : UiConfigSaveState
+  config_files : ConfigFilesLoad
+  config_editor_scope : @app.ConfigFileScope
+  config_editor_drafts : ReadOnlyArray[(@app.ConfigFileScope, String)]
+  config_editor_version : Int32
+  config_file_save : ConfigFileSaveState
   settings : SettingsSurface
   history : NavHistory
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
@@ -1137,28 +1356,39 @@ pub struct Model {
   sidebar_hover : SidebarHoverPopover?
   next_mutation_id : Int64
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, secondary_sidebar? : SecondarySidebar, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, brand? : BrandConfig) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, brand? : BrandConfig) -> Self
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
 pub fn Model::active_intent_load(Self) -> IntentLoad
+pub fn Model::active_knowledge_load(Self) -> KnowledgeLoad
 pub fn Model::active_live_dictionary(Self) -> @app.WorkspaceDictionary?
 pub fn Model::active_live_intent(Self) -> @app.WorkspaceIntent?
+pub fn Model::active_live_knowledge(Self) -> @app.WorkspaceKnowledge?
 pub fn Model::active_live_sdlc(Self) -> @app.WorkspaceSdlc?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
 pub fn Model::active_sdlc_load(Self) -> SdlcLoad
 pub fn Model::active_sources_load(Self) -> SourcesLoad
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
+pub fn Model::active_workspace_ref(Self) -> @app.WorkspaceRef?
 pub fn Model::active_workspace_value(Self) -> @app.Workspace?
 pub fn Model::brand_emblem(Self) -> @ui.BrandEmblemKind
+pub fn Model::can_change_project_header(Self) -> Bool
+pub fn Model::config_editor_can_edit(Self, @app.ConfigFileScope) -> Bool
+pub fn Model::config_editor_is_dirty(Self, @app.ConfigFileScope) -> Bool
+pub fn Model::config_editor_text(Self, @app.ConfigFileScope) -> String
+pub fn Model::config_file_entry(Self, @app.ConfigFileScope) -> @app.ConfigFileEntry?
 pub fn Model::diagram_zoom(Self, String) -> @diagrams.DiagramZoom
 pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
 pub fn Model::is_default_workspace(Self, @app.ProjectId, @app.WorkspaceId) -> Bool
+pub fn Model::is_kb_group_collapsed(Self, String) -> Bool
+pub fn Model::is_landing_section_collapsed(Self, LandingSection) -> Bool
 pub fn Model::is_live_inspector_open(Self) -> Bool
 pub fn Model::is_open_multi_workspace(Self, @app.ProjectId) -> Bool
 pub fn Model::is_over(Self) -> Bool
 pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
+pub fn Model::knowledge_load(Self, @app.WorkspaceId) -> KnowledgeLoad
 pub fn Model::live_inspector_item_id(Self) -> String?
 pub fn Model::not_equal(Self, Self) -> Bool
 pub fn Model::open_id(Self) -> @app.ProjectId?
@@ -1170,6 +1400,8 @@ pub fn Model::results(Self, String) -> Array[Action]
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::shortcut_msg(Self, Shortcut) -> Msg?
+pub fn Model::shown_project_header(Self) -> ProjectHeader
+pub fn Model::slot_active_role(Self, @app.DockSlot) -> DockPanelRole?
 pub fn Model::sources_load(Self, @app.WorkspaceId) -> SourcesLoad
 pub fn Model::to_repr(Self) -> @debug.Repr
 pub fn Model::workspace_load(Self, @app.ProjectId) -> WorkspaceLoad?
@@ -1196,12 +1428,24 @@ pub(all) enum Msg {
   LiveSpecOpened(Int32)
   ReviewChangePickerToggled
   ReviewChangeQueryTyped(String)
+  ReviewSurfaceChosen(ReviewSurface)
+  ReviewLandingQueryChanged(String)
+  ReviewLandingDomainSelected(String?)
   DictionaryListed(@app.WorkspaceId, @app.WorkspaceDictionary)
   DictionaryFailed(@app.WorkspaceId, String)
   LiveConceptAdded(@app.WorkspaceId, String, @app.WorkspaceDictionary)
   LiveConceptAddFailed(String)
   LiveConceptSelected(String)
   LiveDictGraphSelected(String?)
+  KnowledgeListed(@app.WorkspaceId, @app.WorkspaceKnowledge)
+  KnowledgeFailed(@app.WorkspaceId, String)
+  LiveKbBundleSelected(@app.SourceId?)
+  LiveKbBundleOpened(@app.SourceId)
+  LiveKbTypeSelected(String?)
+  KbSurfaceChosen(KbSurface)
+  LiveKbDocSelected(String)
+  LiveKbGroupToggled(String)
+  LandingSectionToggled(LandingSection)
   SdlcEvaluated(@app.WorkspaceId, @app.WorkspaceSdlc)
   SdlcFailed(@app.WorkspaceId, String)
   ProjectShown(@app.ShownProject)
@@ -1241,6 +1485,8 @@ pub(all) enum Msg {
   PlanViewChosen(PlanView)
   PlanSpecsQueryTyped(String)
   PlanSpecsLayoutChosen(SpecsLayout)
+  PlanIntentsQueryTyped(String)
+  PlanIntentsLayoutChosen(SpecsLayout)
   ReadModeChosen(ReadMode)
   ReviewDocChosen(ReviewDocId)
   KnowledgeViewChosen(KnowledgeView)
@@ -1288,8 +1534,31 @@ pub(all) enum Msg {
   ToggleSecurityGate
   ColorSchemeChosen(@theme.ColorScheme)
   AppearanceChosen(@theme.Appearance)
+  UiConfigLoaded(@app.WorkspaceUiConfig)
+  UiConfigFailed(String)
+  UiConfigSaved(@app.UiConfigScope, @app.WorkspaceUiConfig)
+  UiConfigSaveFailed(String)
+  NavPanelPlacementChosen(@app.NavPanelPlacement)
+  PanelDockSlotChosen(DockPanelRole, @app.DockSlot)
+  MainSurfaceClosed
+  NavigationPaneSet(NavigationPane)
+  NavigationPaneResized(NavigationPaneWidth)
+  InspectorResized(InspectorWidth)
+  DockSlotTabChosen(@app.DockSlot, DockPanelRole)
+  UiConfigScopeChosen(@app.UiConfigScope)
+  SaveUiConfigRequested
+  ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
+  ConfigFilesFailed(@app.WorkspaceRef?, String)
+  ConfigFileSaved(@app.WorkspaceRef?, @app.ConfigFileScope, String, @app.WorkspaceConfigFiles)
+  ConfigFileSaveFailed(@app.WorkspaceRef?, String)
+  ConfigEditorScopeChosen(@app.ConfigFileScope)
+  ConfigEditorEdited(String)
+  ConfigEditorReverted
+  ConfigEditorTemplateInserted
+  SaveConfigFileRequested
   SidebarResized(SidebarWidth)
-  SecondarySidebarToggled
+  SecondarySidebarSet(SecondarySidebar)
+  SecondaryPanelChosen(SecondaryPanel)
   SecondarySidebarResized(SecondarySidebarWidth)
   CompanionPanelToggled
   WordWrapToggled
@@ -1399,6 +1668,54 @@ pub fn NavTarget::to_repr(Self) -> @debug.Repr
 pub fn NavTarget::workspace(Self) -> @app.WorkspaceId?
 
 #derive(Eq, @debug.Debug)
+pub(all) enum NavigationPane {
+  NavigationShown
+  NavigationHidden
+}
+pub fn NavigationPane::equal(Self, Self) -> Bool
+pub fn NavigationPane::not_equal(Self, Self) -> Bool
+pub fn NavigationPane::of_stored(String) -> Self
+pub fn NavigationPane::other(Self) -> Self
+pub fn NavigationPane::stored(Self) -> String
+pub fn NavigationPane::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct NavigationPaneWidth {
+  // private fields
+}
+pub fn NavigationPaneWidth::clamped(Int32) -> Self
+pub fn NavigationPaneWidth::default() -> Self
+pub fn NavigationPaneWidth::equal(Self, Self) -> Bool
+pub fn NavigationPaneWidth::not_equal(Self, Self) -> Bool
+pub fn NavigationPaneWidth::of_stored(String) -> Self
+pub fn NavigationPaneWidth::pixels(Self) -> Int32
+pub fn NavigationPaneWidth::step_by(Self, Int32) -> Self
+pub fn NavigationPaneWidth::stored(Self) -> String
+pub fn NavigationPaneWidth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PaletteMode {
+  Unified
+  CommandsOnly
+  CategoryFilter(ActionCategory)
+  SymbolsMode
+  DocumentsMode
+}
+pub fn PaletteMode::equal(Self, Self) -> Bool
+pub fn PaletteMode::not_equal(Self, Self) -> Bool
+pub fn PaletteMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PaletteQuery {
+  mode : PaletteMode
+  term : String
+}
+pub fn PaletteQuery::equal(Self, Self) -> Bool
+pub fn PaletteQuery::not_equal(Self, Self) -> Bool
+pub fn PaletteQuery::parse(String) -> Self
+pub fn PaletteQuery::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Perspective {
   Plan
   Build
@@ -1415,6 +1732,7 @@ pub fn Perspective::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum PlanView {
   Board
+  Intents
   Specs
   StateMachine
   Bpmn
@@ -1435,6 +1753,18 @@ pub fn PrimarySidebar::of_stored(String) -> Self
 pub fn PrimarySidebar::other(Self) -> Self
 pub fn PrimarySidebar::stored(Self) -> String
 pub fn PrimarySidebar::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectHeader {
+  HeaderExpanded
+  HeaderCollapsed
+}
+pub fn ProjectHeader::equal(Self, Self) -> Bool
+pub fn ProjectHeader::not_equal(Self, Self) -> Bool
+pub fn ProjectHeader::of_stored(String) -> Self
+pub fn ProjectHeader::other(Self) -> Self
+pub fn ProjectHeader::stored(Self) -> String
+pub fn ProjectHeader::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProseSpan {
@@ -1510,6 +1840,15 @@ pub fn ReviewDocId::not_equal(Self, Self) -> Bool
 pub fn ReviewDocId::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReviewSurface {
+  ReviewLanding
+  ReviewReader
+}
+pub fn ReviewSurface::equal(Self, Self) -> Bool
+pub fn ReviewSurface::not_equal(Self, Self) -> Bool
+pub fn ReviewSurface::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ReviewTab {
   ConceptPeek
   ScoreReview
@@ -1555,14 +1894,28 @@ pub fn SdlcLoad::not_equal(Self, Self) -> Bool
 pub fn SdlcLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SecondaryPanel {
+  PerspectivePanel
+  ProjectPanel
+}
+pub fn SecondaryPanel::control_id(Self) -> String
+pub fn SecondaryPanel::equal(Self, Self) -> Bool
+pub fn SecondaryPanel::not_equal(Self, Self) -> Bool
+pub fn SecondaryPanel::of_stored(String) -> Self
+pub fn SecondaryPanel::shown(sidebar~ : SecondarySidebar, selected~ : Self, perspective_panel~ : Bool) -> Self?
+pub fn SecondaryPanel::stored(Self) -> String
+pub fn SecondaryPanel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SecondarySidebar {
+  SecondaryByPerspective
   SecondaryShown
   SecondaryHidden
 }
+pub fn SecondarySidebar::after_control(SecondaryPanel?) -> Self
 pub fn SecondarySidebar::equal(Self, Self) -> Bool
 pub fn SecondarySidebar::not_equal(Self, Self) -> Bool
 pub fn SecondarySidebar::of_stored(String) -> Self
-pub fn SecondarySidebar::other(Self) -> Self
 pub fn SecondarySidebar::stored(Self) -> String
 pub fn SecondarySidebar::to_repr(Self) -> @debug.Repr
 
@@ -1588,6 +1941,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceSources(@app.WorkspaceRef)
   ReadWorkspaceIntent(@app.WorkspaceRef)
   ReadWorkspaceDictionary(@app.WorkspaceRef)
+  ReadWorkspaceKnowledge(@app.WorkspaceRef)
   CreateDictionaryConcept(@app.AddDictionaryConcept)
   EvaluateWorkspaceSdlc(@app.WorkspaceRef)
   PersistWorkspaceWorkflow(@app.SaveWorkspaceWorkflow)
@@ -1603,6 +1957,10 @@ pub(all) enum ServerCall {
   RenameWorkspace(Int64, @app.RenameWorkspace)
   ResetWorkspace(Int64, @app.ResetWorkspace)
   DeleteWorkspace(Int64, @app.DeleteWorkspace)
+  ReadUiConfig(@app.UiConfigRequest)
+  SaveUiConfig(@app.SaveUiConfigRequest)
+  ReadConfigFiles(@app.ListConfigFilesRequest)
+  SaveConfigFile(@app.SaveConfigFileRequest)
   Stop
 }
 pub fn ServerCall::equal(Self, Self) -> Bool
@@ -1682,6 +2040,17 @@ pub fn SidebarWidth::pixels(Self) -> Int32
 pub fn SidebarWidth::step_by(Self, Int32) -> Self
 pub fn SidebarWidth::stored(Self) -> String
 pub fn SidebarWidth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SlotRoleAssignment {
+  navigation : ReadOnlyArray[DockPanelRole]
+  inspector : ReadOnlyArray[DockPanelRole]
+  secondary : ReadOnlyArray[DockPanelRole]
+}
+pub fn SlotRoleAssignment::equal(Self, Self) -> Bool
+pub fn SlotRoleAssignment::for_slot(Self, @app.DockSlot) -> ReadOnlyArray[DockPanelRole]
+pub fn SlotRoleAssignment::not_equal(Self, Self) -> Bool
+pub fn SlotRoleAssignment::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourcesLoad {
@@ -1808,6 +2177,28 @@ pub struct TermAuditItem {
 pub fn TermAuditItem::equal(Self, Self) -> Bool
 pub fn TermAuditItem::not_equal(Self, Self) -> Bool
 pub fn TermAuditItem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiConfigLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceUiConfig)
+  Failed(String)
+}
+pub fn UiConfigLoad::equal(Self, Self) -> Bool
+pub fn UiConfigLoad::not_equal(Self, Self) -> Bool
+pub fn UiConfigLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiConfigSaveState {
+  UiConfigSaveIdle
+  UiConfigSaving(@app.UiConfigScope)
+  UiConfigSaved(@app.UiConfigScope, String)
+  UiConfigSaveFailed(String)
+}
+pub fn UiConfigSaveState::equal(Self, Self) -> Bool
+pub fn UiConfigSaveState::not_equal(Self, Self) -> Bool
+pub fn UiConfigSaveState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct WarningCount {

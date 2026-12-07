@@ -86,7 +86,7 @@ fn EndText::of_view(
 
 ///|
 /// Renders the full Mission Control shell screen, accepting pluggable callbacks
-/// for the active perspective controls/body, full-page Settings overlay, and
+/// for the active perspective controls/view, full-page Settings overlay, and
 /// diagram lightbox overlay so chrome stays decoupled from perspective packages.
 pub fn screen(
   scope : @rui.SidebarScope,
@@ -94,7 +94,7 @@ pub fn screen(
   emit : @cmd.Emit[Msg],
   mac~ : Bool,
   perspective_toggle~ : @html.Html,
-  perspective_body~ : (@app.Project) -> @html.Html,
+  perspective_view~ : (@app.Project) -> PerspectiveView,
   settings_view~ : (SettingsTab) -> @html.Html,
   diagram_overlay~ : @html.Html,
 ) -> @html.Html {
@@ -130,7 +130,7 @@ pub fn screen(
                 emit,
                 mac~,
                 perspective_toggle~,
-                perspective_body~,
+                perspective_view~,
               ),
             ],
           ),
@@ -157,6 +157,8 @@ pub fn screen(
     class="mc-shell-root",
     style=[
       "--rui-sidebar-width:\{model.sidebar_width.pixels()}px",
+      "--mc-nav-width:\{model.navigation_pane_width.pixels()}px",
+      "--mc-inspector-width:\{model.inspector_width.pixels()}px",
       "--mc-secondary-width:\{model.secondary_sidebar_width.pixels()}px",
       "--mc-diag-h:\{model.diagnostics.height().pixels()}px",
     ],
@@ -1014,8 +1016,13 @@ fn main_area(
   emit : @cmd.Emit[Msg],
   mac~ : Bool,
   perspective_toggle~ : @html.Html,
-  perspective_body~ : (@app.Project) -> @html.Html,
+  perspective_view~ : (@app.Project) -> PerspectiveView,
 ) -> @html.Html {
+  // The top bar and the workbench use the same view of the open perspective.
+  let view = match model.open_project() {
+    Some(project) => perspective_view(project)
+    None => PerspectiveView::of_canvas(@html.nothing)
+  }
   @html.main_(class="mc-shell-main", [
     @html.div(
       class="mc-top",
@@ -1032,12 +1039,19 @@ fn main_area(
         brand_header_button(model, on_click=emit(OpenSettingsTab(Appearance))),
       ],
     ),
-    shell_top_bar(model, emit, mac~),
+    shell_top_bar(
+      model,
+      emit,
+      mac~,
+      has_navigation=view.navigation is Some(_),
+      has_inspector=view.inspector is Some(_),
+      has_project=model.open_project() is Some(_),
+    ),
     match model.notice {
       Some(text) => notice(text, emit)
       None => @html.nothing
     },
-    main_content(model, emit, perspective_toggle~, perspective_body~),
+    main_content(model, emit, perspective_toggle~, perspective_view=view),
   ])
 }
 
@@ -1072,7 +1086,9 @@ fn main_content(
   model : Model,
   emit : @cmd.Emit[Msg],
   perspective_toggle~ : @html.Html = @html.nothing,
-  perspective_body~ : (@app.Project) -> @html.Html = _ => @html.nothing,
+  perspective_view~ : PerspectiveView = PerspectiveView::of_canvas(
+    @html.nothing,
+  ),
 ) -> @html.Html {
   match (model.open_project(), model.projects) {
     (Some(project), _) =>
@@ -1081,8 +1097,10 @@ fn main_content(
         model,
         emit,
         perspective_toggle~,
-        perspective_body=perspective_body(project),
+        perspective_view~,
       )
+    (None, _) if model.main_surface is ConfigEditorSurface(_) =>
+      config_editor_canvas(model, emit)
     (None, None) =>
       message_view(
         if model.connection is Connected {

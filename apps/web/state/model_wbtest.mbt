@@ -109,6 +109,17 @@ fn TestApp::record_call(
         },
         failure: msg => send(DictionaryFailed(ws_ref.workspace, msg)),
       })
+    ReadWorkspaceKnowledge(ws_ref) =>
+      self.calls.push({
+        route: @app.wire_name("list_workspace_knowledge"),
+        request: ws_ref.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(KnowledgeListed(ws_ref.workspace, v)), msg => {
+            send(KnowledgeFailed(ws_ref.workspace, msg))
+          })
+        },
+        failure: msg => send(KnowledgeFailed(ws_ref.workspace, msg)),
+      })
     CreateDictionaryConcept(req) =>
       self.calls.push({
         route: @app.wire_name("add_dictionary_concept"),
@@ -273,6 +284,52 @@ fn TestApp::record_call(
           })
         },
         failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
+      })
+    ReadUiConfig(req) =>
+      self.calls.push({
+        route: @app.wire_name("get_ui_config"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(UiConfigLoaded(v)), msg => {
+            send(UiConfigFailed(msg))
+          })
+        },
+        failure: msg => send(UiConfigFailed(msg)),
+      })
+    SaveUiConfig(req) =>
+      self.calls.push({
+        route: @app.wire_name("save_ui_config"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(UiConfigSaved(req.scope, v)), msg => {
+            send(UiConfigSaveFailed(msg))
+          })
+        },
+        failure: msg => send(UiConfigSaveFailed(msg)),
+      })
+    ReadConfigFiles(req) =>
+      self.calls.push({
+        route: @app.wire_name("list_config_files"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(ConfigFilesLoaded(req.workspace, v)), msg => {
+            send(ConfigFilesFailed(req.workspace, msg))
+          })
+        },
+        failure: msg => send(ConfigFilesFailed(req.workspace, msg)),
+      })
+    SaveConfigFile(req) =>
+      self.calls.push({
+        route: @app.wire_name("save_config_file"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ConfigFileSaved(req.workspace, req.scope, req.content, v)),
+            msg => send(ConfigFileSaveFailed(req.workspace, msg)),
+          )
+        },
+        failure: msg => send(ConfigFileSaveFailed(req.workspace, msg)),
       })
     Stop =>
       self.calls.push({
@@ -458,6 +515,18 @@ fn info(instance~ : String = "stable") -> @app.AppInfo raise {
 }
 
 ///|
+fn default_ui_config() -> @app.WorkspaceUiConfig {
+  {
+    nav_panel: LeftNav,
+    panels: @app.PanelDockConfig::default(),
+    source_kind: Default,
+    source_origin: None,
+    scopes: [],
+    problems: [],
+  }
+}
+
+///|
 /// A connected view with the projects `research` (1) and `docs` (2). The page did
 /// nothing yet and the server has no call to answer.
 fn connected_view(surface~ : @app.Surface = Browser) -> TestView raise {
@@ -468,6 +537,7 @@ fn connected_view(surface~ : @app.Surface = Browser) -> TestView raise {
     project(1, "/code/research"),
     project(2, "/work/docs"),
   ])
+  view.reply("get_ui_config", default_ui_config())
   view.take_page() |> ignore
   view
 }
@@ -480,9 +550,12 @@ test "a view reads the instance and the projects after each connection" {
   assert_eq(view.waiting(), [])
   assert_true(view.model.projects is None)
   view.send(ConnectionChanged(Connected))
-  assert_eq(view.waiting(), ["app:app_info", "app:list_projects"])
+  assert_eq(view.waiting(), [
+    "app:app_info", "app:list_projects", "app:get_ui_config",
+  ])
   view.reply("app_info", info(instance="nightly"))
   view.reply("list_projects", [project(1, "/code/research")])
+  view.reply("get_ui_config", default_ui_config())
   assert_eq(view.model.info, Some(info(instance="nightly")))
   assert_eq(view.model.projects, Some([project(1, "/code/research")]))
   // The server does not repeat the events that the view missed.
@@ -490,7 +563,9 @@ test "a view reads the instance and the projects after each connection" {
   assert_eq(view.model.projects, Some([project(1, "/code/research")]))
   assert_eq(view.waiting(), [])
   view.send(ConnectionChanged(Connected))
-  assert_eq(view.waiting(), ["app:app_info", "app:list_projects"])
+  assert_eq(view.waiting(), [
+    "app:app_info", "app:list_projects", "app:get_ui_config",
+  ])
 }
 
 ///|
@@ -530,6 +605,7 @@ test "the address of the page opens a project" {
   view.send(ConnectionChanged(Connected))
   view.reply("app_info", info())
   view.reply("list_projects", [project(2, "/work/docs")])
+  view.reply("get_ui_config", default_ui_config())
   assert_eq(view.model.open_project(), Some(project(2, "/work/docs")))
   // The program that gave the link did the open_project record; list_workspaces loads live workspaces.
   assert_eq(view.waiting(), ["app:list_workspaces"])
@@ -1075,6 +1151,106 @@ test "the user hides and shows the primary sidebar, and the browser keeps it" {
 }
 
 ///|
+test "the user collapses and expands the project header, and the browser keeps it" {
+  let view = connected_view()
+  // With no open project, the main area has no project header.
+  assert_false(view.model.can_change_project_header())
+  assert_false(SetProjectHeader(HeaderCollapsed).enabled(view.model))
+  view.send(ActionChosen(SetProjectHeader(HeaderCollapsed)))
+  assert_eq(view.model.project_header, HeaderExpanded)
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.take_page() |> ignore
+  assert_eq(view.model.shown_project_header(), HeaderExpanded)
+  for state in [ProjectHeader::HeaderCollapsed, HeaderExpanded] {
+    view.send(ActionChosen(SetProjectHeader(state)))
+    assert_eq(view.model.project_header, state)
+    assert_eq(view.model.shown_project_header(), state)
+    assert_eq(view.take_page(), [
+      StoreProjectHeader(state),
+      FocusProjectHeaderControl,
+    ])
+    // A second click before the page changes.
+    view.send(ActionChosen(SetProjectHeader(state)))
+    assert_eq(view.model.project_header, state)
+    assert_eq(view.take_page(), [])
+  }
+}
+
+///|
+test "the action for the project header gives the state that the user does not see" {
+  let view = connected_view()
+  let found = () => {
+    actions(view.model).filter(action => action.id() == ProjectHeaderId)
+  }
+  assert_eq(found(), [])
+  view.send(HashChanged(ProjectRoute(id(1))))
+  assert_eq(found(), [SetProjectHeader(HeaderCollapsed)])
+  assert_eq(found()[0].title(), "Collapse project header")
+  view.send(ActionChosen(SetProjectHeader(HeaderCollapsed)))
+  assert_eq(found(), [SetProjectHeader(HeaderExpanded)])
+  assert_eq(found()[0].title(), "Expand project header")
+}
+
+///|
+test "a project with a missing folder keeps the project header expanded" {
+  let view = TestView()
+  view.send(ConnectionChanged(Connected))
+  view.reply("app_info", info())
+  view.reply("list_projects", [
+    project(1, "/code/research"),
+    project(2, "/work/docs", folder=Missing),
+  ])
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(ActionChosen(SetProjectHeader(HeaderCollapsed)))
+  assert_eq(view.model.shown_project_header(), HeaderCollapsed)
+  // The header of the other project has the warning and the control that removes it.
+  view.send(HashChanged(ProjectRoute(id(2))))
+  assert_eq(view.model.project_header, HeaderCollapsed)
+  assert_eq(view.model.shown_project_header(), HeaderExpanded)
+  assert_false(view.model.can_change_project_header())
+  assert_true(
+    actions(view.model).iter().all(action => action.id() != ProjectHeaderId),
+  )
+  view.take_page() |> ignore
+  view.send(ActionChosen(SetProjectHeader(HeaderExpanded)))
+  assert_eq(view.model.project_header, HeaderCollapsed)
+  assert_eq(view.take_page(), [])
+  // The choice of the user is there again for a project with a folder.
+  view.send(HashChanged(ProjectRoute(id(1))))
+  assert_eq(view.model.shown_project_header(), HeaderCollapsed)
+}
+
+///|
+test "a view starts with the project header that the browser kept" {
+  let model = Model::Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    project_header=HeaderCollapsed,
+    window=Wide,
+  )
+  assert_eq(model.project_header, HeaderCollapsed)
+  assert_eq(TestView().model.project_header, HeaderExpanded)
+}
+
+///|
+test "the text of the browser for the project header" {
+  for state in [ProjectHeader::HeaderExpanded, HeaderCollapsed] {
+    assert_eq(ProjectHeader::of_stored(state.stored()), state)
+    assert_eq(state.other().other(), state)
+    assert_not_eq(state.other(), state)
+  }
+  assert_eq(ProjectHeader::of_stored("collapsed"), HeaderCollapsed)
+  for
+    text in [
+      "", "expanded", "Collapsed", " collapsed", "collapsed ", "hidden", "true",
+      "{}",
+    ] {
+    assert_eq(ProjectHeader::of_stored(text), HeaderExpanded)
+  }
+}
+
+///|
 test "a view starts with the state that the browser kept" {
   assert_eq(
     TestView(primary_sidebar=Hidden).model.primary_sidebar,
@@ -1173,8 +1349,10 @@ test "live workspace switching, missing workspace hash fallback, and empty/unava
   assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:evaluate_workspace_sdlc", "app:open_workspace", "app:list_workspace_sources",
-    "app:list_workspace_intent", "app:list_workspace_dictionary", "app:evaluate_workspace_sdlc",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
+    "app:open_workspace", "app:list_workspace_sources", "app:list_workspace_intent",
+    "app:list_workspace_dictionary", "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc",
+    "app:get_ui_config",
   ])
   // Empty workspace hides perspectives and clears workspace hash.
   view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
@@ -1226,7 +1404,7 @@ test "reconnecting refreshes workspaces in the background while keeping Ready vi
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:evaluate_workspace_sdlc",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
   ])
   view.send(ConnectionChanged(Reconnecting))
   view.send(ConnectionChanged(Connected))
@@ -1579,7 +1757,7 @@ test "workspace sources load on workspace activation and refetch on every open o
   assert_eq(view.model.active_sources_load(), Loading)
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:evaluate_workspace_sdlc",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
   ])
   view.reply("list_workspace_sources", sample_sources)
   let empty_intent : @app.WorkspaceIntent = {
@@ -1593,6 +1771,12 @@ test "workspace sources load on workspace activation and refetch on every open o
     graphs: [],
     concepts: [],
     findings: [],
+    problems: [],
+  }
+  let empty_kb : @app.WorkspaceKnowledge = {
+    workspace: w1.id,
+    bundles: [],
+    documents: [],
     problems: [],
   }
   let empty_sdlc : @app.WorkspaceSdlc = {
@@ -1610,7 +1794,9 @@ test "workspace sources load on workspace activation and refetch on every open o
   }
   view.reply("list_workspace_intent", empty_intent)
   view.reply("list_workspace_dictionary", empty_dict)
+  view.reply("list_workspace_knowledge", empty_kb)
   view.reply("evaluate_workspace_sdlc", empty_sdlc)
+  view.reply("get_ui_config", default_ui_config())
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
   assert_eq(view.waiting(), [])
   // Opening Settings -> Mounts refetches live sources while keeping Ready visible.
@@ -1618,19 +1804,21 @@ test "workspace sources load on workspace activation and refetch on every open o
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:evaluate_workspace_sdlc",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
   ])
   view.reply("list_workspace_sources", sample_sources)
   view.reply("list_workspace_intent", empty_intent)
   view.reply("list_workspace_dictionary", empty_dict)
+  view.reply("list_workspace_knowledge", empty_kb)
   view.reply("evaluate_workspace_sdlc", empty_sdlc)
+  view.reply("get_ui_config", default_ui_config())
   // Switching to Workflow and back to Mounts refetches again so edits appear immediately.
   view.send(SettingsTabChosen(Workflow))
   assert_eq(view.waiting(), [])
   view.send(SettingsTabChosen(Mounts))
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:evaluate_workspace_sdlc",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
   ])
   view.refuse("list_workspace_sources", "server error")
   assert_eq(view.model.active_sources_load(), Failed("server error"))
@@ -1744,4 +1932,207 @@ test "terminal connection transitions clear any open diagram overlay" {
   assert_eq(view.model.diagram_overlay, Some(ov))
   view.send(ConnectionChanged(Restarted))
   assert_eq(view.model.diagram_overlay, None)
+}
+
+///|
+test "the user selects a panel of the secondary sidebar, and the browser keeps it" {
+  let view = connected_view()
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.take_page() |> ignore
+  // The user made no choice at the start.
+  assert_eq(view.model.secondary_sidebar, SecondaryByPerspective)
+  assert_eq(view.model.secondary_panel, PerspectivePanel)
+  // A tab of the project panel. The sidebar is then open for each perspective.
+  view.send(SecondaryPanelChosen(ProjectPanel))
+  assert_eq(view.model.secondary_sidebar, SecondaryShown)
+  assert_eq(view.model.secondary_panel, ProjectPanel)
+  assert_eq(view.take_page(), [
+    StoreSecondarySidebar(SecondaryShown),
+    StoreSecondaryPanel(ProjectPanel),
+    FocusSecondaryPanelControl(ProjectPanel),
+  ])
+  // The same panel again changes nothing in the browser.
+  view.send(SecondaryPanelChosen(ProjectPanel))
+  assert_eq(view.take_page(), [FocusSecondaryPanelControl(ProjectPanel)])
+  // The control of the top bar closes the sidebar, keeps the panel, and keeps the focus.
+  view.send(SecondarySidebarSet(SecondaryHidden))
+  assert_eq(view.model.secondary_sidebar, SecondaryHidden)
+  assert_eq(view.model.secondary_panel, ProjectPanel)
+  assert_eq(view.take_page(), [
+    StoreSecondarySidebar(SecondaryHidden),
+    FocusSecondarySidebarControl,
+  ])
+  // A closed sidebar that closes again changes nothing in the browser.
+  view.send(SecondarySidebarSet(SecondaryHidden))
+  assert_eq(view.take_page(), [FocusSecondarySidebarControl])
+  // The control of the top bar opens the sidebar, and does not change the panel.
+  view.send(SecondarySidebarSet(SecondaryShown))
+  assert_eq(view.model.secondary_sidebar, SecondaryShown)
+  assert_eq(view.model.secondary_panel, ProjectPanel)
+  assert_eq(view.take_page(), [
+    StoreSecondarySidebar(SecondaryShown),
+    FocusSecondarySidebarControl,
+  ])
+  // A tab of the open sidebar changes only the panel.
+  view.send(SecondaryPanelChosen(PerspectivePanel))
+  assert_eq(view.model.secondary_sidebar, SecondaryShown)
+  assert_eq(view.model.secondary_panel, PerspectivePanel)
+  assert_eq(view.take_page(), [
+    StoreSecondaryPanel(PerspectivePanel),
+    FocusSecondaryPanelControl(PerspectivePanel),
+  ])
+}
+
+///|
+test "a view starts with the panel of the secondary sidebar that the browser kept" {
+  let model = Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    secondary_panel=ProjectPanel,
+    window=Wide,
+  )
+  assert_eq(model.secondary_panel, ProjectPanel)
+  assert_eq(model.secondary_sidebar, SecondaryByPerspective)
+}
+
+///|
+test "main-canvas config editor opens outside Settings, preserves drafts, and applies saved [ui.panels]" {
+  let view = connected_view()
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.reply("open_project", project(1, "/code/research"))
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("main"),
+    path: "/code/research",
+    position: Unversioned,
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    opened: None,
+  }
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([ws], default_id=ws_id)),
+  )
+  // Open Settings first, then open Project Config Editor via command action.
+  view.send(ActionChosen(OpenSettings))
+  assert_true(view.model.settings is Open(_))
+  view.send(ActionChosen(OpenConfigEditor(Project)))
+  // Settings closes and Config Editor mounts on Main Canvas.
+  assert_eq(view.model.settings, Closed)
+  assert_eq(view.model.main_surface, ConfigEditorSurface(Project))
+  assert_eq(view.model.config_editor_scope, Project)
+  let v_after_open = view.model.config_editor_version
+  // Typing edits draft without bumping config_editor_version.
+  view.send(ConfigEditorEdited("[ui.panels]\nnavigation = \"secondary\"\n"))
+  assert_eq(view.model.config_editor_version, v_after_open)
+  assert_true(view.model.config_editor_is_dirty(Project))
+  // Switching perspective returns to PerspectiveSurface while preserving draft.
+  view.send(ActionChosen(SetPerspective(Review)))
+  assert_eq(view.model.main_surface, PerspectiveSurface)
+  assert_true(view.model.config_editor_is_dirty(Project))
+  // Reopening User scope preserves Project draft and switches scope cleanly.
+  view.send(ActionChosen(OpenConfigEditor(User)))
+  assert_eq(view.model.main_surface, ConfigEditorSurface(User))
+  assert_true(view.model.config_editor_is_dirty(Project))
+  // Saving applies refreshed [ui.panels] immediately to panel_docks.
+  let updated_ui : @app.WorkspaceUiConfig = {
+    nav_panel: RightSecondary,
+    panels: { navigation: Secondary, inspector: Secondary, project: Secondary, },
+    source_kind: ProjectFile,
+    source_origin: None,
+    scopes: [],
+    problems: [],
+  }
+  let submitted = view.model.config_editor_text(Project)
+  view.send(
+    ConfigFileSaved(view.model.active_workspace_ref(), Project, submitted, {
+      entries: [],
+      effective_ui: updated_ui,
+    }),
+  )
+  assert_eq(view.model.panel_docks.navigation, Secondary)
+  assert_eq(view.model.panel_docks.inspector, Secondary)
+  assert_false(view.model.config_editor_is_dirty(Project))
+}
+
+///|
+test "stale workspace config replies are ignored and in-flight edits survive save completion" {
+  let view = connected_view()
+  let active_ws = view.model.active_workspace_ref()
+  let other_ws : @app.WorkspaceRef? = Some({
+    project: id(2),
+    workspace: try! @app.WorkspaceId("urn:mc:ws:other-99999999"),
+  })
+  let stale_entry : @app.ConfigFileEntry = {
+    scope: Project,
+    path: Some("/other/mission-control.toml"),
+    format: Toml,
+    exists: true,
+    content: "[ui.panels]\nnavigation = \"secondary\"\n",
+    writable: true,
+    active_in_loader: true,
+    parse_error: None,
+  }
+  let default_ui : @app.WorkspaceUiConfig = {
+    nav_panel: LeftNav,
+    panels: @app.PanelDockConfig::default(),
+    source_kind: Default,
+    source_origin: None,
+    scopes: [],
+    problems: [],
+  }
+  view.send(ActionChosen(OpenConfigEditor(User)))
+  // Stale load from a different workspace must be ignored completely.
+  view.send(
+    ConfigFilesLoaded(other_ws, {
+      entries: [stale_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  assert_false(view.model.config_files is Ready(_))
+
+  // Load matching User entry, edit, start save, continue typing while save is pending.
+  let user_entry : @app.ConfigFileEntry = {
+    scope: User,
+    path: Some("/home/alice/.config/mission-control/mission-control.toml"),
+    format: Toml,
+    exists: true,
+    content: "[logging]\nlevel = \"info\"\n",
+    writable: true,
+    active_in_loader: true,
+    parse_error: None,
+  }
+  view.send(
+    ConfigFilesLoaded(active_ws, {
+      entries: [user_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  let v1 = "[logging]\nlevel = \"debug\"\n"
+  view.send(ConfigEditorEdited(v1))
+  view.send(SaveConfigFileRequested)
+  assert_eq(view.model.config_file_save, ConfigFileSaving(User))
+
+  // Typing while save is pending keeps ConfigFileSaving so duplicate saves are blocked.
+  let v2 = "[logging]\nlevel = \"trace\"\n"
+  view.send(ConfigEditorEdited(v2))
+  assert_eq(view.model.config_file_save, ConfigFileSaving(User))
+  let calls_before_dup = view.waiting().length()
+  view.send(SaveConfigFileRequested)
+  assert_eq(view.waiting().length(), calls_before_dup)
+
+  // When the save of v1 finishes, v2 must NOT be overwritten and version must NOT bump.
+  let ver_before = view.model.config_editor_version
+  let saved_entry : @app.ConfigFileEntry = { ..user_entry, content: v1, }
+  view.send(
+    ConfigFileSaved(active_ws, User, v1, {
+      entries: [saved_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  assert_eq(view.model.config_editor_text(User), v2)
+  assert_true(view.model.config_editor_is_dirty(User))
+  assert_eq(view.model.config_editor_version, ver_before)
 }

@@ -318,6 +318,34 @@ let _embed_sidebar_toggle_svg : String =
   #|
 
 ///|
+let _embed_panel_left_open_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18M14 9l3 3-3 3" />
+  #|</svg>
+  #|
+
+///|
+let _embed_panel_left_close_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18M16 15l-3-3 3-3" />
+  #|</svg>
+  #|
+
+///|
+let _embed_panel_right_open_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15 3v18M10 15l-3-3 3-3" />
+  #|</svg>
+  #|
+
+///|
+let _embed_panel_right_close_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15 3v18M8 9l3 3-3 3" />
+  #|</svg>
+  #|
+
+///|
 pub struct SvgFixture {
   brand : BrandFixture
   icons : IconsFixture
@@ -374,6 +402,10 @@ pub struct IconsFixture {
   chevron_right_svg : String
   external_link_svg : String
   sidebar_toggle_svg : String
+  panel_left_open_svg : String
+  panel_left_close_svg : String
+  panel_right_open_svg : String
+  panel_right_close_svg : String
 }
 
 ///|
@@ -424,5 +456,9 @@ pub let svg : SvgFixture = {
     chevron_right_svg: _embed_chevron_right_svg,
     external_link_svg: _embed_external_link_svg,
     sidebar_toggle_svg: _embed_sidebar_toggle_svg,
+    panel_left_open_svg: _embed_panel_left_open_svg,
+    panel_left_close_svg: _embed_panel_left_close_svg,
+    panel_right_open_svg: _embed_panel_right_open_svg,
+    panel_right_close_svg: _embed_panel_right_close_svg,
   },
 }

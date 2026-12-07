@@ -258,6 +258,7 @@ pub fn status_notice_card(title : String, detail : String) -> @html.Html {
 pub fn vertical_splitter(
   id~ : String,
   extra_class~ : String = "",
+  pane_side~ : String = "",
   title~ : String,
   aria_label~ : String,
   min_px~ : Int32,
@@ -270,19 +271,25 @@ pub fn vertical_splitter(
   } else {
     "mc-sidebar-splitter \{extra_class}"
   }
+  let base_attrs = @html.Attrs::build()
+    .role("separator")
+    .aria_orientation("vertical")
+    .aria_label(aria_label)
+    .aria_valuemin(min_px.to_string())
+    .aria_valuemax(max_px.to_string())
+    .aria_valuenow(now_px.to_string())
+    .aria_valuetext("\{now_px}px")
+    .tabindex(0)
+  let attrs = if pane_side.is_empty() {
+    base_attrs
+  } else {
+    base_attrs.data_set("pane-side", pane_side)
+  }
   @html.div(
     id~,
     class=cls,
     title~,
-    attrs=@html.Attrs::build()
-      .role("separator")
-      .aria_orientation("vertical")
-      .aria_label(aria_label)
-      .aria_valuemin(min_px.to_string())
-      .aria_valuemax(max_px.to_string())
-      .aria_valuenow(now_px.to_string())
-      .aria_valuetext("\{now_px}px")
-      .tabindex(0),
+    attrs~,
     on_keydown=@cmd.Emit(on_keydown),
     @html.nothing,
   )
@@ -324,100 +331,89 @@ pub fn horizontal_splitter(
 }
 
 ///|
-/// Renders the collapsed vertical rail strip for a left secondary sidebar.
-pub fn collapsed_left_rail(
-  title~ : String,
-  on_expand~ : @cmd.Cmd,
+/// Renders a quiet, borderless chrome back-navigation link with a left chevron icon
+/// (used in the Settings rail, Review outline, and Knowledge Base outline instead of
+/// boxy form buttons).
+pub fn nav_back_link(
+  id~ : String = "",
+  extra_class~ : String = "",
+  label : String,
+  on_click~ : @cmd.Cmd,
 ) -> @html.Html {
-  @html.div(class="mc-pane-rail left", [
-    @html.button(
-      class="mc-pane-rail-btn",
-      type_="button",
-      title="Expand \{title} sidebar",
-      attrs=@html.Attrs::build()
-        .aria_label("Expand \{title} sidebar")
-        .aria_expanded("false"),
-      on_click=on_expand,
-      [
-        @assets.decorative_icon(ChevronRight),
-        @html.span(class="mc-pane-rail-label", title),
-      ],
-    ),
+  let cls = if extra_class.is_empty() {
+    "mc-nav-back-link"
+  } else {
+    "mc-nav-back-link \{extra_class}"
+  }
+  @html.button(id~, class=cls, type_="button", on_click~, [
+    @assets.decorative_icon(ChevronLeft, size=Sm),
+    @html.span(class="mc-cut", label),
   ])
 }
 
 ///|
-/// Renders the collapsed vertical rail strip for a right companion panel.
-pub fn collapsed_right_rail(
-  title~ : String,
-  on_expand~ : @cmd.Cmd,
-) -> @html.Html {
-  @html.div(class="mc-pane-rail right", [
-    @html.button(
-      class="mc-pane-rail-btn",
-      type_="button",
-      title="Expand \{title} panel",
-      attrs=@html.Attrs::build()
-        .aria_label("Expand \{title} panel")
-        .aria_expanded("false"),
-      on_click=on_expand,
-      [
-        @assets.decorative_icon(ChevronLeft),
-        @html.span(class="mc-pane-rail-label", title),
-      ],
-    ),
-  ])
+/// Uniform icon-first descriptor for any dockable workbench panel (perspective
+/// navigation, contextual inspector, or shell-level Project panel).
+pub(all) struct DockPanel {
+  /// Stable identifier used for active-tab tracking within a shared dock slot.
+  id : String
+  /// Vector icon displayed in single-panel headers and shared-slot icon tabs.
+  icon : @assets.Icon
+  /// Concise 1-2 word label (`Specs`, `Packet`, `Docs`, `Dictionary`, `Metadata`, `Links`, `Audit`, `Review`, `Project`).
+  label : String
+  /// Full descriptive accessible title and tooltip text.
+  title : String
+  /// Optional short count or status badge shown beside the label.
+  count : String
+  /// Body elements rendered inside the dock slot below the uniform header/tabs.
+  content : Array[@html.Html]
 }
 
 ///|
-/// Renders the collapse icon button inside an expanded right companion header.
-pub fn companion_collapse_btn(
-  title~ : String,
-  on_collapse~ : @cmd.Cmd,
-) -> @html.Html {
-  @html.button(
-    class="mc-pane-toggle-btn",
-    type_="button",
-    title="Collapse \{title} panel",
-    attrs=@html.Attrs::build()
-      .aria_label("Collapse \{title} panel")
-      .aria_expanded("true"),
-    on_click=on_collapse,
-    @assets.decorative_icon(ChevronRight),
-  )
+/// What a perspective shows in the four-slot workbench shell: its main canvas,
+/// its optional navigation panel, and its optional contextual inspector panel.
+pub(all) struct PerspectiveView {
+  navigation : DockPanel?
+  canvas : @html.Html
+  inspector : DockPanel?
 }
 
 ///|
-/// Renders a secondary sidebar header with title, item count, collapse control,
-/// and optional extra controls (such as search inputs or filter chips).
-pub fn secondary_pane_header(
+/// A perspective that has only a canvas.
+pub fn PerspectiveView::of_canvas(canvas : @html.Html) -> PerspectiveView {
+  { navigation: None, canvas, inspector: None, }
+}
+
+///|
+/// The header of a panel in the secondary sidebar: the title, the count, the controls of
+/// the title row, and more rows (such as a search input or filter chips). The shell has
+/// the control that collapses the sidebar, so this header has none.
+pub fn side_panel_header(
   title~ : String,
-  count~ : String,
-  on_collapse~ : @cmd.Cmd,
-  extras~ : Array[@html.Html],
+  count~ : String = "",
+  controls~ : Array[@html.Html] = [],
+  extras~ : Array[@html.Html] = [],
 ) -> @html.Html {
   let header_children : Array[@html.Html] = [
-    @html.div(class="mc-pane-head-row", [
-      @html.div(
-        style=[
-          "display:flex;align-items:baseline;gap:0.45rem;min-width:0;flex:1",
-        ],
-        [
-          @html.span(class="mc-pane-title", title),
-          @html.span(class="mc-pane-count", count),
-        ],
-      ),
-      @html.button(
-        class="mc-pane-toggle-btn",
-        type_="button",
-        title="Collapse \{title} sidebar",
-        attrs=@html.Attrs::build()
-          .aria_label("Collapse \{title} sidebar")
-          .aria_expanded("true"),
-        on_click=on_collapse,
-        @assets.decorative_icon(ChevronLeft),
-      ),
-    ]),
+    @html.div(
+      class="mc-pane-head-row",
+      [
+        @html.div(
+          style=[
+            "display:flex;align-items:baseline;gap:0.45rem;min-width:0;flex:1",
+          ],
+          [
+            @html.span(class="mc-pane-title", title),
+            if count.is_empty() {
+              @html.nothing
+            } else {
+              @html.span(class="mc-pane-count", count)
+            },
+          ],
+        ),
+        ..controls,
+      ],
+    ),
   ]
   for extra in extras {
     header_children.push(extra)
@@ -535,53 +531,6 @@ pub fn prose_term_button(
 }
 
 ///|
-/// Renders a collapsible secondary left sidebar (or its collapsed vertical rail)
-/// paired with its draggable vertical splitter when expanded.
-pub fn secondary_sidebar_pane(
-  shown~ : Bool,
-  title~ : String,
-  count~ : String,
-  splitter~ : @html.Html,
-  on_toggle~ : @cmd.Cmd,
-  header_extras~ : Array[@html.Html],
-  body~ : Array[@html.Html],
-) -> @html.Html {
-  if !shown {
-    return collapsed_left_rail(title~, on_expand=on_toggle)
-  }
-  let aside_children : Array[@html.Html] = [
-    secondary_pane_header(
-      title~,
-      count~,
-      on_collapse=on_toggle,
-      extras=header_extras,
-    ),
-  ]
-  for child in body {
-    aside_children.push(child)
-  }
-  @html.fragment([
-    @html.aside(class="mc-review-outline", aside_children),
-    splitter,
-  ])
-}
-
-///|
-/// Renders a collapsible right companion panel (or its collapsed vertical rail).
-pub fn companion_panel(
-  shown~ : Bool,
-  title~ : String,
-  on_expand~ : @cmd.Cmd,
-  content~ : Array[@html.Html],
-) -> @html.Html {
-  if !shown {
-    collapsed_right_rail(title~, on_expand~)
-  } else {
-    @html.aside(class="mc-review-companion", content)
-  }
-}
-
-///|
 /// Shared inline style for main area section titles.
 pub let title_style : String = "margin:0;font-size:1.125rem;line-height:1.625rem;font-weight:600;overflow-wrap:anywhere"
 
@@ -664,4 +613,39 @@ pub fn bundle_row(
       ),
     ],
   )
+}
+
+///|
+/// Collapsible section header used on the Knowledge Base and Review landing
+/// pages. Clicking the heading toggles the section's expanded state while any
+/// trailing filter controls remain independently interactive.
+pub fn landing_section_header(
+  title : String,
+  expanded~ : Bool,
+  on_toggle~ : @cmd.Cmd,
+  trailing~ : @html.Html = @html.nothing,
+) -> @html.Html {
+  @html.div(class="mc-landing-section-head", [
+    @html.h3(
+      style=["margin:0"],
+      @html.button(
+        type_="button",
+        class="mc-landing-section-toggle",
+        attrs=@html.Attrs::build().aria_expanded(expanded.to_string()),
+        on_click=on_toggle,
+        [
+          @assets.decorative_icon(
+            if expanded {
+              ChevronDown
+            } else {
+              ChevronRight
+            },
+            size=Sm,
+          ),
+          @html.span(title),
+        ],
+      ),
+    ),
+    trailing,
+  ])
 }

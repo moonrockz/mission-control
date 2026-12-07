@@ -688,10 +688,11 @@ test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
-    "list_workspace_intent", "list_workspace_dictionary", "add_dictionary_concept",
-    "evaluate_workspace_sdlc", "save_workspace_workflow", "create_workspace", "rename_workspace",
-    "reset_workspace", "delete_workspace", "list_diagnostics", "list_activity", "stop_instance",
-    "instance_launch_link", "stop_app",
+    "list_workspace_intent", "list_workspace_dictionary", "list_workspace_knowledge",
+    "add_dictionary_concept", "evaluate_workspace_sdlc", "save_workspace_workflow",
+    "create_workspace", "rename_workspace", "reset_workspace", "delete_workspace",
+    "list_diagnostics", "list_activity", "stop_instance", "instance_launch_link",
+    "get_ui_config", "save_ui_config", "list_config_files", "save_config_file", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -704,6 +705,7 @@ test "names of the commands and events" {
   assert_eq(@app.list_workspace_sources.name(), "list_workspace_sources")
   assert_eq(@app.list_workspace_intent.name(), "list_workspace_intent")
   assert_eq(@app.list_workspace_dictionary.name(), "list_workspace_dictionary")
+  assert_eq(@app.list_workspace_knowledge.name(), "list_workspace_knowledge")
   assert_eq(@app.add_dictionary_concept.name(), "add_dictionary_concept")
   assert_eq(@app.evaluate_workspace_sdlc.name(), "evaluate_workspace_sdlc")
   assert_eq(@app.save_workspace_workflow.name(), "save_workspace_workflow")
@@ -1650,4 +1652,176 @@ test "Activity Monitor wire DTOs round-trip through JSON and reject invalid runt
   }
   assert_true(missing_addr is None)
   let _ = v0
+}
+
+///|
+test "UI layout config contracts round-trip JSON cleanly" {
+  for placement in @app.NavPanelPlacement::all() {
+    assert_eq(
+      @app.NavPanelPlacement::of_wire_name(placement.wire_name()),
+      Some(placement),
+    )
+    let round_trip : @app.NavPanelPlacement = @json.from_json(
+      placement.to_json(),
+    )
+    assert_eq(round_trip, placement)
+  }
+  assert_true(refuses("\"invalid-pos\"", (_ : @app.NavPanelPlacement) => ()))
+
+  for scope in @app.UiConfigScope::all() {
+    assert_eq(@app.UiConfigScope::of_wire_name(scope.wire_name()), Some(scope))
+    let round_trip : @app.UiConfigScope = @json.from_json(scope.to_json())
+    assert_eq(round_trip, scope)
+  }
+  assert_true(refuses("\"team\"", (_ : @app.UiConfigScope) => ()))
+
+  let req : @app.UiConfigRequest = {
+    workspace: Some({ project: research_id(), workspace: main_ws_id(), }),
+  }
+  let decoded_req : @app.UiConfigRequest = @json.from_json(req.to_json())
+  assert_eq(decoded_req, req)
+
+  let empty_req : @app.UiConfigRequest = { workspace: None, }
+  let decoded_empty : @app.UiConfigRequest = @json.from_json(@json.parse("{}"))
+  assert_eq(decoded_empty, empty_req)
+
+  for slot in @app.DockSlot::all() {
+    assert_eq(@app.DockSlot::of_wire_name(slot.wire_name()), Some(slot))
+    assert_eq(slot.to_nav_panel().to_dock_slot(), slot)
+    let round_trip : @app.DockSlot = @json.from_json(slot.to_json())
+    assert_eq(round_trip, slot)
+  }
+  assert_true(refuses("\"floating\"", (_ : @app.DockSlot) => ()))
+
+  let default_panels = @app.PanelDockConfig::default()
+  assert_eq(default_panels, {
+    navigation: Navigation,
+    inspector: Inspector,
+    project: Secondary,
+  })
+  let custom_panels : @app.PanelDockConfig = {
+    navigation: Secondary,
+    inspector: Secondary,
+    project: Navigation,
+  }
+  let decoded_panels : @app.PanelDockConfig = @json.from_json(
+    custom_panels.to_json(),
+  )
+  assert_eq(decoded_panels, custom_panels)
+
+  let partial_panels : @app.PartialPanelDockConfig = {
+    navigation: Some(Inspector),
+    inspector: None,
+    project: Some(Navigation),
+  }
+  let decoded_partial : @app.PartialPanelDockConfig = @json.from_json(
+    partial_panels.to_json(),
+  )
+  assert_eq(decoded_partial, partial_panels)
+  assert_eq(partial_panels.apply_to(default_panels), {
+    navigation: Inspector,
+    inspector: Inspector,
+    project: Navigation,
+  })
+
+  let save_req : @app.SaveUiConfigRequest = {
+    workspace: Some({ project: research_id(), workspace: main_ws_id(), }),
+    scope: LocalProject,
+    nav_panel: RightNav,
+    panels: Some(custom_panels),
+  }
+  let decoded_save : @app.SaveUiConfigRequest = @json.from_json(
+    save_req.to_json(),
+  )
+  assert_eq(decoded_save, save_req)
+
+  let origin = @app.ConfigOrigin::ConfigOrigin(
+    "/code/research/mission-control.local.toml",
+  )
+  let cfg : @app.WorkspaceUiConfig = {
+    nav_panel: RightNav,
+    panels: { navigation: Inspector, inspector: Secondary, project: Secondary, },
+    source_kind: LocalProjectFile,
+    source_origin: Some(origin),
+    scopes: [
+      {
+        scope: LocalProject,
+        target_path: Some("/code/research/mission-control.local.toml"),
+        configured_nav_panel: Some(RightNav),
+        configured_panels: Some(partial_panels),
+        active_origin: Some(origin),
+        writable: true,
+      },
+      {
+        scope: User,
+        target_path: Some(
+          "/home/dev/.config/mission-control/mission-control.toml",
+        ),
+        configured_nav_panel: None,
+        configured_panels: None,
+        active_origin: None,
+        writable: true,
+      },
+      {
+        scope: Global,
+        target_path: Some("/etc/mission-control/mission-control.toml"),
+        configured_nav_panel: Some(RightSecondary),
+        configured_panels: None,
+        active_origin: Some(
+          @app.ConfigOrigin::ConfigOrigin(
+            "/etc/mission-control/mission-control.toml",
+          ),
+        ),
+        writable: true,
+      },
+    ],
+    problems: [],
+  }
+  let decoded_cfg : @app.WorkspaceUiConfig = @json.from_json(
+    @json.parse(cfg.to_json().stringify()),
+  )
+  assert_eq(decoded_cfg, cfg)
+  // Legacy wire JSON without `panels` derives `panels.navigation` from `nav_panel`.
+  let legacy_cfg : @app.WorkspaceUiConfig = @json.from_json(
+    @json.parse(
+      (
+        #|{"nav_panel":"right-secondary","source_kind":"user","scopes":[],"problems":[]}
+      ),
+    ),
+  )
+  assert_eq(legacy_cfg.panels, {
+    navigation: Secondary,
+    inspector: Inspector,
+    project: Secondary,
+  })
+  assert_eq(@app.get_ui_config.name(), "get_ui_config")
+  assert_eq(@app.save_ui_config.name(), "save_ui_config")
+  assert_eq(@app.list_config_files.name(), "list_config_files")
+  assert_eq(@app.save_config_file.name(), "save_config_file")
+  for scope in @app.ConfigFileScope::all() {
+    assert_eq(
+      @app.ConfigFileScope::of_wire_name(scope.wire_name()),
+      Some(scope),
+    )
+    let rt : @app.ConfigFileScope = @json.from_json(scope.to_json())
+    assert_eq(rt, scope)
+  }
+  let cf_entry : @app.ConfigFileEntry = {
+    scope: Project,
+    path: Some("/code/research/mission-control.toml"),
+    format: Toml,
+    exists: true,
+    content: "[ui]\nnav_panel = \"left-nav\"\n",
+    writable: true,
+    active_in_loader: true,
+    parse_error: None,
+  }
+  let cf_snap : @app.WorkspaceConfigFiles = {
+    entries: [cf_entry],
+    effective_ui: cfg,
+  }
+  let decoded_snap : @app.WorkspaceConfigFiles = @json.from_json(
+    @json.parse(cf_snap.to_json().stringify()),
+  )
+  assert_eq(decoded_snap, cf_snap)
 }

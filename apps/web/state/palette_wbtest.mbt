@@ -338,6 +338,10 @@ test "the arrow keys go through the results and around" {
     NavigateBackId,
     NavigateForwardId,
     SettingsId,
+    ConfigEditorId(Project),
+    ConfigEditorId(LocalOverride),
+    ConfigEditorId(User),
+    ConfigEditorId(Global),
     DiagnosticsId,
     PrimarySidebarId,
     StopId,
@@ -351,7 +355,7 @@ test "the arrow keys go through the results and around" {
   view.send(PaletteMoved(Up))
   assert_eq(view.selected(), Some(StopId))
   // Only the results.
-  view.send(PaletteTyped("project"))
+  view.send(PaletteTyped("add project"))
   assert_eq(view.selected(), Some(AddId))
   view.send(PaletteMoved(Down))
   assert_eq(view.selected(), Some(AddId))
@@ -561,7 +565,133 @@ test "each entry has its own element" {
   assert_eq(actions(view.model).map(action => action.id().element()), [
     "palette-open-p-00000001", "palette-open-p-00000002", "palette-add", "palette-remove-p-00000001",
     "palette-perspective-plan", "palette-perspective-build", "palette-perspective-review",
-    "palette-perspective-knowledge", "palette-nav-back", "palette-nav-forward", "palette-settings",
-    "palette-diagnostics", "palette-primary-sidebar", "palette-stop",
+    "palette-perspective-knowledge", "palette-project-header", "palette-nav-back",
+    "palette-nav-forward", "palette-settings", "palette-config-project", "palette-config-local-override",
+    "palette-config-user", "palette-config-global", "palette-diagnostics", "palette-primary-sidebar",
+    "palette-navigation-pane", "palette-inspector-pane", "palette-secondary-sidebar",
+    "palette-stop",
   ])
+}
+
+///|
+test "command palette parses mode and category prefixes and filters accurately" {
+  assert_eq(PaletteQuery::parse("settings"), {
+    mode: Unified,
+    term: "settings",
+  })
+  assert_eq(PaletteQuery::parse("> user config"), {
+    mode: CommandsOnly,
+    term: "user config",
+  })
+  assert_eq(PaletteQuery::parse("> Preferences: Open"), {
+    mode: CategoryFilter(Preferences),
+    term: "Open",
+  })
+  assert_eq(PaletteQuery::parse("Preferences:"), {
+    mode: CategoryFilter(Preferences),
+    term: "",
+  })
+  assert_eq(PaletteQuery::parse("view: inspector"), {
+    mode: CategoryFilter(View),
+    term: "inspector",
+  })
+  assert_eq(PaletteQuery::parse("@ account"), {
+    mode: SymbolsMode,
+    term: "account",
+  })
+  assert_eq(PaletteQuery::parse("# launch"), {
+    mode: DocumentsMode,
+    term: "launch",
+  })
+
+  let view = connected_view()
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.reply("open_project", project(1, "/code/research"))
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("main"),
+    path: "/code/research",
+    position: Unversioned,
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    opened: None,
+  }
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([ws], default_id=ws_id)),
+  )
+  let pref_titles = view.model
+    .results("Preferences:")
+    .map(Action::display_title)
+  assert_eq(pref_titles, [
+    "Preferences: Open Settings (UI)", "Preferences: Open Project Config (TOML)",
+    "Preferences: Open Local Override Config (TOML)", "Preferences: Open User Config (TOML)",
+    "Preferences: Open Global Config (TOML)",
+  ])
+  let user_cfg = view.model.results("> user config")
+  assert_eq(user_cfg.map(Action::display_title), [
+    "Preferences: Open User Config (TOML)",
+  ])
+  assert_eq(view.model.results("view inspector").map(Action::display_title), [
+    "View: Toggle Inspector",
+  ])
+  let dict : @app.WorkspaceDictionary = {
+    workspace: ws_id,
+    graphs: [],
+    concepts: [
+      {
+        iri: "https://example.org/Account",
+        kind: Class,
+        source_graph: None,
+        graph_id: "g1",
+        graph_name: "local",
+        access: ReadWrite,
+        pref_label: "Account",
+        definition: "A ledger account.",
+        alt_labels: [],
+        deprecated: false,
+        broader: [],
+        narrower: [],
+        related: [],
+        constraints: [],
+        turtle: "",
+        jsonld: "",
+      },
+    ],
+    findings: [],
+    problems: [],
+  }
+  view.send(DictionaryListed(ws_id, dict))
+  let intent : @app.WorkspaceIntent = {
+    workspace: ws_id,
+    items: [],
+    specs: [
+      {
+        step: 0,
+        role: MainSpec,
+        title: "cli/launch Specification",
+        path: "openspec/specs/cli/launch/spec.md",
+        summary: "Launch CLI.",
+        source_lines: ["# Launch"],
+        requirements: [],
+        tasks: [],
+      },
+    ],
+    diagnostics: [],
+  }
+  view.send(IntentListed(ws_id, intent))
+  let sym_results = view.model.results("@ account")
+  assert_eq(sym_results.length(), 1)
+  assert_eq(sym_results[0].title(), "Account")
+  let doc_results = view.model.results("# launch")
+  assert_eq(doc_results.length(), 1)
+  assert_eq(doc_results[0].title(), "cli/launch Specification")
+
+  view.send(PaletteOpened)
+  view.send(PaletteTyped("# launch"))
+  view.send(PaletteEntered(seen=actions(view.model)))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.model.review_surface, ReviewReader)
+  assert_eq(view.model.selected_live_doc, 0)
 }

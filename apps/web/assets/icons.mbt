@@ -69,6 +69,10 @@ pub(all) enum Icon {
   Power
   Menu
   SidebarToggle
+  PanelLeftClose
+  PanelLeftOpen
+  PanelRightClose
+  PanelRightOpen
   Settings
   ChevronLeft
   ChevronRight
@@ -125,6 +129,10 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     Power,
     Menu,
     SidebarToggle,
+    PanelLeftClose,
+    PanelLeftOpen,
+    PanelRightClose,
+    PanelRightOpen,
     Settings,
     ChevronLeft,
     ChevronRight,
@@ -177,6 +185,10 @@ pub fn Icon::svg_source(self : Icon) -> String {
     Power => svg.icons.power_svg
     Menu => svg.icons.menu_svg
     SidebarToggle => svg.icons.sidebar_toggle_svg
+    PanelLeftClose => svg.icons.panel_left_close_svg
+    PanelLeftOpen => svg.icons.panel_left_open_svg
+    PanelRightClose => svg.icons.panel_right_close_svg
+    PanelRightOpen => svg.icons.panel_right_open_svg
     Settings => svg.icons.settings_svg
     ChevronLeft => svg.icons.chevron_left_svg
     ChevronRight => svg.icons.chevron_right_svg

@@ -8,6 +8,7 @@ priv enum MdInline {
   Strong(String)
   Em(String)
   Link(label~ : String, href~ : String)
+  InternalLink(label~ : String, href~ : String)
 }
 
 ///|
@@ -47,6 +48,11 @@ pub fn MdSection::block_count(self : MdSection) -> Int32 {
 ///|
 fn is_safe_http_href(href : String) -> Bool {
   href.has_prefix("https://") || href.has_prefix("http://")
+}
+
+///|
+fn is_safe_internal_href(href : String) -> Bool {
+  !href.is_empty() && !href.contains(":")
 }
 
 ///|
@@ -136,6 +142,12 @@ fn parse_md_inlines(text : String) -> Array[MdInline] {
           if is_safe_http_href(href) {
             flush_plain()
             out.push(Link(label=label_buf.to_string(), href~))
+            i = close_p + 1
+            continue
+          }
+          if is_safe_internal_href(href) {
+            flush_plain()
+            out.push(InternalLink(label=label_buf.to_string(), href~))
             i = close_p + 1
             continue
           }
@@ -462,7 +474,20 @@ fn code_lang_of_fence(lang : String) -> CodeLanguage {
 }
 
 ///|
-fn render_inline_nodes(inlines : Array[MdInline]) -> @html.Html {
+fn render_link_label(label : String) -> @html.Html {
+  if label.length() >= 2 && label.has_prefix("`") && label.has_suffix("`") {
+    let inner = label[1:label.length() - 1].to_owned()
+    @html.code(class="mc-md-code", inner)
+  } else {
+    @html.text(label)
+  }
+}
+
+///|
+fn render_inline_nodes(
+  inlines : Array[MdInline],
+  on_link~ : (String) -> @cmd.Cmd? = _ => None,
+) -> @html.Html {
   @html.fragment(
     inlines
     .iter()
@@ -478,8 +503,19 @@ fn render_inline_nodes(inlines : Array[MdInline]) -> @html.Html {
             target=Blank,
             class="mc-md-link",
             attrs=@html.Attrs::build().rel("noopener noreferrer"),
-            label,
+            render_link_label(label),
           )
+        InternalLink(label~, href~) =>
+          match on_link(href) {
+            Some(cmd) =>
+              @html.button(
+                class="mc-md-link mc-md-link-btn",
+                title=href,
+                on_click=cmd,
+                render_link_label(label),
+              )
+            None => render_link_label(label)
+          }
       }
     })
     .to_array(),
@@ -506,27 +542,50 @@ fn render_md_block(
   on_diagram_zoom : (String, @diagrams.DiagramZoom) -> @cmd.Cmd,
   on_diagram_overlay : (@diagrams.DiagramOverlay) -> @cmd.Cmd,
   diagram_host : @diagrams.DiagramHost,
+  on_link~ : (String) -> @cmd.Cmd? = _ => None,
 ) -> @html.Html {
   match block {
     Heading(level~, text~) =>
       match level {
-        1 | 2 => @html.h3(class="mc-md-h2", render_md_inline_text(text))
-        3 => @html.h4(class="mc-md-h3", render_md_inline_text(text))
-        _ => @html.h5(class="mc-md-h4", render_md_inline_text(text))
+        1 | 2 =>
+          @html.h3(
+            class="mc-md-h2",
+            render_inline_nodes(parse_md_inlines(text), on_link~),
+          )
+        3 =>
+          @html.h4(
+            class="mc-md-h3",
+            render_inline_nodes(parse_md_inlines(text), on_link~),
+          )
+        _ =>
+          @html.h5(
+            class="mc-md-h4",
+            render_inline_nodes(parse_md_inlines(text), on_link~),
+          )
       }
-    Paragraph(inlines) => @html.p(class="mc-md-p", render_inline_nodes(inlines))
+    Paragraph(inlines) =>
+      @html.p(class="mc-md-p", render_inline_nodes(inlines, on_link~))
     BulletList(items) =>
       @html.ul(
         class="mc-md-list",
-        items.iter().map(it => @html.li(render_inline_nodes(it))).to_array(),
+        items
+        .iter()
+        .map(it => @html.li(render_inline_nodes(it, on_link~)))
+        .to_array(),
       )
     OrderedList(items) =>
       @html.ol(
         class="mc-md-list",
-        items.iter().map(it => @html.li(render_inline_nodes(it))).to_array(),
+        items
+        .iter()
+        .map(it => @html.li(render_inline_nodes(it, on_link~)))
+        .to_array(),
       )
     Blockquote(inlines) =>
-      @html.blockquote(class="mc-md-quote", render_inline_nodes(inlines))
+      @html.blockquote(
+        class="mc-md-quote",
+        render_inline_nodes(inlines, on_link~),
+      )
     CodeBlock(lang~, code~) =>
       match @diagrams.DiagramFenceKind::of_fence(lang) {
         Some(kind) => {
@@ -579,7 +638,7 @@ fn render_md_block(
             @html.tr(
               headers
               .iter()
-              .map(h => @html.th(render_inline_nodes(h)))
+              .map(h => @html.th(render_inline_nodes(h, on_link~)))
               .to_array(),
             ),
           ),
@@ -590,7 +649,7 @@ fn render_md_block(
               @html.tr(
                 row
                 .iter()
-                .map(cell => @html.td(render_inline_nodes(cell)))
+                .map(cell => @html.td(render_inline_nodes(cell, on_link~)))
                 .to_array(),
               )
             })
@@ -713,6 +772,7 @@ pub fn render_md_preview(
   },
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
+  on_link~ : (String) -> @cmd.Cmd? = _ => None,
 ) -> @html.Html {
   let blocks = parse_md_blocks(lines)
   let nodes : Array[@html.Html] = []
@@ -725,8 +785,18 @@ pub fn render_md_preview(
       _ =>
         nodes.push(
           render_md_block(
-            blk, copy_prefix, idx, word_wrap, on_toggle_wrap, on_copy, appearance,
-            diagram_zoom, on_diagram_zoom, on_diagram_overlay, diagram_host,
+            blk,
+            copy_prefix,
+            idx,
+            word_wrap,
+            on_toggle_wrap,
+            on_copy,
+            appearance,
+            diagram_zoom,
+            on_diagram_zoom,
+            on_diagram_overlay,
+            diagram_host,
+            on_link~,
           ),
         )
     }
