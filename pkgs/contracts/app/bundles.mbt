@@ -15,10 +15,10 @@ pub(all) enum StrategyIdRule {
 ///|
 fn StrategyIdRule::json_name(self : StrategyIdRule) -> String {
   match self {
-    Empty => "empty"
-    TooLong => "too_long"
-    InvalidChar => "invalid_char"
-    InvalidDash => "invalid_dash"
+    Empty => "Empty"
+    TooLong => "TooLong"
+    InvalidChar => "InvalidChar"
+    InvalidDash => "InvalidDash"
   }
 }
 
@@ -39,10 +39,35 @@ pub impl @json.FromJson for StrategyIdRule with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a valid discovery strategy identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror StrategyIdError {
   /// The text, and the first rule that it breaks.
   InvalidStrategyId(text~ : String, rule~ : StrategyIdRule)
+}
+
+///|
+pub impl ToJson for StrategyIdError with fn to_json(self) {
+  match self {
+    InvalidStrategyId(text~, rule~) =>
+      union_variant(
+        "InvalidStrategyId",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for StrategyIdError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidStrategyId" =>
+      InvalidStrategyId(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidStrategyId")
+  }
 }
 
 ///|
@@ -135,21 +160,25 @@ pub(all) enum BundleKind {
 pub impl ToJson for BundleKind with fn to_json(self) {
   match self {
     Okf(version~) =>
-      Json::object({
-        "kind": Json::string("okf"),
-        "version": Json::string(version),
-      })
-    Folder => Json::object({ "kind": Json::string("folder") })
+      union_variant("Okf", Json::object({ "version": Json::string(version) }))
+    Folder => Json::string("Folder")
   }
 }
 
 ///|
 pub impl @json.FromJson for BundleKind with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "okf" => Okf(version=required_field(json, path, "version"))
-    "folder" => Folder
-    other => raise path.error("unknown bundle kind \"\{other}\"")
+  match json {
+    String("Folder") => Folder
+    String(other) => raise path.error("\"\{other}\" is not Folder")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Okf" => Okf(version=required_field(payload, inner, "version"))
+        other => raise inner.error("\"\{other}\" is not Okf")
+      }
+    }
+    _ => raise path.error("expected a BundleKind string or wrapper object")
   }
 }
 
@@ -175,19 +204,25 @@ pub fn BundleContainer::key(self : BundleContainer) -> String {
 ///|
 pub impl ToJson for BundleContainer with fn to_json(self) {
   match self {
-    Workspace => Json::object({ "kind": Json::string("workspace") })
-    Mount(id) =>
-      Json::object({ "kind": Json::string("mount"), "source": id.to_json() })
+    Workspace => Json::string("Workspace")
+    Mount(id) => union_variant("Mount", id.to_json())
   }
 }
 
 ///|
 pub impl @json.FromJson for BundleContainer with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "workspace" => Workspace
-    "mount" => Mount(required_field(json, path, "source"))
-    other => raise path.error("unknown bundle container kind \"\{other}\"")
+  match json {
+    String("Workspace") => Workspace
+    String(other) => raise path.error("\"\{other}\" is not Workspace")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Mount" => Mount(@json.from_json(payload, path=inner))
+        other => raise inner.error("\"\{other}\" is not Mount")
+      }
+    }
+    _ => raise path.error("expected a BundleContainer string or wrapper object")
   }
 }
 
@@ -213,22 +248,25 @@ pub fn BundleLocation::key(self : BundleLocation) -> String {
 ///|
 pub impl ToJson for BundleLocation with fn to_json(self) {
   match self {
-    Root => Json::object({ "kind": Json::string("root") })
-    Subpath(tree_path) =>
-      Json::object({
-        "kind": Json::string("subpath"),
-        "path": tree_path.to_json(),
-      })
+    Root => Json::string("Root")
+    Subpath(tree_path) => union_variant("Subpath", tree_path.to_json())
   }
 }
 
 ///|
 pub impl @json.FromJson for BundleLocation with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "root" => Root
-    "subpath" => Subpath(required_field(json, path, "path"))
-    other => raise path.error("unknown bundle location kind \"\{other}\"")
+  match json {
+    String("Root") => Root
+    String(other) => raise path.error("\"\{other}\" is not Root")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Subpath" => Subpath(@json.from_json(payload, path=inner))
+        other => raise inner.error("\"\{other}\" is not Subpath")
+      }
+    }
+    _ => raise path.error("expected a BundleLocation string or wrapper object")
   }
 }
 
@@ -247,25 +285,30 @@ pub(all) enum BundleStatus {
 ///|
 pub impl ToJson for BundleStatus with fn to_json(self) {
   match self {
-    Available => Json::object({ "kind": Json::string("available") })
-    EscapesContainer =>
-      Json::object({ "kind": Json::string("escapes_container") })
-    Unavailable(reason) =>
-      Json::object({
-        "kind": Json::string("unavailable"),
-        "reason": Json::string(reason),
-      })
+    Available => Json::string("Available")
+    EscapesContainer => Json::string("EscapesContainer")
+    Unavailable(reason) => union_variant("Unavailable", Json::string(reason))
   }
 }
 
 ///|
 pub impl @json.FromJson for BundleStatus with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "available" => Available
-    "escapes_container" => EscapesContainer
-    "unavailable" => Unavailable(required_field(json, path, "reason"))
-    other => raise path.error("unknown bundle status kind \"\{other}\"")
+  match json {
+    String("Available") => Available
+    String("EscapesContainer") => EscapesContainer
+    String(other) =>
+      raise path.error(
+        "\"\{other}\" is not one of: Available, EscapesContainer",
+      )
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Unavailable" => Unavailable(@json.from_json(payload, path=inner))
+        other => raise inner.error("\"\{other}\" is not Unavailable")
+      }
+    }
+    _ => raise path.error("expected a BundleStatus string or wrapper object")
   }
 }
 
@@ -341,6 +384,28 @@ pub fn DiscoveryLimit::of_kind(kind : String, value : Int32) -> DiscoveryLimit? 
     "depth" => Some(Depth(value))
     "names" => Some(Names(value))
     _ => None
+  }
+}
+
+///|
+pub impl ToJson for DiscoveryLimit with fn to_json(self) {
+  match self {
+    Folders(value) => union_variant("Folders", ToJson::to_json(value))
+    Depth(value) => union_variant("Depth", ToJson::to_json(value))
+    Names(value) => union_variant("Names", ToJson::to_json(value))
+  }
+}
+
+///|
+pub impl @json.FromJson for DiscoveryLimit with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "Folders" => Folders(@json.from_json(payload, path=inner))
+    "Depth" => Depth(@json.from_json(payload, path=inner))
+    "Names" => Names(@json.from_json(payload, path=inner))
+    other =>
+      raise inner.error("\"\{other}\" is not one of: Folders, Depth, Names")
   }
 }
 
@@ -454,3 +519,9 @@ pub extend DiscoveryLimit with Eq::{not_equal, equal}
 
 ///|
 pub extend DiscoveryLimit with @debug.Debug::{to_repr}
+
+///|
+pub extend DiscoveryLimit with ToJson::{to_json}
+
+///|
+pub extend DiscoveryLimit with @json.FromJson::{from_json}

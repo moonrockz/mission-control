@@ -21,7 +21,7 @@ async test "a view calls the commands, and each view gets the events" {
         // An event of a control call also comes to the views.
         let shown : Json = {
           "project": added.project.id.to_json(),
-          "surface": "desktop",
+          "surface": "Desktop",
         }
         ignore(control_call(running, "show_project", shown))
         for view in [first, second] {
@@ -49,7 +49,7 @@ async test "a window that connects later shows the project that a start asked fo
       ids.push(added.project.id)
     }
     let show = async fn(project : @app.ProjectId) -> Json {
-      let shown : Json = { "project": project.to_json(), "surface": "desktop" }
+      let shown : Json = { "project": project.to_json(), "surface": "Desktop" }
       assert_eq(control_call(running, "show_project", shown).status, 200)
       shown
     }

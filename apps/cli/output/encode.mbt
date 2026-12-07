@@ -294,53 +294,7 @@ pub fn Record::payload(self : Record) -> Json {
     }
     WorkspaceSourceProblem(wp) => {
       fields["workspace"] = Json::string(wp.workspace.to_string())
-      match wp.problem {
-        ConfigReadFailed(origin~, reason~) => {
-          fields["kind"] = Json::string("config_read_failed")
-          fields["origin"] = Json::string(origin.to_string())
-          fields["reason"] = Json::string(reason)
-        }
-        ConfigParseFailed(origin~, reason~) => {
-          fields["kind"] = Json::string("config_parse_failed")
-          fields["origin"] = Json::string(origin.to_string())
-          fields["reason"] = Json::string(reason)
-        }
-        ConfigTooLarge(origin~) => {
-          fields["kind"] = Json::string("config_too_large")
-          fields["origin"] = Json::string(origin.to_string())
-        }
-        InvalidMountName(origin~, name~, rule~) => {
-          fields["kind"] = Json::string("invalid_mount_name")
-          fields["origin"] = Json::string(origin.to_string())
-          fields["name"] = Json::string(name)
-          fields["rule"] = rule.to_json()
-        }
-        InvalidBundleEntry(origin~, name~, reason~) => {
-          fields["kind"] = Json::string("invalid_bundle_entry")
-          fields["origin"] = Json::string(origin.to_string())
-          fields["name"] = Json::string(name)
-          fields["reason"] = Json::string(reason)
-        }
-        InvalidDiscoverySetting(origin~, key~, reason~) => {
-          fields["kind"] = Json::string("invalid_discovery_setting")
-          fields["origin"] = Json::string(origin.to_string())
-          fields["key"] = Json::string(key)
-          fields["reason"] = Json::string(reason)
-        }
-        DiscoveryLimitReached(strategy~, container~, limit~) => {
-          fields["kind"] = Json::string("discovery_limit_reached")
-          fields["strategy"] = Json::string(strategy.to_string())
-          fields["container"] = container_json(container)
-          fields["limit"] = int_json(limit.value())
-          fields["limit_kind"] = Json::string(limit.kind_name())
-        }
-        DiscoveryScopeUnreadable(strategy~, container~, reason~) => {
-          fields["kind"] = Json::string("discovery_scope_unreadable")
-          fields["strategy"] = Json::string(strategy.to_string())
-          fields["container"] = container_json(container)
-          fields["reason"] = Json::string(reason)
-        }
-      }
+      fields["problem"] = wp.problem.to_json()
     }
     DoctorCheck(d) => {
       fields["id"] = Json::string(d.id)

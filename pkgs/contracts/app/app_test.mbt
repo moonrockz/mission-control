@@ -119,11 +119,11 @@ fn sample_workspace(
 
 ///|
 let research_json : String =
-  #|{"id":"urn:mc:proj:research-11223344","name":"research","title":"research","path":"/code/research","backend":"folder","folder":"present","added":"1764720000000"}
+  #|{"id":"urn:mc:proj:research-11223344","name":"research","title":"research","path":"/code/research","backend":"folder","folder":"Present","added":"1764720000000"}
 
 ///|
 let docs_json : String =
-  #|{"id":"urn:mc:proj:docs-aabbccdd","name":"docs","title":"Work Docs","caption":"Architecture comments","parent":"work","path":"/work/docs","backend":"git","folder":"missing","added":"0","opened":"1764720000001"}
+  #|{"id":"urn:mc:proj:docs-aabbccdd","name":"docs","title":"Work Docs","caption":"Architecture comments","parent":"work","path":"/work/docs","backend":"git","folder":"Missing","added":"0","opened":"1764720000001"}
 
 ///|
 test "instance name rules" {
@@ -486,57 +486,45 @@ test "the JSON error names the place, the input and the rule" {
 
 ///|
 test "JSON of fixed sets of cases and workspace discriminated unions" {
-  assert_json(@app.Surface::Browser, "\"browser\"")
-  assert_json(@app.Surface::Desktop, "\"desktop\"")
-  assert_json(@app.FolderState::Present, "\"present\"")
-  assert_json(@app.FolderState::Missing, "\"missing\"")
-  assert_json(@app.Addition::New, "\"new\"")
-  assert_json(@app.Addition::AlreadyListed, "\"already_listed\"")
-  assert_json(@app.InstanceNameRule::Length, "\"length\"")
-  assert_json(@app.InstanceNameRule::FirstCharacter, "\"first_character\"")
-  assert_json(@app.InstanceNameRule::Characters, "\"characters\"")
-  assert_json(@app.Position::Unversioned, "{\"kind\":\"unversioned\"}")
+  assert_json(@app.Surface::Browser, "\"Browser\"")
+  assert_json(@app.Surface::Desktop, "\"Desktop\"")
+  assert_json(@app.FolderState::Present, "\"Present\"")
+  assert_json(@app.FolderState::Missing, "\"Missing\"")
+  assert_json(@app.Addition::New, "\"New\"")
+  assert_json(@app.Addition::AlreadyListed, "\"AlreadyListed\"")
+  assert_json(@app.InstanceNameRule::Length, "\"Length\"")
+  assert_json(@app.InstanceNameRule::FirstCharacter, "\"FirstCharacter\"")
+  assert_json(@app.InstanceNameRule::Characters, "\"Characters\"")
+  assert_json(@app.Position::Unversioned, "\"Unversioned\"")
   assert_json(
     @app.Position::Unborn(line=@app.LineName::LineName("main")),
-    "{\"kind\":\"unborn\",\"line\":\"main\"}",
+    "{\"Unborn\":{\"line\":\"main\"}}",
   )
   assert_json(
     @app.Position::OnLine(
       line=@app.LineName::LineName("main"),
       revision=@app.RevisionId::RevisionId(rev40),
     ),
-    "{\"kind\":\"on_line\",\"line\":\"main\",\"revision\":\"\{rev40}\"}",
+    "{\"OnLine\":{\"line\":\"main\",\"revision\":\"\{rev40}\"}}",
   )
   assert_json(
     @app.Position::Detached(revision=@app.RevisionId::RevisionId(rev40)),
-    "{\"kind\":\"detached\",\"revision\":\"\{rev40}\"}",
+    "{\"Detached\":{\"revision\":\"\{rev40}\"}}",
   )
   assert_json(
     @app.AddedTarget::WorkspaceRoot(main_ws_id()),
-    "{\"kind\":\"workspace_root\",\"workspace\":\"urn:mc:ws:payments-11223344\"}",
+    "{\"WorkspaceRoot\":\"urn:mc:ws:payments-11223344\"}",
   )
-  assert_json(
-    @app.AddedTarget::RepositoryOnly,
-    "{\"kind\":\"repository_only\"}",
-  )
-  assert_json(
-    @app.UnavailableReason::StoreMissing,
-    "{\"kind\":\"store_missing\"}",
-  )
+  assert_json(@app.AddedTarget::RepositoryOnly, "\"RepositoryOnly\"")
+  assert_json(@app.UnavailableReason::StoreMissing, "\"StoreMissing\"")
   assert_json(
     @app.UnavailableReason::BackendNotKnown(@app.BackendId::BackendId("jj")),
-    "{\"kind\":\"backend_not_known\",\"backend\":\"jj\"}",
+    "{\"BackendNotKnown\":\"jj\"}",
   )
-  assert_json(
-    @app.UnavailableReason::ToolMissing,
-    "{\"kind\":\"tool_missing\"}",
-  )
-  assert_json(@app.UnavailableReason::TimedOut, "{\"kind\":\"timed_out\"}")
-  assert_json(
-    @app.UnavailableReason::Failed("boom"),
-    "{\"kind\":\"failed\",\"message\":\"boom\"}",
-  )
-  assert_json(@app.ProjectWorkspaces::Empty, "{\"kind\":\"empty\"}")
+  assert_json(@app.UnavailableReason::ToolMissing, "\"ToolMissing\"")
+  assert_json(@app.UnavailableReason::TimedOut, "\"TimedOut\"")
+  assert_json(@app.UnavailableReason::Failed("boom"), "{\"Failed\":\"boom\"}")
+  assert_json(@app.ProjectWorkspaces::Empty, "\"Empty\"")
   let ws = sample_workspace(
     main_ws_id(),
     "payments",
@@ -568,9 +556,9 @@ test "JSON of fixed sets of cases and workspace discriminated unions" {
     ),
   )
   let bad_default =
-    #|{"kind":"populated","set":{"workspaces":[{"id":"urn:mc:ws:payments-11223344","name":"payments","path":"/code/payments","backend":"git","folder":"present","position":{"kind":"unversioned"}}],"default_id":"urn:mc:ws:other-00000000"}}
+    #|{"Populated":{"workspaces":[{"id":"urn:mc:ws:payments-11223344","name":"payments","path":"/code/payments","backend":"git","folder":"Present","position":"Unversioned"}],"default_id":"urn:mc:ws:other-00000000"}}
   assert_true(refuses(bad_default, (_ : @app.ProjectWorkspaces) => ()))
-  for text in ["\"Desktop\"", "\"phone\"", "0"] {
+  for text in ["\"desktop\"", "\"browser\"", "\"phone\"", "0"] {
     assert_true(refuses(text, (_ : @app.Surface) => ()), msg=text)
   }
 }
@@ -606,11 +594,11 @@ test "JSON of each request, reply and payload" {
       addition: AlreadyListed,
       target: WorkspaceRoot(main_ws_id()),
     },
-    "{\"project\":\{research_json},\"addition\":\"already_listed\",\"target\":{\"kind\":\"workspace_root\",\"workspace\":\"urn:mc:ws:payments-11223344\"}}",
+    "{\"project\":\{research_json},\"addition\":\"AlreadyListed\",\"target\":{\"WorkspaceRoot\":\"urn:mc:ws:payments-11223344\"}}",
   )
   assert_json(
     @app.ShownProject::{ project: docs_id(), surface: Desktop, },
-    "{\"project\":\"urn:mc:proj:docs-aabbccdd\",\"surface\":\"desktop\"}",
+    "{\"project\":\"urn:mc:proj:docs-aabbccdd\",\"surface\":\"Desktop\"}",
   )
   assert_json(
     @app.WorkspaceRef::{ project: docs_id(), workspace: main_ws_id(), },
@@ -618,7 +606,7 @@ test "JSON of each request, reply and payload" {
   )
   assert_json(
     @app.WorkspacesChanged::{ project: docs_id(), workspaces: Empty, },
-    "{\"project\":\"urn:mc:proj:docs-aabbccdd\",\"workspaces\":{\"kind\":\"empty\"}}",
+    "{\"project\":\"urn:mc:proj:docs-aabbccdd\",\"workspaces\":\"Empty\"}",
   )
   assert_json(@app.Stopping::{ }, "{}")
   assert_json(
@@ -632,18 +620,18 @@ test "JSON of each request, reply and payload" {
 test "JSON of errors" {
   assert_json(
     @app.InstanceNameError::InvalidInstanceName(text="4a", rule=FirstCharacter),
-    "[\"InvalidInstanceName\",{\"text\":\"4a\",\"rule\":\"first_character\"}]",
+    "{\"InvalidInstanceName\":{\"text\":\"4a\",\"rule\":\"FirstCharacter\"}}",
   )
   assert_json(
     @app.ProjectIdError::InvalidProjectId(text="0", rule=Prefix),
-    "[\"InvalidProjectId\",{\"text\":\"0\",\"rule\":\"prefix\"}]",
+    "{\"InvalidProjectId\":{\"text\":\"0\",\"rule\":\"Prefix\"}}",
   )
-  assert_json(@app.UnixMillisError::BelowZero(-1L), "[\"BelowZero\",\"-1\"]")
+  assert_json(@app.UnixMillisError::BelowZero(-1L), "{\"BelowZero\":\"-1\"}")
   assert_json(
     @app.MountRefusalReason::InvalidPath(
       InvalidTreePath(text="../secrets", rule=PathTraversal),
     ),
-    "{\"kind\":\"invalid_path\",\"error\":{\"text\":\"../secrets\",\"rule\":\"path_traversal\"}}",
+    "{\"InvalidPath\":{\"InvalidTreePath\":{\"text\":\"../secrets\",\"rule\":\"PathTraversal\"}}}",
   )
 }
 
@@ -660,7 +648,7 @@ test "an optional field can be null" {
   let project : @app.Project = @json.from_json(
     @json.parse(
       (
-        #|{"id":"urn:mc:proj:research-11223344","name":"research","title":"research","caption":null,"parent":null,"path":"/code/research","backend":"folder","folder":"present","added":"1764720000000","opened":null}
+        #|{"id":"urn:mc:proj:research-11223344","name":"research","title":"research","caption":null,"parent":null,"path":"/code/research","backend":"folder","folder":"Present","added":"1764720000000","opened":null}
       ),
     ),
   )
@@ -671,10 +659,10 @@ test "an optional field can be null" {
 test "a field that is not optional must have a value" {
   for
     text in [
-      "{\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"present\",\"added\":\"0\"}",
-      "{\"id\":null,\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"present\",\"added\":\"0\"}",
-      "{\"id\":\"0\",\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"present\",\"added\":\"0\"}",
-      "{\"id\":\"urn:mc:proj:a-00000000\",\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"present\",\"added\":\"0\",\"opened\":\"-1\"}",
+      "{\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"Present\",\"added\":\"0\"}",
+      "{\"id\":null,\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"Present\",\"added\":\"0\"}",
+      "{\"id\":\"0\",\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"Present\",\"added\":\"0\"}",
+      "{\"id\":\"urn:mc:proj:a-00000000\",\"name\":\"a\",\"title\":\"a\",\"path\":\"/a\",\"backend\":\"folder\",\"folder\":\"Present\",\"added\":\"0\",\"opened\":\"-1\"}",
       "[]",
     ] {
     assert_true(refuses(text, (_ : @app.Project) => ()), msg=text)
@@ -1118,7 +1106,7 @@ test "dictionary term with a kind and a source graph round-trips through JSON" {
   let term = dictionary_term(Class, Some("https://example.org/lending"))
   let json = term.to_json()
   let text = json.stringify()
-  assert_true(text.contains("\"kind\":\"class\""))
+  assert_true(text.contains("\"kind\":\"Class\""))
   assert_true(text.contains("\"source_graph\":\"https://example.org/lending\""))
   let decoded : @app.WireDictionaryConcept = @json.from_json(json)
   assert_eq(decoded, term)
@@ -1133,7 +1121,7 @@ test "dictionary term with a kind and a source graph round-trips through JSON" {
   }
   inspect(
     @app.DictionaryTermKind::Property.to_json().stringify(),
-    content="\"property\"",
+    content="\"Property\"",
   )
 }
 
@@ -1150,11 +1138,16 @@ test "dictionary term without a source graph writes no source_graph key" {
 test "dictionary term refuses an unknown or a missing kind" {
   let text = dictionary_term(Concept, None).to_json().stringify()
   let widget = text.replace(
-    old="\"kind\":\"concept\"",
+    old="\"kind\":\"Concept\"",
     new="\"kind\":\"widget\"",
   )
   assert_true(refuses(widget, (_ : @app.WireDictionaryConcept) => ()))
-  let missing = text.replace(old="\"kind\":\"concept\",", new="")
+  let legacy = text.replace(
+    old="\"kind\":\"Concept\"",
+    new="\"kind\":\"concept\"",
+  )
+  assert_true(refuses(legacy, (_ : @app.WireDictionaryConcept) => ()))
+  let missing = text.replace(old="\"kind\":\"Concept\",", new="")
   assert_false(missing == text)
   assert_true(refuses(missing, (_ : @app.WireDictionaryConcept) => ()))
 }
@@ -1262,13 +1255,14 @@ fn strategy_rule_of(text : String) -> @app.StrategyIdRule? {
 }
 
 ///|
-fn json_kind_of(json : Json) -> String? {
+fn union_wrapper_key(json : Json) -> String? {
   match json {
-    Object(fields) =>
-      match fields.get("kind") {
-        Some(String(kind)) => Some(kind)
-        _ => None
+    Object(fields) if fields.length() == 1 => {
+      for key, _ in fields {
+        return Some(key)
       }
+      None
+    }
     _ => None
   }
 }
@@ -1305,7 +1299,7 @@ test "BundleSource JSON round trip" {
     found_by: [@app.StrategyId::okf_scan(), @app.StrategyId::legacy()],
   })
   let json = source.to_json()
-  assert_eq(json_kind_of(json), Some("bundle"))
+  assert_eq(union_wrapper_key(json), Some("Bundle"))
   let decoded : @app.WorkspaceSource = @json.from_json(
     @json.parse(json.stringify()),
   )
@@ -1336,19 +1330,19 @@ test "new SourceProblem cases JSON round trip" {
   let cases : Array[(@app.SourceProblem, String)] = [
     (
       InvalidBundleEntry(origin~, name="a", reason="path is not relative"),
-      "invalid_bundle_entry",
+      "InvalidBundleEntry",
     ),
     (
       InvalidDiscoverySetting(origin~, key="okf-scan", reason="not a boolean"),
-      "invalid_discovery_setting",
+      "InvalidDiscoverySetting",
     ),
     (
       DiscoveryLimitReached(strategy~, container=Workspace, limit=Folders(8192)),
-      "discovery_limit_reached",
+      "DiscoveryLimitReached",
     ),
     (
       DiscoveryLimitReached(strategy~, container=Workspace, limit=Depth(32)),
-      "discovery_limit_reached",
+      "DiscoveryLimitReached",
     ),
     (
       DiscoveryLimitReached(
@@ -1356,7 +1350,7 @@ test "new SourceProblem cases JSON round trip" {
         container=Workspace,
         limit=Names(64),
       ),
-      "discovery_limit_reached",
+      "DiscoveryLimitReached",
     ),
     (
       DiscoveryScopeUnreadable(
@@ -1364,13 +1358,13 @@ test "new SourceProblem cases JSON round trip" {
         container=Mount(@app.SourceId::SourceId("urn:mc:src:org-kb-33333333")),
         reason="denied",
       ),
-      "discovery_scope_unreadable",
+      "DiscoveryScopeUnreadable",
     ),
   ]
   for pair in cases {
-    let (problem, kind) = pair
+    let (problem, ctor) = pair
     let json = problem.to_json()
-    assert_eq(json_kind_of(json), Some(kind))
+    assert_eq(union_wrapper_key(json), Some(ctor))
     let decoded : @app.SourceProblem = @json.from_json(
       @json.parse(json.stringify()),
     )
@@ -1379,15 +1373,18 @@ test "new SourceProblem cases JSON round trip" {
 }
 
 ///|
-test "DiscoveryLimitReached JSON names the kind of the limit" {
+test "DiscoveryLimitReached JSON encodes limit in wrapper form" {
   let problem : @app.SourceProblem = DiscoveryLimitReached(
     strategy=@app.StrategyId::okf_scan(),
     container=Workspace,
     limit=Depth(32),
   )
-  guard problem.to_json() is Object(fields) else { fail("expected an object") }
-  assert_eq(fields.get("limit"), Some(Json::number(32.0)))
-  assert_eq(fields.get("limit_kind"), Some(Json::string("depth")))
+  assert_json(
+    problem, "{\"DiscoveryLimitReached\":{\"strategy\":\"okf-scan\",\"container\":\"Workspace\",\"limit\":{\"Depth\":32}}}",
+  )
+  assert_json(@app.DiscoveryLimit::Folders(8192), "{\"Folders\":8192}")
+  assert_json(@app.DiscoveryLimit::Depth(32), "{\"Depth\":32}")
+  assert_json(@app.DiscoveryLimit::Names(64), "{\"Names\":64}")
   let kinds = [@app.DiscoveryLimit::Folders(8192), Depth(32), Names(64)].map(limit => {
     limit.kind_name()
   })
@@ -1396,27 +1393,15 @@ test "DiscoveryLimitReached JSON names the kind of the limit" {
 }
 
 ///|
-test "DiscoveryLimitReached JSON without limit_kind does not decode" {
-  let json = @json.parse(
-    (
-      #|{"kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32}
-    ),
-  )
-  let decoded : Result[@app.SourceProblem, Error] = Ok(@json.from_json(json)) catch {
-    err => Err(err)
+test "DiscoveryLimitReached refuses legacy kind and limit_kind JSON" {
+  for
+    text in [
+      "{\"kind\":\"discovery_limit_reached\",\"strategy\":\"okf-scan\",\"container\":\"workspace\",\"limit\":32}",
+      "{\"kind\":\"discovery_limit_reached\",\"strategy\":\"okf-scan\",\"container\":{\"kind\":\"workspace\"},\"limit\":32,\"limit_kind\":\"depth\"}",
+      "{\"DiscoveryLimitReached\":{\"strategy\":\"okf-scan\",\"container\":\"Workspace\",\"limit\":{\"Files\":32}}}",
+    ] {
+    assert_true(refuses(text, (_ : @app.SourceProblem) => ()), msg=text)
   }
-  assert_true(decoded is Err(_))
-  let unknown = @json.parse(
-    (
-      #|{"kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"files"}
-    ),
-  )
-  let decoded_unknown : Result[@app.SourceProblem, Error] = Ok(
-    @json.from_json(unknown),
-  ) catch {
-    err => Err(err)
-  }
-  assert_true(decoded_unknown is Err(_))
 }
 
 ///|
@@ -1790,11 +1775,11 @@ test "UI layout config contracts round-trip JSON cleanly" {
     @json.parse(cfg.to_json().stringify()),
   )
   assert_eq(decoded_cfg, cfg)
-  // Legacy wire JSON without `panels` derives `panels.navigation` from `nav_panel`.
+  // Wire JSON without `panels` derives `panels.navigation` from `nav_panel`.
   let legacy_cfg : @app.WorkspaceUiConfig = @json.from_json(
     @json.parse(
       (
-        #|{"nav_panel":"right-secondary","source_kind":"user","scopes":[],"problems":[]}
+        #|{"nav_panel":"RightSecondary","source_kind":"UserFile","scopes":[],"problems":[]}
       ),
     ),
   )
@@ -3841,4 +3826,290 @@ test "read_rule_plan wire hardening: strict decimals, 1-based lines, TooLarge st
     new="\"bundles\":[{\"source\":\"\{b1}\",\"location\":\"design\",\"label\":\"design\",\"has_layer\":false},{\"source\":\"\{b1}\",\"location\":\"design\",\"label\":\"design\",\"has_layer\":false}]",
   )
   assert_true(refuses(dup_bundle, (_ : @app.WorkspaceRulePlan) => ()))
+}
+
+///|
+test "all migrated payload unions refuse legacy discriminator-tagged JSON" {
+  // workspace.mbt payload enums
+  assert_true(refuses("{\"kind\":\"unversioned\"}", (_ : @app.Position) => ()))
+  assert_true(
+    refuses(
+      "{\"kind\":\"on_line\",\"line\":\"main\",\"revision\":\"\{rev40}\"}",
+      (_ : @app.Position) => (),
+    ),
+  )
+  assert_true(
+    refuses("{\"kind\":\"store_missing\"}", (_ : @app.UnavailableReason) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"failed\",\"message\":\"boom\"}", (
+      _ : @app.UnavailableReason,
+    ) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"empty\"}", (_ : @app.ProjectWorkspaces) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"repository_only\"}", (_ : @app.AddedTarget) => ()),
+  )
+  // bundles.mbt payload enums
+  assert_true(refuses("{\"kind\":\"folder\"}", (_ : @app.BundleKind) => ()))
+  assert_true(
+    refuses("{\"kind\":\"okf\",\"version\":\"0.3\"}", (_ : @app.BundleKind) => {
+      ()
+    }),
+  )
+  assert_true(
+    refuses("{\"kind\":\"workspace\"}", (_ : @app.BundleContainer) => ()),
+  )
+  assert_true(refuses("{\"kind\":\"root\"}", (_ : @app.BundleLocation) => ()))
+  assert_true(
+    refuses("{\"kind\":\"available\"}", (_ : @app.BundleStatus) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"depth\",\"value\":32}", (_ : @app.DiscoveryLimit) => ()),
+  )
+  // sources.mbt payload enums
+  assert_true(
+    refuses("{\"kind\":\"workspace_root\"}", (_ : @app.InTreeLocation) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"available\"}", (_ : @app.InTreeStatus) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"missing\"}", (_ : @app.ResolvedMountStatus) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"escapes_workspace\"}", (_ : @app.MountRefusalReason) => {
+      ()
+    }),
+  )
+  assert_true(
+    refuses(
+      "{\"kind\":\"invalid_path\",\"error\":{\"text\":\"../a\",\"rule\":\"path_traversal\"}}",
+      (_ : @app.MountRefusalReason) => (),
+    ),
+  )
+  assert_true(
+    refuses("{\"kind\":\"resolved\",\"mount\":{}}", (_ : @app.MountedSource) => {
+      ()
+    }),
+  )
+  assert_true(
+    refuses("{\"kind\":\"in_tree\",\"source\":{}}", (_ : @app.WorkspaceSource) => {
+      ()
+    }),
+  )
+  assert_true(
+    refuses("{\"kind\":\"config_too_large\",\"origin\":\"/a\"}", (
+      _ : @app.SourceProblem,
+    ) => ()),
+  )
+  // intent.mbt payload enums
+  assert_true(
+    refuses("{\"kind\":\"proposal\"}", (_ : @app.WireArtifactRole) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"custom\",\"id\":\"notes\"}", (
+      _ : @app.WireArtifactRole,
+    ) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"archived\"}", (_ : @app.WireIntentStatus) => ()),
+  )
+  assert_true(
+    refuses("{\"kind\":\"blocked\",\"reason\":\"wait\"}", (
+      _ : @app.WireIntentStatus,
+    ) => ()),
+  )
+  // activity.mbt payload enum (legacy "state" discriminator)
+  assert_true(
+    refuses("{\"state\":\"silent\"}", (_ : @app.InstanceRuntimeState) => ()),
+  )
+  assert_true(
+    refuses("{\"state\":\"newer_format\",\"format\":2}", (
+      _ : @app.InstanceRuntimeState,
+    ) => ()),
+  )
+  assert_json(@app.InstanceRuntimeState::Silent, "\"Silent\"")
+  assert_json(@app.InstanceRuntimeState::NewerFormat(2), "{\"NewerFormat\":2}")
+}
+
+///|
+test "all migrated unit enums and suberrors round-trip and refuse legacy forms" {
+  // Unit enums: verify exact constructor string and refusal of legacy lower-case
+  assert_json(@app.BackendIdRule::FirstCharacter, "\"FirstCharacter\"")
+  assert_true(refuses("\"first_character\"", (_ : @app.BackendIdRule) => ()))
+  assert_json(@app.LineNameRule::WhitespaceOrControl, "\"WhitespaceOrControl\"")
+  assert_true(
+    refuses("\"whitespace_or_control\"", (_ : @app.LineNameRule) => ()),
+  )
+  assert_json(@app.RevisionIdRule::Length, "\"Length\"")
+  assert_true(refuses("\"length\"", (_ : @app.RevisionIdRule) => ()))
+  assert_json(@app.StrategyIdRule::InvalidDash, "\"InvalidDash\"")
+  assert_true(refuses("\"invalid_dash\"", (_ : @app.StrategyIdRule) => ()))
+  assert_json(@app.SourceNameRule::InvalidStart, "\"InvalidStart\"")
+  assert_true(refuses("\"invalid_start\"", (_ : @app.SourceNameRule) => ()))
+  assert_json(@app.OpenIdRule::Characters, "\"Characters\"")
+  assert_true(refuses("\"characters\"", (_ : @app.OpenIdRule) => ()))
+  assert_json(@app.TreePathRule::PathTraversal, "\"PathTraversal\"")
+  assert_true(refuses("\"path_traversal\"", (_ : @app.TreePathRule) => ()))
+  assert_json(@app.SourceRole::KnowledgeBase, "\"KnowledgeBase\"")
+  assert_true(refuses("\"knowledge-base\"", (_ : @app.SourceRole) => ()))
+  assert_json(@app.SourceAccess::ReadOnly, "\"ReadOnly\"")
+  assert_true(refuses("\"read-only\"", (_ : @app.SourceAccess) => ()))
+  assert_json(@app.TrustTier::ProjectMount, "\"ProjectMount\"")
+  assert_true(refuses("\"project_mount\"", (_ : @app.TrustTier) => ()))
+  assert_json(@app.WireRequirementDeltaKind::Added, "\"Added\"")
+  assert_true(refuses("\"added\"", (_ : @app.WireRequirementDeltaKind) => ()))
+  assert_json(@app.DictionaryTermKind::Concept, "\"Concept\"")
+  assert_true(refuses("\"concept\"", (_ : @app.DictionaryTermKind) => ()))
+  assert_json(@app.WireKnowledgeDocKind::RootIndex, "\"RootIndex\"")
+  assert_true(refuses("\"root_index\"", (_ : @app.WireKnowledgeDocKind) => ()))
+  assert_json(@app.WireKnowledgeTrustTier::HumanReviewed, "\"HumanReviewed\"")
+  assert_true(
+    refuses("\"human_reviewed\"", (_ : @app.WireKnowledgeTrustTier) => ()),
+  )
+  assert_json(@app.Addition::New, "\"New\"")
+  assert_true(refuses("\"new\"", (_ : @app.Addition) => ()))
+  assert_json(@app.Surface::Desktop, "\"Desktop\"")
+  assert_true(refuses("\"desktop\"", (_ : @app.Surface) => ()))
+  assert_json(@app.SingleLineRule::ControlCharacter, "\"ControlCharacter\"")
+  assert_true(refuses("\"control_character\"", (_ : @app.SingleLineRule) => ()))
+  assert_json(@app.UrnRule::Prefix, "\"Prefix\"")
+  assert_true(refuses("\"prefix\"", (_ : @app.UrnRule) => ()))
+  assert_json(@app.FolderState::Present, "\"Present\"")
+  assert_true(refuses("\"present\"", (_ : @app.FolderState) => ()))
+  assert_json(@app.InstanceNameRule::Length, "\"Length\"")
+  assert_true(refuses("\"length\"", (_ : @app.InstanceNameRule) => ()))
+  assert_json(@app.DiagnosticSource::RpcCommand, "\"RpcCommand\"")
+  assert_true(refuses("\"rpc_command\"", (_ : @app.DiagnosticSource) => ()))
+  assert_json(@app.DiagnosticSeverity::Warn, "\"Warn\"")
+  assert_true(refuses("\"warn\"", (_ : @app.DiagnosticSeverity) => ()))
+  assert_json(@app.ConfigFileScope::LocalOverride, "\"LocalOverride\"")
+  assert_true(refuses("\"local-override\"", (_ : @app.ConfigFileScope) => ()))
+  assert_json(@app.ConfigFileFormat::Toml, "\"Toml\"")
+  assert_true(refuses("\"toml\"", (_ : @app.ConfigFileFormat) => ()))
+  assert_json(@app.DockSlot::Navigation, "\"Navigation\"")
+  assert_true(refuses("\"navigation\"", (_ : @app.DockSlot) => ()))
+  assert_json(@app.NavPanelPlacement::RightSecondary, "\"RightSecondary\"")
+  assert_true(
+    refuses("\"right-secondary\"", (_ : @app.NavPanelPlacement) => ()),
+  )
+  assert_json(@app.UiConfigScope::LocalProject, "\"LocalProject\"")
+  assert_true(refuses("\"local-project\"", (_ : @app.UiConfigScope) => ()))
+  assert_json(@app.UiConfigSourceKind::Environment, "\"Environment\"")
+  assert_true(refuses("\"env\"", (_ : @app.UiConfigSourceKind) => ()))
+  // All 18 migrated suberrors: round-trip wrapper form and refuse derived arrays
+  assert_json(
+    @app.WorkspaceIdError::InvalidWorkspaceId(text="x", rule=Prefix),
+    "{\"InvalidWorkspaceId\":{\"text\":\"x\",\"rule\":\"Prefix\"}}",
+  )
+  assert_true(
+    refuses("[\"InvalidWorkspaceId\",{\"text\":\"x\",\"rule\":\"Prefix\"}]", (
+      _ : @app.WorkspaceIdError,
+    ) => ()),
+  )
+  assert_json(
+    @app.BackendIdError::InvalidBackendId(text="x", rule=Length),
+    "{\"InvalidBackendId\":{\"text\":\"x\",\"rule\":\"Length\"}}",
+  )
+  assert_true(
+    refuses("[\"InvalidBackendId\",{\"text\":\"x\",\"rule\":\"Length\"}]", (
+      _ : @app.BackendIdError,
+    ) => ()),
+  )
+  assert_json(
+    @app.WorkspaceNameError::InvalidWorkspaceName(text="", rule=Empty),
+    "{\"InvalidWorkspaceName\":{\"text\":\"\",\"rule\":\"Empty\"}}",
+  )
+  assert_true(
+    refuses("[\"InvalidWorkspaceName\",{\"text\":\"\",\"rule\":\"Empty\"}]", (
+      _ : @app.WorkspaceNameError,
+    ) => ()),
+  )
+  assert_json(
+    @app.LineNameError::InvalidLineName(text="", rule=Empty),
+    "{\"InvalidLineName\":{\"text\":\"\",\"rule\":\"Empty\"}}",
+  )
+  assert_true(
+    refuses("[\"InvalidLineName\",{\"text\":\"\",\"rule\":\"Empty\"}]", (
+      _ : @app.LineNameError,
+    ) => ()),
+  )
+  assert_json(
+    @app.RevisionIdError::InvalidRevisionId(text="bad", rule=Length),
+    "{\"InvalidRevisionId\":{\"text\":\"bad\",\"rule\":\"Length\"}}",
+  )
+  assert_true(
+    refuses("[\"InvalidRevisionId\",{\"text\":\"bad\",\"rule\":\"Length\"}]", (
+      _ : @app.RevisionIdError,
+    ) => ()),
+  )
+  assert_json(@app.WorkspaceSetError::NoWorkspace, "\"NoWorkspace\"")
+  assert_json(
+    @app.WorkspaceSetError::DuplicateWorkspace(main_ws_id()),
+    "{\"DuplicateWorkspace\":\"urn:mc:ws:payments-11223344\"}",
+  )
+  assert_json(
+    @app.WorkspaceSetError::DefaultNotMember(main_ws_id()),
+    "{\"DefaultNotMember\":\"urn:mc:ws:payments-11223344\"}",
+  )
+  assert_true(refuses("[\"NoWorkspace\"]", (_ : @app.WorkspaceSetError) => ()))
+  assert_json(
+    @app.ProjectTitleError::InvalidProjectTitle(text="", rule=Empty),
+    "{\"InvalidProjectTitle\":{\"text\":\"\",\"rule\":\"Empty\"}}",
+  )
+  assert_json(
+    @app.ProjectCaptionError::InvalidProjectCaption(text="", rule=Empty),
+    "{\"InvalidProjectCaption\":{\"text\":\"\",\"rule\":\"Empty\"}}",
+  )
+  assert_true(
+    refuses("[\"BelowZero\",\"-1\"]", (_ : @app.UnixMillisError) => ()),
+  )
+  assert_true(
+    refuses(
+      "[\"InvalidInstanceName\",{\"text\":\"4a\",\"rule\":\"FirstCharacter\"}]",
+      (_ : @app.InstanceNameError) => (),
+    ),
+  )
+  assert_true(
+    refuses("[\"InvalidProjectId\",{\"text\":\"0\",\"rule\":\"Prefix\"}]", (
+      _ : @app.ProjectIdError,
+    ) => ()),
+  )
+  assert_json(
+    @app.SourceIdError::InvalidSourceId(text="x", rule=Prefix),
+    "{\"InvalidSourceId\":{\"text\":\"x\",\"rule\":\"Prefix\"}}",
+  )
+  assert_json(
+    @app.SourceNameError::InvalidSourceName(text="", rule=Empty),
+    "{\"InvalidSourceName\":{\"text\":\"\",\"rule\":\"Empty\"}}",
+  )
+  assert_json(
+    @app.AdapterIdError::InvalidAdapterId(text="", rule=Length),
+    "{\"InvalidAdapterId\":{\"text\":\"\",\"rule\":\"Length\"}}",
+  )
+  assert_json(
+    @app.MountKindError::InvalidMountKind(text="", rule=Length),
+    "{\"InvalidMountKind\":{\"text\":\"\",\"rule\":\"Length\"}}",
+  )
+  assert_json(
+    @app.TreePathError::InvalidTreePath(text="../a", rule=PathTraversal),
+    "{\"InvalidTreePath\":{\"text\":\"../a\",\"rule\":\"PathTraversal\"}}",
+  )
+  assert_true(
+    refuses(
+      "[\"InvalidTreePath\",{\"text\":\"../a\",\"rule\":\"PathTraversal\"}]",
+      (_ : @app.TreePathError) => (),
+    ),
+  )
+  assert_json(
+    @app.ConfigOriginError::InvalidConfigOrigin(text="", rule=Empty),
+    "{\"InvalidConfigOrigin\":{\"text\":\"\",\"rule\":\"Empty\"}}",
+  )
+  assert_json(
+    @app.StrategyIdError::InvalidStrategyId(text="", rule=Empty),
+    "{\"InvalidStrategyId\":{\"text\":\"\",\"rule\":\"Empty\"}}",
+  )
 }

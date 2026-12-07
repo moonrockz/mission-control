@@ -39,8 +39,19 @@ pub fn WireKnowledgeDocKind::label(self : WireKnowledgeDocKind) -> String {
 }
 
 ///|
+fn WireKnowledgeDocKind::json_name(self : WireKnowledgeDocKind) -> String {
+  match self {
+    RootIndex => "RootIndex"
+    SubIndex => "SubIndex"
+    Concept => "Concept"
+    Log => "Log"
+    Document => "Document"
+  }
+}
+
+///|
 pub impl ToJson for WireKnowledgeDocKind with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -49,7 +60,7 @@ pub impl @json.FromJson for WireKnowledgeDocKind with fn from_json(json, path) {
     json,
     path,
     [RootIndex, SubIndex, Concept, Log, Document],
-    WireKnowledgeDocKind::wire_name,
+    WireKnowledgeDocKind::json_name,
   )
 }
 
@@ -88,8 +99,17 @@ pub fn WireKnowledgeTrustTier::label(self : WireKnowledgeTrustTier) -> String {
 }
 
 ///|
+fn WireKnowledgeTrustTier::json_name(self : WireKnowledgeTrustTier) -> String {
+  match self {
+    Unverified => "Unverified"
+    MachineConfirmed => "MachineConfirmed"
+    HumanReviewed => "HumanReviewed"
+  }
+}
+
+///|
 pub impl ToJson for WireKnowledgeTrustTier with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -98,7 +118,7 @@ pub impl @json.FromJson for WireKnowledgeTrustTier with fn from_json(json, path)
     json,
     path,
     [Unverified, MachineConfirmed, HumanReviewed],
-    WireKnowledgeTrustTier::wire_name,
+    WireKnowledgeTrustTier::json_name,
   )
 }
 

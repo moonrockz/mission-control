@@ -670,10 +670,10 @@ async test "no folder state is read while a call changes the list" {
         answer in [
           call("list_projects", Json::empty_object()),
           call("open_project", first_id),
-          call("show_project", { "project": first_id, "surface": "browser" }),
+          call("show_project", { "project": first_id, "surface": "Browser" }),
           call("remove_project", first_id),
         ] {
-        assert_false(answer.contains("missing"), msg=answer)
+        assert_false(answer.contains("Missing"), msg=answer)
       }
     })
     assert_true(reads > 0)

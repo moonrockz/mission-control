@@ -6,47 +6,26 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/mission-control-contracts",
-  "moonrockz/numerics",
 }
 
 // Values
-pub let add_comment : @proton_contract.Command[AddComment, WorkspaceComments]
-
 pub let add_dictionary_concept : @proton_contract.Command[AddDictionaryConcept, WorkspaceDictionary]
 
 pub let add_project : @proton_contract.Command[AddProject, AddedProject]
-
-pub let agent_cli_wire_version : String
-
-pub let agent_session_event : @proton_contract.Event[AgentSessionEvent]
 
 pub let app_info : @proton_contract.Command[@proton_contract.EmptyRequest, AppInfo]
 
 pub let app_stopping : @proton_contract.Event[Stopping]
 
-pub let apply_agent_proposal : @proton_contract.Command[ApplyAgentProposalRequest, ApplyAgentProposalReply]
-
-pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceComments]
-
-pub let cancel_agent_session : @proton_contract.Command[CancelAgentSessionRequest, CancelAgentSessionReply]
-
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
-pub let convert_notes_log : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
-
 pub let create_workspace : @proton_contract.Command[CreateWorkspace, WorkspaceMutation]
-
-pub fn decode_agent_cli_record(String) -> AgentCliRecord raise AgentCliStreamError
-
-pub fn decode_agent_cli_turn_stream(ArrayView[String]) -> Array[AgentCliRecord] raise AgentCliStreamError
 
 pub let default_diagnostic_capacity : Int32
 
 pub let delete_workspace : @proton_contract.Command[DeleteWorkspace, WorkspaceMutation]
 
 pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry]
-
-pub fn encode_agent_cli_record(AgentCliRecord) -> String
 
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
 
@@ -56,19 +35,11 @@ pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkReques
 
 pub let list_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ActivityMonitorSnapshot]
 
-pub let list_agent_actions : @proton_contract.Command[ListAgentActionsRequest, Array[AgentActionDescriptorDto]]
-
-pub let list_agent_providers : @proton_contract.Command[ListAgentProvidersRequest, Array[AgentProviderStatus]]
-
-pub let list_agent_sessions : @proton_contract.Command[ListAgentSessionsRequest, Array[AgentSessionSummaryDto]]
-
 pub let list_config_files : @proton_contract.Command[ListConfigFilesRequest, WorkspaceConfigFiles]
 
 pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
-
-pub let list_workspace_comments : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
 
 pub let list_workspace_dictionary : @proton_contract.Command[WorkspaceRef, WorkspaceDictionary]
 
@@ -82,8 +53,6 @@ pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
 
 pub let max_diagnostic_name_chars : Int32
 
-pub let max_rule_findings : Int32
-
 pub let open_project : @proton_contract.Command[ProjectId, Project]
 
 pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace]
@@ -91,16 +60,6 @@ pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace]
 pub let project_shown : @proton_contract.Event[ShownProject]
 
 pub let projects_changed : @proton_contract.Event[Array[Project]]
-
-pub let read_agent_session : @proton_contract.Command[ReadAgentSessionRequest, AgentSessionDetailDto]
-
-pub let read_document_text : @proton_contract.Command[ReadDocumentText, DocumentText]
-
-pub let read_resource_view : @proton_contract.Command[ReadResourceView, ResourceViewReply]
-
-pub let read_rule_plan : @proton_contract.Command[ReadRulePlan, WireRulePlanReply]
-
-pub let read_scorecard : @proton_contract.Command[ReadScorecardRequest, ScorecardReply]
 
 pub let remove_project : @proton_contract.Command[ProjectId, Project]
 
@@ -114,15 +73,9 @@ pub let save_ui_config : @proton_contract.Command[SaveUiConfigRequest, Workspace
 
 pub let save_workspace_workflow : @proton_contract.Command[SaveWorkspaceWorkflow, WorkspaceSdlc]
 
-pub let send_agent_turn : @proton_contract.Command[SendAgentTurnRequest, SendAgentTurnReply]
-
 pub let server_commands : ReadOnlyArray[String]
 
-pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceComments]
-
 pub let show_project : @proton_contract.Command[ShownProject, Project]
-
-pub let start_agent_session : @proton_contract.Command[StartAgentSessionRequest, StartAgentSessionReply]
 
 pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopping]
 
@@ -133,7 +86,7 @@ pub fn wire_name(String) -> String
 pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged]
 
 // Errors
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror AdapterIdError {
   InvalidAdapterId(text~ : String, rule~ : OpenIdRule)
 }
@@ -142,19 +95,10 @@ pub fn AdapterIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn AdapterIdError::not_equal(Self, Self) -> Bool
 pub fn AdapterIdError::to_json(Self) -> @json.Json
 pub fn AdapterIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AdapterIdError
+pub impl @json.ToJson for AdapterIdError
 
 #derive(Eq, @debug.Debug)
-pub(all) suberror AgentCliStreamError {
-  InvalidJsonLine(String)
-  UnsupportedWireVersion(String)
-  MalformedRecord(String)
-  IncompleteAgentStream(records_seen~ : Int32)
-}
-pub fn AgentCliStreamError::equal(Self, Self) -> Bool
-pub fn AgentCliStreamError::not_equal(Self, Self) -> Bool
-pub fn AgentCliStreamError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror BackendIdError {
   InvalidBackendId(text~ : String, rule~ : BackendIdRule)
 }
@@ -163,18 +107,10 @@ pub fn BackendIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn BackendIdError::not_equal(Self, Self) -> Bool
 pub fn BackendIdError::to_json(Self) -> @json.Json
 pub fn BackendIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BackendIdError
+pub impl @json.ToJson for BackendIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) suberror CommentIdError {
-  InvalidCommentId(text~ : String, rule~ : UrnRule)
-}
-pub fn CommentIdError::equal(Self, Self) -> Bool
-pub fn CommentIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn CommentIdError::not_equal(Self, Self) -> Bool
-pub fn CommentIdError::to_json(Self) -> @json.Json
-pub fn CommentIdError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ConfigOriginError {
   InvalidConfigOrigin(text~ : String, rule~ : SingleLineRule)
 }
@@ -183,6 +119,8 @@ pub fn ConfigOriginError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn ConfigOriginError::not_equal(Self, Self) -> Bool
 pub fn ConfigOriginError::to_json(Self) -> @json.Json
 pub fn ConfigOriginError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ConfigOriginError
+pub impl @json.ToJson for ConfigOriginError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror DiagnosticCapacityError {
@@ -218,7 +156,7 @@ pub fn DiagnosticNameError::equal(Self, Self) -> Bool
 pub fn DiagnosticNameError::not_equal(Self, Self) -> Bool
 pub fn DiagnosticNameError::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror InstanceNameError {
   InvalidInstanceName(text~ : String, rule~ : InstanceNameRule)
 }
@@ -227,8 +165,10 @@ pub fn InstanceNameError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn InstanceNameError::not_equal(Self, Self) -> Bool
 pub fn InstanceNameError::to_json(Self) -> @json.Json
 pub fn InstanceNameError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for InstanceNameError
+pub impl @json.ToJson for InstanceNameError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror LineNameError {
   InvalidLineName(text~ : String, rule~ : LineNameRule)
 }
@@ -237,8 +177,10 @@ pub fn LineNameError::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn LineNameError::not_equal(Self, Self) -> Bool
 pub fn LineNameError::to_json(Self) -> @json.Json
 pub fn LineNameError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LineNameError
+pub impl @json.ToJson for LineNameError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror MountKindError {
   InvalidMountKind(text~ : String, rule~ : OpenIdRule)
 }
@@ -247,8 +189,10 @@ pub fn MountKindError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn MountKindError::not_equal(Self, Self) -> Bool
 pub fn MountKindError::to_json(Self) -> @json.Json
 pub fn MountKindError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MountKindError
+pub impl @json.ToJson for MountKindError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProjectCaptionError {
   InvalidProjectCaption(text~ : String, rule~ : SingleLineRule)
 }
@@ -257,8 +201,10 @@ pub fn ProjectCaptionError::from_json(@json.Json, @json.DecodeContext) -> Self r
 pub fn ProjectCaptionError::not_equal(Self, Self) -> Bool
 pub fn ProjectCaptionError::to_json(Self) -> @json.Json
 pub fn ProjectCaptionError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProjectCaptionError
+pub impl @json.ToJson for ProjectCaptionError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProjectIdError {
   InvalidProjectId(text~ : String, rule~ : UrnRule)
 }
@@ -267,8 +213,10 @@ pub fn ProjectIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn ProjectIdError::not_equal(Self, Self) -> Bool
 pub fn ProjectIdError::to_json(Self) -> @json.Json
 pub fn ProjectIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProjectIdError
+pub impl @json.ToJson for ProjectIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProjectTitleError {
   InvalidProjectTitle(text~ : String, rule~ : SingleLineRule)
 }
@@ -277,18 +225,10 @@ pub fn ProjectTitleError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn ProjectTitleError::not_equal(Self, Self) -> Bool
 pub fn ProjectTitleError::to_json(Self) -> @json.Json
 pub fn ProjectTitleError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProjectTitleError
+pub impl @json.ToJson for ProjectTitleError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) suberror ResourceIdError {
-  InvalidResourceId(text~ : String, rule~ : UrnRule)
-}
-pub fn ResourceIdError::equal(Self, Self) -> Bool
-pub fn ResourceIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ResourceIdError::not_equal(Self, Self) -> Bool
-pub fn ResourceIdError::to_json(Self) -> @json.Json
-pub fn ResourceIdError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror RevisionIdError {
   InvalidRevisionId(text~ : String, rule~ : RevisionIdRule)
 }
@@ -297,8 +237,10 @@ pub fn RevisionIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn RevisionIdError::not_equal(Self, Self) -> Bool
 pub fn RevisionIdError::to_json(Self) -> @json.Json
 pub fn RevisionIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RevisionIdError
+pub impl @json.ToJson for RevisionIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror SourceIdError {
   InvalidSourceId(text~ : String, rule~ : UrnRule)
 }
@@ -307,8 +249,10 @@ pub fn SourceIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn SourceIdError::not_equal(Self, Self) -> Bool
 pub fn SourceIdError::to_json(Self) -> @json.Json
 pub fn SourceIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SourceIdError
+pub impl @json.ToJson for SourceIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror SourceNameError {
   InvalidSourceName(text~ : String, rule~ : SourceNameRule)
 }
@@ -317,8 +261,10 @@ pub fn SourceNameError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn SourceNameError::not_equal(Self, Self) -> Bool
 pub fn SourceNameError::to_json(Self) -> @json.Json
 pub fn SourceNameError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SourceNameError
+pub impl @json.ToJson for SourceNameError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror StrategyIdError {
   InvalidStrategyId(text~ : String, rule~ : StrategyIdRule)
 }
@@ -327,8 +273,10 @@ pub fn StrategyIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn StrategyIdError::not_equal(Self, Self) -> Bool
 pub fn StrategyIdError::to_json(Self) -> @json.Json
 pub fn StrategyIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for StrategyIdError
+pub impl @json.ToJson for StrategyIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror TreePathError {
   InvalidTreePath(text~ : String, rule~ : TreePathRule)
 }
@@ -337,8 +285,10 @@ pub fn TreePathError::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn TreePathError::not_equal(Self, Self) -> Bool
 pub fn TreePathError::to_json(Self) -> @json.Json
 pub fn TreePathError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for TreePathError
+pub impl @json.ToJson for TreePathError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror UnixMillisError {
   BelowZero(Int64)
 }
@@ -347,6 +297,8 @@ pub fn UnixMillisError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn UnixMillisError::not_equal(Self, Self) -> Bool
 pub fn UnixMillisError::to_json(Self) -> @json.Json
 pub fn UnixMillisError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for UnixMillisError
+pub impl @json.ToJson for UnixMillisError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ViewCountError {
@@ -356,7 +308,7 @@ pub fn ViewCountError::equal(Self, Self) -> Bool
 pub fn ViewCountError::not_equal(Self, Self) -> Bool
 pub fn ViewCountError::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror WorkspaceIdError {
   InvalidWorkspaceId(text~ : String, rule~ : UrnRule)
 }
@@ -365,8 +317,10 @@ pub fn WorkspaceIdError::from_json(@json.Json, @json.DecodeContext) -> Self rais
 pub fn WorkspaceIdError::not_equal(Self, Self) -> Bool
 pub fn WorkspaceIdError::to_json(Self) -> @json.Json
 pub fn WorkspaceIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceIdError
+pub impl @json.ToJson for WorkspaceIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror WorkspaceNameError {
   InvalidWorkspaceName(text~ : String, rule~ : SingleLineRule)
 }
@@ -375,8 +329,10 @@ pub fn WorkspaceNameError::from_json(@json.Json, @json.DecodeContext) -> Self ra
 pub fn WorkspaceNameError::not_equal(Self, Self) -> Bool
 pub fn WorkspaceNameError::to_json(Self) -> @json.Json
 pub fn WorkspaceNameError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceNameError
+pub impl @json.ToJson for WorkspaceNameError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror WorkspaceSetError {
   NoWorkspace
   DuplicateWorkspace(WorkspaceId)
@@ -387,6 +343,8 @@ pub fn WorkspaceSetError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn WorkspaceSetError::not_equal(Self, Self) -> Bool
 pub fn WorkspaceSetError::to_json(Self) -> @json.Json
 pub fn WorkspaceSetError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceSetError
+pub impl @json.ToJson for WorkspaceSetError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -425,18 +383,6 @@ pub fn AdapterId::to_string(Self) -> String
 pub impl Show for AdapterId
 pub impl @json.FromJson for AdapterId
 pub impl @json.ToJson for AdapterId
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct AddComment {
-  workspace : WorkspaceRef
-  target : CommentTarget
-  text : String
-}
-pub fn AddComment::equal(Self, Self) -> Bool
-pub fn AddComment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AddComment::not_equal(Self, Self) -> Bool
-pub fn AddComment::to_json(Self) -> @json.Json
-pub fn AddComment::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AddDictionaryConcept {
@@ -504,458 +450,6 @@ pub fn Addition::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Addition
 pub impl @json.ToJson for Addition
 
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentActionDescriptorDto {
-  id : String
-  display_name : String
-  description : String
-  supported_targets : Array[AgentActionTargetKindDto]
-  default_mutation_policy : AgentMutationPolicyDto
-}
-pub fn AgentActionDescriptorDto::equal(Self, Self) -> Bool
-pub fn AgentActionDescriptorDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentActionDescriptorDto::not_equal(Self, Self) -> Bool
-pub fn AgentActionDescriptorDto::to_json(Self) -> @json.Json
-pub fn AgentActionDescriptorDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentActionDescriptorDto
-pub impl @json.ToJson for AgentActionDescriptorDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentActionTargetDto {
-  WorkspaceTarget(workspace_id~ : String)
-  DocumentPath(workspace_id~ : String, path~ : String)
-  ResourceTarget(workspace_id~ : String, resource_id~ : String)
-  PartRange(workspace_id~ : String, path~ : String, part_id~ : String)
-  FindingRef(workspace_id~ : String, document_path~ : String, document_fingerprint~ : String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32)
-  DictionaryTarget(workspace_id~ : String, graph_id~ : String?)
-  RulePackTarget(workspace_id~ : String, pack_path~ : String)
-}
-pub fn AgentActionTargetDto::equal(Self, Self) -> Bool
-pub fn AgentActionTargetDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentActionTargetDto::not_equal(Self, Self) -> Bool
-pub fn AgentActionTargetDto::to_json(Self) -> @json.Json
-pub fn AgentActionTargetDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentActionTargetDto
-pub impl @json.ToJson for AgentActionTargetDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentActionTargetKindDto {
-  WorkspaceKind
-  DocumentPathKind
-  ResourceIdKind
-  PartRangeKind
-  FindingRefKind
-  DictionaryTargetKind
-  RulePackTargetKind
-}
-pub fn AgentActionTargetKindDto::equal(Self, Self) -> Bool
-pub fn AgentActionTargetKindDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentActionTargetKindDto::not_equal(Self, Self) -> Bool
-pub fn AgentActionTargetKindDto::to_json(Self) -> @json.Json
-pub fn AgentActionTargetKindDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentActionTargetKindDto
-pub impl @json.ToJson for AgentActionTargetKindDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentCliRecord {
-  AgentProviderRecord(AgentProviderStatus)
-  AgentActionRecord(AgentActionDescriptorDto)
-  AgentSessionRecord(AgentSessionSummaryDto)
-  AgentEventRecord(AgentSessionEvent)
-  AgentTurnResultRecord(session_id~ : String, turn_id~ : String, status~ : AgentTurnTerminalStatusDto, usage~ : AgentUsageDto?)
-  AgentProposalApplyRecord(ApplyAgentProposalReply)
-  AgentErrorRecord(code~ : String, message~ : String)
-  UnknownAgentRecord(record_type~ : String, raw~ : @json.Json)
-}
-pub fn AgentCliRecord::equal(Self, Self) -> Bool
-pub fn AgentCliRecord::not_equal(Self, Self) -> Bool
-pub fn AgentCliRecord::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentMutationPolicyDto {
-  ReadOnly
-  WorkspaceWrite
-  IsolatedWorktree
-}
-pub fn AgentMutationPolicyDto::equal(Self, Self) -> Bool
-pub fn AgentMutationPolicyDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentMutationPolicyDto::not_equal(Self, Self) -> Bool
-pub fn AgentMutationPolicyDto::to_json(Self) -> @json.Json
-pub fn AgentMutationPolicyDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentMutationPolicyDto
-pub impl @json.ToJson for AgentMutationPolicyDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentProjectedTurnStatusDto {
-  Active
-  Cancelling
-  Completed
-  Failed(reason~ : String)
-  Cancelled
-  Interrupted(reason~ : String)
-}
-pub fn AgentProjectedTurnStatusDto::equal(Self, Self) -> Bool
-pub fn AgentProjectedTurnStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentProjectedTurnStatusDto::not_equal(Self, Self) -> Bool
-pub fn AgentProjectedTurnStatusDto::to_json(Self) -> @json.Json
-pub fn AgentProjectedTurnStatusDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentProjectedTurnStatusDto
-pub impl @json.ToJson for AgentProjectedTurnStatusDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentProposalDto {
-  proposal_id : String
-  turn_id : String
-  target_path : String
-  base_fingerprint : String?
-  content_digest : String
-  summary : String
-  proposed_content : String
-  admission : ProposalAdmissionStateDto
-}
-pub fn AgentProposalDto::equal(Self, Self) -> Bool
-pub fn AgentProposalDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentProposalDto::not_equal(Self, Self) -> Bool
-pub fn AgentProposalDto::to_json(Self) -> @json.Json
-pub fn AgentProposalDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentProposalDto
-pub impl @json.ToJson for AgentProposalDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentProviderAvailabilityDto {
-  Available(version~ : String)
-  NotFound
-  Disabled
-  Unusable(reason~ : String)
-}
-pub fn AgentProviderAvailabilityDto::equal(Self, Self) -> Bool
-pub fn AgentProviderAvailabilityDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentProviderAvailabilityDto::not_equal(Self, Self) -> Bool
-pub fn AgentProviderAvailabilityDto::to_json(Self) -> @json.Json
-pub fn AgentProviderAvailabilityDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentProviderAvailabilityDto
-pub impl @json.ToJson for AgentProviderAvailabilityDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentProviderCapabilitiesDto {
-  stream_granularity : AgentStreamGranularityDto
-  can_resume : Bool
-  structured_output : Bool
-  allowed_mutations : Array[AgentMutationPolicyDto]
-}
-pub fn AgentProviderCapabilitiesDto::equal(Self, Self) -> Bool
-pub fn AgentProviderCapabilitiesDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentProviderCapabilitiesDto::not_equal(Self, Self) -> Bool
-pub fn AgentProviderCapabilitiesDto::to_json(Self) -> @json.Json
-pub fn AgentProviderCapabilitiesDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentProviderCapabilitiesDto
-pub impl @json.ToJson for AgentProviderCapabilitiesDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentProviderStatus {
-  id : String
-  display_name : String
-  availability : AgentProviderAvailabilityDto
-  declared_capabilities : AgentProviderCapabilitiesDto
-  effective_allowed_mutations : Array[AgentMutationPolicyDto]
-  is_default : Bool
-  is_preferred : Bool
-}
-pub fn AgentProviderStatus::equal(Self, Self) -> Bool
-pub fn AgentProviderStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentProviderStatus::not_equal(Self, Self) -> Bool
-pub fn AgentProviderStatus::to_json(Self) -> @json.Json
-pub fn AgentProviderStatus::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentProviderStatus
-pub impl @json.ToJson for AgentProviderStatus
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentScoreDeltaDto {
-  before : String
-  after : String
-  delta : String
-  resolved_findings : Int32
-  new_findings : Int32
-}
-pub fn AgentScoreDeltaDto::equal(Self, Self) -> Bool
-pub fn AgentScoreDeltaDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentScoreDeltaDto::not_equal(Self, Self) -> Bool
-pub fn AgentScoreDeltaDto::to_json(Self) -> @json.Json
-pub fn AgentScoreDeltaDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentScoreDeltaDto
-pub impl @json.ToJson for AgentScoreDeltaDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentSessionDetailDto {
-  summary : AgentSessionSummaryDto
-  turns : Array[AgentTurnViewDto]
-  last_committed_sequence : Int64
-  events : Array[AgentSessionEvent]
-}
-pub fn AgentSessionDetailDto::equal(Self, Self) -> Bool
-pub fn AgentSessionDetailDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentSessionDetailDto::not_equal(Self, Self) -> Bool
-pub fn AgentSessionDetailDto::to_json(Self) -> @json.Json
-pub fn AgentSessionDetailDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentSessionDetailDto
-pub impl @json.ToJson for AgentSessionDetailDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentSessionEvent {
-  session_id : String
-  sequence : Int64
-  turn_id : String?
-  payload : AgentSessionEventPayload
-}
-pub fn AgentSessionEvent::equal(Self, Self) -> Bool
-pub fn AgentSessionEvent::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentSessionEvent::not_equal(Self, Self) -> Bool
-pub fn AgentSessionEvent::to_json(Self) -> @json.Json
-pub fn AgentSessionEvent::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentSessionEvent
-pub impl @json.ToJson for AgentSessionEvent
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentSessionEventPayload {
-  SessionStarted(provider_id~ : String, mutation_policy~ : AgentMutationPolicyDto, action_id~ : String, workspace_id~ : String)
-  TurnSubmitted(turn_id~ : String, prompt~ : String)
-  TextDelta(turn_id~ : String, text~ : String)
-  ReasoningDelta(turn_id~ : String, text~ : String)
-  ToolActivity(turn_id~ : String, name~ : String, status~ : AgentToolActivityStatusDto, detail~ : String)
-  ExternalHandleCaptured(turn_id~ : String, handle~ : String)
-  WorktreeBound(turn_id~ : String, checkout_root~ : String, base_workspace~ : String)
-  TurnCompleted(turn_id~ : String, answer~ : String, structured_output~ : @json.Json?, usage~ : AgentUsageDto?)
-  TurnFailed(turn_id~ : String, reason~ : String, usage~ : AgentUsageDto?)
-  CancelRequested(turn_id~ : String)
-  TurnCancelled(turn_id~ : String, usage~ : AgentUsageDto?)
-  TurnInterrupted(turn_id~ : String, reason~ : String, usage~ : AgentUsageDto?)
-  ProposalRecorded(turn_id~ : String, proposal~ : AgentProposalDto)
-  VerificationAttached(turn_id~ : String, proposal_id~ : String?, report~ : AgentVerificationReportDto, admission~ : ProposalAdmissionStateDto?)
-  ProposalApplyStarted(turn_id~ : String, proposal_id~ : String, target_path~ : String, content_digest~ : String)
-  ProposalApplied(turn_id~ : String, proposal_id~ : String, applied_fingerprint~ : String)
-  SessionClosed
-}
-pub fn AgentSessionEventPayload::equal(Self, Self) -> Bool
-pub fn AgentSessionEventPayload::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentSessionEventPayload::not_equal(Self, Self) -> Bool
-pub fn AgentSessionEventPayload::to_json(Self) -> @json.Json
-pub fn AgentSessionEventPayload::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentSessionEventPayload
-pub impl @json.ToJson for AgentSessionEventPayload
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentSessionStatusDto {
-  Uninitialized
-  Ready
-  Running
-  Cancelling
-  Failed
-  Closed
-}
-pub fn AgentSessionStatusDto::equal(Self, Self) -> Bool
-pub fn AgentSessionStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentSessionStatusDto::not_equal(Self, Self) -> Bool
-pub fn AgentSessionStatusDto::to_json(Self) -> @json.Json
-pub fn AgentSessionStatusDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentSessionStatusDto
-pub impl @json.ToJson for AgentSessionStatusDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentSessionSummaryDto {
-  session_id : String
-  provider_id : String
-  status : AgentSessionStatusDto
-  mutation_policy : AgentMutationPolicyDto
-  action_id : String
-  workspace_id : String
-  turn_count : Int32
-  active_turn_id : String?
-  external_handle : String?
-  total_usage : AgentUsageDto
-  last_committed_sequence : Int64
-}
-pub fn AgentSessionSummaryDto::equal(Self, Self) -> Bool
-pub fn AgentSessionSummaryDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentSessionSummaryDto::not_equal(Self, Self) -> Bool
-pub fn AgentSessionSummaryDto::to_json(Self) -> @json.Json
-pub fn AgentSessionSummaryDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentSessionSummaryDto
-pub impl @json.ToJson for AgentSessionSummaryDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentStreamGranularityDto {
-  TokenDeltas
-  ItemUpdates
-  CompletedOnly
-}
-pub fn AgentStreamGranularityDto::equal(Self, Self) -> Bool
-pub fn AgentStreamGranularityDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentStreamGranularityDto::not_equal(Self, Self) -> Bool
-pub fn AgentStreamGranularityDto::to_json(Self) -> @json.Json
-pub fn AgentStreamGranularityDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentStreamGranularityDto
-pub impl @json.ToJson for AgentStreamGranularityDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentToolActivityDto {
-  name : String
-  status : AgentToolActivityStatusDto
-  detail : String
-}
-pub fn AgentToolActivityDto::equal(Self, Self) -> Bool
-pub fn AgentToolActivityDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentToolActivityDto::not_equal(Self, Self) -> Bool
-pub fn AgentToolActivityDto::to_json(Self) -> @json.Json
-pub fn AgentToolActivityDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentToolActivityDto
-pub impl @json.ToJson for AgentToolActivityDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentToolActivityStatusDto {
-  Started
-  Invoked
-  InProgress
-  Updated
-  Completed
-  Failed
-}
-pub fn AgentToolActivityStatusDto::equal(Self, Self) -> Bool
-pub fn AgentToolActivityStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentToolActivityStatusDto::not_equal(Self, Self) -> Bool
-pub fn AgentToolActivityStatusDto::to_json(Self) -> @json.Json
-pub fn AgentToolActivityStatusDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentToolActivityStatusDto
-pub impl @json.ToJson for AgentToolActivityStatusDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentTurnTerminalStatusDto {
-  Completed
-  Failed(reason~ : String)
-  Cancelled
-  Interrupted(reason~ : String)
-}
-pub fn AgentTurnTerminalStatusDto::equal(Self, Self) -> Bool
-pub fn AgentTurnTerminalStatusDto::exit_code(Self) -> Int32
-pub fn AgentTurnTerminalStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentTurnTerminalStatusDto::not_equal(Self, Self) -> Bool
-pub fn AgentTurnTerminalStatusDto::to_json(Self) -> @json.Json
-pub fn AgentTurnTerminalStatusDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentTurnTerminalStatusDto
-pub impl @json.ToJson for AgentTurnTerminalStatusDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentTurnViewDto {
-  turn_id : String
-  prompt : String
-  status : AgentProjectedTurnStatusDto
-  streamed_text : String
-  reasoning_text : String
-  answer : String
-  structured_output : @json.Json?
-  tool_activities : Array[AgentToolActivityDto]
-  usage : AgentUsageDto?
-  proposals : Array[AgentProposalDto]
-  verification : AgentVerificationReportDto?
-}
-pub fn AgentTurnViewDto::equal(Self, Self) -> Bool
-pub fn AgentTurnViewDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentTurnViewDto::not_equal(Self, Self) -> Bool
-pub fn AgentTurnViewDto::to_json(Self) -> @json.Json
-pub fn AgentTurnViewDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentTurnViewDto
-pub impl @json.ToJson for AgentTurnViewDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentUsageDto {
-  input_tokens : Int64
-  cached_input_tokens : Int64
-  output_tokens : Int64
-  cost_usd : @numerics.Decimal?
-  note : AgentUsageNoteDto?
-}
-pub fn AgentUsageDto::equal(Self, Self) -> Bool
-pub fn AgentUsageDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentUsageDto::not_equal(Self, Self) -> Bool
-pub fn AgentUsageDto::to_json(Self) -> @json.Json
-pub fn AgentUsageDto::to_repr(Self) -> @debug.Repr
-pub fn AgentUsageDto::zero() -> Self
-pub impl @json.FromJson for AgentUsageDto
-pub impl @json.ToJson for AgentUsageDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentUsageNoteDto {
-  BaselineReset
-  DecimalPrecisionExceeded
-  ProviderNote(message~ : String)
-}
-pub fn AgentUsageNoteDto::equal(Self, Self) -> Bool
-pub fn AgentUsageNoteDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentUsageNoteDto::not_equal(Self, Self) -> Bool
-pub fn AgentUsageNoteDto::to_json(Self) -> @json.Json
-pub fn AgentUsageNoteDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentUsageNoteDto
-pub impl @json.ToJson for AgentUsageNoteDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentVerificationCheckDto {
-  id : String
-  domain : AgentVerificationDomainDto
-  status : AgentVerificationStatusDto
-  message : String
-  path : String?
-}
-pub fn AgentVerificationCheckDto::equal(Self, Self) -> Bool
-pub fn AgentVerificationCheckDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentVerificationCheckDto::not_equal(Self, Self) -> Bool
-pub fn AgentVerificationCheckDto::to_json(Self) -> @json.Json
-pub fn AgentVerificationCheckDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentVerificationCheckDto
-pub impl @json.ToJson for AgentVerificationCheckDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentVerificationDomainDto {
-  Okf
-  Ears
-  Rdf
-  Rego
-  Rubric
-}
-pub fn AgentVerificationDomainDto::equal(Self, Self) -> Bool
-pub fn AgentVerificationDomainDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentVerificationDomainDto::not_equal(Self, Self) -> Bool
-pub fn AgentVerificationDomainDto::to_json(Self) -> @json.Json
-pub fn AgentVerificationDomainDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentVerificationDomainDto
-pub impl @json.ToJson for AgentVerificationDomainDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct AgentVerificationReportDto {
-  status : AgentVerificationStatusDto
-  checks : Array[AgentVerificationCheckDto]
-  score_delta : AgentScoreDeltaDto?
-}
-pub fn AgentVerificationReportDto::equal(Self, Self) -> Bool
-pub fn AgentVerificationReportDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentVerificationReportDto::not_equal(Self, Self) -> Bool
-pub fn AgentVerificationReportDto::to_json(Self) -> @json.Json
-pub fn AgentVerificationReportDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentVerificationReportDto
-pub impl @json.ToJson for AgentVerificationReportDto
-
-#derive(Eq, @debug.Debug)
-pub(all) enum AgentVerificationStatusDto {
-  Passed
-  PassedWithWarnings
-  Failed
-}
-pub fn AgentVerificationStatusDto::equal(Self, Self) -> Bool
-pub fn AgentVerificationStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AgentVerificationStatusDto::not_equal(Self, Self) -> Bool
-pub fn AgentVerificationStatusDto::to_json(Self) -> @json.Json
-pub fn AgentVerificationStatusDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for AgentVerificationStatusDto
-pub impl @json.ToJson for AgentVerificationStatusDto
-
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct AppInfo {
   instance : InstanceName
@@ -966,51 +460,6 @@ pub fn AppInfo::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.J
 pub fn AppInfo::not_equal(Self, Self) -> Bool
 pub fn AppInfo::to_json(Self) -> @json.Json
 pub fn AppInfo::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ApplyAgentProposalReply {
-  Applied(session_id~ : String, turn_id~ : String, proposal_id~ : String, target_path~ : String, applied_fingerprint~ : String)
-  StaleConflict(target_path~ : String, expected_fingerprint~ : String?, current_fingerprint~ : String?, reason~ : String)
-  BlockedByVerification(proposal_id~ : String, reason~ : String)
-  AlreadyApplied(proposal_id~ : String, target_path~ : String)
-  NotFound(reason~ : String)
-  OutOfScope(target_path~ : String, reason~ : String)
-  ApplyFailed(reason~ : String)
-}
-pub fn ApplyAgentProposalReply::equal(Self, Self) -> Bool
-pub fn ApplyAgentProposalReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ApplyAgentProposalReply::not_equal(Self, Self) -> Bool
-pub fn ApplyAgentProposalReply::to_json(Self) -> @json.Json
-pub fn ApplyAgentProposalReply::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ApplyAgentProposalReply
-pub impl @json.ToJson for ApplyAgentProposalReply
-
-#derive(Eq, @debug.Debug)
-pub(all) struct ApplyAgentProposalRequest {
-  session_id : String
-  turn_id : String
-  proposal_id : String
-  expected_fingerprint : String?
-}
-pub fn ApplyAgentProposalRequest::equal(Self, Self) -> Bool
-pub fn ApplyAgentProposalRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ApplyAgentProposalRequest::not_equal(Self, Self) -> Bool
-pub fn ApplyAgentProposalRequest::to_json(Self) -> @json.Json
-pub fn ApplyAgentProposalRequest::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ApplyAgentProposalRequest
-pub impl @json.ToJson for ApplyAgentProposalRequest
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct AttachResource {
-  workspace : WorkspaceRef
-  resource : ResourceId
-  path : String
-}
-pub fn AttachResource::equal(Self, Self) -> Bool
-pub fn AttachResource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AttachResource::not_equal(Self, Self) -> Bool
-pub fn AttachResource::to_json(Self) -> @json.Json
-pub fn AttachResource::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type BackendId
@@ -1123,32 +572,6 @@ pub fn BundleStatus::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for BundleStatus
 pub impl @json.ToJson for BundleStatus
 
-#derive(Eq, @debug.Debug)
-pub(all) struct CancelAgentSessionReply {
-  session_id : String
-  turn_id : String?
-  status : AgentSessionStatusDto
-}
-pub fn CancelAgentSessionReply::equal(Self, Self) -> Bool
-pub fn CancelAgentSessionReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn CancelAgentSessionReply::not_equal(Self, Self) -> Bool
-pub fn CancelAgentSessionReply::to_json(Self) -> @json.Json
-pub fn CancelAgentSessionReply::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for CancelAgentSessionReply
-pub impl @json.ToJson for CancelAgentSessionReply
-
-#derive(Eq, @debug.Debug)
-pub(all) struct CancelAgentSessionRequest {
-  session_id : String
-}
-pub fn CancelAgentSessionRequest::equal(Self, Self) -> Bool
-pub fn CancelAgentSessionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn CancelAgentSessionRequest::not_equal(Self, Self) -> Bool
-pub fn CancelAgentSessionRequest::to_json(Self) -> @json.Json
-pub fn CancelAgentSessionRequest::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for CancelAgentSessionRequest
-pub impl @json.ToJson for CancelAgentSessionRequest
-
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ChosenFolder {
   path : String?
@@ -1159,41 +582,6 @@ pub fn ChosenFolder::not_equal(Self, Self) -> Bool
 pub fn ChosenFolder::to_json(Self) -> @json.Json
 pub fn ChosenFolder::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ChosenFolder
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-type CommentId
-pub fn CommentId::CommentId(String) -> Self raise CommentIdError
-pub fn CommentId::compare(Self, Self) -> Int32
-pub fn CommentId::equal(Self, Self) -> Bool
-pub fn CommentId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn CommentId::hash(Self) -> Int32
-pub fn CommentId::hash_combine(Self, Hasher) -> Unit
-pub fn CommentId::not_equal(Self, Self) -> Bool
-pub fn CommentId::op_ge(Self, Self) -> Bool
-pub fn CommentId::op_gt(Self, Self) -> Bool
-pub fn CommentId::op_le(Self, Self) -> Bool
-pub fn CommentId::op_lt(Self, Self) -> Bool
-pub fn CommentId::output(Self, &Logger) -> Unit
-pub fn CommentId::to_json(Self) -> @json.Json
-pub fn CommentId::to_repr(Self) -> @debug.Repr
-pub fn CommentId::to_string(Self) -> String
-pub impl Show for CommentId
-pub impl @json.FromJson for CommentId
-pub impl @json.ToJson for CommentId
-
-#derive(Eq, @debug.Debug)
-pub(all) enum CommentTarget {
-  Document(path~ : String)
-  Range(path~ : String, start~ : Int32, end~ : Int32, exact~ : String)
-  Reply(comment~ : CommentId)
-}
-pub fn CommentTarget::equal(Self, Self) -> Bool
-pub fn CommentTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn CommentTarget::not_equal(Self, Self) -> Bool
-pub fn CommentTarget::to_json(Self) -> @json.Json
-pub fn CommentTarget::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for CommentTarget
-pub impl @json.ToJson for CommentTarget
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ConfigFileEntry {
@@ -1475,11 +863,15 @@ pub(all) enum DiscoveryLimit {
   Names(Int32)
 }
 pub fn DiscoveryLimit::equal(Self, Self) -> Bool
+pub fn DiscoveryLimit::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn DiscoveryLimit::kind_name(Self) -> String
 pub fn DiscoveryLimit::not_equal(Self, Self) -> Bool
 pub fn DiscoveryLimit::of_kind(String, Int32) -> Self?
+pub fn DiscoveryLimit::to_json(Self) -> @json.Json
 pub fn DiscoveryLimit::to_repr(Self) -> @debug.Repr
 pub fn DiscoveryLimit::value(Self) -> Int32
+pub impl @json.FromJson for DiscoveryLimit
+pub impl @json.ToJson for DiscoveryLimit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DockSlot {
@@ -1501,17 +893,6 @@ pub fn DockSlot::to_repr(Self) -> @debug.Repr
 pub fn DockSlot::wire_name(Self) -> String
 pub impl @json.FromJson for DockSlot
 pub impl @json.ToJson for DockSlot
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct DocumentText {
-  text : String
-  fingerprint : String
-}
-pub fn DocumentText::equal(Self, Self) -> Bool
-pub fn DocumentText::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn DocumentText::not_equal(Self, Self) -> Bool
-pub fn DocumentText::to_json(Self) -> @json.Json
-pub fn DocumentText::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FolderState {
@@ -1671,42 +1052,6 @@ pub impl @json.FromJson for LineNameRule
 pub impl @json.ToJson for LineNameRule
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ListAgentActionsRequest {
-  workspace_id : String?
-}
-pub fn ListAgentActionsRequest::equal(Self, Self) -> Bool
-pub fn ListAgentActionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ListAgentActionsRequest::not_equal(Self, Self) -> Bool
-pub fn ListAgentActionsRequest::to_json(Self) -> @json.Json
-pub fn ListAgentActionsRequest::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ListAgentActionsRequest
-pub impl @json.ToJson for ListAgentActionsRequest
-
-#derive(Eq, @debug.Debug)
-pub(all) struct ListAgentProvidersRequest {
-  workspace_id : String?
-}
-pub fn ListAgentProvidersRequest::equal(Self, Self) -> Bool
-pub fn ListAgentProvidersRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ListAgentProvidersRequest::not_equal(Self, Self) -> Bool
-pub fn ListAgentProvidersRequest::to_json(Self) -> @json.Json
-pub fn ListAgentProvidersRequest::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ListAgentProvidersRequest
-pub impl @json.ToJson for ListAgentProvidersRequest
-
-#derive(Eq, @debug.Debug)
-pub(all) struct ListAgentSessionsRequest {
-  workspace_id : String?
-}
-pub fn ListAgentSessionsRequest::equal(Self, Self) -> Bool
-pub fn ListAgentSessionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ListAgentSessionsRequest::not_equal(Self, Self) -> Bool
-pub fn ListAgentSessionsRequest::to_json(Self) -> @json.Json
-pub fn ListAgentSessionsRequest::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ListAgentSessionsRequest
-pub impl @json.ToJson for ListAgentSessionsRequest
-
-#derive(Eq, @debug.Debug)
 pub(all) struct ListConfigFilesRequest {
   workspace : WorkspaceRef?
 }
@@ -1791,15 +1136,6 @@ pub fn NavPanelPlacement::to_repr(Self) -> @debug.Repr
 pub fn NavPanelPlacement::wire_name(Self) -> String
 pub impl @json.FromJson for NavPanelPlacement
 pub impl @json.ToJson for NavPanelPlacement
-
-#derive(Eq, @debug.Debug)
-pub(all) enum NotesLog {
-  NoNotesLog
-  NotesLogFound
-  NotesLogBlocked
-}
-pub impl @json.FromJson for NotesLog
-pub impl @json.ToJson for NotesLog
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OpenIdRule {
@@ -1961,81 +1297,6 @@ pub fn ProjectWorkspaces::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProjectWorkspaces
 pub impl @json.ToJson for ProjectWorkspaces
 
-#derive(Eq, @debug.Debug)
-pub(all) enum ProposalAdmissionStateDto {
-  PendingVerification
-  Eligible
-  BlockedByVerification(reason~ : String)
-  Applying
-  Applied
-  Stale
-  Superseded
-}
-pub fn ProposalAdmissionStateDto::equal(Self, Self) -> Bool
-pub fn ProposalAdmissionStateDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ProposalAdmissionStateDto::not_equal(Self, Self) -> Bool
-pub fn ProposalAdmissionStateDto::to_json(Self) -> @json.Json
-pub fn ProposalAdmissionStateDto::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ProposalAdmissionStateDto
-pub impl @json.ToJson for ProposalAdmissionStateDto
-
-#derive(Eq, @debug.Debug)
-pub(all) struct ReadAgentSessionRequest {
-  session_id : String
-  after_sequence : Int64?
-}
-pub fn ReadAgentSessionRequest::equal(Self, Self) -> Bool
-pub fn ReadAgentSessionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ReadAgentSessionRequest::not_equal(Self, Self) -> Bool
-pub fn ReadAgentSessionRequest::to_json(Self) -> @json.Json
-pub fn ReadAgentSessionRequest::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ReadAgentSessionRequest
-pub impl @json.ToJson for ReadAgentSessionRequest
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct ReadDocumentText {
-  workspace : WorkspaceRef
-  path : String
-}
-pub fn ReadDocumentText::equal(Self, Self) -> Bool
-pub fn ReadDocumentText::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ReadDocumentText::not_equal(Self, Self) -> Bool
-pub fn ReadDocumentText::to_json(Self) -> @json.Json
-pub fn ReadDocumentText::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct ReadResourceView {
-  workspace : WorkspaceRef
-  path : String
-}
-pub fn ReadResourceView::equal(Self, Self) -> Bool
-pub fn ReadResourceView::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ReadResourceView::not_equal(Self, Self) -> Bool
-pub fn ReadResourceView::to_json(Self) -> @json.Json
-pub fn ReadResourceView::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct ReadRulePlan {
-  workspace : WorkspaceRef
-  scope : WireRuleScope
-}
-pub fn ReadRulePlan::equal(Self, Self) -> Bool
-pub fn ReadRulePlan::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ReadRulePlan::not_equal(Self, Self) -> Bool
-pub fn ReadRulePlan::to_json(Self) -> @json.Json
-pub fn ReadRulePlan::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct ReadScorecardRequest {
-  workspace : WorkspaceRef
-  target : ScorecardTarget
-}
-pub fn ReadScorecardRequest::equal(Self, Self) -> Bool
-pub fn ReadScorecardRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ReadScorecardRequest::not_equal(Self, Self) -> Bool
-pub fn ReadScorecardRequest::to_json(Self) -> @json.Json
-pub fn ReadScorecardRequest::to_repr(Self) -> @debug.Repr
-
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct RefusedMount {
   id : SourceId
@@ -2126,43 +1387,6 @@ pub impl @json.FromJson for ResolvedMountStatus
 pub impl @json.ToJson for ResolvedMountStatus
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-type ResourceId
-pub fn ResourceId::ResourceId(String) -> Self raise ResourceIdError
-pub fn ResourceId::compare(Self, Self) -> Int32
-pub fn ResourceId::equal(Self, Self) -> Bool
-pub fn ResourceId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ResourceId::hash(Self) -> Int32
-pub fn ResourceId::hash_combine(Self, Hasher) -> Unit
-pub fn ResourceId::not_equal(Self, Self) -> Bool
-pub fn ResourceId::op_ge(Self, Self) -> Bool
-pub fn ResourceId::op_gt(Self, Self) -> Bool
-pub fn ResourceId::op_le(Self, Self) -> Bool
-pub fn ResourceId::op_lt(Self, Self) -> Bool
-pub fn ResourceId::output(Self, &Logger) -> Unit
-pub fn ResourceId::to_json(Self) -> @json.Json
-pub fn ResourceId::to_repr(Self) -> @debug.Repr
-pub fn ResourceId::to_string(Self) -> String
-pub impl Show for ResourceId
-pub impl @json.FromJson for ResourceId
-pub impl @json.ToJson for ResourceId
-
-#derive(Eq, @debug.Debug)
-pub(all) struct ResourceViewReply {
-  subject : WireSubject
-  fingerprint : String
-  parts : ReadOnlyArray[WirePart]
-  facts : ReadOnlyArray[WireFact]
-  problems : ReadOnlyArray[WireViewProblem]
-}
-pub fn ResourceViewReply::equal(Self, Self) -> Bool
-pub fn ResourceViewReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ResourceViewReply::not_equal(Self, Self) -> Bool
-pub fn ResourceViewReply::to_json(Self) -> @json.Json
-pub fn ResourceViewReply::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ResourceViewReply
-pub impl @json.ToJson for ResourceViewReply
-
-#derive(Compare, Eq, Hash, @debug.Debug)
 type RevisionId
 pub fn RevisionId::RevisionId(String) -> Self raise RevisionIdError
 pub fn RevisionId::compare(Self, Self) -> Int32
@@ -2250,83 +1474,6 @@ pub fn SaveWorkspaceWorkflow::from_json(@json.Json, @json.DecodeContext) -> Self
 pub fn SaveWorkspaceWorkflow::not_equal(Self, Self) -> Bool
 pub fn SaveWorkspaceWorkflow::to_json(Self) -> @json.Json
 pub fn SaveWorkspaceWorkflow::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) struct ScorecardReply {
-  target : ScorecardTarget
-  fingerprint : String?
-  outcome : WireScoreOutcome
-  lowest : WireLowestEntry?
-  scored_count : Int32
-  error_findings : Int32
-  entries : ReadOnlyArray[WireScorecardEntry]
-  findings : ReadOnlyArray[WireScoreFinding]
-  container : WireContainerSummary?
-  rule_problems : ReadOnlyArray[WireRuleProblem]
-  problems : ReadOnlyArray[String]
-  rubric : WireRubric
-}
-pub fn ScorecardReply::equal(Self, Self) -> Bool
-pub fn ScorecardReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ScorecardReply::not_equal(Self, Self) -> Bool
-pub fn ScorecardReply::to_json(Self) -> @json.Json
-pub fn ScorecardReply::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ScorecardReply
-pub impl @json.ToJson for ScorecardReply
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ScorecardTarget {
-  Document(path~ : String)
-  Item(item_id~ : String)
-  Workspace
-}
-pub fn ScorecardTarget::equal(Self, Self) -> Bool
-pub fn ScorecardTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ScorecardTarget::not_equal(Self, Self) -> Bool
-pub fn ScorecardTarget::to_json(Self) -> @json.Json
-pub fn ScorecardTarget::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ScorecardTarget
-pub impl @json.ToJson for ScorecardTarget
-
-#derive(Eq, @debug.Debug)
-pub(all) struct SendAgentTurnReply {
-  session_id : String
-  turn_id : String
-  start_sequence : Int64
-}
-pub fn SendAgentTurnReply::equal(Self, Self) -> Bool
-pub fn SendAgentTurnReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn SendAgentTurnReply::not_equal(Self, Self) -> Bool
-pub fn SendAgentTurnReply::to_json(Self) -> @json.Json
-pub fn SendAgentTurnReply::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for SendAgentTurnReply
-pub impl @json.ToJson for SendAgentTurnReply
-
-#derive(Eq, @debug.Debug)
-pub(all) struct SendAgentTurnRequest {
-  session_id : String
-  prompt : String
-  client_request_id : String?
-}
-pub fn SendAgentTurnRequest::equal(Self, Self) -> Bool
-pub fn SendAgentTurnRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn SendAgentTurnRequest::not_equal(Self, Self) -> Bool
-pub fn SendAgentTurnRequest::to_json(Self) -> @json.Json
-pub fn SendAgentTurnRequest::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for SendAgentTurnRequest
-pub impl @json.ToJson for SendAgentTurnRequest
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct SetThreadState {
-  workspace : WorkspaceRef
-  thread : CommentId
-  state : ThreadState
-}
-pub fn SetThreadState::equal(Self, Self) -> Bool
-pub fn SetThreadState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn SetThreadState::not_equal(Self, Self) -> Bool
-pub fn SetThreadState::to_json(Self) -> @json.Json
-pub fn SetThreadState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ShownProject {
@@ -2463,39 +1610,6 @@ pub fn SourceRole::wire_name(Self) -> String
 pub impl @json.FromJson for SourceRole
 pub impl @json.ToJson for SourceRole
 
-#derive(Eq, @debug.Debug)
-pub(all) struct StartAgentSessionReply {
-  session_id : String
-  turn_id : String
-  start_sequence : Int64
-}
-pub fn StartAgentSessionReply::equal(Self, Self) -> Bool
-pub fn StartAgentSessionReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn StartAgentSessionReply::not_equal(Self, Self) -> Bool
-pub fn StartAgentSessionReply::to_json(Self) -> @json.Json
-pub fn StartAgentSessionReply::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for StartAgentSessionReply
-pub impl @json.ToJson for StartAgentSessionReply
-
-#derive(Eq, @debug.Debug)
-pub(all) struct StartAgentSessionRequest {
-  provider_id : String?
-  workspace_id : String
-  prompt : String
-  mutation_policy : AgentMutationPolicyDto?
-  model : String?
-  client_request_id : String?
-  action : String?
-  target : AgentActionTargetDto?
-}
-pub fn StartAgentSessionRequest::equal(Self, Self) -> Bool
-pub fn StartAgentSessionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn StartAgentSessionRequest::not_equal(Self, Self) -> Bool
-pub fn StartAgentSessionRequest::to_json(Self) -> @json.Json
-pub fn StartAgentSessionRequest::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for StartAgentSessionRequest
-pub impl @json.ToJson for StartAgentSessionRequest
-
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct StopInstanceRequest {
   instance : InstanceName
@@ -2579,19 +1693,6 @@ pub fn Surface::to_json(Self) -> @json.Json
 pub fn Surface::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Surface
 pub impl @json.ToJson for Surface
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ThreadState {
-  Open
-  Resolved
-}
-pub fn ThreadState::equal(Self, Self) -> Bool
-pub fn ThreadState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn ThreadState::not_equal(Self, Self) -> Bool
-pub fn ThreadState::to_json(Self) -> @json.Json
-pub fn ThreadState::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for ThreadState
-pub impl @json.ToJson for ThreadState
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type TreePath
@@ -2810,137 +1911,6 @@ pub impl @json.FromJson for WireArtifactRole
 pub impl @json.ToJson for WireArtifactRole
 
 #derive(Eq, @debug.Debug)
-pub(all) enum WireChangeResult {
-  Applied
-  Refused(WireRefusalReason)
-  NotApplied(WireNotAppliedReason)
-}
-pub fn WireChangeResult::equal(Self, Self) -> Bool
-pub fn WireChangeResult::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireChangeResult::not_equal(Self, Self) -> Bool
-pub fn WireChangeResult::to_json(Self) -> @json.Json
-pub fn WireChangeResult::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireChangeResult
-pub impl @json.ToJson for WireChangeResult
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireChangeSource {
-  Setting(file~ : String, key~ : String)
-  CommandLineOption(option~ : String)
-  RuleDefinition(source~ : String)
-  Default(source~ : String)
-}
-pub fn WireChangeSource::equal(Self, Self) -> Bool
-pub fn WireChangeSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireChangeSource::not_equal(Self, Self) -> Bool
-pub fn WireChangeSource::to_json(Self) -> @json.Json
-pub fn WireChangeSource::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireChangeSource
-pub impl @json.ToJson for WireChangeSource
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct WireComment {
-  id : CommentId
-  by : String
-  at : String
-  text : String
-}
-pub fn WireComment::equal(Self, Self) -> Bool
-pub fn WireComment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireComment::not_equal(Self, Self) -> Bool
-pub fn WireComment::to_json(Self) -> @json.Json
-pub fn WireComment::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireCommentThread {
-  state : ThreadState
-  range : WireRangeSelectors?
-  root : WireComment
-  replies : ReadOnlyArray[WireComment]
-}
-pub fn WireCommentThread::comments(Self) -> ReadOnlyArray[WireComment]
-pub fn WireCommentThread::equal(Self, Self) -> Bool
-pub fn WireCommentThread::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireCommentThread::id(Self) -> CommentId
-pub fn WireCommentThread::not_equal(Self, Self) -> Bool
-pub fn WireCommentThread::to_json(Self) -> @json.Json
-pub fn WireCommentThread::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireCommentThread
-pub impl @json.ToJson for WireCommentThread
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireCommentedDocument {
-  path : String
-  threads : ReadOnlyArray[WireCommentThread]
-}
-pub fn WireCommentedDocument::equal(Self, Self) -> Bool
-pub fn WireCommentedDocument::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireCommentedDocument::not_equal(Self, Self) -> Bool
-pub fn WireCommentedDocument::to_json(Self) -> @json.Json
-pub fn WireCommentedDocument::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireCommentedDocument
-pub impl @json.ToJson for WireCommentedDocument
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireCompleteness {
-  Complete
-  Incomplete(omitted~ : ReadOnlyArray[WireOmittedWork])
-}
-pub fn WireCompleteness::equal(Self, Self) -> Bool
-pub fn WireCompleteness::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireCompleteness::not_equal(Self, Self) -> Bool
-pub fn WireCompleteness::to_json(Self) -> @json.Json
-pub fn WireCompleteness::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireCompleteness
-pub impl @json.ToJson for WireCompleteness
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireContainerSummary {
-  item_id : String
-  label : String
-  outcome : WireScoreOutcome
-  member_count : Int32
-  lowest_member_score : @numerics.Decimal?
-}
-pub fn WireContainerSummary::equal(Self, Self) -> Bool
-pub fn WireContainerSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireContainerSummary::not_equal(Self, Self) -> Bool
-pub fn WireContainerSummary::to_json(Self) -> @json.Json
-pub fn WireContainerSummary::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireContainerSummary
-pub impl @json.ToJson for WireContainerSummary
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireCountedFacts {
-  TrustedBy(WireRuleLayer)
-  EachFact
-  ClassifierProblems
-  MergeDecisions
-}
-pub fn WireCountedFacts::equal(Self, Self) -> Bool
-pub fn WireCountedFacts::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireCountedFacts::not_equal(Self, Self) -> Bool
-pub fn WireCountedFacts::to_json(Self) -> @json.Json
-pub fn WireCountedFacts::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireCountedFacts
-pub impl @json.ToJson for WireCountedFacts
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireDetachedResource {
-  resource : ResourceId
-  last_path : String?
-  candidates : ReadOnlyArray[String]
-  threads : ReadOnlyArray[WireCommentThread]
-}
-pub fn WireDetachedResource::equal(Self, Self) -> Bool
-pub fn WireDetachedResource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireDetachedResource::not_equal(Self, Self) -> Bool
-pub fn WireDetachedResource::to_json(Self) -> @json.Json
-pub fn WireDetachedResource::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireDetachedResource
-pub impl @json.ToJson for WireDetachedResource
-
-#derive(Eq, @debug.Debug)
 pub(all) struct WireDictionaryConcept {
   iri : String
   kind : DictionaryTermKind
@@ -2986,7 +1956,8 @@ pub impl @json.ToJson for WireDictionaryGraph
 #derive(Eq, @debug.Debug)
 pub(all) struct WireDocumentScorecard {
   document_path : String
-  outcome : WireScoreOutcome
+  score : Int32
+  grade : String
   findings : ReadOnlyArray[WireScoreFinding]
 }
 pub fn WireDocumentScorecard::equal(Self, Self) -> Bool
@@ -2996,92 +1967,6 @@ pub fn WireDocumentScorecard::to_json(Self) -> @json.Json
 pub fn WireDocumentScorecard::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireDocumentScorecard
 pub impl @json.ToJson for WireDocumentScorecard
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireFact {
-  target : WireFactTarget
-  key : String
-  value : String
-  origins : ReadOnlyArray[WireFactOrigin]
-  asserted : ReadOnlyArray[WireFactOrigin]
-}
-pub fn WireFact::equal(Self, Self) -> Bool
-pub fn WireFact::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireFact::not_equal(Self, Self) -> Bool
-pub fn WireFact::to_json(Self) -> @json.Json
-pub fn WireFact::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireFact
-pub impl @json.ToJson for WireFact
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireFactOrigin {
-  OfResource
-  BuiltIn
-  PolicyRoot
-  BundleLayer(label~ : String)
-  CommandLine
-}
-pub fn WireFactOrigin::equal(Self, Self) -> Bool
-pub fn WireFactOrigin::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireFactOrigin::not_equal(Self, Self) -> Bool
-pub fn WireFactOrigin::to_json(Self) -> @json.Json
-pub fn WireFactOrigin::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireFactOrigin
-pub impl @json.ToJson for WireFactOrigin
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireFactTarget {
-  Whole
-  Part(key~ : String)
-  Within(key~ : String, start~ : Int32, end~ : Int32)
-}
-pub fn WireFactTarget::equal(Self, Self) -> Bool
-pub fn WireFactTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireFactTarget::not_equal(Self, Self) -> Bool
-pub fn WireFactTarget::to_json(Self) -> @json.Json
-pub fn WireFactTarget::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireFactTarget
-pub impl @json.ToJson for WireFactTarget
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireFindingSeverity {
-  Error
-  Warning
-  Info
-}
-pub fn WireFindingSeverity::equal(Self, Self) -> Bool
-pub fn WireFindingSeverity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireFindingSeverity::not_equal(Self, Self) -> Bool
-pub fn WireFindingSeverity::to_json(Self) -> @json.Json
-pub fn WireFindingSeverity::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireFindingSeverity
-pub impl @json.ToJson for WireFindingSeverity
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireFindingSubject {
-  Document(path~ : String)
-  PolicyFile(path~ : String)
-  Configuration(path~ : String)
-  Other(label~ : String)
-}
-pub fn WireFindingSubject::equal(Self, Self) -> Bool
-pub fn WireFindingSubject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireFindingSubject::not_equal(Self, Self) -> Bool
-pub fn WireFindingSubject::to_json(Self) -> @json.Json
-pub fn WireFindingSubject::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireFindingSubject
-pub impl @json.ToJson for WireFindingSubject
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct WireFormulaLine {
-  level : String
-  text : String
-}
-pub fn WireFormulaLine::equal(Self, Self) -> Bool
-pub fn WireFormulaLine::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireFormulaLine::not_equal(Self, Self) -> Bool
-pub fn WireFormulaLine::to_json(Self) -> @json.Json
-pub fn WireFormulaLine::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireGateCheck {
@@ -3095,76 +1980,6 @@ pub fn WireGateCheck::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn WireGateCheck::not_equal(Self, Self) -> Bool
 pub fn WireGateCheck::to_json(Self) -> @json.Json
 pub fn WireGateCheck::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct WireGateEntry {
-  name : String
-  description : String
-  in_allow : Bool
-  failing : WireGateFailures
-}
-pub fn WireGateEntry::equal(Self, Self) -> Bool
-pub fn WireGateEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireGateEntry::not_equal(Self, Self) -> Bool
-pub fn WireGateEntry::to_json(Self) -> @json.Json
-pub fn WireGateEntry::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireGateFailures {
-  Evaluated(ReadOnlyArray[String])
-  Unavailable(reason~ : String)
-}
-pub fn WireGateFailures::equal(Self, Self) -> Bool
-pub fn WireGateFailures::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireGateFailures::not_equal(Self, Self) -> Bool
-pub fn WireGateFailures::to_json(Self) -> @json.Json
-pub fn WireGateFailures::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireGateFailures
-pub impl @json.ToJson for WireGateFailures
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireGatePolicy {
-  digest : String
-  gates : ReadOnlyArray[WireGateEntry]
-}
-pub fn WireGatePolicy::equal(Self, Self) -> Bool
-pub fn WireGatePolicy::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireGatePolicy::not_equal(Self, Self) -> Bool
-pub fn WireGatePolicy::to_json(Self) -> @json.Json
-pub fn WireGatePolicy::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireGatePolicy
-pub impl @json.ToJson for WireGatePolicy
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireGrade {
-  A
-  B
-  C
-  D
-  F
-}
-pub fn WireGrade::equal(Self, Self) -> Bool
-pub fn WireGrade::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireGrade::not_equal(Self, Self) -> Bool
-pub fn WireGrade::to_json(Self) -> @json.Json
-pub fn WireGrade::to_repr(Self) -> @debug.Repr
-pub fn WireGrade::to_string(Self) -> String
-pub impl Show for WireGrade
-pub impl @json.FromJson for WireGrade
-pub impl @json.ToJson for WireGrade
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireGradeBand {
-  grade : WireGrade
-  min_score : @numerics.Decimal
-}
-pub fn WireGradeBand::equal(Self, Self) -> Bool
-pub fn WireGradeBand::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireGradeBand::not_equal(Self, Self) -> Bool
-pub fn WireGradeBand::to_json(Self) -> @json.Json
-pub fn WireGradeBand::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireGradeBand
-pub impl @json.ToJson for WireGradeBand
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WireIntentDiagnostic {
@@ -3217,12 +2032,8 @@ pub(all) struct WireItemEvaluation {
   item_id : String
   slug : String
   stage : String
-  outcome : WireScoreOutcome
-  lowest_member_score : @numerics.Decimal?
-  member_count : Int32
-  error_findings : Int32
-  rule_problems : Int32
-  rubric_digest : String
+  score : Int32
+  grade : String
   next_stage : String?
   gates_passed : Bool
   gates : ReadOnlyArray[WireGateCheck]
@@ -3357,73 +2168,6 @@ pub impl @json.FromJson for WireKnowledgeTrustTier
 pub impl @json.ToJson for WireKnowledgeTrustTier
 
 #derive(Eq, @debug.Debug)
-pub(all) struct WireLayerStep {
-  layer : WireRuleLayer
-  changes : ReadOnlyArray[WireStepChange]
-}
-pub fn WireLayerStep::equal(Self, Self) -> Bool
-pub fn WireLayerStep::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireLayerStep::not_equal(Self, Self) -> Bool
-pub fn WireLayerStep::to_json(Self) -> @json.Json
-pub fn WireLayerStep::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireLayerStep
-pub impl @json.ToJson for WireLayerStep
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireLocation {
-  InWorkspace(path~ : String)
-}
-pub fn WireLocation::equal(Self, Self) -> Bool
-pub fn WireLocation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireLocation::not_equal(Self, Self) -> Bool
-pub fn WireLocation::to_json(Self) -> @json.Json
-pub fn WireLocation::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireLocation
-pub impl @json.ToJson for WireLocation
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireLowestEntry {
-  label : String
-  score : @numerics.Decimal
-}
-pub fn WireLowestEntry::equal(Self, Self) -> Bool
-pub fn WireLowestEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireLowestEntry::not_equal(Self, Self) -> Bool
-pub fn WireLowestEntry::to_json(Self) -> @json.Json
-pub fn WireLowestEntry::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireLowestEntry
-pub impl @json.ToJson for WireLowestEntry
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireNotAppliedReason {
-  TargetAbsent
-  TargetIsSelf
-  TargetLater
-  TargetNotActive
-  RuleNotActive
-}
-pub fn WireNotAppliedReason::equal(Self, Self) -> Bool
-pub fn WireNotAppliedReason::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireNotAppliedReason::not_equal(Self, Self) -> Bool
-pub fn WireNotAppliedReason::to_json(Self) -> @json.Json
-pub fn WireNotAppliedReason::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireNotAppliedReason
-pub impl @json.ToJson for WireNotAppliedReason
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireOmittedWork {
-  Tests(ReadOnlyArray[String])
-  Findings
-}
-pub fn WireOmittedWork::equal(Self, Self) -> Bool
-pub fn WireOmittedWork::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireOmittedWork::not_equal(Self, Self) -> Bool
-pub fn WireOmittedWork::to_json(Self) -> @json.Json
-pub fn WireOmittedWork::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireOmittedWork
-pub impl @json.ToJson for WireOmittedWork
-
-#derive(Eq, @debug.Debug)
 pub(all) struct WirePacketDocument {
   step : Int32
   role : WireArtifactRole
@@ -3443,168 +2187,6 @@ pub impl @json.FromJson for WirePacketDocument
 pub impl @json.ToJson for WirePacketDocument
 
 #derive(Eq, @debug.Debug)
-pub(all) struct WirePart {
-  key : String
-  kind : WirePartKind
-  title : String?
-  selector : WireSelector
-}
-pub fn WirePart::equal(Self, Self) -> Bool
-pub fn WirePart::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WirePart::not_equal(Self, Self) -> Bool
-pub fn WirePart::to_json(Self) -> @json.Json
-pub fn WirePart::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WirePart
-pub impl @json.ToJson for WirePart
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WirePartKind {
-  Section(level~ : Int32)
-  Heading(level~ : Int32)
-  Paragraph
-  List
-  ListItem
-  Table
-  CodeBlock
-  Quote
-  Custom(name~ : String)
-}
-pub fn WirePartKind::equal(Self, Self) -> Bool
-pub fn WirePartKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WirePartKind::not_equal(Self, Self) -> Bool
-pub fn WirePartKind::to_json(Self) -> @json.Json
-pub fn WirePartKind::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WirePartKind
-pub impl @json.ToJson for WirePartKind
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WirePlannedRule {
-  name : String
-  description : String?
-  policy : String
-  defined_in : WireRuleLayer
-  default_severity : WireRuleSeverity
-  severity : WireRuleSeverity
-  severity_layer : WireRuleLayer?
-  default_weight : @numerics.Decimal
-  weight : @numerics.Decimal
-  weight_layer : WireRuleLayer?
-  state : WireRuleState
-  overridable : Bool
-  counted : WireCountedFacts
-  selector_text : String?
-  check_text : String
-  steps : ReadOnlyArray[WireLayerStep]
-  finding_count : Int32
-  findings : ReadOnlyArray[WireRuleFinding]
-}
-pub fn WirePlannedRule::equal(Self, Self) -> Bool
-pub fn WirePlannedRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WirePlannedRule::not_equal(Self, Self) -> Bool
-pub fn WirePlannedRule::to_json(Self) -> @json.Json
-pub fn WirePlannedRule::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WirePlannedRule
-pub impl @json.ToJson for WirePlannedRule
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WirePolicy {
-  key : String
-  name : String
-  kind : WirePolicyKind
-  layer : WireRuleLayer
-  declared_rule_count : Int32
-  change_count : Int32?
-  files : ReadOnlyArray[String]?
-  rules_can_have_weight : Bool
-  replaces_scoring : ReadOnlyArray[WireReplacedScoring]
-  in_root_plan : Bool
-  in_bundle_plans : ReadOnlyArray[SourceId]
-  file : WirePolicyFile?
-}
-pub fn WirePolicy::equal(Self, Self) -> Bool
-pub fn WirePolicy::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WirePolicy::not_equal(Self, Self) -> Bool
-pub fn WirePolicy::to_json(Self) -> @json.Json
-pub fn WirePolicy::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WirePolicy
-pub impl @json.ToJson for WirePolicy
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WirePolicyCheck {
-  Passed
-  Failed(line~ : Int32, message~ : String)
-}
-pub fn WirePolicyCheck::equal(Self, Self) -> Bool
-pub fn WirePolicyCheck::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WirePolicyCheck::not_equal(Self, Self) -> Bool
-pub fn WirePolicyCheck::to_json(Self) -> @json.Json
-pub fn WirePolicyCheck::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WirePolicyCheck
-pub impl @json.ToJson for WirePolicyCheck
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WirePolicyFile {
-  Read(check~ : WirePolicyCheck, tests~ : WirePolicyTests, digest~ : String)
-  TooLarge(path~ : String, size_bytes~ : Int64, limit_bytes~ : Int64)
-  Unreadable(path~ : String, reason~ : String)
-}
-pub fn WirePolicyFile::equal(Self, Self) -> Bool
-pub fn WirePolicyFile::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WirePolicyFile::not_equal(Self, Self) -> Bool
-pub fn WirePolicyFile::to_json(Self) -> @json.Json
-pub fn WirePolicyFile::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WirePolicyFile
-pub impl @json.ToJson for WirePolicyFile
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WirePolicyKind {
-  Configuration
-  Profile
-  BuiltInRuleSet
-  MergeRules
-  RulePack
-  RegoPolicy
-  BundleSettings
-  GatePolicy
-}
-pub fn WirePolicyKind::equal(Self, Self) -> Bool
-pub fn WirePolicyKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WirePolicyKind::not_equal(Self, Self) -> Bool
-pub fn WirePolicyKind::to_json(Self) -> @json.Json
-pub fn WirePolicyKind::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WirePolicyKind
-pub impl @json.ToJson for WirePolicyKind
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WirePolicyTests {
-  NoTests
-  Ran(passed~ : Int32, failed~ : Int32, skipped~ : Int32, errors~ : Int32, not_run~ : WireTestsNotRun?)
-  SuiteError(message~ : String)
-  NotRun(WireTestsNotRunReason)
-}
-pub fn WirePolicyTests::equal(Self, Self) -> Bool
-pub fn WirePolicyTests::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WirePolicyTests::not_equal(Self, Self) -> Bool
-pub fn WirePolicyTests::to_json(Self) -> @json.Json
-pub fn WirePolicyTests::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WirePolicyTests
-pub impl @json.ToJson for WirePolicyTests
-
-#derive(Eq, @debug.Debug, @json.ToJson)
-pub(all) struct WireRangeSelectors {
-  exact : String
-  prefix : String
-  suffix : String
-  position : WireTextPosition?
-}
-pub fn WireRangeSelectors::equal(Self, Self) -> Bool
-pub fn WireRangeSelectors::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRangeSelectors::not_equal(Self, Self) -> Bool
-pub fn WireRangeSelectors::to_json(Self) -> @json.Json
-pub fn WireRangeSelectors::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRangeSelectors
-
-#derive(Eq, @debug.Debug)
 pub(all) struct WireReadingPacket {
   documents : ReadOnlyArray[WirePacketDocument]
 }
@@ -3615,34 +2197,6 @@ pub fn WireReadingPacket::to_json(Self) -> @json.Json
 pub fn WireReadingPacket::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireReadingPacket
 pub impl @json.ToJson for WireReadingPacket
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireRefusalReason {
-  NotOverridable
-  RuleOfTheMerge
-  NoWeightAtRoot
-  MergeRuleTakesNoPoints
-}
-pub fn WireRefusalReason::equal(Self, Self) -> Bool
-pub fn WireRefusalReason::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRefusalReason::not_equal(Self, Self) -> Bool
-pub fn WireRefusalReason::to_json(Self) -> @json.Json
-pub fn WireRefusalReason::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRefusalReason
-pub impl @json.ToJson for WireRefusalReason
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireReplacedScoring {
-  rule : String
-  weight : @numerics.Decimal
-}
-pub fn WireReplacedScoring::equal(Self, Self) -> Bool
-pub fn WireReplacedScoring::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireReplacedScoring::not_equal(Self, Self) -> Bool
-pub fn WireReplacedScoring::to_json(Self) -> @json.Json
-pub fn WireReplacedScoring::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireReplacedScoring
-pub impl @json.ToJson for WireReplacedScoring
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireRequirementDelta {
@@ -3674,175 +2228,6 @@ pub fn WireRequirementDeltaKind::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireRequirementDeltaKind
 pub impl @json.ToJson for WireRequirementDeltaKind
 
-#derive(Eq, @debug.Debug)
-pub(all) struct WireRubric {
-  digest : String
-  base : @numerics.Decimal
-  bands : ReadOnlyArray[WireGradeBand]
-  formula : ReadOnlyArray[WireFormulaLine]
-  rules : ReadOnlyArray[WireWeightedRule]
-}
-pub fn WireRubric::equal(Self, Self) -> Bool
-pub fn WireRubric::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRubric::not_equal(Self, Self) -> Bool
-pub fn WireRubric::to_json(Self) -> @json.Json
-pub fn WireRubric::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRubric
-pub impl @json.ToJson for WireRubric
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct WireRuleBundle {
-  source : SourceId
-  location : String
-  label : String
-  has_layer : Bool
-}
-pub fn WireRuleBundle::equal(Self, Self) -> Bool
-pub fn WireRuleBundle::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRuleBundle::not_equal(Self, Self) -> Bool
-pub fn WireRuleBundle::to_json(Self) -> @json.Json
-pub fn WireRuleBundle::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireRuleChange {
-  SetSeverity(severity~ : WireRuleSeverity)
-  SetWeight(weight~ : @numerics.Decimal)
-  TurnOff
-  MarkOverridable
-  PermitLowerFacts
-  ReplacedBy(rule~ : String)
-  Replaces(rule~ : String)
-}
-pub fn WireRuleChange::equal(Self, Self) -> Bool
-pub fn WireRuleChange::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRuleChange::not_equal(Self, Self) -> Bool
-pub fn WireRuleChange::to_json(Self) -> @json.Json
-pub fn WireRuleChange::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRuleChange
-pub impl @json.ToJson for WireRuleChange
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireRuleFinding {
-  subject : WireFindingSubject
-  line : Int32?
-  evaluated_in : WireRuleScope
-  severity : WireRuleSeverity
-  message : String
-  points : @numerics.Decimal
-}
-pub fn WireRuleFinding::equal(Self, Self) -> Bool
-pub fn WireRuleFinding::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRuleFinding::not_equal(Self, Self) -> Bool
-pub fn WireRuleFinding::to_json(Self) -> @json.Json
-pub fn WireRuleFinding::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRuleFinding
-pub impl @json.ToJson for WireRuleFinding
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireRuleLayer {
-  PolicyRoot
-  BundleLayer(label~ : String)
-}
-pub fn WireRuleLayer::equal(Self, Self) -> Bool
-pub fn WireRuleLayer::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRuleLayer::not_equal(Self, Self) -> Bool
-pub fn WireRuleLayer::to_json(Self) -> @json.Json
-pub fn WireRuleLayer::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRuleLayer
-pub impl @json.ToJson for WireRuleLayer
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireRulePlanProblem {
-  Setting(path~ : String, key~ : String, message~ : String)
-  File(path~ : String, reason~ : String)
-  DuplicateDefinition(rule~ : String, source~ : String, layer~ : WireRuleLayer)
-  UnknownRule(rule~ : String, source~ : WireChangeSource, layer~ : WireRuleLayer)
-  Merge(rule~ : String, message~ : String)
-}
-pub fn WireRulePlanProblem::equal(Self, Self) -> Bool
-pub fn WireRulePlanProblem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRulePlanProblem::not_equal(Self, Self) -> Bool
-pub fn WireRulePlanProblem::to_json(Self) -> @json.Json
-pub fn WireRulePlanProblem::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRulePlanProblem
-pub impl @json.ToJson for WireRulePlanProblem
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireRulePlanReply {
-  Plan(WorkspaceRulePlan)
-  TooLarge(limit_bytes~ : Int64, size_bytes~ : Int64, policies~ : Int32, rules~ : Int32)
-}
-pub fn WireRulePlanReply::equal(Self, Self) -> Bool
-pub fn WireRulePlanReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRulePlanReply::not_equal(Self, Self) -> Bool
-pub fn WireRulePlanReply::to_json(Self) -> @json.Json
-pub fn WireRulePlanReply::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRulePlanReply
-pub impl @json.ToJson for WireRulePlanReply
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireRuleProblem {
-  rule : String?
-  subject : String
-  message : String
-  count : Int32
-}
-pub fn WireRuleProblem::equal(Self, Self) -> Bool
-pub fn WireRuleProblem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRuleProblem::not_equal(Self, Self) -> Bool
-pub fn WireRuleProblem::to_json(Self) -> @json.Json
-pub fn WireRuleProblem::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRuleProblem
-pub impl @json.ToJson for WireRuleProblem
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub(all) enum WireRuleScope {
-  PolicyRoot
-  Bundle(source~ : SourceId)
-}
-pub fn WireRuleScope::compare(Self, Self) -> Int32
-pub fn WireRuleScope::equal(Self, Self) -> Bool
-pub fn WireRuleScope::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRuleScope::hash(Self) -> Int32
-pub fn WireRuleScope::hash_combine(Self, Hasher) -> Unit
-pub fn WireRuleScope::not_equal(Self, Self) -> Bool
-pub fn WireRuleScope::op_ge(Self, Self) -> Bool
-pub fn WireRuleScope::op_gt(Self, Self) -> Bool
-pub fn WireRuleScope::op_le(Self, Self) -> Bool
-pub fn WireRuleScope::op_lt(Self, Self) -> Bool
-pub fn WireRuleScope::to_json(Self) -> @json.Json
-pub fn WireRuleScope::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRuleScope
-pub impl @json.ToJson for WireRuleScope
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireRuleSeverity {
-  Error
-  Warning
-  Info
-}
-pub fn WireRuleSeverity::equal(Self, Self) -> Bool
-pub fn WireRuleSeverity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRuleSeverity::not_equal(Self, Self) -> Bool
-pub fn WireRuleSeverity::to_json(Self) -> @json.Json
-pub fn WireRuleSeverity::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRuleSeverity
-pub impl @json.ToJson for WireRuleSeverity
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireRuleState {
-  Active
-  TurnedOff(by~ : WireRuleLayer)
-  Replaced(by~ : String)
-}
-pub fn WireRuleState::equal(Self, Self) -> Bool
-pub fn WireRuleState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRuleState::not_equal(Self, Self) -> Bool
-pub fn WireRuleState::to_json(Self) -> @json.Json
-pub fn WireRuleState::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRuleState
-pub impl @json.ToJson for WireRuleState
-
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireScenario {
   title : String
@@ -3855,12 +2240,10 @@ pub fn WireScenario::not_equal(Self, Self) -> Bool
 pub fn WireScenario::to_json(Self) -> @json.Json
 pub fn WireScenario::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WireScoreFinding {
-  rule : String
-  severity : WireFindingSeverity
-  points : @numerics.Decimal
-  line : Int32?
+  scorer : String
+  severity : String
   message : String
   document_path : String?
 }
@@ -3870,73 +2253,6 @@ pub fn WireScoreFinding::not_equal(Self, Self) -> Bool
 pub fn WireScoreFinding::to_json(Self) -> @json.Json
 pub fn WireScoreFinding::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireScoreFinding
-pub impl @json.ToJson for WireScoreFinding
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireScoreOutcome {
-  Scored(score~ : @numerics.Decimal, grade~ : WireGrade)
-  Unscored
-}
-pub fn WireScoreOutcome::equal(Self, Self) -> Bool
-pub fn WireScoreOutcome::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireScoreOutcome::not_equal(Self, Self) -> Bool
-pub fn WireScoreOutcome::to_json(Self) -> @json.Json
-pub fn WireScoreOutcome::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireScoreOutcome
-pub impl @json.ToJson for WireScoreOutcome
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireScorecardEntry {
-  label : String
-  line : Int32?
-  outcome : WireScoreOutcome
-  findings : ReadOnlyArray[WireScoreFinding]
-}
-pub fn WireScorecardEntry::equal(Self, Self) -> Bool
-pub fn WireScorecardEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireScorecardEntry::not_equal(Self, Self) -> Bool
-pub fn WireScorecardEntry::to_json(Self) -> @json.Json
-pub fn WireScorecardEntry::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireScorecardEntry
-pub impl @json.ToJson for WireScorecardEntry
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireSelector {
-  TextSpan(start~ : Int32, end~ : Int32)
-  Scheme(scheme~ : String, value~ : String)
-}
-pub fn WireSelector::equal(Self, Self) -> Bool
-pub fn WireSelector::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireSelector::not_equal(Self, Self) -> Bool
-pub fn WireSelector::to_json(Self) -> @json.Json
-pub fn WireSelector::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireSelector
-pub impl @json.ToJson for WireSelector
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct WireStepChange {
-  change : WireRuleChange
-  source : WireChangeSource
-  result : WireChangeResult
-}
-pub fn WireStepChange::equal(Self, Self) -> Bool
-pub fn WireStepChange::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireStepChange::not_equal(Self, Self) -> Bool
-pub fn WireStepChange::to_json(Self) -> @json.Json
-pub fn WireStepChange::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireSubject {
-  Bound(id~ : ResourceId, at~ : WireLocation)
-  Unbound(at~ : WireLocation)
-}
-pub fn WireSubject::equal(Self, Self) -> Bool
-pub fn WireSubject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireSubject::not_equal(Self, Self) -> Bool
-pub fn WireSubject::to_json(Self) -> @json.Json
-pub fn WireSubject::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireSubject
-pub impl @json.ToJson for WireSubject
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireTaskItem {
@@ -3978,74 +2294,6 @@ pub fn WireTermAuditFinding::not_equal(Self, Self) -> Bool
 pub fn WireTermAuditFinding::to_json(Self) -> @json.Json
 pub fn WireTermAuditFinding::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-pub(all) struct WireTestsNotRun {
-  count : Int32
-  reason : WireTestsNotRunReason
-}
-pub fn WireTestsNotRun::equal(Self, Self) -> Bool
-pub fn WireTestsNotRun::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireTestsNotRun::not_equal(Self, Self) -> Bool
-pub fn WireTestsNotRun::to_json(Self) -> @json.Json
-pub fn WireTestsNotRun::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireTestsNotRun
-pub impl @json.ToJson for WireTestsNotRun
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireTestsNotRunReason {
-  CheckFailed
-  InputUnavailable
-  LimitReached
-}
-pub fn WireTestsNotRunReason::equal(Self, Self) -> Bool
-pub fn WireTestsNotRunReason::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireTestsNotRunReason::not_equal(Self, Self) -> Bool
-pub fn WireTestsNotRunReason::to_json(Self) -> @json.Json
-pub fn WireTestsNotRunReason::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireTestsNotRunReason
-pub impl @json.ToJson for WireTestsNotRunReason
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct WireTextPosition {
-  start : Int32
-  end : Int32
-}
-pub fn WireTextPosition::equal(Self, Self) -> Bool
-pub fn WireTextPosition::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireTextPosition::not_equal(Self, Self) -> Bool
-pub fn WireTextPosition::to_json(Self) -> @json.Json
-pub fn WireTextPosition::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WireViewProblem {
-  NoOutline(reason~ : String)
-  InputNotUsed(path~ : String, reason~ : String)
-}
-pub fn WireViewProblem::equal(Self, Self) -> Bool
-pub fn WireViewProblem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireViewProblem::not_equal(Self, Self) -> Bool
-pub fn WireViewProblem::to_json(Self) -> @json.Json
-pub fn WireViewProblem::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireViewProblem
-pub impl @json.ToJson for WireViewProblem
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireWeightedRule {
-  rule : String
-  weight : @numerics.Decimal
-  default_weight : @numerics.Decimal
-  source : String
-  defined_in : String
-  weight_layer : String?
-}
-pub fn WireWeightedRule::equal(Self, Self) -> Bool
-pub fn WireWeightedRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireWeightedRule::not_equal(Self, Self) -> Bool
-pub fn WireWeightedRule::to_json(Self) -> @json.Json
-pub fn WireWeightedRule::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireWeightedRule
-pub impl @json.ToJson for WireWeightedRule
-
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireWorkflowConfig {
   preset : String
@@ -4075,24 +2323,6 @@ pub fn Workspace::not_equal(Self, Self) -> Bool
 pub fn Workspace::to_json(Self) -> @json.Json
 pub fn Workspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Workspace
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WorkspaceComments {
-  workspace : WorkspaceId
-  documents : ReadOnlyArray[WireCommentedDocument]
-  detached : ReadOnlyArray[WireDetachedResource]
-  problems : ReadOnlyArray[String]
-  notes_log : NotesLog
-}
-pub fn WorkspaceComments::equal(Self, Self) -> Bool
-pub fn WorkspaceComments::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WorkspaceComments::not_equal(Self, Self) -> Bool
-pub fn WorkspaceComments::open_thread_count(Self) -> Int32
-pub fn WorkspaceComments::threads(Self) -> ReadOnlyArray[WireCommentThread]
-pub fn WorkspaceComments::to_json(Self) -> @json.Json
-pub fn WorkspaceComments::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WorkspaceComments
-pub impl @json.ToJson for WorkspaceComments
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceConfigFiles {
@@ -4223,27 +2453,10 @@ pub fn WorkspaceRef::to_json(Self) -> @json.Json
 pub fn WorkspaceRef::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct WorkspaceRulePlan {
-  scope : WireRuleScope
-  bundles : ReadOnlyArray[WireRuleBundle]
-  policies : ReadOnlyArray[WirePolicy]
-  rules : ReadOnlyArray[WirePlannedRule]
-  gates : WireGatePolicy
-  problems : ReadOnlyArray[WireRulePlanProblem]
-  completeness : WireCompleteness
-}
-pub fn WorkspaceRulePlan::equal(Self, Self) -> Bool
-pub fn WorkspaceRulePlan::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WorkspaceRulePlan::not_equal(Self, Self) -> Bool
-pub fn WorkspaceRulePlan::to_json(Self) -> @json.Json
-pub fn WorkspaceRulePlan::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WorkspaceRulePlan
-pub impl @json.ToJson for WorkspaceRulePlan
-
-#derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceSdlc {
   workspace : WorkspaceId
-  rollup_outcome : WireScoreOutcome
+  rollup_score : Int32
+  rollup_grade : String
   workflow : WireWorkflowConfig
   evaluations : ReadOnlyArray[WireItemEvaluation]
   policy_notes : ReadOnlyArray[String]

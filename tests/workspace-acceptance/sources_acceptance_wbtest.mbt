@@ -513,7 +513,8 @@ impl @moonspec.World for SourcesWorld with fn configure(self, setup) {
       .iter()
       .any(p => {
         let (k, _) = problem_kind_and_origin(p)
-        k == kind && p.to_json().stringify().contains(text)
+        k == kind &&
+        p.to_json().stringify().to_lower().contains(text.to_lower())
       })
     @expect.expect(found, label="problem \{kind} naming \{text}").to_equal(true)
   })

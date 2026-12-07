@@ -62,9 +62,11 @@ fn Site::code(self : Site, request : Request) -> Reply raise NoRandomBytes {
 }
 
 ///|
-/// Reads the name that the contract gives a kind of view.
+/// Reads the URL query parameter name of a kind of view (`browser` or `desktop`).
 fn surface_of(text : String) -> @app.Surface? {
-  Some(@json.from_json(Json::string(text))) catch {
+  match text {
+    "browser" => Some(Browser)
+    "desktop" => Some(Desktop)
     _ => None
   }
 }

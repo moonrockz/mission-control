@@ -78,8 +78,17 @@ pub fn DockSlot::to_nav_panel(self : DockSlot) -> NavPanelPlacement {
 }
 
 ///|
+fn DockSlot::json_name(self : DockSlot) -> String {
+  match self {
+    Navigation => "Navigation"
+    Inspector => "Inspector"
+    Secondary => "Secondary"
+  }
+}
+
+///|
 pub impl ToJson for DockSlot with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -88,7 +97,7 @@ pub impl @json.FromJson for DockSlot with fn from_json(json, path) {
     json,
     path,
     [Navigation, Inspector, Secondary],
-    DockSlot::wire_name,
+    DockSlot::json_name,
   )
 }
 
@@ -287,8 +296,17 @@ pub fn NavPanelPlacement::description(self : NavPanelPlacement) -> String {
 }
 
 ///|
+fn NavPanelPlacement::json_name(self : NavPanelPlacement) -> String {
+  match self {
+    LeftNav => "LeftNav"
+    RightNav => "RightNav"
+    RightSecondary => "RightSecondary"
+  }
+}
+
+///|
 pub impl ToJson for NavPanelPlacement with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -297,7 +315,7 @@ pub impl @json.FromJson for NavPanelPlacement with fn from_json(json, path) {
     json,
     path,
     [LeftNav, RightNav, RightSecondary],
-    NavPanelPlacement::wire_name,
+    NavPanelPlacement::json_name,
   )
 }
 
@@ -364,8 +382,17 @@ pub fn UiConfigScope::description(self : UiConfigScope) -> String {
 }
 
 ///|
+fn UiConfigScope::json_name(self : UiConfigScope) -> String {
+  match self {
+    LocalProject => "LocalProject"
+    User => "User"
+    Global => "Global"
+  }
+}
+
+///|
 pub impl ToJson for UiConfigScope with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -374,7 +401,7 @@ pub impl @json.FromJson for UiConfigScope with fn from_json(json, path) {
     json,
     path,
     [LocalProject, User, Global],
-    UiConfigScope::wire_name,
+    UiConfigScope::json_name,
   )
 }
 
@@ -423,8 +450,20 @@ pub fn UiConfigSourceKind::label(self : UiConfigSourceKind) -> String {
 }
 
 ///|
+fn UiConfigSourceKind::json_name(self : UiConfigSourceKind) -> String {
+  match self {
+    Default => "Default"
+    GlobalFile => "GlobalFile"
+    UserFile => "UserFile"
+    ProjectFile => "ProjectFile"
+    LocalProjectFile => "LocalProjectFile"
+    Environment => "Environment"
+  }
+}
+
+///|
 pub impl ToJson for UiConfigSourceKind with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -433,7 +472,7 @@ pub impl @json.FromJson for UiConfigSourceKind with fn from_json(json, path) {
     json,
     path,
     [Default, GlobalFile, UserFile, ProjectFile, LocalProjectFile, Environment],
-    UiConfigSourceKind::wire_name,
+    UiConfigSourceKind::json_name,
   )
 }
 

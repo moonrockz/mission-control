@@ -1944,8 +1944,8 @@ pub fn ConceptCard::to_turtle(
 }
 
 ///|
-/// Serializes one dictionary concept into JSON-LD matching the Structured and
-/// Turtle representations.
+/// Serializes one dictionary concept into W3C JSON-LD 1.1 matching the
+/// Structured and Turtle representations. External format: W3C JSON-LD 1.1.
 pub fn ConceptCard::to_json_ld(
   self : ConceptCard,
   lookup : (ConceptId) -> ConceptCard?,

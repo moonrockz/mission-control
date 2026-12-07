@@ -3,10 +3,35 @@ let source_urn_prefix : String = "urn:mc:src:"
 
 ///|
 /// Raised when a text is not a source URN identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror SourceIdError {
   /// The text, and the first rule that it breaks.
   InvalidSourceId(text~ : String, rule~ : UrnRule)
+}
+
+///|
+pub impl ToJson for SourceIdError with fn to_json(self) {
+  match self {
+    InvalidSourceId(text~, rule~) =>
+      union_variant(
+        "InvalidSourceId",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for SourceIdError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidSourceId" =>
+      InvalidSourceId(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidSourceId")
+  }
 }
 
 ///|
@@ -80,10 +105,10 @@ pub(all) enum SourceNameRule {
 ///|
 fn SourceNameRule::json_name(self : SourceNameRule) -> String {
   match self {
-    Empty => "empty"
-    TooLong => "too_long"
-    InvalidStart => "invalid_start"
-    InvalidChar => "invalid_char"
+    Empty => "Empty"
+    TooLong => "TooLong"
+    InvalidStart => "InvalidStart"
+    InvalidChar => "InvalidChar"
   }
 }
 
@@ -104,10 +129,35 @@ pub impl @json.FromJson for SourceNameRule with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a valid source or mount name.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror SourceNameError {
   /// The text, and the first rule that it breaks.
   InvalidSourceName(text~ : String, rule~ : SourceNameRule)
+}
+
+///|
+pub impl ToJson for SourceNameError with fn to_json(self) {
+  match self {
+    InvalidSourceName(text~, rule~) =>
+      union_variant(
+        "InvalidSourceName",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for SourceNameError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidSourceName" =>
+      InvalidSourceName(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidSourceName")
+  }
 }
 
 ///|
@@ -183,9 +233,9 @@ pub(all) enum OpenIdRule {
 ///|
 fn OpenIdRule::json_name(self : OpenIdRule) -> String {
   match self {
-    Length => "length"
-    FirstCharacter => "first_character"
-    Characters => "characters"
+    Length => "Length"
+    FirstCharacter => "FirstCharacter"
+    Characters => "Characters"
   }
 }
 
@@ -231,10 +281,35 @@ fn check_open_id(text : String) -> OpenIdRule? {
 
 ///|
 /// Raised when a text is not a valid source adapter identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror AdapterIdError {
   /// The text, and the first rule that it breaks.
   InvalidAdapterId(text~ : String, rule~ : OpenIdRule)
+}
+
+///|
+pub impl ToJson for AdapterIdError with fn to_json(self) {
+  match self {
+    InvalidAdapterId(text~, rule~) =>
+      union_variant(
+        "InvalidAdapterId",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for AdapterIdError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidAdapterId" =>
+      InvalidAdapterId(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidAdapterId")
+  }
 }
 
 ///|
@@ -295,10 +370,35 @@ pub impl @json.FromJson for AdapterId with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a valid mount provider kind identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror MountKindError {
   /// The text, and the first rule that it breaks.
   InvalidMountKind(text~ : String, rule~ : OpenIdRule)
+}
+
+///|
+pub impl ToJson for MountKindError with fn to_json(self) {
+  match self {
+    InvalidMountKind(text~, rule~) =>
+      union_variant(
+        "InvalidMountKind",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for MountKindError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidMountKind" =>
+      InvalidMountKind(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidMountKind")
+  }
 }
 
 ///|
@@ -380,15 +480,15 @@ pub(all) enum TreePathRule {
 ///|
 fn TreePathRule::json_name(self : TreePathRule) -> String {
   match self {
-    Empty => "empty"
-    TooLong => "too_long"
-    ControlChar => "control_char"
-    BackslashNotAllowed => "backslash_not_allowed"
-    ColonNotAllowed => "colon_not_allowed"
-    AbsolutePath => "absolute_path"
-    EmptySegment => "empty_segment"
-    DotSegment => "dot_segment"
-    PathTraversal => "path_traversal"
+    Empty => "Empty"
+    TooLong => "TooLong"
+    ControlChar => "ControlChar"
+    BackslashNotAllowed => "BackslashNotAllowed"
+    ColonNotAllowed => "ColonNotAllowed"
+    AbsolutePath => "AbsolutePath"
+    EmptySegment => "EmptySegment"
+    DotSegment => "DotSegment"
+    PathTraversal => "PathTraversal"
   }
 }
 
@@ -434,10 +534,35 @@ pub impl @json.FromJson for TreePathRule with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a valid relative `TreePath`.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror TreePathError {
   /// The text, and the first rule that it breaks.
   InvalidTreePath(text~ : String, rule~ : TreePathRule)
+}
+
+///|
+pub impl ToJson for TreePathError with fn to_json(self) {
+  match self {
+    InvalidTreePath(text~, rule~) =>
+      union_variant(
+        "InvalidTreePath",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for TreePathError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidTreePath" =>
+      InvalidTreePath(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidTreePath")
+  }
 }
 
 ///|
@@ -529,10 +654,35 @@ let max_config_origin_len : Int32 = 512
 
 ///|
 /// Raised when a text is not a valid configuration origin path or label.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror ConfigOriginError {
   /// The text, and the first rule that it breaks.
   InvalidConfigOrigin(text~ : String, rule~ : SingleLineRule)
+}
+
+///|
+pub impl ToJson for ConfigOriginError with fn to_json(self) {
+  match self {
+    InvalidConfigOrigin(text~, rule~) =>
+      union_variant(
+        "InvalidConfigOrigin",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for ConfigOriginError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidConfigOrigin" =>
+      InvalidConfigOrigin(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidConfigOrigin")
+  }
 }
 
 ///|
@@ -603,22 +753,25 @@ pub fn InTreeLocation::key(self : InTreeLocation) -> String {
 ///|
 pub impl ToJson for InTreeLocation with fn to_json(self) {
   match self {
-    WorkspaceRoot => Json::object({ "kind": Json::string("workspace_root") })
-    Subpath(tree_path) =>
-      Json::object({
-        "kind": Json::string("subpath"),
-        "path": tree_path.to_json(),
-      })
+    WorkspaceRoot => Json::string("WorkspaceRoot")
+    Subpath(tree_path) => union_variant("Subpath", tree_path.to_json())
   }
 }
 
 ///|
 pub impl @json.FromJson for InTreeLocation with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "workspace_root" => WorkspaceRoot
-    "subpath" => Subpath(required_field(json, path, "path"))
-    other => raise path.error("unknown in-tree location kind \"\{other}\"")
+  match json {
+    String("WorkspaceRoot") => WorkspaceRoot
+    String(other) => raise path.error("\"\{other}\" is not WorkspaceRoot")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Subpath" => Subpath(@json.from_json(payload, path=inner))
+        other => raise inner.error("\"\{other}\" is not Subpath")
+      }
+    }
+    _ => raise path.error("expected an InTreeLocation string or wrapper object")
   }
 }
 
@@ -657,8 +810,18 @@ pub fn SourceRole::of_wire_name(text : String) -> SourceRole? {
 }
 
 ///|
+fn SourceRole::json_name(self : SourceRole) -> String {
+  match self {
+    Intent => "Intent"
+    KnowledgeBase => "KnowledgeBase"
+    Dictionary => "Dictionary"
+    Policy => "Policy"
+  }
+}
+
+///|
 pub impl ToJson for SourceRole with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -667,7 +830,7 @@ pub impl @json.FromJson for SourceRole with fn from_json(json, path) {
     json,
     path,
     [Intent, KnowledgeBase, Dictionary, Policy],
-    SourceRole::wire_name,
+    SourceRole::json_name,
   )
 }
 
@@ -699,13 +862,21 @@ pub fn SourceAccess::of_wire_name(text : String) -> SourceAccess? {
 }
 
 ///|
+fn SourceAccess::json_name(self : SourceAccess) -> String {
+  match self {
+    ReadOnly => "ReadOnly"
+    ReadWrite => "ReadWrite"
+  }
+}
+
+///|
 pub impl ToJson for SourceAccess with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
 pub impl @json.FromJson for SourceAccess with fn from_json(json, path) {
-  case_of_name(json, path, [ReadOnly, ReadWrite], SourceAccess::wire_name)
+  case_of_name(json, path, [ReadOnly, ReadWrite], SourceAccess::json_name)
 }
 
 ///|
@@ -730,6 +901,16 @@ pub fn TrustTier::wire_name(self : TrustTier) -> String {
 }
 
 ///|
+fn TrustTier::json_name(self : TrustTier) -> String {
+  match self {
+    ProjectMount => "ProjectMount"
+    LocalMount => "LocalMount"
+    UserMount => "UserMount"
+    SystemMount => "SystemMount"
+  }
+}
+
+///|
 /// Reports whether this trust tier belongs to trusted host configuration
 /// (`UserMount` or `SystemMount`).
 pub fn TrustTier::is_trusted_host(self : TrustTier) -> Bool {
@@ -741,7 +922,7 @@ pub fn TrustTier::is_trusted_host(self : TrustTier) -> Bool {
 
 ///|
 pub impl ToJson for TrustTier with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -750,7 +931,7 @@ pub impl @json.FromJson for TrustTier with fn from_json(json, path) {
     json,
     path,
     [ProjectMount, LocalMount, UserMount, SystemMount],
-    TrustTier::wire_name,
+    TrustTier::json_name,
   )
 }
 
@@ -769,25 +950,30 @@ pub(all) enum InTreeStatus {
 ///|
 pub impl ToJson for InTreeStatus with fn to_json(self) {
   match self {
-    Available => Json::object({ "kind": Json::string("available") })
-    EscapesWorkspace =>
-      Json::object({ "kind": Json::string("escapes_workspace") })
-    Unavailable(reason) =>
-      Json::object({
-        "kind": Json::string("unavailable"),
-        "reason": Json::string(reason),
-      })
+    Available => Json::string("Available")
+    EscapesWorkspace => Json::string("EscapesWorkspace")
+    Unavailable(reason) => union_variant("Unavailable", Json::string(reason))
   }
 }
 
 ///|
 pub impl @json.FromJson for InTreeStatus with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "available" => Available
-    "escapes_workspace" => EscapesWorkspace
-    "unavailable" => Unavailable(required_field(json, path, "reason"))
-    other => raise path.error("unknown in-tree status kind \"\{other}\"")
+  match json {
+    String("Available") => Available
+    String("EscapesWorkspace") => EscapesWorkspace
+    String(other) =>
+      raise path.error(
+        "\"\{other}\" is not one of: Available, EscapesWorkspace",
+      )
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Unavailable" => Unavailable(@json.from_json(payload, path=inner))
+        other => raise inner.error("\"\{other}\" is not Unavailable")
+      }
+    }
+    _ => raise path.error("expected an InTreeStatus string or wrapper object")
   }
 }
 
@@ -803,24 +989,31 @@ pub(all) enum ResolvedMountStatus {
 ///|
 pub impl ToJson for ResolvedMountStatus with fn to_json(self) {
   match self {
-    Available => Json::object({ "kind": Json::string("available") })
-    Missing => Json::object({ "kind": Json::string("missing") })
-    Unavailable(reason) =>
-      Json::object({
-        "kind": Json::string("unavailable"),
-        "reason": Json::string(reason),
-      })
+    Available => Json::string("Available")
+    Missing => Json::string("Missing")
+    Unavailable(reason) => union_variant("Unavailable", Json::string(reason))
   }
 }
 
 ///|
 pub impl @json.FromJson for ResolvedMountStatus with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "available" => Available
-    "missing" => Missing
-    "unavailable" => Unavailable(required_field(json, path, "reason"))
-    other => raise path.error("unknown resolved mount status kind \"\{other}\"")
+  match json {
+    String("Available") => Available
+    String("Missing") => Missing
+    String(other) =>
+      raise path.error("\"\{other}\" is not one of: Available, Missing")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Unavailable" => Unavailable(@json.from_json(payload, path=inner))
+        other => raise inner.error("\"\{other}\" is not Unavailable")
+      }
+    }
+    _ =>
+      raise path.error(
+        "expected a ResolvedMountStatus string or wrapper object",
+      )
   }
 }
 
@@ -872,51 +1065,43 @@ pub fn MountRefusalReason::summary(self : MountRefusalReason) -> String {
 ///|
 pub impl ToJson for MountRefusalReason with fn to_json(self) {
   match self {
-    InvalidPath(InvalidTreePath(text~, rule~)) =>
-      Json::object({
-        "kind": Json::string("invalid_path"),
-        "error": Json::object({
-          "text": Json::string(text),
-          "rule": rule.to_json(),
-        }),
-      })
-    WriteAccessNotAllowed =>
-      Json::object({ "kind": Json::string("write_access_not_allowed") })
-    EscapesWorkspace =>
-      Json::object({ "kind": Json::string("escapes_workspace") })
-    ShadowsTrustedMount =>
-      Json::object({ "kind": Json::string("shadows_trusted_mount") })
+    InvalidPath(err) => union_variant("InvalidPath", err.to_json())
+    WriteAccessNotAllowed => Json::string("WriteAccessNotAllowed")
+    EscapesWorkspace => Json::string("EscapesWorkspace")
+    ShadowsTrustedMount => Json::string("ShadowsTrustedMount")
     UnknownMountKind(mount_kind) =>
-      Json::object({
-        "kind": Json::string("unknown_mount_kind"),
-        "mount_kind": mount_kind.to_json(),
-      })
+      union_variant("UnknownMountKind", mount_kind.to_json())
     InvalidEntry(message) =>
-      Json::object({
-        "kind": Json::string("invalid_entry"),
-        "message": Json::string(message),
-      })
+      union_variant("InvalidEntry", Json::string(message))
   }
 }
 
 ///|
 pub impl @json.FromJson for MountRefusalReason with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "invalid_path" => {
-      let err_json : Json = required_field(json, path, "error")
-      let err_path = path.add_key("error")
-      let text : String = required_field(err_json, err_path, "text")
-      let rule : TreePathRule = required_field(err_json, err_path, "rule")
-      InvalidPath(InvalidTreePath(text~, rule~))
+  match json {
+    String("WriteAccessNotAllowed") => WriteAccessNotAllowed
+    String("EscapesWorkspace") => EscapesWorkspace
+    String("ShadowsTrustedMount") => ShadowsTrustedMount
+    String(other) =>
+      raise path.error(
+        "\"\{other}\" is not one of: WriteAccessNotAllowed, EscapesWorkspace, ShadowsTrustedMount",
+      )
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "InvalidPath" => InvalidPath(@json.from_json(payload, path=inner))
+        "UnknownMountKind" =>
+          UnknownMountKind(@json.from_json(payload, path=inner))
+        "InvalidEntry" => InvalidEntry(@json.from_json(payload, path=inner))
+        other =>
+          raise inner.error(
+            "\"\{other}\" is not one of: InvalidPath, UnknownMountKind, InvalidEntry",
+          )
+      }
     }
-    "write_access_not_allowed" => WriteAccessNotAllowed
-    "escapes_workspace" => EscapesWorkspace
-    "shadows_trusted_mount" => ShadowsTrustedMount
-    "unknown_mount_kind" =>
-      UnknownMountKind(required_field(json, path, "mount_kind"))
-    "invalid_entry" => InvalidEntry(required_field(json, path, "message"))
-    other => raise path.error("unknown mount refusal reason kind \"\{other}\"")
+    _ =>
+      raise path.error("expected a MountRefusalReason string or wrapper object")
   }
 }
 
@@ -992,23 +1177,19 @@ pub(all) enum MountedSource {
 ///|
 pub impl ToJson for MountedSource with fn to_json(self) {
   match self {
-    Resolved(mount) =>
-      Json::object({
-        "kind": Json::string("resolved"),
-        "mount": mount.to_json(),
-      })
-    Refused(mount) =>
-      Json::object({ "kind": Json::string("refused"), "mount": mount.to_json() })
+    Resolved(mount) => union_variant("Resolved", mount.to_json())
+    Refused(mount) => union_variant("Refused", mount.to_json())
   }
 }
 
 ///|
 pub impl @json.FromJson for MountedSource with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "resolved" => Resolved(required_field(json, path, "mount"))
-    "refused" => Refused(required_field(json, path, "mount"))
-    other => raise path.error("unknown mounted source kind \"\{other}\"")
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "Resolved" => Resolved(@json.from_json(payload, path=inner))
+    "Refused" => Refused(@json.from_json(payload, path=inner))
+    other => raise inner.error("\"\{other}\" is not one of: Resolved, Refused")
   }
 }
 
@@ -1024,32 +1205,22 @@ pub(all) enum WorkspaceSource {
 ///|
 pub impl ToJson for WorkspaceSource with fn to_json(self) {
   match self {
-    InTree(source) =>
-      Json::object({
-        "kind": Json::string("in_tree"),
-        "source": source.to_json(),
-      })
-    Mounted(source) =>
-      Json::object({
-        "kind": Json::string("mounted"),
-        "source": source.to_json(),
-      })
-    Bundle(source) =>
-      Json::object({
-        "kind": Json::string("bundle"),
-        "source": source.to_json(),
-      })
+    InTree(source) => union_variant("InTree", source.to_json())
+    Mounted(source) => union_variant("Mounted", source.to_json())
+    Bundle(source) => union_variant("Bundle", source.to_json())
   }
 }
 
 ///|
 pub impl @json.FromJson for WorkspaceSource with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "in_tree" => InTree(required_field(json, path, "source"))
-    "mounted" => Mounted(required_field(json, path, "source"))
-    "bundle" => Bundle(required_field(json, path, "source"))
-    other => raise path.error("unknown workspace source kind \"\{other}\"")
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InTree" => InTree(@json.from_json(payload, path=inner))
+    "Mounted" => Mounted(@json.from_json(payload, path=inner))
+    "Bundle" => Bundle(@json.from_json(payload, path=inner))
+    other =>
+      raise inner.error("\"\{other}\" is not one of: InTree, Mounted, Bundle")
   }
 }
 
@@ -1096,114 +1267,122 @@ pub(all) enum SourceProblem {
 pub impl ToJson for SourceProblem with fn to_json(self) {
   match self {
     ConfigReadFailed(origin~, reason~) =>
-      Json::object({
-        "kind": Json::string("config_read_failed"),
-        "origin": origin.to_json(),
-        "reason": Json::string(reason),
-      })
+      union_variant(
+        "ConfigReadFailed",
+        Json::object({
+          "origin": origin.to_json(),
+          "reason": Json::string(reason),
+        }),
+      )
     ConfigParseFailed(origin~, reason~) =>
-      Json::object({
-        "kind": Json::string("config_parse_failed"),
-        "origin": origin.to_json(),
-        "reason": Json::string(reason),
-      })
+      union_variant(
+        "ConfigParseFailed",
+        Json::object({
+          "origin": origin.to_json(),
+          "reason": Json::string(reason),
+        }),
+      )
     ConfigTooLarge(origin~) =>
-      Json::object({
-        "kind": Json::string("config_too_large"),
-        "origin": origin.to_json(),
-      })
+      union_variant(
+        "ConfigTooLarge",
+        Json::object({ "origin": origin.to_json() }),
+      )
     InvalidMountName(origin~, name~, rule~) =>
-      Json::object({
-        "kind": Json::string("invalid_mount_name"),
-        "origin": origin.to_json(),
-        "name": Json::string(name),
-        "rule": rule.to_json(),
-      })
+      union_variant(
+        "InvalidMountName",
+        Json::object({
+          "origin": origin.to_json(),
+          "name": Json::string(name),
+          "rule": rule.to_json(),
+        }),
+      )
     InvalidBundleEntry(origin~, name~, reason~) =>
-      Json::object({
-        "kind": Json::string("invalid_bundle_entry"),
-        "origin": origin.to_json(),
-        "name": Json::string(name),
-        "reason": Json::string(reason),
-      })
+      union_variant(
+        "InvalidBundleEntry",
+        Json::object({
+          "origin": origin.to_json(),
+          "name": Json::string(name),
+          "reason": Json::string(reason),
+        }),
+      )
     InvalidDiscoverySetting(origin~, key~, reason~) =>
-      Json::object({
-        "kind": Json::string("invalid_discovery_setting"),
-        "origin": origin.to_json(),
-        "key": Json::string(key),
-        "reason": Json::string(reason),
-      })
+      union_variant(
+        "InvalidDiscoverySetting",
+        Json::object({
+          "origin": origin.to_json(),
+          "key": Json::string(key),
+          "reason": Json::string(reason),
+        }),
+      )
     DiscoveryLimitReached(strategy~, container~, limit~) =>
-      Json::object({
-        "kind": Json::string("discovery_limit_reached"),
-        "strategy": strategy.to_json(),
-        "container": container.to_json(),
-        "limit": Json::number(limit.value().to_double()),
-        "limit_kind": Json::string(limit.kind_name()),
-      })
+      union_variant(
+        "DiscoveryLimitReached",
+        Json::object({
+          "strategy": strategy.to_json(),
+          "container": container.to_json(),
+          "limit": limit.to_json(),
+        }),
+      )
     DiscoveryScopeUnreadable(strategy~, container~, reason~) =>
-      Json::object({
-        "kind": Json::string("discovery_scope_unreadable"),
-        "strategy": strategy.to_json(),
-        "container": container.to_json(),
-        "reason": Json::string(reason),
-      })
+      union_variant(
+        "DiscoveryScopeUnreadable",
+        Json::object({
+          "strategy": strategy.to_json(),
+          "container": container.to_json(),
+          "reason": Json::string(reason),
+        }),
+      )
   }
 }
 
 ///|
 pub impl @json.FromJson for SourceProblem with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "config_read_failed" =>
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "ConfigReadFailed" =>
       ConfigReadFailed(
-        origin=required_field(json, path, "origin"),
-        reason=required_field(json, path, "reason"),
+        origin=required_field(payload, inner, "origin"),
+        reason=required_field(payload, inner, "reason"),
       )
-    "config_parse_failed" =>
+    "ConfigParseFailed" =>
       ConfigParseFailed(
-        origin=required_field(json, path, "origin"),
-        reason=required_field(json, path, "reason"),
+        origin=required_field(payload, inner, "origin"),
+        reason=required_field(payload, inner, "reason"),
       )
-    "config_too_large" =>
-      ConfigTooLarge(origin=required_field(json, path, "origin"))
-    "invalid_mount_name" =>
+    "ConfigTooLarge" =>
+      ConfigTooLarge(origin=required_field(payload, inner, "origin"))
+    "InvalidMountName" =>
       InvalidMountName(
-        origin=required_field(json, path, "origin"),
-        name=required_field(json, path, "name"),
-        rule=required_field(json, path, "rule"),
+        origin=required_field(payload, inner, "origin"),
+        name=required_field(payload, inner, "name"),
+        rule=required_field(payload, inner, "rule"),
       )
-    "invalid_bundle_entry" =>
+    "InvalidBundleEntry" =>
       InvalidBundleEntry(
-        origin=required_field(json, path, "origin"),
-        name=required_field(json, path, "name"),
-        reason=required_field(json, path, "reason"),
+        origin=required_field(payload, inner, "origin"),
+        name=required_field(payload, inner, "name"),
+        reason=required_field(payload, inner, "reason"),
       )
-    "invalid_discovery_setting" =>
+    "InvalidDiscoverySetting" =>
       InvalidDiscoverySetting(
-        origin=required_field(json, path, "origin"),
-        key=required_field(json, path, "key"),
-        reason=required_field(json, path, "reason"),
+        origin=required_field(payload, inner, "origin"),
+        key=required_field(payload, inner, "key"),
+        reason=required_field(payload, inner, "reason"),
       )
-    "discovery_limit_reached" => {
-      let value : Int32 = required_field(json, path, "limit")
-      let kind : String = required_field(json, path, "limit_kind")
-      guard DiscoveryLimit::of_kind(kind, value) is Some(limit) else {
-        raise path.error("unknown discovery limit kind \"\{kind}\"")
-      }
+    "DiscoveryLimitReached" =>
       DiscoveryLimitReached(
-        strategy=required_field(json, path, "strategy"),
-        container=required_field(json, path, "container"),
-        limit~,
+        strategy=required_field(payload, inner, "strategy"),
+        container=required_field(payload, inner, "container"),
+        limit=required_field(payload, inner, "limit"),
       )
-    }
-    "discovery_scope_unreadable" =>
+    "DiscoveryScopeUnreadable" =>
       DiscoveryScopeUnreadable(
-        strategy=required_field(json, path, "strategy"),
-        container=required_field(json, path, "container"),
-        reason=required_field(json, path, "reason"),
+        strategy=required_field(payload, inner, "strategy"),
+        container=required_field(payload, inner, "container"),
+        reason=required_field(payload, inner, "reason"),
       )
-    other => raise path.error("unknown source problem kind \"\{other}\"")
+    other => raise inner.error("unknown SourceProblem constructor \"\{other}\"")
   }
 }
 

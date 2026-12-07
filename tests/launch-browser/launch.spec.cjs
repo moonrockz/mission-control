@@ -132,8 +132,8 @@ const test = base.extend({
       },
       // Tells each browser view to open a project, as the desktop app will do.
       show: async (port, project) => {
-        const { secret } = JSON.parse(fs.readFileSync(path.join(instance, "server.json"), "utf8"));
-        const request = encodeURIComponent(JSON.stringify({ project, surface: "browser" }));
+        const { secret } = JSON.parse(fs.readFileSync(path.join(instance, "server.json"), "utf8")).record.Running;
+        const request = encodeURIComponent(JSON.stringify({ project, surface: "Browser" }));
         const reply = await fetch(
           `http://127.0.0.1:${port}/control/call?command=show_project&request=${request}`,
           { method: "POST", headers: { "X-Mission-Control-Secret": secret } },
@@ -934,8 +934,8 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
     .filter(Boolean)
     .map(line => JSON.parse(line).workspace);
   expect(workspaces.length).toBe(2);
-  const mainWs = workspaces.find(w => w.position.line === "main");
-  const billingWs = workspaces.find(w => w.position.line === "feat/billing");
+  const mainWs = workspaces.find(w => w.position.OnLine?.line === "main");
+  const billingWs = workspaces.find(w => w.position.OnLine?.line === "feat/billing");
   expect(mainWs).toBeTruthy();
   expect(billingWs).toBeTruthy();
 

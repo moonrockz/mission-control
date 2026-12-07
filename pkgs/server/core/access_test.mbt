@@ -566,12 +566,12 @@ test "the text of each server record" {
       version=@contracts.Version::Version("0.5.0"),
       secret=secret_of(b'\x00'),
     ),
-    "{\"format\":1,\"state\":\"running\",\"port\":3090,\"version\":\"0.5.0\",\"secret\":\"\{"A".repeat(43)}\"}",
+    "{\"format\":1,\"record\":{\"Running\":{\"port\":3090,\"version\":\"0.5.0\",\"secret\":\"\{"A".repeat(43)}\"}}}",
   )
   let at = time_of(1764720000000L)
   assert_record(
     Failed(at~, failure=PortInUse(port_of(3090))),
-    "{\"format\":1,\"state\":\"failed\",\"at\":\"1764720000000\",\"failure\":\"port_in_use\",\"port\":3090}",
+    "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"1764720000000\",\"failure\":{\"PortInUse\":3090}}}}",
   )
   assert_record(
     Failed(
@@ -582,12 +582,12 @@ test "the text of each server record" {
       ),
     ),
     (
-      #|{"format":1,"state":"failed","at":"1764720000000","failure":"bad_project_file","path":"C:\\é\\projects.toml","message":"line 2: \"x\"\n"}
+      #|{"format":1,"record":{"Failed":{"at":"1764720000000","failure":{"BadProjectFile":{"path":"C:\\é\\projects.toml","message":"line 2: \"x\"\n"}}}}}
     ),
   )
   assert_record(
     Failed(at~, failure=Other("")),
-    "{\"format\":1,\"state\":\"failed\",\"at\":\"1764720000000\",\"failure\":\"other\",\"message\":\"\"}",
+    "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"1764720000000\",\"failure\":{\"Other\":\"\"}}}}",
   )
 }
 
@@ -608,7 +608,7 @@ test "a secret with the characters of base64url makes the round trip" {
         version=@contracts.Version::Version("0.5.0"),
         secret=@core.Secret::of_bytes(bytes),
       ),
-      "{\"format\":1,\"state\":\"running\",\"port\":3090,\"version\":\"0.5.0\",\"secret\":\"\{text}\"}",
+      "{\"format\":1,\"record\":{\"Running\":{\"port\":3090,\"version\":\"0.5.0\",\"secret\":\"\{text}\"}}}",
     )
   }
 }
@@ -617,7 +617,7 @@ test "a secret with the characters of base64url makes the round trip" {
 test "a record of format 1 can have unknown fields" {
   assert_eq(
     @core.ServerRecord::of_text(
-      "{\"pid\":7,\"message\":\"x\",\"failure\":\"other\",\"at\":\"0\",\"state\":\"failed\",\"format\":1}",
+      "{\"pid\":7,\"format\":1,\"record\":{\"Failed\":{\"extra\":true,\"at\":\"0\",\"failure\":{\"Other\":\"x\"}}}}",
     ),
     Failed(at=time_of(0L), failure=Other("x")),
   )
@@ -628,7 +628,7 @@ test "a record of a newer format" {
   for
     item in [
       ("{\"format\":2}", 2),
-      ("{\"format\":2,\"state\":\"paused\",\"port\":\"x\"}", 2),
+      ("{\"format\":2,\"record\":{\"Paused\":{\"port\":\"x\"}}}", 2),
       ("{\"format\":2147483646}", 2147483646),
     ] {
     let (text, format) = item
@@ -681,42 +681,73 @@ test "a damaged record" {
       ("{\"format\":true}", "format"),
       ("{\"format\":[2]}", "format"),
       ("{\"format\":null}", "format"),
-      ("{\"format\":1}", "state"),
-      ("{\"format\":1,\"state\":\"paused\"}", "state"),
-      ("{\"format\":1,\"state\":\"running\"}", "port"),
-      ("{\"format\":1,\"state\":\"running\",\"port\":0}", "port"),
-      ("{\"format\":1,\"state\":\"running\",\"port\":65536}", "port"),
-      ("{\"format\":1,\"state\":\"running\",\"port\":\"3090\"}", "port"),
-      ("{\"format\":1,\"state\":\"running\",\"port\":1}", "version"),
+      ("{\"format\":1}", "record"),
+      ("{\"format\":1,\"record\":{}}", "record"),
+      ("{\"format\":1,\"record\":{\"Paused\":{}}}", "record"),
       (
-        "{\"format\":1,\"state\":\"running\",\"port\":1,\"version\":\"1\"}", "version",
+        "{\"format\":1,\"record\":{\"Running\":{\"port\":1,\{version},\"secret\":\"\{secret}\"},\"Extra\":1}}",
+        "record",
       ),
-      ("{\"format\":1,\"state\":\"running\",\"port\":1,\{version}}", "secret"),
+      // Legacy state/failure records are rejected.
       (
-        "{\"format\":1,\"state\":\"running\",\"port\":1,\{version},\"secret\":1}",
+        "{\"format\":1,\"state\":\"running\",\"port\":3090,\{version},\"secret\":\"\{secret}\"}",
+        "record",
+      ),
+      (
+        "{\"format\":1,\"state\":\"failed\",\"at\":\"0\",\"failure\":\"other\",\"message\":\"x\"}",
+        "record",
+      ),
+      ("{\"format\":1,\"record\":{\"Running\":{}}}", "port"),
+      ("{\"format\":1,\"record\":{\"Running\":{\"port\":0}}}", "port"),
+      ("{\"format\":1,\"record\":{\"Running\":{\"port\":65536}}}", "port"),
+      ("{\"format\":1,\"record\":{\"Running\":{\"port\":\"3090\"}}}", "port"),
+      ("{\"format\":1,\"record\":{\"Running\":{\"port\":1}}}", "version"),
+      (
+        "{\"format\":1,\"record\":{\"Running\":{\"port\":1,\"version\":\"1\"}}}",
+        "version",
+      ),
+      (
+        "{\"format\":1,\"record\":{\"Running\":{\"port\":1,\{version}}}}",
         "secret",
       ),
-      ("{\"format\":1,\"state\":\"failed\"}", "at"),
-      ("{\"format\":1,\"state\":\"failed\",\"at\":\"-1\"}", "at"),
-      ("{\"format\":1,\"state\":\"failed\",\"at\":\"0\"}", "failure"),
       (
-        "{\"format\":1,\"state\":\"failed\",\"at\":\"0\",\"failure\":\"x\"}", "failure",
+        "{\"format\":1,\"record\":{\"Running\":{\"port\":1,\{version},\"secret\":1}}}",
+        "secret",
+      ),
+      ("{\"format\":1,\"record\":{\"Failed\":{}}}", "at"),
+      ("{\"format\":1,\"record\":{\"Failed\":{\"at\":\"-1\"}}}", "at"),
+      ("{\"format\":1,\"record\":{\"Failed\":{\"at\":\"0\"}}}", "failure"),
+      (
+        "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"0\",\"failure\":\"other\"}}}",
+        "failure",
       ),
       (
-        "{\"format\":1,\"state\":\"failed\",\"at\":\"0\",\"failure\":\"port_in_use\"}",
+        "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"0\",\"failure\":{\"Other\":\"x\",\"Extra\":1}}}}",
+        "failure",
+      ),
+      (
+        "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"0\",\"failure\":{\"Unknown\":1}}}}",
+        "failure",
+      ),
+      (
+        "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"0\",\"failure\":{\"PortInUse\":0}}}}",
         "port",
       ),
       (
-        "{\"format\":1,\"state\":\"failed\",\"at\":\"0\",\"failure\":\"bad_project_file\",\"message\":\"\"}",
+        "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"0\",\"failure\":{\"PortInUse\":\"3090\"}}}}",
+        "port",
+      ),
+      (
+        "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"0\",\"failure\":{\"BadProjectFile\":{\"message\":\"\"}}}}}",
         "path",
       ),
       (
-        "{\"format\":1,\"state\":\"failed\",\"at\":\"0\",\"failure\":\"bad_project_file\",\"path\":\"\"}",
+        "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"0\",\"failure\":{\"BadProjectFile\":{\"path\":\"\"}}}}}",
         "message",
       ),
       (
-        "{\"format\":1,\"state\":\"failed\",\"at\":\"0\",\"failure\":\"other\"}",
-        "message",
+        "{\"format\":1,\"record\":{\"Failed\":{\"at\":\"0\",\"failure\":{\"Other\":1}}}}",
+        "failure",
       ),
     ] {
     let (text, field) = item
@@ -734,7 +765,7 @@ test "a damaged record" {
     ] {
     assert_eq(
       record_error(
-        "{\"format\":1,\"state\":\"running\",\"port\":1,\{version},\"secret\":\"\{text}\"}",
+        "{\"format\":1,\"record\":{\"Running\":{\"port\":1,\{version},\"secret\":\"\{text}\"}}}",
       ),
       Some(Damaged(BadField("secret"))),
       msg=text,
@@ -747,8 +778,8 @@ test "the error of a damaged record does not show the secret" {
   let secret = "1234567890".repeat(5)
   for
     text in [
-      "{\"format\":1,\"state\":\"running\",\"port\":1,\"version\":\"1.0.0\",\"secret\":\"\{secret}+\"}",
-      "{\"format\":1,\"state\":\"running\",\"port\":1,\"version\":\"1.0.0\",\"secret\":\{secret}x}",
+      "{\"format\":1,\"record\":{\"Running\":{\"port\":1,\"version\":\"1.0.0\",\"secret\":\"\{secret}+\"}}}",
+      "{\"format\":1,\"record\":{\"Running\":{\"port\":1,\"version\":\"1.0.0\",\"secret\":\{secret}x}}}",
     ] {
     let error = record_error(text)
     assert_true(error is Some(_))
