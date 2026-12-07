@@ -112,7 +112,17 @@ test "law: a present bound file takes precedence over search and ineligible relo
         Bound(path=last, fingerprint=logged, pending=false),
         [DocumentTooLarge(resource~, path=last)],
       )
-      let ineligible : ReadOnlyArray[@resource.FileState] = [Missing, TooLarge]
+      check(
+        Unreadable,
+        Present(logged),
+        Bound(path=last, fingerprint=logged, pending=false),
+        [DocumentUnreadable(resource~, path=last)],
+      )
+      let ineligible : ReadOnlyArray[@resource.FileState] = [
+        Missing,
+        TooLarge,
+        Unreadable,
+      ]
       for state in ineligible {
         check(
           Present(edited),

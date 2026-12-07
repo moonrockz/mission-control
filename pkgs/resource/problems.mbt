@@ -76,6 +76,9 @@ pub(all) enum Problem {
   StoreFailed(store~ : StoreId, message~ : String)
   /// The file of the resource is larger than 2 MiB, so it has no fingerprint.
   DocumentTooLarge(resource~ : ResourceId, path~ : WorkspacePath)
+  /// The folder listing has the file of the resource, but the server cannot
+  /// read it, so it has no fingerprint.
+  DocumentUnreadable(resource~ : ResourceId, path~ : WorkspacePath)
   /// The search for moved files stopped at a limit, so the resource is
   /// detached.
   SearchIncomplete(resource~ : ResourceId)
@@ -130,6 +133,8 @@ pub fn Problem::message(self : Problem) -> String {
       "The store \{store} failed, so its notes are not shown: \{message}"
     DocumentTooLarge(resource~, path~) =>
       "The document \{path} of \{resource} is larger than 2 MiB, so its notes cannot follow it."
+    DocumentUnreadable(resource~, path~) =>
+      "The document \{path} of \{resource} cannot be read, so its notes stay on it until it can be read."
     SearchIncomplete(resource~) =>
       "The search for the moved document of \{resource} stopped at a limit. Attach the notes to a document."
     ResourceWithoutBinding(resource~) =>

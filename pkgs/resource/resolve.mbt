@@ -11,6 +11,10 @@ pub(all) enum FileState {
   Present(@text.Fingerprint)
   /// The file is larger than 2 MiB, so it has no fingerprint.
   TooLarge
+  /// The folder listing has a file with the same spelling, but the shell
+  /// cannot read it, so it has no fingerprint. The file is not missing: its
+  /// notes stay on it.
+  Unreadable
   /// The folder listing has no file with the same spelling.
   Missing
 }
@@ -262,6 +266,9 @@ fn sorted_paths(paths : Array[WorkspacePath]) -> ReadOnlyArray[WorkspacePath] {
 ///
 /// - The file at `L` is larger than 2 MiB: bound at `L`, the fingerprint in the
 ///   log stays, with a problem. The relocators are not asked.
+/// - The file at `L` is in the listing but the shell cannot read it: the same,
+///   with a different problem. A copy never takes the notes while the shell
+///   cannot tell that the first document is gone.
 /// - The file at `L` has `F`: bound at `L`.
 /// - The file at `L` has a different fingerprint: when a relocator gives a file
 ///   that exists, is at most 2 MiB and is not excluded, the resource is
@@ -302,6 +309,10 @@ pub fn resolve_bindings(
     let resolution = match facts.files.get(last).unwrap_or(Missing) {
       TooLarge => {
         problems.push(DocumentTooLarge(resource~, path=last))
+        Bound(path=last, fingerprint=logged, pending=false)
+      }
+      Unreadable => {
+        problems.push(DocumentUnreadable(resource~, path=last))
         Bound(path=last, fingerprint=logged, pending=false)
       }
       Present(fingerprint) if fingerprint == logged =>

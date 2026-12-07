@@ -234,6 +234,7 @@ pub impl Show for EventId
 pub(all) enum FileState {
   Present(@text.Fingerprint)
   TooLarge
+  Unreadable
   Missing
 }
 pub fn FileState::equal(Self, Self) -> Bool
@@ -417,6 +418,7 @@ pub(all) enum Problem {
   StateOfNonRoot(event~ : EventId, thread~ : NoteId)
   StoreFailed(store~ : StoreId, message~ : String)
   DocumentTooLarge(resource~ : ResourceId, path~ : WorkspacePath)
+  DocumentUnreadable(resource~ : ResourceId, path~ : WorkspacePath)
   SearchIncomplete(resource~ : ResourceId)
   ResourceWithoutBinding(resource~ : ResourceId)
 }

@@ -52,11 +52,15 @@ The `moonrockz/resource/store` package SHALL define a `BindingLog` trait with re
 - **THEN** the read returns that `ResourceBound` record with no problems
 
 ### Requirement: Bound path file states and exact spelling
-The binding resolver SHALL model the state of the file at bound path `L` as present with a fingerprint, too large (more than 2 MiB), or missing, where a file is present at `L` only when the listing of its folder has the exact same spelling. WHEN the file at `L` is too large, the binding resolver SHALL keep the resource bound at `L` with its logged fingerprint unchanged, SHALL NOT ask relocators, and SHALL record a problem.
+The binding resolver SHALL model the state of the file at bound path `L` as present with a fingerprint, too large (more than 2 MiB), unreadable, or missing, where a file is present at `L` only when the listing of its folder has the exact same spelling. WHEN the file at `L` is too large or unreadable, the binding resolver SHALL keep the resource bound at `L` with its logged fingerprint unchanged, SHALL NOT ask relocators, and SHALL record a problem.
 
 #### Scenario: Bound file larger than 2 MiB stays bound with a problem and skips relocators
 - **WHEN** `openspec/changes/add-thing/proposal.md` is larger than 2 MiB and an archive file exists at `openspec/changes/archive/2026-12-06-add-thing/proposal.md`
 - **THEN** the resource stays bound at `openspec/changes/add-thing/proposal.md` with its logged fingerprint unchanged, the relocators are not asked, and the result contains a problem
+
+#### Scenario: Bound file that cannot be read is not missing
+- **WHEN** the folder listing has `openspec/changes/add-thing/proposal.md`, the server cannot read it, and a copy with fingerprint `fnv1a64:9f3c0a17b2d44e01` exists at `docs/copy.md`
+- **THEN** the resource stays bound at `openspec/changes/add-thing/proposal.md` with its logged fingerprint unchanged, the copy is not a candidate, and the result contains a problem
 
 #### Scenario: Case-only rename treats old spelling as missing and finds new spelling
 - **WHEN** a resource is bound to `docs/Guide.md` with fingerprint `fnv1a64:9f3c0a17b2d44e01`, the folder listing contains `guide.md` instead of `Guide.md`, and the moved-file search finds `docs/guide.md` with fingerprint `fnv1a64:9f3c0a17b2d44e01`

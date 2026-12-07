@@ -228,7 +228,10 @@ async fn file_state(
   match read_document(paths, listings, path) {
     DocumentOf(_, fingerprint) => Present(fingerprint)
     Large => TooLarge
-    NotThere | Outside | Unreadable(_) => Missing
+    // The listing has the file. A read that fails does not show that it is
+    // gone, so a copy must not take its notes.
+    Unreadable(_) => Unreadable
+    NotThere | Outside => Missing
   }
 }
 
@@ -382,7 +385,7 @@ async fn binding_facts(
     files[path] = state
     // The relocators matter only for a file that changed or is missing.
     match state {
-      TooLarge => continue
+      TooLarge | Unreadable => continue
       Present(fingerprint) if fingerprint == binding.fingerprint() => continue
       Missing => {
         let extension = path.extension_key()
