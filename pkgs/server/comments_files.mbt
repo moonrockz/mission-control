@@ -1,4 +1,4 @@
-// The files of the notes of a workspace: `.mission-control/notes.jsonl`,
+// The files of the comments of a workspace: `.mission-control/comments.jsonl`,
 // `.mission-control/resources.jsonl` and `.mission-control/.gitattributes`.
 //
 // The server reads the kind of each of these paths without a link before it
@@ -19,32 +19,32 @@
 let log_read_limit : Int64 = 16_777_216L
 
 ///|
-/// The size limit of a document with notes: 2 MiB.
+/// The size limit of a document with comments: 2 MiB.
 let document_size_limit : Int64 = 2_097_152L
 
 ///|
 /// The rights of a log and of `.gitattributes` on Linux and macOS: the files
 /// are in the repository, so each user can read them.
-let notes_file_mode : Int32 = 0o644
+let comments_file_mode : Int32 = 0o644
 
 ///|
-/// The kind that a path of the notes must have when it exists.
+/// The kind that a path of the comments must have when it exists.
 priv enum WantedKind {
   WantFolder
   WantFile
 }
 
 ///|
-/// The paths of the notes of a workspace.
-priv struct NotesPaths {
+/// The paths of the comments of a workspace.
+priv struct CommentsPaths {
   /// The root of the workspace, as the project list has it.
   root : @core.FolderPath
   /// The real path of the root.
   real_root : @core.FolderPath
   /// `.mission-control`.
   folder : @core.FolderPath
-  /// `.mission-control/notes.jsonl`.
-  notes : @core.FolderPath
+  /// `.mission-control/comments.jsonl`.
+  comments : @core.FolderPath
   /// `.mission-control/resources.jsonl`.
   resources : @core.FolderPath
   /// `.mission-control/.gitattributes`.
@@ -60,11 +60,11 @@ fn constant_tree_path(text : String) -> @app.TreePath {
 }
 
 ///|
-/// The paths of the notes below the root of a workspace. Refuses a root that
+/// The paths of the comments below the root of a workspace. Refuses a root that
 /// does not exist.
-async fn NotesPaths::NotesPaths(
+async fn CommentsPaths::CommentsPaths(
   root : @core.FolderPath,
-) -> NotesPaths raise Refusal {
+) -> CommentsPaths raise Refusal {
   let real_root = real_path(root) catch {
     error if is_missing(error) =>
       raise Refusal("Workspace folder is missing: \{root.to_string()}.")
@@ -76,20 +76,23 @@ async fn NotesPaths::NotesPaths(
     root,
     real_root,
     folder: below(".mission-control"),
-    notes: below(".mission-control/notes.jsonl"),
+    comments: below(".mission-control/comments.jsonl"),
     resources: below(".mission-control/resources.jsonl"),
     attributes: below(".mission-control/.gitattributes"),
   }
 }
 
 ///|
-/// The name of a path of the notes for a message, such as
-/// `.mission-control/notes.jsonl`.
-fn NotesPaths::label(self : NotesPaths, path : @core.FolderPath) -> String {
+/// The name of a path of the comments for a message, such as
+/// `.mission-control/comments.jsonl`.
+fn CommentsPaths::label(
+  self : CommentsPaths,
+  path : @core.FolderPath,
+) -> String {
   if path == self.folder {
     ".mission-control"
-  } else if path == self.notes {
-    ".mission-control/notes.jsonl"
+  } else if path == self.comments {
+    ".mission-control/comments.jsonl"
   } else if path == self.resources {
     ".mission-control/resources.jsonl"
   } else {
@@ -98,11 +101,11 @@ fn NotesPaths::label(self : NotesPaths, path : @core.FolderPath) -> String {
 }
 
 ///|
-/// Reads the kind of a path of the notes without a link, and gives `true` when
+/// Reads the kind of a path of the comments without a link, and gives `true` when
 /// the path exists. Refuses a kind that is not `wanted`, and a path whose real
 /// path leaves the workspace.
-async fn NotesPaths::check_kind(
-  self : NotesPaths,
+async fn CommentsPaths::check_kind(
+  self : CommentsPaths,
   path : @core.FolderPath,
   wanted : WantedKind,
 ) -> Bool raise Refusal {
@@ -116,7 +119,7 @@ async fn NotesPaths::check_kind(
     (WantFolder, Directory) | (WantFile, Regular) => ()
     (_, SymLink) =>
       raise Refusal(
-        "Refused to use \{label}: it is a link. Notes do not follow links in .mission-control.",
+        "Refused to use \{label}: it is a link. Comments do not follow links in .mission-control.",
       )
     (WantFolder, _) =>
       raise Refusal("Refused to use \{label}: it is not a folder.")
@@ -138,10 +141,10 @@ async fn NotesPaths::check_kind(
 }
 
 ///|
-/// Checks the kind of each path of the notes before a read or a write.
-async fn NotesPaths::check(self : NotesPaths) -> Unit raise Refusal {
+/// Checks the kind of each path of the comments before a read or a write.
+async fn CommentsPaths::check(self : CommentsPaths) -> Unit raise Refusal {
   if self.check_kind(self.folder, WantFolder) {
-    for path in [self.notes, self.resources, self.attributes] {
+    for path in [self.comments, self.resources, self.attributes] {
       self.check_kind(path, WantFile) |> ignore
     }
   }
@@ -203,9 +206,9 @@ priv enum LogText {
 }
 
 ///|
-/// Reads a log of the notes. The caller checked the kind of its path.
-async fn NotesPaths::read_log(
-  self : NotesPaths,
+/// Reads a log of the comments. The caller checked the kind of its path.
+async fn CommentsPaths::read_log(
+  self : CommentsPaths,
   path : @core.FolderPath,
 ) -> LogText raise Refusal {
   let label = self.label(path)
@@ -221,9 +224,9 @@ async fn NotesPaths::read_log(
 }
 
 ///|
-/// Checks the kinds of the paths of the notes, and reads a log.
-async fn NotesPaths::read_checked(
-  self : NotesPaths,
+/// Checks the kinds of the paths of the comments, and reads a log.
+async fn CommentsPaths::read_checked(
+  self : CommentsPaths,
   path : @core.FolderPath,
 ) -> LogText raise Refusal {
   self.check()
@@ -233,12 +236,14 @@ async fn NotesPaths::read_checked(
 ///|
 /// The text for a log that is larger than the read limit.
 fn too_large_log_text(label : String) -> String {
-  "\{label} is larger than 16 MiB, so it was not read. Commands that write notes are refused until the file is smaller."
+  "\{label} is larger than 16 MiB, so it was not read. Commands that write comments are refused until the file is smaller."
 }
 
 ///|
 /// Makes `.mission-control` when it does not exist, and checks its kind.
-async fn NotesPaths::ensure_folder(self : NotesPaths) -> Unit raise Refusal {
+async fn CommentsPaths::ensure_folder(
+  self : CommentsPaths,
+) -> Unit raise Refusal {
   ensure_folder(self.folder.to_string()) catch {
     error =>
       raise Refusal(
@@ -255,7 +260,9 @@ async fn NotesPaths::ensure_folder(self : NotesPaths) -> Unit raise Refusal {
 /// `.mission-control/.gitattributes` when the file does not have it. Each other
 /// line of the file stays. The file is written by a move of a new file over
 /// the name, so a reader sees the old text or the new text.
-async fn NotesPaths::keep_attributes(self : NotesPaths) -> Unit raise Refusal {
+async fn CommentsPaths::keep_attributes(
+  self : CommentsPaths,
+) -> Unit raise Refusal {
   self.check_kind(self.attributes, WantFile) |> ignore
   let label = self.label(self.attributes)
   let read = read_limited(self.attributes.to_string(), log_read_limit) catch {
@@ -296,8 +303,8 @@ fn log_limit_refusal_text(label : String) -> String {
 ///|
 /// The end of a log before an append: its size and its last byte. Refuses a log
 /// that is larger than the read limit.
-async fn NotesPaths::log_end(
-  self : NotesPaths,
+async fn CommentsPaths::log_end(
+  self : CommentsPaths,
   path : @core.FolderPath,
 ) -> (Int64, Byte?) raise Refusal {
   let label = self.label(path)
@@ -310,8 +317,8 @@ async fn NotesPaths::log_end(
 ///|
 /// Refuses an append of `lines` that would make the log at `path` larger than
 /// the read limit. Changes no file.
-async fn NotesPaths::check_append(
-  self : NotesPaths,
+async fn CommentsPaths::check_append(
+  self : CommentsPaths,
   path : @core.FolderPath,
   lines : Array[String],
 ) -> Unit raise Refusal {
@@ -325,14 +332,14 @@ async fn NotesPaths::check_append(
 }
 
 ///|
-/// Appends lines to a log of the notes, after the check of the kinds, of the
+/// Appends lines to a log of the comments, after the check of the kinds, of the
 /// size after the append and of the line of `.gitattributes`. The log is never
 /// written again in place. When the last byte of a log that is not empty is not
 /// a line feed, a line feed comes first. All lines go in one write, each with
 /// its line feed. An append that would make the log larger than the read limit
 /// is refused before a file changes.
-async fn NotesPaths::append(
-  self : NotesPaths,
+async fn CommentsPaths::append(
+  self : CommentsPaths,
   path : @core.FolderPath,
   lines : Array[String],
 ) -> Unit raise Refusal {
@@ -351,7 +358,7 @@ async fn NotesPaths::append(
       mode=WriteOnly,
       append=true,
       create_mode=OpenOrCreate,
-      permission=notes_file_mode,
+      permission=comments_file_mode,
     )
     defer file.close()
     guard file.kind() is Regular else {
@@ -384,42 +391,42 @@ async fn log_end_of(path : String, label : String) -> (Int64, Byte?) {
 }
 
 ///|
-/// The note log of a workspace, `.mission-control/notes.jsonl`: the store
-/// `workspace` of the registry of note stores.
-priv struct FileNoteStore {
-  paths : NotesPaths
+/// The comment log of a workspace, `.mission-control/comments.jsonl`: the store
+/// `workspace` of the registry of comment stores.
+priv struct FileCommentStore {
+  paths : CommentsPaths
 }
 
 ///|
-impl @store.NoteStore for FileNoteStore with fn id(_) {
+impl @store.CommentStore for FileCommentStore with fn id(_) {
   @resource.StoreId::workspace()
 }
 
 ///|
-impl @store.NoteStore for FileNoteStore with fn writable(_) {
+impl @store.CommentStore for FileCommentStore with fn writable(_) {
   true
 }
 
 ///|
-impl @store.NoteStore for FileNoteStore with fn read(self) {
+impl @store.CommentStore for FileCommentStore with fn read(self) {
   let paths = self.paths
-  let text = paths.read_checked(paths.notes) catch {
+  let text = paths.read_checked(paths.comments) catch {
     Refusal(message) => raise @store.StoreError::StoreFailed(message~)
   }
   match text {
     NoLog => @resource.LogRead(events=[])
-    LogOf(text) => @resource.read_note_log(text)
+    LogOf(text) => @resource.read_comment_log(text)
     LogTooLarge =>
       raise @store.StoreError::StoreFailed(
-        message=too_large_log_text(paths.label(paths.notes)),
+        message=too_large_log_text(paths.label(paths.comments)),
       )
   }
 }
 
 ///|
-impl @store.NoteStore for FileNoteStore with fn append(self, events) {
+impl @store.CommentStore for FileCommentStore with fn append(self, events) {
   let lines = events.iter().map(event => event.to_line()).collect()
-  self.paths.append(self.paths.notes, lines) catch {
+  self.paths.append(self.paths.comments, lines) catch {
     Refusal(message) => raise @store.StoreError::StoreFailed(message~)
   }
 }
@@ -427,7 +434,7 @@ impl @store.NoteStore for FileNoteStore with fn append(self, events) {
 ///|
 /// The binding log of a workspace, `.mission-control/resources.jsonl`.
 priv struct FileBindingLog {
-  paths : NotesPaths
+  paths : CommentsPaths
 }
 
 ///|

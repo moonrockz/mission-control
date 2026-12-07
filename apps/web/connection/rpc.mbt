@@ -236,15 +236,17 @@ pub fn start_server_call(
           send(@state.ConfigFileSaveFailed(req.workspace, failure_text(error)))
         },
       )
-    ReadWorkspaceNotes(ws_ref) =>
+    ReadWorkspaceComments(ws_ref) =>
       client.invoke_with_callbacks(
-        @app.list_workspace_notes,
+        @app.list_workspace_comments,
         ws_ref,
-        notes => send(@state.NotesListed(ws_ref.workspace, notes)),
-        error => send(@state.NotesFailed(ws_ref.workspace, failure_text(error))),
+        comments => send(@state.CommentsListed(ws_ref.workspace, comments)),
+        error => {
+          send(@state.CommentsFailed(ws_ref.workspace, failure_text(error)))
+        },
       )
     ReadDocumentText(req) => {
-      let key : @state.NoteDocKey = {
+      let key : @state.CommentDocKey = {
         workspace: req.workspace.workspace,
         path: req.path,
       }
@@ -255,14 +257,14 @@ pub fn start_server_call(
         error => send(@state.DocumentTextFailed(key, failure_text(error))),
       )
     }
-    AddNote(req) => {
+    AddComment(req) => {
       let ws = req.workspace.workspace
-      let write = @state.NoteWrite::of_add_note(req)
+      let write = @state.CommentWrite::of_add_comment(req)
       client.invoke_with_callbacks(
-        @app.add_note,
+        @app.add_comment,
         req,
-        notes => send(@state.NotesWritten(ws, write, notes)),
-        error => send(@state.NoteWriteFailed(ws, failure_text(error))),
+        comments => send(@state.CommentsWritten(ws, write, comments)),
+        error => send(@state.CommentWriteFailed(ws, failure_text(error))),
       )
     }
     SetThreadState(req) => {
@@ -270,8 +272,8 @@ pub fn start_server_call(
       client.invoke_with_callbacks(
         @app.set_thread_state,
         req,
-        notes => send(@state.NotesWritten(ws, ThreadStateWrite, notes)),
-        error => send(@state.NoteWriteFailed(ws, failure_text(error))),
+        comments => send(@state.CommentsWritten(ws, ThreadStateWrite, comments)),
+        error => send(@state.CommentWriteFailed(ws, failure_text(error))),
       )
     }
     AttachResource(req) => {
@@ -279,8 +281,8 @@ pub fn start_server_call(
       client.invoke_with_callbacks(
         @app.attach_resource,
         req,
-        notes => send(@state.NotesWritten(ws, AttachWrite, notes)),
-        error => send(@state.NoteWriteFailed(ws, failure_text(error))),
+        comments => send(@state.CommentsWritten(ws, AttachWrite, comments)),
+        error => send(@state.CommentWriteFailed(ws, failure_text(error))),
       )
     }
     Stop =>

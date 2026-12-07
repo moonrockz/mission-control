@@ -184,11 +184,11 @@ fn perspective_view(
   let ws = model.active_mockup()
   let active_ws = model.active_workspace_value()
   let canvas_only = @ui.PerspectiveView::of_canvas
-  // The `Notes` surface of Review needs only the notes of the workspace.
+  // The `Comments` surface of Review needs only the comments of the workspace.
   if model.perspective is Review &&
-    model.review_surface is ReviewNotes &&
+    model.review_surface is ReviewComments &&
     active_ws is Some(_) {
-    return @review.live_notes_surface(model, emit)
+    return @review.live_comments_surface(model, emit)
   }
   match model.perspective {
     Knowledge => @knowledge.view(model, ws, emit, diagram_host~)

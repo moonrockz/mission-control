@@ -1,4 +1,4 @@
-// The events of the two logs: note events and binding events.
+// The events of the two logs: comment events and binding events.
 
 ///|
 /// The version of a record that this module writes and reads.
@@ -54,73 +54,77 @@ pub fn Envelope::by(self : Envelope) -> Actor {
 }
 
 ///|
-/// What a note is about.
+/// What a comment is about.
 #derive(Eq, Compare, Hash, Debug)
-pub(all) enum NoteTarget {
+pub(all) enum CommentTarget {
   /// The full document of a resource. The motivation is `commenting`.
   OnResource(ResourceId)
   /// A range of the text of the document of a resource. The motivation is
   /// `commenting`.
   OnRange(source~ : ResourceId, selectors~ : @text.RangeSelectors)
-  /// A different note: the note is a reply. The motivation is `replying`.
-  OnNote(NoteId)
+  /// A different comment: the comment is a reply. The motivation is `replying`.
+  OnComment(CommentId)
 }
 
 ///|
-pub extend NoteTarget with Eq::{equal, not_equal}
+pub extend CommentTarget with Eq::{equal, not_equal}
 
 ///|
-pub extend NoteTarget with Compare::{compare}
+pub extend CommentTarget with Compare::{compare}
 
 ///|
-pub extend NoteTarget with Hash::{hash_combine}
+pub extend CommentTarget with Hash::{hash_combine}
 
 ///|
-pub extend NoteTarget with @debug.Debug::{to_repr}
+pub extend CommentTarget with @debug.Debug::{to_repr}
 
 ///|
-/// A note: a W3C Web Annotation with a Markdown body. Its author and its time
+/// A comment: a W3C Web Annotation with a Markdown body. Its author and its time
 /// are in the envelope of its event.
 #derive(Eq, Compare, Hash, Debug)
-pub struct Note {
-  priv id : NoteId
-  priv target : NoteTarget
-  priv body : NoteBody
+pub struct Comment {
+  priv id : CommentId
+  priv target : CommentTarget
+  priv body : CommentBody
 }
 
 ///|
-pub extend Note with Eq::{equal, not_equal}
+pub extend Comment with Eq::{equal, not_equal}
 
 ///|
-pub extend Note with Compare::{compare}
+pub extend Comment with Compare::{compare}
 
 ///|
-pub extend Note with Hash::{hash_combine}
+pub extend Comment with Hash::{hash_combine}
 
 ///|
-pub extend Note with @debug.Debug::{to_repr}
+pub extend Comment with @debug.Debug::{to_repr}
 
 ///|
-/// Makes a note.
-pub fn Note::Note(id~ : NoteId, target~ : NoteTarget, body~ : NoteBody) -> Note {
+/// Makes a comment.
+pub fn Comment::Comment(
+  id~ : CommentId,
+  target~ : CommentTarget,
+  body~ : CommentBody,
+) -> Comment {
   { id, target, body, }
 }
 
 ///|
-/// The identifier of the note.
-pub fn Note::id(self : Note) -> NoteId {
+/// The identifier of the comment.
+pub fn Comment::id(self : Comment) -> CommentId {
   self.id
 }
 
 ///|
-/// What the note is about.
-pub fn Note::target(self : Note) -> NoteTarget {
+/// What the comment is about.
+pub fn Comment::target(self : Comment) -> CommentTarget {
   self.target
 }
 
 ///|
-/// The text of the note.
-pub fn Note::body(self : Note) -> NoteBody {
+/// The text of the comment.
+pub fn Comment::body(self : Comment) -> CommentBody {
   self.body
 }
 
@@ -145,40 +149,40 @@ pub extend ThreadState with Hash::{hash_combine}
 pub extend ThreadState with @debug.Debug::{to_repr}
 
 ///|
-/// An event of the note log, `.mission-control/notes.jsonl`.
+/// An event of the comment log, `.mission-control/comments.jsonl`.
 #derive(Eq, Compare, Hash, Debug)
-pub(all) enum NoteEvent {
-  /// A note or a reply was added.
-  NoteAdded(Envelope, Note)
-  /// A thread was resolved or opened again. `thread` is the first note of the
+pub(all) enum CommentEvent {
+  /// A comment or a reply was added.
+  CommentAdded(Envelope, Comment)
+  /// A thread was resolved or opened again. `thread` is the first comment of the
   /// thread.
-  ThreadStateSet(Envelope, thread~ : NoteId, state~ : ThreadState)
+  ThreadStateSet(Envelope, thread~ : CommentId, state~ : ThreadState)
 }
 
 ///|
-pub extend NoteEvent with Eq::{equal, not_equal}
+pub extend CommentEvent with Eq::{equal, not_equal}
 
 ///|
-pub extend NoteEvent with Compare::{compare}
+pub extend CommentEvent with Compare::{compare}
 
 ///|
-pub extend NoteEvent with Hash::{hash_combine}
+pub extend CommentEvent with Hash::{hash_combine}
 
 ///|
-pub extend NoteEvent with @debug.Debug::{to_repr}
+pub extend CommentEvent with @debug.Debug::{to_repr}
 
 ///|
 /// The envelope of the event.
-pub fn NoteEvent::envelope(self : NoteEvent) -> Envelope {
+pub fn CommentEvent::envelope(self : CommentEvent) -> Envelope {
   match self {
-    NoteAdded(envelope, _) => envelope
+    CommentAdded(envelope, _) => envelope
     ThreadStateSet(envelope, ..) => envelope
   }
 }
 
 ///|
 /// The identifier of the event.
-pub fn NoteEvent::event_id(self : NoteEvent) -> EventId {
+pub fn CommentEvent::event_id(self : CommentEvent) -> EventId {
   self.envelope().event
 }
 

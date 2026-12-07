@@ -1,64 +1,64 @@
-// The wire types of the notes on the documents of a workspace.
+// The wire types of the comments on the documents of a workspace.
 //
 // Each union here has the wrapper form: an object with the constructor name as
 // its one key, or the constructor name in a string for a case without a
 // payload. A path is relative to the workspace root, with `/` between its
-// names. The server checks the rules of a path, of the text of a note and of a
+// names. The server checks the rules of a path, of the text of a comment and of a
 // range.
 
 ///|
-let note_urn_prefix : String = "urn:mc:note:"
+let comment_urn_prefix : String = "urn:mc:comment:"
 
 ///|
-/// Raised when a text is not a note URN identifier.
+/// Raised when a text is not a comment URN identifier.
 #derive(Eq, Debug, ToJson, FromJson)
-pub(all) suberror NoteIdError {
+pub(all) suberror CommentIdError {
   /// The text, and the first rule that it breaks.
-  InvalidNoteId(text~ : String, rule~ : UrnRule)
+  InvalidCommentId(text~ : String, rule~ : UrnRule)
 }
 
 ///|
-/// The URN identifier of a note: `urn:mc:note:<nss>`.
+/// The URN identifier of a comment: `urn:mc:comment:<nss>`.
 ///
 /// This type has the URN rules of the other identifiers of the contract. The
 /// server also requires a ULID in `<nss>`.
 #derive(Eq, Compare, Hash, Debug)
-struct NoteId {
+struct CommentId {
   urn : String
 }
 
 ///|
-/// Parses a note URN identifier (`urn:mc:note:<nss>`).
-pub fn NoteId::NoteId(text : String) -> NoteId raise NoteIdError {
-  match check_urn(text, note_urn_prefix) {
-    Some(rule) => raise InvalidNoteId(text~, rule~)
+/// Parses a comment URN identifier (`urn:mc:comment:<nss>`).
+pub fn CommentId::CommentId(text : String) -> CommentId raise CommentIdError {
+  match check_urn(text, comment_urn_prefix) {
+    Some(rule) => raise InvalidCommentId(text~, rule~)
     None => { urn: text, }
   }
 }
 
 ///|
-/// The full URN string, such as `urn:mc:note:01jf2m00000000000000000003`.
-pub fn NoteId::to_string(self : NoteId) -> String {
+/// The full URN string, such as `urn:mc:comment:01jf2m00000000000000000003`.
+pub fn CommentId::to_string(self : CommentId) -> String {
   self.urn
 }
 
 ///|
-pub impl Show for NoteId with fn output(self, logger) {
+pub impl Show for CommentId with fn output(self, logger) {
   logger.write_string(self.urn)
 }
 
 ///|
-pub impl ToJson for NoteId with fn to_json(self) {
+pub impl ToJson for CommentId with fn to_json(self) {
   Json::string(self.urn)
 }
 
 ///|
-pub impl @json.FromJson for NoteId with fn from_json(json, path) {
+pub impl @json.FromJson for CommentId with fn from_json(json, path) {
   let text : String = @json.from_json(json, path~)
-  NoteId::NoteId(text) catch {
-    InvalidNoteId(text~, rule~) => {
-      let problem = rule.problem_text(note_urn_prefix)
-      raise path.error("the note ID \"\{text}\" \{problem}")
+  CommentId::CommentId(text) catch {
+    InvalidCommentId(text~, rule~) => {
+      let problem = rule.problem_text(comment_urn_prefix)
+      raise path.error("the comment ID \"\{text}\" \{problem}")
     }
   }
 }
@@ -75,7 +75,7 @@ pub(all) suberror ResourceIdError {
 }
 
 ///|
-/// The URN identifier of a resource that has notes: `urn:mc:res:<nss>`. It does
+/// The URN identifier of a resource that has comments: `urn:mc:res:<nss>`. It does
 /// not change when the file of the resource moves.
 ///
 /// This type has the URN rules of the other identifiers of the contract. The
@@ -124,7 +124,7 @@ pub impl @json.FromJson for ResourceId with fn from_json(json, path) {
 }
 
 ///|
-/// The state of a thread of notes. Its JSON form is `"Open"` or `"Resolved"`.
+/// The state of a thread of comments. Its JSON form is `"Open"` or `"Resolved"`.
 #derive(Eq, Debug)
 pub(all) enum ThreadState {
   /// The thread waits for an answer. A new thread has this state.
@@ -152,26 +152,26 @@ pub impl @json.FromJson for ThreadState with fn from_json(json, path) {
 }
 
 ///|
-/// What a new note is about.
+/// What a new comment is about.
 ///
 /// The JSON form is such as `{"Document":{"path":"docs/guide.md"}}`.
 #derive(Eq, Debug)
-pub(all) enum NoteTarget {
-  /// A full document. The note starts a thread.
+pub(all) enum CommentTarget {
+  /// A full document. The comment starts a thread.
   Document(path~ : String)
-  /// A range of the text of a document. The note starts a thread.
+  /// A range of the text of a document. The comment starts a thread.
   ///
   /// `start` and `end` count Unicode code points from 0. The character at
   /// `start` is in the range, and the character at `end` is not. `exact` is the
-  /// text that the caller saw in the range. The server refuses the note when the
+  /// text that the caller saw in the range. The server refuses the comment when the
   /// document now has a different text there.
   Range(path~ : String, start~ : Int32, end~ : Int32, exact~ : String)
-  /// A reply to a note of a thread.
-  Reply(note~ : NoteId)
+  /// A reply to a comment of a thread.
+  Reply(comment~ : CommentId)
 }
 
 ///|
-pub impl ToJson for NoteTarget with fn to_json(self) {
+pub impl ToJson for CommentTarget with fn to_json(self) {
   match self {
     Document(path~) =>
       Json::object({ "Document": Json::object({ "path": Json::string(path) }) })
@@ -184,13 +184,13 @@ pub impl ToJson for NoteTarget with fn to_json(self) {
           "exact": Json::string(exact),
         }),
       })
-    Reply(note~) =>
-      Json::object({ "Reply": Json::object({ "note": note.to_json() }) })
+    Reply(comment~) =>
+      Json::object({ "Reply": Json::object({ "comment": comment.to_json() }) })
   }
 }
 
 ///|
-pub impl @json.FromJson for NoteTarget with fn from_json(json, path) {
+pub impl @json.FromJson for CommentTarget with fn from_json(json, path) {
   guard json is Object(cases) &&
     cases.length() == 1 &&
     cases.iter().head() is Some((name, payload)) else {
@@ -206,13 +206,13 @@ pub impl @json.FromJson for NoteTarget with fn from_json(json, path) {
         end=required_field(payload, at, "end"),
         exact=required_field(payload, at, "exact"),
       )
-    "Reply" => Reply(note=required_field(payload, at, "note"))
+    "Reply" => Reply(comment=required_field(payload, at, "comment"))
     _ => raise path.error("\"\{name}\" is not one of: Document, Range, Reply")
   }
 }
 
 ///|
-/// The position of a range in the text of a document when its note was written.
+/// The position of a range in the text of a document when its comment was written.
 /// `start` and `end` count Unicode code points from 0, and `end` is not in the
 /// range.
 #derive(Eq, Debug, ToJson, FromJson)
@@ -245,55 +245,57 @@ pub impl @json.FromJson for WireRangeSelectors with fn from_json(json, path) {
 }
 
 ///|
-/// One note of a thread.
+/// One comment of a thread.
 #derive(Eq, Debug, ToJson, FromJson)
-pub(all) struct WireNote {
-  id : NoteId
-  /// The actor who wrote the note, such as `human:ana@example.org`.
+pub(all) struct WireComment {
+  id : CommentId
+  /// The actor who wrote the comment, such as `human:ana@example.org`.
   by : String
-  /// When the note was written: an RFC 3339 time in UTC, such as
+  /// When the comment was written: an RFC 3339 time in UTC, such as
   /// `2026-12-06T14:03:11.250Z`.
   at : String
-  /// The body of the note, in Markdown.
+  /// The body of the comment, in Markdown.
   text : String
 }
 
 ///|
-/// A thread: a first note and its replies.
+/// A thread: a first comment and its replies.
 #derive(Eq, Debug)
-pub(all) struct WireNoteThread {
+pub(all) struct WireCommentThread {
   state : ThreadState
-  /// The selectors of the first note, when the thread is on a range of text.
+  /// The selectors of the first comment, when the thread is on a range of text.
   range : WireRangeSelectors?
-  /// The first note. Its identifier is the identifier of the thread.
-  root : WireNote
+  /// The first comment. Its identifier is the identifier of the thread.
+  root : WireComment
   /// The replies, in their order.
-  replies : ReadOnlyArray[WireNote]
+  replies : ReadOnlyArray[WireComment]
 }
 
 ///|
 /// The identifier of the thread, which `set_thread_state` takes.
-pub fn WireNoteThread::id(self : WireNoteThread) -> NoteId {
+pub fn WireCommentThread::id(self : WireCommentThread) -> CommentId {
   self.root.id
 }
 
 ///|
-/// The notes of the thread in their order: the first note, then the replies.
-pub fn WireNoteThread::notes(self : WireNoteThread) -> ReadOnlyArray[WireNote] {
-  let notes = [self.root]
+/// The comments of the thread in their order: the first comment, then the replies.
+pub fn WireCommentThread::comments(
+  self : WireCommentThread,
+) -> ReadOnlyArray[WireComment] {
+  let comments = [self.root]
   for reply in self.replies {
-    notes.push(reply)
+    comments.push(reply)
   }
-  ReadOnlyArray::from_array(notes)
+  ReadOnlyArray::from_array(comments)
 }
 
 ///|
-pub impl ToJson for WireNoteThread with fn to_json(self) {
+pub impl ToJson for WireCommentThread with fn to_json(self) {
   let fields : Map[String, Json] = {
     "state": self.state.to_json(),
     "root": self.root.to_json(),
     "replies": Json::array(
-      self.replies.iter().map(note => note.to_json()).collect(),
+      self.replies.iter().map(comment => comment.to_json()).collect(),
     ),
   }
   if self.range is Some(range) {
@@ -303,8 +305,8 @@ pub impl ToJson for WireNoteThread with fn to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for WireNoteThread with fn from_json(json, path) {
-  let replies : Array[WireNote] = required_field(json, path, "replies")
+pub impl @json.FromJson for WireCommentThread with fn from_json(json, path) {
+  let replies : Array[WireComment] = required_field(json, path, "replies")
   {
     state: required_field(json, path, "state"),
     range: optional_field(json, path, "range"),
@@ -314,15 +316,15 @@ pub impl @json.FromJson for WireNoteThread with fn from_json(json, path) {
 }
 
 ///|
-/// A document of the workspace that has notes.
+/// A document of the workspace that has comments.
 #derive(Eq, Debug)
-pub(all) struct WireNotedDocument {
+pub(all) struct WireCommentedDocument {
   path : String
-  threads : ReadOnlyArray[WireNoteThread]
+  threads : ReadOnlyArray[WireCommentThread]
 }
 
 ///|
-pub impl ToJson for WireNotedDocument with fn to_json(self) {
+pub impl ToJson for WireCommentedDocument with fn to_json(self) {
   Json::object({
     "path": Json::string(self.path),
     "threads": Json::array(
@@ -332,8 +334,8 @@ pub impl ToJson for WireNotedDocument with fn to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for WireNotedDocument with fn from_json(json, path) {
-  let threads : Array[WireNoteThread] = required_field(json, path, "threads")
+pub impl @json.FromJson for WireCommentedDocument with fn from_json(json, path) {
+  let threads : Array[WireCommentThread] = required_field(json, path, "threads")
   {
     path: required_field(json, path, "path"),
     threads: ReadOnlyArray::from_array(threads),
@@ -341,7 +343,7 @@ pub impl @json.FromJson for WireNotedDocument with fn from_json(json, path) {
 }
 
 ///|
-/// A resource with notes that the server cannot put on one file.
+/// A resource with comments that the server cannot put on one file.
 #derive(Eq, Debug)
 pub(all) struct WireDetachedResource {
   resource : ResourceId
@@ -350,7 +352,7 @@ pub(all) struct WireDetachedResource {
   last_path : String?
   /// The files that can be the document of the resource.
   candidates : ReadOnlyArray[String]
-  threads : ReadOnlyArray[WireNoteThread]
+  threads : ReadOnlyArray[WireCommentThread]
 }
 
 ///|
@@ -373,7 +375,7 @@ pub impl ToJson for WireDetachedResource with fn to_json(self) {
 ///|
 pub impl @json.FromJson for WireDetachedResource with fn from_json(json, path) {
   let candidates : Array[String] = required_field(json, path, "candidates")
-  let threads : Array[WireNoteThread] = required_field(json, path, "threads")
+  let threads : Array[WireCommentThread] = required_field(json, path, "threads")
   {
     resource: required_field(json, path, "resource"),
     last_path: optional_field(json, path, "last_path"),
@@ -383,14 +385,14 @@ pub impl @json.FromJson for WireDetachedResource with fn from_json(json, path) {
 }
 
 ///|
-/// The notes of one peer workspace: the reply to `list_workspace_notes`,
-/// `add_note`, `set_thread_state` and `attach_resource`.
+/// The comments of one peer workspace: the reply to `list_workspace_comments`,
+/// `add_comment`, `set_thread_state` and `attach_resource`.
 #derive(Eq, Debug)
-pub(all) struct WorkspaceNotes {
+pub(all) struct WorkspaceComments {
   workspace : WorkspaceId
-  /// The documents that have notes.
-  documents : ReadOnlyArray[WireNotedDocument]
-  /// The detached resources that have notes.
+  /// The documents that have comments.
+  documents : ReadOnlyArray[WireCommentedDocument]
+  /// The detached resources that have comments.
   detached : ReadOnlyArray[WireDetachedResource]
   /// What the server could not read or use, as text for people.
   problems : ReadOnlyArray[String]
@@ -399,9 +401,9 @@ pub(all) struct WorkspaceNotes {
 ///|
 /// Each thread of the workspace: those of the documents, then those of the
 /// detached resources.
-pub fn WorkspaceNotes::threads(
-  self : WorkspaceNotes,
-) -> ReadOnlyArray[WireNoteThread] {
+pub fn WorkspaceComments::threads(
+  self : WorkspaceComments,
+) -> ReadOnlyArray[WireCommentThread] {
   let threads = []
   for document in self.documents {
     for thread in document.threads {
@@ -418,12 +420,12 @@ pub fn WorkspaceNotes::threads(
 
 ///|
 /// The number of threads of the workspace that are open.
-pub fn WorkspaceNotes::open_thread_count(self : WorkspaceNotes) -> Int32 {
+pub fn WorkspaceComments::open_thread_count(self : WorkspaceComments) -> Int32 {
   self.threads().iter().filter(thread => thread.state == Open).count()
 }
 
 ///|
-pub impl ToJson for WorkspaceNotes with fn to_json(self) {
+pub impl ToJson for WorkspaceComments with fn to_json(self) {
   Json::object({
     "workspace": self.workspace.to_json(),
     "documents": Json::array(
@@ -439,8 +441,8 @@ pub impl ToJson for WorkspaceNotes with fn to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for WorkspaceNotes with fn from_json(json, path) {
-  let documents : Array[WireNotedDocument] = required_field(
+pub impl @json.FromJson for WorkspaceComments with fn from_json(json, path) {
+  let documents : Array[WireCommentedDocument] = required_field(
     json, path, "documents",
   )
   let detached : Array[WireDetachedResource] = required_field(
@@ -465,7 +467,7 @@ pub(all) struct ReadDocumentText {
 
 ///|
 /// The reply to `read_document_text`: the text of a document, on which the
-/// ranges of its notes count, and the fingerprint of that text.
+/// ranges of its comments count, and the fingerprint of that text.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct DocumentText {
   text : String
@@ -474,12 +476,12 @@ pub(all) struct DocumentText {
 }
 
 ///|
-/// The request to `add_note`.
+/// The request to `add_comment`.
 #derive(Eq, Debug, ToJson, FromJson)
-pub(all) struct AddNote {
+pub(all) struct AddComment {
   workspace : WorkspaceRef
-  target : NoteTarget
-  /// The body of the note, in Markdown.
+  target : CommentTarget
+  /// The body of the comment, in Markdown.
   text : String
 }
 
@@ -488,8 +490,8 @@ pub(all) struct AddNote {
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct SetThreadState {
   workspace : WorkspaceRef
-  /// The identifier of the first note of the thread.
-  thread : NoteId
+  /// The identifier of the first comment of the thread.
+  thread : CommentId
   state : ThreadState
 }
 
@@ -504,37 +506,37 @@ pub(all) struct AttachResource {
 }
 
 ///|
-pub extend NoteIdError with Eq::{not_equal, equal}
+pub extend CommentIdError with Eq::{not_equal, equal}
 
 ///|
-pub extend NoteIdError with @debug.Debug::{to_repr}
+pub extend CommentIdError with @debug.Debug::{to_repr}
 
 ///|
-pub extend NoteIdError with ToJson::{to_json}
+pub extend CommentIdError with ToJson::{to_json}
 
 ///|
-pub extend NoteIdError with @json.FromJson::{from_json}
+pub extend CommentIdError with @json.FromJson::{from_json}
 
 ///|
-pub extend NoteId with Eq::{not_equal, equal}
+pub extend CommentId with Eq::{not_equal, equal}
 
 ///|
-pub extend NoteId with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+pub extend CommentId with Compare::{op_lt, op_le, op_ge, compare, op_gt}
 
 ///|
-pub extend NoteId with Hash::{hash, hash_combine}
+pub extend CommentId with Hash::{hash, hash_combine}
 
 ///|
-pub extend NoteId with @debug.Debug::{to_repr}
+pub extend CommentId with @debug.Debug::{to_repr}
 
 ///|
-pub extend NoteId with Show::{output}
+pub extend CommentId with Show::{output}
 
 ///|
-pub extend NoteId with ToJson::{to_json}
+pub extend CommentId with ToJson::{to_json}
 
 ///|
-pub extend NoteId with @json.FromJson::{from_json}
+pub extend CommentId with @json.FromJson::{from_json}
 
 ///|
 pub extend ResourceIdError with Eq::{not_equal, equal}
@@ -582,16 +584,16 @@ pub extend ThreadState with ToJson::{to_json}
 pub extend ThreadState with @json.FromJson::{from_json}
 
 ///|
-pub extend NoteTarget with Eq::{not_equal, equal}
+pub extend CommentTarget with Eq::{not_equal, equal}
 
 ///|
-pub extend NoteTarget with @debug.Debug::{to_repr}
+pub extend CommentTarget with @debug.Debug::{to_repr}
 
 ///|
-pub extend NoteTarget with ToJson::{to_json}
+pub extend CommentTarget with ToJson::{to_json}
 
 ///|
-pub extend NoteTarget with @json.FromJson::{from_json}
+pub extend CommentTarget with @json.FromJson::{from_json}
 
 ///|
 pub extend WireTextPosition with Eq::{not_equal, equal}
@@ -618,40 +620,40 @@ pub extend WireRangeSelectors with ToJson::{to_json}
 pub extend WireRangeSelectors with @json.FromJson::{from_json}
 
 ///|
-pub extend WireNote with Eq::{not_equal, equal}
+pub extend WireComment with Eq::{not_equal, equal}
 
 ///|
-pub extend WireNote with @debug.Debug::{to_repr}
+pub extend WireComment with @debug.Debug::{to_repr}
 
 ///|
-pub extend WireNote with ToJson::{to_json}
+pub extend WireComment with ToJson::{to_json}
 
 ///|
-pub extend WireNote with @json.FromJson::{from_json}
+pub extend WireComment with @json.FromJson::{from_json}
 
 ///|
-pub extend WireNoteThread with Eq::{not_equal, equal}
+pub extend WireCommentThread with Eq::{not_equal, equal}
 
 ///|
-pub extend WireNoteThread with @debug.Debug::{to_repr}
+pub extend WireCommentThread with @debug.Debug::{to_repr}
 
 ///|
-pub extend WireNoteThread with ToJson::{to_json}
+pub extend WireCommentThread with ToJson::{to_json}
 
 ///|
-pub extend WireNoteThread with @json.FromJson::{from_json}
+pub extend WireCommentThread with @json.FromJson::{from_json}
 
 ///|
-pub extend WireNotedDocument with Eq::{not_equal, equal}
+pub extend WireCommentedDocument with Eq::{not_equal, equal}
 
 ///|
-pub extend WireNotedDocument with @debug.Debug::{to_repr}
+pub extend WireCommentedDocument with @debug.Debug::{to_repr}
 
 ///|
-pub extend WireNotedDocument with ToJson::{to_json}
+pub extend WireCommentedDocument with ToJson::{to_json}
 
 ///|
-pub extend WireNotedDocument with @json.FromJson::{from_json}
+pub extend WireCommentedDocument with @json.FromJson::{from_json}
 
 ///|
 pub extend WireDetachedResource with Eq::{not_equal, equal}
@@ -666,16 +668,16 @@ pub extend WireDetachedResource with ToJson::{to_json}
 pub extend WireDetachedResource with @json.FromJson::{from_json}
 
 ///|
-pub extend WorkspaceNotes with Eq::{not_equal, equal}
+pub extend WorkspaceComments with Eq::{not_equal, equal}
 
 ///|
-pub extend WorkspaceNotes with @debug.Debug::{to_repr}
+pub extend WorkspaceComments with @debug.Debug::{to_repr}
 
 ///|
-pub extend WorkspaceNotes with ToJson::{to_json}
+pub extend WorkspaceComments with ToJson::{to_json}
 
 ///|
-pub extend WorkspaceNotes with @json.FromJson::{from_json}
+pub extend WorkspaceComments with @json.FromJson::{from_json}
 
 ///|
 pub extend ReadDocumentText with Eq::{not_equal, equal}
@@ -702,16 +704,16 @@ pub extend DocumentText with ToJson::{to_json}
 pub extend DocumentText with @json.FromJson::{from_json}
 
 ///|
-pub extend AddNote with Eq::{not_equal, equal}
+pub extend AddComment with Eq::{not_equal, equal}
 
 ///|
-pub extend AddNote with @debug.Debug::{to_repr}
+pub extend AddComment with @debug.Debug::{to_repr}
 
 ///|
-pub extend AddNote with ToJson::{to_json}
+pub extend AddComment with ToJson::{to_json}
 
 ///|
-pub extend AddNote with @json.FromJson::{from_json}
+pub extend AddComment with @json.FromJson::{from_json}
 
 ///|
 pub extend SetThreadState with Eq::{not_equal, equal}

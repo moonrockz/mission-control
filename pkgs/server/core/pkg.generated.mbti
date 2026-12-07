@@ -15,6 +15,8 @@ pub let access_code_life_seconds : Int32
 
 pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent) -> ReadOnlyArray[@app.WireTermAuditFinding]
 
+pub fn comments_actor(FolderPath) -> Inquiry[@resource.Actor]
+
 pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem], strategies? : BundleDiscoveryStrategies, plan? : DiscoveryPlan) -> Inquiry[DomainWorkspaceSources]
 
 pub fn default_bundle_strategies() -> BundleDiscoveryStrategies
@@ -90,8 +92,6 @@ pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : St
 pub fn mount_refusal_summary(@app.MountRefusalReason) -> String
 
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
-
-pub fn notes_actor(FolderPath) -> Inquiry[@resource.Actor]
 
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
 

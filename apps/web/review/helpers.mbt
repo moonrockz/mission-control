@@ -126,7 +126,7 @@ fn review_md_structured(
 ///|
 /// The Source view of the open document. For a document of the workspace
 /// tree it shows the text of `read_document_text`, with the marks of the
-/// threads and the control that adds a note on the selection. Else it shows
+/// threads and the control that adds a comment on the selection. Else it shows
 /// `lines`, the lines that came with the document, and says when the server
 /// refused the text.
 fn source_view(
@@ -141,7 +141,7 @@ fn source_view(
   fill~ : Bool = false,
 ) -> @html.Html {
   let on_copy = (src, btn_id) => emit(CopyCodeRequested(src, btn_id))
-  let note = (action : @ui.NoteAction) => emit(NoteActionTaken(action))
+  let comment = (action : @ui.CommentAction) => emit(CommentActionTaken(action))
   let plain = () => {
     @ui.source_view(
       @text.document_text(lines),
@@ -154,7 +154,7 @@ fn source_view(
       fill~,
     )
   }
-  match model.source_notes() {
+  match model.source_comments() {
     RangesReady(text, marks, selection) =>
       @ui.source_view(
         text,
@@ -167,10 +167,10 @@ fn source_view(
         fill~,
         root_id=@state.source_view_root_id,
         marks~,
-        on_mark_click=id => note(SourceMarkChosen(id)),
-        on_selection_change=note(SourceSelectionChanged),
+        on_mark_click=id => comment(SourceMarkChosen(id)),
+        on_selection_change=comment(SourceSelectionChanged),
         selection?,
-        on_add_note=range => note(RangeNoteStarted(range)),
+        on_add_comment=range => comment(RangeCommentStarted(range)),
       )
     RangesUnavailable(reason) =>
       @html.fragment([@ui.source_ranges_unavailable_notice(reason), plain()])
@@ -179,12 +179,12 @@ fn source_view(
 }
 
 ///|
-/// The `Notes` section of the open document, or nothing when no document is
+/// The `Comments` section of the open document, or nothing when no document is
 /// open.
-fn notes_section_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
-  match model.notes_section() {
+fn comments_section_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  match model.comments_section() {
     Some(section) =>
-      @ui.notes_section(section, action => emit(NoteActionTaken(action)))
+      @ui.comments_section(section, action => emit(CommentActionTaken(action)))
     None => @html.nothing
   }
 }

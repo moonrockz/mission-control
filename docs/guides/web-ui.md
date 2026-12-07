@@ -75,40 +75,40 @@ mission-control project remove 1    # remove it from the list, and keep its file
 > The server owns the project list. So each `project` command, also `list`, starts
 > the server if it does not run, and the server continues after the command.
 
-## Notes on documents
+## Comments on documents
 
-A note is a comment on a document of a project, or on a range of its text. A
+A comment is a remark on a document of a project, or on a range of its text. A
 reply makes a thread, and a thread is open or resolved.
 
-- The **Notes** section at the end of the **Links** panel of the Knowledge Base,
+- The **Comments** section at the end of the **Links** panel of the Knowledge Base,
   and of each **Metadata** panel of Review, shows the threads of the open
-  document. Add a note or a reply there, and resolve or reopen a thread.
-- To add a note on a range, open the document in **Source** mode, select the
-  text and select **Add note**. A mark shows the range of each thread. When the
+  document. Add a comment or a reply there, and resolve or reopen a thread.
+- To add a comment on a range, open the document in **Source** mode, select the
+  text and select **Add comment**. A mark shows the range of each thread. When the
   text of a range is no longer in the document, the thread says so and keeps the
   quote.
-- **Notes** in Review shows the notes of the whole project, with the counts of
+- **Comments** in Review shows the comments of the whole project, with the counts of
   the threads, of the open threads and of the detached documents. It does not
   need an open document.
 
-A note stays with its document when you move or rename the file, for example
+A comment stays with its document when you move or rename the file, for example
 when OpenSpec archives a change. When Mission Control cannot find the file, the
-document is detached: **Notes** shows its threads and the files that it can be,
+document is detached: **Comments** shows its threads and the files that it can be,
 and you select the file to attach it to.
 
-Mission Control writes the notes into the project, so they go into Git with the
+Mission Control writes the comments into the project, so they go into Git with the
 files:
 
 | File | Content |
 | --- | --- |
-| `.mission-control/notes.jsonl` | the notes and the states of the threads, one event on each line |
-| `.mission-control/resources.jsonl` | where each document with notes is, one event on each line |
-| `.mission-control/.gitattributes` | `*.jsonl text eol=lf merge=union`, so that Git merges the notes of two branches with no conflict. Mission Control keeps your other lines in it. |
+| `.mission-control/comments.jsonl` | the comments and the states of the threads, one event on each line |
+| `.mission-control/resources.jsonl` | where each document with comments is, one event on each line |
+| `.mission-control/.gitattributes` | `*.jsonl text eol=lf merge=union`, so that Git merges the comments of two branches with no conflict. Mission Control keeps your other lines in it. |
 
-Mission Control only adds lines to the two logs. A note is a
+Mission Control only adds lines to the two logs. A comment is a
 [W3C Web Annotation](https://www.w3.org/TR/annotation-model/). The author of a
-note is the `user.email` of `git config`, or `human:local` when the project has
-none. A note can be on a file of at most 2 MiB, and its text has at most 16384
+comment is the `user.email` of `git config`, or `human:local` when the project has
+none. A comment can be on a file of at most 2 MiB, and its text has at most 16384
 bytes.
 
 ## See and stop the server

@@ -281,8 +281,8 @@ pub extend KbSurface with @debug.Debug::{to_repr}
 pub(all) enum ReviewSurface {
   ReviewLanding
   ReviewReader
-  /// The notes of the workspace. It needs no open document.
-  ReviewNotes
+  /// The comments of the workspace. It needs no open document.
+  ReviewComments
 }
 
 ///|

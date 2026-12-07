@@ -7,7 +7,7 @@ pub let web_annotation_context_url : String = "http://www.w3.org/ns/anno.jsonld"
 
 ///|
 /// The text of the JSON-LD context of the W3C Web Annotation vocabulary. The
-/// `note` value of a log line has no `@context`, so give this text as the
+/// `comment` value of a log line has no `@context`, so give this text as the
 /// expand context to a JSON-LD reader.
 pub let web_annotation_context : String =
   #|{

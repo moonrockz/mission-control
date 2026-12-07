@@ -1,4 +1,4 @@
-// The selectors of a note on a range of text, and `select`, which makes them.
+// The selectors of a comment on a range of text, and `select`, which makes them.
 
 ///|
 /// The largest number of code points in the selected text of a range.
@@ -151,8 +151,8 @@ pub fn TextQuote::suffix(self : TextQuote) -> String {
 }
 
 ///|
-/// The selectors of a note on a range of text: a text quote selector, which
-/// is necessary, and the position of the range when the note was written,
+/// The selectors of a comment on a range of text: a text quote selector, which
+/// is necessary, and the position of the range when the comment was written,
 /// which can be absent.
 ///
 /// The quote decides where the range is. The position only selects between
@@ -191,7 +191,7 @@ pub fn RangeSelectors::quote(self : RangeSelectors) -> TextQuote {
 }
 
 ///|
-/// The position of the range when the note was written, if the note has it.
+/// The position of the range when the comment was written, if the comment has it.
 pub fn RangeSelectors::position(self : RangeSelectors) -> TextRange? {
   self.position
 }

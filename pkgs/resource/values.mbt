@@ -1,5 +1,5 @@
 // The values of an event: its actor, its time, a path in the workspace and the
-// text of a note.
+// text of a comment.
 
 ///|
 /// The rule that the text of an actor broke.
@@ -40,7 +40,7 @@ pub extend ActorError with @debug.Debug::{to_repr}
 /// `human:ana@example.org`.
 ///
 /// The text is also an IRI that `@rdf.Iri` accepts, so the RDF projection of a
-/// note (`to_dataset`) can use the actor as an IRI. OKF accepts characters such
+/// comment (`to_dataset`) can use the actor as an IRI. OKF accepts characters such
 /// as `<`, `^` and `\` in an identifier, and this type refuses them.
 #derive(Eq, Compare, Hash, Debug)
 pub struct Actor {
@@ -470,11 +470,11 @@ pub impl Show for WorkspacePath with fn output(self, logger) {
 }
 
 ///|
-/// The largest number of bytes in UTF-8 of the text of a note: 16 KiB.
+/// The largest number of bytes in UTF-8 of the text of a comment: 16 KiB.
 pub let max_body_bytes : Int32 = 16384
 
 ///|
-/// The rule that the text of a note broke.
+/// The rule that the text of a comment broke.
 #derive(Eq, Debug)
 pub(all) enum BodyRule {
   /// The text has only white space, or it is empty.
@@ -490,7 +490,7 @@ pub extend BodyRule with Eq::{equal, not_equal}
 pub extend BodyRule with @debug.Debug::{to_repr}
 
 ///|
-/// The text of a note broke a rule.
+/// The text of a comment broke a rule.
 #derive(Eq, Debug)
 pub suberror BodyError {
   InvalidBody(rule~ : BodyRule)
@@ -503,24 +503,24 @@ pub extend BodyError with Eq::{equal, not_equal}
 pub extend BodyError with @debug.Debug::{to_repr}
 
 ///|
-/// The Markdown text of a note. It has a character that is not white space,
+/// The Markdown text of a comment. It has a character that is not white space,
 /// and it has at most 16384 bytes in UTF-8.
 #derive(Eq, Compare, Hash, Debug)
-pub struct NoteBody {
+pub struct CommentBody {
   priv text : String
 }
 
 ///|
-pub extend NoteBody with Eq::{equal, not_equal}
+pub extend CommentBody with Eq::{equal, not_equal}
 
 ///|
-pub extend NoteBody with Compare::{compare}
+pub extend CommentBody with Compare::{compare}
 
 ///|
-pub extend NoteBody with Hash::{hash_combine}
+pub extend CommentBody with Hash::{hash_combine}
 
 ///|
-pub extend NoteBody with @debug.Debug::{to_repr}
+pub extend CommentBody with @debug.Debug::{to_repr}
 
 ///|
 fn utf8_length(text : String) -> Int32 {
@@ -542,8 +542,8 @@ fn utf8_length(text : String) -> Int32 {
 }
 
 ///|
-/// Parses the text of a note.
-pub fn NoteBody::NoteBody(text : String) -> NoteBody raise BodyError {
+/// Parses the text of a comment.
+pub fn CommentBody::CommentBody(text : String) -> CommentBody raise BodyError {
   if text.iter().all(ch => ch.is_whitespace()) {
     raise InvalidBody(rule=Blank)
   }
@@ -555,6 +555,6 @@ pub fn NoteBody::NoteBody(text : String) -> NoteBody raise BodyError {
 
 ///|
 /// The Markdown text.
-pub fn NoteBody::to_text(self : NoteBody) -> String {
+pub fn CommentBody::to_text(self : CommentBody) -> String {
   self.text
 }

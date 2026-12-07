@@ -331,19 +331,19 @@ fn TestApp::record_call(
         },
         failure: msg => send(ConfigFileSaveFailed(req.workspace, msg)),
       })
-    ReadWorkspaceNotes(ws_ref) =>
+    ReadWorkspaceComments(ws_ref) =>
       self.calls.push({
-        route: @app.wire_name("list_workspace_notes"),
+        route: @app.wire_name("list_workspace_comments"),
         request: ws_ref.to_json().stringify(),
         success: raw => {
-          decode_or_fail(raw, v => send(NotesListed(ws_ref.workspace, v)), msg => {
-            send(NotesFailed(ws_ref.workspace, msg))
+          decode_or_fail(raw, v => send(CommentsListed(ws_ref.workspace, v)), msg => {
+            send(CommentsFailed(ws_ref.workspace, msg))
           })
         },
-        failure: msg => send(NotesFailed(ws_ref.workspace, msg)),
+        failure: msg => send(CommentsFailed(ws_ref.workspace, msg)),
       })
     ReadDocumentText(req) => {
-      let key : NoteDocKey = {
+      let key : CommentDocKey = {
         workspace: req.workspace.workspace,
         path: req.path,
       }
@@ -358,18 +358,18 @@ fn TestApp::record_call(
         failure: msg => send(DocumentTextFailed(key, msg)),
       })
     }
-    AddNote(req) => {
+    AddComment(req) => {
       let ws = req.workspace.workspace
-      let write = NoteWrite::of_add_note(req)
+      let write = CommentWrite::of_add_comment(req)
       self.calls.push({
-        route: @app.wire_name("add_note"),
+        route: @app.wire_name("add_comment"),
         request: req.to_json().stringify(),
         success: raw => {
-          decode_or_fail(raw, v => send(NotesWritten(ws, write, v)), msg => {
-            send(NoteWriteFailed(ws, msg))
+          decode_or_fail(raw, v => send(CommentsWritten(ws, write, v)), msg => {
+            send(CommentWriteFailed(ws, msg))
           })
         },
-        failure: msg => send(NoteWriteFailed(ws, msg)),
+        failure: msg => send(CommentWriteFailed(ws, msg)),
       })
     }
     SetThreadState(req) => {
@@ -380,11 +380,11 @@ fn TestApp::record_call(
         success: raw => {
           decode_or_fail(
             raw,
-            v => send(NotesWritten(ws, ThreadStateWrite, v)),
-            msg => send(NoteWriteFailed(ws, msg)),
+            v => send(CommentsWritten(ws, ThreadStateWrite, v)),
+            msg => send(CommentWriteFailed(ws, msg)),
           )
         },
-        failure: msg => send(NoteWriteFailed(ws, msg)),
+        failure: msg => send(CommentWriteFailed(ws, msg)),
       })
     }
     AttachResource(req) => {
@@ -393,11 +393,11 @@ fn TestApp::record_call(
         route: @app.wire_name("attach_resource"),
         request: req.to_json().stringify(),
         success: raw => {
-          decode_or_fail(raw, v => send(NotesWritten(ws, AttachWrite, v)), msg => {
-            send(NoteWriteFailed(ws, msg))
+          decode_or_fail(raw, v => send(CommentsWritten(ws, AttachWrite, v)), msg => {
+            send(CommentWriteFailed(ws, msg))
           })
         },
-        failure: msg => send(NoteWriteFailed(ws, msg)),
+        failure: msg => send(CommentWriteFailed(ws, msg)),
       })
     }
     Stop =>
@@ -1419,9 +1419,9 @@ test "live workspace switching, missing workspace hash fallback, and empty/unava
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
     "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_notes", "app:open_workspace", "app:list_workspace_sources",
+    "app:list_workspace_comments", "app:open_workspace", "app:list_workspace_sources",
     "app:list_workspace_intent", "app:list_workspace_dictionary", "app:list_workspace_knowledge",
-    "app:evaluate_workspace_sdlc", "app:get_ui_config", "app:list_workspace_notes",
+    "app:evaluate_workspace_sdlc", "app:get_ui_config", "app:list_workspace_comments",
   ])
   // Empty workspace hides perspectives and clears workspace hash.
   view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
@@ -1474,7 +1474,7 @@ test "reconnecting refreshes workspaces in the background while keeping Ready vi
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
     "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_notes",
+    "app:list_workspace_comments",
   ])
   view.send(ConnectionChanged(Reconnecting))
   view.send(ConnectionChanged(Connected))
@@ -1828,7 +1828,7 @@ test "workspace sources load on workspace activation and refetch on every open o
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
     "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_notes",
+    "app:list_workspace_comments",
   ])
   view.reply("list_workspace_sources", sample_sources)
   let empty_intent : @app.WorkspaceIntent = {
@@ -1868,7 +1868,7 @@ test "workspace sources load on workspace activation and refetch on every open o
   view.reply("list_workspace_knowledge", empty_kb)
   view.reply("evaluate_workspace_sdlc", empty_sdlc)
   view.reply("get_ui_config", default_ui_config())
-  view.reply("list_workspace_notes", empty_notes(w1.id))
+  view.reply("list_workspace_comments", empty_comments(w1.id))
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
   assert_eq(view.waiting(), [])
   // Opening Settings -> Mounts refetches live sources while keeping Ready visible.
@@ -1877,7 +1877,7 @@ test "workspace sources load on workspace activation and refetch on every open o
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
     "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_notes",
+    "app:list_workspace_comments",
   ])
   view.reply("list_workspace_sources", sample_sources)
   view.reply("list_workspace_intent", empty_intent)
@@ -1885,7 +1885,7 @@ test "workspace sources load on workspace activation and refetch on every open o
   view.reply("list_workspace_knowledge", empty_kb)
   view.reply("evaluate_workspace_sdlc", empty_sdlc)
   view.reply("get_ui_config", default_ui_config())
-  view.reply("list_workspace_notes", empty_notes(w1.id))
+  view.reply("list_workspace_comments", empty_comments(w1.id))
   // Switching to Workflow and back to Mounts refetches again so edits appear immediately.
   view.send(SettingsTabChosen(Workflow))
   assert_eq(view.waiting(), [])
@@ -1893,7 +1893,7 @@ test "workspace sources load on workspace activation and refetch on every open o
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
     "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_notes",
+    "app:list_workspace_comments",
   ])
   view.refuse("list_workspace_sources", "server error")
   assert_eq(view.model.active_sources_load(), Failed("server error"))
@@ -2213,6 +2213,6 @@ test "stale workspace config replies are ignored and in-flight edits survive sav
 }
 
 ///|
-fn empty_notes(workspace : @app.WorkspaceId) -> @app.WorkspaceNotes {
+fn empty_comments(workspace : @app.WorkspaceId) -> @app.WorkspaceComments {
   { workspace, documents: [], detached: [], problems: [], }
 }

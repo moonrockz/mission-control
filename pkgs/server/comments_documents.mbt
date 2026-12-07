@@ -1,4 +1,4 @@
-// The documents of the notes of a workspace: the spelling of a path, the read
+// The documents of the comments of a workspace: the spelling of a path, the read
 // of a document with its limit, the facts for the repair of the bindings, and
 // the bounded search for moved files.
 
@@ -33,7 +33,7 @@ priv enum Listing {
 }
 
 ///|
-fn Listings::Listings(paths : NotesPaths) -> Listings {
+fn Listings::Listings(paths : CommentsPaths) -> Listings {
   { root: paths.root, real_root: paths.real_root, names: Map([]), }
 }
 
@@ -148,7 +148,7 @@ priv enum DocumentRead {
 /// read, and the containment of the file before its kind is read, so a path
 /// through a link out of the workspace gives `Outside` whatever is there.
 async fn read_document(
-  paths : NotesPaths,
+  paths : CommentsPaths,
   listings : Listings,
   path : @resource.WorkspacePath,
 ) -> DocumentRead noraise {
@@ -184,7 +184,7 @@ async fn read_document(
 /// file in the workspace tree, whose spelling is not that of the file system,
 /// whose real path leaves the workspace, or a file larger than 2 MiB.
 async fn command_document(
-  paths : NotesPaths,
+  paths : CommentsPaths,
   listings : Listings,
   path : @resource.WorkspacePath,
 ) -> (@text.DocumentText, @text.Fingerprint) raise Refusal {
@@ -201,7 +201,7 @@ async fn command_document(
       )
     Large =>
       raise Refusal(
-        "\{shown} is larger than 2 MiB. Notes are only for files of at most 2 MiB.",
+        "\{shown} is larger than 2 MiB. Comments are only for files of at most 2 MiB.",
       )
     Unreadable(reason) => raise Refusal("Cannot read \{shown}: \{reason}.")
   }
@@ -221,7 +221,7 @@ fn request_path(text : String) -> @resource.WorkspacePath raise Refusal {
 ///|
 /// The state of the file at a bound path, for the repair of the bindings.
 async fn file_state(
-  paths : NotesPaths,
+  paths : CommentsPaths,
   listings : Listings,
   path : @resource.WorkspacePath,
 ) -> @resource.FileState noraise {
@@ -229,7 +229,7 @@ async fn file_state(
     DocumentOf(_, fingerprint) => Present(fingerprint)
     Large => TooLarge
     // The listing has the file. A read that fails does not show that it is
-    // gone, so a copy must not take its notes.
+    // gone, so a copy must not take its comments.
     Unreadable(_) => Unreadable
     NotThere | Outside => Missing
   }
@@ -248,7 +248,7 @@ priv struct SearchLimits {
 
 ///|
 /// The limits of the server: 32 levels, 8192 folders and 4096 files. Each file
-/// is at most 2 MiB, as each document with notes.
+/// is at most 2 MiB, as each document with comments.
 let standard_search_limits : SearchLimits = {
   levels: 32,
   folders: 8192,
@@ -353,7 +353,7 @@ async fn search_moved(
 /// A relocator takes the time of the last binding of the resource, so its files
 /// are by resource. The states of the files are read one time for each path.
 async fn binding_facts(
-  paths : NotesPaths,
+  paths : CommentsPaths,
   listings : Listings,
   bindings : Map[@resource.ResourceId, @resource.CurrentBinding],
   relocators : ArrayView[&@resource.Relocator],

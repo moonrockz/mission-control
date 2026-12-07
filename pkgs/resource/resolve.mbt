@@ -13,7 +13,7 @@ pub(all) enum FileState {
   TooLarge
   /// The folder listing has a file with the same spelling, but the shell
   /// cannot read it, so it has no fingerprint. The file is not missing: its
-  /// notes stay on it.
+  /// comments stay on it.
   Unreadable
   /// The folder listing has no file with the same spelling.
   Missing
@@ -267,7 +267,7 @@ fn sorted_paths(paths : Array[WorkspacePath]) -> ReadOnlyArray[WorkspacePath] {
 /// - The file at `L` is larger than 2 MiB: bound at `L`, the fingerprint in the
 ///   log stays, with a problem. The relocators are not asked.
 /// - The file at `L` is in the listing but the shell cannot read it: the same,
-///   with a different problem. A copy never takes the notes while the shell
+///   with a different problem. A copy never takes the comments while the shell
 ///   cannot tell that the first document is gone.
 /// - The file at `L` has `F`: bound at `L`.
 /// - The file at `L` has a different fingerprint: when a relocator gives a file
@@ -285,7 +285,7 @@ fn sorted_paths(paths : Array[WorkspacePath]) -> ReadOnlyArray[WorkspacePath] {
 ///   search is a move: bound there, repair pending. Otherwise the resource is
 ///   detached with the candidates, and an incomplete search adds a problem.
 ///
-/// A copy of a document thus never takes the notes while the first document
+/// A copy of a document thus never takes the comments while the first document
 /// is at its path.
 pub fn resolve_bindings(
   bindings : Map[ResourceId, CurrentBinding],

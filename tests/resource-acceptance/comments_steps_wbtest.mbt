@@ -1,6 +1,6 @@
 ///|
 /// Give the relocator a historical last binding while the server uses its
-/// normal clock to write Ana's note and Ben's reply.
+/// normal clock to write Ana's comment and Ben's reply.
 async fn Workspace::bind_proposal(self : Workspace, at : String) -> Unit {
   let path = self.proposal()
   let binding = @resource.ResourceBound(
@@ -17,7 +17,7 @@ async fn Workspace::bind_proposal(self : Workspace, at : String) -> Unit {
 }
 
 ///|
-async fn Workspace::range_note(
+async fn Workspace::range_comment(
   self : Workspace,
   email : String,
   body : String,
@@ -31,11 +31,11 @@ async fn Workspace::range_note(
   }
   let start = text.code_point_offset(offset)
   let end = text.code_point_offset(offset + sentence.length())
-  let notes = self.add_note(
+  let comments = self.add_comment(
     Range(path=path.to_string(), start~, end~, exact=sentence),
     body,
   )
-  self.original_thread = Some(only_thread(notes).id())
+  self.original_thread = Some(only_thread(comments).id())
 }
 
 ///|
@@ -46,7 +46,7 @@ async fn Workspace::reply_and_resolve(
 ) -> Unit {
   self.git(["config", "user.email", email]) |> ignore
   guard self.original_thread is Some(thread) else { fail("No range thread") }
-  self.add_note(Reply(note=thread), body) |> ignore
+  self.add_comment(Reply(comment=thread), body) |> ignore
   self.server.call(@app.set_thread_state, {
     workspace: self.registered(),
     thread,
@@ -97,7 +97,10 @@ async fn Workspace::check_anchor(self : Workspace, sentence : String) -> Unit {
 }
 
 ///|
-fn configure_notes_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
+fn configure_comments_steps(
+  world : CommentsWorld,
+  setup : @moonspec.Setup,
+) -> Unit {
   setup.given1("a proposal at {string}", (path : String) => {
     world.step(workspace => {
       let proposal = @app.TreePath(path)
@@ -108,14 +111,14 @@ fn configure_notes_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("the proposal has a binding dated {string}", (at : String) => {
     world.step(workspace => workspace.bind_proposal(at))
   })
-  setup.given1("the proposal has a document note {string}", (body : String) => {
-    world.step(workspace => workspace.document_note(body))
+  setup.given1("the proposal has a document comment {string}", (body : String) => {
+    world.step(workspace => workspace.document_comment(body))
   })
-  setup.when3("{string} notes {string} on the sentence {string}", (
+  setup.when3("{string} comments {string} on the sentence {string}", (
     email : String,
     body : String,
     sentence : String,
-  ) => world.step(workspace => workspace.range_note(email, body, sentence)))
+  ) => world.step(workspace => workspace.range_comment(email, body, sentence)))
   setup.when2("{string} replies {string} and resolves the thread", (
     email : String,
     body : String,
@@ -141,30 +144,33 @@ fn configure_notes_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
       workspace.write(@app.TreePath(path), text)
     })
   })
-  setup.when1("a document note {string} is added", (body : String) => {
-    world.step(workspace => workspace.document_note(body))
+  setup.when1("a document comment {string} is added", (body : String) => {
+    world.step(workspace => workspace.document_comment(body))
   })
-  setup.when0("the workspace notes are listed", () => {
+  setup.when0("the workspace comments are listed", () => {
     world.step(workspace => {
       workspace.logs_before_list = Some(workspace.logs())
       workspace.listed = Some(
-        workspace.server.call(@app.list_workspace_notes, workspace.registered()),
+        workspace.server.call(
+          @app.list_workspace_comments,
+          workspace.registered(),
+        ),
       )
     })
   })
-  setup.then1("the only noted document is {string}", (path : String) => {
+  setup.then1("the only commented document is {string}", (path : String) => {
     world.step(workspace => {
-      let notes = workspace.listed()
+      let comments = workspace.listed()
       @expect.expect_all(s => {
         s
-        .expect(notes.documents.iter().map(doc => doc.path).collect())
+        .expect(comments.documents.iter().map(doc => doc.path).collect())
         .to_equal([path])
-        s.expect(notes.detached.length()).to_equal(0)
-        s.expect(notes.problems.length()).to_equal(0)
+        s.expect(comments.detached.length()).to_equal(0)
+        s.expect(comments.problems.length()).to_equal(0)
       })
     })
   })
-  setup.then0("the resolved thread keeps Ana's note and Ben's reply", () => {
+  setup.then0("the resolved thread keeps Ana's comment and Ben's reply", () => {
     world.step(workspace => {
       let thread = only_thread(workspace.listed())
       @expect.expect_all(s => {
@@ -174,7 +180,10 @@ fn configure_notes_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
         s.expect(thread.root.text).to_equal("Is this floor too strict?")
         s
         .expect(
-          thread.replies.iter().map(note => (note.by, note.text)).collect(),
+          thread.replies
+          .iter()
+          .map(comment => (comment.by, comment.text))
+          .collect(),
         )
         .to_equal([
           ("human:ben@example.org", "The floor keeps weak proposals out."),
@@ -191,7 +200,7 @@ fn configure_notes_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
       @expect.expect(Some(logs)).to_equal(workspace.logs_before_list)
     })
   })
-  setup.then0("no document has notes", () => {
+  setup.then0("no document has comments", () => {
     world.step(workspace => {
       @expect.expect(workspace.listed().documents.length()).to_equal(0)
     })
@@ -200,8 +209,8 @@ fn configure_notes_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
     "the thread is detached with the old and archived paths as candidates",
     () => {
       world.step(workspace => {
-        let notes = workspace.listed()
-        let detached = notes.detached.iter().collect()
+        let comments = workspace.listed()
+        let detached = comments.detached.iter().collect()
         guard detached is [resource] else {
           fail("Expected one detached resource")
         }
@@ -222,12 +231,12 @@ fn configure_notes_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
       })
     },
   )
-  setup.then1("it keeps the note {string}", (body : String) => {
+  setup.then1("it keeps the comment {string}", (body : String) => {
     world.step(workspace => {
       @expect.expect(only_thread(workspace.listed()).root.text).to_equal(body)
     })
   })
-  setup.then1("the note author is {string}", (author : String) => {
+  setup.then1("the comment author is {string}", (author : String) => {
     world.step(workspace => {
       @expect.expect(only_thread(workspace.listed()).root.by).to_equal(author)
     })

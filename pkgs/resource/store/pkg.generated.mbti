@@ -27,13 +27,13 @@ pub fn MemoryBindingLog::append_now(Self, ReadOnlyArray[@resource.ResourceBound]
 pub fn MemoryBindingLog::read_now(Self) -> @resource.LogRead[@resource.ResourceBound]
 pub impl BindingLog for MemoryBindingLog
 
-pub struct MemoryNoteStore {
+pub struct MemoryCommentStore {
   // private fields
 }
-pub fn MemoryNoteStore::MemoryNoteStore(@resource.StoreId, writable? : Bool) -> Self
-pub fn MemoryNoteStore::append_now(Self, ReadOnlyArray[@resource.NoteEvent]) -> Unit raise StoreError
-pub fn MemoryNoteStore::read_now(Self) -> @resource.LogRead[@resource.NoteEvent]
-pub impl NoteStore for MemoryNoteStore
+pub fn MemoryCommentStore::MemoryCommentStore(@resource.StoreId, writable? : Bool) -> Self
+pub fn MemoryCommentStore::append_now(Self, ReadOnlyArray[@resource.CommentEvent]) -> Unit raise StoreError
+pub fn MemoryCommentStore::read_now(Self) -> @resource.LogRead[@resource.CommentEvent]
+pub impl CommentStore for MemoryCommentStore
 
 // Type aliases
 
@@ -43,9 +43,9 @@ pub(open) trait BindingLog {
   async fn append(Self, ReadOnlyArray[@resource.ResourceBound]) -> Unit raise StoreError
 }
 
-pub(open) trait NoteStore {
+pub(open) trait CommentStore {
   fn id(Self) -> @resource.StoreId
   fn writable(Self) -> Bool
-  async fn read(Self) -> @resource.LogRead[@resource.NoteEvent] raise StoreError
-  async fn append(Self, ReadOnlyArray[@resource.NoteEvent]) -> Unit raise StoreError
+  async fn read(Self) -> @resource.LogRead[@resource.CommentEvent] raise StoreError
+  async fn append(Self, ReadOnlyArray[@resource.CommentEvent]) -> Unit raise StoreError
 }

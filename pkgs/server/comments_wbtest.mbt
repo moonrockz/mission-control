@@ -1,10 +1,10 @@
-// Tests of the notes of a workspace on the real file system: the file stores,
+// Tests of the comments of a workspace on the real file system: the file stores,
 // the checks of the paths, the identifier source, the limits, the repair of
 // the bindings and the five commands.
 
 ///|
 /// A workspace on the real file system, and an app that serves it.
-priv struct Notes {
+priv struct Comments {
   app : App
   /// The folder of the test. The workspace and the folders outside it are in
   /// it.
@@ -17,7 +17,7 @@ priv struct Notes {
 }
 
 ///|
-/// The time of Ana's note: 2026-12-06T14:03:11.250Z.
+/// The time of Ana's comment: 2026-12-06T14:03:11.250Z.
 fn ana_ms() -> Int64 {
   (@resource.Timestamp("2026-12-06T14:03:11.250Z") catch {
     _ => abort("a valid time")
@@ -36,7 +36,7 @@ let archived_path : String = "openspec/changes/archive/2026-12-06-add-thing/prop
 
 ///|
 /// An app over the real file system with a clock that gives `clock`.
-fn notes_app(
+fn comments_app(
   instance : @core.InstanceFolder,
   group : @async.TaskGroup[Unit],
   clock : Ref[Int64],
@@ -76,15 +76,15 @@ async fn add_workspace(app : App, root : String) -> @app.WorkspaceRef {
 
 ///|
 /// Runs a test with a new workspace folder `ws` and an app that serves it. The
-/// clock of the app starts at the time of Ana's note.
-async fn with_notes(
-  run : async (Notes) -> Unit,
+/// clock of the app starts at the time of Ana's comment.
+async fn with_comments(
+  run : async (Comments) -> Unit,
   git~ : Bool = false,
   email~ : String? = None,
   random~ : (Int32) -> Bytes? = @env.rand,
   limits~ : SearchLimits = standard_search_limits,
 ) -> Unit {
-  with_folder("mc-notes-", async fn(folder) {
+  with_folder("mc-comments-", async fn(folder) {
     let root = below(folder, "ws")
     @fs.mkdir(root)
     if git {
@@ -100,7 +100,7 @@ async fn with_notes(
     make_private_folder(instance.path())
     let clock = Ref(ana_ms())
     @async.with_task_group(async fn(group) {
-      let app = notes_app(instance, group, clock, random~, limits~)
+      let app = comments_app(instance, group, clock, random~, limits~)
       let workspace = add_workspace(app, root)
       run({ app, folder, root, workspace, clock, })
     })
@@ -109,8 +109,8 @@ async fn with_notes(
 
 ///|
 /// Calls a command as a client does.
-async fn[Req : ToJson, Res : @json.FromJson] Notes::call(
-  self : Notes,
+async fn[Req : ToJson, Res : @json.FromJson] Comments::call(
+  self : Comments,
   command : @proton_contract.Command[Req, Res],
   request : Req,
 ) -> Res {
@@ -120,8 +120,8 @@ async fn[Req : ToJson, Res : @json.FromJson] Notes::call(
 ///|
 /// The text of the refusal of a command. The test fails when the command does
 /// not refuse.
-async fn[Req : ToJson, Res] Notes::refusal(
-  self : Notes,
+async fn[Req : ToJson, Res] Comments::refusal(
+  self : Comments,
   command : @proton_contract.Command[Req, Res],
   request : Req,
 ) -> String {
@@ -135,13 +135,13 @@ async fn[Req : ToJson, Res] Notes::refusal(
 
 ///|
 /// Writes a file below the root of the workspace.
-async fn Notes::write(self : Notes, path : String, text : String) -> Unit {
+async fn Comments::write(self : Comments, path : String, text : String) -> Unit {
   write_below(self.root, path, text)
 }
 
 ///|
 /// The path of the machine for a path below the root of the workspace.
-fn Notes::at(self : Notes, path : String) -> String {
+fn Comments::at(self : Comments, path : String) -> String {
   let mut result = self.root
   for name in path.split("/") {
     result = below(result, name.to_owned())
@@ -151,7 +151,7 @@ fn Notes::at(self : Notes, path : String) -> String {
 
 ///|
 /// The text of a file of `.mission-control`, or `<none>`.
-async fn Notes::meta(self : Notes, name : String) -> String {
+async fn Comments::meta(self : Comments, name : String) -> String {
   let path = self.at(".mission-control/" + name)
   @fs.read_file(path).text() catch {
     _ => "<none>"
@@ -161,7 +161,7 @@ async fn Notes::meta(self : Notes, name : String) -> String {
 ///|
 /// The files of `.mission-control` and their text, to show that a command
 /// wrote nothing.
-async fn Notes::snapshot(self : Notes) -> String {
+async fn Comments::snapshot(self : Comments) -> String {
   let found = @fs.kind(self.at(".mission-control"), follow_symlink=false) catch {
     _ => @fs.FileKind::Unknown
   }
@@ -173,7 +173,7 @@ async fn Notes::snapshot(self : Notes) -> String {
     _ => "other"
   }
   let texts = [
-    self.meta("notes.jsonl"),
+    self.meta("comments.jsonl"),
     self.meta("resources.jsonl"),
     self.meta(".gitattributes"),
   ]
@@ -181,35 +181,35 @@ async fn Notes::snapshot(self : Notes) -> String {
 }
 
 ///|
-async fn Notes::list(self : Notes) -> @app.WorkspaceNotes {
-  self.call(@app.list_workspace_notes, self.workspace)
+async fn Comments::list(self : Comments) -> @app.WorkspaceComments {
+  self.call(@app.list_workspace_comments, self.workspace)
 }
 
 ///|
-async fn Notes::add(
-  self : Notes,
-  target : @app.NoteTarget,
+async fn Comments::add(
+  self : Comments,
+  target : @app.CommentTarget,
   text : String,
-) -> @app.WorkspaceNotes {
-  self.call(@app.add_note, { workspace: self.workspace, target, text, })
+) -> @app.WorkspaceComments {
+  self.call(@app.add_comment, { workspace: self.workspace, target, text, })
 }
 
 ///|
-fn document(path : String) -> @app.NoteTarget {
+fn document(path : String) -> @app.CommentTarget {
   Document(path~)
 }
 
 ///|
 /// The range target of the first place of `exact` in `text`.
-fn range_of(path : String, text : String, exact : String) -> @app.NoteTarget {
+fn range_of(path : String, text : String, exact : String) -> @app.CommentTarget {
   let start = text.find(exact).unwrap()
   Range(path~, start~, end=start + exact.length(), exact~)
 }
 
 ///|
 /// The paths of the documents of a reply.
-fn document_paths(notes : @app.WorkspaceNotes) -> Array[String] {
-  notes.documents.iter().map(document => document.path).collect()
+fn document_paths(comments : @app.WorkspaceComments) -> Array[String] {
+  comments.documents.iter().map(document => document.path).collect()
 }
 
 ///|
@@ -224,7 +224,7 @@ fn lines_of(text : String) -> Array[String] {
 
 ///|
 /// The binding events of the binding log of the workspace.
-async fn Notes::bindings(self : Notes) -> Array[@resource.ResourceBound] {
+async fn Comments::bindings(self : Comments) -> Array[@resource.ResourceBound] {
   @resource.read_binding_log(self.meta("resources.jsonl"))
   .events()
   .iter()
@@ -232,9 +232,14 @@ async fn Notes::bindings(self : Notes) -> Array[@resource.ResourceBound] {
 }
 
 ///|
-/// The note events of the note log of the workspace.
-async fn Notes::note_events(self : Notes) -> Array[@resource.NoteEvent] {
-  @resource.read_note_log(self.meta("notes.jsonl")).events().iter().collect()
+/// The comment events of the comment log of the workspace.
+async fn Comments::comment_events(
+  self : Comments,
+) -> Array[@resource.CommentEvent] {
+  @resource.read_comment_log(self.meta("comments.jsonl"))
+  .events()
+  .iter()
+  .collect()
 }
 
 ///|
@@ -278,23 +283,23 @@ fn binding_line(
 }
 
 ///|
-/// A note event on a document, for logs that a test writes.
-fn note_line(
+/// A comment event on a document, for logs that a test writes.
+fn comment_line(
   event : String,
-  note : String,
+  comment : String,
   resource : String,
   text : String,
 ) -> String raise {
-  @resource.NoteEvent::NoteAdded(
+  @resource.CommentEvent::CommentAdded(
     @resource.Envelope(
       event=@resource.EventId(event),
       at=@resource.Timestamp("2026-12-06T14:03:11.250Z"),
       by=@resource.Actor("human:ana@example.org"),
     ),
-    @resource.Note(
-      id=@resource.NoteId(note),
+    @resource.Comment(
+      id=@resource.CommentId(comment),
       target=OnResource(@resource.ResourceId(resource)),
-      body=@resource.NoteBody(text),
+      body=@resource.CommentBody(text),
     ),
   ).to_line()
 }
@@ -309,15 +314,15 @@ fn fingerprint_of(text : String) -> String {
 
 ///|
 async test "the file stores read an appended event, and an event appended two times as one" {
-  with_notes(async fn(notes) {
-    let paths = NotesPaths(@core.FolderPath(notes.root, test_platform()))
-    let store : &@store.NoteStore = FileNoteStore::{ paths, }
+  with_comments(async fn(comments) {
+    let paths = CommentsPaths(@core.FolderPath(comments.root, test_platform()))
+    let store : &@store.CommentStore = FileCommentStore::{ paths, }
     let log : &@store.BindingLog = FileBindingLog::{ paths, }
     assert_eq(store.read().events().length(), 0)
     assert_eq(log.read().events().length(), 0)
-    let event = @resource.read_note_log(
-        note_line(
-          "urn:mc:event:01jf2m00000000000000000001", "urn:mc:note:01jf2m00000000000000000003",
+    let event = @resource.read_comment_log(
+        comment_line(
+          "urn:mc:event:01jf2m00000000000000000001", "urn:mc:comment:01jf2m00000000000000000003",
           "urn:mc:res:01jf2k00000000000000000001", "Is this floor too strict?",
         ) +
         "\n",
@@ -343,7 +348,7 @@ async test "the file stores read an appended event, and an event appended two ti
     assert_true(store.writable())
     // Each event is one line with its line feed.
     assert_eq(
-      notes.meta("notes.jsonl"),
+      comments.meta("comments.jsonl"),
       event.to_line() + "\n" + event.to_line() + "\n",
     )
   })
@@ -351,21 +356,21 @@ async test "the file stores read an appended event, and an event appended two ti
 
 ///|
 async test "an append to a log without a last line feed adds a line feed first" {
-  with_notes(async fn(notes) {
-    let partial = "{\"NoteAdded\":{\"event\":\"urn:mc:event:01jf2m"
-    notes.write(".mission-control/notes.jsonl", partial)
-    let paths = NotesPaths(@core.FolderPath(notes.root, test_platform()))
-    let store : &@store.NoteStore = FileNoteStore::{ paths, }
-    let event = @resource.read_note_log(
-        note_line(
-          "urn:mc:event:01jf2m00000000000000000001", "urn:mc:note:01jf2m00000000000000000003",
+  with_comments(async fn(comments) {
+    let partial = "{\"CommentAdded\":{\"event\":\"urn:mc:event:01jf2m"
+    comments.write(".mission-control/comments.jsonl", partial)
+    let paths = CommentsPaths(@core.FolderPath(comments.root, test_platform()))
+    let store : &@store.CommentStore = FileCommentStore::{ paths, }
+    let event = @resource.read_comment_log(
+        comment_line(
+          "urn:mc:event:01jf2m00000000000000000001", "urn:mc:comment:01jf2m00000000000000000003",
           "urn:mc:res:01jf2k00000000000000000001", "Is this floor too strict?",
         ) +
         "\n",
       ).events()[0]
     store.append([event])
     assert_eq(
-      notes.meta("notes.jsonl"),
+      comments.meta("comments.jsonl"),
       partial + "\n" + event.to_line() + "\n",
     )
     let read = store.read()
@@ -376,18 +381,18 @@ async test "an append to a log without a last line feed adds a line feed first" 
 
 ///|
 async test "the first write adds the line of the logs to .gitattributes and keeps the other lines" {
-  with_notes(async fn(notes) {
-    notes.write(".mission-control/.gitattributes", "*.ttl text eol=lf\n")
-    notes.write(proposal_path, proposal_text)
-    notes.add(document(proposal_path), "Is this floor too strict?") |> ignore
+  with_comments(async fn(comments) {
+    comments.write(".mission-control/.gitattributes", "*.ttl text eol=lf\n")
+    comments.write(proposal_path, proposal_text)
+    comments.add(document(proposal_path), "Is this floor too strict?") |> ignore
     assert_eq(
-      notes.meta(".gitattributes"),
+      comments.meta(".gitattributes"),
       "*.ttl text eol=lf\n*.jsonl text eol=lf merge=union\n",
     )
     // The line stays one line after the next write.
-    notes.add(document(proposal_path), "Second note") |> ignore
+    comments.add(document(proposal_path), "Second comment") |> ignore
     assert_eq(
-      notes.meta(".gitattributes"),
+      comments.meta(".gitattributes"),
       "*.ttl text eol=lf\n*.jsonl text eol=lf merge=union\n",
     )
   })
@@ -399,102 +404,106 @@ async test "the first write adds the line of the logs to .gitattributes and keep
 async test "a link in .mission-control is refused before a read or a write" {
   // A folder link: a symbolic link on Linux and macOS, and a junction on
   // Windows, which needs no privilege.
-  with_notes(async fn(notes) {
-    let outside = below(notes.folder, "outside")
+  with_comments(async fn(comments) {
+    let outside = below(comments.folder, "outside")
     @fs.mkdir(outside)
-    @fs.symlink(target=outside, notes.at(".mission-control"))
-    notes.write(proposal_path, proposal_text)
-    let request : @app.AddNote = {
-      workspace: notes.workspace,
+    @fs.symlink(target=outside, comments.at(".mission-control"))
+    comments.write(proposal_path, proposal_text)
+    let request : @app.AddComment = {
+      workspace: comments.workspace,
       target: document(proposal_path),
-      text: "Note",
+      text: "Comment",
     }
     assert_true(
-      notes.refusal(@app.list_workspace_notes, notes.workspace).contains("link"),
+      comments
+      .refusal(@app.list_workspace_comments, comments.workspace)
+      .contains("link"),
     )
-    assert_true(notes.refusal(@app.add_note, request).contains("link"))
+    assert_true(comments.refusal(@app.add_comment, request).contains("link"))
     assert_eq(@fs.readdir(outside), [])
   })
   // A link to a log that does not exist yet, outside the workspace.
-  with_notes(async fn(notes) {
-    let outside = below(notes.folder, "outside")
+  with_comments(async fn(comments) {
+    let outside = below(comments.folder, "outside")
     @fs.mkdir(outside)
-    @fs.mkdir(notes.at(".mission-control"))
-    let target = below(outside, "notes.jsonl")
-    guard file_link(target, notes.at(".mission-control/notes.jsonl")) else {
+    @fs.mkdir(comments.at(".mission-control"))
+    let target = below(outside, "comments.jsonl")
+    guard file_link(target, comments.at(".mission-control/comments.jsonl")) else {
       return
     }
-    notes.write(proposal_path, proposal_text)
-    let request : @app.AddNote = {
-      workspace: notes.workspace,
+    comments.write(proposal_path, proposal_text)
+    let request : @app.AddComment = {
+      workspace: comments.workspace,
       target: document(proposal_path),
-      text: "Note",
+      text: "Comment",
     }
-    assert_true(notes.refusal(@app.add_note, request).contains("link"))
+    assert_true(comments.refusal(@app.add_comment, request).contains("link"))
     assert_false(@fs.exists(target))
-    assert_eq(notes.meta("resources.jsonl"), "<none>")
+    assert_eq(comments.meta("resources.jsonl"), "<none>")
   })
   // Links to files that exist: the binding log and the attributes.
   for name in ["resources.jsonl", ".gitattributes"] {
-    with_notes(async fn(notes) {
-      let outside = below(notes.folder, "outside.txt")
+    with_comments(async fn(comments) {
+      let outside = below(comments.folder, "outside.txt")
       @fs.write_file(outside, "kept\n")
-      @fs.mkdir(notes.at(".mission-control"))
-      guard file_link(outside, notes.at(".mission-control/" + name)) else {
+      @fs.mkdir(comments.at(".mission-control"))
+      guard file_link(outside, comments.at(".mission-control/" + name)) else {
         return
       }
-      notes.write(proposal_path, proposal_text)
-      let request : @app.AddNote = {
-        workspace: notes.workspace,
+      comments.write(proposal_path, proposal_text)
+      let request : @app.AddComment = {
+        workspace: comments.workspace,
         target: document(proposal_path),
-        text: "Note",
+        text: "Comment",
       }
-      assert_true(notes.refusal(@app.add_note, request).contains("link"))
+      assert_true(comments.refusal(@app.add_comment, request).contains("link"))
       assert_true(
-        notes
-        .refusal(@app.list_workspace_notes, notes.workspace)
+        comments
+        .refusal(@app.list_workspace_comments, comments.workspace)
         .contains("link"),
       )
       assert_eq(@fs.read_file(outside).text(), "kept\n")
-      assert_eq(notes.meta("notes.jsonl"), "<none>")
+      assert_eq(comments.meta("comments.jsonl"), "<none>")
     })
   }
 }
 
 ///|
 async test "a wrong kind in .mission-control is refused before a read or a write" {
-  // A folder where the note log must be.
-  with_notes(async fn(notes) {
-    @fs.mkdir(notes.at(".mission-control"))
-    @fs.mkdir(notes.at(".mission-control/notes.jsonl"))
-    notes.write(proposal_path, proposal_text)
-    let request : @app.AddNote = {
-      workspace: notes.workspace,
+  // A folder where the comment log must be.
+  with_comments(async fn(comments) {
+    @fs.mkdir(comments.at(".mission-control"))
+    @fs.mkdir(comments.at(".mission-control/comments.jsonl"))
+    comments.write(proposal_path, proposal_text)
+    let request : @app.AddComment = {
+      workspace: comments.workspace,
       target: document(proposal_path),
-      text: "Note",
+      text: "Comment",
     }
     assert_true(
-      notes.refusal(@app.add_note, request).contains("not a regular file"),
+      comments.refusal(@app.add_comment, request).contains("not a regular file"),
     )
     assert_true(
-      notes
-      .refusal(@app.list_workspace_notes, notes.workspace)
+      comments
+      .refusal(@app.list_workspace_comments, comments.workspace)
       .contains("not a regular file"),
     )
-    assert_eq(notes.meta("resources.jsonl"), "<none>")
+    assert_eq(comments.meta("resources.jsonl"), "<none>")
   })
   // A file where the folder must be.
-  with_notes(async fn(notes) {
-    notes.write(".mission-control", "not a folder")
-    notes.write(proposal_path, proposal_text)
-    let request : @app.AddNote = {
-      workspace: notes.workspace,
+  with_comments(async fn(comments) {
+    comments.write(".mission-control", "not a folder")
+    comments.write(proposal_path, proposal_text)
+    let request : @app.AddComment = {
+      workspace: comments.workspace,
       target: document(proposal_path),
-      text: "Note",
+      text: "Comment",
     }
-    assert_true(notes.refusal(@app.add_note, request).contains("not a folder"))
+    assert_true(
+      comments.refusal(@app.add_comment, request).contains("not a folder"),
+    )
     assert_eq(
-      @fs.read_file(notes.at(".mission-control")).text(),
+      @fs.read_file(comments.at(".mission-control")).text(),
       "not a folder",
     )
   })
@@ -502,18 +511,21 @@ async test "a wrong kind in .mission-control is refused before a read or a write
 
 ///|
 async test "a document link in the workspace is bound under the path of the command" {
-  with_notes(async fn(notes) {
-    notes.write("docs/real.md", "# Real\n")
+  with_comments(async fn(comments) {
+    comments.write("docs/real.md", "# Real\n")
     // A folder that is a link: a junction on Windows.
-    @fs.symlink(target=notes.at("docs"), notes.at("linked"))
-    let reply = notes.add(document("linked/real.md"), "Through a folder link")
+    @fs.symlink(target=comments.at("docs"), comments.at("linked"))
+    let reply = comments.add(
+      document("linked/real.md"),
+      "Through a folder link",
+    )
     assert_eq(document_paths(reply), ["linked/real.md"])
-    guard file_link(notes.at("docs/real.md"), notes.at("docs/alias.md")) else {
+    guard file_link(comments.at("docs/real.md"), comments.at("docs/alias.md")) else {
       return
     }
-    let reply = notes.add(document("docs/alias.md"), "Through a file link")
+    let reply = comments.add(document("docs/alias.md"), "Through a file link")
     assert_eq(document_paths(reply), ["docs/alias.md", "linked/real.md"])
-    assert_eq(notes.bindings().map(binding => binding.path().to_text()), [
+    assert_eq(comments.bindings().map(binding => binding.path().to_text()), [
       "linked/real.md", "docs/alias.md",
     ])
   })
@@ -521,79 +533,86 @@ async test "a document link in the workspace is bound under the path of the comm
 
 ///|
 async test "a document link out of the workspace is refused" {
-  with_notes(async fn(notes) {
-    let outside = below(notes.folder, "outside")
+  with_comments(async fn(comments) {
+    let outside = below(comments.folder, "outside")
     @fs.mkdir(outside)
     @fs.write_file(below(outside, "secret.md"), "# Secret\n")
-    @fs.symlink(target=outside, notes.at("escape"))
+    @fs.symlink(target=outside, comments.at("escape"))
     let read : @app.ReadDocumentText = {
-      workspace: notes.workspace,
+      workspace: comments.workspace,
       path: "escape/secret.md",
     }
     assert_true(
-      notes.refusal(@app.read_document_text, read).contains("escapes workspace"),
+      comments
+      .refusal(@app.read_document_text, read)
+      .contains("escapes workspace"),
     )
-    let request : @app.AddNote = {
-      workspace: notes.workspace,
+    let request : @app.AddComment = {
+      workspace: comments.workspace,
       target: document("escape/secret.md"),
-      text: "Note",
+      text: "Comment",
     }
     assert_true(
-      notes.refusal(@app.add_note, request).contains("escapes workspace"),
+      comments.refusal(@app.add_comment, request).contains("escapes workspace"),
     )
-    assert_eq(notes.snapshot().contains("notes.jsonl"), false)
-    guard file_link(below(outside, "secret.md"), notes.at("alias.md")) else {
+    assert_eq(comments.snapshot().contains("comments.jsonl"), false)
+    guard file_link(below(outside, "secret.md"), comments.at("alias.md")) else {
       return
     }
     let read : @app.ReadDocumentText = {
-      workspace: notes.workspace,
+      workspace: comments.workspace,
       path: "alias.md",
     }
     assert_true(
-      notes.refusal(@app.read_document_text, read).contains("escapes workspace"),
+      comments
+      .refusal(@app.read_document_text, read)
+      .contains("escapes workspace"),
     )
   })
 }
 
 ///|
 async test "a path with a different spelling or out of the tree is refused" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    let before = notes.snapshot()
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    let before = comments.snapshot()
     for
       path in [
         "openspec/changes/add-thing/Proposal.md", "openspec/changes/Add-Thing/proposal.md",
         "../outside.md", "/etc/hosts", "C:/Windows/win.ini", "openspec\\changes\\add-thing\\proposal.md",
         "openspec/changes/add-thing", "openspec/changes/add-thing/missing.md",
       ] {
-      let read : @app.ReadDocumentText = { workspace: notes.workspace, path, }
-      notes.refusal(@app.read_document_text, read) |> ignore
-      let add : @app.AddNote = {
-        workspace: notes.workspace,
-        target: document(path),
-        text: "Note",
+      let read : @app.ReadDocumentText = {
+        workspace: comments.workspace,
+        path,
       }
-      notes.refusal(@app.add_note, add) |> ignore
+      comments.refusal(@app.read_document_text, read) |> ignore
+      let add : @app.AddComment = {
+        workspace: comments.workspace,
+        target: document(path),
+        text: "Comment",
+      }
+      comments.refusal(@app.add_comment, add) |> ignore
     }
-    assert_eq(notes.snapshot(), before)
+    assert_eq(comments.snapshot(), before)
   })
 }
 
 ///|
 async test "a change of only the case of a name is a move on each system" {
-  with_notes(async fn(notes) {
-    notes.write("docs/Guide.md", "# Guide\n")
-    notes.add(document("docs/Guide.md"), "Note on the guide") |> ignore
-    @fs.rename(notes.at("docs/Guide.md"), notes.at("docs/guide.md"))
-    let reply = notes.list()
+  with_comments(async fn(comments) {
+    comments.write("docs/Guide.md", "# Guide\n")
+    comments.add(document("docs/Guide.md"), "Comment on the guide") |> ignore
+    @fs.rename(comments.at("docs/Guide.md"), comments.at("docs/guide.md"))
+    let reply = comments.list()
     assert_eq(document_paths(reply), ["docs/guide.md"])
     assert_eq(reply.problems.length(), 0)
     // The old spelling is not a file for a command.
     let read : @app.ReadDocumentText = {
-      workspace: notes.workspace,
+      workspace: comments.workspace,
       path: "docs/Guide.md",
     }
-    notes.refusal(@app.read_document_text, read) |> ignore
+    comments.refusal(@app.read_document_text, read) |> ignore
   })
 }
 
@@ -601,36 +620,39 @@ async test "a change of only the case of a name is a move on each system" {
 
 ///|
 async test "identifiers stay larger than the logs after a restart with a clock that went back" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    let added = notes.add(document(proposal_path), "Is this floor too strict?")
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    let added = comments.add(
+      document(proposal_path),
+      "Is this floor too strict?",
+    )
     let thread = added.documents[0].threads[0].id()
-    notes.call(@app.set_thread_state, {
-      workspace: notes.workspace,
+    comments.call(@app.set_thread_state, {
+      workspace: comments.workspace,
       thread,
       state: Resolved,
     })
     |> ignore
     // A new server with an empty memory, and a clock five seconds back.
-    notes.clock.val = notes.clock.val - 5000L
+    comments.clock.val = comments.clock.val - 5000L
     @async.with_task_group(async fn(group) {
-      let restarted = notes_app(
-        notes.app.folder,
+      let restarted = comments_app(
+        comments.app.folder,
         group,
-        notes.clock,
-        projects=notes.app.projects,
+        comments.clock,
+        projects=comments.app.projects,
       )
       let request : @app.SetThreadState = {
-        workspace: notes.workspace,
+        workspace: comments.workspace,
         thread,
         state: Open,
       }
-      let reply : @app.WorkspaceNotes = @json.from_json(
+      let reply : @app.WorkspaceComments = @json.from_json(
         restarted.call(@app.set_thread_state.name(), request.to_json()),
       )
       assert_eq(reply.documents[0].threads[0].state, Open)
     })
-    let events = notes.note_events()
+    let events = comments.comment_events()
     assert_eq(events.length(), 3)
     let ids = events.map(event => event.event_id())
     assert_true(ids[2] > ids[1])
@@ -640,11 +662,11 @@ async test "identifiers stay larger than the logs after a restart with a clock t
 
 ///|
 async test "one identifier source serves each workspace and starts after the largest identifier of the logs" {
-  with_notes(async fn(notes) {
+  with_comments(async fn(comments) {
     // The clock is at 1970, so only the logs give the order.
-    notes.clock.val = 1000L
-    notes.write("a.md", "# A\n")
-    notes.write(
+    comments.clock.val = 1000L
+    comments.write("a.md", "# A\n")
+    comments.write(
       ".mission-control/resources.jsonl",
       binding_line(
         "urn:mc:event:01jf2m00000000000000000001",
@@ -654,23 +676,23 @@ async test "one identifier source serves each workspace and starts after the lar
       ) +
       "\n",
     )
-    let other = below(notes.folder, "other")
+    let other = below(comments.folder, "other")
     @fs.mkdir(other)
     write_below(other, "b.md", "# B\n")
-    let workspace_b = add_workspace(notes.app, other)
-    notes.add(document("a.md"), "In A") |> ignore
-    let in_b : @app.AddNote = {
+    let workspace_b = add_workspace(comments.app, other)
+    comments.add(document("a.md"), "In A") |> ignore
+    let in_b : @app.AddComment = {
       workspace: workspace_b,
       target: document("b.md"),
       text: "In B",
     }
-    notes.call(@app.add_note, in_b) |> ignore
+    comments.call(@app.add_comment, in_b) |> ignore
     let seed = @resource.ResourceId("urn:mc:res:01jf2p00000000000000000005").ulid()
-    let a_ids = notes.note_events().map(event => event.event_id().ulid())
+    let a_ids = comments.comment_events().map(event => event.event_id().ulid())
     let b_log = @fs.read_file(
-      below(below(other, ".mission-control"), "notes.jsonl"),
+      below(below(other, ".mission-control"), "comments.jsonl"),
     ).text()
-    let b_ids = @resource.read_note_log(b_log)
+    let b_ids = @resource.read_comment_log(b_log)
       .events()
       .iter()
       .map(event => event.event_id().ulid())
@@ -686,9 +708,9 @@ async test "one identifier source serves each workspace and starts after the lar
 
 ///|
 async test "a command is refused when the identifier source overflows or the clock is out of range" {
-  with_notes(async fn(notes) {
-    notes.write("a.md", "# A\n")
-    notes.write(
+  with_comments(async fn(comments) {
+    comments.write("a.md", "# A\n")
+    comments.write(
       ".mission-control/resources.jsonl",
       binding_line(
         "urn:mc:event:7zzzzzzzzzzzzzzzzzzzzzzzzz",
@@ -698,39 +720,41 @@ async test "a command is refused when the identifier source overflows or the clo
       ) +
       "\n",
     )
-    let before = notes.snapshot()
-    let request : @app.AddNote = {
-      workspace: notes.workspace,
+    let before = comments.snapshot()
+    let request : @app.AddComment = {
+      workspace: comments.workspace,
       target: document("a.md"),
-      text: "Note",
+      text: "Comment",
     }
-    assert_true(notes.refusal(@app.add_note, request).contains("identifier"))
-    assert_eq(notes.snapshot(), before)
+    assert_true(
+      comments.refusal(@app.add_comment, request).contains("identifier"),
+    )
+    assert_eq(comments.snapshot(), before)
   })
-  with_notes(async fn(notes) {
-    notes.write("a.md", "# A\n")
+  with_comments(async fn(comments) {
+    comments.write("a.md", "# A\n")
     // More than 48 bits.
-    notes.clock.val = 281_474_976_710_656L
-    let request : @app.AddNote = {
-      workspace: notes.workspace,
+    comments.clock.val = 281_474_976_710_656L
+    let request : @app.AddComment = {
+      workspace: comments.workspace,
       target: document("a.md"),
-      text: "Note",
+      text: "Comment",
     }
-    assert_true(notes.refusal(@app.add_note, request).contains("clock"))
-    assert_eq(notes.meta("notes.jsonl"), "<none>")
+    assert_true(comments.refusal(@app.add_comment, request).contains("clock"))
+    assert_eq(comments.meta("comments.jsonl"), "<none>")
   })
-  with_notes(
-    async fn(notes) {
-      notes.write("a.md", "# A\n")
-      let request : @app.AddNote = {
-        workspace: notes.workspace,
+  with_comments(
+    async fn(comments) {
+      comments.write("a.md", "# A\n")
+      let request : @app.AddComment = {
+        workspace: comments.workspace,
         target: document("a.md"),
-        text: "Note",
+        text: "Comment",
       }
       assert_true(
-        notes.refusal(@app.add_note, request).contains("random bytes"),
+        comments.refusal(@app.add_comment, request).contains("random bytes"),
       )
-      assert_eq(notes.meta("notes.jsonl"), "<none>")
+      assert_eq(comments.meta("comments.jsonl"), "<none>")
     },
     random=_ => None,
   )
@@ -740,65 +764,71 @@ async test "a command is refused when the identifier source overflows or the clo
 
 ///|
 async test "a log larger than 16 MiB is reported and stops each write" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    let added = notes.add(document(proposal_path), "Note")
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    let added = comments.add(document(proposal_path), "Comment")
     let thread = added.documents[0].threads[0].id()
-    let resource = notes.bindings()[0].resource().to_text()
+    let resource = comments.bindings()[0].resource().to_text()
     let large = "x".repeat(16 * 1024 * 1024 + 1)
-    notes.write(".mission-control/notes.jsonl", large)
-    let reply = notes.list()
+    comments.write(".mission-control/comments.jsonl", large)
+    let reply = comments.list()
     assert_eq(reply.documents.length(), 0)
     assert_true(
       reply.problems
       .iter()
       .any(problem => problem.contains("larger than 16 MiB")),
     )
-    let add : @app.AddNote = {
-      workspace: notes.workspace,
+    let add : @app.AddComment = {
+      workspace: comments.workspace,
       target: document(proposal_path),
-      text: "Note",
+      text: "Comment",
     }
-    assert_true(notes.refusal(@app.add_note, add).contains("16 MiB"))
+    assert_true(comments.refusal(@app.add_comment, add).contains("16 MiB"))
     let state : @app.SetThreadState = {
-      workspace: notes.workspace,
+      workspace: comments.workspace,
       thread,
       state: Resolved,
     }
-    assert_true(notes.refusal(@app.set_thread_state, state).contains("16 MiB"))
+    assert_true(
+      comments.refusal(@app.set_thread_state, state).contains("16 MiB"),
+    )
     let attach : @app.AttachResource = {
-      workspace: notes.workspace,
+      workspace: comments.workspace,
       resource: @app.ResourceId(resource),
       path: proposal_path,
     }
-    assert_true(notes.refusal(@app.attach_resource, attach).contains("16 MiB"))
-    assert_eq(notes.bindings().length(), 1)
+    assert_true(
+      comments.refusal(@app.attach_resource, attach).contains("16 MiB"),
+    )
+    assert_eq(comments.bindings().length(), 1)
   })
 }
 
 ///|
 async test "a document larger than 2 MiB is refused" {
-  with_notes(async fn(notes) {
+  with_comments(async fn(comments) {
     let large = "a".repeat(2 * 1024 * 1024 + 1)
-    notes.write("large.md", large)
+    comments.write("large.md", large)
     // At the limit, the document is accepted.
-    notes.write("limit.md", "a".repeat(2 * 1024 * 1024))
+    comments.write("limit.md", "a".repeat(2 * 1024 * 1024))
     let read : @app.ReadDocumentText = {
-      workspace: notes.workspace,
+      workspace: comments.workspace,
       path: "large.md",
     }
-    assert_true(notes.refusal(@app.read_document_text, read).contains("2 MiB"))
+    assert_true(
+      comments.refusal(@app.read_document_text, read).contains("2 MiB"),
+    )
     for target in [document("large.md"), range_of("large.md", large, "aaa")] {
-      let request : @app.AddNote = {
-        workspace: notes.workspace,
+      let request : @app.AddComment = {
+        workspace: comments.workspace,
         target,
-        text: "Note",
+        text: "Comment",
       }
-      assert_true(notes.refusal(@app.add_note, request).contains("2 MiB"))
+      assert_true(comments.refusal(@app.add_comment, request).contains("2 MiB"))
     }
-    assert_eq(notes.meta("notes.jsonl"), "<none>")
-    let at_limit : @app.DocumentText = notes.call(@app.read_document_text, {
-      workspace: notes.workspace,
+    assert_eq(comments.meta("comments.jsonl"), "<none>")
+    let at_limit : @app.DocumentText = comments.call(@app.read_document_text, {
+      workspace: comments.workspace,
       path: "limit.md",
     })
     assert_eq(at_limit.text.length(), 2 * 1024 * 1024)
@@ -807,54 +837,54 @@ async test "a document larger than 2 MiB is refused" {
 
 ///|
 async test "the text of a document has no byte order mark, LF line ends and replacement characters" {
-  with_notes(async fn(notes) {
+  with_comments(async fn(comments) {
     let bytes = b"\xEF\xBB\xBF# Proposal\r\n\r\nThe score \xFF SHALL be at least 80.\r\n"
-    @fs.write_file(notes.at("doc.md"), bytes)
-    let before = notes.snapshot()
-    let reply : @app.DocumentText = notes.call(@app.read_document_text, {
-      workspace: notes.workspace,
+    @fs.write_file(comments.at("doc.md"), bytes)
+    let before = comments.snapshot()
+    let reply : @app.DocumentText = comments.call(@app.read_document_text, {
+      workspace: comments.workspace,
       path: "doc.md",
     })
     let expected = "# Proposal\n\nThe score \u{FFFD} SHALL be at least 80.\n"
     assert_eq(reply.text, expected)
     assert_eq(reply.fingerprint, fingerprint_of(expected))
     assert_true(reply.fingerprint.has_prefix("fnv1a64:"))
-    assert_eq(notes.snapshot(), before)
+    assert_eq(comments.snapshot(), before)
   })
 }
 
 ///|
-async test "two notes at the same time each get one line" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
+async test "two comments at the same time each get one line" {
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
     @async.with_task_group(fn(group) {
-      for text in ["First note", "Second note", "Third note"] {
+      for text in ["First comment", "Second comment", "Third comment"] {
         group.spawn_bg(async fn() {
-          notes.add(document(proposal_path), text) |> ignore
+          comments.add(document(proposal_path), text) |> ignore
         })
       }
     })
-    let read = @resource.read_note_log(notes.meta("notes.jsonl"))
+    let read = @resource.read_comment_log(comments.meta("comments.jsonl"))
     assert_eq(read.events().length(), 3)
     assert_eq(read.problems().length(), 0)
-    assert_eq(lines_of(notes.meta("notes.jsonl")).length(), 3)
+    assert_eq(lines_of(comments.meta("comments.jsonl")).length(), 3)
     // The first command made the resource, and the others used it.
-    assert_eq(notes.bindings().length(), 1)
-    assert_eq(notes.list().documents[0].threads.length(), 3)
+    assert_eq(comments.bindings().length(), 1)
+    assert_eq(comments.list().documents[0].threads.length(), 3)
   })
 }
 
 // The actor.
 
 ///|
-async test "the actor of a note comes from the Git address of the workspace" {
-  with_notes(
-    async fn(notes) {
-      notes.write(proposal_path, proposal_text)
-      let reply = notes.add(document(proposal_path), "Note")
+async test "the actor of a comment comes from the Git address of the workspace" {
+  with_comments(
+    async fn(comments) {
+      comments.write(proposal_path, proposal_text)
+      let reply = comments.add(document(proposal_path), "Comment")
       assert_eq(reply.documents[0].threads[0].root.by, "human:ana@example.org")
       assert_eq(
-        notes.bindings()[0].envelope().by().to_text(),
+        comments.bindings()[0].envelope().by().to_text(),
         "human:ana@example.org",
       )
     },
@@ -865,18 +895,18 @@ async test "the actor of a note comes from the Git address of the workspace" {
 
 ///|
 async test "the actor is human:local for an address that is not valid and outside Git" {
-  with_notes(
-    async fn(notes) {
-      notes.write(proposal_path, proposal_text)
-      let reply = notes.add(document(proposal_path), "Note")
+  with_comments(
+    async fn(comments) {
+      comments.write(proposal_path, proposal_text)
+      let reply = comments.add(document(proposal_path), "Comment")
       assert_eq(reply.documents[0].threads[0].root.by, "human:local")
     },
     git=true,
     email=Some("Ana <ana@example.org>"),
   )
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    let reply = notes.add(document(proposal_path), "Note")
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    let reply = comments.add(document(proposal_path), "Comment")
     assert_eq(reply.documents[0].threads[0].root.by, "human:local")
   })
 }
@@ -884,20 +914,20 @@ async test "the actor is human:local for an address that is not valid and outsid
 // The repair of the bindings.
 
 ///|
-async test "a range note follows its archived proposal, and the list writes nothing" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
+async test "a range comment follows its archived proposal, and the list writes nothing" {
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
     let target = range_of(proposal_path, proposal_text, "SHALL be at least 80")
-    notes.add(target, "Is this floor too strict?") |> ignore
+    comments.add(target, "Is this floor too strict?") |> ignore
     // A different part of the proposal changes, and the change is archived.
     let edited = proposal_text.replace(old="None.", new="Some impact.")
-    notes.write(proposal_path, edited)
-    write_below(notes.root, archived_path, edited)
-    @fs.remove(notes.at(proposal_path))
-    @fs.rmdir(notes.at("openspec/changes/add-thing"))
-    let before = notes.snapshot()
-    let reply = notes.list()
-    assert_eq(notes.snapshot(), before)
+    comments.write(proposal_path, edited)
+    write_below(comments.root, archived_path, edited)
+    @fs.remove(comments.at(proposal_path))
+    @fs.rmdir(comments.at("openspec/changes/add-thing"))
+    let before = comments.snapshot()
+    let reply = comments.list()
+    assert_eq(comments.snapshot(), before)
     assert_eq(document_paths(reply), [archived_path])
     let thread = reply.documents[0].threads[0]
     guard thread.range is Some(range) else { fail("the thread has no range") }
@@ -919,30 +949,30 @@ async test "a range note follows its archived proposal, and the list writes noth
 
 ///|
 async test "an archive one day before the UTC day of the binding is found" {
-  with_notes(async fn(notes) {
+  with_comments(async fn(comments) {
     // 04:36 UTC on 2026-12-07 is 22:36 on 2026-12-06 at UTC-6.
-    notes.clock.val = (@resource.Timestamp("2026-12-07T04:36:00.000Z") catch {
+    comments.clock.val = (@resource.Timestamp("2026-12-07T04:36:00.000Z") catch {
       _ => abort("a valid time")
     }).unix_ms()
-    notes.write(proposal_path, proposal_text)
-    notes.add(document(proposal_path), "Note") |> ignore
+    comments.write(proposal_path, proposal_text)
+    comments.add(document(proposal_path), "Comment") |> ignore
     let edited = proposal_text + "More.\n"
-    write_below(notes.root, archived_path, edited)
-    @fs.remove(notes.at(proposal_path))
-    assert_eq(document_paths(notes.list()), [archived_path])
+    write_below(comments.root, archived_path, edited)
+    @fs.remove(comments.at(proposal_path))
+    assert_eq(document_paths(comments.list()), [archived_path])
   })
 }
 
 ///|
 async test "a new change on the old path detaches the resource until a person attaches it" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    notes.add(document(proposal_path), "On the first change") |> ignore
-    let resource = notes.bindings()[0].resource()
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    comments.add(document(proposal_path), "On the first change") |> ignore
+    let resource = comments.bindings()[0].resource()
     // The change is archived, and a new change gets its name.
-    write_below(notes.root, archived_path, proposal_text)
-    notes.write(proposal_path, "# Add thing again\n")
-    let reply = notes.list()
+    write_below(comments.root, archived_path, proposal_text)
+    comments.write(proposal_path, "# Add thing again\n")
+    let reply = comments.list()
     assert_eq(reply.documents.length(), 0)
     assert_eq(reply.detached.length(), 1)
     assert_eq(reply.detached[0].last_path, Some(proposal_path))
@@ -950,31 +980,31 @@ async test "a new change on the old path detaches the resource until a person at
     let candidates = reply.detached[0].candidates.iter().collect()
     candidates.sort()
     assert_eq(candidates, [proposal_path, archived_path])
-    let attached = notes.call(@app.attach_resource, {
-      workspace: notes.workspace,
+    let attached = comments.call(@app.attach_resource, {
+      workspace: comments.workspace,
       resource: @app.ResourceId(resource.to_text()),
       path: archived_path,
     })
     assert_eq(document_paths(attached), [archived_path])
-    let last = notes.bindings()[1]
+    let last = comments.bindings()[1]
     assert_eq(last.path().to_text(), archived_path)
     assert_eq(last.excluded().iter().map(path => path.to_text()).collect(), [
       proposal_path,
     ])
-    // The new change is edited: the excluded path keeps the notes away.
-    notes.write(proposal_path, "# Add thing again\n\nMore.\n")
-    assert_eq(document_paths(notes.list()), [archived_path])
+    // The new change is edited: the excluded path keeps the comments away.
+    comments.write(proposal_path, "# Add thing again\n\nMore.\n")
+    assert_eq(document_paths(comments.list()), [archived_path])
   })
 }
 
 ///|
-async test "a copy of a document does not take the notes when the first document is edited" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    notes.add(document(proposal_path), "On the first change") |> ignore
-    notes.write("openspec/changes/add-other/proposal.md", proposal_text)
-    notes.write(proposal_path, proposal_text + "Edited.\n")
-    let reply = notes.list()
+async test "a copy of a document does not take the comments when the first document is edited" {
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    comments.add(document(proposal_path), "On the first change") |> ignore
+    comments.write("openspec/changes/add-other/proposal.md", proposal_text)
+    comments.write(proposal_path, proposal_text + "Edited.\n")
+    let reply = comments.list()
     assert_eq(document_paths(reply), [proposal_path])
     assert_eq(reply.detached.length(), 0)
   })
@@ -982,39 +1012,39 @@ async test "a copy of a document does not take the notes when the first document
 
 ///|
 async test "the search skips hidden folders, links and files larger than 2 MiB" {
-  with_notes(async fn(notes) {
-    notes.write("docs/guide.md", "# Guide\n")
-    notes.add(document("docs/guide.md"), "Note") |> ignore
-    @fs.remove(notes.at("docs/guide.md"))
-    notes.write(".hidden/guide.md", "# Guide\n")
-    notes.write("node_modules/guide.md", "# Guide\n")
-    notes.write("large/guide.md", "# Guide\n" + "a".repeat(3 * 1024 * 1024))
+  with_comments(async fn(comments) {
+    comments.write("docs/guide.md", "# Guide\n")
+    comments.add(document("docs/guide.md"), "Comment") |> ignore
+    @fs.remove(comments.at("docs/guide.md"))
+    comments.write(".hidden/guide.md", "# Guide\n")
+    comments.write("node_modules/guide.md", "# Guide\n")
+    comments.write("large/guide.md", "# Guide\n" + "a".repeat(3 * 1024 * 1024))
     // A folder link to a folder with a copy.
-    let outside = below(notes.folder, "outside")
+    let outside = below(comments.folder, "outside")
     @fs.mkdir(outside)
     @fs.write_file(below(outside, "guide.md"), "# Guide\n")
-    @fs.symlink(target=outside, notes.at("linked"))
-    let reply = notes.list()
+    @fs.symlink(target=outside, comments.at("linked"))
+    let reply = comments.list()
     assert_eq(reply.documents.length(), 0)
     assert_eq(reply.detached.length(), 1)
     assert_eq(reply.detached[0].candidates.length(), 0)
     assert_eq(reply.problems.length(), 0)
     // A copy in a normal folder is the one candidate: a move.
-    notes.write("moved/guide.md", "# Guide\n")
-    assert_eq(document_paths(notes.list()), ["moved/guide.md"])
+    comments.write("moved/guide.md", "# Guide\n")
+    assert_eq(document_paths(comments.list()), ["moved/guide.md"])
   })
 }
 
 ///|
 async test "the search does not follow a link to a file" {
-  with_notes(async fn(notes) {
-    notes.write("docs/guide.md", "# Guide\n")
-    notes.add(document("docs/guide.md"), "Note") |> ignore
-    let outside = below(notes.folder, "guide.md")
+  with_comments(async fn(comments) {
+    comments.write("docs/guide.md", "# Guide\n")
+    comments.add(document("docs/guide.md"), "Comment") |> ignore
+    let outside = below(comments.folder, "guide.md")
     @fs.write_file(outside, "# Guide\n")
-    @fs.remove(notes.at("docs/guide.md"))
-    guard file_link(outside, notes.at("docs/copy.md")) else { return }
-    let reply = notes.list()
+    @fs.remove(comments.at("docs/guide.md"))
+    guard file_link(outside, comments.at("docs/copy.md")) else { return }
+    let reply = comments.list()
     assert_eq(reply.detached.length(), 1)
     assert_eq(reply.detached[0].candidates.length(), 0)
   })
@@ -1022,22 +1052,22 @@ async test "the search does not follow a link to a file" {
 
 ///|
 async test "the search stops at its limits and keeps the files that it found" {
-  let copies = async fn(notes : Notes) {
-    notes.write("docs/guide.md", "# Guide\n")
-    notes.add(document("docs/guide.md"), "Note") |> ignore
-    @fs.remove(notes.at("docs/guide.md"))
+  let copies = async fn(comments : Comments) {
+    comments.write("docs/guide.md", "# Guide\n")
+    comments.add(document("docs/guide.md"), "Comment") |> ignore
+    @fs.remove(comments.at("docs/guide.md"))
     for folder in ["a", "b", "c"] {
-      notes.write(folder + "/guide.md", "# Guide\n")
+      comments.write(folder + "/guide.md", "# Guide\n")
     }
   }
-  let incomplete = (reply : @app.WorkspaceNotes) => {
+  let incomplete = (reply : @app.WorkspaceComments) => {
     reply.problems.iter().any(problem => problem.contains("search"))
   }
   // The file limit: the search reads a and b, and stops at c.
-  with_notes(
-    async fn(notes) {
-      copies(notes)
-      let reply = notes.list()
+  with_comments(
+    async fn(comments) {
+      copies(comments)
+      let reply = comments.list()
       assert_eq(reply.detached.length(), 1)
       assert_eq(reply.detached[0].candidates.iter().collect(), [
         "a/guide.md", "b/guide.md",
@@ -1047,10 +1077,10 @@ async test "the search stops at its limits and keeps the files that it found" {
     limits={ levels: 32, folders: 8192, files: 2, },
   )
   // The folder limit.
-  with_notes(
-    async fn(notes) {
-      copies(notes)
-      let reply = notes.list()
+  with_comments(
+    async fn(comments) {
+      copies(comments)
+      let reply = comments.list()
       assert_eq(reply.detached.length(), 1)
       assert_true(incomplete(reply))
     },
@@ -1058,13 +1088,13 @@ async test "the search stops at its limits and keeps the files that it found" {
   )
   // The level limit: a copy two levels down is not found, even when it is the
   // only copy.
-  with_notes(
-    async fn(notes) {
-      notes.write("docs/guide.md", "# Guide\n")
-      notes.add(document("docs/guide.md"), "Note") |> ignore
-      @fs.remove(notes.at("docs/guide.md"))
-      notes.write("a/b/guide.md", "# Guide\n")
-      let reply = notes.list()
+  with_comments(
+    async fn(comments) {
+      comments.write("docs/guide.md", "# Guide\n")
+      comments.add(document("docs/guide.md"), "Comment") |> ignore
+      @fs.remove(comments.at("docs/guide.md"))
+      comments.write("a/b/guide.md", "# Guide\n")
+      let reply = comments.list()
       assert_eq(reply.detached.length(), 1)
       assert_eq(reply.detached[0].candidates.length(), 0)
       assert_true(incomplete(reply))
@@ -1076,16 +1106,16 @@ async test "the search stops at its limits and keeps the files that it found" {
 ///|
 async test "the search does not run when each bound file is at its path" {
   // With no folder allowed, a search that runs is not complete.
-  with_notes(
-    async fn(notes) {
-      notes.write("docs/guide.md", "# Guide\n")
-      notes.add(document("docs/guide.md"), "Note") |> ignore
-      notes.write("docs/guide.md", "# Guide\n\nEdited.\n")
-      let reply = notes.list()
+  with_comments(
+    async fn(comments) {
+      comments.write("docs/guide.md", "# Guide\n")
+      comments.add(document("docs/guide.md"), "Comment") |> ignore
+      comments.write("docs/guide.md", "# Guide\n\nEdited.\n")
+      let reply = comments.list()
       assert_eq(document_paths(reply), ["docs/guide.md"])
       assert_eq(reply.problems.length(), 0)
-      @fs.remove(notes.at("docs/guide.md"))
-      let reply = notes.list()
+      @fs.remove(comments.at("docs/guide.md"))
+      let reply = comments.list()
       assert_eq(reply.detached.length(), 1)
       assert_true(
         reply.problems.iter().any(problem => problem.contains("search")),
@@ -1106,48 +1136,48 @@ test "the limits of the search are 32 levels, 8192 folders and 4096 files" {
 
 ///|
 async test "a bound file larger than 2 MiB stays bound with a problem" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    notes.add(document(proposal_path), "Note") |> ignore
-    let logged = notes.bindings()[0].fingerprint()
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    comments.add(document(proposal_path), "Comment") |> ignore
+    let logged = comments.bindings()[0].fingerprint()
     // The archive has a copy, but the relocators are not asked.
-    write_below(notes.root, archived_path, proposal_text)
-    notes.write(proposal_path, "a".repeat(2 * 1024 * 1024 + 1))
-    let reply = notes.list()
+    write_below(comments.root, archived_path, proposal_text)
+    comments.write(proposal_path, "a".repeat(2 * 1024 * 1024 + 1))
+    let reply = comments.list()
     assert_eq(document_paths(reply), [proposal_path])
     assert_true(reply.problems.iter().any(problem => problem.contains("2 MiB")))
     // A write keeps the fingerprint of the log.
-    notes.call(@app.set_thread_state, {
-      workspace: notes.workspace,
+    comments.call(@app.set_thread_state, {
+      workspace: comments.workspace,
       thread: reply.documents[0].threads[0].id(),
       state: Resolved,
     })
     |> ignore
-    assert_eq(notes.bindings().length(), 1)
-    assert_eq(notes.bindings()[0].fingerprint(), logged)
+    assert_eq(comments.bindings().length(), 1)
+    assert_eq(comments.bindings()[0].fingerprint(), logged)
   })
 }
 
 // The commands.
 
 ///|
-async test "list_workspace_notes of a workspace without notes writes nothing" {
-  with_notes(async fn(notes) {
-    let reply = notes.list()
-    assert_eq(reply.workspace, notes.workspace.workspace)
+async test "list_workspace_comments of a workspace without comments writes nothing" {
+  with_comments(async fn(comments) {
+    let reply = comments.list()
+    assert_eq(reply.workspace, comments.workspace.workspace)
     assert_eq(reply.documents.length(), 0)
     assert_eq(reply.detached.length(), 0)
     assert_eq(reply.problems.length(), 0)
-    assert_false(@fs.exists(notes.at(".mission-control")))
+    assert_false(@fs.exists(comments.at(".mission-control")))
   })
 }
 
 ///|
-async test "add_note on a range makes the selectors from the text and writes the binding first" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
+async test "add_comment on a range makes the selectors from the text and writes the binding first" {
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
     let target = range_of(proposal_path, proposal_text, "SHALL be at least 80")
-    let reply = notes.add(target, "Is this floor too strict?")
+    let reply = comments.add(target, "Is this floor too strict?")
     let thread = reply.documents[0].threads[0]
     assert_eq(thread.state, Open)
     guard thread.range is Some(range) else { fail("no range") }
@@ -1161,16 +1191,16 @@ async test "add_note on a range makes the selectors from the text and writes the
     })
     assert_eq(thread.root.text, "Is this floor too strict?")
     assert_eq(thread.replies.length(), 0)
-    // The binding of the resource and the note, one line each.
-    let bindings = notes.bindings()
+    // The binding of the resource and the comment, one line each.
+    let bindings = comments.bindings()
     assert_eq(bindings.length(), 1)
     assert_eq(bindings[0].path().to_text(), proposal_path)
     assert_eq(bindings[0].fingerprint().as_str(), fingerprint_of(proposal_text))
-    let events = notes.note_events()
+    let events = comments.comment_events()
     assert_eq(events.length(), 1)
-    guard events[0] is NoteAdded(_, note) &&
-      note.target() is OnRange(source~, ..) else {
-      fail("not a range note")
+    guard events[0] is CommentAdded(_, comment) &&
+      comment.target() is OnRange(source~, ..) else {
+      fail("not a range comment")
     }
     assert_eq(source, bindings[0].resource())
     // The binding event has the smaller identifier: it was made first.
@@ -1179,9 +1209,9 @@ async test "add_note on a range makes the selectors from the text and writes the
 }
 
 ///|
-async test "add_note refuses a wrong range, a changed text and a body that breaks a rule" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
+async test "add_comment refuses a wrong range, a changed text and a body that breaks a rule" {
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
     let start = proposal_text.find("SHALL").unwrap()
     let length = proposal_text.length()
     let ranges : Array[(Int32, Int32, String)] = [
@@ -1190,38 +1220,46 @@ async test "add_note refuses a wrong range, a changed text and a body that break
       (length - 2, length + 2, "x"),
       (start, start + 20, "SHALL be at least 85"),
     ]
-    let refused = async fn(target : @app.NoteTarget, text : String) {
-      notes.refusal(@app.add_note, { workspace: notes.workspace, target, text, })
+    let refused = async fn(target : @app.CommentTarget, text : String) {
+      comments.refusal(@app.add_comment, {
+        workspace: comments.workspace,
+        target,
+        text,
+      })
     }
     for range in ranges {
       refused(
         Range(path=proposal_path, start=range.0, end=range.1, exact=range.2),
-        "Note",
+        "Comment",
       )
       |> ignore
     }
     let long_text = "a".repeat(5000)
-    notes.write("long.md", long_text)
+    comments.write("long.md", long_text)
     refused(
       Range(path="long.md", start=0, end=4097, exact="a".repeat(4097)),
-      "Note",
+      "Comment",
     )
     |> ignore
     for body in ["", "   \t\n ", "a".repeat(16385), "é".repeat(8193)] {
       assert_true(
-        refused(document(proposal_path), body).contains("text of a note"),
+        refused(document(proposal_path), body).contains("text of a comment"),
       )
     }
     refused(
-      Reply(note=@app.NoteId("urn:mc:note:01jf2m00000000000000000099")),
-      "Note",
+      Reply(comment=@app.CommentId("urn:mc:comment:01jf2m00000000000000000099")),
+      "Comment",
     )
     |> ignore
-    // A note identifier that is a URN, but not a ULID.
-    refused(Reply(note=@app.NoteId("urn:mc:note:not-a-ulid")), "Note") |> ignore
-    assert_false(@fs.exists(notes.at(".mission-control")))
+    // A comment identifier that is a URN, but not a ULID.
+    refused(
+      Reply(comment=@app.CommentId("urn:mc:comment:not-a-ulid")),
+      "Comment",
+    )
+    |> ignore
+    assert_false(@fs.exists(comments.at(".mission-control")))
     // A range of 4096 code points and a body of 16384 bytes are accepted.
-    notes.add(
+    comments.add(
       Range(path="long.md", start=0, end=4096, exact="a".repeat(4096)),
       "a".repeat(16384),
     )
@@ -1231,41 +1269,44 @@ async test "add_note refuses a wrong range, a changed text and a body that break
 
 ///|
 async test "replies and the state of a thread" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    let first = notes.add(document(proposal_path), "Is this floor too strict?")
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    let first = comments.add(
+      document(proposal_path),
+      "Is this floor too strict?",
+    )
     let root = first.documents[0].threads[0].id()
-    let replied = notes.add(Reply(note=root), "Let us lower it to 85.")
+    let replied = comments.add(Reply(comment=root), "Let us lower it to 85.")
     let reply_id = replied.documents[0].threads[0].replies[0].id
-    let nested = notes.add(Reply(note=reply_id), "Agreed.")
+    let nested = comments.add(Reply(comment=reply_id), "Agreed.")
     let thread = nested.documents[0].threads[0]
-    assert_eq(thread.notes().iter().map(note => note.text).collect(), [
+    assert_eq(thread.comments().iter().map(comment => comment.text).collect(), [
       "Is this floor too strict?", "Let us lower it to 85.", "Agreed.",
     ])
-    // The state of a thread takes only its first note.
-    let before = notes.snapshot()
+    // The state of a thread takes only its first comment.
+    let before = comments.snapshot()
     for
       thread in [
         reply_id,
-        @app.NoteId("urn:mc:note:01jf2m00000000000000000099"),
+        @app.CommentId("urn:mc:comment:01jf2m00000000000000000099"),
       ] {
-      notes.refusal(@app.set_thread_state, {
-        workspace: notes.workspace,
+      comments.refusal(@app.set_thread_state, {
+        workspace: comments.workspace,
         thread,
         state: Resolved,
       })
       |> ignore
     }
-    assert_eq(notes.snapshot(), before)
-    let resolved = notes.call(@app.set_thread_state, {
-      workspace: notes.workspace,
+    assert_eq(comments.snapshot(), before)
+    let resolved = comments.call(@app.set_thread_state, {
+      workspace: comments.workspace,
       thread: root,
       state: Resolved,
     })
     assert_eq(resolved.documents[0].threads[0].state, Resolved)
     assert_eq(resolved.open_thread_count(), 0)
-    let reopened = notes.call(@app.set_thread_state, {
-      workspace: notes.workspace,
+    let reopened = comments.call(@app.set_thread_state, {
+      workspace: comments.workspace,
       thread: root,
       state: Open,
     })
@@ -1275,45 +1316,45 @@ async test "replies and the state of a thread" {
 
 ///|
 async test "a thread without a binding is detached without a last path and can be attached" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
     let resource = "urn:mc:res:01jf2k00000000000000000001"
-    notes.write(
-      ".mission-control/notes.jsonl",
-      note_line(
-        "urn:mc:event:01jf2m00000000000000000001", "urn:mc:note:01jf2m00000000000000000003",
+    comments.write(
+      ".mission-control/comments.jsonl",
+      comment_line(
+        "urn:mc:event:01jf2m00000000000000000001", "urn:mc:comment:01jf2m00000000000000000003",
         resource, "Is this floor too strict?",
       ) +
       "\n",
     )
-    let reply = notes.list()
+    let reply = comments.list()
     assert_eq(reply.documents.length(), 0)
     assert_eq(reply.detached.length(), 1)
     assert_eq(reply.detached[0].last_path, None)
     assert_eq(reply.detached[0].candidates.length(), 0)
     assert_eq(reply.problems.length(), 1)
-    let attached = notes.call(@app.attach_resource, {
-      workspace: notes.workspace,
+    let attached = comments.call(@app.attach_resource, {
+      workspace: comments.workspace,
       resource: @app.ResourceId(resource),
       path: proposal_path,
     })
     assert_eq(document_paths(attached), [proposal_path])
     assert_eq(attached.problems.length(), 0)
-    assert_eq(notes.bindings()[0].excluded().length(), 0)
+    assert_eq(comments.bindings()[0].excluded().length(), 0)
   })
 }
 
 ///|
 async test "attach_resource refuses an unknown, a bound or a missing resource and a wrong path" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    notes.add(document(proposal_path), "Note") |> ignore
-    let bound = notes.bindings()[0].resource().to_text()
-    notes.write("large.md", "a".repeat(2 * 1024 * 1024 + 1))
-    let before = notes.snapshot()
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    comments.add(document(proposal_path), "Comment") |> ignore
+    let bound = comments.bindings()[0].resource().to_text()
+    comments.write("large.md", "a".repeat(2 * 1024 * 1024 + 1))
+    let before = comments.snapshot()
     let attach = async fn(resource : String, path : String) {
-      notes.refusal(@app.attach_resource, {
-        workspace: notes.workspace,
+      comments.refusal(@app.attach_resource, {
+        workspace: comments.workspace,
         resource: @app.ResourceId(resource),
         path,
       })
@@ -1330,43 +1371,43 @@ async test "attach_resource refuses an unknown, a bound or a missing resource an
       ),
     )
     // The resource becomes detached.
-    @fs.remove(notes.at(proposal_path))
+    @fs.remove(comments.at(proposal_path))
     for
       path in [
         "openspec/changes/add-thing/Proposal.md", "missing.md", "large.md", "../x.md",
       ] {
       attach(bound, path) |> ignore
     }
-    assert_eq(notes.snapshot(), before)
+    assert_eq(comments.snapshot(), before)
   })
 }
 
 ///|
 async test "a write appends a pending repair before its own event" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    let added = notes.add(document(proposal_path), "Note")
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    let added = comments.add(document(proposal_path), "Comment")
     let thread = added.documents[0].threads[0].id()
-    write_below(notes.root, archived_path, proposal_text)
-    @fs.remove(notes.at(proposal_path))
-    notes.call(@app.set_thread_state, {
-      workspace: notes.workspace,
+    write_below(comments.root, archived_path, proposal_text)
+    @fs.remove(comments.at(proposal_path))
+    comments.call(@app.set_thread_state, {
+      workspace: comments.workspace,
       thread,
       state: Resolved,
     })
     |> ignore
-    let bindings = notes.bindings()
+    let bindings = comments.bindings()
     assert_eq(bindings.length(), 2)
     assert_eq(bindings[1].path().to_text(), archived_path)
     assert_eq(bindings[1].resource(), bindings[0].resource())
-    let events = notes.note_events()
+    let events = comments.comment_events()
     assert_true(bindings[1].event_id() < events[1].event_id())
     // A file that changed in place gets its new fingerprint with the next
     // write.
     let edited = proposal_text + "Edited.\n"
-    notes.write(archived_path, edited)
-    notes.add(Reply(note=thread), "Reply") |> ignore
-    let bindings = notes.bindings()
+    comments.write(archived_path, edited)
+    comments.add(Reply(comment=thread), "Reply") |> ignore
+    let bindings = comments.bindings()
     assert_eq(bindings.length(), 3)
     assert_eq(bindings[2].fingerprint().as_str(), fingerprint_of(edited))
   })
@@ -1374,9 +1415,9 @@ async test "a write appends a pending repair before its own event" {
 
 ///|
 async test "a resource without threads is not in the reply" {
-  with_notes(async fn(notes) {
-    notes.write("a.md", "# A\n")
-    notes.write(
+  with_comments(async fn(comments) {
+    comments.write("a.md", "# A\n")
+    comments.write(
       ".mission-control/resources.jsonl",
       binding_line(
         "urn:mc:event:01jf2p00000000000000000001",
@@ -1386,7 +1427,7 @@ async test "a resource without threads is not in the reply" {
       ) +
       "\n",
     )
-    let reply = notes.list()
+    let reply = comments.list()
     assert_eq(reply.documents.length(), 0)
     assert_eq(reply.detached.length(), 0)
     assert_eq(reply.problems.length(), 0)
@@ -1394,13 +1435,13 @@ async test "a resource without threads is not in the reply" {
 }
 
 ///|
-async test "two resources on one document show all notes, and a new note uses the smallest" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
+async test "two resources on one document show all comments, and a new comment uses the smallest" {
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
     let fingerprint = fingerprint_of(proposal_text)
     let small = "urn:mc:res:01jf2k00000000000000000001"
     let large = "urn:mc:res:01jf2m00000000000000000009"
-    notes.write(
+    comments.write(
       ".mission-control/resources.jsonl",
       binding_line(
         "urn:mc:event:01jf2p00000000000000000001", large, proposal_path, fingerprint,
@@ -1411,25 +1452,26 @@ async test "two resources on one document show all notes, and a new note uses th
       ) +
       "\n",
     )
-    notes.write(
-      ".mission-control/notes.jsonl",
-      note_line(
-        "urn:mc:event:01jf2q00000000000000000001", "urn:mc:note:01jf2q00000000000000000003",
+    comments.write(
+      ".mission-control/comments.jsonl",
+      comment_line(
+        "urn:mc:event:01jf2q00000000000000000001", "urn:mc:comment:01jf2q00000000000000000003",
         large, "From branch B",
       ) +
       "\n" +
-      note_line(
-        "urn:mc:event:01jf2q00000000000000000002", "urn:mc:note:01jf2q00000000000000000004",
+      comment_line(
+        "urn:mc:event:01jf2q00000000000000000002", "urn:mc:comment:01jf2q00000000000000000004",
         small, "From branch A",
       ) +
       "\n",
     )
-    let reply = notes.add(document(proposal_path), "New note")
+    let reply = comments.add(document(proposal_path), "New comment")
     assert_eq(reply.documents.length(), 1)
     assert_eq(reply.documents[0].threads.length(), 3)
-    let events = notes.note_events()
-    guard events[2] is NoteAdded(_, note) && note.target() is OnResource(target) else {
-      fail("not a note on a document")
+    let events = comments.comment_events()
+    guard events[2] is CommentAdded(_, comment) &&
+      comment.target() is OnResource(target) else {
+      fail("not a comment on a document")
     }
     assert_eq(target.to_text(), small)
   })
@@ -1437,11 +1479,11 @@ async test "two resources on one document show all notes, and a new note uses th
 
 ///|
 async test "two resources at one path each use the time of their own binding for the archive" {
-  with_notes(async fn(notes) {
+  with_comments(async fn(comments) {
     let logged = fingerprint_of(proposal_text)
     let older = "urn:mc:res:01jf2k00000000000000000001"
     let newer = "urn:mc:res:01jf2m00000000000000000009"
-    notes.write(
+    comments.write(
       ".mission-control/resources.jsonl",
       binding_line(
         "urn:mc:event:01jf2p00000000000000000001",
@@ -1460,24 +1502,24 @@ async test "two resources at one path each use the time of their own binding for
       ) +
       "\n",
     )
-    notes.write(
-      ".mission-control/notes.jsonl",
-      note_line(
-        "urn:mc:event:01jf2q00000000000000000001", "urn:mc:note:01jf2q00000000000000000003",
+    comments.write(
+      ".mission-control/comments.jsonl",
+      comment_line(
+        "urn:mc:event:01jf2q00000000000000000001", "urn:mc:comment:01jf2q00000000000000000003",
         older, "On the older binding",
       ) +
       "\n" +
-      note_line(
-        "urn:mc:event:01jf2q00000000000000000002", "urn:mc:note:01jf2q00000000000000000004",
+      comment_line(
+        "urn:mc:event:01jf2q00000000000000000002", "urn:mc:comment:01jf2q00000000000000000004",
         newer, "On the newer binding",
       ) +
       "\n",
     )
     // The archive of 2026-12-06 can hold the document of the older binding,
     // and it is more than one day before the newer binding.
-    write_below(notes.root, archived_path, proposal_text)
-    notes.write(proposal_path, "# Add thing again\n")
-    let reply = notes.list()
+    write_below(comments.root, archived_path, proposal_text)
+    comments.write(proposal_path, "# Add thing again\n")
+    let reply = comments.list()
     assert_eq(document_paths(reply), [proposal_path])
     assert_eq(reply.detached.length(), 1)
     assert_eq(reply.detached[0].resource.to_string(), older)
@@ -1486,15 +1528,15 @@ async test "two resources at one path each use the time of their own binding for
 
 ///|
 async test "the search reads the names of a folder in lexical order" {
-  with_notes(
-    async fn(notes) {
-      notes.write("docs/guide.md", "# Guide\n")
-      notes.add(document("docs/guide.md"), "Note") |> ignore
-      @fs.remove(notes.at("docs/guide.md"))
+  with_comments(
+    async fn(comments) {
+      comments.write("docs/guide.md", "# Guide\n")
+      comments.add(document("docs/guide.md"), "Comment") |> ignore
+      @fs.remove(comments.at("docs/guide.md"))
       // `z.md` is shorter than `aa.md`, and sorts after it.
-      notes.write("z.md", "# Guide\n")
-      notes.write("aa.md", "# Guide\n")
-      let reply = notes.list()
+      comments.write("z.md", "# Guide\n")
+      comments.write("aa.md", "# Guide\n")
+      let reply = comments.list()
       assert_eq(reply.detached.length(), 1)
       assert_eq(reply.detached[0].candidates.iter().collect(), ["aa.md"])
     },
@@ -1509,26 +1551,26 @@ async test "a write that would make a log larger than 16 MiB is refused and chan
   let near_limit = (head : String) => {
     head + " ".repeat(limit - head.length() - 11) + "\n"
   }
-  // The note log.
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    notes.write(".mission-control/notes.jsonl", near_limit(""))
-    let before = notes.snapshot()
-    let request : @app.AddNote = {
-      workspace: notes.workspace,
+  // The comment log.
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    comments.write(".mission-control/comments.jsonl", near_limit(""))
+    let before = comments.snapshot()
+    let request : @app.AddComment = {
+      workspace: comments.workspace,
       target: document(proposal_path),
-      text: "Note",
+      text: "Comment",
     }
-    let refusal = notes.refusal(@app.add_note, request)
-    assert_true(refusal.contains("notes.jsonl"))
+    let refusal = comments.refusal(@app.add_comment, request)
+    assert_true(refusal.contains("comments.jsonl"))
     assert_true(refusal.contains("16 MiB"))
-    assert_eq(notes.snapshot(), before)
+    assert_eq(comments.snapshot(), before)
   })
   // The binding log.
-  with_notes(async fn(notes) {
-    notes.write("a.md", "# A\n")
-    notes.write("b.md", "# B\n")
-    notes.write(
+  with_comments(async fn(comments) {
+    comments.write("a.md", "# A\n")
+    comments.write("b.md", "# B\n")
+    comments.write(
       ".mission-control/resources.jsonl",
       near_limit(
         binding_line(
@@ -1540,60 +1582,62 @@ async test "a write that would make a log larger than 16 MiB is refused and chan
         "\n",
       ),
     )
-    let before = notes.snapshot()
-    let request : @app.AddNote = {
-      workspace: notes.workspace,
+    let before = comments.snapshot()
+    let request : @app.AddComment = {
+      workspace: comments.workspace,
       target: document("b.md"),
-      text: "Note",
+      text: "Comment",
     }
-    let refusal = notes.refusal(@app.add_note, request)
+    let refusal = comments.refusal(@app.add_comment, request)
     assert_true(refusal.contains("resources.jsonl"))
     assert_true(refusal.contains("16 MiB"))
-    assert_eq(notes.snapshot(), before)
+    assert_eq(comments.snapshot(), before)
   })
 }
 
 ///|
 async test "identifiers start after the largest identifier of a losing duplicate record" {
-  with_notes(async fn(notes) {
+  with_comments(async fn(comments) {
     // The clock is at 1970, so only the logs give the order.
-    notes.clock.val = 1000L
+    comments.clock.val = 1000L
     let resource = "urn:mc:res:01jf2k00000000000000000001"
     let event = "urn:mc:event:01jf2m00000000000000000001"
-    let root = "urn:mc:note:01jf2m00000000000000000003"
-    let larger = "urn:mc:note:01jf2z00000000000000000003"
-    // Two records with one event identifier. The line with the larger note
+    let root = "urn:mc:comment:01jf2m00000000000000000003"
+    let larger = "urn:mc:comment:01jf2z00000000000000000003"
+    // Two records with one event identifier. The line with the larger comment
     // identifier sorts later, so the reader drops it.
-    notes.write(
-      ".mission-control/notes.jsonl",
-      note_line(event, root, resource, "Kept") +
+    comments.write(
+      ".mission-control/comments.jsonl",
+      comment_line(event, root, resource, "Kept") +
       "\n" +
-      note_line(event, larger, resource, "Dropped") +
+      comment_line(event, larger, resource, "Dropped") +
       "\n",
     )
-    notes.add(Reply(note=@app.NoteId(root)), "A reply") |> ignore
-    let dropped = @resource.NoteId(larger).ulid()
-    let added = notes
-      .note_events()
+    comments.add(Reply(comment=@app.CommentId(root)), "A reply") |> ignore
+    let dropped = @resource.CommentId(larger).ulid()
+    let added = comments
+      .comment_events()
       .filter(found => found.event_id().to_text() != event)
     assert_eq(added.length(), 1)
-    guard added[0] is NoteAdded(envelope, note) else { fail("not a note") }
+    guard added[0] is CommentAdded(envelope, comment) else {
+      fail("not a comment")
+    }
     assert_true(envelope.event().ulid() > dropped)
-    assert_true(note.id().ulid() > dropped)
+    assert_true(comment.id().ulid() > dropped)
   })
 }
 
 ///|
 async test "a log that starts with a byte order mark keeps its first line" {
-  with_notes(async fn(notes) {
-    notes.write(proposal_path, proposal_text)
-    notes.add(document(proposal_path), "Is this floor too strict?") |> ignore
+  with_comments(async fn(comments) {
+    comments.write(proposal_path, proposal_text)
+    comments.add(document(proposal_path), "Is this floor too strict?") |> ignore
     // An editor saved each log with a byte order mark.
-    for name in ["notes.jsonl", "resources.jsonl"] {
-      let text = notes.meta(name)
-      notes.write(".mission-control/" + name, "\u{FEFF}" + text)
+    for name in ["comments.jsonl", "resources.jsonl"] {
+      let text = comments.meta(name)
+      comments.write(".mission-control/" + name, "\u{FEFF}" + text)
     }
-    let reply = notes.list()
+    let reply = comments.list()
     assert_eq(document_paths(reply), [proposal_path])
     assert_eq(reply.documents[0].threads.length(), 1)
     assert_eq(reply.detached.length(), 0)
@@ -1603,11 +1647,11 @@ async test "a log that starts with a byte order mark keeps its first line" {
 
 ///|
 async test "a change of only the case of an extension is a move" {
-  with_notes(async fn(notes) {
-    notes.write("docs/Guide.MD", "# Guide\n")
-    notes.add(document("docs/Guide.MD"), "Note on the guide") |> ignore
-    @fs.rename(notes.at("docs/Guide.MD"), notes.at("docs/Guide.md"))
-    let reply = notes.list()
+  with_comments(async fn(comments) {
+    comments.write("docs/Guide.MD", "# Guide\n")
+    comments.add(document("docs/Guide.MD"), "Comment on the guide") |> ignore
+    @fs.rename(comments.at("docs/Guide.MD"), comments.at("docs/Guide.md"))
+    let reply = comments.list()
     assert_eq(document_paths(reply), ["docs/Guide.md"])
     assert_eq(reply.detached.length(), 0)
     assert_eq(reply.problems, [])
@@ -1618,15 +1662,15 @@ async test "a change of only the case of an extension is a move" {
 async test "a path through a folder link out of the workspace tells nothing of the files there" {
   // A folder link: a symbolic link on Linux and macOS, and a junction on
   // Windows, which needs no privilege.
-  with_notes(async fn(notes) {
-    let outside = below(notes.folder, "outside")
+  with_comments(async fn(comments) {
+    let outside = below(comments.folder, "outside")
     @fs.mkdir(outside)
     @fs.write_file(below(outside, "secret.md"), "# Secret\n")
     @fs.mkdir(below(outside, "folder"))
     @fs.write_file(below(below(outside, "folder"), "deeper.md"), "# Deeper\n")
-    @fs.symlink(target=outside, notes.at("escape"))
-    notes.write("docs/real.md", "# Real\n")
-    @fs.symlink(target=notes.at("docs"), notes.at("linked"))
+    @fs.symlink(target=outside, comments.at("escape"))
+    comments.write("docs/real.md", "# Real\n")
+    @fs.symlink(target=comments.at("docs"), comments.at("linked"))
     // A file, another spelling, a missing file, a folder, and a file below a
     // folder: each gives the same refusal.
     for
@@ -1635,17 +1679,20 @@ async test "a path through a folder link out of the workspace tells nothing of t
         "escape/folder/deeper.md", "escape/missing/deeper.md",
       ] {
       let expected = "Refused to access outside workspace root: \{path} escapes workspace."
-      let read : @app.ReadDocumentText = { workspace: notes.workspace, path, }
-      assert_eq(notes.refusal(@app.read_document_text, read), expected)
-      let add : @app.AddNote = {
-        workspace: notes.workspace,
-        target: document(path),
-        text: "Note",
+      let read : @app.ReadDocumentText = {
+        workspace: comments.workspace,
+        path,
       }
-      assert_eq(notes.refusal(@app.add_note, add), expected)
+      assert_eq(comments.refusal(@app.read_document_text, read), expected)
+      let add : @app.AddComment = {
+        workspace: comments.workspace,
+        target: document(path),
+        text: "Comment",
+      }
+      assert_eq(comments.refusal(@app.add_comment, add), expected)
     }
     // The listings that the relocators use do not read the folder outside.
-    let paths = NotesPaths(@core.FolderPath(notes.root, test_platform()))
+    let paths = CommentsPaths(@core.FolderPath(comments.root, test_platform()))
     let listings = Listings(paths)
     assert_true(listings.names_of("escape") is OutsideRoot)
     assert_true(listings.names_of("escape/folder") is OutsideRoot)
@@ -1676,16 +1723,16 @@ test "a workspace path of any length is a path of the machine" {
 }
 
 ///|
-async test "a document whose path is longer than 256 characters takes notes and can move" {
+async test "a document whose path is longer than 256 characters takes comments and can move" {
   let folder = "a".repeat(70)
   let long = [folder, folder, folder, folder, "guide.md"].join("/")
   let moved = [folder, folder, folder, "b".repeat(70), "guide.md"].join("/")
   assert_true(long.length() > 256)
-  with_notes(async fn(notes) {
+  with_comments(async fn(comments) {
     // Windows makes a path longer than 260 characters only when long paths
     // are on for the machine (error 3 or 206 otherwise). Linux and macOS run
     // the test.
-    notes.write(long, "# Guide\n") catch {
+    comments.write(long, "# Guide\n") catch {
       @os_error.OSError(3 | 206, ..) if @async.platform is Windows => {
         println(
           "skip: Windows refused a path longer than 260 characters; the test of a long path runs on Linux and macOS",
@@ -1694,17 +1741,17 @@ async test "a document whose path is longer than 256 characters takes notes and 
       }
       error => raise error
     }
-    let reply = notes.add(document(long), "Note on a deep guide")
+    let reply = comments.add(document(long), "Comment on a deep guide")
     assert_eq(document_paths(reply), [long])
-    let read : @app.DocumentText = notes.call(@app.read_document_text, {
-      workspace: notes.workspace,
+    let read : @app.DocumentText = comments.call(@app.read_document_text, {
+      workspace: comments.workspace,
       path: long,
     })
     assert_eq(read.text, "# Guide\n")
     // The file moves to another folder with a long path: the search finds it.
-    notes.write(moved, "# Guide\n")
-    @fs.remove(notes.at(long))
-    let reply = notes.list()
+    comments.write(moved, "# Guide\n")
+    @fs.remove(comments.at(long))
+    let reply = comments.list()
     assert_eq(document_paths(reply), [moved])
     assert_eq(reply.problems, [])
   })

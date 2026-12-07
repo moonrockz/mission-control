@@ -4,30 +4,49 @@ test "law: folding permuted or duplicated events preserves threads and the probl
     (seed : (UInt32, UInt32)) => {
       let id = seed.0
       let resource = resource_id(id, 0)
-      let root_id = note_id(id, 0)
-      let parent = note_id(id, 2)
-      let child = note_id(id, 1)
-      let lost = note_id(id, 3)
+      let root_id = comment_id(id, 0)
+      let parent = comment_id(id, 2)
+      let child = comment_id(id, 1)
+      let lost = comment_id(id, 3)
       let quote = @text.select(@text.document_text("A🚀B"), range(1, 2))
-      let root = note_event(id, 0, OnRange(source=resource, selectors=quote))
-      let first_reply = note_event(id, 1, OnNote(root_id), note=parent)
-      let nested_reply = note_event(id, 2, OnNote(parent), note=child)
-      let reopened = @resource.NoteEvent::ThreadStateSet(
+      let root = comment_event(id, 0, OnRange(source=resource, selectors=quote))
+      let first_reply = comment_event(id, 1, OnComment(root_id), comment=parent)
+      let nested_reply = comment_event(id, 2, OnComment(parent), comment=child)
+      let reopened = @resource.CommentEvent::ThreadStateSet(
         envelope(id, 3),
         thread=root_id,
         state=Open,
       )
-      let resolved = @resource.NoteEvent::ThreadStateSet(
+      let resolved = @resource.CommentEvent::ThreadStateSet(
         envelope(id, 4),
         thread=root_id,
         state=Resolved,
       )
-      let missing_target : @resource.NoteTarget = OnNote(note_id(id, 99))
-      let missing = note_event(id, 5, missing_target, note=lost)
-      let conflict_a = note_event(id, 5, missing_target, note=lost, body="Y")
-      let conflict_b = note_event(id, 5, missing_target, note=lost, body="Z")
-      let duplicate = note_event(id, 6, OnResource(resource), note=root_id)
-      let invalid_state = @resource.NoteEvent::ThreadStateSet(
+      let missing_target : @resource.CommentTarget = OnComment(
+        comment_id(id, 99),
+      )
+      let missing = comment_event(id, 5, missing_target, comment=lost)
+      let conflict_a = comment_event(
+        id,
+        5,
+        missing_target,
+        comment=lost,
+        body="Y",
+      )
+      let conflict_b = comment_event(
+        id,
+        5,
+        missing_target,
+        comment=lost,
+        body="Z",
+      )
+      let duplicate = comment_event(
+        id,
+        6,
+        OnResource(resource),
+        comment=root_id,
+      )
+      let invalid_state = @resource.CommentEvent::ThreadStateSet(
         envelope(id, 7),
         thread=parent,
         state=Open,
@@ -44,8 +63,8 @@ test "law: folding permuted or duplicated events preserves threads and the probl
       )
       let problems : Array[@resource.Problem] = [
         ConflictingEvent(event=missing.event_id()),
-        ReplyWithoutThread(note=lost),
-        DuplicateNote(note=root_id, event=duplicate.event_id()),
+        ReplyWithoutThread(comment=lost),
+        DuplicateComment(comment=root_id, event=duplicate.event_id()),
         StateOfNonRoot(event=invalid_state.event_id(), thread=parent),
       ]
       problems.sort()
@@ -65,7 +84,7 @@ test "law: folding permuted or duplicated events preserves threads and the probl
         s.expect(thread.state()).to_equal(Resolved)
         s
         .expect(
-          thread.replies().iter().map(reply => reply.note().id()).collect(),
+          thread.replies().iter().map(reply => reply.comment().id()).collect(),
         )
         .to_equal([child, parent])
       })
@@ -79,7 +98,7 @@ test "law: folding permuted or duplicated events preserves threads and the probl
 ///|
 fn store_log(
   store : @resource.StoreId,
-  events : ArrayView[@resource.NoteEvent],
+  events : ArrayView[@resource.CommentEvent],
 ) -> @resource.MergedLog {
   @resource.MergedLog::of_store(store, @resource.LogRead(events~))
 }
@@ -94,7 +113,7 @@ test "law: merging logs is associative, commutative, idempotent, and has an empt
         let events = Array::makei(pick(seed.1 >> (i * 3), 6), j => {
           let index = pick(seed.2 >> (i * 5 + j * 3), 8)
           let variant = pick(seed.1 >> (j + i * 4), 3)
-          note_event(
+          comment_event(
             seed.0,
             index,
             OnResource(resource),
@@ -145,20 +164,20 @@ test "law: merge chooses canonical events, breaks equal ties by store ID, and ke
       let alpha = store_id("alpha-workspace-\{seed.0}")
       let beta = store_id("beta-local-\{seed.0}")
       let gamma = store_id("gamma-\{seed.0}")
-      let equal_event = note_event(seed.0, 0, OnResource(resource))
+      let equal_event = comment_event(seed.0, 0, OnResource(resource))
       let winners = Array::makei(pick(seed.1, 4) + 2, i => {
-        note_event(
+        comment_event(
           seed.0,
           i + 1,
           OnResource(resource),
-          body="A longer note \{seed.1}",
+          body="A longer comment \{seed.1}",
         )
       })
       let losers = winners.mapi((i, _) => {
-        note_event(seed.0, i + 1, OnResource(resource), body="Z \{seed.1}")
+        comment_event(seed.0, i + 1, OnResource(resource), body="Z \{seed.1}")
       })
       let other_losers = winners.mapi((i, _) => {
-        note_event(seed.0, i + 1, OnResource(resource), body="Y \{seed.1}")
+        comment_event(seed.0, i + 1, OnResource(resource), body="Y \{seed.1}")
       })
       let delta = store_id("delta-\{seed.0}")
       let logs = [

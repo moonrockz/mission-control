@@ -125,10 +125,10 @@ mise exec -- moon test tests/okf-laws --target wasm-gc
 mise run test:browser
 ```
 
-## Resource notes acceptance tests
+## Resource comments acceptance tests
 
-`resource-acceptance/features/` exercises the server's workspace notes commands
-on real files. It checks archived range notes, documents that reuse a path,
+`resource-acceptance/features/` exercises the server's workspace comments commands
+on real files. It checks archived range comments, documents that reuse a path,
 copies, the Git author fallback, and Git's union merge with `core.autocrlf=true`.
 `mise run test` discovers this package on native and wasm. The smoke workflow
 also runs the Git merge scenario and server file-store tests on Linux, Windows,

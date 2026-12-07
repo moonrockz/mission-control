@@ -422,7 +422,7 @@ fn live_main_specs_review(
           ],
         ),
         render_ears_pattern_breakdown(doc.requirements),
-        notes_section_view(model, emit),
+        comments_section_view(model, emit),
       ]),
     ],
   }
@@ -1033,7 +1033,7 @@ pub fn live_view(
         } else {
           @html.nothing
         },
-        notes_section_view(model, emit),
+        comments_section_view(model, emit),
       ]),
     ],
   }

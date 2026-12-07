@@ -1,45 +1,45 @@
-// The views of the notes of a workspace: the `Notes` section of an inspector
-// panel and the thread cards that the `Notes` surface of Review also shows.
-// Zero browser FFI: each control gives a `NoteAction` to an injected callback.
+// The views of the comments of a workspace: the `Comments` section of an inspector
+// panel and the thread cards that the `Comments` surface of Review also shows.
+// Zero browser FFI: each control gives a `CommentAction` to an injected callback.
 
 ///|
-/// What a person does with the notes. The shell changes each action into a
+/// What a person does with the comments. The shell changes each action into a
 /// message of the state.
 #derive(Eq, Debug)
-pub(all) enum NoteAction {
-  /// The text of the new note changed.
-  NewNoteTyped(String)
-  /// The person sends the new note: on the range of text that waits for a
-  /// note, or else on the open document.
-  NewNoteSubmitted
-  /// The person removes the range of text from the new note, so that the
-  /// note is on the full document.
-  RangeNoteCleared
+pub(all) enum CommentAction {
+  /// The text of the new comment changed.
+  NewCommentTyped(String)
+  /// The person sends the new comment: on the range of text that waits for a
+  /// comment, or else on the open document.
+  NewCommentSubmitted
+  /// The person removes the range of text from the new comment, so that the
+  /// comment is on the full document.
+  RangeCommentCleared
   /// The text of the reply to a thread changed.
-  ReplyTyped(@app.NoteId, String)
+  ReplyTyped(@app.CommentId, String)
   /// The person sends the reply to a thread.
-  ReplySubmitted(@app.NoteId)
+  ReplySubmitted(@app.CommentId)
   /// The person resolves a thread or opens it again.
-  ThreadStateChosen(@app.NoteId, @app.ThreadState)
+  ThreadStateChosen(@app.CommentId, @app.ThreadState)
   /// The person attaches a detached resource to the file at the path.
   ResourceAttached(@app.ResourceId, String)
   /// The person clicks the quote of a thread, to see its mark in Source mode.
-  QuoteChosen(@app.NoteId)
-  /// The person opens the `Notes` surface of Review.
-  NotesSurfaceOpened
+  QuoteChosen(@app.CommentId)
+  /// The person opens the `Comments` surface of Review.
+  CommentsSurfaceOpened
   /// The selection in the Source view can have changed.
   SourceSelectionChanged
-  /// The person asks for a note on the selected range of the Source view.
-  RangeNoteStarted(@text.TextRange)
+  /// The person asks for a comment on the selected range of the Source view.
+  RangeCommentStarted(@text.TextRange)
   /// The person clicks a mark of the Source view.
   SourceMarkChosen(SourceMarkId)
 }
 
 ///|
-pub extend NoteAction with Eq::{equal, not_equal}
+pub extend CommentAction with Eq::{equal, not_equal}
 
 ///|
-pub extend NoteAction with @debug.Debug::{to_repr}
+pub extend CommentAction with @debug.Debug::{to_repr}
 
 ///|
 /// Where a thread is in the open document.
@@ -66,8 +66,8 @@ pub extend ThreadPlace with @debug.Debug::{to_repr}
 ///|
 /// A thread as a card shows it.
 #derive(Eq, Debug)
-pub(all) struct NoteThreadView {
-  thread : @app.WireNoteThread
+pub(all) struct CommentThreadView {
+  thread : @app.WireCommentThread
   place : ThreadPlace
   /// The text of the reply that the person writes.
   reply_draft : String
@@ -76,13 +76,13 @@ pub(all) struct NoteThreadView {
 }
 
 ///|
-pub extend NoteThreadView with Eq::{equal, not_equal}
+pub extend CommentThreadView with Eq::{equal, not_equal}
 
 ///|
-pub extend NoteThreadView with @debug.Debug::{to_repr}
+pub extend CommentThreadView with @debug.Debug::{to_repr}
 
 ///|
-/// A detached resource that the `Notes` section can attach to the open
+/// A detached resource that the `Comments` section can attach to the open
 /// document.
 #derive(Eq, Debug)
 pub(all) struct DetachedChoice {
@@ -100,15 +100,15 @@ pub extend DetachedChoice with Eq::{equal, not_equal}
 pub extend DetachedChoice with @debug.Debug::{to_repr}
 
 ///|
-/// The content of the `Notes` section of a document in the workspace tree.
+/// The content of the `Comments` section of a document in the workspace tree.
 #derive(Eq, Debug)
-pub(all) struct NotesPanel {
+pub(all) struct CommentsPanel {
   /// The path of the open document, relative to the workspace root.
   path : String
-  threads : ReadOnlyArray[NoteThreadView]
-  /// The text of the new note.
+  threads : ReadOnlyArray[CommentThreadView]
+  /// The text of the new comment.
   draft : String
-  /// The text of the range that waits for a new note, when there is one.
+  /// The text of the range that waits for a new comment, when there is one.
   range_quote : String?
   /// The number of threads of the workspace, for the link to the surface.
   workspace_threads : Int32
@@ -117,55 +117,55 @@ pub(all) struct NotesPanel {
   problems : ReadOnlyArray[String]
   /// The failure of the last command, as text for people.
   error : String?
-  /// A command of the notes waits for the server.
+  /// A command of the comments waits for the server.
   writing : Bool
 }
 
 ///|
-pub extend NotesPanel with Eq::{equal, not_equal}
+pub extend CommentsPanel with Eq::{equal, not_equal}
 
 ///|
-pub extend NotesPanel with @debug.Debug::{to_repr}
+pub extend CommentsPanel with @debug.Debug::{to_repr}
 
 ///|
-/// The state of the `Notes` section of the open document.
+/// The state of the `Comments` section of the open document.
 #derive(Eq, Debug)
-pub(all) enum NotesSection {
+pub(all) enum CommentsSection {
   /// The document is from a mount outside the workspace tree.
-  NotesUnavailable
-  /// The notes of the workspace are not loaded yet.
-  NotesLoading
-  /// The notes of the workspace did not load.
-  NotesFailed(String)
-  NotesReady(NotesPanel)
+  CommentsUnavailable
+  /// The comments of the workspace are not loaded yet.
+  CommentsLoading
+  /// The comments of the workspace did not load.
+  CommentsFailed(String)
+  CommentsReady(CommentsPanel)
 }
 
 ///|
-pub extend NotesSection with Eq::{equal, not_equal}
+pub extend CommentsSection with Eq::{equal, not_equal}
 
 ///|
-pub extend NotesSection with @debug.Debug::{to_repr}
+pub extend CommentsSection with @debug.Debug::{to_repr}
 
 ///|
-/// The DOM id of the field of a new note.
-pub let note_draft_id : String = "mc-note-draft"
+/// The DOM id of the field of a new comment.
+pub let comment_draft_id : String = "mc-comment-draft"
 
 ///|
 /// The DOM id of the card of a thread.
-pub fn note_thread_element_id(thread : @app.NoteId) -> String {
-  "mc-note-thread-\{thread}"
+pub fn comment_thread_element_id(thread : @app.CommentId) -> String {
+  "mc-comment-thread-\{thread}"
 }
 
 ///|
 /// The DOM id of the reply field of a thread.
-fn note_reply_id(thread : @app.NoteId) -> String {
-  "mc-note-reply-\{thread}"
+fn comment_reply_id(thread : @app.CommentId) -> String {
+  "mc-comment-reply-\{thread}"
 }
 
 ///|
 /// The name of an actor for people: the part after its scheme, such as
 /// `ana@example.org` for `human:ana@example.org`.
-pub fn note_actor_label(actor : String) -> String {
+pub fn comment_actor_label(actor : String) -> String {
   match actor.find(":") {
     Some(at) if at + 1 < actor.length() => actor[at + 1:].to_owned()
     _ => actor
@@ -175,7 +175,7 @@ pub fn note_actor_label(actor : String) -> String {
 ///|
 /// An RFC 3339 UTC time such as `2026-12-06T14:03:11.250Z` as
 /// `2026-12-06 14:03 UTC`. Other text stays as it is.
-pub fn note_time_label(at : String) -> String {
+pub fn comment_time_label(at : String) -> String {
   let chars = at.to_array()
   guard chars.length() >= 16 && chars[10] == 'T' && chars[13] == ':' else {
     return at
@@ -195,31 +195,34 @@ fn thread_count_label(count : Int32) -> String {
 }
 
 ///|
-fn note_entry(note : @app.WireNote, reply~ : Bool) -> @html.Html {
-  @html.div(class=if reply { "mc-note mc-note-reply" } else { "mc-note" }, [
-    @html.div(class="mc-note-meta", [
-      @html.strong(note_actor_label(note.by)),
-      @html.time(datetime=note.at, note_time_label(note.at)),
-    ]),
-    @html.p(class="mc-note-body", note.text),
-  ])
+fn comment_entry(comment : @app.WireComment, reply~ : Bool) -> @html.Html {
+  @html.div(
+    class=if reply { "mc-comment mc-comment-reply" } else { "mc-comment" },
+    [
+      @html.div(class="mc-comment-meta", [
+        @html.strong(comment_actor_label(comment.by)),
+        @html.time(datetime=comment.at, comment_time_label(comment.at)),
+      ]),
+      @html.p(class="mc-comment-body", comment.text),
+    ],
+  )
 }
 
 ///|
 /// The quote of a range thread. An anchored quote is a button that shows its
 /// mark in Source mode.
-fn note_quote(
-  thread : @app.WireNoteThread,
+fn comment_quote(
+  thread : @app.WireCommentThread,
   place : ThreadPlace,
-  on : (NoteAction) -> @cmd.Cmd,
+  on : (CommentAction) -> @cmd.Cmd,
 ) -> @html.Html {
   guard thread.range is Some(range) else { return @html.nothing }
-  let quote = @html.blockquote(class="mc-note-quote", range.exact)
+  let quote = @html.blockquote(class="mc-comment-quote", range.exact)
   match place {
     OnRange(_) =>
       @html.button(
         type_="button",
-        class="mc-note-quote-btn",
+        class="mc-comment-quote-btn",
         title="Show this text in Source mode",
         attrs=@html.Attrs::build().aria_label(
           "Show the quoted text in Source mode",
@@ -228,9 +231,9 @@ fn note_quote(
         quote,
       )
     TextChanged =>
-      @html.div(class="mc-note-quote-changed", [
+      @html.div(class="mc-comment-quote-changed", [
         quote,
-        @html.p(class="mc-note-changed", [
+        @html.p(class="mc-comment-changed", [
           @assets.decorative_icon(Warning, size=Xs),
           @html.span("The text changed. The document no longer has this quote."),
         ]),
@@ -240,11 +243,11 @@ fn note_quote(
 }
 
 ///|
-/// The card of one thread: its state, its quote, its notes, a reply field and
+/// The card of one thread: its state, its quote, its comments, a reply field and
 /// the control that resolves the thread or opens it again.
-pub fn note_thread_card(
-  view : NoteThreadView,
-  on : (NoteAction) -> @cmd.Cmd,
+pub fn comment_thread_card(
+  view : CommentThreadView,
+  on : (CommentAction) -> @cmd.Cmd,
   writing~ : Bool = false,
 ) -> @html.Html {
   let thread = view.thread
@@ -273,12 +276,12 @@ pub fn note_thread_card(
   )
   let can_reply = !writing && !view.reply_draft.trim().is_empty()
   let reply_form = @html.form(
-    class="mc-note-form",
+    class="mc-comment-form",
     on_submit=if can_reply { on(ReplySubmitted(id)) } else { @cmd.none },
     [
       @rui.textarea(
-        id=note_reply_id(id),
-        class="mc-note-input",
+        id=comment_reply_id(id),
+        class="mc-comment-input",
         rows=1,
         value=view.reply_draft,
         placeholder="Reply",
@@ -294,34 +297,34 @@ pub fn note_thread_card(
       ),
     ],
   )
-  let entries = [note_entry(thread.root, reply=false)]
+  let entries = [comment_entry(thread.root, reply=false)]
   for reply in thread.replies {
-    entries.push(note_entry(reply, reply=true))
+    entries.push(comment_entry(reply, reply=true))
   }
   let class_name = match (resolved, view.focused) {
-    (true, true) => "mc-note-thread resolved focused"
-    (true, false) => "mc-note-thread resolved"
-    (false, true) => "mc-note-thread focused"
-    (false, false) => "mc-note-thread"
+    (true, true) => "mc-comment-thread resolved focused"
+    (true, false) => "mc-comment-thread resolved"
+    (false, true) => "mc-comment-thread focused"
+    (false, false) => "mc-comment-thread"
   }
   @html.article(
-    id=note_thread_element_id(id),
+    id=comment_thread_element_id(id),
     class=class_name,
     attrs=@html.Attrs::build()
       .data_set("thread-state", if resolved { "resolved" } else { "open" })
       .tabindex(-1),
     [
-      @html.div(class="mc-note-thread-head", [
+      @html.div(class="mc-comment-thread-head", [
         state_pill,
         if thread.range is Some(_) {
           @html.span(class="mc-chip-tag", "Text range")
         } else {
           @html.span(class="mc-chip-tag", "Document")
         },
-        @html.span(class="mc-note-thread-spacer", @html.nothing),
+        @html.span(class="mc-comment-thread-spacer", @html.nothing),
         toggle,
       ]),
-      note_quote(thread, view.place, on),
+      comment_quote(thread, view.place, on),
       @html.fragment(entries),
       reply_form,
     ],
@@ -329,19 +332,19 @@ pub fn note_thread_card(
 }
 
 ///|
-/// The list of problems of a reply of the notes commands.
-pub fn note_problems(problems : ReadOnlyArray[String]) -> @html.Html {
+/// The list of problems of a reply of the comments commands.
+pub fn comment_problems(problems : ReadOnlyArray[String]) -> @html.Html {
   guard !problems.is_empty() else { return @html.nothing }
   @html.div(
-    class="mc-note-problems",
+    class="mc-comment-problems",
     attrs=@html.Attrs::build().role("status"),
     [
       @html.span(
-        class="mc-note-problems-title",
+        class="mc-comment-problems-title",
         if problems.length() == 1 {
-          "1 problem with the notes"
+          "1 problem with the comments"
         } else {
-          "\{problems.length()} problems with the notes"
+          "\{problems.length()} problems with the comments"
         },
       ),
       @html.ul(problems.iter().map(problem => @html.li(problem)).to_array()),
@@ -350,44 +353,46 @@ pub fn note_problems(problems : ReadOnlyArray[String]) -> @html.Html {
 }
 
 ///|
-fn new_note_form(
-  panel : NotesPanel,
-  on : (NoteAction) -> @cmd.Cmd,
+fn new_comment_form(
+  panel : CommentsPanel,
+  on : (CommentAction) -> @cmd.Cmd,
 ) -> @html.Html {
   let can_send = !panel.writing && !panel.draft.trim().is_empty()
   let (placeholder, label) = match panel.range_quote {
     Some(_) =>
-      ("Write a note on the selected text", "New note on the selected text")
-    None => ("Write a note on this document", "New note on this document")
+      (
+        "Write a comment on the selected text", "New comment on the selected text",
+      )
+    None => ("Write a comment on this document", "New comment on this document")
   }
   @html.form(
-    class="mc-note-form mc-note-new",
-    on_submit=if can_send { on(NewNoteSubmitted) } else { @cmd.none },
+    class="mc-comment-form mc-comment-new",
+    on_submit=if can_send { on(NewCommentSubmitted) } else { @cmd.none },
     [
       match panel.range_quote {
         Some(quote) =>
-          @html.div(class="mc-note-range", [
-            @html.blockquote(class="mc-note-quote", quote),
+          @html.div(class="mc-comment-range", [
+            @html.blockquote(class="mc-comment-quote", quote),
             @rui.button(
               variant=Ghost,
               size=Sm,
               type_="button",
-              on_click=on(RangeNoteCleared),
-              "Note on the whole document",
+              on_click=on(RangeCommentCleared),
+              "Comment on the whole document",
             ),
           ])
         None => @html.nothing
       },
       @rui.textarea(
-        id=note_draft_id,
-        class="mc-note-input",
+        id=comment_draft_id,
+        class="mc-comment-input",
         rows=2,
         value=panel.draft,
         placeholder~,
         attrs=@html.Attrs::build().aria_label(label),
-        on_input=@cmd.Emit(text => on(NewNoteTyped(text))),
+        on_input=@cmd.Emit(text => on(NewCommentTyped(text))),
       ),
-      @html.div(class="mc-note-form-row", [
+      @html.div(class="mc-comment-form-row", [
         @rui.button(
           size=Sm,
           type_="submit",
@@ -395,7 +400,7 @@ fn new_note_form(
           if panel.writing {
             "Saving…"
           } else {
-            "Add note"
+            "Add comment"
           },
         ),
       ]),
@@ -405,18 +410,18 @@ fn new_note_form(
 
 ///|
 fn detached_rows(
-  panel : NotesPanel,
-  on : (NoteAction) -> @cmd.Cmd,
+  panel : CommentsPanel,
+  on : (CommentAction) -> @cmd.Cmd,
 ) -> @html.Html {
   guard !panel.detached.is_empty() else { return @html.nothing }
   let count = panel.detached.length()
-  @html.div(class="mc-note-detached", [
+  @html.div(class="mc-comment-detached", [
     @html.p(
-      class="mc-note-detached-title",
+      class="mc-comment-detached-title",
       if count == 1 {
-        "1 resource with notes has no document."
+        "1 resource with comments has no document."
       } else {
-        "\{count} resources with notes have no document."
+        "\{count} resources with comments have no document."
       },
     ),
     @html.ul(
@@ -428,10 +433,10 @@ fn detached_rows(
           None => @html.span("Its path is not known.")
         }
         @html.li([
-          @html.div(class="mc-note-detached-text", [
+          @html.div(class="mc-comment-detached-text", [
             where_,
             @html.span(
-              class="mc-note-detached-count",
+              class="mc-comment-detached-count",
               thread_count_label(choice.thread_count),
             ),
           ]),
@@ -440,7 +445,7 @@ fn detached_rows(
             size=Sm,
             type_="button",
             attrs=enabled_attrs(!panel.writing).aria_label(
-              "Attach the notes of \{choice.last_path.unwrap_or("a resource with no path")} to this document",
+              "Attach the comments of \{choice.last_path.unwrap_or("a resource with no path")} to this document",
             ),
             on_click=if panel.writing {
               @cmd.none
@@ -460,51 +465,55 @@ fn detached_rows(
 }
 
 ///|
-/// The `Notes` section at the end of an inspector panel: the threads of the
-/// open document, a field for a new note, the problems of the server, the
-/// detached resources and a link to the `Notes` surface of Review.
-pub fn notes_section(
-  section : NotesSection,
-  on : (NoteAction) -> @cmd.Cmd,
+/// The `Comments` section at the end of an inspector panel: the threads of the
+/// open document, a field for a new comment, the problems of the server, the
+/// detached resources and a link to the `Comments` surface of Review.
+pub fn comments_section(
+  section : CommentsSection,
+  on : (CommentAction) -> @cmd.Cmd,
 ) -> @html.Html {
   let body : Array[@html.Html] = match section {
-    NotesUnavailable =>
+    CommentsUnavailable =>
       [
         @html.p(
-          class="mc-note-empty",
-          "Notes are not available for this document, because it is from a mount outside the workspace.",
+          class="mc-comment-empty",
+          "Comments are not available for this document, because it is from a mount outside the workspace.",
         ),
       ]
-    NotesLoading => [@html.p(class="mc-note-empty", "Loading notes…")]
-    NotesFailed(message) =>
+    CommentsLoading =>
+      [@html.p(class="mc-comment-empty", "Loading comments…")]
+    CommentsFailed(message) =>
       [
         @html.p(
-          class="mc-note-error",
+          class="mc-comment-error",
           attrs=@html.Attrs::build().role("alert"),
-          "The notes did not load: \{message}",
+          "The comments did not load: \{message}",
         ),
       ]
-    NotesReady(panel) => {
+    CommentsReady(panel) => {
       let items : Array[@html.Html] = [
         @html.button(
           type_="button",
-          class="mc-note-surface-link",
-          on_click=on(NotesSurfaceOpened),
-          "All notes in Review (\{thread_count_label(panel.workspace_threads)})",
+          class="mc-comment-surface-link",
+          on_click=on(CommentsSurfaceOpened),
+          "All comments in Review (\{thread_count_label(panel.workspace_threads)})",
         ),
-        note_problems(panel.problems),
+        comment_problems(panel.problems),
       ]
       if panel.threads.is_empty() {
         items.push(
-          @html.p(class="mc-note-empty", "This document has no notes yet."),
+          @html.p(
+            class="mc-comment-empty",
+            "This document has no comments yet.",
+          ),
         )
       } else {
         items.push(
           @html.div(
-            class="mc-note-threads",
+            class="mc-comment-threads",
             panel.threads
             .iter()
-            .map(view => note_thread_card(view, on, writing=panel.writing))
+            .map(view => comment_thread_card(view, on, writing=panel.writing))
             .to_array(),
           ),
         )
@@ -512,31 +521,31 @@ pub fn notes_section(
       if panel.error is Some(message) {
         items.push(
           @html.p(
-            class="mc-note-error",
+            class="mc-comment-error",
             attrs=@html.Attrs::build().role("alert"),
             message,
           ),
         )
       }
-      items.push(new_note_form(panel, on))
+      items.push(new_comment_form(panel, on))
       items.push(detached_rows(panel, on))
       items
     }
   }
   let count = match section {
-    NotesReady(panel) if !panel.threads.is_empty() =>
+    CommentsReady(panel) if !panel.threads.is_empty() =>
       @html.span(
-        class="mc-note-count",
+        class="mc-comment-count",
         thread_count_label(panel.threads.length()),
       )
     _ => @html.nothing
   }
   @html.section(
-    class="mc-notes",
-    attrs=@html.Attrs::build().aria_labelledby("mc-notes-title"),
+    class="mc-comments",
+    attrs=@html.Attrs::build().aria_labelledby("mc-comments-title"),
     [
-      @html.div(class="mc-notes-head", [
-        @html.h3(id="mc-notes-title", class="mc-notes-title", "Notes"),
+      @html.div(class="mc-comments-head", [
+        @html.h3(id="mc-comments-title", class="mc-comments-title", "Comments"),
         count,
       ]),
       @html.fragment(body),
@@ -545,14 +554,14 @@ pub fn notes_section(
 }
 
 ///|
-/// The notice above a Source view whose text the server refused: notes on a
+/// The notice above a Source view whose text the server refused: comments on a
 /// range are not available for the document. `reason` is the text of the
 /// server.
 pub fn source_ranges_unavailable_notice(reason : String) -> @html.Html {
   @html.p(class="mc-source-notice", attrs=@html.Attrs::build().role("status"), [
     @assets.decorative_icon(Warning, size=Xs),
     @html.span(
-      "Notes on a range of text are not available for this document. \{reason}",
+      "Comments on a range of text are not available for this document. \{reason}",
     ),
   ])
 }

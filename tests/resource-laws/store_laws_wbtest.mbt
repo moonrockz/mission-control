@@ -1,15 +1,15 @@
 ///|
-test "law: MemoryNoteStore reads each appended event once and preserves earlier events" {
+test "law: MemoryCommentStore reads each appended event once and preserves earlier events" {
   @expect.for_all(
     (seed : (UInt32, UInt32)) => {
-      let id = store_id("notes-\{seed.0}")
-      let store = @store.MemoryNoteStore(id)
+      let id = store_id("comments-\{seed.0}")
+      let store = @store.MemoryCommentStore(id)
       let resource = resource_id(seed.0, 0)
-      let root = note_event(seed.0, 0, OnResource(resource))
+      let root = comment_event(seed.0, 0, OnResource(resource))
       let expected = [
         root,
         ..Array::makei(pick(seed.1, 6) + 1, i => {
-          note_event(seed.0, i + 1, OnNote(note_id(seed.0, 0)))
+          comment_event(seed.0, i + 1, OnComment(comment_id(seed.0, 0)))
         }),
       ]
       let batch = ReadOnlyArray::from_array(permute(expected[1:], seed.1))

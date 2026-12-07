@@ -1,5 +1,5 @@
-// Tests of the notes in the state: loads, the text of Source mode, the drafts,
-// the requests of the commands that write, and the links of the Notes surface.
+// Tests of the comments in the state: loads, the text of Source mode, the drafts,
+// the requests of the commands that write, and the links of the Comments surface.
 
 ///|
 let proposal_path : String = "openspec/changes/add-thing/proposal.md"
@@ -8,10 +8,10 @@ let proposal_path : String = "openspec/changes/add-thing/proposal.md"
 let proposal_text : String = "# Add thing\n\nThe floor SHALL be at least 80 percent.\n"
 
 ///|
-fn note_id(n : Int32) -> @app.NoteId {
+fn comment_id(n : Int32) -> @app.CommentId {
   let suffix = n.to_string().pad_start(26, '0')
-  @app.NoteId("urn:mc:note:\{suffix}") catch {
-    _ => abort("test note id")
+  @app.CommentId("urn:mc:comment:\{suffix}") catch {
+    _ => abort("test comment id")
   }
 }
 
@@ -24,9 +24,9 @@ fn resource_id(n : Int32) -> @app.ResourceId {
 }
 
 ///|
-fn wire_note(n : Int32, text : String) -> @app.WireNote {
+fn wire_comment(n : Int32, text : String) -> @app.WireComment {
   {
-    id: note_id(n),
+    id: comment_id(n),
     by: "human:ana@example.org",
     at: "2026-12-06T14:03:11.250Z",
     text,
@@ -45,7 +45,7 @@ fn proposal_range(part : String) -> @text.TextRange {
 ///|
 /// A thread on `exact` of the proposal, with the prefix and the suffix that
 /// the server keeps.
-fn range_thread(n : Int32, exact : String) -> @app.WireNoteThread {
+fn range_thread(n : Int32, exact : String) -> @app.WireCommentThread {
   {
     state: Open,
     range: Some({
@@ -54,28 +54,28 @@ fn range_thread(n : Int32, exact : String) -> @app.WireNoteThread {
       suffix: " percent.",
       position: Some({ start: 23, end: 43, }),
     }),
-    root: wire_note(n, "Is this floor too strict?"),
+    root: wire_comment(n, "Is this floor too strict?"),
     replies: [],
   }
 }
 
 ///|
-fn document_thread(n : Int32) -> @app.WireNoteThread {
+fn document_thread(n : Int32) -> @app.WireCommentThread {
   {
     state: Resolved,
     range: None,
-    root: wire_note(n, "Looks good."),
-    replies: [wire_note(n + 1, "Agreed.")],
+    root: wire_comment(n, "Looks good."),
+    replies: [wire_comment(n + 1, "Agreed.")],
   }
 }
 
 ///|
-fn sample_notes(
+fn sample_comments(
   workspace : @app.WorkspaceId,
-  threads : ReadOnlyArray[@app.WireNoteThread],
+  threads : ReadOnlyArray[@app.WireCommentThread],
   detached~ : ReadOnlyArray[@app.WireDetachedResource] = [],
   problems~ : ReadOnlyArray[String] = [],
-) -> @app.WorkspaceNotes {
+) -> @app.WorkspaceComments {
   {
     workspace,
     documents: [{ path: proposal_path, threads, }],
@@ -85,7 +85,7 @@ fn sample_notes(
 }
 
 ///|
-fn notes_intent(workspace : @app.WorkspaceId) -> @app.WorkspaceIntent {
+fn comments_intent(workspace : @app.WorkspaceId) -> @app.WorkspaceIntent {
   {
     workspace,
     items: [
@@ -134,9 +134,9 @@ fn notes_intent(workspace : @app.WorkspaceId) -> @app.WorkspaceIntent {
 
 ///|
 /// A view of the project `payments` with the proposal of `add-thing` open in
-/// Review. The server answered each call of the notes and of the intent.
-fn notes_view(
-  threads~ : ReadOnlyArray[@app.WireNoteThread] = [
+/// Review. The server answered each call of the comments and of the intent.
+fn comments_view(
+  threads~ : ReadOnlyArray[@app.WireCommentThread] = [
     range_thread(1, "SHALL be at least 80"),
   ],
   detached~ : ReadOnlyArray[@app.WireDetachedResource] = [],
@@ -150,8 +150,11 @@ fn notes_view(
     "list_workspaces",
     @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
   )
-  view.reply("list_workspace_intent", notes_intent(w1.id))
-  view.reply("list_workspace_notes", sample_notes(w1.id, threads, detached~))
+  view.reply("list_workspace_intent", comments_intent(w1.id))
+  view.reply(
+    "list_workspace_comments",
+    sample_comments(w1.id, threads, detached~),
+  )
   view.send(ActionChosen(SetPerspective(Review)))
   view.send(LiveIntentSelected("urn:mc:intent:add-thing-11111111"))
   view.take_page() |> ignore
@@ -177,21 +180,21 @@ fn TestView::request(self : TestView, command : String) -> Json raise {
 }
 
 ///|
-fn ready_panel(model : Model) -> @ui.NotesPanel raise {
-  guard model.notes_section() is Some(NotesReady(panel)) else {
-    fail("the Notes section is not ready")
+fn ready_panel(model : Model) -> @ui.CommentsPanel raise {
+  guard model.comments_section() is Some(CommentsReady(panel)) else {
+    fail("the Comments section is not ready")
   }
   panel
 }
 
 ///|
-test "a workspace loads its notes, and the Notes section shows the threads of the open document" {
-  let (view, _) = notes_view(threads=[
+test "a workspace loads its comments, and the Comments section shows the threads of the open document" {
+  let (view, _) = comments_view(threads=[
     range_thread(1, "SHALL be at least 80"),
     document_thread(3),
   ])
   assert_eq(
-    view.model.open_note_document() is Some(WorkspaceDocument({ path, .. })) &&
+    view.model.open_comment_document() is Some(WorkspaceDocument({ path, .. })) &&
     path == proposal_path,
     true,
   )
@@ -206,7 +209,7 @@ test "a workspace loads its notes, and the Notes section shows the threads of th
 
 ///|
 test "a thread on a range of the open document reads the text of the document in any mode" {
-  let (view, _) = notes_view()
+  let (view, _) = comments_view()
   // The proposal has a range thread, so Structured mode reads the text too,
   // for the changed-text notice.
   assert_eq(view.waiting().contains(@app.wire_name("read_document_text")), true)
@@ -216,35 +219,35 @@ test "a thread on a range of the open document reads the text of the document in
 
 ///|
 test "a document with no range threads reads its text only in Source mode" {
-  let (view, _) = notes_view(threads=[document_thread(3)])
+  let (view, _) = comments_view(threads=[document_thread(3)])
   assert_eq(
     view.waiting().contains(@app.wire_name("read_document_text")),
     false,
   )
   view.send(ReadModeChosen(Source))
   assert_eq(view.waiting().contains(@app.wire_name("read_document_text")), true)
-  assert_eq(view.model.source_notes(), LinesOnly)
+  assert_eq(view.model.source_comments(), LinesOnly)
 }
 
 ///|
 test "Source mode shows the text of read_document_text with a mark for each anchored thread" {
-  let (view, _) = notes_view()
+  let (view, _) = comments_view()
   view.send(ReadModeChosen(Source))
   view.reply_text(proposal_text)
-  guard view.model.source_notes() is RangesReady(text, marks, selection) else {
+  guard view.model.source_comments() is RangesReady(text, marks, selection) else {
     fail("the Source view has no text")
   }
   assert_eq(text.as_str(), proposal_text)
   assert_eq(marks.length(), 1)
   assert_eq(marks[0].range, proposal_range("SHALL be at least 80"))
-  assert_eq(marks[0].id.as_str(), note_id(1).to_string())
+  assert_eq(marks[0].id.as_str(), comment_id(1).to_string())
   assert_eq(selection, None)
   assert_eq(ready_panel(view.model).threads[0].place, OnRange(marks[0].range))
 }
 
 ///|
 test "an edited quote makes the thread orphaned with the changed-text place and no mark" {
-  let (view, _) = notes_view()
+  let (view, _) = comments_view()
   view.reply_text(proposal_text.replace(old="at least 80", new="at least 85"))
   let panel = ready_panel(view.model)
   assert_eq(panel.threads[0].place, TextChanged)
@@ -253,27 +256,27 @@ test "an edited quote makes the thread orphaned with the changed-text place and 
 
 ///|
 test "a refused read_document_text keeps the lines of the document, with no range control" {
-  let (view, _) = notes_view()
+  let (view, _) = comments_view()
   view.send(ReadModeChosen(Source))
   view.refuse("read_document_text", "The file is larger than 2 MiB.")
   assert_eq(
-    view.model.source_notes(),
+    view.model.source_comments(),
     RangesUnavailable("The file is larger than 2 MiB."),
   )
   assert_eq(view.model.open_document_marks().length(), 0)
   // A selection of the browser gives no range when the text is refused.
-  view.send(NoteActionTaken(SourceSelectionChanged))
+  view.send(CommentActionTaken(SourceSelectionChanged))
   assert_eq(view.take_page(), [])
 }
 
 ///|
-test "a selection in Source mode adds a note with a Range target in code points" {
-  let (view, workspace) = notes_view(threads=[])
+test "a selection in Source mode adds a comment with a Range target in code points" {
+  let (view, workspace) = comments_view(threads=[])
   view.send(ReadModeChosen(Source))
   // A non-BMP character before the range: UTF-16 columns and code points differ.
   let text = "# Add 🚀\n\nThe floor SHALL be at least 80 percent.\n"
   view.reply_text(text)
-  view.send(NoteActionTaken(SourceSelectionChanged))
+  view.send(CommentActionTaken(SourceSelectionChanged))
   assert_eq(view.take_page(), [ReadSourceSelection(source_view_root_id)])
   // The browser gives the line and the UTF-16 columns of "SHALL be at least 80".
   view.send(
@@ -293,13 +296,16 @@ test "a selection in Source mode adds a note with a Range target in code points"
   }
   // "# Add 🚀\n\n" has 9 code points, and "The floor " has 10.
   assert_eq((range.start(), range.end()), (19, 39))
-  view.send(NoteActionTaken(RangeNoteStarted(range)))
-  assert_eq(view.take_page().contains(FocusElementId(@ui.note_draft_id)), true)
+  view.send(CommentActionTaken(RangeCommentStarted(range)))
+  assert_eq(
+    view.take_page().contains(FocusElementId(@ui.comment_draft_id)),
+    true,
+  )
   assert_eq(ready_panel(view.model).range_quote, Some("SHALL be at least 80"))
-  view.send(NoteActionTaken(NewNoteTyped("Is this floor too strict?")))
-  view.send(NoteActionTaken(NewNoteSubmitted))
-  let request = view.request("add_note")
-  let expected : @app.AddNote = {
+  view.send(CommentActionTaken(NewCommentTyped("Is this floor too strict?")))
+  view.send(CommentActionTaken(NewCommentSubmitted))
+  let request = view.request("add_comment")
+  let expected : @app.AddComment = {
     workspace: { project: id(1), workspace, },
     target: Range(
       path=proposal_path,
@@ -312,8 +318,8 @@ test "a selection in Source mode adds a note with a Range target in code points"
   assert_eq(request, expected.to_json())
   assert_eq(ready_panel(view.model).writing, true)
   view.reply(
-    "add_note",
-    sample_notes(workspace, [range_thread(1, "SHALL be at least 80")]),
+    "add_comment",
+    sample_comments(workspace, [range_thread(1, "SHALL be at least 80")]),
   )
   let panel = ready_panel(view.model)
   assert_eq(panel.draft, "")
@@ -324,7 +330,7 @@ test "a selection in Source mode adds a note with a Range target in code points"
 
 ///|
 test "the text of read_document_text is taken as it is, so offsets agree with the server" {
-  let (view, _) = notes_view(threads=[])
+  let (view, _) = comments_view(threads=[])
   view.send(ReadModeChosen(Source))
   // The file has `CR CR LF`. The server changed it one time, to `CR LF`, and a
   // second change would remove the `CR`.
@@ -333,7 +339,7 @@ test "the text of read_document_text is taken as it is, so offsets agree with th
   ).as_str()
   assert_eq(text, "# Add thing\r\nThe floor SHALL be at least 80 percent.\n")
   view.reply_text(text)
-  guard view.model.source_notes() is RangesReady(shown, _, _) else {
+  guard view.model.source_comments() is RangesReady(shown, _, _) else {
     fail("the Source view has no text")
   }
   assert_eq(shown.as_str(), text)
@@ -358,48 +364,48 @@ test "the text of read_document_text is taken as it is, so offsets agree with th
 }
 
 ///|
-test "a new note with no range is on the document" {
-  let (view, workspace) = notes_view(threads=[])
-  view.send(NoteActionTaken(NewNoteTyped("  Needs a diagram.  ")))
-  view.send(NoteActionTaken(NewNoteSubmitted))
-  let expected : @app.AddNote = {
+test "a new comment with no range is on the document" {
+  let (view, workspace) = comments_view(threads=[])
+  view.send(CommentActionTaken(NewCommentTyped("  Needs a diagram.  ")))
+  view.send(CommentActionTaken(NewCommentSubmitted))
+  let expected : @app.AddComment = {
     workspace: { project: id(1), workspace, },
     target: Document(path=proposal_path),
     text: "Needs a diagram.",
   }
-  assert_eq(view.request("add_note"), expected.to_json())
+  assert_eq(view.request("add_comment"), expected.to_json())
 }
 
 ///|
-test "a note with only white space is not sent" {
-  let (view, _) = notes_view(threads=[])
-  view.send(NoteActionTaken(NewNoteTyped("   ")))
-  view.send(NoteActionTaken(NewNoteSubmitted))
-  assert_eq(view.waiting().contains(@app.wire_name("add_note")), false)
+test "a comment with only white space is not sent" {
+  let (view, _) = comments_view(threads=[])
+  view.send(CommentActionTaken(NewCommentTyped("   ")))
+  view.send(CommentActionTaken(NewCommentSubmitted))
+  assert_eq(view.waiting().contains(@app.wire_name("add_comment")), false)
 }
 
 ///|
 test "a reply and a change of state go to the server, and a reply clears its draft" {
-  let (view, workspace) = notes_view()
-  let thread = note_id(1)
-  view.send(NoteActionTaken(ReplyTyped(thread, "Yes, 80 is fine.")))
-  assert_eq(view.model.notes.reply_draft(thread), "Yes, 80 is fine.")
-  view.send(NoteActionTaken(ReplySubmitted(thread)))
-  let reply : @app.AddNote = {
+  let (view, workspace) = comments_view()
+  let thread = comment_id(1)
+  view.send(CommentActionTaken(ReplyTyped(thread, "Yes, 80 is fine.")))
+  assert_eq(view.model.comments.reply_draft(thread), "Yes, 80 is fine.")
+  view.send(CommentActionTaken(ReplySubmitted(thread)))
+  let reply : @app.AddComment = {
     workspace: { project: id(1), workspace, },
-    target: Reply(note=thread),
+    target: Reply(comment=thread),
     text: "Yes, 80 is fine.",
   }
-  assert_eq(view.request("add_note"), reply.to_json())
+  assert_eq(view.request("add_comment"), reply.to_json())
   // One command that writes at a time.
-  view.send(NoteActionTaken(ThreadStateChosen(thread, Resolved)))
+  view.send(CommentActionTaken(ThreadStateChosen(thread, Resolved)))
   assert_eq(view.waiting().contains(@app.wire_name("set_thread_state")), false)
   view.reply(
-    "add_note",
-    sample_notes(workspace, [range_thread(1, "SHALL be at least 80")]),
+    "add_comment",
+    sample_comments(workspace, [range_thread(1, "SHALL be at least 80")]),
   )
-  assert_eq(view.model.notes.reply_draft(thread), "")
-  view.send(NoteActionTaken(ThreadStateChosen(thread, Resolved)))
+  assert_eq(view.model.comments.reply_draft(thread), "")
+  view.send(CommentActionTaken(ThreadStateChosen(thread, Resolved)))
   let state : @app.SetThreadState = {
     workspace: { project: id(1), workspace, },
     thread,
@@ -410,33 +416,35 @@ test "a reply and a change of state go to the server, and a reply clears its dra
 
 ///|
 test "a draft that changes while the server saves it stays after the reply" {
-  let (view, workspace) = notes_view()
-  let thread = note_id(1)
-  view.send(NoteActionTaken(NewNoteTyped("Needs a diagram.")))
-  view.send(NoteActionTaken(NewNoteSubmitted))
-  view.send(NoteActionTaken(NewNoteTyped("Needs a diagram. And a table.")))
+  let (view, workspace) = comments_view()
+  let thread = comment_id(1)
+  view.send(CommentActionTaken(NewCommentTyped("Needs a diagram.")))
+  view.send(CommentActionTaken(NewCommentSubmitted))
+  view.send(
+    CommentActionTaken(NewCommentTyped("Needs a diagram. And a table.")),
+  )
   view.reply(
-    "add_note",
-    sample_notes(workspace, [range_thread(1, "SHALL be at least 80")]),
+    "add_comment",
+    sample_comments(workspace, [range_thread(1, "SHALL be at least 80")]),
   )
   assert_eq(ready_panel(view.model).draft, "Needs a diagram. And a table.")
-  view.send(NoteActionTaken(ReplyTyped(thread, "Yes.")))
-  view.send(NoteActionTaken(ReplySubmitted(thread)))
-  view.send(NoteActionTaken(ReplyTyped(thread, "Yes. 80 is fine.")))
+  view.send(CommentActionTaken(ReplyTyped(thread, "Yes.")))
+  view.send(CommentActionTaken(ReplySubmitted(thread)))
+  view.send(CommentActionTaken(ReplyTyped(thread, "Yes. 80 is fine.")))
   view.reply(
-    "add_note",
-    sample_notes(workspace, [range_thread(1, "SHALL be at least 80")]),
+    "add_comment",
+    sample_comments(workspace, [range_thread(1, "SHALL be at least 80")]),
   )
-  assert_eq(view.model.notes.reply_draft(thread), "Yes. 80 is fine.")
+  assert_eq(view.model.comments.reply_draft(thread), "Yes. 80 is fine.")
 }
 
 ///|
 test "a refused write shows the reason, keeps the draft and reads the text again" {
-  let (view, _) = notes_view()
+  let (view, _) = comments_view()
   view.reply_text(proposal_text)
-  view.send(NoteActionTaken(NewNoteTyped("Too strict?")))
-  view.send(NoteActionTaken(NewNoteSubmitted))
-  view.refuse("add_note", "The document changed.")
+  view.send(CommentActionTaken(NewCommentTyped("Too strict?")))
+  view.send(CommentActionTaken(NewCommentSubmitted))
+  view.refuse("add_comment", "The document changed.")
   let panel = ready_panel(view.model)
   assert_eq(
     panel.error,
@@ -455,11 +463,11 @@ test "a detached resource attaches to the open document" {
     candidates: [],
     threads: [document_thread(5)],
   }
-  let (view, workspace) = notes_view(threads=[], detached=[detached])
+  let (view, workspace) = comments_view(threads=[], detached=[detached])
   let panel = ready_panel(view.model)
   assert_eq(panel.detached.length(), 1)
   assert_eq(panel.workspace_threads, 1)
-  view.send(NoteActionTaken(ResourceAttached(resource_id(9), proposal_path)))
+  view.send(CommentActionTaken(ResourceAttached(resource_id(9), proposal_path)))
   let expected : @app.AttachResource = {
     workspace: { project: id(1), workspace, },
     resource: resource_id(9),
@@ -470,56 +478,58 @@ test "a detached resource attaches to the open document" {
 
 ///|
 test "a click on a mark shows its thread, and a click on a quote shows its mark in Source mode" {
-  let (view, _) = notes_view()
+  let (view, _) = comments_view()
   view.reply_text(proposal_text)
-  let thread = note_id(1)
+  let thread = comment_id(1)
   view.send(
-    NoteActionTaken(SourceMarkChosen(@ui.SourceMarkId(thread.to_string()))),
+    CommentActionTaken(SourceMarkChosen(@ui.SourceMarkId(thread.to_string()))),
   )
-  let element = @ui.note_thread_element_id(thread)
+  let element = @ui.comment_thread_element_id(thread)
   assert_eq(view.take_page(), [ShowElement(element), FocusElementId(element)])
   assert_eq(ready_panel(view.model).threads[0].focused, true)
   assert_eq(view.model.read_mode, Structured)
-  view.send(NoteActionTaken(QuoteChosen(thread)))
+  view.send(CommentActionTaken(QuoteChosen(thread)))
   assert_eq(view.model.read_mode, Source)
   assert_eq(view.take_page(), [
     ShowSourceMark(source_view_root_id, thread.to_string()),
   ])
-  guard view.model.source_notes() is RangesReady(_, marks, _) else {
+  guard view.model.source_comments() is RangesReady(_, marks, _) else {
     fail("no marks")
   }
   assert_eq(marks[0].selected, true)
 }
 
 ///|
-test "the Notes surface link opens Review on the Notes surface" {
-  let (view, _) = notes_view()
+test "the Comments surface link opens Review on the Comments surface" {
+  let (view, _) = comments_view()
   view.send(ActionChosen(SetPerspective(Knowledge)))
-  view.send(NoteActionTaken(NotesSurfaceOpened))
+  view.send(CommentActionTaken(CommentsSurfaceOpened))
   assert_eq(view.model.perspective, Review)
-  assert_eq(view.model.review_surface, ReviewNotes)
+  assert_eq(view.model.review_surface, ReviewComments)
   // The surface needs no open document.
-  assert_eq(view.model.open_note_document(), None)
+  assert_eq(view.model.open_comment_document(), None)
 }
 
 ///|
-test "paths of the Notes surface link only to documents that the view has" {
-  let (view, _) = notes_view()
+test "paths of the Comments surface link only to documents that the view has" {
+  let (view, _) = comments_view()
   assert_eq(
-    view.model.note_document_link(proposal_path),
+    view.model.comment_document_link(proposal_path),
     Some(ReviewChangeDocument("urn:mc:intent:add-thing-11111111", 0)),
   )
   assert_eq(
-    view.model.note_document_link("openspec/specs/contracts/commands/spec.md"),
+    view.model.comment_document_link(
+      "openspec/specs/contracts/commands/spec.md",
+    ),
     Some(ReviewSpecification(0)),
   )
   assert_eq(
-    view.model.note_document_link(
+    view.model.comment_document_link(
       "openspec/changes/archive/2026-12-06-add-thing/proposal.md",
     ),
     None,
   )
-  assert_eq(view.model.note_document_link("docs/guide.md"), None)
+  assert_eq(view.model.comment_document_link("docs/guide.md"), None)
 }
 
 ///|
@@ -581,11 +591,11 @@ fn kb_fixture(workspace : @app.WorkspaceId) -> @app.WorkspaceKnowledge raise {
 }
 
 ///|
-test "a Knowledge Base document of the workspace has a path, and a mounted one has no notes" {
-  let (view, workspace) = notes_view()
+test "a Knowledge Base document of the workspace has a path, and a mounted one has no comments" {
+  let (view, workspace) = comments_view()
   view.reply("list_workspace_knowledge", kb_fixture(workspace))
   assert_eq(
-    view.model.note_document_link("docs/guides/intro.md"),
+    view.model.comment_document_link("docs/guides/intro.md"),
     Some(KnowledgeDocument("intro")),
   )
   view.send(LiveKbDocOpened("intro"))
@@ -593,17 +603,17 @@ test "a Knowledge Base document of the workspace has a path, and a mounted one h
   assert_eq(view.model.knowledge_view, KnowledgeBase)
   assert_eq(view.model.kb_surface, KbReader)
   assert_eq(
-    view.model.open_note_document(),
+    view.model.open_comment_document(),
     Some(WorkspaceDocument({ workspace, path: "docs/guides/intro.md", })),
   )
   view.send(LiveKbDocSelected("remote"))
-  assert_eq(view.model.open_note_document(), Some(MountedDocument))
-  assert_eq(view.model.notes_section(), Some(NotesUnavailable))
+  assert_eq(view.model.open_comment_document(), Some(MountedDocument))
+  assert_eq(view.model.comments_section(), Some(CommentsUnavailable))
 }
 
 ///|
 test "a lost connection forgets the loads that wait, and asks again after it" {
-  let (view, _) = notes_view()
+  let (view, _) = comments_view()
   view.send(ConnectionChanged(Reconnecting))
   view.app.calls.clear()
   assert_eq(
@@ -615,7 +625,7 @@ test "a lost connection forgets the loads that wait, and asks again after it" {
 }
 
 ///|
-test "the problems of the server are visible in the Notes section" {
+test "the problems of the server are visible in the Comments section" {
   let view = connected_view()
   let p1 = project(1, "/code/payments")
   let w1 = sample_workspace(1, "main", "/code/payments", branch="main")
@@ -625,21 +635,23 @@ test "the problems of the server are visible in the Notes section" {
     "list_workspaces",
     @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
   )
-  view.reply("list_workspace_intent", notes_intent(w1.id))
+  view.reply("list_workspace_intent", comments_intent(w1.id))
   view.reply(
-    "list_workspace_notes",
-    sample_notes(w1.id, [], problems=["notes.jsonl is larger than 16 MiB."]),
+    "list_workspace_comments",
+    sample_comments(w1.id, [], problems=[
+      "comments.jsonl is larger than 16 MiB.",
+    ]),
   )
   view.send(ActionChosen(SetPerspective(Review)))
   view.send(LiveIntentSelected("urn:mc:intent:add-thing-11111111"))
   assert_eq(ready_panel(view.model).problems, [
-    "notes.jsonl is larger than 16 MiB.",
+    "comments.jsonl is larger than 16 MiB.",
   ])
 }
 
 ///|
 test "thread_place does not anchor a quote that breaks a rule" {
-  let thread : @app.WireNoteThread = {
+  let thread : @app.WireCommentThread = {
     ..range_thread(1, "x"),
     range: Some({ exact: "", prefix: "", suffix: "", position: None, }),
   }

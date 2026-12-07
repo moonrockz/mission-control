@@ -11,13 +11,17 @@ import {
 // Values
 pub fn append_text(last_byte~ : Byte?, ArrayView[String]) -> String
 
+pub fn comment_dataset(Comment) -> @rdf.Dataset
+
+pub fn comment_json(Comment) -> @json.Json
+
 pub fn current_bindings(ArrayView[ResourceBound]) -> Map[ResourceId, CurrentBinding]
 
 pub fn day_of_date(StringView) -> Int64?
 
-pub fn dedupe_note_events(ArrayView[NoteEvent]) -> LogRead[NoteEvent]
+pub fn dedupe_comment_events(ArrayView[CommentEvent]) -> LogRead[CommentEvent]
 
-pub fn fold_threads(ArrayView[NoteEvent]) -> Threads
+pub fn fold_threads(ArrayView[CommentEvent]) -> Threads
 
 pub let max_body_bytes : Int32
 
@@ -27,17 +31,13 @@ pub fn needs_search(Map[ResourceId, CurrentBinding], Map[WorkspacePath, FileStat
 
 pub fn next_ulid(last~ : Ulid?, now~ : Int64, random~ : RandomBits) -> Ulid raise IdSourceError
 
-pub fn note_dataset(Note) -> @rdf.Dataset
-
-pub fn note_json(Note) -> @json.Json
-
 pub fn pending_bindings(Resolutions) -> Array[PendingBinding]
 
 pub fn problem_set(ArrayView[Problem]) -> ReadOnlyArray[Problem]
 
 pub fn read_binding_log(String) -> LogRead[ResourceBound]
 
-pub fn read_note_log(String) -> LogRead[NoteEvent]
+pub fn read_comment_log(String) -> LogRead[CommentEvent]
 
 pub let record_version : Int32
 
@@ -45,9 +45,9 @@ pub fn resolve_bindings(Map[ResourceId, CurrentBinding], BindingFacts) -> Resolu
 
 pub fn resource_at(Resolutions, WorkspacePath) -> ResourceId?
 
-pub fn select_store(StoreRegistry, MergedLog, thread? : NoteId) -> StoreId
+pub fn select_store(StoreRegistry, MergedLog, thread? : CommentId) -> StoreId
 
-pub fn to_dataset(NoteEvent) -> @rdf.Dataset
+pub fn to_dataset(CommentEvent) -> @rdf.Dataset
 
 pub let web_annotation_context : String
 
@@ -168,6 +168,74 @@ pub fn BodyRule::equal(Self, Self) -> Bool
 pub fn BodyRule::not_equal(Self, Self) -> Bool
 pub fn BodyRule::to_repr(Self) -> @debug.Repr
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Comment {
+  // private fields
+}
+pub fn Comment::Comment(id~ : CommentId, target~ : CommentTarget, body~ : CommentBody) -> Self
+pub fn Comment::body(Self) -> CommentBody
+pub fn Comment::compare(Self, Self) -> Int32
+pub fn Comment::equal(Self, Self) -> Bool
+pub fn Comment::hash_combine(Self, Hasher) -> Unit
+pub fn Comment::id(Self) -> CommentId
+pub fn Comment::not_equal(Self, Self) -> Bool
+pub fn Comment::target(Self) -> CommentTarget
+pub fn Comment::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct CommentBody {
+  // private fields
+}
+pub fn CommentBody::CommentBody(String) -> Self raise BodyError
+pub fn CommentBody::compare(Self, Self) -> Int32
+pub fn CommentBody::equal(Self, Self) -> Bool
+pub fn CommentBody::hash_combine(Self, Hasher) -> Unit
+pub fn CommentBody::not_equal(Self, Self) -> Bool
+pub fn CommentBody::to_repr(Self) -> @debug.Repr
+pub fn CommentBody::to_text(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum CommentEvent {
+  CommentAdded(Envelope, Comment)
+  ThreadStateSet(Envelope, thread~ : CommentId, state~ : ThreadState)
+}
+pub fn CommentEvent::compare(Self, Self) -> Int32
+pub fn CommentEvent::envelope(Self) -> Envelope
+pub fn CommentEvent::equal(Self, Self) -> Bool
+pub fn CommentEvent::event_id(Self) -> EventId
+pub fn CommentEvent::hash_combine(Self, Hasher) -> Unit
+pub fn CommentEvent::not_equal(Self, Self) -> Bool
+pub fn CommentEvent::to_json(Self) -> @json.Json
+pub fn CommentEvent::to_line(Self) -> String
+pub fn CommentEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct CommentId {
+  // private fields
+}
+pub fn CommentId::CommentId(String) -> Self raise IdError
+pub fn CommentId::compare(Self, Self) -> Int32
+pub fn CommentId::equal(Self, Self) -> Bool
+pub fn CommentId::hash_combine(Self, Hasher) -> Unit
+pub fn CommentId::not_equal(Self, Self) -> Bool
+pub fn CommentId::of_ulid(Ulid) -> Self
+pub fn CommentId::to_repr(Self) -> @debug.Repr
+pub fn CommentId::to_text(Self) -> String
+pub fn CommentId::ulid(Self) -> Ulid
+pub impl Show for CommentId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum CommentTarget {
+  OnResource(ResourceId)
+  OnRange(source~ : ResourceId, selectors~ : @text.RangeSelectors)
+  OnComment(CommentId)
+}
+pub fn CommentTarget::compare(Self, Self) -> Int32
+pub fn CommentTarget::equal(Self, Self) -> Bool
+pub fn CommentTarget::hash_combine(Self, Hasher) -> Unit
+pub fn CommentTarget::not_equal(Self, Self) -> Bool
+pub fn CommentTarget::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub struct CurrentBinding {
   // private fields
@@ -191,15 +259,15 @@ pub fn DetachedResource::threads(Self) -> ReadOnlyArray[Thread]
 pub fn DetachedResource::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct DocumentNotes {
+pub struct DocumentComments {
   // private fields
 }
-pub fn DocumentNotes::equal(Self, Self) -> Bool
-pub fn DocumentNotes::not_equal(Self, Self) -> Bool
-pub fn DocumentNotes::path(Self) -> WorkspacePath
-pub fn DocumentNotes::resources(Self) -> ReadOnlyArray[ResourceId]
-pub fn DocumentNotes::threads(Self) -> ReadOnlyArray[Thread]
-pub fn DocumentNotes::to_repr(Self) -> @debug.Repr
+pub fn DocumentComments::equal(Self, Self) -> Bool
+pub fn DocumentComments::not_equal(Self, Self) -> Bool
+pub fn DocumentComments::path(Self) -> WorkspacePath
+pub fn DocumentComments::resources(Self) -> ReadOnlyArray[ResourceId]
+pub fn DocumentComments::threads(Self) -> ReadOnlyArray[Thread]
+pub fn DocumentComments::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct Envelope {
@@ -244,7 +312,7 @@ pub fn FileState::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum IdKind {
   ResourceKind
-  NoteKind
+  CommentKind
   EventKind
 }
 pub fn IdKind::equal(Self, Self) -> Bool
@@ -287,7 +355,7 @@ pub fn Location::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum LogKind {
-  NoteLog
+  CommentLog
   BindingLog
 }
 pub fn LogKind::compare(Self, Self) -> Int32
@@ -309,84 +377,16 @@ pub fn[E] LogRead::problems(Self[E]) -> ReadOnlyArray[Problem]
 pub struct MergedLog {
   // private fields
 }
+pub fn MergedLog::comment_events(Self) -> Array[CommentEvent]
 pub fn MergedLog::empty() -> Self
 pub fn MergedLog::equal(Self, Self) -> Bool
 pub fn MergedLog::events(Self) -> ReadOnlyArray[StoredEvent]
 pub fn MergedLog::merge(Self, Self) -> Self
 pub fn MergedLog::not_equal(Self, Self) -> Bool
-pub fn MergedLog::note_events(Self) -> Array[NoteEvent]
 pub fn MergedLog::of_failed_store(StoreId, String) -> Self
-pub fn MergedLog::of_store(StoreId, LogRead[NoteEvent]) -> Self
+pub fn MergedLog::of_store(StoreId, LogRead[CommentEvent]) -> Self
 pub fn MergedLog::problems(Self) -> ReadOnlyArray[Problem]
 pub fn MergedLog::to_repr(Self) -> @debug.Repr
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub struct Note {
-  // private fields
-}
-pub fn Note::Note(id~ : NoteId, target~ : NoteTarget, body~ : NoteBody) -> Self
-pub fn Note::body(Self) -> NoteBody
-pub fn Note::compare(Self, Self) -> Int32
-pub fn Note::equal(Self, Self) -> Bool
-pub fn Note::hash_combine(Self, Hasher) -> Unit
-pub fn Note::id(Self) -> NoteId
-pub fn Note::not_equal(Self, Self) -> Bool
-pub fn Note::target(Self) -> NoteTarget
-pub fn Note::to_repr(Self) -> @debug.Repr
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub struct NoteBody {
-  // private fields
-}
-pub fn NoteBody::NoteBody(String) -> Self raise BodyError
-pub fn NoteBody::compare(Self, Self) -> Int32
-pub fn NoteBody::equal(Self, Self) -> Bool
-pub fn NoteBody::hash_combine(Self, Hasher) -> Unit
-pub fn NoteBody::not_equal(Self, Self) -> Bool
-pub fn NoteBody::to_repr(Self) -> @debug.Repr
-pub fn NoteBody::to_text(Self) -> String
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub(all) enum NoteEvent {
-  NoteAdded(Envelope, Note)
-  ThreadStateSet(Envelope, thread~ : NoteId, state~ : ThreadState)
-}
-pub fn NoteEvent::compare(Self, Self) -> Int32
-pub fn NoteEvent::envelope(Self) -> Envelope
-pub fn NoteEvent::equal(Self, Self) -> Bool
-pub fn NoteEvent::event_id(Self) -> EventId
-pub fn NoteEvent::hash_combine(Self, Hasher) -> Unit
-pub fn NoteEvent::not_equal(Self, Self) -> Bool
-pub fn NoteEvent::to_json(Self) -> @json.Json
-pub fn NoteEvent::to_line(Self) -> String
-pub fn NoteEvent::to_repr(Self) -> @debug.Repr
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub struct NoteId {
-  // private fields
-}
-pub fn NoteId::NoteId(String) -> Self raise IdError
-pub fn NoteId::compare(Self, Self) -> Int32
-pub fn NoteId::equal(Self, Self) -> Bool
-pub fn NoteId::hash_combine(Self, Hasher) -> Unit
-pub fn NoteId::not_equal(Self, Self) -> Bool
-pub fn NoteId::of_ulid(Ulid) -> Self
-pub fn NoteId::to_repr(Self) -> @debug.Repr
-pub fn NoteId::to_text(Self) -> String
-pub fn NoteId::ulid(Self) -> Ulid
-pub impl Show for NoteId
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub(all) enum NoteTarget {
-  OnResource(ResourceId)
-  OnRange(source~ : ResourceId, selectors~ : @text.RangeSelectors)
-  OnNote(NoteId)
-}
-pub fn NoteTarget::compare(Self, Self) -> Int32
-pub fn NoteTarget::equal(Self, Self) -> Bool
-pub fn NoteTarget::hash_combine(Self, Hasher) -> Unit
-pub fn NoteTarget::not_equal(Self, Self) -> Bool
-pub fn NoteTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PathRule {
@@ -413,9 +413,9 @@ pub fn PendingBinding::to_repr(Self) -> @debug.Repr
 pub(all) enum Problem {
   UnreadableLine(log~ : LogKind, line~ : Int32, fault~ : LineFault)
   ConflictingEvent(event~ : EventId)
-  DuplicateNote(note~ : NoteId, event~ : EventId)
-  ReplyWithoutThread(note~ : NoteId)
-  StateOfNonRoot(event~ : EventId, thread~ : NoteId)
+  DuplicateComment(comment~ : CommentId, event~ : EventId)
+  ReplyWithoutThread(comment~ : CommentId)
+  StateOfNonRoot(event~ : EventId, thread~ : CommentId)
   StoreFailed(store~ : StoreId, message~ : String)
   DocumentTooLarge(resource~ : ResourceId, path~ : WorkspacePath)
   DocumentUnreadable(resource~ : ResourceId, path~ : WorkspacePath)
@@ -536,7 +536,7 @@ pub struct StoredEvent {
 }
 pub fn StoredEvent::compare(Self, Self) -> Int32
 pub fn StoredEvent::equal(Self, Self) -> Bool
-pub fn StoredEvent::event(Self) -> NoteEvent
+pub fn StoredEvent::event(Self) -> CommentEvent
 pub fn StoredEvent::hash_combine(Self, Hasher) -> Unit
 pub fn StoredEvent::not_equal(Self, Self) -> Bool
 pub fn StoredEvent::store(Self) -> StoreId
@@ -549,26 +549,26 @@ pub struct Thread {
 pub fn Thread::compare(Self, Self) -> Int32
 pub fn Thread::equal(Self, Self) -> Bool
 pub fn Thread::hash_combine(Self, Hasher) -> Unit
-pub fn Thread::id(Self) -> NoteId
+pub fn Thread::id(Self) -> CommentId
 pub fn Thread::not_equal(Self, Self) -> Bool
 pub fn Thread::range(Self) -> @text.RangeSelectors?
-pub fn Thread::replies(Self) -> ReadOnlyArray[ThreadNote]
+pub fn Thread::replies(Self) -> ReadOnlyArray[ThreadComment]
 pub fn Thread::resource(Self) -> ResourceId
-pub fn Thread::root(Self) -> ThreadNote
+pub fn Thread::root(Self) -> ThreadComment
 pub fn Thread::state(Self) -> ThreadState
 pub fn Thread::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-pub struct ThreadNote {
+pub struct ThreadComment {
   // private fields
 }
-pub fn ThreadNote::compare(Self, Self) -> Int32
-pub fn ThreadNote::envelope(Self) -> Envelope
-pub fn ThreadNote::equal(Self, Self) -> Bool
-pub fn ThreadNote::hash_combine(Self, Hasher) -> Unit
-pub fn ThreadNote::not_equal(Self, Self) -> Bool
-pub fn ThreadNote::note(Self) -> Note
-pub fn ThreadNote::to_repr(Self) -> @debug.Repr
+pub fn ThreadComment::comment(Self) -> Comment
+pub fn ThreadComment::compare(Self, Self) -> Int32
+pub fn ThreadComment::envelope(Self) -> Envelope
+pub fn ThreadComment::equal(Self, Self) -> Bool
+pub fn ThreadComment::hash_combine(Self, Hasher) -> Unit
+pub fn ThreadComment::not_equal(Self, Self) -> Bool
+pub fn ThreadComment::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum ThreadState {
@@ -652,7 +652,7 @@ pub struct WorkspaceView {
   // private fields
 }
 pub fn WorkspaceView::detached(Self) -> ReadOnlyArray[DetachedResource]
-pub fn WorkspaceView::documents(Self) -> ReadOnlyArray[DocumentNotes]
+pub fn WorkspaceView::documents(Self) -> ReadOnlyArray[DocumentComments]
 pub fn WorkspaceView::equal(Self, Self) -> Bool
 pub fn WorkspaceView::not_equal(Self, Self) -> Bool
 pub fn WorkspaceView::problems(Self) -> ReadOnlyArray[Problem]

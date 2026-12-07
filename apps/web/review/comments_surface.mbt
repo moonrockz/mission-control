@@ -1,6 +1,6 @@
-// The `Notes` surface of Review: the notes of the workspace, with no open
+// The `Comments` surface of Review: the comments of the workspace, with no open
 // document, and its entry on the Review landing page. The surface uses only
-// the notes and the documents that the view already loaded. It starts no
+// the comments and the documents that the view already loaded. It starts no
 // load of documents and runs no `anchor`.
 
 ///|
@@ -13,27 +13,27 @@ fn plural(count : Int32, one : String, many : String) -> String {
 }
 
 ///|
-/// The three counts of the notes of a workspace, as text for people.
-fn notes_counts_text(notes : @app.WorkspaceNotes) -> String {
-  let threads = notes.threads().length()
-  let open = notes.open_thread_count()
-  let detached = notes.detached.length()
+/// The three counts of the comments of a workspace, as text for people.
+fn comments_counts_text(comments : @app.WorkspaceComments) -> String {
+  let threads = comments.threads().length()
+  let open = comments.open_thread_count()
+  let detached = comments.detached.length()
   "\{plural(threads, "thread", "threads")}, \{open} open, \{plural(detached, "detached resource", "detached resources")}"
 }
 
 ///|
-/// The entry of the `Notes` surface on the Review landing page, with the
+/// The entry of the `Comments` surface on the Review landing page, with the
 /// counts of the threads, of the open threads and of the detached resources.
-fn notes_landing_entry(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+fn comments_landing_entry(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let (detail, counts) : (String, Array[@html.Html]) = match
-    model.active_notes_load() {
-    Ready(notes) => {
-      let threads = notes.threads().length()
-      let open = notes.open_thread_count()
-      let detached = notes.detached.length()
+    model.active_comments_load() {
+    Ready(comments) => {
+      let threads = comments.threads().length()
+      let open = comments.open_thread_count()
+      let detached = comments.detached.length()
       (
         if threads == 0 {
-          "No notes yet. Add a note in the Notes section of a document."
+          "No comments yet. Add a comment in the Comments section of a document."
         } else {
           "The threads on the documents of this workspace, also on documents that Review does not open."
         },
@@ -53,25 +53,27 @@ fn notes_landing_entry(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         ],
       )
     }
-    Failed(message) => ("The notes did not load: \{message}", [])
-    Idle | Loading => ("Loading notes…", [])
+    Failed(message) => ("The comments did not load: \{message}", [])
+    Idle | Loading => ("Loading comments…", [])
   }
-  @html.section(class="mc-notes-entry", [
+  @html.section(class="mc-comments-entry", [
     @html.button(
       type_="button",
-      class="mc-kb-bundle-open mc-notes-entry-btn",
-      attrs=@html.Attrs::build().aria_label("Open the notes of the workspace"),
-      on_click=emit(ReviewSurfaceChosen(ReviewNotes)),
+      class="mc-kb-bundle-open mc-comments-entry-btn",
+      attrs=@html.Attrs::build().aria_label(
+        "Open the comments of the workspace",
+      ),
+      on_click=emit(ReviewSurfaceChosen(ReviewComments)),
       [
-        @html.span(class="mc-notes-entry-title", [
+        @html.span(class="mc-comments-entry-title", [
           @assets.decorative_icon(FileText, size=Sm),
-          @html.span("Notes"),
+          @html.span("Comments"),
         ]),
-        @html.span(class="mc-notes-entry-detail", detail),
+        @html.span(class="mc-comments-entry-detail", detail),
         if counts.is_empty() {
           @html.nothing
         } else {
-          @html.span(class="mc-notes-entry-counts", counts)
+          @html.span(class="mc-comments-entry-counts", counts)
         },
       ],
     ),
@@ -80,7 +82,7 @@ fn notes_landing_entry(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 
 ///|
 /// The Review landing page when the load of the OpenSpec changes failed: the
-/// failure, and the entry of the `Notes` surface, which needs only the notes.
+/// failure, and the entry of the `Comments` surface, which needs only the comments.
 pub fn intent_failed_view(
   model : Model,
   message : String,
@@ -89,7 +91,7 @@ pub fn intent_failed_view(
   PerspectiveView::of_canvas(
     @html.div(class="mc-kb-landing", [
       @html.div(class="mc-kb-landing-inner", [
-        notes_landing_entry(model, emit),
+        comments_landing_entry(model, emit),
         live_intent_status_view("Could not load workspace intent", message),
       ]),
     ]),
@@ -99,12 +101,12 @@ pub fn intent_failed_view(
 ///|
 /// The path of a document of the surface: a link when a perspective of the
 /// view opens the document, else text.
-fn note_document_path(
+fn comment_document_path(
   model : Model,
   path : String,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let open = match model.note_document_link(path) {
+  let open = match model.comment_document_link(path) {
     Some(ReviewChangeDocument(item, index)) =>
       Some((emit(LivePacketOpened(item, index)), "Open in Review"))
     Some(ReviewSpecification(index)) =>
@@ -117,14 +119,14 @@ fn note_document_path(
     Some((on_click, where_)) =>
       @html.button(
         type_="button",
-        class="mc-note-path mc-note-path-link",
+        class="mc-comment-path mc-comment-path-link",
         title="\{where_}: \{path}",
         on_click~,
         path,
       )
     None =>
       @html.span(
-        class="mc-note-path",
+        class="mc-comment-path",
         title="No perspective of this view opens this document",
         path,
       )
@@ -134,24 +136,24 @@ fn note_document_path(
 ///|
 fn surface_thread_cards(
   model : Model,
-  threads : ReadOnlyArray[@app.WireNoteThread],
+  threads : ReadOnlyArray[@app.WireCommentThread],
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let on = (action : @ui.NoteAction) => emit(NoteActionTaken(action))
+  let on = (action : @ui.CommentAction) => emit(CommentActionTaken(action))
   @html.div(
-    class="mc-note-threads",
+    class="mc-comment-threads",
     threads
     .iter()
     .map(thread => {
-      @ui.note_thread_card(
+      @ui.comment_thread_card(
         {
           thread,
           place: @state.thread_place(None, thread),
-          reply_draft: model.notes.reply_draft(thread.id()),
+          reply_draft: model.comments.reply_draft(thread.id()),
           focused: false,
         },
         on,
-        writing=model.notes.writing,
+        writing=model.comments.writing,
       )
     })
     .to_array(),
@@ -164,16 +166,16 @@ fn detached_card(
   resource : @app.WireDetachedResource,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let writing = model.notes.writing
+  let writing = model.comments.writing
   let candidates = if resource.candidates.is_empty() {
     @html.p(
-      class="mc-note-empty",
-      "No file can be its document. Open a document and attach the resource in its Notes section.",
+      class="mc-comment-empty",
+      "No file can be its document. Open a document and attach the resource in its Comments section.",
     )
   } else {
-    @html.div(class="mc-note-candidates", [
+    @html.div(class="mc-comment-candidates", [
       @html.span(
-        class="mc-note-candidates-title",
+        class="mc-comment-candidates-title",
         "Files that can be its document",
       ),
       @html.ul(
@@ -187,12 +189,14 @@ fn detached_card(
               size=Sm,
               type_="button",
               attrs=@ui.enabled_attrs(!writing).aria_label(
-                "Attach the notes to \{path}",
+                "Attach the comments to \{path}",
               ),
               on_click=if writing {
                 @cmd.none
               } else {
-                emit(NoteActionTaken(ResourceAttached(resource.resource, path)))
+                emit(
+                  CommentActionTaken(ResourceAttached(resource.resource, path)),
+                )
               },
               [
                 @assets.decorative_icon(Link, size=Xs),
@@ -205,18 +209,18 @@ fn detached_card(
       ),
     ])
   }
-  @html.article(class="mc-note-document mc-note-detached-resource", [
-    @html.header(class="mc-note-document-head", [
+  @html.article(class="mc-comment-document mc-comment-detached-resource", [
+    @html.header(class="mc-comment-document-head", [
       match resource.last_path {
         Some(path) =>
           @html.span(
-            class="mc-note-path",
+            class="mc-comment-path",
             title="The last path of the resource",
             path,
           )
         None =>
           @html.span(
-            class="mc-note-path-unknown",
+            class="mc-comment-path-unknown",
             "The path of this resource is not known.",
           )
       },
@@ -228,39 +232,39 @@ fn detached_card(
 }
 
 ///|
-fn notes_surface_body(
+fn comments_surface_body(
   model : Model,
-  notes : @app.WorkspaceNotes,
+  comments : @app.WorkspaceComments,
   emit : @cmd.Emit[Msg],
 ) -> Array[@html.Html] {
   let body : Array[@html.Html] = [
-    @html.p(class="mc-notes-surface-summary", notes_counts_text(notes)),
-    @ui.note_problems(notes.problems),
+    @html.p(class="mc-comments-surface-summary", comments_counts_text(comments)),
+    @ui.comment_problems(comments.problems),
   ]
-  if model.notes.error is Some(message) {
+  if model.comments.error is Some(message) {
     body.push(
       @html.p(
-        class="mc-note-error",
+        class="mc-comment-error",
         attrs=@html.Attrs::build().role("alert"),
         message,
       ),
     )
   }
-  if notes.documents.is_empty() && notes.detached.is_empty() {
+  if comments.documents.is_empty() && comments.detached.is_empty() {
     body.push(
-      @html.div(class="mc-surface-card mc-notes-surface-empty", [
+      @html.div(class="mc-surface-card mc-comments-surface-empty", [
         @html.p(
-          "This workspace has no notes yet. Open a document in Review or in the Knowledge Base, and add a note in the Notes section of its inspector panel.",
+          "This workspace has no comments yet. Open a document in Review or in the Knowledge Base, and add a comment in the Comments section of its inspector panel.",
         ),
       ]),
     )
     return body
   }
-  for document in notes.documents {
+  for document in comments.documents {
     body.push(
-      @html.article(class="mc-note-document", [
-        @html.header(class="mc-note-document-head", [
-          note_document_path(model, document.path, emit),
+      @html.article(class="mc-comment-document", [
+        @html.header(class="mc-comment-document-head", [
+          comment_document_path(model, document.path, emit),
           @html.span(
             class="mc-chip-tag",
             plural(document.threads.length(), "thread", "threads"),
@@ -270,11 +274,14 @@ fn notes_surface_body(
       ]),
     )
   }
-  if !notes.detached.is_empty() {
+  if !comments.detached.is_empty() {
     body.push(
-      @html.h3(class="mc-notes-surface-subtitle", "Resources with no document"),
+      @html.h3(
+        class="mc-comments-surface-subtitle",
+        "Resources with no document",
+      ),
     )
-    for resource in notes.detached {
+    for resource in comments.detached {
       body.push(detached_card(model, resource, emit))
     }
   }
@@ -282,32 +289,32 @@ fn notes_surface_body(
 }
 
 ///|
-/// The `Notes` surface of Review: each document of the workspace that has
-/// notes, each detached resource and the problems of the server. A person
+/// The `Comments` surface of Review: each document of the workspace that has
+/// comments, each detached resource and the problems of the server. A person
 /// replies to a thread, resolves it or opens it again here, with no open
 /// document.
-pub fn live_notes_surface(
+pub fn live_comments_surface(
   model : Model,
   emit : @cmd.Emit[Msg],
 ) -> PerspectiveView {
-  let body = match model.active_notes_load() {
-    Ready(notes) => notes_surface_body(model, notes, emit)
+  let body = match model.active_comments_load() {
+    Ready(comments) => comments_surface_body(model, comments, emit)
     Failed(message) =>
-      [live_intent_status_view("The notes did not load", message)]
-    Idle | Loading => [@html.p(class="mc-note-empty", "Loading notes…")]
+      [live_intent_status_view("The comments did not load", message)]
+    Idle | Loading => [@html.p(class="mc-comment-empty", "Loading comments…")]
   }
   PerspectiveView::of_canvas(
     @html.div(class="mc-kb-landing", [
-      @html.div(class="mc-kb-landing-inner mc-notes-surface", [
-        @html.div(class="mc-notes-surface-head", [
+      @html.div(class="mc-kb-landing-inner mc-comments-surface", [
+        @html.div(class="mc-comments-surface-head", [
           @html.button(
             type_="button",
             class="mc-kb-crumb-btn",
             on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
             "Review",
           ),
-          @html.span(class="mc-notes-surface-sep", "/"),
-          @html.h2(class="mc-notes-surface-title", "Notes"),
+          @html.span(class="mc-comments-surface-sep", "/"),
+          @html.h2(class="mc-comments-surface-title", "Comments"),
         ]),
         @html.fragment(body),
       ]),

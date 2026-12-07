@@ -613,9 +613,9 @@ pub struct Model {
   sidebar_hover : SidebarHoverPopover?
   /// Monotonic correlation ID for in-flight workspace lifecycle dialog RPCs.
   next_mutation_id : Int64
-  /// The notes of the workspaces, the text of the open document and the
-  /// drafts of notes.
-  notes : NotesState
+  /// The comments of the workspaces, the text of the open document and the
+  /// drafts of comments.
+  comments : CommentsState
 }
 
 ///|
@@ -749,7 +749,7 @@ pub fn Model::Model(
     diagnostics: DiagnosticsState::initial(),
     sidebar_hover: None,
     next_mutation_id: 1L,
-    notes: NotesState::initial(),
+    comments: CommentsState::initial(),
   }
 }
 
@@ -1082,7 +1082,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     knowledge: self.knowledge.filter(pair => !(pair.1 is Loading)),
     sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
     diagnostics: self.diagnostics.clear_in_flight(),
-    notes: self.notes.clear_in_flight(),
+    comments: self.comments.clear_in_flight(),
   }
 }
 
@@ -1873,20 +1873,20 @@ pub(all) enum Msg {
   SidebarHoverShown(SidebarHoverPopover)
   /// Dismisses the floating primary sidebar card detail popover.
   SidebarHoverCleared
-  /// The server returned the notes of one workspace (`list_workspace_notes`).
-  NotesListed(@app.WorkspaceId, @app.WorkspaceNotes)
-  /// Loading the notes of one workspace failed.
-  NotesFailed(@app.WorkspaceId, String)
-  /// The server did a notes command that writes, and returned the notes.
-  NotesWritten(@app.WorkspaceId, NoteWrite, @app.WorkspaceNotes)
-  /// The server refused a notes command that writes.
-  NoteWriteFailed(@app.WorkspaceId, String)
+  /// The server returned the comments of one workspace (`list_workspace_comments`).
+  CommentsListed(@app.WorkspaceId, @app.WorkspaceComments)
+  /// Loading the comments of one workspace failed.
+  CommentsFailed(@app.WorkspaceId, String)
+  /// The server did a comments command that writes, and returned the comments.
+  CommentsWritten(@app.WorkspaceId, CommentWrite, @app.WorkspaceComments)
+  /// The server refused a comments command that writes.
+  CommentWriteFailed(@app.WorkspaceId, String)
   /// The server returned the text of a document (`read_document_text`).
-  DocumentTextRead(NoteDocKey, @app.DocumentText)
+  DocumentTextRead(CommentDocKey, @app.DocumentText)
   /// The server refused `read_document_text` for a document.
-  DocumentTextFailed(NoteDocKey, String)
-  /// The person did something with the notes.
-  NoteActionTaken(@ui.NoteAction)
+  DocumentTextFailed(CommentDocKey, String)
+  /// The person did something with the comments.
+  CommentActionTaken(@ui.CommentAction)
   /// The browser read the selection of the Source view.
   SourceSelectionRead(@ui.SourceSelectionPoints?)
   /// Opens a Knowledge Base document in the Knowledge Base reader, also from
@@ -1926,9 +1926,9 @@ pub(all) enum ServerCall {
   SaveUiConfig(@app.SaveUiConfigRequest)
   ReadConfigFiles(@app.ListConfigFilesRequest)
   SaveConfigFile(@app.SaveConfigFileRequest)
-  ReadWorkspaceNotes(@app.WorkspaceRef)
+  ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
-  AddNote(@app.AddNote)
+  AddComment(@app.AddComment)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
   Stop
@@ -2215,13 +2215,13 @@ fn Model::ensure_sources(
     force~,
   )
   effects.append(ui_effects)
-  let (after_notes, notes_effects) = after_ui.ensure_notes(
+  let (after_comments, comments_effects) = after_ui.ensure_comments(
     project_id,
     workspace_id,
     force~,
   )
-  effects.append(notes_effects)
-  (after_notes, effects)
+  effects.append(comments_effects)
+  (after_comments, effects)
 }
 
 ///|
@@ -4202,10 +4202,10 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     IntentListed(workspace, intent) => {
       let next = model.with_intent_load(workspace, Ready(intent))
-      let notes = next.notes.without_texts((key, _) => {
+      let comments = next.comments.without_texts((key, _) => {
         key.workspace == workspace
       })
-      ({ ..next, notes, }, [])
+      ({ ..next, comments, }, [])
     }
     IntentFailed(workspace, message) =>
       if model.connection is Connected {
@@ -4369,10 +4369,10 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, selected_live_dict_graph: graph_id, }, [])
     KnowledgeListed(workspace, kb) => {
       let next = model.with_knowledge_load(workspace, Ready(kb))
-      let notes = next.notes.without_texts((key, _) => {
+      let comments = next.comments.without_texts((key, _) => {
         key.workspace == workspace
       })
-      ({ ..next, notes, }, [])
+      ({ ..next, comments, }, [])
     }
     KnowledgeFailed(workspace, message) =>
       if model.connection is Connected {
@@ -4447,25 +4447,34 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, selected_live_kb_type: concept_type, }, [])
     KbSurfaceChosen(kb_surface) => ({ ..model, kb_surface, }, [])
     LiveKbDocOpened(doc_id) => model.open_kb_document_from_elsewhere(doc_id)
-    NotesListed(workspace, reply) =>
-      ({ ..model, notes: model.notes.with_load(workspace, Ready(reply)), }, [])
-    NotesFailed(workspace, message) =>
+    CommentsListed(workspace, reply) =>
+      (
+        {
+          ..model,
+          comments: model.comments.with_load(workspace, Ready(reply)),
+        },
+        [],
+      )
+    CommentsFailed(workspace, message) =>
       if model.connection is Connected {
         (
-          { ..model, notes: model.notes.with_load(workspace, Failed(message)), },
+          {
+            ..model,
+            comments: model.comments.with_load(workspace, Failed(message)),
+          },
           [],
         )
       } else {
         (model, [])
       }
-    NotesWritten(workspace, write, reply) =>
-      model.take_note_written(workspace, write, reply)
-    NoteWriteFailed(_, message) => model.take_note_write_failed(message)
+    CommentsWritten(workspace, write, reply) =>
+      model.take_comment_written(workspace, write, reply)
+    CommentWriteFailed(_, message) => model.take_comment_write_failed(message)
     DocumentTextRead(key, reply) =>
       (
         {
           ..model,
-          notes: model.notes.with_text(
+          comments: model.comments.with_text(
             key,
             // The server already made the text of the document: a second
             // change would turn its `CR LF` into `LF` and move the offsets.
@@ -4477,13 +4486,16 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     DocumentTextFailed(key, message) =>
       if model.connection is Connected {
         (
-          { ..model, notes: model.notes.with_text(key, TextRefused(message)), },
+          {
+            ..model,
+            comments: model.comments.with_text(key, TextRefused(message)),
+          },
           [],
         )
       } else {
         (model, [])
       }
-    NoteActionTaken(action) => model.take_note_action(action)
+    CommentActionTaken(action) => model.take_comment_action(action)
     SourceSelectionRead(points) => model.take_source_selection(points)
     LiveKbDocSelected(doc_id) => {
       let mut next_bundle = model.selected_live_kb_bundle

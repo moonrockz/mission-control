@@ -54,8 +54,8 @@ fn fixture_ulid(seed : UInt32, index : Int32) -> @resource.Ulid {
 }
 
 ///|
-fn note_id(seed : UInt32, index : Int32) -> @resource.NoteId {
-  @resource.NoteId::of_ulid(fixture_ulid(seed, index))
+fn comment_id(seed : UInt32, index : Int32) -> @resource.CommentId {
+  @resource.CommentId::of_ulid(fixture_ulid(seed, index))
 }
 
 ///|
@@ -80,15 +80,20 @@ fn envelope(seed : UInt32, index : Int32) -> @resource.Envelope {
 }
 
 ///|
-fn note_event(
+fn comment_event(
   seed : UInt32,
   index : Int32,
-  target : @resource.NoteTarget,
-  note~ : @resource.NoteId = note_id(seed, index),
+  target : @resource.CommentTarget,
+  comment~ : @resource.CommentId = comment_id(seed, index),
   body~ : String = "Review **\{seed}** 🚀\nLine \{index} with \"quotes\".",
-) -> @resource.NoteEvent {
-  let body = @resource.NoteBody(body) catch { _ => abort("a valid test body") }
-  NoteAdded(envelope(seed, index), @resource.Note(id=note, target~, body~))
+) -> @resource.CommentEvent {
+  let body = @resource.CommentBody(body) catch {
+    _ => abort("a valid test body")
+  }
+  CommentAdded(
+    envelope(seed, index),
+    @resource.Comment(id=comment, target~, body~),
+  )
 }
 
 ///|

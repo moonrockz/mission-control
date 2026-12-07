@@ -30,6 +30,20 @@ pub fn bundle_strategies_label(ReadOnlyArray[@app.StrategyId]) -> String
 
 pub fn code_viewer(String, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool) -> @html.Html
 
+pub fn comment_actor_label(String) -> String
+
+pub let comment_draft_id : String
+
+pub fn comment_problems(ReadOnlyArray[String]) -> @html.Html
+
+pub fn comment_thread_card(CommentThreadView, (CommentAction) -> @cmd.Cmd, writing? : Bool) -> @html.Html
+
+pub fn comment_thread_element_id(@app.CommentId) -> String
+
+pub fn comment_time_label(String) -> String
+
+pub fn comments_section(CommentsSection, (CommentAction) -> @cmd.Cmd) -> @html.Html
+
 pub fn ears_keyword_span(String) -> @html.Html
 
 pub fn enabled_attrs(Bool) -> @html.Attrs
@@ -51,20 +65,6 @@ pub fn loading_inline(String) -> @html.Html
 pub fn loading_progress_card(String, String, stages? : ReadOnlyArray[LoadingStage], interrupted? : Bool) -> @html.Html
 
 pub fn nav_back_link(id? : String, extra_class? : String, String, on_click~ : @cmd.Cmd) -> @html.Html
-
-pub fn note_actor_label(String) -> String
-
-pub let note_draft_id : String
-
-pub fn note_problems(ReadOnlyArray[String]) -> @html.Html
-
-pub fn note_thread_card(NoteThreadView, (NoteAction) -> @cmd.Cmd, writing? : Bool) -> @html.Html
-
-pub fn note_thread_element_id(@app.NoteId) -> String
-
-pub fn note_time_label(String) -> String
-
-pub fn notes_section(NotesSection, (NoteAction) -> @cmd.Cmd) -> @html.Html
 
 pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @html.Html
 
@@ -88,7 +88,7 @@ pub fn source_ranges_unavailable_notice(String) -> @html.Html
 
 pub fn source_selection_range(@text.DocumentText, SourceSelectionPoints) -> @text.TextRange?
 
-pub fn source_view(@text.DocumentText, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool, root_id? : String, marks? : ReadOnlyArray[SourceMark], on_mark_click? : (SourceMarkId) -> @cmd.Cmd, on_selection_change? : @cmd.Cmd, selection? : @text.TextRange, on_add_note? : (@text.TextRange) -> @cmd.Cmd) -> @html.Html
+pub fn source_view(@text.DocumentText, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool, root_id? : String, marks? : ReadOnlyArray[SourceMark], on_mark_click? : (SourceMarkId) -> @cmd.Cmd, on_selection_change? : @cmd.Cmd, selection? : @text.TextRange, on_add_comment? : (@text.TextRange) -> @cmd.Cmd) -> @html.Html
 
 pub fn split_md_sections(ReadOnlyArray[String]) -> ReadOnlyArray[MdSection]
 
@@ -147,6 +147,63 @@ pub fn CodeLanguage::of_diagram_fence(@diagrams.DiagramFenceKind) -> Self
 pub fn CodeLanguage::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CommentAction {
+  NewCommentTyped(String)
+  NewCommentSubmitted
+  RangeCommentCleared
+  ReplyTyped(@app.CommentId, String)
+  ReplySubmitted(@app.CommentId)
+  ThreadStateChosen(@app.CommentId, @app.ThreadState)
+  ResourceAttached(@app.ResourceId, String)
+  QuoteChosen(@app.CommentId)
+  CommentsSurfaceOpened
+  SourceSelectionChanged
+  RangeCommentStarted(@text.TextRange)
+  SourceMarkChosen(SourceMarkId)
+}
+pub fn CommentAction::equal(Self, Self) -> Bool
+pub fn CommentAction::not_equal(Self, Self) -> Bool
+pub fn CommentAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommentThreadView {
+  thread : @app.WireCommentThread
+  place : ThreadPlace
+  reply_draft : String
+  focused : Bool
+}
+pub fn CommentThreadView::equal(Self, Self) -> Bool
+pub fn CommentThreadView::not_equal(Self, Self) -> Bool
+pub fn CommentThreadView::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommentsPanel {
+  path : String
+  threads : ReadOnlyArray[CommentThreadView]
+  draft : String
+  range_quote : String?
+  workspace_threads : Int32
+  detached : ReadOnlyArray[DetachedChoice]
+  problems : ReadOnlyArray[String]
+  error : String?
+  writing : Bool
+}
+pub fn CommentsPanel::equal(Self, Self) -> Bool
+pub fn CommentsPanel::not_equal(Self, Self) -> Bool
+pub fn CommentsPanel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommentsSection {
+  CommentsUnavailable
+  CommentsLoading
+  CommentsFailed(String)
+  CommentsReady(CommentsPanel)
+}
+pub fn CommentsSection::equal(Self, Self) -> Bool
+pub fn CommentsSection::not_equal(Self, Self) -> Bool
+pub fn CommentsSection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DetachedChoice {
   resource : @app.ResourceId
   last_path : String?
@@ -190,63 +247,6 @@ pub struct MdSection {
 }
 pub fn MdSection::block_count(Self) -> Int32
 pub fn MdSection::title(Self) -> String
-
-#derive(Eq, @debug.Debug)
-pub(all) enum NoteAction {
-  NewNoteTyped(String)
-  NewNoteSubmitted
-  RangeNoteCleared
-  ReplyTyped(@app.NoteId, String)
-  ReplySubmitted(@app.NoteId)
-  ThreadStateChosen(@app.NoteId, @app.ThreadState)
-  ResourceAttached(@app.ResourceId, String)
-  QuoteChosen(@app.NoteId)
-  NotesSurfaceOpened
-  SourceSelectionChanged
-  RangeNoteStarted(@text.TextRange)
-  SourceMarkChosen(SourceMarkId)
-}
-pub fn NoteAction::equal(Self, Self) -> Bool
-pub fn NoteAction::not_equal(Self, Self) -> Bool
-pub fn NoteAction::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) struct NoteThreadView {
-  thread : @app.WireNoteThread
-  place : ThreadPlace
-  reply_draft : String
-  focused : Bool
-}
-pub fn NoteThreadView::equal(Self, Self) -> Bool
-pub fn NoteThreadView::not_equal(Self, Self) -> Bool
-pub fn NoteThreadView::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) struct NotesPanel {
-  path : String
-  threads : ReadOnlyArray[NoteThreadView]
-  draft : String
-  range_quote : String?
-  workspace_threads : Int32
-  detached : ReadOnlyArray[DetachedChoice]
-  problems : ReadOnlyArray[String]
-  error : String?
-  writing : Bool
-}
-pub fn NotesPanel::equal(Self, Self) -> Bool
-pub fn NotesPanel::not_equal(Self, Self) -> Bool
-pub fn NotesPanel::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum NotesSection {
-  NotesUnavailable
-  NotesLoading
-  NotesFailed(String)
-  NotesReady(NotesPanel)
-}
-pub fn NotesSection::equal(Self, Self) -> Bool
-pub fn NotesSection::not_equal(Self, Self) -> Bool
-pub fn NotesSection::to_repr(Self) -> @debug.Repr
 
 pub(all) struct PerspectiveView {
   navigation : DockPanel?

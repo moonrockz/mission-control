@@ -1,39 +1,41 @@
-// The notes of a workspace: the threads of each document and of each detached
+// The comments of a workspace: the threads of each document and of each detached
 // resource, from the resolved bindings and the threads.
 
 ///|
-/// A document with notes: its path, the resources bound to it and their
+/// A document with comments: its path, the resources bound to it and their
 /// threads.
 #derive(Eq, Debug)
-pub struct DocumentNotes {
+pub struct DocumentComments {
   priv path : WorkspacePath
   priv resources : ReadOnlyArray[ResourceId]
   priv threads : ReadOnlyArray[Thread]
 }
 
 ///|
-pub extend DocumentNotes with Eq::{equal, not_equal}
+pub extend DocumentComments with Eq::{equal, not_equal}
 
 ///|
-pub extend DocumentNotes with @debug.Debug::{to_repr}
+pub extend DocumentComments with @debug.Debug::{to_repr}
 
 ///|
 /// The path of the document.
-pub fn DocumentNotes::path(self : DocumentNotes) -> WorkspacePath {
+pub fn DocumentComments::path(self : DocumentComments) -> WorkspacePath {
   self.path
 }
 
 ///|
 /// The resources bound to the document, smallest first.
-pub fn DocumentNotes::resources(
-  self : DocumentNotes,
+pub fn DocumentComments::resources(
+  self : DocumentComments,
 ) -> ReadOnlyArray[ResourceId] {
   self.resources
 }
 
 ///|
 /// The threads of the document, in the order of their identifiers.
-pub fn DocumentNotes::threads(self : DocumentNotes) -> ReadOnlyArray[Thread] {
+pub fn DocumentComments::threads(
+  self : DocumentComments,
+) -> ReadOnlyArray[Thread] {
   self.threads
 }
 
@@ -83,10 +85,10 @@ pub fn DetachedResource::threads(
 }
 
 ///|
-/// The notes of a workspace.
+/// The comments of a workspace.
 #derive(Eq, Debug)
 pub struct WorkspaceView {
-  priv documents : ReadOnlyArray[DocumentNotes]
+  priv documents : ReadOnlyArray[DocumentComments]
   priv detached : ReadOnlyArray[DetachedResource]
   priv problems : ReadOnlyArray[Problem]
 }
@@ -98,15 +100,15 @@ pub extend WorkspaceView with Eq::{equal, not_equal}
 pub extend WorkspaceView with @debug.Debug::{to_repr}
 
 ///|
-/// The documents that have notes, in the order of their paths.
+/// The documents that have comments, in the order of their paths.
 pub fn WorkspaceView::documents(
   self : WorkspaceView,
-) -> ReadOnlyArray[DocumentNotes] {
+) -> ReadOnlyArray[DocumentComments] {
   self.documents
 }
 
 ///|
-/// The detached resources that have notes, in the order of their identifiers.
+/// The detached resources that have comments, in the order of their identifiers.
 pub fn WorkspaceView::detached(
   self : WorkspaceView,
 ) -> ReadOnlyArray[DetachedResource] {
@@ -120,7 +122,7 @@ pub fn WorkspaceView::problems(self : WorkspaceView) -> ReadOnlyArray[Problem] {
 }
 
 ///|
-/// The notes of a workspace.
+/// The comments of a workspace.
 ///
 /// A thread is on the document of its resource when the resource is bound,
 /// and on a detached resource otherwise. A thread whose resource has no
@@ -199,7 +201,7 @@ pub fn workspace_view(
 }
 
 ///|
-/// The resource for a new note on the file at `path`: the resource with the
+/// The resource for a new comment on the file at `path`: the resource with the
 /// smallest identifier that is bound there, or `None` when no resource is.
 pub fn resource_at(
   resolutions : Resolutions,

@@ -11,7 +11,7 @@ fn view_html(
   lang~ : CodeLanguage = Markdown,
   marks~ : ReadOnlyArray[SourceMark] = [],
   selection? : @text.TextRange,
-  on_add_note? : (@text.TextRange) -> @cmd.Cmd,
+  on_add_comment? : (@text.TextRange) -> @cmd.Cmd,
 ) -> String {
   source_view(
     text,
@@ -23,7 +23,7 @@ fn view_html(
     root_id="mc-source-test",
     marks~,
     selection?,
-    on_add_note?,
+    on_add_comment?,
   ).render_to_string()
 }
 
@@ -225,7 +225,7 @@ test "source view with no marks matches code_viewer except for the body attribut
   assert_true(html.contains("data-source-view=\"true\""))
   assert_true(html.contains("4 lines"))
   assert_false(html.contains("<mark"))
-  assert_false(html.contains("mc-source-add-note"))
+  assert_false(html.contains("mc-source-add-comment"))
 }
 
 ///|
@@ -263,17 +263,17 @@ test "overlapping marks nest in the run that both cover" {
 }
 
 ///|
-test "the add-note control shows only with a selection and a handler, at the end line" {
+test "the add-comment control shows only with a selection and a handler, at the end line" {
   let text = @text.document_text("first\nsecond\nthird")
   let selection = range_of(2, 12)
   let without = view_html(text, selection~)
-  assert_false(without.contains("mc-source-add-note"))
-  let with_control = view_html(text, selection~, on_add_note=_ => @cmd.none)
-  assert_eq(count_of(with_control, "class=\"mc-source-add-note\""), 1)
-  assert_true(with_control.contains("Add note"))
-  assert_eq(add_note_line(text, selection), Some(1))
+  assert_false(without.contains("mc-source-add-comment"))
+  let with_control = view_html(text, selection~, on_add_comment=_ => @cmd.none)
+  assert_eq(count_of(with_control, "class=\"mc-source-add-comment\""), 1)
+  assert_true(with_control.contains("Add comment"))
+  assert_eq(add_comment_line(text, selection), Some(1))
   // A range that ends at the start of a line puts the control on the line before.
-  assert_eq(add_note_line(text, range_of(0, 6)), Some(0))
+  assert_eq(add_comment_line(text, range_of(0, 6)), Some(0))
 }
 
 ///|

@@ -1,5 +1,5 @@
 ///|
-let notes_log : String = ".mission-control/notes.jsonl"
+let comments_log : String = ".mission-control/comments.jsonl"
 
 ///|
 let binding_log : String = ".mission-control/resources.jsonl"
@@ -14,8 +14,8 @@ priv struct Workspace {
   mut workspace : @app.WorkspaceRef?
   mut proposal : @app.TreePath?
   mut archived : @app.TreePath?
-  mut original_thread : @app.NoteId?
-  mut listed : @app.WorkspaceNotes?
+  mut original_thread : @app.CommentId?
+  mut listed : @app.WorkspaceComments?
   mut logs_before_list : (Bytes, Bytes)?
 }
 
@@ -128,12 +128,12 @@ async fn Workspace::read_document(
 }
 
 ///|
-async fn Workspace::add_note(
+async fn Workspace::add_comment(
   self : Workspace,
-  target : @app.NoteTarget,
+  target : @app.CommentTarget,
   body : String,
-) -> @app.WorkspaceNotes {
-  self.server.call(@app.add_note, {
+) -> @app.WorkspaceComments {
+  self.server.call(@app.add_comment, {
     workspace: self.registered(),
     target,
     text: body,
@@ -141,26 +141,30 @@ async fn Workspace::add_note(
 }
 
 ///|
-async fn Workspace::document_note(self : Workspace, body : String) -> Unit {
-  self.add_note(Document(path=self.proposal().to_string()), body) |> ignore
+async fn Workspace::document_comment(self : Workspace, body : String) -> Unit {
+  self.add_comment(Document(path=self.proposal().to_string()), body) |> ignore
 }
 
 ///|
 async fn Workspace::logs(self : Workspace) -> (Bytes, Bytes) {
-  let notes = @fs.read_file(self.at(@app.TreePath(notes_log))).binary()
+  let comments = @fs.read_file(self.at(@app.TreePath(comments_log))).binary()
   let bindings = @fs.read_file(self.at(@app.TreePath(binding_log))).binary()
-  (notes, bindings)
+  (comments, bindings)
 }
 
 ///|
-fn Workspace::listed(self : Workspace) -> @app.WorkspaceNotes raise {
-  guard self.listed is Some(notes) else { fail("The notes were not listed") }
-  notes
+fn Workspace::listed(self : Workspace) -> @app.WorkspaceComments raise {
+  guard self.listed is Some(comments) else {
+    fail("The comments were not listed")
+  }
+  comments
 }
 
 ///|
-fn only_thread(notes : @app.WorkspaceNotes) -> @app.WireNoteThread raise {
-  let threads = notes.threads().iter().collect()
+fn only_thread(
+  comments : @app.WorkspaceComments,
+) -> @app.WireCommentThread raise {
+  let threads = comments.threads().iter().collect()
   guard threads is [thread] else { fail("Expected one thread") }
   thread
 }

@@ -1594,14 +1594,14 @@ test "law: Source view line and UTF-16 column points round-trip to code point ra
 
 ///|
 #derive(Debug)
-priv struct NoteRangeCase {
+priv struct CommentRangeCase {
   words : Array[UInt32]
   from : UInt32
   span : UInt32
 }
 
 ///|
-impl @quickcheck.Arbitrary for NoteRangeCase with fn arbitrary(size, state) {
+impl @quickcheck.Arbitrary for CommentRangeCase with fn arbitrary(size, state) {
   let (words, from, span) : (Array[UInt32], UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
     size, state,
   )
@@ -1609,7 +1609,7 @@ impl @quickcheck.Arbitrary for NoteRangeCase with fn arbitrary(size, state) {
 }
 
 ///|
-impl @shrink.Shrink for NoteRangeCase with fn shrink(self) {
+impl @shrink.Shrink for CommentRangeCase with fn shrink(self) {
   @shrink.Shrink::shrink(self.span).map(span => {
     ..self,
     span: span % 40U + 1U,
@@ -1619,16 +1619,16 @@ impl @shrink.Shrink for NoteRangeCase with fn shrink(self) {
 ///|
 /// A text with repeated words, a line break and a character outside the BMP,
 /// so that a quote can occur more than once.
-fn note_law_text(words : Array[UInt32]) -> String {
+fn comment_law_text(words : Array[UInt32]) -> String {
   let parts = ["alpha", "beta", "🚀", "SHALL", "\n", "80"]
-  "# Notes\n" + words.map(word => parts[word.reinterpret_as_int()]).join(" ")
+  "# Comments\n" + words.map(word => parts[word.reinterpret_as_int()]).join(" ")
 }
 
 ///|
 test "law: a thread on the selectors of a range of a text has the place of that range" {
   @expect.for_all(
-    (case_ : NoteRangeCase) => {
-      let text = @text.document_text(note_law_text(case_.words))
+    (case_ : CommentRangeCase) => {
+      let text = @text.document_text(comment_law_text(case_.words))
       let length = text.length()
       let start = (case_.from % length.reinterpret_as_uint()).reinterpret_as_int()
       let reach = start + case_.span.reinterpret_as_int()
@@ -1636,8 +1636,10 @@ test "law: a thread on the selectors of a range of a text has the place of that 
       let range = @text.TextRange(start~, end~) catch { _ => return }
       let selectors = @text.select(text, range) catch { _ => return }
       let quote = selectors.quote()
-      let note_id = try! @app.NoteId("urn:mc:note:00000000000000000000000001")
-      let thread : @app.WireNoteThread = {
+      let comment_id = try! @app.CommentId(
+        "urn:mc:comment:00000000000000000000000001",
+      )
+      let thread : @app.WireCommentThread = {
         state: Open,
         range: Some({
           exact: quote.exact(),
@@ -1648,10 +1650,10 @@ test "law: a thread on the selectors of a range of a text has the place of that 
           .map(at => { start: at.start(), end: at.end(), }),
         }),
         root: {
-          id: note_id,
+          id: comment_id,
           by: "human:ana@example.org",
           at: "",
-          text: "A note",
+          text: "A comment",
         },
         replies: [],
       }
@@ -1676,15 +1678,15 @@ test "law: a thread on the selectors of a range of a text has the place of that 
 priv struct KeptLinesCase {
   total : UInt32
   marked : Array[UInt32]
-  add_note : UInt32?
+  add_comment : UInt32?
 }
 
 ///|
 impl @quickcheck.Arbitrary for KeptLinesCase with fn arbitrary(size, state) {
-  let (total, marked, add_note) : (UInt32, Array[UInt32], UInt32?) = @quickcheck.Arbitrary::arbitrary(
+  let (total, marked, add_comment) : (UInt32, Array[UInt32], UInt32?) = @quickcheck.Arbitrary::arbitrary(
     size, state,
   )
-  { total: total % 1200U + 1U, marked, add_note, }
+  { total: total % 1200U + 1U, marked, add_comment, }
 }
 
 ///|
@@ -1696,17 +1698,17 @@ impl @shrink.Shrink for KeptLinesCase with fn shrink(self) {
 }
 
 ///|
-test "law: the clamp of the Source view keeps the head, the tail, each marked line and the add-note line" {
+test "law: the clamp of the Source view keeps the head, the tail, each marked line and the add-comment line" {
   @expect.for_all(
     (case_ : KeptLinesCase) => {
       let total = case_.total.reinterpret_as_int()
       let marked = case_.marked.map(line => {
         (line % case_.total).reinterpret_as_int()
       })
-      let add_note = case_.add_note.map(line => {
+      let add_comment = case_.add_comment.map(line => {
         (line % case_.total).reinterpret_as_int()
       })
-      match @ui.source_kept_lines(total, marked, add_note) {
+      match @ui.source_kept_lines(total, marked, add_comment) {
         None => @expect.expect(total <= 501, label="short text").to_be_true()
         Some(kept) =>
           @expect.expect_all(s => {
@@ -1724,8 +1726,8 @@ test "law: the clamp of the Source view keeps the head, the tail, each marked li
             .to_be_true()
             s
             .expect(
-              add_note.map(line => kept[line]).unwrap_or(true),
-              label="add-note line",
+              add_comment.map(line => kept[line]).unwrap_or(true),
+              label="add-comment line",
             )
             .to_be_true()
           })
