@@ -49,6 +49,17 @@ priv struct App {
   dictionary_locks : Map[@app.WorkspaceId, @async.Mutex]
   /// Lock serializing configuration file read-modify-write calls.
   config_write_lock : @async.Mutex
+  /// Per-workspace locks: the server appends to the logs of the notes of one
+  /// workspace one command at a time.
+  notes_locks : Map[@app.WorkspaceId, @async.Mutex]
+  /// The last identifier of the one identifier source of the server, for all
+  /// workspaces. A command that writes notes first takes the largest
+  /// identifier of this value and of the logs that it reads.
+  mut last_id : @resource.Ulid?
+  /// The source of random bytes for identifiers.
+  random : (Int32) -> Bytes?
+  /// The limits of the search for moved documents.
+  search_limits : SearchLimits
   /// The list that is in the file. Only `App::save` changes it.
   mut projects : @core.ProjectList
   /// The states of the folders. Each folder in `projects` has a known state when
@@ -103,6 +114,8 @@ fn App::App(
   stop~ : () -> Unit,
   now~ : () -> @app.UnixMillis,
   diagnostic_now~ : (() -> @app.UnixMillis)? = None,
+  random~ : (Int32) -> Bytes? = @env.rand,
+  search_limits~ : SearchLimits = standard_search_limits,
 ) -> App {
   let diag_clock = match diagnostic_now {
     Some(clock) => clock
@@ -149,6 +162,10 @@ fn App::App(
     lock: @async.Mutex(),
     dictionary_locks: Map([]),
     config_write_lock: @async.Mutex(),
+    notes_locks: Map([]),
+    last_id: None,
+    random,
+    search_limits,
     projects,
     states,
     machine,
@@ -211,6 +228,11 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.add_dictionary_concept, App::add_dictionary_concept),
   on(@app.evaluate_workspace_sdlc, App::evaluate_workspace_sdlc),
   on(@app.save_workspace_workflow, App::save_workspace_workflow),
+  on(@app.list_workspace_notes, App::list_workspace_notes),
+  on(@app.read_document_text, App::read_document_text),
+  on(@app.add_note, App::add_note),
+  on(@app.set_thread_state, App::set_thread_state),
+  on(@app.attach_resource, App::attach_resource),
   on(@app.create_workspace, App::create_workspace),
   on(@app.rename_workspace, App::rename_workspace),
   on(@app.reset_workspace, App::reset_workspace),

@@ -10,7 +10,7 @@ import {
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub suberror StoreError {
+pub(all) suberror StoreError {
   ReadOnly(store~ : @resource.StoreId)
   StoreFailed(message~ : String)
 }
