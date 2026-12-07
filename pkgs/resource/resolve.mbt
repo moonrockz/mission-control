@@ -66,12 +66,16 @@ pub fn SearchResult::SearchResult(
 
 ///|
 /// What the shell found for the bindings: the state of the file at each bound
-/// path, the files that the relocators give for each bound path with their
+/// path, the files that the relocators give for each resource with their
 /// states, and the result of the search for moved files when the shell ran it.
+///
+/// The relocated files are by resource and not by path: a relocator takes the
+/// time of the last binding of the resource, so two resources at one path can
+/// have different files.
 #derive(Eq, Debug)
 pub struct BindingFacts {
   priv files : Map[WorkspacePath, FileState]
-  priv relocated : Map[WorkspacePath, ReadOnlyArray[(WorkspacePath, FileState)]]
+  priv relocated : Map[ResourceId, ReadOnlyArray[(WorkspacePath, FileState)]]
   priv search : SearchResult?
 }
 
@@ -82,16 +86,18 @@ pub extend BindingFacts with Eq::{equal, not_equal}
 pub extend BindingFacts with @debug.Debug::{to_repr}
 
 ///|
-/// Makes the facts. A bound path that `files` does not have is missing. The
-/// shell runs the search only when the file at a bound path is missing; with
-/// no search, a missing file has only the candidates of the relocators.
+/// Makes the facts. A bound path that `files` does not have is missing, and a
+/// resource that `relocated` does not have has no relocated files. The shell
+/// runs the search only when the file at a bound path is missing; with no
+/// search, a missing file has only the candidates of the relocators. The facts
+/// keep copies of the maps, so a later change of a map does not change them.
 pub fn BindingFacts::BindingFacts(
   files~ : Map[WorkspacePath, FileState],
-  relocated~ : Map[WorkspacePath, ReadOnlyArray[(WorkspacePath, FileState)]] = Map([],
+  relocated~ : Map[ResourceId, ReadOnlyArray[(WorkspacePath, FileState)]] = Map([],
   ),
   search? : SearchResult,
 ) -> BindingFacts {
-  { files, relocated, search, }
+  { files: files.copy(), relocated: relocated.copy(), search, }
 }
 
 ///|
@@ -201,11 +207,12 @@ pub extend Resolutions with Eq::{equal, not_equal}
 pub extend Resolutions with @debug.Debug::{to_repr}
 
 ///|
-/// The resolution of each resource of the binding log.
+/// The resolution of each resource of the binding log, as a new map: a change
+/// of the map does not change the resolutions.
 pub fn Resolutions::resolutions(
   self : Resolutions,
 ) -> Map[ResourceId, Resolution] {
-  self.resolutions
+  self.resolutions.copy()
 }
 
 ///|
@@ -261,9 +268,11 @@ fn sorted_paths(paths : Array[WorkspacePath]) -> ReadOnlyArray[WorkspacePath] {
 ///   detached with `L` and those files as candidates (a new file can have the
 ///   old path). Otherwise it is bound at `L` with the new fingerprint pending
 ///   (an edit).
-/// - The file at `L` is missing: the candidates are the files with `F` that the
-///   search found and the files of the relocators that exist and are at most
-///   2 MiB, without the excluded paths. Exactly one candidate of a complete
+/// - The file at `L` is missing: the candidates are the files with `F` and the
+///   extension of `L` that the search found and the files of the relocators
+///   that exist and are at most 2 MiB, without the excluded paths. The search
+///   of the shell reads the files of each missing extension together, so a file
+///   with another extension is never a move. Exactly one candidate of a complete
 ///   search is a move: bound there, repair pending. Otherwise the resource is
 ///   detached with the candidates, and an incomplete search adds a problem.
 ///
@@ -282,9 +291,8 @@ pub fn resolve_bindings(
     let last = binding.last.path()
     let logged = binding.last.fingerprint
     let excluded = binding.excluded
-    let relocated = facts.relocated
-      .get(last)
-      .unwrap_or([])
+    let relocated_files = facts.relocated.get(resource).unwrap_or([])
+    let relocated = relocated_files
       .iter()
       .filter(file => file.1 is Present(_) && !excluded.contains(file.0))
       .map(file => file.0)
@@ -313,8 +321,11 @@ pub fn resolve_bindings(
         let found : Map[WorkspacePath, @text.Fingerprint] = Map([])
         let complete = match facts.search {
           Some(search) => {
+            let extension = last.extension()
             for file in search.files {
-              if file.1 == logged && !excluded.contains(file.0) {
+              if file.1 == logged &&
+                file.0.extension() == extension &&
+                !excluded.contains(file.0) {
                 found[file.0] = file.1
               }
             }
@@ -322,7 +333,7 @@ pub fn resolve_bindings(
           }
           None => true
         }
-        for file in facts.relocated.get(last).unwrap_or([]) {
+        for file in relocated_files {
           if file.1 is Present(fingerprint) && !excluded.contains(file.0) {
             found[file.0] = fingerprint
           }

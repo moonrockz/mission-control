@@ -1434,3 +1434,151 @@ async test "two resources on one document show all notes, and a new note uses th
     assert_eq(target.to_text(), small)
   })
 }
+
+///|
+async test "two resources at one path each use the time of their own binding for the archive" {
+  with_notes(async fn(notes) {
+    let logged = fingerprint_of(proposal_text)
+    let older = "urn:mc:res:01jf2k00000000000000000001"
+    let newer = "urn:mc:res:01jf2m00000000000000000009"
+    notes.write(
+      ".mission-control/resources.jsonl",
+      binding_line(
+        "urn:mc:event:01jf2p00000000000000000001",
+        older,
+        proposal_path,
+        logged,
+        at="2026-12-06T14:03:11.250Z",
+      ) +
+      "\n" +
+      binding_line(
+        "urn:mc:event:01jf2p00000000000000000002",
+        newer,
+        proposal_path,
+        logged,
+        at="2027-01-10T09:00:00.000Z",
+      ) +
+      "\n",
+    )
+    notes.write(
+      ".mission-control/notes.jsonl",
+      note_line(
+        "urn:mc:event:01jf2q00000000000000000001", "urn:mc:note:01jf2q00000000000000000003",
+        older, "On the older binding",
+      ) +
+      "\n" +
+      note_line(
+        "urn:mc:event:01jf2q00000000000000000002", "urn:mc:note:01jf2q00000000000000000004",
+        newer, "On the newer binding",
+      ) +
+      "\n",
+    )
+    // The archive of 2026-12-06 can hold the document of the older binding,
+    // and it is more than one day before the newer binding.
+    write_below(notes.root, archived_path, proposal_text)
+    notes.write(proposal_path, "# Add thing again\n")
+    let reply = notes.list()
+    assert_eq(document_paths(reply), [proposal_path])
+    assert_eq(reply.detached.length(), 1)
+    assert_eq(reply.detached[0].resource.to_string(), older)
+  })
+}
+
+///|
+async test "the search reads the names of a folder in lexical order" {
+  with_notes(
+    async fn(notes) {
+      notes.write("docs/guide.md", "# Guide\n")
+      notes.add(document("docs/guide.md"), "Note") |> ignore
+      @fs.remove(notes.at("docs/guide.md"))
+      // `z.md` is shorter than `aa.md`, and sorts after it.
+      notes.write("z.md", "# Guide\n")
+      notes.write("aa.md", "# Guide\n")
+      let reply = notes.list()
+      assert_eq(reply.detached.length(), 1)
+      assert_eq(reply.detached[0].candidates.iter().collect(), ["aa.md"])
+    },
+    limits={ levels: 32, folders: 8192, files: 1, },
+  )
+}
+
+///|
+async test "a write that would make a log larger than 16 MiB is refused and changes nothing" {
+  let limit = log_read_limit.to_int()
+  // A log that ends 10 bytes below the limit, so a reader still reads it.
+  let near_limit = (head : String) => {
+    head + " ".repeat(limit - head.length() - 11) + "\n"
+  }
+  // The note log.
+  with_notes(async fn(notes) {
+    notes.write(proposal_path, proposal_text)
+    notes.write(".mission-control/notes.jsonl", near_limit(""))
+    let before = notes.snapshot()
+    let request : @app.AddNote = {
+      workspace: notes.workspace,
+      target: document(proposal_path),
+      text: "Note",
+    }
+    let refusal = notes.refusal(@app.add_note, request)
+    assert_true(refusal.contains("notes.jsonl"))
+    assert_true(refusal.contains("16 MiB"))
+    assert_eq(notes.snapshot(), before)
+  })
+  // The binding log.
+  with_notes(async fn(notes) {
+    notes.write("a.md", "# A\n")
+    notes.write("b.md", "# B\n")
+    notes.write(
+      ".mission-control/resources.jsonl",
+      near_limit(
+        binding_line(
+          "urn:mc:event:01jf2m00000000000000000001",
+          "urn:mc:res:01jf2k00000000000000000001",
+          "a.md",
+          fingerprint_of("# A\n"),
+        ) +
+        "\n",
+      ),
+    )
+    let before = notes.snapshot()
+    let request : @app.AddNote = {
+      workspace: notes.workspace,
+      target: document("b.md"),
+      text: "Note",
+    }
+    let refusal = notes.refusal(@app.add_note, request)
+    assert_true(refusal.contains("resources.jsonl"))
+    assert_true(refusal.contains("16 MiB"))
+    assert_eq(notes.snapshot(), before)
+  })
+}
+
+///|
+async test "identifiers start after the largest identifier of a losing duplicate record" {
+  with_notes(async fn(notes) {
+    // The clock is at 1970, so only the logs give the order.
+    notes.clock.val = 1000L
+    let resource = "urn:mc:res:01jf2k00000000000000000001"
+    let event = "urn:mc:event:01jf2m00000000000000000001"
+    let root = "urn:mc:note:01jf2m00000000000000000003"
+    let larger = "urn:mc:note:01jf2z00000000000000000003"
+    // Two records with one event identifier. The line with the larger note
+    // identifier sorts later, so the reader drops it.
+    notes.write(
+      ".mission-control/notes.jsonl",
+      note_line(event, root, resource, "Kept") +
+      "\n" +
+      note_line(event, larger, resource, "Dropped") +
+      "\n",
+    )
+    notes.add(Reply(note=@app.NoteId(root)), "A reply") |> ignore
+    let dropped = @resource.NoteId(larger).ulid()
+    let added = notes
+      .note_events()
+      .filter(found => found.event_id().to_text() != event)
+    assert_eq(added.length(), 1)
+    guard added[0] is NoteAdded(envelope, note) else { fail("not a note") }
+    assert_true(envelope.event().ulid() > dropped)
+    assert_true(note.id().ulid() > dropped)
+  })
+}

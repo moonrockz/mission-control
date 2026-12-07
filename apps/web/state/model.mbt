@@ -4467,7 +4467,9 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           ..model,
           notes: model.notes.with_text(
             key,
-            TextReady(@text.document_text(reply.text)),
+            // The server already made the text of the document: a second
+            // change would turn its `CR LF` into `LF` and move the offsets.
+            TextReady(@text.DocumentText::of_document_text(reply.text)),
           ),
         },
         [],

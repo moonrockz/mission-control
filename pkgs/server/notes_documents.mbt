@@ -214,13 +214,13 @@ async fn search_moved(
     }
     folders += 1
     guard machine_path_of(root, folder) is Some(folder_path) else { continue }
-    let names = @fs.readdir(
-      folder_path.to_string(),
-      include_hidden=true,
-      sort=true,
-    ) catch {
+    let names = @fs.readdir(folder_path.to_string(), include_hidden=true) catch {
       _ => continue
     }
+    // The order of the text, not the order of `String::compare`, which puts
+    // a shorter name first: with `z.md` before `aa.md`, a limit would keep a
+    // different file.
+    names.sort_by((a, b) => a.lexical_compare(b))
     let below : Array[(String, Int32)] = []
     for name in names {
       let text = if folder.is_empty() { name } else { folder + "/" + name }
@@ -271,8 +271,11 @@ async fn search_moved(
 
 ///|
 /// What the shell found for the bindings of a workspace: the state of the file
-/// at each bound path, the files that the relocators give, and the result of
-/// the search when the file at a bound path is missing.
+/// at each bound path, the files that the relocators give for each resource,
+/// and the result of the search when the file at a bound path is missing.
+///
+/// A relocator takes the time of the last binding of the resource, so its files
+/// are by resource. The states of the files are read one time for each path.
 async fn binding_facts(
   paths : NotesPaths,
   listings : Listings,
@@ -282,8 +285,8 @@ async fn binding_facts(
 ) -> @resource.BindingFacts noraise {
   let files : Map[@resource.WorkspacePath, @resource.FileState] = Map([])
   let relocated : Map[
-    @resource.WorkspacePath,
-    Array[(@resource.WorkspacePath, @resource.FileState)],
+    @resource.ResourceId,
+    ReadOnlyArray[(@resource.WorkspacePath, @resource.FileState)],
   ] = Map([])
   let states : Map[@resource.WorkspacePath, @resource.FileState] = Map([])
   let state_of = async fn(
@@ -299,7 +302,7 @@ async fn binding_facts(
     }
   }
   let missing_extensions : Array[String] = []
-  for _, current in bindings {
+  for resource, current in bindings {
     let binding = current.last()
     let path = binding.path()
     let state = state_of(path)
@@ -316,7 +319,7 @@ async fn binding_facts(
       }
       Present(_) => ()
     }
-    let found = relocated.get(path).unwrap_or([])
+    let found : Array[(@resource.WorkspacePath, @resource.FileState)] = []
     for relocator in relocators {
       let listed : Map[@resource.WorkspacePath, ReadOnlyArray[String]] = Map([])
       for folder in relocator.folders_to_list(path) {
@@ -331,19 +334,12 @@ async fn binding_facts(
         }
       }
     }
-    relocated[path] = found
-  }
-  let frozen : Map[
-    @resource.WorkspacePath,
-    ReadOnlyArray[(@resource.WorkspacePath, @resource.FileState)],
-  ] = Map([])
-  for path, found in relocated {
-    frozen[path] = ReadOnlyArray::from_array(found)
+    relocated[resource] = ReadOnlyArray::from_array(found)
   }
   if @resource.needs_search(bindings, files) {
     let search = search_moved(paths.root, missing_extensions, limits~)
-    @resource.BindingFacts(files~, relocated=frozen, search~)
+    @resource.BindingFacts(files~, relocated~, search~)
   } else {
-    @resource.BindingFacts(files~, relocated=frozen)
+    @resource.BindingFacts(files~, relocated~)
   }
 }

@@ -275,3 +275,35 @@ test "the add-note control shows only with a selection and a handler, at the end
   // A range that ends at the start of a line puts the control on the line before.
   assert_eq(add_note_line(text, range_of(0, 6)), Some(0))
 }
+
+///|
+test "a mark on a line break alone has an empty end-of-line segment and a focusable marker" {
+  let text = @text.document_text("ab\n\ncd")
+  let id = SourceMarkId("eol")
+  // Only the line break after "ab".
+  let only_break = source_mark_segments(text, [
+    SourceMark(id~, range=range_of(2, 3)),
+  ])
+  assert_eq(
+    only_break.get(0),
+    Some([{ id, selected: false, start: 2, end: 2, }]),
+  )
+  assert_eq(only_break.get(1), None)
+  // The empty line inside a range has a marker for its line break.
+  let across = source_mark_segments(text, [
+    SourceMark(id~, range=range_of(1, 5)),
+  ])
+  assert_eq(across.get(0), Some([{ id, selected: false, start: 1, end: 2, }]))
+  assert_eq(across.get(1), Some([{ id, selected: false, start: 0, end: 0, }]))
+  assert_eq(across.get(2), Some([{ id, selected: false, start: 0, end: 1, }]))
+  let html = view_html(text, marks=[SourceMark(id~, range=range_of(2, 3))])
+  assert_eq(count_of(html, "data-mark-id=\"eol\""), 1)
+  assert_eq(count_of(html, "role=\"button\""), 1)
+  // The marker has no text node, so the selection reader counts no column
+  // for it, and the text of the line stays "ab".
+  assert_true(html.contains("mc-source-mark mc-source-mark-eol"))
+  let at = html.find("mc-source-mark-eol").unwrap()
+  let rest = html[at:]
+  let close = rest.find(">").unwrap()
+  assert_true(rest[close + 1:].has_prefix("</mark>"))
+}
