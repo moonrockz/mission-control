@@ -12,6 +12,7 @@ fn view_html(
   marks~ : ReadOnlyArray[SourceMark] = [],
   selection? : @text.TextRange,
   on_add_comment? : (@text.TextRange) -> @cmd.Cmd,
+  composer? : (@text.TextRange, @html.Html),
 ) -> String {
   source_view(
     text,
@@ -24,6 +25,7 @@ fn view_html(
     marks~,
     selection?,
     on_add_comment?,
+    composer?,
   ).render_to_string()
 }
 
@@ -306,4 +308,56 @@ test "a mark on a line break alone has an empty end-of-line segment and a focusa
   let rest = html[at:]
   let close = rest.find(">").unwrap()
   assert_true(rest[close + 1:].has_prefix("</mark>"))
+}
+
+///|
+test "the composer row stands below the last line of its range and is not a source line" {
+  let text = @text.document_text("first\nsecond\nthird\nfourth")
+  let form = @html.p("composer form")
+  let html = view_html(
+    text,
+    selection=range_of(14, 17),
+    on_add_comment=_ => @cmd.none,
+    composer=(range_of(2, 12), form),
+  )
+  guard html.find("data-line=\"1\"") is Some(second_at) &&
+    html.find("mc-source-composer-row") is Some(row_at) &&
+    html.find("data-line=\"2\"") is Some(third_at) else {
+    fail("the composer row or a line is missing")
+  }
+  assert_true(second_at < row_at && row_at < third_at)
+  assert_true(html.contains("composer form"))
+  // The row has no line index and is not a line of the selection reader.
+  guard html[row_at:].find("</div>") is Some(row_length) else {
+    fail("the composer row has no end")
+  }
+  let row = html[row_at:row_at + row_length].to_owned()
+  assert_false(row.contains("data-line"))
+  assert_false(row.contains("moonbit-line"))
+  // The add-comment control of a new selection stays, on its own line.
+  assert_eq(count_of(html, "class=\"mc-source-add-comment\""), 1)
+  // The lines keep their indexes: the row adds no line.
+  assert_eq(count_of(html, "data-line="), 4)
+}
+
+///|
+test "the clamp of a long text keeps the line of the composer" {
+  let source = Array::makei(620, i => "- line \{i}").join("\n")
+  let text = @text.document_text(source)
+  // The text is ASCII, so the code point of the start of line 450 is the sum
+  // of the lengths of the lines before it and of their line breaks.
+  let mut start = 0
+  for index in 0..<450 {
+    start += "- line \{index}".length() + 1
+  }
+  let html = view_html(
+    text,
+    composer=(range_of(start, start + 4), @html.p("composer form")),
+  )
+  assert_true(html.contains("data-line=\"450\""))
+  assert_true(html.contains("composer form"))
+  assert_eq(
+    source_kept_lines(620, [], Some(450)).map(flags => flags[450]),
+    Some(true),
+  )
 }

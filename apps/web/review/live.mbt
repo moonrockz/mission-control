@@ -315,7 +315,11 @@ fn live_main_specs_review(
         )
         @html.div(class="mc-spec-sheet", [
           @html.fragment(before_cards),
-          render_structured_spec_requirements(doc.requirements, is_delta=false),
+          render_structured_spec_requirements(
+            doc.requirements,
+            is_delta=false,
+            card_comments?=review_card_comments(model, emit),
+          ),
           @html.fragment(after_cards),
         ])
       } else {
@@ -817,7 +821,11 @@ pub fn live_view(
         )
         @html.div(class="mc-spec-sheet", [
           @html.fragment(before_cards),
-          render_structured_spec_requirements(doc.requirements, is_delta=true),
+          render_structured_spec_requirements(
+            doc.requirements,
+            is_delta=true,
+            card_comments?=review_card_comments(model, emit),
+          ),
           @html.fragment(after_cards),
         ])
       } else if !doc.tasks.is_empty() {

@@ -257,14 +257,13 @@ pub fn start_server_call(
         error => send(@state.DocumentTextFailed(key, failure_text(error))),
       )
     }
-    AddComment(req) => {
+    AddComment(req, write) => {
       let ws = req.workspace.workspace
-      let write = @state.CommentWrite::of_add_comment(req)
       client.invoke_with_callbacks(
         @app.add_comment,
         req,
         comments => send(@state.CommentsWritten(ws, write, comments)),
-        error => send(@state.CommentWriteFailed(ws, failure_text(error))),
+        error => send(@state.CommentWriteFailed(ws, write, failure_text(error))),
       )
     }
     SetThreadState(req) => {
@@ -273,7 +272,11 @@ pub fn start_server_call(
         @app.set_thread_state,
         req,
         comments => send(@state.CommentsWritten(ws, ThreadStateWrite, comments)),
-        error => send(@state.CommentWriteFailed(ws, failure_text(error))),
+        error => {
+          send(
+            @state.CommentWriteFailed(ws, ThreadStateWrite, failure_text(error)),
+          )
+        },
       )
     }
     AttachResource(req) => {
@@ -282,7 +285,9 @@ pub fn start_server_call(
         @app.attach_resource,
         req,
         comments => send(@state.CommentsWritten(ws, AttachWrite, comments)),
-        error => send(@state.CommentWriteFailed(ws, failure_text(error))),
+        error => {
+          send(@state.CommentWriteFailed(ws, AttachWrite, failure_text(error)))
+        },
       )
     }
     ConvertNotesLog(req) => {
@@ -291,7 +296,9 @@ pub fn start_server_call(
         @app.convert_notes_log,
         req,
         comments => send(@state.CommentsWritten(ws, ConvertWrite, comments)),
-        error => send(@state.CommentWriteFailed(ws, failure_text(error))),
+        error => {
+          send(@state.CommentWriteFailed(ws, ConvertWrite, failure_text(error)))
+        },
       )
     }
     Stop =>

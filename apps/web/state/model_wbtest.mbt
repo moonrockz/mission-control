@@ -358,18 +358,17 @@ fn TestApp::record_call(
         failure: msg => send(DocumentTextFailed(key, msg)),
       })
     }
-    AddComment(req) => {
+    AddComment(req, write) => {
       let ws = req.workspace.workspace
-      let write = CommentWrite::of_add_comment(req)
       self.calls.push({
         route: @app.wire_name("add_comment"),
         request: req.to_json().stringify(),
         success: raw => {
           decode_or_fail(raw, v => send(CommentsWritten(ws, write, v)), msg => {
-            send(CommentWriteFailed(ws, msg))
+            send(CommentWriteFailed(ws, write, msg))
           })
         },
-        failure: msg => send(CommentWriteFailed(ws, msg)),
+        failure: msg => send(CommentWriteFailed(ws, write, msg)),
       })
     }
     SetThreadState(req) => {
@@ -381,10 +380,10 @@ fn TestApp::record_call(
           decode_or_fail(
             raw,
             v => send(CommentsWritten(ws, ThreadStateWrite, v)),
-            msg => send(CommentWriteFailed(ws, msg)),
+            msg => send(CommentWriteFailed(ws, ThreadStateWrite, msg)),
           )
         },
-        failure: msg => send(CommentWriteFailed(ws, msg)),
+        failure: msg => send(CommentWriteFailed(ws, ThreadStateWrite, msg)),
       })
     }
     AttachResource(req) => {
@@ -394,10 +393,10 @@ fn TestApp::record_call(
         request: req.to_json().stringify(),
         success: raw => {
           decode_or_fail(raw, v => send(CommentsWritten(ws, AttachWrite, v)), msg => {
-            send(CommentWriteFailed(ws, msg))
+            send(CommentWriteFailed(ws, AttachWrite, msg))
           })
         },
-        failure: msg => send(CommentWriteFailed(ws, msg)),
+        failure: msg => send(CommentWriteFailed(ws, AttachWrite, msg)),
       })
     }
     ConvertNotesLog(req) => {
@@ -407,10 +406,10 @@ fn TestApp::record_call(
         request: req.to_json().stringify(),
         success: raw => {
           decode_or_fail(raw, v => send(CommentsWritten(ws, ConvertWrite, v)), msg => {
-            send(CommentWriteFailed(ws, msg))
+            send(CommentWriteFailed(ws, ConvertWrite, msg))
           })
         },
-        failure: msg => send(CommentWriteFailed(ws, msg)),
+        failure: msg => send(CommentWriteFailed(ws, ConvertWrite, msg)),
       })
     }
     Stop =>

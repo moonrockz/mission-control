@@ -301,12 +301,20 @@ test "a selection in Source mode adds a comment with a Range target in code poin
   assert_eq((range.start(), range.end()), (19, 39))
   view.send(CommentActionTaken(RangeCommentStarted(range)))
   assert_eq(
-    view.take_page().contains(FocusElementId(@ui.comment_draft_id)),
+    view.take_page().contains(FocusElementId(@ui.composer_input_id)),
     true,
   )
-  assert_eq(ready_panel(view.model).range_quote, Some("SHALL be at least 80"))
-  view.send(CommentActionTaken(NewCommentTyped("Is this floor too strict?")))
-  view.send(CommentActionTaken(NewCommentSubmitted))
+  // The composer opens in the document, and the inspector keeps its tab.
+  assert_eq(view.model.comments.drafts.composer, RangeComposer)
+  assert_eq(view.model.inspector_panel_id(), None)
+  assert_eq(
+    view.model.range_composer().map(composer => composer.1.quote),
+    Some(Some("SHALL be at least 80")),
+  )
+  view.send(CommentActionTaken(RangeCommentTyped("Is this floor too strict?")))
+  // The text of the range composer is not the text of the document form.
+  assert_eq(ready_panel(view.model).draft, "")
+  view.send(CommentActionTaken(RangeCommentSubmitted))
   let request = view.request("add_comment")
   let expected : @app.AddComment = {
     workspace: { project: id(1), workspace, },
@@ -325,8 +333,9 @@ test "a selection in Source mode adds a comment with a Range target in code poin
     sample_comments(workspace, [range_thread(1, "SHALL be at least 80")]),
   )
   let panel = ready_panel(view.model)
-  assert_eq(panel.draft, "")
-  assert_eq(panel.range_quote, None)
+  assert_eq(view.model.comments.drafts.range, None)
+  assert_eq(view.model.comments.drafts.composer, NoComposer)
+  assert_eq(view.model.range_composer(), None)
   assert_eq(panel.writing, false)
   assert_eq(panel.threads.length(), 1)
 }
@@ -761,4 +770,209 @@ test "thread_place does not anchor a quote that breaks a rule" {
     TextChanged,
   )
   assert_eq(thread_place(None, thread), QuoteOnly)
+}
+
+///|
+/// The text of the card composer of the open document, or `None` when it is
+/// closed.
+fn card_text(model : Model) -> String? {
+  model.card_composer().map(composer => composer.1.text)
+}
+
+///|
+/// Opens the composer of the card `card`, types `text` and sends it.
+fn TestView::send_card_comment(
+  self : TestView,
+  card : String,
+  text : String,
+) -> Unit {
+  self.send(CommentActionTaken(CardComposerOpened(card)))
+  self.send(CommentActionTaken(NewCommentTyped(text)))
+  self.send(CommentActionTaken(NewCommentSubmitted))
+}
+
+///|
+test "a card composer moves with its text, and only one composer is open" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  view.send(CommentActionTaken(CardComposerOpened("section-0")))
+  assert_true(view.take_page().contains(FocusElementId(@ui.composer_input_id)))
+  view.send(CommentActionTaken(NewCommentTyped("Is this step still needed?")))
+  view.send(CommentActionTaken(CardComposerOpened("section-1")))
+  assert_eq(
+    view.model.card_composer().map(composer => composer.0),
+    Some("section-1"),
+  )
+  assert_eq(card_text(view.model), Some("Is this step still needed?"))
+  // The card text is also the text of the form of the Comments tab.
+  assert_eq(ready_panel(view.model).draft, "Is this step still needed?")
+  // The range composer closes the card composer, and each keeps its draft.
+  let range = @text.TextRange(start=19, end=39)
+  view.send(CommentActionTaken(RangeCommentStarted(range)))
+  view.send(CommentActionTaken(RangeCommentTyped("Too strict?")))
+  assert_eq(view.model.card_composer(), None)
+  assert_eq(view.model.comments.drafts.composer, RangeComposer)
+  view.send(CommentActionTaken(CardComposerOpened("section-0")))
+  assert_eq(view.model.range_composer(), None)
+  assert_eq(card_text(view.model), Some("Is this step still needed?"))
+  assert_eq(
+    view.model.comments.drafts.range.map(draft => draft.text),
+    Some("Too strict?"),
+  )
+}
+
+///|
+test "Cancel closes the composer, clears its text and calls no command" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  view.send(CommentActionTaken(CardComposerOpened("section-0")))
+  view.send(CommentActionTaken(NewCommentTyped("Needs a diagram.")))
+  view.send(CommentActionTaken(ComposerCancelled))
+  assert_eq(view.model.card_composer(), None)
+  assert_eq(ready_panel(view.model).draft, "")
+  let range = @text.TextRange(start=19, end=39)
+  view.send(CommentActionTaken(RangeCommentStarted(range)))
+  view.send(CommentActionTaken(RangeCommentTyped("Too strict?")))
+  view.send(CommentActionTaken(ComposerCancelled))
+  assert_eq(view.model.range_composer(), None)
+  assert_eq(view.model.comments.drafts.range, None)
+  assert_eq(view.waiting().contains(@app.wire_name("add_comment")), false)
+}
+
+///|
+test "a reply keeps a card draft that was cancelled and typed again with the same text" {
+  let (view, workspace) = comments_view()
+  view.reply_text(proposal_text)
+  view.send_card_comment("section-0", "Is this step still needed?")
+  view.send(CommentActionTaken(ComposerCancelled))
+  view.send(CommentActionTaken(CardComposerOpened("section-0")))
+  view.send(CommentActionTaken(NewCommentTyped("Is this step still needed?")))
+  view.reply(
+    "add_comment",
+    sample_comments(workspace, [range_thread(1, "SHALL be at least 80")]),
+  )
+  assert_eq(card_text(view.model), Some("Is this step still needed?"))
+}
+
+///|
+test "a reply keeps a card draft that changed only in white space" {
+  let (view, workspace) = comments_view()
+  view.reply_text(proposal_text)
+  view.send_card_comment("section-0", "Needs a diagram.")
+  view.send(CommentActionTaken(NewCommentTyped("Needs a diagram. ")))
+  view.reply(
+    "add_comment",
+    sample_comments(workspace, [range_thread(1, "SHALL be at least 80")]),
+  )
+  assert_eq(card_text(view.model), Some("Needs a diagram. "))
+}
+
+///|
+test "a reply of a card comment closes its composer and clears its text" {
+  let (view, workspace) = comments_view()
+  view.reply_text(proposal_text)
+  view.send_card_comment("section-0", "Needs a diagram.")
+  let expected : @app.AddComment = {
+    workspace: { project: id(1), workspace, },
+    target: Document(path=proposal_path),
+    text: "Needs a diagram.",
+  }
+  assert_eq(view.request("add_comment"), expected.to_json())
+  view.reply(
+    "add_comment",
+    sample_comments(workspace, [range_thread(1, "SHALL be at least 80")]),
+  )
+  assert_eq(view.model.card_composer(), None)
+  assert_eq(ready_panel(view.model).draft, "")
+}
+
+///|
+test "the reply of a range comment does not close a card composer" {
+  let (view, workspace) = comments_view()
+  view.reply_text(proposal_text)
+  let range = @text.TextRange(start=19, end=39)
+  view.send(CommentActionTaken(RangeCommentStarted(range)))
+  view.send(CommentActionTaken(RangeCommentTyped("Is this floor too strict?")))
+  view.send(CommentActionTaken(RangeCommentSubmitted))
+  view.send(CommentActionTaken(CardComposerOpened("section-0")))
+  view.send(CommentActionTaken(NewCommentTyped("And a table.")))
+  view.reply(
+    "add_comment",
+    sample_comments(workspace, [range_thread(1, "SHALL be at least 80")]),
+  )
+  assert_eq(card_text(view.model), Some("And a table."))
+  // The range draft had the sent revision, so the reply cleared it.
+  assert_eq(view.model.comments.drafts.range, None)
+}
+
+///|
+test "a refused range comment keeps the composer open with its text and the message" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  let range = @text.TextRange(start=19, end=39)
+  view.send(CommentActionTaken(RangeCommentStarted(range)))
+  view.send(CommentActionTaken(RangeCommentTyped("Is this floor too strict?")))
+  view.send(CommentActionTaken(RangeCommentSubmitted))
+  view.refuse("add_comment", "The text at the range changed.")
+  guard view.model.range_composer() is Some((_, composer)) else {
+    fail("the range composer closed")
+  }
+  assert_eq(composer.text, "Is this floor too strict?")
+  assert_eq(
+    composer.error,
+    Some("The server did not save the change: The text at the range changed."),
+  )
+  assert_eq(ready_panel(view.model).error, None)
+}
+
+///|
+test "a refusal after Cancel shows in the Comments tab and opens no composer" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  view.send_card_comment("section-0", "Needs a diagram.")
+  view.send(CommentActionTaken(ComposerCancelled))
+  view.refuse("add_comment", "The document changed.")
+  assert_eq(view.model.comments.drafts.composer, NoComposer)
+  assert_eq(view.model.comments.drafts.composer_error, None)
+  assert_eq(
+    ready_panel(view.model).error,
+    Some("The server did not save the change: The document changed."),
+  )
+}
+
+///|
+test "a refusal after a move to another card shows in the Comments tab" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  view.send_card_comment("section-0", "Needs a diagram.")
+  view.send(CommentActionTaken(CardComposerOpened("section-1")))
+  view.refuse("add_comment", "The document changed.")
+  guard view.model.card_composer() is Some((card, composer)) else {
+    fail("the card composer closed")
+  }
+  assert_eq(card, "section-1")
+  assert_eq(composer.error, None)
+  assert_eq(composer.text, "Needs a diagram.")
+  assert_eq(
+    ready_panel(view.model).error,
+    Some("The server did not save the change: The document changed."),
+  )
+}
+
+///|
+test "a refusal after a switch of document shows in the Comments tab" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  view.send_card_comment("section-0", "Needs a diagram.")
+  view.send(LiveSpecOpened(0))
+  guard view.model.open_comment_document() is Some(WorkspaceDocument(key)) else {
+    fail("no open document")
+  }
+  assert_eq(key.path, "openspec/specs/contracts/commands/spec.md")
+  view.refuse("add_comment", "The document changed.")
+  assert_eq(view.model.comments.drafts.composer_error, None)
+  assert_eq(
+    ready_panel(view.model).error,
+    Some("The server did not save the change: The document changed."),
+  )
 }

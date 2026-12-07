@@ -545,10 +545,33 @@ pub fn CommentDocumentLink::not_equal(Self, Self) -> Bool
 pub fn CommentDocumentLink::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CommentDrafts {
+  document : String
+  document_revision : Int32
+  range : CommentRangeDraft?
+  composer : InlineComposer
+  composer_error : String?
+  revisions : Int32
+}
+pub fn CommentDrafts::after_written(Self, SentThread) -> Self
+pub fn CommentDrafts::cancelled(Self) -> Self
+pub fn CommentDrafts::card_opened(Self, CommentDocKey, String) -> Self
+pub fn CommentDrafts::document_typed(Self, String) -> Self
+pub fn CommentDrafts::equal(Self, Self) -> Bool
+pub fn CommentDrafts::initial() -> Self
+pub fn CommentDrafts::not_equal(Self, Self) -> Bool
+pub fn CommentDrafts::range_opened(Self, CommentDocKey, @text.TextRange, String) -> Self
+pub fn CommentDrafts::range_typed(Self, String) -> Self
+pub fn CommentDrafts::refusal_in_composer(Self, SentThread, open~ : CommentDocKey?) -> Bool
+pub fn CommentDrafts::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CommentRangeDraft {
   key : CommentDocKey
   range : @text.TextRange
   exact : String
+  text : String
+  revision : Int32
 }
 pub fn CommentRangeDraft::equal(Self, Self) -> Bool
 pub fn CommentRangeDraft::not_equal(Self, Self) -> Bool
@@ -556,7 +579,7 @@ pub fn CommentRangeDraft::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CommentWrite {
-  NewThreadWrite(String)
+  NewThreadWrite(SentThread)
   ReplyWrite(@app.CommentId, String)
   ThreadStateWrite
   AttachWrite
@@ -564,7 +587,6 @@ pub(all) enum CommentWrite {
 }
 pub fn CommentWrite::equal(Self, Self) -> Bool
 pub fn CommentWrite::not_equal(Self, Self) -> Bool
-pub fn CommentWrite::of_add_comment(@app.AddComment) -> Self
 pub fn CommentWrite::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -582,8 +604,7 @@ pub fn CommentsLoad::to_repr(Self) -> @debug.Repr
 pub struct CommentsState {
   loads : ReadOnlyArray[(@app.WorkspaceId, CommentsLoad)]
   texts : ReadOnlyArray[(CommentDocKey, DocumentTextLoad)]
-  draft : String
-  draft_range : CommentRangeDraft?
+  drafts : CommentDrafts
   selection : (CommentDocKey, @text.TextRange)?
   reply_drafts : ReadOnlyArray[(@app.CommentId, String)]
   focused : @app.CommentId?
@@ -1099,6 +1120,16 @@ pub fn GraphAccess::not_equal(Self, Self) -> Bool
 pub fn GraphAccess::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum InlineComposer {
+  NoComposer
+  RangeComposer
+  CardComposer(CommentDocKey, String)
+}
+pub fn InlineComposer::equal(Self, Self) -> Bool
+pub fn InlineComposer::not_equal(Self, Self) -> Bool
+pub fn InlineComposer::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum InspectorDock {
   Floating
   Pinned
@@ -1469,6 +1500,7 @@ pub fn Model::active_workspace_ref(Self) -> @app.WorkspaceRef?
 pub fn Model::active_workspace_value(Self) -> @app.Workspace?
 pub fn Model::brand_emblem(Self) -> @ui.BrandEmblemKind
 pub fn Model::can_change_project_header(Self) -> Bool
+pub fn Model::card_composer(Self) -> (String, @ui.ComposerView)?
 pub fn Model::comment_document_link(Self, String) -> CommentDocumentLink?
 pub fn Model::comments_load(Self, @app.WorkspaceId) -> CommentsLoad
 pub fn Model::comments_section(Self) -> @ui.CommentsSection?
@@ -1494,6 +1526,7 @@ pub fn Model::knowledge_load(Self, @app.WorkspaceId) -> KnowledgeLoad
 pub fn Model::live_inspector_item_id(Self) -> String?
 pub fn Model::not_equal(Self, Self) -> Bool
 pub fn Model::open_comment_document(Self) -> OpenCommentDocument?
+pub fn Model::open_document_has_comments(Self) -> Bool
 pub fn Model::open_document_marks(Self) -> ReadOnlyArray[@ui.SourceMark]
 pub fn Model::open_document_selection(Self) -> @text.TextRange?
 pub fn Model::open_document_text(Self) -> (CommentDocKey, @text.DocumentText)?
@@ -1503,6 +1536,7 @@ pub fn Model::open_project(Self) -> @app.Project?
 pub fn Model::open_review_document(Self, @app.WorkspaceIntent) -> @app.WirePacketDocument?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
+pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::results(Self, String) -> Array[Action]
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
@@ -1722,7 +1756,7 @@ pub(all) enum Msg {
   CommentsListed(@app.WorkspaceId, @app.WorkspaceComments)
   CommentsFailed(@app.WorkspaceId, String)
   CommentsWritten(@app.WorkspaceId, CommentWrite, @app.WorkspaceComments)
-  CommentWriteFailed(@app.WorkspaceId, String)
+  CommentWriteFailed(@app.WorkspaceId, CommentWrite, String)
   DocumentTextRead(CommentDocKey, @app.DocumentText)
   DocumentTextFailed(CommentDocKey, String)
   CommentActionTaken(@ui.CommentAction)
@@ -2065,6 +2099,16 @@ pub fn SecondarySidebarWidth::stored(Self) -> String
 pub fn SecondarySidebarWidth::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SentThread {
+  key : CommentDocKey
+  target : @app.CommentTarget
+  revision : Int32
+}
+pub fn SentThread::equal(Self, Self) -> Bool
+pub fn SentThread::not_equal(Self, Self) -> Bool
+pub fn SentThread::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ServerCall {
   ReadInfo
   ReadProjects
@@ -2094,7 +2138,7 @@ pub(all) enum ServerCall {
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
-  AddComment(@app.AddComment)
+  AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
   ConvertNotesLog(@app.WorkspaceRef)

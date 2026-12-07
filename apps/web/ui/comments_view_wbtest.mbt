@@ -28,14 +28,12 @@ fn test_panel(
   problems~ : ReadOnlyArray[String] = [],
   notes_log~ : @app.NotesLog = NoNotesLog,
   error? : String,
-  range_quote? : String,
   writing~ : Bool = false,
 ) -> CommentsPanel {
   {
     path: "openspec/changes/add-thing/proposal.md",
     threads,
     draft: "",
-    range_quote,
     workspace_threads: 3,
     detached,
     problems,
@@ -117,13 +115,45 @@ test "the Comments section shows threads with their states, quotes and reply for
 }
 
 ///|
-test "a range draft changes the form, and a write disables it" {
-  let html = section_html(
-    CommentsReady(test_panel(range_quote="SHALL be at least 80", writing=true)),
-  )
-  assert_true(html.contains("Write a comment on the selected text"))
-  assert_true(html.contains("Comment on the whole document"))
-  assert_true(html.contains("Saving…"))
+test "the range composer shows the quote, Cancel and Add comment, and a write disables it" {
+  let actions : Array[CommentAction] = []
+  let on = action => {
+    actions.push(action)
+    @cmd.none
+  }
+  let range_view : ComposerView = {
+    quote: Some("SHALL be at least 80"),
+    text: "Too strict?",
+    error: None,
+    writing: false,
+  }
+  let range_html = inline_composer(range_view, on).render_to_string()
+  let card_html = inline_composer(
+    {
+      ..range_view,
+      quote: None,
+      error: Some("The server did not save the change: no"),
+    },
+    on,
+  ).render_to_string()
+  let writing_html = inline_composer({ ..range_view, writing: true, }, on).render_to_string()
+  assert_true(range_html.contains("SHALL be at least 80"))
+  assert_true(range_html.contains("Write a comment on the selected text"))
+  assert_true(range_html.contains(">Cancel<"))
+  assert_true(range_html.contains(">Add comment<"))
+  assert_true(range_html.contains("id=\"\{composer_input_id}\""))
+  assert_true(actions.contains(RangeCommentSubmitted))
+  assert_true(actions.contains(ComposerCancelled))
+  assert_false(card_html.contains("mc-comment-quote"))
+  assert_true(card_html.contains("Write a comment on this document"))
+  assert_true(card_html.contains("The server did not save the change: no"))
+  assert_true(actions.contains(NewCommentSubmitted))
+  assert_true(writing_html.contains("Saving…"))
+  // The form of the `Comments` tab is only for the whole document.
+  let tab_html = section_html(CommentsReady(test_panel(writing=true)))
+  assert_true(tab_html.contains("Write a comment on this document"))
+  assert_false(tab_html.contains("selected text"))
+  assert_true(tab_html.contains("Saving…"))
 }
 
 ///|

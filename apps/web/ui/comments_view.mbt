@@ -9,12 +9,17 @@
 pub(all) enum CommentAction {
   /// The text of the new comment changed.
   NewCommentTyped(String)
-  /// The person sends the new comment: on the range of text that waits for a
-  /// comment, or else on the open document.
+  /// The person sends the new comment on the whole open document, from the
+  /// form of the `Comments` tab or from a card composer.
   NewCommentSubmitted
-  /// The person removes the range of text from the new comment, so that the
-  /// comment is on the full document.
-  RangeCommentCleared
+  /// The text of the range composer changed.
+  RangeCommentTyped(String)
+  /// The person sends the comment of the range composer.
+  RangeCommentSubmitted
+  /// The person cancels the open inline composer.
+  ComposerCancelled
+  /// The person opens the composer of the card with this id.
+  CardComposerOpened(String)
   /// The text of the reply to a thread changed.
   ReplyTyped(@app.CommentId, String)
   /// The person sends the reply to a thread.
@@ -108,10 +113,8 @@ pub(all) struct CommentsPanel {
   /// The path of the open document, relative to the workspace root.
   path : String
   threads : ReadOnlyArray[CommentThreadView]
-  /// The text of the new comment.
+  /// The text of the new comment on the whole document.
   draft : String
-  /// The text of the range that waits for a new comment, when there is one.
-  range_quote : String?
   /// The number of threads of the workspace, for the link to the surface.
   workspace_threads : Int32
   detached : ReadOnlyArray[DetachedChoice]
@@ -390,38 +393,17 @@ fn new_comment_form(
   on : (CommentAction) -> @cmd.Cmd,
 ) -> @html.Html {
   let can_send = !panel.writing && !panel.draft.trim().is_empty()
-  let (placeholder, label) = match panel.range_quote {
-    Some(_) =>
-      (
-        "Write a comment on the selected text", "New comment on the selected text",
-      )
-    None => ("Write a comment on this document", "New comment on this document")
-  }
   @html.form(
     class="mc-comment-form mc-comment-new",
     on_submit=if can_send { on(NewCommentSubmitted) } else { @cmd.none },
     [
-      match panel.range_quote {
-        Some(quote) =>
-          @html.div(class="mc-comment-range", [
-            @html.blockquote(class="mc-comment-quote", quote),
-            @rui.button(
-              variant=Ghost,
-              size=Sm,
-              type_="button",
-              on_click=on(RangeCommentCleared),
-              "Comment on the whole document",
-            ),
-          ])
-        None => @html.nothing
-      },
       @rui.textarea(
         id=comment_draft_id,
         class="mc-comment-input",
         rows=2,
         value=panel.draft,
-        placeholder~,
-        attrs=@html.Attrs::build().aria_label(label),
+        placeholder="Write a comment on this document",
+        attrs=@html.Attrs::build().aria_label("New comment on this document"),
         on_input=@cmd.Emit(text => on(NewCommentTyped(text))),
       ),
       @html.div(class="mc-comment-form-row", [

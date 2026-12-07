@@ -624,6 +624,51 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_true(canvas.contains(">Overview<"))
   assert_true(canvas.contains("Sum of delivered net_amount."))
   assert_false(canvas.contains("type: Metric"))
+  // Each section card of a document of the workspace has an add-comment
+  // control, and the control opens the composer at the end of its card.
+  assert_false(canvas.contains("mc-card-comment-btn"))
+  let opened = @state.step(model2, LiveKbDocOpened(rev_id)).0
+  let canvas = @knowledge.view(opened, @state.MockupWorkspace::seed(), emit).canvas.render_to_string()
+  assert_true(canvas.contains("mc-card-comment-btn"))
+  assert_true(
+    canvas.contains(
+      "aria-label=\"Add a comment on the document from Overview\"",
+    ),
+  )
+  assert_false(canvas.contains("mc-card-composer"))
+  let card = "kb-doc-\{rev_id}-card-0"
+  let (composing, _) = @state.step(
+    opened,
+    CommentActionTaken(CardComposerOpened(card)),
+  )
+  let composing_canvas = @knowledge.view(
+    composing,
+    @state.MockupWorkspace::seed(),
+    emit,
+  ).canvas.render_to_string()
+  guard composing_canvas.find("data-card=\"\{card}\"") is Some(card_at) &&
+    composing_canvas.find("mc-card-composer") is Some(composer_at) else {
+    fail("the card composer is not in its card")
+  }
+  assert_true(card_at < composer_at)
+  assert_true(composing_canvas.contains("Write a comment on this document"))
+  assert_true(composing_canvas.contains("aria-expanded=\"true\""))
+  // A document from a mount outside the workspace has no add-comment control.
+  let mounted = {
+    ..kb,
+    bundles: kb.bundles.map(bundle => {
+      ..bundle,
+      source: { ..bundle.source, container: Mount(bundle_id), },
+    }),
+  }
+  let (mounted_model, _) = @state.step(opened, KnowledgeListed(w1.id, mounted))
+  let mounted_canvas = @knowledge.view(
+    mounted_model,
+    @state.MockupWorkspace::seed(),
+    emit,
+  ).canvas.render_to_string()
+  assert_true(mounted_canvas.contains("mc-struct-section"))
+  assert_false(mounted_canvas.contains("mc-card-comment-btn"))
   // Preview has no section cards.
   let (previewed, _) = @state.step(model2, KbReadModeChosen(KbPreview))
   let preview_canvas = @knowledge.view(

@@ -1312,6 +1312,11 @@ fn live_kb_ready_workbench(
             on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
             diagram_host~,
             on_link~,
+            card_comments?=@ui.card_comments(
+              model.card_composer(),
+              enabled=model.open_document_has_comments(),
+              action => emit(CommentActionTaken(action)),
+            ),
           )
         KbPreview =>
           if doc.body_lines.is_empty() {

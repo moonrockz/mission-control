@@ -68,31 +68,14 @@ pub extend OpenCommentDocument with Eq::{equal, not_equal}
 pub extend OpenCommentDocument with @debug.Debug::{to_repr}
 
 ///|
-/// A range of the text of a document that waits for a new comment.
-#derive(Eq, Debug)
-pub(all) struct CommentRangeDraft {
-  key : CommentDocKey
-  range : @text.TextRange
-  /// The text of the range when the person selected it. `add_comment` sends it
-  /// as the check of the range.
-  exact : String
-}
-
-///|
-pub extend CommentRangeDraft with Eq::{equal, not_equal}
-
-///|
-pub extend CommentRangeDraft with @debug.Debug::{to_repr}
-
-///|
 /// What a comments command that writes did, so that its reply clears the right
-/// draft. A write of a comment has the text that it sent: the person can type
-/// while the server saves, and the reply clears only a draft that is still
-/// that text.
+/// draft. A new thread has the revision of the draft that it sent, and a reply
+/// has the text that it sent: the person can type while the server saves, and
+/// the reply clears only a draft that did not change.
 #derive(Eq, Debug)
 pub(all) enum CommentWrite {
-  /// `add_comment` with a `Document` or `Range` target, and the text it sent.
-  NewThreadWrite(String)
+  /// `add_comment` with a `Document` or `Range` target.
+  NewThreadWrite(SentThread)
   /// `add_comment` with a `Reply` target, and the text it sent.
   ReplyWrite(@app.CommentId, String)
   /// `set_thread_state`.
@@ -110,15 +93,6 @@ pub extend CommentWrite with Eq::{equal, not_equal}
 pub extend CommentWrite with @debug.Debug::{to_repr}
 
 ///|
-/// Gives the kind of write of an `add_comment` request.
-pub fn CommentWrite::of_add_comment(request : @app.AddComment) -> CommentWrite {
-  match request.target {
-    Reply(comment~) => ReplyWrite(comment, request.text)
-    Document(..) | Range(..) => NewThreadWrite(request.text)
-  }
-}
-
-///|
 /// The state of the comments in the view.
 #derive(Eq, Debug)
 pub struct CommentsState {
@@ -126,10 +100,8 @@ pub struct CommentsState {
   loads : ReadOnlyArray[(@app.WorkspaceId, CommentsLoad)]
   /// The text of each document that the view read for Source mode.
   texts : ReadOnlyArray[(CommentDocKey, DocumentTextLoad)]
-  /// The text of the new comment of the open document.
-  draft : String
-  /// The range that waits for the new comment, if any.
-  draft_range : CommentRangeDraft?
+  /// The drafts of new threads and the open inline composer.
+  drafts : CommentDrafts
   /// The selection in the Source view, as a range of the text.
   selection : (CommentDocKey, @text.TextRange)?
   /// The text of the reply of each thread that has one.
@@ -154,8 +126,7 @@ pub fn CommentsState::initial() -> CommentsState {
   {
     loads: [],
     texts: [],
-    draft: "",
-    draft_range: None,
+    drafts: CommentDrafts::initial(),
     selection: None,
     reply_drafts: [],
     focused: None,
@@ -520,16 +491,11 @@ pub fn Model::comments_section(self : Model) -> @ui.CommentsSection? {
               thread_count: resource.threads.length(),
             })
             .to_array()
-          let range_quote = match self.comments.draft_range {
-            Some(draft) if draft.key == key => Some(draft.exact)
-            _ => None
-          }
           Some(
             CommentsReady({
               path: key.path,
               threads: ReadOnlyArray::from_array(threads),
-              draft: self.comments.draft,
-              range_quote,
+              draft: self.comments.drafts.document,
               workspace_threads: comments.threads().length(),
               detached: ReadOnlyArray::from_array(detached),
               problems: comments.problems,
@@ -563,7 +529,7 @@ pub fn Model::open_document_marks(
       )
     }
   }
-  if self.comments.draft_range is Some(draft) && draft.key == key {
+  if self.comments.drafts.range is Some(draft) && draft.key == key {
     marks.push(
       @ui.SourceMark(
         id=@ui.SourceMarkId(draft_range_mark_id),
@@ -573,6 +539,61 @@ pub fn Model::open_document_marks(
     )
   }
   ReadOnlyArray::from_array(marks)
+}
+
+///|
+/// The range composer of the open document, when it is open: its range and
+/// what it shows.
+pub fn Model::range_composer(
+  self : Model,
+) -> (@text.TextRange, @ui.ComposerView)? {
+  let drafts = self.comments.drafts
+  guard drafts.composer is RangeComposer else { return None }
+  guard self.open_comment_document() is Some(WorkspaceDocument(key)) else {
+    return None
+  }
+  guard drafts.range is Some(draft) && draft.key == key else { return None }
+  Some(
+    (
+      draft.range,
+      {
+        quote: Some(draft.exact),
+        text: draft.text,
+        error: drafts.composer_error,
+        writing: self.comments.writing,
+      },
+    ),
+  )
+}
+
+///|
+/// The card composer of the open document, when it is open: the id of its card
+/// and what it shows.
+pub fn Model::card_composer(self : Model) -> (String, @ui.ComposerView)? {
+  let drafts = self.comments.drafts
+  guard drafts.composer is CardComposer(at, card) else { return None }
+  guard self.open_comment_document() is Some(WorkspaceDocument(key)) &&
+    key == at else {
+    return None
+  }
+  Some(
+    (
+      card,
+      {
+        quote: None,
+        text: drafts.document,
+        error: drafts.composer_error,
+        writing: self.comments.writing,
+      },
+    ),
+  )
+}
+
+///|
+/// Whether the open document can have comments: it is open and in the
+/// workspace tree, not from a mount outside it.
+pub fn Model::open_document_has_comments(self : Model) -> Bool {
+  self.open_comment_document() is Some(WorkspaceDocument(_))
 }
 
 ///|
@@ -749,12 +770,50 @@ fn Model::take_comment_action(
 ) -> (Model, Array[Effect]) {
   let comments = self.comments
   match action {
-    NewCommentTyped(draft) =>
-      ({ ..self, comments: { ..comments, draft, }, }, [])
+    NewCommentTyped(text) =>
+      (
+        {
+          ..self,
+          comments: {
+            ..comments,
+            drafts: comments.drafts.document_typed(text),
+          },
+        },
+        [],
+      )
+    RangeCommentTyped(text) =>
+      (
+        {
+          ..self,
+          comments: { ..comments, drafts: comments.drafts.range_typed(text), },
+        },
+        [],
+      )
     ReplyTyped(thread, text) =>
       ({ ..self, comments: comments.with_reply_draft(thread, text), }, [])
-    RangeCommentCleared =>
-      ({ ..self, comments: { ..comments, draft_range: None, }, }, [])
+    ComposerCancelled =>
+      (
+        {
+          ..self,
+          comments: { ..comments, drafts: comments.drafts.cancelled(), },
+        },
+        [],
+      )
+    CardComposerOpened(card) => {
+      guard self.open_comment_document() is Some(WorkspaceDocument(key)) else {
+        return (self, [])
+      }
+      (
+        {
+          ..self,
+          comments: {
+            ..comments,
+            drafts: comments.drafts.card_opened(key, card),
+          },
+        },
+        [FocusElementId(@ui.composer_input_id)],
+      )
+    }
     NewCommentSubmitted => {
       guard self.open_comment_document() is Some(WorkspaceDocument(key)) else {
         return (self, [])
@@ -762,19 +821,44 @@ fn Model::take_comment_action(
       guard self.comments_workspace() is Some(workspace) else {
         return (self, [])
       }
-      let text = comments.draft.trim().to_owned()
+      let text = comments.drafts.document.trim().to_owned()
       guard !text.is_empty() else { return (self, []) }
-      let target : @app.CommentTarget = match comments.draft_range {
-        Some(draft) if draft.key == key =>
-          Range(
-            path=key.path,
-            start=draft.range.start(),
-            end=draft.range.end(),
-            exact=draft.exact,
-          )
-        _ => Document(path=key.path)
+      let target : @app.CommentTarget = Document(path=key.path)
+      self.start_comment_write(
+        AddComment(
+          { workspace, target, text, },
+          NewThreadWrite({
+            key,
+            target,
+            revision: comments.drafts.document_revision,
+          }),
+        ),
+      )
+    }
+    RangeCommentSubmitted => {
+      guard self.open_comment_document() is Some(WorkspaceDocument(key)) else {
+        return (self, [])
       }
-      self.start_comment_write(AddComment({ workspace, target, text, }))
+      guard self.comments_workspace() is Some(workspace) else {
+        return (self, [])
+      }
+      guard comments.drafts.range is Some(draft) && draft.key == key else {
+        return (self, [])
+      }
+      let text = draft.text.trim().to_owned()
+      guard !text.is_empty() else { return (self, []) }
+      let target : @app.CommentTarget = Range(
+        path=key.path,
+        start=draft.range.start(),
+        end=draft.range.end(),
+        exact=draft.exact,
+      )
+      self.start_comment_write(
+        AddComment(
+          { workspace, target, text, },
+          NewThreadWrite({ key, target, revision: draft.revision, }),
+        ),
+      )
     }
     ReplySubmitted(thread) => {
       guard self.comments_workspace() is Some(workspace) else {
@@ -783,7 +867,10 @@ fn Model::take_comment_action(
       let text = comments.reply_draft(thread).trim().to_owned()
       guard !text.is_empty() else { return (self, []) }
       self.start_comment_write(
-        AddComment({ workspace, target: Reply(comment=thread), text, }),
+        AddComment(
+          { workspace, target: Reply(comment=thread), text, },
+          ReplyWrite(thread, text),
+        ),
       )
     }
     ThreadStateChosen(thread, state) => {
@@ -857,17 +944,17 @@ fn Model::take_comment_action(
         )
       }
       let exact = text.slice(range) catch { _ => return (self, []) }
+      // The composer opens in the document, and the inspector keeps its tab.
       let next = {
         ..self,
         comments: {
           ..comments,
-          draft_range: Some({ key, range, exact, }),
+          drafts: comments.drafts.range_opened(key, range, exact),
           selection: None,
           error: None,
         },
       }
-      let (shown, effects) = next.reveal_inspector()
-      (shown, [..effects, FocusElementId(@ui.comment_draft_id)])
+      (next, [FocusElementId(@ui.composer_input_id)])
     }
     SourceMarkChosen(mark) => {
       let thread = @app.CommentId(mark.as_str()) catch {
@@ -912,18 +999,13 @@ fn Model::take_comment_written(
     writing: false,
     error: None,
   }
-  // The request sent the trimmed draft. A draft that the person changed while
-  // the server saved it stays.
+  // A draft that the person changed while the server saved it stays.
   let comments = match write {
-    NewThreadWrite(sent) if comments.draft.trim() == sent =>
-      { ..comments, draft: "", draft_range: None, selection: None, }
+    NewThreadWrite(sent) =>
+      { ..comments, drafts: comments.drafts.after_written(sent), }
     ReplyWrite(thread, sent) if comments.reply_draft(thread).trim() == sent =>
       comments.with_reply_draft(thread, "")
-    NewThreadWrite(_)
-    | ReplyWrite(_)
-    | ThreadStateWrite
-    | AttachWrite
-    | ConvertWrite => comments
+    ReplyWrite(_) | ThreadStateWrite | AttachWrite | ConvertWrite => comments
   }
   ({ ..self, comments, }, [])
 }
@@ -934,16 +1016,28 @@ fn Model::take_comment_written(
 /// the file.
 fn Model::take_comment_write_failed(
   self : Model,
+  write : CommentWrite,
   message : String,
 ) -> (Model, Array[Effect]) {
   let open = match self.open_comment_document() {
     Some(WorkspaceDocument(key)) => Some(key)
     _ => None
   }
+  let text = "The server did not save the change: \{message}"
   let comments = {
     ..self.comments.without_texts((key, _) => Some(key) == open),
     writing: false,
-    error: Some("The server did not save the change: \{message}"),
+  }
+  // The open composer of the sent draft shows the refusal, and keeps its
+  // text. Otherwise the `Comments` tab shows it, and no composer changes.
+  let comments = match write {
+    NewThreadWrite(sent) if comments.drafts.refusal_in_composer(sent, open~) =>
+      {
+        ..comments,
+        drafts: { ..comments.drafts, composer_error: Some(text), },
+        error: None,
+      }
+    _ => { ..comments, error: Some(text), }
   }
   ({ ..self, comments, }, [])
 }

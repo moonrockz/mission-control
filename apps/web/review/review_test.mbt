@@ -218,8 +218,12 @@ test "review landing page renders active changes, spec domains, and transitions 
 }
 
 ///|
-test "a Review document of the workspace has a Comments tab after the Metadata tab" {
-  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+/// A Review model with the main spec `Workspace Shell` open and one open and
+/// one resolved thread on it.
+fn commented_spec_model(
+  source_lines : ReadOnlyArray[String],
+  requirements : ReadOnlyArray[@app.WireRequirementDelta],
+) -> (@state.Model, @app.WorkspaceIntent) raise {
   let project = @app.ProjectId("urn:mc:proj:p-00000001")
   let w1 : @app.Workspace = {
     id: @app.WorkspaceId("urn:mc:ws:w-00000001"),
@@ -244,8 +248,8 @@ test "a Review document of the workspace has a Comments tab after the Metadata t
         title: "Workspace Shell",
         path,
         summary: "Calm adaptive workspace shell.",
-        source_lines: ["# Workspace Shell"],
-        requirements: [],
+        source_lines,
+        requirements,
         tasks: [],
       },
     ],
@@ -290,6 +294,13 @@ test "a Review document of the workspace has a Comments tab after the Metadata t
     ] {
     model = @state.step(model, msg).0
   }
+  (model, intent)
+}
+
+///|
+test "a Review document of the workspace has a Comments tab after the Metadata tab" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let (model, intent) = commented_spec_model(["# Workspace Shell"], [])
   assert_eq(model.perspective, Review)
   for mode in [@state.ReadMode::Structured, Preview, Source] {
     let view = @review.live_view(model, intent, mode, emit)
@@ -307,4 +318,44 @@ test "a Review document of the workspace has a Comments tab after the Metadata t
     assert_false(metadata_html.contains("mc-comments"))
     assert_true(comments_html.contains("Is the shell calm enough?"))
   }
+}
+
+///|
+test "each card of a Review spec has a Comment button that opens the composer in its card" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let requirement : @app.WireRequirementDelta = {
+    kind: Added,
+    title: "Activity perspectives",
+    text: "The UI SHALL switch perspectives cleanly.",
+    scenarios: [],
+  }
+  let (model, intent) = commented_spec_model(
+    [
+      "# Workspace Shell", "", "## Purpose", "Calm adaptive workspace shell.", "",
+      "## Requirements", "", "### Requirement: Activity perspectives", "The UI SHALL switch perspectives cleanly.",
+    ],
+    [requirement],
+  )
+  let canvas = @review.live_view(model, intent, Structured, emit).canvas.render_to_string()
+  // The Purpose section card and the requirement card each have a button.
+  assert_true(canvas.contains("Add a comment on the document from Purpose"))
+  assert_true(
+    canvas.contains("Add a comment on the document from Activity perspectives"),
+  )
+  assert_true(canvas.contains("data-card=\"requirement-0\""))
+  assert_false(canvas.contains("mc-card-composer"))
+  // The button of the requirement opens the composer at the end of its card.
+  let (composing, _) = @state.step(
+    model,
+    CommentActionTaken(CardComposerOpened("requirement-0")),
+  )
+  let canvas = @review.live_view(composing, intent, Structured, emit).canvas.render_to_string()
+  guard canvas.find("data-card=\"requirement-0\"") is Some(card) else {
+    fail("no requirement card")
+  }
+  guard canvas.find("mc-card-composer") is Some(composer) else {
+    fail("no card composer")
+  }
+  assert_true(card < composer)
+  assert_true(canvas.contains("aria-expanded=\"true\""))
 }

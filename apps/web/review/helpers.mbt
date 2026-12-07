@@ -98,6 +98,7 @@ fn review_md_section_cards(
     on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
     on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
     diagram_host~,
+    card_comments?=review_card_comments(model, emit),
   )
 }
 
@@ -120,6 +121,7 @@ fn review_md_structured(
     on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
     on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
     diagram_host~,
+    card_comments?=review_card_comments(model, emit),
   )
 }
 
@@ -171,6 +173,9 @@ fn source_view(
         on_selection_change=comment(SourceSelectionChanged),
         selection?,
         on_add_comment=range => comment(RangeCommentStarted(range)),
+        composer?=model
+          .range_composer()
+          .map(pair => (pair.0, @ui.inline_composer(pair.1, comment))),
       )
     RangesUnavailable(reason) =>
       @html.fragment([@ui.source_ranges_unavailable_notice(reason), plain()])
@@ -196,4 +201,17 @@ fn with_comments_panel(
       ]
     None => [first]
   }
+}
+
+///|
+/// The add-comment controls of the cards of the open document.
+fn review_card_comments(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @ui.CardComments? {
+  @ui.card_comments(
+    model.card_composer(),
+    enabled=model.open_document_has_comments(),
+    action => emit(CommentActionTaken(action)),
+  )
 }

@@ -423,6 +423,7 @@ fn render_scenario_card(sc : @app.WireScenario) -> @html.Html {
 fn render_structured_spec_requirements(
   reqs : ReadOnlyArray[@app.WireRequirementDelta],
   is_delta~ : Bool,
+  card_comments? : @ui.CardComments,
 ) -> @html.Html {
   let cards : Array[@html.Html] = []
   for idx = 0; idx < reqs.length(); idx = idx + 1 {
@@ -495,21 +496,33 @@ fn render_structured_spec_requirements(
     } else {
       @html.nothing
     }
+    let card = "requirement-\{idx}"
+    if card_comments is Some(comments) {
+      meta_badges.push(@ui.card_comment_button(comments, card, req.title))
+    }
     cards.push(
-      @html.article(class=rail_cls, [
-        @html.header(class="mc-spec-req-head", [
-          @html.div(class="mc-spec-req-head-left", [
-            @html.span(class="mc-spec-req-num", "R\{idx + 1}"),
-            @html.h3(
-              class="mc-spec-req-title",
-              render_md_inline_text(req.title),
-            ),
+      @html.article(
+        class=rail_cls,
+        attrs=@html.Attrs::build().data_set("card", card),
+        [
+          @html.header(class="mc-spec-req-head", [
+            @html.div(class="mc-spec-req-head-left", [
+              @html.span(class="mc-spec-req-num", "R\{idx + 1}"),
+              @html.h3(
+                class="mc-spec-req-title",
+                render_md_inline_text(req.title),
+              ),
+            ]),
+            @html.div(class="mc-spec-req-meta", meta_badges),
           ]),
-          @html.div(class="mc-spec-req-meta", meta_badges),
-        ]),
-        @html.div(class="mc-ears-sentences", sentence_nodes),
-        scenarios_block,
-      ]),
+          @html.div(class="mc-ears-sentences", sentence_nodes),
+          scenarios_block,
+          match card_comments {
+            Some(comments) => @ui.card_composer(comments, card)
+            None => @html.nothing
+          },
+        ],
+      ),
     )
   }
   @html.fragment(cards)

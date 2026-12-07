@@ -678,10 +678,16 @@ pub fn render_md_section_cards(
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  card_comments? : CardComments,
 ) -> Array[@html.Html] {
   let cards : Array[@html.Html] = []
   let mut block_seq = 0
-  for sec in sections {
+  for index, sec in sections {
+    let card = "\{copy_prefix}-card-\{index}"
+    let comment_button = match card_comments {
+      Some(comments) => card_comment_button(comments, card, sec.title)
+      None => @html.nothing
+    }
     let body_nodes : Array[@html.Html] = []
     for blk in sec.blocks {
       body_nodes.push(
@@ -709,7 +715,18 @@ pub fn render_md_section_cards(
           class="mc-struct-heading-title",
           render_md_inline_text(sec.title),
         ),
-        @html.span(class="mc-pill-brand", "PURPOSE"),
+        @html.span(class="mc-struct-heading-tools", [
+          @html.span(class="mc-pill-brand", "PURPOSE"),
+          comment_button,
+        ]),
+      ])
+    } else if card_comments is Some(_) {
+      @html.div(class="mc-struct-heading-row", [
+        @html.h3(
+          class="mc-struct-heading-title",
+          render_md_inline_text(sec.title),
+        ),
+        comment_button,
       ])
     } else {
       @html.h3(class="mc-struct-heading", render_md_inline_text(sec.title))
@@ -721,7 +738,15 @@ pub fn render_md_section_cards(
         } else {
           "mc-struct-section"
         },
-        [heading, @html.div(class="mc-struct-body", body_nodes)],
+        attrs=@html.Attrs::build().data_set("card", card),
+        [
+          heading,
+          @html.div(class="mc-struct-body", body_nodes),
+          match card_comments {
+            Some(comments) => card_composer(comments, card)
+            None => @html.nothing
+          },
+        ],
       ),
     )
   }
@@ -744,6 +769,7 @@ pub fn render_md_structured(
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  card_comments? : CardComments,
 ) -> @html.Html {
   let sections = split_md_sections(lines)
   if sections.is_empty() {
@@ -766,6 +792,7 @@ pub fn render_md_structured(
       on_diagram_overlay~,
       diagram_host~,
       on_link~,
+      card_comments?,
     ),
   )
 }

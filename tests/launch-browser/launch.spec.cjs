@@ -1764,3 +1764,116 @@ test("clicking live OpenSpec changes in Plan and Build opens Change & Gate Inspe
   await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("main")).toContainText("Verify clicking changes opens the live Change & Gate Inspector.");
 });
+
+// Selects the text of the Source view from `from` to `to` and releases the mouse on its body,
+// as a user does. A point is `{ line, text, after }`: the start of `text` in the line with the
+// index `line`, or its end with `after`. `{ composer: true }` is a point in the quote of the
+// inline composer.
+async function selectSource(page, from, to) {
+  await page.evaluate(([from, to]) => {
+    const root = document.getElementById("mc-source-view");
+    const inText = (element, at) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      let seen = 0;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (at <= seen + node.data.length) return [node, at - seen];
+        seen += node.data.length;
+      }
+      throw new Error(`no text at ${at}`);
+    };
+    const point = where => {
+      if (where.composer) return inText(root.querySelector(".mc-source-composer-row .mc-comment-quote"), 2);
+      const line = root.querySelector(`[data-line="${where.line}"]`);
+      const start = line.textContent.indexOf(where.text);
+      if (start < 0) throw new Error(`no ${where.text} on line ${where.line}`);
+      return inText(line, start + (where.after ? where.text.length : 0));
+    };
+    const range = document.createRange();
+    range.setStart(...point(from));
+    range.setEnd(...point(to));
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  }, [from, to]);
+}
+
+test("the inline composer row of Source mode does not change the offsets of a selection", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("composer-offsets");
+  const change = path.join(repo, "openspec", "changes", "add-guide");
+  fs.mkdirSync(change, { recursive: true });
+  fs.writeFileSync(
+    path.join(change, "proposal.md"),
+    [
+      "# Add guide",
+      "",
+      "## Why",
+      "alpha one",
+      "bravo two",
+      "charlie three",
+      "delta four",
+      "echo five",
+      "foxtrot six",
+      "golf seven",
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("composer-offsets");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "composer-offsets");
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: /Resume: Add guide/i }).click();
+  await page.getByRole("complementary", { name: "Reading Packet" }).locator(".mc-out-item", { hasText: "Proposal" }).click();
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  const source = page.locator("#mc-source-view");
+  await expect(source.locator('[data-line="8"]')).toContainText("foxtrot six");
+  const inspector = page.locator('aside[data-dock-slot="inspector"]');
+  await expect(inspector).toHaveAttribute("data-panel-id", "metadata");
+
+  const addComment = source.locator(".mc-source-add-comment");
+  const composer = source.locator(".mc-source-composer-row");
+  const quote = composer.locator(".mc-comment-quote");
+  const quoteText = () => quote.evaluate(element => element.textContent);
+  const openComposer = async (from, to) => {
+    await selectSource(page, from, to);
+    await expect(addComment).toBeVisible();
+    await addComment.click();
+    await expect(composer).toBeVisible();
+  };
+
+  // With no composer, the word "six" on line 9 gives the quote "six".
+  await openComposer({ line: 8, text: "six" }, { line: 8, text: "six", after: true });
+  await expect.poll(quoteText).toBe("six");
+  await composer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(composer).toHaveCount(0);
+
+  // The composer opens below line 6, has no line index, and the inspector keeps its tab.
+  await openComposer({ line: 5, text: "three" }, { line: 5, text: "three", after: true });
+  await expect.poll(quoteText).toBe("three");
+  expect(
+    await composer.evaluate(row => [row.hasAttribute("data-line"), row.classList.contains("moonbit-line"),
+      row.previousElementSibling.querySelector("[data-line]").getAttribute("data-line")]),
+  ).toEqual([false, false, "5"]);
+  await expect(inspector).toHaveAttribute("data-panel-id", "metadata");
+  await composer.getByRole("textbox", { name: "Text of the new comment" }).fill("Is this word needed?");
+
+  // A selection on line 9 after the row has the same offsets as with no composer.
+  await openComposer({ line: 8, text: "six" }, { line: 8, text: "six", after: true });
+  await expect.poll(quoteText).toBe("six");
+  // The composer moved with its text.
+  await expect(composer.getByRole("textbox", { name: "Text of the new comment" })).toHaveValue("Is this word needed?");
+
+  // A selection across the row has the offsets of its two lines, and no text of the row.
+  await openComposer({ line: 5, text: "three" }, { line: 5, text: "three", after: true });
+  await openComposer({ line: 5, text: "three" }, { line: 6, text: "delta", after: true });
+  await expect.poll(quoteText).toBe("three\ndelta");
+
+  // A selection with an end in the row has no add-comment control.
+  await selectSource(page, { line: 3, text: "alpha" }, { composer: true });
+  await expect(addComment).toHaveCount(0);
+  await expect(inspector).toHaveAttribute("data-panel-id", "metadata");
+});

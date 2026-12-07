@@ -1739,3 +1739,133 @@ test "law: the clamp of the Source view keeps the head, the tail, each marked li
     seed=2026120702UL,
   )
 }
+
+///|
+/// The drafts of new threads before a reply of `add_comment`, and the sent
+/// thread of the reply. Revisions are small, so that equal revisions are
+/// frequent.
+#derive(Debug)
+priv struct DraftsCase {
+  document_revision : UInt32
+  /// The revision of the range draft, or `None` for no range draft.
+  range_revision : UInt32?
+  /// The range draft is on another document than the sent thread.
+  range_elsewhere : Bool
+  composer : UInt32
+  sent_on_range : Bool
+  sent_revision : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for DraftsCase with fn arbitrary(size, state) {
+  let (document_revision, range_revision, range_elsewhere) : (
+    UInt32,
+    UInt32?,
+    Bool,
+  ) = @quickcheck.Arbitrary::arbitrary(size, state)
+  let (composer, sent_on_range, sent_revision) : (UInt32, Bool, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  {
+    document_revision: document_revision % 4U,
+    range_revision: range_revision.map(revision => revision % 4U),
+    range_elsewhere,
+    composer: composer % 4U,
+    sent_on_range,
+    sent_revision: sent_revision % 4U,
+  }
+}
+
+///|
+impl @shrink.Shrink for DraftsCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.sent_revision).map(sent_revision => {
+    ..self,
+    sent_revision: sent_revision % 4U,
+  })
+}
+
+///|
+test "law: a reply clears only the draft of its target with the sent revision" {
+  let workspace = make_workspace_id(1)
+  let key : @state.CommentDocKey = { workspace, path: "docs/guide.md", }
+  let other : @state.CommentDocKey = { workspace, path: "docs/other.md", }
+  let range = try! @text.TextRange(start=0, end=4)
+  @expect.for_all(
+    (case_ : DraftsCase) => {
+      let range_draft = case_.range_revision.map(revision => @state.CommentRangeDraft::{
+        key: if case_.range_elsewhere {
+          other
+        } else {
+          key
+        },
+        range,
+        exact: "Text",
+        text: "Too strict?",
+        revision: revision.reinterpret_as_int(),
+      })
+      let drafts : @state.CommentDrafts = {
+        document: "Needs a diagram.",
+        document_revision: case_.document_revision.reinterpret_as_int(),
+        range: range_draft,
+        composer: match case_.composer {
+          0U => NoComposer
+          1U => RangeComposer
+          2U => CardComposer(key, "section-0")
+          _ => CardComposer(other, "section-0")
+        },
+        composer_error: Some("An earlier refusal."),
+        revisions: 10,
+      }
+      let sent : @state.SentThread = {
+        key,
+        target: if case_.sent_on_range {
+          Range(path=key.path, start=0, end=4, exact="Text")
+        } else {
+          Document(path=key.path)
+        },
+        revision: case_.sent_revision.reinterpret_as_int(),
+      }
+      let after = drafts.after_written(sent)
+      let revision = sent.revision
+      @expect.expect_all(s => {
+        s.expect(after.revisions, label="revisions").to_equal(drafts.revisions)
+        if case_.sent_on_range {
+          let hit = range_draft is Some(draft) &&
+            draft.key == key &&
+            draft.revision == revision
+          let closes = hit && drafts.composer is RangeComposer
+          s.expect(after.document, label="document").to_equal(drafts.document)
+          s
+          .expect(after.document_revision, label="document revision")
+          .to_equal(drafts.document_revision)
+          s
+          .expect(after.range, label="range")
+          .to_equal(if hit { None } else { drafts.range })
+          s
+          .expect(after.composer, label="composer")
+          .to_equal(if closes { NoComposer } else { drafts.composer })
+          s
+          .expect(after.composer_error, label="composer error")
+          .to_equal(if closes { None } else { drafts.composer_error })
+        } else {
+          let hit = drafts.document_revision == revision
+          let closes = hit && drafts.composer == CardComposer(key, "section-0")
+          s.expect(after.range, label="range").to_equal(drafts.range)
+          s
+          .expect(after.document, label="document")
+          .to_equal(if hit { "" } else { drafts.document })
+          s
+          .expect(after.composer, label="composer")
+          .to_equal(if closes { NoComposer } else { drafts.composer })
+          s
+          .expect(after.composer_error, label="composer error")
+          .to_equal(if closes { None } else { drafts.composer_error })
+        }
+      })
+    },
+    count=300,
+    max_size=10,
+    max_shrinks=30,
+    seed=2026120703UL,
+  )
+}

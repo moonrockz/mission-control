@@ -128,6 +128,9 @@ fn source_view(
         on_selection_change=comment(SourceSelectionChanged),
         selection?,
         on_add_comment=range => comment(RangeCommentStarted(range)),
+        composer?=model
+          .range_composer()
+          .map(pair => (pair.0, @ui.inline_composer(pair.1, comment))),
       )
     RangesUnavailable(reason) =>
       @html.fragment([@ui.source_ranges_unavailable_notice(reason), plain()])

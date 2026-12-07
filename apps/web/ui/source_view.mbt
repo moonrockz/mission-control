@@ -492,15 +492,24 @@ fn source_rows(
   marks : ReadOnlyArray[SourceMark],
   on_mark_click : (SourceMarkId) -> @cmd.Cmd,
   add_comment : (Int32, @cmd.Cmd)?,
+  composer~ : (Int32, @html.Html)? = None,
 ) -> @html.Html {
   let lines = text.lines()
   let total = lines.length()
   let segments = source_mark_segments(text, marks)
-  let kept = source_kept_lines(
-    total,
-    segments.keys().collect(),
-    add_comment.map(pair => pair.0),
-  )
+  // The view keeps the line of the composer, or else the line of the
+  // add-comment control. With both, the line of the control is kept as the
+  // line of a mark.
+  let centers : Array[Int32] = segments.keys().collect()
+  let kept_line = match (composer, add_comment) {
+    (Some((line, _)), Some((control, _))) => {
+      centers.push(control)
+      Some(line)
+    }
+    (Some((line, _)), None) => Some(line)
+    (None, _) => add_comment.map(pair => pair.0)
+  }
+  let kept = source_kept_lines(total, centers, kept_line)
   let clamped = kept is Some(_)
   let keep = (index : Int32) => {
     match kept {
@@ -561,8 +570,38 @@ fn source_rows(
       }
       _ => rows.push(@html.span(class="moonbit-line", cells))
     }
+    if composer is Some((at, form)) && at == index {
+      rows.push(composer_row(form))
+    }
   }
   @html.fragment(rows)
+}
+
+///|
+/// The row of the inline composer below a line. It is not a source line: it
+/// has no `data-line` attribute and no `moonbit-line` class, so the selection
+/// reader of `apps/web/browser` finds no line for a boundary in it, and the
+/// offsets of a selection on another line do not change. Its events do not
+/// reach the body, which reads the selection again on each release.
+fn composer_row(form : @html.Html) -> @html.Html {
+  @html.div(
+    class="mc-source-composer-row",
+    attrs=@html.Attrs::build()
+      .data_set("source-composer", "true")
+      .on_mouseup(event => {
+        event.stop_propagation()
+        @cmd.none
+      })
+      .on_keyup(event => {
+        event.stop_propagation()
+        @cmd.none
+      })
+      .on_keydown(event => {
+        event.stop_propagation()
+        @cmd.none
+      }),
+    [form],
+  )
 }
 
 ///|
@@ -578,6 +617,9 @@ fn source_rows(
 ///   in the body, so the shell can read the selection.
 /// - With both `selection` and `on_add_comment`, an "Add comment" control stands at
 ///   the end of the selection and gives `on_add_comment` the range.
+/// - `composer` is the range of an open inline composer and its form. The form
+///   stands in a row below the last line of the range. The "Add comment"
+///   control of a new selection moves it.
 ///
 /// With no marks and no selection the view looks as `code_viewer` does.
 pub fn source_view(
@@ -596,7 +638,11 @@ pub fn source_view(
   on_selection_change? : @cmd.Cmd,
   selection? : @text.TextRange,
   on_add_comment? : (@text.TextRange) -> @cmd.Cmd,
+  composer? : (@text.TextRange, @html.Html),
 ) -> @html.Html {
+  let composer = composer.bind(pair => {
+    add_comment_line(text, pair.0).map(line => (line, pair.1))
+  })
   let add_comment = match (selection, on_add_comment) {
     (Some(range), Some(on_add)) =>
       add_comment_line(text, range).map(line => (line, on_add(range)))
@@ -613,7 +659,7 @@ pub fn source_view(
   code_viewer_frame(
     source,
     text.lines().length(),
-    source_rows(text, lang, marks, on_mark_click, add_comment),
+    source_rows(text, lang, marks, on_mark_click, add_comment, composer~),
     lang~,
     label~,
     copy_id~,

@@ -1886,7 +1886,7 @@ pub(all) enum Msg {
   /// The server did a comments command that writes, and returned the comments.
   CommentsWritten(@app.WorkspaceId, CommentWrite, @app.WorkspaceComments)
   /// The server refused a comments command that writes.
-  CommentWriteFailed(@app.WorkspaceId, String)
+  CommentWriteFailed(@app.WorkspaceId, CommentWrite, String)
   /// The server returned the text of a document (`read_document_text`).
   DocumentTextRead(CommentDocKey, @app.DocumentText)
   /// The server refused `read_document_text` for a document.
@@ -1934,7 +1934,7 @@ pub(all) enum ServerCall {
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
-  AddComment(@app.AddComment)
+  AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
   ConvertNotesLog(@app.WorkspaceRef)
@@ -4476,7 +4476,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     CommentsWritten(workspace, write, reply) =>
       model.take_comment_written(workspace, write, reply)
-    CommentWriteFailed(_, message) => model.take_comment_write_failed(message)
+    CommentWriteFailed(_, write, message) =>
+      model.take_comment_write_failed(write, message)
     DocumentTextRead(key, reply) =>
       (
         {

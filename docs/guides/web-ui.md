@@ -99,9 +99,14 @@ reply makes a thread, and a thread is open or resolved.
   Review. The number on the tab is the number of open threads. Add a comment or a
   reply there, and resolve or reopen a thread.
 - To add a comment on a range, open the document in **Source** mode, select the
-  text and select **Add comment**. A mark shows the range of each thread. When the
-  text of a range is no longer in the document, the thread says so and keeps the
-  quote. Select a mark to show its thread in the **Comments** tab.
+  text and select **Add comment**. A form opens below the last selected line, so
+  you can write the comment where you read. **Cancel** closes the form. A mark
+  shows the range of each thread. When the text of a range is no longer in the
+  document, the thread says so and keeps the quote. Select a mark to show its
+  thread in the **Comments** tab.
+- In **Structured** mode, each card has a **Comment** button. It opens a form at
+  the end of the card for a comment on the whole document. Only one form is open
+  at a time; a form that moves to another card keeps its text.
 - **Comments** in Review shows the comments of the whole project, with the counts of
   the threads, of the open threads and of the detached documents. It does not
   need an open document.
