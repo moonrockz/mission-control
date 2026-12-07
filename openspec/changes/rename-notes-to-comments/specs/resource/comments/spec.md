@@ -101,6 +101,24 @@ WHEN a log line has an unknown event key, a version `v` higher than supported, i
 - **WHEN** a log contains Ana's valid line terminated by `LF` followed by `{"ThreadStateSet":{"event":"urn:mc:event:01jf2n` without a trailing `LF`
 - **THEN** the log reader returns Ana's `CommentAdded` event and one problem for the incomplete final line
 
+### Requirement: Mapping of v0.9.0 note log lines
+WHEN `convert_notes_line` maps a JSON object line with one key `NoteAdded` or `ThreadStateSet`, the resource module SHALL rename `NoteAdded` to `CommentAdded` and `note` to `comment`, and SHALL change the prefix `urn:mc:note:` to `urn:mc:comment:` in `comment.id`, a string `comment.target`, and `thread`, keeping each other field and value. WHEN it maps each other line, the resource module SHALL return the line unchanged.
+
+#### Scenario: Mapping keeps each field and changes only the names
+- **WHEN** `convert_notes_line` maps a v0.9.0 `NoteAdded` line whose range target has a `TextQuoteSelector` and an unknown `FragmentSelector`, and whose body text contains `urn:mc:note:01jf2m00000000000000000009`
+- **THEN** the mapped JSON equals the old JSON with the key `CommentAdded`, the field `comment`, and `comment.id` `urn:mc:comment:<the same ULID>`, the `FragmentSelector` stays, and the body text does not change
+
+#### Scenario: A line in the new format or a damaged line comes back unchanged
+- **WHEN** `convert_notes_line` maps a `CommentAdded` line, a `ThreadStateSet` line whose `thread` starts with `urn:mc:comment:`, and the text `{"NoteAdded":{"event":`
+- **THEN** it returns each of the three lines unchanged, and the mapping of a mapped line equals the mapped line
+
+### Requirement: v0.9.0 lines in the comment log
+WHEN the log reader reads a line of a comment log, the log reader SHALL decode the line that `convert_notes_line` returns for it.
+
+#### Scenario: Reader accepts a v0.9.0 line in the comment log
+- **WHEN** a comment log holds Ana's converted `CommentAdded` line and the same event as a raw v0.9.0 `NoteAdded` line
+- **THEN** the log reader keeps one `CommentAdded` event for Ana's comment and records no problem
+
 ### Requirement: Append-only log writing
 WHEN the log writer appends events to a log file, the log writer SHALL NOT rewrite prior lines in place and SHALL write each event together with its trailing `LF` in one write. WHEN the last byte of a non-empty log file is not `LF`, the log writer SHALL append `LF` first, SHALL NOT refuse the append, and SHALL NOT remove the last line.
 

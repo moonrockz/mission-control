@@ -187,45 +187,80 @@ IF a log file exceeds 16 MiB, THEN the server SHALL skip reading that file, SHAL
 - **THEN** both complete with one valid JSONL line per event and no interleaved bytes
 
 ### Requirement: Problem for a v0.9.0 notes log
-WHEN `.mission-control/notes.jsonl` exists in a workspace, the server SHALL add one problem that names that file to each `WorkspaceComments` reply for the workspace. The server SHALL NOT read the events of that file except in `convert_notes_log`, and SHALL NOT refuse other commands because the file exists.
+WHEN a path `.mission-control/notes.jsonl` exists in a workspace, the server SHALL add one problem that names it to each `WorkspaceComments` reply, SHALL set `notes_log` to `NotesLogFound` for a regular file and to `NotesLogBlocked` for each other path kind, and SHALL refuse `add_comment`, `set_thread_state`, and `attach_resource` with a message that names the file. The server SHALL NOT read the file except in `convert_notes_log`.
 
 #### Scenario: Old notes log is reported and not read
 - **WHEN** `.mission-control/notes.jsonl` holds Ana's v0.9.0 `NoteAdded` line, `.mission-control/comments.jsonl` does not exist, and a client calls `list_workspace_comments`
-- **THEN** the reply has no thread for Ana's note and has one problem that names `.mission-control/notes.jsonl`, and the server writes nothing
+- **THEN** the reply has no thread for Ana's note, has `notes_log` `NotesLogFound` and one problem that names `.mission-control/notes.jsonl`, and the server writes nothing
 
-#### Scenario: Problem stays while both logs exist and writes continue
-- **WHEN** `.mission-control/notes.jsonl` and `.mission-control/comments.jsonl` both exist and a client calls `add_comment`
-- **THEN** the server appends the new comment to `.mission-control/comments.jsonl`, does not change `.mission-control/notes.jsonl`, and the reply still has the problem that names `.mission-control/notes.jsonl`
+#### Scenario: Writes are refused while the old log exists
+- **WHEN** `.mission-control/notes.jsonl` and `.mission-control/comments.jsonl` both exist and a client calls `add_comment`, `set_thread_state`, or `attach_resource`
+- **THEN** the server refuses each command with a message that names `.mission-control/notes.jsonl`, and changes no file
+
+#### Scenario: Old log path of another kind blocks writes and has no conversion
+- **WHEN** `.mission-control/notes.jsonl` is a folder or a symbolic link and a client calls `list_workspace_comments`
+- **THEN** the reply has `notes_log` `NotesLogBlocked` and a problem that tells the user to remove or replace the path, and the server does not follow a link
 
 ### Requirement: Conversion of a v0.9.0 notes log
-WHEN `convert_notes_log` runs for a workspace that has `.mission-control/notes.jsonl`, the server SHALL append one line to `.mission-control/comments.jsonl` for each non-empty line of the old file, in file order, and SHALL then remove the old file. A line that decodes as a v0.9.0 event SHALL get `CommentAdded`, `comment`, and `urn:mc:comment:` with the same ULIDs. The server SHALL copy each other line unchanged.
+WHEN `convert_notes_log` runs, the server SHALL read `.mission-control/notes.jsonl` as strict UTF-8 without a leading byte order mark, SHALL map each non-empty line with `convert_notes_line`, SHALL append in file order each mapped line that `.mission-control/comments.jsonl` does not already have, and SHALL then remove the old file only when its bytes did not change since the read. The server SHALL append no binding repair and SHALL make no identifier.
 
 #### Scenario: Conversion keeps the identifiers and the thread state
 - **WHEN** `.mission-control/notes.jsonl` holds Ana's `NoteAdded` with note `urn:mc:note:01jf2m00000000000000000003` and Ben's `ThreadStateSet` with thread `urn:mc:note:01jf2m00000000000000000003` and state `"Resolved"`, and a client calls `convert_notes_log`
-- **THEN** `.mission-control/comments.jsonl` gets a `CommentAdded` line whose `comment.id` is `urn:mc:comment:01jf2m00000000000000000003` and a `ThreadStateSet` line whose `thread` is `urn:mc:comment:01jf2m00000000000000000003`, both with their old `event` identifiers, `.mission-control/notes.jsonl` is removed, and the reply shows Ana's `Resolved` thread with no problem for the old file
+- **THEN** `.mission-control/comments.jsonl` gets a `CommentAdded` line whose `comment.id` is `urn:mc:comment:01jf2m00000000000000000003` and a `ThreadStateSet` line whose `thread` is `urn:mc:comment:01jf2m00000000000000000003`, both with their old `event` identifiers, `.mission-control/notes.jsonl` is removed, `.mission-control/resources.jsonl` does not change, and the reply shows Ana's `Resolved` thread with `notes_log` `NoNotesLog`
 
 #### Scenario: Conversion appends after the lines of an existing comment log
 - **WHEN** `.mission-control/comments.jsonl` already holds Ben's `CommentAdded` line and `.mission-control/notes.jsonl` holds Ana's `NoteAdded` line, and a client calls `convert_notes_log`
 - **THEN** the bytes of Ben's line do not change, the converted line of Ana is appended after it, and the reply shows both threads
 
 #### Scenario: A line that is not a v0.9.0 event is copied unchanged
-- **WHEN** `.mission-control/notes.jsonl` holds a valid `NoteAdded` line and a truncated final line `{"ThreadStateSet":{"event":"urn:mc:event:01jf2n`, and a client calls `convert_notes_log`
-- **THEN** `.mission-control/comments.jsonl` gets the converted `CommentAdded` line and the truncated line unchanged, and the reply has the problem that the log reader gives for the truncated line
+- **WHEN** `.mission-control/notes.jsonl` starts with a byte order mark, uses `CRLF` endings, and holds a valid `NoteAdded` line and a truncated final line `{"ThreadStateSet":{"event":"urn:mc:event:01jf2n` with no line feed, and a client calls `convert_notes_log`
+- **THEN** `.mission-control/comments.jsonl` gets the converted `CommentAdded` line and the truncated text unchanged as a complete line, both with `LF` endings and no byte order mark, and the reply has the problem that the log reader gives for the damaged line
 
-#### Scenario: A repeated conversion gives each event once
+#### Scenario: A repeated conversion appends nothing that is there
 - **WHEN** `.mission-control/comments.jsonl` already holds the converted lines of `.mission-control/notes.jsonl`, because the server stopped before it removed the old file, and a client calls `convert_notes_log`
-- **THEN** the server appends the converted lines again, removes `.mission-control/notes.jsonl`, and the reply shows each comment once with no problem for a duplicate event
+- **THEN** the server appends no line, removes `.mission-control/notes.jsonl`, and the reply shows each comment once with no problem
+
+#### Scenario: Conversion after a stop during the append
+- **WHEN** `.mission-control/comments.jsonl` ends with the first half of a converted line and no line feed, because the server stopped during the append, and a client calls `convert_notes_log`
+- **THEN** the server appends a line feed and each converted line that is not complete in the log, removes `.mission-control/notes.jsonl`, and the reply shows each comment once and one problem for the damaged half line
+
+#### Scenario: Old log that changed during the conversion is kept
+- **WHEN** another program appends a line to `.mission-control/notes.jsonl` after the server read it and before the removal
+- **THEN** the server keeps `.mission-control/notes.jsonl`, the reply has `notes_log` `NotesLogFound` and a problem that says to convert again, and a second conversion appends only the new line
+
+#### Scenario: Identifiers after a conversion are larger than the converted identifiers
+- **WHEN** the server converts a log whose largest identifier is `urn:mc:event:01jf2m00000000000000000004`, the clock of the server is fixed at a time before that identifier, and a client then calls `add_comment`
+- **THEN** each identifier of the new comment is larger than `01jf2m00000000000000000004`
 
 ### Requirement: Refusals for convert_notes_log
-IF `convert_notes_log` names a workspace without `.mission-control/notes.jsonl`, finds `.mission-control/notes.jsonl` or `.mission-control/comments.jsonl` larger than 16 MiB, or finds a metadata path of a kind that the path-kind rules do not allow, THEN the server SHALL refuse the command with a message and SHALL write or remove no file.
+IF `convert_notes_log` finds no `.mission-control/notes.jsonl`, finds a metadata path of a kind that the path-kind rules do not allow, finds an old log larger than 16 MiB or not valid UTF-8, or finds that the append would make `.mission-control/comments.jsonl` larger than 16 MiB, THEN the server SHALL refuse the command with a message and SHALL write or remove no file.
 
 #### Scenario: Conversion without an old log is refused
 - **WHEN** a workspace has no `.mission-control/notes.jsonl` and a client calls `convert_notes_log`
 - **THEN** the server refuses the command and writes nothing
 
 #### Scenario: Conversion of an old log that is a link is refused
-- **WHEN** `.mission-control/notes.jsonl` is a symbolic link and a client calls `convert_notes_log`
+- **WHEN** `.mission-control/notes.jsonl` is a symbolic link or a junction and a client calls `convert_notes_log`
 - **THEN** the server refuses the command, does not follow the link, and writes or removes no file
+
+#### Scenario: Conversion of an old log that is not UTF-8 is refused
+- **WHEN** `.mission-control/notes.jsonl` contains an invalid UTF-8 byte sequence and a client calls `convert_notes_log`
+- **THEN** the server refuses the command with a message that names the file, and writes or removes no file
+
+#### Scenario: Conversion that would pass the log limit is refused
+- **WHEN** `.mission-control/comments.jsonl` is 16 MiB less 10 bytes and the converted lines are longer than 10 bytes, and a client calls `convert_notes_log`
+- **THEN** the server refuses the command, and `.mission-control/comments.jsonl`, `.mission-control/notes.jsonl`, and `.mission-control/.gitattributes` do not change
+
+### Requirement: Git merge of a converted branch
+WHEN a Git merge joins a branch that converted `.mission-control/notes.jsonl` with a branch that appended to it, the server SHALL show the thread of each line of both branches once: from the v0.9.0 lines that the merge put into `.mission-control/comments.jsonl`, or after one more `convert_notes_log` when the merge result keeps `.mission-control/notes.jsonl`.
+
+#### Scenario: Modify and delete conflict keeps the old log
+- **WHEN** branch A converts the log, branch B appends Ben's `NoteAdded` reply to `.mission-control/notes.jsonl`, Git reports a modify/delete conflict on merge, and the user keeps the file of branch B
+- **THEN** the reply has `notes_log` `NotesLogFound`, and after `convert_notes_log` it shows Ana's thread and Ben's reply each once
+
+#### Scenario: Rename merge puts a v0.9.0 line into the comment log
+- **WHEN** Git merges branch B into branch A as a rename of `.mission-control/notes.jsonl` to `.mission-control/comments.jsonl` with no conflict, so that Ben's raw `NoteAdded` line is in `.mission-control/comments.jsonl`
+- **THEN** `list_workspace_comments` shows Ben's reply in Ana's thread with no problem for that line
 
 ### Requirement: Comments inspector tab in the Knowledge Base reader and Review
 WHILE a user views a document in the Knowledge Base reader or Review, the UI SHALL show a `Comments` inspector tab next to `Links` or `Metadata` with the threads, states, range quotes, new-comment and reply inputs, resolve and reopen controls, and server problems of that document, and SHALL show no comments in `Links` or `Metadata`. WHILE viewing a mounted document outside the workspace, the tab SHALL state that comments are not available and SHALL show no form.
@@ -348,7 +383,7 @@ WHILE viewing an in-workspace document in Source mode, the UI SHALL count select
 - **THEN** clicking the mark selects the `Comments` tab and brings Ana's thread into view, and clicking the quote moves the Source view to the mark
 
 ### Requirement: Inline range comment composer in Source mode
-WHEN a user activates the add-comment control of a Source mode selection, the UI SHALL open a composer in the document below the last selected line, with the selected text, a text input, `Cancel`, and `Add comment`. WHEN the user submits it, the UI SHALL call `add_comment` with the `Range` target and SHALL close it after the reply. WHEN the user cancels it, the UI SHALL close it and SHALL call no command.
+WHEN a user activates the add-comment control of a Source mode selection, the UI SHALL open a composer in the document below the last selected line, with the quote, a text input, `Cancel`, and `Add comment`. WHEN the user submits it, the UI SHALL call `add_comment` with the `Range` target. WHEN the user cancels it, the UI SHALL close it, SHALL clear its text, and SHALL call no command. The composer row SHALL NOT change the offsets of a selection.
 
 #### Scenario: Range comment is written in the document, not in the inspector
 - **WHEN** a user reads `docs/guide.md` in Source mode with the `Links` inspector tab selected, selects a sentence on line 6, and activates the add-comment control
@@ -361,6 +396,21 @@ WHEN a user activates the add-comment control of a Source mode selection, the UI
 #### Scenario: Cancel closes the composer without a command
 - **WHEN** a user types in the inline composer and activates `Cancel`
 - **THEN** the composer closes, the UI calls no command, and the selection controls show no draft
+
+#### Scenario: Selection offsets after the composer row do not change
+- **WHEN** the composer is open below line 6 of `docs/guide.md` in Source mode and the user selects a word on line 9
+- **THEN** the selection helper gives the same line and the same offsets as it gives with no composer open
+
+### Requirement: Composer drafts and replies
+The UI SHALL keep the text of the range composer apart from the text of the document comment form, and SHALL keep one composer open at a time. WHEN an `add_comment` reply arrives, the UI SHALL clear and close only the draft and composer of the target that the request sent, and only when that draft text still equals the sent text. WHEN the server refuses the request, the UI SHALL keep the composer open with its text and SHALL show the message of the server.
+
+#### Scenario: A reply clears only the draft that it sent
+- **WHEN** a user submits a range comment from the Source composer, switches to Structured mode, and types in the composer of a section card before the reply arrives
+- **THEN** the reply closes no card composer and keeps the typed text of the card composer
+
+#### Scenario: A draft that changed during the save stays
+- **WHEN** a user submits a document comment from a card composer and types more text in it before the reply arrives
+- **THEN** the reply keeps the composer open with the changed text
 
 ### Requirement: Inline document comment composer in Structured mode
 WHILE the Structured mode of Review or of the Knowledge Base reader shows an in-workspace document, the UI SHALL show an add-comment control on each section card and each requirement card. WHEN a user activates it, the UI SHALL open a composer in that card. WHEN the user submits it, the UI SHALL call `add_comment` with the `Document` target of the open document.
@@ -381,15 +431,15 @@ WHILE the Structured mode of Review or of the Knowledge Base reader shows an in-
 WHEN a user clicks a thread mark or a comment pin in Source, Structured, or Preview mode, the UI SHALL select the `Comments` inspector tab, also when another inspector tab was selected, SHALL open the inspector when it is collapsed, and SHALL bring the thread into view.
 
 #### Scenario: Clicking a mark opens a collapsed inspector
-- **WHEN** a user collapsed the inspector and clicks the mark of Ana's thread in Source mode
-- **THEN** the inspector opens with the `Comments` tab selected and Ana's thread in view
+- **WHEN** a user docked the inspector in a slot that it shares with the `Project` panel, collapsed that slot with the `Project` tab selected, and clicks the mark of Ana's thread in Source mode
+- **THEN** the slot opens with the `Comments` tab of the inspector selected and Ana's thread in view
 
 #### Scenario: Clicking a mark in Preview opens the thread
 - **WHEN** a user reads `openspec/changes/add-thing/proposal.md` in Review's Preview mode with the `Metadata` tab selected and clicks the highlighted text of Ana's thread
 - **THEN** the inspector selects the `Comments` tab and brings Ana's thread into view
 
 ### Requirement: Thread marks in Structured and Preview modes
-WHILE the Structured or Preview mode shows an in-workspace document whose text `read_document_text` returned, the UI SHALL mark each anchored range thread in the rendered block that holds the start of its range. WHEN the plain text of the quote occurs exactly once in the rendered text of that block, the UI SHALL highlight that text. Otherwise the UI SHALL show a pin in the margin of the block with its count of threads.
+WHILE the Structured or Preview mode shows an in-workspace document whose rendered lines equal the lines that `read_document_text` returned, the UI SHALL mark each anchored range thread in the rendered block or card title that holds the start of its range. WHEN the plain text of the quote occurs exactly once in the rendered text of that block, the UI SHALL highlight that text. Otherwise the UI SHALL show a pin in the margin of the block or title with its count of threads.
 
 #### Scenario: Quote with inline Markdown is highlighted in Preview
 - **WHEN** Ana's range thread quotes `` `commenting` `` on a line of a paragraph, and a user opens the document in Preview mode
@@ -407,6 +457,14 @@ WHILE the Structured or Preview mode shows an in-workspace document whose text `
 - **WHEN** a range thread starts in a requirement of `openspec/changes/add-thing/specs/app/thing/spec.md`, and a user opens that spec in Review's Structured mode, which shows the requirement as an EARS requirement card
 - **THEN** the requirement card has no mark and no pin, and the `Comments` tab lists the thread with its quote
 
+#### Scenario: Quote in a section title gets a pin on the card title
+- **WHEN** a range thread quotes a word of the heading `## Definition` of `docs/guide.md`, and a user opens the document in the Structured mode of the Knowledge Base reader
+- **THEN** the title of the `Definition` card has a pin that counts 1 thread
+
+#### Scenario: No marks when the rendered lines are older than the text
+- **WHEN** `docs/guide.md` changed on disk after the Knowledge Base loaded it and before `read_document_text` returned, and a user reads it in Preview mode
+- **THEN** the rendered document has no mark and no pin, and the `Comments` tab lists its range threads with their quotes
+
 #### Scenario: No marks when the text does not load
 - **WHEN** the server refuses `read_document_text` for a document, and a user opens it in Preview mode
 - **THEN** the rendered document has no mark and no pin, and the `Comments` tab lists its range threads with their quotes
@@ -423,7 +481,7 @@ WHILE a user views a document in the Structured or Preview mode of Review or of 
 - **THEN** the `Comments` tab displays Ana's thread with the quote `"SHALL be at least 80"` and states that the text changed, and no mode shows a mark or pin for it
 
 ### Requirement: Convert control for a v0.9.0 notes log
-WHILE a `WorkspaceComments` reply has the problem for `.mission-control/notes.jsonl`, the `Comments` tab and the `Comments` surface of Review SHALL show that problem with a `Convert` control. WHEN a user activates the control, the UI SHALL call `convert_notes_log` and SHALL show the reply. IF the server refuses the command, THEN the UI SHALL show the message of the server and SHALL keep the control.
+WHILE a `WorkspaceComments` reply has `notes_log` `NotesLogFound`, the `Comments` tab and the `Comments` surface of Review SHALL show the problem for `.mission-control/notes.jsonl` with a `Convert` control. WHEN a user activates the control, the UI SHALL call `convert_notes_log` and SHALL show the reply. IF the server refuses the command, THEN the UI SHALL show the message of the server and SHALL keep the control.
 
 #### Scenario: Convert shows the old notes as comments
 - **WHEN** Ben's workspace has `.mission-control/notes.jsonl` with Ana's thread on `docs/guide.md`, Ben opens `docs/guide.md` in the Knowledge Base reader, selects the `Comments` tab, and activates `Convert`
