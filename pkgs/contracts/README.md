@@ -98,7 +98,7 @@ The JSON form of a unit enum is its name in lower case, such as `"desktop"` or
 value is absent. When a value is read, the field can also be `null`.
 
 These two enum forms are the old encoding, and the types here still use it. Do
-not use it for a new type. [CODING_STANDARDS.md](../../CODING_STANDARDS.md)
+not use it for a new type. `CODING_STANDARDS.md` at the root of the repository
 gives the encoding for new code: an object with the constructor name as its one
 key, such as `{"OnLine": {"line": "main", "revision": "..."}}`, and the
 constructor name in a string for a case without a payload, such as
