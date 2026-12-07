@@ -6,6 +6,24 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.10.0] - 2026-12-07
+
+Notes are now comments, in every layer: the commands, the log `.mission-control/comments.jsonl`, the identifiers and the web UI. This is a breaking change for each client of the commands. A workspace that still has a 0.9.0 `notes.jsonl` shows a **Convert** control in the new Comments tab. The server refuses each comment write until the log is converted. The Comments tab is a separate inspector tab in Review and in the Knowledge Base. You can write a comment where you read: below the selected lines in Source mode, or on a section card in Structured mode. Highlights and margin pins in Structured and Preview mode open the thread. The Knowledge Base reader has a Structured mode, which is the default. When the server refuses a comment write, the reason now shows next to the control that sent the write.
+
+### ⚠️ Breaking changes
+
+- The commands list_workspace_notes and add_note are now list_workspace_comments and add_comment, the reply WorkspaceNotes is WorkspaceComments, and the Reply target field note is comment. The log is .mission-control/comments.jsonl with CommentAdded events, a comment field and urn:mc:comment: identifiers. ([#83](https://github.com/moonrockz/mission-control/pull/83))
+
+### 🚀 Features
+
+- [**breaking**] Rename notes to comments, with a Comments tab, inline composers and marks in every mode ([#83](https://github.com/moonrockz/mission-control/pull/83)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Archive rename-notes-to-comments and sync main specs ([#84](https://github.com/moonrockz/mission-control/pull/84)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.9.0...v0.10.0
+
 ## [0.9.0] - 2026-12-07
 
 Reviewers can now add notes to a document or to a range of its text, reply to them, and resolve or reopen each thread. The notes are W3C Web Annotations in `.mission-control/notes.jsonl`, and `.mission-control/resources.jsonl` records where each document is, so the notes go into Git with the branch and stay on a document after it moves, for example when OpenSpec archives a change. The web UI shows them in a Notes section of the Knowledge Base and Review panels, on a Review Notes surface, and as marks in a new Source view. The new `moonrockz/resource` module has the formats, the readers and the rules for moved documents.

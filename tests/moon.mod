@@ -1,24 +1,24 @@
 name = "moonrockz/mission-control-tests"
 
-version = "0.9.0"
+version = "0.10.0"
 
 import {
   "moonbit-community/cmark@0.4.17",
   "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",
-  "moonrockz/mission-control-contracts@0.9.0",
-  "moonrockz/mission-control-cli@0.9.0",
-  "moonrockz/mission-control-server@0.9.0",
-  "moonrockz/mission-control-desktop@0.9.0",
-  "moonrockz/mission-control-web@0.9.0",
-  "moonrockz/mdc@0.9.0",
-  "moonrockz/ears@0.9.0",
-  "moonrockz/intent@0.9.0",
-  "moonrockz/okf@0.9.0",
-  "moonrockz/rdf@0.9.0",
-  "moonrockz/rego@0.9.0",
-  "moonrockz/resource@0.9.0",
-  "moonrockz/openspec-ext@0.9.0",
+  "moonrockz/mission-control-contracts@0.10.0",
+  "moonrockz/mission-control-cli@0.10.0",
+  "moonrockz/mission-control-server@0.10.0",
+  "moonrockz/mission-control-desktop@0.10.0",
+  "moonrockz/mission-control-web@0.10.0",
+  "moonrockz/mdc@0.10.0",
+  "moonrockz/ears@0.10.0",
+  "moonrockz/intent@0.10.0",
+  "moonrockz/okf@0.10.0",
+  "moonrockz/rdf@0.10.0",
+  "moonrockz/rego@0.10.0",
+  "moonrockz/resource@0.10.0",
+  "moonrockz/openspec-ext@0.10.0",
   "moonbitlang/x@0.5.8",
   "moonrockz/moon-lander-logging@0.17.0",
   "moonrockz/moonspec@0.12.0",
