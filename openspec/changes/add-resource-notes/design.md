@@ -102,7 +102,7 @@ The OpenSpec relocator has these rules, observed with the OpenSpec CLI 2.3.0:
 
 The server runs the search only when the file at `L` of some resource is missing.
 
-- The search reads the files in the workspace tree that have the extension of `L`. It skips the folders that the discovery of knowledge bundles skips, and each folder whose name starts with `.`.
+- The search reads the files in the workspace tree that have the extension of `L`. Extensions compare in ASCII lower case, so a change from `Guide.MD` to `Guide.md` is a move. It skips the folders that the discovery of knowledge bundles skips, and each folder whose name starts with `.`.
 - It does not follow a link. An entry of a folder that is a link is not in the search, so a loop of links cannot occur and one file is not found two times.
 - It has limits: 32 levels of folders, 8192 folders, 4096 files, and 2 MiB for each file. A file over the limit is not a candidate.
 - When a limit stops the search, the result is not complete. A resource that needs the search is then detached, and the reply has a problem. A search that is not complete never gives the one candidate of a move. The candidates of the resource are the files that the search found before it stopped and the files that the relocators give.
@@ -172,6 +172,7 @@ Alternative: one file for each writer. A person with many worktrees is many writ
 - A line with an unknown event name is skipped, and the reply has a problem for it. A file from a newer version thus opens in an older version.
 - A line that is not valid JSON, or that breaks a rule of a type, is skipped with a problem. The other lines stay.
 - A record with `v` larger than the reader knows is skipped with a problem.
+- One UTF-8 byte order mark at the start of the file is not part of the first line. An editor can add it when it saves the log.
 - The file is never written again in place. A later version changes an old record when it reads the record.
 - The writer makes sure the file ends with a line feed before it appends: when the last byte of a file that is not empty is not a line feed, the writer appends a line feed first. It does not refuse the append and does not remove the last line. It writes each event with its line feed in one write. A last line without a line feed is a write that did not complete; the reader skips it with a problem.
 
