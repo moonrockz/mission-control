@@ -19,6 +19,12 @@ test "settings overlay renders all tabs without JS FFI" {
     ] {
     @settings.overlay(model, tab, emit) |> ignore
   }
+  let appearance_html = @settings.overlay(model, Appearance, emit).render_to_string()
+  assert_true(appearance_html.contains("Workbench Dock Layout"))
+  assert_true(appearance_html.contains("mc-dock-navigation-navigation"))
+  assert_true(appearance_html.contains("mc-dock-inspector-inspector"))
+  assert_true(appearance_html.contains("mc-dock-project-secondary"))
+  assert_true(appearance_html.contains("mc-settings-open-config-editor"))
 }
 
 ///|

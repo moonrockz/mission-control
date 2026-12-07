@@ -32,6 +32,52 @@ fn palette(model : Model, emit : @cmd.Emit[Msg], mac~ : Bool) -> @html.Html {
 }
 
 ///|
+fn palette_prefix_hints(query : String, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let mode = PaletteQuery::parse(query).mode
+  let chip = (
+    prefix : String,
+    label : String,
+    active : Bool,
+    next_query : String,
+  ) => {
+    @html.button(
+      type_="button",
+      class=if active {
+        "mc-palette-prefix-chip active"
+      } else {
+        "mc-palette-prefix-chip"
+      },
+      attrs=@html.Attrs::build().aria_pressed(active.to_string()),
+      on_click=emit(PaletteTyped(next_query)),
+      [
+        @html.code(class="mc-palette-prefix-code", prefix),
+        if label.is_empty() {
+          @html.nothing
+        } else {
+          @html.span(label)
+        },
+      ],
+    )
+  }
+  @html.div(
+    class="mc-palette-prefixes",
+    attrs=@html.Attrs::build().role("group").aria_label("Palette mode prefixes"),
+    [
+      chip(">", "Commands", mode is CommandsOnly, "> "),
+      chip("@", "Symbols", mode is SymbolsMode, "@"),
+      chip("#", "Specs & Docs", mode is DocumentsMode, "#"),
+      chip(
+        "Preferences:",
+        "",
+        mode == CategoryFilter(Preferences),
+        "Preferences: ",
+      ),
+      chip("View:", "", mode == CategoryFilter(View), "View: "),
+    ],
+  )
+}
+
+///|
 /// A combobox with its list. The focus stays in the search field, and
 /// `aria-activedescendant` tells a screen reader which entry is selected.
 fn palette_content(
@@ -57,6 +103,7 @@ fn palette_content(
   })
   @html.div(style=["padding:0.25rem"], attrs~, [
     palette_field(query, selected, actions, emit),
+    palette_prefix_hints(query, emit),
     // The status bar is behind the palette, so a screen reader does not read it.
     @html.p(
       id=palette_note_id,
@@ -72,22 +119,27 @@ fn palette_content(
         .aria_label("Projects and commands")
         // A list that scrolls is a stop of the Tab key in some browsers.
         .tabindex(-1),
-      ([Projects, Workspaces, Commands] : Array[ActionGroup]).map(group => {
-        palette_group(
-          group,
-          results.filter(action => action.group() == group),
-          selected,
-          model,
-          emit,
-          mac~,
-        )
-      }),
+      ([Projects, Workspaces, Symbols, Documents, Commands] : Array[ActionGroup]).map(group => {
+          palette_group(
+            group,
+            results.filter(action => action.group() == group),
+            selected,
+            model,
+            emit,
+            mac~,
+          )
+        },
+      ),
     ),
     @html.p(
       class="mc-palette-empty",
       attrs=@html.Attrs::build().role("status"),
       if results.is_empty() {
-        "No command found"
+        match PaletteQuery::parse(query).mode {
+          SymbolsMode => "No workspace symbols found"
+          DocumentsMode => "No specifications or documents found"
+          _ => "No command found"
+        }
       } else {
         ""
       },
@@ -141,7 +193,7 @@ fn palette_field(
     @rui.input(
       id=palette_field_id,
       value=query,
-      placeholder="Find a project or a command",
+      placeholder="Search projects, > commands, @ symbols, # docs…",
       autofocus=true,
       auto_complete="off",
       on_input=@cmd.Emit(text => emit(PaletteTyped(text))),
@@ -190,6 +242,8 @@ fn palette_group(
   let (id, name) = match group {
     Projects => ("palette-projects", "Projects")
     Workspaces => ("palette-workspaces", "Workspaces")
+    Symbols => ("palette-symbols", "Symbols & Concepts")
+    Documents => ("palette-documents", "Specs & Documents")
     Commands => ("palette-commands", "Commands")
   }
   let parts = {
@@ -218,6 +272,18 @@ fn palette_group(
 }
 
 ///|
+fn palette_command_label(action : Action) -> @html.Html {
+  match action.category() {
+    Some(cat) =>
+      @html.span(class="mc-palette-cmd-label", [
+        @html.span(class="mc-palette-cat", cat.prefix()),
+        @html.span(class="mc-cut", action.palette_title()),
+      ])
+    None => @html.span(class="mc-cut", action.palette_title())
+  }
+}
+
+///|
 fn palette_entry(
   action : Action,
   is_selected~ : Bool,
@@ -242,6 +308,9 @@ fn palette_entry(
       attrs.aria_keyshortcuts(Shortcut::GoForward.aria(mac~)) |> ignore
     OpenProject(_)
     | OpenWorkspace(_, _)
+    | JumpToSymbol(..)
+    | JumpToSpec(..)
+    | JumpToKbDoc(..)
     | CreateWorkspaceAction(_)
     | RenameWorkspaceAction(_, _)
     | ResetWorkspaceAction(_, _)
@@ -249,7 +318,12 @@ fn palette_entry(
     | RemoveProject(_)
     | AddProject
     | OpenSettings
+    | OpenConfigEditor(_)
     | ToggleDiagnostics(_)
+    | ToggleNavigationPane(_)
+    | ToggleInspectorPane(_)
+    | ToggleSecondarySidebar(_)
+    | SetProjectHeader(_)
     | StopApp => ()
   }
   @html.div(
@@ -272,29 +346,115 @@ fn palette_entry(
     match action {
       OpenProject(project) => project_lines(project)
       OpenWorkspace(_, workspace) => workspace_lines(workspace)
+      JumpToSymbol(iri~, label~, kind~) =>
+        @html.span(
+          style=[
+            "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;width:100%;min-width:0",
+          ],
+          [
+            @html.span(
+              style=["display:flex;align-items:center;gap:0.45rem;min-width:0"],
+              [
+                @assets.decorative_icon(Database, size=Sm),
+                @html.span(class="mc-cut", style=["font-weight:500"], label),
+                @html.span(class="mc-chip-tag", kind),
+              ],
+            ),
+            @html.span(
+              class="mc-cut",
+              style=[
+                "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground);max-width:42%",
+              ],
+              iri,
+            ),
+          ],
+        )
+      JumpToSpec(title~, path~, ..) =>
+        @html.span(
+          style=[
+            "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;width:100%;min-width:0",
+          ],
+          [
+            @html.span(
+              style=["display:flex;align-items:center;gap:0.45rem;min-width:0"],
+              [
+                @assets.decorative_icon(List, size=Sm),
+                @html.span(class="mc-cut", style=["font-weight:500"], title),
+              ],
+            ),
+            @html.span(
+              class="mc-cut",
+              style=[
+                "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground);max-width:42%",
+              ],
+              path,
+            ),
+          ],
+        )
+      JumpToKbDoc(title~, path~, ..) =>
+        @html.span(
+          style=[
+            "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;width:100%;min-width:0",
+          ],
+          [
+            @html.span(
+              style=["display:flex;align-items:center;gap:0.45rem;min-width:0"],
+              [
+                @assets.decorative_icon(BookOpen, size=Sm),
+                @html.span(class="mc-cut", style=["font-weight:500"], title),
+              ],
+            ),
+            @html.span(
+              class="mc-cut",
+              style=[
+                "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground);max-width:42%",
+              ],
+              path,
+            ),
+          ],
+        )
       RemoveProject(project) =>
         // The open project can change while the palette is open.
         @html.span(
           style=["display:flex;flex-direction:column;gap:0.125rem;min-width:0"],
-          [@html.span(action.title()), project_line(project)],
+          [palette_command_label(action), project_line(project)],
         )
       SetPerspective(perspective) =>
         @html.fragment([
-          @html.span(action.title()),
+          palette_command_label(action),
           shortcut_hint(SwitchPerspective(perspective), mac~),
         ])
       NavigateBack =>
-        @html.fragment([@html.span(action.title()), shortcut_hint(GoBack, mac~)])
+        @html.fragment([
+          palette_command_label(action),
+          shortcut_hint(GoBack, mac~),
+        ])
       NavigateForward =>
         @html.fragment([
-          @html.span(action.title()),
+          palette_command_label(action),
           shortcut_hint(GoForward, mac~),
         ])
       SetPrimarySidebar(_) =>
         @html.fragment([
-          @html.span(action.title()),
+          palette_command_label(action),
           shortcut_hint(ChangePrimarySidebar, mac~),
         ])
+      OpenConfigEditor(scope) =>
+        @html.span(
+          style=[
+            "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;width:100%;min-width:0",
+          ],
+          [
+            palette_command_label(action),
+            @html.span(
+              class="mc-cut",
+              style=[
+                "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
+              ],
+              scope.label(),
+            ),
+          ],
+        )
       AddProject
       | CreateWorkspaceAction(_)
       | RenameWorkspaceAction(_, _)
@@ -302,7 +462,11 @@ fn palette_entry(
       | DeleteWorkspaceAction(_, _)
       | OpenSettings
       | ToggleDiagnostics(_)
-      | StopApp => @html.span(action.title())
+      | ToggleNavigationPane(_)
+      | ToggleInspectorPane(_)
+      | ToggleSecondarySidebar(_)
+      | SetProjectHeader(_)
+      | StopApp => palette_command_label(action)
     },
   )
 }

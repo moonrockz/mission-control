@@ -29,9 +29,13 @@ pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry]
 
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
 
+pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiConfig]
+
 pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
 
 pub let list_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ActivityMonitorSnapshot]
+
+pub let list_config_files : @proton_contract.Command[ListConfigFilesRequest, WorkspaceConfigFiles]
 
 pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
 
@@ -40,6 +44,8 @@ pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, 
 pub let list_workspace_dictionary : @proton_contract.Command[WorkspaceRef, WorkspaceDictionary]
 
 pub let list_workspace_intent : @proton_contract.Command[WorkspaceRef, WorkspaceIntent]
+
+pub let list_workspace_knowledge : @proton_contract.Command[WorkspaceRef, WorkspaceKnowledge]
 
 pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
 
@@ -60,6 +66,10 @@ pub let remove_project : @proton_contract.Command[ProjectId, Project]
 pub let rename_workspace : @proton_contract.Command[RenameWorkspace, WorkspaceMutation]
 
 pub let reset_workspace : @proton_contract.Command[ResetWorkspace, WorkspaceMutation]
+
+pub let save_config_file : @proton_contract.Command[SaveConfigFileRequest, WorkspaceConfigFiles]
+
+pub let save_ui_config : @proton_contract.Command[SaveUiConfigRequest, WorkspaceUiConfig]
 
 pub let save_workspace_workflow : @proton_contract.Command[SaveWorkspaceWorkflow, WorkspaceSdlc]
 
@@ -537,6 +547,60 @@ pub fn ChosenFolder::to_json(Self) -> @json.Json
 pub fn ChosenFolder::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ChosenFolder
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ConfigFileEntry {
+  scope : ConfigFileScope
+  path : String?
+  format : ConfigFileFormat
+  exists : Bool
+  content : String
+  writable : Bool
+  active_in_loader : Bool
+  parse_error : String?
+}
+pub fn ConfigFileEntry::equal(Self, Self) -> Bool
+pub fn ConfigFileEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConfigFileEntry::not_equal(Self, Self) -> Bool
+pub fn ConfigFileEntry::to_json(Self) -> @json.Json
+pub fn ConfigFileEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ConfigFileEntry
+pub impl @json.ToJson for ConfigFileEntry
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConfigFileFormat {
+  Toml
+  Yaml
+}
+pub fn ConfigFileFormat::equal(Self, Self) -> Bool
+pub fn ConfigFileFormat::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConfigFileFormat::label(Self) -> String
+pub fn ConfigFileFormat::not_equal(Self, Self) -> Bool
+pub fn ConfigFileFormat::to_json(Self) -> @json.Json
+pub fn ConfigFileFormat::to_repr(Self) -> @debug.Repr
+pub fn ConfigFileFormat::wire_name(Self) -> String
+pub impl @json.FromJson for ConfigFileFormat
+pub impl @json.ToJson for ConfigFileFormat
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConfigFileScope {
+  Project
+  LocalOverride
+  User
+  Global
+}
+pub fn ConfigFileScope::all() -> ReadOnlyArray[Self]
+pub fn ConfigFileScope::description(Self) -> String
+pub fn ConfigFileScope::equal(Self, Self) -> Bool
+pub fn ConfigFileScope::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConfigFileScope::label(Self) -> String
+pub fn ConfigFileScope::not_equal(Self, Self) -> Bool
+pub fn ConfigFileScope::of_wire_name(String) -> Self?
+pub fn ConfigFileScope::to_json(Self) -> @json.Json
+pub fn ConfigFileScope::to_repr(Self) -> @debug.Repr
+pub fn ConfigFileScope::wire_name(Self) -> String
+pub impl @json.FromJson for ConfigFileScope
+pub impl @json.ToJson for ConfigFileScope
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type ConfigOrigin
 pub fn ConfigOrigin::ConfigOrigin(String) -> Self raise ConfigOriginError
@@ -770,6 +834,27 @@ pub fn DiscoveryLimit::to_repr(Self) -> @debug.Repr
 pub fn DiscoveryLimit::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DockSlot {
+  Navigation
+  Inspector
+  Secondary
+}
+pub fn DockSlot::all() -> ReadOnlyArray[Self]
+pub fn DockSlot::description(Self) -> String
+pub fn DockSlot::equal(Self, Self) -> Bool
+pub fn DockSlot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DockSlot::label(Self) -> String
+pub fn DockSlot::not_equal(Self, Self) -> Bool
+pub fn DockSlot::of_wire_name(String) -> Self?
+pub fn DockSlot::short_label(Self) -> String
+pub fn DockSlot::to_json(Self) -> @json.Json
+pub fn DockSlot::to_nav_panel(Self) -> NavPanelPlacement
+pub fn DockSlot::to_repr(Self) -> @debug.Repr
+pub fn DockSlot::wire_name(Self) -> String
+pub impl @json.FromJson for DockSlot
+pub impl @json.ToJson for DockSlot
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FolderState {
   Present
   Missing
@@ -926,6 +1011,18 @@ pub fn LineNameRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for LineNameRule
 pub impl @json.ToJson for LineNameRule
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ListConfigFilesRequest {
+  workspace : WorkspaceRef?
+}
+pub fn ListConfigFilesRequest::equal(Self, Self) -> Bool
+pub fn ListConfigFilesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ListConfigFilesRequest::not_equal(Self, Self) -> Bool
+pub fn ListConfigFilesRequest::to_json(Self) -> @json.Json
+pub fn ListConfigFilesRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ListConfigFilesRequest
+pub impl @json.ToJson for ListConfigFilesRequest
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type MountKind
 pub fn MountKind::MountKind(String) -> Self raise MountKindError
@@ -980,6 +1077,27 @@ pub impl @json.FromJson for MountedSource
 pub impl @json.ToJson for MountedSource
 
 #derive(Eq, @debug.Debug)
+pub(all) enum NavPanelPlacement {
+  LeftNav
+  RightNav
+  RightSecondary
+}
+pub fn NavPanelPlacement::all() -> ReadOnlyArray[Self]
+pub fn NavPanelPlacement::default() -> Self
+pub fn NavPanelPlacement::description(Self) -> String
+pub fn NavPanelPlacement::equal(Self, Self) -> Bool
+pub fn NavPanelPlacement::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn NavPanelPlacement::label(Self) -> String
+pub fn NavPanelPlacement::not_equal(Self, Self) -> Bool
+pub fn NavPanelPlacement::of_wire_name(String) -> Self?
+pub fn NavPanelPlacement::to_dock_slot(Self) -> DockSlot
+pub fn NavPanelPlacement::to_json(Self) -> @json.Json
+pub fn NavPanelPlacement::to_repr(Self) -> @debug.Repr
+pub fn NavPanelPlacement::wire_name(Self) -> String
+pub impl @json.FromJson for NavPanelPlacement
+pub impl @json.ToJson for NavPanelPlacement
+
+#derive(Eq, @debug.Debug)
 pub(all) enum OpenIdRule {
   Length
   FirstCharacter
@@ -992,6 +1110,39 @@ pub fn OpenIdRule::to_json(Self) -> @json.Json
 pub fn OpenIdRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for OpenIdRule
 pub impl @json.ToJson for OpenIdRule
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PanelDockConfig {
+  navigation : DockSlot
+  inspector : DockSlot
+  project : DockSlot
+}
+pub fn PanelDockConfig::default() -> Self
+pub fn PanelDockConfig::equal(Self, Self) -> Bool
+pub fn PanelDockConfig::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PanelDockConfig::not_equal(Self, Self) -> Bool
+pub fn PanelDockConfig::to_json(Self) -> @json.Json
+pub fn PanelDockConfig::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PanelDockConfig
+pub impl @json.ToJson for PanelDockConfig
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PartialPanelDockConfig {
+  navigation : DockSlot?
+  inspector : DockSlot?
+  project : DockSlot?
+}
+pub fn PartialPanelDockConfig::apply_to(Self, PanelDockConfig) -> PanelDockConfig
+pub fn PartialPanelDockConfig::empty() -> Self
+pub fn PartialPanelDockConfig::equal(Self, Self) -> Bool
+pub fn PartialPanelDockConfig::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PartialPanelDockConfig::is_empty(Self) -> Bool
+pub fn PartialPanelDockConfig::merge(Self, Self) -> Self
+pub fn PartialPanelDockConfig::not_equal(Self, Self) -> Bool
+pub fn PartialPanelDockConfig::to_json(Self) -> @json.Json
+pub fn PartialPanelDockConfig::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PartialPanelDockConfig
+pub impl @json.ToJson for PartialPanelDockConfig
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Position {
@@ -1241,6 +1392,35 @@ pub fn RunningInstanceEntry::from_json(@json.Json, @json.DecodeContext) -> Self 
 pub fn RunningInstanceEntry::not_equal(Self, Self) -> Bool
 pub fn RunningInstanceEntry::to_json(Self) -> @json.Json
 pub fn RunningInstanceEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SaveConfigFileRequest {
+  workspace : WorkspaceRef?
+  scope : ConfigFileScope
+  content : String
+}
+pub fn SaveConfigFileRequest::equal(Self, Self) -> Bool
+pub fn SaveConfigFileRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SaveConfigFileRequest::not_equal(Self, Self) -> Bool
+pub fn SaveConfigFileRequest::to_json(Self) -> @json.Json
+pub fn SaveConfigFileRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SaveConfigFileRequest
+pub impl @json.ToJson for SaveConfigFileRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SaveUiConfigRequest {
+  workspace : WorkspaceRef?
+  scope : UiConfigScope
+  nav_panel : NavPanelPlacement
+  panels : PanelDockConfig?
+}
+pub fn SaveUiConfigRequest::equal(Self, Self) -> Bool
+pub fn SaveUiConfigRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SaveUiConfigRequest::not_equal(Self, Self) -> Bool
+pub fn SaveUiConfigRequest::to_json(Self) -> @json.Json
+pub fn SaveUiConfigRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SaveUiConfigRequest
+pub impl @json.ToJson for SaveUiConfigRequest
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SaveWorkspaceWorkflow {
@@ -1534,6 +1714,73 @@ pub impl @json.FromJson for TrustTier
 pub impl @json.ToJson for TrustTier
 
 #derive(Eq, @debug.Debug)
+pub(all) struct UiConfigRequest {
+  workspace : WorkspaceRef?
+}
+pub fn UiConfigRequest::equal(Self, Self) -> Bool
+pub fn UiConfigRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UiConfigRequest::not_equal(Self, Self) -> Bool
+pub fn UiConfigRequest::to_json(Self) -> @json.Json
+pub fn UiConfigRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for UiConfigRequest
+pub impl @json.ToJson for UiConfigRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiConfigScope {
+  LocalProject
+  User
+  Global
+}
+pub fn UiConfigScope::all() -> ReadOnlyArray[Self]
+pub fn UiConfigScope::description(Self) -> String
+pub fn UiConfigScope::equal(Self, Self) -> Bool
+pub fn UiConfigScope::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UiConfigScope::label(Self) -> String
+pub fn UiConfigScope::not_equal(Self, Self) -> Bool
+pub fn UiConfigScope::of_wire_name(String) -> Self?
+pub fn UiConfigScope::to_json(Self) -> @json.Json
+pub fn UiConfigScope::to_repr(Self) -> @debug.Repr
+pub fn UiConfigScope::wire_name(Self) -> String
+pub impl @json.FromJson for UiConfigScope
+pub impl @json.ToJson for UiConfigScope
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UiConfigScopeInfo {
+  scope : UiConfigScope
+  target_path : String?
+  configured_nav_panel : NavPanelPlacement?
+  configured_panels : PartialPanelDockConfig?
+  active_origin : ConfigOrigin?
+  writable : Bool
+}
+pub fn UiConfigScopeInfo::equal(Self, Self) -> Bool
+pub fn UiConfigScopeInfo::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UiConfigScopeInfo::not_equal(Self, Self) -> Bool
+pub fn UiConfigScopeInfo::to_json(Self) -> @json.Json
+pub fn UiConfigScopeInfo::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for UiConfigScopeInfo
+pub impl @json.ToJson for UiConfigScopeInfo
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UiConfigSourceKind {
+  Default
+  GlobalFile
+  UserFile
+  ProjectFile
+  LocalProjectFile
+  Environment
+}
+pub fn UiConfigSourceKind::equal(Self, Self) -> Bool
+pub fn UiConfigSourceKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UiConfigSourceKind::label(Self) -> String
+pub fn UiConfigSourceKind::not_equal(Self, Self) -> Bool
+pub fn UiConfigSourceKind::to_json(Self) -> @json.Json
+pub fn UiConfigSourceKind::to_repr(Self) -> @debug.Repr
+pub fn UiConfigSourceKind::wire_name(Self) -> String
+pub impl @json.FromJson for UiConfigSourceKind
+pub impl @json.ToJson for UiConfigSourceKind
+
+#derive(Eq, @debug.Debug)
 pub(all) enum UnavailableReason {
   StoreMissing
   BackendNotKnown(BackendId)
@@ -1760,6 +2007,126 @@ pub fn WireItemEvaluation::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireItemEvaluation
 pub impl @json.ToJson for WireItemEvaluation
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireKnowledgeBacklink {
+  source_doc_id : String
+  source_title : String
+  source_path : String
+  source_bundle_name : String
+  label : String
+}
+pub fn WireKnowledgeBacklink::equal(Self, Self) -> Bool
+pub fn WireKnowledgeBacklink::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireKnowledgeBacklink::not_equal(Self, Self) -> Bool
+pub fn WireKnowledgeBacklink::to_json(Self) -> @json.Json
+pub fn WireKnowledgeBacklink::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireKnowledgeBundle {
+  source : BundleSource
+  title : String
+  description : String
+  document_count : Int32
+}
+pub fn WireKnowledgeBundle::equal(Self, Self) -> Bool
+pub fn WireKnowledgeBundle::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireKnowledgeBundle::not_equal(Self, Self) -> Bool
+pub fn WireKnowledgeBundle::to_json(Self) -> @json.Json
+pub fn WireKnowledgeBundle::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireKnowledgeBundle
+pub impl @json.ToJson for WireKnowledgeBundle
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireKnowledgeDocKind {
+  RootIndex
+  SubIndex
+  Concept
+  Log
+  Document
+}
+pub fn WireKnowledgeDocKind::equal(Self, Self) -> Bool
+pub fn WireKnowledgeDocKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireKnowledgeDocKind::label(Self) -> String
+pub fn WireKnowledgeDocKind::not_equal(Self, Self) -> Bool
+pub fn WireKnowledgeDocKind::to_json(Self) -> @json.Json
+pub fn WireKnowledgeDocKind::to_repr(Self) -> @debug.Repr
+pub fn WireKnowledgeDocKind::wire_name(Self) -> String
+pub impl @json.FromJson for WireKnowledgeDocKind
+pub impl @json.ToJson for WireKnowledgeDocKind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireKnowledgeDocument {
+  id : String
+  bundle_id : SourceId
+  bundle_name : SourceName
+  bundle_path : String
+  title : String
+  summary : String
+  kind : WireKnowledgeDocKind
+  concept_type : String?
+  status : String?
+  trust_tier : WireKnowledgeTrustTier
+  tags : ReadOnlyArray[String]
+  stale_after : String?
+  body_lines : ReadOnlyArray[String]
+  source_lines : ReadOnlyArray[String]
+  headings : ReadOnlyArray[WireKnowledgeHeading]
+  outgoing_links : ReadOnlyArray[WireKnowledgeLink]
+  incoming_links : ReadOnlyArray[WireKnowledgeBacklink]
+}
+pub fn WireKnowledgeDocument::equal(Self, Self) -> Bool
+pub fn WireKnowledgeDocument::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireKnowledgeDocument::not_equal(Self, Self) -> Bool
+pub fn WireKnowledgeDocument::to_json(Self) -> @json.Json
+pub fn WireKnowledgeDocument::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireKnowledgeDocument
+pub impl @json.ToJson for WireKnowledgeDocument
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireKnowledgeHeading {
+  level : Int32
+  text : String
+  slug : String
+  line : Int32
+}
+pub fn WireKnowledgeHeading::equal(Self, Self) -> Bool
+pub fn WireKnowledgeHeading::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireKnowledgeHeading::not_equal(Self, Self) -> Bool
+pub fn WireKnowledgeHeading::to_json(Self) -> @json.Json
+pub fn WireKnowledgeHeading::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireKnowledgeLink {
+  label : String
+  destination : String
+  target_doc_id : String?
+  target_title : String?
+  broken : Bool
+}
+pub fn WireKnowledgeLink::equal(Self, Self) -> Bool
+pub fn WireKnowledgeLink::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireKnowledgeLink::not_equal(Self, Self) -> Bool
+pub fn WireKnowledgeLink::to_json(Self) -> @json.Json
+pub fn WireKnowledgeLink::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireKnowledgeLink
+pub impl @json.ToJson for WireKnowledgeLink
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireKnowledgeTrustTier {
+  Unverified
+  MachineConfirmed
+  HumanReviewed
+}
+pub fn WireKnowledgeTrustTier::equal(Self, Self) -> Bool
+pub fn WireKnowledgeTrustTier::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireKnowledgeTrustTier::label(Self) -> String
+pub fn WireKnowledgeTrustTier::not_equal(Self, Self) -> Bool
+pub fn WireKnowledgeTrustTier::to_json(Self) -> @json.Json
+pub fn WireKnowledgeTrustTier::to_repr(Self) -> @debug.Repr
+pub fn WireKnowledgeTrustTier::wire_name(Self) -> String
+pub impl @json.FromJson for WireKnowledgeTrustTier
+pub impl @json.ToJson for WireKnowledgeTrustTier
+
 #derive(Eq, @debug.Debug)
 pub(all) struct WirePacketDocument {
   step : Int32
@@ -1918,6 +2285,19 @@ pub fn Workspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Workspace
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceConfigFiles {
+  entries : ReadOnlyArray[ConfigFileEntry]
+  effective_ui : WorkspaceUiConfig
+}
+pub fn WorkspaceConfigFiles::equal(Self, Self) -> Bool
+pub fn WorkspaceConfigFiles::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceConfigFiles::not_equal(Self, Self) -> Bool
+pub fn WorkspaceConfigFiles::to_json(Self) -> @json.Json
+pub fn WorkspaceConfigFiles::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceConfigFiles
+pub impl @json.ToJson for WorkspaceConfigFiles
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceDictionary {
   workspace : WorkspaceId
   graphs : ReadOnlyArray[WireDictionaryGraph]
@@ -1969,6 +2349,21 @@ pub fn WorkspaceIntent::to_json(Self) -> @json.Json
 pub fn WorkspaceIntent::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkspaceIntent
 pub impl @json.ToJson for WorkspaceIntent
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceKnowledge {
+  workspace : WorkspaceId
+  bundles : ReadOnlyArray[WireKnowledgeBundle]
+  documents : ReadOnlyArray[WireKnowledgeDocument]
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceKnowledge::equal(Self, Self) -> Bool
+pub fn WorkspaceKnowledge::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceKnowledge::not_equal(Self, Self) -> Bool
+pub fn WorkspaceKnowledge::to_json(Self) -> @json.Json
+pub fn WorkspaceKnowledge::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceKnowledge
+pub impl @json.ToJson for WorkspaceKnowledge
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WorkspaceMutation {
@@ -2077,6 +2472,23 @@ pub fn WorkspaceSources::to_json(Self) -> @json.Json
 pub fn WorkspaceSources::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkspaceSources
 pub impl @json.ToJson for WorkspaceSources
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceUiConfig {
+  nav_panel : NavPanelPlacement
+  panels : PanelDockConfig
+  source_kind : UiConfigSourceKind
+  source_origin : ConfigOrigin?
+  scopes : ReadOnlyArray[UiConfigScopeInfo]
+  problems : ReadOnlyArray[SourceProblem]
+}
+pub fn WorkspaceUiConfig::equal(Self, Self) -> Bool
+pub fn WorkspaceUiConfig::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceUiConfig::not_equal(Self, Self) -> Bool
+pub fn WorkspaceUiConfig::to_json(Self) -> @json.Json
+pub fn WorkspaceUiConfig::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceUiConfig
+pub impl @json.ToJson for WorkspaceUiConfig
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WorkspacesChanged {

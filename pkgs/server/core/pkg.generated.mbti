@@ -60,6 +60,8 @@ pub fn inspect_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspac
 
 pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[&@intent.IntentAdapter]) -> Inquiry[@app.WorkspaceIntent]
 
+pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources) -> Inquiry[@app.WorkspaceKnowledge]
+
 pub fn inspect_workspace_sdlc(@app.WorkspaceId, FolderPath, @app.WorkspaceIntent, @app.WorkspaceDictionary) -> Inquiry[@app.WorkspaceSdlc]
 
 pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> @app.WorkspaceIntent
@@ -90,6 +92,10 @@ pub fn parse_workflow_toml(String, origin? : String) -> (@app.WireWorkflowConfig
 
 pub fn project_id_of(Anchor) -> @app.ProjectId
 
+pub fn resolve_config_files(FolderPath?, HostEnv) -> Inquiry[ConfigFilesResolution]
+
+pub fn resolve_ui_config(FolderPath?, HostEnv) -> Inquiry[UiConfigResolution]
+
 pub fn score_document(@app.WirePacketDocument, @app.WorkspaceDictionary, scorers? : Array[&DocumentScorer]) -> @app.WireDocumentScorecard
 
 pub fn score_to_grade(Int32) -> String
@@ -109,6 +115,12 @@ pub fn source_id_mounted(@app.WorkspaceId, @app.TrustTier, @app.MountKind?, @app
 pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
 
 pub fn unlock_call(FolderPath) -> UnlockCall raise TreeRemovalError
+
+pub fn upsert_ui_nav_panel_toml(String, @app.NavPanelPlacement) -> String
+
+pub fn upsert_ui_panels_toml(String, @app.PanelDockConfig) -> String
+
+pub fn validate_config_file_content(FolderPath, String) -> Unit raise ConfigFileSyntaxError
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -133,6 +145,14 @@ pub(all) suberror BaseFolderError {
   NotAbsolute(variable~ : String, value~ : String)
 }
 pub fn BaseFolderError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub suberror ConfigFileSyntaxError {
+  InvalidSyntax(path~ : String, message~ : String)
+}
+pub fn ConfigFileSyntaxError::equal(Self, Self) -> Bool
+pub fn ConfigFileSyntaxError::not_equal(Self, Self) -> Bool
+pub fn ConfigFileSyntaxError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror DictionaryConceptError {
@@ -394,6 +414,19 @@ pub(all) struct Checkout {
 pub fn Checkout::equal(Self, Self) -> Bool
 pub fn Checkout::not_equal(Self, Self) -> Bool
 pub fn Checkout::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConfigFilesResolution {
+  wire : @app.WorkspaceConfigFiles
+  project_target : FolderPath?
+  local_override_target : FolderPath?
+  user_target : FolderPath?
+  global_target : FolderPath?
+}
+pub fn ConfigFilesResolution::equal(Self, Self) -> Bool
+pub fn ConfigFilesResolution::not_equal(Self, Self) -> Bool
+pub fn ConfigFilesResolution::target_for(Self, @app.ConfigFileScope) -> FolderPath?
+pub fn ConfigFilesResolution::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ConfinedTier {
@@ -1169,6 +1202,18 @@ pub fn TrustedTier::equal(Self, Self) -> Bool
 pub fn TrustedTier::not_equal(Self, Self) -> Bool
 pub fn TrustedTier::to_repr(Self) -> @debug.Repr
 pub fn TrustedTier::to_trust_tier(Self) -> @app.TrustTier
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UiConfigResolution {
+  wire : @app.WorkspaceUiConfig
+  local_target : FolderPath?
+  user_target : FolderPath?
+  global_target : FolderPath?
+}
+pub fn UiConfigResolution::equal(Self, Self) -> Bool
+pub fn UiConfigResolution::not_equal(Self, Self) -> Bool
+pub fn UiConfigResolution::target_for(Self, @app.UiConfigScope) -> FolderPath?
+pub fn UiConfigResolution::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct UnlockCall {

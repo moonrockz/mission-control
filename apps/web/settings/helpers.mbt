@@ -27,6 +27,7 @@ using @ui {
   type WordWrap,
   brand_emblem_view,
   enabled_attrs,
+  nav_back_link,
   text_style,
   word_wrap_toggle_btn,
 }

@@ -79,7 +79,7 @@ test "top-level perspective composition wires Review Concept Peek and Knowledge 
   }
   let host = @diagrams.DiagramHost::noop()
   let mut review_open_dict = 0
-  perspective_body(
+  perspective_view(
     p1,
     model,
     @cmd.Emit(msg => {
@@ -97,7 +97,7 @@ test "top-level perspective composition wires Review Concept Peek and Knowledge 
   let mut dict_submit = 0
   let mut dict_audit = 0
   let mut dict_backlink = 0
-  perspective_body(
+  perspective_view(
     p1,
     model,
     @cmd.Emit(msg => {
@@ -119,7 +119,7 @@ test "top-level perspective composition wires Review Concept Peek and Knowledge 
   model = @state.step(model, KnowledgeViewChosen(KnowledgeBase)).0
   let mut kb_term_jump = 0
   let mut kb_doc_select = 0
-  perspective_body(
+  perspective_view(
     p1,
     model,
     @cmd.Emit(msg => {

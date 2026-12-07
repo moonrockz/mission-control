@@ -4,7 +4,16 @@ fn shell_top_bar(
   model : Model,
   emit : @cmd.Emit[Msg],
   mac~ : Bool,
+  has_navigation~ : Bool = false,
+  has_inspector~ : Bool = false,
+  has_project~ : Bool = false,
 ) -> @html.Html {
+  let assigned = assign_dock_roles(
+    model.panel_docks,
+    has_navigation~,
+    has_inspector~,
+    has_project~,
+  )
   let back_btn = @rui.button(
     variant=Ghost,
     size=IconSm,
@@ -91,6 +100,22 @@ fn shell_top_bar(
       @html.span(class="mc-settings-label", "Settings"),
     ],
   )
+  let nav_btn = if model.has_perspectives() {
+    navigation_pane_button(model, emit, assigned.navigation)
+  } else {
+    @html.nothing
+  }
+  let inspector_btn = if model.has_perspectives() {
+    inspector_pane_button(model, emit, assigned.inspector)
+  } else {
+    @html.nothing
+  }
+  // The control is there only when the main area has the secondary sidebar.
+  let secondary_btn = if model.has_perspectives() {
+    secondary_sidebar_button(model, emit, assigned.secondary)
+  } else {
+    @html.nothing
+  }
   let crumb = match model.open_project() {
     Some(project) => {
       let live_grade_chip : @html.Html = if model.has_perspectives() {
@@ -107,25 +132,8 @@ fn shell_top_bar(
         @html.nothing
       }
       let title_text = project.title.to_string()
-      let workspace_pill = match model.active_workspace_value() {
-        Some(active_ws) => {
-          let pill_glyph_class = match active_ws.position {
-            OnLine(..) | Unborn(..) => "mc-tree-glyph mc-glyph-branch"
-            Detached(..) => "mc-tree-glyph mc-glyph-warn"
-            Unversioned => "mc-tree-glyph"
-          }
-          @html.span(
-            class="mc-ws-pill",
-            title="Active workspace: \{active_ws.name} — \{active_ws.path}",
-            [
-              @html.span(
-                class=pill_glyph_class,
-                @assets.position_icon(active_ws.position, size=Sm),
-              ),
-              @html.span(class="mc-cut", workspace_primary_label(active_ws)),
-            ],
-          )
-        }
+      let workspace_chip = match model.active_workspace_value() {
+        Some(active_ws) => workspace_pill(active_ws)
         None => @html.nothing
       }
       @rui.button(
@@ -147,7 +155,7 @@ fn shell_top_bar(
             ],
             title_text,
           ),
-          workspace_pill,
+          workspace_chip,
           live_grade_chip,
         ],
       )
@@ -156,13 +164,178 @@ fn shell_top_bar(
   }
   @html.header(class="mc-shell-bar", [
     @html.div(class="mc-shell-bar-left", [
-      sidebar_toggle, back_btn, fwd_btn, crumb,
+      sidebar_toggle, nav_btn, back_btn, fwd_btn, crumb,
     ]),
     @html.div(class="mc-shell-bar-persp", perspectives),
     @html.div(class="mc-shell-bar-right", [
-      find_btn, appearance_btn, settings_btn,
+      find_btn, appearance_btn, settings_btn, inspector_btn, secondary_btn,
     ]),
   ])
+}
+
+///|
+/// The pill with the line or the revision of a workspace.
+fn workspace_pill(workspace : @app.Workspace) -> @html.Html {
+  let glyph_class = match workspace.position {
+    OnLine(..) | Unborn(..) => "mc-tree-glyph mc-glyph-branch"
+    Detached(..) => "mc-tree-glyph mc-glyph-warn"
+    Unversioned => "mc-tree-glyph"
+  }
+  @html.span(
+    class="mc-ws-pill",
+    title="Active workspace: \{workspace.name} — \{workspace.path}",
+    [
+      @html.span(
+        class=glyph_class,
+        @assets.position_icon(workspace.position, size=Sm),
+      ),
+      @html.span(class="mc-cut", workspace_primary_label(workspace)),
+    ],
+  )
+}
+
+///|
+/// The control that collapses and expands the project header. It has the same element
+/// in the two states, so it keeps the focus.
+fn project_header_button(
+  shown : ProjectHeader,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let action = Action::SetProjectHeader(shown.other())
+  @html.button(
+    id=project_header_control_id,
+    class="mc-pane-toggle-btn",
+    type_="button",
+    title=action.title(),
+    attrs=action_attrs(action, model)
+      .aria_label(action.title())
+      .aria_expanded((shown is HeaderExpanded).to_string())
+      .aria_controls(project_header_details_id),
+    on_click=emit(ActionChosen(action)),
+    @assets.decorative_icon(
+      match shown {
+        HeaderExpanded => ChevronUp
+        HeaderCollapsed => ChevronDown
+      },
+    ),
+  )
+}
+
+///|
+/// The header between the top bar and the perspective. Its first line has the gate
+/// chips (grade with score, workflow, floor) and the view control, at the same place in
+/// the two states. `HeaderExpanded` adds the name, and a second line with the
+/// repository and the path. `HeaderCollapsed` shows the first line only. The top bar
+/// always has the name, the workspace and the grade, so the header does not show the
+/// workspace again.
+fn project_header(
+  project : @app.Project,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  perspective_toggle~ : @html.Html,
+) -> @html.Html {
+  let active_ws = model.active_workspace_value()
+  let shown = model.shown_project_header()
+  let collapsed = shown is HeaderCollapsed
+  let title = if collapsed {
+    // The title stays for assistive technology and for the focus.
+    @html.h1(
+      id=main_title_id,
+      class="mc-sr-only",
+      attrs=@html.Attrs::build().tabindex(-1),
+      project.title.to_string(),
+    )
+  } else {
+    main_title(project.title.to_string())
+  }
+  let chips : Array[@html.Html] = []
+  if model.active_live_sdlc() is Some(sdlc) {
+    if !sdlc.evaluations.is_empty() {
+      chips.push(
+        @html.span(
+          class=live_grade_class(sdlc.rollup_grade),
+          title="Workspace rollup scorecard",
+          "Grade \{sdlc.rollup_grade} · \{sdlc.rollup_score}",
+        ),
+      )
+    }
+    chips.push(
+      @html.span(class="mc-pill-brand", live_preset_title(sdlc.workflow.preset)),
+    )
+    chips.push(
+      @html.span(
+        class="mc-pill-warn",
+        "Floor >= \{sdlc.workflow.min_scorecard}",
+      ),
+    )
+  }
+  // The collapsed header keeps the element, so that the control always has a target.
+  let details : Array[(String, @html.Html)] = []
+  if !collapsed {
+    let display_path = match active_ws {
+      Some(live) => live.path
+      None => project.path
+    }
+    let effective_folder = match active_ws {
+      Some(live) => live.folder
+      None => project.folder
+    }
+    if effective_folder is Missing {
+      details.push(
+        (
+          "folder-warning",
+          @html.p(class="mc-warning mc-project-strip-warning", [
+            @html.span(style=["font-weight:600"], folder_not_found),
+            @html.span(
+              ". Put the folder back at this path, or remove the project from the list.",
+            ),
+          ]),
+        ),
+      )
+    }
+    // The repository and the path are in one line, which wraps in a narrow window.
+    details.push(
+      (
+        "meta",
+        @html.div(class="mc-project-strip-meta", [
+          match project.caption {
+            Some(caption) => @html.span(caption.to_string())
+            None => @html.nothing
+          },
+          @html.span(class="mc-project-strip-path", display_path),
+        ]),
+      ),
+    )
+  }
+  let controls : Array[(String, @html.Html)] = [
+    ("view-toggle", perspective_toggle),
+  ]
+  // The control is there only when the user can use it.
+  if model.can_change_project_header() {
+    controls.push(
+      (
+        Action::SetProjectHeader(shown).id().key(),
+        project_header_button(shown, model, emit),
+      ),
+    )
+  }
+  @html.div(
+    class=if collapsed {
+      "mc-project-strip collapsed"
+    } else {
+      "mc-project-strip"
+    },
+    [
+      @html.div(class="mc-project-strip-chips", [title, ..chips]),
+      @html.div(class="mc-project-strip-controls", Map(controls)),
+      @html.div(
+        id=project_header_details_id,
+        class="mc-project-strip-details",
+        Map(details),
+      ),
+    ],
+  )
 }
 
 ///|
@@ -373,141 +546,39 @@ fn shell_project_view(
   model : Model,
   emit : @cmd.Emit[Msg],
   perspective_toggle~ : @html.Html,
-  perspective_body~ : @html.Html,
+  perspective_view~ : PerspectiveView,
 ) -> @html.Html {
   match model.open_workspaces() {
-    Some(Ready(Empty)) => return empty_workspace_view(project, model, emit)
+    Some(Ready(Empty)) =>
+      if model.main_surface is ConfigEditorSurface(_) {
+        return config_editor_canvas(model, emit)
+      } else {
+        return empty_workspace_view(project, model, emit)
+      }
     Some(Ready(Unavailable(reason~, remembered~))) =>
-      return unavailable_workspace_view(
-        project, reason, remembered, model, emit,
-      )
+      if model.main_surface is ConfigEditorSurface(_) {
+        return config_editor_canvas(model, emit)
+      } else {
+        return unavailable_workspace_view(
+          project, reason, remembered, model, emit,
+        )
+      }
     Some(Failed(message)) =>
-      return unavailable_workspace_view(
-        project,
-        Failed(message),
-        [],
-        model,
-        emit,
-      )
+      if model.main_surface is ConfigEditorSurface(_) {
+        return config_editor_canvas(model, emit)
+      } else {
+        return unavailable_workspace_view(
+          project,
+          Failed(message),
+          [],
+          model,
+          emit,
+        )
+      }
     None | Some(Loading) | Some(Ready(Populated(_))) => ()
   }
   let ws = model.active_mockup()
-  let active_ws = model.active_workspace_value()
-  let display_path = match active_ws {
-    Some(live) => live.path
-    None => project.path
-  }
-  let effective_folder = match active_ws {
-    Some(live) => live.folder
-    None => project.folder
-  }
-  let remove = Action::RemoveProject(project)
-  let missing = match effective_folder {
-    Missing =>
-      @html.p(
-        class="mc-warning",
-        style=["margin:0;font-size:0.8125rem;line-height:1.25rem"],
-        [
-          @html.span(style=["font-weight:600"], folder_not_found),
-          @html.span(
-            ". Put the folder back at this path, or remove the project from the list.",
-          ),
-        ],
-      )
-    Present => @html.nothing
-  }
-  let project_strip = @html.div(class="mc-project-strip", [
-    @html.div(
-      style=[
-        "display:flex;flex-direction:column;gap:0.125rem;min-width:0;flex:1",
-      ],
-      [
-        @html.div(
-          style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
-          [
-            main_title(project.title.to_string()),
-            match active_ws {
-              Some(live) => {
-                let pill_glyph_class = match live.position {
-                  OnLine(..) | Unborn(..) => "mc-tree-glyph mc-glyph-branch"
-                  Detached(..) => "mc-tree-glyph mc-glyph-warn"
-                  Unversioned => "mc-tree-glyph"
-                }
-                @html.span(
-                  class="mc-ws-pill",
-                  title="Active workspace: \{live.name} — \{live.path}",
-                  [
-                    @html.span(
-                      class=pill_glyph_class,
-                      @assets.position_icon(live.position, size=Sm),
-                    ),
-                    @html.span(class="mc-cut", workspace_primary_label(live)),
-                  ],
-                )
-              }
-              None => @html.nothing
-            },
-            match model.active_live_sdlc() {
-              Some(sdlc) =>
-                @html.fragment([
-                  if !sdlc.evaluations.is_empty() {
-                    @html.span(
-                      class=live_grade_class(sdlc.rollup_grade),
-                      title="Workspace rollup scorecard",
-                      "Grade \{sdlc.rollup_grade} · \{sdlc.rollup_score}",
-                    )
-                  } else {
-                    @html.nothing
-                  },
-                  @html.span(
-                    class="mc-pill-brand",
-                    live_preset_title(sdlc.workflow.preset),
-                  ),
-                  @html.span(
-                    class="mc-pill-warn",
-                    "Floor >= \{sdlc.workflow.min_scorecard}",
-                  ),
-                ])
-              None => @html.nothing
-            },
-          ],
-        ),
-        match project.caption {
-          Some(caption) =>
-            @html.p(
-              style=[text_style, "font-size:0.8125rem"],
-              caption.to_string(),
-            )
-          None => @html.nothing
-        },
-        @html.p(
-          style=[
-            text_style, "font-family:var(--mc-mono);font-size:0.75rem;overflow-wrap:anywhere;white-space:pre-wrap",
-          ],
-          display_path,
-        ),
-        missing,
-      ],
-    ),
-    @html.div(
-      style=[
-        "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;flex:none",
-      ],
-      Map([
-        ("view-toggle", perspective_toggle),
-        (
-          remove.id().key(),
-          @rui.button(
-            variant=Outline,
-            size=Sm,
-            attrs=action_attrs(remove, model),
-            on_click=emit(ActionChosen(remove)),
-            remove.title(),
-          ),
-        ),
-      ]),
-    ),
-  ])
+  let project_strip = project_header(project, model, emit, perspective_toggle~)
   let (inspector, inspector_open) : (@html.Html, Bool) = if model.perspective !=
     Review &&
     model.perspective != Knowledge {
@@ -531,6 +602,43 @@ fn shell_project_view(
   } else {
     "mc-perspective-stage"
   }
+  let center_children : Array[@html.Html] = match model.main_surface {
+    ConfigEditorSurface(_) => [config_editor_canvas(model, emit)]
+    PerspectiveSurface => [perspective_view.canvas, inspector]
+  }
+  let stage = @html.div(
+    id=perspective_panel_id,
+    class=stage_cls,
+    attrs=@html.Attrs::build()
+      .role("tabpanel")
+      .aria_labelledby(model.perspective.tab_id()),
+    center_children,
+  )
+  let project_panel = Some(project_dock_panel(project, model))
+  let nav_panels = panels_for_slot(
+    Navigation,
+    model,
+    perspective_view.navigation,
+    perspective_view.inspector,
+    project_panel,
+  )
+  let insp_panels = panels_for_slot(
+    Inspector,
+    model,
+    perspective_view.navigation,
+    perspective_view.inspector,
+    project_panel,
+  )
+  let sec_panels = panels_for_slot(
+    Secondary,
+    model,
+    perspective_view.navigation,
+    perspective_view.inspector,
+    project_panel,
+  )
+  let nav_slot = render_dock_slot(Navigation, nav_panels, model, emit)
+  let insp_slot = render_dock_slot(Inspector, insp_panels, model, emit)
+  let sec_slot = render_dock_slot(Secondary, sec_panels, model, emit)
   @html.div(
     style=[
       "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden",
@@ -538,12 +646,12 @@ fn shell_project_view(
     [
       project_strip,
       @html.div(
-        id=perspective_panel_id,
-        class=stage_cls,
+        class="mc-shell-workbench",
         attrs=@html.Attrs::build()
-          .role("tabpanel")
-          .aria_labelledby(model.perspective.tab_id()),
-        [perspective_body, inspector],
+          .data_set("nav-slot", model.panel_docks.navigation.wire_name())
+          .data_set("inspector-slot", model.panel_docks.inspector.wire_name())
+          .data_set("project-slot", model.panel_docks.project.wire_name()),
+        [nav_slot, stage, insp_slot, sec_slot],
       ),
     ],
   )

@@ -57,6 +57,10 @@ pub fn stored_text(String) -> String
 
 pub fn surface_mark() -> String
 
+pub fn sync_config_editor(@state.Model, (@state.Msg) -> Unit) -> Unit
+
+pub fn sync_config_editor_cmd(@state.Model, @cmd.Emit[@state.Msg]) -> @cmd.Cmd
+
 pub fn sync_diagnostics_splitter_cmd(@cmd.Emit[@state.Msg]) -> @cmd.Cmd
 
 pub fn sync_diagram_pan_cmd() -> @cmd.Cmd

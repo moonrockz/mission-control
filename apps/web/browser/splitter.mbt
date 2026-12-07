@@ -1,5 +1,6 @@
 // Imperative pointer-capture drag + double-click reset adapter for primary and
-// secondary vertical sidebar splitters.
+// secondary vertical sidebar splitters. The pane of a splitter is at its left or at
+// its right, and a drag away from the pane makes the pane wider.
 
 ///|
 extern "js" fn bind_vertical_splitter(
@@ -9,13 +10,16 @@ extern "js" fn bind_vertical_splitter(
   min_w : Int32,
   max_w : Int32,
   default_w : Int32,
+  pane_after : Bool,
   on_commit : (Int32) -> Unit,
 ) -> Unit =
-  #| (id, cssVar, targetSelector, minW, maxW, defaultW, onCommit) => {
+  #| (id, cssVar, targetSelector, minW, maxW, defaultW, paneAfter, onCommit) => {
   #|   if (typeof document === "undefined") return;
   #|   const el = document.getElementById(id);
-  #|   if (!el || el.dataset.mcBound === "1") return;
-  #|   el.dataset.mcBound = "1";
+  #|   if (!el) return;
+  #|   const bound = el._mcSplittersBound || (el._mcSplittersBound = Object.create(null));
+  #|   if (bound[id]) return;
+  #|   bound[id] = true;
   #|   let dragging = false;
   #|   let startX = 0;
   #|   let startW = defaultW;
@@ -31,6 +35,7 @@ extern "js" fn bind_vertical_splitter(
   #|     el.setAttribute("aria-valuetext", px + "px");
   #|   };
   #|   el.addEventListener("pointerdown", (e) => {
+  #|     if (el.id !== id) return;
   #|     if (e.button !== 0) return;
   #|     e.preventDefault();
   #|     const root = el.closest(".mc-shell-root");
@@ -44,8 +49,11 @@ extern "js" fn bind_vertical_splitter(
   #|     try { el.setPointerCapture(e.pointerId); } catch {}
   #|   });
   #|   el.addEventListener("pointermove", (e) => {
-  #|     if (!dragging) return;
-  #|     const next = clamp(startW + (e.clientX - startX));
+  #|     if (!dragging || el.id !== id) return;
+  #|     const moved = e.clientX - startX;
+  #|     const side = el.getAttribute("data-pane-side");
+  #|     const isAfter = side === "before" ? false : side === "after" ? true : paneAfter;
+  #|     const next = clamp(isAfter ? startW - moved : startW + moved);
   #|     if (next !== lastW) {
   #|       lastW = next;
   #|       apply(next);
@@ -58,11 +66,12 @@ extern "js" fn bind_vertical_splitter(
   #|     if (root) root.removeAttribute("data-resizing");
   #|     el.removeAttribute("data-dragging");
   #|     try { el.releasePointerCapture(e.pointerId); } catch {}
-  #|     onCommit(lastW);
+  #|     if (el.id === id) onCommit(lastW);
   #|   };
   #|   el.addEventListener("pointerup", finish);
   #|   el.addEventListener("pointercancel", finish);
   #|   el.addEventListener("dblclick", (e) => {
+  #|     if (el.id !== id) return;
   #|     e.preventDefault();
   #|     const next = clamp(defaultW);
   #|     apply(next);
@@ -71,8 +80,9 @@ extern "js" fn bind_vertical_splitter(
   #| }
 
 ///|
-/// Post-render command that ensures both primary and secondary left splitters
-/// have their pointer drag and double-click handlers bound whenever present.
+/// Post-render command that ensures both primary and secondary sidebar splitters
+/// have their pointer drag and double-click handlers bound whenever present. The
+/// primary sidebar is at the left of its splitter, and the secondary one at the right.
 pub fn sync_sidebar_splitter_cmd(emit : @cmd.Emit[@state.Msg]) -> @cmd.Cmd {
   @cmd.custom_cmd(
     scheduler => {
@@ -83,6 +93,7 @@ pub fn sync_sidebar_splitter_cmd(emit : @cmd.Emit[@state.Msg]) -> @cmd.Cmd {
         @state.min_sidebar_width,
         @state.max_sidebar_width,
         @state.default_sidebar_width,
+        false,
         px => {
           scheduler.add(
             emit(@state.SidebarResized(@state.SidebarWidth::clamped(px))),
@@ -90,12 +101,45 @@ pub fn sync_sidebar_splitter_cmd(emit : @cmd.Emit[@state.Msg]) -> @cmd.Cmd {
         },
       )
       bind_vertical_splitter(
+        @state.NavigationSplitterId,
+        "--mc-nav-width",
+        ".mc-dock-navigation",
+        @state.min_navigation_width,
+        @state.max_navigation_width,
+        @state.default_navigation_width,
+        false,
+        px => {
+          scheduler.add(
+            emit(
+              @state.NavigationPaneResized(
+                @state.NavigationPaneWidth::clamped(px),
+              ),
+            ),
+          )
+        },
+      )
+      bind_vertical_splitter(
+        @state.InspectorSplitterId,
+        "--mc-inspector-width",
+        ".mc-dock-inspector",
+        @state.min_inspector_width,
+        @state.max_inspector_width,
+        @state.default_inspector_width,
+        true,
+        px => {
+          scheduler.add(
+            emit(@state.InspectorResized(@state.InspectorWidth::clamped(px))),
+          )
+        },
+      )
+      bind_vertical_splitter(
         @state.SecondarySplitterId,
         "--mc-secondary-width",
-        ".mc-review-outline",
+        ".mc-secondary-sidebar",
         @state.min_secondary_width,
         @state.max_secondary_width,
         @state.default_secondary_width,
+        true,
         px => {
           scheduler.add(
             emit(
@@ -125,8 +169,10 @@ extern "js" fn bind_horizontal_splitter(
   #| (id, cssVar, targetSelector, minH, maxH, defaultH, onCommit, onReset) => {
   #|   if (typeof document === "undefined") return;
   #|   const el = document.getElementById(id);
-  #|   if (!el || el.dataset.mcBound === "1") return;
-  #|   el.dataset.mcBound = "1";
+  #|   if (!el) return;
+  #|   const bound = el._mcSplittersBound || (el._mcSplittersBound = Object.create(null));
+  #|   if (bound[id]) return;
+  #|   bound[id] = true;
   #|   let dragging = false;
   #|   let moved = false;
   #|   let applied = false;
@@ -145,6 +191,7 @@ extern "js" fn bind_horizontal_splitter(
   #|     el.setAttribute("aria-valuetext", px + "px");
   #|   };
   #|   el.addEventListener("pointerdown", (e) => {
+  #|     if (el.id !== id) return;
   #|     if (e.button !== 0) return;
   #|     e.preventDefault();
   #|     const root = el.closest(".mc-shell-root");
@@ -161,7 +208,7 @@ extern "js" fn bind_horizontal_splitter(
   #|     try { el.setPointerCapture(e.pointerId); } catch {}
   #|   });
   #|   el.addEventListener("pointermove", (e) => {
-  #|     if (!dragging) return;
+  #|     if (!dragging || el.id !== id) return;
   #|     const dy = startY - e.clientY;
   #|     if (!moved && Math.abs(dy) < 2) return;
   #|     moved = true;
@@ -186,13 +233,14 @@ extern "js" fn bind_horizontal_splitter(
   #|     if (root) root.removeAttribute("data-resizing-y");
   #|     el.removeAttribute("data-dragging");
   #|     try { el.releasePointerCapture(e.pointerId); } catch {}
-  #|     if (moved) {
+  #|     if (moved && el.id === id) {
   #|       onCommit(lastH);
   #|     }
   #|   };
   #|   el.addEventListener("pointerup", finish);
   #|   el.addEventListener("pointercancel", finish);
   #|   el.addEventListener("dblclick", (e) => {
+  #|     if (el.id !== id) return;
   #|     e.preventDefault();
   #|     const next = clamp(defaultH);
   #|     apply(next);

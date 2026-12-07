@@ -297,6 +297,10 @@ extern "js" fn bind_sidebar_hover_js(
   #|       }
   #|     };
   #|     const showFor = (target) => {
+  #|       if (el.getAttribute("data-mc-sidebar-hover") !== "true") {
+  #|         clear();
+  #|         return;
+  #|       }
   #|       const wrap = target && target.closest ? target.closest("[data-hover-kind]") : null;
   #|       if (!wrap || !el.contains(wrap)) {
   #|         clear();

@@ -47,6 +47,8 @@ priv struct App {
   lock : @async.Mutex
   /// Per-workspace locks serializing local dictionary read-modify-write calls.
   dictionary_locks : Map[@app.WorkspaceId, @async.Mutex]
+  /// Lock serializing configuration file read-modify-write calls.
+  config_write_lock : @async.Mutex
   /// The list that is in the file. Only `App::save` changes it.
   mut projects : @core.ProjectList
   /// The states of the folders. Each folder in `projects` has a known state when
@@ -146,6 +148,7 @@ fn App::App(
     diagnostics: @core.DiagnosticLog(),
     lock: @async.Mutex(),
     dictionary_locks: Map([]),
+    config_write_lock: @async.Mutex(),
     projects,
     states,
     machine,
@@ -204,6 +207,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_workspace_sources, App::list_workspace_sources),
   on(@app.list_workspace_intent, App::list_workspace_intent),
   on(@app.list_workspace_dictionary, App::list_workspace_dictionary),
+  on(@app.list_workspace_knowledge, App::list_workspace_knowledge),
   on(@app.add_dictionary_concept, App::add_dictionary_concept),
   on(@app.evaluate_workspace_sdlc, App::evaluate_workspace_sdlc),
   on(@app.save_workspace_workflow, App::save_workspace_workflow),
@@ -215,6 +219,10 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_activity, (app, _) => app.list_activity()),
   on(@app.stop_instance, (app, req) => app.stop_instance(req)),
   on(@app.instance_launch_link, (app, req) => app.instance_launch_link(req)),
+  on(@app.get_ui_config, App::get_ui_config),
+  on(@app.save_ui_config, App::save_ui_config),
+  on(@app.list_config_files, App::list_config_files),
+  on(@app.save_config_file, App::save_config_file),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 
@@ -763,6 +771,40 @@ async fn App::list_workspace_dictionary(
 }
 
 ///|
+/// Composes and returns the live Knowledge Base bundles, Markdown documents,
+/// outlines, and resolved link neighborhood for one peer workspace.
+async fn App::list_workspace_knowledge(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.WorkspaceKnowledge raise Refusal {
+  let ws_root = self.resolve_workspace_root(target)
+  let cfg = answer(
+    @core.load_workspace_mounts(
+      Some(target.workspace),
+      Some(ws_root),
+      self.host_env,
+    ),
+    self.machine,
+  )
+  let composed = answer(
+    @core.compose_workspace_sources(
+      target.workspace,
+      ws_root,
+      self.source_adapters,
+      self.mount_providers,
+      cfg.mounts,
+      cfg.problems,
+      plan=cfg.plan,
+    ),
+    self.machine,
+  )
+  answer(
+    @core.inspect_workspace_knowledge(target.workspace, ws_root, composed),
+    self.machine,
+  )
+}
+
+///|
 async fn ensure_folder(path : String) -> Unit {
   @fs.mkdir(path, permission=0o755) catch {
     @os_error.OSError(_) as err if err.is_EEXIST() => ()
@@ -1196,6 +1238,252 @@ async fn App::delete_workspace(
     detail,
     workspaces,
   }
+}
+
+///|
+/// Resolves effective UI layout configuration via `moon-lander-config`
+/// conventions for the optional active workspace.
+async fn App::get_ui_config(
+  self : App,
+  request : @app.UiConfigRequest,
+) -> @app.WorkspaceUiConfig raise Refusal {
+  let ws_root : @core.FolderPath? = match request.workspace {
+    Some(ws_ref) => Some(self.resolve_workspace_root(ws_ref))
+    None => None
+  }
+  answer(@core.resolve_ui_config(ws_root, self.host_env), self.machine).wire
+}
+
+///|
+
+///|
+/// Verifies that `target` and its nearest existing ancestor resolve strictly
+/// inside `root`, refusing symlink escapes before or after directory creation.
+async fn App::verify_workspace_config_containment(
+  self : App,
+  root : @core.FolderPath,
+  target : @core.FolderPath,
+) -> Unit raise Refusal {
+  let real_root = match self.machine.real_path(root) {
+    Resolved(r) => r
+    Missing =>
+      raise Refusal("Workspace folder is missing: \{root.to_string()}.")
+    TimedOut =>
+      raise Refusal(
+        "Timed out resolving workspace folder: \{root.to_string()}.",
+      )
+    Failed(reason) =>
+      raise Refusal("Cannot access workspace folder: \{reason}.")
+  }
+  // Check the target's parent (walking up to the nearest existing ancestor if
+  // intermediate subdirectories do not yet exist).
+  let mut cursor : @core.FolderPath? = target.parent()
+  while cursor is Some(dir) {
+    match self.machine.real_path(dir) {
+      Resolved(real_dir) => {
+        if !real_root.contains(real_dir) {
+          raise Refusal(
+            "Refused to write outside workspace root: \{dir.to_string()} escapes workspace.",
+          )
+        }
+        break
+      }
+      Missing => {
+        if dir == root {
+          break
+        }
+        cursor = dir.parent()
+      }
+      TimedOut =>
+        raise Refusal("Timed out verifying workspace configuration folder.")
+      Failed(reason) =>
+        raise Refusal(
+          "Could not verify workspace configuration folder: \{reason}.",
+        )
+    }
+  }
+  match self.machine.real_path(target) {
+    Resolved(real_target) =>
+      if !real_root.contains(real_target) {
+        raise Refusal(
+          "Refused to write outside workspace root: \{target.to_string()} escapes workspace.",
+        )
+      }
+    Missing => ()
+    TimedOut =>
+      raise Refusal("Timed out verifying workspace configuration file.")
+    Failed(reason) =>
+      raise Refusal("Could not verify workspace configuration file: \{reason}.")
+  }
+}
+
+///|
+/// Persists a UI layout setting (`[ui.panels]` or `[ui] nav_panel`) to the
+/// requested `moon-lander-config` scope (`LocalProject`, `User`, or `Global`)
+/// and returns the freshly resolved `WorkspaceUiConfig`.
+async fn App::save_ui_config(
+  self : App,
+  request : @app.SaveUiConfigRequest,
+) -> @app.WorkspaceUiConfig raise Refusal {
+  self.config_write_lock.acquire()
+  defer self.config_write_lock.release()
+  let ws_root : @core.FolderPath? = match request.workspace {
+    Some(ws_ref) => Some(self.resolve_workspace_root(ws_ref))
+    None =>
+      if request.scope == LocalProject {
+        raise Refusal(
+          "Open a project workspace before saving settings at the Local Project level.",
+        )
+      } else {
+        None
+      }
+  }
+  let resolved = answer(
+    @core.resolve_ui_config(ws_root, self.host_env),
+    self.machine,
+  )
+  let target = match resolved.target_for(request.scope) {
+    Some(path) => path
+    None =>
+      raise Refusal(
+        "Could not resolve a configuration file path for \{request.scope.label()} scope.",
+      )
+  }
+  // Enforce workspace symlink containment when writing at Local Project level.
+  if request.scope == LocalProject && ws_root is Some(root) {
+    self.verify_workspace_config_containment(root, target)
+  }
+  let existing : String = match
+    self.machine.read_file(target, @core.ReadLimit::standard()) {
+    Found(content) => content
+    Missing => ""
+    TooLarge =>
+      raise Refusal(
+        "Configuration file \{target.to_string()} exceeds 1 MiB and cannot be edited automatically.",
+      )
+    TimedOut =>
+      raise Refusal(
+        "Timed out reading configuration file \{target.to_string()}.",
+      )
+    Failed(reason) =>
+      raise Refusal(
+        "Could not read configuration file \{target.to_string()}: \{reason}.",
+      )
+  }
+  let updated = match request.panels {
+    Some(panels) => @core.upsert_ui_panels_toml(existing, panels)
+    None => @core.upsert_ui_nav_panel_toml(existing, request.nav_panel)
+  }
+  @core.validate_config_file_content(target, updated) catch {
+    InvalidSyntax(message~, ..) =>
+      raise Refusal(
+        "Refused to write invalid TOML to \{target.name()}: \{message}",
+      )
+  }
+  if target.parent() is Some(parent_dir) {
+    @fs.mkdir(
+      parent_dir.to_string(),
+      permission=0o755,
+      recursive=true,
+      allow_exist=true,
+    ) catch {
+      err =>
+        raise Refusal(
+          "Could not create configuration folder \{parent_dir.to_string()}: \{reason_of(err)}",
+        )
+    }
+    if request.scope == LocalProject && ws_root is Some(root) {
+      self.verify_workspace_config_containment(root, target)
+    }
+  }
+  write_config_file(target.to_string(), updated) catch {
+    err =>
+      raise Refusal(
+        "Could not save \{request.scope.label()} configuration to \{target.to_string()}: \{reason_of(err)}",
+      )
+  }
+  answer(@core.resolve_ui_config(ws_root, self.host_env), self.machine).wire
+}
+
+///|
+/// Lists all resolved configuration files across Local Override, Project, User,
+/// and Global scopes for the Settings Config Editor.
+async fn App::list_config_files(
+  self : App,
+  request : @app.ListConfigFilesRequest,
+) -> @app.WorkspaceConfigFiles raise Refusal {
+  let ws_root : @core.FolderPath? = match request.workspace {
+    Some(ws_ref) => Some(self.resolve_workspace_root(ws_ref))
+    None => None
+  }
+  answer(@core.resolve_config_files(ws_root, self.host_env), self.machine).wire
+}
+
+///|
+/// Validates raw TOML/YAML text via `moon-lander-config`, writes it atomically
+/// to the target scope file (enforcing workspace containment for Project and
+/// Local Override scopes), and returns the refreshed `WorkspaceConfigFiles`.
+async fn App::save_config_file(
+  self : App,
+  request : @app.SaveConfigFileRequest,
+) -> @app.WorkspaceConfigFiles raise Refusal {
+  self.config_write_lock.acquire()
+  defer self.config_write_lock.release()
+  let needs_workspace = request.scope == Project ||
+    request.scope == LocalOverride
+  let ws_root : @core.FolderPath? = match request.workspace {
+    Some(ws_ref) => Some(self.resolve_workspace_root(ws_ref))
+    None =>
+      if needs_workspace {
+        raise Refusal(
+          "Open a project workspace before editing \{request.scope.label()} configuration.",
+        )
+      } else {
+        None
+      }
+  }
+  let resolved = answer(
+    @core.resolve_config_files(ws_root, self.host_env),
+    self.machine,
+  )
+  let target = match resolved.target_for(request.scope) {
+    Some(path) => path
+    None =>
+      raise Refusal(
+        "Could not resolve a configuration file path for \{request.scope.label()} scope.",
+      )
+  }
+  let target_str = target.to_string()
+  @core.validate_config_file_content(target, request.content) catch {
+    InvalidSyntax(message~, ..) =>
+      raise Refusal("Syntax error in \{target.name()}: \{message}")
+  }
+  if needs_workspace && ws_root is Some(root) {
+    self.verify_workspace_config_containment(root, target)
+  }
+  if target.parent() is Some(parent_dir) {
+    @fs.mkdir(
+      parent_dir.to_string(),
+      permission=0o755,
+      recursive=true,
+      allow_exist=true,
+    ) catch {
+      err =>
+        raise Refusal(
+          "Could not create configuration folder \{parent_dir.to_string()}: \{reason_of(err)}",
+        )
+    }
+    if needs_workspace && ws_root is Some(root) {
+      self.verify_workspace_config_containment(root, target)
+    }
+  }
+  write_config_file(target_str, request.content) catch {
+    err =>
+      raise Refusal(
+        "Could not save \{request.scope.label()} configuration to \{target_str}: \{reason_of(err)}",
+      )
+  }
+  answer(@core.resolve_config_files(ws_root, self.host_env), self.machine).wire
 }
 
 ///|

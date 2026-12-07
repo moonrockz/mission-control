@@ -165,6 +165,14 @@ pub let list_workspace_dictionary : @proton_contract.Command[
 ] = @proton_contract.command("list_workspace_dictionary")
 
 ///|
+/// Lists the live Knowledge Base bundles, Markdown documents, outlines, and
+/// resolved link neighborhood of one peer workspace.
+pub let list_workspace_knowledge : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceKnowledge,
+] = @proton_contract.command("list_workspace_knowledge")
+
+///|
 /// Adds a local SKOS concept to `.mission-control/dictionary/local.ttl` inside
 /// a peer workspace and returns the refreshed `WorkspaceDictionary`.
 pub let add_dictionary_concept : @proton_contract.Command[
@@ -246,6 +254,38 @@ pub let instance_launch_link : @proton_contract.Command[
 ] = @proton_contract.command("instance_launch_link")
 
 ///|
+/// Reads the effective UI layout configuration resolved through
+/// `moon-lander-config` conventions for the optional active workspace.
+pub let get_ui_config : @proton_contract.Command[
+  UiConfigRequest,
+  WorkspaceUiConfig,
+] = @proton_contract.command("get_ui_config")
+
+///|
+/// Saves a UI layout setting to the requested configuration scope
+/// (`LocalProject`, `User`, or `Global`) and returns the refreshed config.
+pub let save_ui_config : @proton_contract.Command[
+  SaveUiConfigRequest,
+  WorkspaceUiConfig,
+] = @proton_contract.command("save_ui_config")
+
+///|
+/// Lists resolved configuration files across Local Override, Project, User, and
+/// Global scopes with their raw editable text.
+pub let list_config_files : @proton_contract.Command[
+  ListConfigFilesRequest,
+  WorkspaceConfigFiles,
+] = @proton_contract.command("list_config_files")
+
+///|
+/// Validates and saves raw TOML/YAML configuration text to one scope and returns
+/// the refreshed `WorkspaceConfigFiles` snapshot.
+pub let save_config_file : @proton_contract.Command[
+  SaveConfigFileRequest,
+  WorkspaceConfigFiles,
+] = @proton_contract.command("save_config_file")
+
+///|
 /// Stops the server of the instance.
 pub let stop_app : @proton_contract.Command[
   @proton_contract.EmptyRequest,
@@ -304,6 +344,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_workspace_sources.name(),
   list_workspace_intent.name(),
   list_workspace_dictionary.name(),
+  list_workspace_knowledge.name(),
   add_dictionary_concept.name(),
   evaluate_workspace_sdlc.name(),
   save_workspace_workflow.name(),
@@ -315,6 +356,10 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_activity.name(),
   stop_instance.name(),
   instance_launch_link.name(),
+  get_ui_config.name(),
+  save_ui_config.name(),
+  list_config_files.name(),
+  save_config_file.name(),
   stop_app.name(),
 ]
 

@@ -2,12 +2,75 @@
 // `step` use this one list (design UI-2).
 
 ///|
+/// VS Code-style category prefix displayed before each command in the Command Palette.
+#derive(Eq, Debug)
+pub(all) enum ActionCategory {
+  Preferences
+  View
+  Navigation
+  Workspace
+  Diagnostics
+  App
+}
+
+///|
+pub extend ActionCategory with Eq::{equal, not_equal}
+
+///|
+pub extend ActionCategory with @debug.Debug::{to_repr}
+
+///|
+/// All command categories in canonical display order.
+pub fn ActionCategory::all() -> ReadOnlyArray[ActionCategory] {
+  [Preferences, View, Navigation, Workspace, Diagnostics, App]
+}
+
+///|
+/// Display name of a command category (without trailing colon).
+pub fn ActionCategory::label(self : ActionCategory) -> String {
+  match self {
+    Preferences => "Preferences"
+    View => "View"
+    Navigation => "Navigation"
+    Workspace => "Workspace"
+    Diagnostics => "Diagnostics"
+    App => "App"
+  }
+}
+
+///|
+/// Category prefix with trailing colon (e.g. `"Preferences:"`).
+pub fn ActionCategory::prefix(self : ActionCategory) -> String {
+  "\{self.label()}:"
+}
+
+///|
+/// Parses a case-insensitive category name before `:` into an `ActionCategory`.
+pub fn ActionCategory::of_name(raw : String) -> ActionCategory? {
+  match lower_case(raw.trim().to_owned()) {
+    "preferences" | "pref" => Some(Preferences)
+    "view" => Some(View)
+    "navigation" | "nav" => Some(Navigation)
+    "workspace" | "project" => Some(Workspace)
+    "diagnostics" | "diag" => Some(Diagnostics)
+    "app" => Some(App)
+    _ => None
+  }
+}
+
+///|
 /// An operation of the user.
 #derive(Eq, Debug)
 pub(all) enum Action {
   OpenProject(@app.Project)
   /// Switches to a peer workspace of an open project.
   OpenWorkspace(@app.Project, @app.Workspace)
+  /// Opens a live Data Dictionary concept in Knowledge -> Data Dictionary (`@` mode).
+  JumpToSymbol(iri~ : String, label~ : String, kind~ : String)
+  /// Opens a live OpenSpec main specification in Review (`#` mode).
+  JumpToSpec(index~ : Int32, title~ : String, path~ : String)
+  /// Opens a live Knowledge Base document in Knowledge (`#` mode).
+  JumpToKbDoc(doc_id~ : String, title~ : String, path~ : String)
   /// Opens the dialog to create a new Git worktree workspace.
   CreateWorkspaceAction(@app.Project)
   /// Opens the dialog to rename a Git workspace's active branch.
@@ -27,10 +90,20 @@ pub(all) enum Action {
   NavigateForward
   /// Opens the full-page Settings overlay.
   OpenSettings
+  /// Opens a multi-scope TOML/YAML configuration editor directly on the Main Canvas.
+  OpenConfigEditor(@app.ConfigFileScope)
   /// Opens or closes the in-app Diagnostics Monitor drawer.
   ToggleDiagnostics(Bool)
   /// Gives the primary sidebar this state.
   SetPrimarySidebar(PrimarySidebar)
+  /// Gives the inner-left Navigation Pane this state.
+  ToggleNavigationPane(NavigationPane)
+  /// Gives the inner-right Inspector this state.
+  ToggleInspectorPane(CompanionPanel)
+  /// Gives the outer-right Secondary Sidebar this state.
+  ToggleSecondarySidebar(SecondarySidebar)
+  /// Gives the project header this state.
+  SetProjectHeader(ProjectHeader)
   /// Opens the dialog that asks before the stop.
   StopApp
 }
@@ -48,6 +121,9 @@ pub extend Action with @debug.Debug::{to_repr}
 pub(all) enum ActionId {
   OpenId(@app.ProjectId)
   OpenWorkspaceId(@app.ProjectId, @app.WorkspaceId)
+  SymbolId(String)
+  SpecDocId(Int32)
+  KbDocEntryId(String)
   CreateWorkspaceId(@app.ProjectId)
   RenameWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   ResetWorkspaceId(@app.ProjectId, @app.WorkspaceId)
@@ -58,8 +134,13 @@ pub(all) enum ActionId {
   NavigateBackId
   NavigateForwardId
   SettingsId
+  ConfigEditorId(@app.ConfigFileScope)
   DiagnosticsId
   PrimarySidebarId
+  NavigationPaneId
+  InspectorPaneId
+  SecondarySidebarId
+  ProjectHeaderId
   StopId
 }
 
@@ -76,6 +157,9 @@ pub fn Action::id(self : Action) -> ActionId {
     OpenProject(project) => OpenId(project.id)
     OpenWorkspace(project, workspace) =>
       OpenWorkspaceId(project.id, workspace.id)
+    JumpToSymbol(iri~, ..) => SymbolId(iri)
+    JumpToSpec(index~, ..) => SpecDocId(index)
+    JumpToKbDoc(doc_id~, ..) => KbDocEntryId(doc_id)
     CreateWorkspaceAction(project) => CreateWorkspaceId(project.id)
     RenameWorkspaceAction(project, workspace) =>
       RenameWorkspaceId(project.id, workspace.id)
@@ -89,10 +173,54 @@ pub fn Action::id(self : Action) -> ActionId {
     NavigateBack => NavigateBackId
     NavigateForward => NavigateForwardId
     OpenSettings => SettingsId
+    OpenConfigEditor(scope) => ConfigEditorId(scope)
     ToggleDiagnostics(_) => DiagnosticsId
     SetPrimarySidebar(_) => PrimarySidebarId
+    ToggleNavigationPane(_) => NavigationPaneId
+    ToggleInspectorPane(_) => InspectorPaneId
+    ToggleSecondarySidebar(_) => SecondarySidebarId
+    SetProjectHeader(_) => ProjectHeaderId
     StopApp => StopId
   }
+}
+
+///|
+fn fnv1a_32_hex(raw : String) -> String {
+  let mut hash : UInt32 = 2166136261U
+  for ch in raw {
+    hash = (hash ^ ch.to_int().reinterpret_as_uint()) * 16777619U
+  }
+  let digits = "0123456789abcdef"
+  let buf = StringBuilder()
+  for shift in [28, 24, 20, 16, 12, 8, 4, 0] {
+    let nibble = ((hash >> shift) & 0xFU).reinterpret_as_int()
+    buf.write_char(digits[nibble].to_int().unsafe_to_char())
+  }
+  buf.to_string()
+}
+
+///|
+fn sanitize_action_key(raw : String) -> String {
+  let buf = StringBuilder()
+  let mut count = 0
+  for ch in raw {
+    if count >= 40 {
+      break
+    }
+    if (ch >= 'a' && ch <= 'z') ||
+      (ch >= 'A' && ch <= 'Z') ||
+      (ch >= '0' && ch <= '9') ||
+      ch == '-' ||
+      ch == '_' {
+      buf.write_char(ch)
+    } else {
+      buf.write_char('-')
+    }
+    count += 1
+  }
+  buf.write_char('-')
+  buf.write_string(fnv1a_32_hex(raw))
+  buf.to_string()
 }
 
 ///|
@@ -105,6 +233,9 @@ pub fn ActionId::key(self : ActionId) -> String {
     OpenId(project) => "open-\{project.short_id()}"
     OpenWorkspaceId(project, workspace) =>
       "open-ws-\{project.short_id()}-\{workspace.short_id()}"
+    SymbolId(iri) => "symbol-\{sanitize_action_key(iri)}"
+    SpecDocId(index) => "spec-\{index}"
+    KbDocEntryId(doc_id) => "kb-\{sanitize_action_key(doc_id)}"
     CreateWorkspaceId(project) => "create-ws-\{project.short_id()}"
     RenameWorkspaceId(project, workspace) =>
       "rename-ws-\{project.short_id()}-\{workspace.short_id()}"
@@ -121,8 +252,13 @@ pub fn ActionId::key(self : ActionId) -> String {
     NavigateBackId => "nav-back"
     NavigateForwardId => "nav-forward"
     SettingsId => "settings"
+    ConfigEditorId(scope) => "config-\{scope.wire_name()}"
     DiagnosticsId => "diagnostics"
     PrimarySidebarId => "primary-sidebar"
+    NavigationPaneId => "navigation-pane"
+    InspectorPaneId => "inspector-pane"
+    SecondarySidebarId => "secondary-sidebar"
+    ProjectHeaderId => "project-header"
     StopId => "stop"
   }
 }
@@ -161,12 +297,20 @@ fn look_same(
         })
       RemoveProject(project) => RemoveProject({ ..project, opened: None, })
       AddProject
+      | JumpToSymbol(..)
+      | JumpToSpec(..)
+      | JumpToKbDoc(..)
       | SetPerspective(_)
       | NavigateBack
       | NavigateForward
       | OpenSettings
+      | OpenConfigEditor(_)
       | ToggleDiagnostics(_)
       | SetPrimarySidebar(_)
+      | ToggleNavigationPane(_)
+      | ToggleInspectorPane(_)
+      | ToggleSecondarySidebar(_)
+      | SetProjectHeader(_)
       | StopApp => action
     }
   }
@@ -179,6 +323,8 @@ fn look_same(
 pub(all) enum ActionGroup {
   Projects
   Workspaces
+  Symbols
+  Documents
   Commands
 }
 
@@ -225,6 +371,9 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
       commands.push(SetPerspective(Review))
       commands.push(SetPerspective(Knowledge))
     }
+    if model.can_change_project_header() {
+      commands.push(SetProjectHeader(model.project_header.other()))
+    }
     if model.open_workspaces() is Some(Ready(Populated(set))) &&
       set.length() > 1 {
       for ws in set.workspaces() {
@@ -235,9 +384,22 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   commands.push(NavigateBack)
   commands.push(NavigateForward)
   commands.push(OpenSettings)
+  commands.push(OpenConfigEditor(Project))
+  commands.push(OpenConfigEditor(LocalOverride))
+  commands.push(OpenConfigEditor(User))
+  commands.push(OpenConfigEditor(Global))
   commands.push(ToggleDiagnostics(!model.diagnostics.open))
   if model.window is Wide {
     commands.push(SetPrimarySidebar(model.primary_sidebar.other()))
+  }
+  if model.has_perspectives() {
+    commands.push(ToggleNavigationPane(model.navigation_pane.other()))
+    commands.push(ToggleInspectorPane(model.companion_panel.other()))
+    let next_sec : SecondarySidebar = match model.secondary_sidebar {
+      SecondaryShown => SecondaryHidden
+      SecondaryHidden | SecondaryByPerspective => SecondaryShown
+    }
+    commands.push(ToggleSecondarySidebar(next_sec))
   }
   commands.push(StopApp)
   let projects = model.projects.unwrap_or([])
@@ -251,11 +413,42 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
 }
 
 ///|
-/// The text of the action for the user.
+/// Returns the VS Code-style category prefix of a command action, or `None` for
+/// direct jump entries (projects, workspaces, symbols, documents).
+pub fn Action::category(self : Action) -> ActionCategory? {
+  match self {
+    OpenProject(_)
+    | OpenWorkspace(_, _)
+    | JumpToSymbol(..)
+    | JumpToSpec(..)
+    | JumpToKbDoc(..) => None
+    OpenSettings | OpenConfigEditor(_) => Some(Preferences)
+    SetPrimarySidebar(_)
+    | ToggleNavigationPane(_)
+    | ToggleInspectorPane(_)
+    | ToggleSecondarySidebar(_)
+    | SetProjectHeader(_) => Some(View)
+    SetPerspective(_) | NavigateBack | NavigateForward => Some(Navigation)
+    AddProject
+    | RemoveProject(_)
+    | CreateWorkspaceAction(_)
+    | RenameWorkspaceAction(_, _)
+    | ResetWorkspaceAction(_, _)
+    | DeleteWorkspaceAction(_, _) => Some(Workspace)
+    ToggleDiagnostics(_) => Some(Diagnostics)
+    StopApp => Some(App)
+  }
+}
+
+///|
+/// The text of the action for buttons and aria-labels.
 pub fn Action::title(self : Action) -> String {
   match self {
     OpenProject(project) => project.title.to_string()
     OpenWorkspace(_, workspace) => workspace.name.to_string()
+    JumpToSymbol(label~, ..) => label
+    JumpToSpec(title~, ..) => title
+    JumpToKbDoc(title~, ..) => title
     CreateWorkspaceAction(_) => "Create worktree workspace…"
     RenameWorkspaceAction(_, _) => "Rename workspace branch…"
     ResetWorkspaceAction(_, _) => "Reset workspace…"
@@ -268,12 +461,47 @@ pub fn Action::title(self : Action) -> String {
     SetPerspective(Knowledge) => "Switch to Knowledge"
     NavigateBack => "Navigate Back"
     NavigateForward => "Navigate Forward"
-    OpenSettings => "Open Settings"
+    OpenSettings => "Open Settings (UI)"
+    OpenConfigEditor(Project) => "Open Project Config (TOML)"
+    OpenConfigEditor(LocalOverride) => "Open Local Override Config (TOML)"
+    OpenConfigEditor(User) => "Open User Config (TOML)"
+    OpenConfigEditor(Global) => "Open Global Config (TOML)"
     ToggleDiagnostics(true) => "Open Diagnostics"
     ToggleDiagnostics(false) => "Close Diagnostics"
     SetPrimarySidebar(Hidden) => "Hide primary sidebar"
     SetPrimarySidebar(Shown) => "Show primary sidebar"
+    ToggleNavigationPane(NavigationHidden) => "Hide navigation pane"
+    ToggleNavigationPane(NavigationShown) => "Show navigation pane"
+    ToggleInspectorPane(CompanionHidden) => "Hide inspector"
+    ToggleInspectorPane(CompanionShown) => "Show inspector"
+    ToggleSecondarySidebar(SecondaryHidden) => "Hide secondary sidebar"
+    ToggleSecondarySidebar(SecondaryShown | SecondaryByPerspective) =>
+      "Show secondary sidebar"
+    SetProjectHeader(HeaderCollapsed) => "Collapse project header"
+    SetProjectHeader(HeaderExpanded) => "Expand project header"
     StopApp => "Stop Mission Control"
+  }
+}
+
+///|
+/// Concise command title rendered after the category prefix in the Command Palette.
+pub fn Action::palette_title(self : Action) -> String {
+  match self {
+    SetPrimarySidebar(_) => "Toggle Primary Sidebar"
+    ToggleNavigationPane(_) => "Toggle Navigation Pane"
+    ToggleInspectorPane(_) => "Toggle Inspector"
+    ToggleSecondarySidebar(_) => "Toggle Secondary Sidebar"
+    _ => self.title()
+  }
+}
+
+///|
+/// Full VS Code-style display title including category prefix when present
+/// (e.g. `"Preferences: Open Project Config (TOML)"`).
+pub fn Action::display_title(self : Action) -> String {
+  match self.category() {
+    Some(cat) => "\{cat.label()}: \{self.palette_title()}"
+    None => self.palette_title()
   }
 }
 
@@ -283,6 +511,8 @@ pub fn Action::group(self : Action) -> ActionGroup {
   match self {
     OpenProject(_) => Projects
     OpenWorkspace(_, _) => Workspaces
+    JumpToSymbol(..) => Symbols
+    JumpToSpec(..) | JumpToKbDoc(..) => Documents
     AddProject
     | CreateWorkspaceAction(_)
     | RenameWorkspaceAction(_, _)
@@ -293,8 +523,13 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | NavigateBack
     | NavigateForward
     | OpenSettings
+    | OpenConfigEditor(_)
     | ToggleDiagnostics(_)
     | SetPrimarySidebar(_)
+    | ToggleNavigationPane(_)
+    | ToggleInspectorPane(_)
+    | ToggleSecondarySidebar(_)
+    | SetProjectHeader(_)
     | StopApp => Commands
   }
 }
@@ -318,6 +553,11 @@ pub fn Action::search_words(self : Action) -> Array[String] {
         workspace_position_label(workspace.position),
         workspace.id.short_id(),
       ]
+    JumpToSymbol(iri~, kind~, ..) =>
+      [iri, kind, "symbol", "concept", "dictionary"]
+    JumpToSpec(path~, ..) =>
+      [path, "spec", "openspec", "specification", "review"]
+    JumpToKbDoc(path~, ..) => [path, "kb", "knowledge", "doc", "document"]
     CreateWorkspaceAction(project) =>
       ["worktree", "git", "branch", "new", project.title.to_string()]
     RenameWorkspaceAction(project, workspace) =>
@@ -368,12 +608,54 @@ pub fn Action::search_words(self : Action) -> Array[String] {
       ]
     NavigateBack => ["history", "previous", "back"]
     NavigateForward => ["history", "next", "forward"]
-    OpenSettings => ["preferences", "workflow", "studio", "theme", "appearance"]
+    OpenSettings =>
+      ["preferences", "settings", "workflow", "studio", "theme", "appearance"]
+    OpenConfigEditor(Project) =>
+      [
+        "preferences", "config", "toml", "yaml", "mission-control.toml", "project",
+        "workspace", "settings", "editor",
+      ]
+    OpenConfigEditor(LocalOverride) =>
+      [
+        "preferences", "config", "toml", "yaml", "mission-control.local.toml", "local",
+        "override", "settings", "editor",
+      ]
+    OpenConfigEditor(User) =>
+      [
+        "preferences", "config", "toml", "yaml", "user", "home", "settings", "editor",
+      ]
+    OpenConfigEditor(Global) =>
+      [
+        "preferences", "config", "toml", "yaml", "global", "system", "etc", "settings",
+        "editor",
+      ]
     ToggleDiagnostics(_) =>
       ["diagnostics", "logs", "rpc", "events", "monitor", "debug", "trace"]
     SetPrimarySidebar(_) =>
-      ["toggle", "collapse", "expand", "panel", "side bar"]
-    StopApp => ["quit", "exit", "close"]
+      [
+        "view", "toggle", "hide", "show", "collapse", "expand", "panel", "side bar",
+        "primary", "sidebar",
+      ]
+    ToggleNavigationPane(_) =>
+      [
+        "view", "toggle", "hide", "show", "navigation", "nav", "pane", "dock", "sidebar",
+        "specs", "packet", "docs",
+      ]
+    ToggleInspectorPane(_) =>
+      [
+        "view", "toggle", "hide", "show", "inspector", "metadata", "companion", "links",
+        "audit", "dock",
+      ]
+    ToggleSecondarySidebar(_) =>
+      [
+        "view", "toggle", "hide", "show", "secondary", "sidebar", "project", "dock",
+      ]
+    SetProjectHeader(_) =>
+      [
+        "view", "toggle", "collapse", "expand", "minimize", "ribbon", "compact",
+        "details", "strip",
+      ]
+    StopApp => ["app", "quit", "exit", "close"]
   }
 }
 
@@ -382,13 +664,24 @@ pub fn Action::search_words(self : Action) -> Array[String] {
 pub fn Action::enabled(self : Action, model : Model) -> Bool {
   match self {
     // The page has the list, so it can open a project or workspace by itself.
-    OpenProject(_) | OpenWorkspace(_, _) => true
+    OpenProject(_)
+    | OpenWorkspace(_, _)
+    | JumpToSymbol(..)
+    | JumpToSpec(..)
+    | JumpToKbDoc(..) => true
     SetPerspective(_) => model.has_perspectives()
     NavigateBack => model.history.can_go_back()
     NavigateForward => model.history.can_go_forward()
     OpenSettings => true
+    OpenConfigEditor(Project | LocalOverride) =>
+      model.connection is Connected && model.active_workspace_ref() is Some(_)
+    OpenConfigEditor(User | Global) => model.connection is Connected
     ToggleDiagnostics(_) => true
     SetPrimarySidebar(_) => model.window is Wide
+    ToggleNavigationPane(_)
+    | ToggleInspectorPane(_)
+    | ToggleSecondarySidebar(_) => model.has_perspectives()
+    SetProjectHeader(_) => model.can_change_project_header()
     CreateWorkspaceAction(project) =>
       model.connection is Connected && project.backend == @app.BackendId::git()
     RenameWorkspaceAction(_, workspace) | ResetWorkspaceAction(_, workspace) =>

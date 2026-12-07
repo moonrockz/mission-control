@@ -69,15 +69,17 @@ pub fn mockup_view(
   active_doc_id : ReviewDocId,
   read_mode : ReadMode,
   emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  guard ws.selected() is Some(active_item) else { @html.nothing }
+) -> PerspectiveView {
+  guard ws.selected() is Some(active_item) else {
+    PerspectiveView::of_canvas(@html.nothing)
+  }
   let docs = ws.docs()
   let doc = match ws.doc(active_doc_id) {
     Some(found) => found
     None =>
       match docs.get(0) {
         Some(first) => first
-        None => return @html.nothing
+        None => return PerspectiveView::of_canvas(@html.nothing)
       }
   }
   let fixed = active_item.warnings.is_zero()
@@ -431,128 +433,139 @@ pub fn mockup_view(
       }
   }
 
-  @html.div(class="mc-review-grid", [
-    secondary_sidebar_shell(
-      model,
-      title="Reading packet",
-      count="\{read_count}/\{docs.length()} read",
-      emit,
-      [@html.strong(style=["font-size:0.8125rem"], active_item.title)],
+  // Navigation dock panel for the mockup reading packet.
+  let navigation : DockPanel = {
+    id: "packet",
+    icon: FileText,
+    label: "Packet",
+    title: "Reading packet",
+    count: "\{read_count}/\{docs.length()}",
+    content: [
+      side_panel_header(
+        title="Reading packet",
+        count="\{read_count}/\{docs.length()} read",
+        extras=[@html.strong(style=["font-size:0.8125rem"], active_item.title)],
+      ),
+      @html.div(
+        style=[
+          "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
+        ],
+        outline_rows,
+      ),
+    ],
+  }
+  let canvas = @html.div(
+    class=if read_mode is Source {
+      "mc-review-canvas code-mode"
+    } else {
+      "mc-review-canvas"
+    },
+    @html.article(
+      style=if read_mode is Source {
+        [
+          "width:100%;flex:1;min-height:100%;display:flex;flex-direction:column;gap:0.875rem",
+        ]
+      } else {
+        [
+          "max-width:42rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
+        ]
+      },
       [
         @html.div(
           style=[
-            "flex:1;overflow:auto;padding:0.5rem;display:flex;flex-direction:column;gap:0.25rem",
+            "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;padding-bottom:0.75rem;border-bottom:1px solid var(--rui-border)",
           ],
-          outline_rows,
-        ),
-      ],
-    ),
-    @html.div(
-      class=if read_mode is Source {
-        "mc-review-canvas code-mode"
-      } else {
-        "mc-review-canvas"
-      },
-      @html.article(
-        style=if read_mode is Source {
           [
-            "width:100%;flex:1;min-height:100%;display:flex;flex-direction:column;gap:0.875rem",
-          ]
-        } else {
-          [
-            "max-width:42rem;margin:0 auto;display:flex;flex-direction:column;gap:1rem",
-          ]
-        },
-        [
-          @html.div(
-            style=[
-              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;padding-bottom:0.75rem;border-bottom:1px solid var(--rui-border)",
-            ],
-            [
-              @html.div(
-                style=["display:flex;flex-direction:column;gap:0.25rem"],
-                [
-                  @html.span(
-                    style=[
-                      "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
-                    ],
-                    "Step \{doc.step.value()} of \{docs.length()} · \{doc.file}",
-                  ),
-                  @html.h2(
-                    style=["margin:0;font-size:1.25rem;font-weight:700"],
-                    doc.title,
-                  ),
-                ],
-              ),
-              @rui.button(
-                variant=Outline,
-                size=Sm,
-                attrs=@html.Attrs::build().aria_pressed(doc.read.to_string()),
-                on_click=emit(ToggleDocRead(doc.id)),
-                if doc.read {
-                  "✓ Marked as Read"
-                } else {
-                  "Mark as Read"
-                },
-              ),
-            ],
-          ),
-          if ws.review_tab() == ConceptPeek {
             @html.div(
-              class="mc-surface-card mc-mobile-peek",
-              style=["padding:0.75rem"],
+              style=["display:flex;flex-direction:column;gap:0.25rem"],
               [
-                @html.div(
-                  style=[
-                    "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
-                  ],
-                  [
-                    @html.span(
-                      class="mc-kicker",
-                      "Concept Peek · \{concept.label.as_str()}",
-                    ),
-                    @html.span(
-                      class=if concept.is_deprecated() {
-                        "mc-pill-warn"
-                      } else {
-                        "mc-pill-good"
-                      },
-                      if concept.is_deprecated() {
-                        "Deprecated"
-                      } else {
-                        "Active"
-                      },
-                    ),
-                  ],
-                ),
-                @html.p(
-                  style=[
-                    "margin:0;font-size:0.75rem;line-height:1.5;color:var(--rui-foreground)",
-                  ],
-                  concept.definition.as_str(),
-                ),
                 @html.span(
                   style=[
                     "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
                   ],
-                  "\{concept.graph_display()} · \{concept.shacl}",
+                  "Step \{doc.step.value()} of \{docs.length()} · \{doc.file}",
                 ),
-                @rui.button(
-                  variant=Outline,
-                  size=Sm,
-                  on_click=emit(OpenConceptInDictionary(concept.id)),
-                  "Open in Dictionary",
+                @html.h2(
+                  style=["margin:0;font-size:1.25rem;font-weight:700"],
+                  doc.title,
                 ),
               ],
-            )
-          } else {
-            @html.nothing
-          },
-          doc_body,
-        ],
-      ),
+            ),
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              attrs=@html.Attrs::build().aria_pressed(doc.read.to_string()),
+              on_click=emit(ToggleDocRead(doc.id)),
+              if doc.read {
+                "✓ Marked as Read"
+              } else {
+                "Mark as Read"
+              },
+            ),
+          ],
+        ),
+        if ws.review_tab() == ConceptPeek {
+          @html.div(
+            class="mc-surface-card mc-mobile-peek",
+            style=["padding:0.75rem"],
+            [
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
+                ],
+                [
+                  @html.span(
+                    class="mc-kicker",
+                    "Concept Peek · \{concept.label.as_str()}",
+                  ),
+                  @html.span(
+                    class=if concept.is_deprecated() {
+                      "mc-pill-warn"
+                    } else {
+                      "mc-pill-good"
+                    },
+                    if concept.is_deprecated() {
+                      "Deprecated"
+                    } else {
+                      "Active"
+                    },
+                  ),
+                ],
+              ),
+              @html.p(
+                style=[
+                  "margin:0;font-size:0.75rem;line-height:1.5;color:var(--rui-foreground)",
+                ],
+                concept.definition.as_str(),
+              ),
+              @html.span(
+                style=[
+                  "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                ],
+                "\{concept.graph_display()} · \{concept.shacl}",
+              ),
+              @rui.button(
+                variant=Outline,
+                size=Sm,
+                on_click=emit(OpenConceptInDictionary(concept.id)),
+                "Open in Dictionary",
+              ),
+            ],
+          )
+        } else {
+          @html.nothing
+        },
+        doc_body,
+      ],
     ),
-    companion_panel_shell(model, title="Reading companion", emit, [
+  )
+  let inspector : DockPanel = {
+    id: "review",
+    icon: Shield,
+    label: "Review",
+    title: "Reading companion",
+    count: "",
+    content: [
       @html.div(
         style=[
           "display:flex;align-items:center;border-bottom:1px solid var(--rui-border);padding:0.375rem 0.5rem 0;gap:0.25rem",
@@ -590,7 +603,6 @@ pub fn mockup_view(
               ),
             ],
           ),
-          companion_collapse_button(title="Reading companion", emit),
         ],
       ),
       @html.div(style=["flex:1;overflow:auto;padding:0.75rem"], companion_body),
@@ -635,6 +647,7 @@ pub fn mockup_view(
           ]),
         ],
       ),
-    ]),
-  ])
+    ],
+  }
+  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
 }

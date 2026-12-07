@@ -13,7 +13,7 @@ import {
 }
 
 // Values
-pub fn app(@connection.Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : @state.PrimarySidebar, sidebar_width? : @state.SidebarWidth, secondary_sidebar? : @state.SecondarySidebar, secondary_sidebar_width? : @state.SecondarySidebarWidth, companion_panel? : @state.CompanionPanel, mac~ : Bool, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, brand? : @state.BrandConfig) -> @rabbita.Val[@html.Html]
+pub fn app(@connection.Connection, surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : @state.PrimarySidebar, sidebar_width? : @state.SidebarWidth, navigation_pane? : @state.NavigationPane, navigation_pane_width? : @state.NavigationPaneWidth, secondary_sidebar? : @state.SecondarySidebar, secondary_panel? : @state.SecondaryPanel, secondary_sidebar_width? : @state.SecondarySidebarWidth, companion_panel? : @state.CompanionPanel, inspector_width? : @state.InspectorWidth, project_header? : @state.ProjectHeader, mac~ : Bool, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, brand? : @state.BrandConfig) -> @rabbita.Val[@html.Html]
 
 pub fn update(@state.Model, @state.Msg, @cmd.Emit[@state.Msg], @connection.Connection) -> (@state.Model, @cmd.Cmd)
 

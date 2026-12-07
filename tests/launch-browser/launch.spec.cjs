@@ -167,6 +167,12 @@ const row = (page, name) => page.getByRole("complementary", { name: "Primary sid
 const palette = page => page.getByRole("combobox");
 const selected = page => page.locator("[role=option][aria-selected=true]");
 const remove = page => page.getByRole("main").getByRole("button", { name: "Remove project from list" });
+// The control of a project card in the primary sidebar that removes the project.
+const cardRemove = (page, name) =>
+  page
+    .getByRole("complementary", { name: "Primary sidebar" })
+    .getByRole("group", { name: `Actions for ${name}`, exact: true })
+    .getByRole("button", { name: "Remove project from list" });
 
 // Opens the link of a server. The view then has the project of the address.
 async function open(page, link, hash = "") {
@@ -327,11 +333,9 @@ test("a change between the press and the release of the mouse runs no other acti
   await open(page, link, `#/projects/${machine.projectId("alpha")}`);
   await title(page, "alpha");
 
-  // The button of the main area has another project.
-  await press(page, remove(page));
+  // The view goes to a different project than the one of the address.
   await machine.show(new URL(link).port, betaId);
   await title(page, "beta");
-  await page.mouse.up();
 
   // The list moved, so another entry of the palette is below the pointer.
   await openPalette(page);
@@ -353,7 +357,7 @@ test("a change between the press and the release of the mouse runs no other acti
 
   // With no change between them, a press and a release do the action.
   await page.keyboard.press("Escape");
-  await press(page, remove(page));
+  await press(page, cardRemove(page, "beta"));
   await page.mouse.up();
   await expect(row(page, /^beta/)).toHaveCount(0);
 });
@@ -395,6 +399,61 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await page.keyboard.type("primary");
   await page.keyboard.press("Enter");
   await expect(show).toBeFocused();
+});
+
+test("a user collapses and expands the project header", async ({ page, machine }) => {
+  const folder = machine.gitRepo("header-demo");
+  const link = machine.link("header-demo");
+  await open(page, link, `#/projects/${machine.projectId("header-demo")}`);
+  const main = page.getByRole("main");
+  const collapse = main.getByRole("button", { name: "Collapse project header" });
+  const expand = main.getByRole("button", { name: "Expand project header" });
+  const strip = main.locator(".mc-project-strip");
+  // The top bar always has the workspace, so the header does not show it again.
+  const pill = main.locator(".mc-ws-pill");
+  const pathLine = strip.locator(".mc-project-strip-path");
+
+  // Expanded: the title and the path. The main area has no control that removes the project.
+  await title(page, "header-demo");
+  await expect(pill).toHaveCount(1);
+  await expect(pill).toContainText("main");
+  await expect(pathLine).toContainText(path.basename(folder));
+  await expect(remove(page)).toHaveCount(0);
+  await expect(cardRemove(page, "header-demo")).toHaveCount(1);
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  const tall = (await strip.boundingBox()).height;
+  const viewAt = (await main.getByRole("group", { name: "Plan view" }).boundingBox()).y;
+
+  // Collapsed: one line with the view control, which stays at its place.
+  await collapse.click();
+  await expect(expand).toBeFocused();
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expect(pill).toHaveCount(1);
+  await expect(pill).toContainText("main");
+  await expect(pathLine).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Switch project or workspace header-demo" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "header-demo", exact: true })).toHaveCount(1);
+  expect((await main.getByRole("group", { name: "Plan view" }).boundingBox()).y).toBe(viewAt);
+  expect((await strip.boundingBox()).height).toBeLessThan(tall);
+
+  // The browser keeps the choice, also for a different perspective.
+  await page.reload();
+  await connected(page);
+  await expect(expand).toBeVisible();
+  await expect(collapse).toHaveCount(0);
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await expect(expand).toBeVisible();
+  await expect(pathLine).toHaveCount(0);
+
+  // The palette has the same action, and the keyboard gives the control the focus.
+  await openPalette(page);
+  await page.keyboard.type("expand project header");
+  await page.keyboard.press("Enter");
+  await expect(collapse).toBeVisible();
+  await expect(pathLine).toContainText(path.basename(folder));
+  await collapse.focus();
+  await page.keyboard.press("Enter");
+  await expect(expand).toBeFocused();
 });
 
 test("a user flows across Plan, Build, Review, Back/Forward, and Settings without a Mockup chip", async ({ page, machine }) => {
@@ -640,7 +699,7 @@ test("Knowledge perspective shows real empty state, persists new concepts to loc
   await page.getByRole("textbox", { name: "New concept definition" }).fill("Settlement account assigned to a registered merchant.");
   await page.getByRole("button", { name: "+ Add local concept" }).click();
   await expect(page.getByRole("heading", { name: "Merchant Account" })).toBeVisible();
-  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Merchant Account" })).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".mc-secondary-sidebar .mc-out-item", { hasText: "Merchant Account" })).toHaveAttribute("aria-current", "true");
   const createdTtl = path.join(repo, ".mission-control", "dictionary", "local.ttl");
   await expect.poll(() => fs.existsSync(createdTtl)).toBe(true);
   expect(fs.readFileSync(createdTtl, "utf8")).toContain("Merchant Account");
@@ -740,7 +799,7 @@ test("Settings Mounts & Workspaces shows live in-tree sources, valid/refused mou
   await expect(settings.getByText("Refused: InvalidPath(PathTraversal)")).toBeVisible();
 });
 
-test("primary and secondary sidebars resize via draggable splitters and collapse to vertical rails with persistence", async ({ page, machine }) => {
+test("primary and secondary sidebars resize via draggable splitters, and the side panels collapse with persistence", async ({ page, machine }) => {
   const link = machine.link("payments");
   await open(page, link, `#/projects/${machine.projectId("payments")}`);
   await title(page, "payments");
@@ -764,31 +823,153 @@ test("primary and secondary sidebars resize via draggable splitters and collapse
   await page.getByRole("separator", { name: "Resize primary sidebar" }).dblclick();
   await expect(page.getByRole("separator", { name: "Resize primary sidebar" })).toHaveAttribute("aria-valuenow", "272");
 
-  // Switch to Knowledge -> Data Dictionary and test secondary splitter + left/right rail collapse.
+  // Switch to Knowledge -> Data Dictionary and test the secondary splitter, the control of the top bar for
+  // the secondary sidebar, and the right rail.
   await page.keyboard.press("4");
   const secondarySplitter = page.getByRole("separator", { name: "Resize secondary sidebar" });
   await expect(secondarySplitter).toBeVisible();
   await secondarySplitter.focus();
-  await page.keyboard.press("ArrowRight");
+  // The sidebar is at the right of its splitter, so the left arrow makes it wider.
+  await page.keyboard.press("ArrowLeft");
   await expect(secondarySplitter).toHaveAttribute("aria-valuenow", "264");
 
-  await page.getByRole("button", { name: "Collapse Data dictionary sidebar" }).click();
-  await expect(page.getByRole("button", { name: "Expand Data dictionary sidebar" })).toBeVisible();
+  await page.getByRole("button", { name: "Hide secondary sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Show secondary sidebar" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Data dictionary", exact: true })).toHaveCount(0);
   await expect(secondarySplitter).toHaveCount(0);
 
   await page.getByRole("button", { name: "Collapse Prose term audit panel" }).click();
   await expect(page.getByRole("button", { name: "Expand Prose term audit panel" })).toBeVisible();
 
-  // Collapsed rail states persist across reload and expand cleanly.
+  // The collapsed states persist across reload and expand cleanly.
   await page.reload();
   await connected(page);
   await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
-  await expect(page.getByRole("button", { name: "Expand Data dictionary sidebar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show secondary sidebar" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Expand Prose term audit panel" })).toBeVisible();
-  await page.getByRole("button", { name: "Expand Data dictionary sidebar" }).click();
+  await page.getByRole("button", { name: "Show secondary sidebar" }).click();
   await expect(page.getByRole("separator", { name: "Resize secondary sidebar" })).toBeVisible();
   await page.getByRole("button", { name: "Expand Prose term audit panel" }).click();
   await expect(page.locator(".mc-review-companion")).toBeVisible();
+});
+
+test("the shell has one secondary sidebar, and each perspective uses it", async ({ page, machine }) => {
+  const folder = machine.gitRepo("sidebar-demo");
+  const link = machine.link("sidebar-demo");
+  await open(page, link, `#/projects/${machine.projectId("sidebar-demo")}`);
+  await title(page, "sidebar-demo");
+  const main = page.getByRole("main");
+  const tabs = main.getByRole("group", { name: "Secondary sidebar panel" });
+  const projectPanel = main.getByRole("complementary", { name: "Project", exact: true });
+  const dictionaryPanel = main.getByRole("complementary", { name: "Data dictionary", exact: true });
+  const show = main.getByRole("button", { name: "Show secondary sidebar" });
+  const hide = main.getByRole("button", { name: "Hide secondary sidebar" });
+  const splitter = main.getByRole("separator", { name: "Resize secondary sidebar" });
+
+  // Plan gives no panel, and the user made no choice: the shell shows no sidebar. The control of the
+  // sidebar is in the top bar, to the right of Settings.
+  await expect(show).toHaveAttribute("aria-expanded", "false");
+  await expect(main.getByRole("complementary")).toHaveCount(0);
+  await expect(splitter).toHaveCount(0);
+  const settingsBox = await main.getByRole("button", { name: "Open Settings" }).boundingBox();
+  const showBox = await show.boundingBox();
+  expect(showBox.x).toBeGreaterThanOrEqual(settingsBox.x + settingsBox.width);
+  expect(Math.abs(showBox.y + showBox.height / 2 - (settingsBox.y + settingsBox.height / 2))).toBeLessThan(2);
+
+  // The control opens the sidebar. A perspective with no panel has the project panel, with the data
+  // of the project. The control keeps the focus.
+  await show.click();
+  await expect(projectPanel).toBeVisible();
+  await expect(hide).toBeFocused();
+  await expect(hide).toHaveAttribute("aria-expanded", "true");
+  await expect(show).toHaveCount(0);
+  await expect(splitter).toBeVisible();
+  await expect(tabs.getByRole("button")).toHaveCount(1);
+  await expect(tabs.getByRole("button", { name: "Project" })).toHaveAttribute("aria-pressed", "true");
+  await expect(projectPanel).toContainText("sidebar-demo");
+  await expect(projectPanel).toContainText(path.basename(folder));
+  // The control stays at its place, and the main area has no control that removes the project.
+  expect((await hide.boundingBox()).x).toBe(showBox.x);
+  await expect(remove(page)).toHaveCount(0);
+
+  // The sidebar is at the right side of the main area, after the stage of the perspective.
+  const mainBox = await main.boundingBox();
+  const panelBox = await projectPanel.boundingBox();
+  const stageBox = await main.locator(".mc-perspective-stage").boundingBox();
+  expect(Math.abs(panelBox.x + panelBox.width - (mainBox.x + mainBox.width))).toBeLessThan(2);
+  expect(stageBox.x + stageBox.width).toBeLessThanOrEqual(panelBox.x + 1);
+  // Its splitter is at its left side: a drag to the left makes the sidebar wider.
+  const splitBox = await splitter.boundingBox();
+  expect(splitBox.x).toBeLessThan(panelBox.x + 4);
+  await page.mouse.move(splitBox.x + splitBox.width / 2, splitBox.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(splitBox.x + splitBox.width / 2 - 60, splitBox.y + 80, { steps: 4 });
+  await page.mouse.up();
+  expect(Number(await splitter.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(300);
+  expect((await projectPanel.boundingBox()).width).toBeGreaterThan(panelBox.width + 50);
+  await splitter.dblclick();
+  await expect(splitter).toHaveAttribute("aria-valuenow", "248");
+
+  // The sidebar stays open in each perspective. Build gives no panel.
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
+  await expect(projectPanel).toBeVisible();
+
+  // Knowledge gives its panel to the same sidebar, which shows it. The project panel is a second tab.
+  await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
+  await expect(dictionaryPanel).toBeVisible();
+  await expect(projectPanel).toHaveCount(0);
+  await expect(tabs.getByRole("button")).toHaveCount(2);
+  await expect(tabs.getByRole("button", { name: "Dictionary" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dictionaryPanel.getByRole("searchbox", { name: "Filter dictionary concepts" })).toBeVisible();
+  await tabs.getByRole("button", { name: "Project" }).click();
+  await expect(projectPanel).toBeVisible();
+  await expect(dictionaryPanel).toHaveCount(0);
+  await expect(tabs.getByRole("button", { name: "Project" })).toHaveAttribute("aria-pressed", "true");
+  await expect(tabs.getByRole("button", { name: "Dictionary" })).toHaveAttribute("aria-pressed", "false");
+  await tabs.getByRole("button", { name: "Dictionary" }).click();
+  await expect(dictionaryPanel).toBeVisible();
+
+  // A perspective with no panel shows the project panel. Its only tab does not select the project
+  // panel for a perspective that gives a panel.
+  await page.getByRole("tab", { name: "Switch to Plan" }).click();
+  await expect(projectPanel).toBeVisible();
+  await expect(tabs.getByRole("button")).toHaveCount(1);
+  await tabs.getByRole("button", { name: "Project" }).click();
+  await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
+  await expect(dictionaryPanel).toBeVisible();
+
+  // The browser keeps the open sidebar and the panel.
+  await page.reload();
+  await connected(page);
+  await expect(projectPanel).toBeVisible();
+  await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
+  await expect(dictionaryPanel).toBeVisible();
+
+  // The control closes the sidebar for each perspective, and the browser keeps that.
+  await hide.click();
+  await expect(show).toBeFocused();
+  await expect(dictionaryPanel).toHaveCount(0);
+  await expect(splitter).toHaveCount(0);
+  await page.getByRole("tab", { name: "Switch to Plan" }).click();
+  await expect(show).toBeVisible();
+  await expect(main.getByRole("complementary")).toHaveCount(0);
+  await page.reload();
+  await connected(page);
+  await expect(show).toBeVisible();
+  await expect(main.getByRole("complementary")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
+  await expect(show).toBeVisible();
+  await expect(dictionaryPanel).toHaveCount(0);
+
+  // The keyboard opens the sidebar with the panel of the perspective, also while the perspective
+  // reads its data, and closes it again.
+  await show.focus();
+  await page.keyboard.press("Enter");
+  await expect(dictionaryPanel).toBeVisible();
+  await expect(hide).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(show).toBeFocused();
+  await expect(dictionaryPanel).toHaveCount(0);
 });
 
 test("Live OpenSpec workspace projects real changes and reading packets into Plan, Build, and Review", async ({ page, machine }) => {
@@ -828,9 +1009,9 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   // Review renders the live reading packet, structured deltas, and tasks.
   await page.keyboard.press("3");
   await expect(page.getByText("Live OpenSpec", { exact: true })).toBeVisible();
-  await page.locator(".mc-review-outline .mc-out-item", { hasText: "Audit Spec" }).click();
+  await page.locator(".mc-secondary-sidebar .mc-out-item", { hasText: "Audit Spec" }).click();
   await expect(page.getByText("Emit audit event")).toBeVisible();
-  await page.locator(".mc-review-outline .mc-out-item", { hasText: "Tasks" }).click();
+  await page.locator(".mc-secondary-sidebar .mc-out-item", { hasText: "Tasks" }).click();
   await expect(page.getByText("Define audit DTO")).toBeVisible();
   await expect(page.getByText("Wire server handler")).toBeVisible();
 });
@@ -858,7 +1039,7 @@ test("Data Dictionary lists an OWL class of a knowledge bundle with a Class badg
   await title(page, "dict-bundle");
 
   await page.keyboard.press("4");
-  const row = page.locator(".mc-review-outline .mc-out-item", { hasText: "Loan" });
+  const row = page.locator(".mc-secondary-sidebar .mc-out-item", { hasText: "Loan" });
   await expect(row).toBeVisible();
   await expect(row.locator(".mc-kind-badge")).toHaveText("Class");
 });
@@ -899,7 +1080,7 @@ test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and pe
 
   await page.keyboard.press("4");
   await expect(page.getByText("Live RDF", { exact: true })).toBeVisible();
-  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Primary Account Number" })).toBeVisible();
+  await expect(page.locator(".mc-secondary-sidebar .mc-out-item", { hasText: "Primary Account Number" })).toBeVisible();
   // Live Prose Term Audit flags CC# from openspec/changes/mask-pan/proposal.md.
   await expect(page.locator(".mc-review-companion")).toContainText("CC#");
   await expect(page.locator(".mc-review-companion")).toContainText("openspec/changes/mask-pan/proposal.md");
@@ -914,7 +1095,7 @@ test("Live RDF Data Dictionary loads local Turtle, audits OpenSpec prose, and pe
   await connected(page);
   await title(page, "dict-live");
   await page.getByRole("tab", { name: "Switch to Knowledge" }).click();
-  await expect(page.locator(".mc-review-outline .mc-out-item", { hasText: "Settlement Ledger" })).toBeVisible();
+  await expect(page.locator(".mc-secondary-sidebar .mc-out-item", { hasText: "Settlement Ledger" })).toBeVisible();
   const savedTtl = fs.readFileSync(path.join(dictDir, "local.ttl"), "utf8");
   expect(savedTtl).toContain("Settlement Ledger");
 });

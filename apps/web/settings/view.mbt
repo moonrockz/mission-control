@@ -85,14 +85,13 @@ pub fn overlay(
         class="mc-settings-rail",
         attrs=@html.Attrs::build().aria_label("Settings sections"),
         [
-          @rui.button(
-            id=settings_back_id,
-            variant=Outline,
-            size=Sm,
-            style=["justify-content:flex-start;margin-bottom:0.5rem"],
-            on_click=emit(CloseSettings),
-            "<- Back to Workspace",
-          ),
+          @html.div(class="mc-settings-back-wrap", [
+            nav_back_link(
+              id=settings_back_id,
+              "Back to Workspace",
+              on_click=emit(CloseSettings),
+            ),
+          ]),
           @html.span(class="mc-kicker", "Project · \{project_name}"),
           rail_item(Workflow, "SDLC Workflow", "Presets"),
           rail_item(Studio, "Workflow Studio", "diagrams"),
@@ -110,10 +109,40 @@ pub fn overlay(
           ),
           rail_item(
             Appearance,
-            "Appearance & Theme",
+            "Appearance & Layout",
             model.color_scheme.label(),
           ),
           rail_item(Perspectives, "Perspectives & Keys", "1 · 2 · 3 · 4"),
+          @html.span(
+            class="mc-kicker",
+            style=["margin-top:0.75rem"],
+            "Configuration Files",
+          ),
+          @html.button(
+            id="mc-settings-open-config-editor",
+            type_="button",
+            class="mc-set-nav",
+            on_click=emit(
+              ActionChosen(
+                OpenConfigEditor(
+                  if model.active_workspace_ref() is Some(_) {
+                    Project
+                  } else {
+                    User
+                  },
+                ),
+              ),
+            ),
+            [
+              @html.span("Open Config Editor"),
+              @html.span(
+                style=[
+                  "font-family:var(--mc-mono);font-size:0.625rem;opacity:0.75",
+                ],
+                "TOML ↗",
+              ),
+            ],
+          ),
         ],
       ),
       @html.div(class="mc-settings-main", body),
@@ -493,6 +522,377 @@ fn settings_studio_tab(
 }
 
 ///|
+fn panel_dock_selector_row(
+  role : @state.DockPanelRole,
+  title : String,
+  subtitle : String,
+  current : @app.DockSlot,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let slot_btns = @app.DockSlot::all()
+    .iter()
+    .map(slot => {
+      let active = current == slot
+      @html.button(
+        id="mc-dock-\{role.wire_name()}-\{slot.wire_name()}",
+        type_="button",
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=@html.Attrs::build().aria_pressed(active.to_string()),
+        on_click=emit(PanelDockSlotChosen(role, slot)),
+        slot.short_label(),
+      )
+    })
+    .to_array()
+  @html.div(
+    style=[
+      "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.625rem;padding:0.5rem 0;border-bottom:1px solid var(--rui-border)",
+    ],
+    [
+      @html.div([
+        @html.strong(style=["font-size:0.8125rem"], title),
+        @html.p(
+          style=[text_style, "font-size:0.72rem;margin-top:0.1rem"],
+          subtitle,
+        ),
+      ]),
+      @html.div(
+        class="mc-seg",
+        attrs=@html.Attrs::build()
+          .role("group")
+          .aria_label("\{title} dock slot"),
+        slot_btns,
+      ),
+    ],
+  )
+}
+
+///|
+fn settings_workbench_layout_card(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let has_workspace = model.active_workspace_ref() is Some(_)
+  let resolved_cfg : @app.WorkspaceUiConfig? = match model.ui_config {
+    Ready(cfg) => Some(cfg)
+    Idle | Loading | Failed(_) => None
+  }
+  let provenance_pill = match resolved_cfg {
+    Some(cfg) =>
+      @html.span(
+        class=if cfg.source_kind == Default {
+          "mc-chip-tag"
+        } else {
+          "mc-pill-brand"
+        },
+        "Active: \{cfg.source_kind.label()}",
+      )
+    None =>
+      match model.ui_config {
+        Loading => @html.span(class="mc-chip-tag", "Loading config…")
+        Failed(_) => @html.span(class="mc-pill-warn", "Config unavailable")
+        Idle | Ready(_) => @html.span(class="mc-chip-tag", "Default")
+      }
+  }
+  let provenance_detail = match resolved_cfg {
+    Some(cfg) =>
+      match cfg.source_origin {
+        Some(origin) =>
+          @html.div(
+            style=[
+              "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+            ],
+            "Loaded `[ui.panels]` (nav=\{cfg.panels.navigation.wire_name()}, inspector=\{cfg.panels.inspector.wire_name()}, project=\{cfg.panels.project.wire_name()}) from \{origin.to_string()}",
+          )
+        None =>
+          @html.div(
+            style=["font-size:0.72rem;color:var(--rui-muted-foreground)"],
+            "Using default 4-slot layout: Navigation Pane (inner left), Inspector (inner right), Secondary Sidebar (outer right).",
+          )
+      }
+    None =>
+      match model.ui_config {
+        Failed(err) =>
+          @html.p(class="mc-warning", style=["margin:0;font-size:0.75rem"], err)
+        _ => @html.nothing
+      }
+  }
+  let scope_btns = @app.UiConfigScope::all()
+    .iter()
+    .map(scope => {
+      let active = model.ui_config_scope == scope
+      let disabled = scope == LocalProject && !has_workspace
+      @html.button(
+        id="mc-ui-scope-\{scope.wire_name()}",
+        type_="button",
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=enabled_attrs(!disabled).aria_pressed(active.to_string()),
+        on_click=if disabled {
+          @cmd.none
+        } else {
+          emit(UiConfigScopeChosen(scope))
+        },
+        scope.label(),
+      )
+    })
+    .to_array()
+  let selected_scope_info : @app.UiConfigScopeInfo? = match resolved_cfg {
+    Some(cfg) =>
+      cfg.scopes.iter().find_first(s => s.scope == model.ui_config_scope)
+    None => None
+  }
+  let scope_target_line = match selected_scope_info {
+    Some(info) =>
+      match info.target_path {
+        Some(path) =>
+          @html.div(
+            style=[
+              "display:flex;flex-direction:column;gap:0.2rem;padding:0.5rem 0.625rem;border-radius:0.45rem;background:var(--rui-background);border:1px solid var(--rui-border)",
+            ],
+            [
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
+                ],
+                [
+                  @html.span(
+                    class="mc-kicker",
+                    "Target file (\{model.ui_config_scope.label()})",
+                  ),
+                  match info.configured_panels {
+                    Some(p) =>
+                      @html.span(
+                        class="mc-chip-tag",
+                        "Configured: nav=\{p.navigation.map(@app.DockSlot::wire_name).unwrap_or("-")} · insp=\{p.inspector.map(@app.DockSlot::wire_name).unwrap_or("-")} · proj=\{p.project.map(@app.DockSlot::wire_name).unwrap_or("-")}",
+                      )
+                    None =>
+                      @html.span(
+                        style=[
+                          "font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                        ],
+                        "Not set in this file",
+                      )
+                  },
+                ],
+              ),
+              @html.span(
+                style=[
+                  "font-family:var(--mc-mono);font-size:0.72rem;color:var(--rui-foreground);overflow-wrap:anywhere",
+                ],
+                path,
+              ),
+              @html.span(
+                style=["font-size:0.72rem;color:var(--rui-muted-foreground)"],
+                model.ui_config_scope.description(),
+              ),
+            ],
+          )
+        None =>
+          @html.div(
+            style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+            if model.ui_config_scope == LocalProject && !has_workspace {
+              "Open a project workspace to save at the Local Project level, or choose User or Global."
+            } else {
+              "Target file path is unavailable for this scope."
+            },
+          )
+      }
+    None =>
+      @html.div(
+        style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+        model.ui_config_scope.description(),
+      )
+  }
+  let is_saving = model.ui_config_save is UiConfigSaving(_)
+  let can_save = model.connection is Connected &&
+    !is_saving &&
+    (model.ui_config_scope != LocalProject || has_workspace)
+  let save_feedback = match model.ui_config_save {
+    UiConfigSaveIdle => @html.nothing
+    UiConfigSaving(scope) =>
+      @html.span(
+        style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+        "Saving to \{scope.label()}…",
+      )
+    UiConfigSaved(scope, path) =>
+      @html.div(
+        style=[
+          "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.75rem",
+        ],
+        [
+          @html.span(class="mc-pill-good", "Saved (\{scope.label()})"),
+          @html.span(
+            style=[
+              "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+            ],
+            path,
+          ),
+        ],
+      )
+    UiConfigSaveFailed(reason) =>
+      @html.p(
+        class="mc-warning",
+        style=["margin:0;font-size:0.75rem;font-weight:500"],
+        reason,
+      )
+  }
+  let problems_view = match resolved_cfg {
+    Some(cfg) if !cfg.problems.is_empty() =>
+      @html.div(
+        style=["display:flex;flex-direction:column;gap:0.35rem"],
+        cfg.problems
+        .iter()
+        .map(p => {
+          let (origin_text, reason_text) = source_problem_summary(p, [])
+          let detail = if origin_text == "-" {
+            reason_text
+          } else {
+            "\{origin_text}: \{reason_text}"
+          }
+          @html.p(
+            class="mc-warning",
+            style=["margin:0;font-size:0.72rem"],
+            detail,
+          )
+        })
+        .to_array(),
+      )
+    _ => @html.nothing
+  }
+  let editor_links = @app.ConfigFileScope::all()
+    .iter()
+    .map(cf_scope => {
+      let enabled = @state.Action::OpenConfigEditor(cf_scope).enabled(model)
+      @html.button(
+        id="mc-open-config-\{cf_scope.wire_name()}",
+        type_="button",
+        class="mc-nav-back-link",
+        attrs=enabled_attrs(enabled),
+        on_click=if enabled {
+          emit(ActionChosen(OpenConfigEditor(cf_scope)))
+        } else {
+          @cmd.none
+        },
+        [
+          @assets.decorative_icon(FileText, size=Xs),
+          @html.span(cf_scope.label()),
+        ],
+      )
+    })
+    .to_array()
+  @html.div(
+    class="mc-surface-card",
+    style=["padding:1rem;display:flex;flex-direction:column;gap:0.875rem"],
+    [
+      @html.div(
+        style=[
+          "display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.5rem",
+        ],
+        [
+          @html.div([
+            @html.strong("Workbench Dock Layout"),
+            @html.p(
+              style=[text_style, "font-size:0.75rem;margin-top:0.2rem"],
+              "Assign each panel group to Navigation Pane, Inspector, or Secondary Sidebar. Multiple panels assigned to one slot automatically render as compact icon tabs.",
+            ),
+          ]),
+          provenance_pill,
+        ],
+      ),
+      provenance_detail,
+      @html.div(style=["display:flex;flex-direction:column"], [
+        panel_dock_selector_row(
+          NavigationRole,
+          "Navigation Panels",
+          "Specs, Packet, Docs, and Dictionary outlines",
+          model.panel_docks.navigation,
+          emit,
+        ),
+        panel_dock_selector_row(
+          InspectorRole,
+          "Inspector Panels",
+          "Metadata, Links, Audit, and Review companions",
+          model.panel_docks.inspector,
+          emit,
+        ),
+        panel_dock_selector_row(
+          ProjectRole,
+          "Project Panel",
+          "Repository metadata, active worktree, and SDLC gates",
+          model.panel_docks.project,
+          emit,
+        ),
+      ]),
+      @html.div(
+        style=[
+          "display:flex;flex-direction:column;gap:0.625rem;padding-top:0.25rem",
+        ],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+            ],
+            [
+              @html.div([
+                @html.strong(style=["font-size:0.8125rem"], "Save Scope"),
+                @html.p(
+                  style=[text_style, "font-size:0.75rem"],
+                  "Persist `[ui.panels]` via moon-lander-config.",
+                ),
+              ]),
+              @html.div(
+                class="mc-seg",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label("Configuration save scope"),
+                scope_btns,
+              ),
+            ],
+          ),
+          scope_target_line,
+          @html.div(
+            style=[
+              "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.625rem",
+            ],
+            [
+              save_feedback,
+              @rui.button(
+                id="mc-save-ui-config",
+                size=Sm,
+                attrs=enabled_attrs(can_save),
+                on_click=emit(SaveUiConfigRequested),
+                if is_saving {
+                  "Saving…"
+                } else {
+                  "Save to \{model.ui_config_scope.label()}"
+                },
+              ),
+            ],
+          ),
+          @html.div(
+            style=[
+              "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;padding-top:0.625rem;border-top:1px solid var(--rui-border)",
+            ],
+            [
+              @html.span(
+                style=["font-size:0.72rem;color:var(--rui-muted-foreground)"],
+                "Edit raw TOML/YAML on the Main Canvas:",
+              ),
+              @html.div(
+                style=[
+                  "display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap",
+                ],
+                editor_links,
+              ),
+            ],
+          ),
+          problems_view,
+        ],
+      ),
+    ],
+  )
+}
+
+///|
 fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let scheme_btns = [ColorScheme::Moonrockz, Minimal, WarmEditorial]
     .iter()
@@ -614,6 +1014,7 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         style=["margin:0;font-size:1.125rem;font-weight:700"],
         "Appearance & Branding",
       ),
+      settings_workbench_layout_card(model, emit),
       @html.div(
         class="mc-surface-card",
         style=["padding:1rem;display:flex;flex-direction:column;gap:0.75rem"],

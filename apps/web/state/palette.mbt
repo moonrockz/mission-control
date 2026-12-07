@@ -21,12 +21,158 @@ pub fn ActionId::element(self : ActionId) -> String {
 }
 
 ///|
+/// Parsed Command Palette input mode.
+#derive(Eq, Debug)
+pub(all) enum PaletteMode {
+  /// No mode prefix: searches projects, workspaces, and categorized commands.
+  Unified
+  /// Leading `>`: searches commands only (excludes projects and workspaces).
+  CommandsOnly
+  /// Leading `<Category>:` (with or without leading `>`): restricts to one command category.
+  CategoryFilter(ActionCategory)
+  /// Leading `@`: searches live Data Dictionary concepts & symbols.
+  SymbolsMode
+  /// Leading `#`: searches live OpenSpec specifications & Knowledge Base documents.
+  DocumentsMode
+}
+
+///|
+pub extend PaletteMode with Eq::{equal, not_equal}
+
+///|
+pub extend PaletteMode with @debug.Debug::{to_repr}
+
+///|
+/// Pure parsed representation of a raw Command Palette query string.
+#derive(Eq, Debug)
+pub(all) struct PaletteQuery {
+  mode : PaletteMode
+  term : String
+}
+
+///|
+pub extend PaletteQuery with Eq::{equal, not_equal}
+
+///|
+pub extend PaletteQuery with @debug.Debug::{to_repr}
+
+///|
+fn parse_category_prefix(text : String) -> (ActionCategory, String)? {
+  match text.find(":") {
+    None => None
+    Some(idx) => {
+      let head = text[:idx].to_owned()
+      match ActionCategory::of_name(head) {
+        Some(cat) => Some((cat, text[idx + 1:].trim().to_owned()))
+        None => None
+      }
+    }
+  }
+}
+
+///|
+/// Parses a raw palette query into a typed `PaletteMode` and normalized search term.
+pub fn PaletteQuery::parse(raw : String) -> PaletteQuery {
+  let trimmed = raw.trim_start().to_owned()
+  if trimmed.has_prefix(">") {
+    let rest = trimmed[1:].trim_start().to_owned()
+    match parse_category_prefix(rest) {
+      Some((cat, term)) => { mode: CategoryFilter(cat), term, }
+      None => { mode: CommandsOnly, term: rest.trim().to_owned(), }
+    }
+  } else if trimmed.has_prefix("@") {
+    { mode: SymbolsMode, term: trimmed[1:].trim().to_owned(), }
+  } else if trimmed.has_prefix("#") {
+    { mode: DocumentsMode, term: trimmed[1:].trim().to_owned(), }
+  } else {
+    match parse_category_prefix(trimmed) {
+      Some((cat, term)) => { mode: CategoryFilter(cat), term, }
+      None => { mode: Unified, term: raw, }
+    }
+  }
+}
+
+///|
+/// Projects live Data Dictionary concepts in the active workspace into `@` symbol entries.
+fn Model::symbol_actions(self : Model) -> Array[Action] {
+  let items : Array[Action] = []
+  if self.active_live_dictionary() is Some(dict) {
+    for concept in dict.concepts {
+      let kind = match concept.kind {
+        Class => "Class"
+        Property => "Property"
+        Concept => "Concept"
+      }
+      items.push(JumpToSymbol(iri=concept.iri, label=concept.pref_label, kind~))
+    }
+  }
+  items
+}
+
+///|
+/// Projects live OpenSpec main specifications and Knowledge Base documents into `#` entries.
+fn Model::document_actions(self : Model) -> Array[Action] {
+  let items : Array[Action] = []
+  if self.active_live_intent() is Some(intent) {
+    for i in 0..<intent.specs.length() {
+      let spec = intent.specs[i]
+      items.push(JumpToSpec(index=i, title=spec.title, path=spec.path))
+    }
+  }
+  if self.active_live_knowledge() is Some(kb) {
+    for doc in kb.documents {
+      items.push(
+        JumpToKbDoc(doc_id=doc.id, title=doc.title, path=doc.bundle_path),
+      )
+    }
+  }
+  items
+}
+
+///|
+fn action_matches(action : Action, term : String) -> Bool {
+  let words = action.search_words()
+  let extra : Array[String] = [action.title(), action.palette_title(), ..words]
+  finds(term, action.display_title(), extra)
+}
+
+///|
 /// The actions that the text of the user finds, in the order of the list.
 pub fn Model::results(self : Model, query : String) -> Array[Action] {
-  actions(self)
-  .iter()
-  .filter(action => finds(query, action.title(), action.search_words()))
-  .to_array()
+  let parsed = PaletteQuery::parse(query)
+  match parsed.mode {
+    Unified =>
+      actions(self)
+      .iter()
+      .filter(action => action_matches(action, parsed.term))
+      .to_array()
+    CommandsOnly =>
+      actions(self)
+      .iter()
+      .filter(action => {
+        action.group() == Commands && action_matches(action, parsed.term)
+      })
+      .to_array()
+    CategoryFilter(cat) =>
+      actions(self)
+      .iter()
+      .filter(action => {
+        action.category() == Some(cat) && action_matches(action, parsed.term)
+      })
+      .to_array()
+    SymbolsMode =>
+      self
+      .symbol_actions()
+      .iter()
+      .filter(action => action_matches(action, parsed.term))
+      .to_array()
+    DocumentsMode =>
+      self
+      .document_actions()
+      .iter()
+      .filter(action => action_matches(action, parsed.term))
+      .to_array()
+  }
 }
 
 ///|
@@ -99,14 +245,29 @@ fn Model::run_selection(
   self : Model,
   seen : ReadOnlyArray[Action],
 ) -> (Model, Array[Effect]) {
-  guard self.dialog is Palette(selected=Some(selected), ..) else { (self, []) }
-  let actions = actions(self)
-  guard look_same(actions, seen) else { (self, []) }
-  guard actions.iter().find_first(action => action.id() == selected)
-    is Some(action) else {
+  guard self.dialog is Palette(query~, selected=Some(selected)) else {
     (self, [])
   }
-  self.choose(action)
+  let parsed = PaletteQuery::parse(query)
+  match parsed.mode {
+    SymbolsMode | DocumentsMode => {
+      let current = self.results(query)
+      guard current.iter().find_first(action => action.id() == selected)
+        is Some(action) else {
+        (self, [])
+      }
+      self.choose(action)
+    }
+    Unified | CommandsOnly | CategoryFilter(_) => {
+      let actions = actions(self)
+      guard look_same(actions, seen) else { (self, []) }
+      guard actions.iter().find_first(action => action.id() == selected)
+        is Some(action) else {
+        (self, [])
+      }
+      self.choose(action)
+    }
+  }
 }
 
 ///|
@@ -117,11 +278,18 @@ fn Model::keep_selection(
   before~ : Model,
 ) -> (Model, Array[Effect]) {
   guard before.dialog is Palette(..) &&
-    self.dialog is Palette(query~, selected~) &&
-    !look_same(actions(before), actions(self)) else {
+    self.dialog is Palette(query~, selected~) else {
+    return (self, [])
+  }
+  let prev_results = before.results(query)
+  let next_results = self.results(query)
+  guard !look_same(
+    ReadOnlyArray::from_array(prev_results),
+    ReadOnlyArray::from_array(next_results),
+  ) else {
     (self, [])
   }
-  if self.results(query).any(action => Some(action.id()) == selected) {
+  if next_results.any(action => Some(action.id()) == selected) {
     // The action can have a different place now.
     self.select(query, selected)
   } else {

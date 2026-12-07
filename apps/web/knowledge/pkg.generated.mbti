@@ -4,11 +4,13 @@ package "moonrockz/mission-control-web/knowledge"
 import {
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
+  "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/state",
+  "moonrockz/mission-control-web/ui",
 }
 
 // Values
-pub fn view(@state.Model, @state.MockupWorkspace, @cmd.Emit[@state.Msg]) -> @html.Html
+pub fn view(@state.Model, @state.MockupWorkspace, @cmd.Emit[@state.Msg], diagram_host? : @diagrams.DiagramHost) -> @ui.PerspectiveView
 
 pub fn view_switch(@state.KnowledgeView, @cmd.Emit[@state.Msg]) -> @html.Html
 

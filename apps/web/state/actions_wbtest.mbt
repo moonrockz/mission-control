@@ -40,13 +40,15 @@ test "a view with no project can add one, open settings, and stop" {
   let view = TestView()
   view.send(ConnectionChanged(Connected))
   assert_eq(titles(view), [
-    "Add project…", "-Navigate Back", "-Navigate Forward", "Open Settings", "Open Diagnostics",
-    "Hide primary sidebar", "Stop Mission Control",
+    "Add project…", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
+    "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "Open User Config (TOML)",
+    "Open Global Config (TOML)", "Open Diagnostics", "Hide primary sidebar", "Stop Mission Control",
   ])
   view.send(ProjectsListed([]))
   assert_eq(titles(view), [
-    "Add project…", "-Navigate Back", "-Navigate Forward", "Open Settings", "Open Diagnostics",
-    "Hide primary sidebar", "Stop Mission Control",
+    "Add project…", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
+    "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "Open User Config (TOML)",
+    "Open Global Config (TOML)", "Open Diagnostics", "Hide primary sidebar", "Stop Mission Control",
   ])
 }
 
@@ -55,19 +57,23 @@ test "the actions are the projects of the list and then the commands" {
   let view = connected_view()
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "-Navigate Back", "-Navigate Forward",
-    "Open Settings", "Open Diagnostics", "Hide primary sidebar", "Stop Mission Control",
+    "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
+    "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Hide primary sidebar",
+    "Stop Mission Control",
   ])
   // Only the open project can go from the list, and perspectives appear when a project is open.
   view.send(HashChanged(ProjectRoute(id(2))))
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
-    "Switch to Build", "Switch to Review", "Switch to Knowledge", "-Navigate Back",
-    "-Navigate Forward", "Open Settings", "Open Diagnostics", "Hide primary sidebar",
-    "Stop Mission Control",
+    "Switch to Build", "Switch to Review", "Switch to Knowledge", "Collapse project header",
+    "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
+    "-Open Local Override Config (TOML)", "Open User Config (TOML)", "Open Global Config (TOML)",
+    "Open Diagnostics", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
+    "Show secondary sidebar", "Stop Mission Control",
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(ProjectRoute(id(99))))
-  assert_eq(titles(view).length(), 9)
+  assert_eq(titles(view).length(), 13)
 }
 
 ///|
@@ -78,18 +84,22 @@ test "an action that needs the server is disabled with no connection" {
     view.send(ConnectionChanged(state))
     assert_eq(titles(view), [
       "research", "docs", "-Add project…", "-Remove project from list", "Switch to Plan",
-      "Switch to Build", "Switch to Review", "Switch to Knowledge", "-Navigate Back",
-      "-Navigate Forward", "Open Settings", "Open Diagnostics", "Hide primary sidebar",
-      "-Stop Mission Control",
+      "Switch to Build", "Switch to Review", "Switch to Knowledge", "Collapse project header",
+      "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
+      "-Open Local Override Config (TOML)", "-Open User Config (TOML)", "-Open Global Config (TOML)",
+      "Open Diagnostics", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
+      "Show secondary sidebar", "-Stop Mission Control",
     ])
   }
   view.send(ConnectionChanged(Connected))
   // Back and Forward stay disabled until navigation history has entries.
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
-    "Switch to Build", "Switch to Review", "Switch to Knowledge", "-Navigate Back",
-    "-Navigate Forward", "Open Settings", "Open Diagnostics", "Hide primary sidebar",
-    "Stop Mission Control",
+    "Switch to Build", "Switch to Review", "Switch to Knowledge", "Collapse project header",
+    "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
+    "-Open Local Override Config (TOML)", "Open User Config (TOML)", "Open Global Config (TOML)",
+    "Open Diagnostics", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
+    "Show secondary sidebar", "Stop Mission Control",
   ])
 }
 
@@ -97,33 +107,19 @@ test "an action that needs the server is disabled with no connection" {
 test "the projects and the commands are two groups" {
   let view = connected_view()
   view.send(HashChanged(ProjectRoute(id(1))))
-  assert_eq(actions(view.model).map(Action::group), [
-    Projects,
-    Projects,
-    Commands,
-    Commands,
-    Commands,
-    Commands,
-    Commands,
-    Commands,
-    Commands,
-    Commands,
-    Commands,
-    Commands,
-    Commands,
-    Commands,
-  ])
+  let groups = actions(view.model).map(Action::group)
+  assert_eq(groups[0], Projects)
+  assert_eq(groups[1], Projects)
+  for i in 2..<groups.length() {
+    assert_eq(groups[i], Commands)
+  }
 }
 
 ///|
 test "the search finds an action by its title, a similar word or the path" {
   let view = connected_view()
   view.send(HashChanged(ProjectRoute(id(1))))
-  let found = query => {
-    actions(view.model)
-    .filter(action => finds(query, action.title(), action.search_words()))
-    .map(Action::title)
-  }
+  let found = query => view.model.results(query).map(Action::title)
   assert_eq(found("docs work"), ["docs"])
   // The entry that removes the open project also shows its name and its path.
   assert_eq(found("/code/"), ["research", "Remove project from list"])
@@ -135,16 +131,22 @@ test "the search finds an action by its title, a similar word or the path" {
   assert_eq(found("stop"), ["Stop Mission Control"])
   assert_eq(found("review"), ["Switch to Review"])
   assert_eq(found("build"), ["Switch to Build"])
-  assert_eq(found("settings"), ["Open Settings"])
+  assert_eq(found("settings ui"), ["Open Settings (UI)"])
   assert_eq(found("diagnostics"), ["Open Diagnostics"])
   assert_eq(found("back"), ["Navigate Back"])
   assert_eq(found("forward"), ["Navigate Forward"])
-  for
-    word in [
-      "toggle", "collapse", "expand", "panel", "side bar", "primary hide",
-    ] {
-    assert_eq(found(word), ["Hide primary sidebar"])
+  assert_eq(found("primary hide"), ["Hide primary sidebar"])
+  assert_eq(found("side bar"), [
+    "Hide primary sidebar", "Hide navigation pane", "Show secondary sidebar",
+  ])
+  for word in ["ribbon", "minimize", "header", "strip compact"] {
+    assert_eq(found(word), ["Collapse project header"])
   }
+  // Toggle finds the header and all four dock slot toggles.
+  assert_eq(found("toggle"), [
+    "Collapse project header", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
+    "Show secondary sidebar",
+  ])
   assert_eq(found("xyz"), [])
 }
 
@@ -180,4 +182,33 @@ test "the action for the primary sidebar changes the state that the user sees" {
   view.send(WindowResized(Small))
   assert_eq(found(), [])
   assert_false(SetPrimarySidebar(Shown).enabled(view.model))
+}
+
+///|
+test "ActionId::key distinguishes long IRIs and KB document IDs sharing a 48-char prefix" {
+  let a = ActionId::SymbolId(
+    "https://example.org/ontology/mission-control/v1/SettlementAccount",
+  )
+  let b = ActionId::SymbolId(
+    "https://example.org/ontology/mission-control/v1/ClearingAccount",
+  )
+  assert_not_eq(a.key(), b.key())
+  let doc_a = ActionId::KbDocEntryId(
+    "urn:mc:src:mission-control-docs-1a2b3c4d:/architecture/overview.md",
+  )
+  let doc_b = ActionId::KbDocEntryId(
+    "urn:mc:src:mission-control-docs-1a2b3c4d:/architecture/security.md",
+  )
+  assert_not_eq(doc_a.key(), doc_b.key())
+}
+
+///|
+test "SaveConfigFileRequested refuses to overwrite when config_files has not loaded" {
+  let view = connected_view()
+  view.send(ActionChosen(OpenConfigEditor(User)))
+  // While config_files is still Loading, SaveConfigFileRequested MUST NOT issue SaveConfigFile.
+  let before_calls = view.waiting().length()
+  view.send(SaveConfigFileRequested)
+  assert_eq(view.waiting().length(), before_calls)
+  assert_true(view.model.config_file_save is ConfigFileSaveFailed(_))
 }

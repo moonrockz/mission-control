@@ -9,6 +9,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/editor/syntax",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/theme",
 }
@@ -28,14 +29,6 @@ pub fn bundle_strategies_label(ReadOnlyArray[@app.StrategyId]) -> String
 
 pub fn code_viewer(String, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool) -> @html.Html
 
-pub fn collapsed_left_rail(title~ : String, on_expand~ : @cmd.Cmd) -> @html.Html
-
-pub fn collapsed_right_rail(title~ : String, on_expand~ : @cmd.Cmd) -> @html.Html
-
-pub fn companion_collapse_btn(title~ : String, on_collapse~ : @cmd.Cmd) -> @html.Html
-
-pub fn companion_panel(shown~ : Bool, title~ : String, on_expand~ : @cmd.Cmd, content~ : Array[@html.Html]) -> @html.Html
-
 pub fn ears_keyword_span(String) -> @html.Html
 
 pub fn enabled_attrs(Bool) -> @html.Attrs
@@ -50,25 +43,27 @@ pub fn horizontal_splitter(id~ : String, extra_class? : String, title~ : String,
 
 pub fn is_requirements_section_heading(String) -> Bool
 
+pub fn landing_section_header(String, expanded~ : Bool, on_toggle~ : @cmd.Cmd, trailing? : @html.Html) -> @html.Html
+
 pub fn loading_inline(String) -> @html.Html
 
 pub fn loading_progress_card(String, String, stages? : ReadOnlyArray[LoadingStage], interrupted? : Bool) -> @html.Html
+
+pub fn nav_back_link(id? : String, extra_class? : String, String, on_click~ : @cmd.Cmd) -> @html.Html
 
 pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @html.Html
 
 pub fn render_md_inline_text(String) -> @html.Html
 
-pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> @html.Html
+pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?) -> @html.Html
 
 pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> Array[@html.Html]
 
 pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> @html.Html
 
-pub fn secondary_pane_header(title~ : String, count~ : String, on_collapse~ : @cmd.Cmd, extras~ : Array[@html.Html]) -> @html.Html
-
-pub fn secondary_sidebar_pane(shown~ : Bool, title~ : String, count~ : String, splitter~ : @html.Html, on_toggle~ : @cmd.Cmd, header_extras~ : Array[@html.Html], body~ : Array[@html.Html]) -> @html.Html
-
 pub fn shortcut_kbd(String) -> @html.Html
+
+pub fn side_panel_header(title~ : String, count? : String, controls? : Array[@html.Html], extras? : Array[@html.Html]) -> @html.Html
 
 pub fn split_md_sections(ReadOnlyArray[String]) -> ReadOnlyArray[MdSection]
 
@@ -82,7 +77,9 @@ pub let title_style : String
 
 pub fn tokenize_mermaid_line(String) -> Array[@tokenizer.Span]
 
-pub fn vertical_splitter(id~ : String, extra_class? : String, title~ : String, aria_label~ : String, min_px~ : Int32, max_px~ : Int32, now_px~ : Int32, on_keydown~ : (@common.Keyboard) -> @cmd.Cmd) -> @html.Html
+pub fn tokenize_toml_line(String) -> Array[@tokenizer.Span]
+
+pub fn vertical_splitter(id~ : String, extra_class? : String, pane_side? : String, title~ : String, aria_label~ : String, min_px~ : Int32, max_px~ : Int32, now_px~ : Int32, on_keydown~ : (@common.Keyboard) -> @cmd.Cmd) -> @html.Html
 
 pub let word_wrap_key : String
 
@@ -124,6 +121,15 @@ pub fn CodeLanguage::not_equal(Self, Self) -> Bool
 pub fn CodeLanguage::of_diagram_fence(@diagrams.DiagramFenceKind) -> Self
 pub fn CodeLanguage::to_repr(Self) -> @debug.Repr
 
+pub(all) struct DockPanel {
+  id : String
+  icon : @assets.Icon
+  label : String
+  title : String
+  count : String
+  content : Array[@html.Html]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct LoadingStage {
   label : String
@@ -149,6 +155,13 @@ pub struct MdSection {
 }
 pub fn MdSection::block_count(Self) -> Int32
 pub fn MdSection::title(Self) -> String
+
+pub(all) struct PerspectiveView {
+  navigation : DockPanel?
+  canvas : @html.Html
+  inspector : DockPanel?
+}
+pub fn PerspectiveView::of_canvas(@html.Html) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WordWrap {

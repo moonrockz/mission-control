@@ -42,7 +42,7 @@ fn live_dictionary_workbench(
   model : Model,
   dict : @app.WorkspaceDictionary,
   emit : @cmd.Emit[Msg],
-) -> @html.Html {
+) -> PerspectiveView {
   let filtered = dict.concepts
     .iter()
     .filter(c => {
@@ -174,53 +174,7 @@ fn live_dictionary_workbench(
     .to_array(),
   )
 
-  let secondary_shown = model.secondary_sidebar is SecondaryShown
-  let companion_shown = model.companion_panel is CompanionShown
-  let grid_class = match (secondary_shown, companion_shown) {
-    (true, true) => "mc-review-grid"
-    (false, true) => "mc-review-grid secondary-collapsed"
-    (true, false) => "mc-review-grid companion-collapsed"
-    (false, false) => "mc-review-grid secondary-collapsed companion-collapsed"
-  }
-  let rail_expand_bar = if !secondary_shown || !companion_shown {
-    @html.div(
-      style=[
-        "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
-      ],
-      [
-        if !secondary_shown {
-          @rui.button(
-            variant=Ghost,
-            size=Sm,
-            title="Expand Data dictionary sidebar",
-            attrs=@html.Attrs::build().aria_label(
-              "Expand Data dictionary sidebar",
-            ),
-            on_click=emit(SecondarySidebarToggled),
-            [@assets.decorative_icon(ChevronRight), @html.span("Dictionary")],
-          )
-        } else {
-          @html.span("")
-        },
-        if !companion_shown {
-          @rui.button(
-            variant=Ghost,
-            size=Sm,
-            title="Expand Prose term audit panel",
-            attrs=@html.Attrs::build().aria_label(
-              "Expand Prose term audit panel",
-            ),
-            on_click=emit(CompanionPanelToggled),
-            [@assets.decorative_icon(ChevronLeft), @html.span("Term Audit")],
-          )
-        } else {
-          @html.nothing
-        },
-      ],
-    )
-  } else {
-    @html.nothing
-  }
+  let rail_expand_bar = @html.nothing
   let detail_canvas : @html.Html = match active_concept {
     None =>
       @html.div(
@@ -248,7 +202,7 @@ fn live_dictionary_workbench(
                 style=[
                   "margin:0;font-size:0.8125rem;line-height:1.5;color:var(--rui-muted-foreground)",
                 ],
-                "Use the form in the left panel to add a local SKOS concept to .mission-control/dictionary/local.ttl, or mount a shared dictionary under Settings -> Mounts & Workspaces.",
+                "Use the form in the Dictionary panel of the secondary sidebar to add a local SKOS concept to .mission-control/dictionary/local.ttl, or mount a shared dictionary under Settings -> Mounts & Workspaces.",
               ),
             ],
           ),
@@ -493,106 +447,58 @@ fn live_dictionary_workbench(
   let code_mode = model.dict_format is (DictTurtle | DictJsonLd) &&
     active_concept is Some(_)
 
-  @html.div(
-    class=grid_class,
-    style=["--mc-secondary-w:\{model.secondary_sidebar_width.pixels()}px"],
-    [
-      if secondary_shown {
-        @html.aside(
-          class="mc-review-outline",
-          attrs=@html.Attrs::build().aria_label("Data dictionary"),
-          [
-            @html.div(
-              style=[
-                "display:flex;justify-content:space-between;align-items:center;gap:0.375rem",
-              ],
-              [
-                @html.span(class="mc-kicker", "Data Dictionary"),
-                @rui.button(
-                  variant=Ghost,
-                  size=IconSm,
-                  title="Collapse Data dictionary sidebar",
-                  attrs=@html.Attrs::build().aria_label(
-                    "Collapse Data dictionary sidebar",
-                  ),
-                  on_click=emit(SecondarySidebarToggled),
-                  @assets.decorative_icon(ChevronLeft),
-                ),
-              ],
-            ),
-            @html.div(
-              style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
-              graph_chips,
-            ),
-            @html.input(
-              input_type=Search,
-              value=model.dict_query,
-              placeholder="Filter concepts…",
-              attrs=@html.Attrs::build().aria_label(
-                "Filter dictionary concepts",
-              ),
-              on_input=v => emit(DictQueryChanged(v)),
-              style=[
-                "width:100%;box-sizing:border-box;padding:0.35rem 0.5rem;border:1px solid var(--rui-border);border-radius:0.375rem;background:var(--rui-background);color:var(--rui-foreground);font-size:0.75rem",
-              ],
-            ),
-            @html.div(
-              style=[
-                "display:flex;flex-direction:column;gap:0.25rem;flex:1;overflow:auto",
-              ],
-              concept_rows,
-            ),
-            add_form,
+  // Navigation dock panel for the live Data Dictionary.
+  let navigation : DockPanel = {
+    id: "dictionary",
+    icon: Database,
+    label: "Dictionary",
+    title: "Data Dictionary",
+    count: "\{filtered.length()}",
+    content: [
+      @html.div(class="mc-side-stack", [
+        @html.div(
+          style=["display:flex;flex-wrap:wrap;gap:0.25rem"],
+          graph_chips,
+        ),
+        @html.input(
+          input_type=Search,
+          value=model.dict_query,
+          placeholder="Filter concepts…",
+          attrs=@html.Attrs::build().aria_label("Filter dictionary concepts"),
+          on_input=v => emit(DictQueryChanged(v)),
+          style=[
+            "width:100%;box-sizing:border-box;padding:0.35rem 0.5rem;border:1px solid var(--rui-border);border-radius:0.375rem;background:var(--rui-background);color:var(--rui-foreground);font-size:0.75rem",
           ],
-        )
-      } else {
-        @html.nothing
-      },
-      if secondary_shown {
-        secondary_splitter_view(model.secondary_sidebar_width, emit)
-      } else {
-        @html.nothing
-      },
-      @html.div(
-        class=if code_mode {
-          "mc-review-canvas code-mode"
-        } else {
-          "mc-review-canvas"
-        },
-        [detail_canvas],
-      ),
-      if companion_shown {
-        @html.aside(
-          class="mc-review-companion",
-          attrs=@html.Attrs::build().aria_label("Prose term audit"),
-          [
-            @html.div(
-              style=[
-                "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
-              ],
-              [
-                @html.span(class="mc-kicker", "Prose Term Audit"),
-                @rui.button(
-                  variant=Ghost,
-                  size=IconSm,
-                  title="Collapse Prose term audit panel",
-                  attrs=@html.Attrs::build().aria_label(
-                    "Collapse Prose term audit panel",
-                  ),
-                  on_click=emit(CompanionPanelToggled),
-                  @assets.decorative_icon(ChevronRight),
-                ),
-              ],
-            ),
-            @html.div(
-              style=["display:flex;flex-direction:column;gap:0.5rem"],
-              audit_cards,
-            ),
+        ),
+        @html.div(
+          style=[
+            "display:flex;flex-direction:column;gap:0.25rem;flex:1;overflow:auto",
           ],
-        )
-      } else {
-        @html.nothing
-      },
+          concept_rows,
+        ),
+        add_form,
+      ]),
     ],
+  }
+  let canvas = @html.div(
+    class=if code_mode {
+      "mc-review-canvas code-mode"
+    } else {
+      "mc-review-canvas"
+    },
+    [detail_canvas],
   )
+  let inspector : DockPanel = {
+    id: "audit",
+    icon: Shield,
+    label: "Audit",
+    title: "Prose Term Audit",
+    count: if dict.findings.is_empty() {
+      ""
+    } else {
+      "\{dict.findings.length()}"
+    },
+    content: [@html.div(class="mc-companion-body", audit_cards)],
+  }
+  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
 }

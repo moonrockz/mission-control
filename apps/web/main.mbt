@@ -48,14 +48,29 @@ fn main {
   let sidebar_width = @state.SidebarWidth::of_stored(
     @browser.stored_text(@state.sidebar_width_key),
   )
+  let navigation_pane = @state.NavigationPane::of_stored(
+    @browser.stored_text(@state.navigation_pane_key),
+  )
+  let navigation_pane_width = @state.NavigationPaneWidth::of_stored(
+    @browser.stored_text(@state.navigation_pane_width_key),
+  )
   let secondary_sidebar = @state.SecondarySidebar::of_stored(
     @browser.stored_text(@state.secondary_sidebar_key),
+  )
+  let secondary_panel = @state.SecondaryPanel::of_stored(
+    @browser.stored_text(@state.secondary_panel_key),
   )
   let secondary_sidebar_width = @state.SecondarySidebarWidth::of_stored(
     @browser.stored_text(@state.secondary_sidebar_width_key),
   )
   let companion_panel = @state.CompanionPanel::of_stored(
     @browser.stored_text(@state.companion_panel_key),
+  )
+  let inspector_width = @state.InspectorWidth::of_stored(
+    @browser.stored_text(@state.inspector_width_key),
+  )
+  let project_header = @state.ProjectHeader::of_stored(
+    @browser.stored_text(@state.project_header_key),
   )
   let color_scheme = @theme.ColorScheme::of_stored(
     @browser.stored_text(@theme.color_scheme_key),
@@ -78,9 +93,14 @@ fn main {
       default_icon_url~,
       primary_sidebar~,
       sidebar_width~,
+      navigation_pane~,
+      navigation_pane_width~,
       secondary_sidebar~,
+      secondary_panel~,
       secondary_sidebar_width~,
       companion_panel~,
+      inspector_width~,
+      project_header~,
       mac=@browser.is_mac(),
       color_scheme~,
       appearance~,

@@ -206,11 +206,13 @@ fn live_main_specs_review(
   read_mode : ReadMode,
   emit : @cmd.Emit[Msg],
   diagram_host : @diagrams.DiagramHost,
-) -> @html.Html {
+) -> PerspectiveView {
   let docs = intent.specs
   if docs.is_empty() {
-    return live_intent_status_view(
-      "No OpenSpec changes or specifications found", "Add an active change under openspec/changes/<slug>/ or a specification under openspec/specs/<domain>/spec.md to inspect it in Review.",
+    return PerspectiveView::of_canvas(
+      live_intent_status_view(
+        "No OpenSpec changes or specifications found", "Add an active change under openspec/changes/<slug>/ or a specification under openspec/specs/<domain>/spec.md to inspect it in Review.",
+      ),
     )
   }
   let doc_idx = if model.selected_live_doc >= 0 &&
@@ -219,7 +221,9 @@ fn live_main_specs_review(
   } else {
     0
   }
-  guard docs.get(doc_idx) is Some(doc) else { return @html.nothing }
+  guard docs.get(doc_idx) is Some(doc) else {
+    return PerspectiveView::of_canvas(@html.nothing)
+  }
   let q = model.review_change_query.trim().to_owned().to_lower()
   let outline_rows : Array[@html.Html] = []
   for idx = 0; idx < docs.length(); idx = idx + 1 {
@@ -323,114 +327,74 @@ fn live_main_specs_review(
         )
       }
   }
-  let secondary_shown = model.secondary_sidebar is SecondaryShown
-  let companion_shown = model.companion_panel is CompanionShown
-  let grid_class = match (secondary_shown, companion_shown) {
-    (true, true) => "mc-review-grid"
-    (false, true) => "mc-review-grid secondary-collapsed"
-    (true, false) => "mc-review-grid companion-collapsed"
-    (false, false) => "mc-review-grid secondary-collapsed companion-collapsed"
-  }
-  let outline_panel = if secondary_shown {
-    @html.aside(
-      class="mc-review-outline",
-      attrs=@html.Attrs::build().aria_label("Main Specifications"),
-      [
-        @html.div(class="mc-pane-header", [
-          @html.div(class="mc-pane-head-row", [
-            @html.span(class="mc-pane-title", "Main Specifications"),
-            @html.div(style=["display:flex;align-items:center;gap:0.25rem"], [
-              @html.span(class="mc-pane-count", "\{docs.length()}"),
-              @html.button(
-                type_="button",
-                class="mc-pane-toggle-btn",
-                title="Collapse Reading Packet sidebar",
-                attrs=@html.Attrs::build().aria_label(
-                  "Collapse Reading Packet sidebar",
-                ),
-                on_click=emit(SecondarySidebarToggled),
-                @assets.decorative_icon(ChevronLeft),
-              ),
-            ]),
-          ]),
-          if !intent.items.is_empty() {
-            let return_id = model
-              .selected_live_intent_item(intent)
-              .map(i => i.id)
-              .unwrap_or(intent.items[0].id)
-            @html.button(
-              type_="button",
-              class="mc-change-opt",
-              style=["margin-top:0.25rem"],
-              on_click=emit(LiveIntentSelected(return_id)),
-              "← Active Changes (\{intent.items.length()})",
-            )
-          } else {
-            @html.nothing
-          },
-          if docs.length() >= 6 {
-            @html.input(
-              class="mc-review-filter",
-              value=model.review_change_query,
-              placeholder="Filter \{docs.length()} specs…",
-              attrs=@html.Attrs::build()
-                .aria_label("Filter main specifications")
-                .spellcheck(false),
-              on_input=@cmd.Emit(text => emit(ReviewChangeQueryTyped(text))),
-            )
-          } else {
-            @html.nothing
-          },
-        ]),
-        @html.div(
-          class="mc-review-packet-body",
-          attrs=@html.Attrs::build().data_set("mc-sidebar-hover", "true"),
-          if outline_rows.is_empty() {
-            [
-              @html.span(
-                style=[
-                  "font-size:0.75rem;color:var(--rui-muted-foreground);padding:0.5rem 0.25rem",
-                ],
-                "No specifications match \"\{model.review_change_query}\".",
-              ),
-            ]
-          } else {
-            outline_rows
-          },
+  // Navigation dock panel for live main specifications.
+  let navigation : DockPanel = {
+    id: "specs",
+    icon: List,
+    label: "Specs",
+    title: "Main Specifications",
+    count: "\{docs.length()}",
+    content: [
+      @html.div(class="mc-pane-header", [
+        @ui.nav_back_link(
+          "All reviews",
+          on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
         ),
-      ],
-    )
-  } else {
-    @html.nothing
-  }
-  let splitter = if secondary_shown {
-    secondary_splitter_view(model.secondary_sidebar_width, emit)
-  } else {
-    @html.nothing
-  }
-  let companion = if companion_shown {
-    @html.aside(
-      class="mc-companion",
-      attrs=@html.Attrs::build().aria_label("Reading Companion"),
-      [
-        @html.div(
-          style=[
-            "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
-          ],
+        if !intent.items.is_empty() {
+          let return_id = model
+            .selected_live_intent_item(intent)
+            .map(i => i.id)
+            .unwrap_or(intent.items[0].id)
+          @html.button(
+            type_="button",
+            class="mc-change-opt",
+            style=["margin-top:0.25rem"],
+            on_click=emit(LiveIntentSelected(return_id)),
+            "← Active Changes (\{intent.items.length()})",
+          )
+        } else {
+          @html.nothing
+        },
+        if docs.length() >= 6 {
+          @html.input(
+            class="mc-review-filter",
+            value=model.review_change_query,
+            placeholder="Filter \{docs.length()} specs…",
+            attrs=@html.Attrs::build()
+              .aria_label("Filter main specifications")
+              .spellcheck(false),
+            on_input=@cmd.Emit(text => emit(ReviewChangeQueryTyped(text))),
+          )
+        } else {
+          @html.nothing
+        },
+      ]),
+      @html.div(
+        class="mc-review-packet-body",
+        attrs=@html.Attrs::build().data_set("mc-sidebar-hover", "true"),
+        if outline_rows.is_empty() {
           [
-            @html.span(class="mc-kicker", "Specification Metadata"),
-            @rui.button(
-              variant=Ghost,
-              size=IconSm,
-              title="Collapse Reading Companion",
-              attrs=@html.Attrs::build().aria_label(
-                "Collapse Reading Companion",
-              ),
-              on_click=emit(CompanionPanelToggled),
-              @assets.decorative_icon(ChevronRight),
+            @html.span(
+              style=[
+                "font-size:0.75rem;color:var(--rui-muted-foreground);padding:0.5rem 0.25rem",
+              ],
+              "No specifications match \"\{model.review_change_query}\".",
             ),
-          ],
-        ),
+          ]
+        } else {
+          outline_rows
+        },
+      ),
+    ],
+  }
+  let inspector : DockPanel = {
+    id: "metadata",
+    icon: Layers,
+    label: "Metadata",
+    title: "Specification Metadata",
+    count: "",
+    content: [
+      @html.div(class="mc-companion-body", [
         @html.div(
           class="mc-surface-card",
           style=[
@@ -457,110 +421,76 @@ fn live_main_specs_review(
           ],
         ),
         render_ears_pattern_breakdown(doc.requirements),
-      ],
-    )
-  } else {
-    @html.nothing
+      ]),
+    ],
   }
-  @html.div(
-    class=grid_class,
-    style=["--mc-secondary-w:\{model.secondary_sidebar_width.pixels()}px"],
+  let canvas = @html.div(
+    class=if read_mode is Source {
+      "mc-review-canvas code-mode"
+    } else {
+      "mc-review-canvas"
+    },
     [
-      outline_panel,
-      splitter,
       @html.div(
-        class=if read_mode is Source {
-          "mc-review-canvas code-mode"
-        } else {
-          "mc-review-canvas"
-        },
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
+        ],
         [
-          @html.div(
-            style=[
-              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
-            ],
-            [
-              @html.div(
-                style=["display:flex;align-items:center;gap:0.375rem"],
-                [
-                  if !secondary_shown {
-                    @rui.button(
-                      variant=Ghost,
-                      size=Sm,
-                      title="Expand Reading Packet sidebar",
-                      attrs=@html.Attrs::build().aria_label(
-                        "Expand Reading Packet sidebar",
-                      ),
-                      on_click=emit(SecondarySidebarToggled),
-                      [
-                        @assets.decorative_icon(ChevronRight),
-                        @html.span("Specs"),
-                      ],
-                    )
-                  } else {
-                    @html.nothing
-                  },
-                  @html.span(
-                    class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
-                    doc.role.label(),
-                  ),
-                  @html.span(class="mc-pill-good", "Live OpenSpec"),
-                ],
-              ),
-              @html.div(
-                style=["display:flex;align-items:center;gap:0.375rem"],
-                [
-                  @html.span(
-                    style=[
-                      "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
-                    ],
-                    doc.path,
-                  ),
-                  if !companion_shown {
-                    @rui.button(
-                      variant=Ghost,
-                      size=Sm,
-                      title="Expand Reading Companion",
-                      attrs=@html.Attrs::build().aria_label(
-                        "Expand Reading Companion",
-                      ),
-                      on_click=emit(CompanionPanelToggled),
-                      [
-                        @assets.decorative_icon(ChevronLeft),
-                        @html.span("Companion"),
-                      ],
-                    )
-                  } else {
-                    @html.nothing
-                  },
-                ],
-              ),
-            ],
-          ),
-          @html.h2(
-            style=[
-              "margin:0;font-size:1.35rem;font-weight:700;letter-spacing:-0.02em",
-            ],
-            doc.title,
-          ),
-          doc_body,
+          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
+            @html.button(
+              type_="button",
+              class="mc-kb-crumb-btn",
+              on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
+              "Review",
+            ),
+            @html.span(
+              style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+              "/",
+            ),
+            @html.span(
+              class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
+              doc.role.label(),
+            ),
+            @html.span(class="mc-pill-good", "Live OpenSpec"),
+          ]),
+          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
+            @html.span(
+              style=[
+                "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
+              ],
+              doc.path,
+            ),
+          ]),
         ],
       ),
-      companion,
+      @html.h2(
+        style=[
+          "margin:0;font-size:1.35rem;font-weight:700;letter-spacing:-0.02em",
+        ],
+        doc.title,
+      ),
+      doc_body,
     ],
   )
+  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
 }
 
 ///|
 /// Live Review perspective displaying the selected live OpenSpec reading packet,
-/// or browsing live Main Specifications when there are no active changes.
+/// or browsing live Main Specifications when there are no active changes. The reader
+/// gives its outline as a panel for the secondary sidebar of the shell.
 pub fn live_view(
   model : Model,
   intent : @app.WorkspaceIntent,
   read_mode : ReadMode,
   emit : @cmd.Emit[Msg],
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
-) -> @html.Html {
+) -> PerspectiveView {
+  if model.review_surface is ReviewLanding {
+    return PerspectiveView::of_canvas(
+      live_review_landing_view(model, intent, emit),
+    )
+  }
   if model.resolves_main_specs_review(intent) {
     return live_main_specs_review(model, intent, read_mode, emit, diagram_host)
   }
@@ -574,7 +504,9 @@ pub fn live_view(
   } else {
     0
   }
-  guard docs.get(doc_idx) is Some(doc) else { return @html.nothing }
+  guard docs.get(doc_idx) is Some(doc) else {
+    return PerspectiveView::of_canvas(@html.nothing)
+  }
 
   let live_sdlc = model.active_live_sdlc()
   let item_eval = live_eval_for(live_sdlc, active_item.id)
@@ -939,78 +871,50 @@ pub fn live_view(
       }
   }
 
-  let secondary_shown = model.secondary_sidebar is SecondaryShown
-  let companion_shown = model.companion_panel is CompanionShown
-  let grid_class = match (secondary_shown, companion_shown) {
-    (true, true) => "mc-review-grid"
-    (false, true) => "mc-review-grid secondary-collapsed"
-    (true, false) => "mc-review-grid companion-collapsed"
-    (false, false) => "mc-review-grid secondary-collapsed companion-collapsed"
-  }
   let (status_text, status_color) = live_status_label(active_item.status)
-  let outline_panel = if secondary_shown {
-    let header_title = if total_changes > 1 {
-      "Change \{active_change_idx + 1} of \{total_changes}"
-    } else {
-      "Active Change"
-    }
-    let doc_count_label = if docs.length() == 1 {
-      "1 doc"
-    } else {
-      "\{docs.length()} docs"
-    }
-    @html.aside(
-      class="mc-review-outline",
-      attrs=@html.Attrs::build().aria_label("Reading Packet"),
-      [
-        @html.div(class="mc-pane-header", [
-          @html.div(class="mc-pane-head-row", [
-            @html.span(class="mc-pane-title", header_title),
-            @html.div(style=["display:flex;align-items:center;gap:0.125rem"], [
-              change_step_controls,
-              @html.button(
-                type_="button",
-                class="mc-pane-toggle-btn",
-                title="Collapse Reading Packet sidebar",
-                attrs=@html.Attrs::build().aria_label(
-                  "Collapse Reading Packet sidebar",
-                ),
-                on_click=emit(SecondarySidebarToggled),
-                @assets.decorative_icon(ChevronLeft),
-              ),
-            ]),
-          ]),
-          change_selector,
-          change_picker_drawer,
-        ]),
-        @html.div(
-          class="mc-review-packet-body",
-          attrs=@html.Attrs::build().data_set("mc-sidebar-hover", "true"),
-          [
-            @html.div(
-              style=[
-                "display:flex;align-items:center;justify-content:space-between;padding-inline:0.25rem;margin-bottom:0.125rem",
-              ],
-              [
-                @html.span(class="mc-kicker", "Reading Packet"),
-                @html.span(class="mc-pane-count", doc_count_label),
-              ],
-            ),
-            @html.div(
-              style=["display:flex;flex-direction:column;gap:0.25rem"],
-              outline_rows,
-            ),
-          ],
-        ),
-      ],
-    )
+  let header_title = if total_changes > 1 {
+    "Change \{active_change_idx + 1} of \{total_changes}"
   } else {
-    @html.nothing
+    "Active Change"
   }
-  let splitter = if secondary_shown {
-    secondary_splitter_view(model.secondary_sidebar_width, emit)
+  let doc_count_label = if docs.length() == 1 {
+    "1 doc"
   } else {
-    @html.nothing
+    "\{docs.length()} docs"
+  }
+  // Navigation dock panel for the active change reading packet.
+  let navigation : DockPanel = {
+    id: "packet",
+    icon: FileText,
+    label: "Packet",
+    title: "Reading Packet",
+    count: doc_count_label,
+    content: [
+      @html.div(class="mc-pane-header", [
+        @html.div(class="mc-pane-head-row", [
+          @html.span(class="mc-pane-title", header_title),
+          @html.div(style=["display:flex;align-items:center;gap:0.125rem"], [
+            change_step_controls,
+          ]),
+        ]),
+        @ui.nav_back_link(
+          "All reviews",
+          on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
+        ),
+        change_selector,
+        change_picker_drawer,
+      ]),
+      @html.div(
+        class="mc-review-packet-body",
+        attrs=@html.Attrs::build().data_set("mc-sidebar-hover", "true"),
+        [
+          @html.div(
+            style=["display:flex;flex-direction:column;gap:0.25rem"],
+            outline_rows,
+          ),
+        ],
+      ),
+    ],
   }
   let rego_gate_card = match item_eval {
     Some(ev) =>
@@ -1059,29 +963,14 @@ pub fn live_view(
       )
     None => @html.nothing
   }
-  let companion = if companion_shown {
-    @html.aside(
-      class="mc-companion",
-      attrs=@html.Attrs::build().aria_label("Reading Companion"),
-      [
-        @html.div(
-          style=[
-            "display:flex;justify-content:space-between;align-items:center;gap:0.5rem",
-          ],
-          [
-            @html.span(class="mc-kicker", "Live OpenSpec Metadata"),
-            @rui.button(
-              variant=Ghost,
-              size=IconSm,
-              title="Collapse Reading Companion",
-              attrs=@html.Attrs::build().aria_label(
-                "Collapse Reading Companion",
-              ),
-              on_click=emit(CompanionPanelToggled),
-              @assets.decorative_icon(ChevronRight),
-            ),
-          ],
-        ),
+  let inspector : DockPanel = {
+    id: "metadata",
+    icon: Layers,
+    label: "Metadata",
+    title: "Live OpenSpec Metadata",
+    count: "",
+    content: [
+      @html.div(class="mc-companion-body", [
         @html.div(
           class="mc-surface-card",
           style=[
@@ -1141,96 +1030,56 @@ pub fn live_view(
         } else {
           @html.nothing
         },
-      ],
-    )
-  } else {
-    @html.nothing
+      ]),
+    ],
   }
-  @html.div(
-    class=grid_class,
-    style=["--mc-secondary-w:\{model.secondary_sidebar_width.pixels()}px"],
+  let canvas = @html.div(
+    class=if read_mode is Source {
+      "mc-review-canvas code-mode"
+    } else {
+      "mc-review-canvas"
+    },
     [
-      outline_panel,
-      splitter,
       @html.div(
-        class=if read_mode is Source {
-          "mc-review-canvas code-mode"
-        } else {
-          "mc-review-canvas"
-        },
+        style=[
+          "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
+        ],
         [
-          @html.div(
-            style=[
-              "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
-            ],
-            [
-              @html.div(
-                style=["display:flex;align-items:center;gap:0.375rem"],
-                [
-                  if !secondary_shown {
-                    @rui.button(
-                      variant=Ghost,
-                      size=Sm,
-                      title="Expand Reading Packet sidebar",
-                      attrs=@html.Attrs::build().aria_label(
-                        "Expand Reading Packet sidebar",
-                      ),
-                      on_click=emit(SecondarySidebarToggled),
-                      [
-                        @assets.decorative_icon(ChevronRight),
-                        @html.span("Packet"),
-                      ],
-                    )
-                  } else {
-                    @html.nothing
-                  },
-                  @html.span(
-                    class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
-                    doc.role.label(),
-                  ),
-                  @html.span(class="mc-pill-good", "Live OpenSpec"),
-                ],
-              ),
-              @html.div(
-                style=["display:flex;align-items:center;gap:0.375rem"],
-                [
-                  @html.span(
-                    style=[
-                      "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
-                    ],
-                    doc.path,
-                  ),
-                  if !companion_shown {
-                    @rui.button(
-                      variant=Ghost,
-                      size=Sm,
-                      title="Expand Reading Companion",
-                      attrs=@html.Attrs::build().aria_label(
-                        "Expand Reading Companion",
-                      ),
-                      on_click=emit(CompanionPanelToggled),
-                      [
-                        @assets.decorative_icon(ChevronLeft),
-                        @html.span("Companion"),
-                      ],
-                    )
-                  } else {
-                    @html.nothing
-                  },
-                ],
-              ),
-            ],
-          ),
-          @html.h2(
-            style=[
-              "margin:0;font-size:1.35rem;font-weight:700;letter-spacing:-0.02em",
-            ],
-            doc.title,
-          ),
-          doc_body,
+          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
+            @html.button(
+              type_="button",
+              class="mc-kb-crumb-btn",
+              on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
+              "Review",
+            ),
+            @html.span(
+              style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+              "/",
+            ),
+            @html.span(
+              class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
+              doc.role.label(),
+            ),
+            @html.span(class="mc-pill-good", "Live OpenSpec"),
+          ]),
+          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
+            @html.span(
+              style=[
+                "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
+              ],
+              doc.path,
+            ),
+          ]),
         ],
       ),
-      companion,
+      @html.h2(
+        style=[
+          "margin:0;font-size:1.35rem;font-weight:700;letter-spacing:-0.02em",
+        ],
+        doc.title,
+      ),
+      doc_body,
     ],
   )
+  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
 }

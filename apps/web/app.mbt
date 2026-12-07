@@ -43,6 +43,8 @@ fn effect_command(
     KeepFocus => @browser.keep_focus_cmd(@state.main_title_id)
     FocusPrimarySidebarControl(state) =>
       @browser.keep_focus_cmd(state.control_id())
+    FocusProjectHeaderControl =>
+      @browser.keep_focus_cmd(@state.project_header_control_id)
     StorePrimarySidebar(state) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.primary_sidebar_key, state.stored())
@@ -51,9 +53,33 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.sidebar_width_key, width.stored())
       })
+    FocusNavigationPaneControl =>
+      @browser.keep_focus_cmd(@state.navigation_pane_control_id)
+    FocusInspectorPaneControl =>
+      @browser.keep_focus_cmd(@state.inspector_pane_control_id)
+    StoreNavigationPane(state) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.navigation_pane_key, state.stored())
+      })
+    StoreNavigationPaneWidth(width) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.navigation_pane_width_key, width.stored())
+      })
+    StoreInspectorWidth(width) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.inspector_width_key, width.stored())
+      })
+    FocusSecondarySidebarControl =>
+      @browser.keep_focus_cmd(@state.secondary_sidebar_control_id)
+    FocusSecondaryPanelControl(panel) =>
+      @browser.keep_focus_cmd(panel.control_id())
     StoreSecondarySidebar(state) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.secondary_sidebar_key, state.stored())
+      })
+    StoreSecondaryPanel(panel) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.secondary_panel_key, panel.stored())
       })
     StoreSecondarySidebarWidth(width) =>
       @cmd.custom_cmd(_ => {
@@ -62,6 +88,10 @@ fn effect_command(
     StoreCompanionPanel(state) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.companion_panel_key, state.stored())
+      })
+    StoreProjectHeader(state) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.project_header_key, state.stored())
       })
     StoreColorScheme(scheme) =>
       @cmd.custom_cmd(_ => {
@@ -104,6 +134,7 @@ pub fn update(
     .map(effect => effect_command(effect, emit, connection))
     .to_array()
   cmds.push(@browser.sync_studio_editor_cmd(next, emit))
+  cmds.push(@browser.sync_config_editor_cmd(next, emit))
   cmds.push(@browser.sync_sidebar_splitter_cmd(emit))
   cmds.push(@browser.sync_diagnostics_splitter_cmd(emit))
   cmds.push(
@@ -135,24 +166,35 @@ fn perspective_toggle(
 }
 
 ///|
-/// Renders the active perspective canvas for an open project.
-fn perspective_body(
+/// Renders the active perspective for an open project: its canvas, and its panel for
+/// the secondary sidebar of the shell when it has one.
+fn perspective_view(
   project : @app.Project,
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
   diagram_host : @diagrams.DiagramHost,
-) -> @html.Html {
+) -> @ui.PerspectiveView {
   let ws = model.active_mockup()
   let active_ws = model.active_workspace_value()
+  let canvas_only = @ui.PerspectiveView::of_canvas
   match model.perspective {
-    Knowledge => @knowledge.view(model, ws, emit)
+    Knowledge => @knowledge.view(model, ws, emit, diagram_host~)
     Plan | Build | Review =>
       match (active_ws, model.active_intent_load()) {
         (_, Ready(intent)) =>
           match model.perspective {
             Plan =>
-              @plan.live_view(project, ws, intent, model, model.plan_view, emit)
-            Build => @build.live_view(ws, intent, model, emit)
+              canvas_only(
+                @plan.live_view(
+                  project,
+                  ws,
+                  intent,
+                  model,
+                  model.plan_view,
+                  emit,
+                ),
+              )
+            Build => canvas_only(@build.live_view(ws, intent, model, emit))
             Review =>
               @review.live_view(
                 model,
@@ -161,39 +203,44 @@ fn perspective_body(
                 emit,
                 diagram_host~,
               )
-            Knowledge => @html.nothing
+            Knowledge => canvas_only(@html.nothing)
           }
         (Some(live), Loading | Idle) => {
           let stages = model.workspace_loading_stages(live.id)
-          match model.connection {
-            Connected =>
-              @ui.loading_progress_card(
-                "Loading workspace OpenSpec intent…",
-                "Inspecting \{live.path} for active changes and specifications.",
-                stages~,
-              )
-            Connecting | Reconnecting =>
-              @ui.loading_progress_card(
-                "Reconnecting to Mission Control…",
-                "Connection was interrupted while loading \{live.path}. Loading will resume automatically once reconnected.",
-                stages~,
-                interrupted=true,
-              )
-            Restarted | Stopped =>
-              @ui.loading_progress_card(
-                "Server disconnected",
-                "Mission Control is no longer connected, so \{live.path} could not finish loading. Reconnect from the status bar to continue.",
-                stages~,
-                interrupted=true,
-              )
-          }
+          canvas_only(
+            match model.connection {
+              Connected =>
+                @ui.loading_progress_card(
+                  "Loading workspace OpenSpec intent…",
+                  "Inspecting \{live.path} for active changes and specifications.",
+                  stages~,
+                )
+              Connecting | Reconnecting =>
+                @ui.loading_progress_card(
+                  "Reconnecting to Mission Control…",
+                  "Connection was interrupted while loading \{live.path}. Loading will resume automatically once reconnected.",
+                  stages~,
+                  interrupted=true,
+                )
+              Restarted | Stopped =>
+                @ui.loading_progress_card(
+                  "Server disconnected",
+                  "Mission Control is no longer connected, so \{live.path} could not finish loading. Reconnect from the status bar to continue.",
+                  stages~,
+                  interrupted=true,
+                )
+            },
+          )
         }
         (Some(_), Failed(err)) =>
-          @ui.status_notice_card("Could not load workspace intent", err)
+          canvas_only(
+            @ui.status_notice_card("Could not load workspace intent", err),
+          )
         (None, _) =>
           match model.perspective {
-            Plan => @plan.mockup_view(project, ws, model.plan_view, emit)
-            Build => @build.mockup_view(ws, emit)
+            Plan =>
+              canvas_only(@plan.mockup_view(project, ws, model.plan_view, emit))
+            Build => canvas_only(@build.mockup_view(ws, emit))
             Review =>
               @review.mockup_view(
                 model,
@@ -202,7 +249,7 @@ fn perspective_body(
                 model.read_mode,
                 emit,
               )
-            Knowledge => @html.nothing
+            Knowledge => canvas_only(@html.nothing)
           }
       }
   }
@@ -218,9 +265,14 @@ pub fn app(
   default_icon_url~ : String? = None,
   primary_sidebar~ : @state.PrimarySidebar,
   sidebar_width~ : @state.SidebarWidth = @state.SidebarWidth::default(),
-  secondary_sidebar~ : @state.SecondarySidebar = SecondaryShown,
+  navigation_pane~ : @state.NavigationPane = NavigationShown,
+  navigation_pane_width~ : @state.NavigationPaneWidth = @state.NavigationPaneWidth::default(),
+  secondary_sidebar~ : @state.SecondarySidebar = SecondaryByPerspective,
+  secondary_panel~ : @state.SecondaryPanel = PerspectivePanel,
   secondary_sidebar_width~ : @state.SecondarySidebarWidth = @state.SecondarySidebarWidth::default(),
   companion_panel~ : @state.CompanionPanel = CompanionShown,
+  inspector_width~ : @state.InspectorWidth = @state.InspectorWidth::default(),
+  project_header~ : @state.ProjectHeader = HeaderExpanded,
   mac~ : Bool,
   color_scheme~ : @theme.ColorScheme = Moonrockz,
   appearance~ : @theme.Appearance = System,
@@ -240,9 +292,14 @@ pub fn app(
           default_icon_url~,
           primary_sidebar~,
           sidebar_width~,
+          navigation_pane~,
+          navigation_pane_width~,
           secondary_sidebar~,
+          secondary_panel~,
           secondary_sidebar_width~,
           companion_panel~,
+          inspector_width~,
+          project_header~,
           window=@browser.window_size(),
           color_scheme~,
           appearance~,
@@ -317,7 +374,7 @@ pub fn app(
         emit,
         mac~,
         perspective_toggle=perspective_toggle(model, emit),
-        perspective_body=project => perspective_body(project, model, emit, host),
+        perspective_view=project => perspective_view(project, model, emit, host),
         settings_view=tab => @settings.overlay(model, tab, emit),
         diagram_overlay=if model.is_over() {
           @html.nothing

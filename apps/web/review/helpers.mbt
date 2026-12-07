@@ -11,39 +11,31 @@ using @state {
   type ProseSpan,
   type ReadMode,
   type ReviewDocId,
-  type SecondarySidebarWidth,
   default_concept_card,
   doc_content,
   live_eval_for,
   live_stage_of,
   live_status_label,
-  max_secondary_width,
-  min_secondary_width,
-  secondary_splitter_key,
+  lower_case,
 }
 
 ///|
 using @ui {
   type CodeLanguage,
+  type DockPanel,
   type MdSection,
+  type PerspectiveView,
   type WordWrap,
   enabled_attrs,
   grade_badge_class,
   render_md_inline_text,
+  side_panel_header,
   split_spec_narrative_sections,
   status_notice_card,
 }
 
 ///|
 using @diagrams {sanitize_svg_id_prefix}
-
-///|
-fn companion_collapse_button(
-  title~ : String,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  @ui.companion_collapse_btn(title~, on_collapse=emit(CompanionPanelToggled))
-}
 
 ///|
 fn grade_class(grade : Grade) -> String {
@@ -58,64 +50,6 @@ fn live_grade_class(grade : String) -> String {
 ///|
 fn live_intent_status_view(title : String, detail : String) -> @html.Html {
   status_notice_card(title, detail)
-}
-
-///|
-fn secondary_splitter_view(
-  width : SecondarySidebarWidth,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  @ui.vertical_splitter(
-    id=@state.SecondarySplitterId,
-    extra_class="mc-secondary-splitter",
-    title="Drag to resize navigation panel · Double-click to reset",
-    aria_label="Resize secondary sidebar",
-    min_px=min_secondary_width,
-    max_px=max_secondary_width,
-    now_px=width.pixels(),
-    on_keydown=event => {
-      match
-        secondary_splitter_key(key=event.key(), shift=event.shift_key(), width) {
-        Some(msg) => emit(msg)
-        None => @cmd.none
-      }
-    },
-  )
-}
-
-///|
-fn secondary_sidebar_shell(
-  model : Model,
-  title~ : String,
-  count~ : String,
-  emit : @cmd.Emit[Msg],
-  header_extras : Array[@html.Html],
-  body : Array[@html.Html],
-) -> @html.Html {
-  @ui.secondary_sidebar_pane(
-    shown=model.secondary_sidebar is SecondaryShown,
-    title~,
-    count~,
-    splitter=secondary_splitter_view(model.secondary_sidebar_width, emit),
-    on_toggle=emit(SecondarySidebarToggled),
-    header_extras~,
-    body~,
-  )
-}
-
-///|
-fn companion_panel_shell(
-  model : Model,
-  title~ : String,
-  emit : @cmd.Emit[Msg],
-  content : Array[@html.Html],
-) -> @html.Html {
-  @ui.companion_panel(
-    shown=model.companion_panel is CompanionShown,
-    title~,
-    on_expand=emit(CompanionPanelToggled),
-    content~,
-  )
 }
 
 ///|

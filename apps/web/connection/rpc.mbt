@@ -76,6 +76,15 @@ pub fn start_server_call(
           send(@state.DictionaryFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    ReadWorkspaceKnowledge(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_knowledge,
+        ws_ref,
+        kb => send(@state.KnowledgeListed(ws_ref.workspace, kb)),
+        error => {
+          send(@state.KnowledgeFailed(ws_ref.workspace, failure_text(error)))
+        },
+      )
     CreateDictionaryConcept(req) =>
       client.invoke_with_callbacks(
         @app.add_dictionary_concept,
@@ -190,6 +199,34 @@ pub fn start_server_call(
         error => {
           send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
         },
+      )
+    ReadUiConfig(req) =>
+      client.invoke_with_callbacks(
+        @app.get_ui_config,
+        req,
+        cfg => send(@state.UiConfigLoaded(cfg)),
+        error => send(@state.UiConfigFailed(failure_text(error))),
+      )
+    SaveUiConfig(req) =>
+      client.invoke_with_callbacks(
+        @app.save_ui_config,
+        req,
+        cfg => send(@state.UiConfigSaved(req.scope, cfg)),
+        error => send(@state.UiConfigSaveFailed(failure_text(error))),
+      )
+    ReadConfigFiles(req) =>
+      client.invoke_with_callbacks(
+        @app.list_config_files,
+        req,
+        files => send(@state.ConfigFilesLoaded(files)),
+        error => send(@state.ConfigFilesFailed(failure_text(error))),
+      )
+    SaveConfigFile(req) =>
+      client.invoke_with_callbacks(
+        @app.save_config_file,
+        req,
+        files => send(@state.ConfigFileSaved(req.scope, files)),
+        error => send(@state.ConfigFileSaveFailed(failure_text(error))),
       )
     Stop =>
       client.invoke_with_callbacks(

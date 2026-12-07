@@ -386,6 +386,7 @@ let all_perspectives : ReadOnlyArray[@state.Perspective] = [
 ///|
 let all_plan_views : ReadOnlyArray[@state.PlanView] = [
   Board,
+  Intents,
   Specs,
   StateMachine,
   Bpmn,
@@ -1257,5 +1258,244 @@ test "law: PlanSpecsLayoutChosen updates layout and remembers last panel column 
     max_size=20,
     max_shrinks=20,
     seed=2026120513UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct DockSlotCase {
+  nav_slot : UInt32
+  insp_slot : UInt32
+  proj_slot : UInt32
+  has_nav : Bool
+  has_insp : Bool
+  has_proj : Bool
+  nav_open : Bool
+  insp_open : Bool
+  sec_mode : UInt32
+  selected_role : UInt32
+  raw_px : Int32
+}
+
+///|
+impl @quickcheck.Arbitrary for DockSlotCase with fn arbitrary(size, state) {
+  let (a, b, c, d, e) : (UInt32, UInt32, UInt32, UInt32, Int32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  {
+    nav_slot: a % 3U,
+    insp_slot: a / 3U % 3U,
+    proj_slot: a / 9U % 3U,
+    has_nav: b % 2U == 1U,
+    has_insp: b / 2U % 2U == 1U,
+    has_proj: b / 4U % 2U == 1U,
+    nav_open: c % 2U == 1U,
+    insp_open: c / 2U % 2U == 1U,
+    sec_mode: d % 3U,
+    selected_role: d / 3U % 4U,
+    raw_px: e % 1000,
+  }
+}
+
+///|
+impl @shrink.Shrink for DockSlotCase with fn shrink(_self) {
+  Iter::empty()
+}
+
+///|
+fn slot_of_u32(n : UInt32) -> @app.DockSlot {
+  match n % 3U {
+    0U => Navigation
+    1U => Inspector
+    _ => Secondary
+  }
+}
+
+///|
+test "law: four-slot dock assignment partitions available panels without loss or duplication and collapses empty slots" {
+  @expect.for_all(
+    (c : DockSlotCase) => {
+      let cfg : @app.PanelDockConfig = {
+        navigation: slot_of_u32(c.nav_slot),
+        inspector: slot_of_u32(c.insp_slot),
+        project: slot_of_u32(c.proj_slot),
+      }
+      let assigned = @state.assign_dock_roles(
+        cfg,
+        has_navigation=c.has_nav,
+        has_inspector=c.has_insp,
+        has_project=c.has_proj,
+      )
+      let nav_pane : @state.NavigationPane = if c.nav_open {
+        NavigationShown
+      } else {
+        NavigationHidden
+      }
+      let insp_pane : @state.CompanionPanel = if c.insp_open {
+        CompanionShown
+      } else {
+        CompanionHidden
+      }
+      let sec_sidebar : @state.SecondarySidebar = match c.sec_mode {
+        0U => SecondaryByPerspective
+        1U => SecondaryShown
+        _ => SecondaryHidden
+      }
+      let selected : @state.DockPanelRole? = match c.selected_role {
+        0U => None
+        1U => Some(NavigationRole)
+        2U => Some(InspectorRole)
+        _ => Some(ProjectRole)
+      }
+      let expected_count = (if c.has_nav { 1 } else { 0 }) +
+        (if c.has_insp { 1 } else { 0 }) +
+        (if c.has_proj { 1 } else { 0 })
+      let total_assigned = assigned.navigation.length() +
+        assigned.inspector.length() +
+        assigned.secondary.length()
+      let nav_in_cfg = assigned
+        .for_slot(cfg.navigation)
+        .contains(NavigationRole) ==
+        c.has_nav
+      let insp_in_cfg = assigned.for_slot(cfg.inspector).contains(InspectorRole) ==
+        c.has_insp
+      let proj_in_cfg = assigned.for_slot(cfg.project).contains(ProjectRole) ==
+        c.has_proj
+      let mut empty_collapses = true
+      let mut active_valid = true
+      for slot in @app.DockSlot::all() {
+        let roles = assigned.for_slot(slot)
+        let vis = @state.slot_is_visible(
+          slot,
+          roles,
+          navigation_pane=nav_pane,
+          inspector_pane=insp_pane,
+          secondary_sidebar=sec_sidebar,
+        )
+        let active = @state.resolve_slot_role(roles, selected)
+        if roles.is_empty() {
+          if vis || active is Some(_) {
+            empty_collapses = false
+          }
+        } else {
+          match active {
+            Some(r) =>
+              if !roles.contains(r) {
+                active_valid = false
+              } else if selected is Some(sel) && roles.contains(sel) && r != sel {
+                active_valid = false
+              }
+            None => active_valid = false
+          }
+        }
+      }
+      let nav_w = @state.NavigationPaneWidth::clamped(c.raw_px)
+      let insp_w = @state.InspectorWidth::clamped(c.raw_px)
+      let widths_bounded = nav_w.pixels() >= @state.min_navigation_width &&
+        nav_w.pixels() <= @state.max_navigation_width &&
+        insp_w.pixels() >= @state.min_inspector_width &&
+        insp_w.pixels() <= @state.max_inspector_width
+      @expect.expect_all(s => {
+        s
+        .expect(total_assigned, label="exact partition count")
+        .to_equal(expected_count)
+        s
+        .expect(
+          nav_in_cfg && insp_in_cfg && proj_in_cfg,
+          label="each present role lands in its configured slot",
+        )
+        .to_be_true()
+        s
+        .expect(empty_collapses, label="empty slots always collapse")
+        .to_be_true()
+        s
+        .expect(
+          active_valid,
+          label="non-empty slots resolve a valid active role",
+        )
+        .to_be_true()
+        s
+        .expect(widths_bounded, label="slot widths stay clamped within bounds")
+        .to_be_true()
+      })
+    },
+    count=200,
+    max_size=20,
+    max_shrinks=20,
+    seed=2026120601UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct PalettePrefixCase {
+  kind : UInt32
+  leading_spaces : UInt32
+  cat_idx : UInt32
+  term_idx : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for PalettePrefixCase with fn arbitrary(size, state) {
+  let (a, b, c, d) : (UInt32, UInt32, UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { kind: a % 6U, leading_spaces: b % 3U, cat_idx: c % 6U, term_idx: d % 6U, }
+}
+
+///|
+impl @shrink.Shrink for PalettePrefixCase with fn shrink(_self) {
+  Iter::empty()
+}
+
+///|
+let sample_palette_terms : ReadOnlyArray[String] = [
+  "", "open", "user config", "toggle inspector", "launch", "account",
+]
+
+///|
+test "law: Command Palette prefix parser classifies >, @, #, <Category>:, and plain queries deterministically" {
+  let cats = @state.ActionCategory::all()
+  @expect.for_all(
+    (c : PalettePrefixCase) => {
+      let pad = " ".repeat(c.leading_spaces.reinterpret_as_int())
+      let term = sample_palette_terms[c.term_idx.reinterpret_as_int()]
+      let cat = cats[c.cat_idx.reinterpret_as_int()]
+      let (raw, expected_mode, expected_term) : (
+        String,
+        @state.PaletteMode,
+        String,
+      ) = match c.kind {
+        0U => ("\{pad}> \{term}", CommandsOnly, term.trim().to_owned())
+        1U => ("\{pad}@ \{term}", SymbolsMode, term.trim().to_owned())
+        2U => ("\{pad}# \{term}", DocumentsMode, term.trim().to_owned())
+        3U =>
+          (
+            "\{pad}\{cat.prefix()} \{term}",
+            CategoryFilter(cat),
+            term.trim().to_owned(),
+          )
+        4U =>
+          (
+            "\{pad}> \{cat.label().to_lower()}: \{term}",
+            CategoryFilter(cat),
+            term.trim().to_owned(),
+          )
+        _ => (term, Unified, term)
+      }
+      let parsed = @state.PaletteQuery::parse(raw)
+      @expect.expect_all(s => {
+        s
+        .expect(parsed.mode, label="parsed palette mode")
+        .to_equal(expected_mode)
+        s
+        .expect(parsed.term, label="parsed palette term")
+        .to_equal(expected_term)
+      })
+    },
+    count=200,
+    max_size=20,
+    max_shrinks=20,
+    seed=2026120602UL,
   )
 }
