@@ -145,7 +145,23 @@ pub fn overlay(
           ),
         ],
       ),
-      @html.div(class="mc-settings-main", body),
+      @html.div(
+        class="mc-settings-main",
+        Map([
+          (
+            match tab {
+              Workflow => "settings-workflow"
+              Studio => "settings-studio"
+              Adapters => "settings-adapters"
+              Scorecards => "settings-scorecards"
+              Mounts => "settings-mounts"
+              Appearance => "settings-appearance"
+              Perspectives => "settings-perspectives"
+            },
+            body,
+          ),
+        ]),
+      ),
     ],
   )
 }

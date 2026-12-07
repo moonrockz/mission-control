@@ -220,7 +220,7 @@ html { scrollbar-gutter:auto !important; }
   .mc-mobile-peek { display:flex; flex-direction:column; gap:0.45rem; }
 }
 /* Responsive stacking for all configurable dock slots on narrow main areas. */
-@container (max-width:52rem) {
+@container (max-width:48rem) {
   .mc-shell-workbench { flex-direction:column; overflow-x:hidden; overflow-y:auto; }
   .mc-shell-workbench > .mc-perspective-stage { flex:1 0 70%; }
   .mc-dock-slot { width:100%; border-left:0; border-right:0; border-bottom:1px solid var(--rui-border); overflow:visible; }

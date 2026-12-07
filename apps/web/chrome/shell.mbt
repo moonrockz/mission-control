@@ -602,9 +602,14 @@ fn shell_project_view(
   } else {
     "mc-perspective-stage"
   }
-  let center_children : Array[@html.Html] = match model.main_surface {
-    ConfigEditorSurface(_) => [config_editor_canvas(model, emit)]
-    PerspectiveSurface => [perspective_view.canvas, inspector]
+  let center_children : Array[(String, @html.Html)] = match model.main_surface {
+    ConfigEditorSurface(_) =>
+      [("config-editor", config_editor_canvas(model, emit))]
+    PerspectiveSurface =>
+      [
+        ("perspective-canvas", perspective_view.canvas),
+        ("perspective-inspector", inspector),
+      ]
   }
   let stage = @html.div(
     id=perspective_panel_id,
@@ -612,7 +617,7 @@ fn shell_project_view(
     attrs=@html.Attrs::build()
       .role("tabpanel")
       .aria_labelledby(model.perspective.tab_id()),
-    center_children,
+    Map(center_children),
   )
   let project_panel = Some(project_dock_panel(project, model))
   let nav_panels = panels_for_slot(
@@ -636,9 +641,11 @@ fn shell_project_view(
     perspective_view.inspector,
     project_panel,
   )
-  let nav_slot = render_dock_slot(Navigation, nav_panels, model, emit)
-  let insp_slot = render_dock_slot(Inspector, insp_panels, model, emit)
-  let sec_slot = render_dock_slot(Secondary, sec_panels, model, emit)
+  let workbench_children : Array[(String, @html.Html)] = []
+  append_dock_slot(workbench_children, Navigation, nav_panels, model, emit)
+  workbench_children.push(("stage", stage))
+  append_dock_slot(workbench_children, Inspector, insp_panels, model, emit)
+  append_dock_slot(workbench_children, Secondary, sec_panels, model, emit)
   @html.div(
     style=[
       "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden",
@@ -651,7 +658,7 @@ fn shell_project_view(
           .data_set("nav-slot", model.panel_docks.navigation.wire_name())
           .data_set("inspector-slot", model.panel_docks.inspector.wire_name())
           .data_set("project-slot", model.panel_docks.project.wire_name()),
-        [nav_slot, stage, insp_slot, sec_slot],
+        Map(workbench_children),
       ),
     ],
   )

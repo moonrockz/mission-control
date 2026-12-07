@@ -216,15 +216,16 @@ fn dock_slot_splitter(
 }
 
 ///|
-/// Renders one configurable dock slot (`Navigation`, `Inspector`, or `Secondary`).
-/// Collapses to `@html.nothing` (`0px`) whenever zero panels are assigned or the
-/// slot is toggled closed.
-fn render_dock_slot(
+/// Appends one configurable dock slot (`Navigation`, `Inspector`, or `Secondary`)
+/// and its drag splitter directly into the workbench's keyed child list.
+/// Emits nothing (`0px`) whenever zero panels are assigned or the slot is closed.
+fn append_dock_slot(
+  out : Array[(String, @html.Html)],
   slot : @app.DockSlot,
   panels : Array[(DockPanelRole, DockPanel)],
   model : Model,
   emit : @cmd.Emit[Msg],
-) -> @html.Html {
+) -> Unit {
   let roles = ReadOnlyArray::from_array(panels.map(p => p.0))
   guard slot_is_visible(
     slot,
@@ -233,15 +234,15 @@ fn render_dock_slot(
     inspector_pane=model.companion_panel,
     secondary_sidebar=model.secondary_sidebar,
   ) else {
-    return @html.nothing
+    return
   }
   guard resolve_slot_role(roles, model.slot_active_role(slot))
     is Some(active_role) else {
-    return @html.nothing
+    return
   }
   guard panels.iter().find_first(p => p.0 == active_role)
     is Some((_, active_panel)) else {
-    return @html.nothing
+    return
   }
   let slot_class = match slot {
     Navigation => "mc-dock-slot mc-dock-navigation"
@@ -268,9 +269,16 @@ fn render_dock_slot(
     ],
   )
   let splitter = dock_slot_splitter(slot, model, emit)
+  let prefix = slot.wire_name()
   match slot {
-    Navigation => @html.fragment([aside, splitter])
-    Inspector | Secondary => @html.fragment([splitter, aside])
+    Navigation => {
+      out.push(("\{prefix}-aside", aside))
+      out.push(("\{prefix}-splitter", splitter))
+    }
+    Inspector | Secondary => {
+      out.push(("\{prefix}-splitter", splitter))
+      out.push(("\{prefix}-aside", aside))
+    }
   }
 }
 
