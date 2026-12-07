@@ -30,7 +30,7 @@
 
 - [ ] 4.1 Change `PerspectiveView.inspector` to a list of panels, show one tab for each panel in the inspector slot (also when the slot is shared with another role), and keep the selected panel id for each perspective in memory with a fallback to the first panel. Verify with tests in `apps/web/chrome` and `apps/web/state` for one panel, two panels, a shared slot and a missing id.
 - [ ] 4.2 Add the `message-square` icon to `apps/web/assets/svg/icons/` and run `mise run web:assets`. Give the Knowledge Base reader `[Links, Comments]` and each Review document view `[Metadata, Comments]`, remove the comments section from `Links` and `Metadata`, and show the count of open threads on the tab label. Verify with view tests in `apps/web/knowledge` and `apps/web/review`.
-- [ ] 4.3 Make the add-comment control of a Source selection and a click on a thread mark select the `Comments` tab and open a collapsed companion panel. Verify with state tests in `apps/web/state`.
+- [ ] 4.3 Make a click on a thread mark select the `Comments` tab and open a collapsed companion panel. Verify with state tests in `apps/web/state`.
 - [ ] 4.4 Show the `Convert` control with the old-log problem in the `Comments` tab and the `Comments` surface of Review, call `convert_notes_log`, and keep the control on a refusal. Verify with state and view tests.
 
 ## 5. Knowledge Base Structured mode (UI-2)
@@ -39,14 +39,22 @@
 
 - [ ] 5.1 Add `KbStructured` as the first and default Knowledge Base reading mode, render it with `@ui.render_md_structured` over `body_lines` in the live and the mockup reader, and update the reader section of `docs/guides/web-ui.md`. Verify with tests in `apps/web/knowledge` for the switch order, the default, the section cards and a diagram.
 
-## 6. Integration
+## 6. Inline comment composers (UI-3)
 
-- [ ] 6.1 Build `pkgs/server/ui/bundle.mbt` with `mise run web:bundle` on the Linux machine, and verify that `mise run validate` passes there.
-- [ ] 6.2 Run the server with a workspace that has a v0.9.0 `notes.jsonl`. Record screenshots or a GIF of the Knowledge Base `Structured` mode, the `Comments` tab with its count, a mark click that selects the tab, and the `Convert` control before and after a conversion. Verify that the evidence shows each behavior.
-- [ ] 6.3 Run `mise run lint`, `mise run validate`, `mise run test`, `mise run test:browser` and `mise run test:launch`, and verify that each passes.
+<!-- Beads issue: to be created when the group starts. -->
+
+- [ ] 6.1 Add the `InlineComposer` state (none, range, or document composer of a card) over the drafts that exist, with one open composer, a move with its text to another card, `Cancel`, and the refusal and draft-clearing rules. Verify with state tests and a law in `tests/web-laws` that a reply never clears a draft that changed after the send.
+- [ ] 6.2 Render the Source composer as a row below the last selected line, skipped by the selection offsets, and remove the range form from the `Comments` tab. Verify with tests in `apps/web/ui` that the offsets of a selection after the row are the same as without it, and that the inspector tab does not change.
+- [ ] 6.3 Render the add-comment control and the composer on the section cards of both Structured modes and on the Review requirement cards, with no control for a mounted document outside the workspace. Verify with view tests in `apps/web/knowledge` and `apps/web/review`.
+
+## 7. Integration
+
+- [ ] 7.1 Build `pkgs/server/ui/bundle.mbt` with `mise run web:bundle` on the Linux machine, and verify that `mise run validate` passes there.
+- [ ] 7.2 Run the server with a workspace that has a v0.9.0 `notes.jsonl`. Record screenshots or a GIF of the Knowledge Base `Structured` mode, the `Comments` tab with its count, a mark click that selects the tab, the Source and Structured inline composers, and the `Convert` control before and after a conversion. Verify that the evidence shows each behavior.
+- [ ] 7.3 Run `mise run lint`, `mise run validate`, `mise run test`, `mise run test:browser` and `mise run test:launch`, and verify that each passes.
 
 ## Workflow follow-up
 
 - Run the code review of the branch and fix its findings before the pull request.
-- Open one pull request with the evidence of 6.2, and merge it after `ci-ok` passes.
+- Open one pull request with the evidence of 7.2, and merge it after `ci-ok` passes.
 - Archive the change, then cut the v0.10.0 release with highlights that name the breaking rename and the `Convert` control.

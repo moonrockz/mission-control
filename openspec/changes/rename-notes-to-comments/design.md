@@ -133,7 +133,7 @@ The model keeps the selected panel id of the inspector for each perspective, in 
 
 The `Comments` panel has the id `comments`, a new `message-square` icon in `apps/web/assets/svg/icons/` (no icon there fits now), the label `Comments`, and the count of `Open` threads of the open document as its badge (an empty badge for zero). Its content is the comments section without its own `h3` heading, because the tab names it.
 
-Clicking a mark, or the add-comment control of a Source selection, sends a message that sets the selected panel of the perspective to `comments`, opens the companion panel when it is collapsed, and then does what it did in v0.9.0 (show the thread, or start the range form).
+Clicking a mark sends a message that sets the selected panel of the perspective to `comments`, opens the companion panel when it is collapsed, and then shows the thread as in v0.9.0. The add-comment control of a Source selection does not change the tab, because the composer opens in the document (UI-3).
 
 Alternative: a new `DockPanelRole::Comments` that the user can move to any slot. Rejected for now. It changes `PanelDockConfig`, which is saved on disk, and the user asked for a tab, not a new slot.
 
@@ -141,7 +141,20 @@ Alternative: a new `DockPanelRole::Comments` that the user can move to any slot.
 
 `KbReadMode` gets `KbStructured`, first in the order of the switch and the default of a new model. The reader shows `@ui.render_md_structured(doc.body_lines, …)` with the same word wrap, copy, diagram zoom and overlay handlers that `Preview` uses. `body_lines` has no frontmatter, so the cards do not show it. The mockup Knowledge Base reader also gets the mode, with the same renderer over its sample lines, because the switch uses the same type.
 
-In `Structured`, the reader has no comment marks and no range selection, the same as `Preview`. `state/comments.mbt` checks `KbSource` for marks, so `KbStructured` needs no change there.
+In `Structured`, the reader has no comment marks and no range selection, the same as `Preview`. `state/comments.mbt` checks `KbSource` for marks, so `KbStructured` needs no change there. The cards get the add-comment control of UI-3.
+
+### UI-3. Inline composers use the drafts that exist
+
+Ben wants to comment without a trip to the inspector. Two composers open in the document:
+
+- **Source mode.** The add-comment control of a selection opens a composer as a row below the last selected line. The row is not a source line: it has no line number, and the selection helper skips it when it counts offsets, the same as it skips the add-comment control row now (`source_kept_lines`). The composer shows the quote, a text input, `Cancel` and `Add comment`. It sends `add_comment` with the `Range` target.
+- **Structured mode.** Each section card, and in Review each requirement card, gets a small add-comment control in its header. It opens the composer at the end of that card. It sends `add_comment` with the `Document` target. A comment on a card is a comment on the whole document, because the text of a rendered card has no source offsets. The task list of a `tasks.md` has no cards, so it has no inline control. The `Comments` tab form stays for it.
+
+The composers keep no state of their own. The Source composer edits the range draft that v0.9.0 keeps for the selected range (`CommentRangeDraft` after NAME-1), and the Structured composer edits the document draft of the open document, which the `Comments` tab form also edits. So the text that Ben types in a card is also in the tab form, and only one composer can be open: the model has one place for the open composer (`InlineComposer`: none, the range composer, or the card id of a document composer). Opening a composer on another card moves it with its text. A refusal keeps the composer open with the draft and the message of the server, as the tab form does now. After the reply, `take_comment_written` clears the draft only when it still equals the sent text, the rule of the v0.9.0 fix for a draft that changed while the server saved it.
+
+The range form leaves the `Comments` tab, because the composer replaces it. The tab keeps the form for a comment on the whole document, the reply forms and the thread controls.
+
+Alternative: show each thread inline under its line as well. Rejected for this change: the inserted rows would need the same offset rules in more places, and the `Comments` tab already lists the threads.
 
 ## Risks / Trade-offs
 

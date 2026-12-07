@@ -340,19 +340,45 @@ WHILE viewing a workspace document in Source mode, the UI SHALL render `read_doc
 WHILE viewing an in-workspace document in Source mode, the UI SHALL count selection offsets in UTF-16 code units from the start of the line across every text node before the boundary, SHALL convert positions to Unicode code points in pure code, SHALL offer an add-comment control sending `add_comment` with a `Range` target, SHALL mark anchored threads, SHALL show a thread when its mark is clicked, and SHALL move Source view to the mark when its quote is clicked.
 
 #### Scenario: Selecting text across multiple text nodes adds a range comment and shows a mark
-- **WHEN** Ana opens `openspec/changes/add-thing/proposal.md` in Source mode with the `Metadata` inspector tab selected, selects `"SHALL be at least 80"` on a line split into multiple text nodes by syntax colors or marks, activates the add-comment control, and submits `"Is this floor too strict?"`
-- **THEN** the inspector selects the `Comments` tab with the range form, the selection helper counts UTF-16 code units from the start of the line through each prior text node, the UI calls `add_comment` with the matching Unicode code-point `start`, `end`, and `exact` `"SHALL be at least 80"`, and Source mode marks `"SHALL be at least 80"` in the text
+- **WHEN** Ana opens `openspec/changes/add-thing/proposal.md` in Source mode, selects `"SHALL be at least 80"` on a line split into multiple text nodes by syntax colors or marks, activates the add-comment control, and submits `"Is this floor too strict?"` in the inline composer
+- **THEN** the selection helper counts UTF-16 code units from the start of the line through each prior text node, the UI calls `add_comment` with the matching Unicode code-point `start`, `end`, and `exact` `"SHALL be at least 80"`, and Source mode marks `"SHALL be at least 80"` in the text
 
 #### Scenario: Clicking a mark and clicking a quote link Source mode and the Comments tab
 - **WHEN** a user with the `Links` inspector tab selected clicks the mark for Ana's thread in Source mode and later clicks the quote of Ana's thread in the `Comments` tab
 - **THEN** clicking the mark selects the `Comments` tab and brings Ana's thread into view, and clicking the quote moves the Source view to the mark
 
-### Requirement: Source mode controls select the Comments tab
-WHEN a user activates the add-comment control of a Source mode selection or clicks a thread mark in Source mode, the UI SHALL select the `Comments` inspector tab, also when another inspector tab was selected, and SHALL open the inspector when it is collapsed.
+### Requirement: Inline range comment composer in Source mode
+WHEN a user activates the add-comment control of a Source mode selection, the UI SHALL open a composer in the document below the last selected line, with the selected text, a text input, `Cancel`, and `Add comment`. WHEN the user submits it, the UI SHALL call `add_comment` with the `Range` target and SHALL close it after the reply. WHEN the user cancels it, the UI SHALL close it and SHALL call no command.
 
-#### Scenario: Add-comment control opens the range form in the Comments tab
-- **WHEN** a user reads `docs/guide.md` in Source mode with the `Links` inspector tab selected, selects a sentence, and activates the add-comment control
-- **THEN** the inspector selects the `Comments` tab and shows the form for a comment on the selected range
+#### Scenario: Range comment is written in the document, not in the inspector
+- **WHEN** a user reads `docs/guide.md` in Source mode with the `Links` inspector tab selected, selects a sentence on line 6, and activates the add-comment control
+- **THEN** a composer opens between line 6 and line 7 with the selected sentence as its quote, and the inspector keeps the `Links` tab
+
+#### Scenario: Refused range comment keeps the composer and its text
+- **WHEN** a user submits the inline composer and the server refuses `add_comment` because the text at the range changed
+- **THEN** the composer stays open with the typed text and shows the message of the server
+
+#### Scenario: Cancel closes the composer without a command
+- **WHEN** a user types in the inline composer and activates `Cancel`
+- **THEN** the composer closes, the UI calls no command, and the selection controls show no draft
+
+### Requirement: Inline document comment composer in Structured mode
+WHILE the Structured mode of Review or of the Knowledge Base reader shows an in-workspace document, the UI SHALL show an add-comment control on each section card and each requirement card. WHEN a user activates it, the UI SHALL open a composer in that card. WHEN the user submits it, the UI SHALL call `add_comment` with the `Document` target of the open document.
+
+#### Scenario: Document comment from a section card
+- **WHEN** a user reads `docs/guide.md` in the Structured mode of the Knowledge Base reader, activates the add-comment control of the `Definition` card, and submits `"Does this formula include returns?"`
+- **THEN** the UI calls `add_comment` with `{"Document":{"path":"docs/guide.md"}}`, the composer closes, and the label of the `Comments` tab counts one more open thread
+
+#### Scenario: One composer at a time
+- **WHEN** a composer is open in the `Definition` card and the user activates the add-comment control of another card
+- **THEN** the composer moves to the other card with the same text, and only one composer is open
+
+#### Scenario: No composer for a mounted document outside the workspace
+- **WHEN** a user reads a document from a mount outside the workspace tree in the Structured mode of the Knowledge Base reader
+- **THEN** the section cards show no add-comment control
+
+### Requirement: Thread marks select the Comments tab
+WHEN a user clicks a thread mark in Source mode, the UI SHALL select the `Comments` inspector tab, also when another inspector tab was selected, and SHALL open the inspector when it is collapsed.
 
 #### Scenario: Clicking a mark opens a collapsed inspector
 - **WHEN** a user collapsed the inspector and clicks the mark of Ana's thread in Source mode
