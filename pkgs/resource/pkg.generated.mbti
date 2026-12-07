@@ -154,7 +154,7 @@ pub fn ActorRule::to_repr(Self) -> @debug.Repr
 pub struct BindingFacts {
   // private fields
 }
-pub fn BindingFacts::BindingFacts(files~ : Map[WorkspacePath, FileState], relocated? : Map[WorkspacePath, ReadOnlyArray[(WorkspacePath, FileState)]], search? : SearchResult) -> Self
+pub fn BindingFacts::BindingFacts(files~ : Map[WorkspacePath, FileState], relocated? : Map[ResourceId, ReadOnlyArray[(WorkspacePath, FileState)]], search? : SearchResult) -> Self
 pub fn BindingFacts::equal(Self, Self) -> Bool
 pub fn BindingFacts::not_equal(Self, Self) -> Bool
 pub fn BindingFacts::to_repr(Self) -> @debug.Repr
@@ -299,8 +299,9 @@ pub fn LogKind::to_repr(Self) -> @debug.Repr
 pub struct LogRead[E] {
   // private fields
 }
-pub fn[E] LogRead::LogRead(events~ : ArrayView[E], problems? : ArrayView[Problem]) -> Self[E]
+pub fn[E] LogRead::LogRead(events~ : ArrayView[E], problems? : ArrayView[Problem], largest_id? : Ulid) -> Self[E]
 pub fn[E] LogRead::events(Self[E]) -> ReadOnlyArray[E]
+pub fn[E] LogRead::largest_id(Self[E]) -> Ulid?
 pub fn[E] LogRead::problems(Self[E]) -> ReadOnlyArray[Problem]
 
 #derive(Eq, @debug.Debug)

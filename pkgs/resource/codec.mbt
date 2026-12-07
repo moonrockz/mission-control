@@ -391,22 +391,28 @@ fn decode_binding_event(line : String) -> ResourceBound raise DecodeFault {
 }
 
 ///|
-/// The events of a log and the problems of its read.
+/// The events of a log, the problems of its read, and the largest identifier of
+/// its records.
 #derive(Eq, Debug)
 pub struct LogRead[E] {
   priv events : ReadOnlyArray[E]
   priv problems : ReadOnlyArray[Problem]
+  priv largest_id : Ulid?
 }
 
 ///|
-/// Makes the result of a read.
+/// Makes the result of a read. `largest_id` is the largest ULID of each valid
+/// record of the log (LOG-2), also of a record that the removal of events with
+/// the same identifier dropped.
 pub fn[E] LogRead::LogRead(
   events~ : ArrayView[E],
   problems~ : ArrayView[Problem] = [],
+  largest_id? : Ulid,
 ) -> LogRead[E] {
   {
     events: ReadOnlyArray::from_array(events),
     problems: problem_set(problems),
+    largest_id,
   }
 }
 
@@ -420,6 +426,57 @@ pub fn[E] LogRead::events(self : LogRead[E]) -> ReadOnlyArray[E] {
 /// The problems of the read, as a set.
 pub fn[E] LogRead::problems(self : LogRead[E]) -> ReadOnlyArray[Problem] {
   self.problems
+}
+
+///|
+/// The largest event, note or resource identifier of each valid record of the
+/// log, before the removal of events with the same identifier, or `None` for a
+/// log with no valid record.
+///
+/// A record that the removal dropped can hold a larger identifier than each
+/// event that stays. The identifier source of the server starts after this
+/// identifier, so a new identifier is never one of the log (LOG-2).
+pub fn[E] LogRead::largest_id(self : LogRead[E]) -> Ulid? {
+  self.largest_id
+}
+
+///|
+/// Each identifier of a note event: the event, the note and its target, or the
+/// thread of a state.
+fn note_event_ulids(event : NoteEvent) -> Array[Ulid] {
+  match event {
+    NoteAdded(envelope, note) => {
+      let target = match note.target() {
+        OnResource(resource) => resource.ulid()
+        OnRange(source~, ..) => source.ulid()
+        OnNote(parent) => parent.ulid()
+      }
+      [envelope.event().ulid(), note.id().ulid(), target]
+    }
+    ThreadStateSet(envelope, thread~, ..) =>
+      [envelope.event().ulid(), thread.ulid()]
+  }
+}
+
+///|
+/// Each identifier of a binding event: the event and the resource.
+fn binding_ulids(event : ResourceBound) -> Array[Ulid] {
+  [event.event_id().ulid(), event.resource.ulid()]
+}
+
+///|
+/// The largest identifier of `events`, as `ulids` gives them.
+fn[E] largest_ulid(events : ArrayView[E], ulids : (E) -> Array[Ulid]) -> Ulid? {
+  let mut largest : Ulid? = None
+  for event in events {
+    for id in ulids(event) {
+      match largest {
+        Some(found) if found >= id => ()
+        _ => largest = Some(id)
+      }
+    }
+  }
+  largest
 }
 
 ///|
@@ -460,6 +517,7 @@ fn[E : Eq] read_log(
   decode : (String) -> E raise DecodeFault,
   id : (E) -> EventId,
   line : (E) -> String,
+  ulids : (E) -> Array[Ulid],
 ) -> LogRead[E] {
   let events : Array[E] = []
   let problems : Array[Problem] = []
@@ -489,6 +547,7 @@ fn[E : Eq] read_log(
   {
     events: ReadOnlyArray::from_array(deduped),
     problems: problem_set(problems + conflicts),
+    largest_id: largest_ulid(events, ulids),
   }
 }
 
@@ -503,24 +562,35 @@ fn[E : Eq] read_log(
 /// canonical encoding sorts first stays, with one problem) and sorts the
 /// events by identifier.
 pub fn read_note_log(text : String) -> LogRead[NoteEvent] {
-  read_log(text, NoteLog, decode_note_event, event => event.event_id(), event => {
-    event.to_line()
-  })
+  read_log(
+    text,
+    NoteLog,
+    decode_note_event,
+    event => event.event_id(),
+    event => event.to_line(),
+    note_event_ulids,
+  )
 }
 
 ///|
 /// Reads the binding log, `.mission-control/resources.jsonl`, with the rules
 /// of `read_note_log`.
 pub fn read_binding_log(text : String) -> LogRead[ResourceBound] {
-  read_log(text, BindingLog, decode_binding_event, event => event.event_id(), event => {
-    event.to_line()
-  })
+  read_log(
+    text,
+    BindingLog,
+    decode_binding_event,
+    event => event.event_id(),
+    event => event.to_line(),
+    binding_ulids,
+  )
 }
 
 ///|
 /// The note events in `events`, without events with the same identifier, in
 /// the order of their identifiers, with a problem for each identifier of two
-/// events that are not equal (the rule of `read_note_log`).
+/// events that are not equal (the rule of `read_note_log`). The largest
+/// identifier is of each event of `events`.
 pub fn dedupe_note_events(events : ArrayView[NoteEvent]) -> LogRead[NoteEvent] {
   let (deduped, conflicts) = dedupe_events(events, event => event.event_id(), event => {
     event.to_line()
@@ -528,6 +598,7 @@ pub fn dedupe_note_events(events : ArrayView[NoteEvent]) -> LogRead[NoteEvent] {
   {
     events: ReadOnlyArray::from_array(deduped),
     problems: problem_set(conflicts),
+    largest_id: largest_ulid(events, note_event_ulids),
   }
 }
 

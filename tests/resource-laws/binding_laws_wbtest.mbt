@@ -89,7 +89,7 @@ test "law: a present bound file takes precedence over search and ineligible relo
         let facts = @resource.BindingFacts(
           files~,
           relocated=Map([
-            (last, ReadOnlyArray::from_array(permute(candidates, seed.1))),
+            (resource, ReadOnlyArray::from_array(permute(candidates, seed.1))),
           ]),
           search=@resource.SearchResult([(copy, logged)], complete=false),
         )
@@ -144,6 +144,8 @@ test "law: a missing path moves only to one eligible candidate from a complete s
       let other = workspace_path("docs/\{seed.0}/other.md")
       let excluded = workspace_path("docs/\{seed.0}/excluded.md")
       let stale = workspace_path("docs/\{seed.0}/stale.md")
+      // The same text with another extension is never a candidate.
+      let other_extension = workspace_path("docs/\{seed.0}/guide.txt")
       let logged = fingerprint("Original \{seed.0}")
       let edited = fingerprint("Edited \{seed.1}")
       let bindings = @resource.current_bindings([
@@ -158,7 +160,11 @@ test "law: a missing path moves only to one eligible candidate from a complete s
         (0, true, Present(edited)),
       ]
       for (matches, complete, relocation) in cases {
-        let search = [(excluded, logged), (stale, edited)]
+        let search = [
+          (excluded, logged),
+          (stale, edited),
+          (other_extension, logged),
+        ]
         if matches >= 1 {
           search.push((moved, logged))
           search.push((moved, logged))
@@ -174,7 +180,7 @@ test "law: a missing path moves only to one eligible candidate from a complete s
         let facts = @resource.BindingFacts(
           files=Map([]),
           relocated=Map([
-            (last, ReadOnlyArray::from_array(permute(relocations, seed.1))),
+            (resource, ReadOnlyArray::from_array(permute(relocations, seed.1))),
           ]),
           search=@resource.SearchResult(permute(search, seed.1), complete~),
         )

@@ -21,6 +21,9 @@ priv struct NotesState {
   threads : @resource.Threads
   resolutions : @resource.Resolutions
   view : @resource.WorkspaceView
+  /// The largest identifier of each valid record of the two logs, also of a
+  /// record that the removal of events with the same identifier dropped.
+  logged_largest : Array[@resource.Ulid]
   /// Texts for people that are not problems of `moonrockz/resource`.
   extra : Array[String]
   /// Why the commands that write are refused: the logs that were not read.
@@ -47,6 +50,7 @@ async fn read_notes_state(
   let listings = Listings(paths.root)
   let blocked : Array[String] = []
   let extra : Array[String] = []
+  let logged_largest : Array[@resource.Ulid] = []
   let store : &@store.NoteStore = FileNoteStore::{ paths, }
   let read = try store.read() catch {
     error => {
@@ -55,7 +59,12 @@ async fn read_notes_state(
       @resource.MergedLog::of_failed_store(store.id(), message)
     }
   } noraise {
-    read => @resource.MergedLog::of_store(store.id(), read)
+    read => {
+      if read.largest_id() is Some(largest) {
+        logged_largest.push(largest)
+      }
+      @resource.MergedLog::of_store(store.id(), read)
+    }
   }
   let notes = @resource.merge_logs([read])
   let log : &@store.BindingLog = FileBindingLog::{ paths, }
@@ -67,7 +76,12 @@ async fn read_notes_state(
       ([], [])
     }
   } noraise {
-    read => (read.events().iter().collect(), read.problems().iter().collect())
+    read => {
+      if read.largest_id() is Some(largest) {
+        logged_largest.push(largest)
+      }
+      (read.events().iter().collect(), read.problems().iter().collect())
+    }
   }
   let threads = @resource.fold_threads(notes.note_events()[:])
   let current = @resource.current_bindings(bindings[:])
@@ -90,15 +104,18 @@ async fn read_notes_state(
     threads,
     resolutions,
     view,
+    logged_largest,
     extra,
     blocked,
   }
 }
 
 ///|
-/// The largest event, note and resource identifier of the two logs.
+/// The largest event, note and resource identifier of the two logs: of each
+/// valid record that the reads parsed, also of a record that the removal of
+/// events with the same identifier dropped, and of each event that stays.
 fn NotesState::largest_id(self : NotesState) -> @resource.Ulid? {
-  let ids : Array[@resource.Ulid] = []
+  let ids : Array[@resource.Ulid] = self.logged_largest.copy()
   for event in self.notes.note_events() {
     match event {
       NoteAdded(envelope, note) => {
@@ -395,6 +412,14 @@ async fn App::write_notes(
   }
   let write = plan(state, maker)
   let bindings = bindings + write.bindings
+  // Both logs must stay readable: a write that would make one of them larger
+  // than the read limit is refused before either log or `.gitattributes`
+  // changes.
+  paths.check_append(
+    paths.resources,
+    bindings.map(binding => binding.to_line()),
+  )
+  paths.check_append(paths.notes, write.notes.map(event => event.to_line()))
   let log : &@store.BindingLog = FileBindingLog::{ paths, }
   log.append(ReadOnlyArray::from_array(bindings)) catch {
     error => raise Refusal(store_error_text(error))

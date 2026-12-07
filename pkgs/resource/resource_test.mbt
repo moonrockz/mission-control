@@ -874,11 +874,11 @@ fn resolve_one(
     relocated.map(file => (path(file.0), file.1)),
   )
   let relocated_map : Map[
-    @resource.WorkspacePath,
+    @resource.ResourceId,
     ReadOnlyArray[(@resource.WorkspacePath, @resource.FileState)],
   ] = Map([])
   for entry in current {
-    relocated_map[entry.1.last().path()] = moved
+    relocated_map[entry.0] = moved
   }
   @resource.resolve_bindings(
     current,
@@ -1171,6 +1171,166 @@ test "resolve_bindings detaches a missing file with zero, two or partial candida
     s
     .expect(partial.problems())
     .to_equal([SearchIncomplete(resource=res(resource_a))])
+  })
+}
+
+///|
+test "LogRead keeps the largest identifier of a record that the removal of duplicates dropped" {
+  let event = "01jf2m00000000000000000001"
+  // One event identifier: the line with the larger note identifier sorts later
+  // and is dropped, and the binding with the larger resource too.
+  let kept = comment(event, "01jf2m00000000000000000003", resource_a)
+  let dropped = comment(event, "01jf2z00000000000000000003", resource_a)
+  let notes = @resource.read_note_log(
+    dropped.to_line() + "\n" + kept.to_line() + "\n",
+  )
+  let bound = binding(event, resource_a, proposal, "9f3c0a17b2d44e01")
+  let larger = binding(
+    event, "01jf2y00000000000000000001", proposal, "9f3c0a17b2d44e01",
+  )
+  let bindings = @resource.read_binding_log(
+    bound.to_line() + "\n" + larger.to_line() + "\n",
+  )
+  let merged = @resource.dedupe_note_events([kept, dropped])
+  @expect.expect_all(s => {
+    s.expect(notes.events()).to_equal([kept])
+    s
+    .expect(notes.largest_id())
+    .to_equal(Some(note_id("01jf2z00000000000000000003").ulid()))
+    s.expect(bindings.events()).to_equal([bound])
+    s
+    .expect(bindings.largest_id())
+    .to_equal(Some(res("01jf2y00000000000000000001").ulid()))
+    s.expect(merged.events()).to_equal([kept])
+    s
+    .expect(merged.largest_id())
+    .to_equal(Some(note_id("01jf2z00000000000000000003").ulid()))
+    s.expect(@resource.read_note_log("").largest_id()).to_equal(None)
+  })
+}
+
+///|
+test "resolve_bindings takes a search candidate only with the extension of the last path" {
+  let log = [
+    binding(
+      "01jf2p00000000000000000001", resource_a, proposal, "9f3c0a17b2d44e01",
+    ),
+  ]
+  let other_extension = resolve_one(
+    log,
+    files=[],
+    search=@resource.SearchResult(
+      [(path("notes/proposal.txt"), fp("9f3c0a17b2d44e01"))],
+      complete=true,
+    ),
+  )
+  let mixed = resolve_one(
+    log,
+    files=[],
+    search=@resource.SearchResult(
+      [
+        (path("notes/proposal.txt"), fp("9f3c0a17b2d44e01")),
+        (path("notes/proposal.MD"), fp("9f3c0a17b2d44e01")),
+        (path("moved/proposal.md"), fp("9f3c0a17b2d44e01")),
+      ],
+      complete=true,
+    ),
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(other_extension.get(res(resource_a)))
+    .to_equal(Some(Detached(last=Some(path(proposal)), candidates=[])))
+    s
+    .expect(mixed.get(res(resource_a)))
+    .to_equal(
+      Some(
+        Bound(
+          path=path("moved/proposal.md"),
+          fingerprint=fp("9f3c0a17b2d44e01"),
+          pending=true,
+        ),
+      ),
+    )
+  })
+}
+
+///|
+test "BindingFacts and Resolutions do not share their maps with the caller" {
+  let current = @resource.current_bindings([
+    binding(
+      "01jf2p00000000000000000001", resource_a, proposal, "9f3c0a17b2d44e01",
+    ),
+  ])
+  let files : Map[@resource.WorkspacePath, @resource.FileState] = Map([
+    (path(proposal), Present(fp("0000000000000002"))),
+  ])
+  let relocated : Map[
+    @resource.ResourceId,
+    ReadOnlyArray[(@resource.WorkspacePath, @resource.FileState)],
+  ] = Map([])
+  let facts = @resource.BindingFacts(files~, relocated~)
+  // Changes of the caller after the construction do not reach the facts.
+  files[path(proposal)] = Missing
+  relocated[res(resource_a)] = [
+    (path(archived), Present(fp("0000000000000003"))),
+  ]
+  let result = @resource.resolve_bindings(current, facts)
+  let expected : @resource.Resolution = Bound(
+    path=path(proposal),
+    fingerprint=fp("0000000000000002"),
+    pending=true,
+  )
+  let given = result.resolutions()
+  given[res(resource_a)] = Detached(last=None, candidates=[])
+  @expect.expect_all(s => {
+    s.expect(result.get(res(resource_a))).to_equal(Some(expected))
+    s.expect(result.resolutions().get(res(resource_a))).to_equal(Some(expected))
+  })
+}
+
+///|
+test "resolve_bindings gives each resource at a shared path its own relocated files" {
+  let resource_b = "01jf2m00000000000000000009"
+  let log = [
+    binding(
+      "01jf2p00000000000000000001", resource_a, proposal, "9f3c0a17b2d44e01",
+    ),
+    binding(
+      "01jf2p00000000000000000002", resource_b, proposal, "9f3c0a17b2d44e01",
+    ),
+  ]
+  let current = @resource.current_bindings(log)
+  // Only the binding of `resource_a` is old enough for the archive.
+  let facts = @resource.BindingFacts(
+    files=Map([(path(proposal), Present(fp("0000000000000002")))]),
+    relocated=Map([
+      (res(resource_a), [(path(archived), Present(fp("0000000000000003")))]),
+      (res(resource_b), []),
+    ]),
+  )
+  let result = @resource.resolve_bindings(current, facts)
+  @expect.expect_all(s => {
+    s
+    .expect(result.get(res(resource_a)))
+    .to_equal(
+      Some(
+        Detached(last=Some(path(proposal)), candidates=[
+          path(proposal),
+          path(archived),
+        ]),
+      ),
+    )
+    s
+    .expect(result.get(res(resource_b)))
+    .to_equal(
+      Some(
+        Bound(
+          path=path(proposal),
+          fingerprint=fp("0000000000000002"),
+          pending=true,
+        ),
+      ),
+    )
   })
 }
 

@@ -274,10 +274,63 @@ async fn NotesPaths::keep_attributes(self : NotesPaths) -> Unit raise Refusal {
 }
 
 ///|
-/// Appends lines to a log of the notes, after the check of the kinds and the
-/// line of `.gitattributes`. The log is never written again in place. When the
-/// last byte of a log that is not empty is not a line feed, a line feed comes
-/// first. All lines go in one write, each with its line feed.
+/// The size in bytes of a log of `size` bytes that ends with `last_byte` after
+/// the append of `lines`: the bytes in UTF-8 of the text that the append writes,
+/// with the line feed that it puts first when the log does not end with one.
+fn projected_log_size(
+  size : Int64,
+  last_byte : Byte?,
+  lines : ArrayView[String],
+) -> Int64 {
+  let text = @resource.append_text(last_byte~, lines)
+  size + @utf8.encode(text).length().to_int64()
+}
+
+///|
+/// The text of a refused append that would make a log larger than the read
+/// limit.
+fn log_limit_refusal_text(label : String) -> String {
+  "The write would make \{label} larger than 16 MiB, so it was refused and no file was changed. A log larger than 16 MiB cannot be read."
+}
+
+///|
+/// The end of a log before an append: its size and its last byte. Refuses a log
+/// that is larger than the read limit.
+async fn NotesPaths::log_end(
+  self : NotesPaths,
+  path : @core.FolderPath,
+) -> (Int64, Byte?) raise Refusal {
+  let label = self.label(path)
+  log_end_of(path.to_string(), label) catch {
+    Refusal(_) as refusal => raise refusal
+    error => raise Refusal("Failed reading \{label}: \{reason_of(error)}.")
+  }
+}
+
+///|
+/// Refuses an append of `lines` that would make the log at `path` larger than
+/// the read limit. Changes no file.
+async fn NotesPaths::check_append(
+  self : NotesPaths,
+  path : @core.FolderPath,
+  lines : Array[String],
+) -> Unit raise Refusal {
+  guard !lines.is_empty() else { return }
+  // The kind first: a link is refused before it is opened.
+  self.check_kind(path, WantFile) |> ignore
+  let (size, last_byte) = self.log_end(path)
+  if projected_log_size(size, last_byte, lines[:]) > log_read_limit {
+    raise Refusal(log_limit_refusal_text(self.label(path)))
+  }
+}
+
+///|
+/// Appends lines to a log of the notes, after the check of the kinds, of the
+/// size after the append and of the line of `.gitattributes`. The log is never
+/// written again in place. When the last byte of a log that is not empty is not
+/// a line feed, a line feed comes first. All lines go in one write, each with
+/// its line feed. An append that would make the log larger than the read limit
+/// is refused before a file changes.
 async fn NotesPaths::append(
   self : NotesPaths,
   path : @core.FolderPath,
@@ -286,13 +339,11 @@ async fn NotesPaths::append(
   guard !lines.is_empty() else { return }
   let label = self.label(path)
   self.check()
+  self.check_append(path, lines)
   self.ensure_folder()
   self.keep_attributes()
   self.check_kind(path, WantFile) |> ignore
-  let last_byte = last_byte_of(path.to_string(), label) catch {
-    Refusal(_) as refusal => raise refusal
-    error => raise Refusal("Failed reading \{label}: \{reason_of(error)}.")
-  }
+  let (_, last_byte) = self.log_end(path)
   let text = @resource.append_text(last_byte~, lines[:])
   try {
     let file = @fs.open(
@@ -314,11 +365,12 @@ async fn NotesPaths::append(
 }
 
 ///|
-/// The last byte of a log, or `None` when the log is empty or does not exist.
-/// Refuses a log that is larger than the read limit.
-async fn last_byte_of(path : String, label : String) -> Byte? {
+/// The size of a log and its last byte, or `None` for the last byte when the
+/// log is empty or does not exist. Refuses a log that is larger than the read
+/// limit.
+async fn log_end_of(path : String, label : String) -> (Int64, Byte?) {
   let file = @fs.open(path, mode=ReadOnly) catch {
-    error if is_missing(error) => return None
+    error if is_missing(error) => return (0L, None)
     error => raise error
   }
   defer file.close()
@@ -326,9 +378,9 @@ async fn last_byte_of(path : String, label : String) -> Byte? {
   if size > log_read_limit {
     raise Refusal(too_large_log_text(label))
   }
-  guard size > 0L else { return None }
+  guard size > 0L else { return (0L, None) }
   let last = file.read_exactly_at(1, position=size - 1L)
-  Some(last[0])
+  (size, Some(last[0]))
 }
 
 ///|
