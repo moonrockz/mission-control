@@ -1739,14 +1739,22 @@ pub(all) enum Msg {
   UiConfigScopeChosen(@app.UiConfigScope)
   /// User requested saving the current navigation panel placement to the selected scope.
   SaveUiConfigRequested
-  /// Server returned all resolved configuration files for Settings -> Config Editor.
-  ConfigFilesLoaded(@app.WorkspaceConfigFiles)
-  /// Loading configuration files for Settings -> Config Editor failed.
-  ConfigFilesFailed(String)
-  /// Server validated and saved one scope configuration file.
-  ConfigFileSaved(@app.ConfigFileScope, @app.WorkspaceConfigFiles)
-  /// Saving a configuration file in Settings -> Config Editor failed.
-  ConfigFileSaveFailed(String)
+  /// Server returned all resolved configuration files for the Config Editor,
+  /// tagged with the originating workspace reference so stale replies are ignored.
+  ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
+  /// Loading configuration files failed for the originating workspace reference.
+  ConfigFilesFailed(@app.WorkspaceRef?, String)
+  /// Server validated and saved one scope configuration file, tagged with the
+  /// originating workspace reference and the exact submitted content so newer
+  /// edits typed while the save was in flight are preserved.
+  ConfigFileSaved(
+    @app.WorkspaceRef?,
+    @app.ConfigFileScope,
+    String,
+    @app.WorkspaceConfigFiles,
+  )
+  /// Saving a configuration file failed for the originating workspace reference.
+  ConfigFileSaveFailed(@app.WorkspaceRef?, String)
   /// Switches the active scope tab in Settings -> Config Editor.
   ConfigEditorScopeChosen(@app.ConfigFileScope)
   /// User edited text in the Settings Config Editor CodeMirror instance.
@@ -3422,7 +3430,7 @@ fn record_client_diagnostic(
         "Failed saving UI layout config: \{reason}",
         false,
       )
-    ConfigFileSaved(scope, _) =>
+    ConfigFileSaved(_, scope, _, _) =>
       rec(
         ClientAction,
         Info,
@@ -3430,7 +3438,7 @@ fn record_client_diagnostic(
         "Saved configuration file for \{scope.wire_name()}",
         true,
       )
-    ConfigFileSaveFailed(reason) =>
+    ConfigFileSaveFailed(_, reason) =>
       rec(
         ClientAction,
         Warn,
@@ -5358,7 +5366,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         ],
       )
     }
-    ConfigFilesLoaded(files) => {
+    ConfigFilesLoaded(req_ws, files) => {
+      guard req_ws == model.active_workspace_ref() else { return (model, []) }
       let next_scope = if model.active_workspace_ref() is None &&
         (
           model.config_editor_scope == Project ||
@@ -5386,32 +5395,52 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         [],
       )
     }
-    ConfigFilesFailed(reason) =>
+    ConfigFilesFailed(req_ws, reason) => {
+      guard req_ws == model.active_workspace_ref() else { return (model, []) }
       ({ ..model, config_files: Failed(reason), }, [])
-    ConfigFileSaved(scope, files) => {
+    }
+    ConfigFileSaved(req_ws, scope, submitted_content, files) => {
+      guard req_ws == model.active_workspace_ref() else { return (model, []) }
       let saved_path = files.entries
         .iter()
         .find_first(e => e.scope == scope)
         .bind(e => e.path)
         .unwrap_or(scope.label())
-      let updated = {
-        ..model.without_config_draft(scope),
+      let current_text = model.config_editor_text(scope)
+      let has_newer_edits = current_text != submitted_content
+      let base = {
+        ..model,
         config_files: Ready(files),
-        config_editor_version: model.config_editor_version + 1,
         nav_panel_placement: files.effective_ui.nav_panel,
         panel_docks: files.effective_ui.panels,
         ui_config: Ready(files.effective_ui),
         config_file_save: ConfigFileSaved(scope, saved_path),
       }
+      let updated = if has_newer_edits {
+        // Preserve edits typed while the save RPC was in flight without
+        // bumping `config_editor_version` (so CodeMirror keeps the live buffer).
+        base.with_config_draft(scope, current_text)
+      } else {
+        {
+          ..base.without_config_draft(scope),
+          config_editor_version: model.config_editor_version + 1,
+        }
+      }
       let (next, src_effects) = updated.ensure_active_sources(force=true)
       (next, src_effects)
     }
-    ConfigFileSaveFailed(reason) =>
+    ConfigFileSaveFailed(req_ws, reason) => {
+      guard req_ws == model.active_workspace_ref() else { return (model, []) }
       ({ ..model, config_file_save: ConfigFileSaveFailed(reason), }, [])
+    }
     ConfigEditorScopeChosen(scope) => {
       let next_surface : MainCanvasSurface = match model.main_surface {
         ConfigEditorSurface(_) => ConfigEditorSurface(scope)
         PerspectiveSurface => PerspectiveSurface
+      }
+      let next_save = match model.config_file_save {
+        ConfigFileSaving(_) => model.config_file_save
+        _ => ConfigFileSaveIdle
       }
       (
         {
@@ -5419,19 +5448,26 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           config_editor_scope: scope,
           main_surface: next_surface,
           config_editor_version: model.config_editor_version + 1,
-          config_file_save: ConfigFileSaveIdle,
+          config_file_save: next_save,
         },
         [],
       )
     }
-    ConfigEditorEdited(text) =>
+    ConfigEditorEdited(text) => {
+      // Retain in-flight `ConfigFileSaving(_)` state so keystrokes typed while
+      // a save is pending do not bypass the duplicate-save guard.
+      let next_save = match model.config_file_save {
+        ConfigFileSaving(_) => model.config_file_save
+        _ => ConfigFileSaveIdle
+      }
       (
         {
           ..model.with_config_draft(model.config_editor_scope, text),
-          config_file_save: ConfigFileSaveIdle,
+          config_file_save: next_save,
         },
         [],
       )
+    }
     ConfigEditorReverted =>
       (
         {

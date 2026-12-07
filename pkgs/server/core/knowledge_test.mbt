@@ -206,3 +206,64 @@ test "inspect_workspace_knowledge skips files escaping the bundle container" {
   assert_eq(kb.documents[0].bundle_path, "/safe.md")
   assert_true(kb.problems.iter().any(p => p.contains("escape.md")))
 }
+
+///|
+test "inspect_workspace_knowledge resolves relative links across sibling bundles" {
+  let ws_id = @app.WorkspaceId("urn:mc:ws:acme-33333333")
+  let root = @core.FolderPath("/repo", Linux)
+  let acme_path = @core.FolderPath("/repo/kb/acme", Linux)
+  let shared_path = @core.FolderPath("/repo/kb/shared", Linux)
+  let sources : @core.DomainWorkspaceSources = {
+    workspace: ws_id,
+    sources: [
+      Bundle({
+        id: @app.SourceId("urn:mc:src:acme-33333333"),
+        name: @app.SourceName("acme"),
+        kind: Okf(version="0.3"),
+        container: Workspace,
+        location: Subpath(@app.TreePath("kb/acme")),
+        path: acme_path,
+        access: ReadWrite,
+        status: Available,
+        found_by: [@app.StrategyId::okf_scan()],
+      }),
+      Bundle({
+        id: @app.SourceId("urn:mc:src:shared-33333333"),
+        name: @app.SourceName("shared"),
+        kind: Okf(version="0.3"),
+        container: Workspace,
+        location: Subpath(@app.TreePath("kb/shared")),
+        path: shared_path,
+        access: ReadWrite,
+        status: Available,
+        found_by: [@app.StrategyId::okf_scan()],
+      }),
+    ],
+    problems: [],
+  }
+  let kb = run_kb_tree(
+    [
+      (
+        "/repo/kb/acme/index.md", "---\nokf_version: \"0.3\"\ntitle: Acme\n---\n\nSee [Shared](../shared/index.md).\n",
+      ),
+      (
+        "/repo/kb/shared/index.md", "---\nokf_version: \"0.3\"\ntitle: Shared\n---\n\nShared definitions.\n",
+      ),
+    ],
+    @core.inspect_workspace_knowledge(ws_id, root, sources),
+  )
+  assert_eq(kb.documents.length(), 2)
+  let acme_doc = kb.documents.iter().find_first(d => d.title == "Acme").unwrap()
+  let shared_doc = kb.documents
+    .iter()
+    .find_first(d => d.title == "Shared")
+    .unwrap()
+  assert_true(
+    acme_doc.outgoing_links
+    .iter()
+    .any(l => !l.broken && l.target_doc_id == Some(shared_doc.id)),
+  )
+  assert_true(
+    shared_doc.incoming_links.iter().any(bl => bl.source_doc_id == acme_doc.id),
+  )
+}

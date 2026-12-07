@@ -218,15 +218,23 @@ pub fn start_server_call(
       client.invoke_with_callbacks(
         @app.list_config_files,
         req,
-        files => send(@state.ConfigFilesLoaded(files)),
-        error => send(@state.ConfigFilesFailed(failure_text(error))),
+        files => send(@state.ConfigFilesLoaded(req.workspace, files)),
+        error => {
+          send(@state.ConfigFilesFailed(req.workspace, failure_text(error)))
+        },
       )
     SaveConfigFile(req) =>
       client.invoke_with_callbacks(
         @app.save_config_file,
         req,
-        files => send(@state.ConfigFileSaved(req.scope, files)),
-        error => send(@state.ConfigFileSaveFailed(failure_text(error))),
+        files => {
+          send(
+            @state.ConfigFileSaved(req.workspace, req.scope, req.content, files),
+          )
+        },
+        error => {
+          send(@state.ConfigFileSaveFailed(req.workspace, failure_text(error)))
+        },
       )
     Stop =>
       client.invoke_with_callbacks(

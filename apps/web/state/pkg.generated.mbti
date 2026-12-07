@@ -1547,10 +1547,10 @@ pub(all) enum Msg {
   DockSlotTabChosen(@app.DockSlot, DockPanelRole)
   UiConfigScopeChosen(@app.UiConfigScope)
   SaveUiConfigRequested
-  ConfigFilesLoaded(@app.WorkspaceConfigFiles)
-  ConfigFilesFailed(String)
-  ConfigFileSaved(@app.ConfigFileScope, @app.WorkspaceConfigFiles)
-  ConfigFileSaveFailed(String)
+  ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
+  ConfigFilesFailed(@app.WorkspaceRef?, String)
+  ConfigFileSaved(@app.WorkspaceRef?, @app.ConfigFileScope, String, @app.WorkspaceConfigFiles)
+  ConfigFileSaveFailed(@app.WorkspaceRef?, String)
   ConfigEditorScopeChosen(@app.ConfigFileScope)
   ConfigEditorEdited(String)
   ConfigEditorReverted

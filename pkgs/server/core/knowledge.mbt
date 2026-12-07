@@ -355,6 +355,55 @@ fn kb_bundle_root_dir(idx : Int32) -> @okf.StoreDir {
 }
 
 ///|
+fn sanitize_kb_store_segment(raw : String) -> String {
+  let buf = StringBuilder()
+  for ch in raw {
+    if (ch >= 'a' && ch <= 'z') ||
+      (ch >= 'A' && ch <= 'Z') ||
+      (ch >= '0' && ch <= '9') ||
+      ch == '-' ||
+      ch == '_' {
+      buf.write_char(ch)
+    } else {
+      buf.write_char('-')
+    }
+  }
+  let out = buf.to_string()
+  if out.is_empty() {
+    "mount"
+  } else {
+    out
+  }
+}
+
+///|
+/// Builds a container-scoped OKF `StoreDir` preserving each bundle's relative
+/// location inside its container (`ws/<rel>` or `mount-<id>/<rel>`), so
+/// relative cross-bundle links between sibling bundles (e.g. `../shared/index.md`)
+/// resolve cleanly in `@okf.Graph::build` while keeping distinct mounts isolated.
+fn kb_bundle_store_root(
+  bundle : DomainBundleSource,
+  fallback_index : Int32,
+) -> (String, @okf.StoreDir) {
+  let container_prefix = match bundle.container {
+    Workspace => "ws"
+    Mount(mount_id) =>
+      "mount-\{sanitize_kb_store_segment(mount_id.to_string())}"
+  }
+  let candidate = match bundle.location {
+    Root => container_prefix
+    Subpath(tree_path) => "\{container_prefix}/\{tree_path.to_string()}"
+  }
+  let parsed : @okf.StoreDir? = Some(@okf.StoreDir(candidate)) catch {
+    _ => None
+  }
+  match parsed {
+    Some(dir) => (candidate, dir)
+    None => ("bundle-\{fallback_index}", kb_bundle_root_dir(fallback_index))
+  }
+}
+
+///|
 fn kb_doc_sort_key(doc : @okf.Document) -> (Int32, String, Int32, String) {
   let p = doc.path()
   let path_str = p.to_string()
@@ -462,10 +511,9 @@ fn load_kb_bundles(
       let spec : KbBundleSpec = { bundle: b, containment_root, }
       walk_kb_markdown_files(spec, all_roots, problems).then(files => {
         let entries : Array[@okf.FileEntry] = []
-        let prefix = "bundle-\{index}"
+        let (prefix, root_dir) = kb_bundle_store_root(b, index)
         read_kb_files(b.name.to_string(), prefix, files, 0, entries, problems).then(_ => {
             let set = @okf.DocumentSet(entries)
-            let root_dir = kb_bundle_root_dir(index)
             let okf_bundle = @okf.load_bundle(set, root=root_dir, label~)
             loaded.push({ source: b, label, bundle: Some(okf_bundle), })
             load_kb_bundles(

@@ -312,22 +312,24 @@ fn TestApp::record_call(
         route: @app.wire_name("list_config_files"),
         request: req.to_json().stringify(),
         success: raw => {
-          decode_or_fail(raw, v => send(ConfigFilesLoaded(v)), msg => {
-            send(ConfigFilesFailed(msg))
+          decode_or_fail(raw, v => send(ConfigFilesLoaded(req.workspace, v)), msg => {
+            send(ConfigFilesFailed(req.workspace, msg))
           })
         },
-        failure: msg => send(ConfigFilesFailed(msg)),
+        failure: msg => send(ConfigFilesFailed(req.workspace, msg)),
       })
     SaveConfigFile(req) =>
       self.calls.push({
         route: @app.wire_name("save_config_file"),
         request: req.to_json().stringify(),
         success: raw => {
-          decode_or_fail(raw, v => send(ConfigFileSaved(req.scope, v)), msg => {
-            send(ConfigFileSaveFailed(msg))
-          })
+          decode_or_fail(
+            raw,
+            v => send(ConfigFileSaved(req.workspace, req.scope, req.content, v)),
+            msg => send(ConfigFileSaveFailed(req.workspace, msg)),
+          )
         },
-        failure: msg => send(ConfigFileSaveFailed(msg)),
+        failure: msg => send(ConfigFileSaveFailed(req.workspace, msg)),
       })
     Stop =>
       self.calls.push({
@@ -2043,10 +2045,94 @@ test "main-canvas config editor opens outside Settings, preserves drafts, and ap
     scopes: [],
     problems: [],
   }
+  let submitted = view.model.config_editor_text(Project)
   view.send(
-    ConfigFileSaved(Project, { entries: [], effective_ui: updated_ui, }),
+    ConfigFileSaved(view.model.active_workspace_ref(), Project, submitted, {
+      entries: [],
+      effective_ui: updated_ui,
+    }),
   )
   assert_eq(view.model.panel_docks.navigation, Secondary)
   assert_eq(view.model.panel_docks.inspector, Secondary)
   assert_false(view.model.config_editor_is_dirty(Project))
+}
+
+///|
+test "stale workspace config replies are ignored and in-flight edits survive save completion" {
+  let view = connected_view()
+  let active_ws = view.model.active_workspace_ref()
+  let other_ws : @app.WorkspaceRef? = Some({
+    project: id(2),
+    workspace: try! @app.WorkspaceId("urn:mc:ws:other-99999999"),
+  })
+  let stale_entry : @app.ConfigFileEntry = {
+    scope: Project,
+    path: Some("/other/mission-control.toml"),
+    format: Toml,
+    exists: true,
+    content: "[ui.panels]\nnavigation = \"secondary\"\n",
+    writable: true,
+    active_in_loader: true,
+    parse_error: None,
+  }
+  let default_ui : @app.WorkspaceUiConfig = {
+    nav_panel: LeftNav,
+    panels: @app.PanelDockConfig::default(),
+    source_kind: Default,
+    source_origin: None,
+    scopes: [],
+    problems: [],
+  }
+  view.send(ActionChosen(OpenConfigEditor(User)))
+  // Stale load from a different workspace must be ignored completely.
+  view.send(
+    ConfigFilesLoaded(other_ws, {
+      entries: [stale_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  assert_false(view.model.config_files is Ready(_))
+
+  // Load matching User entry, edit, start save, continue typing while save is pending.
+  let user_entry : @app.ConfigFileEntry = {
+    scope: User,
+    path: Some("/home/alice/.config/mission-control/mission-control.toml"),
+    format: Toml,
+    exists: true,
+    content: "[logging]\nlevel = \"info\"\n",
+    writable: true,
+    active_in_loader: true,
+    parse_error: None,
+  }
+  view.send(
+    ConfigFilesLoaded(active_ws, {
+      entries: [user_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  let v1 = "[logging]\nlevel = \"debug\"\n"
+  view.send(ConfigEditorEdited(v1))
+  view.send(SaveConfigFileRequested)
+  assert_eq(view.model.config_file_save, ConfigFileSaving(User))
+
+  // Typing while save is pending keeps ConfigFileSaving so duplicate saves are blocked.
+  let v2 = "[logging]\nlevel = \"trace\"\n"
+  view.send(ConfigEditorEdited(v2))
+  assert_eq(view.model.config_file_save, ConfigFileSaving(User))
+  let calls_before_dup = view.waiting().length()
+  view.send(SaveConfigFileRequested)
+  assert_eq(view.waiting().length(), calls_before_dup)
+
+  // When the save of v1 finishes, v2 must NOT be overwritten and version must NOT bump.
+  let ver_before = view.model.config_editor_version
+  let saved_entry : @app.ConfigFileEntry = { ..user_entry, content: v1, }
+  view.send(
+    ConfigFileSaved(active_ws, User, v1, {
+      entries: [saved_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  assert_eq(view.model.config_editor_text(User), v2)
+  assert_true(view.model.config_editor_is_dirty(User))
+  assert_eq(view.model.config_editor_version, ver_before)
 }
