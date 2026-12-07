@@ -1412,3 +1412,18 @@ test "to_dataset adds the creator as an IRI and the creation time" {
     ])
   })
 }
+
+///|
+test "workspace paths sort in lexicographic order" {
+  let paths = [
+    @resource.WorkspacePath("bb.md"),
+    @resource.WorkspacePath("b/a.md"),
+    @resource.WorkspacePath("a/longer/name.md"),
+  ]
+  paths.sort()
+  @expect.expect_all(s => {
+    s
+    .expect(paths.map(path => path.to_text()))
+    .to_equal(["a/longer/name.md", "b/a.md", "bb.md"])
+  })
+}

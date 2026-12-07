@@ -365,14 +365,20 @@ pub extend PathError with @debug.Debug::{to_repr}
 /// on each system.
 ///
 /// The type does not know if the file exists or if the path has the spelling
-/// of the file system. The server checks that.
-#derive(Eq, Compare, Hash, Debug)
+/// of the file system. The server checks that. Paths are ordered by their text
+/// in lexicographic order, so `b/a.md` comes before `bb.md`.
+#derive(Eq, Hash, Debug)
 pub struct WorkspacePath {
   priv text : String
 }
 
 ///|
 pub extend WorkspacePath with Eq::{equal, not_equal}
+
+///|
+pub impl Compare for WorkspacePath with fn compare(self, other) {
+  self.text.lexical_compare(other.text)
+}
 
 ///|
 pub extend WorkspacePath with Compare::{compare}

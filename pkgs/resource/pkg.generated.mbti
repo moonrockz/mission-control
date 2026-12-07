@@ -626,7 +626,7 @@ pub fn UlidRule::equal(Self, Self) -> Bool
 pub fn UlidRule::not_equal(Self, Self) -> Bool
 pub fn UlidRule::to_repr(Self) -> @debug.Repr
 
-#derive(Compare, Eq, Hash, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub struct WorkspacePath {
   // private fields
 }
@@ -640,6 +640,7 @@ pub fn WorkspacePath::not_equal(Self, Self) -> Bool
 pub fn WorkspacePath::segments(Self) -> Array[String]
 pub fn WorkspacePath::to_repr(Self) -> @debug.Repr
 pub fn WorkspacePath::to_text(Self) -> String
+pub impl Compare for WorkspacePath
 pub impl Show for WorkspacePath
 
 #derive(Eq, @debug.Debug)
