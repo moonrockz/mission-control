@@ -1,0 +1,356 @@
+# Design
+
+## Context
+
+See [proposal.md](proposal.md) for the reason. This section has the facts that the decisions use.
+
+Observed in the code:
+
+- `parse_spec` (`pkgs/okf/openspec/model.mbt:280`) and `parse_tasks` (`:476`) are public. They have seven call sites, all in `pkgs/okf/openspec` (PROJ-1), and three more in the tests of that package.
+- In a `RENAMED` delta, `parse_spec` trims spaces, tabs and hyphens from a line, reads `FROM:` or `TO:`, and takes the name with `requirement_name` (`:216`). A `FROM:` line closes a `FROM:` line that waits. A `TO:` line pairs with the `FROM:` line that waits. One value, `pending_from`, holds the state between two lines.
+- `parse_tasks` accepts `- [` and `* [`, with one character of any kind as the mark. The number is the first word when `TaskNumber` (`types.mbt`) accepts it.
+- The server has its own readers, `extract_requirements` (`pkgs/server/core/openspec_adapter.mbt:249`) and `extract_tasks` (`:375`). They are private, they read raw lines, and they do not agree with `parse_spec` (ADP-1).
+- A Rego check has two forms (`pkgs/okf/packs/pack.mbt:640`, `rego_policy.mbt:243`). `eval_rego_rule_issues` (`rego_input.mbt:403`) gives the engine the clock of the validation and a step budget. The default budget is 100000 steps (`pkgs/rego/vm/budget.mbt:60`). `@vm.EngineOptions` has `with_clock`, `with_random_seed` and `with_step_budget`, and `count` of a text counts code points (`pkgs/rego/builtins/core.mbt:17`).
+- `pkgs/okf/packs` does not import `pkgs/okf/openspec`, so `openspec` can import `packs`.
+- The rule plan has three kinds of layer, from the broadest to the most specific: `PolicyRoot`, `BundleLayer` and `CommandLine` (`pkgs/okf/packs/layers.mbt:4`). `RulePlan::merge` adds the sources of the policy root and then the sources of each layer (`:504`, `:521`). `policy_rules` (`:197`) lists the rules of the merge itself. A layer below the policy root that changes one of them or turns it off gets `rule-override-refused` (`:438`, `:456`).
+- The Structured mode of Review draws a specification that has requirements in three parts (`apps/web/review/live.mbt:299`, `:807`): the section cards before the requirements, the requirement cards from the field `requirements` of the payload (`render_structured_spec_requirements`, `apps/web/review/ears_view.mbt:423`), and the section cards after them. `split_spec_narrative_sections` (`apps/web/ui/markdown_view.mbt:481`) makes the two groups of cards with the five section names of `is_requirements_section_heading` (`:467`). `analyze_requirement_text` (`ears_view.mbt:78`) parses EARS in the UI.
+- `split_md_sections` (`apps/web/ui/markdown_view.mbt:425`) gives each section its title line and the line span of each block. `@ui.render_md_structured` (`:823`) uses it for Review and for the Structured mode of the Knowledge Base reader (`apps/web/knowledge/kb_live.mbt:1303`). The add-comment controls, the composers, the marks and the pins of `app/comments` are on these section cards.
+
+Assumptions about `add-resource-read-model`, which is not built. Task 1.2 checks each of them against its code:
+
+- A1. The classifier contract is `classify(Self, ClassifierInput) -> Classification`, with no result for an error (its CLS-1).
+- A2. A profile gives its classifiers with a method `classifiers`. The `openspec` profile makes a part of them from a rule pack that is text in its package (its OSP-1).
+- A3. `SpecModel::of_view(view, text)` gives the type that `parse_spec` returns, and it reads the rename lines from the text with code (its OSP-2).
+- A4. The server has one function that makes the view of a workspace file from its path and its text, for `read_resource_view` (its SRV-1).
+- A5. After that change, the web UI has no EARS analysis, and the Structured mode of Review makes its cards from the parts of the view. `split_md_sections` and `split_spec_narrative_sections` stay for a document without a view (its UI-1). That change rebases on the same `main` at this time, so its UI-1 can change. UI-1 of this design has the two cases.
+- A6. A range has an inclusive start and an exclusive end, in code points of the text of the resource.
+- A7. Its decision TRUST-1, which was written at the same time as this design. Each fact of a view has an origin: a rule layer, the resource itself or built-in code. The view builder gives a fact the origin of the place of its classifier in the rule plan, and a classifier cannot state one. A rule counts a fact only when its layer trusts the origin: its own layer, a higher layer, the resource itself or built-in code. The classifier input has only the facts that the layer of the classifier trusts, and a view keeps each fact with its origin. This design uses the id of that decision and none of its type names.
+- A8. A classifier and a projection of a built-in profile trust only the built-in origin and the resource itself (LAYER-1 has the reason).
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- One reader of an OpenSpec file. `kb validate`, the server and the web UI get their answer from the resource view.
+- A team can write a classifier that needs more than one part, with no MoonBit code.
+- A Rego classifier is a pure function of one text. A failure of one classifier takes away no fact of a different classifier.
+- The parsers go only after a test proves that the view gives the same result.
+
+**Non-Goals:**
+
+- A query language over views. A Rego classifier gives facts, and a rule about facts stays a check.
+- A faster Rego engine, and classifiers in the OPA Wasm form of a policy.
+
+## Decisions
+
+The worked example is the spec delta `openspec/changes/add-thing/specs/app/gates/spec.md` of `add-resource-read-model`. Ana adds a section to it:
+
+| Line | Text | Range | Part |
+| --- | --- | --- | --- |
+| 21 | `## RENAMED Requirements` | 413 to 436 | section `0.1` |
+| 22 | `- FROM: Old name` | 437 to 453 | list item `0.1.0.0` |
+| 23 | `- FROM: Legacy export` | 454 to 475 | list item `0.1.0.1` |
+| 24 | `- TO: New export` | 476 to 492 | list item `0.1.0.2` |
+
+The pattern rule of the profile gives the part `0.1` the facts `type: Delta Section` and `operation: RENAMED`. No pattern can pair line 23 with line 24, because a pattern sees one part. [Path of an OpenSpec file](#path-of-an-openspec-file) shows where the Rego tier is.
+
+#### Path of an OpenSpec file
+
+```mermaid
+flowchart LR
+  T["Text of the file"] --> P["Markdown provider: outline"]
+  P --> C1["Pack of the profile: pattern rules, then openspec-renames and openspec-tasks"]
+  C1 --> C2["Classifiers in code: clauses, EARS"]
+  C2 --> V["Resource view"]
+  V --> J["Projection: SpecModel, TaskGroup"]
+  J --> K["OpenSpec checks of kb validate"]
+  J --> A["OpenSpec adapter of the server"]
+  A --> W["Document payload: requirements, tasks"]
+  V --> U["Structured mode of the web UI"]
+  W --> U
+```
+
+### TIER-1. A Rego classifier has the two forms of a Rego check
+
+```yaml
+classify:
+  - name: runbook-warning
+    in: { type: Runbook }
+    rego: |
+      package runbook
+      facts contains {"part": p.key, "key": "type", "value": "Warning"} if {
+        some p in input.parts
+        p.kind == "quote"
+        some l in input.lines
+        l.number == p.first_line
+        startswith(l.text, "> Warning")
+      }
+```
+
+```rego
+# METADATA
+# custom:
+#   okf:
+#     classifier: decision-risk
+#     budget: 200000
+facts contains fact if { ... }
+```
+
+- In a pack, `rego` takes the place of `match` and `assert`. Its value is the text of a module, or a mapping with `module`, `rule` (default `facts`) and `budget`, as for a Rego check. `in` selects the documents, and the name follows the name rule of `add-resource-read-model`.
+- In a policy file, `custom.okf.classifier` gives the name. `severity`, `overridable` and `replaces` are an error there (LAYER-1). A file with only classifiers is valid, so one scenario of `okf/rego-rules` changes.
+- The module compiles one time, at the parse. An error names the rule and the line, with `PackError` and `InvalidRego`.
+
+Alternative: a new file type for classifiers. The two forms are in the code, authors know them, and the layers read them.
+
+### TIER-2. The input is one resource: trusted facts, parts, lines and ranges
+
+For the worked example, a Rego classifier of a rule pack of the bundle, which runs after the `openspec` profile, gets this input:
+
+```json
+{"resource": {"facts": {"type": ["Spec Delta"]}},
+ "parts": [{"key": "0.1", "parent": "0", "kind": "section", "level": 2, "title": "RENAMED Requirements",
+            "start": 413, "end": 492, "first_line": 21, "last_line": 24,
+            "facts": {"operation": ["RENAMED"], "type": ["Delta Section"]}}],
+ "lines": [{"number": 22, "part": "0.1.0.0", "start": 437, "end": 453, "text": "- FROM: Old name"}],
+ "ranges": [{"part": "0.0.0.0", "start": 66, "end": 97, "facts": {"ears-role": ["trigger"]}}]}
+```
+
+- The parts are in the order of the outline. `facts` maps each key to the sorted list of its values, so `"RENAMED" in p.facts.operation` is a test.
+- Each line is in the input one time. The input then grows with the text, not with the depth of the outline. `part` is the key of the deepest part whose range has the full line, so a fact about the range of a line always fits the outline.
+- The input has no path and no identifier. The identity of a view is its subject and its fingerprint. A bound document that moves keeps the two, so a classifier that reads the path gives two different views with one identity.
+- The input is not the input of a Rego check (`documents`, `bundles`, `links`). A classifier that reads a second document makes the fingerprint of one text insufficient to say that a view is current.
+- The engine gets a clock that is fixed at the Unix epoch and a fixed random seed. `time.now_ns()` gives 0.
+- The input has only the facts that the layer of the classifier trusts (A7), and a built-in classifier gets only built-in facts and the facts of the resource itself (A8). The input never has the key `classifier-problem` (TIER-5).
+- The input does not show the origin of a fact. A classifier gets only facts that its layer trusts, so it needs no origin to decide, and `"RENAMED" in p.facts.operation` stays a test. Cost: a classifier of a bundle cannot tell a fact of its own layer from a fact of the policy root with the same key and value.
+
+The facts of the example and three more, in the input of three classifiers. "In" applies when the classifier that made the fact ran before (TIER-4):
+
+| Fact | Origin | `openspec-renames` | Classifier of the policy root | Classifier of the bundle layer |
+| --- | --- | --- | --- | --- |
+| `type: Spec Delta` about the resource, from the profile | Built-in | In | In | In |
+| `operation: RENAMED` about `0.1`, from the pattern rule of the profile | Built-in | In | In | In |
+| `status: draft` about the resource, from the frontmatter | The resource itself | In | In | In |
+| `owner: Platform` about `0.1`, from a pattern rule of a pack of the policy root | Policy root | Not in | In | In |
+| `operation: RENAMED` about a section `Notes`, from a classifier of a pack of the bundle | Bundle layer | Not in | Not in | In |
+
+A classifier of the policy root thus cannot copy a fact of a bundle into a fact of the policy root. When the order of trust is the order of the layers, each classifier before a classifier of a layer is of that layer, of a higher layer or built-in, and the filter removes a fact only for a built-in classifier. The rule stays for each classifier, because the order of the pass and the order of trust are two decisions of `add-resource-read-model`, and the guarantee must not need the two to be equal.
+
+Alternative: the text of each part in the part. A section then repeats the text of its paragraphs, and the input grows with the depth. Alternative: parts only. `parse_spec` also reads a rename line in a paragraph without list marks, and a rule must then split text and count code points. With lines, the rule copies a range.
+
+### TIER-3. The output is a list of fact objects about parts and ranges
+
+`{"part": "0.1.0.0", "start": 437, "end": 453, "key": "rename-from", "value": "Old name"}` is a fact about a range. Without `start` and `end`, the fact is about the part.
+
+- A value is text. The classification holds a plain literal, and a number has more than one text form.
+- A Rego classifier gives no fact about the full resource. The type of a document stays with the frontmatter and the profile, as for a pattern rule.
+- The library checks each object before the view builder gets a fact. One fact that does not fit the outline makes the view builder return an error and no view ("Facts fit the outline" of `resource/classification`). A rule of a team must not take the view away.
+- An object has no origin. Each fact gets the origin of the place of its classifier in the rule plan (A7): the layer of the pack or of the policy file, and the built-in origin for `openspec-renames` and `openspec-tasks`, also when a bundle uses the profile. A key `origin` in an object is an unknown key, so the output is not valid and the classifier fails (TIER-5). The library does not drop the key in silence, because an author who writes it expects an effect.
+
+### TIER-4. A Rego classifier runs at its place in its rule source
+
+`add-resource-read-model` runs the classifiers in one pass, in the order of the layers and, in a source, in the order of the source. A Rego classifier rule of a pack runs at its place in `classify`. The Rego classifiers of a policy file run at the place of the file, in the order of their lines. Each reads the facts of the classifiers before it that its layer trusts (TIER-2). In the example, `openspec-renames` is after the pattern rule for delta sections in the pack of the profile, so it finds `operation: RENAMED` on the part `0.1`.
+
+Alternative: all Rego classifiers in a last phase, as an earlier form of the proposal had. A pattern rule then cannot read a fact of a Rego classifier with `inside`, and an author must learn two order rules.
+
+### TIER-5. A failure is a fact, and a classifier gives all of its facts or none
+
+A classifier fails when the engine raises `EvalError` (budget, conflict, builtin) or when its output is not valid (TIER-3). Then:
+
+- the view has no fact of that classifier for that document. A part of the renames is worse than none, because a `FROM:` line without its `TO:` fact reads as an incomplete rename;
+- the full resource gets one fact, for example `classifier-problem: openspec-renames: step budget of 100000 exceeded`;
+- the pass continues with the next classifier.
+
+The failure is a fact because the contract has no result for an error (A1), and a profile gives its classifiers as values of that contract (A2). A second channel does not reach a classifier of a profile. `add-resource-read-model` already records a problem as a fact, with `ears-problem`. The fact stays with the view, so each reader sees the failure: validation reports `rego-classifier-failed` as an error, and the server records a `ParseProblem` diagnostic (ADP-1).
+
+Validation makes the view of each document that a Rego classifier of a pack or of a policy file applies to. The finding then does not depend on a different rule that reads parts. The `openspec` profile makes the view of each of its documents for its checks.
+
+The fact `classifier-problem` has the origin of its classifier, as each other fact of that classifier: the layer of its pack or of its policy file, or the built-in origin. The owner confirmed this on 2026-12-07. A classifier has no way to state an origin (A7), and a special origin for one key gives a lower layer a fact that each layer trusts. The failure is not hidden, because its two readers use no trust test. The finding `rego-classifier-failed` and the `ParseProblem` diagnostic count the fact with each origin except the resource itself, so a frontmatter field `classifier-problem` is a field of the document and not a failure. `rego-classifier-failed` joins the rules of the merge itself (`policy_rules`): only the policy root can turn it off or change its severity, and a bundle layer that tries gets `rule-override-refused`. The input of a Rego classifier never has the fact (TIER-2), so a failure changes no fact of a different classifier.
+
+Alternative: raise an error from the view function. One bad rule then stops each check that reads parts. Alternative: the built-in origin for `classifier-problem`. Each layer then trusts a fact that a classifier of a bundle causes, with a value that has text of that classifier, and the view builder of `add-resource-read-model` needs a special case for one key.
+
+### LAYER-1. A layer adds classifiers and cannot take one away
+
+The stricter-only rule compares the severity of a rule and its on or off state. A classifier has no severity and reports no finding, so the rule does not apply in that form. The rule for a classifier is: the facts only grow. A layer adds classifiers. No layer turns off, replaces or changes a classifier of a different source, and a classifier of a bundle layer applies only to the documents of that bundle. This is the rule of the pattern classifiers, so `replaces` and `overridable` are errors on a Rego classifier. A layer that turns off the name of a classifier gets `rule-override-refused`, as it does now for a name with no active rule.
+
+More facts are not always stricter. A new fact makes a check apply to more parts, which is stricter, but it can also satisfy a `parts` check that has a minimum, which is less strict. TRUST-1 of `add-resource-read-model` closes that way: a fact has the origin of the layer of its classifier (TIER-3), and a rule counts a fact for its selector and for its checks only when its layer trusts that origin. Example: the policy root has a `parts` check that needs one part of the type `Warning` in each runbook, and the bundle `ops` adds the classifier `runbook-warning` of TIER-1. The facts of that classifier have the origin of the bundle layer of `ops`. The check of the policy root does not count them, and it reports each runbook as before.
+
+The claim, which the adversarial review of task 1.1 attacks: a classifier of a rule layer changes no fact that a higher layer trusts, and thus no result of a rule of a higher layer. What is left:
+
+- The facts of a layer count for the rules of that layer and of each lower layer. This is the direction of the rule plan, in which a higher layer controls a lower one.
+- The layer that owns a rule can permit the facts of lower layers for that rule (TRUST-1). The way is then open for that rule, by the decision of its owner. A Rego classifier gets no such permission, because a classifier of the policy root that reads a fact of a bundle makes a fact of the policy root from it. The owner confirmed this on 2026-12-07.
+- A classifier of a bundle that fails causes the error finding `rego-classifier-failed` for a document of its bundle (TIER-5). One more finding is stricter.
+- Each layer trusts the frontmatter of a document, which its author writes, as now.
+
+The claim needs A8. With the trust of the layer of its profile, `openspec-renames` reads the last row of the table of TIER-2 and makes rename facts with the built-in origin from the section `Notes`. The projection has the same rule (PROJ-1). Points of attack for the review: a built-in classifier or a classifier in code that reads a fact of a layer, a classifier of a higher layer that runs after a classifier of a lower layer, a fact with an equal target, key and value from two origins, a key for an origin in the output, and the fact `classifier-problem`.
+
+### REN-1. The rename classifier pairs lines by their neighbours
+
+"A `FROM:` line waits" is equal to "the rename line before this line is a `FROM:` line", because each `TO:` line and each `FROM:` line ends the wait of the line before it. The state of `parse_spec` becomes a test on the neighbour, and Rego needs no loop. A sketch of the module, which is text in `pkgs/okf/openspec`:
+
+```rego
+package openspec.renames
+kind_of[p.key] := p.kind if some p in input.parts
+rename_lines[s.key] := [e |
+  some l in input.lines
+  l.number > s.first_line
+  l.number <= s.last_line
+  kind_of[l.part] != "code-block"
+  e := entry(l)
+] if {
+  some s in input.parts
+  "RENAMED" in s.facts.operation
+}
+facts contains fact(e.line, "rename-from", e.name) if {
+  some list in rename_lines
+  some e in list
+  e.side == "from"
+}
+facts contains fact(e.line, "rename-to", list[i + 1].name) if {
+  some list in rename_lines
+  some i, e in list
+  e.side == "from"
+  list[i + 1].side == "to"
+}
+facts contains fact(e.line, "rename-to", e.name) if {
+  some list in rename_lines
+  some i, e in list
+  e.side == "to"
+  not list[i - 1].side == "from"
+}
+fact(l, key, value) := {"part": l.part, "start": l.start, "end": l.end, "key": key, "value": value}
+```
+
+`entry` trims spaces, tabs and hyphens, reads `FROM:` or `TO:`, and takes the name as `requirement_name` does. A line with an empty name is not a rename line. For the example:
+
+| Range | Facts | Projection |
+| --- | --- | --- |
+| Line 22, 437 to 453 | `rename-from: Old name` | Incomplete rename without `TO:`. Validation reports `openspec-rename-incomplete` on line 22 |
+| Line 23, 454 to 475 | `rename-from: Legacy export`, `rename-to: New export` | Rename, with line 23 |
+| Line 24, 476 to 492 | None | |
+
+A range with the two facts is a rename, and a range with one fact is an incomplete rename. No `type` fact is necessary, and the two facts of a pair are on one target, so two renames with equal names stay apart. The code of `add-resource-read-model` that reads the rename lines from the text goes (A3).
+
+### TASK-1. The task classifier marks lines, and the projection reads the number
+
+`openspec-tasks` gives the range of each task line `task-done` (`true` or `false`) and `task-text` (the text after the mark). The projection takes the number from the first word of `task-text` with `TaskNumber`, and the group from the last section of level 2 that starts before the line. A section of level 2 with no task is a group with no task, as in `parse_tasks`.
+
+The number rule stays in one place, the smart constructor. Cost: no fact `task-number`, so a pack rule cannot select tasks by their number. Alternative: the number rule as a regular expression in the Rego module. Two copies of one rule can then differ.
+
+### PROJ-1. The typed views are projections, and each caller moves
+
+`SpecModel`, `Requirement`, `Scenario`, `DeltaSection`, `Rename`, `Task` and `TaskGroup` keep their fields. `SpecModel::of_view` and a new `task_groups_of_view` are the only way to make them.
+
+| Call site | Now | After |
+| --- | --- | --- |
+| `profile.mbt:290`, `:364` (`view`, specifications and spec deltas) | `parse_spec(cap, doc.prose_lines())` | `SpecModel::of_view` of the view of the document |
+| `profile.mbt:297`, `:318` (native Requirement and Scenario concepts) | `parse_spec` of a made-up heading line and the body | Projection of the view of the concept (PROJ-2) |
+| `profile.mbt:357` (`view`, tasks) | `parse_tasks(d.prose_lines())` | `task_groups_of_view` |
+| `checks.mbt:39` (`model_of`, which the checks call in seven places) | `parse_spec` | `SpecModel::of_view`. The checks do not change |
+| `ears.mbt:155`, `:169` (`check_not_ears`) | `parse_spec`, `model_of` | The projection of the concept, and `model_of` |
+| `openspec_test.mbt:473`, `:547`, `:660` | Call the parsers | Make a view of the same text and call the projection |
+| `openspec_adapter.mbt:483`, `:487`, `:538` (server) | `extract_requirements`, `extract_tasks` | ADP-1 |
+
+The projection is code of a built-in profile, so it reads only the facts with the built-in origin and the facts of the resource itself (A8). A classifier of a pack that gives `task-done: true` about a task line changes no task of the projection, and thus no finding of an OpenSpec check and no task item of the server.
+
+The requirement "EARS sentences in the view" of `okf/openspec` stays. The projection gives the EARS requirements and the diagnostics of a requirement from a call to the EARS library with the requirement text that the view marks and the dialects of the profile. The facts hold only the name of a problem, and the finding of `openspec-requirement-not-ears` needs the words. Cost: the EARS parser runs two times for a requirement when a caller makes the view with the EARS classifier and then the projection.
+
+### PROJ-2. A native concept has its own view
+
+A native Requirement concept has no `### Requirement:` heading. Its name is in the frontmatter, and its body is the text and the scenarios. `parse_spec` reads it from a text with a made-up heading line. The profile gets classifier rules for the documents of the types `Requirement` and `Scenario`: a section `Scenario:<name>` of level 4 in a Requirement concept, and the clauses of the body of a Scenario concept. The projection takes the name and its line from the frontmatter.
+
+Alternative: a view of the made-up text. Its ranges are not ranges of the document, so a comment or a highlight cannot use them.
+
+### ADP-1. The server adapter maps the projection
+
+The adapter makes the view of each spec delta, each main specification and each task list with the function of the server (A4), and maps the projection to the types of `moonrockz/intent`. The wire types do not change, and `sanitize_title_text` stays for a title and a label. `extract_heading_title` and `extract_summary` stay, because they read no structure of OpenSpec.
+
+| Projection | Intent type |
+| --- | --- |
+| Requirement of a delta section, or of the main list | `RequirementDelta` with the kind of the operation, or `Added` |
+| `text` | `text`, with each line break as one space |
+| `Scenario` | `ScenarioEntry`. The clauses of one kind are joined with ` AND ` |
+| `Task` with a text | `TaskItem(code, label, completed)` |
+| Rename | None. The wire has no field |
+| Fact `classifier-problem` whose origin is not the resource itself | `IntentDiagnostic` of the kind `ParseProblem`, with no trust test (TIER-5) |
+
+Results that change for a user of Plan, Build and Review. After the change, each line agrees with `kb validate`:
+
+| Text | Now | After |
+| --- | --- | --- |
+| `## added requirements`, in a different letter case | Its requirements are not read | Read |
+| `### Requirement:` below a different heading of level 2, or before the first one | Not read | Read, with the kind `Added` |
+| `### Requirement:` with no name | A card with the title `Requirement` | No card. Validation reports the heading |
+| A requirement heading or a task line in a fenced code block | Read | Not read |
+| `- WHEN ...` with no `**` marks | Read | Not read |
+| `- **when** ...` in lower case, and `- **GIVEN** ...` | Not read | Read as a WHEN clause |
+| Two `- **WHEN**` items in one scenario | Joined with a space | Joined with ` AND ` |
+| `* [x] 2.1 ...`, and `- [~] 2.2 ...` | Not a task | A task. The second is not done |
+| `- [ ] 1. Write the docs` | Code `1.` | No code, and the label has `1.` |
+| A spec delta with only renames | `EmptySpec` diagnostic | No diagnostic |
+
+The owner decided on 2026-12-07 that only the bold form `- **WHEN** ...` is a scenario clause. On that date, the `openspec/` tree of this repository had 2710 clause lines with the bold form and none with the plain form.
+
+The list comes from a reading of the two readers. Task 5.2 runs both on this repository and on the fixtures, and adds each difference that the list does not have.
+
+The fields `requirements` and `tasks` of the document payload stay. On `main`, the requirement cards of Review (`apps/web/review/live.mbt:320`, `:828`), the counts and the pattern breakdown read the payload. In the assumed case of UI-1, the cards read the view after `add-resource-read-model`. In the two cases, the cards and the counts come from one view after this change, so they agree.
+
+### UI-1. The web UI keeps the Markdown split and loses the list of section names
+
+The five names of `is_requirements_section_heading` are a reader of the format in the UI. The rest of the split knows no format.
+
+- `is_requirements_section_heading` goes. With a view, a section of level 2 holds requirements when its part has a part of the type `Requirement` inside it. The UI finds the part of a section by the line of its heading.
+- `split_md_sections` stays. The Structured mode of the Knowledge Base reader (`app/knowledge-base`) uses it, the marks and the pins of `app/comments` read its title lines and its block spans, and the requirement "Document without a resource view" of `add-resource-read-model` needs cards from the lines.
+- A specification without a view shows one card for each section of level 2 through `render_md_structured`, with the requirements as Markdown and with no requirement card. The UI cannot know which sections hold requirements, and a card from the payload beside the same text as Markdown shows a requirement two times.
+- Each section card keeps its add-comment control, its composer, its marks and its pins, and each requirement card keeps its add-comment control. The cards come from `render_md_section_cards` before and after this change.
+
+`split_spec_narrative_sections` has two cases, and task 7.1 is correct in the two:
+
+| Case | `split_spec_narrative_sections` |
+| --- | --- |
+| Assumed (A5): Review makes its cards from the parts of the view, and the function is only for a document without a view | Goes, with its callers and its tests |
+| Review still calls it for the section cards, as on `main` | Stays, and gets the sections that hold requirements from the view, not from names |
+
+If a part of the EARS analysis is in the UI, the same task removes it. `apps/web` loses its dependency on `moonrockz/ears` when no import is left.
+
+This change has no requirement for `app/ui`. The requirements of `app/resource-views`, `app/comments` and `app/knowledge-base` say what the UI shows.
+
+### TEST-1. Equality first, then recorded views and laws
+
+- Comparison, in `tests/okf-openspec-acceptance/`, which `mise run validate:openspec` runs. For each specification, spec delta and task list below `openspec/` and in the fixtures, the projection is equal to `parse_spec` and `parse_tasks`, and the OpenSpec checks give equal findings with the two. The condition of `add-resource-read-model` applies (each line with `#` marks is a heading), with one more: no rename line and no task line is in an indented code block.
+- Laws, in `tests/okf-laws/`. For each list of rename lines, the projection of the facts is equal to a fold with one waiting `FROM:` line. For each list of task lines, the projection is equal to a model of the task rule. A Rego classifier gives equal facts for equal input. The view of a document does not change when a different document changes. A view with a classifier that fails is equal to the view without that classifier, plus the fact `classifier-problem`. No output of a Rego rule makes the view builder return an error. The facts of a view that the policy root trusts are equal with and without the Rego classifiers of each lower layer. The input of a Rego classifier has no fact that its layer does not trust, no origin and no key `classifier-problem`.
+- After the removal, the comparison cannot run. The laws keep the rules, and the test keeps the views of the fixtures as recorded values.
+
+## Risks / Trade-offs
+
+| Risk | Mitigation |
+| --- | --- |
+| An assumption A1 to A8 is false | Task 1.2 checks each one before the code. A false assumption changes this design with `openspec-update-change` |
+| TRUST-1 was written at the same time as this design, and its names can change | A7 and A8 state what this design needs, and this design names no type of TRUST-1. Task 1.2 checks the two against `add-resource-read-model` and against the code |
+| The default budget of 100000 steps is small for a long document | The key `budget`. The failure is a finding, not silence. Each built-in classifier sets its budget, and a test runs it on a text ten times as long as the longest file below `openspec/` |
+| A view for each spec file costs more than the line readers of the server | Task 5.3 measures the load of this repository before and after and records the times. The adapter can make its views without the EARS classifier, because the payload has no EARS value |
+| A bundle layer adds a classifier whose facts satisfy a `parts` check of the policy root | TRUST-1 closes this way: the check does not count a fact with the origin of a bundle layer. LAYER-1 lists what is left. The adversarial review of task 1.1 attacks the claim of LAYER-1 by name |
+| A built-in classifier or a projection reads a fact of a layer and makes a trusted result from it | A8, with the requirements "Rego classifier trusted input" and "OpenSpec projection and the origin of a fact". The classifiers in code and `SpecModel::of_view` of `add-resource-read-model` need the same rule (Open Questions) |
+| A document has the frontmatter field `classifier-problem` | The field has the origin of the resource itself, so it gives no finding and no diagnostic (TIER-5). The guide names the key as reserved |
+| The outline and `prose_lines()` do not agree for a text | The comparison lists each such text and its count. A new kind of difference stops the removal (Migration Plan) |
+| The UI cleanup breaks an add-comment control, a composer, a mark or a pin of `app/comments` on a card of a specification | The cards stay cards of `render_md_section_cards`, with the same `card_comments` and `marks` values. Task 7.1 has a test for a composer and a mark on a section card of a specification, and task 8.1 checks the two in the browser |
+| A user has scenarios with `- WHEN` and no `**` marks | Review shows empty clauses for them. The table of ADP-1 and the changelog say this. The owner decides before the removal (Open Questions) |
+
+## Migration Plan
+
+Each step is one or more commits on the working branch, and each step passes its tests before the next starts.
+
+1. The Rego tier in `pkgs/okf/packs`, with its laws. No caller uses it.
+2. `openspec-renames`, `openspec-tasks` and the projections. The comparison of TEST-1 runs with renames, tasks, native concepts and findings. The parsers are the reference and all callers still use them.
+3. The callers in `pkgs/okf/openspec` move to the projection (PROJ-1). The findings are equal.
+4. The server adapter maps the projection (ADP-1). A test in `pkgs/server/core` compares the new result with `extract_requirements` and `extract_tasks`, and accepts only the differences of the table.
+5. `parse_spec`, `parse_tasks`, `extract_requirements`, `extract_tasks` and the comparison go. The test records the views. The UI cleanup, the bundle and the documents follow.
+
+A comparison failure. When step 2, 3 or 4 finds a difference that the design does not list, step 5 does not start. If the parser is correct, correct the classifier or the projection. If the view is correct, add the case to the list with a fixture and update this design. A difference that changes what a user sees needs the decision of the owner. Steps 1 to 3 change no result for a user, so they can merge into the integration branch while step 5 waits.
+
+Rollback. Steps 1 to 4 remove nothing, so a revert of the commits of a step is sufficient. A revert of step 5 gives the parsers back. The integration pull request of wave B is one squashed commit, so a rollback of only this change after the landing is a new pull request that applies the reverse of the commits of steps 4 and 5. Keep the working branch until the next release for this purpose.
+
+## Open Questions
+
+- The requirement "Structured content from the resource view" of `add-resource-read-model` compares the view with "the structured content that the profile gives from the lines of the text". It has no reference after step 5. A `MODIFIED` block is not possible now, because the requirement is not in the main specs. `add-resource-read-model` lands in wave A and this change in wave B, so after the pull request of wave A merges, this change gets a normal `MODIFIED` block on the integration branch of wave B.
+- This design keeps the fields `requirements` and `tasks` of the document payload and fills them from the projection, because the counts of Plan, Build and Review read them and a removal changes a wire type. The design of `add-resource-read-model` says the same. The owner confirmed on 2026-12-07 that the fields stay. A later change can remove them.
+- The scenario "Invalid standalone Rego policy" of `cli/kb-rules` names only `custom.okf.rule`, and the Purpose of `okf/rego-rules` names only validation rules. The two texts are not wrong, but they are not complete. Update them at the archive.
