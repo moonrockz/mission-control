@@ -16,6 +16,7 @@ Keep context focused by reading these references when your task enters their are
 | Working inside `apps/web/` (Rabbita UI sub-packages, purity, SVG assets, bundle) | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
 | Visual direction, typography, and aesthetic craft for web UI | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
+| Planning a campaign of more than one change, selecting a delivery flow, or changing how the guidance, skills, agents and automation fit together | [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) |
 | Repository layout and module overview | [README.md](README.md) |
 | Module responsibilities, target rules, ports, and workspace boundaries | [docs/guides/product-layout.md](docs/guides/product-layout.md) |
 | Releases, versioning, publish lists, and tools CLI releases | [docs/guides/release-process.md](docs/guides/release-process.md) |
@@ -60,6 +61,14 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 - Commits use Conventional Commits, in plain English, with no AI attribution and no `Co-Authored-By` lines.
 - Run `mise run format` before you commit MoonBit code.
 - Production modules go under `pkgs/` for libraries or `apps/` for executables. Acceptance and law suites go under `tests/`. Add every module to `moon.work` (see [docs/guides/product-layout.md](docs/guides/product-layout.md) for module rules and the `apps/desktop-host` exception).
+
+## Software factory
+
+The software factory is the guidance, the skills, the agents and the automation of this repository. [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) is its map, and it is the single source of truth for the delivery flows. Change the rules of a flow only in that file.
+
+- The standard flow is the default: one change, one branch, one pull request.
+- A campaign is a group of related changes that you deliver together. At the start of a campaign, ask the user if it uses the campaign flow: one requirements pull request, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing. When the answer is yes, propose the wave plan for the owner to approve. Do not select that flow without an answer.
+- When no user is available, decide with the metrics rule in that file.
 
 ## Design conversations
 
