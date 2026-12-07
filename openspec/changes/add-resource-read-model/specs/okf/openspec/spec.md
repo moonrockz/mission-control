@@ -1,0 +1,50 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: OpenSpec classifiers
+The OpenSpec profile SHALL give classifiers that name the parts of a specification and of a spec delta: the Purpose section, each delta section with its operation, each requirement with its name, each scenario with its name, and each scenario clause with its keyword and the range of its text.
+
+#### Scenario: Requirement in a delta section
+- **WHEN** a spec delta has `## ADDED Requirements`, then `### Requirement: Score floor`, then `#### Scenario: Low score` with the item `- **WHEN** a score is 80`
+- **THEN** the view has a part with the facts `type: Delta Section` and `operation: ADDED`, a part with `type: Requirement` and `name: Score floor`, a part with `type: Scenario` and `name: Low score`, a list item part with `type: Clause` and `keyword: WHEN`, and the fact `clause-role: text` about the range of `a score is 80` in that part
+
+#### Scenario: Requirement heading without a name
+- **WHEN** a specification has the heading `### Requirement:` with no name
+- **THEN** the section has the fact `type: Requirement` and no fact with the key `name`
+
+### Requirement: OpenSpec classifier rules as a pack
+The OpenSpec profile SHALL give its classifiers for the Purpose section, the delta sections, the requirements and the scenarios as the classifier rules of one rule pack. The rule pack parser SHALL read the text of that pack with no error.
+
+#### Scenario: Pack of the profile
+- **WHEN** a caller parses the classifier pack of the OpenSpec profile
+- **THEN** the pack has one classifier rule for each of the four kinds of parts and no rule in code is necessary for them
+
+### Requirement: EARS facts of OpenSpec requirements
+The OpenSpec profile SHALL give the EARS classifier, as the requirement text of a requirement part, the text from the end of its heading to the start of its first scenario. The OpenSpec profile SHALL give the EARS classifier the OpenSpec dialect and the project lexicon.
+
+#### Scenario: Sentence before the first scenario
+- **WHEN** the requirement `Score floor` has the text `WHEN a score is below the floor, the gate SHALL fail.` and then one scenario
+- **THEN** the view has the fact `ears-pattern: event-driven` about the range of that sentence, and no EARS fact about the text of the scenario
+
+### Requirement: Structured content from the resource view
+The OpenSpec profile SHALL give the structured content of a specification or a spec delta from its resource view and its text. WHEN each line of a text that starts with `#` marks is a Markdown heading, and each Markdown heading of the text is such a line, the structured content from the view SHALL be equal to the structured content that the profile gives from the lines of the text.
+
+#### Scenario: Specifications of this repository
+- **WHEN** a test makes the structured content of each specification and each spec delta below `openspec/` in the two ways
+- **THEN** the two results are equal for each text that meets the condition, and the test lists each text that does not meet it
+
+#### Scenario: Comment line in a code block
+- **WHEN** the Purpose section of a specification has a fenced code block with the line `# METADATA`
+- **THEN** the purpose from the view has that line, because the view reads the line as code
+
+#### Scenario: Renamed requirements
+- **WHEN** a spec delta has a `RENAMED Requirements` section with one `FROM:` line and one `TO:` line
+- **THEN** the structured content from the view has the same rename as the structured content from the lines
+
+### Requirement: Trusted facts of the structured content
+The OpenSpec profile SHALL make the structured content of a specification or a spec delta only from the facts that the built-in origin trusts.
+
+#### Scenario: Requirement type from a pack of a bundle
+- **WHEN** a classifier rule of a rule pack of the bundle `team-x` gives the type `Requirement` to the section `Notes` of a specification
+- **THEN** the structured content has no requirement with the name `Notes`, and the view has the fact with the origin of the bundle layer `team-x`

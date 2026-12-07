@@ -1,0 +1,172 @@
+# Spec Delta
+
+## Purpose
+
+Give the web UI the resource view of a document of a workspace, so that the Structured mode of Review and of the Knowledge Base reader shows the parts of each document with tags and highlights from facts, and the UI does not parse a document again to find them.
+
+## ADDED Requirements
+
+### Requirement: Read command for a resource view
+WHEN a client invokes `read_resource_view` with a workspace and the path of a document in the workspace tree, the server SHALL reply with the resource view of the text of that document. The server SHALL write no file for this command.
+
+#### Scenario: View of a spec delta
+- **WHEN** a client invokes `read_resource_view` for `openspec/changes/add-thing/specs/app/gates/spec.md`
+- **THEN** the reply has the parts of the document and the facts about them, and no file of the workspace changes
+
+### Requirement: Limits of the resource view command
+The server SHALL apply to `read_resource_view` the rules of `read_document_text` for the containment of the path in the workspace, for the spelling of the path and for the size of the file. IF the document breaks one of these rules, THEN the server SHALL refuse the command and SHALL give the reason.
+
+#### Scenario: File over the limit
+- **WHEN** a client invokes `read_resource_view` for a file of 3 MiB
+- **THEN** the server refuses the command and names the limit of 2 MiB
+
+### Requirement: Fingerprint of the resource view
+The server SHALL give, as the fingerprint of the view, the fingerprint that `read_document_text` gives for the same content of the file.
+
+#### Scenario: Text and view of one file
+- **WHEN** a client invokes `read_document_text` and `read_resource_view` for one file that does not change between the two commands
+- **THEN** the two replies have equal fingerprints
+
+### Requirement: Subject from the binding log
+WHEN the binding resolution of the workspace gives one or more resources for the document, the server SHALL reply with a bound subject that has the smallest of their identifiers. WHEN the binding resolution gives no resource for the document, the server SHALL reply with an unbound subject. The server SHALL append no binding event for this command. IF the server cannot read the binding log, THEN the server SHALL reply with an unbound subject and with a problem that names the log.
+
+#### Scenario: Document without a comment
+- **WHEN** a client invokes `read_resource_view` for a document that has no comment
+- **THEN** the subject of the reply is unbound, and `.mission-control/resources.jsonl` does not change
+
+#### Scenario: Document with a comment
+- **WHEN** a client invokes `read_resource_view` for a document that has a comment
+- **THEN** the subject of the reply is bound with the resource identifier of the document
+
+#### Scenario: Document that moved
+- **WHEN** a document with a comment moves from `openspec/changes/add-thing/proposal.md` to `openspec/changes/archive/2026-12-06-add-thing/proposal.md`, and a client invokes `read_resource_view` for the new path
+- **THEN** the subject of the reply is bound with the resource identifier that the document had, and no file of the workspace changes
+
+#### Scenario: Binding log that is a link
+- **WHEN** `.mission-control/resources.jsonl` is a symbolic link, and a client invokes `read_resource_view` for a document
+- **THEN** the reply has an unbound subject, the parts and the facts of the document, and a problem that names `.mission-control/resources.jsonl`
+
+### Requirement: Classifiers of the server
+The server SHALL make the view with the structure provider for the path, the facts from the metadata of the document, and its built-in classifiers. The server SHALL give the type `Purpose` to each section of level 2 of a Markdown document that has the title `Purpose`, without letter case. WHEN the document is in the `openspec/` tree of the workspace, the server SHALL also use the classifiers of the OpenSpec profile with the project lexicon of that tree.
+
+#### Scenario: Requirement of a main specification
+- **WHEN** a client invokes `read_resource_view` for `openspec/specs/app/gates/spec.md`, which has the requirement `Score floor`
+- **THEN** the reply has a part with the facts `type: Requirement` and `name: Score floor`
+
+#### Scenario: Markdown file outside the OpenSpec tree
+- **WHEN** a client invokes `read_resource_view` for `docs/runbook.md`
+- **THEN** the reply has the sections and the blocks of the document as parts, and no part has a fact from the OpenSpec profile
+
+#### Scenario: Purpose section of a guide
+- **WHEN** a client invokes `read_resource_view` for `docs/guide.md`, which has the heading `## purpose`
+- **THEN** the part of that section has the fact `type: Purpose`
+
+### Requirement: Fact origin in the resource view reply
+The server SHALL give each fact of the reply one time, with each origin of the fact. The server SHALL give the origin of the resource itself to each fact from the frontmatter of the document, and the built-in origin to each other fact.
+
+#### Scenario: Origins of a guide
+- **WHEN** a client invokes `read_resource_view` for `docs/guide.md`, which has the frontmatter `type: Guide` and the heading `## Purpose`
+- **THEN** the fact `type: Guide` has the origin of the resource itself, and the fact `type: Purpose` has the built-in origin
+
+### Requirement: Problems of a resource view
+IF the structure provider returns an error for the document, THEN the server SHALL reply with a view without parts and with a problem that names the error.
+
+#### Scenario: Frontmatter that is not valid
+- **WHEN** a client invokes `read_resource_view` for a document whose frontmatter is not valid YAML
+- **THEN** the reply has no part and one problem that names the frontmatter
+
+### Requirement: Structured mode from the resource view
+WHILE a user views a document of the workspace tree in the Structured mode of Review or of the Knowledge Base reader, the UI SHALL make the section cards of the document from the parts of its resource view: one card for each section of level 2, and one card with the title `Overview` for the parts that are in no section of level 2. The UI SHALL draw each card from the lines of the text that `read_document_text` returned.
+
+#### Scenario: Design document in Review
+- **WHEN** a user opens `design.md` of a change in the Structured mode of Review
+- **THEN** the UI shows one card for each section of level 2 of the outline, with the text of that section
+
+#### Scenario: Guide with frontmatter in the Knowledge Base reader
+- **WHEN** a user opens `docs/guide.md`, which has frontmatter, a paragraph below its title and two `##` sections, in the Structured mode of the Knowledge Base reader
+- **THEN** the reader shows the card `Overview` with the paragraph and one card for each of the two sections, and no card shows the frontmatter
+
+### Requirement: Tags from facts
+The UI SHALL show, on each section card that it makes from a part, one tag for each type fact of that part, with the type name as the text of the tag. The UI SHALL show the same tag for a fact of each origin.
+
+#### Scenario: Purpose section in the Knowledge Base reader
+- **WHEN** the view of `docs/guide.md` has the fact `type: Purpose` about a section, and a user opens the document in the Structured mode of the Knowledge Base reader
+- **THEN** the card of that section has the tag `Purpose`
+
+#### Scenario: Type that the UI does not know
+- **WHEN** the view of a document has the fact `type: Step` about a section of level 2
+- **THEN** the card of that section has the tag `Step`, with no change to the UI
+
+#### Scenario: Fact of a bundle layer
+- **WHEN** the view of a document has the fact `type: Step` about a section of level 2, with only the origin of the bundle layer of `team-x`
+- **THEN** the card of that section has the tag `Step`
+
+#### Scenario: Fact with two origins
+- **WHEN** the view of a document has the fact `type: Step` about a section of level 2, with the built-in origin and the origin of the policy root
+- **THEN** the card of that section has one tag `Step`
+
+### Requirement: Requirement cards from parts
+WHILE a user views a document that has parts of the type `Requirement` in the Structured mode of Review, the UI SHALL show one requirement card for each such part, with its name, with the operation of its delta section, and with one scenario card for each of its parts of the type `Scenario`. The UI SHALL show one row in a scenario card for each part of the type `Clause`, with the keyword and the text that the facts give.
+
+#### Scenario: Modified requirement
+- **WHEN** a spec delta has the requirement `Score floor` in the section `MODIFIED Requirements`, with two scenarios
+- **THEN** the UI shows one card with the name `Score floor`, the badge `MODIFIED` and two scenario cards
+
+#### Scenario: Clause of a scenario
+- **WHEN** a scenario has the item `- **WHEN** a score is 80 and the floor is 95`, and the view has the fact `keyword: WHEN` about the item and the fact `clause-role: text` about the range of `a score is 80 and the floor is 95`
+- **THEN** the scenario card has one row with the keyword `WHEN` and the text `a score is 80 and the floor is 95`
+
+#### Scenario: Spec delta in the Knowledge Base reader
+- **WHEN** a user opens a spec delta in the Structured mode of the Knowledge Base reader
+- **THEN** the reader shows section cards and no requirement card, and the card `ADDED Requirements` has the tag `Delta Section`
+
+### Requirement: EARS highlights from facts
+WHILE a user views a document that has parts of the type `Requirement` in the Structured mode of Review, the UI SHALL show the EARS pattern badge of each requirement from its `ears-pattern` facts, SHALL highlight each range that has an `ears-role` fact, and SHALL mark each sentence that has an `ears-problem` fact. The UI SHALL NOT parse the text of a requirement with the EARS grammar.
+
+#### Scenario: Sentence that is not EARS
+- **WHEN** a requirement has the sentence `Score floors are good.`, and the view has the fact `ears-problem: missing-shall` about its range
+- **THEN** the UI marks the sentence as not EARS and shows no pattern badge for it
+
+### Requirement: Comment controls and marks on cards from parts
+The UI SHALL show, on each card that it makes from a part, the add-comment control, the inline composer, the thread marks and the pins that `app/comments` requires for a card of Structured mode. The UI SHALL identify such a card by the key of its part. The UI SHALL put a thread on a range in the block, or on the card title, whose lines in the text hold the start of the range.
+
+#### Scenario: Comment from a card of a part
+- **WHEN** a user reads `docs/guide.md` in the Structured mode of the Knowledge Base reader, activates the add-comment control of the card `Definition`, and submits a comment
+- **THEN** the composer opens in the card `Definition`, and the UI calls `add_comment` with the `Document` target of `docs/guide.md`
+
+#### Scenario: Mark in a document with frontmatter
+- **WHEN** `docs/guide.md` has a frontmatter block of four lines, and a range thread quotes a word of a paragraph in its section `Definition`
+- **THEN** the paragraph in the card `Definition` highlights the word, and no other card has a mark for the thread
+
+#### Scenario: Pin on the title of a card
+- **WHEN** a range thread quotes a word of the heading `## Definition` of `docs/guide.md`
+- **THEN** the title of the card `Definition` has a pin that counts 1 thread
+
+#### Scenario: Requirement card has no mark
+- **WHEN** a range thread starts in the text of the requirement `Score floor`, and a user opens the spec delta in the Structured mode of Review
+- **THEN** the requirement card `Score floor` has the add-comment control, no mark and no pin
+
+### Requirement: Text and view of one fingerprint
+The UI SHALL draw the cards, the tags and the highlights of a resource view only with the text of `read_document_text` whose fingerprint is equal to the fingerprint of the view. IF the replies to the two commands have different fingerprints, THEN the UI SHALL show nothing from that view and SHALL load the text and the view again. WHILE the UI loads a new text and a new view of the open document, the UI SHALL keep the cards of the last text and view with equal fingerprints.
+
+#### Scenario: File changes between two commands
+- **WHEN** the UI has the text of a document, and the file changes before the reply to `read_resource_view`
+- **THEN** the UI shows no tag and no highlight from the reply and loads the text and the view again
+
+#### Scenario: New load of the workspace
+- **WHEN** a user types in the composer of the card `Definition`, and the UI loads the workspace again with no change to the file
+- **THEN** the cards stay on the screen during the load, and the composer stays open in the card `Definition` with the typed text
+
+### Requirement: Document without a resource view
+IF the server refuses `read_document_text` or `read_resource_view` for a document, or the reply to `read_resource_view` has a problem, THEN the UI SHALL show the section cards of Structured mode from the lines that came with the document, without tags and without highlights, and SHALL show a notice that the classification is not available for the document.
+
+#### Scenario: Removed file
+- **WHEN** a user views a document in Structured mode and the file is removed from the workspace
+- **THEN** the UI shows the cards from the lines that it has, with no tag, and the notice
+
+### Requirement: Document from a mount
+WHILE the Knowledge Base reader shows a document from a mount outside the workspace tree, the UI SHALL send no `read_resource_view` command for that document and SHALL show its section cards from the lines that came with the document, without tags.
+
+#### Scenario: Mounted guide with a Purpose section
+- **WHEN** a user opens a document from a mount, which has the heading `## Purpose`, in the Structured mode of the Knowledge Base reader
+- **THEN** the reader shows the card `Purpose` with no tag and no add-comment control, and the UI calls no `read_resource_view` command
