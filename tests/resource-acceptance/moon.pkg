@@ -1,0 +1,18 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/aqueue",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonrockz/expect",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/moonspec/async" @moonspec,
+  "moonrockz/resource",
+  "moonrockz/resource/text",
+} for "wbtest"
+
+// Uses the async server, the real file system and the Git command.
+
+supported_targets = "native+wasm"

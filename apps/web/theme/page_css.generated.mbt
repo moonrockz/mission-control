@@ -433,6 +433,18 @@ let _embed_page_css : String =
   #|.mc-code-viewer[data-word-wrap="on"] .moonbit-line, .mc-shell-root[data-word-wrap="on"] .moonbit-line { width:100%; min-width:0; align-items:stretch; }
   #|.mc-code-viewer[data-word-wrap="on"] .moonbit-code, .mc-shell-root[data-word-wrap="on"] .moonbit-code { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
   #|.moonbit-skip { color:var(--rui-muted-foreground); font-style:italic; }
+  #|/* Source view marks (`@ui.source_view`): a range of the text with a note. */
+  #|.mc-source-mark { color:inherit; background:color-mix(in srgb,var(--rui-primary) 16%,transparent); box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--rui-primary) 55%,transparent); border-radius:2px; cursor:pointer; }
+  #|.mc-source-mark .mc-source-mark { background:color-mix(in srgb,var(--rui-primary) 12%,transparent); }
+  #|.mc-source-mark:hover { background:color-mix(in srgb,var(--rui-primary) 26%,transparent); }
+  #|.mc-source-mark[data-selected="true"] { background:color-mix(in srgb,var(--rui-primary) 32%,transparent); box-shadow:inset 0 -2px 0 var(--rui-primary); }
+  #|.mc-source-mark:focus-visible { outline:2px solid var(--rui-ring); outline-offset:1px; }
+  #|/* A mark on a line break: an empty element, so the sign comes from ::after and is no text of the line. */
+  #|.mc-source-mark-eol { display:inline-block; min-width:1ch; }
+  #|.mc-source-mark-eol::after { content:"\21B5"; opacity:0.7; user-select:none; -webkit-user-select:none; }
+  #|.mc-source-add-note { grid-column:2; justify-self:start; appearance:none; display:inline-flex; align-items:center; gap:0.25rem; margin:0.15rem 0 0.3rem 0.875rem; border:1px solid var(--mc-brand-border); border-radius:0.3rem; background:var(--mc-brand-surface); color:var(--mc-brand-fg); font-family:var(--rui-font-sans); font-size:0.6875rem; font-weight:600; padding:0.15rem 0.5rem; cursor:pointer; line-height:1.35; user-select:none; -webkit-user-select:none; }
+  #|.mc-source-add-note:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+  #|.mc-source-add-note:focus-visible { outline:2px solid var(--rui-ring); outline-offset:1px; }
   #|/* Interactive CodeMirror 5 editor host & mechanics */
   #|.mc-studio-split { display:grid; grid-template-columns:minmax(18rem,1fr) minmax(28rem,1.85fr); gap:0.875rem; flex:1; min-height:24rem; }
   #|@media (max-width:64rem) { .mc-studio-split { grid-template-columns:1fr; min-height:0; } }
@@ -799,6 +811,74 @@ let _embed_page_css : String =
   #|.mc-palette-prefix-code { font-family:var(--mc-mono); font-size:0.6875rem; font-weight:700; color:var(--mc-brand-fg); }
   #|.mc-palette-cmd-label { display:inline-flex; align-items:baseline; gap:0.35rem; min-width:0; flex:1; }
   #|.mc-palette-cat { flex:none; font-size:0.78rem; font-weight:620; color:var(--mc-brand-fg); opacity:0.88; }
+  #|/* Notes: the section of an inspector panel, the thread cards and the Notes surface of Review. */
+  #|.mc-notes { display:flex; flex-direction:column; gap:0.6rem; padding-top:0.75rem; border-top:1px solid var(--rui-border); }
+  #|.mc-notes-head { display:flex; align-items:baseline; justify-content:space-between; gap:0.5rem; }
+  #|.mc-notes-title { margin:0; font-size:0.8125rem; font-weight:700; letter-spacing:-0.01em; }
+  #|.mc-note-count { font-size:0.6875rem; color:var(--rui-muted-foreground); }
+  #|.mc-note-surface-link { appearance:none; align-self:flex-start; background:none; border:none; padding:0; font:inherit; font-size:0.75rem; font-weight:600; color:var(--mc-brand-fg); text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
+  #|.mc-note-surface-link:focus-visible { outline:2px solid var(--rui-ring); outline-offset:2px; border-radius:2px; }
+  #|.mc-note-empty { margin:0; font-size:0.75rem; line-height:1.5; color:var(--rui-muted-foreground); }
+  #|.mc-note-error { margin:0; font-size:0.75rem; line-height:1.45; color:var(--mc-bad-fg); overflow-wrap:anywhere; }
+  #|.mc-note-problems { display:flex; flex-direction:column; gap:0.25rem; padding:0.5rem 0.625rem; border-radius:0.375rem; background:var(--mc-wait-surface); color:var(--mc-wait-fg); font-size:0.72rem; }
+  #|.mc-note-problems-title { font-weight:650; }
+  #|.mc-note-problems ul { margin:0; padding-left:1rem; display:flex; flex-direction:column; gap:0.15rem; overflow-wrap:anywhere; }
+  #|.mc-note-threads { display:flex; flex-direction:column; gap:0.5rem; }
+  #|.mc-note-thread { display:flex; flex-direction:column; gap:0.45rem; padding:0.6rem 0.65rem; border:1px solid var(--rui-border); border-radius:0.5rem; background:var(--rui-card); scroll-margin:0.75rem; }
+  #|.mc-note-thread.resolved { background:var(--rui-background); }
+  #|.mc-note-thread.resolved .mc-note-body, .mc-note-thread.resolved .mc-note-quote { color:var(--rui-muted-foreground); }
+  #|.mc-note-thread.focused { border-color:var(--rui-primary); box-shadow:0 0 0 1px var(--rui-primary); }
+  #|.mc-note-thread:focus-visible { outline:2px solid var(--rui-ring); outline-offset:2px; }
+  #|.mc-note-thread-head { display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap; }
+  #|.mc-note-thread-spacer { flex:1; }
+  #|.mc-note-quote { margin:0; padding:0.15rem 0 0.15rem 0.55rem; border-left:3px solid var(--mc-brand); font-family:var(--mc-mono); font-size:0.7rem; line-height:1.5; color:var(--rui-foreground); white-space:pre-wrap; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+  #|.mc-note-quote-btn { appearance:none; background:none; border:none; padding:0; margin:0; text-align:left; font:inherit; color:inherit; cursor:pointer; border-radius:0.25rem; }
+  #|.mc-note-quote-btn:hover .mc-note-quote { background:color-mix(in srgb,var(--rui-primary) 10%,transparent); }
+  #|.mc-note-quote-btn:focus-visible { outline:2px solid var(--rui-ring); outline-offset:2px; }
+  #|.mc-note-quote-changed { display:flex; flex-direction:column; gap:0.25rem; }
+  #|.mc-note-quote-changed .mc-note-quote { border-left-color:var(--mc-wait); text-decoration:line-through; text-decoration-color:var(--mc-wait); }
+  #|.mc-note-changed { margin:0; display:inline-flex; align-items:center; gap:0.3rem; font-size:0.6875rem; color:var(--mc-wait-fg); }
+  #|.mc-note { display:flex; flex-direction:column; gap:0.15rem; }
+  #|.mc-note-reply { padding-left:0.65rem; border-left:1px solid var(--rui-border); }
+  #|.mc-note-meta { display:flex; align-items:baseline; gap:0.4rem; flex-wrap:wrap; font-size:0.6875rem; color:var(--rui-muted-foreground); }
+  #|.mc-note-meta strong { color:var(--rui-foreground); font-weight:600; overflow-wrap:anywhere; }
+  #|.mc-note-body { margin:0; font-size:0.78rem; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #|.mc-note-form { display:flex; flex-direction:column; gap:0.35rem; }
+  #|.mc-note-thread .mc-note-form { flex-direction:row; align-items:flex-end; }
+  #|.mc-note-input { width:100%; min-height:2rem; resize:vertical; font-size:0.78rem; line-height:1.45; }
+  #|.mc-note-form-row { display:flex; justify-content:flex-end; }
+  #|.mc-note-range { display:flex; flex-direction:column; gap:0.25rem; padding:0.4rem 0.5rem; border-radius:0.375rem; background:var(--mc-brand-surface); border:1px solid var(--mc-brand-border); }
+  #|.mc-note-range > button { align-self:flex-start; }
+  #|.mc-note-detached { display:flex; flex-direction:column; gap:0.35rem; padding:0.5rem 0.6rem; border:1px dashed var(--rui-border); border-radius:0.5rem; font-size:0.72rem; }
+  #|.mc-note-detached-title { margin:0; font-weight:650; }
+  #|.mc-note-detached ul, .mc-note-candidates ul { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:0.35rem; }
+  #|.mc-note-detached li, .mc-note-candidates li { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; }
+  #|.mc-note-detached-text { display:flex; flex-direction:column; gap:0.1rem; min-width:0; }
+  #|.mc-note-detached-text code, .mc-note-candidates code { font-family:var(--mc-mono); font-size:0.6875rem; overflow-wrap:anywhere; }
+  #|.mc-note-detached-count { color:var(--rui-muted-foreground); }
+  #|.mc-source-notice { margin:0; display:flex; align-items:flex-start; gap:0.4rem; padding:0.45rem 0.65rem; border-radius:0.375rem; background:var(--mc-wait-surface); color:var(--mc-wait-fg); font-size:0.75rem; line-height:1.45; overflow-wrap:anywhere; }
+  #|.mc-notes-entry-btn { padding:0.875rem 1rem; border:1px solid var(--rui-border); border-radius:0.625rem; background:var(--rui-card); }
+  #|.mc-notes-entry-btn:hover { border-color:var(--mc-brand-border); }
+  #|.mc-notes-entry-title { display:inline-flex; align-items:center; gap:0.4rem; font-size:0.9375rem; font-weight:650; }
+  #|.mc-notes-entry-detail { font-size:0.78rem; line-height:1.45; color:var(--rui-muted-foreground); }
+  #|.mc-notes-entry-counts { display:flex; flex-wrap:wrap; gap:0.3rem; }
+  #|.mc-notes-surface { max-width:52rem; gap:1rem; }
+  #|.mc-notes-surface-head { display:flex; align-items:center; gap:0.4rem; }
+  #|.mc-notes-surface-sep { font-size:0.6875rem; color:var(--rui-muted-foreground); }
+  #|.mc-notes-surface-title { margin:0; font-size:1.25rem; font-weight:700; }
+  #|.mc-notes-surface-summary { margin:0; font-size:0.8125rem; color:var(--rui-muted-foreground); }
+  #|.mc-notes-surface-subtitle { margin:0.5rem 0 0; font-size:0.875rem; font-weight:700; }
+  #|.mc-notes-surface-empty { padding:1rem 1.25rem; font-size:0.8125rem; line-height:1.5; color:var(--rui-muted-foreground); }
+  #|.mc-notes-surface-empty p { margin:0; }
+  #|.mc-note-document { display:flex; flex-direction:column; gap:0.5rem; padding:0.75rem 0.875rem; border:1px solid var(--rui-border); border-radius:0.625rem; background:var(--rui-card); }
+  #|.mc-note-document .mc-note-thread { background:var(--rui-background); }
+  #|.mc-note-document-head { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; }
+  #|.mc-note-path { font-family:var(--mc-mono); font-size:0.75rem; overflow-wrap:anywhere; }
+  #|.mc-note-path-link { appearance:none; background:none; border:none; padding:0; text-align:left; color:var(--mc-brand-fg); text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
+  #|.mc-note-path-link:focus-visible { outline:2px solid var(--rui-ring); outline-offset:2px; border-radius:2px; }
+  #|.mc-note-path-unknown { font-size:0.78rem; font-style:italic; color:var(--rui-muted-foreground); }
+  #|.mc-note-candidates { display:flex; flex-direction:column; gap:0.35rem; font-size:0.75rem; }
+  #|.mc-note-candidates-title { font-weight:650; }
   #|
 
 ///|

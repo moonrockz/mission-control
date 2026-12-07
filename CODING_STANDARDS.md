@@ -46,6 +46,8 @@ Apply *Domain Modeling Made Functional* (DMMF). No primitive obsession. Parse, d
 - Keep serializable wire DTOs (such as JSON RPC payloads in `pkgs/contracts/app`) and persistence DTOs (such as TOML file codecs) distinct from core business model types where their representations or invariants differ.
 - Core business types should not carry wire or storage serialization concerns (`ToJson`, `FromJson`, TOML/YAML layout assumptions). Connect boundary DTOs and core models through explicit `to_domain` / `from_domain` / `to_wire` mappers.
 - Never persist redundant derived fields that can contradict the source of truth on disk (for example, derived IDs or default selections that belong to a sum type).
+- Encode a discriminated union in JSON as an object with the constructor name as its one key and the payload as the value of that key, such as `{"OnLine": {"line": "main", "revision": "..."}}`. Encode a case without a payload as the constructor name in a string, such as `"Archived"`. Write the constructor name as it is in the code. Do not add a discriminator field such as `"kind"` or `"type"` to the payload.
+- Use a different union encoding only when an external format requires it (for example a JSON-LD vocabulary that uses `type`), and name that format in the doc comment. Some older codecs use a `"kind"` field or a lower-case name. Do not copy them.
 
 ### Open-closed extensibility
 
@@ -107,3 +109,5 @@ Mission Control runs on Linux, macOS and Windows, on x64 and on ARM64. Most CI j
 ## 7. Standards Enforcement
 
 Every change is reviewed against this document and [AGENTS.md](AGENTS.md) before opening or merging a pull request using the single shared checklist in [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md).
+
+Some kinds of work also need an adversarial review, which tries to prove the work wrong: a proposal, design or plan of spec-driven work (OpenSpec, superpowers or a different method), a format on disk or on the wire, a security boundary, a claim about an outside tool or format, and platform behavior that CI does not run. [.agents/skills/adversarial-review/SKILL.md](.agents/skills/adversarial-review/SKILL.md) gives the kinds and the method.

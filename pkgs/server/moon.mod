@@ -17,6 +17,7 @@ import {
   "moonrockz/okf@0.8.0",
   "moonrockz/rdf@0.8.0",
   "moonrockz/rego@0.8.0",
+  "moonrockz/resource@0.8.0",
   "moonrockz/mission-control-contracts@0.8.0",
   "moonrockz/moon-lander-config@0.17.0",
   "moonbit-community/proton_contract@0.11.1",

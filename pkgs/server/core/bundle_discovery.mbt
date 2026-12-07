@@ -355,8 +355,9 @@ pub impl BundleDiscoveryStrategy for OkfScanStrategy with fn discover(_, scope) 
 }
 
 ///|
-/// True when a folder name is hidden or is a build or dependency folder.
-fn is_skipped_folder(name : String) -> Bool {
+/// True when a folder name is hidden or is a build or dependency folder. The
+/// discovery of bundles and the search for moved documents skip such a folder.
+pub fn is_skipped_folder(name : String) -> Bool {
   name.has_prefix(".") ||
   name == "node_modules" ||
   name == "_build" ||

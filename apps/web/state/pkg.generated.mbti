@@ -8,6 +8,7 @@ import {
   "moonrockz/mission-control-web/reconnect",
   "moonrockz/mission-control-web/theme",
   "moonrockz/mission-control-web/ui",
+  "moonrockz/resource/text",
 }
 
 // Values
@@ -79,11 +80,15 @@ pub fn kb_doc_matches_filter(KbDocument, KbSourceFilter, String) -> Bool
 
 pub fn kb_document(KbDocId) -> KbDocument
 
+pub fn kb_document_path(@app.WorkspaceKnowledge, @app.WireKnowledgeDocument) -> OpenNoteDocument?
+
 pub fn kb_documents() -> ReadOnlyArray[KbDocument]
 
 pub fn live_eval_for(@app.WorkspaceSdlc?, String) -> @app.WireItemEvaluation?
 
 pub fn live_item_trigger_id(Perspective, PlanView, String) -> String
+
+pub fn live_kb_doc_matches(@app.WireKnowledgeDocument, @app.SourceId?, String) -> Bool
 
 pub fn live_preset_title(String) -> String
 
@@ -161,6 +166,8 @@ pub let sidebar_width_key : String
 
 pub fn slot_is_visible(@app.DockSlot, ReadOnlyArray[DockPanelRole], navigation_pane~ : NavigationPane, inspector_pane~ : CompanionPanel, secondary_sidebar~ : SecondarySidebar) -> Bool
 
+pub let source_view_root_id : String
+
 pub fn spans_plain_text(ReadOnlyArray[ProseSpan]) -> String
 
 pub fn stage_accent(StageId) -> String
@@ -168,6 +175,8 @@ pub fn stage_accent(StageId) -> String
 pub fn step(Model, Msg, now? : @app.UnixMillis?) -> (Model, ReadOnlyArray[Effect])
 
 pub fn studio_format_code_language(StudioFormat) -> @ui.CodeLanguage
+
+pub fn thread_place(@text.DocumentText?, @app.WireNoteThread) -> @ui.ThreadPlace
 
 pub fn token_command(@app.InstanceName) -> String
 
@@ -867,6 +876,16 @@ pub fn DockPanelRole::to_repr(Self) -> @debug.Repr
 pub fn DockPanelRole::wire_name(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DocumentTextLoad {
+  TextLoading
+  TextReady(@text.DocumentText)
+  TextRefused(String)
+}
+pub fn DocumentTextLoad::equal(Self, Self) -> Bool
+pub fn DocumentTextLoad::not_equal(Self, Self) -> Bool
+pub fn DocumentTextLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum EarsKind {
   Ubiquitous
   EventDriven
@@ -917,6 +936,9 @@ pub(all) enum Effect {
   PickBrandImage
   CopyText(String, String)
   EndConnection
+  ReadSourceSelection(String)
+  ShowSourceMark(String, String)
+  ShowElement(String)
 }
 pub fn Effect::equal(Self, Self) -> Bool
 pub fn Effect::not_equal(Self, Self) -> Bool
@@ -1355,6 +1377,7 @@ pub struct Model {
   diagnostics : DiagnosticsState
   sidebar_hover : SidebarHoverPopover?
   next_mutation_id : Int64
+  notes : NotesState
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, brand? : BrandConfig) -> Self
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
@@ -1365,6 +1388,7 @@ pub fn Model::active_live_intent(Self) -> @app.WorkspaceIntent?
 pub fn Model::active_live_knowledge(Self) -> @app.WorkspaceKnowledge?
 pub fn Model::active_live_sdlc(Self) -> @app.WorkspaceSdlc?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
+pub fn Model::active_notes_load(Self) -> NotesLoad
 pub fn Model::active_sdlc_load(Self) -> SdlcLoad
 pub fn Model::active_sources_load(Self) -> SourcesLoad
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
@@ -1378,6 +1402,7 @@ pub fn Model::config_editor_text(Self, @app.ConfigFileScope) -> String
 pub fn Model::config_file_entry(Self, @app.ConfigFileScope) -> @app.ConfigFileEntry?
 pub fn Model::diagram_zoom(Self, String) -> @diagrams.DiagramZoom
 pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
+pub fn Model::document_text_load(Self, NoteDocKey) -> DocumentTextLoad?
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
@@ -1391,8 +1416,17 @@ pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
 pub fn Model::knowledge_load(Self, @app.WorkspaceId) -> KnowledgeLoad
 pub fn Model::live_inspector_item_id(Self) -> String?
 pub fn Model::not_equal(Self, Self) -> Bool
+pub fn Model::note_document_link(Self, String) -> NoteDocumentLink?
+pub fn Model::notes_load(Self, @app.WorkspaceId) -> NotesLoad
+pub fn Model::notes_section(Self) -> @ui.NotesSection?
+pub fn Model::open_document_marks(Self) -> ReadOnlyArray[@ui.SourceMark]
+pub fn Model::open_document_selection(Self) -> @text.TextRange?
+pub fn Model::open_document_text(Self) -> (NoteDocKey, @text.DocumentText)?
 pub fn Model::open_id(Self) -> @app.ProjectId?
+pub fn Model::open_kb_document(Self, @app.WorkspaceKnowledge) -> @app.WireKnowledgeDocument?
+pub fn Model::open_note_document(Self) -> OpenNoteDocument?
 pub fn Model::open_project(Self) -> @app.Project?
+pub fn Model::open_review_document(Self, @app.WorkspaceIntent) -> @app.WirePacketDocument?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
@@ -1401,7 +1435,9 @@ pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::shortcut_msg(Self, Shortcut) -> Msg?
 pub fn Model::shown_project_header(Self) -> ProjectHeader
+pub fn Model::shows_source(Self) -> Bool
 pub fn Model::slot_active_role(Self, @app.DockSlot) -> DockPanelRole?
+pub fn Model::source_notes(Self) -> SourceNotes
 pub fn Model::sources_load(Self, @app.WorkspaceId) -> SourcesLoad
 pub fn Model::to_repr(Self) -> @debug.Repr
 pub fn Model::workspace_load(Self, @app.ProjectId) -> WorkspaceLoad?
@@ -1607,6 +1643,15 @@ pub(all) enum Msg {
   WorkspaceMutationFailed(Int64, String)
   SidebarHoverShown(SidebarHoverPopover)
   SidebarHoverCleared
+  NotesListed(@app.WorkspaceId, @app.WorkspaceNotes)
+  NotesFailed(@app.WorkspaceId, String)
+  NotesWritten(@app.WorkspaceId, NoteWrite, @app.WorkspaceNotes)
+  NoteWriteFailed(@app.WorkspaceId, String)
+  DocumentTextRead(NoteDocKey, @app.DocumentText)
+  DocumentTextFailed(NoteDocKey, String)
+  NoteActionTaken(@ui.NoteAction)
+  SourceSelectionRead(@ui.SourceSelectionPoints?)
+  LiveKbDocOpened(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -1692,6 +1737,85 @@ pub fn NavigationPaneWidth::pixels(Self) -> Int32
 pub fn NavigationPaneWidth::step_by(Self, Int32) -> Self
 pub fn NavigationPaneWidth::stored(Self) -> String
 pub fn NavigationPaneWidth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NoteDocKey {
+  workspace : @app.WorkspaceId
+  path : String
+}
+pub fn NoteDocKey::equal(Self, Self) -> Bool
+pub fn NoteDocKey::not_equal(Self, Self) -> Bool
+pub fn NoteDocKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NoteDocumentLink {
+  ReviewChangeDocument(String, Int32)
+  ReviewSpecification(Int32)
+  KnowledgeDocument(String)
+}
+pub fn NoteDocumentLink::equal(Self, Self) -> Bool
+pub fn NoteDocumentLink::not_equal(Self, Self) -> Bool
+pub fn NoteDocumentLink::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NoteRangeDraft {
+  key : NoteDocKey
+  range : @text.TextRange
+  exact : String
+}
+pub fn NoteRangeDraft::equal(Self, Self) -> Bool
+pub fn NoteRangeDraft::not_equal(Self, Self) -> Bool
+pub fn NoteRangeDraft::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NoteWrite {
+  NewThreadWrite(String)
+  ReplyWrite(@app.NoteId, String)
+  ThreadStateWrite
+  AttachWrite
+}
+pub fn NoteWrite::equal(Self, Self) -> Bool
+pub fn NoteWrite::not_equal(Self, Self) -> Bool
+pub fn NoteWrite::of_add_note(@app.AddNote) -> Self
+pub fn NoteWrite::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NotesLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceNotes)
+  Failed(String)
+}
+pub fn NotesLoad::equal(Self, Self) -> Bool
+pub fn NotesLoad::not_equal(Self, Self) -> Bool
+pub fn NotesLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct NotesState {
+  loads : ReadOnlyArray[(@app.WorkspaceId, NotesLoad)]
+  texts : ReadOnlyArray[(NoteDocKey, DocumentTextLoad)]
+  draft : String
+  draft_range : NoteRangeDraft?
+  selection : (NoteDocKey, @text.TextRange)?
+  reply_drafts : ReadOnlyArray[(@app.NoteId, String)]
+  focused : @app.NoteId?
+  writing : Bool
+  error : String?
+}
+pub fn NotesState::equal(Self, Self) -> Bool
+pub fn NotesState::initial() -> Self
+pub fn NotesState::not_equal(Self, Self) -> Bool
+pub fn NotesState::reply_draft(Self, @app.NoteId) -> String
+pub fn NotesState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OpenNoteDocument {
+  WorkspaceDocument(NoteDocKey)
+  MountedDocument
+}
+pub fn OpenNoteDocument::equal(Self, Self) -> Bool
+pub fn OpenNoteDocument::not_equal(Self, Self) -> Bool
+pub fn OpenNoteDocument::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PaletteMode {
@@ -1843,6 +1967,7 @@ pub fn ReviewDocId::to_repr(Self) -> @debug.Repr
 pub(all) enum ReviewSurface {
   ReviewLanding
   ReviewReader
+  ReviewNotes
 }
 pub fn ReviewSurface::equal(Self, Self) -> Bool
 pub fn ReviewSurface::not_equal(Self, Self) -> Bool
@@ -1961,6 +2086,11 @@ pub(all) enum ServerCall {
   SaveUiConfig(@app.SaveUiConfigRequest)
   ReadConfigFiles(@app.ListConfigFilesRequest)
   SaveConfigFile(@app.SaveConfigFileRequest)
+  ReadWorkspaceNotes(@app.WorkspaceRef)
+  ReadDocumentText(@app.ReadDocumentText)
+  AddNote(@app.AddNote)
+  SetThreadState(@app.SetThreadState)
+  AttachResource(@app.AttachResource)
   Stop
 }
 pub fn ServerCall::equal(Self, Self) -> Bool
@@ -2051,6 +2181,16 @@ pub fn SlotRoleAssignment::equal(Self, Self) -> Bool
 pub fn SlotRoleAssignment::for_slot(Self, @app.DockSlot) -> ReadOnlyArray[DockPanelRole]
 pub fn SlotRoleAssignment::not_equal(Self, Self) -> Bool
 pub fn SlotRoleAssignment::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SourceNotes {
+  LinesOnly
+  RangesUnavailable(String)
+  RangesReady(@text.DocumentText, ReadOnlyArray[@ui.SourceMark], @text.TextRange?)
+}
+pub fn SourceNotes::equal(Self, Self) -> Bool
+pub fn SourceNotes::not_equal(Self, Self) -> Bool
+pub fn SourceNotes::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourcesLoad {

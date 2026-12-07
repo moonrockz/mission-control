@@ -275,13 +275,14 @@ fn live_main_specs_review(
   let spec_doc_key = sanitize_svg_id_prefix(doc.path)
   let doc_body : @html.Html = match read_mode {
     Source =>
-      code_viewer(
+      source_view(
         doc.source_lines.iter().join("\n"),
         lang=Markdown,
         label="Line-numbered document source",
         copy_id="mc-copy-live-spec-source",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
+        model,
         emit,
         fill=true,
       )
@@ -421,6 +422,7 @@ fn live_main_specs_review(
           ],
         ),
         render_ears_pattern_breakdown(doc.requirements),
+        notes_section_view(model, emit),
       ]),
     ],
   }
@@ -772,13 +774,14 @@ pub fn live_view(
   let review_doc_key = sanitize_svg_id_prefix(doc.path)
   let doc_body : @html.Html = match read_mode {
     Source =>
-      code_viewer(
+      source_view(
         doc.source_lines.iter().join("\n"),
         lang=Markdown,
         label="Line-numbered document source",
         copy_id="mc-copy-live-review-source",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
+        model,
         emit,
         fill=true,
       )
@@ -1030,6 +1033,7 @@ pub fn live_view(
         } else {
           @html.nothing
         },
+        notes_section_view(model, emit),
       ]),
     ],
   }

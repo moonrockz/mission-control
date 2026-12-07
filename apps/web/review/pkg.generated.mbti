@@ -11,6 +11,10 @@ import {
 }
 
 // Values
+pub fn intent_failed_view(@state.Model, String, @cmd.Emit[@state.Msg]) -> @ui.PerspectiveView
+
+pub fn live_notes_surface(@state.Model, @cmd.Emit[@state.Msg]) -> @ui.PerspectiveView
+
 pub fn live_view(@state.Model, @app.WorkspaceIntent, @state.ReadMode, @cmd.Emit[@state.Msg], diagram_host? : @diagrams.DiagramHost) -> @ui.PerspectiveView
 
 pub fn mockup_view(@state.Model, @state.MockupWorkspace, @state.ReviewDocId, @state.ReadMode, @cmd.Emit[@state.Msg]) -> @ui.PerspectiveView

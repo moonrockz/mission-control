@@ -1499,3 +1499,241 @@ test "law: Command Palette prefix parser classifies >, @, #, <Category>:, and pl
     seed=2026120602UL,
   )
 }
+
+///|
+#derive(Debug)
+priv struct SourceRangeCase {
+  pieces : ReadOnlyArray[UInt32]
+  a : UInt32
+  b : UInt32
+}
+
+///|
+/// Text pieces with line breaks, non-BMP characters (two UTF-16 code units)
+/// and a BMP accent, so lines and columns differ from code points.
+let source_pieces : ReadOnlyArray[String] = [
+  "a", "b", " ", "\n", "🚀", "é", "𝄞", "SHALL", "\n\n",
+]
+
+///|
+impl @quickcheck.Arbitrary for SourceRangeCase with fn arbitrary(size, state) {
+  let (first, rest, a, b) : (UInt32, Array[UInt32], UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { pieces: ReadOnlyArray::from_iter([first, ..rest].iter().take(40)), a, b, }
+}
+
+///|
+impl @shrink.Shrink for SourceRangeCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.pieces)
+  .filter(p => !p.is_empty())
+  .map(pieces => { ..self, pieces, })
+}
+
+///|
+test "law: Source view line and UTF-16 column points round-trip to code point ranges, and mark segments cover the range" {
+  @expect.for_all((case_ : SourceRangeCase) => {
+    let raw = case_.pieces
+      .map(p => source_pieces[pick(p, source_pieces.length())])
+      .join("")
+    let text = @text.document_text(raw)
+    let length = text.length()
+    guard length > 0 else { return }
+    let x = pick(case_.a, length + 1)
+    let y = pick(case_.b, length + 1)
+    let (start, end) = if x <= y { (x, y) } else { (y, x) }
+    guard start < end else { return }
+    let range = @text.TextRange(start~, end~) catch {
+      _ => abort("generated range must be valid")
+    }
+    let first = text.line_column_of(start) catch {
+      _ => abort("start must be in the text")
+    }
+    let last = text.line_column_of(end) catch {
+      _ => abort("end must be in the text")
+    }
+    let points : @ui.SourceSelectionPoints = { start: first, end: last, }
+    let reversed : @ui.SourceSelectionPoints = { start: last, end: first, }
+    let id = @ui.SourceMarkId("m")
+    let segments = @ui.source_mark_segments(text, [@ui.SourceMark(id~, range~)])
+    let covered = segments
+      .values()
+      .fold(init=0, (sum, line) => {
+        line.fold(init=sum, (acc, seg) => acc + seg.end - seg.start)
+      })
+    let slice = text.slice(range) catch { _ => abort("slice") }
+    let newlines = slice.iter().filter(c => c == '\n').count()
+    @expect.expect_all(s => {
+      s
+      .expect(
+        @ui.source_selection_range(text, points) == Some(range),
+        label="points of the range give the range",
+      )
+      .to_be_true()
+      s
+      .expect(
+        @ui.source_selection_range(text, reversed) == Some(range),
+        label="reversed points give the same range",
+      )
+      .to_be_true()
+      s
+      .expect(
+        covered,
+        label="segments cover the UTF-16 units of the range except line breaks",
+      )
+      .to_equal(slice.length() - newlines)
+      s
+      .expect(
+        !segments.is_empty(),
+        label="a range has a segment, also a range of only line breaks",
+      )
+      .to_be_true()
+    })
+  })
+}
+
+///|
+#derive(Debug)
+priv struct NoteRangeCase {
+  words : Array[UInt32]
+  from : UInt32
+  span : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for NoteRangeCase with fn arbitrary(size, state) {
+  let (words, from, span) : (Array[UInt32], UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { words: words.map(word => word % 6U), from, span: span % 40U + 1U, }
+}
+
+///|
+impl @shrink.Shrink for NoteRangeCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.span).map(span => {
+    ..self,
+    span: span % 40U + 1U,
+  })
+}
+
+///|
+/// A text with repeated words, a line break and a character outside the BMP,
+/// so that a quote can occur more than once.
+fn note_law_text(words : Array[UInt32]) -> String {
+  let parts = ["alpha", "beta", "🚀", "SHALL", "\n", "80"]
+  "# Notes\n" + words.map(word => parts[word.reinterpret_as_int()]).join(" ")
+}
+
+///|
+test "law: a thread on the selectors of a range of a text has the place of that range" {
+  @expect.for_all(
+    (case_ : NoteRangeCase) => {
+      let text = @text.document_text(note_law_text(case_.words))
+      let length = text.length()
+      let start = (case_.from % length.reinterpret_as_uint()).reinterpret_as_int()
+      let reach = start + case_.span.reinterpret_as_int()
+      let end = if reach > length { length } else { reach }
+      let range = @text.TextRange(start~, end~) catch { _ => return }
+      let selectors = @text.select(text, range) catch { _ => return }
+      let quote = selectors.quote()
+      let note_id = try! @app.NoteId("urn:mc:note:00000000000000000000000001")
+      let thread : @app.WireNoteThread = {
+        state: Open,
+        range: Some({
+          exact: quote.exact(),
+          prefix: quote.prefix(),
+          suffix: quote.suffix(),
+          position: selectors
+          .position()
+          .map(at => { start: at.start(), end: at.end(), }),
+        }),
+        root: {
+          id: note_id,
+          by: "human:ana@example.org",
+          at: "",
+          text: "A note",
+        },
+        replies: [],
+      }
+      @expect.expect_all(s => {
+        s
+        .expect(@state.thread_place(Some(text), thread), label="with text")
+        .to_equal(OnRange(range))
+        s
+        .expect(@state.thread_place(None, thread), label="without text")
+        .to_equal(QuoteOnly)
+      })
+    },
+    count=150,
+    max_size=40,
+    max_shrinks=30,
+    seed=2026120701UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct KeptLinesCase {
+  total : UInt32
+  marked : Array[UInt32]
+  add_note : UInt32?
+}
+
+///|
+impl @quickcheck.Arbitrary for KeptLinesCase with fn arbitrary(size, state) {
+  let (total, marked, add_note) : (UInt32, Array[UInt32], UInt32?) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { total: total % 1200U + 1U, marked, add_note, }
+}
+
+///|
+impl @shrink.Shrink for KeptLinesCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.total).map(total => {
+    ..self,
+    total: total % 1200U + 1U,
+  })
+}
+
+///|
+test "law: the clamp of the Source view keeps the head, the tail, each marked line and the add-note line" {
+  @expect.for_all(
+    (case_ : KeptLinesCase) => {
+      let total = case_.total.reinterpret_as_int()
+      let marked = case_.marked.map(line => {
+        (line % case_.total).reinterpret_as_int()
+      })
+      let add_note = case_.add_note.map(line => {
+        (line % case_.total).reinterpret_as_int()
+      })
+      match @ui.source_kept_lines(total, marked, add_note) {
+        None => @expect.expect(total <= 501, label="short text").to_be_true()
+        Some(kept) =>
+          @expect.expect_all(s => {
+            s.expect(total > 501, label="long text").to_be_true()
+            s.expect(kept.length(), label="one flag per line").to_equal(total)
+            s
+            .expect(
+              (0).until(400).iter().all(line => kept[line]) &&
+              (total - 100).until(total).iter().all(line => kept[line]),
+              label="head and tail",
+            )
+            .to_be_true()
+            s
+            .expect(marked.iter().all(line => kept[line]), label="marked lines")
+            .to_be_true()
+            s
+            .expect(
+              add_note.map(line => kept[line]).unwrap_or(true),
+              label="add-note line",
+            )
+            .to_be_true()
+          })
+      }
+    },
+    count=150,
+    max_size=20,
+    max_shrinks=30,
+    seed=2026120702UL,
+  )
+}

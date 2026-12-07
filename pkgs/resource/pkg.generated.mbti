@@ -1,0 +1,667 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/resource"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/rdf",
+  "moonrockz/resource/text",
+}
+
+// Values
+pub fn append_text(last_byte~ : Byte?, ArrayView[String]) -> String
+
+pub fn current_bindings(ArrayView[ResourceBound]) -> Map[ResourceId, CurrentBinding]
+
+pub fn day_of_date(StringView) -> Int64?
+
+pub fn dedupe_note_events(ArrayView[NoteEvent]) -> LogRead[NoteEvent]
+
+pub fn fold_threads(ArrayView[NoteEvent]) -> Threads
+
+pub let max_body_bytes : Int32
+
+pub fn merge_logs(ArrayView[MergedLog]) -> MergedLog
+
+pub fn needs_search(Map[ResourceId, CurrentBinding], Map[WorkspacePath, FileState]) -> Bool
+
+pub fn next_ulid(last~ : Ulid?, now~ : Int64, random~ : RandomBits) -> Ulid raise IdSourceError
+
+pub fn note_dataset(Note) -> @rdf.Dataset
+
+pub fn note_json(Note) -> @json.Json
+
+pub fn pending_bindings(Resolutions) -> Array[PendingBinding]
+
+pub fn problem_set(ArrayView[Problem]) -> ReadOnlyArray[Problem]
+
+pub fn read_binding_log(String) -> LogRead[ResourceBound]
+
+pub fn read_note_log(String) -> LogRead[NoteEvent]
+
+pub let record_version : Int32
+
+pub fn resolve_bindings(Map[ResourceId, CurrentBinding], BindingFacts) -> Resolutions
+
+pub fn resource_at(Resolutions, WorkspacePath) -> ResourceId?
+
+pub fn select_store(StoreRegistry, MergedLog, thread? : NoteId) -> StoreId
+
+pub fn to_dataset(NoteEvent) -> @rdf.Dataset
+
+pub let web_annotation_context : String
+
+pub let web_annotation_context_url : String
+
+pub fn workspace_view(Resolutions, Threads, extra? : ArrayView[Problem]) -> WorkspaceView
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror ActorError {
+  InvalidActor(input~ : String, rule~ : ActorRule)
+}
+pub fn ActorError::equal(Self, Self) -> Bool
+pub fn ActorError::not_equal(Self, Self) -> Bool
+pub fn ActorError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror BodyError {
+  InvalidBody(rule~ : BodyRule)
+}
+pub fn BodyError::equal(Self, Self) -> Bool
+pub fn BodyError::not_equal(Self, Self) -> Bool
+pub fn BodyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror IdError {
+  InvalidId(input~ : String, kind~ : IdKind, rule~ : IdRule)
+}
+pub fn IdError::equal(Self, Self) -> Bool
+pub fn IdError::not_equal(Self, Self) -> Bool
+pub fn IdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror IdSourceError {
+  ClockOutOfRange(time~ : Int64)
+  RandomOverflow(last~ : Ulid)
+}
+pub fn IdSourceError::equal(Self, Self) -> Bool
+pub fn IdSourceError::not_equal(Self, Self) -> Bool
+pub fn IdSourceError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror PathError {
+  InvalidPath(input~ : String, rule~ : PathRule)
+}
+pub fn PathError::equal(Self, Self) -> Bool
+pub fn PathError::not_equal(Self, Self) -> Bool
+pub fn PathError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror RegistryError {
+  DuplicateStore(store~ : StoreId)
+  UnknownDefault(store~ : StoreId)
+  DefaultNotWritable(store~ : StoreId)
+}
+pub fn RegistryError::equal(Self, Self) -> Bool
+pub fn RegistryError::not_equal(Self, Self) -> Bool
+pub fn RegistryError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror StoreIdError {
+  InvalidStoreId(input~ : String)
+}
+pub fn StoreIdError::equal(Self, Self) -> Bool
+pub fn StoreIdError::not_equal(Self, Self) -> Bool
+pub fn StoreIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror TimestampError {
+  InvalidTimestamp(input~ : String)
+}
+pub fn TimestampError::equal(Self, Self) -> Bool
+pub fn TimestampError::not_equal(Self, Self) -> Bool
+pub fn TimestampError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Actor {
+  // private fields
+}
+pub fn Actor::Actor(String) -> Self raise ActorError
+pub fn Actor::compare(Self, Self) -> Int32
+pub fn Actor::equal(Self, Self) -> Bool
+pub fn Actor::hash_combine(Self, Hasher) -> Unit
+pub fn Actor::iri(Self) -> @rdf.Iri
+pub fn Actor::local_human() -> Self
+pub fn Actor::not_equal(Self, Self) -> Bool
+pub fn Actor::to_repr(Self) -> @debug.Repr
+pub fn Actor::to_text(Self) -> String
+pub impl Show for Actor
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ActorRule {
+  MissingSeparator
+  InvalidScheme
+  EmptyId
+  NotAnIri
+}
+pub fn ActorRule::equal(Self, Self) -> Bool
+pub fn ActorRule::not_equal(Self, Self) -> Bool
+pub fn ActorRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BindingFacts {
+  // private fields
+}
+pub fn BindingFacts::BindingFacts(files~ : Map[WorkspacePath, FileState], relocated? : Map[ResourceId, ReadOnlyArray[(WorkspacePath, FileState)]], search? : SearchResult) -> Self
+pub fn BindingFacts::equal(Self, Self) -> Bool
+pub fn BindingFacts::not_equal(Self, Self) -> Bool
+pub fn BindingFacts::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BodyRule {
+  Blank
+  TooLarge
+}
+pub fn BodyRule::equal(Self, Self) -> Bool
+pub fn BodyRule::not_equal(Self, Self) -> Bool
+pub fn BodyRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct CurrentBinding {
+  // private fields
+}
+pub fn CurrentBinding::equal(Self, Self) -> Bool
+pub fn CurrentBinding::excluded(Self) -> ReadOnlyArray[WorkspacePath]
+pub fn CurrentBinding::last(Self) -> ResourceBound
+pub fn CurrentBinding::not_equal(Self, Self) -> Bool
+pub fn CurrentBinding::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DetachedResource {
+  // private fields
+}
+pub fn DetachedResource::candidates(Self) -> ReadOnlyArray[WorkspacePath]
+pub fn DetachedResource::equal(Self, Self) -> Bool
+pub fn DetachedResource::last(Self) -> WorkspacePath?
+pub fn DetachedResource::not_equal(Self, Self) -> Bool
+pub fn DetachedResource::resource(Self) -> ResourceId
+pub fn DetachedResource::threads(Self) -> ReadOnlyArray[Thread]
+pub fn DetachedResource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DocumentNotes {
+  // private fields
+}
+pub fn DocumentNotes::equal(Self, Self) -> Bool
+pub fn DocumentNotes::not_equal(Self, Self) -> Bool
+pub fn DocumentNotes::path(Self) -> WorkspacePath
+pub fn DocumentNotes::resources(Self) -> ReadOnlyArray[ResourceId]
+pub fn DocumentNotes::threads(Self) -> ReadOnlyArray[Thread]
+pub fn DocumentNotes::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Envelope {
+  // private fields
+}
+pub fn Envelope::Envelope(event~ : EventId, at~ : Timestamp, by~ : Actor) -> Self
+pub fn Envelope::at(Self) -> Timestamp
+pub fn Envelope::by(Self) -> Actor
+pub fn Envelope::compare(Self, Self) -> Int32
+pub fn Envelope::equal(Self, Self) -> Bool
+pub fn Envelope::event(Self) -> EventId
+pub fn Envelope::hash_combine(Self, Hasher) -> Unit
+pub fn Envelope::not_equal(Self, Self) -> Bool
+pub fn Envelope::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EventId {
+  // private fields
+}
+pub fn EventId::EventId(String) -> Self raise IdError
+pub fn EventId::compare(Self, Self) -> Int32
+pub fn EventId::equal(Self, Self) -> Bool
+pub fn EventId::hash_combine(Self, Hasher) -> Unit
+pub fn EventId::not_equal(Self, Self) -> Bool
+pub fn EventId::of_ulid(Ulid) -> Self
+pub fn EventId::to_repr(Self) -> @debug.Repr
+pub fn EventId::to_text(Self) -> String
+pub fn EventId::ulid(Self) -> Ulid
+pub impl Show for EventId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FileState {
+  Present(@text.Fingerprint)
+  TooLarge
+  Unreadable
+  Missing
+}
+pub fn FileState::equal(Self, Self) -> Bool
+pub fn FileState::not_equal(Self, Self) -> Bool
+pub fn FileState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdKind {
+  ResourceKind
+  NoteKind
+  EventKind
+}
+pub fn IdKind::equal(Self, Self) -> Bool
+pub fn IdKind::not_equal(Self, Self) -> Bool
+pub fn IdKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdRule {
+  WrongPrefix
+  InvalidUlid(UlidRule)
+}
+pub fn IdRule::equal(Self, Self) -> Bool
+pub fn IdRule::not_equal(Self, Self) -> Bool
+pub fn IdRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum LineFault {
+  InvalidJson
+  NotAnEvent
+  UnknownEvent(String)
+  NewerVersion(Int32)
+  RuleBroken(String)
+  IncompleteLine
+}
+pub fn LineFault::compare(Self, Self) -> Int32
+pub fn LineFault::equal(Self, Self) -> Bool
+pub fn LineFault::hash_combine(Self, Hasher) -> Unit
+pub fn LineFault::not_equal(Self, Self) -> Bool
+pub fn LineFault::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Location {
+  InWorkspace(WorkspacePath)
+}
+pub fn Location::compare(Self, Self) -> Int32
+pub fn Location::equal(Self, Self) -> Bool
+pub fn Location::hash_combine(Self, Hasher) -> Unit
+pub fn Location::not_equal(Self, Self) -> Bool
+pub fn Location::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum LogKind {
+  NoteLog
+  BindingLog
+}
+pub fn LogKind::compare(Self, Self) -> Int32
+pub fn LogKind::equal(Self, Self) -> Bool
+pub fn LogKind::hash_combine(Self, Hasher) -> Unit
+pub fn LogKind::not_equal(Self, Self) -> Bool
+pub fn LogKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LogRead[E] {
+  // private fields
+}
+pub fn[E] LogRead::LogRead(events~ : ArrayView[E], problems? : ArrayView[Problem], largest_id? : Ulid) -> Self[E]
+pub fn[E] LogRead::events(Self[E]) -> ReadOnlyArray[E]
+pub fn[E] LogRead::largest_id(Self[E]) -> Ulid?
+pub fn[E] LogRead::problems(Self[E]) -> ReadOnlyArray[Problem]
+
+#derive(Eq, @debug.Debug)
+pub struct MergedLog {
+  // private fields
+}
+pub fn MergedLog::empty() -> Self
+pub fn MergedLog::equal(Self, Self) -> Bool
+pub fn MergedLog::events(Self) -> ReadOnlyArray[StoredEvent]
+pub fn MergedLog::merge(Self, Self) -> Self
+pub fn MergedLog::not_equal(Self, Self) -> Bool
+pub fn MergedLog::note_events(Self) -> Array[NoteEvent]
+pub fn MergedLog::of_failed_store(StoreId, String) -> Self
+pub fn MergedLog::of_store(StoreId, LogRead[NoteEvent]) -> Self
+pub fn MergedLog::problems(Self) -> ReadOnlyArray[Problem]
+pub fn MergedLog::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Note {
+  // private fields
+}
+pub fn Note::Note(id~ : NoteId, target~ : NoteTarget, body~ : NoteBody) -> Self
+pub fn Note::body(Self) -> NoteBody
+pub fn Note::compare(Self, Self) -> Int32
+pub fn Note::equal(Self, Self) -> Bool
+pub fn Note::hash_combine(Self, Hasher) -> Unit
+pub fn Note::id(Self) -> NoteId
+pub fn Note::not_equal(Self, Self) -> Bool
+pub fn Note::target(Self) -> NoteTarget
+pub fn Note::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct NoteBody {
+  // private fields
+}
+pub fn NoteBody::NoteBody(String) -> Self raise BodyError
+pub fn NoteBody::compare(Self, Self) -> Int32
+pub fn NoteBody::equal(Self, Self) -> Bool
+pub fn NoteBody::hash_combine(Self, Hasher) -> Unit
+pub fn NoteBody::not_equal(Self, Self) -> Bool
+pub fn NoteBody::to_repr(Self) -> @debug.Repr
+pub fn NoteBody::to_text(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum NoteEvent {
+  NoteAdded(Envelope, Note)
+  ThreadStateSet(Envelope, thread~ : NoteId, state~ : ThreadState)
+}
+pub fn NoteEvent::compare(Self, Self) -> Int32
+pub fn NoteEvent::envelope(Self) -> Envelope
+pub fn NoteEvent::equal(Self, Self) -> Bool
+pub fn NoteEvent::event_id(Self) -> EventId
+pub fn NoteEvent::hash_combine(Self, Hasher) -> Unit
+pub fn NoteEvent::not_equal(Self, Self) -> Bool
+pub fn NoteEvent::to_json(Self) -> @json.Json
+pub fn NoteEvent::to_line(Self) -> String
+pub fn NoteEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct NoteId {
+  // private fields
+}
+pub fn NoteId::NoteId(String) -> Self raise IdError
+pub fn NoteId::compare(Self, Self) -> Int32
+pub fn NoteId::equal(Self, Self) -> Bool
+pub fn NoteId::hash_combine(Self, Hasher) -> Unit
+pub fn NoteId::not_equal(Self, Self) -> Bool
+pub fn NoteId::of_ulid(Ulid) -> Self
+pub fn NoteId::to_repr(Self) -> @debug.Repr
+pub fn NoteId::to_text(Self) -> String
+pub fn NoteId::ulid(Self) -> Ulid
+pub impl Show for NoteId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum NoteTarget {
+  OnResource(ResourceId)
+  OnRange(source~ : ResourceId, selectors~ : @text.RangeSelectors)
+  OnNote(NoteId)
+}
+pub fn NoteTarget::compare(Self, Self) -> Int32
+pub fn NoteTarget::equal(Self, Self) -> Bool
+pub fn NoteTarget::hash_combine(Self, Hasher) -> Unit
+pub fn NoteTarget::not_equal(Self, Self) -> Bool
+pub fn NoteTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PathRule {
+  EmptyPath
+  EmptySegment
+  DotSegment
+  InvalidCharacter
+}
+pub fn PathRule::equal(Self, Self) -> Bool
+pub fn PathRule::not_equal(Self, Self) -> Bool
+pub fn PathRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PendingBinding {
+  resource : ResourceId
+  path : WorkspacePath
+  fingerprint : @text.Fingerprint
+}
+pub fn PendingBinding::equal(Self, Self) -> Bool
+pub fn PendingBinding::not_equal(Self, Self) -> Bool
+pub fn PendingBinding::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Problem {
+  UnreadableLine(log~ : LogKind, line~ : Int32, fault~ : LineFault)
+  ConflictingEvent(event~ : EventId)
+  DuplicateNote(note~ : NoteId, event~ : EventId)
+  ReplyWithoutThread(note~ : NoteId)
+  StateOfNonRoot(event~ : EventId, thread~ : NoteId)
+  StoreFailed(store~ : StoreId, message~ : String)
+  DocumentTooLarge(resource~ : ResourceId, path~ : WorkspacePath)
+  DocumentUnreadable(resource~ : ResourceId, path~ : WorkspacePath)
+  SearchIncomplete(resource~ : ResourceId)
+  ResourceWithoutBinding(resource~ : ResourceId)
+}
+pub fn Problem::compare(Self, Self) -> Int32
+pub fn Problem::equal(Self, Self) -> Bool
+pub fn Problem::hash_combine(Self, Hasher) -> Unit
+pub fn Problem::message(Self) -> String
+pub fn Problem::not_equal(Self, Self) -> Bool
+pub fn Problem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RandomBits {
+  // private fields
+}
+pub fn RandomBits::equal(Self, Self) -> Bool
+pub fn RandomBits::not_equal(Self, Self) -> Bool
+pub fn RandomBits::of_bytes(BytesView) -> Self
+pub fn RandomBits::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Resolution {
+  Bound(path~ : WorkspacePath, fingerprint~ : @text.Fingerprint, pending~ : Bool)
+  Detached(last~ : WorkspacePath?, candidates~ : ReadOnlyArray[WorkspacePath])
+}
+pub fn Resolution::equal(Self, Self) -> Bool
+pub fn Resolution::not_equal(Self, Self) -> Bool
+pub fn Resolution::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Resolutions {
+  // private fields
+}
+pub fn Resolutions::equal(Self, Self) -> Bool
+pub fn Resolutions::get(Self, ResourceId) -> Resolution?
+pub fn Resolutions::not_equal(Self, Self) -> Bool
+pub fn Resolutions::problems(Self) -> ReadOnlyArray[Problem]
+pub fn Resolutions::resolutions(Self) -> Map[ResourceId, Resolution]
+pub fn Resolutions::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ResourceBound {
+  // private fields
+}
+pub fn ResourceBound::ResourceBound(envelope~ : Envelope, resource~ : ResourceId, location~ : Location, fingerprint~ : @text.Fingerprint, excluded? : ArrayView[WorkspacePath]) -> Self
+pub fn ResourceBound::compare(Self, Self) -> Int32
+pub fn ResourceBound::envelope(Self) -> Envelope
+pub fn ResourceBound::equal(Self, Self) -> Bool
+pub fn ResourceBound::event_id(Self) -> EventId
+pub fn ResourceBound::excluded(Self) -> ReadOnlyArray[WorkspacePath]
+pub fn ResourceBound::fingerprint(Self) -> @text.Fingerprint
+pub fn ResourceBound::hash_combine(Self, Hasher) -> Unit
+pub fn ResourceBound::location(Self) -> Location
+pub fn ResourceBound::not_equal(Self, Self) -> Bool
+pub fn ResourceBound::path(Self) -> WorkspacePath
+pub fn ResourceBound::resource(Self) -> ResourceId
+pub fn ResourceBound::to_json(Self) -> @json.Json
+pub fn ResourceBound::to_line(Self) -> String
+pub fn ResourceBound::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ResourceId {
+  // private fields
+}
+pub fn ResourceId::ResourceId(String) -> Self raise IdError
+pub fn ResourceId::compare(Self, Self) -> Int32
+pub fn ResourceId::equal(Self, Self) -> Bool
+pub fn ResourceId::hash_combine(Self, Hasher) -> Unit
+pub fn ResourceId::not_equal(Self, Self) -> Bool
+pub fn ResourceId::of_ulid(Ulid) -> Self
+pub fn ResourceId::to_repr(Self) -> @debug.Repr
+pub fn ResourceId::to_text(Self) -> String
+pub fn ResourceId::ulid(Self) -> Ulid
+pub impl Show for ResourceId
+
+#derive(Eq, @debug.Debug)
+pub struct SearchResult {
+  // private fields
+}
+pub fn SearchResult::SearchResult(ArrayView[(WorkspacePath, @text.Fingerprint)], complete~ : Bool) -> Self
+pub fn SearchResult::equal(Self, Self) -> Bool
+pub fn SearchResult::not_equal(Self, Self) -> Bool
+pub fn SearchResult::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct StoreId {
+  // private fields
+}
+pub fn StoreId::StoreId(String) -> Self raise StoreIdError
+pub fn StoreId::compare(Self, Self) -> Int32
+pub fn StoreId::equal(Self, Self) -> Bool
+pub fn StoreId::hash_combine(Self, Hasher) -> Unit
+pub fn StoreId::not_equal(Self, Self) -> Bool
+pub fn StoreId::to_repr(Self) -> @debug.Repr
+pub fn StoreId::to_text(Self) -> String
+pub fn StoreId::workspace() -> Self
+pub impl Compare for StoreId
+pub impl Show for StoreId
+
+#derive(Eq, @debug.Debug)
+pub struct StoreRegistry {
+  // private fields
+}
+pub fn StoreRegistry::StoreRegistry(ArrayView[(StoreId, Bool)], default_store~ : StoreId) -> Self raise RegistryError
+pub fn StoreRegistry::default_store(Self) -> StoreId
+pub fn StoreRegistry::equal(Self, Self) -> Bool
+pub fn StoreRegistry::is_writable(Self, StoreId) -> Bool
+pub fn StoreRegistry::not_equal(Self, Self) -> Bool
+pub fn StoreRegistry::stores(Self) -> ReadOnlyArray[(StoreId, Bool)]
+pub fn StoreRegistry::to_repr(Self) -> @debug.Repr
+pub fn StoreRegistry::workspace_only() -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct StoredEvent {
+  // private fields
+}
+pub fn StoredEvent::compare(Self, Self) -> Int32
+pub fn StoredEvent::equal(Self, Self) -> Bool
+pub fn StoredEvent::event(Self) -> NoteEvent
+pub fn StoredEvent::hash_combine(Self, Hasher) -> Unit
+pub fn StoredEvent::not_equal(Self, Self) -> Bool
+pub fn StoredEvent::store(Self) -> StoreId
+pub fn StoredEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Thread {
+  // private fields
+}
+pub fn Thread::compare(Self, Self) -> Int32
+pub fn Thread::equal(Self, Self) -> Bool
+pub fn Thread::hash_combine(Self, Hasher) -> Unit
+pub fn Thread::id(Self) -> NoteId
+pub fn Thread::not_equal(Self, Self) -> Bool
+pub fn Thread::range(Self) -> @text.RangeSelectors?
+pub fn Thread::replies(Self) -> ReadOnlyArray[ThreadNote]
+pub fn Thread::resource(Self) -> ResourceId
+pub fn Thread::root(Self) -> ThreadNote
+pub fn Thread::state(Self) -> ThreadState
+pub fn Thread::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ThreadNote {
+  // private fields
+}
+pub fn ThreadNote::compare(Self, Self) -> Int32
+pub fn ThreadNote::envelope(Self) -> Envelope
+pub fn ThreadNote::equal(Self, Self) -> Bool
+pub fn ThreadNote::hash_combine(Self, Hasher) -> Unit
+pub fn ThreadNote::not_equal(Self, Self) -> Bool
+pub fn ThreadNote::note(Self) -> Note
+pub fn ThreadNote::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ThreadState {
+  Open
+  Resolved
+}
+pub fn ThreadState::compare(Self, Self) -> Int32
+pub fn ThreadState::equal(Self, Self) -> Bool
+pub fn ThreadState::hash_combine(Self, Hasher) -> Unit
+pub fn ThreadState::not_equal(Self, Self) -> Bool
+pub fn ThreadState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Threads {
+  // private fields
+}
+pub fn Threads::equal(Self, Self) -> Bool
+pub fn Threads::not_equal(Self, Self) -> Bool
+pub fn Threads::problems(Self) -> ReadOnlyArray[Problem]
+pub fn Threads::threads(Self) -> ReadOnlyArray[Thread]
+pub fn Threads::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Timestamp {
+  // private fields
+}
+pub fn Timestamp::Timestamp(String) -> Self raise TimestampError
+pub fn Timestamp::compare(Self, Self) -> Int32
+pub fn Timestamp::equal(Self, Self) -> Bool
+pub fn Timestamp::hash_combine(Self, Hasher) -> Unit
+pub fn Timestamp::not_equal(Self, Self) -> Bool
+pub fn Timestamp::of_unix_ms(Int64) -> Self raise TimestampError
+pub fn Timestamp::to_repr(Self) -> @debug.Repr
+pub fn Timestamp::to_text(Self) -> String
+pub fn Timestamp::unix_ms(Self) -> Int64
+pub fn Timestamp::utc_day(Self) -> Int64
+pub impl Show for Timestamp
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Ulid {
+  // private fields
+}
+pub fn Ulid::compare(Self, Self) -> Int32
+pub fn Ulid::equal(Self, Self) -> Bool
+pub fn Ulid::hash_combine(Self, Hasher) -> Unit
+pub fn Ulid::not_equal(Self, Self) -> Bool
+pub fn Ulid::time(Self) -> Int64
+pub fn Ulid::to_repr(Self) -> @debug.Repr
+pub fn Ulid::to_text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UlidRule {
+  WrongLength
+  InvalidCharacter
+  TooLarge
+}
+pub fn UlidRule::equal(Self, Self) -> Bool
+pub fn UlidRule::not_equal(Self, Self) -> Bool
+pub fn UlidRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct WorkspacePath {
+  // private fields
+}
+pub fn WorkspacePath::WorkspacePath(String) -> Self raise PathError
+pub fn WorkspacePath::compare(Self, Self) -> Int32
+pub fn WorkspacePath::equal(Self, Self) -> Bool
+pub fn WorkspacePath::extension(Self) -> String
+pub fn WorkspacePath::extension_key(Self) -> String
+pub fn WorkspacePath::hash_combine(Self, Hasher) -> Unit
+pub fn WorkspacePath::join(Self, String) -> Self raise PathError
+pub fn WorkspacePath::not_equal(Self, Self) -> Bool
+pub fn WorkspacePath::segments(Self) -> Array[String]
+pub fn WorkspacePath::to_repr(Self) -> @debug.Repr
+pub fn WorkspacePath::to_text(Self) -> String
+pub impl Compare for WorkspacePath
+pub impl Show for WorkspacePath
+
+#derive(Eq, @debug.Debug)
+pub struct WorkspaceView {
+  // private fields
+}
+pub fn WorkspaceView::detached(Self) -> ReadOnlyArray[DetachedResource]
+pub fn WorkspaceView::documents(Self) -> ReadOnlyArray[DocumentNotes]
+pub fn WorkspaceView::equal(Self, Self) -> Bool
+pub fn WorkspaceView::not_equal(Self, Self) -> Bool
+pub fn WorkspaceView::problems(Self) -> ReadOnlyArray[Problem]
+pub fn WorkspaceView::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits
+pub(open) trait Relocator {
+  fn folders_to_list(Self, WorkspacePath) -> Array[WorkspacePath]
+  fn relocate(Self, WorkspacePath, Timestamp, Map[WorkspacePath, ReadOnlyArray[String]]) -> Array[WorkspacePath]
+}

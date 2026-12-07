@@ -966,13 +966,14 @@ fn kb_workbench(
         ),
       ])
     KbSource =>
-      code_viewer(
+      source_view(
         doc.source_lines.iter().join("\n"),
         lang=Markdown,
         label="Line-numbered knowledge base source",
         copy_id="mc-copy-kb-source",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
+        model,
         emit,
         fill=true,
       )

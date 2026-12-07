@@ -197,6 +197,45 @@ pub let save_workspace_workflow : @proton_contract.Command[
 ] = @proton_contract.command("save_workspace_workflow")
 
 ///|
+/// Lists the notes of one peer workspace: the documents with their threads, the
+/// detached resources, and the problems. It writes nothing.
+pub let list_workspace_notes : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceNotes,
+] = @proton_contract.command("list_workspace_notes")
+
+///|
+/// Gives the text of one document of a peer workspace and the fingerprint of
+/// that text. It writes nothing.
+pub let read_document_text : @proton_contract.Command[
+  ReadDocumentText,
+  DocumentText,
+] = @proton_contract.command("read_document_text")
+
+///|
+/// Adds a note on a document, on a range of its text or as a reply, and returns
+/// the refreshed `WorkspaceNotes`.
+pub let add_note : @proton_contract.Command[AddNote, WorkspaceNotes] = @proton_contract.command(
+  "add_note",
+)
+
+///|
+/// Resolves a thread or opens it again, and returns the refreshed
+/// `WorkspaceNotes`.
+pub let set_thread_state : @proton_contract.Command[
+  SetThreadState,
+  WorkspaceNotes,
+] = @proton_contract.command("set_thread_state")
+
+///|
+/// Puts a detached resource on a file of the workspace, and returns the
+/// refreshed `WorkspaceNotes`.
+pub let attach_resource : @proton_contract.Command[
+  AttachResource,
+  WorkspaceNotes,
+] = @proton_contract.command("attach_resource")
+
+///|
 /// Creates a new Git worktree workspace for a project.
 pub let create_workspace : @proton_contract.Command[
   CreateWorkspace,
@@ -348,6 +387,11 @@ pub let server_commands : ReadOnlyArray[String] = [
   add_dictionary_concept.name(),
   evaluate_workspace_sdlc.name(),
   save_workspace_workflow.name(),
+  list_workspace_notes.name(),
+  read_document_text.name(),
+  add_note.name(),
+  set_thread_state.name(),
+  attach_resource.name(),
   create_workspace.name(),
   rename_workspace.name(),
   reset_workspace.name(),

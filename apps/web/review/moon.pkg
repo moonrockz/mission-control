@@ -8,6 +8,7 @@ import {
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/state",
   "moonrockz/mission-control-web/ui",
+  "moonrockz/resource/text",
 }
 
 // `apps/web/moon.mod` restricts the web UI module to JavaScript.

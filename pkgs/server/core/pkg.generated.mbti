@@ -7,6 +7,7 @@ import {
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-config",
+  "moonrockz/resource",
 }
 
 // Values
@@ -68,9 +69,13 @@ pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> 
 
 pub fn is_diagnostic_self_traffic(String) -> Bool
 
+pub fn is_skipped_folder(String) -> Bool
+
 pub fn is_workspace_mount_key(String) -> Bool
 
 pub fn isolated_git_settings() -> ReadOnlyArray[GitSetting]
+
+pub let jsonl_attributes_line : String
 
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
@@ -85,6 +90,8 @@ pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : St
 pub fn mount_refusal_summary(@app.MountRefusalReason) -> String
 
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
+
+pub fn notes_actor(FolderPath) -> Inquiry[@resource.Actor]
 
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
 
@@ -121,6 +128,8 @@ pub fn upsert_ui_nav_panel_toml(String, @app.NavPanelPlacement) -> String
 pub fn upsert_ui_panels_toml(String, @app.PanelDockConfig) -> String
 
 pub fn validate_config_file_content(FolderPath, String) -> Unit raise ConfigFileSyntaxError
+
+pub fn with_jsonl_attributes(String) -> String?
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -950,6 +959,12 @@ pub fn OkfScanStrategy::OkfScanStrategy() -> Self
 pub fn OkfScanStrategy::discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
 pub fn OkfScanStrategy::id(Self) -> @app.StrategyId
 pub impl BundleDiscoveryStrategy for OkfScanStrategy
+
+pub struct OpenSpecArchive {
+  // private fields
+}
+pub fn OpenSpecArchive::OpenSpecArchive() -> Self
+pub impl @resource.Relocator for OpenSpecArchive
 
 pub struct OpenSpecIntentAdapter {
 }

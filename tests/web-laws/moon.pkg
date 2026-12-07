@@ -8,6 +8,8 @@ import {
   "moonrockz/mission-control-web/reconnect",
   "moonrockz/mission-control-web/state",
   "moonrockz/mission-control-web/theme",
+  "moonrockz/mission-control-web/ui",
+  "moonrockz/resource/text",
 } for "wbtest"
 
 // `apps/web/moon.mod` restricts the web UI module to JavaScript.

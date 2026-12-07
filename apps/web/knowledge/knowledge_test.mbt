@@ -509,6 +509,48 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_true(rev_html.contains("#finance"))
   assert_true(rev_html.contains("Incoming Backlinks (1)"))
   assert_true(rev_html.contains("Stale after 2026-12-31"))
+  // The Notes section ends the Links panel of a document of the workspace.
+  // A path link of the Notes surface opens the document in Knowledge.
+  let (shown, _) = @state.step(model2, LiveKbDocOpened(rev_id))
+  assert_eq(shown.perspective, Knowledge)
+  assert_true(
+    whole_html(@knowledge.view(shown, @state.MockupWorkspace::seed(), emit)).contains(
+      "Loading notes…",
+    ),
+  )
+  let notes : @app.WorkspaceNotes = {
+    workspace: w1.id,
+    documents: [
+      {
+        path: "kb/acme/metrics/revenue.md",
+        threads: [
+          {
+            state: Open,
+            range: None,
+            root: {
+              id: @app.NoteId("urn:mc:note:00000000000000000000000001"),
+              by: "human:ana@example.org",
+              at: "2026-12-06T14:03:11.250Z",
+              text: "Which currency?",
+            },
+            replies: [],
+          },
+        ],
+      },
+    ],
+    detached: [],
+    problems: [],
+  }
+  let (noted, _) = @state.step(shown, NotesListed(w1.id, notes))
+  guard @knowledge.view(noted, @state.MockupWorkspace::seed(), emit).inspector
+    is Some(noted_links) else {
+    fail("the reader has no inspector panel")
+  }
+  let links_html = @html.div(noted_links.content).render_to_string()
+  assert_true(links_html.contains("Which currency?"))
+  assert_true(links_html.contains("All notes in Review (1 thread)"))
+  let notes_at = links_html.find("mc-notes-title").unwrap()
+  assert_true(links_html.find("Incoming Backlinks").unwrap() < notes_at)
 
   let (model3, _) = @state.step(model2, KbReadModeChosen(KbSource))
   let src_html = whole_html(

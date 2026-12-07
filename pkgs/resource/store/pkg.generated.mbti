@@ -1,0 +1,51 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/resource/store"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/resource",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror StoreError {
+  ReadOnly(store~ : @resource.StoreId)
+  StoreFailed(message~ : String)
+}
+pub fn StoreError::equal(Self, Self) -> Bool
+pub fn StoreError::not_equal(Self, Self) -> Bool
+pub fn StoreError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+pub struct MemoryBindingLog {
+  // private fields
+}
+pub fn MemoryBindingLog::MemoryBindingLog() -> Self
+pub fn MemoryBindingLog::append_now(Self, ReadOnlyArray[@resource.ResourceBound]) -> Unit
+pub fn MemoryBindingLog::read_now(Self) -> @resource.LogRead[@resource.ResourceBound]
+pub impl BindingLog for MemoryBindingLog
+
+pub struct MemoryNoteStore {
+  // private fields
+}
+pub fn MemoryNoteStore::MemoryNoteStore(@resource.StoreId, writable? : Bool) -> Self
+pub fn MemoryNoteStore::append_now(Self, ReadOnlyArray[@resource.NoteEvent]) -> Unit raise StoreError
+pub fn MemoryNoteStore::read_now(Self) -> @resource.LogRead[@resource.NoteEvent]
+pub impl NoteStore for MemoryNoteStore
+
+// Type aliases
+
+// Traits
+pub(open) trait BindingLog {
+  async fn read(Self) -> @resource.LogRead[@resource.ResourceBound] raise StoreError
+  async fn append(Self, ReadOnlyArray[@resource.ResourceBound]) -> Unit raise StoreError
+}
+
+pub(open) trait NoteStore {
+  fn id(Self) -> @resource.StoreId
+  fn writable(Self) -> Bool
+  async fn read(Self) -> @resource.LogRead[@resource.NoteEvent] raise StoreError
+  async fn append(Self, ReadOnlyArray[@resource.NoteEvent]) -> Unit raise StoreError
+}

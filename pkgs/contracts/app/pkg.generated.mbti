@@ -11,11 +11,15 @@ import {
 // Values
 pub let add_dictionary_concept : @proton_contract.Command[AddDictionaryConcept, WorkspaceDictionary]
 
+pub let add_note : @proton_contract.Command[AddNote, WorkspaceNotes]
+
 pub let add_project : @proton_contract.Command[AddProject, AddedProject]
 
 pub let app_info : @proton_contract.Command[@proton_contract.EmptyRequest, AppInfo]
 
 pub let app_stopping : @proton_contract.Event[Stopping]
+
+pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceNotes]
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
@@ -47,6 +51,8 @@ pub let list_workspace_intent : @proton_contract.Command[WorkspaceRef, Workspace
 
 pub let list_workspace_knowledge : @proton_contract.Command[WorkspaceRef, WorkspaceKnowledge]
 
+pub let list_workspace_notes : @proton_contract.Command[WorkspaceRef, WorkspaceNotes]
+
 pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
 
 pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
@@ -61,6 +67,8 @@ pub let project_shown : @proton_contract.Event[ShownProject]
 
 pub let projects_changed : @proton_contract.Event[Array[Project]]
 
+pub let read_document_text : @proton_contract.Command[ReadDocumentText, DocumentText]
+
 pub let remove_project : @proton_contract.Command[ProjectId, Project]
 
 pub let rename_workspace : @proton_contract.Command[RenameWorkspace, WorkspaceMutation]
@@ -74,6 +82,8 @@ pub let save_ui_config : @proton_contract.Command[SaveUiConfigRequest, Workspace
 pub let save_workspace_workflow : @proton_contract.Command[SaveWorkspaceWorkflow, WorkspaceSdlc]
 
 pub let server_commands : ReadOnlyArray[String]
+
+pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceNotes]
 
 pub let show_project : @proton_contract.Command[ShownProject, Project]
 
@@ -181,6 +191,16 @@ pub fn MountKindError::to_json(Self) -> @json.Json
 pub fn MountKindError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror NoteIdError {
+  InvalidNoteId(text~ : String, rule~ : UrnRule)
+}
+pub fn NoteIdError::equal(Self, Self) -> Bool
+pub fn NoteIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn NoteIdError::not_equal(Self, Self) -> Bool
+pub fn NoteIdError::to_json(Self) -> @json.Json
+pub fn NoteIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror ProjectCaptionError {
   InvalidProjectCaption(text~ : String, rule~ : SingleLineRule)
 }
@@ -209,6 +229,16 @@ pub fn ProjectTitleError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn ProjectTitleError::not_equal(Self, Self) -> Bool
 pub fn ProjectTitleError::to_json(Self) -> @json.Json
 pub fn ProjectTitleError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror ResourceIdError {
+  InvalidResourceId(text~ : String, rule~ : UrnRule)
+}
+pub fn ResourceIdError::equal(Self, Self) -> Bool
+pub fn ResourceIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ResourceIdError::not_equal(Self, Self) -> Bool
+pub fn ResourceIdError::to_json(Self) -> @json.Json
+pub fn ResourceIdError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror RevisionIdError {
@@ -363,6 +393,18 @@ pub fn AddDictionaryConcept::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for AddDictionaryConcept
 pub impl @json.ToJson for AddDictionaryConcept
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AddNote {
+  workspace : WorkspaceRef
+  target : NoteTarget
+  text : String
+}
+pub fn AddNote::equal(Self, Self) -> Bool
+pub fn AddNote::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AddNote::not_equal(Self, Self) -> Bool
+pub fn AddNote::to_json(Self) -> @json.Json
+pub fn AddNote::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct AddProject {
   path : String
@@ -424,6 +466,18 @@ pub fn AppInfo::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.J
 pub fn AppInfo::not_equal(Self, Self) -> Bool
 pub fn AppInfo::to_json(Self) -> @json.Json
 pub fn AppInfo::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AttachResource {
+  workspace : WorkspaceRef
+  resource : ResourceId
+  path : String
+}
+pub fn AttachResource::equal(Self, Self) -> Bool
+pub fn AttachResource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AttachResource::not_equal(Self, Self) -> Bool
+pub fn AttachResource::to_json(Self) -> @json.Json
+pub fn AttachResource::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type BackendId
@@ -854,6 +908,17 @@ pub fn DockSlot::wire_name(Self) -> String
 pub impl @json.FromJson for DockSlot
 pub impl @json.ToJson for DockSlot
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DocumentText {
+  text : String
+  fingerprint : String
+}
+pub fn DocumentText::equal(Self, Self) -> Bool
+pub fn DocumentText::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DocumentText::not_equal(Self, Self) -> Bool
+pub fn DocumentText::to_json(Self) -> @json.Json
+pub fn DocumentText::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum FolderState {
   Present
@@ -1097,6 +1162,41 @@ pub fn NavPanelPlacement::wire_name(Self) -> String
 pub impl @json.FromJson for NavPanelPlacement
 pub impl @json.ToJson for NavPanelPlacement
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+type NoteId
+pub fn NoteId::NoteId(String) -> Self raise NoteIdError
+pub fn NoteId::compare(Self, Self) -> Int32
+pub fn NoteId::equal(Self, Self) -> Bool
+pub fn NoteId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn NoteId::hash(Self) -> Int32
+pub fn NoteId::hash_combine(Self, Hasher) -> Unit
+pub fn NoteId::not_equal(Self, Self) -> Bool
+pub fn NoteId::op_ge(Self, Self) -> Bool
+pub fn NoteId::op_gt(Self, Self) -> Bool
+pub fn NoteId::op_le(Self, Self) -> Bool
+pub fn NoteId::op_lt(Self, Self) -> Bool
+pub fn NoteId::output(Self, &Logger) -> Unit
+pub fn NoteId::to_json(Self) -> @json.Json
+pub fn NoteId::to_repr(Self) -> @debug.Repr
+pub fn NoteId::to_string(Self) -> String
+pub impl Show for NoteId
+pub impl @json.FromJson for NoteId
+pub impl @json.ToJson for NoteId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NoteTarget {
+  Document(path~ : String)
+  Range(path~ : String, start~ : Int32, end~ : Int32, exact~ : String)
+  Reply(note~ : NoteId)
+}
+pub fn NoteTarget::equal(Self, Self) -> Bool
+pub fn NoteTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn NoteTarget::not_equal(Self, Self) -> Bool
+pub fn NoteTarget::to_json(Self) -> @json.Json
+pub fn NoteTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for NoteTarget
+pub impl @json.ToJson for NoteTarget
+
 #derive(Eq, @debug.Debug)
 pub(all) enum OpenIdRule {
   Length
@@ -1257,6 +1357,17 @@ pub fn ProjectWorkspaces::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProjectWorkspaces
 pub impl @json.ToJson for ProjectWorkspaces
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReadDocumentText {
+  workspace : WorkspaceRef
+  path : String
+}
+pub fn ReadDocumentText::equal(Self, Self) -> Bool
+pub fn ReadDocumentText::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReadDocumentText::not_equal(Self, Self) -> Bool
+pub fn ReadDocumentText::to_json(Self) -> @json.Json
+pub fn ReadDocumentText::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct RefusedMount {
   id : SourceId
@@ -1347,6 +1458,27 @@ pub impl @json.FromJson for ResolvedMountStatus
 pub impl @json.ToJson for ResolvedMountStatus
 
 #derive(Compare, Eq, Hash, @debug.Debug)
+type ResourceId
+pub fn ResourceId::ResourceId(String) -> Self raise ResourceIdError
+pub fn ResourceId::compare(Self, Self) -> Int32
+pub fn ResourceId::equal(Self, Self) -> Bool
+pub fn ResourceId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ResourceId::hash(Self) -> Int32
+pub fn ResourceId::hash_combine(Self, Hasher) -> Unit
+pub fn ResourceId::not_equal(Self, Self) -> Bool
+pub fn ResourceId::op_ge(Self, Self) -> Bool
+pub fn ResourceId::op_gt(Self, Self) -> Bool
+pub fn ResourceId::op_le(Self, Self) -> Bool
+pub fn ResourceId::op_lt(Self, Self) -> Bool
+pub fn ResourceId::output(Self, &Logger) -> Unit
+pub fn ResourceId::to_json(Self) -> @json.Json
+pub fn ResourceId::to_repr(Self) -> @debug.Repr
+pub fn ResourceId::to_string(Self) -> String
+pub impl Show for ResourceId
+pub impl @json.FromJson for ResourceId
+pub impl @json.ToJson for ResourceId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
 type RevisionId
 pub fn RevisionId::RevisionId(String) -> Self raise RevisionIdError
 pub fn RevisionId::compare(Self, Self) -> Int32
@@ -1434,6 +1566,18 @@ pub fn SaveWorkspaceWorkflow::from_json(@json.Json, @json.DecodeContext) -> Self
 pub fn SaveWorkspaceWorkflow::not_equal(Self, Self) -> Bool
 pub fn SaveWorkspaceWorkflow::to_json(Self) -> @json.Json
 pub fn SaveWorkspaceWorkflow::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SetThreadState {
+  workspace : WorkspaceRef
+  thread : NoteId
+  state : ThreadState
+}
+pub fn SetThreadState::equal(Self, Self) -> Bool
+pub fn SetThreadState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SetThreadState::not_equal(Self, Self) -> Bool
+pub fn SetThreadState::to_json(Self) -> @json.Json
+pub fn SetThreadState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ShownProject {
@@ -1654,6 +1798,19 @@ pub fn Surface::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Surface
 pub impl @json.ToJson for Surface
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ThreadState {
+  Open
+  Resolved
+}
+pub fn ThreadState::equal(Self, Self) -> Bool
+pub fn ThreadState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ThreadState::not_equal(Self, Self) -> Bool
+pub fn ThreadState::to_json(Self) -> @json.Json
+pub fn ThreadState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ThreadState
+pub impl @json.ToJson for ThreadState
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type TreePath
 pub fn TreePath::TreePath(String) -> Self raise TreePathError
@@ -1869,6 +2026,21 @@ pub fn WireArtifactRole::to_json(Self) -> @json.Json
 pub fn WireArtifactRole::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireArtifactRole
 pub impl @json.ToJson for WireArtifactRole
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireDetachedResource {
+  resource : ResourceId
+  last_path : String?
+  candidates : ReadOnlyArray[String]
+  threads : ReadOnlyArray[WireNoteThread]
+}
+pub fn WireDetachedResource::equal(Self, Self) -> Bool
+pub fn WireDetachedResource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDetachedResource::not_equal(Self, Self) -> Bool
+pub fn WireDetachedResource::to_json(Self) -> @json.Json
+pub fn WireDetachedResource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDetachedResource
+pub impl @json.ToJson for WireDetachedResource
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireDictionaryConcept {
@@ -2127,6 +2299,49 @@ pub fn WireKnowledgeTrustTier::wire_name(Self) -> String
 pub impl @json.FromJson for WireKnowledgeTrustTier
 pub impl @json.ToJson for WireKnowledgeTrustTier
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireNote {
+  id : NoteId
+  by : String
+  at : String
+  text : String
+}
+pub fn WireNote::equal(Self, Self) -> Bool
+pub fn WireNote::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireNote::not_equal(Self, Self) -> Bool
+pub fn WireNote::to_json(Self) -> @json.Json
+pub fn WireNote::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireNoteThread {
+  state : ThreadState
+  range : WireRangeSelectors?
+  root : WireNote
+  replies : ReadOnlyArray[WireNote]
+}
+pub fn WireNoteThread::equal(Self, Self) -> Bool
+pub fn WireNoteThread::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireNoteThread::id(Self) -> NoteId
+pub fn WireNoteThread::not_equal(Self, Self) -> Bool
+pub fn WireNoteThread::notes(Self) -> ReadOnlyArray[WireNote]
+pub fn WireNoteThread::to_json(Self) -> @json.Json
+pub fn WireNoteThread::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireNoteThread
+pub impl @json.ToJson for WireNoteThread
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireNotedDocument {
+  path : String
+  threads : ReadOnlyArray[WireNoteThread]
+}
+pub fn WireNotedDocument::equal(Self, Self) -> Bool
+pub fn WireNotedDocument::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireNotedDocument::not_equal(Self, Self) -> Bool
+pub fn WireNotedDocument::to_json(Self) -> @json.Json
+pub fn WireNotedDocument::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireNotedDocument
+pub impl @json.ToJson for WireNotedDocument
+
 #derive(Eq, @debug.Debug)
 pub(all) struct WirePacketDocument {
   step : Int32
@@ -2145,6 +2360,20 @@ pub fn WirePacketDocument::to_json(Self) -> @json.Json
 pub fn WirePacketDocument::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WirePacketDocument
 pub impl @json.ToJson for WirePacketDocument
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WireRangeSelectors {
+  exact : String
+  prefix : String
+  suffix : String
+  position : WireTextPosition?
+}
+pub fn WireRangeSelectors::equal(Self, Self) -> Bool
+pub fn WireRangeSelectors::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireRangeSelectors::not_equal(Self, Self) -> Bool
+pub fn WireRangeSelectors::to_json(Self) -> @json.Json
+pub fn WireRangeSelectors::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireRangeSelectors
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireReadingPacket {
@@ -2253,6 +2482,17 @@ pub fn WireTermAuditFinding::from_json(@json.Json, @json.DecodeContext) -> Self 
 pub fn WireTermAuditFinding::not_equal(Self, Self) -> Bool
 pub fn WireTermAuditFinding::to_json(Self) -> @json.Json
 pub fn WireTermAuditFinding::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireTextPosition {
+  start : Int32
+  end : Int32
+}
+pub fn WireTextPosition::equal(Self, Self) -> Bool
+pub fn WireTextPosition::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireTextPosition::not_equal(Self, Self) -> Bool
+pub fn WireTextPosition::to_json(Self) -> @json.Json
+pub fn WireTextPosition::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireWorkflowConfig {
@@ -2400,6 +2640,23 @@ pub fn WorkspaceName::to_string(Self) -> String
 pub impl Show for WorkspaceName
 pub impl @json.FromJson for WorkspaceName
 pub impl @json.ToJson for WorkspaceName
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceNotes {
+  workspace : WorkspaceId
+  documents : ReadOnlyArray[WireNotedDocument]
+  detached : ReadOnlyArray[WireDetachedResource]
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceNotes::equal(Self, Self) -> Bool
+pub fn WorkspaceNotes::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceNotes::not_equal(Self, Self) -> Bool
+pub fn WorkspaceNotes::open_thread_count(Self) -> Int32
+pub fn WorkspaceNotes::threads(Self) -> ReadOnlyArray[WireNoteThread]
+pub fn WorkspaceNotes::to_json(Self) -> @json.Json
+pub fn WorkspaceNotes::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceNotes
+pub impl @json.ToJson for WorkspaceNotes
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WorkspaceRef {

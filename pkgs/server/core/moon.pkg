@@ -4,6 +4,7 @@ import {
   "moonrockz/rdf",
   "moonrockz/rego",
   "moonrockz/rego/value" @rego_value,
+  "moonrockz/resource",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-config" @config,
