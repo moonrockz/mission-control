@@ -31,8 +31,12 @@ fn renamed_note_urn(value : Json) -> Json? {
 /// unchanged: a line in the new format, a damaged line, and a line that the
 /// mapping cannot change without a loss.
 pub fn convert_notes_line(line : String) -> String {
-  // Only a line with one of the old names can change.
-  guard line.contains("NoteAdded") || line.contains(notes_urn_prefix) else {
+  // Only a line with one of the old names can change. A JSON escape can spell
+  // a name with other characters, such as `NoteAdded`, so a line with an
+  // escape is parsed too.
+  guard line.contains("NoteAdded") ||
+    line.contains(notes_urn_prefix) ||
+    line.contains("\\u") else {
     return line
   }
   let json = @json.parse(line[:]) catch { _ => return line }

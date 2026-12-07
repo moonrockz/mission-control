@@ -26,6 +26,33 @@ async fn CommentsPaths::notes_bytes(
 }
 
 ///|
+/// The comment log as strict UTF-8, for the comparison of its lines with the
+/// mapped lines. A lossy text could make a damaged line equal to a valid line
+/// of the old log, and the conversion would then drop the only valid copy.
+/// `notes_label` is the label of the old log.
+async fn CommentsPaths::comments_text_to_compare(
+  self : CommentsPaths,
+  notes_label : String,
+) -> String raise Refusal {
+  let label = self.label(self.comments)
+  let read = read_limited(self.comments.to_string(), log_read_limit) catch {
+    Refusal(_) as refusal => raise refusal
+    error => raise Refusal("Failed reading \{label}: \{reason_of(error)}.")
+  }
+  match read {
+    NoFile => ""
+    OverLimit => raise Refusal(too_large_log_text(label))
+    Content(bytes) =>
+      @utf8.decode(bytes[:]) catch {
+        _ =>
+          raise Refusal(
+            "Refused to convert \{notes_label}: \{label} is not valid UTF-8, so its lines cannot be compared. No file was changed.",
+          )
+      }
+  }
+}
+
+///|
 /// Converts the notes log of v0.9.0 into the comment log. Under the write lock
 /// of the workspace, it checks the kinds of the paths without links, reads the
 /// old log as strict UTF-8, maps each line with `convert_notes_line`, appends
@@ -70,20 +97,17 @@ async fn App::convert_notes(
       )
   }
   let mapped = @core.notes_log_lines(text).map(@resource.convert_notes_line)
-  let existing = match paths.read_log(paths.comments) {
-    NoLog => ""
-    LogOf(text) => text
-    LogTooLarge =>
-      raise Refusal(too_large_log_text(paths.label(paths.comments)))
-  }
+  let existing = paths.comments_text_to_compare(label)
   // `append` refuses a log that would pass the read limit before it changes a
   // file, and adds the line of `.gitattributes` before the lines.
   paths.append(paths.comments, @core.lines_to_append(existing, mapped[:]))
   if before_second_read is Some(step) {
     step()
   }
-  let after = paths.notes_bytes()
-  let changed = after != before
+  // The lines are appended now, so a second read that fails is a change: the
+  // old log stays, and the reply says so.
+  let after : Bytes? = Some(paths.notes_bytes()) catch { Refusal(_) => None }
+  let changed = after != Some(before)
   if !changed {
     @fs.remove(paths.notes.to_string()) catch {
       error =>

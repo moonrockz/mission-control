@@ -391,4 +391,40 @@ async test "convert_notes_log refuses and changes no file" {
     assert_eq(comments.snapshot(), before)
     assert_true(comments.has_notes_log())
   })
+  // A comment log that is not UTF-8: its lines cannot be compared.
+  with_comments(async fn(comments) {
+    comments.with_old_log()
+    @fs.write_file(
+      comments.at(".mission-control/comments.jsonl"),
+      b"{\"CommentAdded\":\xff}\n",
+    )
+    let before = comments.snapshot()
+    assert_true(
+      comments
+      .refusal(@app.convert_notes_log, comments.workspace)
+      .contains("comments.jsonl is not valid UTF-8"),
+    )
+    assert_eq(comments.snapshot(), before)
+    assert_true(comments.has_notes_log())
+  })
+}
+
+///|
+async test "an old log that is too large at the second read is kept, with the converted lines" {
+  with_comments(async fn(comments) {
+    comments.with_old_log()
+    let path = comments.at(".mission-control/notes.jsonl")
+    let reply = comments.app.convert_notes(comments.workspace, before_second_read=async fn() raise Refusal {
+      @fs.write_file(path, "x".repeat(16_777_216 + 1)) catch {
+        error => raise Refusal("test write: \{error}")
+      }
+    })
+    // The reply is not a refusal: the lines were appended, and the old log
+    // stays.
+    assert_true(comments.has_notes_log())
+    assert_true(
+      reply.problems.iter().any(problem => problem.contains("Convert again")),
+    )
+    assert_eq(comments.meta("comments.jsonl"), ana_lines().join("\n") + "\n")
+  })
 }
