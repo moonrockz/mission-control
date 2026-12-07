@@ -6,6 +6,17 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.9.0] - 2026-12-07
+
+<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+
+### 🚀 Features
+
+- *(web)* Add 4-slot workbench dock, main-canvas config editor, palette prefixes, live KB, and Plan Intents catalog ([#76](https://github.com/moonrockz/mission-control/pull/76)) by @DamianReeves
+- Add notes on workspace documents and text ranges ([#81](https://github.com/moonrockz/mission-control/pull/81)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.8.0...v0.9.0
+
 ## [0.8.0] - 2026-12-06
 
 Mission Control 0.8.0 finds the knowledge bundles of a workspace and reads the
