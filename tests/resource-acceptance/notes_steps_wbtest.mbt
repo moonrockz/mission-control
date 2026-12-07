@@ -1,0 +1,235 @@
+///|
+/// Give the relocator a historical last binding while the server uses its
+/// normal clock to write Ana's note and Ben's reply.
+async fn Workspace::bind_proposal(self : Workspace, at : String) -> Unit {
+  let path = self.proposal()
+  let binding = @resource.ResourceBound(
+    envelope=@resource.Envelope(
+      event=@resource.EventId("urn:mc:event:01jf2m00000000000000000001"),
+      at=@resource.Timestamp(at),
+      by=@resource.Actor("human:ana@example.org"),
+    ),
+    resource=@resource.ResourceId("urn:mc:res:01jf2m00000000000000000000"),
+    location=InWorkspace(@resource.WorkspacePath(path.to_string())),
+    fingerprint=@text.fingerprint(self.read_document(path)),
+  )
+  self.write(@app.TreePath(binding_log), binding.to_line() + "\n")
+}
+
+///|
+async fn Workspace::range_note(
+  self : Workspace,
+  email : String,
+  body : String,
+  sentence : String,
+) -> Unit {
+  self.git(["config", "user.email", email]) |> ignore
+  let path = self.proposal()
+  let text = self.read_document(path)
+  guard text.as_str().find(sentence) is Some(offset) else {
+    fail("The proposal has no sentence \{sentence}")
+  }
+  let start = text.code_point_offset(offset)
+  let end = text.code_point_offset(offset + sentence.length())
+  let notes = self.add_note(
+    Range(path=path.to_string(), start~, end~, exact=sentence),
+    body,
+  )
+  self.original_thread = Some(only_thread(notes).id())
+}
+
+///|
+async fn Workspace::reply_and_resolve(
+  self : Workspace,
+  email : String,
+  body : String,
+) -> Unit {
+  self.git(["config", "user.email", email]) |> ignore
+  guard self.original_thread is Some(thread) else { fail("No range thread") }
+  self.add_note(Reply(note=thread), body) |> ignore
+  self.server.call(@app.set_thread_state, {
+    workspace: self.registered(),
+    thread,
+    state: Resolved,
+  })
+  |> ignore
+}
+
+///|
+async fn Workspace::archive(self : Workspace, folder : @app.TreePath) -> Unit {
+  let proposal = self.root.join_tree(self.proposal())
+  let archive = self.root.join_tree(folder)
+  guard proposal.parent() is Some(change) && archive.parent() is Some(parent) else {
+    fail("Expected folders for the change and the archive")
+  }
+  @fs.mkdir(parent.to_string(), recursive=true, allow_exist=true)
+  @fs.rename(change.to_string(), archive.to_string())
+  self.archived = Some(
+    @app.TreePath("\{folder.to_string()}/\{proposal.name()}"),
+  )
+}
+
+///|
+async fn Workspace::check_anchor(self : Workspace, sentence : String) -> Unit {
+  let thread = only_thread(self.listed())
+  guard thread.range is Some(range) && range.position is Some(position) else {
+    fail("The saved range has no position")
+  }
+  let original = @text.TextRange(start=position.start, end=position.end)
+  let selectors = @text.RangeSelectors(
+    quote=@text.TextQuote(
+      exact=range.exact,
+      prefix=range.prefix,
+      suffix=range.suffix,
+    ),
+    position=original,
+  )
+  let text = self.read_document(self.archived())
+  guard @text.anchor(text, selectors) is Anchored(found) else {
+    fail("The saved range did not anchor in the archived proposal")
+  }
+  let anchored = text.slice(found)
+  @expect.expect_all(s => {
+    s.expect(range.exact).to_equal(sentence)
+    s.expect(anchored).to_equal(sentence)
+    s.expect(found.start() > original.start()).to_equal(true)
+  })
+}
+
+///|
+fn configure_notes_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
+  setup.given1("a proposal at {string}", (path : String) => {
+    world.step(workspace => {
+      let proposal = @app.TreePath(path)
+      workspace.write(proposal, proposal_text)
+      workspace.proposal = Some(proposal)
+    })
+  })
+  setup.given1("the proposal has a binding dated {string}", (at : String) => {
+    world.step(workspace => workspace.bind_proposal(at))
+  })
+  setup.given1("the proposal has a document note {string}", (body : String) => {
+    world.step(workspace => workspace.document_note(body))
+  })
+  setup.when3("{string} notes {string} on the sentence {string}", (
+    email : String,
+    body : String,
+    sentence : String,
+  ) => world.step(workspace => workspace.range_note(email, body, sentence)))
+  setup.when2("{string} replies {string} and resolves the thread", (
+    email : String,
+    body : String,
+  ) => world.step(workspace => workspace.reply_and_resolve(email, body)))
+  setup.when1("the proposal heading changes to {string}", (heading : String) => {
+    world.step(workspace => {
+      let proposal = workspace.proposal()
+      let text = @fs.read_file(workspace.at(proposal)).text()
+      workspace.write(proposal, text.replace(old="# Add thing", new=heading))
+    })
+  })
+  setup.when1("the change folder moves to {string}", (folder : String) => {
+    world.step(workspace => workspace.archive(@app.TreePath(folder)))
+  })
+  setup.when0("a different proposal takes the original path", () => {
+    world.step(workspace => {
+      workspace.write(workspace.proposal(), "# A different change\n")
+    })
+  })
+  setup.when1("the proposal is copied to {string}", (path : String) => {
+    world.step(workspace => {
+      let text = @fs.read_file(workspace.at(workspace.proposal())).text()
+      workspace.write(@app.TreePath(path), text)
+    })
+  })
+  setup.when1("a document note {string} is added", (body : String) => {
+    world.step(workspace => workspace.document_note(body))
+  })
+  setup.when0("the workspace notes are listed", () => {
+    world.step(workspace => {
+      workspace.logs_before_list = Some(workspace.logs())
+      workspace.listed = Some(
+        workspace.server.call(@app.list_workspace_notes, workspace.registered()),
+      )
+    })
+  })
+  setup.then1("the only noted document is {string}", (path : String) => {
+    world.step(workspace => {
+      let notes = workspace.listed()
+      @expect.expect_all(s => {
+        s
+        .expect(notes.documents.iter().map(doc => doc.path).collect())
+        .to_equal([path])
+        s.expect(notes.detached.length()).to_equal(0)
+        s.expect(notes.problems.length()).to_equal(0)
+      })
+    })
+  })
+  setup.then0("the resolved thread keeps Ana's note and Ben's reply", () => {
+    world.step(workspace => {
+      let thread = only_thread(workspace.listed())
+      @expect.expect_all(s => {
+        s.expect(Some(thread.id())).to_equal(workspace.original_thread)
+        s.expect(thread.state).to_equal(Resolved)
+        s.expect(thread.root.by).to_equal("human:ana@example.org")
+        s.expect(thread.root.text).to_equal("Is this floor too strict?")
+        s
+        .expect(
+          thread.replies.iter().map(note => (note.by, note.text)).collect(),
+        )
+        .to_equal([
+          ("human:ben@example.org", "The floor keeps weak proposals out."),
+        ])
+      })
+    })
+  })
+  setup.then1("the saved range locates {string} in the edited document", (
+    sentence : String,
+  ) => world.step(workspace => workspace.check_anchor(sentence)))
+  setup.then0("listing leaves both logs unchanged", () => {
+    world.step(workspace => {
+      let logs = workspace.logs()
+      @expect.expect(Some(logs)).to_equal(workspace.logs_before_list)
+    })
+  })
+  setup.then0("no document has notes", () => {
+    world.step(workspace => {
+      @expect.expect(workspace.listed().documents.length()).to_equal(0)
+    })
+  })
+  setup.then0(
+    "the thread is detached with the old and archived paths as candidates",
+    () => {
+      world.step(workspace => {
+        let notes = workspace.listed()
+        let detached = notes.detached.iter().collect()
+        guard detached is [resource] else {
+          fail("Expected one detached resource")
+        }
+        let prior = workspace.proposal().to_string()
+        let archived = workspace.archived().to_string()
+        let candidates = resource.candidates.iter().collect()
+        @expect.expect_all(s => {
+          s.expect(resource.last_path).to_equal(Some(prior))
+          s.expect(candidates.length()).to_equal(2)
+          s.expect(candidates.contains(prior)).to_equal(true)
+          s.expect(candidates.contains(archived)).to_equal(true)
+          s
+          .expect(
+            resource.threads.iter().map(thread => thread.root.text).collect(),
+          )
+          .to_equal(["On the first change"])
+        })
+      })
+    },
+  )
+  setup.then1("it keeps the note {string}", (body : String) => {
+    world.step(workspace => {
+      @expect.expect(only_thread(workspace.listed()).root.text).to_equal(body)
+    })
+  })
+  setup.then1("the note author is {string}", (author : String) => {
+    world.step(workspace => {
+      @expect.expect(only_thread(workspace.listed()).root.by).to_equal(author)
+    })
+  })
+}
