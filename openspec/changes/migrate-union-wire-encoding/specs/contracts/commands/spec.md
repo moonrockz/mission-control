@@ -21,8 +21,12 @@ WHEN the contracts encode a discriminated union to JSON, the contracts SHALL enc
 - **WHEN** the contracts encode a `WireDictionaryConcept` or `BundleSource` struct with a `kind` field
 - **THEN** the struct keeps its `"kind"` property and encodes the field's enum value in wrapper form
 
+#### Scenario: Contract error union uses wrapper form
+- **WHEN** the contracts encode `UnixMillisError::BelowZero(-1L)` or `WorkspaceSetError::NoWorkspace` as JSON
+- **THEN** the JSON values are `{"BelowZero":"-1"}` and `"NoWorkspace"`
+
 ### Requirement: Legacy union wire encoding refused
-WHEN a contract JSON decoder receives a discriminated union encoded with a legacy discriminator field (`kind`, `state`, or `limit_kind`) or a legacy lower-case or snake-case tag name, the contracts SHALL refuse the value with a JSON decode error.
+WHEN a contract JSON decoder receives a discriminated union encoded with a legacy discriminator field (`kind`, `state`, or `limit_kind`), a legacy lower-case or snake-case tag name, or a derived array tag (`["Ctor", ...]`), the contracts SHALL refuse the value with a JSON decode error.
 
 #### Scenario: Legacy kind-tagged object refused on decode
 - **WHEN** a caller decodes `{"kind":"on_line","line":"main","revision":"<rev>"}` as `Position`
@@ -34,4 +38,8 @@ WHEN a contract JSON decoder receives a discriminated union encoded with a legac
 
 #### Scenario: Legacy lower-case unit enum string refused on decode
 - **WHEN** a caller decodes `"desktop"` as `Surface` or `"present"` as `FolderState`
+- **THEN** decoding fails with a JSON decode error
+
+#### Scenario: Legacy derived array error refused on decode
+- **WHEN** a caller decodes `["BelowZero","-1"]` as `UnixMillisError`
 - **THEN** decoding fails with a JSON decode error

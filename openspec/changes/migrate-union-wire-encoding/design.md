@@ -66,9 +66,9 @@ Counts by package (in-scope codecs planned for migration):
 | Package | Payload enums | Unit-only enums | Derived `suberror`s | Total types |
 | --- | ---: | ---: | ---: | ---: |
 | `pkgs/contracts` | 0 | 1 | 0 | 1 |
-| `pkgs/contracts/app` | 19 | 28 | 18 (1 on wire + 17 error types) | 65 |
+| `pkgs/contracts/app` | 19 | 28 | 18 | 65 |
 | `apps/cli/output` | 3 record schemas bumped (`workspace`, `workspace.source`, `workspace.source.problem`) | 1 record schema bumped (`project`) | 0 | 4 record types |
-| `pkgs/server/core` | 2 (`ServerRecord`, `StartFailure` in `server.json`, gated on Open Question 3) | 0 | 0 | 2 |
+| `pkgs/server/core` | 2 (`ServerRecord`, `StartFailure` in `server.json`, keeping `format: 1`) | 0 | 0 | 2 |
 | `apps/web` | 0 (uses `pkgs/contracts/app`) | 0 | 0 | 0 |
 | `apps/desktop-host` | 0 (uses `pkgs/contracts/app` & `pkgs/server`) | 0 | 0 | 0 |
 
@@ -102,7 +102,7 @@ Counts by package (in-scope codecs planned for migration):
 | 18 | `WireIntentStatus` | `pkgs/contracts/app/intent.mbt` | `{"kind":"active"}`, `{"kind":"ready_to_verify"}`, `{"kind":"archived"}`, `{"kind":"blocked","reason":...}` | `"Active"`, `"ReadyToVerify"`, `"Archived"`, `{"Blocked":<String>}` |
 | 19 | `InstanceRuntimeState` | `pkgs/contracts/app/activity.mbt` | `{"state":"running","version":...,"address":...,"total_views":...,"browser_views":...,"desktop_views":...}`, `{"state":"silent"}`, `{"state":"newer_format","format":...}` | `{"Running":{"version":...,"address":...,"total_views":...,"browser_views":...,"desktop_views":...}}`, `"Silent"`, `{"NewerFormat":<Int32>}` |
 
-##### `pkgs/contracts/app` — Unit-only enums (28 types, subject to Open Question 1)
+##### `pkgs/contracts/app` — Unit-only enums (28 types)
 
 | # | Type | File | Old JSON form | New JSON form |
 | ---: | --- | --- | --- | --- |
@@ -135,9 +135,9 @@ Counts by package (in-scope codecs planned for migration):
 | 27 | `UiConfigScope` | `pkgs/contracts/app/ui_config.mbt` | `"local-project"`, `"user"`, `"global"` | `"LocalProject"`, `"User"`, `"Global"` |
 | 28 | `UiConfigSourceKind` | `pkgs/contracts/app/ui_config.mbt` | `"default"`, `"global"`, `"user"`, `"project"`, `"local-project"`, `"env"` | `"Default"`, `"GlobalFile"`, `"UserFile"`, `"ProjectFile"`, `"LocalProjectFile"`, `"Environment"` |
 
-##### `pkgs/contracts/app` — Derived `suberror` types with `ToJson`/`FromJson` (18 types, subject to Open Question 2)
+##### `pkgs/contracts/app` — Derived `suberror` types with `ToJson`/`FromJson` (18 types)
 
-| File | Types | Old derived form | Proposed wrapper form |
+| File | Types | Old derived form | New wrapper form |
 | --- | --- | --- | --- |
 | `pkgs/contracts/app/sources.mbt` | `TreePathError` (on wire via `MountRefusalReason::InvalidPath`), `SourceIdError`, `SourceNameError`, `AdapterIdError`, `MountKindError`, `ConfigOriginError` | `["InvalidTreePath",{"text":...,"rule":...}]` | `{"InvalidTreePath":{"text":...,"rule":...}}` (same pattern for each error constructor) |
 | `pkgs/contracts/app/workspace.mbt` | `WorkspaceIdError`, `BackendIdError`, `WorkspaceNameError`, `LineNameError`, `RevisionIdError`, `WorkspaceSetError` | `["InvalidWorkspaceId",{...}]`, `["NoWorkspace"]`, `["DuplicateWorkspace",...]` | `{"InvalidWorkspaceId":{...}}`, `"NoWorkspace"`, `{"DuplicateWorkspace":...}` |
@@ -145,11 +145,11 @@ Counts by package (in-scope codecs planned for migration):
 | `pkgs/contracts/app/instance.mbt` | `InstanceNameError` | `["InvalidInstanceName",{...}]` | `{"InvalidInstanceName":{...}}` |
 | `pkgs/contracts/app/bundles.mbt` | `StrategyIdError` | `["InvalidStrategyId",{...}]` | `{"InvalidStrategyId":{...}}` |
 
-##### `pkgs/server/core` (`pkgs/server/core/server_record.mbt`, subject to Open Question 3)
+##### `pkgs/server/core` (`pkgs/server/core/server_record.mbt`)
 
-| Type | File | Old JSON form (`format: 1`) | New JSON form (`format: 2`) |
+| Type | File | Old JSON form (`format: 1`) | New JSON form (`format: 1`, no bump) |
 | --- | --- | --- | --- |
-| `ServerRecord` | `pkgs/server/core/server_record.mbt` | `{"format":1,"state":"running","port":...,"version":...,"secret":...}` / `{"format":1,"state":"failed","at":...,"failure":...}` | `{"format":2,"record":{"Running":{"port":...,"version":...,"secret":...}}}` / `{"format":2,"record":{"Failed":{"at":...,"failure":<StartFailure>}}}` |
+| `ServerRecord` | `pkgs/server/core/server_record.mbt` | `{"format":1,"state":"running","port":...,"version":...,"secret":...}` / `{"format":1,"state":"failed","at":...,"failure":...}` | `{"format":1,"record":{"Running":{"port":...,"version":...,"secret":...}}}` / `{"format":1,"record":{"Failed":{"at":...,"failure":<StartFailure>}}}` |
 | `StartFailure` | `pkgs/server/core/server_record.mbt` | Flattened `"failure":"port_in_use"\|"bad_project_file"\|"other"` + sibling fields | `{"PortInUse":<Int32>}`, `{"BadProjectFile":{"path":...,"message":...}}`, `{"Other":<String>}` |
 
 ##### Classified Non-Union `"kind"` / `"type"` Occurrences and External-Format Exceptions (Unchanged)
@@ -183,7 +183,7 @@ Inspection revealed that several unit-only enums currently reuse one helper (`wi
 
 ### WIRE-3. Derived `suberror` codecs in `pkgs/contracts/app`
 
-`MountRefusalReason::InvalidPath(TreePathError)` embeds `TreePathError` on the wire. Replacing `#derive(ToJson, FromJson)` on `TreePathError` with a hand-written wrapper codec (`{"InvalidTreePath":{"text":...,"rule":...}}`) lets `MountRefusalReason::to_json` delegate directly to `err.to_json()` instead of destructuring `InvalidTreePath` manually. For the other 17 derived `suberror` types (which are not RPC payloads), implement matching wrapper codecs (or remove unused `ToJson`/`FromJson` impls if the owner prefers in Open Question 2).
+All 18 `#derive(ToJson, FromJson)` `suberror` types in `pkgs/contracts/app` currently serialize as MoonBit's derived JSON arrays (`["InvalidTreePath",{"text":...,"rule":...}]`, `["BelowZero","-1"]`, `["NoWorkspace"]`). Replace `#derive(ToJson, FromJson)` on all 18 types with hand-written wrapper-object `ToJson`/`FromJson` implementations (`{"InvalidTreePath":{"text":...,"rule":...}}`, `{"BelowZero":"-1"}`, `"NoWorkspace"`). This lets `MountRefusalReason::InvalidPath(err)` delegate directly to `err.to_json()` and keeps every JSON union in `pkgs/contracts/app` under one uniform rule, while refusing legacy array forms on decode.
 
 ### SHIP-1. Lockstep cutover across server, web UI, CLI, and desktop shell
 
@@ -211,15 +211,15 @@ flowchart LR
   OUT --> CLI
 ```
 
-**Decision**: perform a single-release clean cutover with **no dual-decode period** for RPC commands, SignalR events, or CLI JSONL:
+**Decision**: perform a single-release clean cutover with **no dual-decode period** for RPC commands, SignalR events, CLI JSONL, or `server.json`:
 
 - **Server ↔ Web UI**: always ship in the same binary (`pkgs/server/ui/bundle.mbt` served at `/app.js`). An older browser tab from a previous server restart already receives a 403 session invalidation and reloads `/app.js` from the new server. No mixed-version window exists.
-- **CLI ↔ Server & Desktop Host ↔ Server**: all workspace modules publish together at one version. If a user upgrades `mission-control` while an older instance server is still running (or runs an older desktop binary against a newer CLI server before `mission-control desktop update`), `RunningServer::call` reports `BadReply` and the server version notice directs the user to run `mission-control stop` and update the desktop app.
-- **Pre-1.0 policy**: at `0.8.0`, breaking wire changes are permitted (`feat(contracts)!:`). Refusing old `"kind"`/`"state"` encodings immediately keeps decoders small, prevents silent acceptance of stale fixtures, and satisfies the legacy-refusal test requirement.
+- **CLI ↔ Server & Desktop Host ↔ Server**: all workspace modules publish together at one version. If a user upgrades `mission-control` while an older instance server is still running (or runs an older desktop binary against a newer CLI server before `mission-control desktop update`), stopping the older server with `mission-control stop` and updating the desktop app resolves the mismatch.
+- **Pre-1.0 policy**: at `0.8.0`, breaking wire changes are permitted (`feat(contracts)!:`). Refusing old `"kind"`/`"state"`/`"failure"` and derived-array encodings immediately keeps decoders small, prevents silent acceptance of stale fixtures, and satisfies the legacy-refusal test requirement.
 
 **Alternatives considered:**
 
-- *Dual-decode period accepting both `"kind"`-tagged objects and wrapper objects for one minor release*: Rejected for RPC and JSONL because server and web UI never ship independently, dual decoders mask stale tests and external script breakage, and require a second cleanup migration later.
+- *Dual-decode period accepting both `"kind"`-tagged objects and wrapper objects for one minor release*: Rejected because server and web UI never ship independently, dual decoders mask stale tests and external script breakage, and require a second cleanup migration later.
 
 ### CLI-1. CLI JSONL schema versioning and record layout
 
@@ -229,7 +229,7 @@ Under `cli/jsonl-output`, before `1.0.0`, every breaking change to a record type
 | --- | --- | --- | --- |
 | `workspace` | `0.1.0` (`workspace/0.1.json`) | `0.2.0` (`workspace/0.2.json`) | `position` (`@app.Position`) uses wrapper form; `folder` (`@app.FolderState`) uses constructor name (`"Present"`, `"Missing"`). |
 | `project` | `0.1.0` (`project/0.1.json`) | `0.2.0` (`project/0.2.json`) | `folder` (`@app.FolderState`) uses constructor name (`"Present"`, `"Missing"`). |
-| `workspace.source` | `0.2.0` (`workspace.source/0.2.json`) | `0.3.0` (`workspace.source/0.3.json`) | `location` (`InTreeLocation` / `BundleLocation`) and `refusal` (`MountRefusalReason`) use wrapper form; `role`, `access`, `trust` use constructor names. Flat CLI columns (`origin_kind`, `status`, `bundle_kind`, `okf_version`, `container`) stay flat for `jq` ergonomics (see Open Question 4). |
+| `workspace.source` | `0.2.0` (`workspace.source/0.2.json`) | `0.3.0` (`workspace.source/0.3.json`) | `location` (`InTreeLocation` / `BundleLocation`) and `refusal` (`MountRefusalReason`) use wrapper form; `role`, `access`, `trust` use constructor names. Flat CLI columns (`origin_kind`, `status`, `bundle_kind`, `okf_version`, `container`) stay flat for `jq` ergonomics. |
 | `workspace.source.problem` | `0.2.0` (`workspace.source.problem/0.2.json`) | `0.3.0` (`workspace.source.problem/0.3.json`) | Replaces top-level `"kind"`, `"origin"`, `"reason"`, `"name"`, `"rule"`, `"key"`, `"strategy"`, `"container"`, `"limit"`, `"limit_kind"` with `"problem"` holding `@app.SourceProblem::to_json()` in wrapper form. |
 
 In `apps/cli/output/decode.mbt`:
@@ -240,11 +240,19 @@ In `apps/cli/output/decode.mbt`:
 
 `finding` (`0.1.0`), `rule` (`0.1.0`), and `doctor.check` (`0.1.0`) stay unchanged because `cli/jsonl-output` mandates top-level `bundle`/`path` on document findings and these records emit lower-case CLI strings rather than `@app` union types.
 
-### SRV-1. On-disk `server.json` format 2 transition
+### SRV-1. On-disk `server.json` wrapper migration without format bump
 
-`pkgs/server/core/server_record.mbt` writes `server.json` with `"format": 1`, `"state": "running"|"failed"`, and `"failure": "port_in_use"|"bad_project_file"|"other"`. Unlike RPC payloads, `app/server` (`Requirement: Server of another version`) requires a newly installed CLI to read the `server.json` written by an already-running older server so it can report the older version and instruct the user to run `mission-control stop`.
+`pkgs/server/core/server_record.mbt` currently writes `server.json` with `"format": 1`, `"state": "running"|"failed"`, and `"failure": "port_in_use"|"bad_project_file"|"other"`.
 
-**Decision (conditional on Open Question 3)**: if `server.json` migrates in this change, bump `record_format` to `2` using wrapper form (`{"format":2,"record":{"Running":{...}}}` and `{"format":2,"record":{"Failed":{"at":...,"failure":{"PortInUse":3090}}}}`) AND retain a `format == 1` reader branch inside `ServerRecord::of_text` specifically for cross-version server discovery. This is the sole bounded dual-read path in the design, justified by the `app/server` cross-version requirement.
+**Decision**: because Mission Control is still pre-release (`0.8.0`), migrate `ServerRecord` and `StartFailure` in `server.json` to wrapper form **in place while keeping `record_format = 1`** (no bump to `format = 2` and no legacy `"state"`/`"failure"` read branch):
+
+- Running: `{"format":1,"record":{"Running":{"port":3090,"version":"0.8.0","secret":"..."}}}`
+- Failed: `{"format":1,"record":{"Failed":{"at":"...","failure":{"PortInUse":3090}}}}` (or `{"BadProjectFile":{"path":...,"message":...}}` / `{"Other":...}`)
+- `ServerRecord::of_text` continues to check `format <= record_format` first (preserving `NewerFormat(format)` detection for future formats) and then decodes `"record"` strictly in wrapper form, refusing legacy `"state"`/`"failure"` files as `Damaged(BadField("record"))`.
+
+**Alternatives considered:**
+
+- *Bump `record_format` to `2` and keep a `format == 1` dual-read branch*: Rejected because the repository is still pre-release; avoiding a premature format bump keeps `format = 1` clean for the eventual 1.0 baseline and eliminates temporary legacy parsing code.
 
 ### TEST-1. Verification: round-trip laws, legacy refusal, and draft-07 `oneOf` schema validator
 
@@ -263,23 +271,18 @@ In `apps/cli/output/decode.mbt`:
 | Stale embedded web UI bundle (`pkgs/server/ui/bundle.mbt`) causes runtime decode failure between server and browser | Run `mise run web:bundle` in the same commit; `mise run validate` checks bundle freshness and fails CI if stale. |
 | Decoupling omission breaks TOML config loading (`mount_config.mbt`, `ui_config.mbt`) or HTTP query parsing (`control.mbt`) | Keep `wire_name()`/`of_wire_name()` for TOML and DOM attributes; parse `?surface=` explicitly in `control.mbt`; run full acceptance suites (`mise run check`, `mise run test:browser`, `mise run test:launch`). |
 | External scripts parsing `mission-control --format jsonl` break silently on upgraded CLI | Advance JSONL record minor versions (`0.1` → `0.2`, `0.2` → `0.3`) and keep older schema files intact so version-aware readers reject incompatible lines cleanly per `cli/jsonl-output`. |
-| Running older server collides with newly installed CLI or desktop app after upgrade | `RunningServer::call` reports `BadReply`; `server.json` format-1 read support (SRV-1) preserves the version-mismatch notice (`mission-control stop`). |
+| Running older server collides with newly installed CLI or desktop app after upgrade | Document `mission-control stop` before upgrading and `mission-control desktop update` in the breaking-change release notes (`feat(contracts)!:`). |
 | Draft-07 `oneOf` error messages in `schema_wbtest.mbt` can be noisy when a union variant fails | Report the field path and candidate variant keys when zero or multiple `oneOf` branches match, and add dedicated negative tests for `schema_problems()`. |
 | Branch merge coordination with `t3/document-traits-scoring` on `pkgs/contracts/README.md` | Keep `CODING_STANDARDS.md` and `.agents/skills/code-review/SKILL.md` untouched here; update only the enum paragraph of `pkgs/contracts/README.md` during implementation after rebasing on `main`. |
 
 ## Migration Plan
 
-1. **Resolve Open Questions** in [proposal.md](proposal.md) with the repository owner before starting `openspec-apply-change`.
-2. **Implement in one coordinated PR** on branch `t3/union-encoding-migration` using Conventional Commit type `feat(contracts)!:` (no AI attribution):
-   - Update `pkgs/contracts` and `pkgs/contracts/app` codecs and tests.
-   - Decouple `pkgs/server/control.mbt`, update `pkgs/server/core/server_record.mbt` (if approved), and update `apps/cli/settings/mounts.mbt`.
+1. **Implement in one coordinated PR** on branch `t3/union-encoding-migration` using Conventional Commit type `feat(contracts)!:` (no AI attribution):
+   - Update `pkgs/contracts` and `pkgs/contracts/app` codecs (19 payload enums, 29 unit-only enums, 18 `suberror` types) and tests.
+   - Decouple `pkgs/server/control.mbt`, migrate `pkgs/server/core/server_record.mbt` in place (keeping `format = 1`), and update `apps/cli/settings/mounts.mbt`.
    - Update `apps/cli/output` encoders/decoders, add new schemas (`workspace/0.2.json`, `project/0.2.json`, `workspace.source/0.3.json`, `workspace.source.problem/0.3.json`), and update `tests/cli-laws/schema_wbtest.mbt`.
    - Regenerate `pkgs/server/ui/bundle.mbt` with `mise run web:bundle`.
    - Update `pkgs/contracts/README.md` and run `mise run format`.
-3. **Verify before merge**: run `mise run check`, `mise run test:browser`, and build `apps/desktop-host`.
-4. **User upgrade path**: stop any running pre-migration instance with `mission-control stop`, install the new CLI release, and update the desktop app with `mission-control desktop update`.
-5. **Rollback**: revert the single PR and regenerate `pkgs/server/ui/bundle.mbt`; no persistent user config files (`mission-control.toml`, `projects.toml`) are modified by this change.
-
-## Open Questions
-
-All material scope questions that affect specs or task breakdown are recorded in [proposal.md — Open Questions for the Owner](proposal.md#open-questions-for-the-owner). Resolve them before starting implementation.
+2. **Verify before merge**: run `mise run check`, `mise run test:browser`, and build `apps/desktop-host`.
+3. **User upgrade path**: stop any running pre-migration instance with `mission-control stop`, install the new CLI release, and update the desktop app with `mission-control desktop update`.
+4. **Rollback**: revert the single PR and regenerate `pkgs/server/ui/bundle.mbt`; no persistent user config files (`mission-control.toml`, `projects.toml`) are modified by this change.

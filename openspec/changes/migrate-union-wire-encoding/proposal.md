@@ -6,16 +6,17 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
 
 ## What Changes
 
-- **BREAKING** (`feat(contracts)!:`): Migrate all hand-written discriminated union JSON codecs in `pkgs/contracts/app` (19 payload-carrying enums and 28 unit-only enums) and `pkgs/contracts` (1 unit-only enum: `Channel`) to the wrapper-object form from the union encoding rule in `CODING_STANDARDS.md`:
-  - Encode a variant with a payload as a single-key JSON object whose key is the exact MoonBit constructor name and whose value is the payload (for example `{"OnLine": {"line": "main", "revision": "..."}}`).
-  - Encode a variant without a payload as a JSON string equal to the exact MoonBit constructor name (for example `"Unversioned"`, `"Archived"`, `"Desktop"`).
-  - Remove `"kind"`, `"state"`, and `"limit_kind"` discriminator fields from union payloads.
-  - Refuse legacy discriminator-tagged and lower-case union forms on decode (clean pre-1.0 cutover with no dual-decode period on RPC or JSONL).
+- **BREAKING** (`feat(contracts)!:`): Migrate all discriminated union JSON codecs in `pkgs/contracts/app` (19 payload-carrying enums, 28 unit-only enums, and 18 `suberror` types currently using MoonBit's derived array format) and `pkgs/contracts` (1 unit-only enum: `Channel`) to the wrapper-object form from the union encoding rule in `CODING_STANDARDS.md`:
+  - Encode a variant with a payload as a single-key JSON object whose key is the exact MoonBit constructor name and whose value is the payload (for example `{"OnLine": {"line": "main", "revision": "..."}}`, `{"BelowZero": "-1"}`).
+  - Encode a variant without a payload as a JSON string equal to the exact MoonBit constructor name (for example `"Unversioned"`, `"Archived"`, `"Desktop"`, `"NoWorkspace"`).
+  - Remove `"kind"`, `"state"`, and `"limit_kind"` discriminator fields from union payloads, and replace derived `["Ctor", ...]` arrays on `suberror` types with wrapper objects.
+  - Refuse legacy discriminator-tagged, lower-case, and derived-array union forms on decode (clean pre-1.0 cutover with no dual-decode period).
+- **BREAKING**: Migrate `pkgs/server/core/server_record.mbt` (`ServerRecord` and `StartFailure` in `server.json`) to wrapper form while keeping `"format": 1` (no format bump, because Mission Control is still pre-release; clean cutover with no legacy format-1 read branch).
 - **BREAKING**: Migrate `apps/cli/output` JSONL encoders, decoders, and published JSON Schemas to the wrapper form and bump affected record compatibility lines before 1.0.0:
   - `workspace`: `0.1.0` → `0.2.0` (`apps/cli/schemas/workspace/0.2.json`)
-  - `workspace.source`: `0.2.0` → `0.3.0` (`apps/cli/schemas/workspace.source/0.3.json`)
-  - `workspace.source.problem`: `0.2.0` → `0.3.0` (`apps/cli/schemas/workspace.source.problem/0.3.json`)
-  - `project`: `0.1.0` → `0.2.0` (`apps/cli/schemas/project/0.2.json`, when unit-only enums change)
+  - `workspace.source`: `0.2.0` → `0.3.0` (`apps/cli/schemas/workspace.source/0.3.json`, keeping flat `origin_kind`, `status`, and `bundle_kind` columns while migrating embedded `location`, `refusal`, `role`, `access`, and `trust`)
+  - `workspace.source.problem`: `0.2.0` → `0.3.0` (`apps/cli/schemas/workspace.source.problem/0.3.json`, encoding `"problem"` in wrapper form without top-level `"kind"` or `"limit_kind"`)
+  - `project`: `0.1.0` → `0.2.0` (`apps/cli/schemas/project/0.2.json`)
   - Retain all earlier schema files (`0.1.json`, `0.2.json`) unchanged for readers of older lines.
 - Decouple non-JSON string parsers from enum JSON codecs where they were accidentally coupled:
   - `pkgs/server/control.mbt`: parse the HTTP query parameter `?surface=browser|desktop` directly instead of calling `Surface::from_json`.
@@ -33,7 +34,7 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
   - `pkgs/rdf/jsonld.mbt` and `apps/web/state/mockup.mbt` (`ConceptCard::to_json_ld`, W3C JSON-LD 1.1)
   - `pkgs/rego/builtins/rand_uuid_template.mbt` (OPA Rego AST JSON format)
 - Edits to `CODING_STANDARDS.md` and `.agents/skills/code-review/SKILL.md` (already updated on branch `t3/document-traits-scoring`).
-- Changes to `apps/cli/output` `finding`, `rule`, and `doctor.check` records unless the owner decides in Open Questions to change CLI-specific string enums (`severity`, `subject`, `doctor.check.status`).
+- Changes to `apps/cli/output` `finding`, `rule`, and `doctor.check` records, which keep their lower-case CLI strings (`severity`, `status`) and flat `subject`/`bundle`/`path` layout.
 
 ## Capabilities
 
@@ -46,15 +47,6 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
 - `contracts/commands`: Add the normative discriminated union JSON wire encoding rule (wrapper object with exact MoonBit constructor names, string for payloadless cases, no discriminator field, external-format exception rule, and refusal of legacy encodings) and update shared app command round-trip scenarios.
 - `cli/jsonl-output`: Require wrapper-encoded union values in CLI JSONL records and bump the normative schema versions of affected records (`workspace/0.2`, `workspace.source/0.3`, `workspace.source.problem/0.3`, `project/0.2`) while keeping older schema files archived.
 
-## Open Questions for the Owner
-
-1. **Unit-only enums (`"desktop"` vs `"Desktop"`)**: Confirm whether enums whose cases all carry no payload (28 types in `pkgs/contracts/app` plus `Channel` in `pkgs/contracts`) change to exact MoonBit constructor names (`"Desktop"`, `"Present"`, `"Stable"`). This plan assumes **yes** and updates all 29 unit-only enums plus `project/0.2.json` and `workspace.source/0.3.json`; if **no**, those 29 codecs and `project/0.1.json` stay unchanged.
-2. **Derived `suberror` JSON codecs in `pkgs/contracts/app` (18 types)**: MoonBit `#derive(ToJson, FromJson)` encodes `suberror` types as arrays (`["InvalidTreePath", {"text": "...", "rule": "..."}]`). Only `TreePathError` appears on the wire (inside `MountRefusalReason::InvalidPath`). Should all 18 derived `suberror` types migrate to wrapper-object codecs, should only `TreePathError` migrate while the other 17 drop unused `ToJson`/`FromJson`, or should derived `suberror` types stay out of scope? This plan migrates `TreePathError` (for clean composition inside `MountRefusalReason`) and asks whether to migrate or drop the other 17.
-3. **On-disk `server.json` IPC file (`pkgs/server/core/server_record.mbt`)**: `ServerRecord` and `StartFailure` currently use `"format": 1` with `"state": "running"|"failed"` and `"failure": "port_in_use"|"bad_project_file"|"other"`. Should `server.json` migrate to `"format": 2` with wrapper form (while still reading format 1 so a newer CLI can detect an older running server per `app/server`), or stay at format 1 in this change? This plan includes format 2 with format 1 read support as an isolated task group so the owner can keep or defer it cleanly.
-4. **CLI JSONL flattened record fields (`workspace.source`, `finding`, `rule`, `doctor.check`)**:
-   - In `workspace.source`, `origin_kind`, `status`, and `bundle_kind` are flat columns designed for `jq` filtering (`cli/jsonl-output` Scenario `Bundle record`), whereas `location` and `refusal` are nested `@app` unions. This plan keeps the flat `workspace.source` columns and migrates nested union fields (`location`, `refusal`, `role`, `access`, `trust`) in `0.3.json`, while migrating `workspace.source.problem` to `{"workspace": ..., "problem": <SourceProblem>}` in `0.3.json`. Confirm if `workspace.source` should instead wrap the entire `WorkspaceSource` union.
-   - Confirm that CLI-only string fields in `finding` (`severity`, flattened `subject` with required top-level `bundle`/`path`), `rule` (`severity`, `default_severity`), and `doctor.check` (`status`) remain lower-case CLI strings.
-
 ## Tracking
 
 - Branch: `t3/union-encoding-migration`
@@ -65,8 +57,8 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
 
 ### Affected Published Modules
 
-- `moonrockz/mission-control-contracts` (`pkgs/contracts`, `pkgs/contracts/app`) — primary wire codec migration and `README.md` update.
-- `moonrockz/mission-control-server` (`pkgs/server`, `pkgs/server/core`, `pkgs/server/ui`) — control query parser decoupling, optional `server.json` format 2, regenerated `pkgs/server/ui/bundle.mbt`.
+- `moonrockz/mission-control-contracts` (`pkgs/contracts`, `pkgs/contracts/app`) — primary wire codec migration (payload enums, unit-only enums, and `suberror` codecs) and `README.md` update.
+- `moonrockz/mission-control-server` (`pkgs/server`, `pkgs/server/core`, `pkgs/server/ui`) — control query parser decoupling, `server.json` wrapper-form migration (keeping `format: 1`), regenerated `pkgs/server/ui/bundle.mbt`.
 - `moonrockz/mission-control-web` (`apps/web`) — uses `@app` codecs directly (0 hand-written union decoders); bundle rebuilt and tests verified.
 - `moonrockz/mission-control-cli` (`apps/cli/output`, `apps/cli/schemas`, `apps/cli/settings`, `apps/cli/command`) — JSONL record encoding/decoding, new schema versions, `config show` decoupling.
 

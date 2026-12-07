@@ -1,7 +1,5 @@
 # Tasks
 
-> **Note:** Resolve the Open Questions in [proposal.md](proposal.md#open-questions-for-the-owner) with the repository owner before applying Groups 2, 3, and 4.
-
 ## 1. Contract payload-carrying union codecs and README (`pkgs/contracts/app`)
 
 <!-- Beads issue ID: assign before apply -->
@@ -18,9 +16,9 @@
 <!-- Beads issue ID: assign before apply -->
 
 - [ ] 2.1 Migrate `Channel` in `pkgs/contracts/contract.mbt` and all 28 unit-only enums in `pkgs/contracts/app` (see [design.md — WIRE-1](design.md#wire-1-wrapper-object-json-grammar-and-shared-codec-helpers)) to exact MoonBit constructor names while keeping `Channel::name()` and `wire_name()`/`of_wire_name()` helpers intact for CLI, TOML, and DOM callers; verify with `moon test -p moonrockz/mission-control-contracts` and `moon test -p moonrockz/mission-control-contracts/app`.
-- [ ] 2.2 Resolve the remaining 17 `#derive(ToJson, FromJson)` `suberror` types in `pkgs/contracts/app` per Open Question 2 (replace with wrapper-object codecs or remove unused JSON impls); verify with `moon test -p moonrockz/mission-control-contracts/app`.
+- [ ] 2.2 Replace `#derive(ToJson, FromJson)` on all remaining 17 `suberror` types in `pkgs/contracts/app` (`instance.mbt`, `project.mbt`, `workspace.mbt`, `sources.mbt`, `bundles.mbt`) with wrapper-object `ToJson`/`FromJson` codecs (`{"Ctor": payload}` and `"NoWorkspace"`); verify with `moon test -p moonrockz/mission-control-contracts/app`.
 - [ ] 2.3 Decouple `pkgs/server/control.mbt`'s `surface_of` HTTP query parser from `Surface::from_json` (match `"browser"` and `"desktop"` directly) and update `apps/cli/settings/mounts.mbt` (`config show`) to emit config strings (`wire_name()`) for `role` and `access` instead of JSON constructor names; verify with `moon test -p moonrockz/mission-control-server`, `moon test -p moonrockz/mission-control-server/core`, and `moon test -p moonrockz/mission-control-cli/settings`.
-- [ ] 2.4 Add round-trip and legacy lower-case string refusal tests for `Channel` in `pkgs/contracts/contract_wbtest.mbt` and all 28 unit-only enums in `pkgs/contracts/app/app_test.mbt`, and verify TOML config parsing tests (`mount_config_test.mbt`, `ui_config_test.mbt`) still accept kebab-case config values unchanged.
+- [ ] 2.4 Add round-trip and legacy refusal tests (lower-case unit enum strings and derived `["Ctor", ...]` `suberror` arrays) for `Channel` in `pkgs/contracts/contract_wbtest.mbt` and all 28 unit-only enums and 18 `suberror` types in `pkgs/contracts/app/app_test.mbt`, and verify TOML config parsing tests (`mount_config_test.mbt`, `ui_config_test.mbt`) still accept kebab-case config values unchanged.
 
 ## 3. CLI JSONL codecs, versioned JSON Schemas, and draft-07 `oneOf` law checks
 
@@ -31,12 +29,12 @@
 - [ ] 3.3 Extend `schema_problems()` in `tests/cli-laws/schema_wbtest.mbt` to validate draft-07 `const`, `oneOf`, `additionalProperties`, `minProperties`, and `maxProperties`, and add tests verifying both that every generated record matches its new schema and that legacy `"kind"`/`"limit_kind"` payloads and older line versions (`0.1.0`/`0.2.0`) are rejected; verify with `moon test -p moonrockz/mission-control-tests/cli-laws`.
 - [ ] 3.4 Update `apps/cli/output/output_test.mbt` and `tests/cli-acceptance/` expectations for the bumped record versions and wrapper encodings, including decoder tests that refuse legacy discriminator-tagged records; verify with `moon test -p moonrockz/mission-control-tests/cli-acceptance`.
 
-## 4. On-disk `server.json` format 2 transition (conditional on Open Question 3)
+## 4. On-disk `server.json` wrapper migration (`pkgs/server/core`)
 
 <!-- Beads issue ID: assign before apply -->
 
-- [ ] 4.1 Bump `record_format` in `pkgs/server/core/server_record.mbt` to `2`, encode `ServerRecord` and `StartFailure` in wrapper form (`{"format":2,"record":...}`), and retain a `format == 1` reader branch in `ServerRecord::of_text` for cross-version server detection; verify with `moon test -p moonrockz/mission-control-server/core`.
-- [ ] 4.2 Add unit tests for format 2 round-trip, format 1 backward-read compatibility, and refusal of mixed/malformed format 2 records with legacy `"state"`/`"failure"` fields in `pkgs/server/core/`; verify with `moon test -p moonrockz/mission-control-server/core` and `moon test -p moonrockz/mission-control-server`.
+- [ ] 4.1 Migrate `ServerRecord` and `StartFailure` in `pkgs/server/core/server_record.mbt` to wrapper form (`{"format":1,"record":{"Running":{...}}}` and `{"format":1,"record":{"Failed":{"at":...,"failure":...}}}`) while keeping `record_format = 1` (no format bump, pre-release) and preserving `NewerFormat` detection; verify with `moon test -p moonrockz/mission-control-server/core`.
+- [ ] 4.2 Update `pkgs/server/core/access_test.mbt` and server tests for wrapper-form `server.json` round-trips, and add tests confirming legacy `"state"`/`"failure"` records are rejected as `Damaged`; verify with `moon test -p moonrockz/mission-control-server/core` and `moon test -p moonrockz/mission-control-server`.
 
 ## 5. Embedded web UI bundle, external-format annotations, and system integration
 
