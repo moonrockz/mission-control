@@ -15,6 +15,8 @@ pub fn comment_dataset(Comment) -> @rdf.Dataset
 
 pub fn comment_json(Comment) -> @json.Json
 
+pub fn convert_notes_line(String) -> String
+
 pub fn current_bindings(ArrayView[ResourceBound]) -> Map[ResourceId, CurrentBinding]
 
 pub fn day_of_date(StringView) -> Int64?

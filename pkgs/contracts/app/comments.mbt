@@ -385,8 +385,48 @@ pub impl @json.FromJson for WireDetachedResource with fn from_json(json, path) {
 }
 
 ///|
+/// The state of the v0.9.0 notes log, `.mission-control/notes.jsonl`, of a
+/// workspace. Its JSON form is `"NoNotesLog"`, `"NotesLogFound"` or
+/// `"NotesLogBlocked"`.
+#derive(Eq, Debug)
+pub(all) enum NotesLog {
+  /// The path does not exist.
+  NoNotesLog
+  /// The path is a regular file, so `convert_notes_log` can convert it.
+  NotesLogFound
+  /// The path is a link, a junction, a folder or another kind of file, so it
+  /// cannot be converted. It blocks the writes until the user removes or
+  /// replaces it.
+  NotesLogBlocked
+}
+
+///|
+fn NotesLog::json_name(self : NotesLog) -> String {
+  match self {
+    NoNotesLog => "NoNotesLog"
+    NotesLogFound => "NotesLogFound"
+    NotesLogBlocked => "NotesLogBlocked"
+  }
+}
+
+///|
+pub impl ToJson for NotesLog with fn to_json(self) {
+  Json::string(self.json_name())
+}
+
+///|
+pub impl @json.FromJson for NotesLog with fn from_json(json, path) {
+  case_of_name(
+    json,
+    path,
+    [NoNotesLog, NotesLogFound, NotesLogBlocked],
+    NotesLog::json_name,
+  )
+}
+
+///|
 /// The comments of one peer workspace: the reply to `list_workspace_comments`,
-/// `add_comment`, `set_thread_state` and `attach_resource`.
+/// `add_comment`, `set_thread_state`, `attach_resource` and `convert_notes_log`.
 #derive(Eq, Debug)
 pub(all) struct WorkspaceComments {
   workspace : WorkspaceId
@@ -396,6 +436,9 @@ pub(all) struct WorkspaceComments {
   detached : ReadOnlyArray[WireDetachedResource]
   /// What the server could not read or use, as text for people.
   problems : ReadOnlyArray[String]
+  /// The state of the v0.9.0 notes log. The UI shows the `Convert` control
+  /// for `NotesLogFound`, so that it does not read the text of a problem.
+  notes_log : NotesLog
 }
 
 ///|
@@ -437,6 +480,7 @@ pub impl ToJson for WorkspaceComments with fn to_json(self) {
     "problems": Json::array(
       self.problems.iter().map(problem => Json::string(problem)).collect(),
     ),
+    "notes_log": Json::string(self.notes_log.json_name()),
   })
 }
 
@@ -454,6 +498,7 @@ pub impl @json.FromJson for WorkspaceComments with fn from_json(json, path) {
     documents: ReadOnlyArray::from_array(documents),
     detached: ReadOnlyArray::from_array(detached),
     problems: ReadOnlyArray::from_array(problems),
+    notes_log: required_field(json, path, "notes_log"),
   }
 }
 

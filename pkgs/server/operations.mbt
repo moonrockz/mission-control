@@ -233,6 +233,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.add_comment, App::add_comment),
   on(@app.set_thread_state, App::set_thread_state),
   on(@app.attach_resource, App::attach_resource),
+  on(@app.convert_notes_log, App::convert_notes_log),
   on(@app.create_workspace, App::create_workspace),
   on(@app.rename_workspace, App::rename_workspace),
   on(@app.reset_workspace, App::reset_workspace),

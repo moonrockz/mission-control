@@ -81,6 +81,8 @@ pub let jsonl_attributes_line : String
 
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
+pub fn lines_to_append(String, ArrayView[String]) -> Array[String]
+
 pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
 
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
@@ -92,6 +94,8 @@ pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : St
 pub fn mount_refusal_summary(@app.MountRefusalReason) -> String
 
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
+
+pub fn notes_log_lines(String) -> Array[String]
 
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
 

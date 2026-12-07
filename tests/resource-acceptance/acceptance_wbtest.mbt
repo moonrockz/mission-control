@@ -63,6 +63,7 @@ impl @moonspec.World for CommentsWorld with fn configure(self, setup) {
   })
   configure_comments_steps(self, setup)
   configure_git_steps(self, setup)
+  configure_conversion_steps(self, setup)
 }
 
 ///|
@@ -108,4 +109,9 @@ async test "workspace comments acceptance scenarios" {
 ///|
 async test "workspace comments Git union merge" {
   run_feature("git_merge.feature")
+}
+
+///|
+async test "conversion of a v0.9.0 notes log" {
+  run_feature("notes_conversion.feature")
 }

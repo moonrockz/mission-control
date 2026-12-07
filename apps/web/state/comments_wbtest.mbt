@@ -81,6 +81,7 @@ fn sample_comments(
     documents: [{ path: proposal_path, threads, }],
     detached,
     problems,
+    notes_log: @app.NoNotesLog,
   }
 }
 

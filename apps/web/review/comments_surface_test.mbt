@@ -67,6 +67,7 @@ fn surface_comments() -> @app.WorkspaceComments {
       },
     ],
     problems: ["One line of comments.jsonl is not valid."],
+    notes_log: @app.NoNotesLog,
   }
 }
 
@@ -228,6 +229,7 @@ test "the Comments surface of a workspace with no comments says how to add one" 
       documents: [],
       detached: [],
       problems: [],
+      notes_log: @app.NoNotesLog,
     }),
   )
   let html = whole_html(@review.live_comments_surface(model, no_emit))

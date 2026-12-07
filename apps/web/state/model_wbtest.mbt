@@ -2214,5 +2214,11 @@ test "stale workspace config replies are ignored and in-flight edits survive sav
 
 ///|
 fn empty_comments(workspace : @app.WorkspaceId) -> @app.WorkspaceComments {
-  { workspace, documents: [], detached: [], problems: [], }
+  {
+    workspace,
+    documents: [],
+    detached: [],
+    problems: [],
+    notes_log: @app.NoNotesLog,
+  }
 }

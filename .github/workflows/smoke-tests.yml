@@ -76,6 +76,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: moon test tests/resource-acceptance --deny-warn --target native -f 'workspace comments Git union merge'
 
+      - name: Test the conversion of a notes log of v0.9.0
+        if: ${{ !cancelled() }}
+        run: moon test pkgs/server/comments_convert_wbtest.mbt --deny-warn --target native
+
+      - name: Test the conversion of a notes log of v0.9.0 with Git merges
+        if: ${{ !cancelled() }}
+        run: moon test tests/resource-acceptance --deny-warn --target native -f 'conversion of a v0.9.0 notes log'
+
   # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
   # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
   # prebuild of Proton needs no CEF SDK. Each system has its own part of message_box.c.

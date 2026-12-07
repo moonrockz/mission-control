@@ -26,8 +26,11 @@ priv struct CommentsState {
   logged_largest : Array[@resource.Ulid]
   /// Texts for people that are not problems of `moonrockz/resource`.
   extra : Array[String]
-  /// Why the commands that write are refused: the logs that were not read.
+  /// Why the commands that write are refused: the logs that were not read,
+  /// and a notes log of v0.9.0.
   blocked : Array[String]
+  /// The state of the notes log of v0.9.0.
+  notes_log : @app.NotesLog
 }
 
 ///|
@@ -50,6 +53,13 @@ async fn read_comments_state(
   let listings = Listings(paths)
   let blocked : Array[String] = []
   let extra : Array[String] = []
+  let notes_log = paths.notes_log()
+  if notes_log_problem(notes_log) is Some(problem) {
+    extra.push(problem)
+  }
+  if notes_log_block(notes_log) is Some(block) {
+    blocked.push(block)
+  }
   let logged_largest : Array[@resource.Ulid] = []
   let store : &@store.CommentStore = FileCommentStore::{ paths, }
   let read = try store.read() catch {
@@ -107,6 +117,7 @@ async fn read_comments_state(
     logged_largest,
     extra,
     blocked,
+    notes_log,
   }
 }
 
@@ -246,6 +257,7 @@ fn CommentsState::to_wire(
     documents: ReadOnlyArray::from_array(documents),
     detached: ReadOnlyArray::from_array(detached),
     problems: ReadOnlyArray::from_array(problems),
+    notes_log: self.notes_log,
   }
 }
 

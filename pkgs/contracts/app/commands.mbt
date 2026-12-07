@@ -236,6 +236,16 @@ pub let attach_resource : @proton_contract.Command[
 ] = @proton_contract.command("attach_resource")
 
 ///|
+/// Converts the v0.9.0 notes log, `.mission-control/notes.jsonl`, into the
+/// comment log: it appends the converted lines that the comment log does not
+/// have, removes the old file when it did not change, and returns the
+/// refreshed `WorkspaceComments`.
+pub let convert_notes_log : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceComments,
+] = @proton_contract.command("convert_notes_log")
+
+///|
 /// Creates a new Git worktree workspace for a project.
 pub let create_workspace : @proton_contract.Command[
   CreateWorkspace,
@@ -392,6 +402,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   add_comment.name(),
   set_thread_state.name(),
   attach_resource.name(),
+  convert_notes_log.name(),
   create_workspace.name(),
   rename_workspace.name(),
   reset_workspace.name(),

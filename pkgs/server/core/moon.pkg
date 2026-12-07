@@ -14,6 +14,7 @@ import {
   "moonbit-community/toml",
   "moonbit-community/toml/datetime" @toml_datetime,
   "moonbitlang/core/debug",
+  "moonbitlang/core/hashset",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
   "moonbitlang/core/encoding/base64",

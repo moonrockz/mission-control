@@ -691,9 +691,10 @@ test "names of the commands and events" {
     "list_workspace_intent", "list_workspace_dictionary", "list_workspace_knowledge",
     "add_dictionary_concept", "evaluate_workspace_sdlc", "save_workspace_workflow",
     "list_workspace_comments", "read_document_text", "add_comment", "set_thread_state",
-    "attach_resource", "create_workspace", "rename_workspace", "reset_workspace",
-    "delete_workspace", "list_diagnostics", "list_activity", "stop_instance", "instance_launch_link",
-    "get_ui_config", "save_ui_config", "list_config_files", "save_config_file", "stop_app",
+    "attach_resource", "convert_notes_log", "create_workspace", "rename_workspace",
+    "reset_workspace", "delete_workspace", "list_diagnostics", "list_activity", "stop_instance",
+    "instance_launch_link", "get_ui_config", "save_ui_config", "list_config_files",
+    "save_config_file", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -1869,12 +1870,14 @@ test "the comments commands and their request and reply types" {
   assert_eq(@app.add_comment.name(), "add_comment")
   assert_eq(@app.set_thread_state.name(), "set_thread_state")
   assert_eq(@app.attach_resource.name(), "attach_resource")
+  assert_eq(@app.convert_notes_log.name(), "convert_notes_log")
   // Each command has the request and the reply that the design gives.
   let _ : @proton_contract.Command[@app.WorkspaceRef, @app.WorkspaceComments] = @app.list_workspace_comments
   let _ : @proton_contract.Command[@app.ReadDocumentText, @app.DocumentText] = @app.read_document_text
   let _ : @proton_contract.Command[@app.AddComment, @app.WorkspaceComments] = @app.add_comment
   let _ : @proton_contract.Command[@app.SetThreadState, @app.WorkspaceComments] = @app.set_thread_state
   let _ : @proton_contract.Command[@app.AttachResource, @app.WorkspaceComments] = @app.attach_resource
+  let _ : @proton_contract.Command[@app.WorkspaceRef, @app.WorkspaceComments] = @app.convert_notes_log
 }
 
 ///|
@@ -1985,6 +1988,7 @@ test "WorkspaceComments round-trips and gives the counts of the UI" {
       },
     ],
     problems: ["comments.jsonl line 3 is not valid JSON"],
+    notes_log: NoNotesLog,
   }
   let read : @app.WorkspaceComments = @json.from_json(
     @json.parse(@json.to_json(comments).stringify()),
@@ -2019,8 +2023,51 @@ test "WorkspaceComments round-trips and gives the counts of the UI" {
       documents: [],
       detached: [],
       problems: [],
+      notes_log: NoNotesLog,
     },
-    "{\"workspace\":\"urn:mc:ws:payments-11223344\",\"documents\":[],\"detached\":[],\"problems\":[]}",
+    "{\"workspace\":\"urn:mc:ws:payments-11223344\",\"documents\":[],\"detached\":[],\"problems\":[],\"notes_log\":\"NoNotesLog\"}",
+  )
+}
+
+///|
+test "the state of the old notes log is a bare string in WorkspaceComments" {
+  for
+    case in [
+      (@app.NoNotesLog, "\"NoNotesLog\""),
+      (@app.NotesLogFound, "\"NotesLogFound\""),
+      (@app.NotesLogBlocked, "\"NotesLogBlocked\""),
+    ] {
+    let (notes_log, text) = case
+    assert_json(notes_log, text)
+    let reply : @app.WorkspaceComments = {
+      workspace: main_ws_id(),
+      documents: [],
+      detached: [],
+      problems: [
+        "Comments in .mission-control/notes.jsonl are not shown until it is converted.",
+      ],
+      notes_log,
+    }
+    assert_json(
+      reply,
+      "{\"workspace\":\"urn:mc:ws:payments-11223344\",\"documents\":[],\"detached\":[],\"problems\":[\"Comments in .mission-control/notes.jsonl are not shown until it is converted.\"],\"notes_log\":\{text}}",
+    )
+  }
+  // The request of `convert_notes_log` is the reference of the workspace.
+  assert_json(comments_ref(), comments_ref_json)
+  for
+    text in [
+      "\"notesLogFound\"", "\"Found\"", "{\"NotesLogFound\":{}}", "{\"kind\":\"NotesLogFound\"}",
+      "true", "null",
+    ] {
+    assert_true(refuses(text, (_ : @app.NotesLog) => ()), msg=text)
+  }
+  // A reply without the field is refused: a v0.9.0 server does not send it.
+  assert_true(
+    refuses(
+      "{\"workspace\":\"urn:mc:ws:payments-11223344\",\"documents\":[],\"detached\":[],\"problems\":[]}",
+      (_ : @app.WorkspaceComments) => (),
+    ),
   )
 }
 

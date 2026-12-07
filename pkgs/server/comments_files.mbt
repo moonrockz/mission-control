@@ -49,6 +49,9 @@ priv struct CommentsPaths {
   resources : @core.FolderPath
   /// `.mission-control/.gitattributes`.
   attributes : @core.FolderPath
+  /// `.mission-control/notes.jsonl`, the notes log of v0.9.0. Only
+  /// `convert_notes_log` reads it.
+  notes : @core.FolderPath
 }
 
 ///|
@@ -79,6 +82,7 @@ async fn CommentsPaths::CommentsPaths(
     comments: below(".mission-control/comments.jsonl"),
     resources: below(".mission-control/resources.jsonl"),
     attributes: below(".mission-control/.gitattributes"),
+    notes: below(".mission-control/notes.jsonl"),
   }
 }
 
@@ -95,6 +99,8 @@ fn CommentsPaths::label(
     ".mission-control/comments.jsonl"
   } else if path == self.resources {
     ".mission-control/resources.jsonl"
+  } else if path == self.notes {
+    ".mission-control/notes.jsonl"
   } else {
     ".mission-control/.gitattributes"
   }
@@ -147,6 +153,58 @@ async fn CommentsPaths::check(self : CommentsPaths) -> Unit raise Refusal {
     for path in [self.comments, self.resources, self.attributes] {
       self.check_kind(path, WantFile) |> ignore
     }
+  }
+}
+
+///|
+/// The state of the notes log of v0.9.0, from the kind of its path without a
+/// link. Does not read the file. The caller checked the kind of the folder.
+async fn CommentsPaths::notes_log(
+  self : CommentsPaths,
+) -> @app.NotesLog raise Refusal {
+  let label = self.label(self.notes)
+  let kind = @fs.kind(self.notes.to_string(), follow_symlink=false) catch {
+    error if is_missing(error) => return NoNotesLog
+    error =>
+      raise Refusal("Cannot read the kind of \{label}: \{reason_of(error)}.")
+  }
+  match kind {
+    Regular => NotesLogFound
+    _ => NotesLogBlocked
+  }
+}
+
+///|
+/// The problem for a notes log of v0.9.0 in the reply.
+fn notes_log_problem(state : @app.NotesLog) -> String? {
+  match state {
+    NoNotesLog => None
+    NotesLogFound =>
+      Some(
+        ".mission-control/notes.jsonl is a notes log of Mission Control 0.9.0. Its comments are not shown, and new comments cannot be written, until it is converted. Use Convert to convert it.",
+      )
+    NotesLogBlocked =>
+      Some(
+        ".mission-control/notes.jsonl is not a regular file, so it cannot be converted. New comments cannot be written until it is removed or replaced.",
+      )
+  }
+}
+
+///|
+/// Why the commands that write are refused while a notes log of v0.9.0 exists:
+/// a write makes new identifiers, and the identifier source does not read that
+/// log, so a new identifier could be one that the old log has.
+fn notes_log_block(state : @app.NotesLog) -> String? {
+  match state {
+    NoNotesLog => None
+    NotesLogFound =>
+      Some(
+        ".mission-control/notes.jsonl of Mission Control 0.9.0 must be converted first. Use Convert in the Comments tab.",
+      )
+    NotesLogBlocked =>
+      Some(
+        ".mission-control/notes.jsonl is not a regular file. Remove or replace it first.",
+      )
   }
 }
 

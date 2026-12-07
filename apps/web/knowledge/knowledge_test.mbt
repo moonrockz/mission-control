@@ -540,6 +540,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
     ],
     detached: [],
     problems: [],
+    notes_log: @app.NoNotesLog,
   }
   let (commented, _) = @state.step(shown, CommentsListed(w1.id, comments))
   guard @knowledge.view(commented, @state.MockupWorkspace::seed(), emit).inspector

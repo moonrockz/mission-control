@@ -581,11 +581,14 @@ fn[E : Eq] read_log(
 /// typed events are one event; for events that are not equal, the event whose
 /// canonical encoding sorts first stays, with one problem) and sorts the
 /// events by identifier.
+///
+/// The reader decodes each line after `convert_notes_line`, so a v0.9.0 line
+/// that a Git merge put into the log reads as its comment (CONV-3).
 pub fn read_comment_log(text : String) -> LogRead[CommentEvent] {
   read_log(
     text,
     CommentLog,
-    decode_comment_event,
+    line => decode_comment_event(convert_notes_line(line)),
     event => event.event_id(),
     event => event.to_line(),
     comment_event_ulids,

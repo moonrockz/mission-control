@@ -23,6 +23,8 @@ pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceComm
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
+pub let convert_notes_log : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
+
 pub let create_workspace : @proton_contract.Command[CreateWorkspace, WorkspaceMutation]
 
 pub let default_diagnostic_capacity : Int32
@@ -1196,6 +1198,15 @@ pub fn NavPanelPlacement::to_repr(Self) -> @debug.Repr
 pub fn NavPanelPlacement::wire_name(Self) -> String
 pub impl @json.FromJson for NavPanelPlacement
 pub impl @json.ToJson for NavPanelPlacement
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NotesLog {
+  NoNotesLog
+  NotesLogFound
+  NotesLogBlocked
+}
+pub impl @json.FromJson for NotesLog
+pub impl @json.ToJson for NotesLog
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OpenIdRule {
@@ -2530,6 +2541,7 @@ pub(all) struct WorkspaceComments {
   documents : ReadOnlyArray[WireCommentedDocument]
   detached : ReadOnlyArray[WireDetachedResource]
   problems : ReadOnlyArray[String]
+  notes_log : NotesLog
 }
 pub fn WorkspaceComments::equal(Self, Self) -> Bool
 pub fn WorkspaceComments::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
