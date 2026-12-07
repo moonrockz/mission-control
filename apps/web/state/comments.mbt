@@ -1010,19 +1010,28 @@ fn Model::take_comment_action(
       )
     }
     QuoteChosen(thread) => {
+      let read_mode : ReadMode = if self.perspective is Review {
+        Source
+      } else {
+        self.read_mode
+      }
+      let kb_read_mode = if self.perspective is Knowledge {
+        KbSource
+      } else {
+        self.kb_read_mode
+      }
+      // Source mode does not draw the card composer of another mode (UI-3).
+      let base = if read_mode == self.read_mode &&
+        kb_read_mode == self.kb_read_mode {
+        self
+      } else {
+        self.with_composer_closed()
+      }
       let next = {
-        ..self,
-        comments: { ..comments, focused: Some(thread), },
-        read_mode: if self.perspective is Review {
-          Source
-        } else {
-          self.read_mode
-        },
-        kb_read_mode: if self.perspective is Knowledge {
-          KbSource
-        } else {
-          self.kb_read_mode
-        },
+        ..base,
+        comments: { ..base.comments, focused: Some(thread), },
+        read_mode,
+        kb_read_mode,
       }
       (next, [ShowSourceMark(source_view_root_id, thread.to_string())])
     }

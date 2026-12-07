@@ -1086,6 +1086,39 @@ test "a change of reading mode closes the composer, and a refusal then shows in 
 }
 
 ///|
+test "a click on a quote closes the card composer, and a refusal then shows in the Comments tab" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  view.send_card_comment("section-0", "Needs a diagram.")
+  view.send(CommentActionTaken(QuoteChosen(comment_id(1))))
+  assert_eq(view.model.read_mode, Source)
+  // Source draws no card, so no composer is open. The draft keeps its text.
+  assert_eq(view.model.comments.drafts.composer, NoComposer)
+  assert_eq(view.model.comments.drafts.document, "Needs a diagram.")
+  view.refuse("add_comment", "The document changed.")
+  assert_eq(view.model.comments.drafts.composer_error, None)
+  assert_eq(
+    ready_panel(view.model).error,
+    Some("The server did not save the change: The document changed."),
+  )
+}
+
+///|
+test "a click on a quote in Source mode keeps the range composer" {
+  let (view, _) = comments_view()
+  view.send(ReadModeChosen(Source))
+  view.reply_text(proposal_text)
+  let range = @text.TextRange(start=19, end=39)
+  view.send(CommentActionTaken(RangeCommentStarted(range)))
+  view.send(CommentActionTaken(RangeCommentTyped("Is this floor too strict?")))
+  view.send(CommentActionTaken(QuoteChosen(comment_id(1))))
+  guard view.model.range_composer() is Some((_, composer)) else {
+    fail("no range composer")
+  }
+  assert_eq(composer.text, "Is this floor too strict?")
+}
+
+///|
 test "a range composer closes when Source mode is left, and the same mode keeps it" {
   let (view, _) = comments_view()
   view.send(ReadModeChosen(Source))
