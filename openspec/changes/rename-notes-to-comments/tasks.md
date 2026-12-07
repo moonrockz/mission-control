@@ -53,9 +53,9 @@
 
 <!-- Beads issue: to be created when the group starts. -->
 
-- [ ] 7.1 Give each `MdBlock` of the Markdown parser its source line span. Verify with property laws in `tests/web-laws` that the spans of the blocks are in order, do not overlap, and lie inside the parsed lines.
-- [ ] 7.2 Load `read_document_text` in each reading mode, and map anchored threads to blocks with the five steps of UI-4: the check that the rendered lines equal the text, the frontmatter offset of the Knowledge Base, the block or card title, the plain-text match of the quote, and the pin fallback. Verify with pure tests for a document with frontmatter, rendered lines that differ from the text, a quote with inline Markdown, a quote across two list items, a quote in a section title, two equal quotes in one block, an EARS requirement card, and a refused text load.
-- [ ] 7.3 Render the highlights (one `mark` for each text piece of a match across inline elements) and the margin pins in `render_md_preview` and `render_md_section_cards`, and send the mark-click message from both. Verify with view tests in `apps/web/ui`, `apps/web/review` and `apps/web/knowledge` that a click selects the `Comments` tab with the thread.
+- [x] 7.1 Give each `MdBlock` of the Markdown parser its source line span. Verify with property laws in `tests/web-laws` that the spans of the blocks are in order, do not overlap, and lie inside the parsed lines.
+- [x] 7.2 Load `read_document_text` in each reading mode, and map anchored threads to blocks with the five steps of UI-4: the check that the rendered lines equal the text, the frontmatter offset of the Knowledge Base, the block or card title, the plain-text match of the quote, and the pin fallback. Verify with pure tests for a document with frontmatter, rendered lines that differ from the text, a quote with inline Markdown, a quote across two list items, a quote in a section title, two equal quotes in one block, an EARS requirement card, and a refused text load.
+- [x] 7.3 Render the highlights (one `mark` for each text piece of a match across inline elements) and the margin pins in `render_md_preview` and `render_md_section_cards`, and send the mark-click message from both. Verify with view tests in `apps/web/ui`, `apps/web/review` and `apps/web/knowledge` that a click selects the `Comments` tab with the thread.
 
 ## 8. Integration
 

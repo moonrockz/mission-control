@@ -68,6 +68,8 @@ pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
 pub fn finds(String, String, Array[String]) -> Bool
 
+pub fn frontmatter_offset(ReadOnlyArray[String], ReadOnlyArray[String]) -> Int32?
+
 pub fn hash_of_project(@app.ProjectId?) -> String
 
 pub let inspector_pane_control_id : String
@@ -141,6 +143,8 @@ pub let project_header_details_id : String
 pub let project_header_key : String
 
 pub fn project_of_hash(String) -> @app.ProjectId?
+
+pub fn prose_marks_of(@text.DocumentText, ReadOnlyArray[@app.WireCommentThread], rendered~ : ReadOnlyArray[String], offset~ : Int32, focused~ : @app.CommentId?) -> ReadOnlyArray[@ui.ProseMark]
 
 pub fn reconnect_digit_id(Int32) -> String
 
@@ -1536,6 +1540,7 @@ pub fn Model::open_project(Self) -> @app.Project?
 pub fn Model::open_review_document(Self, @app.WorkspaceIntent) -> @app.WirePacketDocument?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
+pub fn Model::prose_marks(Self, ReadOnlyArray[String], offset? : Int32) -> ReadOnlyArray[@ui.ProseMark]
 pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::results(Self, String) -> Array[Action]

@@ -78,6 +78,8 @@ pub fn loading_inline(String) -> @html.Html
 
 pub fn loading_progress_card(String, String, stages? : ReadOnlyArray[LoadingStage], interrupted? : Bool) -> @html.Html
 
+pub fn md_block_spans(ReadOnlyArray[String]) -> ReadOnlyArray[MdLineSpan]
+
 pub fn nav_back_link(id? : String, extra_class? : String, String, on_click~ : @cmd.Cmd) -> @html.Html
 
 pub fn notes_log_control(@app.NotesLog, writing~ : Bool, (CommentAction) -> @cmd.Cmd) -> @html.Html
@@ -88,11 +90,11 @@ pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @h
 
 pub fn render_md_inline_text(String) -> @html.Html
 
-pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?) -> @html.Html
+pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, marks? : ProseMarks) -> @html.Html
 
-pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments) -> Array[@html.Html]
+pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks) -> Array[@html.Html]
 
-pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments) -> @html.Html
+pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks) -> @html.Html
 
 pub fn shortcut_kbd(String) -> @html.Html
 
@@ -280,6 +282,16 @@ pub fn LoadingStageStatus::equal(Self, Self) -> Bool
 pub fn LoadingStageStatus::not_equal(Self, Self) -> Bool
 pub fn LoadingStageStatus::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct MdLineSpan {
+  first : Int32
+  last : Int32
+}
+pub fn MdLineSpan::equal(Self, Self) -> Bool
+pub fn MdLineSpan::holds(Self, Int32) -> Bool
+pub fn MdLineSpan::not_equal(Self, Self) -> Bool
+pub fn MdLineSpan::to_repr(Self) -> @debug.Repr
+
 pub struct MdSection {
   // private fields
 }
@@ -292,6 +304,22 @@ pub(all) struct PerspectiveView {
   inspector : ReadOnlyArray[DockPanel]
 }
 pub fn PerspectiveView::of_canvas(@html.Html) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProseMark {
+  id : SourceMarkId
+  line : Int32
+  quote : String
+  selected : Bool
+}
+pub fn ProseMark::equal(Self, Self) -> Bool
+pub fn ProseMark::not_equal(Self, Self) -> Bool
+pub fn ProseMark::to_repr(Self) -> @debug.Repr
+
+pub(all) struct ProseMarks {
+  marks : ReadOnlyArray[ProseMark]
+  on_click : (SourceMarkId) -> @cmd.Cmd
+}
 
 #derive(Eq, @debug.Debug)
 pub struct SourceMark {

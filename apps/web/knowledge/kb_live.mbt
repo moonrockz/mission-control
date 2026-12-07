@@ -1312,6 +1312,7 @@ fn live_kb_ready_workbench(
             on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
             diagram_host~,
             on_link~,
+            marks?=kb_prose_marks(model, emit, doc),
             card_comments?=@ui.card_comments(
               model.card_composer(),
               enabled=model.open_document_has_comments(),
@@ -1339,6 +1340,7 @@ fn live_kb_ready_workbench(
               on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
               diagram_host~,
               on_link~,
+              marks?=kb_prose_marks(model, emit, doc),
             )
           }
         KbSource =>

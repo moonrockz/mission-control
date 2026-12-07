@@ -857,6 +857,13 @@ let _embed_page_css : String =
   #|.mc-card-comment-btn { appearance:none; display:inline-flex; align-items:center; gap:0.25rem; margin-left:auto; padding:0.15rem 0.4rem; border:1px solid transparent; border-radius:0.375rem; background:none; font:inherit; font-size:0.6875rem; font-weight:600; color:var(--rui-muted-foreground); cursor:pointer; }
   #|.mc-card-comment-btn:hover, .mc-card-comment-btn[aria-expanded="true"] { color:var(--mc-brand-fg); border-color:var(--mc-brand-border); background:var(--mc-brand-surface); }
   #|.mc-card-comment-btn:focus-visible { outline:2px solid var(--rui-ring); outline-offset:2px; }
+  #|/* A block of Structured or Preview with the pin of its threads that have no highlight, in its margin. */
+  #|.mc-prose-pinned { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:0.5rem; align-items:start; }
+  #|.mc-prose-pinned > .mc-md-p, .mc-prose-pinned > .mc-md-list, .mc-prose-pinned > .mc-md-quote { max-width:52rem; }
+  #|.mc-prose-pin { appearance:none; display:inline-flex; align-items:center; gap:0.2rem; margin-top:0.15rem; padding:0.1rem 0.4rem; border:1px solid var(--mc-brand-border); border-radius:999px; background:var(--mc-brand-surface); color:var(--mc-brand-fg); font:inherit; font-size:0.6875rem; font-weight:600; line-height:1.3; cursor:pointer; }
+  #|.mc-prose-pin:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+  #|.mc-prose-pin[data-selected="true"] { box-shadow:0 0 0 2px var(--rui-primary); }
+  #|.mc-prose-pin:focus-visible { outline:2px solid var(--rui-ring); outline-offset:2px; }
   #|.mc-comment-detached { display:flex; flex-direction:column; gap:0.35rem; padding:0.5rem 0.6rem; border:1px dashed var(--rui-border); border-radius:0.5rem; font-size:0.72rem; }
   #|.mc-comment-detached-title { margin:0; font-weight:650; }
   #|.mc-comment-detached ul, .mc-comment-candidates ul { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:0.35rem; }

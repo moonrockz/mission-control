@@ -1869,3 +1869,82 @@ test "law: a reply clears only the draft of its target with the sent revision" {
     seed=2026120703UL,
   )
 }
+
+///|
+/// Markdown lines from a small set of line kinds, so that each kind of block,
+/// a fence without its end, and a table without rows are frequent.
+#derive(Debug)
+priv struct MdLinesCase {
+  lines : Array[String]
+}
+
+///|
+let md_line_kinds : ReadOnlyArray[String] = [
+  "", "   ", "# Title", "## Section", "### Part", "Some words of text.", "- item",
+  "* item", "  continued item", "1. step", "> quoted", "| a | b |", "|---|---|",
+  "```", "```mermaid", "---", "plain `code` and **bold**",
+]
+
+///|
+impl @quickcheck.Arbitrary for MdLinesCase with fn arbitrary(size, state) {
+  let codes : Array[UInt32] = @quickcheck.Arbitrary::arbitrary(size, state)
+  {
+    lines: codes.map(code => md_line_kinds[pick(code, md_line_kinds.length())]),
+  }
+}
+
+///|
+impl @shrink.Shrink for MdLinesCase with fn shrink(self) {
+  let n = self.lines.length()
+  if n == 0 {
+    return Iter::empty()
+  }
+  let rest = self.lines.copy()
+  rest.remove(0) |> ignore
+  let front = self.lines.copy()
+  front.pop() |> ignore
+  [{ lines: rest, }, { lines: front, }].iter()
+}
+
+///|
+test "law: the line spans of the Markdown blocks are in order, apart, and inside the lines" {
+  @expect.for_all(
+    (case_ : MdLinesCase) => {
+      let lines = ReadOnlyArray::from_array(case_.lines)
+      let spans = @ui.md_block_spans(lines)
+      @expect.expect_all(s => {
+        for index, span in spans {
+          s
+          .expect(
+            0 <= span.first &&
+            span.first <= span.last &&
+            span.last < lines.length(),
+            label="span \{index} inside the lines",
+          )
+          .to_equal(true)
+          // A block starts on a line with text.
+          if span.first >= 0 && span.first < lines.length() {
+            s
+            .expect(
+              lines[span.first].trim().is_empty(),
+              label="blank start \{index}",
+            )
+            .to_equal(false)
+          }
+          if index > 0 {
+            s
+            .expect(
+              spans[index - 1].last < span.first,
+              label="span \{index} after the last",
+            )
+            .to_equal(true)
+          }
+        }
+      })
+    },
+    count=400,
+    max_size=24,
+    max_shrinks=60,
+    seed=2026120704UL,
+  )
+}

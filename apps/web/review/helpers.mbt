@@ -76,16 +76,20 @@ fn review_md_preview(
     on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
     on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
     diagram_host~,
+    marks?=review_prose_marks(model, emit, lines),
   )
 }
 
 ///|
+/// The section cards of `sections`, which come from the lines `rendered` of the
+/// open document.
 fn review_md_section_cards(
   sections : ReadOnlyArray[MdSection],
   id_prefix : String,
   model : Model,
   emit : @cmd.Emit[Msg],
   diagram_host : @diagrams.DiagramHost,
+  rendered~ : ReadOnlyArray[String],
 ) -> Array[@html.Html] {
   @ui.render_md_section_cards(
     sections,
@@ -99,6 +103,7 @@ fn review_md_section_cards(
     on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
     diagram_host~,
     card_comments?=review_card_comments(model, emit),
+    marks?=review_prose_marks(model, emit, rendered),
   )
 }
 
@@ -122,6 +127,7 @@ fn review_md_structured(
     on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
     diagram_host~,
     card_comments?=review_card_comments(model, emit),
+    marks?=review_prose_marks(model, emit, lines),
   )
 }
 
@@ -214,4 +220,20 @@ fn review_card_comments(
     enabled=model.open_document_has_comments(),
     action => emit(CommentActionTaken(action)),
   )
+}
+
+///|
+/// The highlights and pins of the threads of the open document in a
+/// Structured or Preview view that renders `lines`, or `None` with no marks.
+fn review_prose_marks(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  lines : ReadOnlyArray[String],
+) -> @ui.ProseMarks? {
+  let marks = model.prose_marks(lines)
+  guard !marks.is_empty() else { return None }
+  Some({
+    marks,
+    on_click: id => emit(CommentActionTaken(SourceMarkChosen(id))),
+  })
 }

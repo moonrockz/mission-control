@@ -104,6 +104,12 @@ reply makes a thread, and a thread is open or resolved.
   shows the range of each thread. When the text of a range is no longer in the
   document, the thread says so and keeps the quote. Select a mark to show its
   thread in the **Comments** tab.
+- **Structured** and **Preview** show the marks too. When the quote of a thread
+  occurs once in its paragraph, list item, table cell or heading, that text is
+  highlighted. Else a pin in the margin of the block, or of the card title,
+  counts its threads. Select a highlight or a pin to show the thread in the
+  **Comments** tab. When the file changed after the document was loaded, these
+  modes show no marks until the next load.
 - In **Structured** mode, each card has a **Comment** button. It opens a form at
   the end of the card for a comment on the whole document. Only one form is open
   at a time; a form that moves to another card keeps its text.

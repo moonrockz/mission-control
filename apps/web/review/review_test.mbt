@@ -219,10 +219,13 @@ test "review landing page renders active changes, spec domains, and transitions 
 
 ///|
 /// A Review model with the main spec `Workspace Shell` open and one open and
-/// one resolved thread on it.
+/// one resolved thread on it. With `range`, the open thread is on that range,
+/// there is no resolved thread, and the server returned the lines of the spec
+/// as the text of the document.
 fn commented_spec_model(
   source_lines : ReadOnlyArray[String],
   requirements : ReadOnlyArray[@app.WireRequirementDelta],
+  range? : @app.WireRangeSelectors,
 ) -> (@state.Model, @app.WorkspaceIntent) raise {
   let project = @app.ProjectId("urn:mc:proj:p-00000001")
   let w1 : @app.Workspace = {
@@ -257,7 +260,7 @@ fn commented_spec_model(
   }
   let thread : @app.WireCommentThread = {
     state: Open,
-    range: None,
+    range,
     root: {
       id: @app.CommentId("urn:mc:comment:00000000000000000000000001"),
       by: "human:ana@example.org",
@@ -268,7 +271,16 @@ fn commented_spec_model(
   }
   let comments : @app.WorkspaceComments = {
     workspace: w1.id,
-    documents: [{ path, threads: [thread, { ..thread, state: Resolved, }], }],
+    documents: [
+      {
+        path,
+        threads: if range is Some(_) {
+          [thread]
+        } else {
+          [thread, { ..thread, state: Resolved, }]
+        },
+      },
+    ],
     detached: [],
     problems: [],
     notes_log: @app.NoNotesLog,
@@ -293,6 +305,16 @@ fn commented_spec_model(
       CommentsListed(w1.id, comments),
     ] {
     model = @state.step(model, msg).0
+  }
+  if range is Some(_) {
+    let text = source_lines.iter().collect().join("\n") + "\n"
+    model = @state.step(
+        model,
+        DocumentTextRead({ workspace: w1.id, path, }, {
+          text,
+          fingerprint: @text.fingerprint(@text.document_text(text)).as_str(),
+        }),
+      ).0
   }
   (model, intent)
 }
@@ -358,4 +380,41 @@ test "each card of a Review spec has a Comment button that opens the composer in
   }
   assert_true(card < composer)
   assert_true(canvas.contains("aria-expanded=\"true\""))
+}
+
+///|
+test "a click on a highlight of Preview or Structured selects the Comments tab with the thread" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let thread_id = "urn:mc:comment:00000000000000000000000001"
+  let (model, intent) = commented_spec_model(
+    ["# Workspace Shell", "", "## Purpose", "Calm adaptive workspace shell."],
+    [],
+    range={ exact: "adaptive", prefix: "", suffix: "", position: None, },
+  )
+  for mode in [@state.ReadMode::Preview, Structured] {
+    let canvas = @review.live_view(model, intent, mode, emit).canvas.render_to_string()
+    assert_true(
+      canvas.contains(
+        "<mark data-mark-id=\"\{thread_id}\" data-selected=\"false\"",
+      ),
+    )
+    assert_true(canvas.contains("adaptive</mark>"))
+  }
+  assert_eq(model.inspector_panel_id(), None)
+  // The click of the mark sends the message of a Source mark.
+  let (chosen, _) = @state.step(
+    model,
+    CommentActionTaken(SourceMarkChosen(@ui.SourceMarkId(thread_id))),
+  )
+  assert_eq(chosen.inspector_panel_id(), Some(@ui.comments_panel_id))
+  let view = @review.live_view(chosen, intent, Preview, emit)
+  assert_true(
+    view.canvas
+    .render_to_string()
+    .contains("<mark data-mark-id=\"\{thread_id}\" data-selected=\"true\""),
+  )
+  guard chosen.selected_inspector_panel(view.inspector) is Some(panel) else {
+    fail("no inspector panel")
+  }
+  assert_eq(panel.id, @ui.comments_panel_id)
 }

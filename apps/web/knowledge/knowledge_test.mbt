@@ -449,7 +449,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
         stale_after: Some("2026-12-31"),
         body_lines: ["# Definition", "", "Sum of delivered net_amount."],
         source_lines: [
-          "---", "type: Metric", "---", "# Definition", "Sum of delivered net_amount.",
+          "---", "type: Metric", "---", "# Definition", "", "Sum of delivered net_amount.",
         ],
         headings: [
           { level: 1, text: "Definition", slug: "definition", line: 4, },
@@ -606,6 +606,60 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
     fail("the reader has no Comments panel")
   }
   assert_eq(closed_comments.count, "")
+  // A thread on a range of the body has a highlight in Structured and in
+  // Preview. Its line counts from the end of the frontmatter.
+  let thread_id = "urn:mc:comment:00000000000000000000000001"
+  let ranged = {
+    ..comments,
+    documents: comments.documents.map(document => {
+      ..document,
+      threads: document.threads.map(thread => {
+        ..thread,
+        range: Some({
+          exact: "delivered",
+          prefix: "",
+          suffix: "",
+          position: None,
+        }),
+      }),
+    }),
+  }
+  let text = "---\ntype: Metric\n---\n# Definition\n\nSum of delivered net_amount.\n"
+  let marked = @state.step(shown, CommentsListed(w1.id, ranged)).0
+  let marked = @state.step(
+      marked,
+      DocumentTextRead(
+        { workspace: w1.id, path: "kb/acme/metrics/revenue.md", },
+        {
+          text,
+          fingerprint: @text.fingerprint(@text.document_text(text)).as_str(),
+        },
+      ),
+    ).0
+  for mode in [@state.KbReadMode::KbStructured, KbPreview] {
+    let mode_canvas = @knowledge.view(
+      @state.step(marked, KbReadModeChosen(mode)).0,
+      @state.MockupWorkspace::seed(),
+      emit,
+    ).canvas.render_to_string()
+    assert_true(
+      mode_canvas.contains(
+        "<mark data-mark-id=\"\{thread_id}\" data-selected=\"false\"",
+      ),
+    )
+    assert_true(mode_canvas.contains("delivered</mark>"))
+  }
+  // A click on the highlight selects the Comments tab with the thread.
+  let chosen = @state.step(
+      marked,
+      CommentActionTaken(SourceMarkChosen(@ui.SourceMarkId(thread_id))),
+    ).0
+  assert_eq(chosen.inspector_panel_id(), Some(@ui.comments_panel_id))
+  assert_true(
+    @knowledge.view(chosen, @state.MockupWorkspace::seed(), emit).canvas
+    .render_to_string()
+    .contains("<mark data-mark-id=\"\{thread_id}\" data-selected=\"true\""),
+  )
 
   // Structured is the first mode of the switch and the default: section cards
   // over the body lines, with no frontmatter.

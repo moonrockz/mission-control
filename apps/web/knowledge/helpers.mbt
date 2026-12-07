@@ -174,3 +174,24 @@ fn body_after_frontmatter(
   }
   lines
 }
+
+///|
+/// The highlights and pins of the threads of the open document in a
+/// Structured or Preview view of `doc`, which renders the body lines of the
+/// document, after its frontmatter. `None` with no marks.
+fn kb_prose_marks(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  doc : @app.WireKnowledgeDocument,
+) -> @ui.ProseMarks? {
+  guard @state.frontmatter_offset(doc.source_lines, doc.body_lines)
+    is Some(offset) else {
+    return None
+  }
+  let marks = model.prose_marks(doc.body_lines, offset~)
+  guard !marks.is_empty() else { return None }
+  Some({
+    marks,
+    on_click: id => emit(CommentActionTaken(SourceMarkChosen(id))),
+  })
+}

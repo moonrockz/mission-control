@@ -976,3 +976,94 @@ test "a refusal after a switch of document shows in the Comments tab" {
     Some("The server did not save the change: The document changed."),
   )
 }
+
+///|
+/// A thread on `exact` with no position, so that `anchor` finds it by its
+/// text.
+fn quote_thread(n : Int32, exact : String) -> @app.WireCommentThread {
+  {
+    ..range_thread(n, exact),
+    range: Some({ exact, prefix: "", suffix: "", position: None, }),
+  }
+}
+
+///|
+test "the marks of a Knowledge Base view count the lines after the frontmatter" {
+  let source : ReadOnlyArray[String] = [
+    "---", "title: Guide", "---", "# Guide", "", "Ana adds `commenting` here.",
+  ]
+  let body : ReadOnlyArray[String] = [
+    "# Guide", "", "Ana adds `commenting` here.",
+  ]
+  let text = @text.document_text(source.iter().collect().join("\n") + "\n")
+  assert_eq(frontmatter_offset(source, body), Some(3))
+  // Lines that are not the end of the source have no offset.
+  assert_eq(frontmatter_offset(source, ["# Other"]), None)
+  let marks = prose_marks_of(
+    text,
+    [quote_thread(1, "`commenting`"), quote_thread(2, "title: Guide")],
+    rendered=body,
+    offset=3,
+    focused=Some(comment_id(1)),
+  )
+  // The thread in the frontmatter has no mark.
+  assert_eq(marks.length(), 1)
+  assert_eq(marks[0].id.as_str(), comment_id(1).to_string())
+  assert_eq(marks[0].line, 2)
+  assert_eq(marks[0].quote, "`commenting`")
+  assert_eq(marks[0].selected, true)
+}
+
+///|
+test "rendered lines that are not the lines of the text give no marks" {
+  let text = @text.document_text(proposal_text)
+  let threads : ReadOnlyArray[@app.WireCommentThread] = [
+    quote_thread(1, "SHALL be at least 80"),
+  ]
+  let lines : ReadOnlyArray[String] = [
+    "# Add thing", "", "The floor SHALL be at least 80 percent.",
+  ]
+  let same = prose_marks_of(
+    text,
+    threads,
+    rendered=lines,
+    offset=0,
+    focused=None,
+  )
+  assert_eq(same.length(), 1)
+  assert_eq(same[0].line, 2)
+  assert_eq(same[0].selected, false)
+  // The file changed between the two loads.
+  let changed : ReadOnlyArray[String] = [
+    "# Add thing", "", "The floor SHALL be at least 85 percent.",
+  ]
+  assert_eq(
+    prose_marks_of(text, threads, rendered=changed, offset=0, focused=None).length(),
+    0,
+  )
+  // A CR at the end of each line and the last line break are the same lines.
+  let crlf = @text.document_text(
+    proposal_text.replace_all(old="\n", new="\r\n"),
+  )
+  assert_eq(
+    prose_marks_of(crlf, threads, rendered=lines, offset=0, focused=None).length(),
+    1,
+  )
+}
+
+///|
+test "a refused text gives no marks in Structured and Preview, and the Comments tab keeps the threads" {
+  let (view, _) = comments_view()
+  view.refuse("read_document_text", "The file is larger than 2 MiB.")
+  let lines : ReadOnlyArray[String] = [
+    "# Add thing", "", "The floor SHALL be at least 80 percent.",
+  ]
+  assert_eq(view.model.prose_marks(lines).length(), 0)
+  assert_eq(ready_panel(view.model).threads.length(), 1)
+  // With the text, the same view has the mark of the thread.
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  let marks = view.model.prose_marks(lines)
+  assert_eq(marks.length(), 1)
+  assert_eq(marks[0].quote, "SHALL be at least 80")
+}

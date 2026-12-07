@@ -27,10 +27,41 @@ priv enum MdBlock {
 }
 
 ///|
+/// The lines of a Markdown block: the indices of its first and its last line
+/// in the lines that the parser read.
+#derive(Eq, Debug)
+pub(all) struct MdLineSpan {
+  first : Int32
+  last : Int32
+}
+
+///|
+pub extend MdLineSpan with Eq::{equal, not_equal}
+
+///|
+pub extend MdLineSpan with @debug.Debug::{to_repr}
+
+///|
+/// Whether the line with the index `line` is in this span.
+pub fn MdLineSpan::holds(self : MdLineSpan, line : Int32) -> Bool {
+  self.first <= line && line <= self.last
+}
+
+///|
+/// A block of the Markdown parser with its lines.
+priv struct SpannedBlock {
+  block : MdBlock
+  span : MdLineSpan
+}
+
+///|
 /// A parsed semantic Markdown section grouped under a `##` heading.
 pub struct MdSection {
   priv title : String
-  priv blocks : Array[MdBlock]
+  /// The line of the `##` heading, or `None` for the section before the first
+  /// heading.
+  priv title_line : Int32?
+  priv blocks : Array[SpannedBlock]
 }
 
 ///|
@@ -237,8 +268,8 @@ fn is_thematic_break(trimmed : String) -> Bool {
 }
 
 ///|
-fn parse_md_blocks(lines : ReadOnlyArray[String]) -> Array[MdBlock] {
-  let blocks : Array[MdBlock] = []
+fn parse_md_blocks(lines : ReadOnlyArray[String]) -> Array[SpannedBlock] {
+  let blocks : Array[SpannedBlock] = []
   let n = lines.length()
   let mut i = 0
   while i < n {
@@ -247,6 +278,11 @@ fn parse_md_blocks(lines : ReadOnlyArray[String]) -> Array[MdBlock] {
     if trimmed.is_empty() {
       i = i + 1
       continue
+    }
+    let start = i
+    // The block ends on the line before `i`, after the parser read its lines.
+    fn spanned(block : MdBlock) -> SpannedBlock {
+      { block, span: { first: start, last: i - 1, }, }
     }
     if trimmed.strip_prefix("```") is Some(lang_view) {
       let lang = lang_view.trim().to_owned()
@@ -259,17 +295,17 @@ fn parse_md_blocks(lines : ReadOnlyArray[String]) -> Array[MdBlock] {
       if i < n {
         i = i + 1
       }
-      blocks.push(CodeBlock(lang~, code=code_lines.join("\n")))
+      blocks.push(spanned(CodeBlock(lang~, code=code_lines.join("\n"))))
       continue
     }
     if is_thematic_break(trimmed) {
-      blocks.push(ThematicBreak)
       i = i + 1
+      blocks.push(spanned(ThematicBreak))
       continue
     }
     if parse_heading_line(trimmed) is Some((level, text)) {
-      blocks.push(Heading(level~, text~))
       i = i + 1
+      blocks.push(spanned(Heading(level~, text~)))
       continue
     }
     if trimmed.strip_prefix(">") is Some(_) {
@@ -284,7 +320,7 @@ fn parse_md_blocks(lines : ReadOnlyArray[String]) -> Array[MdBlock] {
           None => break
         }
       }
-      blocks.push(Blockquote(parse_md_inlines(q_lines.join(" "))))
+      blocks.push(spanned(Blockquote(parse_md_inlines(q_lines.join(" ")))))
       continue
     }
     if trimmed.contains("|") &&
@@ -301,7 +337,7 @@ fn parse_md_blocks(lines : ReadOnlyArray[String]) -> Array[MdBlock] {
         rows.push(parse_table_cells(row_trimmed))
         i = i + 1
       }
-      blocks.push(Table(headers~, rows~))
+      blocks.push(spanned(Table(headers~, rows~)))
       continue
     }
     if strip_bullet_prefix(trimmed) is Some(_) {
@@ -334,7 +370,7 @@ fn parse_md_blocks(lines : ReadOnlyArray[String]) -> Array[MdBlock] {
           None => break
         }
       }
-      blocks.push(BulletList(items))
+      blocks.push(spanned(BulletList(items)))
       continue
     }
     if strip_ordered_prefix(trimmed) is Some(_) {
@@ -349,7 +385,7 @@ fn parse_md_blocks(lines : ReadOnlyArray[String]) -> Array[MdBlock] {
           None => break
         }
       }
-      blocks.push(OrderedList(items))
+      blocks.push(spanned(OrderedList(items)))
       continue
     }
     let p_lines : Array[String] = []
@@ -368,10 +404,19 @@ fn parse_md_blocks(lines : ReadOnlyArray[String]) -> Array[MdBlock] {
       i = i + 1
     }
     if !p_lines.is_empty() {
-      blocks.push(Paragraph(parse_md_inlines(p_lines.join(" "))))
+      blocks.push(spanned(Paragraph(parse_md_inlines(p_lines.join(" ")))))
     }
   }
   blocks
+}
+
+///|
+/// The line spans of the Markdown blocks of `lines`, in the order of the
+/// blocks.
+pub fn md_block_spans(
+  lines : ReadOnlyArray[String],
+) -> ReadOnlyArray[MdLineSpan] {
+  ReadOnlyArray::from_array(parse_md_blocks(lines).map(spanned => spanned.span))
 }
 
 ///|
@@ -383,25 +428,35 @@ pub fn split_md_sections(
   let blocks = parse_md_blocks(lines)
   let sections : Array[MdSection] = []
   let mut cur_title = "Overview"
-  let mut cur_blocks : Array[MdBlock] = []
+  let mut cur_title_line : Int32? = None
+  let mut cur_blocks : Array[SpannedBlock] = []
   let mut skipped_h1 = false
-  for block in blocks {
-    match block {
+  for spanned in blocks {
+    match spanned.block {
       Heading(level=1, ..) if !skipped_h1 &&
         sections.is_empty() &&
         cur_blocks.is_empty() => skipped_h1 = true
       Heading(level=2, text~) => {
         if !cur_blocks.is_empty() {
-          sections.push({ title: cur_title, blocks: cur_blocks, })
+          sections.push({
+            title: cur_title,
+            title_line: cur_title_line,
+            blocks: cur_blocks,
+          })
         }
         cur_title = text
+        cur_title_line = Some(spanned.span.first)
         cur_blocks = []
       }
-      other => cur_blocks.push(other)
+      _ => cur_blocks.push(spanned)
     }
   }
   if !cur_blocks.is_empty() {
-    sections.push({ title: cur_title, blocks: cur_blocks, })
+    sections.push({
+      title: cur_title,
+      title_line: cur_title_line,
+      blocks: cur_blocks,
+    })
   }
   ReadOnlyArray::from_array(sections)
 }
@@ -474,36 +529,43 @@ fn code_lang_of_fence(lang : String) -> CodeLanguage {
 }
 
 ///|
-fn render_link_label(label : String) -> @html.Html {
+/// The label of a link: code when the label is in backticks.
+fn link_label(label : String, pieces : Array[@html.Html]) -> @html.Html {
   if label.length() >= 2 && label.has_prefix("`") && label.has_suffix("`") {
-    let inner = label[1:label.length() - 1].to_owned()
-    @html.code(class="mc-md-code", inner)
+    @html.code(class="mc-md-code", pieces)
   } else {
-    @html.text(label)
+    @html.fragment(pieces)
   }
 }
 
 ///|
+/// Renders inline nodes. `highlights` are the highlights of the text unit of
+/// the nodes, and `render` draws their marks.
 fn render_inline_nodes(
   inlines : Array[MdInline],
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  highlights~ : Array[ProseHighlight] = [],
+  render~ : MarkRender? = None,
 ) -> @html.Html {
-  @html.fragment(
-    inlines
-    .iter()
-    .map(tok => {
+  let nodes : Array[@html.Html] = []
+  let mut at = 0
+  for tok in inlines {
+    let text = inline_text(tok)
+    let pieces = highlighted_pieces(text, at, highlights, render)
+    at = at + text.length()
+    nodes.push(
       match tok {
-        Plain(s) => @html.text(s)
-        InlineCode(s) => @html.code(class="mc-md-code", s)
-        Strong(s) => @html.strong(s)
-        Em(s) => @html.em(s)
+        Plain(_) => @html.fragment(pieces)
+        InlineCode(_) => @html.code(class="mc-md-code", pieces)
+        Strong(_) => @html.strong(pieces)
+        Em(_) => @html.em(pieces)
         Link(label~, href~) =>
           @html.a(
             href~,
             target=Blank,
             class="mc-md-link",
             attrs=@html.Attrs::build().rel("noopener noreferrer"),
-            render_link_label(label),
+            link_label(label, pieces),
           )
         InternalLink(label~, href~) =>
           match on_link(href) {
@@ -512,14 +574,14 @@ fn render_inline_nodes(
                 class="mc-md-link mc-md-link-btn",
                 title=href,
                 on_click=cmd,
-                render_link_label(label),
+                link_label(label, pieces),
               )
-            None => render_link_label(label)
+            None => link_label(label, pieces)
           }
-      }
-    })
-    .to_array(),
-  )
+      },
+    )
+  }
+  @html.fragment(nodes)
 }
 
 ///|
@@ -543,49 +605,38 @@ fn render_md_block(
   on_diagram_overlay : (@diagrams.DiagramOverlay) -> @cmd.Cmd,
   diagram_host : @diagrams.DiagramHost,
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  marks~ : BlockMarks? = None,
+  render~ : MarkRender? = None,
 ) -> @html.Html {
+  fn unit_html(inlines : Array[MdInline], unit : Int32) -> @html.Html {
+    render_inline_nodes(
+      inlines,
+      on_link~,
+      highlights=unit_highlights(marks, unit),
+      render~,
+    )
+  }
   match block {
     Heading(level~, text~) =>
       match level {
         1 | 2 =>
-          @html.h3(
-            class="mc-md-h2",
-            render_inline_nodes(parse_md_inlines(text), on_link~),
-          )
-        3 =>
-          @html.h4(
-            class="mc-md-h3",
-            render_inline_nodes(parse_md_inlines(text), on_link~),
-          )
-        _ =>
-          @html.h5(
-            class="mc-md-h4",
-            render_inline_nodes(parse_md_inlines(text), on_link~),
-          )
+          @html.h3(class="mc-md-h2", unit_html(parse_md_inlines(text), 0))
+        3 => @html.h4(class="mc-md-h3", unit_html(parse_md_inlines(text), 0))
+        _ => @html.h5(class="mc-md-h4", unit_html(parse_md_inlines(text), 0))
       }
-    Paragraph(inlines) =>
-      @html.p(class="mc-md-p", render_inline_nodes(inlines, on_link~))
+    Paragraph(inlines) => @html.p(class="mc-md-p", unit_html(inlines, 0))
     BulletList(items) =>
       @html.ul(
         class="mc-md-list",
-        items
-        .iter()
-        .map(it => @html.li(render_inline_nodes(it, on_link~)))
-        .to_array(),
+        items.mapi((unit, it) => @html.li(unit_html(it, unit))),
       )
     OrderedList(items) =>
       @html.ol(
         class="mc-md-list",
-        items
-        .iter()
-        .map(it => @html.li(render_inline_nodes(it, on_link~)))
-        .to_array(),
+        items.mapi((unit, it) => @html.li(unit_html(it, unit))),
       )
     Blockquote(inlines) =>
-      @html.blockquote(
-        class="mc-md-quote",
-        render_inline_nodes(inlines, on_link~),
-      )
+      @html.blockquote(class="mc-md-quote", unit_html(inlines, 0))
     CodeBlock(lang~, code~) =>
       match @diagrams.DiagramFenceKind::of_fence(lang) {
         Some(kind) => {
@@ -630,33 +681,27 @@ fn render_md_block(
             fill=false,
           )
       }
-    Table(headers~, rows~) =>
+    Table(headers~, rows~) => {
+      // The units of a table are its cells: the headers, then each row.
+      let mut unit = headers.length()
+      let body : Array[@html.Html] = []
+      for row in rows {
+        let first = unit
+        body.push(
+          @html.tr(row.mapi((k, cell) => @html.td(unit_html(cell, first + k)))),
+        )
+        unit = unit + row.length()
+      }
       @html.div(
         class="mc-md-table-wrap",
         @html.table(class="mc-md-table", [
           @html.thead(
-            @html.tr(
-              headers
-              .iter()
-              .map(h => @html.th(render_inline_nodes(h, on_link~)))
-              .to_array(),
-            ),
+            @html.tr(headers.mapi((k, h) => @html.th(unit_html(h, k)))),
           ),
-          @html.tbody(
-            rows
-            .iter()
-            .map(row => {
-              @html.tr(
-                row
-                .iter()
-                .map(cell => @html.td(render_inline_nodes(cell, on_link~)))
-                .to_array(),
-              )
-            })
-            .to_array(),
-          ),
+          @html.tbody(body),
         ]),
       )
+    }
     ThematicBreak => @html.hr(class="mc-md-hr")
   }
 }
@@ -679,8 +724,14 @@ pub fn render_md_section_cards(
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
   card_comments? : CardComments,
+  marks? : ProseMarks,
 ) -> Array[@html.Html] {
   let cards : Array[@html.Html] = []
+  let render = prose_mark_render(marks)
+  let all_marks = match marks {
+    Some(marks) => marks.marks
+    None => []
+  }
   let mut block_seq = 0
   for index, sec in sections {
     let card = "\{copy_prefix}-card-\{index}"
@@ -689,44 +740,58 @@ pub fn render_md_section_cards(
       None => @html.nothing
     }
     let body_nodes : Array[@html.Html] = []
-    for blk in sec.blocks {
+    for spanned in sec.blocks {
+      let block_marks = marks.map(marks => {
+        place_block_marks(spanned.block, spanned.span, marks.marks)
+      })
       body_nodes.push(
-        render_md_block(
-          blk,
-          copy_prefix,
-          block_seq,
-          word_wrap,
-          on_toggle_wrap,
-          on_copy,
-          appearance,
-          diagram_zoom,
-          on_diagram_zoom,
-          on_diagram_overlay,
-          diagram_host,
-          on_link~,
+        with_prose_pin(
+          render_md_block(
+            spanned.block,
+            copy_prefix,
+            block_seq,
+            word_wrap,
+            on_toggle_wrap,
+            on_copy,
+            appearance,
+            diagram_zoom,
+            on_diagram_zoom,
+            on_diagram_overlay,
+            diagram_host,
+            on_link~,
+            marks=block_marks,
+            render~,
+          ),
+          block_marks,
+          marks,
         ),
       )
       block_seq = block_seq + 1
     }
     let is_purpose = sec.title.trim().to_lower() == "purpose"
-    let heading : @html.Html = if is_purpose {
+    let title_pin = match marks {
+      Some(marks) =>
+        prose_pin(title_marks(sec.title_line, all_marks), marks.on_click)
+      None => @html.nothing
+    }
+    let has_title_pin = title_marks(sec.title_line, all_marks).length() > 0
+    let heading : @html.Html = if is_purpose ||
+      card_comments is Some(_) ||
+      has_title_pin {
       @html.div(class="mc-struct-heading-row", [
         @html.h3(
           class="mc-struct-heading-title",
           render_md_inline_text(sec.title),
         ),
         @html.span(class="mc-struct-heading-tools", [
-          @html.span(class="mc-pill-brand", "PURPOSE"),
+          if is_purpose {
+            @html.span(class="mc-pill-brand", "PURPOSE")
+          } else {
+            @html.nothing
+          },
+          title_pin,
           comment_button,
         ]),
-      ])
-    } else if card_comments is Some(_) {
-      @html.div(class="mc-struct-heading-row", [
-        @html.h3(
-          class="mc-struct-heading-title",
-          render_md_inline_text(sec.title),
-        ),
-        comment_button,
       ])
     } else {
       @html.h3(class="mc-struct-heading", render_md_inline_text(sec.title))
@@ -770,6 +835,7 @@ pub fn render_md_structured(
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
   card_comments? : CardComments,
+  marks? : ProseMarks,
 ) -> @html.Html {
   let sections = split_md_sections(lines)
   if sections.is_empty() {
@@ -793,6 +859,7 @@ pub fn render_md_structured(
       diagram_host~,
       on_link~,
       card_comments?,
+      marks?,
     ),
   )
 }
@@ -813,32 +880,44 @@ pub fn render_md_preview(
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  marks? : ProseMarks,
 ) -> @html.Html {
   let blocks = parse_md_blocks(lines)
+  let render = prose_mark_render(marks)
   let nodes : Array[@html.Html] = []
   let mut skipped_h1 = false
   for idx = 0; idx < blocks.length(); idx = idx + 1 {
-    let blk = blocks[idx]
+    let blk = blocks[idx].block
     match blk {
       Heading(level=1, ..) if !skipped_h1 && nodes.is_empty() =>
         skipped_h1 = true
-      _ =>
+      _ => {
+        let block_marks = marks.map(marks => {
+          place_block_marks(blk, blocks[idx].span, marks.marks)
+        })
         nodes.push(
-          render_md_block(
-            blk,
-            copy_prefix,
-            idx,
-            word_wrap,
-            on_toggle_wrap,
-            on_copy,
-            appearance,
-            diagram_zoom,
-            on_diagram_zoom,
-            on_diagram_overlay,
-            diagram_host,
-            on_link~,
+          with_prose_pin(
+            render_md_block(
+              blk,
+              copy_prefix,
+              idx,
+              word_wrap,
+              on_toggle_wrap,
+              on_copy,
+              appearance,
+              diagram_zoom,
+              on_diagram_zoom,
+              on_diagram_overlay,
+              diagram_host,
+              on_link~,
+              marks=block_marks,
+              render~,
+            ),
+            block_marks,
+            marks,
           ),
         )
+      }
     }
   }
   @html.article(class="mc-md-preview", nodes)

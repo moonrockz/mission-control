@@ -542,6 +542,100 @@ pub fn Model::open_document_marks(
 }
 
 ///|
+/// The lines of a text as a reader compares them: without a `CR` at the end
+/// of a line, and without the empty lines at the end. The server makes the
+/// lines of a document in this way.
+fn comparable_lines(lines : ArrayView[String]) -> Array[String] {
+  let out = lines
+    .iter()
+    .map(line => {
+      match line.strip_suffix("\r") {
+        Some(rest) => rest.to_owned()
+        None => line
+      }
+    })
+    .to_array()
+  while out is [.., last] && last.is_empty() {
+    out.pop() |> ignore
+  }
+  out
+}
+
+///|
+/// The number of frontmatter lines of a Knowledge Base document: the lines of
+/// `source_lines` before `body_lines`. `None` when `body_lines` is not the end
+/// of `source_lines`.
+pub fn frontmatter_offset(
+  source_lines : ReadOnlyArray[String],
+  body_lines : ReadOnlyArray[String],
+) -> Int32? {
+  let offset = source_lines.length() - body_lines.length()
+  guard offset >= 0 else { return None }
+  for index, line in body_lines {
+    guard source_lines[offset + index] == line else { return None }
+  }
+  Some(offset)
+}
+
+///|
+/// The marks of a Structured or Preview view of `text` (UI-4, steps 1 to 3).
+/// The view renders `rendered`, the lines of `text` from the line `offset` on.
+/// When they are not those lines, the view has no marks. Each thread that
+/// `anchor` finds in `text` gets the line of `rendered` where its range starts,
+/// unless that line is before `offset`.
+pub fn prose_marks_of(
+  text : @text.DocumentText,
+  threads : ReadOnlyArray[@app.WireCommentThread],
+  rendered~ : ReadOnlyArray[String],
+  offset~ : Int32,
+  focused~ : @app.CommentId?,
+) -> ReadOnlyArray[@ui.ProseMark] {
+  let lines = text.lines()
+  guard offset >= 0 && offset <= lines.length() else { return [] }
+  guard comparable_lines(lines[offset:]) ==
+    comparable_lines(rendered.iter().collect()[:]) else {
+    return []
+  }
+  let marks : Array[@ui.ProseMark] = []
+  for thread in threads {
+    guard thread_place(Some(text), thread) is OnRange(range) else { continue }
+    let (line, quote) = (
+      text.line_column_of(range.start()).line,
+      text.slice(range),
+    ) catch {
+      _ => continue
+    }
+    guard line >= offset else { continue }
+    marks.push({
+      id: @ui.SourceMarkId(thread.id().to_string()),
+      line: line - offset,
+      quote,
+      selected: focused == Some(thread.id()),
+    })
+  }
+  ReadOnlyArray::from_array(marks)
+}
+
+///|
+/// The marks of a Structured or Preview view of the open document. The view
+/// renders `rendered`, the lines of the document from the line `offset` on.
+/// With no loaded text, or a text that the server refused, there are none.
+pub fn Model::prose_marks(
+  self : Model,
+  rendered : ReadOnlyArray[String],
+  offset~ : Int32 = 0,
+) -> ReadOnlyArray[@ui.ProseMark] {
+  guard self.open_document_text() is Some((key, text)) else { return [] }
+  prose_marks_of(
+    text,
+    self.document_threads(key),
+    rendered~,
+    offset~,
+    focused=self.comments.focused,
+  )
+}
+
+///|
 /// The range composer of the open document, when it is open: its range and
 /// what it shows.
 pub fn Model::range_composer(
