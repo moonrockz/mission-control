@@ -11,6 +11,7 @@ Keep context focused by reading these references when your task enters their are
 | Writing, designing, or refactoring MoonBit code, tests, or `.mbtx` scripts | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 | MoonBit language syntax, `moon` / `moon ide` tooling, or `.mbt.md` / `.mbtx` conventions | [.agents/skills/moonbit-agent-guide/SKILL.md](.agents/skills/moonbit-agent-guide/SKILL.md) |
 | Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) |
+| Trying to prove a proposal, design, plan, format, security boundary or tool claim wrong | [.agents/skills/adversarial-review/SKILL.md](.agents/skills/adversarial-review/SKILL.md) |
 | Planning or running tests, choosing verification modes (Strict, Focused, Rapid Prototyping), or locating test suites | [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) |
 | Working inside `apps/web/` (Rabbita UI sub-packages, purity, SVG assets, bundle) | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
@@ -60,6 +61,17 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 - Run `mise run format` before you commit MoonBit code.
 - Production modules go under `pkgs/` for libraries or `apps/` for executables. Acceptance and law suites go under `tests/`. Add every module to `moon.work` (see [docs/guides/product-layout.md](docs/guides/product-layout.md) for module rules and the `apps/desktop-host` exception).
 
+## Design conversations
+
+In an exploration, a proposal or a design conversation, work as an equal peer of the user. Do not only agree.
+
+- Check a claim against the code or the tool before you build on it. This applies to the user's claims and to your own. Run the tool when you can; do not reason about what it probably does.
+- Say when you disagree, and give the reason and the evidence. When new facts weaken your own earlier recommendation, change it and say that you changed it.
+- Recommend one option and state its cost. Do not list options without a choice.
+- Settle one decision at a time, in the order in which the decisions depend on each other. Keep a record of what is decided and what is open.
+- Mark a guess as a guess.
+- An existing pattern in the code shows what the code does. It is not a rule. When it conflicts with a preference that the user states, follow the preference and correct the guidance.
+
 ## Standards enforcement and code review
 
 Review each change against [CODING_STANDARDS.md](CODING_STANDARDS.md) and this file before opening a pull request. The single source of truth for the review checklist is [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md). Every agent wrapper and per-tool skill only points to it; change rules only in `CODING_STANDARDS.md` and `.agents/skills/code-review/SKILL.md`.
@@ -75,6 +87,26 @@ Review each change against [CODING_STANDARDS.md](CODING_STANDARDS.md) and this f
 | Grok Build | `code-review` skill | `.grok/skills/code-review/SKILL.md` |
 | OpenCode | `.opencode/agents/code-reviewer.md` | `.opencode/skills/code-review/SKILL.md` |
 | Muse | `code-review` skill | `.agents/skills/code-review/SKILL.md` |
+
+## Adversarial review agent
+
+An adversarial review tries to prove a piece of work wrong, with evidence. It is not the code review: the code review compares a diff with the standards. [.agents/skills/adversarial-review/SKILL.md](.agents/skills/adversarial-review/SKILL.md) is the single source of truth for the method, the report and the kinds of work that need it. Every agent wrapper and per-tool skill only points to it; change rules only in that file.
+
+- An adversarial review is necessary before the first task of a proposal, design or plan starts (an OpenSpec change, a superpowers spec or plan, or a document of a different spec-driven method), and for a change to a format on disk or on the wire, a security boundary, a claim about an outside tool or format, or platform behavior that CI does not run. For other work it is optional.
+- The reviewer is an agent with a new context that did not write the work. Give it the work, not the argument for the work. Use a different model from the model that wrote the work when one is available.
+- A finding needs evidence: a command and its output, or `path:line`. "No findings" is a correct result.
+
+| Agent | Adversarial reviewer agent | Adversarial review skill |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/adversarial-reviewer.md` | `.claude/skills/adversarial-review/SKILL.md` |
+| Codex | `.codex/agents/adversarial-reviewer.toml` | `.agents/skills/adversarial-review/SKILL.md` |
+| Cursor | `.cursor/agents/adversarial-reviewer.md` | `.cursor/skills/adversarial-review/SKILL.md` |
+| GitHub Copilot | `.github/agents/adversarial-reviewer.agent.md` | `.github/skills/adversarial-review/SKILL.md` |
+| Antigravity | `adversarial-review` skill (separate subagent) | `.agents/skills/adversarial-review/SKILL.md` |
+| Gemini CLI | `adversarial-review` skill | `.gemini/skills/adversarial-review/SKILL.md` |
+| Grok Build | `adversarial-review` skill | `.grok/skills/adversarial-review/SKILL.md` |
+| OpenCode | `.opencode/agents/adversarial-reviewer.md` | `.opencode/skills/adversarial-review/SKILL.md` |
+| Muse | `adversarial-review` skill | `.agents/skills/adversarial-review/SKILL.md` |
 
 ## UI design agent
 

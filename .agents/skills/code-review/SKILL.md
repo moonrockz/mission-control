@@ -30,6 +30,10 @@ here, not in a wrapper.
    the main specs in `openspec/specs/` that the deltas change.
 4. Read the full changed files, not only the diff lines, before you report a
    finding.
+5. When the change is one of the kinds of work in
+   `.agents/skills/adversarial-review/SKILL.md`, say in the report that it needs
+   an adversarial review. That review is a different one, by a different agent.
+   Do not do it here.
 
 Use the compiler for mechanical questions. You can run `mise exec -- moon check
 --deny-warn --target <target>`, `mise exec -- moon test <path> --target <target>`,
@@ -65,6 +69,12 @@ validate; make invalid states unrepresentable.
   concerns (`ToJson`, `FromJson`, TOML/YAML layout assumptions) instead of keeping
   boundary DTOs distinct with explicit `to_domain` / `from_domain` / `to_wire`
   mappers, or persisting redundant derived fields that can contradict truth on disk.
+- A new JSON codec that encodes a discriminated union with a discriminator field
+  (`"kind"`, `"type"`) or a lower-case case name, instead of an object with the
+  constructor name as its one key (`{"OnLine": {...}}`, or `"Archived"` for a case
+  without a payload). An external format that requires a different encoding is an
+  exception when the doc comment names it. Do not report an older codec that the
+  change does not touch.
 - A parse error that is not a typed `suberror` naming the input and broken rule.
 - Free text without rules kept as `String` without a doc comment when the choice
   is not obvious.
