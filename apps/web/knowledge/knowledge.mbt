@@ -973,6 +973,7 @@ fn kb_workbench(
         copy_id="mc-copy-kb-source",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
+        model,
         emit,
         fill=true,
       )

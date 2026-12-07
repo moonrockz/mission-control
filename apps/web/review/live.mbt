@@ -282,6 +282,7 @@ fn live_main_specs_review(
         copy_id="mc-copy-live-spec-source",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
+        model,
         emit,
         fill=true,
       )
@@ -421,6 +422,7 @@ fn live_main_specs_review(
           ],
         ),
         render_ears_pattern_breakdown(doc.requirements),
+        notes_section_view(model, emit),
       ]),
     ],
   }
@@ -779,6 +781,7 @@ pub fn live_view(
         copy_id="mc-copy-live-review-source",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
+        model,
         emit,
         fill=true,
       )
@@ -1030,6 +1033,7 @@ pub fn live_view(
         } else {
           @html.nothing
         },
+        notes_section_view(model, emit),
       ]),
     ],
   }

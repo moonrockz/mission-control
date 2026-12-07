@@ -52,6 +52,20 @@ pub fn loading_progress_card(String, String, stages? : ReadOnlyArray[LoadingStag
 
 pub fn nav_back_link(id? : String, extra_class? : String, String, on_click~ : @cmd.Cmd) -> @html.Html
 
+pub fn note_actor_label(String) -> String
+
+pub let note_draft_id : String
+
+pub fn note_problems(ReadOnlyArray[String]) -> @html.Html
+
+pub fn note_thread_card(NoteThreadView, (NoteAction) -> @cmd.Cmd, writing? : Bool) -> @html.Html
+
+pub fn note_thread_element_id(@app.NoteId) -> String
+
+pub fn note_time_label(String) -> String
+
+pub fn notes_section(NotesSection, (NoteAction) -> @cmd.Cmd) -> @html.Html
+
 pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @html.Html
 
 pub fn render_md_inline_text(String) -> @html.Html
@@ -66,7 +80,11 @@ pub fn shortcut_kbd(String) -> @html.Html
 
 pub fn side_panel_header(title~ : String, count? : String, controls? : Array[@html.Html], extras? : Array[@html.Html]) -> @html.Html
 
+pub fn source_kept_lines(Int32, Array[Int32], Int32?) -> FixedArray[Bool]?
+
 pub fn source_mark_segments(@text.DocumentText, ReadOnlyArray[SourceMark]) -> Map[Int32, Array[SourceMarkSegment]]
+
+pub fn source_ranges_unavailable_notice(String) -> @html.Html
 
 pub fn source_selection_range(@text.DocumentText, SourceSelectionPoints) -> @text.TextRange?
 
@@ -128,6 +146,16 @@ pub fn CodeLanguage::not_equal(Self, Self) -> Bool
 pub fn CodeLanguage::of_diagram_fence(@diagrams.DiagramFenceKind) -> Self
 pub fn CodeLanguage::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct DetachedChoice {
+  resource : @app.ResourceId
+  last_path : String?
+  thread_count : Int32
+}
+pub fn DetachedChoice::equal(Self, Self) -> Bool
+pub fn DetachedChoice::not_equal(Self, Self) -> Bool
+pub fn DetachedChoice::to_repr(Self) -> @debug.Repr
+
 pub(all) struct DockPanel {
   id : String
   icon : @assets.Icon
@@ -162,6 +190,63 @@ pub struct MdSection {
 }
 pub fn MdSection::block_count(Self) -> Int32
 pub fn MdSection::title(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NoteAction {
+  NewNoteTyped(String)
+  NewNoteSubmitted
+  RangeNoteCleared
+  ReplyTyped(@app.NoteId, String)
+  ReplySubmitted(@app.NoteId)
+  ThreadStateChosen(@app.NoteId, @app.ThreadState)
+  ResourceAttached(@app.ResourceId, String)
+  QuoteChosen(@app.NoteId)
+  NotesSurfaceOpened
+  SourceSelectionChanged
+  RangeNoteStarted(@text.TextRange)
+  SourceMarkChosen(SourceMarkId)
+}
+pub fn NoteAction::equal(Self, Self) -> Bool
+pub fn NoteAction::not_equal(Self, Self) -> Bool
+pub fn NoteAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NoteThreadView {
+  thread : @app.WireNoteThread
+  place : ThreadPlace
+  reply_draft : String
+  focused : Bool
+}
+pub fn NoteThreadView::equal(Self, Self) -> Bool
+pub fn NoteThreadView::not_equal(Self, Self) -> Bool
+pub fn NoteThreadView::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NotesPanel {
+  path : String
+  threads : ReadOnlyArray[NoteThreadView]
+  draft : String
+  range_quote : String?
+  workspace_threads : Int32
+  detached : ReadOnlyArray[DetachedChoice]
+  problems : ReadOnlyArray[String]
+  error : String?
+  writing : Bool
+}
+pub fn NotesPanel::equal(Self, Self) -> Bool
+pub fn NotesPanel::not_equal(Self, Self) -> Bool
+pub fn NotesPanel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NotesSection {
+  NotesUnavailable
+  NotesLoading
+  NotesFailed(String)
+  NotesReady(NotesPanel)
+}
+pub fn NotesSection::equal(Self, Self) -> Bool
+pub fn NotesSection::not_equal(Self, Self) -> Bool
+pub fn NotesSection::to_repr(Self) -> @debug.Repr
 
 pub(all) struct PerspectiveView {
   navigation : DockPanel?
@@ -212,6 +297,17 @@ pub fn SourceSelectionPoints::equal(Self, Self) -> Bool
 pub fn SourceSelectionPoints::not_equal(Self, Self) -> Bool
 pub fn SourceSelectionPoints::of_columns(start_line~ : Int32, start_column~ : Int32, end_line~ : Int32, end_column~ : Int32) -> Self
 pub fn SourceSelectionPoints::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ThreadPlace {
+  OnDocument
+  OnRange(@text.TextRange)
+  TextChanged
+  QuoteOnly
+}
+pub fn ThreadPlace::equal(Self, Self) -> Bool
+pub fn ThreadPlace::not_equal(Self, Self) -> Bool
+pub fn ThreadPlace::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WordWrap {

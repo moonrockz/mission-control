@@ -6,6 +6,7 @@ import {
   "moonrockz/mission-control-web/reconnect",
   "moonrockz/mission-control-web/theme",
   "moonrockz/mission-control-web/ui",
+  "moonrockz/resource/text",
 }
 
 import {

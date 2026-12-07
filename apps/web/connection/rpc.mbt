@@ -236,6 +236,53 @@ pub fn start_server_call(
           send(@state.ConfigFileSaveFailed(req.workspace, failure_text(error)))
         },
       )
+    ReadWorkspaceNotes(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_notes,
+        ws_ref,
+        notes => send(@state.NotesListed(ws_ref.workspace, notes)),
+        error => send(@state.NotesFailed(ws_ref.workspace, failure_text(error))),
+      )
+    ReadDocumentText(req) => {
+      let key : @state.NoteDocKey = {
+        workspace: req.workspace.workspace,
+        path: req.path,
+      }
+      client.invoke_with_callbacks(
+        @app.read_document_text,
+        req,
+        text => send(@state.DocumentTextRead(key, text)),
+        error => send(@state.DocumentTextFailed(key, failure_text(error))),
+      )
+    }
+    AddNote(req) => {
+      let ws = req.workspace.workspace
+      let write = @state.NoteWrite::of_add_note(req)
+      client.invoke_with_callbacks(
+        @app.add_note,
+        req,
+        notes => send(@state.NotesWritten(ws, write, notes)),
+        error => send(@state.NoteWriteFailed(ws, failure_text(error))),
+      )
+    }
+    SetThreadState(req) => {
+      let ws = req.workspace.workspace
+      client.invoke_with_callbacks(
+        @app.set_thread_state,
+        req,
+        notes => send(@state.NotesWritten(ws, ThreadStateWrite, notes)),
+        error => send(@state.NoteWriteFailed(ws, failure_text(error))),
+      )
+    }
+    AttachResource(req) => {
+      let ws = req.workspace.workspace
+      client.invoke_with_callbacks(
+        @app.attach_resource,
+        req,
+        notes => send(@state.NotesWritten(ws, AttachWrite, notes)),
+        error => send(@state.NoteWriteFailed(ws, failure_text(error))),
+      )
+    }
     Stop =>
       client.invoke_with_callbacks(
         @app.stop_app,

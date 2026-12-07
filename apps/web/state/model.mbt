@@ -613,6 +613,9 @@ pub struct Model {
   sidebar_hover : SidebarHoverPopover?
   /// Monotonic correlation ID for in-flight workspace lifecycle dialog RPCs.
   next_mutation_id : Int64
+  /// The notes of the workspaces, the text of the open document and the
+  /// drafts of notes.
+  notes : NotesState
 }
 
 ///|
@@ -746,6 +749,7 @@ pub fn Model::Model(
     diagnostics: DiagnosticsState::initial(),
     sidebar_hover: None,
     next_mutation_id: 1L,
+    notes: NotesState::initial(),
   }
 }
 
@@ -1078,6 +1082,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     knowledge: self.knowledge.filter(pair => !(pair.1 is Loading)),
     sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
     diagnostics: self.diagnostics.clear_in_flight(),
+    notes: self.notes.clear_in_flight(),
   }
 }
 
@@ -1868,6 +1873,25 @@ pub(all) enum Msg {
   SidebarHoverShown(SidebarHoverPopover)
   /// Dismisses the floating primary sidebar card detail popover.
   SidebarHoverCleared
+  /// The server returned the notes of one workspace (`list_workspace_notes`).
+  NotesListed(@app.WorkspaceId, @app.WorkspaceNotes)
+  /// Loading the notes of one workspace failed.
+  NotesFailed(@app.WorkspaceId, String)
+  /// The server did a notes command that writes, and returned the notes.
+  NotesWritten(@app.WorkspaceId, NoteWrite, @app.WorkspaceNotes)
+  /// The server refused a notes command that writes.
+  NoteWriteFailed(@app.WorkspaceId, String)
+  /// The server returned the text of a document (`read_document_text`).
+  DocumentTextRead(NoteDocKey, @app.DocumentText)
+  /// The server refused `read_document_text` for a document.
+  DocumentTextFailed(NoteDocKey, String)
+  /// The person did something with the notes.
+  NoteActionTaken(@ui.NoteAction)
+  /// The browser read the selection of the Source view.
+  SourceSelectionRead(@ui.SourceSelectionPoints?)
+  /// Opens a Knowledge Base document in the Knowledge Base reader, also from
+  /// another perspective.
+  LiveKbDocOpened(String)
 }
 
 ///|
@@ -1902,6 +1926,11 @@ pub(all) enum ServerCall {
   SaveUiConfig(@app.SaveUiConfigRequest)
   ReadConfigFiles(@app.ListConfigFilesRequest)
   SaveConfigFile(@app.SaveConfigFileRequest)
+  ReadWorkspaceNotes(@app.WorkspaceRef)
+  ReadDocumentText(@app.ReadDocumentText)
+  AddNote(@app.AddNote)
+  SetThreadState(@app.SetThreadState)
+  AttachResource(@app.AttachResource)
   Stop
 }
 
@@ -2016,6 +2045,14 @@ pub(all) enum Effect {
   CopyText(String, String)
   /// Ends the connection for good. It does not know why the server went away.
   EndConnection
+  /// Reads the selection of the browser in the Source view whose body has
+  /// this DOM id.
+  ReadSourceSelection(String)
+  /// Scrolls the Source view whose body has the first DOM id to the mark
+  /// with the second id.
+  ShowSourceMark(String, String)
+  /// Scrolls the element with this DOM id into view after render.
+  ShowElement(String)
 }
 
 ///|
@@ -2178,7 +2215,13 @@ fn Model::ensure_sources(
     force~,
   )
   effects.append(ui_effects)
-  (after_ui, effects)
+  let (after_notes, notes_effects) = after_ui.ensure_notes(
+    project_id,
+    workspace_id,
+    force~,
+  )
+  effects.append(notes_effects)
+  (after_notes, effects)
 }
 
 ///|
@@ -4027,6 +4070,8 @@ pub fn step(
     (model, [])
   }
   let (next, effects) = step_alone(model, msg)
+  let (next, text_effects) = next.ensure_open_document_text()
+  let effects = [..effects, ..text_effects]
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, show) = next.keep_selection(before=model)
   (next, ReadOnlyArray::from_array([..effects, ..show]))
@@ -4155,8 +4200,13 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
-    IntentListed(workspace, intent) =>
-      (model.with_intent_load(workspace, Ready(intent)), [])
+    IntentListed(workspace, intent) => {
+      let next = model.with_intent_load(workspace, Ready(intent))
+      let notes = next.notes.without_texts((key, _) => {
+        key.workspace == workspace
+      })
+      ({ ..next, notes, }, [])
+    }
     IntentFailed(workspace, message) =>
       if model.connection is Connected {
         (model.with_intent_load(workspace, Failed(message)), [])
@@ -4317,8 +4367,13 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, selected_live_concept: Some(iri), }, [])
     LiveDictGraphSelected(graph_id) =>
       ({ ..model, selected_live_dict_graph: graph_id, }, [])
-    KnowledgeListed(workspace, kb) =>
-      (model.with_knowledge_load(workspace, Ready(kb)), [])
+    KnowledgeListed(workspace, kb) => {
+      let next = model.with_knowledge_load(workspace, Ready(kb))
+      let notes = next.notes.without_texts((key, _) => {
+        key.workspace == workspace
+      })
+      ({ ..next, notes, }, [])
+    }
     KnowledgeFailed(workspace, message) =>
       if model.connection is Connected {
         (model.with_knowledge_load(workspace, Failed(message)), [])
@@ -4391,6 +4446,43 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     LiveKbTypeSelected(concept_type) =>
       ({ ..model, selected_live_kb_type: concept_type, }, [])
     KbSurfaceChosen(kb_surface) => ({ ..model, kb_surface, }, [])
+    LiveKbDocOpened(doc_id) => model.open_kb_document_from_elsewhere(doc_id)
+    NotesListed(workspace, reply) =>
+      ({ ..model, notes: model.notes.with_load(workspace, Ready(reply)), }, [])
+    NotesFailed(workspace, message) =>
+      if model.connection is Connected {
+        (
+          { ..model, notes: model.notes.with_load(workspace, Failed(message)), },
+          [],
+        )
+      } else {
+        (model, [])
+      }
+    NotesWritten(workspace, write, reply) =>
+      model.take_note_written(workspace, write, reply)
+    NoteWriteFailed(_, message) => model.take_note_write_failed(message)
+    DocumentTextRead(key, reply) =>
+      (
+        {
+          ..model,
+          notes: model.notes.with_text(
+            key,
+            TextReady(@text.document_text(reply.text)),
+          ),
+        },
+        [],
+      )
+    DocumentTextFailed(key, message) =>
+      if model.connection is Connected {
+        (
+          { ..model, notes: model.notes.with_text(key, TextRefused(message)), },
+          [],
+        )
+      } else {
+        (model, [])
+      }
+    NoteActionTaken(action) => model.take_note_action(action)
+    SourceSelectionRead(points) => model.take_source_selection(points)
     LiveKbDocSelected(doc_id) => {
       let mut next_bundle = model.selected_live_kb_bundle
       let mut next_query = model.kb_query

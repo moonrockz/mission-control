@@ -56,6 +56,8 @@ pub fn show_dialog_cmd(String) -> @cmd.Cmd
 
 pub fn show_element_cmd(String) -> @cmd.Cmd
 
+pub fn show_source_mark_cmd(String, String) -> @cmd.Cmd
+
 pub fn store_text(String, String) -> Unit
 
 pub fn stored_text(String) -> String
