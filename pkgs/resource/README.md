@@ -29,3 +29,21 @@ match @text.anchor(edited_text, selectors) {
 ```
 
 `anchor` finds the selected text by its quote. The position only selects between places that are equal in their text, so an edit before the range does not move a note to wrong text.
+
+## Notes, threads and stores
+
+A note is a W3C Web Annotation. `read_note_log` and `read_binding_log` read the two logs of a workspace: they accept `LF` and `CRLF` and any order of the lines, remove events with the same identifier, and skip a line that they cannot read with a `Problem`. `NoteEvent::to_line` and `ResourceBound::to_line` give the line that a writer appends, and `append_text` adds a line feed first when a log does not end with one.
+
+`fold_threads` makes the threads from the events in any order. `MergedLog::of_store` and `merge_logs` join the logs of several stores, and `select_store` gives the store for a new event. `current_bindings` and `resolve_bindings` find the document of each resource again after a move, from the facts that the shell gives (`BindingFacts`), and `workspace_view` gives the documents with notes and the detached resources.
+
+`moonrockz/resource/store` has the `NoteStore` and `BindingLog` traits and their in-memory implementations:
+
+```mbt nocheck
+let store = @store.MemoryNoteStore(@resource.StoreId::workspace())
+store.append_now([event])
+let threads = @resource.fold_threads(store.read_now().events())
+```
+
+The in-memory implementations have `read_now` and `append_now`, which are not `async`, so that the laws run on `wasm-gc` too. The server has the file implementations.
+
+`to_dataset` projects a note event into an `@rdf.Dataset` with no blank node. `web_annotation_context` is the JSON-LD context of the W3C vocabulary, for a JSON-LD reader.
