@@ -1,0 +1,7 @@
+import {
+  "moonrockz/expect",
+  "moonrockz/rdf",
+  "moonrockz/resource",
+  "moonrockz/resource/store",
+  "moonrockz/resource/text",
+} for "wbtest"

@@ -470,7 +470,7 @@ test "unequal events with one identifier keep the first canonical encoding" {
     "01jf2m00000000000000000001",
     "01jf2m00000000000000000003",
     "01jf2k00000000000000000001",
-    text="A",
+    text="A longer note",
   )
   let b = comment(
     "01jf2m00000000000000000001",
@@ -775,7 +775,7 @@ test "merge_logs resolves a conflict across stores with one problem" {
     id,
     "01jf2m00000000000000000003",
     "01jf2k00000000000000000001",
-    text="A",
+    text="A longer note",
   )
   let of = (store : String, event : @resource.NoteEvent) => {
     @resource.MergedLog::of_store(
@@ -785,7 +785,7 @@ test "merge_logs resolves a conflict across stores with one problem" {
       @resource.LogRead(events=[event]),
     )
   }
-  let logs = [of("alpha", late), of("gamma", early), of("beta", early)]
+  let logs = [of("alpha", late), of("gamma", early), of("beta-local", early)]
   let one = @resource.merge_logs(logs)
   let two = @resource.merge_logs(logs.rev())
   @expect.expect_all(s => {
@@ -793,7 +793,7 @@ test "merge_logs resolves a conflict across stores with one problem" {
     s.expect(one.note_events()).to_equal([early])
     s
     .expect(one.events().iter().map(e => e.store().to_text()).collect())
-    .to_equal(["beta"])
+    .to_equal(["beta-local"])
     s.expect(one.problems()).to_equal([ConflictingEvent(event=event_id(id))])
   })
 }

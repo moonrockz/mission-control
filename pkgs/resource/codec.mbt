@@ -441,7 +441,7 @@ fn[E : Eq] dedupe_events(
       Some(kept) if kept == event => ()
       Some(kept) => {
         conflicts.push(ConflictingEvent(event=key))
-        if line(event) < line(kept) {
+        if line(event).lexical_compare(line(kept)) < 0 {
           by_id[key] = event
         }
       }

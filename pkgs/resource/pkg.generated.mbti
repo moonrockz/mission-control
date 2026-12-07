@@ -499,7 +499,7 @@ pub fn SearchResult::equal(Self, Self) -> Bool
 pub fn SearchResult::not_equal(Self, Self) -> Bool
 pub fn SearchResult::to_repr(Self) -> @debug.Repr
 
-#derive(Compare, Eq, Hash, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub struct StoreId {
   // private fields
 }
@@ -511,6 +511,7 @@ pub fn StoreId::not_equal(Self, Self) -> Bool
 pub fn StoreId::to_repr(Self) -> @debug.Repr
 pub fn StoreId::to_text(Self) -> String
 pub fn StoreId::workspace() -> Self
+pub impl Compare for StoreId
 pub impl Show for StoreId
 
 #derive(Eq, @debug.Debug)

@@ -17,14 +17,20 @@ pub extend StoreIdError with Eq::{equal, not_equal}
 pub extend StoreIdError with @debug.Debug::{to_repr}
 
 ///|
-/// The identifier of a note store, such as `workspace`.
-#derive(Eq, Compare, Hash, Debug)
+/// The identifier of a note store, such as `workspace`, ordered by its text
+/// in lexicographic order.
+#derive(Eq, Hash, Debug)
 pub struct StoreId {
   priv text : String
 }
 
 ///|
 pub extend StoreId with Eq::{equal, not_equal}
+
+///|
+pub impl Compare for StoreId with fn compare(self, other) {
+  self.text.lexical_compare(other.text)
+}
 
 ///|
 pub extend StoreId with Compare::{compare}
@@ -268,7 +274,7 @@ fn choose(a : StoredEvent, b : StoredEvent) -> (StoredEvent, Problem?) {
     let problem = Some(ConflictingEvent(event=a.event.event_id()))
     let line_a = a.event.to_line()
     let line_b = b.event.to_line()
-    if line_a <= line_b {
+    if line_a.lexical_compare(line_b) <= 0 {
       (a, problem)
     } else {
       (b, problem)
