@@ -124,26 +124,67 @@ fn review_md_structured(
 }
 
 ///|
-/// The Source view of a document, with the lines that came with it. No marks
-/// and no selection control yet.
+/// The Source view of the open document. For a document of the workspace
+/// tree it shows the text of `read_document_text`, with the marks of the
+/// threads and the control that adds a note on the selection. Else it shows
+/// `lines`, the lines that came with the document, and says when the server
+/// refused the text.
 fn source_view(
-  text : String,
+  lines : String,
   lang~ : CodeLanguage,
   label~ : String,
   copy_id~ : String,
   word_wrap~ : WordWrap,
   on_toggle_wrap~ : @cmd.Cmd,
+  model : Model,
   emit : @cmd.Emit[Msg],
   fill~ : Bool = false,
 ) -> @html.Html {
-  @ui.source_view(
-    @text.document_text(text),
-    lang~,
-    label~,
-    copy_id~,
-    word_wrap~,
-    on_toggle_wrap~,
-    on_copy=(src, btn_id) => emit(CopyCodeRequested(src, btn_id)),
-    fill~,
-  )
+  let on_copy = (src, btn_id) => emit(CopyCodeRequested(src, btn_id))
+  let note = (action : @ui.NoteAction) => emit(NoteActionTaken(action))
+  let plain = () => {
+    @ui.source_view(
+      @text.document_text(lines),
+      lang~,
+      label~,
+      copy_id~,
+      word_wrap~,
+      on_toggle_wrap~,
+      on_copy~,
+      fill~,
+    )
+  }
+  match model.source_notes() {
+    RangesReady(text, marks, selection) =>
+      @ui.source_view(
+        text,
+        lang~,
+        label~,
+        copy_id~,
+        word_wrap~,
+        on_toggle_wrap~,
+        on_copy~,
+        fill~,
+        root_id=@state.source_view_root_id,
+        marks~,
+        on_mark_click=id => note(SourceMarkChosen(id)),
+        on_selection_change=note(SourceSelectionChanged),
+        selection?,
+        on_add_note=range => note(RangeNoteStarted(range)),
+      )
+    RangesUnavailable(reason) =>
+      @html.fragment([@ui.source_ranges_unavailable_notice(reason), plain()])
+    LinesOnly => plain()
+  }
+}
+
+///|
+/// The `Notes` section of the open document, or nothing when no document is
+/// open.
+fn notes_section_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  match model.notes_section() {
+    Some(section) =>
+      @ui.notes_section(section, action => emit(NoteActionTaken(action)))
+    None => @html.nothing
+  }
 }

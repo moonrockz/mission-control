@@ -74,3 +74,31 @@ pub fn read_source_selection_cmd(
     scheduler.add(on_read(read_source_selection(root_id)))
   })
 }
+
+///|
+/// Scrolls the first element of the mark `mark_id` of the Source view
+/// `root_id` into the middle of the view, and puts the focus on it.
+extern "js" fn show_source_mark_js(root_id : String, mark_id : String) -> Unit =
+  #| (rootId, markId) => {
+  #|   if (typeof document === "undefined") return;
+  #|   const root = document.getElementById(rootId);
+  #|   if (!root) return;
+  #|   for (const el of root.querySelectorAll("[data-mark-id]")) {
+  #|     if (el.getAttribute("data-mark-id") !== markId) continue;
+  #|     el.scrollIntoView({ block: "center" });
+  #|     if (el.hasAttribute("tabindex") && typeof el.focus === "function") {
+  #|       el.focus({ preventScroll: true });
+  #|     }
+  #|     return;
+  #|   }
+  #| }
+
+///|
+/// A command that runs after the render and scrolls the Source view whose
+/// body has the DOM id `root_id` to the mark `mark_id`.
+pub fn show_source_mark_cmd(root_id : String, mark_id : String) -> @cmd.Cmd {
+  @cmd.custom_cmd(
+    _ => show_source_mark_js(root_id, mark_id),
+    kind=@cmd.after_render,
+  )
+}

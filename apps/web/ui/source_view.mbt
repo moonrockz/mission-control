@@ -268,12 +268,51 @@ fn source_line_tokens(
 
 ///|
 /// Above this many lines, the Source view keeps the first
-/// `SOURCE_HEAD_LINES` and the last `SOURCE_TAIL_LINES` around one skip row,
-/// as `@ed_html.numbered_source` does.
+/// `SOURCE_HEAD_LINES` and the last `SOURCE_TAIL_LINES`, as
+/// `@ed_html.numbered_source` does, and the lines of the marks
+/// (`source_kept_lines`), with one skip row for each gap.
 const SOURCE_HEAD_LINES = 400
 
 ///|
 const SOURCE_TAIL_LINES = 100
+
+///|
+/// The lines that a mark covers keep this many lines of context on each side
+/// when the view skips lines.
+const SOURCE_MARK_CONTEXT_LINES = 2
+
+///|
+/// Which lines of a text of `total` lines the Source view shows, or `None`
+/// when it shows all of them. Above `SOURCE_HEAD_LINES + SOURCE_TAIL_LINES + 1`
+/// lines, the view keeps the first and the last lines, each line that a mark
+/// covers or that has the add-note control, and `SOURCE_MARK_CONTEXT_LINES`
+/// around those lines, so that a mark and its thread are always in view.
+pub fn source_kept_lines(
+  total : Int32,
+  marked : Array[Int32],
+  add_note_line : Int32?,
+) -> FixedArray[Bool]? {
+  guard total > SOURCE_HEAD_LINES + SOURCE_TAIL_LINES + 1 else { return None }
+  let flags = FixedArray::make(total, false)
+  for index in 0..<total {
+    flags[index] = index < SOURCE_HEAD_LINES ||
+      index >= total - SOURCE_TAIL_LINES
+  }
+  let centers = marked.copy()
+  if add_note_line is Some(line) {
+    centers.push(line)
+  }
+  for center in centers {
+    let low = center - SOURCE_MARK_CONTEXT_LINES
+    let high = center + SOURCE_MARK_CONTEXT_LINES
+    let from = if low < 0 { 0 } else { low }
+    let to = if high > total - 1 { total - 1 } else { high }
+    for index in from..<=to {
+      flags[index] = true
+    }
+  }
+  Some(flags)
+}
 
 ///|
 /// The handlers of the marks of one render. Only the first element of each
@@ -418,12 +457,20 @@ fn source_rows(
 ) -> @html.Html {
   let lines = text.lines()
   let total = lines.length()
-  let clamped = total > SOURCE_HEAD_LINES + SOURCE_TAIL_LINES + 1
+  let segments = source_mark_segments(text, marks)
+  let kept = source_kept_lines(
+    total,
+    segments.keys().collect(),
+    add_note.map(pair => pair.0),
+  )
+  let clamped = kept is Some(_)
   let keep = (index : Int32) => {
-    !clamped || index < SOURCE_HEAD_LINES || index >= total - SOURCE_TAIL_LINES
+    match kept {
+      Some(flags) => flags[index]
+      None => true
+    }
   }
   let tokens = source_line_tokens(lines, lang, keep)
-  let segments = source_mark_segments(text, marks)
   let mark_render = { on_mark_click, focusable: Map([]), }
   let code_class = match lang {
     MoonBit => "language-moonbit moonbit-code"
@@ -431,12 +478,13 @@ fn source_rows(
   }
   let width = total.to_string().length()
   let rows : Array[@html.Html] = []
+  let mut last_kept = -1
   for index, line in lines {
     if !keep(index) {
       continue
     }
-    if clamped && index == total - SOURCE_TAIL_LINES {
-      let skipped = total - SOURCE_HEAD_LINES - SOURCE_TAIL_LINES
+    if clamped && index > last_kept + 1 {
+      let skipped = index - last_kept - 1
       rows.push(
         @html.span(class="moonbit-line", [
           @html.span(class="moonbit-gutter", " ".repeat(width)),
@@ -447,6 +495,7 @@ fn source_rows(
         ]),
       )
     }
+    last_kept = index
     let pieces = source_line_pieces(
       line.length(),
       tokens.get(index).unwrap_or([]),

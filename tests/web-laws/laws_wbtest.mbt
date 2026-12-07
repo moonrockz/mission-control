@@ -1585,3 +1585,149 @@ test "law: Source view line and UTF-16 column points round-trip to code point ra
     })
   })
 }
+
+///|
+#derive(Debug)
+priv struct NoteRangeCase {
+  words : Array[UInt32]
+  from : UInt32
+  span : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for NoteRangeCase with fn arbitrary(size, state) {
+  let (words, from, span) : (Array[UInt32], UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { words: words.map(word => word % 6U), from, span: span % 40U + 1U, }
+}
+
+///|
+impl @shrink.Shrink for NoteRangeCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.span).map(span => {
+    ..self,
+    span: span % 40U + 1U,
+  })
+}
+
+///|
+/// A text with repeated words, a line break and a character outside the BMP,
+/// so that a quote can occur more than once.
+fn note_law_text(words : Array[UInt32]) -> String {
+  let parts = ["alpha", "beta", "🚀", "SHALL", "\n", "80"]
+  "# Notes\n" + words.map(word => parts[word.reinterpret_as_int()]).join(" ")
+}
+
+///|
+test "law: a thread on the selectors of a range of a text has the place of that range" {
+  @expect.for_all(
+    (case_ : NoteRangeCase) => {
+      let text = @text.document_text(note_law_text(case_.words))
+      let length = text.length()
+      let start = (case_.from % length.reinterpret_as_uint()).reinterpret_as_int()
+      let reach = start + case_.span.reinterpret_as_int()
+      let end = if reach > length { length } else { reach }
+      let range = @text.TextRange(start~, end~) catch { _ => return }
+      let selectors = @text.select(text, range) catch { _ => return }
+      let quote = selectors.quote()
+      let note_id = try! @app.NoteId("urn:mc:note:00000000000000000000000001")
+      let thread : @app.WireNoteThread = {
+        state: Open,
+        range: Some({
+          exact: quote.exact(),
+          prefix: quote.prefix(),
+          suffix: quote.suffix(),
+          position: selectors
+          .position()
+          .map(at => { start: at.start(), end: at.end(), }),
+        }),
+        root: {
+          id: note_id,
+          by: "human:ana@example.org",
+          at: "",
+          text: "A note",
+        },
+        replies: [],
+      }
+      @expect.expect_all(s => {
+        s
+        .expect(@state.thread_place(Some(text), thread), label="with text")
+        .to_equal(OnRange(range))
+        s
+        .expect(@state.thread_place(None, thread), label="without text")
+        .to_equal(QuoteOnly)
+      })
+    },
+    count=150,
+    max_size=40,
+    max_shrinks=30,
+    seed=2026120701UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct KeptLinesCase {
+  total : UInt32
+  marked : Array[UInt32]
+  add_note : UInt32?
+}
+
+///|
+impl @quickcheck.Arbitrary for KeptLinesCase with fn arbitrary(size, state) {
+  let (total, marked, add_note) : (UInt32, Array[UInt32], UInt32?) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { total: total % 1200U + 1U, marked, add_note, }
+}
+
+///|
+impl @shrink.Shrink for KeptLinesCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.total).map(total => {
+    ..self,
+    total: total % 1200U + 1U,
+  })
+}
+
+///|
+test "law: the clamp of the Source view keeps the head, the tail, each marked line and the add-note line" {
+  @expect.for_all(
+    (case_ : KeptLinesCase) => {
+      let total = case_.total.reinterpret_as_int()
+      let marked = case_.marked.map(line => {
+        (line % case_.total).reinterpret_as_int()
+      })
+      let add_note = case_.add_note.map(line => {
+        (line % case_.total).reinterpret_as_int()
+      })
+      match @ui.source_kept_lines(total, marked, add_note) {
+        None => @expect.expect(total <= 501, label="short text").to_be_true()
+        Some(kept) =>
+          @expect.expect_all(s => {
+            s.expect(total > 501, label="long text").to_be_true()
+            s.expect(kept.length(), label="one flag per line").to_equal(total)
+            s
+            .expect(
+              (0).until(400).iter().all(line => kept[line]) &&
+              (total - 100).until(total).iter().all(line => kept[line]),
+              label="head and tail",
+            )
+            .to_be_true()
+            s
+            .expect(marked.iter().all(line => kept[line]), label="marked lines")
+            .to_be_true()
+            s
+            .expect(
+              add_note.map(line => kept[line]).unwrap_or(true),
+              label="add-note line",
+            )
+            .to_be_true()
+          })
+      }
+    },
+    count=150,
+    max_size=20,
+    max_shrinks=30,
+    seed=2026120702UL,
+  )
+}

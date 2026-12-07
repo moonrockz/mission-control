@@ -116,6 +116,13 @@ fn effect_command(
     CopyText(text, btn_id) =>
       @cmd.custom_cmd(_ => @browser.copy_code_text(text, btn_id))
     EndConnection => @connection.end_connection_cmd(connection)
+    ReadSourceSelection(root_id) =>
+      @browser.read_source_selection_cmd(root_id, points => {
+        emit(@state.SourceSelectionRead(points))
+      })
+    ShowSourceMark(root_id, mark_id) =>
+      @browser.show_source_mark_cmd(root_id, mark_id)
+    ShowElement(id) => @browser.show_element_cmd(id)
   }
 }
 
@@ -177,6 +184,12 @@ fn perspective_view(
   let ws = model.active_mockup()
   let active_ws = model.active_workspace_value()
   let canvas_only = @ui.PerspectiveView::of_canvas
+  // The `Notes` surface of Review needs only the notes of the workspace.
+  if model.perspective is Review &&
+    model.review_surface is ReviewNotes &&
+    active_ws is Some(_) {
+    return @review.live_notes_surface(model, emit)
+  }
   match model.perspective {
     Knowledge => @knowledge.view(model, ws, emit, diagram_host~)
     Plan | Build | Review =>
@@ -233,9 +246,13 @@ fn perspective_view(
           )
         }
         (Some(_), Failed(err)) =>
-          canvas_only(
-            @ui.status_notice_card("Could not load workspace intent", err),
-          )
+          if model.perspective is Review {
+            @review.intent_failed_view(model, err, emit)
+          } else {
+            canvas_only(
+              @ui.status_notice_card("Could not load workspace intent", err),
+            )
+          }
         (None, _) =>
           match model.perspective {
             Plan =>

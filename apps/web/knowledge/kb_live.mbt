@@ -1,28 +1,6 @@
 // Live three-pane Knowledge Base browser backed by `list_workspace_knowledge`.
 
 ///|
-fn live_kb_doc_matches(
-  doc : @app.WireKnowledgeDocument,
-  bundle_filter : @app.SourceId?,
-  query : String,
-) -> Bool {
-  match bundle_filter {
-    Some(bid) if doc.bundle_id != bid => return false
-    _ => ()
-  }
-  let needle = lower_case(query.trim().to_owned())
-  if needle.is_empty() {
-    return true
-  }
-  lower_case(doc.title).contains(needle) ||
-  lower_case(doc.bundle_path).contains(needle) ||
-  lower_case(doc.summary).contains(needle) ||
-  lower_case(doc.bundle_name.to_string()).contains(needle) ||
-  doc.concept_type.map(ct => lower_case(ct).contains(needle)).unwrap_or(false) ||
-  doc.tags.iter().any(t => lower_case(t).contains(needle))
-}
-
-///|
 /// Returns the bundle-relative folder path (without leading/trailing `/`) of a
 /// normalized bundle path such as `"/metrics/revenue.md"` -> `"metrics"`.
 fn kb_doc_folder(bundle_path : String) -> String {
@@ -1351,6 +1329,7 @@ fn live_kb_ready_workbench(
             copy_id="mc-copy-live-kb-source",
             word_wrap=model.word_wrap,
             on_toggle_wrap=emit(WordWrapToggled),
+            model,
             emit,
             fill=true,
           )
@@ -1746,6 +1725,8 @@ fn live_kb_ready_workbench(
       "Configure Mounts in Settings",
     ),
   )
+  // The notes of the open document end the `Links` panel.
+  companion_body.push(notes_section_view(model, emit))
 
   // Navigation dock panel for the live Knowledge Base.
   let navigation : DockPanel = {
