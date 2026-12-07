@@ -67,3 +67,54 @@ async test "the async functions of the stores agree with the others" {
     s.expect(log_events).to_equal([bound()])
   })
 }
+
+///|
+/// A store of another package: it must be able to raise each StoreError.
+struct FailingStore {}
+
+///|
+impl @store.NoteStore for FailingStore with fn id(_) {
+  @resource.StoreId::workspace()
+}
+
+///|
+impl @store.NoteStore for FailingStore with fn writable(_) {
+  false
+}
+
+///|
+impl @store.NoteStore for FailingStore with fn read(_) {
+  raise @store.StoreError::StoreFailed(message="the disk is gone")
+}
+
+///|
+impl @store.NoteStore for FailingStore with fn append(self, _) {
+  raise @store.StoreError::ReadOnly(store=@store.NoteStore::id(self))
+}
+
+///|
+async test "a store of another package raises the errors of a store" {
+  let store : &@store.NoteStore = FailingStore::{ }
+  let read_error = try {
+    store.read() |> ignore
+    None
+  } catch {
+    error => Some(error)
+  }
+  let append_error = try {
+    store.append([ana()])
+    None
+  } catch {
+    error => Some(error)
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(read_error)
+    .to_equal(Some(@store.StoreError::StoreFailed(message="the disk is gone")))
+    s
+    .expect(append_error)
+    .to_equal(
+      Some(@store.StoreError::ReadOnly(store=@resource.StoreId::workspace())),
+    )
+  })
+}

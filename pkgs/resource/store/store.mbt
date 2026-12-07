@@ -3,8 +3,11 @@
 
 ///|
 /// A store failed: it cannot read or append.
+///
+/// The cases are public, so a store of another package, such as the file store
+/// of the server, can raise them.
 #derive(Eq, Debug)
-pub suberror StoreError {
+pub(all) suberror StoreError {
   /// The store is not writable.
   ReadOnly(store~ : @resource.StoreId)
   /// The store failed for a reason that `message` gives.
