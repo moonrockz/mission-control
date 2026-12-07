@@ -1267,6 +1267,36 @@ test "LogRead keeps the largest identifier of a record that the removal of dupli
 }
 
 ///|
+test "LogRead keeps the largest identifier of a valid last line without a line feed" {
+  let first = comment(
+    "01jf2m00000000000000000001", "01jf2m00000000000000000002", resource_a,
+  )
+  let last = comment(
+    "01jf2z00000000000000000001", "01jf2z00000000000000000002", resource_a,
+  )
+  let notes = @resource.read_note_log(first.to_line() + "\n" + last.to_line())
+  let bound = binding(
+    "01jf2m00000000000000000001", resource_a, proposal, "9f3c0a17b2d44e01",
+  )
+  let later = binding(
+    "01jf2y00000000000000000001", resource_a, proposal, "9f3c0a17b2d44e01",
+  )
+  let bindings = @resource.read_binding_log(
+    bound.to_line() + "\n" + later.to_line(),
+  )
+  @expect.expect_all(s => {
+    s.expect(notes.events()).to_equal([first])
+    s
+    .expect(notes.largest_id())
+    .to_equal(Some(note_id("01jf2z00000000000000000002").ulid()))
+    s.expect(bindings.events()).to_equal([bound])
+    s
+    .expect(bindings.largest_id())
+    .to_equal(Some(event_id("01jf2y00000000000000000001").ulid()))
+  })
+}
+
+///|
 test "resolve_bindings takes a search candidate only with the extension of the last path" {
   let log = [
     binding(

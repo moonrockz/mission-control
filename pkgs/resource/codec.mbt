@@ -435,7 +435,8 @@ pub fn[E] LogRead::problems(self : LogRead[E]) -> ReadOnlyArray[Problem] {
 ///|
 /// The largest event, note or resource identifier of each valid record of the
 /// log, before the removal of events with the same identifier, or `None` for a
-/// log with no valid record.
+/// log with no valid record. A last line without a line feed that holds a valid
+/// record counts too: it is not an event, but an append makes it one.
 ///
 /// A record that the removal dropped can hold a larger identifier than each
 /// event that stays. The identifier source of the server starts after this
@@ -526,6 +527,10 @@ fn[E : Eq] read_log(
   ulids : (E) -> Array[Ulid],
 ) -> LogRead[E] {
   let events : Array[E] = []
+  // A last line without a line feed is not an event, but the next append puts
+  // a line feed after it, and then it is one. Its identifiers count for the
+  // largest identifier, so that a new identifier sorts after it (LOG-2).
+  let unterminated : Array[E] = []
   let problems : Array[Problem] = []
   let text = match text.strip_prefix("\u{FEFF}") {
     Some(rest) => rest
@@ -545,6 +550,11 @@ fn[E : Eq] read_log(
     }
     if is_last {
       problems.push(UnreadableLine(log~, line=number, fault=IncompleteLine))
+      try decode(part.to_owned()) catch {
+        Fault(_) => ()
+      } noraise {
+        event => unterminated.push(event)
+      }
       continue
     }
     try decode(part.to_owned()) catch {
@@ -557,7 +567,7 @@ fn[E : Eq] read_log(
   {
     events: ReadOnlyArray::from_array(deduped),
     problems: problem_set(problems + conflicts),
-    largest_id: largest_ulid(events, ulids),
+    largest_id: largest_ulid(events + unterminated, ulids),
   }
 }
 
