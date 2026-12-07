@@ -65,7 +65,7 @@ WHEN the CLI calls an app command, the server SHALL use the same definition, the
 - **THEN** both give the same message
 
 ### Requirement: Shared app commands
-The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange, including workspace inspection, lifecycle mutation (`create_workspace`, `rename_workspace`, `reset_workspace`, `delete_workspace`), intent, dictionary, SDLC, and notes (`list_workspace_notes`, `read_document_text`, `add_note`, `set_thread_state`, `attach_resource`) commands plus the `workspaces_changed` event.
+The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange, including workspace inspection, lifecycle mutation (`create_workspace`, `rename_workspace`, `reset_workspace`, `delete_workspace`), intent, dictionary, SDLC, and comments (`list_workspace_comments`, `read_document_text`, `add_comment`, `set_thread_state`, `attach_resource`, `convert_notes_log`) commands plus the `workspaces_changed` event.
 
 #### Scenario: JSON form
 - **WHEN** the server writes a reply as JSON and the UI reads it
@@ -100,15 +100,15 @@ The contracts SHALL give one typed definition of each command and each event tha
 - **THEN** the decoded value equals the server value
 
 #### Scenario: Workspace notes reply round-trip
-- **WHEN** the server encodes a `WorkspaceNotes` reply containing a bound document `openspec/changes/archive/2026-12-06-add-thing/proposal.md` with a `"Resolved"` range thread carrying `TextQuoteSelector` and `TextPositionSelector`, a detached resource with last path `openspec/changes/add-thing/proposal.md` and candidate files, a detached resource with no last path, and a log problem as JSON, and the UI decodes it
-- **THEN** the decoded value equals the server value
+- **WHEN** the server encodes a `WorkspaceComments` reply containing a bound document `openspec/changes/archive/2026-12-06-add-thing/proposal.md` with a `"Resolved"` range thread carrying `TextQuoteSelector` and `TextPositionSelector`, a detached resource with last path `openspec/changes/add-thing/proposal.md` and candidate files, a detached resource with no last path, a log problem, and each `notes_log` case (`NoNotesLog`, `NotesLogFound`, `NotesLogBlocked`) as JSON, and the UI decodes it
+- **THEN** the decoded value equals the server value, and `notes_log` is a bare string
 
 #### Scenario: Document text command and reply round-trip
 - **WHEN** the UI encodes a `read_document_text` request for workspace `"main"` and path `"openspec/changes/add-thing/proposal.md"`, the server decodes it, and the server encodes a `DocumentText` reply with fields `text` and `fingerprint` (`"fnv1a64:9f3c0a17b2d44e01"`) as JSON and the UI decodes it
 - **THEN** both the decoded request and the decoded `DocumentText` reply equal their original values
 
 #### Scenario: Notes command request union encoding round-trip
-- **WHEN** the UI encodes a `list_workspace_notes` request, `add_note` targets `{"Document":{"path":"openspec/changes/add-thing/proposal.md"}}`, `{"Range":{"path":"openspec/changes/add-thing/proposal.md","start":412,"end":432,"exact":"SHALL be at least 80"}}`, and `{"Reply":{"note":"urn:mc:note:01jf2m00000000000000000003"}}`, `set_thread_state` states `"Open"` and `"Resolved"`, and an `attach_resource` request as JSON, and the server decodes them
+- **WHEN** the UI encodes a `list_workspace_comments` request, `add_comment` targets `{"Document":{"path":"openspec/changes/add-thing/proposal.md"}}`, `{"Range":{"path":"openspec/changes/add-thing/proposal.md","start":412,"end":432,"exact":"SHALL be at least 80"}}`, and `{"Reply":{"comment":"urn:mc:comment:01jf2m00000000000000000003"}}`, `set_thread_state` states `"Open"` and `"Resolved"`, an `attach_resource` request, and a `convert_notes_log` request as JSON, and the server decodes them
 - **THEN** each decoded value equals the original value and each union uses the `{"ConstructorName":{...}}` wrapper or bare string encoding with no `"kind"` or `"type"` discriminator
 
 ### Requirement: Diagnostics contract commands and events

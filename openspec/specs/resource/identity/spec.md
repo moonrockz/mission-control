@@ -21,7 +21,7 @@ The resource module SHALL represent each resource identifier as a URN in the for
 
 #### Scenario: Document moves without changing its identifier
 - **WHEN** `openspec/changes/add-thing/proposal.md` has identifier `urn:mc:res:01jf2k00000000000000000001` and moves to `openspec/changes/archive/2026-12-06-add-thing/proposal.md`
-- **THEN** the resource keeps `urn:mc:res:01jf2k00000000000000000001` and notes about that identifier do not change
+- **THEN** the resource keeps `urn:mc:res:01jf2k00000000000000000001` and comments about that identifier do not change
 
 ### Requirement: Document text normalization and fingerprints
 WHEN `moonrockz/resource/text` computes `document_text` from decoded document text, the text package SHALL remove a leading UTF-8 byte order mark when present and SHALL replace each `CRLF` sequence with `LF`. WHEN `moonrockz/resource/text` computes a fingerprint, the text package SHALL format the 64-bit FNV-1a digest of `document_text` as `fnv1a64:<16-char-lower-hex>`.
@@ -45,7 +45,7 @@ The binding log SHALL compute a resource's excluded paths by folding its binding
 - **THEN** the current binding comes from `urn:mc:event:01jf2q00000000000000000001`, `openspec/changes/archive/2026-12-06-add-thing/proposal.md` is no longer excluded, and `openspec/changes/add-thing/proposal.md` is excluded
 
 ### Requirement: BindingLog trait and in-memory implementation
-The `moonrockz/resource/store` package SHALL define a `BindingLog` trait with read and append operations and SHALL provide an in-memory `BindingLog` implementation separate from the note store registry.
+The `moonrockz/resource/store` package SHALL define a `BindingLog` trait with read and append operations and SHALL provide an in-memory `BindingLog` implementation separate from the comment store registry.
 
 #### Scenario: In-memory BindingLog supports append and read without I/O
 - **WHEN** a test appends a `ResourceBound` record to an in-memory `BindingLog` and then reads it
@@ -136,11 +136,11 @@ The resource module SHALL expose an open `Relocator` trait taking a bound path a
 - **THEN** the OpenSpec relocator ignores `openspec/changes/archive/2025-11-01-add-thing/proposal.md`
 
 ### Requirement: Multiple resources bound to one file
-WHEN more than one resource resolves to the same workspace file, the binding resolver SHALL associate all of those resources with that file so all their notes appear on the document, and SHALL select the resource with the smallest identifier for any new note on that file.
+WHEN more than one resource resolves to the same workspace file, the binding resolver SHALL associate all of those resources with that file so all their comments appear on the document, and SHALL select the resource with the smallest identifier for any new comment on that file.
 
 #### Scenario: Two branches bind different identifiers to one proposal
 - **WHEN** branch A binds `urn:mc:res:01jf2k00000000000000000001` and branch B binds `urn:mc:res:01jf2m00000000000000000009` to `openspec/changes/add-thing/proposal.md`
-- **THEN** notes from both resources appear on `openspec/changes/add-thing/proposal.md` and the next new note targets `urn:mc:res:01jf2k00000000000000000001`
+- **THEN** comments from both resources appear on `openspec/changes/add-thing/proposal.md` and the next new comment targets `urn:mc:res:01jf2k00000000000000000001`
 
 ### Requirement: Read-only binding resolution and deferred repair writes
 WHEN a caller reads workspace bindings, the binding resolver SHALL compute resolved locations and pending repairs in memory without writing to the binding log. WHEN a caller performs a write command, the writer SHALL append a `ResourceBound` event for each workspace resource whose resolved location or fingerprint differs from the log.
