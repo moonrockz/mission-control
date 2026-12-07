@@ -14,15 +14,15 @@ priv struct Scenario {
 }
 
 ///|
-priv struct NotesWorld {
+priv struct CommentsWorld {
   pass : Pass
   mut scenario : Scenario?
   mut next_step : Int32
 }
 
 ///|
-fn NotesWorld::step(
-  self : NotesWorld,
+fn CommentsWorld::step(
+  self : CommentsWorld,
   action : async (Workspace) -> Unit,
 ) -> Unit raise {
   guard self.scenario is Some(scenario) else { fail("No scenario began") }
@@ -41,7 +41,7 @@ fn NotesWorld::step(
 }
 
 ///|
-impl @moonspec.World for NotesWorld with fn configure(self, setup) {
+impl @moonspec.World for CommentsWorld with fn configure(self, setup) {
   setup.before_test_case(ctx => {
     let name = ctx.scenario().scenario_name
     self.scenario = Some(
@@ -61,8 +61,9 @@ impl @moonspec.World for NotesWorld with fn configure(self, setup) {
       },
     )
   })
-  configure_notes_steps(self, setup)
+  configure_comments_steps(self, setup)
   configure_git_steps(self, setup)
+  configure_conversion_steps(self, setup)
 }
 
 ///|
@@ -101,11 +102,16 @@ async fn run_feature(file : String) -> Unit {
 }
 
 ///|
-async test "workspace notes acceptance scenarios" {
-  run_feature("workspace_notes.feature")
+async test "workspace comments acceptance scenarios" {
+  run_feature("workspace_comments.feature")
 }
 
 ///|
-async test "workspace notes Git union merge" {
+async test "workspace comments Git union merge" {
   run_feature("git_merge.feature")
+}
+
+///|
+async test "conversion of a v0.9.0 notes log" {
+  run_feature("notes_conversion.feature")
 }

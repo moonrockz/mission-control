@@ -311,6 +311,13 @@ let _embed_external_link_svg : String =
   #|
 
 ///|
+let _embed_message_square_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+  #|</svg>
+  #|
+
+///|
 let _embed_sidebar_toggle_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18" />
@@ -401,6 +408,7 @@ pub struct IconsFixture {
   chevron_left_svg : String
   chevron_right_svg : String
   external_link_svg : String
+  message_square_svg : String
   sidebar_toggle_svg : String
   panel_left_open_svg : String
   panel_left_close_svg : String
@@ -455,6 +463,7 @@ pub let svg : SvgFixture = {
     chevron_left_svg: _embed_chevron_left_svg,
     chevron_right_svg: _embed_chevron_right_svg,
     external_link_svg: _embed_external_link_svg,
+    message_square_svg: _embed_message_square_svg,
     sidebar_toggle_svg: _embed_sidebar_toggle_svg,
     panel_left_open_svg: _embed_panel_left_open_svg,
     panel_left_close_svg: _embed_panel_left_close_svg,

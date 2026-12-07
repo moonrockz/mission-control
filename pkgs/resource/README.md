@@ -1,6 +1,6 @@
 # `moonrockz/resource`
 
-Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) resources for Mission Control: an identifier that a document gets one time and that does not come from its path, the binding log that records where the document is, the repair of a binding after a move, and notes on a document or on a range of its text.
+Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) resources for Mission Control: an identifier that a document gets one time and that does not come from its path, the binding log that records where the document is, the repair of a binding after a move, and comments on a document or on a range of its text.
 
 ## Packages
 
@@ -8,7 +8,7 @@ Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) resources for Mi
 | --- | --- | --- |
 | `moonrockz/resource/text` | `document_text`, `fingerprint`, ranges of text, selectors, `select`, `anchor`, lines and columns | Only the core library |
 | `moonrockz/resource` | Identifiers, `Actor`, events, bindings, `resolve_bindings`, `fold_threads`, `merge_logs`, `select_store`, `to_dataset` | `text`, `moonrockz/rdf` |
-| `moonrockz/resource/store` | `NoteStore`, `BindingLog`, the in-memory implementations | The root package. `moonbitlang/async` only for its tests |
+| `moonrockz/resource/store` | `CommentStore`, `BindingLog`, the in-memory implementations | The root package. `moonbitlang/async` only for its tests |
 
 A user of one part does not get the dependencies of the others. The web UI imports only `text`.
 
@@ -28,22 +28,22 @@ match @text.anchor(edited_text, selectors) {
 }
 ```
 
-`anchor` finds the selected text by its quote. The position only selects between places that are equal in their text, so an edit before the range does not move a note to wrong text.
+`anchor` finds the selected text by its quote. The position only selects between places that are equal in their text, so an edit before the range does not move a comment to wrong text.
 
-## Notes, threads and stores
+## Comments, threads and stores
 
-A note is a W3C Web Annotation. `read_note_log` and `read_binding_log` read the two logs of a workspace: they accept `LF` and `CRLF` and any order of the lines, remove events with the same identifier, and skip a line that they cannot read with a `Problem`. `NoteEvent::to_line` and `ResourceBound::to_line` give the line that a writer appends, and `append_text` adds a line feed first when a log does not end with one.
+A comment is a W3C Web Annotation. `read_comment_log` and `read_binding_log` read the two logs of a workspace: they accept `LF` and `CRLF` and any order of the lines, remove events with the same identifier, and skip a line that they cannot read with a `Problem`. `CommentEvent::to_line` and `ResourceBound::to_line` give the line that a writer appends, and `append_text` adds a line feed first when a log does not end with one.
 
-`fold_threads` makes the threads from the events in any order. `MergedLog::of_store` and `merge_logs` join the logs of several stores, and `select_store` gives the store for a new event. `current_bindings` and `resolve_bindings` find the document of each resource again after a move, from the facts that the shell gives (`BindingFacts`), and `workspace_view` gives the documents with notes and the detached resources.
+`fold_threads` makes the threads from the events in any order. `MergedLog::of_store` and `merge_logs` join the logs of several stores, and `select_store` gives the store for a new event. `current_bindings` and `resolve_bindings` find the document of each resource again after a move, from the facts that the shell gives (`BindingFacts`), and `workspace_view` gives the documents with comments and the detached resources.
 
-`moonrockz/resource/store` has the `NoteStore` and `BindingLog` traits and their in-memory implementations:
+`moonrockz/resource/store` has the `CommentStore` and `BindingLog` traits and their in-memory implementations:
 
 ```mbt nocheck
-let store = @store.MemoryNoteStore(@resource.StoreId::workspace())
+let store = @store.MemoryCommentStore(@resource.StoreId::workspace())
 store.append_now([event])
 let threads = @resource.fold_threads(store.read_now().events())
 ```
 
 The in-memory implementations have `read_now` and `append_now`, which are not `async`, so that the laws run on `wasm-gc` too. The server has the file implementations.
 
-`to_dataset` projects a note event into an `@rdf.Dataset` with no blank node. `web_annotation_context` is the JSON-LD context of the W3C vocabulary, for a JSON-LD reader.
+`to_dataset` projects a comment event into an `@rdf.Dataset` with no blank node. `web_annotation_context` is the JSON-LD context of the W3C vocabulary, for a JSON-LD reader.

@@ -9,9 +9,9 @@ import {
 }
 
 // Values
-pub let add_dictionary_concept : @proton_contract.Command[AddDictionaryConcept, WorkspaceDictionary]
+pub let add_comment : @proton_contract.Command[AddComment, WorkspaceComments]
 
-pub let add_note : @proton_contract.Command[AddNote, WorkspaceNotes]
+pub let add_dictionary_concept : @proton_contract.Command[AddDictionaryConcept, WorkspaceDictionary]
 
 pub let add_project : @proton_contract.Command[AddProject, AddedProject]
 
@@ -19,9 +19,11 @@ pub let app_info : @proton_contract.Command[@proton_contract.EmptyRequest, AppIn
 
 pub let app_stopping : @proton_contract.Event[Stopping]
 
-pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceNotes]
+pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceComments]
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
+
+pub let convert_notes_log : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
 
 pub let create_workspace : @proton_contract.Command[CreateWorkspace, WorkspaceMutation]
 
@@ -45,13 +47,13 @@ pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyReques
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
+pub let list_workspace_comments : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
+
 pub let list_workspace_dictionary : @proton_contract.Command[WorkspaceRef, WorkspaceDictionary]
 
 pub let list_workspace_intent : @proton_contract.Command[WorkspaceRef, WorkspaceIntent]
 
 pub let list_workspace_knowledge : @proton_contract.Command[WorkspaceRef, WorkspaceKnowledge]
-
-pub let list_workspace_notes : @proton_contract.Command[WorkspaceRef, WorkspaceNotes]
 
 pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
 
@@ -83,7 +85,7 @@ pub let save_workspace_workflow : @proton_contract.Command[SaveWorkspaceWorkflow
 
 pub let server_commands : ReadOnlyArray[String]
 
-pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceNotes]
+pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceComments]
 
 pub let show_project : @proton_contract.Command[ShownProject, Project]
 
@@ -115,6 +117,16 @@ pub fn BackendIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn BackendIdError::not_equal(Self, Self) -> Bool
 pub fn BackendIdError::to_json(Self) -> @json.Json
 pub fn BackendIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) suberror CommentIdError {
+  InvalidCommentId(text~ : String, rule~ : UrnRule)
+}
+pub fn CommentIdError::equal(Self, Self) -> Bool
+pub fn CommentIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CommentIdError::not_equal(Self, Self) -> Bool
+pub fn CommentIdError::to_json(Self) -> @json.Json
+pub fn CommentIdError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror ConfigOriginError {
@@ -189,16 +201,6 @@ pub fn MountKindError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn MountKindError::not_equal(Self, Self) -> Bool
 pub fn MountKindError::to_json(Self) -> @json.Json
 pub fn MountKindError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) suberror NoteIdError {
-  InvalidNoteId(text~ : String, rule~ : UrnRule)
-}
-pub fn NoteIdError::equal(Self, Self) -> Bool
-pub fn NoteIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn NoteIdError::not_equal(Self, Self) -> Bool
-pub fn NoteIdError::to_json(Self) -> @json.Json
-pub fn NoteIdError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror ProjectCaptionError {
@@ -378,6 +380,18 @@ pub impl Show for AdapterId
 pub impl @json.FromJson for AdapterId
 pub impl @json.ToJson for AdapterId
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AddComment {
+  workspace : WorkspaceRef
+  target : CommentTarget
+  text : String
+}
+pub fn AddComment::equal(Self, Self) -> Bool
+pub fn AddComment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AddComment::not_equal(Self, Self) -> Bool
+pub fn AddComment::to_json(Self) -> @json.Json
+pub fn AddComment::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) struct AddDictionaryConcept {
   workspace : WorkspaceRef
@@ -392,18 +406,6 @@ pub fn AddDictionaryConcept::to_json(Self) -> @json.Json
 pub fn AddDictionaryConcept::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for AddDictionaryConcept
 pub impl @json.ToJson for AddDictionaryConcept
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct AddNote {
-  workspace : WorkspaceRef
-  target : NoteTarget
-  text : String
-}
-pub fn AddNote::equal(Self, Self) -> Bool
-pub fn AddNote::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn AddNote::not_equal(Self, Self) -> Bool
-pub fn AddNote::to_json(Self) -> @json.Json
-pub fn AddNote::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct AddProject {
@@ -600,6 +602,41 @@ pub fn ChosenFolder::not_equal(Self, Self) -> Bool
 pub fn ChosenFolder::to_json(Self) -> @json.Json
 pub fn ChosenFolder::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ChosenFolder
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type CommentId
+pub fn CommentId::CommentId(String) -> Self raise CommentIdError
+pub fn CommentId::compare(Self, Self) -> Int32
+pub fn CommentId::equal(Self, Self) -> Bool
+pub fn CommentId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CommentId::hash(Self) -> Int32
+pub fn CommentId::hash_combine(Self, Hasher) -> Unit
+pub fn CommentId::not_equal(Self, Self) -> Bool
+pub fn CommentId::op_ge(Self, Self) -> Bool
+pub fn CommentId::op_gt(Self, Self) -> Bool
+pub fn CommentId::op_le(Self, Self) -> Bool
+pub fn CommentId::op_lt(Self, Self) -> Bool
+pub fn CommentId::output(Self, &Logger) -> Unit
+pub fn CommentId::to_json(Self) -> @json.Json
+pub fn CommentId::to_repr(Self) -> @debug.Repr
+pub fn CommentId::to_string(Self) -> String
+pub impl Show for CommentId
+pub impl @json.FromJson for CommentId
+pub impl @json.ToJson for CommentId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommentTarget {
+  Document(path~ : String)
+  Range(path~ : String, start~ : Int32, end~ : Int32, exact~ : String)
+  Reply(comment~ : CommentId)
+}
+pub fn CommentTarget::equal(Self, Self) -> Bool
+pub fn CommentTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CommentTarget::not_equal(Self, Self) -> Bool
+pub fn CommentTarget::to_json(Self) -> @json.Json
+pub fn CommentTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CommentTarget
+pub impl @json.ToJson for CommentTarget
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ConfigFileEntry {
@@ -1162,40 +1199,14 @@ pub fn NavPanelPlacement::wire_name(Self) -> String
 pub impl @json.FromJson for NavPanelPlacement
 pub impl @json.ToJson for NavPanelPlacement
 
-#derive(Compare, Eq, Hash, @debug.Debug)
-type NoteId
-pub fn NoteId::NoteId(String) -> Self raise NoteIdError
-pub fn NoteId::compare(Self, Self) -> Int32
-pub fn NoteId::equal(Self, Self) -> Bool
-pub fn NoteId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn NoteId::hash(Self) -> Int32
-pub fn NoteId::hash_combine(Self, Hasher) -> Unit
-pub fn NoteId::not_equal(Self, Self) -> Bool
-pub fn NoteId::op_ge(Self, Self) -> Bool
-pub fn NoteId::op_gt(Self, Self) -> Bool
-pub fn NoteId::op_le(Self, Self) -> Bool
-pub fn NoteId::op_lt(Self, Self) -> Bool
-pub fn NoteId::output(Self, &Logger) -> Unit
-pub fn NoteId::to_json(Self) -> @json.Json
-pub fn NoteId::to_repr(Self) -> @debug.Repr
-pub fn NoteId::to_string(Self) -> String
-pub impl Show for NoteId
-pub impl @json.FromJson for NoteId
-pub impl @json.ToJson for NoteId
-
 #derive(Eq, @debug.Debug)
-pub(all) enum NoteTarget {
-  Document(path~ : String)
-  Range(path~ : String, start~ : Int32, end~ : Int32, exact~ : String)
-  Reply(note~ : NoteId)
+pub(all) enum NotesLog {
+  NoNotesLog
+  NotesLogFound
+  NotesLogBlocked
 }
-pub fn NoteTarget::equal(Self, Self) -> Bool
-pub fn NoteTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn NoteTarget::not_equal(Self, Self) -> Bool
-pub fn NoteTarget::to_json(Self) -> @json.Json
-pub fn NoteTarget::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for NoteTarget
-pub impl @json.ToJson for NoteTarget
+pub impl @json.FromJson for NotesLog
+pub impl @json.ToJson for NotesLog
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OpenIdRule {
@@ -1570,7 +1581,7 @@ pub fn SaveWorkspaceWorkflow::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SetThreadState {
   workspace : WorkspaceRef
-  thread : NoteId
+  thread : CommentId
   state : ThreadState
 }
 pub fn SetThreadState::equal(Self, Self) -> Bool
@@ -2027,12 +2038,55 @@ pub fn WireArtifactRole::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireArtifactRole
 pub impl @json.ToJson for WireArtifactRole
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireComment {
+  id : CommentId
+  by : String
+  at : String
+  text : String
+}
+pub fn WireComment::equal(Self, Self) -> Bool
+pub fn WireComment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireComment::not_equal(Self, Self) -> Bool
+pub fn WireComment::to_json(Self) -> @json.Json
+pub fn WireComment::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireCommentThread {
+  state : ThreadState
+  range : WireRangeSelectors?
+  root : WireComment
+  replies : ReadOnlyArray[WireComment]
+}
+pub fn WireCommentThread::comments(Self) -> ReadOnlyArray[WireComment]
+pub fn WireCommentThread::equal(Self, Self) -> Bool
+pub fn WireCommentThread::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireCommentThread::id(Self) -> CommentId
+pub fn WireCommentThread::not_equal(Self, Self) -> Bool
+pub fn WireCommentThread::to_json(Self) -> @json.Json
+pub fn WireCommentThread::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireCommentThread
+pub impl @json.ToJson for WireCommentThread
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireCommentedDocument {
+  path : String
+  threads : ReadOnlyArray[WireCommentThread]
+}
+pub fn WireCommentedDocument::equal(Self, Self) -> Bool
+pub fn WireCommentedDocument::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireCommentedDocument::not_equal(Self, Self) -> Bool
+pub fn WireCommentedDocument::to_json(Self) -> @json.Json
+pub fn WireCommentedDocument::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireCommentedDocument
+pub impl @json.ToJson for WireCommentedDocument
+
 #derive(Eq, @debug.Debug)
 pub(all) struct WireDetachedResource {
   resource : ResourceId
   last_path : String?
   candidates : ReadOnlyArray[String]
-  threads : ReadOnlyArray[WireNoteThread]
+  threads : ReadOnlyArray[WireCommentThread]
 }
 pub fn WireDetachedResource::equal(Self, Self) -> Bool
 pub fn WireDetachedResource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -2299,49 +2353,6 @@ pub fn WireKnowledgeTrustTier::wire_name(Self) -> String
 pub impl @json.FromJson for WireKnowledgeTrustTier
 pub impl @json.ToJson for WireKnowledgeTrustTier
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct WireNote {
-  id : NoteId
-  by : String
-  at : String
-  text : String
-}
-pub fn WireNote::equal(Self, Self) -> Bool
-pub fn WireNote::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireNote::not_equal(Self, Self) -> Bool
-pub fn WireNote::to_json(Self) -> @json.Json
-pub fn WireNote::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireNoteThread {
-  state : ThreadState
-  range : WireRangeSelectors?
-  root : WireNote
-  replies : ReadOnlyArray[WireNote]
-}
-pub fn WireNoteThread::equal(Self, Self) -> Bool
-pub fn WireNoteThread::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireNoteThread::id(Self) -> NoteId
-pub fn WireNoteThread::not_equal(Self, Self) -> Bool
-pub fn WireNoteThread::notes(Self) -> ReadOnlyArray[WireNote]
-pub fn WireNoteThread::to_json(Self) -> @json.Json
-pub fn WireNoteThread::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireNoteThread
-pub impl @json.ToJson for WireNoteThread
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WireNotedDocument {
-  path : String
-  threads : ReadOnlyArray[WireNoteThread]
-}
-pub fn WireNotedDocument::equal(Self, Self) -> Bool
-pub fn WireNotedDocument::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireNotedDocument::not_equal(Self, Self) -> Bool
-pub fn WireNotedDocument::to_json(Self) -> @json.Json
-pub fn WireNotedDocument::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireNotedDocument
-pub impl @json.ToJson for WireNotedDocument
-
 #derive(Eq, @debug.Debug)
 pub(all) struct WirePacketDocument {
   step : Int32
@@ -2525,6 +2536,24 @@ pub fn Workspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Workspace
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceComments {
+  workspace : WorkspaceId
+  documents : ReadOnlyArray[WireCommentedDocument]
+  detached : ReadOnlyArray[WireDetachedResource]
+  problems : ReadOnlyArray[String]
+  notes_log : NotesLog
+}
+pub fn WorkspaceComments::equal(Self, Self) -> Bool
+pub fn WorkspaceComments::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceComments::not_equal(Self, Self) -> Bool
+pub fn WorkspaceComments::open_thread_count(Self) -> Int32
+pub fn WorkspaceComments::threads(Self) -> ReadOnlyArray[WireCommentThread]
+pub fn WorkspaceComments::to_json(Self) -> @json.Json
+pub fn WorkspaceComments::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceComments
+pub impl @json.ToJson for WorkspaceComments
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceConfigFiles {
   entries : ReadOnlyArray[ConfigFileEntry]
   effective_ui : WorkspaceUiConfig
@@ -2640,23 +2669,6 @@ pub fn WorkspaceName::to_string(Self) -> String
 pub impl Show for WorkspaceName
 pub impl @json.FromJson for WorkspaceName
 pub impl @json.ToJson for WorkspaceName
-
-#derive(Eq, @debug.Debug)
-pub(all) struct WorkspaceNotes {
-  workspace : WorkspaceId
-  documents : ReadOnlyArray[WireNotedDocument]
-  detached : ReadOnlyArray[WireDetachedResource]
-  problems : ReadOnlyArray[String]
-}
-pub fn WorkspaceNotes::equal(Self, Self) -> Bool
-pub fn WorkspaceNotes::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WorkspaceNotes::not_equal(Self, Self) -> Bool
-pub fn WorkspaceNotes::open_thread_count(Self) -> Int32
-pub fn WorkspaceNotes::threads(Self) -> ReadOnlyArray[WireNoteThread]
-pub fn WorkspaceNotes::to_json(Self) -> @json.Json
-pub fn WorkspaceNotes::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WorkspaceNotes
-pub impl @json.ToJson for WorkspaceNotes
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WorkspaceRef {

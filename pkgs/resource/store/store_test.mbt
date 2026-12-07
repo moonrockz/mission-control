@@ -1,9 +1,9 @@
 // Tests of the in-memory stores.
 
 ///|
-fn ana() -> @resource.NoteEvent {
-  @resource.read_note_log(
-    "{\"NoteAdded\":{\"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ana@example.org\",\"note\":{\"type\":\"Annotation\",\"id\":\"urn:mc:note:01jf2m00000000000000000003\",\"motivation\":\"commenting\",\"target\":\"urn:mc:res:01jf2k00000000000000000001\",\"body\":{\"type\":\"TextualBody\",\"format\":\"text/markdown\",\"value\":\"Is this floor too strict?\"}}}}\n",
+fn ana() -> @resource.CommentEvent {
+  @resource.read_comment_log(
+    "{\"CommentAdded\":{\"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ana@example.org\",\"comment\":{\"type\":\"Annotation\",\"id\":\"urn:mc:comment:01jf2m00000000000000000003\",\"motivation\":\"commenting\",\"target\":\"urn:mc:res:01jf2k00000000000000000001\",\"body\":{\"type\":\"TextualBody\",\"format\":\"text/markdown\",\"value\":\"Is this floor too strict?\"}}}}\n",
   ).events()[0]
 }
 
@@ -15,8 +15,8 @@ fn bound() -> @resource.ResourceBound {
 }
 
 ///|
-test "the in-memory note store reads an event appended two times as one" {
-  let store = @store.MemoryNoteStore(@resource.StoreId::workspace())
+test "the in-memory comment store reads an event appended two times as one" {
+  let store = @store.MemoryCommentStore(@resource.StoreId::workspace())
   store.append_now([ana()])
   store.append_now([ana()])
   let read = store.read_now()
@@ -27,8 +27,8 @@ test "the in-memory note store reads an event appended two times as one" {
 }
 
 ///|
-test "a read-only in-memory note store refuses an append" {
-  let store = @store.MemoryNoteStore(
+test "a read-only in-memory comment store refuses an append" {
+  let store = @store.MemoryCommentStore(
     @resource.StoreId("archive"),
     writable=false,
   )
@@ -52,8 +52,8 @@ test "the in-memory binding log reads what it appended" {
 
 ///|
 async test "the async functions of the stores agree with the others" {
-  let store = @store.MemoryNoteStore(@resource.StoreId::workspace())
-  let as_store : &@store.NoteStore = store
+  let store = @store.MemoryCommentStore(@resource.StoreId::workspace())
+  let as_store : &@store.CommentStore = store
   as_store.append([ana()])
   let log = @store.MemoryBindingLog()
   let as_log : &@store.BindingLog = log
@@ -73,28 +73,28 @@ async test "the async functions of the stores agree with the others" {
 struct FailingStore {}
 
 ///|
-impl @store.NoteStore for FailingStore with fn id(_) {
+impl @store.CommentStore for FailingStore with fn id(_) {
   @resource.StoreId::workspace()
 }
 
 ///|
-impl @store.NoteStore for FailingStore with fn writable(_) {
+impl @store.CommentStore for FailingStore with fn writable(_) {
   false
 }
 
 ///|
-impl @store.NoteStore for FailingStore with fn read(_) {
+impl @store.CommentStore for FailingStore with fn read(_) {
   raise @store.StoreError::StoreFailed(message="the disk is gone")
 }
 
 ///|
-impl @store.NoteStore for FailingStore with fn append(self, _) {
-  raise @store.StoreError::ReadOnly(store=@store.NoteStore::id(self))
+impl @store.CommentStore for FailingStore with fn append(self, _) {
+  raise @store.StoreError::ReadOnly(store=@store.CommentStore::id(self))
 }
 
 ///|
 async test "a store of another package raises the errors of a store" {
-  let store : &@store.NoteStore = FailingStore::{ }
+  let store : &@store.CommentStore = FailingStore::{ }
   let read_error = try {
     store.read() |> ignore
     None

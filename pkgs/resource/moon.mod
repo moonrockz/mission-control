@@ -8,12 +8,12 @@ import {
   "moonbitlang/async@0.22.10",
 }
 
-description = "Pure four-target resource identity, binding repair, notes as W3C Web Annotations, thread folding, text range anchoring and note stores"
+description = "Pure four-target resource identity, binding repair, comments as W3C Web Annotations, thread folding, text range anchoring and comment stores"
 
 repository = "https://github.com/moonrockz/mission-control"
 
 license = "Apache-2.0"
 
-keywords = [ "resource", "notes", "annotation", "anchor" ]
+keywords = [ "resource", "comments", "annotation", "anchor" ]
 
 readme = "README.md"

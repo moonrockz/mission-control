@@ -28,7 +28,33 @@ pub fn bundle_status_pill(@app.BundleStatus) -> (String, String)
 
 pub fn bundle_strategies_label(ReadOnlyArray[@app.StrategyId]) -> String
 
+pub fn card_comment_button(CardComments, String, String) -> @html.Html
+
+pub fn card_comments((String, ComposerView)?, enabled~ : Bool, (CommentAction) -> @cmd.Cmd) -> CardComments?
+
+pub fn card_composer(CardComments, String) -> @html.Html
+
 pub fn code_viewer(String, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool) -> @html.Html
+
+pub fn comment_actor_label(String) -> String
+
+pub let comment_draft_id : String
+
+pub fn comment_problems(ReadOnlyArray[String]) -> @html.Html
+
+pub fn comment_thread_card(CommentThreadView, (CommentAction) -> @cmd.Cmd, writing? : Bool) -> @html.Html
+
+pub fn comment_thread_element_id(@app.CommentId) -> String
+
+pub fn comment_time_label(String) -> String
+
+pub fn comments_dock_panel(CommentsSection, (CommentAction) -> @cmd.Cmd) -> DockPanel
+
+pub let comments_panel_id : String
+
+pub fn comments_section(CommentsSection, (CommentAction) -> @cmd.Cmd) -> @html.Html
+
+pub let composer_input_id : String
 
 pub fn ears_keyword_span(String) -> @html.Html
 
@@ -42,6 +68,8 @@ pub fn highlighted_numbered_source(String, CodeLanguage) -> @html.Html
 
 pub fn horizontal_splitter(id~ : String, extra_class? : String, title~ : String, aria_label~ : String, min_px~ : Int32, max_px~ : Int32, now_px~ : Int32, on_keydown~ : (@common.Keyboard) -> @cmd.Cmd) -> @html.Html
 
+pub fn inline_composer(ComposerView, (CommentAction) -> @cmd.Cmd) -> @html.Html
+
 pub fn is_requirements_section_heading(String) -> Bool
 
 pub fn landing_section_header(String, expanded~ : Bool, on_toggle~ : @cmd.Cmd, trailing? : @html.Html) -> @html.Html
@@ -50,31 +78,23 @@ pub fn loading_inline(String) -> @html.Html
 
 pub fn loading_progress_card(String, String, stages? : ReadOnlyArray[LoadingStage], interrupted? : Bool) -> @html.Html
 
+pub fn md_block_spans(ReadOnlyArray[String]) -> ReadOnlyArray[MdLineSpan]
+
 pub fn nav_back_link(id? : String, extra_class? : String, String, on_click~ : @cmd.Cmd) -> @html.Html
 
-pub fn note_actor_label(String) -> String
+pub fn notes_log_control(@app.NotesLog, writing~ : Bool, (CommentAction) -> @cmd.Cmd) -> @html.Html
 
-pub let note_draft_id : String
-
-pub fn note_problems(ReadOnlyArray[String]) -> @html.Html
-
-pub fn note_thread_card(NoteThreadView, (NoteAction) -> @cmd.Cmd, writing? : Bool) -> @html.Html
-
-pub fn note_thread_element_id(@app.NoteId) -> String
-
-pub fn note_time_label(String) -> String
-
-pub fn notes_section(NotesSection, (NoteAction) -> @cmd.Cmd) -> @html.Html
+pub fn open_thread_count(CommentsSection) -> String
 
 pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @html.Html
 
 pub fn render_md_inline_text(String) -> @html.Html
 
-pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?) -> @html.Html
+pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, marks? : ProseMarks) -> @html.Html
 
-pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> Array[@html.Html]
+pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks) -> Array[@html.Html]
 
-pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost) -> @html.Html
+pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks) -> @html.Html
 
 pub fn shortcut_kbd(String) -> @html.Html
 
@@ -88,7 +108,7 @@ pub fn source_ranges_unavailable_notice(String) -> @html.Html
 
 pub fn source_selection_range(@text.DocumentText, SourceSelectionPoints) -> @text.TextRange?
 
-pub fn source_view(@text.DocumentText, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool, root_id? : String, marks? : ReadOnlyArray[SourceMark], on_mark_click? : (SourceMarkId) -> @cmd.Cmd, on_selection_change? : @cmd.Cmd, selection? : @text.TextRange, on_add_note? : (@text.TextRange) -> @cmd.Cmd) -> @html.Html
+pub fn source_view(@text.DocumentText, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool, root_id? : String, marks? : ReadOnlyArray[SourceMark], on_mark_click? : (SourceMarkId) -> @cmd.Cmd, on_selection_change? : @cmd.Cmd, selection? : @text.TextRange, on_add_comment? : (@text.TextRange) -> @cmd.Cmd, composer? : (@text.TextRange, @html.Html)) -> @html.Html
 
 pub fn split_md_sections(ReadOnlyArray[String]) -> ReadOnlyArray[MdSection]
 
@@ -126,6 +146,11 @@ pub fn BrandEmblemKind::equal(Self, Self) -> Bool
 pub fn BrandEmblemKind::not_equal(Self, Self) -> Bool
 pub fn BrandEmblemKind::to_repr(Self) -> @debug.Repr
 
+pub(all) struct CardComments {
+  composer : (String, @html.Html)?
+  on_open : (String) -> @cmd.Cmd
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CodeLanguage {
   Mermaid
@@ -145,6 +170,78 @@ pub fn CodeLanguage::label(Self) -> String
 pub fn CodeLanguage::not_equal(Self, Self) -> Bool
 pub fn CodeLanguage::of_diagram_fence(@diagrams.DiagramFenceKind) -> Self
 pub fn CodeLanguage::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommentAction {
+  NewCommentTyped(String)
+  NewCommentSubmitted
+  RangeCommentTyped(String)
+  RangeCommentSubmitted
+  ComposerCancelled
+  CardComposerOpened(String)
+  ReplyTyped(@app.CommentId, String)
+  ReplySubmitted(@app.CommentId)
+  ThreadStateChosen(@app.CommentId, @app.ThreadState)
+  ResourceAttached(@app.ResourceId, String)
+  QuoteChosen(@app.CommentId)
+  CommentsSurfaceOpened
+  SourceSelectionChanged
+  RangeCommentStarted(@text.TextRange)
+  SourceMarkChosen(SourceMarkId)
+  NotesLogConvertChosen
+}
+pub fn CommentAction::equal(Self, Self) -> Bool
+pub fn CommentAction::not_equal(Self, Self) -> Bool
+pub fn CommentAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommentThreadView {
+  thread : @app.WireCommentThread
+  place : ThreadPlace
+  reply_draft : String
+  focused : Bool
+}
+pub fn CommentThreadView::equal(Self, Self) -> Bool
+pub fn CommentThreadView::not_equal(Self, Self) -> Bool
+pub fn CommentThreadView::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommentsPanel {
+  path : String
+  threads : ReadOnlyArray[CommentThreadView]
+  draft : String
+  workspace_threads : Int32
+  detached : ReadOnlyArray[DetachedChoice]
+  problems : ReadOnlyArray[String]
+  notes_log : @app.NotesLog
+  error : String?
+  writing : Bool
+}
+pub fn CommentsPanel::equal(Self, Self) -> Bool
+pub fn CommentsPanel::not_equal(Self, Self) -> Bool
+pub fn CommentsPanel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommentsSection {
+  CommentsUnavailable
+  CommentsLoading
+  CommentsFailed(String)
+  CommentsReady(CommentsPanel)
+}
+pub fn CommentsSection::equal(Self, Self) -> Bool
+pub fn CommentsSection::not_equal(Self, Self) -> Bool
+pub fn CommentsSection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComposerView {
+  quote : String?
+  text : String
+  error : String?
+  writing : Bool
+}
+pub fn ComposerView::equal(Self, Self) -> Bool
+pub fn ComposerView::not_equal(Self, Self) -> Bool
+pub fn ComposerView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DetachedChoice {
@@ -185,75 +282,44 @@ pub fn LoadingStageStatus::equal(Self, Self) -> Bool
 pub fn LoadingStageStatus::not_equal(Self, Self) -> Bool
 pub fn LoadingStageStatus::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct MdLineSpan {
+  first : Int32
+  last : Int32
+}
+pub fn MdLineSpan::equal(Self, Self) -> Bool
+pub fn MdLineSpan::holds(Self, Int32) -> Bool
+pub fn MdLineSpan::not_equal(Self, Self) -> Bool
+pub fn MdLineSpan::to_repr(Self) -> @debug.Repr
+
 pub struct MdSection {
   // private fields
 }
 pub fn MdSection::block_count(Self) -> Int32
 pub fn MdSection::title(Self) -> String
 
-#derive(Eq, @debug.Debug)
-pub(all) enum NoteAction {
-  NewNoteTyped(String)
-  NewNoteSubmitted
-  RangeNoteCleared
-  ReplyTyped(@app.NoteId, String)
-  ReplySubmitted(@app.NoteId)
-  ThreadStateChosen(@app.NoteId, @app.ThreadState)
-  ResourceAttached(@app.ResourceId, String)
-  QuoteChosen(@app.NoteId)
-  NotesSurfaceOpened
-  SourceSelectionChanged
-  RangeNoteStarted(@text.TextRange)
-  SourceMarkChosen(SourceMarkId)
-}
-pub fn NoteAction::equal(Self, Self) -> Bool
-pub fn NoteAction::not_equal(Self, Self) -> Bool
-pub fn NoteAction::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) struct NoteThreadView {
-  thread : @app.WireNoteThread
-  place : ThreadPlace
-  reply_draft : String
-  focused : Bool
-}
-pub fn NoteThreadView::equal(Self, Self) -> Bool
-pub fn NoteThreadView::not_equal(Self, Self) -> Bool
-pub fn NoteThreadView::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) struct NotesPanel {
-  path : String
-  threads : ReadOnlyArray[NoteThreadView]
-  draft : String
-  range_quote : String?
-  workspace_threads : Int32
-  detached : ReadOnlyArray[DetachedChoice]
-  problems : ReadOnlyArray[String]
-  error : String?
-  writing : Bool
-}
-pub fn NotesPanel::equal(Self, Self) -> Bool
-pub fn NotesPanel::not_equal(Self, Self) -> Bool
-pub fn NotesPanel::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum NotesSection {
-  NotesUnavailable
-  NotesLoading
-  NotesFailed(String)
-  NotesReady(NotesPanel)
-}
-pub fn NotesSection::equal(Self, Self) -> Bool
-pub fn NotesSection::not_equal(Self, Self) -> Bool
-pub fn NotesSection::to_repr(Self) -> @debug.Repr
-
 pub(all) struct PerspectiveView {
   navigation : DockPanel?
   canvas : @html.Html
-  inspector : DockPanel?
+  inspector : ReadOnlyArray[DockPanel]
 }
 pub fn PerspectiveView::of_canvas(@html.Html) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProseMark {
+  id : SourceMarkId
+  line : Int32
+  quote : String
+  selected : Bool
+}
+pub fn ProseMark::equal(Self, Self) -> Bool
+pub fn ProseMark::not_equal(Self, Self) -> Bool
+pub fn ProseMark::to_repr(Self) -> @debug.Repr
+
+pub(all) struct ProseMarks {
+  marks : ReadOnlyArray[ProseMark]
+  on_click : (SourceMarkId) -> @cmd.Cmd
+}
 
 #derive(Eq, @debug.Debug)
 pub struct SourceMark {

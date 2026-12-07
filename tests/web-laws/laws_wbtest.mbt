@@ -1594,14 +1594,14 @@ test "law: Source view line and UTF-16 column points round-trip to code point ra
 
 ///|
 #derive(Debug)
-priv struct NoteRangeCase {
+priv struct CommentRangeCase {
   words : Array[UInt32]
   from : UInt32
   span : UInt32
 }
 
 ///|
-impl @quickcheck.Arbitrary for NoteRangeCase with fn arbitrary(size, state) {
+impl @quickcheck.Arbitrary for CommentRangeCase with fn arbitrary(size, state) {
   let (words, from, span) : (Array[UInt32], UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
     size, state,
   )
@@ -1609,7 +1609,7 @@ impl @quickcheck.Arbitrary for NoteRangeCase with fn arbitrary(size, state) {
 }
 
 ///|
-impl @shrink.Shrink for NoteRangeCase with fn shrink(self) {
+impl @shrink.Shrink for CommentRangeCase with fn shrink(self) {
   @shrink.Shrink::shrink(self.span).map(span => {
     ..self,
     span: span % 40U + 1U,
@@ -1619,16 +1619,16 @@ impl @shrink.Shrink for NoteRangeCase with fn shrink(self) {
 ///|
 /// A text with repeated words, a line break and a character outside the BMP,
 /// so that a quote can occur more than once.
-fn note_law_text(words : Array[UInt32]) -> String {
+fn comment_law_text(words : Array[UInt32]) -> String {
   let parts = ["alpha", "beta", "🚀", "SHALL", "\n", "80"]
-  "# Notes\n" + words.map(word => parts[word.reinterpret_as_int()]).join(" ")
+  "# Comments\n" + words.map(word => parts[word.reinterpret_as_int()]).join(" ")
 }
 
 ///|
 test "law: a thread on the selectors of a range of a text has the place of that range" {
   @expect.for_all(
-    (case_ : NoteRangeCase) => {
-      let text = @text.document_text(note_law_text(case_.words))
+    (case_ : CommentRangeCase) => {
+      let text = @text.document_text(comment_law_text(case_.words))
       let length = text.length()
       let start = (case_.from % length.reinterpret_as_uint()).reinterpret_as_int()
       let reach = start + case_.span.reinterpret_as_int()
@@ -1636,8 +1636,10 @@ test "law: a thread on the selectors of a range of a text has the place of that 
       let range = @text.TextRange(start~, end~) catch { _ => return }
       let selectors = @text.select(text, range) catch { _ => return }
       let quote = selectors.quote()
-      let note_id = try! @app.NoteId("urn:mc:note:00000000000000000000000001")
-      let thread : @app.WireNoteThread = {
+      let comment_id = try! @app.CommentId(
+        "urn:mc:comment:00000000000000000000000001",
+      )
+      let thread : @app.WireCommentThread = {
         state: Open,
         range: Some({
           exact: quote.exact(),
@@ -1648,10 +1650,10 @@ test "law: a thread on the selectors of a range of a text has the place of that 
           .map(at => { start: at.start(), end: at.end(), }),
         }),
         root: {
-          id: note_id,
+          id: comment_id,
           by: "human:ana@example.org",
           at: "",
-          text: "A note",
+          text: "A comment",
         },
         replies: [],
       }
@@ -1676,15 +1678,15 @@ test "law: a thread on the selectors of a range of a text has the place of that 
 priv struct KeptLinesCase {
   total : UInt32
   marked : Array[UInt32]
-  add_note : UInt32?
+  add_comment : UInt32?
 }
 
 ///|
 impl @quickcheck.Arbitrary for KeptLinesCase with fn arbitrary(size, state) {
-  let (total, marked, add_note) : (UInt32, Array[UInt32], UInt32?) = @quickcheck.Arbitrary::arbitrary(
+  let (total, marked, add_comment) : (UInt32, Array[UInt32], UInt32?) = @quickcheck.Arbitrary::arbitrary(
     size, state,
   )
-  { total: total % 1200U + 1U, marked, add_note, }
+  { total: total % 1200U + 1U, marked, add_comment, }
 }
 
 ///|
@@ -1696,17 +1698,17 @@ impl @shrink.Shrink for KeptLinesCase with fn shrink(self) {
 }
 
 ///|
-test "law: the clamp of the Source view keeps the head, the tail, each marked line and the add-note line" {
+test "law: the clamp of the Source view keeps the head, the tail, each marked line and the add-comment line" {
   @expect.for_all(
     (case_ : KeptLinesCase) => {
       let total = case_.total.reinterpret_as_int()
       let marked = case_.marked.map(line => {
         (line % case_.total).reinterpret_as_int()
       })
-      let add_note = case_.add_note.map(line => {
+      let add_comment = case_.add_comment.map(line => {
         (line % case_.total).reinterpret_as_int()
       })
-      match @ui.source_kept_lines(total, marked, add_note) {
+      match @ui.source_kept_lines(total, marked, add_comment) {
         None => @expect.expect(total <= 501, label="short text").to_be_true()
         Some(kept) =>
           @expect.expect_all(s => {
@@ -1724,8 +1726,8 @@ test "law: the clamp of the Source view keeps the head, the tail, each marked li
             .to_be_true()
             s
             .expect(
-              add_note.map(line => kept[line]).unwrap_or(true),
-              label="add-note line",
+              add_comment.map(line => kept[line]).unwrap_or(true),
+              label="add-comment line",
             )
             .to_be_true()
           })
@@ -1735,5 +1737,214 @@ test "law: the clamp of the Source view keeps the head, the tail, each marked li
     max_size=20,
     max_shrinks=30,
     seed=2026120702UL,
+  )
+}
+
+///|
+/// The drafts of new threads before a reply of `add_comment`, and the sent
+/// thread of the reply. Revisions are small, so that equal revisions are
+/// frequent.
+#derive(Debug)
+priv struct DraftsCase {
+  document_revision : UInt32
+  /// The revision of the range draft, or `None` for no range draft.
+  range_revision : UInt32?
+  /// The range draft is on another document than the sent thread.
+  range_elsewhere : Bool
+  composer : UInt32
+  sent_on_range : Bool
+  sent_revision : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for DraftsCase with fn arbitrary(size, state) {
+  let (document_revision, range_revision, range_elsewhere) : (
+    UInt32,
+    UInt32?,
+    Bool,
+  ) = @quickcheck.Arbitrary::arbitrary(size, state)
+  let (composer, sent_on_range, sent_revision) : (UInt32, Bool, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  {
+    document_revision: document_revision % 4U,
+    range_revision: range_revision.map(revision => revision % 4U),
+    range_elsewhere,
+    composer: composer % 4U,
+    sent_on_range,
+    sent_revision: sent_revision % 4U,
+  }
+}
+
+///|
+impl @shrink.Shrink for DraftsCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.sent_revision).map(sent_revision => {
+    ..self,
+    sent_revision: sent_revision % 4U,
+  })
+}
+
+///|
+test "law: a reply clears only the draft of its target with the sent revision" {
+  let workspace = make_workspace_id(1)
+  let key : @state.CommentDocKey = { workspace, path: "docs/guide.md", }
+  let other : @state.CommentDocKey = { workspace, path: "docs/other.md", }
+  let range = try! @text.TextRange(start=0, end=4)
+  @expect.for_all(
+    (case_ : DraftsCase) => {
+      let range_draft = case_.range_revision.map(revision => @state.CommentRangeDraft::{
+        key: if case_.range_elsewhere {
+          other
+        } else {
+          key
+        },
+        range,
+        exact: "Text",
+        text: "Too strict?",
+        revision: revision.reinterpret_as_int(),
+      })
+      let drafts : @state.CommentDrafts = {
+        document: "Needs a diagram.",
+        document_revision: case_.document_revision.reinterpret_as_int(),
+        range: range_draft,
+        composer: match case_.composer {
+          0U => NoComposer
+          1U => RangeComposer
+          2U => CardComposer(key, "section-0")
+          _ => CardComposer(other, "section-0")
+        },
+        composer_error: Some("An earlier refusal."),
+        revisions: 10,
+      }
+      let sent : @state.SentThread = {
+        key,
+        target: if case_.sent_on_range {
+          Range(path=key.path, start=0, end=4, exact="Text")
+        } else {
+          Document(path=key.path)
+        },
+        revision: case_.sent_revision.reinterpret_as_int(),
+      }
+      let after = drafts.after_written(sent)
+      let revision = sent.revision
+      @expect.expect_all(s => {
+        s.expect(after.revisions, label="revisions").to_equal(drafts.revisions)
+        if case_.sent_on_range {
+          let hit = range_draft is Some(draft) &&
+            draft.key == key &&
+            draft.revision == revision
+          let closes = hit && drafts.composer is RangeComposer
+          s.expect(after.document, label="document").to_equal(drafts.document)
+          s
+          .expect(after.document_revision, label="document revision")
+          .to_equal(drafts.document_revision)
+          s
+          .expect(after.range, label="range")
+          .to_equal(if hit { None } else { drafts.range })
+          s
+          .expect(after.composer, label="composer")
+          .to_equal(if closes { NoComposer } else { drafts.composer })
+          s
+          .expect(after.composer_error, label="composer error")
+          .to_equal(if closes { None } else { drafts.composer_error })
+        } else {
+          let hit = drafts.document_revision == revision
+          let closes = hit && drafts.composer == CardComposer(key, "section-0")
+          s.expect(after.range, label="range").to_equal(drafts.range)
+          s
+          .expect(after.document, label="document")
+          .to_equal(if hit { "" } else { drafts.document })
+          s
+          .expect(after.composer, label="composer")
+          .to_equal(if closes { NoComposer } else { drafts.composer })
+          s
+          .expect(after.composer_error, label="composer error")
+          .to_equal(if closes { None } else { drafts.composer_error })
+        }
+      })
+    },
+    count=300,
+    max_size=10,
+    max_shrinks=30,
+    seed=2026120703UL,
+  )
+}
+
+///|
+/// Markdown lines from a small set of line kinds, so that each kind of block,
+/// a fence without its end, and a table without rows are frequent.
+#derive(Debug)
+priv struct MdLinesCase {
+  lines : Array[String]
+}
+
+///|
+let md_line_kinds : ReadOnlyArray[String] = [
+  "", "   ", "# Title", "## Section", "### Part", "Some words of text.", "- item",
+  "* item", "  continued item", "1. step", "> quoted", "| a | b |", "|---|---|",
+  "```", "```mermaid", "---", "plain `code` and **bold**",
+]
+
+///|
+impl @quickcheck.Arbitrary for MdLinesCase with fn arbitrary(size, state) {
+  let codes : Array[UInt32] = @quickcheck.Arbitrary::arbitrary(size, state)
+  {
+    lines: codes.map(code => md_line_kinds[pick(code, md_line_kinds.length())]),
+  }
+}
+
+///|
+impl @shrink.Shrink for MdLinesCase with fn shrink(self) {
+  let n = self.lines.length()
+  if n == 0 {
+    return Iter::empty()
+  }
+  let rest = self.lines.copy()
+  rest.remove(0) |> ignore
+  let front = self.lines.copy()
+  front.pop() |> ignore
+  [{ lines: rest, }, { lines: front, }].iter()
+}
+
+///|
+test "law: the line spans of the Markdown blocks are in order, apart, and inside the lines" {
+  @expect.for_all(
+    (case_ : MdLinesCase) => {
+      let lines = ReadOnlyArray::from_array(case_.lines)
+      let spans = @ui.md_block_spans(lines)
+      @expect.expect_all(s => {
+        for index, span in spans {
+          s
+          .expect(
+            0 <= span.first &&
+            span.first <= span.last &&
+            span.last < lines.length(),
+            label="span \{index} inside the lines",
+          )
+          .to_equal(true)
+          // A block starts on a line with text.
+          if span.first >= 0 && span.first < lines.length() {
+            s
+            .expect(
+              lines[span.first].trim().is_empty(),
+              label="blank start \{index}",
+            )
+            .to_equal(false)
+          }
+          if index > 0 {
+            s
+            .expect(
+              spans[index - 1].last < span.first,
+              label="span \{index} after the last",
+            )
+            .to_equal(true)
+          }
+        }
+      })
+    },
+    count=400,
+    max_size=24,
+    max_shrinks=60,
+    seed=2026120704UL,
   )
 }

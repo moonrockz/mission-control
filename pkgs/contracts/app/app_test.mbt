@@ -88,7 +88,7 @@ fn docs() -> @app.Project raise {
     id: docs_id(),
     name: "docs",
     title: @app.ProjectTitle::ProjectTitle("Work Docs"),
-    caption: Some(@app.ProjectCaption::ProjectCaption("Architecture notes")),
+    caption: Some(@app.ProjectCaption::ProjectCaption("Architecture comments")),
     parent: Some("work"),
     path: "/work/docs",
     backend: @app.BackendId::git(),
@@ -123,7 +123,7 @@ let research_json : String =
 
 ///|
 let docs_json : String =
-  #|{"id":"urn:mc:proj:docs-aabbccdd","name":"docs","title":"Work Docs","caption":"Architecture notes","parent":"work","path":"/work/docs","backend":"git","folder":"missing","added":"0","opened":"1764720000001"}
+  #|{"id":"urn:mc:proj:docs-aabbccdd","name":"docs","title":"Work Docs","caption":"Architecture comments","parent":"work","path":"/work/docs","backend":"git","folder":"missing","added":"0","opened":"1764720000001"}
 
 ///|
 test "instance name rules" {
@@ -444,7 +444,7 @@ test "JSON of values with rules" {
   assert_json(research_id(), "\"urn:mc:proj:research-11223344\"")
   assert_json(main_ws_id(), "\"urn:mc:ws:payments-11223344\"")
   assert_json(@app.BackendId::git(), "\"git\"")
-  assert_json(@app.ProjectTitle::ProjectTitle("Notes"), "\"Notes\"")
+  assert_json(@app.ProjectTitle::ProjectTitle("Comments"), "\"Comments\"")
   assert_json(@app.ProjectCaption::ProjectCaption("Daily"), "\"Daily\"")
   assert_json(@app.WorkspaceName::WorkspaceName("main"), "\"main\"")
   assert_json(@app.LineName::LineName("main"), "\"main\"")
@@ -690,10 +690,11 @@ test "names of the commands and events" {
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
     "list_workspace_intent", "list_workspace_dictionary", "list_workspace_knowledge",
     "add_dictionary_concept", "evaluate_workspace_sdlc", "save_workspace_workflow",
-    "list_workspace_notes", "read_document_text", "add_note", "set_thread_state",
-    "attach_resource", "create_workspace", "rename_workspace", "reset_workspace",
-    "delete_workspace", "list_diagnostics", "list_activity", "stop_instance", "instance_launch_link",
-    "get_ui_config", "save_ui_config", "list_config_files", "save_config_file", "stop_app",
+    "list_workspace_comments", "read_document_text", "add_comment", "set_thread_state",
+    "attach_resource", "convert_notes_log", "create_workspace", "rename_workspace",
+    "reset_workspace", "delete_workspace", "list_diagnostics", "list_activity", "stop_instance",
+    "instance_launch_link", "get_ui_config", "save_ui_config", "list_config_files",
+    "save_config_file", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -873,7 +874,7 @@ test "WorkspaceSources JSON round-trip preserves in-tree, resolved, refused, and
       InTree({
         id: @app.SourceId::SourceId("urn:mc:src:root-okf-22222222"),
         name: @app.SourceName::SourceName("root-okf"),
-        adapter: @app.AdapterId::AdapterId("notes"),
+        adapter: @app.AdapterId::AdapterId("comments"),
         role: KnowledgeBase,
         location: WorkspaceRoot,
         path: "/code/payments",
@@ -1834,8 +1835,8 @@ let archived_proposal : String = "openspec/changes/archive/2026-12-06-add-thing/
 let active_proposal : String = "openspec/changes/add-thing/proposal.md"
 
 ///|
-fn note_id(last : String) -> @app.NoteId raise {
-  @app.NoteId::NoteId("urn:mc:note:01jf2m0000000000000000000\{last}")
+fn comment_id(last : String) -> @app.CommentId raise {
+  @app.CommentId::CommentId("urn:mc:comment:01jf2m0000000000000000000\{last}")
 }
 
 ///|
@@ -1844,9 +1845,9 @@ fn resource_id(last : String) -> @app.ResourceId raise {
 }
 
 ///|
-fn sample_note(last : String, text : String) -> @app.WireNote raise {
+fn sample_comment(last : String, text : String) -> @app.WireComment raise {
   {
-    id: note_id(last),
+    id: comment_id(last),
     by: "human:ana@example.org",
     at: "2026-12-06T14:03:11.250Z",
     text,
@@ -1854,39 +1855,41 @@ fn sample_note(last : String, text : String) -> @app.WireNote raise {
 }
 
 ///|
-fn notes_ref() -> @app.WorkspaceRef raise {
+fn comments_ref() -> @app.WorkspaceRef raise {
   { project: docs_id(), workspace: main_ws_id(), }
 }
 
 ///|
-let notes_ref_json : String =
+let comments_ref_json : String =
   #|{"project":"urn:mc:proj:docs-aabbccdd","workspace":"urn:mc:ws:payments-11223344"}
 
 ///|
-test "the notes commands and their request and reply types" {
-  assert_eq(@app.list_workspace_notes.name(), "list_workspace_notes")
+test "the comments commands and their request and reply types" {
+  assert_eq(@app.list_workspace_comments.name(), "list_workspace_comments")
   assert_eq(@app.read_document_text.name(), "read_document_text")
-  assert_eq(@app.add_note.name(), "add_note")
+  assert_eq(@app.add_comment.name(), "add_comment")
   assert_eq(@app.set_thread_state.name(), "set_thread_state")
   assert_eq(@app.attach_resource.name(), "attach_resource")
+  assert_eq(@app.convert_notes_log.name(), "convert_notes_log")
   // Each command has the request and the reply that the design gives.
-  let _ : @proton_contract.Command[@app.WorkspaceRef, @app.WorkspaceNotes] = @app.list_workspace_notes
+  let _ : @proton_contract.Command[@app.WorkspaceRef, @app.WorkspaceComments] = @app.list_workspace_comments
   let _ : @proton_contract.Command[@app.ReadDocumentText, @app.DocumentText] = @app.read_document_text
-  let _ : @proton_contract.Command[@app.AddNote, @app.WorkspaceNotes] = @app.add_note
-  let _ : @proton_contract.Command[@app.SetThreadState, @app.WorkspaceNotes] = @app.set_thread_state
-  let _ : @proton_contract.Command[@app.AttachResource, @app.WorkspaceNotes] = @app.attach_resource
+  let _ : @proton_contract.Command[@app.AddComment, @app.WorkspaceComments] = @app.add_comment
+  let _ : @proton_contract.Command[@app.SetThreadState, @app.WorkspaceComments] = @app.set_thread_state
+  let _ : @proton_contract.Command[@app.AttachResource, @app.WorkspaceComments] = @app.attach_resource
+  let _ : @proton_contract.Command[@app.WorkspaceRef, @app.WorkspaceComments] = @app.convert_notes_log
 }
 
 ///|
-test "JSON of the notes requests and unions" {
+test "JSON of the comments requests and unions" {
   assert_json(@app.ThreadState::Open, "\"Open\"")
   assert_json(@app.ThreadState::Resolved, "\"Resolved\"")
   assert_json(
-    @app.NoteTarget::Document(path=active_proposal),
+    @app.CommentTarget::Document(path=active_proposal),
     "{\"Document\":{\"path\":\"\{active_proposal}\"}}",
   )
   assert_json(
-    @app.NoteTarget::Range(
+    @app.CommentTarget::Range(
       path=active_proposal,
       start=412,
       end=432,
@@ -1895,12 +1898,12 @@ test "JSON of the notes requests and unions" {
     "{\"Range\":{\"path\":\"\{active_proposal}\",\"start\":412,\"end\":432,\"exact\":\"SHALL be at least 80\"}}",
   )
   assert_json(
-    @app.NoteTarget::Reply(note=note_id("3")),
-    "{\"Reply\":{\"note\":\"urn:mc:note:01jf2m00000000000000000003\"}}",
+    @app.CommentTarget::Reply(comment=comment_id("3")),
+    "{\"Reply\":{\"comment\":\"urn:mc:comment:01jf2m00000000000000000003\"}}",
   )
   assert_json(
-    @app.ReadDocumentText::{ workspace: notes_ref(), path: active_proposal, },
-    "{\"workspace\":\{notes_ref_json},\"path\":\"\{active_proposal}\"}",
+    @app.ReadDocumentText::{ workspace: comments_ref(), path: active_proposal, },
+    "{\"workspace\":\{comments_ref_json},\"path\":\"\{active_proposal}\"}",
   )
   assert_json(
     @app.DocumentText::{
@@ -1910,12 +1913,12 @@ test "JSON of the notes requests and unions" {
     "{\"text\":\"# Proposal\\n\\nFloor 🌕\\n\",\"fingerprint\":\"fnv1a64:9f3c0a17b2d44e01\"}",
   )
   assert_json(
-    @app.AddNote::{
-      workspace: notes_ref(),
+    @app.AddComment::{
+      workspace: comments_ref(),
       target: Document(path="docs/guide.md"),
       text: "Is this floor too strict?",
     },
-    "{\"workspace\":\{notes_ref_json},\"target\":{\"Document\":{\"path\":\"docs/guide.md\"}},\"text\":\"Is this floor too strict?\"}",
+    "{\"workspace\":\{comments_ref_json},\"target\":{\"Document\":{\"path\":\"docs/guide.md\"}},\"text\":\"Is this floor too strict?\"}",
   )
   let states : Array[(@app.ThreadState, String)] = [
     (Open, "Open"),
@@ -1925,26 +1928,26 @@ test "JSON of the notes requests and unions" {
     let (state, text) = pair
     assert_json(
       @app.SetThreadState::{
-        workspace: notes_ref(),
-        thread: note_id("3"),
+        workspace: comments_ref(),
+        thread: comment_id("3"),
         state,
       },
-      "{\"workspace\":\{notes_ref_json},\"thread\":\"urn:mc:note:01jf2m00000000000000000003\",\"state\":\"\{text}\"}",
+      "{\"workspace\":\{comments_ref_json},\"thread\":\"urn:mc:comment:01jf2m00000000000000000003\",\"state\":\"\{text}\"}",
     )
   }
   assert_json(
     @app.AttachResource::{
-      workspace: notes_ref(),
+      workspace: comments_ref(),
       resource: resource_id("1"),
       path: archived_proposal,
     },
-    "{\"workspace\":\{notes_ref_json},\"resource\":\"urn:mc:res:01jf2k00000000000000000001\",\"path\":\"\{archived_proposal}\"}",
+    "{\"workspace\":\{comments_ref_json},\"resource\":\"urn:mc:res:01jf2k00000000000000000001\",\"path\":\"\{archived_proposal}\"}",
   )
 }
 
 ///|
-test "WorkspaceNotes round-trips and gives the counts of the UI" {
-  let resolved : @app.WireNoteThread = {
+test "WorkspaceComments round-trips and gives the counts of the UI" {
+  let resolved : @app.WireCommentThread = {
     state: Resolved,
     range: Some({
       exact: "SHALL be at least 80",
@@ -1952,22 +1955,22 @@ test "WorkspaceNotes round-trips and gives the counts of the UI" {
       suffix: " before the gate passes.",
       position: Some({ start: 412, end: 432, }),
     }),
-    root: sample_note("3", "Is this floor too strict?"),
-    replies: [sample_note("4", "No. It is the **floor**.")],
+    root: sample_comment("3", "Is this floor too strict?"),
+    replies: [sample_comment("4", "No. It is the **floor**.")],
   }
-  let open : @app.WireNoteThread = {
+  let open : @app.WireCommentThread = {
     state: Open,
     range: None,
-    root: sample_note("5", "A note on the full document"),
+    root: sample_comment("5", "A comment on the full document"),
     replies: [],
   }
-  let without_position : @app.WireNoteThread = {
+  let without_position : @app.WireCommentThread = {
     state: Open,
     range: Some({ exact: "floor", prefix: "", suffix: "", position: None, }),
-    root: sample_note("6", "At the start and the end"),
+    root: sample_comment("6", "At the start and the end"),
     replies: [],
   }
-  let notes : @app.WorkspaceNotes = {
+  let comments : @app.WorkspaceComments = {
     workspace: main_ws_id(),
     documents: [{ path: archived_proposal, threads: [resolved], }],
     detached: [
@@ -1984,25 +1987,26 @@ test "WorkspaceNotes round-trips and gives the counts of the UI" {
         threads: [without_position],
       },
     ],
-    problems: ["notes.jsonl line 3 is not valid JSON"],
+    problems: ["comments.jsonl line 3 is not valid JSON"],
+    notes_log: NoNotesLog,
   }
-  let read : @app.WorkspaceNotes = @json.from_json(
-    @json.parse(@json.to_json(notes).stringify()),
+  let read : @app.WorkspaceComments = @json.from_json(
+    @json.parse(@json.to_json(comments).stringify()),
   )
-  assert_eq(read, notes)
-  assert_eq(notes.threads().iter().map(thread => thread.id()).collect(), [
-    note_id("3"),
-    note_id("5"),
-    note_id("6"),
+  assert_eq(read, comments)
+  assert_eq(comments.threads().iter().map(thread => thread.id()).collect(), [
+    comment_id("3"),
+    comment_id("5"),
+    comment_id("6"),
   ])
-  assert_eq(notes.threads().length(), 3)
-  assert_eq(notes.open_thread_count(), 2)
-  assert_eq(resolved.notes().iter().map(note => note.id).collect(), [
-    note_id("3"),
-    note_id("4"),
+  assert_eq(comments.threads().length(), 3)
+  assert_eq(comments.open_thread_count(), 2)
+  assert_eq(resolved.comments().iter().map(comment => comment.id).collect(), [
+    comment_id("3"),
+    comment_id("4"),
   ])
   assert_json(
-    without_position, "{\"state\":\"Open\",\"root\":{\"id\":\"urn:mc:note:01jf2m00000000000000000006\",\"by\":\"human:ana@example.org\",\"at\":\"2026-12-06T14:03:11.250Z\",\"text\":\"At the start and the end\"},\"replies\":[],\"range\":{\"exact\":\"floor\",\"prefix\":\"\",\"suffix\":\"\"}}",
+    without_position, "{\"state\":\"Open\",\"root\":{\"id\":\"urn:mc:comment:01jf2m00000000000000000006\",\"by\":\"human:ana@example.org\",\"at\":\"2026-12-06T14:03:11.250Z\",\"text\":\"At the start and the end\"},\"replies\":[],\"range\":{\"exact\":\"floor\",\"prefix\":\"\",\"suffix\":\"\"}}",
   )
   assert_json(
     @app.WireDetachedResource::{
@@ -2014,40 +2018,86 @@ test "WorkspaceNotes round-trips and gives the counts of the UI" {
     "{\"resource\":\"urn:mc:res:01jf2k00000000000000000002\",\"candidates\":[],\"threads\":[]}",
   )
   assert_json(
-    @app.WorkspaceNotes::{
+    @app.WorkspaceComments::{
       workspace: main_ws_id(),
       documents: [],
       detached: [],
       problems: [],
+      notes_log: NoNotesLog,
     },
-    "{\"workspace\":\"urn:mc:ws:payments-11223344\",\"documents\":[],\"detached\":[],\"problems\":[]}",
+    "{\"workspace\":\"urn:mc:ws:payments-11223344\",\"documents\":[],\"detached\":[],\"problems\":[],\"notes_log\":\"NoNotesLog\"}",
   )
 }
 
 ///|
-test "note and resource identifiers have the URN rules" {
-  assert_eq(note_id("3").to_string(), "urn:mc:note:01jf2m00000000000000000003")
+test "the state of the old notes log is a bare string in WorkspaceComments" {
+  for
+    case in [
+      (@app.NoNotesLog, "\"NoNotesLog\""),
+      (@app.NotesLogFound, "\"NotesLogFound\""),
+      (@app.NotesLogBlocked, "\"NotesLogBlocked\""),
+    ] {
+    let (notes_log, text) = case
+    assert_json(notes_log, text)
+    let reply : @app.WorkspaceComments = {
+      workspace: main_ws_id(),
+      documents: [],
+      detached: [],
+      problems: [
+        "Comments in .mission-control/notes.jsonl are not shown until it is converted.",
+      ],
+      notes_log,
+    }
+    assert_json(
+      reply,
+      "{\"workspace\":\"urn:mc:ws:payments-11223344\",\"documents\":[],\"detached\":[],\"problems\":[\"Comments in .mission-control/notes.jsonl are not shown until it is converted.\"],\"notes_log\":\{text}}",
+    )
+  }
+  // The request of `convert_notes_log` is the reference of the workspace.
+  assert_json(comments_ref(), comments_ref_json)
+  for
+    text in [
+      "\"notesLogFound\"", "\"Found\"", "{\"NotesLogFound\":{}}", "{\"kind\":\"NotesLogFound\"}",
+      "true", "null",
+    ] {
+    assert_true(refuses(text, (_ : @app.NotesLog) => ()), msg=text)
+  }
+  // A reply without the field is refused: a v0.9.0 server does not send it.
+  assert_true(
+    refuses(
+      "{\"workspace\":\"urn:mc:ws:payments-11223344\",\"documents\":[],\"detached\":[],\"problems\":[]}",
+      (_ : @app.WorkspaceComments) => (),
+    ),
+  )
+}
+
+///|
+test "comment and resource identifiers have the URN rules" {
+  assert_eq(
+    comment_id("3").to_string(),
+    "urn:mc:comment:01jf2m00000000000000000003",
+  )
   assert_eq(
     resource_id("1").to_string(),
     "urn:mc:res:01jf2k00000000000000000001",
   )
   for
     text in [
-      "\"\"", "\"urn:mc:note:\"", "\"urn:mc:res:01jf2k\"", "\"urn:mc:note:01JF2M\"",
-      "\"urn:mc:note:-a\"", "1", "null",
+      "\"\"", "\"urn:mc:comment:\"", "\"urn:mc:res:01jf2k\"", "\"urn:mc:comment:01JF2M\"",
+      "\"urn:mc:comment:-a\"", "1", "null",
     ] {
-    assert_true(refuses(text, (_ : @app.NoteId) => ()), msg=text)
+    assert_true(refuses(text, (_ : @app.CommentId) => ()), msg=text)
   }
   for
     text in [
-      "\"\"", "\"urn:mc:res:\"", "\"urn:mc:note:01jf2m\"", "\"urn:mc:res:a b\"",
+      "\"\"", "\"urn:mc:res:\"", "\"urn:mc:comment:01jf2m\"", "\"urn:mc:res:a b\"",
       "1", "null",
     ] {
     assert_true(refuses(text, (_ : @app.ResourceId) => ()), msg=text)
   }
   assert_json(
-    @app.NoteIdError::InvalidNoteId(text="x", rule=Prefix),
-    "[\"InvalidNoteId\",{\"text\":\"x\",\"rule\":\"prefix\"}]",
+    @app.CommentIdError::InvalidCommentId(text="x", rule=Prefix),
+    "[\"InvalidCommentId\",{\"text\":\"x\",\"rule\":\"prefix\"}]",
   )
   assert_json(
     @app.ResourceIdError::InvalidResourceId(text="x", rule=Prefix),
@@ -2056,7 +2106,7 @@ test "note and resource identifiers have the URN rules" {
 }
 
 ///|
-test "the notes types refuse input that is not valid" {
+test "the comments types refuse input that is not valid" {
   for
     text in [
       "\"open\"", "\"resolved\"", "\"Closed\"", "{\"Open\":{}}", "{\"kind\":\"Open\"}",
@@ -2067,13 +2117,13 @@ test "the notes types refuse input that is not valid" {
   for
     text in [
       "\"Document\"", "{}", "[]", "{\"document\":{\"path\":\"a.md\"}}", "{\"kind\":\"Document\",\"path\":\"a.md\"}",
-      "{\"Document\":{\"path\":\"a.md\"},\"Reply\":{\"note\":\"urn:mc:note:a\"}}",
+      "{\"Document\":{\"path\":\"a.md\"},\"Reply\":{\"comment\":\"urn:mc:comment:a\"}}",
       "{\"Document\":\"a.md\"}", "{\"Document\":{}}", "{\"Range\":{\"path\":\"a.md\",\"start\":0,\"end\":1}}",
       "{\"Range\":{\"path\":\"a.md\",\"end\":1,\"exact\":\"a\"}}", "{\"Range\":{\"path\":\"a.md\",\"start\":\"0\",\"end\":1,\"exact\":\"a\"}}",
-      "{\"Reply\":{\"note\":\"urn:mc:res:a\"}}", "{\"Range\":{\"path\":\"a.md\",\"start\":0.5,\"end\":1,\"exact\":\"a\"}}",
+      "{\"Reply\":{\"comment\":\"urn:mc:res:a\"}}", "{\"Range\":{\"path\":\"a.md\",\"start\":0.5,\"end\":1,\"exact\":\"a\"}}",
       "{\"Range\":{\"path\":\"a.md\",\"start\":0,\"end\":4294967296,\"exact\":\"a\"}}",
     ] {
-    assert_true(refuses(text, (_ : @app.NoteTarget) => ()), msg=text)
+    assert_true(refuses(text, (_ : @app.CommentTarget) => ()), msg=text)
   }
   assert_true(refuses("{\"start\":1}", (_ : @app.WireTextPosition) => ()))
   assert_true(
@@ -2081,39 +2131,39 @@ test "the notes types refuse input that is not valid" {
       ()
     }),
   )
-  // A thread always has its first note.
+  // A thread always has its first comment.
   assert_true(
-    refuses("{\"state\":\"Open\",\"replies\":[]}", (_ : @app.WireNoteThread) => {
+    refuses("{\"state\":\"Open\",\"replies\":[]}", (_ : @app.WireCommentThread) => {
       ()
     }),
   )
   assert_true(
     refuses(
       "{\"workspace\":\"urn:mc:ws:a\",\"documents\":[],\"problems\":[]}",
-      (_ : @app.WorkspaceNotes) => (),
+      (_ : @app.WorkspaceComments) => (),
     ),
   )
   assert_true(refuses("{\"text\":\"a\"}", (_ : @app.DocumentText) => ()))
   assert_true(
-    refuses("{\"workspace\":\{notes_ref_json}}", (_ : @app.ReadDocumentText) => {
+    refuses("{\"workspace\":\{comments_ref_json}}", (_ : @app.ReadDocumentText) => {
       ()
     }),
   )
   assert_true(
     refuses(
-      "{\"workspace\":\{notes_ref_json},\"target\":{\"Document\":{\"path\":\"a.md\"}}}",
-      (_ : @app.AddNote) => (),
+      "{\"workspace\":\{comments_ref_json},\"target\":{\"Document\":{\"path\":\"a.md\"}}}",
+      (_ : @app.AddComment) => (),
     ),
   )
   assert_true(
     refuses(
-      "{\"workspace\":\{notes_ref_json},\"thread\":\"urn:mc:res:a\",\"state\":\"Open\"}",
+      "{\"workspace\":\{comments_ref_json},\"thread\":\"urn:mc:res:a\",\"state\":\"Open\"}",
       (_ : @app.SetThreadState) => (),
     ),
   )
   assert_true(
     refuses(
-      "{\"workspace\":\{notes_ref_json},\"resource\":\"urn:mc:note:a\",\"path\":\"a.md\"}",
+      "{\"workspace\":\{comments_ref_json},\"resource\":\"urn:mc:comment:a\",\"path\":\"a.md\"}",
       (_ : @app.AttachResource) => (),
     ),
   )

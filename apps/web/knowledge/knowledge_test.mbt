@@ -6,10 +6,11 @@ fn whole_html(view : @ui.PerspectiveView) -> String {
     Some(panel) => @html.div(panel.content).render_to_string()
     None => ""
   }
-  let insp = match view.inspector {
-    Some(panel) => @html.div(panel.content).render_to_string()
-    None => ""
-  }
+  let insp = view.inspector
+    .iter()
+    .map(panel => @html.div(panel.content).render_to_string())
+    .collect()
+    .join("")
   nav + view.canvas.render_to_string() + insp
 }
 
@@ -28,6 +29,36 @@ test "knowledge view_switch and view render dictionary and knowledge base" {
     let (m, _) = @state.step(base, KnowledgeViewChosen(kv))
     @knowledge.view(m, ws, emit) |> ignore
   }
+}
+
+///|
+test "the mockup Knowledge Base reader opens in Structured mode with section cards" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let ws = @state.MockupWorkspace::seed()
+  let base = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  let (model, _) = @state.step(base, KnowledgeViewChosen(KnowledgeBase))
+  let canvas = @knowledge.view(model, ws, emit).canvas.render_to_string()
+  guard canvas.find(">Structured<") is Some(structured_at) &&
+    canvas.find(">Preview<") is Some(preview_at) &&
+    canvas.find(">Source<") is Some(source_at) else {
+    fail("the reading mode switch is not complete")
+  }
+  assert_true(structured_at < preview_at && preview_at < source_at)
+  assert_true(canvas.contains("mc-struct-section"))
+  // The cards have no frontmatter.
+  assert_false(canvas.contains("trust: mounted-readonly"))
+  assert_false(canvas.contains("status: accepted"))
+  let (source, _) = @state.step(model, KbReadModeChosen(KbSource))
+  let source_canvas = @knowledge.view(source, ws, emit).canvas.render_to_string()
+  assert_true(
+    source_canvas.contains("trust: mounted-readonly") ||
+    source_canvas.contains("status: accepted"),
+  )
 }
 
 ///|
@@ -418,7 +449,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
         stale_after: Some("2026-12-31"),
         body_lines: ["# Definition", "", "Sum of delivered net_amount."],
         source_lines: [
-          "---", "type: Metric", "---", "# Definition", "Sum of delivered net_amount.",
+          "---", "type: Metric", "---", "# Definition", "", "Sum of delivered net_amount.",
         ],
         headings: [
           { level: 1, text: "Definition", slug: "definition", line: 4, },
@@ -460,7 +491,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   let landing = @knowledge.view(model, @state.MockupWorkspace::seed(), emit)
   // The landing page has no dock panels.
   assert_true(landing.navigation is None)
-  assert_true(landing.inspector is None)
+  assert_true(landing.inspector.is_empty())
   let landing_html = whole_html(landing)
   assert_true(landing_html.contains("Knowledge Bundles (1)"))
   assert_true(landing_html.contains("Acme Retail"))
@@ -480,7 +511,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_eq(index_panel.id, "docs")
   assert_eq(index_panel.title, "Knowledge Base")
   assert_eq(index_panel.label, "Docs")
-  guard index.inspector is Some(index_insp) else {
+  guard index.inspector is [index_insp, ..] else {
     fail("the reader has no inspector panel")
   }
   assert_eq(index_insp.id, "links")
@@ -509,16 +540,16 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_true(rev_html.contains("#finance"))
   assert_true(rev_html.contains("Incoming Backlinks (1)"))
   assert_true(rev_html.contains("Stale after 2026-12-31"))
-  // The Notes section ends the Links panel of a document of the workspace.
-  // A path link of the Notes surface opens the document in Knowledge.
+  // A document of the workspace has a Comments tab after the Links tab.
+  // A path link of the Comments surface opens the document in Knowledge.
   let (shown, _) = @state.step(model2, LiveKbDocOpened(rev_id))
   assert_eq(shown.perspective, Knowledge)
   assert_true(
     whole_html(@knowledge.view(shown, @state.MockupWorkspace::seed(), emit)).contains(
-      "Loading notes…",
+      "Loading comments…",
     ),
   )
-  let notes : @app.WorkspaceNotes = {
+  let comments : @app.WorkspaceComments = {
     workspace: w1.id,
     documents: [
       {
@@ -528,7 +559,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
             state: Open,
             range: None,
             root: {
-              id: @app.NoteId("urn:mc:note:00000000000000000000000001"),
+              id: @app.CommentId("urn:mc:comment:00000000000000000000000001"),
               by: "human:ana@example.org",
               at: "2026-12-06T14:03:11.250Z",
               text: "Which currency?",
@@ -540,17 +571,196 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
     ],
     detached: [],
     problems: [],
+    notes_log: @app.NoNotesLog,
   }
-  let (noted, _) = @state.step(shown, NotesListed(w1.id, notes))
-  guard @knowledge.view(noted, @state.MockupWorkspace::seed(), emit).inspector
-    is Some(noted_links) else {
-    fail("the reader has no inspector panel")
+  let (commented, _) = @state.step(shown, CommentsListed(w1.id, comments))
+  guard @knowledge.view(commented, @state.MockupWorkspace::seed(), emit).inspector
+    is [commented_links, commented_comments] else {
+    fail("the reader has no Links and Comments panels")
   }
-  let links_html = @html.div(noted_links.content).render_to_string()
-  assert_true(links_html.contains("Which currency?"))
-  assert_true(links_html.contains("All notes in Review (1 thread)"))
-  let notes_at = links_html.find("mc-notes-title").unwrap()
-  assert_true(links_html.find("Incoming Backlinks").unwrap() < notes_at)
+  let links_html = @html.div(commented_links.content).render_to_string()
+  let comments_html = @html.div(commented_comments.content).render_to_string()
+  assert_eq(commented_links.id, "links")
+  assert_eq(commented_comments.id, "comments")
+  assert_eq(commented_comments.label, "Comments")
+  assert_eq(commented_comments.icon, MessageSquare)
+  // The tab shows the number of open threads.
+  assert_eq(commented_comments.count, "1")
+  // The comments are only in their own tab.
+  assert_true(links_html.contains("Incoming Backlinks"))
+  assert_false(links_html.contains("Which currency?"))
+  assert_false(links_html.contains("mc-comments"))
+  assert_true(comments_html.contains("Which currency?"))
+  assert_true(comments_html.contains("All comments in Review (1 thread)"))
+  // A resolved thread is not counted on the tab.
+  let resolved = {
+    ..comments,
+    documents: comments.documents.map(document => {
+      ..document,
+      threads: document.threads.map(thread => { ..thread, state: Resolved, }),
+    }),
+  }
+  let (closed, _) = @state.step(shown, CommentsListed(w1.id, resolved))
+  guard @knowledge.view(closed, @state.MockupWorkspace::seed(), emit).inspector
+    is [_, closed_comments] else {
+    fail("the reader has no Comments panel")
+  }
+  assert_eq(closed_comments.count, "")
+  // A thread on a range of the body has a highlight in Structured and in
+  // Preview. Its line counts from the end of the frontmatter.
+  let thread_id = "urn:mc:comment:00000000000000000000000001"
+  let ranged = {
+    ..comments,
+    documents: comments.documents.map(document => {
+      ..document,
+      threads: document.threads.map(thread => {
+        ..thread,
+        range: Some({
+          exact: "delivered",
+          prefix: "",
+          suffix: "",
+          position: None,
+        }),
+      }),
+    }),
+  }
+  let text = "---\ntype: Metric\n---\n# Definition\n\nSum of delivered net_amount.\n"
+  let marked = @state.step(shown, CommentsListed(w1.id, ranged)).0
+  let marked = @state.step(
+      marked,
+      DocumentTextRead(
+        { workspace: w1.id, path: "kb/acme/metrics/revenue.md", },
+        {
+          text,
+          fingerprint: @text.fingerprint(@text.document_text(text)).as_str(),
+        },
+      ),
+    ).0
+  for mode in [@state.KbReadMode::KbStructured, KbPreview] {
+    let mode_canvas = @knowledge.view(
+      @state.step(marked, KbReadModeChosen(mode)).0,
+      @state.MockupWorkspace::seed(),
+      emit,
+    ).canvas.render_to_string()
+    assert_true(
+      mode_canvas.contains(
+        "<mark data-mark-id=\"\{thread_id}\" data-selected=\"false\"",
+      ),
+    )
+    assert_true(mode_canvas.contains("delivered</mark>"))
+  }
+  // A click on the highlight selects the Comments tab with the thread.
+  let chosen = @state.step(
+      marked,
+      CommentActionTaken(SourceMarkChosen(@ui.SourceMarkId(thread_id))),
+    ).0
+  assert_eq(chosen.inspector_panel_id(), Some(@ui.comments_panel_id))
+  assert_true(
+    @knowledge.view(chosen, @state.MockupWorkspace::seed(), emit).canvas
+    .render_to_string()
+    .contains("<mark data-mark-id=\"\{thread_id}\" data-selected=\"true\""),
+  )
+
+  // Structured is the first mode of the switch and the default: section cards
+  // over the body lines, with no frontmatter.
+  assert_eq(model2.kb_read_mode, KbStructured)
+  let canvas = @knowledge.view(model2, @state.MockupWorkspace::seed(), emit).canvas.render_to_string()
+  guard canvas.find(">Structured<") is Some(structured_at) &&
+    canvas.find(">Preview<") is Some(preview_at) &&
+    canvas.find(">Source<") is Some(source_at) else {
+    fail("the reading mode switch is not complete")
+  }
+  assert_true(structured_at < preview_at && preview_at < source_at)
+  assert_true(canvas.contains("mc-struct-section"))
+  assert_true(canvas.contains("mc-struct-heading"))
+  // The first `#` title is the title of the document, so the text before the
+  // first `##` title is the card `Overview`.
+  assert_true(canvas.contains(">Overview<"))
+  assert_true(canvas.contains("Sum of delivered net_amount."))
+  assert_false(canvas.contains("type: Metric"))
+  // Each section card of a document of the workspace has an add-comment
+  // control, and the control opens the composer at the end of its card.
+  assert_false(canvas.contains("mc-card-comment-btn"))
+  let opened = @state.step(model2, LiveKbDocOpened(rev_id)).0
+  let canvas = @knowledge.view(opened, @state.MockupWorkspace::seed(), emit).canvas.render_to_string()
+  assert_true(canvas.contains("mc-card-comment-btn"))
+  assert_true(
+    canvas.contains(
+      "aria-label=\"Add a comment on the document from Overview\"",
+    ),
+  )
+  assert_false(canvas.contains("mc-card-composer"))
+  let card = "kb-doc-\{rev_id}-card-0"
+  let (composing, _) = @state.step(
+    opened,
+    CommentActionTaken(CardComposerOpened(card)),
+  )
+  let composing_canvas = @knowledge.view(
+    composing,
+    @state.MockupWorkspace::seed(),
+    emit,
+  ).canvas.render_to_string()
+  guard composing_canvas.find("data-card=\"\{card}\"") is Some(card_at) &&
+    composing_canvas.find("mc-card-composer") is Some(composer_at) else {
+    fail("the card composer is not in its card")
+  }
+  assert_true(card_at < composer_at)
+  assert_true(composing_canvas.contains("Write a comment on this document"))
+  assert_true(composing_canvas.contains("aria-expanded=\"true\""))
+  // A document from a mount outside the workspace has no add-comment control.
+  let mounted = {
+    ..kb,
+    bundles: kb.bundles.map(bundle => {
+      ..bundle,
+      source: { ..bundle.source, container: Mount(bundle_id), },
+    }),
+  }
+  let (mounted_model, _) = @state.step(opened, KnowledgeListed(w1.id, mounted))
+  let mounted_canvas = @knowledge.view(
+    mounted_model,
+    @state.MockupWorkspace::seed(),
+    emit,
+  ).canvas.render_to_string()
+  assert_true(mounted_canvas.contains("mc-struct-section"))
+  assert_false(mounted_canvas.contains("mc-card-comment-btn"))
+  // Preview has no section cards.
+  let (previewed, _) = @state.step(model2, KbReadModeChosen(KbPreview))
+  let preview_canvas = @knowledge.view(
+    previewed,
+    @state.MockupWorkspace::seed(),
+    emit,
+  ).canvas.render_to_string()
+  assert_false(preview_canvas.contains("mc-struct-section"))
+  assert_true(preview_canvas.contains("Sum of delivered net_amount."))
+  // A diagram fence in a section card is a diagram with its zoom controls.
+  let with_diagram = {
+    ..kb,
+    documents: kb.documents.map(document => {
+      if document.id == rev_id {
+        {
+          ..document,
+          body_lines: [
+            "# Definition", "", "Sum of delivered net_amount.", "", "## Flow", "",
+            "```mermaid", "flowchart LR", "  Order --> Revenue", "```",
+          ],
+        }
+      } else {
+        document
+      }
+    }),
+  }
+  let (diagrammed, _) = @state.step(
+    model2,
+    KnowledgeListed(w1.id, with_diagram),
+  )
+  let diagram_canvas = @knowledge.view(
+    diagrammed,
+    @state.MockupWorkspace::seed(),
+    emit,
+  ).canvas.render_to_string()
+  assert_true(diagram_canvas.contains(">Flow<"))
+  assert_true(diagram_canvas.contains("kb-doc-\{rev_id}-diag-"))
+  assert_true(diagram_canvas.contains("mc-diagram-zoom-group"))
 
   let (model3, _) = @state.step(model2, KbReadModeChosen(KbSource))
   let src_html = whole_html(

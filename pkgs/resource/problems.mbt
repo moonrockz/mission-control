@@ -5,8 +5,8 @@
 /// A log of a workspace.
 #derive(Eq, Compare, Hash, Debug)
 pub(all) enum LogKind {
-  /// `.mission-control/notes.jsonl`
-  NoteLog
+  /// `.mission-control/comments.jsonl`
+  CommentLog
   /// `.mission-control/resources.jsonl`
   BindingLog
 }
@@ -55,7 +55,7 @@ pub extend LineFault with @debug.Debug::{to_repr}
 
 ///|
 /// A problem that a result reports. A problem does not stop the result: the
-/// other events, notes and resources stay.
+/// other events, comments and resources stay.
 #derive(Eq, Compare, Hash, Debug)
 pub(all) enum Problem {
   /// The reader skipped line `line` (from 1) of a log.
@@ -63,16 +63,16 @@ pub(all) enum Problem {
   /// Two events with the identifier `event` are not equal. The event whose
   /// canonical encoding sorts first stays.
   ConflictingEvent(event~ : EventId)
-  /// The event `event` adds the note `note`, which an event with a smaller
+  /// The event `event` adds the comment `comment`, which an event with a smaller
   /// identifier already added. The event is skipped.
-  DuplicateNote(note~ : NoteId, event~ : EventId)
-  /// The chain of targets of the reply `note` does not end at a note about a
+  DuplicateComment(comment~ : CommentId, event~ : EventId)
+  /// The chain of targets of the reply `comment` does not end at a comment about a
   /// resource: a parent is not in the log, or the chain has a cycle.
-  ReplyWithoutThread(note~ : NoteId)
-  /// The event `event` sets the state of `thread`, which is not the first note
+  ReplyWithoutThread(comment~ : CommentId)
+  /// The event `event` sets the state of `thread`, which is not the first comment
   /// of a thread. It has no effect.
-  StateOfNonRoot(event~ : EventId, thread~ : NoteId)
-  /// A store failed. Its notes are not in the result.
+  StateOfNonRoot(event~ : EventId, thread~ : CommentId)
+  /// A store failed. Its comments are not in the result.
   StoreFailed(store~ : StoreId, message~ : String)
   /// The file of the resource is larger than 2 MiB, so it has no fingerprint.
   DocumentTooLarge(resource~ : ResourceId, path~ : WorkspacePath)
@@ -82,7 +82,7 @@ pub(all) enum Problem {
   /// The search for moved files stopped at a limit, so the resource is
   /// detached.
   SearchIncomplete(resource~ : ResourceId)
-  /// The resource has notes and no binding.
+  /// The resource has comments and no binding.
   ResourceWithoutBinding(resource~ : ResourceId)
 }
 
@@ -103,7 +103,7 @@ pub extend Problem with @debug.Debug::{to_repr}
 pub fn Problem::message(self : Problem) -> String {
   let log_name = (log : LogKind) => {
     match log {
-      NoteLog => ".mission-control/notes.jsonl"
+      CommentLog => ".mission-control/comments.jsonl"
       BindingLog => ".mission-control/resources.jsonl"
     }
   }
@@ -123,22 +123,22 @@ pub fn Problem::message(self : Problem) -> String {
     }
     ConflictingEvent(event~) =>
       "Two different events have the identifier \{event}. One of them was kept."
-    DuplicateNote(note~, event~) =>
-      "The event \{event} adds the note \{note} a second time. It was skipped."
-    ReplyWithoutThread(note~) =>
-      "The reply \{note} is not in a thread, because its parent note is missing or its chain of replies has a cycle."
+    DuplicateComment(comment~, event~) =>
+      "The event \{event} adds the comment \{comment} a second time. It was skipped."
+    ReplyWithoutThread(comment~) =>
+      "The reply \{comment} is not in a thread, because its parent comment is missing or its chain of replies has a cycle."
     StateOfNonRoot(event~, thread~) =>
-      "The event \{event} sets the state of \{thread}, which is not the first note of a thread. It has no effect."
+      "The event \{event} sets the state of \{thread}, which is not the first comment of a thread. It has no effect."
     StoreFailed(store~, message~) =>
-      "The store \{store} failed, so its notes are not shown: \{message}"
+      "The store \{store} failed, so its comments are not shown: \{message}"
     DocumentTooLarge(resource~, path~) =>
-      "The document \{path} of \{resource} is larger than 2 MiB, so its notes cannot follow it."
+      "The document \{path} of \{resource} is larger than 2 MiB, so its comments cannot follow it."
     DocumentUnreadable(resource~, path~) =>
-      "The document \{path} of \{resource} cannot be read, so its notes stay on it until it can be read."
+      "The document \{path} of \{resource} cannot be read, so its comments stay on it until it can be read."
     SearchIncomplete(resource~) =>
-      "The search for the moved document of \{resource} stopped at a limit. Attach the notes to a document."
+      "The search for the moved document of \{resource} stopped at a limit. Attach the comments to a document."
     ResourceWithoutBinding(resource~) =>
-      "The notes of \{resource} have no document in .mission-control/resources.jsonl. Attach them to a document."
+      "The comments of \{resource} have no document in .mission-control/resources.jsonl. Attach them to a document."
   }
 }
 

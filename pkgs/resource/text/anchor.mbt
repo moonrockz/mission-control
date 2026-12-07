@@ -1,4 +1,4 @@
-// `anchor`, which finds the range of a note in the text of a document again.
+// `anchor`, which finds the range of a comment in the text of a document again.
 
 ///|
 /// The result of `anchor`.
@@ -62,7 +62,7 @@ fn has_context(text : String, place : Place, quote : TextQuote) -> Bool {
 }
 
 ///|
-/// Finds the range of a note in `text` again, from its selectors.
+/// Finds the range of a comment in `text` again, from its selectors.
 ///
 /// - The places of the selected text include places that overlap. When the
 ///   text has none, the result is `Orphaned`.
@@ -75,7 +75,7 @@ fn has_context(text : String, place : Place, quote : TextQuote) -> Bool {
 ///
 /// The position never anchors alone: it only selects between places that are
 /// equal in their text. When two places have the same quote, prefix and
-/// suffix, nothing in the note tells them apart, and the nearest place can be
+/// suffix, nothing in the comment tells them apart, and the nearest place can be
 /// the wrong one after an edit.
 pub fn anchor(text : DocumentText, selectors : RangeSelectors) -> Anchor {
   let source = text.as_str()

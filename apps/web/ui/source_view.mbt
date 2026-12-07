@@ -2,12 +2,12 @@
 // itself, instead of `@ed_html.numbered_source`, so that each line carries its
 // index (`data-line`) for the selection reader of `apps/web/browser`, and so
 // that a mark can cover a range of the text across lines and tokens. Zero
-// browser FFI: a click, a selection and the add-note control call injected
+// browser FFI: a click, a selection and the add-comment control call injected
 // `@cmd.Cmd` callbacks.
 
 ///|
 /// The identifier of a mark in the Source view, such as the identifier of the
-/// note thread that the mark shows.
+/// comment thread that the mark shows.
 #derive(Eq, Hash, Debug)
 pub struct SourceMarkId {
   priv value : String
@@ -295,12 +295,12 @@ const SOURCE_MARK_CONTEXT_LINES = 2
 /// Which lines of a text of `total` lines the Source view shows, or `None`
 /// when it shows all of them. Above `SOURCE_HEAD_LINES + SOURCE_TAIL_LINES + 1`
 /// lines, the view keeps the first and the last lines, each line that a mark
-/// covers or that has the add-note control, and `SOURCE_MARK_CONTEXT_LINES`
+/// covers or that has the add-comment control, and `SOURCE_MARK_CONTEXT_LINES`
 /// around those lines, so that a mark and its thread are always in view.
 pub fn source_kept_lines(
   total : Int32,
   marked : Array[Int32],
-  add_note_line : Int32?,
+  add_comment_line : Int32?,
 ) -> FixedArray[Bool]? {
   guard total > SOURCE_HEAD_LINES + SOURCE_TAIL_LINES + 1 else { return None }
   let flags = FixedArray::make(total, false)
@@ -309,7 +309,7 @@ pub fn source_kept_lines(
       index >= total - SOURCE_TAIL_LINES
   }
   let centers = marked.copy()
-  if add_note_line is Some(line) {
+  if add_comment_line is Some(line) {
     centers.push(line)
   }
   for center in centers {
@@ -339,7 +339,7 @@ fn MarkRender::wrap(
   segment : SourceMarkSegment,
   children : Array[@html.Html],
   class~ : String = "mc-source-mark",
-  label~ : String = "Show the note on this text",
+  label~ : String = "Show the comment on this text",
 ) -> @html.Html {
   let id = segment.id
   let first = !self.focusable.contains(id)
@@ -387,7 +387,7 @@ fn MarkRender::line_break(
     segment,
     [],
     class="mc-source-mark mc-source-mark-eol",
-    label="Show the note on this line break",
+    label="Show the comment on this line break",
   )
 }
 
@@ -446,9 +446,12 @@ fn same_mark_ids(
 }
 
 ///|
-/// The line on which the add-note control stands: the line of the end of the
+/// The line on which the add-comment control stands: the line of the end of the
 /// range, or the line before it when the range ends at the start of a line.
-fn add_note_line(text : @text.DocumentText, range : @text.TextRange) -> Int32? {
+fn add_comment_line(
+  text : @text.DocumentText,
+  range : @text.TextRange,
+) -> Int32? {
   let first = text.line_column_of(range.start()) catch { _ => return None }
   let last = text.line_column_of(range.end()) catch { _ => return None }
   if last.utf16_column == 0 && last.line > first.line {
@@ -459,9 +462,9 @@ fn add_note_line(text : @text.DocumentText, range : @text.TextRange) -> Int32? {
 }
 
 ///|
-fn add_note_button(on_add : @cmd.Cmd) -> @html.Html {
+fn add_comment_button(on_add : @cmd.Cmd) -> @html.Html {
   @html.button(
-    class="mc-source-add-note",
+    class="mc-source-add-comment",
     type_="button",
     attrs=@html.Attrs::build()
       // Keep the selection: a press on the control must not clear it, and its
@@ -475,7 +478,7 @@ fn add_note_button(on_add : @cmd.Cmd) -> @html.Html {
         @cmd.none
       }),
     on_click=on_add,
-    [@assets.decorative_icon(Plus, size=Xs), @html.span("Add note")],
+    [@assets.decorative_icon(Plus, size=Xs), @html.span("Add comment")],
   )
 }
 
@@ -488,16 +491,25 @@ fn source_rows(
   lang : CodeLanguage,
   marks : ReadOnlyArray[SourceMark],
   on_mark_click : (SourceMarkId) -> @cmd.Cmd,
-  add_note : (Int32, @cmd.Cmd)?,
+  add_comment : (Int32, @cmd.Cmd)?,
+  composer~ : (Int32, @html.Html)? = None,
 ) -> @html.Html {
   let lines = text.lines()
   let total = lines.length()
   let segments = source_mark_segments(text, marks)
-  let kept = source_kept_lines(
-    total,
-    segments.keys().collect(),
-    add_note.map(pair => pair.0),
-  )
+  // The view keeps the line of the composer, or else the line of the
+  // add-comment control. With both, the line of the control is kept as the
+  // line of a mark.
+  let centers : Array[Int32] = segments.keys().collect()
+  let kept_line = match (composer, add_comment) {
+    (Some((line, _)), Some((control, _))) => {
+      centers.push(control)
+      Some(line)
+    }
+    (Some((line, _)), None) => Some(line)
+    (None, _) => add_comment.map(pair => pair.0)
+  }
+  let kept = source_kept_lines(total, centers, kept_line)
   let clamped = kept is Some(_)
   let keep = (index : Int32) => {
     match kept {
@@ -549,17 +561,47 @@ fn source_rows(
         source_line_children(line, pieces, line_segments, mark_render),
       ),
     ]
-    match add_note {
+    match add_comment {
       Some((at, on_add)) if at == index => {
-        cells.push(add_note_button(on_add))
+        cells.push(add_comment_button(on_add))
         rows.push(
-          @html.span(class="moonbit-line mc-source-add-note-row", cells),
+          @html.span(class="moonbit-line mc-source-add-comment-row", cells),
         )
       }
       _ => rows.push(@html.span(class="moonbit-line", cells))
     }
+    if composer is Some((at, form)) && at == index {
+      rows.push(composer_row(form))
+    }
   }
   @html.fragment(rows)
+}
+
+///|
+/// The row of the inline composer below a line. It is not a source line: it
+/// has no `data-line` attribute and no `moonbit-line` class, so the selection
+/// reader of `apps/web/browser` finds no line for a boundary in it, and the
+/// offsets of a selection on another line do not change. Its events do not
+/// reach the body, which reads the selection again on each release.
+fn composer_row(form : @html.Html) -> @html.Html {
+  @html.div(
+    class="mc-source-composer-row",
+    attrs=@html.Attrs::build()
+      .data_set("source-composer", "true")
+      .on_mouseup(event => {
+        event.stop_propagation()
+        @cmd.none
+      })
+      .on_keyup(event => {
+        event.stop_propagation()
+        @cmd.none
+      })
+      .on_keydown(event => {
+        event.stop_propagation()
+        @cmd.none
+      }),
+    [form],
+  )
 }
 
 ///|
@@ -573,8 +615,11 @@ fn source_rows(
 ///   its first element, gives `on_mark_click` its id.
 /// - `on_selection_change` runs on each mouse button release and key release
 ///   in the body, so the shell can read the selection.
-/// - With both `selection` and `on_add_note`, an "Add note" control stands at
-///   the end of the selection and gives `on_add_note` the range.
+/// - With both `selection` and `on_add_comment`, an "Add comment" control stands at
+///   the end of the selection and gives `on_add_comment` the range.
+/// - `composer` is the range of an open inline composer and its form. The form
+///   stands in a row below the last line of the range. The "Add comment"
+///   control of a new selection moves it.
 ///
 /// With no marks and no selection the view looks as `code_viewer` does.
 pub fn source_view(
@@ -592,11 +637,15 @@ pub fn source_view(
   on_mark_click~ : (SourceMarkId) -> @cmd.Cmd = _ => @cmd.none,
   on_selection_change? : @cmd.Cmd,
   selection? : @text.TextRange,
-  on_add_note? : (@text.TextRange) -> @cmd.Cmd,
+  on_add_comment? : (@text.TextRange) -> @cmd.Cmd,
+  composer? : (@text.TextRange, @html.Html),
 ) -> @html.Html {
-  let add_note = match (selection, on_add_note) {
+  let composer = composer.bind(pair => {
+    add_comment_line(text, pair.0).map(line => (line, pair.1))
+  })
+  let add_comment = match (selection, on_add_comment) {
     (Some(range), Some(on_add)) =>
-      add_note_line(text, range).map(line => (line, on_add(range)))
+      add_comment_line(text, range).map(line => (line, on_add(range)))
     _ => None
   }
   let mut body_attrs = @html.Attrs::build().data_set("source-view", "true")
@@ -610,7 +659,7 @@ pub fn source_view(
   code_viewer_frame(
     source,
     text.lines().length(),
-    source_rows(text, lang, marks, on_mark_click, add_note),
+    source_rows(text, lang, marks, on_mark_click, add_comment, composer~),
     lang~,
     label~,
     copy_id~,

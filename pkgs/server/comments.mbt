@@ -1,5 +1,5 @@
-// The commands of the notes of a workspace: `list_workspace_notes`,
-// `read_document_text`, `add_note`, `set_thread_state` and `attach_resource`.
+// The commands of the comments of a workspace: `list_workspace_comments`,
+// `read_document_text`, `add_comment`, `set_thread_state` and `attach_resource`.
 //
 // The decisions are in `moonrockz/resource` and `@core`. This file reads the
 // logs and the documents, gives the facts to the pure functions, and appends
@@ -7,16 +7,16 @@
 
 ///|
 /// The relocators of the server: the archive of an OpenSpec change.
-let notes_relocators : ReadOnlyArray[&@resource.Relocator] = [
+let comments_relocators : ReadOnlyArray[&@resource.Relocator] = [
   @core.OpenSpecArchive() as &@resource.Relocator,
 ]
 
 ///|
-/// The notes of a workspace as a command reads them.
-priv struct NotesState {
-  paths : NotesPaths
+/// The comments of a workspace as a command reads them.
+priv struct CommentsState {
+  paths : CommentsPaths
   listings : Listings
-  notes : @resource.MergedLog
+  comments : @resource.MergedLog
   bindings : Array[@resource.ResourceBound]
   threads : @resource.Threads
   resolutions : @resource.Resolutions
@@ -26,8 +26,11 @@ priv struct NotesState {
   logged_largest : Array[@resource.Ulid]
   /// Texts for people that are not problems of `moonrockz/resource`.
   extra : Array[String]
-  /// Why the commands that write are refused: the logs that were not read.
+  /// Why the commands that write are refused: the logs that were not read,
+  /// and a notes log of v0.9.0.
   blocked : Array[String]
+  /// The state of the notes log of v0.9.0.
+  notes_log : @app.NotesLog
 }
 
 ///|
@@ -41,17 +44,24 @@ fn store_error_text(error : @store.StoreError) -> String {
 
 ///|
 /// Reads the logs and the documents of a workspace, and resolves the bindings.
-/// Writes nothing. Refuses a path of the notes with a wrong kind.
-async fn read_notes_state(
-  paths : NotesPaths,
+/// Writes nothing. Refuses a path of the comments with a wrong kind.
+async fn read_comments_state(
+  paths : CommentsPaths,
   limits~ : SearchLimits,
-) -> NotesState raise Refusal {
+) -> CommentsState raise Refusal {
   paths.check()
   let listings = Listings(paths)
   let blocked : Array[String] = []
   let extra : Array[String] = []
+  let notes_log = paths.notes_log()
+  if notes_log_problem(notes_log) is Some(problem) {
+    extra.push(problem)
+  }
+  if notes_log_block(notes_log) is Some(block) {
+    blocked.push(block)
+  }
   let logged_largest : Array[@resource.Ulid] = []
-  let store : &@store.NoteStore = FileNoteStore::{ paths, }
+  let store : &@store.CommentStore = FileCommentStore::{ paths, }
   let read = try store.read() catch {
     error => {
       let message = store_error_text(error)
@@ -66,7 +76,7 @@ async fn read_notes_state(
       @resource.MergedLog::of_store(store.id(), read)
     }
   }
-  let notes = @resource.merge_logs([read])
+  let comments = @resource.merge_logs([read])
   let log : &@store.BindingLog = FileBindingLog::{ paths, }
   let (bindings, binding_problems) = try log.read() catch {
     error => {
@@ -83,23 +93,23 @@ async fn read_notes_state(
       (read.events().iter().collect(), read.problems().iter().collect())
     }
   }
-  let threads = @resource.fold_threads(notes.note_events()[:])
+  let threads = @resource.fold_threads(comments.comment_events()[:])
   let current = @resource.current_bindings(bindings[:])
   let facts = binding_facts(
     paths,
     listings,
     current,
-    notes_relocators[:],
+    comments_relocators[:],
     limits~,
   )
   let resolutions = @resource.resolve_bindings(current, facts)
-  let problems : Array[@resource.Problem] = notes.problems().iter().collect() +
+  let problems : Array[@resource.Problem] = comments.problems().iter().collect() +
     binding_problems
   let view = @resource.workspace_view(resolutions, threads, extra=problems[:])
   {
     paths,
     listings,
-    notes,
+    comments,
     bindings,
     threads,
     resolutions,
@@ -107,24 +117,25 @@ async fn read_notes_state(
     logged_largest,
     extra,
     blocked,
+    notes_log,
   }
 }
 
 ///|
-/// The largest event, note and resource identifier of the two logs: of each
+/// The largest event, comment and resource identifier of the two logs: of each
 /// valid record that the reads parsed, also of a record that the removal of
 /// events with the same identifier dropped, and of each event that stays.
-fn NotesState::largest_id(self : NotesState) -> @resource.Ulid? {
+fn CommentsState::largest_id(self : CommentsState) -> @resource.Ulid? {
   let ids : Array[@resource.Ulid] = self.logged_largest.copy()
-  for event in self.notes.note_events() {
+  for event in self.comments.comment_events() {
     match event {
-      NoteAdded(envelope, note) => {
+      CommentAdded(envelope, comment) => {
         ids.push(envelope.event().ulid())
-        ids.push(note.id().ulid())
-        match note.target() {
+        ids.push(comment.id().ulid())
+        match comment.target() {
           OnResource(resource) => ids.push(resource.ulid())
           OnRange(source~, ..) => ids.push(source.ulid())
-          OnNote(parent) => ids.push(parent.ulid())
+          OnComment(parent) => ids.push(parent.ulid())
         }
       }
       ThreadStateSet(envelope, thread~, ..) => {
@@ -141,10 +152,10 @@ fn NotesState::largest_id(self : NotesState) -> @resource.Ulid? {
 }
 
 ///|
-/// The contract identifier of a note.
-fn wire_note_id(id : @resource.NoteId) -> @app.NoteId {
-  @app.NoteId(id.to_text()) catch {
-    _ => abort("a note identifier is a note URN")
+/// The contract identifier of a comment.
+fn wire_comment_id(id : @resource.CommentId) -> @app.CommentId {
+  @app.CommentId(id.to_text()) catch {
+    _ => abort("a comment identifier is a comment URN")
   }
 }
 
@@ -157,17 +168,17 @@ fn wire_resource_id(id : @resource.ResourceId) -> @app.ResourceId {
 }
 
 ///|
-fn wire_note(note : @resource.ThreadNote) -> @app.WireNote {
+fn wire_comment(comment : @resource.ThreadComment) -> @app.WireComment {
   {
-    id: wire_note_id(note.note().id()),
-    by: note.envelope().by().to_text(),
-    at: note.envelope().at().to_text(),
-    text: note.note().body().to_text(),
+    id: wire_comment_id(comment.comment().id()),
+    by: comment.envelope().by().to_text(),
+    at: comment.envelope().at().to_text(),
+    text: comment.comment().body().to_text(),
   }
 }
 
 ///|
-fn wire_thread(thread : @resource.Thread) -> @app.WireNoteThread {
+fn wire_thread(thread : @resource.Thread) -> @app.WireCommentThread {
   let range = thread
     .range()
     .map(selectors => {
@@ -188,9 +199,9 @@ fn wire_thread(thread : @resource.Thread) -> @app.WireNoteThread {
       Resolved => Resolved
     },
     range,
-    root: wire_note(thread.root()),
+    root: wire_comment(thread.root()),
     replies: ReadOnlyArray::from_array(
-      thread.replies().iter().map(wire_note).collect(),
+      thread.replies().iter().map(wire_comment).collect(),
     ),
   }
 }
@@ -198,22 +209,22 @@ fn wire_thread(thread : @resource.Thread) -> @app.WireNoteThread {
 ///|
 fn wire_threads(
   threads : ReadOnlyArray[@resource.Thread],
-) -> ReadOnlyArray[@app.WireNoteThread] {
+) -> ReadOnlyArray[@app.WireCommentThread] {
   ReadOnlyArray::from_array(threads.iter().map(wire_thread).collect())
 }
 
 ///|
-/// The reply of the commands: the documents with notes, the detached
+/// The reply of the commands: the documents with comments, the detached
 /// resources and the problems.
-fn NotesState::to_wire(
-  self : NotesState,
+fn CommentsState::to_wire(
+  self : CommentsState,
   workspace : @app.WorkspaceId,
-) -> @app.WorkspaceNotes {
+) -> @app.WorkspaceComments {
   let documents = self.view
     .documents()
     .iter()
     .map(document => {
-      let wire : @app.WireNotedDocument = {
+      let wire : @app.WireCommentedDocument = {
         path: document.path().to_text(),
         threads: wire_threads(document.threads()),
       }
@@ -246,22 +257,23 @@ fn NotesState::to_wire(
     documents: ReadOnlyArray::from_array(documents),
     detached: ReadOnlyArray::from_array(detached),
     problems: ReadOnlyArray::from_array(problems),
+    notes_log: self.notes_log,
   }
 }
 
 ///|
 /// Returns the workspace-scoped mutex that serializes the commands of the
-/// notes, so the server appends to the logs of one workspace one command at a
+/// comments, so the server appends to the logs of one workspace one command at a
 /// time.
-fn App::notes_lock_for(
+fn App::comments_lock_for(
   self : App,
   workspace : @app.WorkspaceId,
 ) -> @async.Mutex {
-  match self.notes_locks.get(workspace) {
+  match self.comments_locks.get(workspace) {
     Some(mutex) => mutex
     None => {
       let mutex = @async.Mutex()
-      self.notes_locks[workspace] = mutex
+      self.comments_locks[workspace] = mutex
       mutex
     }
   }
@@ -271,7 +283,7 @@ fn App::notes_lock_for(
 /// Takes as the last identifier the largest one of the memory of the server and
 /// of the logs, so a clock that goes back between two runs of the server
 /// cannot give a smaller identifier than an identifier in a log.
-fn App::seed_ids(self : App, state : NotesState) -> Unit {
+fn App::seed_ids(self : App, state : CommentsState) -> Unit {
   match (self.last_id, state.largest_id()) {
     (Some(last), Some(largest)) if largest > last =>
       self.last_id = Some(largest)
@@ -330,43 +342,45 @@ fn EventMaker::envelope(self : EventMaker) -> @resource.Envelope raise Refusal {
 
 ///|
 /// The events of a command that writes.
-priv struct NotesWrite {
+priv struct CommentsWrite {
   bindings : Array[@resource.ResourceBound]
-  notes : Array[@resource.NoteEvent]
+  comments : Array[@resource.CommentEvent]
 }
 
 ///|
-/// The root, the paths of the notes and the lock of a workspace.
-async fn App::notes_place(
+/// The root, the paths of the comments and the lock of a workspace.
+async fn App::comments_place(
   self : App,
   target : @app.WorkspaceRef,
-) -> (NotesPaths, @async.Mutex) raise Refusal {
+) -> (CommentsPaths, @async.Mutex) raise Refusal {
   let root = self.resolve_workspace_root(target)
-  (NotesPaths(root), self.notes_lock_for(target.workspace))
+  (CommentsPaths(root), self.comments_lock_for(target.workspace))
 }
 
 ///|
-/// Reads the notes of a workspace and resolves the bindings in memory. Writes
+/// Reads the comments of a workspace and resolves the bindings in memory. Writes
 /// nothing.
-async fn App::list_workspace_notes(
+async fn App::list_workspace_comments(
   self : App,
   target : @app.WorkspaceRef,
-) -> @app.WorkspaceNotes raise Refusal {
-  let (paths, lock) = self.notes_place(target)
+) -> @app.WorkspaceComments raise Refusal {
+  let (paths, lock) = self.comments_place(target)
   lock.acquire()
   defer lock.release()
-  read_notes_state(paths, limits=self.search_limits).to_wire(target.workspace)
+  read_comments_state(paths, limits=self.search_limits).to_wire(
+    target.workspace,
+  )
 }
 
 ///|
-/// Gives the text of a document, on which the ranges of its notes count, and
+/// Gives the text of a document, on which the ranges of its comments count, and
 /// its fingerprint. Writes nothing.
 async fn App::read_document_text(
   self : App,
   request : @app.ReadDocumentText,
 ) -> @app.DocumentText raise Refusal {
   let root = self.resolve_workspace_root(request.workspace)
-  let paths = NotesPaths(root)
+  let paths = CommentsPaths(root)
   let path = request_path(request.path)
   let (text, fingerprint) = command_document(paths, Listings(paths), path)
   { text: text.as_str(), fingerprint: fingerprint.as_str(), }
@@ -376,21 +390,21 @@ async fn App::read_document_text(
 /// Runs a command that writes: reads the logs, takes the last identifier from
 /// the memory and the logs, plans the events, and appends the pending repairs
 /// of the bindings and the bindings of the command to `resources.jsonl` before
-/// the note events to `notes.jsonl`. A refusal writes nothing.
-async fn App::write_notes(
+/// the comment events to `comments.jsonl`. A refusal writes nothing.
+async fn App::write_comments(
   self : App,
   target : @app.WorkspaceRef,
-  plan : async (NotesState, EventMaker) -> NotesWrite raise Refusal,
-) -> @app.WorkspaceNotes raise Refusal {
-  let (paths, lock) = self.notes_place(target)
+  plan : async (CommentsState, EventMaker) -> CommentsWrite raise Refusal,
+) -> @app.WorkspaceComments raise Refusal {
+  let (paths, lock) = self.comments_place(target)
   lock.acquire()
   defer lock.release()
-  let state = read_notes_state(paths, limits=self.search_limits)
+  let state = read_comments_state(paths, limits=self.search_limits)
   if !state.blocked.is_empty() {
-    raise Refusal("Notes cannot be written: " + state.blocked.join(" "))
+    raise Refusal("Comments cannot be written: " + state.blocked.join(" "))
   }
   self.seed_ids(state)
-  let by = answer(@core.notes_actor(paths.root), self.machine)
+  let by = answer(@core.comments_actor(paths.root), self.machine)
   let now = (self.now)().to_int64()
   let at = @resource.Timestamp::of_unix_ms(now) catch {
     _ =>
@@ -419,24 +433,29 @@ async fn App::write_notes(
     paths.resources,
     bindings.map(binding => binding.to_line()),
   )
-  paths.check_append(paths.notes, write.notes.map(event => event.to_line()))
+  paths.check_append(
+    paths.comments,
+    write.comments.map(event => event.to_line()),
+  )
   let log : &@store.BindingLog = FileBindingLog::{ paths, }
   log.append(ReadOnlyArray::from_array(bindings)) catch {
     error => raise Refusal(store_error_text(error))
   }
-  let store : &@store.NoteStore = FileNoteStore::{ paths, }
-  store.append(ReadOnlyArray::from_array(write.notes)) catch {
+  let store : &@store.CommentStore = FileCommentStore::{ paths, }
+  store.append(ReadOnlyArray::from_array(write.comments)) catch {
     error => raise Refusal(store_error_text(error))
   }
-  read_notes_state(paths, limits=self.search_limits).to_wire(target.workspace)
+  read_comments_state(paths, limits=self.search_limits).to_wire(
+    target.workspace,
+  )
 }
 
 ///|
-/// The resource for a new note on the document at `path`: the resource with
+/// The resource for a new comment on the document at `path`: the resource with
 /// the smallest identifier that is bound there, or a new resource with its
 /// first binding.
 fn resource_for(
-  state : NotesState,
+  state : CommentsState,
   maker : EventMaker,
   path : @resource.WorkspacePath,
   fingerprint : @text.Fingerprint,
@@ -457,16 +476,16 @@ fn resource_for(
 }
 
 ///|
-/// Parses the text of a note.
-fn request_body(text : String) -> @resource.NoteBody raise Refusal {
-  @resource.NoteBody(text) catch {
+/// Parses the text of a comment.
+fn request_body(text : String) -> @resource.CommentBody raise Refusal {
+  @resource.CommentBody(text) catch {
     InvalidBody(rule=Blank) =>
       raise Refusal(
-        "The text of a note must have a character that is not white space.",
+        "The text of a comment must have a character that is not white space.",
       )
     InvalidBody(rule=TooLarge) =>
       raise Refusal(
-        "The text of a note must have at most 16384 bytes in UTF-8.",
+        "The text of a comment must have at most 16384 bytes in UTF-8.",
       )
   }
 }
@@ -506,18 +525,18 @@ fn range_selectors(
 }
 
 ///|
-/// Appends a note: on a document, on a range of its text, or a reply. A first
-/// note on a document also appends its first binding.
-async fn App::add_note(
+/// Appends a comment: on a document, on a range of its text, or a reply. A first
+/// comment on a document also appends its first binding.
+async fn App::add_comment(
   self : App,
-  request : @app.AddNote,
-) -> @app.WorkspaceNotes raise Refusal {
+  request : @app.AddComment,
+) -> @app.WorkspaceComments raise Refusal {
   let body = request_body(request.text)
-  self.write_notes(request.workspace, async fn(
-    state : NotesState,
+  self.write_comments(request.workspace, async fn(
+    state : CommentsState,
     maker : EventMaker,
-  ) -> NotesWrite raise Refusal {
-    let target : @resource.NoteTarget = match request.target {
+  ) -> CommentsWrite raise Refusal {
+    let target : @resource.CommentTarget = match request.target {
       Document(path~) => {
         let path = request_path(path)
         let (_, fingerprint) = command_document(
@@ -526,7 +545,7 @@ async fn App::add_note(
           path,
         )
         let (resource, bindings) = resource_for(state, maker, path, fingerprint)
-        return note_write(maker, bindings, OnResource(resource), body)
+        return comment_write(maker, bindings, OnResource(resource), body)
       }
       Range(path~, start~, end~, exact~) => {
         let path = request_path(path)
@@ -537,48 +556,48 @@ async fn App::add_note(
         )
         let selectors = range_selectors(text, path, start, end, exact)
         let (resource, bindings) = resource_for(state, maker, path, fingerprint)
-        return note_write(
+        return comment_write(
           maker,
           bindings,
           OnRange(source=resource, selectors~),
           body,
         )
       }
-      Reply(note~) => {
-        let parent = @resource.NoteId(note.to_string()) catch {
-          _ => raise Refusal("\{note} is not the identifier of a note.")
+      Reply(comment~) => {
+        let parent = @resource.CommentId(comment.to_string()) catch {
+          _ => raise Refusal("\{comment} is not the identifier of a comment.")
         }
         let in_thread = state.threads
           .threads()
           .iter()
           .any(thread => {
             thread.id() == parent ||
-            thread.replies().iter().any(reply => reply.note().id() == parent)
+            thread.replies().iter().any(reply => reply.comment().id() == parent)
           })
         guard in_thread else {
-          raise Refusal("The note \{note} is not in a thread.")
+          raise Refusal("The comment \{comment} is not in a thread.")
         }
-        OnNote(parent)
+        OnComment(parent)
       }
     }
-    note_write(maker, [], target, body)
+    comment_write(maker, [], target, body)
   })
 }
 
 ///|
-/// The events of a new note.
-fn note_write(
+/// The events of a new comment.
+fn comment_write(
   maker : EventMaker,
   bindings : Array[@resource.ResourceBound],
-  target : @resource.NoteTarget,
-  body : @resource.NoteBody,
-) -> NotesWrite raise Refusal {
-  let note = @resource.Note(
-    id=@resource.NoteId::of_ulid(maker.ulid()),
+  target : @resource.CommentTarget,
+  body : @resource.CommentBody,
+) -> CommentsWrite raise Refusal {
+  let comment = @resource.Comment(
+    id=@resource.CommentId::of_ulid(maker.ulid()),
     target~,
     body~,
   )
-  { bindings, notes: [NoteAdded(maker.envelope(), note)], }
+  { bindings, comments: [CommentAdded(maker.envelope(), comment)], }
 }
 
 ///|
@@ -586,24 +605,26 @@ fn note_write(
 async fn App::set_thread_state(
   self : App,
   request : @app.SetThreadState,
-) -> @app.WorkspaceNotes raise Refusal {
-  let thread = @resource.NoteId(request.thread.to_string()) catch {
-    _ => raise Refusal("\{request.thread} is not the identifier of a note.")
+) -> @app.WorkspaceComments raise Refusal {
+  let thread = @resource.CommentId(request.thread.to_string()) catch {
+    _ => raise Refusal("\{request.thread} is not the identifier of a comment.")
   }
   let state : @resource.ThreadState = match request.state {
     Open => Open
     Resolved => Resolved
   }
-  self.write_notes(request.workspace, fn(
-    notes : NotesState,
+  self.write_comments(request.workspace, fn(
+    comments : CommentsState,
     maker : EventMaker,
-  ) -> NotesWrite raise Refusal {
-    guard notes.threads.threads().iter().any(found => found.id() == thread) else {
-      raise Refusal("The note \{thread} is not the first note of a thread.")
+  ) -> CommentsWrite raise Refusal {
+    guard comments.threads.threads().iter().any(found => found.id() == thread) else {
+      raise Refusal(
+        "The comment \{thread} is not the first comment of a thread.",
+      )
     }
     {
       bindings: [],
-      notes: [ThreadStateSet(maker.envelope(), thread~, state~)],
+      comments: [ThreadStateSet(maker.envelope(), thread~, state~)],
     }
   })
 }
@@ -614,16 +635,16 @@ async fn App::set_thread_state(
 async fn App::attach_resource(
   self : App,
   request : @app.AttachResource,
-) -> @app.WorkspaceNotes raise Refusal {
+) -> @app.WorkspaceComments raise Refusal {
   let resource = @resource.ResourceId(request.resource.to_string()) catch {
     _ =>
       raise Refusal("\{request.resource} is not the identifier of a resource.")
   }
   let path = request_path(request.path)
-  self.write_notes(request.workspace, async fn(
-    state : NotesState,
+  self.write_comments(request.workspace, async fn(
+    state : CommentsState,
     maker : EventMaker,
-  ) -> NotesWrite raise Refusal {
+  ) -> CommentsWrite raise Refusal {
     let candidates = match state.resolutions.get(resource) {
       Some(Bound(path=bound, ..)) =>
         raise Refusal(
@@ -653,6 +674,6 @@ async fn App::attach_resource(
       fingerprint~,
       excluded=excluded[:],
     )
-    { bindings: [binding], notes: [], }
+    { bindings: [binding], comments: [], }
   })
 }

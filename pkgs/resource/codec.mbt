@@ -1,5 +1,5 @@
 // The JSON lines of the two logs. Each line is one event in the union
-// encoding: an object with one key, the name of the event. The `note` value is
+// encoding: an object with one key, the name of the event. The `comment` value is
 // a W3C Web Annotation, which has its own `type` fields; that format requires
 // them, so it is the one exception to the union encoding rule.
 
@@ -109,10 +109,10 @@ fn state_json(state : ThreadState) -> Json {
 }
 
 ///|
-fn target_json(target : NoteTarget) -> Json {
+fn target_json(target : CommentTarget) -> Json {
   match target {
     OnResource(resource) => Json::string(resource.to_text())
-    OnNote(note) => Json::string(note.to_text())
+    OnComment(comment) => Json::string(comment.to_text())
     OnRange(source~, selectors~) => {
       let quote = selectors.quote()
       let selector_list : Array[Json] = [
@@ -142,21 +142,21 @@ fn target_json(target : NoteTarget) -> Json {
 }
 
 ///|
-/// The W3C Web Annotation JSON of a note, without a `@context`.
-pub fn note_json(note : Note) -> Json {
-  let motivation = match note.target {
-    OnNote(_) => "replying"
+/// The W3C Web Annotation JSON of a comment, without a `@context`.
+pub fn comment_json(comment : Comment) -> Json {
+  let motivation = match comment.target {
+    OnComment(_) => "replying"
     _ => "commenting"
   }
   Json::object({
     "type": Json::string("Annotation"),
-    "id": Json::string(note.id.to_text()),
+    "id": Json::string(comment.id.to_text()),
     "motivation": Json::string(motivation),
-    "target": target_json(note.target),
+    "target": target_json(comment.target),
     "body": Json::object({
       "type": Json::string("TextualBody"),
       "format": Json::string("text/markdown"),
-      "value": Json::string(note.body.to_text()),
+      "value": Json::string(comment.body.to_text()),
     }),
   })
 }
@@ -210,17 +210,17 @@ fn decode_selectors(
 }
 
 ///|
-fn decode_note(object : Map[String, Json]) -> Note raise DecodeFault {
+fn decode_comment(object : Map[String, Json]) -> Comment raise DecodeFault {
   guard object.get("type") is Some(String("Annotation")) else {
-    raise rule_broken("the note is not of type Annotation")
+    raise rule_broken("the comment is not of type Annotation")
   }
-  let id = parsed("id", () => NoteId(string_field(object, "id")))
+  let id = parsed("id", () => CommentId(string_field(object, "id")))
   let motivation = string_field(object, "motivation")
   let target = match field(object, "target") {
     String(text) if motivation == "commenting" =>
       OnResource(parsed("target", () => ResourceId(text)))
     String(text) if motivation == "replying" =>
-      OnNote(parsed("target", () => NoteId(text)))
+      OnComment(parsed("target", () => CommentId(text)))
     Object(target) if motivation == "commenting" => {
       guard target.get("type") is Some(String("SpecificResource")) else {
         raise rule_broken("the target is not of type SpecificResource")
@@ -236,22 +236,22 @@ fn decode_note(object : Map[String, Json]) -> Note raise DecodeFault {
   guard body.get("type") is Some(String("TextualBody")) else {
     raise rule_broken("the body is not of type TextualBody")
   }
-  // NOTE-1: the body of a note is Markdown.
+  // NOTE-1: the body of a comment is Markdown.
   guard body.get("format") is Some(String("text/markdown")) else {
     raise rule_broken("the body is not of format text/markdown")
   }
-  let text = parsed("body", () => NoteBody(string_field(body, "value")))
+  let text = parsed("body", () => CommentBody(string_field(body, "value")))
   { id, target, body: text, }
 }
 
 ///|
-/// The JSON of a note event, as the writer writes it in its line.
-pub fn NoteEvent::to_json(self : NoteEvent) -> Json {
+/// The JSON of a comment event, as the writer writes it in its line.
+pub fn CommentEvent::to_json(self : CommentEvent) -> Json {
   match self {
-    NoteAdded(envelope, note) => {
+    CommentAdded(envelope, comment) => {
       let fields = envelope_fields(envelope)
-      fields["note"] = note_json(note)
-      Json::object({ "NoteAdded": Json::object(fields) })
+      fields["comment"] = comment_json(comment)
+      Json::object({ "CommentAdded": Json::object(fields) })
     }
     ThreadStateSet(envelope, thread~, state~) => {
       let fields = envelope_fields(envelope)
@@ -265,7 +265,7 @@ pub fn NoteEvent::to_json(self : NoteEvent) -> Json {
 ///|
 /// The line that the writer writes for the event, without its line feed. It
 /// is also the canonical encoding of the event.
-pub fn NoteEvent::to_line(self : NoteEvent) -> String {
+pub fn CommentEvent::to_line(self : CommentEvent) -> String {
   self.to_json().stringify()
 }
 
@@ -325,14 +325,14 @@ fn check_version(
 }
 
 ///|
-fn decode_note_event(line : String) -> NoteEvent raise DecodeFault {
+fn decode_comment_event(line : String) -> CommentEvent raise DecodeFault {
   let (name, fields) = decode_event_object(line)
   match name {
-    "NoteAdded" => {
+    "CommentAdded" => {
       check_version(name, fields)
-      NoteAdded(
+      CommentAdded(
         decode_envelope(fields),
-        decode_note(object_field(fields, "note")),
+        decode_comment(object_field(fields, "comment")),
       )
     }
     "ThreadStateSet" => {
@@ -344,7 +344,7 @@ fn decode_note_event(line : String) -> NoteEvent raise DecodeFault {
       }
       ThreadStateSet(
         decode_envelope(fields),
-        thread=parsed("thread", () => NoteId(string_field(fields, "thread"))),
+        thread=parsed("thread", () => CommentId(string_field(fields, "thread"))),
         state~,
       )
     }
@@ -433,7 +433,7 @@ pub fn[E] LogRead::problems(self : LogRead[E]) -> ReadOnlyArray[Problem] {
 }
 
 ///|
-/// The largest event, note or resource identifier of each valid record of the
+/// The largest event, comment or resource identifier of each valid record of the
 /// log, before the removal of events with the same identifier, or `None` for a
 /// log with no valid record. A last line without a line feed that holds a valid
 /// record counts too: it is not an event, but an append makes it one.
@@ -446,17 +446,17 @@ pub fn[E] LogRead::largest_id(self : LogRead[E]) -> Ulid? {
 }
 
 ///|
-/// Each identifier of a note event: the event, the note and its target, or the
+/// Each identifier of a comment event: the event, the comment and its target, or the
 /// thread of a state.
-fn note_event_ulids(event : NoteEvent) -> Array[Ulid] {
+fn comment_event_ulids(event : CommentEvent) -> Array[Ulid] {
   match event {
-    NoteAdded(envelope, note) => {
-      let target = match note.target() {
+    CommentAdded(envelope, comment) => {
+      let target = match comment.target() {
         OnResource(resource) => resource.ulid()
         OnRange(source~, ..) => source.ulid()
-        OnNote(parent) => parent.ulid()
+        OnComment(parent) => parent.ulid()
       }
-      [envelope.event().ulid(), note.id().ulid(), target]
+      [envelope.event().ulid(), comment.id().ulid(), target]
     }
     ThreadStateSet(envelope, thread~, ..) =>
       [envelope.event().ulid(), thread.ulid()]
@@ -572,7 +572,7 @@ fn[E : Eq] read_log(
 }
 
 ///|
-/// Reads the note log, `.mission-control/notes.jsonl`.
+/// Reads the comment log, `.mission-control/comments.jsonl`.
 ///
 /// The reader accepts `LF` and `CRLF` and any order of the lines. It skips a
 /// line with a problem when the line is not valid JSON, has an unknown event
@@ -581,20 +581,23 @@ fn[E : Eq] read_log(
 /// typed events are one event; for events that are not equal, the event whose
 /// canonical encoding sorts first stays, with one problem) and sorts the
 /// events by identifier.
-pub fn read_note_log(text : String) -> LogRead[NoteEvent] {
+///
+/// The reader decodes each line after `convert_notes_line`, so a v0.9.0 line
+/// that a Git merge put into the log reads as its comment (CONV-3).
+pub fn read_comment_log(text : String) -> LogRead[CommentEvent] {
   read_log(
     text,
-    NoteLog,
-    decode_note_event,
+    CommentLog,
+    line => decode_comment_event(convert_notes_line(line)),
     event => event.event_id(),
     event => event.to_line(),
-    note_event_ulids,
+    comment_event_ulids,
   )
 }
 
 ///|
 /// Reads the binding log, `.mission-control/resources.jsonl`, with the rules
-/// of `read_note_log`.
+/// of `read_comment_log`.
 pub fn read_binding_log(text : String) -> LogRead[ResourceBound] {
   read_log(
     text,
@@ -607,18 +610,20 @@ pub fn read_binding_log(text : String) -> LogRead[ResourceBound] {
 }
 
 ///|
-/// The note events in `events`, without events with the same identifier, in
+/// The comment events in `events`, without events with the same identifier, in
 /// the order of their identifiers, with a problem for each identifier of two
-/// events that are not equal (the rule of `read_note_log`). The largest
+/// events that are not equal (the rule of `read_comment_log`). The largest
 /// identifier is of each event of `events`.
-pub fn dedupe_note_events(events : ArrayView[NoteEvent]) -> LogRead[NoteEvent] {
+pub fn dedupe_comment_events(
+  events : ArrayView[CommentEvent],
+) -> LogRead[CommentEvent] {
   let (deduped, conflicts) = dedupe_events(events, event => event.event_id(), event => {
     event.to_line()
   })
   {
     events: ReadOnlyArray::from_array(deduped),
     problems: problem_set(conflicts),
-    largest_id: largest_ulid(events, note_event_ulids),
+    largest_id: largest_ulid(events, comment_event_ulids),
   }
 }
 

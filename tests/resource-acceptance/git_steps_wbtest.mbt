@@ -16,7 +16,7 @@ async fn Workspace::git(self : Workspace, args : Array[String]) -> String {
 }
 
 ///|
-fn configure_git_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
+fn configure_git_steps(world : CommentsWorld, setup : @moonspec.Setup) -> Unit {
   setup.given0("the workspace is a Git repository", () => {
     world.step(workspace => {
       workspace.git(["init", "--quiet", "--initial-branch=main", "--template="])
@@ -37,10 +37,10 @@ fn configure_git_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
     })
   })
   setup.given1(
-    "the proposal and its document note {string} are committed on main",
+    "the proposal and its document comment {string} are committed on main",
     (body : String) => {
       world.step(workspace => {
-        workspace.document_note(body)
+        workspace.document_comment(body)
         workspace.git([
           "add",
           "--",
@@ -48,20 +48,20 @@ fn configure_git_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
           ".mission-control",
         ])
         |> ignore
-        workspace.git(["commit", "-m", "Add the proposal and its first note"])
+        workspace.git(["commit", "-m", "Add the proposal and its first comment"])
         |> ignore
       })
     },
   )
-  setup.when2("branch {string} adds the note {string}", (
+  setup.when2("branch {string} adds the comment {string}", (
     branch : String,
     body : String,
   ) => {
     world.step(workspace => {
       workspace.git(["switch", "-c", branch, "main"]) |> ignore
-      workspace.document_note(body)
-      workspace.git(["add", "--", notes_log]) |> ignore
-      workspace.git(["commit", "-m", "Add a review note"]) |> ignore
+      workspace.document_comment(body)
+      workspace.git(["add", "--", comments_log]) |> ignore
+      workspace.git(["commit", "-m", "Add a review comment"]) |> ignore
     })
   })
   setup.when2("Git merges {string} into {string}", (
@@ -83,11 +83,11 @@ fn configure_git_steps(world : NotesWorld, setup : @moonspec.Setup) -> Unit {
       })
     })
   })
-  setup.then0("a fresh checkout of the note log has only LF line endings", () => {
+  setup.then0("a fresh checkout of the comment log has only LF line endings", () => {
     world.step(workspace => {
-      let path = workspace.at(@app.TreePath(notes_log))
+      let path = workspace.at(@app.TreePath(comments_log))
       @fs.remove(path)
-      workspace.git(["checkout", "HEAD", "--", notes_log]) |> ignore
+      workspace.git(["checkout", "HEAD", "--", comments_log]) |> ignore
       let log = @fs.read_file(path).text()
       @expect.expect_all(s => {
         s.expect(log.contains("\r")).to_equal(false)

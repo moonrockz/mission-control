@@ -1,4 +1,4 @@
-// ULIDs and the identifiers of resources, notes and events. Pure, zero-I/O,
+// ULIDs and the identifiers of resources, comments and events. Pure, zero-I/O,
 // four-target.
 
 ///|
@@ -136,8 +136,8 @@ pub fn Ulid::time(self : Ulid) -> Int64 {
 pub(all) enum IdKind {
   /// `urn:mc:res:`
   ResourceKind
-  /// `urn:mc:note:`
-  NoteKind
+  /// `urn:mc:comment:`
+  CommentKind
   /// `urn:mc:event:`
   EventKind
 }
@@ -152,7 +152,7 @@ pub extend IdKind with @debug.Debug::{to_repr}
 fn IdKind::prefix(self : IdKind) -> String {
   match self {
     ResourceKind => "urn:mc:res:"
-    NoteKind => "urn:mc:note:"
+    CommentKind => "urn:mc:comment:"
     EventKind => "urn:mc:event:"
   }
 }
@@ -200,7 +200,7 @@ fn parse_id(text : String, kind : IdKind) -> Ulid raise IdError {
 
 ///|
 /// The identifier of a resource: `urn:mc:res:<ulid>`. A document gets it one
-/// time, with its first note, and it never comes from a path.
+/// time, with its first comment, and it never comes from a path.
 #derive(Eq, Compare, Hash, Debug)
 pub struct ResourceId {
   priv ulid : Ulid
@@ -248,50 +248,50 @@ pub impl Show for ResourceId with fn output(self, logger) {
 }
 
 ///|
-/// The identifier of a note: `urn:mc:note:<ulid>`.
+/// The identifier of a comment: `urn:mc:comment:<ulid>`.
 #derive(Eq, Compare, Hash, Debug)
-pub struct NoteId {
+pub struct CommentId {
   priv ulid : Ulid
 }
 
 ///|
-pub extend NoteId with Eq::{equal, not_equal}
+pub extend CommentId with Eq::{equal, not_equal}
 
 ///|
-pub extend NoteId with Compare::{compare}
+pub extend CommentId with Compare::{compare}
 
 ///|
-pub extend NoteId with Hash::{hash_combine}
+pub extend CommentId with Hash::{hash_combine}
 
 ///|
-pub extend NoteId with @debug.Debug::{to_repr}
+pub extend CommentId with @debug.Debug::{to_repr}
 
 ///|
-/// Parses `urn:mc:note:<ulid>`.
-pub fn NoteId::NoteId(text : String) -> NoteId raise IdError {
-  { ulid: parse_id(text, NoteKind), }
+/// Parses `urn:mc:comment:<ulid>`.
+pub fn CommentId::CommentId(text : String) -> CommentId raise IdError {
+  { ulid: parse_id(text, CommentKind), }
 }
 
 ///|
-/// The note identifier with the ULID `ulid`.
-pub fn NoteId::of_ulid(ulid : Ulid) -> NoteId {
+/// The comment identifier with the ULID `ulid`.
+pub fn CommentId::of_ulid(ulid : Ulid) -> CommentId {
   { ulid, }
 }
 
 ///|
 /// The ULID of the identifier.
-pub fn NoteId::ulid(self : NoteId) -> Ulid {
+pub fn CommentId::ulid(self : CommentId) -> Ulid {
   self.ulid
 }
 
 ///|
 /// The text of the identifier.
-pub fn NoteId::to_text(self : NoteId) -> String {
-  NoteKind.prefix() + self.ulid.to_text()
+pub fn CommentId::to_text(self : CommentId) -> String {
+  CommentKind.prefix() + self.ulid.to_text()
 }
 
 ///|
-pub impl Show for NoteId with fn output(self, logger) {
+pub impl Show for CommentId with fn output(self, logger) {
   logger.write_string(self.to_text())
 }
 

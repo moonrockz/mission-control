@@ -83,7 +83,7 @@ fn code_viewer(
 ///|
 /// The Source view of the open document. For a document of the workspace
 /// tree it shows the text of `read_document_text`, with the marks of the
-/// threads and the control that adds a note on the selection. Else it shows
+/// threads and the control that adds a comment on the selection. Else it shows
 /// `lines`, the lines that came with the document, and says when the server
 /// refused the text.
 fn source_view(
@@ -98,7 +98,7 @@ fn source_view(
   fill~ : Bool = false,
 ) -> @html.Html {
   let on_copy = (src, btn_id) => emit(CopyCodeRequested(src, btn_id))
-  let note = (action : @ui.NoteAction) => emit(NoteActionTaken(action))
+  let comment = (action : @ui.CommentAction) => emit(CommentActionTaken(action))
   let plain = () => {
     @ui.source_view(
       @text.document_text(lines),
@@ -111,7 +111,7 @@ fn source_view(
       fill~,
     )
   }
-  match model.source_notes() {
+  match model.source_comments() {
     RangesReady(text, marks, selection) =>
       @ui.source_view(
         text,
@@ -124,10 +124,13 @@ fn source_view(
         fill~,
         root_id=@state.source_view_root_id,
         marks~,
-        on_mark_click=id => note(SourceMarkChosen(id)),
-        on_selection_change=note(SourceSelectionChanged),
+        on_mark_click=id => comment(SourceMarkChosen(id)),
+        on_selection_change=comment(SourceSelectionChanged),
         selection?,
-        on_add_note=range => note(RangeNoteStarted(range)),
+        on_add_comment=range => comment(RangeCommentStarted(range)),
+        composer?=model
+          .range_composer()
+          .map(pair => (pair.0, @ui.inline_composer(pair.1, comment))),
       )
     RangesUnavailable(reason) =>
       @html.fragment([@ui.source_ranges_unavailable_notice(reason), plain()])
@@ -136,12 +139,59 @@ fn source_view(
 }
 
 ///|
-/// The `Notes` section of the open document, or nothing when no document is
-/// open.
-fn notes_section_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
-  match model.notes_section() {
+/// The panels of the inspector: `first`, and the `Comments` panel when a
+/// document is open.
+fn with_comments_panel(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  first : DockPanel,
+) -> ReadOnlyArray[DockPanel] {
+  match model.comments_section() {
     Some(section) =>
-      @ui.notes_section(section, action => emit(NoteActionTaken(action)))
-    None => @html.nothing
+      [
+        first,
+        @ui.comments_dock_panel(section, action => {
+          emit(CommentActionTaken(action))
+        }),
+      ]
+    None => [first]
   }
+}
+
+///|
+/// The lines of a Markdown document after its YAML frontmatter: the lines after
+/// the second `---` line when the first line is `---`, or else all lines.
+fn body_after_frontmatter(
+  lines : ReadOnlyArray[String],
+) -> ReadOnlyArray[String] {
+  guard lines.get(0).map(line => line.trim()) == Some("---") else {
+    return lines
+  }
+  for index in 1..<lines.length() {
+    if lines[index].trim() == "---" {
+      return ReadOnlyArray::from_array(lines.iter().drop(index + 1).collect())
+    }
+  }
+  lines
+}
+
+///|
+/// The highlights and pins of the threads of the open document in a
+/// Structured or Preview view of `doc`, which renders the body lines of the
+/// document, after its frontmatter. `None` with no marks.
+fn kb_prose_marks(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  doc : @app.WireKnowledgeDocument,
+) -> @ui.ProseMarks? {
+  guard @state.frontmatter_offset(doc.source_lines, doc.body_lines)
+    is Some(offset) else {
+    return None
+  }
+  let marks = model.prose_marks(doc.body_lines, offset~)
+  guard !marks.is_empty() else { return None }
+  Some({
+    marks,
+    on_click: id => emit(CommentActionTaken(SourceMarkChosen(id))),
+  })
 }

@@ -839,7 +839,7 @@ fn dictionary_workbench(
     },
     content: [@html.div(class="mc-companion-body", audit_cards)],
   }
-  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
+  { navigation: Some(navigation), canvas, inspector: [inspector], }
 }
 
 ///|
@@ -936,11 +936,23 @@ fn kb_workbench(
       attrs=@html.Attrs::build()
         .role("group")
         .aria_label("Knowledge base reading mode"),
-      [item(KbPreview), item(KbSource)],
+      [item(KbStructured), item(KbPreview), item(KbSource)],
     )
   }
 
   let doc_body = match model.kb_read_mode {
+    KbStructured =>
+      @ui.render_md_structured(
+        body_after_frontmatter(doc.source_lines),
+        "kb-mock-\{doc.path}",
+        word_wrap=model.word_wrap,
+        on_toggle_wrap=emit(WordWrapToggled),
+        on_copy=(src, btn_id) => emit(CopyCodeRequested(src, btn_id)),
+        appearance=model.appearance,
+        diagram_zoom=id => model.diagram_zoom(id),
+        on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+        on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
+      )
     KbPreview =>
       @html.div(style=["display:flex;flex-direction:column;gap:1rem"], [
         @html.p(
@@ -1158,5 +1170,5 @@ fn kb_workbench(
       ]),
     ],
   }
-  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
+  { navigation: Some(navigation), canvas, inspector: [inspector], }
 }

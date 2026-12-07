@@ -8,9 +8,9 @@ fn res(text : String) -> @resource.ResourceId {
 }
 
 ///|
-fn note_id(text : String) -> @resource.NoteId {
-  @resource.NoteId("urn:mc:note:" + text) catch {
-    _ => abort("a valid test note identifier")
+fn comment_id(text : String) -> @resource.CommentId {
+  @resource.CommentId("urn:mc:comment:" + text) catch {
+    _ => abort("a valid test comment identifier")
   }
 }
 
@@ -49,8 +49,8 @@ fn envelope(
 }
 
 ///|
-fn body(text : String) -> @resource.NoteBody {
-  @resource.NoteBody(text) catch {
+fn body(text : String) -> @resource.CommentBody {
+  @resource.CommentBody(text) catch {
     _ => abort("a valid test body")
   }
 }
@@ -58,14 +58,14 @@ fn body(text : String) -> @resource.NoteBody {
 ///|
 fn comment(
   event : String,
-  note : String,
+  comment : String,
   resource : String,
   text~ : String = "Is this floor too strict?",
-) -> @resource.NoteEvent {
-  NoteAdded(
+) -> @resource.CommentEvent {
+  CommentAdded(
     envelope(event),
-    @resource.Note(
-      id=note_id(note),
+    @resource.Comment(
+      id=comment_id(comment),
       target=OnResource(res(resource)),
       body=body(text),
     ),
@@ -75,15 +75,15 @@ fn comment(
 ///|
 fn reply(
   event : String,
-  note : String,
+  comment : String,
   parent : String,
   by~ : String = "human:ben@example.org",
-) -> @resource.NoteEvent {
-  NoteAdded(
+) -> @resource.CommentEvent {
+  CommentAdded(
     envelope(event, by~),
-    @resource.Note(
-      id=note_id(note),
-      target=OnNote(note_id(parent)),
+    @resource.Comment(
+      id=comment_id(comment),
+      target=OnComment(comment_id(parent)),
       body=body("Let us lower it to 85."),
     ),
   )
@@ -94,10 +94,10 @@ fn state(
   event : String,
   thread : String,
   value : @resource.ThreadState,
-) -> @resource.NoteEvent {
+) -> @resource.CommentEvent {
   ThreadStateSet(
     envelope(event, by="human:ben@example.org"),
-    thread=note_id(thread),
+    thread=comment_id(thread),
     state=value,
   )
 }
@@ -172,7 +172,7 @@ test "identifiers parse lower-case ULID URNs and refuse the others" {
     .expect(id_rule("urn:mc:res:01jf2k0000000000000000000u"))
     .to_equal(Some(InvalidUlid(InvalidCharacter)))
     s
-    .expect(id_rule("urn:mc:note:01jf2k00000000000000000001"))
+    .expect(id_rule("urn:mc:comment:01jf2k00000000000000000001"))
     .to_equal(Some(WrongPrefix))
     s
     .expect(res("01jf2k00000000000000000001").to_text())
@@ -182,8 +182,8 @@ test "identifiers parse lower-case ULID URNs and refuse the others" {
     .to_equal("urn:mc:res:7zzzzzzzzzzzzzzzzzzzzzzzzz")
     s
     .expect(
-      note_id("01jf2m00000000000000000003") <
-      note_id("01jf2m00000000000000000009"),
+      comment_id("01jf2m00000000000000000003") <
+      comment_id("01jf2m00000000000000000009"),
     )
     .to_equal(true)
   })
@@ -361,10 +361,10 @@ test "WorkspacePath refuses paths that leave the workspace or are not portable" 
 }
 
 ///|
-test "NoteBody needs a character that is not white space and at most 16 KiB" {
+test "CommentBody needs a character that is not white space and at most 16 KiB" {
   let rule = (text : String) => {
     try {
-      ignore(@resource.NoteBody(text))
+      ignore(@resource.CommentBody(text))
       None
     } catch {
       InvalidBody(rule~) => Some(rule)
@@ -381,7 +381,7 @@ test "NoteBody needs a character that is not white space and at most 16 KiB" {
 }
 
 ///|
-test "a note event has the union encoding with the W3C note inside" {
+test "a comment event has the union encoding with the W3C comment inside" {
   @expect.expect_all(s => {
     s
     .expect(
@@ -390,7 +390,7 @@ test "a note event has the union encoding with the W3C note inside" {
       ).to_line(),
     )
     .to_equal(
-      "{\"NoteAdded\":{\"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ana@example.org\",\"note\":{\"type\":\"Annotation\",\"id\":\"urn:mc:note:01jf2m00000000000000000003\",\"motivation\":\"commenting\",\"target\":\"urn:mc:res:01jf2k00000000000000000001\",\"body\":{\"type\":\"TextualBody\",\"format\":\"text/markdown\",\"value\":\"Is this floor too strict?\"}}}}",
+      "{\"CommentAdded\":{\"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ana@example.org\",\"comment\":{\"type\":\"Annotation\",\"id\":\"urn:mc:comment:01jf2m00000000000000000003\",\"motivation\":\"commenting\",\"target\":\"urn:mc:res:01jf2k00000000000000000001\",\"body\":{\"type\":\"TextualBody\",\"format\":\"text/markdown\",\"value\":\"Is this floor too strict?\"}}}}",
     )
     s
     .expect(
@@ -401,17 +401,17 @@ test "a note event has the union encoding with the W3C note inside" {
       ).to_line(),
     )
     .to_equal(
-      "{\"ThreadStateSet\":{\"event\":\"urn:mc:event:01jf2n00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ben@example.org\",\"thread\":\"urn:mc:note:01jf2m00000000000000000003\",\"state\":\"Resolved\"}}",
+      "{\"ThreadStateSet\":{\"event\":\"urn:mc:event:01jf2n00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ben@example.org\",\"thread\":\"urn:mc:comment:01jf2m00000000000000000003\",\"state\":\"Resolved\"}}",
     )
   })
 }
 
 ///|
-test "a range note writes SpecificResource and both selectors" {
-  let event : @resource.NoteEvent = NoteAdded(
+test "a range comment writes SpecificResource and both selectors" {
+  let event : @resource.CommentEvent = CommentAdded(
     envelope("01jf2m00000000000000000001"),
-    @resource.Note(
-      id=note_id("01jf2m00000000000000000003"),
+    @resource.Comment(
+      id=comment_id("01jf2m00000000000000000003"),
       target=OnRange(
         source=res("01jf2k00000000000000000001"),
         selectors=range_selectors(),
@@ -428,7 +428,7 @@ test "a range note writes SpecificResource and both selectors" {
       ),
     )
     .to_equal(true)
-    s.expect(@resource.read_note_log(line + "\n").events()).to_equal([event])
+    s.expect(@resource.read_comment_log(line + "\n").events()).to_equal([event])
   })
 }
 
@@ -448,7 +448,7 @@ test "the reader accepts CRLF, any order and duplicate lines" {
     "\r\n" +
     ana.to_line() +
     "\r\n"
-  let read = @resource.read_note_log(text)
+  let read = @resource.read_comment_log(text)
   @expect.expect_all(s => {
     s.expect(read.events()).to_equal([ana, ben])
     s.expect(read.problems()).to_equal([])
@@ -460,8 +460,8 @@ test "equal events with other white space and key order are one event" {
   let ana = comment(
     "01jf2m00000000000000000001", "01jf2m00000000000000000003", "01jf2k00000000000000000001",
   )
-  let reordered = "{ \"NoteAdded\" : {\"v\":1, \"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"by\":\"human:ana@example.org\",\"at\":\"2026-12-06T14:03:11.250Z\",\"note\":{\"id\":\"urn:mc:note:01jf2m00000000000000000003\",\"type\":\"Annotation\",\"motivation\":\"commenting\",\"target\":\"urn:mc:res:01jf2k00000000000000000001\",\"body\":{\"value\":\"Is this floor too strict?\",\"type\":\"TextualBody\",\"format\":\"text/markdown\"}}}}"
-  let read = @resource.read_note_log(ana.to_line() + "\n" + reordered + "\n")
+  let reordered = "{ \"CommentAdded\" : {\"v\":1, \"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"by\":\"human:ana@example.org\",\"at\":\"2026-12-06T14:03:11.250Z\",\"comment\":{\"id\":\"urn:mc:comment:01jf2m00000000000000000003\",\"type\":\"Annotation\",\"motivation\":\"commenting\",\"target\":\"urn:mc:res:01jf2k00000000000000000001\",\"body\":{\"value\":\"Is this floor too strict?\",\"type\":\"TextualBody\",\"format\":\"text/markdown\"}}}}"
+  let read = @resource.read_comment_log(ana.to_line() + "\n" + reordered + "\n")
   @expect.expect_all(s => {
     s.expect(read.events()).to_equal([ana])
     s.expect(read.problems()).to_equal([])
@@ -474,7 +474,7 @@ test "unequal events with one identifier keep the first canonical encoding" {
     "01jf2m00000000000000000001",
     "01jf2m00000000000000000003",
     "01jf2k00000000000000000001",
-    text="A longer note",
+    text="A longer comment",
   )
   let b = comment(
     "01jf2m00000000000000000001",
@@ -482,7 +482,7 @@ test "unequal events with one identifier keep the first canonical encoding" {
     "01jf2k00000000000000000001",
     text="B",
   )
-  let read = @resource.read_note_log(b.to_line() + "\n" + a.to_line() + "\n")
+  let read = @resource.read_comment_log(b.to_line() + "\n" + a.to_line() + "\n")
   @expect.expect_all(s => {
     s.expect(read.events()).to_equal([a])
     s
@@ -504,13 +504,13 @@ test "the reader skips lines it cannot read, with a problem for each" {
     .replace(old="Is this floor too strict?", new="   ")
   let text = [
     ana.to_line(),
-    "{\"NotePinned\":{\"event\":\"urn:mc:event:01jf2q00000000000000000009\",\"v\":1,\"at\":\"2026-12-06T16:00:00.000Z\",\"by\":\"human:ana@example.org\"}}",
+    "{\"CommentPinned\":{\"event\":\"urn:mc:event:01jf2q00000000000000000009\",\"v\":1,\"at\":\"2026-12-06T16:00:00.000Z\",\"by\":\"human:ana@example.org\"}}",
     newer,
     "not json",
     blank,
     "{\"ThreadStateSet\":{\"event\":\"urn:mc:event:01jf2n",
   ].join("\n")
-  let read = @resource.read_note_log(text)
+  let read = @resource.read_comment_log(text)
   let faults = read
     .problems()
     .iter()
@@ -526,7 +526,7 @@ test "the reader skips lines it cannot read, with a problem for each" {
     s
     .expect(faults)
     .to_equal([
-      (2, UnknownEvent("NotePinned")),
+      (2, UnknownEvent("CommentPinned")),
       (3, NewerVersion(2)),
       (4, InvalidJson),
       (5, RuleBroken("the value of body is not valid")),
@@ -544,24 +544,26 @@ test "the readers skip one byte order mark at the start of a log" {
     "01jf2p00000000000000000001", "01jf2k00000000000000000001", "docs/guide.md",
     "9f3c0a17b2d44e01",
   )
-  let notes = @resource.read_note_log("\u{FEFF}" + ana.to_line() + "\r\n")
+  let comments = @resource.read_comment_log("\u{FEFF}" + ana.to_line() + "\r\n")
   let bindings = @resource.read_binding_log("\u{FEFF}" + bound.to_line() + "\n")
   // A second mark is text of the line, not a mark of the log.
-  let twice = @resource.read_note_log("\u{FEFF}\u{FEFF}" + ana.to_line() + "\n")
+  let twice = @resource.read_comment_log(
+    "\u{FEFF}\u{FEFF}" + ana.to_line() + "\n",
+  )
   @expect.expect_all(s => {
-    s.expect(notes.events()).to_equal([ana])
-    s.expect(notes.problems()).to_equal([])
+    s.expect(comments.events()).to_equal([ana])
+    s.expect(comments.problems()).to_equal([])
     s.expect(bindings.events()).to_equal([bound])
     s.expect(bindings.problems()).to_equal([])
     s.expect(twice.events()).to_equal([])
     s
     .expect(twice.problems())
-    .to_equal([UnreadableLine(log=NoteLog, line=1, fault=InvalidJson)])
+    .to_equal([UnreadableLine(log=CommentLog, line=1, fault=InvalidJson)])
   })
 }
 
 ///|
-test "the reader skips a note whose body is not of format text/markdown" {
+test "the reader skips a comment whose body is not of format text/markdown" {
   let ana = comment(
     "01jf2m00000000000000000001", "01jf2m00000000000000000003", "01jf2k00000000000000000001",
   )
@@ -571,7 +573,7 @@ test "the reader skips a note whose body is not of format text/markdown" {
     .replace(old=format, new="\"format\":\"text/plain\",")
   let missing = ana.to_line().replace(old=format, new="")
   let text = [ana.to_line(), plain, missing, ""].join("\n")
-  let read = @resource.read_note_log(text)
+  let read = @resource.read_comment_log(text)
   let rule = @resource.LineFault::RuleBroken(
     "the body is not of format text/markdown",
   )
@@ -582,18 +584,20 @@ test "the reader skips a note whose body is not of format text/markdown" {
     s
     .expect(read.problems())
     .to_equal([
-      UnreadableLine(log=NoteLog, line=2, fault=rule),
-      UnreadableLine(log=NoteLog, line=3, fault=rule),
+      UnreadableLine(log=CommentLog, line=2, fault=rule),
+      UnreadableLine(log=CommentLog, line=3, fault=rule),
     ])
   })
 }
 
 ///|
 test "the range reader treats a missing prefix as empty and ignores unknown selectors" {
-  let line = "{\"NoteAdded\":{\"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ana@example.org\",\"note\":{\"type\":\"Annotation\",\"id\":\"urn:mc:note:01jf2m00000000000000000003\",\"motivation\":\"commenting\",\"target\":{\"type\":\"SpecificResource\",\"source\":\"urn:mc:res:01jf2k00000000000000000001\",\"selector\":[{\"type\":\"FragmentSelector\",\"value\":\"x\"},{\"type\":\"TextQuoteSelector\",\"exact\":\"SHALL\"}]},\"body\":{\"type\":\"TextualBody\",\"format\":\"text/markdown\",\"value\":\"Q\"}}}}"
-  let events = @resource.read_note_log(line + "\n").events()
-  guard events is [NoteAdded(_, note)] else { fail("expected one note") }
-  guard note.target() is OnRange(selectors~, ..) else {
+  let line = "{\"CommentAdded\":{\"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ana@example.org\",\"comment\":{\"type\":\"Annotation\",\"id\":\"urn:mc:comment:01jf2m00000000000000000003\",\"motivation\":\"commenting\",\"target\":{\"type\":\"SpecificResource\",\"source\":\"urn:mc:res:01jf2k00000000000000000001\",\"selector\":[{\"type\":\"FragmentSelector\",\"value\":\"x\"},{\"type\":\"TextQuoteSelector\",\"exact\":\"SHALL\"}]},\"body\":{\"type\":\"TextualBody\",\"format\":\"text/markdown\",\"value\":\"Q\"}}}}"
+  let events = @resource.read_comment_log(line + "\n").events()
+  guard events is [CommentAdded(_, comment)] else {
+    fail("expected one comment")
+  }
+  guard comment.target() is OnRange(selectors~, ..) else {
     fail("expected a range")
   }
   @expect.expect_all(s => {
@@ -606,9 +610,9 @@ test "the range reader treats a missing prefix as empty and ignores unknown sele
 
 ///|
 test "the range reader refuses a target without SpecificResource and bad limits" {
-  let base = "{\"NoteAdded\":{\"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ana@example.org\",\"note\":{\"type\":\"Annotation\",\"id\":\"urn:mc:note:01jf2m00000000000000000003\",\"motivation\":\"commenting\",\"target\":TARGET,\"body\":{\"type\":\"TextualBody\",\"format\":\"text/markdown\",\"value\":\"Q\"}}}}"
+  let base = "{\"CommentAdded\":{\"event\":\"urn:mc:event:01jf2m00000000000000000001\",\"v\":1,\"at\":\"2026-12-06T14:03:11.250Z\",\"by\":\"human:ana@example.org\",\"comment\":{\"type\":\"Annotation\",\"id\":\"urn:mc:comment:01jf2m00000000000000000003\",\"motivation\":\"commenting\",\"target\":TARGET,\"body\":{\"type\":\"TextualBody\",\"format\":\"text/markdown\",\"value\":\"Q\"}}}}"
   let skipped = (target : String) => {
-    @resource.read_note_log(base.replace(old="TARGET", new=target) + "\n")
+    @resource.read_comment_log(base.replace(old="TARGET", new=target) + "\n")
     .events()
     .is_empty()
   }
@@ -704,13 +708,13 @@ test "fold_threads makes threads with nested replies and states" {
   let doubled = @resource.fold_threads(events + [events[1]])
   guard forward.threads() is [thread] else { fail("expected one thread") }
   @expect.expect_all(s => {
-    s.expect(thread.id()).to_equal(note_id("01jf2m00000000000000000003"))
+    s.expect(thread.id()).to_equal(comment_id("01jf2m00000000000000000003"))
     s.expect(thread.state()).to_equal(Resolved)
     s
-    .expect(thread.replies().iter().map(r => r.note().id()).collect())
+    .expect(thread.replies().iter().map(r => r.comment().id()).collect())
     .to_equal([
-      note_id("01jf2m00000000000000000004"),
-      note_id("01jf2m00000000000000000006"),
+      comment_id("01jf2m00000000000000000004"),
+      comment_id("01jf2m00000000000000000006"),
     ])
     s.expect(thread.resource()).to_equal(res("01jf2k00000000000000000001"))
     s.expect(forward.problems()).to_equal([])
@@ -750,23 +754,23 @@ test "fold_threads reports damaged logs and keeps going" {
   @expect.expect_all(s => {
     s.expect(thread.state()).to_equal(Open)
     s
-    .expect(thread.root().note().body().to_text())
+    .expect(thread.root().comment().body().to_text())
     .to_equal("Is this floor too strict?")
     s.expect(thread.replies().length()).to_equal(1)
     s
     .expect(result.problems())
     .to_equal(
       @resource.problem_set([
-        DuplicateNote(
-          note=note_id("01jf2m00000000000000000003"),
+        DuplicateComment(
+          comment=comment_id("01jf2m00000000000000000003"),
           event=event_id("01jf2m00000000000000000009"),
         ),
-        ReplyWithoutThread(note=note_id("01jf2m0000000000000000000b")),
-        ReplyWithoutThread(note=note_id("01jf2m0000000000000000000d")),
-        ReplyWithoutThread(note=note_id("01jf2m0000000000000000000e")),
+        ReplyWithoutThread(comment=comment_id("01jf2m0000000000000000000b")),
+        ReplyWithoutThread(comment=comment_id("01jf2m0000000000000000000d")),
+        ReplyWithoutThread(comment=comment_id("01jf2m0000000000000000000e")),
         StateOfNonRoot(
           event=event_id("01jf2n00000000000000000001"),
-          thread=note_id("01jf2m0000000000000000000h"),
+          thread=comment_id("01jf2m0000000000000000000h"),
         ),
       ]),
     )
@@ -812,7 +816,7 @@ test "merge_logs keeps the other stores when one fails" {
     @resource.MergedLog::of_failed_store(extra, "disk error"),
   ])
   @expect.expect_all(s => {
-    s.expect(merged.note_events()).to_equal([ana])
+    s.expect(merged.comment_events()).to_equal([ana])
     s
     .expect(merged.problems())
     .to_equal([StoreFailed(store=extra, message="disk error")])
@@ -832,9 +836,9 @@ test "merge_logs resolves a conflict across stores with one problem" {
     id,
     "01jf2m00000000000000000003",
     "01jf2k00000000000000000001",
-    text="A longer note",
+    text="A longer comment",
   )
-  let of = (store : String, event : @resource.NoteEvent) => {
+  let of = (store : String, event : @resource.CommentEvent) => {
     @resource.MergedLog::of_store(
       @resource.StoreId(store) catch {
         _ => abort("a valid store")
@@ -847,7 +851,7 @@ test "merge_logs resolves a conflict across stores with one problem" {
   let two = @resource.merge_logs(logs.rev())
   @expect.expect_all(s => {
     s.expect(one).to_equal(two)
-    s.expect(one.note_events()).to_equal([early])
+    s.expect(one.comment_events()).to_equal([early])
     s
     .expect(one.events().iter().map(e => e.store().to_text()).collect())
     .to_equal(["beta-local"])
@@ -856,7 +860,7 @@ test "merge_logs resolves a conflict across stores with one problem" {
 }
 
 ///|
-test "select_store follows the store of the first note when it is writable" {
+test "select_store follows the store of the first comment when it is writable" {
   let team = @resource.StoreId("team")
   let archive = @resource.StoreId("archive")
   let workspace = @resource.StoreId::workspace()
@@ -880,7 +884,7 @@ test "select_store follows the store of the first note when it is writable" {
       ),
     ]),
   )
-  let thread = note_id("01jf2m00000000000000000003")
+  let thread = comment_id("01jf2m00000000000000000003")
   @expect.expect_all(s => {
     s.expect(@resource.select_store(registry, in_team, thread~)).to_equal(team)
     s
@@ -1234,11 +1238,11 @@ test "resolve_bindings detaches a missing file with zero, two or partial candida
 ///|
 test "LogRead keeps the largest identifier of a record that the removal of duplicates dropped" {
   let event = "01jf2m00000000000000000001"
-  // One event identifier: the line with the larger note identifier sorts later
+  // One event identifier: the line with the larger comment identifier sorts later
   // and is dropped, and the binding with the larger resource too.
   let kept = comment(event, "01jf2m00000000000000000003", resource_a)
   let dropped = comment(event, "01jf2z00000000000000000003", resource_a)
-  let notes = @resource.read_note_log(
+  let comments = @resource.read_comment_log(
     dropped.to_line() + "\n" + kept.to_line() + "\n",
   )
   let bound = binding(event, resource_a, proposal, "9f3c0a17b2d44e01")
@@ -1248,12 +1252,12 @@ test "LogRead keeps the largest identifier of a record that the removal of dupli
   let bindings = @resource.read_binding_log(
     bound.to_line() + "\n" + larger.to_line() + "\n",
   )
-  let merged = @resource.dedupe_note_events([kept, dropped])
+  let merged = @resource.dedupe_comment_events([kept, dropped])
   @expect.expect_all(s => {
-    s.expect(notes.events()).to_equal([kept])
+    s.expect(comments.events()).to_equal([kept])
     s
-    .expect(notes.largest_id())
-    .to_equal(Some(note_id("01jf2z00000000000000000003").ulid()))
+    .expect(comments.largest_id())
+    .to_equal(Some(comment_id("01jf2z00000000000000000003").ulid()))
     s.expect(bindings.events()).to_equal([bound])
     s
     .expect(bindings.largest_id())
@@ -1261,8 +1265,8 @@ test "LogRead keeps the largest identifier of a record that the removal of dupli
     s.expect(merged.events()).to_equal([kept])
     s
     .expect(merged.largest_id())
-    .to_equal(Some(note_id("01jf2z00000000000000000003").ulid()))
-    s.expect(@resource.read_note_log("").largest_id()).to_equal(None)
+    .to_equal(Some(comment_id("01jf2z00000000000000000003").ulid()))
+    s.expect(@resource.read_comment_log("").largest_id()).to_equal(None)
   })
 }
 
@@ -1274,7 +1278,9 @@ test "LogRead keeps the largest identifier of a valid last line without a line f
   let last = comment(
     "01jf2z00000000000000000001", "01jf2z00000000000000000002", resource_a,
   )
-  let notes = @resource.read_note_log(first.to_line() + "\n" + last.to_line())
+  let comments = @resource.read_comment_log(
+    first.to_line() + "\n" + last.to_line(),
+  )
   let bound = binding(
     "01jf2m00000000000000000001", resource_a, proposal, "9f3c0a17b2d44e01",
   )
@@ -1285,10 +1291,10 @@ test "LogRead keeps the largest identifier of a valid last line without a line f
     bound.to_line() + "\n" + later.to_line(),
   )
   @expect.expect_all(s => {
-    s.expect(notes.events()).to_equal([first])
+    s.expect(comments.events()).to_equal([first])
     s
-    .expect(notes.largest_id())
-    .to_equal(Some(note_id("01jf2z00000000000000000002").ulid()))
+    .expect(comments.largest_id())
+    .to_equal(Some(comment_id("01jf2z00000000000000000002").ulid()))
     s.expect(bindings.events()).to_equal([bound])
     s
     .expect(bindings.largest_id())
@@ -1568,11 +1574,11 @@ test "pending_bindings lists the bound resources that moved or changed" {
 }
 
 ///|
-/// The statements that the JSON-LD reader gives for the `note` value, with each
+/// The statements that the JSON-LD reader gives for the `comment` value, with each
 /// blank node changed to the IRI of its node.
-fn jsonld_quads(note : @resource.Note) -> Array[@rdf.Quad] raise {
+fn jsonld_quads(comment : @resource.Comment) -> Array[@rdf.Quad] raise {
   let parsed = @rdf.parse_jsonld_full(
-    @resource.note_json(note).stringify(),
+    @resource.comment_json(comment).stringify(),
     DefaultGraph,
     None,
     @rdf.ContextDocuments::empty(),
@@ -1603,7 +1609,9 @@ fn jsonld_quads(note : @resource.Note) -> Array[@rdf.Quad] raise {
   }
   let rename = (blank : @rdf.BlankNodeId) => {
     @rdf.Iri(
-      note.id().to_text() + "#" + names.get(blank.as_str()).unwrap_or("unknown"),
+      comment.id().to_text() +
+      "#" +
+      names.get(blank.as_str()).unwrap_or("unknown"),
     ) catch {
       _ => abort("a valid IRI")
     }
@@ -1633,14 +1641,14 @@ fn sorted_quads(quads : ArrayView[@rdf.Quad]) -> Array[@rdf.Quad] {
 }
 
 ///|
-test "note_dataset agrees with the JSON-LD form and has no blank node" {
-  let range_note = @resource.Note(
-    id=note_id("01jf2m00000000000000000003"),
+test "comment_dataset agrees with the JSON-LD form and has no blank node" {
+  let range_comment = @resource.Comment(
+    id=comment_id("01jf2m00000000000000000003"),
     target=OnRange(source=res(resource_a), selectors=range_selectors()),
     body=body("Is this floor too strict?"),
   )
-  let start_note = @resource.Note(
-    id=note_id("01jf2m00000000000000000004"),
+  let start_comment = @resource.Comment(
+    id=comment_id("01jf2m00000000000000000004"),
     target=OnRange(
       source=res(resource_a),
       selectors=@text.select(
@@ -1650,9 +1658,9 @@ test "note_dataset agrees with the JSON-LD form and has no blank node" {
     ),
     body=body("Start"),
   )
-  let reply_note = @resource.Note(
-    id=note_id("01jf2m00000000000000000005"),
-    target=OnNote(note_id("01jf2m00000000000000000003")),
+  let reply_comment = @resource.Comment(
+    id=comment_id("01jf2m00000000000000000005"),
+    target=OnComment(comment_id("01jf2m00000000000000000003")),
     body=body("Reply"),
   )
   let has_blank = (dataset : @rdf.Dataset) => {
@@ -1663,12 +1671,12 @@ test "note_dataset agrees with the JSON-LD form and has no blank node" {
     })
   }
   @expect.expect_all(s => {
-    for note in [range_note, start_note, reply_note] {
-      let projected = @resource.note_dataset(note)
+    for comment in [range_comment, start_comment, reply_comment] {
+      let projected = @resource.comment_dataset(comment)
       s.expect(has_blank(projected)).to_equal(false)
       s
       .expect(sorted_quads(projected.quads().iter().collect()))
-      .to_equal(sorted_quads(jsonld_quads(note)))
+      .to_equal(sorted_quads(jsonld_quads(comment)))
     }
   })
 }

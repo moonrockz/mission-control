@@ -11,9 +11,9 @@ let oa : String = "http://www.w3.org/ns/oa#"
 ///|
 fn jsonld_dataset(
   envelope : @resource.Envelope,
-  note : @resource.Note,
+  comment : @resource.Comment,
 ) -> @rdf.Dataset raise {
-  guard @resource.note_json(note) is Object(fields) else {
+  guard @resource.comment_json(comment) is Object(fields) else {
     fail("expected a Web Annotation object")
   }
   fields["creator"] = Json::string(envelope.by().to_text())
@@ -50,7 +50,7 @@ fn jsonld_dataset(
   }
   let rename = (blank : @rdf.BlankNodeId) => {
     let fragment = fragments.get(blank).unwrap_or("unexpected-node")
-    iri(note.id().to_text() + "#" + fragment)
+    iri(comment.id().to_text() + "#" + fragment)
   }
   @rdf.Dataset(
     parsed
@@ -78,17 +78,17 @@ fn jsonld_dataset(
 
 ///|
 fn check_projection(
-  event : @resource.NoteEvent,
+  event : @resource.CommentEvent,
   selectors? : @text.RangeSelectors,
 ) -> Unit raise {
-  guard event is NoteAdded(envelope, note) else {
-    fail("expected a note event")
+  guard event is CommentAdded(envelope, comment) else {
+    fail("expected a comment event")
   }
   let projected = @resource.to_dataset(event)
-  let expected = jsonld_dataset(envelope, note)
+  let expected = jsonld_dataset(envelope, comment)
   let creator = iri("http://purl.org/dc/terms/creator")
   let subjects = projected.quads()
-  let note_subject : @rdf.Subject = IriSubject(iri(note.id().to_text()))
+  let comment_subject : @rdf.Subject = IriSubject(iri(comment.id().to_text()))
   let actor : @rdf.ObjectTerm = IriObject(iri(envelope.by().to_text()))
   @expect.expect_all(s => {
     s.expect(projected).to_equal(expected)
@@ -107,10 +107,10 @@ fn check_projection(
       .map(quad => (quad.subject(), quad.object()))
       .collect(),
     )
-    .to_equal([(note_subject, actor)])
+    .to_equal([(comment_subject, actor)])
     if selectors is Some(selectors) {
       let target : @rdf.Subject = IriSubject(
-        iri(note.id().to_text() + "#target"),
+        iri(comment.id().to_text() + "#target"),
       )
       let kind : @rdf.ObjectTerm = IriObject(iri(oa + "SpecificResource"))
       s
@@ -121,7 +121,7 @@ fn check_projection(
       )
       .to_equal(true)
       let quote : @rdf.Subject = IriSubject(
-        iri(note.id().to_text() + "#selector-1"),
+        iri(comment.id().to_text() + "#selector-1"),
       )
       for
         (name, value) in [
@@ -145,7 +145,7 @@ fn check_projection(
 }
 
 ///|
-test "law: note projection matches JSON-LD and represents the actor as an IRI" {
+test "law: comment projection matches JSON-LD and represents the actor as an IRI" {
   @expect.for_all(
     (seed : (UInt32, UInt32)) => {
       let resource = resource_id(seed.0, 0)
@@ -169,15 +169,17 @@ test "law: note projection matches JSON-LD and represents the actor as an IRI" {
           @text.RangeSelectors(quote=selected.quote())
         }
         check_projection(
-          note_event(seed.0, i, OnRange(source=resource, selectors~)),
+          comment_event(seed.0, i, OnRange(source=resource, selectors~)),
           selectors~,
         )
       }
-      check_projection(note_event(seed.0, 4, OnResource(resource)))
-      check_projection(note_event(seed.0, 5, OnNote(note_id(seed.0, 4))))
-      let state = @resource.NoteEvent::ThreadStateSet(
+      check_projection(comment_event(seed.0, 4, OnResource(resource)))
+      check_projection(
+        comment_event(seed.0, 5, OnComment(comment_id(seed.0, 4))),
+      )
+      let state = @resource.CommentEvent::ThreadStateSet(
         envelope(seed.0, 6),
-        thread=note_id(seed.0, 4),
+        thread=comment_id(seed.0, 4),
         state=Resolved,
       )
       @expect.expect(@resource.to_dataset(state)).to_equal(

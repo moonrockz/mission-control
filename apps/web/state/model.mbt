@@ -527,6 +527,9 @@ pub struct Model {
   nav_slot_active : DockPanelRole?
   inspector_slot_active : DockPanelRole?
   secondary_slot_active : DockPanelRole?
+  /// The selected panel of the inspector for each perspective, by panel id.
+  /// It is in memory only. A missing id selects the first panel.
+  inspector_panel_ids : ReadOnlyArray[(Perspective, String)]
   /// Active center-stage surface on the Main Canvas (`PerspectiveSurface` or `ConfigEditorSurface`).
   main_surface : MainCanvasSurface
   /// The choice of the user for the project header. A missing folder shows it expanded.
@@ -562,7 +565,7 @@ pub struct Model {
   kb_query : String
   /// Selected document in Knowledge Base.
   kb_doc : KbDocId
-  /// Reading mode in Knowledge Base (`KbPreview` or `KbSource`).
+  /// Reading mode in Knowledge Base (`KbStructured`, `KbPreview` or `KbSource`).
   kb_read_mode : KbReadMode
   /// Persisted color scheme.
   color_scheme : ColorScheme
@@ -613,9 +616,9 @@ pub struct Model {
   sidebar_hover : SidebarHoverPopover?
   /// Monotonic correlation ID for in-flight workspace lifecycle dialog RPCs.
   next_mutation_id : Int64
-  /// The notes of the workspaces, the text of the open document and the
-  /// drafts of notes.
-  notes : NotesState
+  /// The comments of the workspaces, the text of the open document and the
+  /// drafts of comments.
+  comments : CommentsState
 }
 
 ///|
@@ -706,6 +709,7 @@ pub fn Model::Model(
     nav_slot_active: None,
     inspector_slot_active: None,
     secondary_slot_active: None,
+    inspector_panel_ids: [],
     main_surface: PerspectiveSurface,
     project_header,
     window,
@@ -724,7 +728,7 @@ pub fn Model::Model(
     kb_source: AllKbSources,
     kb_query: "",
     kb_doc: KbPciRunbook,
-    kb_read_mode: KbPreview,
+    kb_read_mode: KbStructured,
     color_scheme,
     appearance,
     word_wrap,
@@ -749,7 +753,7 @@ pub fn Model::Model(
     diagnostics: DiagnosticsState::initial(),
     sidebar_hover: None,
     next_mutation_id: 1L,
-    notes: NotesState::initial(),
+    comments: CommentsState::initial(),
   }
 }
 
@@ -1082,7 +1086,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     knowledge: self.knowledge.filter(pair => !(pair.1 is Loading)),
     sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
     diagnostics: self.diagnostics.clear_in_flight(),
-    notes: self.notes.clear_in_flight(),
+    comments: self.comments.clear_in_flight(),
   }
 }
 
@@ -1740,6 +1744,8 @@ pub(all) enum Msg {
   InspectorResized(InspectorWidth)
   /// Switches the active panel tab inside a shared dock slot.
   DockSlotTabChosen(@app.DockSlot, DockPanelRole)
+  /// Selects a panel of the inspector, by its id, in the slot of the inspector.
+  InspectorPanelChosen(@app.DockSlot, String)
   /// User selected a target save scope (`LocalProject`, `User`, or `Global`) in Settings.
   UiConfigScopeChosen(@app.UiConfigScope)
   /// User requested saving the current navigation panel placement to the selected scope.
@@ -1873,20 +1879,20 @@ pub(all) enum Msg {
   SidebarHoverShown(SidebarHoverPopover)
   /// Dismisses the floating primary sidebar card detail popover.
   SidebarHoverCleared
-  /// The server returned the notes of one workspace (`list_workspace_notes`).
-  NotesListed(@app.WorkspaceId, @app.WorkspaceNotes)
-  /// Loading the notes of one workspace failed.
-  NotesFailed(@app.WorkspaceId, String)
-  /// The server did a notes command that writes, and returned the notes.
-  NotesWritten(@app.WorkspaceId, NoteWrite, @app.WorkspaceNotes)
-  /// The server refused a notes command that writes.
-  NoteWriteFailed(@app.WorkspaceId, String)
+  /// The server returned the comments of one workspace (`list_workspace_comments`).
+  CommentsListed(@app.WorkspaceId, @app.WorkspaceComments)
+  /// Loading the comments of one workspace failed.
+  CommentsFailed(@app.WorkspaceId, String)
+  /// The server did a comments command that writes, and returned the comments.
+  CommentsWritten(@app.WorkspaceId, CommentWrite, @app.WorkspaceComments)
+  /// The server refused a comments command that writes.
+  CommentWriteFailed(@app.WorkspaceId, CommentWrite, String)
   /// The server returned the text of a document (`read_document_text`).
-  DocumentTextRead(NoteDocKey, @app.DocumentText)
+  DocumentTextRead(CommentDocKey, @app.DocumentText)
   /// The server refused `read_document_text` for a document.
-  DocumentTextFailed(NoteDocKey, String)
-  /// The person did something with the notes.
-  NoteActionTaken(@ui.NoteAction)
+  DocumentTextFailed(CommentDocKey, String)
+  /// The person did something with the comments.
+  CommentActionTaken(@ui.CommentAction)
   /// The browser read the selection of the Source view.
   SourceSelectionRead(@ui.SourceSelectionPoints?)
   /// Opens a Knowledge Base document in the Knowledge Base reader, also from
@@ -1926,11 +1932,12 @@ pub(all) enum ServerCall {
   SaveUiConfig(@app.SaveUiConfigRequest)
   ReadConfigFiles(@app.ListConfigFilesRequest)
   SaveConfigFile(@app.SaveConfigFileRequest)
-  ReadWorkspaceNotes(@app.WorkspaceRef)
+  ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
-  AddNote(@app.AddNote)
+  AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
+  ConvertNotesLog(@app.WorkspaceRef)
   Stop
 }
 
@@ -2215,13 +2222,13 @@ fn Model::ensure_sources(
     force~,
   )
   effects.append(ui_effects)
-  let (after_notes, notes_effects) = after_ui.ensure_notes(
+  let (after_comments, comments_effects) = after_ui.ensure_comments(
     project_id,
     workspace_id,
     force~,
   )
-  effects.append(notes_effects)
-  (after_notes, effects)
+  effects.append(comments_effects)
+  (after_comments, effects)
 }
 
 ///|
@@ -4202,10 +4209,10 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     IntentListed(workspace, intent) => {
       let next = model.with_intent_load(workspace, Ready(intent))
-      let notes = next.notes.without_texts((key, _) => {
+      let comments = next.comments.without_texts((key, _) => {
         key.workspace == workspace
       })
-      ({ ..next, notes, }, [])
+      ({ ..next, comments, }, [])
     }
     IntentFailed(workspace, message) =>
       if model.connection is Connected {
@@ -4369,10 +4376,10 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, selected_live_dict_graph: graph_id, }, [])
     KnowledgeListed(workspace, kb) => {
       let next = model.with_knowledge_load(workspace, Ready(kb))
-      let notes = next.notes.without_texts((key, _) => {
+      let comments = next.comments.without_texts((key, _) => {
         key.workspace == workspace
       })
-      ({ ..next, notes, }, [])
+      ({ ..next, comments, }, [])
     }
     KnowledgeFailed(workspace, message) =>
       if model.connection is Connected {
@@ -4447,25 +4454,35 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, selected_live_kb_type: concept_type, }, [])
     KbSurfaceChosen(kb_surface) => ({ ..model, kb_surface, }, [])
     LiveKbDocOpened(doc_id) => model.open_kb_document_from_elsewhere(doc_id)
-    NotesListed(workspace, reply) =>
-      ({ ..model, notes: model.notes.with_load(workspace, Ready(reply)), }, [])
-    NotesFailed(workspace, message) =>
+    CommentsListed(workspace, reply) =>
+      (
+        {
+          ..model,
+          comments: model.comments.with_load(workspace, Ready(reply)),
+        },
+        [],
+      )
+    CommentsFailed(workspace, message) =>
       if model.connection is Connected {
         (
-          { ..model, notes: model.notes.with_load(workspace, Failed(message)), },
+          {
+            ..model,
+            comments: model.comments.with_load(workspace, Failed(message)),
+          },
           [],
         )
       } else {
         (model, [])
       }
-    NotesWritten(workspace, write, reply) =>
-      model.take_note_written(workspace, write, reply)
-    NoteWriteFailed(_, message) => model.take_note_write_failed(message)
+    CommentsWritten(workspace, write, reply) =>
+      model.take_comment_written(workspace, write, reply)
+    CommentWriteFailed(_, write, message) =>
+      model.take_comment_write_failed(write, message)
     DocumentTextRead(key, reply) =>
       (
         {
           ..model,
-          notes: model.notes.with_text(
+          comments: model.comments.with_text(
             key,
             // The server already made the text of the document: a second
             // change would turn its `CR LF` into `LF` and move the offsets.
@@ -4477,13 +4494,16 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     DocumentTextFailed(key, message) =>
       if model.connection is Connected {
         (
-          { ..model, notes: model.notes.with_text(key, TextRefused(message)), },
+          {
+            ..model,
+            comments: model.comments.with_text(key, TextRefused(message)),
+          },
           [],
         )
       } else {
         (model, [])
       }
-    NoteActionTaken(action) => model.take_note_action(action)
+    CommentActionTaken(action) => model.take_comment_action(action)
     SourceSelectionRead(points) => model.take_source_selection(points)
     LiveKbDocSelected(doc_id) => {
       let mut next_bundle = model.selected_live_kb_bundle
@@ -4951,8 +4971,15 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
       ({ ..model, plan_intents_layout, plan_intents_panel_cols, }, [])
     }
-    ReadModeChosen(read_mode) =>
+    ReadModeChosen(read_mode) => {
+      // The new mode does not draw the composer of the old one (UI-3).
+      let model = if read_mode == model.read_mode {
+        model
+      } else {
+        model.with_composer_closed()
+      }
       ({ ..model, read_mode, review_surface: ReviewReader, }, [])
+    }
     ReviewDocChosen(review_doc) => {
       let target : NavTarget = { ..model.nav_target(), review_doc, }
       let history = model.history.push(target)
@@ -5085,7 +5112,14 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         ({ ..model, kb_doc, kb_source: AllKbSources, kb_query: "", }, [])
       }
     }
-    KbReadModeChosen(kb_read_mode) => ({ ..model, kb_read_mode, }, [])
+    KbReadModeChosen(kb_read_mode) => {
+      let model = if kb_read_mode == model.kb_read_mode {
+        model
+      } else {
+        model.with_composer_closed()
+      }
+      ({ ..model, kb_read_mode, }, [])
+    }
     ToggleDocRead(doc_id) =>
       (model.update_active_mockup(ws => ws.toggle_doc_read(doc_id)), [])
     ReviewTabChosen(review_tab) =>
@@ -5318,6 +5352,13 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     DockSlotTabChosen(slot, role) =>
       (model.with_slot_active_role(slot, role), [])
+    InspectorPanelChosen(slot, id) =>
+      (
+        model
+        .with_slot_active_role(slot, InspectorRole)
+        .with_inspector_panel_id(id),
+        [],
+      )
     MainSurfaceClosed =>
       ({ ..model, main_surface: PerspectiveSurface, }, [KeepFocus])
     SecondarySidebarSet(secondary_sidebar) => {
@@ -6198,6 +6239,44 @@ fn Model::with_slot_active_role(
     Navigation => { ..self, nav_slot_active: Some(role), }
     Inspector => { ..self, inspector_slot_active: Some(role), }
     Secondary => { ..self, secondary_slot_active: Some(role), }
+  }
+}
+
+///|
+/// The id of the selected panel of the inspector in the active perspective, if
+/// the user chose one.
+pub fn Model::inspector_panel_id(self : Model) -> String? {
+  self.inspector_panel_ids
+  .iter()
+  .find_first(pair => pair.0 == self.perspective)
+  .map(pair => pair.1)
+}
+
+///|
+/// Selects the panel `id` of the inspector in the active perspective.
+fn Model::with_inspector_panel_id(self : Model, id : String) -> Model {
+  let others : Array[(Perspective, String)] = self.inspector_panel_ids
+    .iter()
+    .filter(pair => pair.0 != self.perspective)
+    .collect()
+  others.push((self.perspective, id))
+  { ..self, inspector_panel_ids: ReadOnlyArray::from_array(others), }
+}
+
+///|
+/// The panel of the inspector to show: the selected panel of the active
+/// perspective, or the first panel when no panel has that id.
+pub fn Model::selected_inspector_panel(
+  self : Model,
+  panels : ReadOnlyArray[@ui.DockPanel],
+) -> @ui.DockPanel? {
+  match self.inspector_panel_id() {
+    Some(id) =>
+      match panels.iter().find_first(panel => panel.id == id) {
+        Some(panel) => Some(panel)
+        None => panels.get(0)
+      }
+    None => panels.get(0)
   }
 }
 

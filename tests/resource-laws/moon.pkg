@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/json",
   "moonrockz/expect",
   "moonrockz/rdf",
   "moonrockz/resource",

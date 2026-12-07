@@ -301,6 +301,7 @@ fn live_main_specs_review(
         )
         let before_cards = review_md_section_cards(
           before_reqs,
+          rendered=doc.source_lines,
           "mc-live-spec-pre-\{spec_doc_key}",
           model,
           emit,
@@ -308,6 +309,7 @@ fn live_main_specs_review(
         )
         let after_cards = review_md_section_cards(
           after_reqs,
+          rendered=doc.source_lines,
           "mc-live-spec-post-\{spec_doc_key}",
           model,
           emit,
@@ -315,7 +317,11 @@ fn live_main_specs_review(
         )
         @html.div(class="mc-spec-sheet", [
           @html.fragment(before_cards),
-          render_structured_spec_requirements(doc.requirements, is_delta=false),
+          render_structured_spec_requirements(
+            doc.requirements,
+            is_delta=false,
+            card_comments?=review_card_comments(model, emit),
+          ),
           @html.fragment(after_cards),
         ])
       } else {
@@ -422,7 +428,6 @@ fn live_main_specs_review(
           ],
         ),
         render_ears_pattern_breakdown(doc.requirements),
-        notes_section_view(model, emit),
       ]),
     ],
   }
@@ -474,7 +479,11 @@ fn live_main_specs_review(
       doc_body,
     ],
   )
-  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
+  {
+    navigation: Some(navigation),
+    canvas,
+    inspector: with_comments_panel(model, emit, inspector),
+  }
 }
 
 ///|
@@ -800,6 +809,7 @@ pub fn live_view(
         )
         let before_cards = review_md_section_cards(
           before_reqs,
+          rendered=doc.source_lines,
           "mc-live-review-pre-\{review_doc_key}",
           model,
           emit,
@@ -807,6 +817,7 @@ pub fn live_view(
         )
         let after_cards = review_md_section_cards(
           after_reqs,
+          rendered=doc.source_lines,
           "mc-live-review-post-\{review_doc_key}",
           model,
           emit,
@@ -814,7 +825,11 @@ pub fn live_view(
         )
         @html.div(class="mc-spec-sheet", [
           @html.fragment(before_cards),
-          render_structured_spec_requirements(doc.requirements, is_delta=true),
+          render_structured_spec_requirements(
+            doc.requirements,
+            is_delta=true,
+            card_comments?=review_card_comments(model, emit),
+          ),
           @html.fragment(after_cards),
         ])
       } else if !doc.tasks.is_empty() {
@@ -1033,7 +1048,6 @@ pub fn live_view(
         } else {
           @html.nothing
         },
-        notes_section_view(model, emit),
       ]),
     ],
   }
@@ -1085,5 +1099,9 @@ pub fn live_view(
       doc_body,
     ],
   )
-  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
+  {
+    navigation: Some(navigation),
+    canvas,
+    inspector: with_comments_panel(model, emit, inspector),
+  }
 }

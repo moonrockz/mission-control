@@ -1,4 +1,4 @@
-// The pure rules of the notes of a workspace that the server applies: the
+// The pure rules of the comments of a workspace that the server applies: the
 // relocator of the archive of an OpenSpec change, the line of
 // `.mission-control/.gitattributes` for the logs, and the actor of an event
 // from the Git identity of the workspace.
@@ -165,8 +165,8 @@ pub fn with_jsonl_attributes(text : String) -> String? {
 /// The actor is `human:local` when the workspace is not in a Git work tree,
 /// when the value is absent, or when `human:<email>` is not a valid
 /// `@resource.Actor`. Git accepts each text as `user.email`, such as
-/// `Ana <ana@example.org>`, so a value that is not valid does not stop a note.
-pub fn notes_actor(root : FolderPath) -> Inquiry[@resource.Actor] {
+/// `Ana <ana@example.org>`, so a value that is not valid does not stop a comment.
+pub fn comments_actor(root : FolderPath) -> Inquiry[@resource.Actor] {
   let fallback = @resource.Actor::local_human()
   let inside : ToolCall = {
     program: ToolName::git(),

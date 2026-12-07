@@ -76,16 +76,20 @@ fn review_md_preview(
     on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
     on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
     diagram_host~,
+    marks?=review_prose_marks(model, emit, lines),
   )
 }
 
 ///|
+/// The section cards of `sections`, which come from the lines `rendered` of the
+/// open document.
 fn review_md_section_cards(
   sections : ReadOnlyArray[MdSection],
   id_prefix : String,
   model : Model,
   emit : @cmd.Emit[Msg],
   diagram_host : @diagrams.DiagramHost,
+  rendered~ : ReadOnlyArray[String],
 ) -> Array[@html.Html] {
   @ui.render_md_section_cards(
     sections,
@@ -98,6 +102,8 @@ fn review_md_section_cards(
     on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
     on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
     diagram_host~,
+    card_comments?=review_card_comments(model, emit),
+    marks?=review_prose_marks(model, emit, rendered),
   )
 }
 
@@ -120,13 +126,15 @@ fn review_md_structured(
     on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
     on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
     diagram_host~,
+    card_comments?=review_card_comments(model, emit),
+    marks?=review_prose_marks(model, emit, lines),
   )
 }
 
 ///|
 /// The Source view of the open document. For a document of the workspace
 /// tree it shows the text of `read_document_text`, with the marks of the
-/// threads and the control that adds a note on the selection. Else it shows
+/// threads and the control that adds a comment on the selection. Else it shows
 /// `lines`, the lines that came with the document, and says when the server
 /// refused the text.
 fn source_view(
@@ -141,7 +149,7 @@ fn source_view(
   fill~ : Bool = false,
 ) -> @html.Html {
   let on_copy = (src, btn_id) => emit(CopyCodeRequested(src, btn_id))
-  let note = (action : @ui.NoteAction) => emit(NoteActionTaken(action))
+  let comment = (action : @ui.CommentAction) => emit(CommentActionTaken(action))
   let plain = () => {
     @ui.source_view(
       @text.document_text(lines),
@@ -154,7 +162,7 @@ fn source_view(
       fill~,
     )
   }
-  match model.source_notes() {
+  match model.source_comments() {
     RangesReady(text, marks, selection) =>
       @ui.source_view(
         text,
@@ -167,10 +175,13 @@ fn source_view(
         fill~,
         root_id=@state.source_view_root_id,
         marks~,
-        on_mark_click=id => note(SourceMarkChosen(id)),
-        on_selection_change=note(SourceSelectionChanged),
+        on_mark_click=id => comment(SourceMarkChosen(id)),
+        on_selection_change=comment(SourceSelectionChanged),
         selection?,
-        on_add_note=range => note(RangeNoteStarted(range)),
+        on_add_comment=range => comment(RangeCommentStarted(range)),
+        composer?=model
+          .range_composer()
+          .map(pair => (pair.0, @ui.inline_composer(pair.1, comment))),
       )
     RangesUnavailable(reason) =>
       @html.fragment([@ui.source_ranges_unavailable_notice(reason), plain()])
@@ -179,12 +190,50 @@ fn source_view(
 }
 
 ///|
-/// The `Notes` section of the open document, or nothing when no document is
-/// open.
-fn notes_section_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
-  match model.notes_section() {
+/// The panels of the inspector: `first`, and the `Comments` panel when a
+/// document is open.
+fn with_comments_panel(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  first : DockPanel,
+) -> ReadOnlyArray[DockPanel] {
+  match model.comments_section() {
     Some(section) =>
-      @ui.notes_section(section, action => emit(NoteActionTaken(action)))
-    None => @html.nothing
+      [
+        first,
+        @ui.comments_dock_panel(section, action => {
+          emit(CommentActionTaken(action))
+        }),
+      ]
+    None => [first]
   }
+}
+
+///|
+/// The add-comment controls of the cards of the open document.
+fn review_card_comments(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @ui.CardComments? {
+  @ui.card_comments(
+    model.card_composer(),
+    enabled=model.open_document_has_comments(),
+    action => emit(CommentActionTaken(action)),
+  )
+}
+
+///|
+/// The highlights and pins of the threads of the open document in a
+/// Structured or Preview view that renders `lines`, or `None` with no marks.
+fn review_prose_marks(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  lines : ReadOnlyArray[String],
+) -> @ui.ProseMarks? {
+  let marks = model.prose_marks(lines)
+  guard !marks.is_empty() else { return None }
+  Some({
+    marks,
+    on_click: id => emit(CommentActionTaken(SourceMarkChosen(id))),
+  })
 }

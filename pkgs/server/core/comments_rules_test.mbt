@@ -126,7 +126,7 @@ test "the OpenSpec relocator moves only files of an active change" {
   for
     path in [
       "docs/guide.md", "openspec/changes/archive/2026-12-06-add-thing/proposal.md",
-      "openspec/specs/notes/spec.md", "openspec/changes/add-thing",
+      "openspec/specs/comments/spec.md", "openspec/changes/add-thing",
     ] {
     assert_eq(
       @resource.Relocator::folders_to_list(relocator, workspace_path(path)),
@@ -168,7 +168,7 @@ test "the attributes of the logs keep each other line" {
 }
 
 ///|
-/// The actor that `notes_actor` gives when Git answers `inside` for the check of
+/// The actor that `comments_actor` gives when Git answers `inside` for the check of
 /// the work tree and `email` for `user.email`.
 fn actor_of(
   inside : @core.ToolAnswer,
@@ -176,7 +176,7 @@ fn actor_of(
 ) -> (String, Array[Array[String]]) raise {
   let root = @core.FolderPath("C:\\work", @core.Platform::Windows)
   let calls : Array[Array[String]] = []
-  let mut step = @core.notes_actor(root)
+  let mut step = @core.comments_actor(root)
   while true {
     match step {
       Done(actor) => return (actor.to_text(), calls)
@@ -187,14 +187,14 @@ fn actor_of(
         calls.push(args)
         step = next_step(if calls.length() == 1 { inside } else { email })
       }
-      _ => fail("notes_actor reads no file")
+      _ => fail("comments_actor reads no file")
     }
   }
   fail("unreachable")
 }
 
 ///|
-test "the actor of a note comes from the Git address of the workspace" {
+test "the actor of a comment comes from the Git address of the workspace" {
   let inside = @core.ToolAnswer::Exited(code=0, stdout="true\n", stderr="")
   let (actor, calls) = actor_of(
     inside,

@@ -56,8 +56,8 @@ codecs powering the live Data Dictionary.
 ### `pkgs/resource` (`moonrockz/resource`)
 
 Pure four-target resources with an identifier that does not come from a path:
-the binding log and the repair of a binding after a move, notes as W3C Web
-Annotations, threads, text range anchoring, and note stores. The package
+the binding log and the repair of a binding after a move, comments as W3C Web
+Annotations, threads, text range anchoring, and comment stores. The package
 `text` has no dependency, so the web UI can use `anchor`.
 
 ### `pkgs/rego` (`moonrockz/rego`)

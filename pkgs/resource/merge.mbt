@@ -1,4 +1,4 @@
-// The registry of note stores, the merge of their logs, and the selection of
+// The registry of comment stores, the merge of their logs, and the selection of
 // the store for a write.
 
 ///|
@@ -17,7 +17,7 @@ pub extend StoreIdError with Eq::{equal, not_equal}
 pub extend StoreIdError with @debug.Debug::{to_repr}
 
 ///|
-/// The identifier of a note store, such as `workspace`, ordered by its text
+/// The identifier of a comment store, such as `workspace`, ordered by its text
 /// in lexicographic order.
 #derive(Eq, Hash, Debug)
 pub struct StoreId {
@@ -76,7 +76,7 @@ pub impl Show for StoreId with fn output(self, logger) {
 }
 
 ///|
-/// A registry of note stores broke a rule.
+/// A registry of comment stores broke a rule.
 #derive(Eq, Debug)
 pub suberror RegistryError {
   /// Two stores have the same identifier.
@@ -94,7 +94,7 @@ pub extend RegistryError with Eq::{equal, not_equal}
 pub extend RegistryError with @debug.Debug::{to_repr}
 
 ///|
-/// The note stores of a workspace: each with a unique identifier and a flag
+/// The comment stores of a workspace: each with a unique identifier and a flag
 /// that tells if it is writable, and the default store, which is writable.
 #derive(Eq, Debug)
 pub struct StoreRegistry {
@@ -163,10 +163,10 @@ pub fn StoreRegistry::is_writable(
 }
 
 ///|
-/// A note event and the store that it comes from.
+/// A comment event and the store that it comes from.
 #derive(Eq, Compare, Hash, Debug)
 pub struct StoredEvent {
-  priv event : NoteEvent
+  priv event : CommentEvent
   priv store : StoreId
 }
 
@@ -184,7 +184,7 @@ pub extend StoredEvent with @debug.Debug::{to_repr}
 
 ///|
 /// The event.
-pub fn StoredEvent::event(self : StoredEvent) -> NoteEvent {
+pub fn StoredEvent::event(self : StoredEvent) -> CommentEvent {
   self.event
 }
 
@@ -223,9 +223,9 @@ pub fn MergedLog::empty() -> MergedLog {
 /// problems of its read.
 pub fn MergedLog::of_store(
   store : StoreId,
-  read : LogRead[NoteEvent],
+  read : LogRead[CommentEvent],
 ) -> MergedLog {
-  let deduped = dedupe_note_events(read.events)
+  let deduped = dedupe_comment_events(read.events)
   {
     events: ReadOnlyArray::from_array(
       deduped.events.iter().map(event => { event, store, }).to_array(),
@@ -252,8 +252,8 @@ pub fn MergedLog::events(self : MergedLog) -> ReadOnlyArray[StoredEvent] {
 }
 
 ///|
-/// The note events, in the order of their identifiers.
-pub fn MergedLog::note_events(self : MergedLog) -> Array[NoteEvent] {
+/// The comment events, in the order of their identifiers.
+pub fn MergedLog::comment_events(self : MergedLog) -> Array[CommentEvent] {
   self.events.iter().map(stored => stored.event).to_array()
 }
 
@@ -336,18 +336,18 @@ pub fn merge_logs(logs : ArrayView[MergedLog]) -> MergedLog {
 ///|
 /// The store for a new event.
 ///
-/// For a reply or a change of the state of a thread, give the first note of
-/// the thread as `thread`: the result is the store of that note when the
+/// For a reply or a change of the state of a thread, give the first comment of
+/// the thread as `thread`: the result is the store of that comment when the
 /// registry says that it is writable. In each other case, the result is the
 /// default store of the registry.
 pub fn select_store(
   registry : StoreRegistry,
   log : MergedLog,
-  thread? : NoteId,
+  thread? : CommentId,
 ) -> StoreId {
   guard thread is Some(thread) else { return registry.default_store }
   for stored in log.events {
-    if stored.event is NoteAdded(_, note) && note.id == thread {
+    if stored.event is CommentAdded(_, comment) && comment.id == thread {
       return if registry.is_writable(stored.store) {
         stored.store
       } else {

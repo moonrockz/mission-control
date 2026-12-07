@@ -288,14 +288,16 @@ fn view_with_panel() -> PerspectiveView {
       content: [@html.p("rows of the packet")],
     }),
     canvas: @html.p("canvas of the perspective"),
-    inspector: Some({
-      id: "metadata",
-      icon: Layers,
-      label: "Metadata",
-      title: "Specification Metadata",
-      count: "",
-      content: [@html.p("inspector metadata")],
-    }),
+    inspector: [
+      {
+        id: "metadata",
+        icon: Layers,
+        label: "Metadata",
+        title: "Specification Metadata",
+        count: "",
+        content: [@html.p("inspector metadata")],
+      },
+    ],
   }
 }
 
@@ -386,8 +388,10 @@ test "four-slot dock renders default layout and shared-slot icon tabs cleanly" {
   let shared_html = main_content(shared, emit, perspective_view=pv).render_to_string()
   assert_false(shared_html.contains("mc-dock-inspector"))
   assert_true(shared_html.contains("mc-dock-head tabbed"))
-  assert_true(shared_html.contains("id=\"dock-tab-secondary-inspector\""))
-  assert_true(shared_html.contains("id=\"dock-tab-secondary-project\""))
+  assert_true(
+    shared_html.contains("id=\"dock-tab-secondary-inspector-metadata\""),
+  )
+  assert_true(shared_html.contains("id=\"dock-tab-secondary-project-project\""))
   // Switching tab in Secondary activates Project content.
   let on_proj = apply_msgs(shared, [DockSlotTabChosen(Secondary, ProjectRole)])
   let on_proj_html = main_content(on_proj, emit, perspective_view=pv).render_to_string()
@@ -867,4 +871,115 @@ test "live_available_mounts counts only Available resolved mounts and returns No
     problems: [],
   }
   assert_eq(live_available_mounts(Ready(payload)), Some(1))
+}
+
+///|
+/// A perspective whose inspector has the panels `Metadata` and `Comments`.
+fn view_with_two_inspector_panels() -> PerspectiveView {
+  let base = view_with_panel()
+  let panels : Array[@ui.DockPanel] = base.inspector.iter().collect()
+  panels.push({
+    id: "comments",
+    icon: Layers,
+    label: "Comments",
+    title: "Comments",
+    count: "2",
+    content: [@html.p("inspector comments")],
+  })
+  { ..base, inspector: ReadOnlyArray::from_array(panels), }
+}
+
+///|
+/// The text of the `aside` of the dock slot `slot`, or "" when the slot is not
+/// shown.
+fn dock_slot_html(html : String, slot : String) -> String {
+  guard html.find("data-dock-slot=\"\{slot}\"") is Some(start) else {
+    return ""
+  }
+  let rest = html[start:].to_owned()
+  match rest.find("</aside>") {
+    Some(end) => rest[:end].to_owned()
+    None => rest
+  }
+}
+
+///|
+test "the inspector slot has one tab for each panel of the inspector" {
+  let p2 = make_project(2, "/work/docs")
+  let base = apply_msgs(connected_model(), [HashChanged(ProjectRoute(p2.id))])
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let one = dock_slot_html(
+    main_content(base, emit, perspective_view=view_with_panel()).render_to_string(),
+    "inspector",
+  )
+  let pv = view_with_two_inspector_panels()
+  let two = dock_slot_html(
+    main_content(base, emit, perspective_view=pv).render_to_string(),
+    "inspector",
+  )
+  let chosen = apply_msgs(base, [InspectorPanelChosen(Inspector, "comments")])
+  let on_comments = dock_slot_html(
+    main_content(chosen, emit, perspective_view=pv).render_to_string(),
+    "inspector",
+  )
+  let gone = apply_msgs(base, [InspectorPanelChosen(Inspector, "gone")])
+  let fallback = dock_slot_html(
+    main_content(gone, emit, perspective_view=pv).render_to_string(),
+    "inspector",
+  )
+  // One panel has the header of a single panel and no tabs.
+  assert_true(one.contains("mc-dock-head single"))
+  assert_false(one.contains("mc-side-tab"))
+  // Two panels have a tab each, and the first one is shown.
+  assert_true(two.contains("mc-dock-head tabbed"))
+  assert_true(two.contains("id=\"dock-tab-inspector-inspector-metadata\""))
+  assert_true(two.contains("id=\"dock-tab-inspector-inspector-comments\""))
+  assert_true(two.contains("inspector metadata"))
+  assert_false(two.contains("inspector comments"))
+  assert_true(two.contains("data-panel-id=\"metadata\""))
+  // The chosen panel is shown.
+  assert_true(on_comments.contains("inspector comments"))
+  assert_false(on_comments.contains("inspector metadata"))
+  assert_true(on_comments.contains("data-panel-id=\"comments\""))
+  // A chosen id that the view does not have shows the first panel.
+  assert_true(fallback.contains("inspector metadata"))
+}
+
+///|
+test "a slot shared with Project has a tab for each panel of the inspector" {
+  let p2 = make_project(2, "/work/docs")
+  let shared = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p2.id)),
+    SecondarySidebarSet(SecondaryShown),
+    PanelDockSlotChosen(InspectorRole, Secondary),
+  ])
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let pv = view_with_two_inspector_panels()
+  let render = model => {
+    dock_slot_html(
+      main_content(model, emit, perspective_view=pv).render_to_string(),
+      "secondary",
+    )
+  }
+  let on_project = apply_msgs(shared, [
+    DockSlotTabChosen(Secondary, ProjectRole),
+  ])
+  let on_comments = apply_msgs(on_project, [
+    InspectorPanelChosen(Secondary, "comments"),
+  ])
+  let project_html = render(on_project)
+  let comments_html = render(on_comments)
+  assert_true(
+    project_html.contains("id=\"dock-tab-secondary-inspector-metadata\""),
+  )
+  assert_true(
+    project_html.contains("id=\"dock-tab-secondary-inspector-comments\""),
+  )
+  assert_true(
+    project_html.contains("id=\"dock-tab-secondary-project-project\""),
+  )
+  assert_true(project_html.contains("/work/docs"))
+  assert_false(project_html.contains("inspector comments"))
+  assert_true(comments_html.contains("inspector comments"))
+  assert_false(comments_html.contains("/work/docs"))
 }
