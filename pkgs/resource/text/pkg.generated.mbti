@@ -1,0 +1,200 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/resource/text"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn anchor(DocumentText, RangeSelectors) -> Anchor
+
+pub fn document_text(String) -> DocumentText
+
+pub fn fingerprint(DocumentText) -> Fingerprint
+
+pub let fnv1a64_algorithm : String
+
+pub let max_context_code_points : Int32
+
+pub let max_exact_code_points : Int32
+
+pub fn select(DocumentText, TextRange) -> RangeSelectors raise SelectError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror FingerprintError {
+  InvalidFingerprint(input~ : String, rule~ : FingerprintRule)
+}
+pub fn FingerprintError::equal(Self, Self) -> Bool
+pub fn FingerprintError::not_equal(Self, Self) -> Bool
+pub fn FingerprintError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror QuoteError {
+  InvalidQuote(part~ : QuotePart, rule~ : QuoteRule)
+}
+pub fn QuoteError::equal(Self, Self) -> Bool
+pub fn QuoteError::not_equal(Self, Self) -> Bool
+pub fn QuoteError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror RangeError {
+  InvalidRange(start~ : Int32, end~ : Int32, rule~ : RangeRule)
+}
+pub fn RangeError::equal(Self, Self) -> Bool
+pub fn RangeError::not_equal(Self, Self) -> Bool
+pub fn RangeError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror SelectError {
+  CannotSelect(range~ : TextRange, rule~ : SelectRule)
+}
+pub fn SelectError::equal(Self, Self) -> Bool
+pub fn SelectError::not_equal(Self, Self) -> Bool
+pub fn SelectError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Anchor {
+  Anchored(TextRange)
+  Orphaned
+}
+pub fn Anchor::equal(Self, Self) -> Bool
+pub fn Anchor::not_equal(Self, Self) -> Bool
+pub fn Anchor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DocumentText {
+  // private fields
+}
+pub fn DocumentText::as_str(Self) -> String
+pub fn DocumentText::code_point_offset(Self, Int32) -> Int32 raise RangeError
+pub fn DocumentText::equal(Self, Self) -> Bool
+pub fn DocumentText::length(Self) -> Int32
+pub fn DocumentText::line_column_of(Self, Int32) -> LineColumn raise RangeError
+pub fn DocumentText::lines(Self) -> Array[String]
+pub fn DocumentText::not_equal(Self, Self) -> Bool
+pub fn DocumentText::of_document_text(String) -> Self
+pub fn DocumentText::position_of(Self, line~ : Int32, utf16_column~ : Int32) -> Int32 raise RangeError
+pub fn DocumentText::slice(Self, TextRange) -> String raise RangeError
+pub fn DocumentText::to_repr(Self) -> @debug.Repr
+pub fn DocumentText::utf16_offset(Self, Int32) -> Int32 raise RangeError
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Fingerprint {
+  // private fields
+}
+pub fn Fingerprint::Fingerprint(String) -> Self raise FingerprintError
+pub fn Fingerprint::as_str(Self) -> String
+pub fn Fingerprint::compare(Self, Self) -> Int32
+pub fn Fingerprint::equal(Self, Self) -> Bool
+pub fn Fingerprint::hash_combine(Self, Hasher) -> Unit
+pub fn Fingerprint::not_equal(Self, Self) -> Bool
+pub fn Fingerprint::to_repr(Self) -> @debug.Repr
+pub impl Show for Fingerprint
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FingerprintRule {
+  MissingSeparator
+  InvalidAlgorithm
+  InvalidDigest
+  WrongDigestLength
+}
+pub fn FingerprintRule::equal(Self, Self) -> Bool
+pub fn FingerprintRule::not_equal(Self, Self) -> Bool
+pub fn FingerprintRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LineColumn {
+  line : Int32
+  utf16_column : Int32
+}
+pub fn LineColumn::equal(Self, Self) -> Bool
+pub fn LineColumn::not_equal(Self, Self) -> Bool
+pub fn LineColumn::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QuotePart {
+  Exact
+  Prefix
+  Suffix
+}
+pub fn QuotePart::equal(Self, Self) -> Bool
+pub fn QuotePart::not_equal(Self, Self) -> Bool
+pub fn QuotePart::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QuoteRule {
+  EmptyExact
+  TooLong
+  LoneSurrogate
+}
+pub fn QuoteRule::equal(Self, Self) -> Bool
+pub fn QuoteRule::not_equal(Self, Self) -> Bool
+pub fn QuoteRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RangeRule {
+  NegativeStart
+  EndBeforeStart
+  OutsideText
+  InsideSurrogatePair
+}
+pub fn RangeRule::equal(Self, Self) -> Bool
+pub fn RangeRule::not_equal(Self, Self) -> Bool
+pub fn RangeRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RangeSelectors {
+  // private fields
+}
+pub fn RangeSelectors::RangeSelectors(quote~ : TextQuote, position? : TextRange) -> Self
+pub fn RangeSelectors::compare(Self, Self) -> Int32
+pub fn RangeSelectors::equal(Self, Self) -> Bool
+pub fn RangeSelectors::hash_combine(Self, Hasher) -> Unit
+pub fn RangeSelectors::not_equal(Self, Self) -> Bool
+pub fn RangeSelectors::position(Self) -> TextRange?
+pub fn RangeSelectors::quote(Self) -> TextQuote
+pub fn RangeSelectors::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SelectRule {
+  EmptyRange
+  RangeTooLong
+  OutsideText
+}
+pub fn SelectRule::equal(Self, Self) -> Bool
+pub fn SelectRule::not_equal(Self, Self) -> Bool
+pub fn SelectRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TextQuote {
+  // private fields
+}
+pub fn TextQuote::TextQuote(exact~ : String, prefix? : String, suffix? : String) -> Self raise QuoteError
+pub fn TextQuote::compare(Self, Self) -> Int32
+pub fn TextQuote::equal(Self, Self) -> Bool
+pub fn TextQuote::exact(Self) -> String
+pub fn TextQuote::hash_combine(Self, Hasher) -> Unit
+pub fn TextQuote::not_equal(Self, Self) -> Bool
+pub fn TextQuote::prefix(Self) -> String
+pub fn TextQuote::suffix(Self) -> String
+pub fn TextQuote::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TextRange {
+  // private fields
+}
+pub fn TextRange::TextRange(start~ : Int32, end~ : Int32) -> Self raise RangeError
+pub fn TextRange::compare(Self, Self) -> Int32
+pub fn TextRange::end(Self) -> Int32
+pub fn TextRange::equal(Self, Self) -> Bool
+pub fn TextRange::hash_combine(Self, Hasher) -> Unit
+pub fn TextRange::length(Self) -> Int32
+pub fn TextRange::not_equal(Self, Self) -> Bool
+pub fn TextRange::start(Self) -> Int32
+pub fn TextRange::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

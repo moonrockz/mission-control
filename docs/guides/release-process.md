@@ -13,6 +13,7 @@ The published modules, in the order that the release publishes them, are:
 - `moonrockz/mission-control-contracts`
 - `moonrockz/intent`
 - `moonrockz/rdf`
+- `moonrockz/resource`
 - `moonrockz/rego`
 - `moonrockz/mdc`
 - `moonrockz/ears`

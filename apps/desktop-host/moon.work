@@ -8,5 +8,6 @@ members = [
   "../../pkgs/okf",
   "../../pkgs/rdf",
   "../../pkgs/rego",
+  "../../pkgs/resource",
   "../../pkgs/server",
 ]

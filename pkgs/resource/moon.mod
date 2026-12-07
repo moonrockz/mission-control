@@ -1,0 +1,19 @@
+name = "moonrockz/resource"
+
+version = "0.8.0"
+
+import {
+  "moonrockz/rdf@0.8.0",
+  "moonrockz/expect@0.7.0",
+  "moonbitlang/async@0.22.10",
+}
+
+description = "Pure four-target resource identity, binding repair, notes as W3C Web Annotations, thread folding, text range anchoring and note stores"
+
+repository = "https://github.com/moonrockz/mission-control"
+
+license = "Apache-2.0"
+
+keywords = [ "resource", "notes", "annotation", "anchor" ]
+
+readme = "README.md"
