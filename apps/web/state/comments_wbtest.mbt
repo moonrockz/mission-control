@@ -75,13 +75,14 @@ fn sample_comments(
   threads : ReadOnlyArray[@app.WireCommentThread],
   detached~ : ReadOnlyArray[@app.WireDetachedResource] = [],
   problems~ : ReadOnlyArray[String] = [],
+  notes_log~ : @app.NotesLog = NoNotesLog,
 ) -> @app.WorkspaceComments {
   {
     workspace,
     documents: [{ path: proposal_path, threads, }],
     detached,
     problems,
-    notes_log: @app.NoNotesLog,
+    notes_log,
   }
 }
 
@@ -141,6 +142,7 @@ fn comments_view(
     range_thread(1, "SHALL be at least 80"),
   ],
   detached~ : ReadOnlyArray[@app.WireDetachedResource] = [],
+  notes_log~ : @app.NotesLog = NoNotesLog,
 ) -> (TestView, @app.WorkspaceId) raise {
   let view = connected_view()
   let p1 = project(1, "/code/payments")
@@ -154,7 +156,7 @@ fn comments_view(
   view.reply("list_workspace_intent", comments_intent(w1.id))
   view.reply(
     "list_workspace_comments",
-    sample_comments(w1.id, threads, detached~),
+    sample_comments(w1.id, threads, detached~, notes_log~),
   )
   view.send(ActionChosen(SetPerspective(Review)))
   view.send(LiveIntentSelected("urn:mc:intent:add-thing-11111111"))
@@ -498,6 +500,104 @@ test "a click on a mark shows its thread, and a click on a quote shows its mark 
     fail("no marks")
   }
   assert_eq(marks[0].selected, true)
+}
+
+///|
+test "a click on a mark selects the Comments tab and opens a hidden inspector" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  view.send(InspectorPanelChosen(Inspector, "metadata"))
+  view.send(ActionChosen(ToggleInspectorPane(CompanionHidden)))
+  assert_eq(view.model.companion_panel, CompanionHidden)
+  view.take_page() |> ignore
+  let thread = comment_id(1)
+  view.send(
+    CommentActionTaken(SourceMarkChosen(@ui.SourceMarkId(thread.to_string()))),
+  )
+  assert_eq(view.model.companion_panel, CompanionShown)
+  assert_eq(view.model.slot_active_role(Inspector), Some(InspectorRole))
+  assert_eq(view.model.inspector_panel_id(), Some(@ui.comments_panel_id))
+  assert_true(view.take_page().contains(StoreCompanionPanel(CompanionShown)))
+}
+
+///|
+test "a click on a mark opens a hidden slot that the inspector shares with Project" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  view.send(PanelDockSlotChosen(InspectorRole, Secondary))
+  view.send(DockSlotTabChosen(Secondary, ProjectRole))
+  view.send(SecondarySidebarSet(SecondaryHidden))
+  assert_eq(view.model.slot_active_role(Secondary), Some(ProjectRole))
+  view.take_page() |> ignore
+  let thread = comment_id(1)
+  view.send(
+    CommentActionTaken(SourceMarkChosen(@ui.SourceMarkId(thread.to_string()))),
+  )
+  assert_eq(view.model.secondary_sidebar, SecondaryShown)
+  assert_eq(view.model.slot_active_role(Secondary), Some(InspectorRole))
+  assert_eq(view.model.inspector_panel_id(), Some(@ui.comments_panel_id))
+  assert_true(view.take_page().contains(StoreSecondarySidebar(SecondaryShown)))
+}
+
+///|
+test "a click on a mark opens a hidden navigation slot that has the inspector" {
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  view.send(PanelDockSlotChosen(InspectorRole, Navigation))
+  view.send(NavigationPaneSet(NavigationHidden))
+  view.take_page() |> ignore
+  let thread = comment_id(1)
+  view.send(
+    CommentActionTaken(SourceMarkChosen(@ui.SourceMarkId(thread.to_string()))),
+  )
+  assert_eq(view.model.navigation_pane, NavigationShown)
+  assert_eq(view.model.slot_active_role(Navigation), Some(InspectorRole))
+  assert_eq(view.model.inspector_panel_id(), Some(@ui.comments_panel_id))
+}
+
+///|
+test "Convert sends convert_notes_log, and its reply removes the control" {
+  let (view, w1) = comments_view(notes_log=NotesLogFound)
+  assert_eq(ready_panel(view.model).notes_log, NotesLogFound)
+  view.send(CommentActionTaken(NotesLogConvertChosen))
+  assert_eq(ready_panel(view.model).writing, true)
+  let expected : @app.WorkspaceRef = {
+    project: project(1, "/code/payments").id,
+    workspace: w1,
+  }
+  assert_eq(view.request("convert_notes_log"), expected.to_json())
+  view.reply(
+    "convert_notes_log",
+    sample_comments(w1, [range_thread(1, "SHALL be at least 80")]),
+  )
+  let panel = ready_panel(view.model)
+  assert_eq(panel.notes_log, NoNotesLog)
+  assert_eq(panel.writing, false)
+  assert_eq(panel.error, None)
+}
+
+///|
+test "a refused conversion keeps the Convert control with the message" {
+  let (view, _) = comments_view(notes_log=NotesLogFound)
+  view.send(CommentActionTaken(NotesLogConvertChosen))
+  view.refuse("convert_notes_log", "The notes log is larger than 16 MiB.")
+  let panel = ready_panel(view.model)
+  assert_eq(panel.notes_log, NotesLogFound)
+  assert_eq(panel.writing, false)
+  assert_eq(
+    panel.error,
+    Some(
+      "The server did not save the change: The notes log is larger than 16 MiB.",
+    ),
+  )
+}
+
+///|
+test "the Comments panel has the state of the notes log of each reply" {
+  for notes_log in [@app.NoNotesLog, NotesLogFound, NotesLogBlocked] {
+    let (view, _) = comments_view(notes_log~)
+    assert_eq(ready_panel(view.model).notes_log, notes_log)
+  }
 }
 
 ///|

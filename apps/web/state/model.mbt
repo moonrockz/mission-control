@@ -527,6 +527,9 @@ pub struct Model {
   nav_slot_active : DockPanelRole?
   inspector_slot_active : DockPanelRole?
   secondary_slot_active : DockPanelRole?
+  /// The selected panel of the inspector for each perspective, by panel id.
+  /// It is in memory only. A missing id selects the first panel.
+  inspector_panel_ids : ReadOnlyArray[(Perspective, String)]
   /// Active center-stage surface on the Main Canvas (`PerspectiveSurface` or `ConfigEditorSurface`).
   main_surface : MainCanvasSurface
   /// The choice of the user for the project header. A missing folder shows it expanded.
@@ -706,6 +709,7 @@ pub fn Model::Model(
     nav_slot_active: None,
     inspector_slot_active: None,
     secondary_slot_active: None,
+    inspector_panel_ids: [],
     main_surface: PerspectiveSurface,
     project_header,
     window,
@@ -1740,6 +1744,8 @@ pub(all) enum Msg {
   InspectorResized(InspectorWidth)
   /// Switches the active panel tab inside a shared dock slot.
   DockSlotTabChosen(@app.DockSlot, DockPanelRole)
+  /// Selects a panel of the inspector, by its id, in the slot of the inspector.
+  InspectorPanelChosen(@app.DockSlot, String)
   /// User selected a target save scope (`LocalProject`, `User`, or `Global`) in Settings.
   UiConfigScopeChosen(@app.UiConfigScope)
   /// User requested saving the current navigation panel placement to the selected scope.
@@ -1931,6 +1937,7 @@ pub(all) enum ServerCall {
   AddComment(@app.AddComment)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
+  ConvertNotesLog(@app.WorkspaceRef)
   Stop
 }
 
@@ -5330,6 +5337,13 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     DockSlotTabChosen(slot, role) =>
       (model.with_slot_active_role(slot, role), [])
+    InspectorPanelChosen(slot, id) =>
+      (
+        model
+        .with_slot_active_role(slot, InspectorRole)
+        .with_inspector_panel_id(id),
+        [],
+      )
     MainSurfaceClosed =>
       ({ ..model, main_surface: PerspectiveSurface, }, [KeepFocus])
     SecondarySidebarSet(secondary_sidebar) => {
@@ -6210,6 +6224,44 @@ fn Model::with_slot_active_role(
     Navigation => { ..self, nav_slot_active: Some(role), }
     Inspector => { ..self, inspector_slot_active: Some(role), }
     Secondary => { ..self, secondary_slot_active: Some(role), }
+  }
+}
+
+///|
+/// The id of the selected panel of the inspector in the active perspective, if
+/// the user chose one.
+pub fn Model::inspector_panel_id(self : Model) -> String? {
+  self.inspector_panel_ids
+  .iter()
+  .find_first(pair => pair.0 == self.perspective)
+  .map(pair => pair.1)
+}
+
+///|
+/// Selects the panel `id` of the inspector in the active perspective.
+fn Model::with_inspector_panel_id(self : Model, id : String) -> Model {
+  let others : Array[(Perspective, String)] = self.inspector_panel_ids
+    .iter()
+    .filter(pair => pair.0 != self.perspective)
+    .collect()
+  others.push((self.perspective, id))
+  { ..self, inspector_panel_ids: ReadOnlyArray::from_array(others), }
+}
+
+///|
+/// The panel of the inspector to show: the selected panel of the active
+/// perspective, or the first panel when no panel has that id.
+pub fn Model::selected_inspector_panel(
+  self : Model,
+  panels : ReadOnlyArray[@ui.DockPanel],
+) -> @ui.DockPanel? {
+  match self.inspector_panel_id() {
+    Some(id) =>
+      match panels.iter().find_first(panel => panel.id == id) {
+        Some(panel) => Some(panel)
+        None => panels.get(0)
+      }
+    None => panels.get(0)
   }
 }
 

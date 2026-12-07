@@ -26,6 +26,8 @@ fn test_panel(
   threads~ : ReadOnlyArray[CommentThreadView] = [],
   detached~ : ReadOnlyArray[DetachedChoice] = [],
   problems~ : ReadOnlyArray[String] = [],
+  notes_log~ : @app.NotesLog = NoNotesLog,
+  error? : String,
   range_quote? : String,
   writing~ : Bool = false,
 ) -> CommentsPanel {
@@ -37,7 +39,8 @@ fn test_panel(
     workspace_threads: 3,
     detached,
     problems,
-    error: None,
+    notes_log,
+    error,
     writing,
   }
 }
@@ -50,7 +53,7 @@ fn section_html(section : CommentsSection) -> String {
 ///|
 test "the Comments section with no comments shows its empty text, the form and the link to Review" {
   let html = section_html(CommentsReady(test_panel()))
-  assert_true(html.contains(">Comments<"))
+  assert_true(html.contains("aria-label=\"Comments\""))
   assert_true(html.contains("This document has no comments yet."))
   assert_true(html.contains("Write a comment on this document"))
   assert_true(html.contains("Add comment"))
@@ -140,6 +143,54 @@ test "detached resources and problems are visible in the Comments section" {
   assert_true(html.contains("Attach to this document"))
   assert_true(html.contains("1 problem with the comments"))
   assert_true(html.contains("comments.jsonl is larger than 16 MiB."))
+}
+
+///|
+test "only a notes log that is a regular file has the Convert control" {
+  let found = test_panel(
+    problems=["Use Convert for .mission-control/notes.jsonl."],
+    notes_log=NotesLogFound,
+  )
+  let found_html = section_html(CommentsReady(found))
+  let writing_html = section_html(CommentsReady({ ..found, writing: true, }))
+  let refused_html = section_html(
+    CommentsReady({
+      ..found,
+      error: Some("The server did not save the change: no space"),
+    }),
+  )
+  let blocked_html = section_html(
+    CommentsReady(
+      test_panel(
+        problems=[".mission-control/notes.jsonl is not a regular file."],
+        notes_log=NotesLogBlocked,
+      ),
+    ),
+  )
+  let none_html = section_html(CommentsReady(test_panel()))
+  let actions : Array[CommentAction] = []
+  let _ = notes_log_control(NotesLogFound, writing=false, action => {
+    actions.push(action)
+    @cmd.none
+  })
+  assert_true(found_html.contains("mc-notes-log-convert"))
+  assert_true(found_html.contains(">Convert<"))
+  assert_true(
+    found_html.contains("Use Convert for .mission-control/notes.jsonl."),
+  )
+  assert_eq(actions, [NotesLogConvertChosen])
+  // A write that waits disables the control.
+  assert_true(writing_html.contains("mc-notes-log-convert"))
+  assert_true(writing_html.contains("disabled"))
+  // A refusal keeps the control and shows the message.
+  assert_true(refused_html.contains(">Convert<"))
+  assert_true(
+    refused_html.contains("The server did not save the change: no space"),
+  )
+  // A path of another kind has its problem and no control.
+  assert_true(blocked_html.contains("is not a regular file."))
+  assert_false(blocked_html.contains("mc-notes-log-convert"))
+  assert_false(none_html.contains("mc-notes-log-convert"))
 }
 
 ///|

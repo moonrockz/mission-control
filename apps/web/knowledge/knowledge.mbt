@@ -839,7 +839,7 @@ fn dictionary_workbench(
     },
     content: [@html.div(class="mc-companion-body", audit_cards)],
   }
-  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
+  { navigation: Some(navigation), canvas, inspector: [inspector], }
 }
 
 ///|
@@ -1158,5 +1158,5 @@ fn kb_workbench(
       ]),
     ],
   }
-  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
+  { navigation: Some(navigation), canvas, inspector: [inspector], }
 }

@@ -42,6 +42,10 @@ pub fn comment_thread_element_id(@app.CommentId) -> String
 
 pub fn comment_time_label(String) -> String
 
+pub fn comments_dock_panel(CommentsSection, (CommentAction) -> @cmd.Cmd) -> DockPanel
+
+pub let comments_panel_id : String
+
 pub fn comments_section(CommentsSection, (CommentAction) -> @cmd.Cmd) -> @html.Html
 
 pub fn ears_keyword_span(String) -> @html.Html
@@ -65,6 +69,10 @@ pub fn loading_inline(String) -> @html.Html
 pub fn loading_progress_card(String, String, stages? : ReadOnlyArray[LoadingStage], interrupted? : Bool) -> @html.Html
 
 pub fn nav_back_link(id? : String, extra_class? : String, String, on_click~ : @cmd.Cmd) -> @html.Html
+
+pub fn notes_log_control(@app.NotesLog, writing~ : Bool, (CommentAction) -> @cmd.Cmd) -> @html.Html
+
+pub fn open_thread_count(CommentsSection) -> String
 
 pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @html.Html
 
@@ -160,6 +168,7 @@ pub(all) enum CommentAction {
   SourceSelectionChanged
   RangeCommentStarted(@text.TextRange)
   SourceMarkChosen(SourceMarkId)
+  NotesLogConvertChosen
 }
 pub fn CommentAction::equal(Self, Self) -> Bool
 pub fn CommentAction::not_equal(Self, Self) -> Bool
@@ -185,6 +194,7 @@ pub(all) struct CommentsPanel {
   workspace_threads : Int32
   detached : ReadOnlyArray[DetachedChoice]
   problems : ReadOnlyArray[String]
+  notes_log : @app.NotesLog
   error : String?
   writing : Bool
 }
@@ -251,7 +261,7 @@ pub fn MdSection::title(Self) -> String
 pub(all) struct PerspectiveView {
   navigation : DockPanel?
   canvas : @html.Html
-  inspector : DockPanel?
+  inspector : ReadOnlyArray[DockPanel]
 }
 pub fn PerspectiveView::of_canvas(@html.Html) -> Self
 

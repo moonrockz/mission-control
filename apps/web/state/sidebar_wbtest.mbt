@@ -285,3 +285,81 @@ test "four-slot dock role assignment, visibility, and shared-slot active resolut
     Some(InspectorRole),
   )
 }
+
+///|
+/// A panel of the inspector with the id `id`.
+fn inspector_panel(id : String) -> @ui.DockPanel {
+  { id, icon: Layers, label: id, title: id, count: "", content: [], }
+}
+
+///|
+fn inspector_model() -> Model {
+  Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+}
+
+///|
+test "the inspector shows its first panel until the user chooses another" {
+  let one : ReadOnlyArray[@ui.DockPanel] = [inspector_panel("links")]
+  let two : ReadOnlyArray[@ui.DockPanel] = [
+    inspector_panel("links"),
+    inspector_panel("comments"),
+  ]
+  let model = inspector_model()
+  let chosen = step(model, InspectorPanelChosen(Inspector, "comments")).0
+  assert_eq(model.inspector_panel_id(), None)
+  assert_eq(model.selected_inspector_panel(one).map(p => p.id), Some("links"))
+  assert_eq(model.selected_inspector_panel(two).map(p => p.id), Some("links"))
+  assert_eq(model.selected_inspector_panel([]).map(p => p.id), None)
+  assert_eq(chosen.inspector_panel_id(), Some("comments"))
+  assert_eq(
+    chosen.selected_inspector_panel(two).map(p => p.id),
+    Some("comments"),
+  )
+  assert_eq(chosen.slot_active_role(Inspector), Some(InspectorRole))
+}
+
+///|
+test "a chosen panel id that the view does not have falls back to the first panel" {
+  let model = step(inspector_model(), InspectorPanelChosen(Inspector, "gone")).0
+  let panels : ReadOnlyArray[@ui.DockPanel] = [
+    inspector_panel("metadata"),
+    inspector_panel("comments"),
+  ]
+  assert_eq(
+    model.selected_inspector_panel(panels).map(p => p.id),
+    Some("metadata"),
+  )
+}
+
+///|
+test "each perspective keeps its own chosen panel of the inspector" {
+  let review = { ..inspector_model(), perspective: Review, }
+  let chosen = step(review, InspectorPanelChosen(Inspector, "comments")).0
+  let knowledge = { ..chosen, perspective: Knowledge, }
+  let knowledge_chosen = step(
+      knowledge,
+      InspectorPanelChosen(Inspector, "links"),
+    ).0
+  let back = { ..knowledge_chosen, perspective: Review, }
+  assert_eq(knowledge.inspector_panel_id(), None)
+  assert_eq(knowledge_chosen.inspector_panel_id(), Some("links"))
+  assert_eq(back.inspector_panel_id(), Some("comments"))
+}
+
+///|
+test "a panel chosen in a shared slot makes the inspector the active role" {
+  let shared = step(
+      inspector_model(),
+      PanelDockSlotChosen(InspectorRole, Secondary),
+    ).0
+  let on_project = step(shared, DockSlotTabChosen(Secondary, ProjectRole)).0
+  let chosen = step(on_project, InspectorPanelChosen(Secondary, "comments")).0
+  assert_eq(on_project.slot_active_role(Secondary), Some(ProjectRole))
+  assert_eq(chosen.slot_active_role(Secondary), Some(InspectorRole))
+  assert_eq(chosen.inspector_panel_id(), Some("comments"))
+}

@@ -113,6 +113,7 @@ pub(all) enum Icon {
   LayoutGrid
   List
   Columns
+  MessageSquare
 }
 pub fn Icon::all() -> ReadOnlyArray[Self]
 pub fn Icon::equal(Self, Self) -> Bool
@@ -205,6 +206,7 @@ pub struct IconsFixture {
   chevron_left_svg : String
   chevron_right_svg : String
   external_link_svg : String
+  message_square_svg : String
   sidebar_toggle_svg : String
   panel_left_open_svg : String
   panel_left_close_svg : String

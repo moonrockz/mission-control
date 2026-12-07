@@ -136,12 +136,21 @@ fn source_view(
 }
 
 ///|
-/// The `Comments` section of the open document, or nothing when no document is
-/// open.
-fn comments_section_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+/// The panels of the inspector: `first`, and the `Comments` panel when a
+/// document is open.
+fn with_comments_panel(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  first : DockPanel,
+) -> ReadOnlyArray[DockPanel] {
   match model.comments_section() {
     Some(section) =>
-      @ui.comments_section(section, action => emit(CommentActionTaken(action)))
-    None => @html.nothing
+      [
+        first,
+        @ui.comments_dock_panel(section, action => {
+          emit(CommentActionTaken(action))
+        }),
+      ]
+    None => [first]
   }
 }

@@ -560,6 +560,7 @@ pub(all) enum CommentWrite {
   ReplyWrite(@app.CommentId, String)
   ThreadStateWrite
   AttachWrite
+  ConvertWrite
 }
 pub fn CommentWrite::equal(Self, Self) -> Bool
 pub fn CommentWrite::not_equal(Self, Self) -> Bool
@@ -941,7 +942,7 @@ pub(all) enum DockPanelRole {
 }
 pub fn DockPanelRole::equal(Self, Self) -> Bool
 pub fn DockPanelRole::not_equal(Self, Self) -> Bool
-pub fn DockPanelRole::tab_id(Self, @app.DockSlot) -> String
+pub fn DockPanelRole::tab_id(Self, @app.DockSlot, String) -> String
 pub fn DockPanelRole::to_repr(Self) -> @debug.Repr
 pub fn DockPanelRole::wire_name(Self) -> String
 
@@ -1404,6 +1405,7 @@ pub struct Model {
   nav_slot_active : DockPanelRole?
   inspector_slot_active : DockPanelRole?
   secondary_slot_active : DockPanelRole?
+  inspector_panel_ids : ReadOnlyArray[(Perspective, String)]
   main_surface : MainCanvasSurface
   project_header : ProjectHeader
   window : WindowSize
@@ -1478,6 +1480,7 @@ pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::document_text_load(Self, CommentDocKey) -> DocumentTextLoad?
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
+pub fn Model::inspector_panel_id(Self) -> String?
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
 pub fn Model::is_default_workspace(Self, @app.ProjectId, @app.WorkspaceId) -> Bool
 pub fn Model::is_kb_group_collapsed(Self, String) -> Bool
@@ -1502,6 +1505,7 @@ pub fn Model::other_instance(Self) -> String?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::results(Self, String) -> Array[Action]
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
+pub fn Model::selected_inspector_panel(Self, ReadOnlyArray[@ui.DockPanel]) -> @ui.DockPanel?
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::shortcut_msg(Self, Shortcut) -> Msg?
 pub fn Model::shown_project_header(Self) -> ProjectHeader
@@ -1651,6 +1655,7 @@ pub(all) enum Msg {
   NavigationPaneResized(NavigationPaneWidth)
   InspectorResized(InspectorWidth)
   DockSlotTabChosen(@app.DockSlot, DockPanelRole)
+  InspectorPanelChosen(@app.DockSlot, String)
   UiConfigScopeChosen(@app.UiConfigScope)
   SaveUiConfigRequested
   ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
@@ -2091,6 +2096,7 @@ pub(all) enum ServerCall {
   AddComment(@app.AddComment)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
+  ConvertNotesLog(@app.WorkspaceRef)
   Stop
 }
 pub fn ServerCall::equal(Self, Self) -> Bool

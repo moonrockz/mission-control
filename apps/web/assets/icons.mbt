@@ -111,6 +111,8 @@ pub(all) enum Icon {
   LayoutGrid
   List
   Columns
+  /// A speech bubble, for the comments of a document.
+  MessageSquare
 }
 
 ///|
@@ -171,6 +173,7 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     LayoutGrid,
     List,
     Columns,
+    MessageSquare,
   ]
 }
 
@@ -227,6 +230,7 @@ pub fn Icon::svg_source(self : Icon) -> String {
     LayoutGrid => svg.icons.layout_grid_svg
     List => svg.icons.list_svg
     Columns => svg.icons.columns_svg
+    MessageSquare => svg.icons.message_square_svg
   }
 }
 

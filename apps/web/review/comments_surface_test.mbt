@@ -257,3 +257,30 @@ test "a detached resource with no path and no candidates explains itself" {
   assert_true(html.contains("The path of this resource is not known."))
   assert_true(html.contains("No file can be its document."))
 }
+
+///|
+test "the Comments surface has the Convert control only for a notes log that is a regular file" {
+  let empty = surface_intent()
+  let html = notes_log => {
+    let comments : @app.WorkspaceComments = {
+      ..surface_comments(),
+      problems: ["The old notes log .mission-control/notes.jsonl is here."],
+      notes_log,
+    }
+    whole_html(
+      @review.live_comments_surface(
+        comments_model(Some(empty), comments=Some(comments)),
+        no_emit,
+      ),
+    )
+  }
+  let found = html(@app.NotesLogFound)
+  let blocked = html(@app.NotesLogBlocked)
+  let none = html(@app.NoNotesLog)
+  assert_true(found.contains("mc-notes-log-convert"))
+  assert_true(found.contains(">Convert<"))
+  assert_true(found.contains(".mission-control/notes.jsonl is here."))
+  assert_true(blocked.contains(".mission-control/notes.jsonl is here."))
+  assert_false(blocked.contains("mc-notes-log-convert"))
+  assert_false(none.contains("mc-notes-log-convert"))
+}

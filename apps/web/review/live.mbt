@@ -422,7 +422,6 @@ fn live_main_specs_review(
           ],
         ),
         render_ears_pattern_breakdown(doc.requirements),
-        comments_section_view(model, emit),
       ]),
     ],
   }
@@ -474,7 +473,11 @@ fn live_main_specs_review(
       doc_body,
     ],
   )
-  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
+  {
+    navigation: Some(navigation),
+    canvas,
+    inspector: with_comments_panel(model, emit, inspector),
+  }
 }
 
 ///|
@@ -1033,7 +1036,6 @@ pub fn live_view(
         } else {
           @html.nothing
         },
-        comments_section_view(model, emit),
       ]),
     ],
   }
@@ -1085,5 +1087,9 @@ pub fn live_view(
       doc_body,
     ],
   )
-  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
+  {
+    navigation: Some(navigation),
+    canvas,
+    inspector: with_comments_panel(model, emit, inspector),
+  }
 }

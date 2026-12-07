@@ -1725,8 +1725,6 @@ fn live_kb_ready_workbench(
       "Configure Mounts in Settings",
     ),
   )
-  // The comments of the open document end the `Links` panel.
-  companion_body.push(comments_section_view(model, emit))
 
   // Navigation dock panel for the live Knowledge Base.
   let navigation : DockPanel = {
@@ -1774,6 +1772,6 @@ fn live_kb_ready_workbench(
   {
     navigation: Some(navigation),
     canvas: main_canvas,
-    inspector: Some(inspector),
+    inspector: with_comments_panel(model, emit, inspector),
   }
 }

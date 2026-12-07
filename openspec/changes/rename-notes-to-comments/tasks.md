@@ -30,10 +30,10 @@
 
 <!-- Beads issue: to be created when the group starts. -->
 
-- [ ] 4.1 Change `PerspectiveView.inspector` to a list of panels, show one tab for each panel in the inspector slot (also when the slot is shared with another role), key each tab by its role and panel id, and keep the selected panel id for each perspective in memory with a fallback to the first panel. Verify with tests in `apps/web/chrome` and `apps/web/state` for one panel, two panels, a shared slot and a missing id.
-- [ ] 4.2 Add the `message-square` icon to `apps/web/assets/svg/icons/` and run `mise run web:assets`. Give the Knowledge Base reader `[Links, Comments]` and each Review document view `[Metadata, Comments]`, remove the comments section from `Links` and `Metadata`, and show the count of open threads on the tab label. Verify with view tests in `apps/web/knowledge` and `apps/web/review`.
-- [ ] 4.3 Make a click on a thread mark or pin select the inspector role and the `Comments` tab in its slot and open the slot when it is collapsed. Verify with state tests in `apps/web/state`, also with the inspector docked in a collapsed slot that it shares with the `Project` role.
-- [ ] 4.4 Show the `Convert` control with the old-log problem in the `Comments` tab and the `Comments` surface of Review only for `NotesLogFound`, call `convert_notes_log`, and keep the control with the message on a refusal. Verify with state and view tests for each `NotesLog` case.
+- [x] 4.1 Change `PerspectiveView.inspector` to a list of panels, show one tab for each panel in the inspector slot (also when the slot is shared with another role), key each tab by its role and panel id, and keep the selected panel id for each perspective in memory with a fallback to the first panel. Verify with tests in `apps/web/chrome` and `apps/web/state` for one panel, two panels, a shared slot and a missing id.
+- [x] 4.2 Add the `message-square` icon to `apps/web/assets/svg/icons/` and run `mise run web:assets`. Give the Knowledge Base reader `[Links, Comments]` and each Review document view `[Metadata, Comments]`, remove the comments section from `Links` and `Metadata`, and show the count of open threads on the tab label. Verify with view tests in `apps/web/knowledge` and `apps/web/review`.
+- [x] 4.3 Make a click on a thread mark or pin select the inspector role and the `Comments` tab in its slot and open the slot when it is collapsed. Verify with state tests in `apps/web/state`, also with the inspector docked in a collapsed slot that it shares with the `Project` role.
+- [x] 4.4 Show the `Convert` control with the old-log problem in the `Comments` tab and the `Comments` surface of Review only for `NotesLogFound`, call `convert_notes_log`, and keep the control with the message on a refusal. Verify with state and view tests for each `NotesLog` case.
 
 ## 5. Knowledge Base Structured mode (UI-2)
 

@@ -1044,7 +1044,7 @@ fn main_area(
       emit,
       mac~,
       has_navigation=view.navigation is Some(_),
-      has_inspector=view.inspector is Some(_),
+      has_inspector=!view.inspector.is_empty(),
       has_project=model.open_project() is Some(_),
     ),
     match model.notice {

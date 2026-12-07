@@ -6,10 +6,11 @@ fn whole_html(view : @ui.PerspectiveView) -> String {
     Some(panel) => @html.div(panel.content).render_to_string()
     None => ""
   }
-  let insp = match view.inspector {
-    Some(panel) => @html.div(panel.content).render_to_string()
-    None => ""
-  }
+  let insp = view.inspector
+    .iter()
+    .map(panel => @html.div(panel.content).render_to_string())
+    .collect()
+    .join("")
   nav + view.canvas.render_to_string() + insp
 }
 
@@ -460,7 +461,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   let landing = @knowledge.view(model, @state.MockupWorkspace::seed(), emit)
   // The landing page has no dock panels.
   assert_true(landing.navigation is None)
-  assert_true(landing.inspector is None)
+  assert_true(landing.inspector.is_empty())
   let landing_html = whole_html(landing)
   assert_true(landing_html.contains("Knowledge Bundles (1)"))
   assert_true(landing_html.contains("Acme Retail"))
@@ -480,7 +481,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_eq(index_panel.id, "docs")
   assert_eq(index_panel.title, "Knowledge Base")
   assert_eq(index_panel.label, "Docs")
-  guard index.inspector is Some(index_insp) else {
+  guard index.inspector is [index_insp, ..] else {
     fail("the reader has no inspector panel")
   }
   assert_eq(index_insp.id, "links")
@@ -509,7 +510,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_true(rev_html.contains("#finance"))
   assert_true(rev_html.contains("Incoming Backlinks (1)"))
   assert_true(rev_html.contains("Stale after 2026-12-31"))
-  // The Comments section ends the Links panel of a document of the workspace.
+  // A document of the workspace has a Comments tab after the Links tab.
   // A path link of the Comments surface opens the document in Knowledge.
   let (shown, _) = @state.step(model2, LiveKbDocOpened(rev_id))
   assert_eq(shown.perspective, Knowledge)
@@ -544,14 +545,37 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   }
   let (commented, _) = @state.step(shown, CommentsListed(w1.id, comments))
   guard @knowledge.view(commented, @state.MockupWorkspace::seed(), emit).inspector
-    is Some(commented_links) else {
-    fail("the reader has no inspector panel")
+    is [commented_links, commented_comments] else {
+    fail("the reader has no Links and Comments panels")
   }
   let links_html = @html.div(commented_links.content).render_to_string()
-  assert_true(links_html.contains("Which currency?"))
-  assert_true(links_html.contains("All comments in Review (1 thread)"))
-  let comments_at = links_html.find("mc-comments-title").unwrap()
-  assert_true(links_html.find("Incoming Backlinks").unwrap() < comments_at)
+  let comments_html = @html.div(commented_comments.content).render_to_string()
+  assert_eq(commented_links.id, "links")
+  assert_eq(commented_comments.id, "comments")
+  assert_eq(commented_comments.label, "Comments")
+  assert_eq(commented_comments.icon, MessageSquare)
+  // The tab shows the number of open threads.
+  assert_eq(commented_comments.count, "1")
+  // The comments are only in their own tab.
+  assert_true(links_html.contains("Incoming Backlinks"))
+  assert_false(links_html.contains("Which currency?"))
+  assert_false(links_html.contains("mc-comments"))
+  assert_true(comments_html.contains("Which currency?"))
+  assert_true(comments_html.contains("All comments in Review (1 thread)"))
+  // A resolved thread is not counted on the tab.
+  let resolved = {
+    ..comments,
+    documents: comments.documents.map(document => {
+      ..document,
+      threads: document.threads.map(thread => { ..thread, state: Resolved, }),
+    }),
+  }
+  let (closed, _) = @state.step(shown, CommentsListed(w1.id, resolved))
+  guard @knowledge.view(closed, @state.MockupWorkspace::seed(), emit).inspector
+    is [_, closed_comments] else {
+    fail("the reader has no Comments panel")
+  }
+  assert_eq(closed_comments.count, "")
 
   let (model3, _) = @state.step(model2, KbReadModeChosen(KbSource))
   let src_html = whole_html(

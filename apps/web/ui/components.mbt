@@ -371,17 +371,19 @@ pub(all) struct DockPanel {
 
 ///|
 /// What a perspective shows in the four-slot workbench shell: its main canvas,
-/// its optional navigation panel, and its optional contextual inspector panel.
+/// its optional navigation panel, and the panels of its contextual inspector.
+/// The inspector shows one tab for each panel; an empty list means no
+/// inspector.
 pub(all) struct PerspectiveView {
   navigation : DockPanel?
   canvas : @html.Html
-  inspector : DockPanel?
+  inspector : ReadOnlyArray[DockPanel]
 }
 
 ///|
 /// A perspective that has only a canvas.
 pub fn PerspectiveView::of_canvas(canvas : @html.Html) -> PerspectiveView {
-  { navigation: None, canvas, inspector: None, }
+  { navigation: None, canvas, inspector: [], }
 }
 
 ///|

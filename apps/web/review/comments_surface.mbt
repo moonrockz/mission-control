@@ -33,7 +33,7 @@ fn comments_landing_entry(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       let detached = comments.detached.length()
       (
         if threads == 0 {
-          "No comments yet. Add a comment in the Comments section of a document."
+          "No comments yet. Add a comment in the Comments tab of a document."
         } else {
           "The threads on the documents of this workspace, also on documents that Review does not open."
         },
@@ -170,7 +170,7 @@ fn detached_card(
   let candidates = if resource.candidates.is_empty() {
     @html.p(
       class="mc-comment-empty",
-      "No file can be its document. Open a document and attach the resource in its Comments section.",
+      "No file can be its document. Open a document and attach the resource in its Comments tab.",
     )
   } else {
     @html.div(class="mc-comment-candidates", [
@@ -240,6 +240,9 @@ fn comments_surface_body(
   let body : Array[@html.Html] = [
     @html.p(class="mc-comments-surface-summary", comments_counts_text(comments)),
     @ui.comment_problems(comments.problems),
+    @ui.notes_log_control(comments.notes_log, writing=model.comments.writing, action => {
+      emit(CommentActionTaken(action))
+    }),
   ]
   if model.comments.error is Some(message) {
     body.push(
@@ -254,7 +257,7 @@ fn comments_surface_body(
     body.push(
       @html.div(class="mc-surface-card mc-comments-surface-empty", [
         @html.p(
-          "This workspace has no comments yet. Open a document in Review or in the Knowledge Base, and add a comment in the Comments section of its inspector panel.",
+          "This workspace has no comments yet. Open a document in Review or in the Knowledge Base, and add a comment in the Comments tab of its inspector.",
         ),
       ]),
     )

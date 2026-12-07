@@ -285,6 +285,15 @@ pub fn start_server_call(
         error => send(@state.CommentWriteFailed(ws, failure_text(error))),
       )
     }
+    ConvertNotesLog(req) => {
+      let ws = req.workspace
+      client.invoke_with_callbacks(
+        @app.convert_notes_log,
+        req,
+        comments => send(@state.CommentsWritten(ws, ConvertWrite, comments)),
+        error => send(@state.CommentWriteFailed(ws, failure_text(error))),
+      )
+    }
     Stop =>
       client.invoke_with_callbacks(
         @app.stop_app,

@@ -99,6 +99,8 @@ pub(all) enum CommentWrite {
   ThreadStateWrite
   /// `attach_resource`.
   AttachWrite
+  /// `convert_notes_log`.
+  ConvertWrite
 }
 
 ///|
@@ -531,6 +533,7 @@ pub fn Model::comments_section(self : Model) -> @ui.CommentsSection? {
               workspace_threads: comments.threads().length(),
               detached: ReadOnlyArray::from_array(detached),
               problems: comments.problems,
+              notes_log: comments.notes_log,
               error: self.comments.error,
               writing: self.comments.writing,
             }),
@@ -690,15 +693,28 @@ fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
 }
 
 ///|
-/// Shows the inspector panel, which has the `Comments` section.
+/// Shows the `Comments` panel of the inspector: selects the inspector role in
+/// its slot and the panel `comments`, and opens the slot when it is collapsed.
 fn Model::reveal_inspector(self : Model) -> (Model, Array[Effect]) {
   let slot = self.panel_docks.inspector
-  let next = self.with_slot_active_role(slot, InspectorRole)
+  let next = self
+    .with_slot_active_role(slot, InspectorRole)
+    .with_inspector_panel_id(@ui.comments_panel_id)
   match slot {
     Inspector if next.companion_panel is CompanionHidden =>
       (
         { ..next, companion_panel: CompanionShown, },
         [StoreCompanionPanel(CompanionShown)],
+      )
+    Navigation if next.navigation_pane is NavigationHidden =>
+      (
+        { ..next, navigation_pane: NavigationShown, },
+        [StoreNavigationPane(NavigationShown)],
+      )
+    Secondary if next.secondary_sidebar is SecondaryHidden =>
+      (
+        { ..next, secondary_sidebar: SecondaryShown, },
+        [StoreSecondarySidebar(SecondaryShown)],
       )
     _ => (next, [])
   }
@@ -781,6 +797,12 @@ fn Model::take_comment_action(
         return (self, [])
       }
       self.start_comment_write(AttachResource({ workspace, resource, path, }))
+    }
+    NotesLogConvertChosen => {
+      guard self.comments_workspace() is Some(workspace) else {
+        return (self, [])
+      }
+      self.start_comment_write(ConvertNotesLog(workspace))
     }
     CommentsSurfaceOpened => {
       let (base, effects) = if self.perspective is Review {
@@ -897,8 +919,11 @@ fn Model::take_comment_written(
       { ..comments, draft: "", draft_range: None, selection: None, }
     ReplyWrite(thread, sent) if comments.reply_draft(thread).trim() == sent =>
       comments.with_reply_draft(thread, "")
-    NewThreadWrite(_) | ReplyWrite(_) | ThreadStateWrite | AttachWrite =>
-      comments
+    NewThreadWrite(_)
+    | ReplyWrite(_)
+    | ThreadStateWrite
+    | AttachWrite
+    | ConvertWrite => comments
   }
   ({ ..self, comments, }, [])
 }

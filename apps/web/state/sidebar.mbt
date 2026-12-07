@@ -363,12 +363,15 @@ pub fn DockPanelRole::wire_name(self : DockPanelRole) -> String {
 }
 
 ///|
-/// DOM ID of the compact icon tab for a role inside a shared dock slot.
+/// DOM ID of the compact icon tab of a panel of a role inside a dock slot. A
+/// tab is keyed by its role and its panel id, because the inspector can have
+/// more than one panel.
 pub fn DockPanelRole::tab_id(
   self : DockPanelRole,
   slot : @app.DockSlot,
+  panel_id : String,
 ) -> String {
-  "dock-tab-\{slot.wire_name()}-\{self.wire_name()}"
+  "dock-tab-\{slot.wire_name()}-\{self.wire_name()}-\{panel_id}"
 }
 
 ///|

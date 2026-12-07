@@ -17,18 +17,18 @@ fn project_dock_panel(project : @app.Project, model : Model) -> DockPanel {
 
 ///|
 /// Collects the concrete `(DockPanelRole, DockPanel)` entries assigned to `slot`
-/// using `model.panel_docks`.
+/// using `model.panel_docks`: one entry for each panel of the inspector.
 fn panels_for_slot(
   slot : @app.DockSlot,
   model : Model,
   navigation : DockPanel?,
-  inspector : DockPanel?,
+  inspector : ReadOnlyArray[DockPanel],
   project : DockPanel?,
 ) -> Array[(DockPanelRole, DockPanel)] {
   let assigned = assign_dock_roles(
     model.panel_docks,
     has_navigation=navigation is Some(_),
-    has_inspector=inspector is Some(_),
+    has_inspector=!inspector.is_empty(),
     has_project=project is Some(_),
   )
   let out : Array[(DockPanelRole, DockPanel)] = []
@@ -38,7 +38,10 @@ fn panels_for_slot(
         if navigation is Some(p) {
           out.push((NavigationRole, p))
         }
-      InspectorRole => if inspector is Some(p) { out.push((InspectorRole, p)) }
+      InspectorRole =>
+        for p in inspector {
+          out.push((InspectorRole, p))
+        }
       ProjectRole => if project is Some(p) { out.push((ProjectRole, p)) }
     }
   }
@@ -104,9 +107,9 @@ fn dock_slot_header(
   } else {
     let tab_nodes : Array[(String, @html.Html)] = panels.map(entry => {
       let (role, panel) = entry
-      let is_active = role == active_role
+      let is_active = role == active_role && panel.id == active_panel.id
       let tab_btn = @html.button(
-        id=role.tab_id(slot),
+        id=role.tab_id(slot, panel.id),
         class=if is_active { "mc-side-tab active" } else { "mc-side-tab" },
         type_="button",
         title=panel.title,
@@ -115,15 +118,22 @@ fn dock_slot_header(
           .aria_pressed(is_active.to_string()),
         on_click=if is_active {
           @cmd.none
+        } else if role is InspectorRole {
+          emit(InspectorPanelChosen(slot, panel.id))
         } else {
           emit(DockSlotTabChosen(slot, role))
         },
         [
           @assets.decorative_icon(panel.icon, size=Sm),
           @html.span(class="mc-cut", panel.label),
+          if panel.count.is_empty() {
+            @html.nothing
+          } else {
+            @html.span(class="mc-pane-count", panel.count)
+          },
         ],
       )
-      (role.wire_name(), tab_btn)
+      ("\{role.wire_name()}-\{panel.id}", tab_btn)
     })
     @html.div(class="mc-dock-head tabbed", [
       @html.div(
@@ -240,10 +250,14 @@ fn append_dock_slot(
     is Some(active_role) else {
     return
   }
-  guard panels.iter().find_first(p => p.0 == active_role)
-    is Some((_, active_panel)) else {
-    return
+  let role_panels = ReadOnlyArray::from_array(
+    panels.iter().filter(p => p.0 == active_role).map(p => p.1).collect(),
+  )
+  let selected = match active_role {
+    InspectorRole => model.selected_inspector_panel(role_panels)
+    _ => role_panels.get(0)
   }
+  guard selected is Some(active_panel) else { return }
   let slot_class = match slot {
     Navigation => "mc-dock-slot mc-dock-navigation"
     Inspector => "mc-dock-slot mc-dock-inspector"

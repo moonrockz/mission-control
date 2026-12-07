@@ -33,6 +33,8 @@ pub(all) enum CommentAction {
   RangeCommentStarted(@text.TextRange)
   /// The person clicks a mark of the Source view.
   SourceMarkChosen(SourceMarkId)
+  /// The person converts the old notes log of Mission Control 0.9.
+  NotesLogConvertChosen
 }
 
 ///|
@@ -115,6 +117,8 @@ pub(all) struct CommentsPanel {
   detached : ReadOnlyArray[DetachedChoice]
   /// What the server could not read or use.
   problems : ReadOnlyArray[String]
+  /// The state of the old notes log of Mission Control 0.9.
+  notes_log : @app.NotesLog
   /// The failure of the last command, as text for people.
   error : String?
   /// A command of the comments waits for the server.
@@ -353,6 +357,34 @@ pub fn comment_problems(problems : ReadOnlyArray[String]) -> @html.Html {
 }
 
 ///|
+/// The `Convert` control of the old notes log of Mission Control 0.9, next to
+/// the problem of the server that names it. Only a regular file
+/// (`NotesLogFound`) can be converted: for a path of another kind, the problem
+/// says how to remove or replace it.
+pub fn notes_log_control(
+  notes_log : @app.NotesLog,
+  writing~ : Bool,
+  on : (CommentAction) -> @cmd.Cmd,
+) -> @html.Html {
+  guard notes_log is NotesLogFound else { return @html.nothing }
+  @html.div(class="mc-notes-log-convert", [
+    @html.p(
+      "This workspace has the notes log of Mission Control 0.9. Convert it to show its comments and to add new ones.",
+    ),
+    @rui.button(
+      variant=Outline,
+      size=Sm,
+      type_="button",
+      attrs=enabled_attrs(!writing).aria_label(
+        "Convert the notes log into the comment log",
+      ),
+      on_click=if writing { @cmd.none } else { on(NotesLogConvertChosen) },
+      [@assets.decorative_icon(Refresh, size=Xs), @html.span("Convert")],
+    ),
+  ])
+}
+
+///|
 fn new_comment_form(
   panel : CommentsPanel,
   on : (CommentAction) -> @cmd.Cmd,
@@ -465,9 +497,48 @@ fn detached_rows(
 }
 
 ///|
-/// The `Comments` section at the end of an inspector panel: the threads of the
-/// open document, a field for a new comment, the problems of the server, the
-/// detached resources and a link to the `Comments` surface of Review.
+/// The id of the `Comments` panel of the inspector.
+pub let comments_panel_id : String = "comments"
+
+///|
+/// The number of open threads of `section`, as the badge of the `Comments` tab,
+/// or "" when the section has no open thread.
+pub fn open_thread_count(section : CommentsSection) -> String {
+  guard section is CommentsReady(panel) else { return "" }
+  let open = panel.threads
+    .iter()
+    .filter(view => view.thread.state is Open)
+    .count()
+  if open == 0 {
+    ""
+  } else {
+    open.to_string()
+  }
+}
+
+///|
+/// The `Comments` panel of the inspector: its own tab, so that the comments of
+/// the open document do not share a panel with `Links` or `Metadata`.
+pub fn comments_dock_panel(
+  section : CommentsSection,
+  on : (CommentAction) -> @cmd.Cmd,
+) -> DockPanel {
+  {
+    id: comments_panel_id,
+    icon: MessageSquare,
+    label: "Comments",
+    title: "Comments of the document",
+    count: open_thread_count(section),
+    content: [
+      @html.div(class="mc-companion-body", [comments_section(section, on)]),
+    ],
+  }
+}
+
+///|
+/// The content of the `Comments` panel: the threads of the open document, a
+/// field for a new comment, the problems of the server, the detached resources
+/// and a link to the `Comments` surface of Review.
 pub fn comments_section(
   section : CommentsSection,
   on : (CommentAction) -> @cmd.Cmd,
@@ -499,6 +570,7 @@ pub fn comments_section(
           "All comments in Review (\{thread_count_label(panel.workspace_threads)})",
         ),
         comment_problems(panel.problems),
+        notes_log_control(panel.notes_log, writing=panel.writing, on),
       ]
       if panel.threads.is_empty() {
         items.push(
@@ -532,24 +604,10 @@ pub fn comments_section(
       items
     }
   }
-  let count = match section {
-    CommentsReady(panel) if !panel.threads.is_empty() =>
-      @html.span(
-        class="mc-comment-count",
-        thread_count_label(panel.threads.length()),
-      )
-    _ => @html.nothing
-  }
   @html.section(
     class="mc-comments",
-    attrs=@html.Attrs::build().aria_labelledby("mc-comments-title"),
-    [
-      @html.div(class="mc-comments-head", [
-        @html.h3(id="mc-comments-title", class="mc-comments-title", "Comments"),
-        count,
-      ]),
-      @html.fragment(body),
-    ],
+    attrs=@html.Attrs::build().aria_label("Comments"),
+    body,
   )
 }
 

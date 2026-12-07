@@ -650,5 +650,5 @@ pub fn mockup_view(
       ),
     ],
   }
-  { navigation: Some(navigation), canvas, inspector: Some(inspector), }
+  { navigation: Some(navigation), canvas, inspector: [inspector], }
 }

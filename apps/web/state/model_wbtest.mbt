@@ -400,6 +400,19 @@ fn TestApp::record_call(
         failure: msg => send(CommentWriteFailed(ws, msg)),
       })
     }
+    ConvertNotesLog(req) => {
+      let ws = req.workspace
+      self.calls.push({
+        route: @app.wire_name("convert_notes_log"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(CommentsWritten(ws, ConvertWrite, v)), msg => {
+            send(CommentWriteFailed(ws, msg))
+          })
+        },
+        failure: msg => send(CommentWriteFailed(ws, msg)),
+      })
+    }
     Stop =>
       self.calls.push({
         route: @app.wire_name("stop_app"),

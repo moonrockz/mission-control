@@ -6,10 +6,11 @@ fn whole_html(view : @ui.PerspectiveView) -> String {
     Some(panel) => @html.div(panel.content).render_to_string()
     None => ""
   }
-  let insp = match view.inspector {
-    Some(panel) => @html.div(panel.content).render_to_string()
-    None => ""
-  }
+  let insp = view.inspector
+    .iter()
+    .map(panel => @html.div(panel.content).render_to_string())
+    .collect()
+    .join("")
   nav + view.canvas.render_to_string() + insp
 }
 
@@ -124,7 +125,7 @@ test "review landing page renders active changes, spec domains, and transitions 
   let landing = @review.live_view(base, intent, Structured, emit)
   // The landing page has no dock panels.
   assert_true(landing.navigation is None)
-  assert_true(landing.inspector is None)
+  assert_true(landing.inspector.is_empty())
   let landing_html = whole_html(landing)
   assert_true(landing_html.contains("Active Change Packets (1)"))
   assert_true(landing_html.contains("Add Audit Trail"))
@@ -170,7 +171,7 @@ test "review landing page renders active changes, spec domains, and transitions 
   assert_eq(spec_panel.id, "specs")
   assert_eq(spec_panel.title, "Main Specifications")
   assert_eq(spec_panel.label, "Specs")
-  guard spec.inspector is Some(spec_insp) else {
+  guard spec.inspector is [spec_insp, ..] else {
     fail("the reader has no inspector panel")
   }
   assert_eq(spec_insp.id, "metadata")
@@ -196,7 +197,7 @@ test "review landing page renders active changes, spec domains, and transitions 
   assert_eq(packet_panel.id, "packet")
   assert_eq(packet_panel.title, "Reading Packet")
   assert_eq(packet_panel.label, "Packet")
-  guard packet.inspector is Some(packet_insp) else {
+  guard packet.inspector is [packet_insp, ..] else {
     fail("the packet reader has no inspector panel")
   }
   assert_eq(packet_insp.id, "metadata")
@@ -214,4 +215,96 @@ test "review landing page renders active changes, spec domains, and transitions 
     @review.live_view(back_model, intent, Structured, emit),
   )
   assert_true(back_html.contains("Resume: Add Audit Trail"))
+}
+
+///|
+test "a Review document of the workspace has a Comments tab after the Metadata tab" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000001")
+  let w1 : @app.Workspace = {
+    id: @app.WorkspaceId("urn:mc:ws:w-00000001"),
+    name: @app.WorkspaceName("main"),
+    path: "/code/payments",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let path = "openspec/specs/app/workspace-shell/spec.md"
+  let intent : @app.WorkspaceIntent = {
+    workspace: w1.id,
+    items: [],
+    specs: [
+      {
+        step: 0,
+        role: MainSpec,
+        title: "Workspace Shell",
+        path,
+        summary: "Calm adaptive workspace shell.",
+        source_lines: ["# Workspace Shell"],
+        requirements: [],
+        tasks: [],
+      },
+    ],
+    diagnostics: [],
+  }
+  let thread : @app.WireCommentThread = {
+    state: Open,
+    range: None,
+    root: {
+      id: @app.CommentId("urn:mc:comment:00000000000000000000000001"),
+      by: "human:ana@example.org",
+      at: "2026-12-06T14:03:11.250Z",
+      text: "Is the shell calm enough?",
+    },
+    replies: [],
+  }
+  let comments : @app.WorkspaceComments = {
+    workspace: w1.id,
+    documents: [{ path, threads: [thread, { ..thread, state: Resolved, }], }],
+    detached: [],
+    problems: [],
+    notes_log: @app.NoNotesLog,
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project)),
+      WorkspacesListed(
+        project,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      IntentListed(w1.id, intent),
+      ActionChosen(SetPerspective(Review)),
+      LiveSpecOpened(0),
+      CommentsListed(w1.id, comments),
+    ] {
+    model = @state.step(model, msg).0
+  }
+  assert_eq(model.perspective, Review)
+  for mode in [@state.ReadMode::Structured, Preview, Source] {
+    let view = @review.live_view(model, intent, mode, emit)
+    guard view.inspector is [metadata, comments_panel] else {
+      fail("the reader has no Metadata and Comments panels")
+    }
+    let metadata_html = @html.div(metadata.content).render_to_string()
+    let comments_html = @html.div(comments_panel.content).render_to_string()
+    assert_eq(metadata.id, "metadata")
+    assert_eq(comments_panel.id, "comments")
+    assert_eq(comments_panel.label, "Comments")
+    // Only the open thread is counted on the tab.
+    assert_eq(comments_panel.count, "1")
+    assert_true(metadata_html.contains("Requirements: "))
+    assert_false(metadata_html.contains("mc-comments"))
+    assert_true(comments_html.contains("Is the shell calm enough?"))
+  }
 }
