@@ -78,3 +78,28 @@ fn code_viewer(
     fill~,
   )
 }
+
+///|
+/// The Source view of a document, with the lines that came with it. No marks
+/// and no selection control yet.
+fn source_view(
+  text : String,
+  lang~ : CodeLanguage,
+  label~ : String,
+  copy_id~ : String,
+  word_wrap~ : WordWrap,
+  on_toggle_wrap~ : @cmd.Cmd,
+  emit : @cmd.Emit[Msg],
+  fill~ : Bool = false,
+) -> @html.Html {
+  @ui.source_view(
+    @text.document_text(text),
+    lang~,
+    label~,
+    copy_id~,
+    word_wrap~,
+    on_toggle_wrap~,
+    on_copy=(src, btn_id) => emit(CopyCodeRequested(src, btn_id)),
+    fill~,
+  )
+}

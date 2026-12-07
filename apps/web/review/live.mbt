@@ -275,7 +275,7 @@ fn live_main_specs_review(
   let spec_doc_key = sanitize_svg_id_prefix(doc.path)
   let doc_body : @html.Html = match read_mode {
     Source =>
-      code_viewer(
+      source_view(
         doc.source_lines.iter().join("\n"),
         lang=Markdown,
         label="Line-numbered document source",
@@ -772,7 +772,7 @@ pub fn live_view(
   let review_doc_key = sanitize_svg_id_prefix(doc.path)
   let doc_body : @html.Html = match read_mode {
     Source =>
-      code_viewer(
+      source_view(
         doc.source_lines.iter().join("\n"),
         lang=Markdown,
         label="Line-numbered document source",

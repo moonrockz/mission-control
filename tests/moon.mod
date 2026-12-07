@@ -17,6 +17,7 @@ import {
   "moonrockz/okf@0.8.0",
   "moonrockz/rdf@0.8.0",
   "moonrockz/rego@0.8.0",
+  "moonrockz/resource@0.8.0",
   "moonrockz/openspec-ext@0.8.0",
   "moonbitlang/x@0.5.8",
   "moonrockz/moon-lander-logging@0.17.0",

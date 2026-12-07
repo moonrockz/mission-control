@@ -58,29 +58,6 @@ fn copy_handler(emit : @cmd.Emit[Msg]) -> (String, String) -> @cmd.Cmd {
 }
 
 ///|
-fn code_viewer(
-  text : String,
-  lang~ : CodeLanguage,
-  label~ : String,
-  copy_id~ : String,
-  word_wrap~ : WordWrap,
-  on_toggle_wrap~ : @cmd.Cmd,
-  emit : @cmd.Emit[Msg],
-  fill~ : Bool = false,
-) -> @html.Html {
-  @ui.code_viewer(
-    text,
-    lang~,
-    label~,
-    copy_id~,
-    word_wrap~,
-    on_toggle_wrap~,
-    on_copy=copy_handler(emit),
-    fill~,
-  )
-}
-
-///|
 fn review_md_preview(
   lines : ReadOnlyArray[String],
   id_prefix : String,
@@ -143,5 +120,30 @@ fn review_md_structured(
     on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
     on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
     diagram_host~,
+  )
+}
+
+///|
+/// The Source view of a document, with the lines that came with it. No marks
+/// and no selection control yet.
+fn source_view(
+  text : String,
+  lang~ : CodeLanguage,
+  label~ : String,
+  copy_id~ : String,
+  word_wrap~ : WordWrap,
+  on_toggle_wrap~ : @cmd.Cmd,
+  emit : @cmd.Emit[Msg],
+  fill~ : Bool = false,
+) -> @html.Html {
+  @ui.source_view(
+    @text.document_text(text),
+    lang~,
+    label~,
+    copy_id~,
+    word_wrap~,
+    on_toggle_wrap~,
+    on_copy=(src, btn_id) => emit(CopyCodeRequested(src, btn_id)),
+    fill~,
   )
 }

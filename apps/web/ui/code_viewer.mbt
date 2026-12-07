@@ -466,7 +466,39 @@ pub fn code_viewer(
   compact~ : Bool = false,
   fill~ : Bool = false,
 ) -> @html.Html {
-  let line_count = source.split("\n").count()
+  code_viewer_frame(
+    source,
+    source.split("\n").count(),
+    highlighted_numbered_source(source, lang),
+    lang~,
+    label~,
+    copy_id~,
+    word_wrap~,
+    on_toggle_wrap~,
+    on_copy~,
+    compact~,
+    fill~,
+    body_attrs=@html.Attrs::build(),
+  )
+}
+
+///|
+/// The header bar and scrolling body shared by `code_viewer` and
+/// `source_view`. `body_attrs` adds attributes and handlers to the body.
+fn code_viewer_frame(
+  source : String,
+  line_count : Int32,
+  content : @html.Html,
+  lang~ : CodeLanguage,
+  label~ : String,
+  copy_id~ : String,
+  word_wrap~ : WordWrap,
+  on_toggle_wrap~ : @cmd.Cmd,
+  on_copy~ : (String, String) -> @cmd.Cmd,
+  compact~ : Bool,
+  fill~ : Bool,
+  body_attrs~ : @html.Attrs,
+) -> @html.Html {
   let line_word = if line_count == 1 { "1 line" } else { "\{line_count} lines" }
   let body = @html.div(
     class=if compact {
@@ -474,8 +506,8 @@ pub fn code_viewer(
     } else {
       "mc-code-viewer-body"
     },
-    attrs=@html.Attrs::build().aria_label(label).tabindex(0),
-    [highlighted_numbered_source(source, lang)],
+    attrs=body_attrs.aria_label(label).tabindex(0),
+    [content],
   )
   let root_class = if fill {
     "mc-code-viewer fill"

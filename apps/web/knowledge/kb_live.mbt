@@ -1344,7 +1344,7 @@ fn live_kb_ready_workbench(
             )
           }
         KbSource =>
-          code_viewer(
+          source_view(
             doc.source_lines.iter().join("\n"),
             lang=Markdown,
             label="Line-numbered knowledge base source",

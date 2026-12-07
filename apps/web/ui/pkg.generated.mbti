@@ -12,6 +12,7 @@ import {
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/theme",
+  "moonrockz/resource/text",
 }
 
 // Values
@@ -64,6 +65,12 @@ pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap
 pub fn shortcut_kbd(String) -> @html.Html
 
 pub fn side_panel_header(title~ : String, count? : String, controls? : Array[@html.Html], extras? : Array[@html.Html]) -> @html.Html
+
+pub fn source_mark_segments(@text.DocumentText, ReadOnlyArray[SourceMark]) -> Map[Int32, Array[SourceMarkSegment]]
+
+pub fn source_selection_range(@text.DocumentText, SourceSelectionPoints) -> @text.TextRange?
+
+pub fn source_view(@text.DocumentText, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool, root_id? : String, marks? : ReadOnlyArray[SourceMark], on_mark_click? : (SourceMarkId) -> @cmd.Cmd, on_selection_change? : @cmd.Cmd, selection? : @text.TextRange, on_add_note? : (@text.TextRange) -> @cmd.Cmd) -> @html.Html
 
 pub fn split_md_sections(ReadOnlyArray[String]) -> ReadOnlyArray[MdSection]
 
@@ -162,6 +169,49 @@ pub(all) struct PerspectiveView {
   inspector : DockPanel?
 }
 pub fn PerspectiveView::of_canvas(@html.Html) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct SourceMark {
+  id : SourceMarkId
+  range : @text.TextRange
+  selected : Bool
+}
+pub fn SourceMark::SourceMark(id~ : SourceMarkId, range~ : @text.TextRange, selected? : Bool) -> Self
+pub fn SourceMark::equal(Self, Self) -> Bool
+pub fn SourceMark::not_equal(Self, Self) -> Bool
+pub fn SourceMark::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct SourceMarkId {
+  // private fields
+}
+pub fn SourceMarkId::SourceMarkId(String) -> Self
+pub fn SourceMarkId::as_str(Self) -> String
+pub fn SourceMarkId::equal(Self, Self) -> Bool
+pub fn SourceMarkId::hash_combine(Self, Hasher) -> Unit
+pub fn SourceMarkId::not_equal(Self, Self) -> Bool
+pub fn SourceMarkId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceMarkSegment {
+  id : SourceMarkId
+  selected : Bool
+  start : Int32
+  end : Int32
+}
+pub fn SourceMarkSegment::equal(Self, Self) -> Bool
+pub fn SourceMarkSegment::not_equal(Self, Self) -> Bool
+pub fn SourceMarkSegment::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceSelectionPoints {
+  start : @text.LineColumn
+  end : @text.LineColumn
+}
+pub fn SourceSelectionPoints::equal(Self, Self) -> Bool
+pub fn SourceSelectionPoints::not_equal(Self, Self) -> Bool
+pub fn SourceSelectionPoints::of_columns(start_line~ : Int32, start_column~ : Int32, end_line~ : Int32, end_column~ : Int32) -> Self
+pub fn SourceSelectionPoints::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WordWrap {

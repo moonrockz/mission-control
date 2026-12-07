@@ -8,6 +8,7 @@ import {
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/reconnect",
   "moonrockz/mission-control-web/state",
+  "moonrockz/mission-control-web/ui",
 }
 
 // Values
@@ -42,6 +43,10 @@ pub fn pick_brand_image_file((String) -> Unit) -> Unit
 pub fn push_hash_cmd(String) -> @cmd.Cmd
 
 pub fn read_page_icon_href() -> String?
+
+pub fn read_source_selection(String) -> @ui.SourceSelectionPoints?
+
+pub fn read_source_selection_cmd(String, (@ui.SourceSelectionPoints?) -> @cmd.Cmd) -> @cmd.Cmd
 
 pub fn redeem_token_js(String, (String) -> Unit) -> Unit
 
