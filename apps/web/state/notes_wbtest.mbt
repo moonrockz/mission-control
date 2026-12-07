@@ -323,6 +323,41 @@ test "a selection in Source mode adds a note with a Range target in code points"
 }
 
 ///|
+test "the text of read_document_text is taken as it is, so offsets agree with the server" {
+  let (view, _) = notes_view(threads=[])
+  view.send(ReadModeChosen(Source))
+  // The file has `CR CR LF`. The server changed it one time, to `CR LF`, and a
+  // second change would remove the `CR`.
+  let text = @text.document_text(
+    "# Add thing\r\r\nThe floor SHALL be at least 80 percent.\n",
+  ).as_str()
+  assert_eq(text, "# Add thing\r\nThe floor SHALL be at least 80 percent.\n")
+  view.reply_text(text)
+  guard view.model.source_notes() is RangesReady(shown, _, _) else {
+    fail("the Source view has no text")
+  }
+  assert_eq(shown.as_str(), text)
+  view.send(
+    SourceSelectionRead(
+      Some(
+        @ui.SourceSelectionPoints::of_columns(
+          start_line=1,
+          start_column=10,
+          end_line=1,
+          end_column=30,
+        ),
+      ),
+    ),
+  )
+  guard view.model.open_document_selection() is Some(range) else {
+    fail("no selection")
+  }
+  // "# Add thing\r\n" has 13 code points, and "The floor " has 10.
+  assert_eq((range.start(), range.end()), (23, 43))
+  assert_eq(shown.slice(range), "SHALL be at least 80")
+}
+
+///|
 test "a new note with no range is on the document" {
   let (view, workspace) = notes_view(threads=[])
   view.send(NoteActionTaken(NewNoteTyped("  Needs a diagram.  ")))

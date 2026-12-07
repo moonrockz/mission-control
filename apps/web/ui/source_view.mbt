@@ -120,7 +120,9 @@ pub fn source_selection_range(
 
 ///|
 /// The part of one line that a mark covers, in UTF-16 columns of the line
-/// (`start` included, `end` excluded).
+/// (`start` included, `end` excluded). A segment with `start == end` is at the
+/// end of its line and marks only the line break of the line: the view renders
+/// it as an empty end-of-line marker.
 #derive(Eq, Debug)
 pub(all) struct SourceMarkSegment {
   id : SourceMarkId
@@ -138,8 +140,10 @@ pub extend SourceMarkSegment with @debug.Debug::{to_repr}
 ///|
 /// The parts of each line that the marks cover, by line index from 0. A mark
 /// over more than one line gives a segment on each line that has text in the
-/// range. A mark outside the text gives no segment. The segments of a line
-/// keep the order of `marks`.
+/// range, and an empty segment at the end of a line whose line break is the
+/// only part of the line in the range. Each mark in the text thus has a
+/// segment, also a mark on only a line break. A mark outside the text gives no
+/// segment. The segments of a line keep the order of `marks`.
 pub fn source_mark_segments(
   text : @text.DocumentText,
   marks : ReadOnlyArray[SourceMark],
@@ -157,8 +161,14 @@ pub fn source_mark_segments(
       } else {
         lines[line].length()
       }
-      guard start < end else { continue }
-      let segment = { id: mark.id, selected: mark.selected, start, end, }
+      // The range has the line break of each line before its last line.
+      let segment = if start < end {
+        { id: mark.id, selected: mark.selected, start, end, }
+      } else if line < last.line {
+        { id: mark.id, selected: mark.selected, start: end, end, }
+      } else {
+        continue
+      }
       match out.get(line) {
         Some(segments) => segments.push(segment)
         None => out[line] = [segment]
@@ -328,6 +338,8 @@ fn MarkRender::wrap(
   self : MarkRender,
   segment : SourceMarkSegment,
   children : Array[@html.Html],
+  class~ : String = "mc-source-mark",
+  label~ : String = "Show the note on this text",
 ) -> @html.Html {
   let id = segment.id
   let first = !self.focusable.contains(id)
@@ -345,7 +357,7 @@ fn MarkRender::wrap(
     attrs
     .role("button")
     .tabindex(0)
-    .aria_label("Show the note on this text")
+    .aria_label(label)
     .on_keydown(event => {
       match event.key() {
         "Enter" | " " => {
@@ -359,7 +371,24 @@ fn MarkRender::wrap(
   } else {
     attrs
   }
-  @html.mark(class="mc-source-mark", attrs~, children)
+  @html.mark(class~, attrs~, children)
+}
+
+///|
+/// The marker of a selected line break: an empty mark element at the end of
+/// the line element. CSS draws its sign with `::after`. It has no text node, so
+/// the selection reader of `apps/web/browser`, which counts the text nodes of
+/// the line, counts no column for it, and the copy of the text is the same.
+fn MarkRender::line_break(
+  self : MarkRender,
+  segment : SourceMarkSegment,
+) -> @html.Html {
+  self.wrap(
+    segment,
+    [],
+    class="mc-source-mark mc-source-mark-eol",
+    label="Show the note on this line break",
+  )
 }
 
 ///|
@@ -377,6 +406,7 @@ fn source_piece_html(line : String, piece : SourceLinePiece) -> @html.Html {
 fn source_line_children(
   line : String,
   pieces : Array[SourceLinePiece],
+  segments : Array[SourceMarkSegment],
   marks : MarkRender,
 ) -> Array[@html.Html] {
   let out : Array[@html.Html] = []
@@ -396,6 +426,11 @@ fn source_line_children(
         inner = [marks.wrap(group[k], inner)]
       }
       out.append(inner)
+    }
+  }
+  for segment in segments {
+    if segment.start == segment.end {
+      out.push(marks.line_break(segment))
     }
   }
   out
@@ -496,10 +531,11 @@ fn source_rows(
       )
     }
     last_kept = index
+    let line_segments = segments.get(index).unwrap_or([])
     let pieces = source_line_pieces(
       line.length(),
       tokens.get(index).unwrap_or([]),
-      segments.get(index).unwrap_or([]),
+      line_segments,
     )
     let number = (index + 1).to_string()
     let cells = [
@@ -510,7 +546,7 @@ fn source_rows(
       @html.code(
         class=code_class,
         attrs=@html.Attrs::build().data_set("line", index.to_string()),
-        source_line_children(line, pieces, mark_render),
+        source_line_children(line, pieces, line_segments, mark_render),
       ),
     ]
     match add_note {

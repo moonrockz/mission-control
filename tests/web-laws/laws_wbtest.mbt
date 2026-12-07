@@ -1582,6 +1582,12 @@ test "law: Source view line and UTF-16 column points round-trip to code point ra
         label="segments cover the UTF-16 units of the range except line breaks",
       )
       .to_equal(slice.length() - newlines)
+      s
+      .expect(
+        !segments.is_empty(),
+        label="a range has a segment, also a range of only line breaks",
+      )
+      .to_be_true()
     })
   })
 }
