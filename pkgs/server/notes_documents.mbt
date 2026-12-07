@@ -7,26 +7,51 @@
 /// command. A path is at its place only when each folder listing has each of its
 /// names with the same spelling, so a change of only the case of a name gives a
 /// missing file on each system.
+///
+/// A folder below the root is listed only when its real path is in the real
+/// root. A folder that is a link out of the workspace is not read, so a refusal
+/// tells nothing of the names, the spelling or the kinds of the files outside.
 priv struct Listings {
   root : @core.FolderPath
-  /// The names of each folder that was read, by its path below the root. The
-  /// root has the empty text. `None` is a folder that cannot be listed.
-  names : Map[String, Array[String]?]
+  /// The real path of the root.
+  real_root : @core.FolderPath
+  /// What the read of each folder found, by its path below the root. The root
+  /// has the empty text.
+  names : Map[String, Listing]
 }
 
 ///|
-fn Listings::Listings(root : @core.FolderPath) -> Listings {
-  { root, names: Map([]), }
+/// What the read of a folder found.
+priv enum Listing {
+  /// The names in the folder.
+  Listed(Array[String])
+  /// The real path of the folder is outside the workspace. It was not read.
+  OutsideRoot
+  /// The folder cannot be listed: it is missing, it is not a folder, or the
+  /// system refused the read.
+  Unlisted
+}
+
+///|
+fn Listings::Listings(paths : NotesPaths) -> Listings {
+  { root: paths.root, real_root: paths.real_root, names: Map([]), }
 }
 
 ///|
 /// The path of the machine for a path below the root (the root for the empty
 /// text), or `None` when the path cannot be a path of the machine.
+///
+/// The names join one at a time, so a path of any length can be formed. A name
+/// gives `None` only when it is longer than 256 code points; no file system of
+/// Linux, macOS or Windows has such a name.
 fn machine_path_of(root : @core.FolderPath, text : String) -> @core.FolderPath? {
+  let mut path = root
   guard !text.is_empty() else { return Some(root) }
-  Some(root.join_tree(@app.TreePath(text))) catch {
-    _ => None
+  for name in text.split("/") {
+    let name = @app.TreePath(name.to_owned()) catch { _ => return None }
+    path = path.join_tree(name)
   }
+  Some(path)
 }
 
 ///|
@@ -34,36 +59,68 @@ fn machine_path_of(root : @core.FolderPath, text : String) -> @core.FolderPath? 
 async fn Listings::names_of(
   self : Listings,
   folder : String,
-) -> Array[String]? noraise {
-  if self.names.get(folder) is Some(names) {
-    return names
+) -> Listing noraise {
+  if self.names.get(folder) is Some(listing) {
+    return listing
   }
-  let names = match machine_path_of(self.root, folder) {
-    None => None
-    Some(path) =>
-      Some(@fs.readdir(path.to_string(), include_hidden=true)) catch {
-        _ => None
-      }
+  let listing = match machine_path_of(self.root, folder) {
+    None => Unlisted
+    Some(path) => self.read_folder(folder, path)
   }
-  self.names[folder] = names
-  names
+  self.names[folder] = listing
+  listing
 }
 
 ///|
-/// True when each folder listing on the way to `path` has each name of `path`
-/// with the same spelling.
-async fn Listings::spelled(
+/// Reads the names of a folder after the check that its real path is in the
+/// real root. The root itself is the workspace.
+async fn Listings::read_folder(
+  self : Listings,
+  folder : String,
+  path : @core.FolderPath,
+) -> Listing noraise {
+  let real = if folder.is_empty() {
+    self.real_root
+  } else {
+    real_path(path) catch {
+      _ => return Unlisted
+    }
+  }
+  guard self.real_root.contains(real) else { return OutsideRoot }
+  Listed(@fs.readdir(real.to_string(), include_hidden=true)) catch {
+    _ => Unlisted
+  }
+}
+
+///|
+/// What the folder listings on the way to a path found.
+priv enum Spelling {
+  /// Each folder listing has each name of the path with the same spelling.
+  Spelled
+  /// A folder listing does not have a name of the path, or a folder cannot be
+  /// listed.
+  NotSpelled
+  /// A folder on the way to the path has its real path outside the workspace.
+  LeavesRoot
+}
+
+///|
+/// Reads the folder listings on the way to `path`. The check stops at the first
+/// folder that is outside the workspace, before its names are read.
+async fn Listings::spelling(
   self : Listings,
   path : @resource.WorkspacePath,
-) -> Bool noraise {
+) -> Spelling noraise {
   let mut folder = ""
   for segment in path.segments() {
-    guard self.names_of(folder) is Some(names) && names.contains(segment) else {
-      return false
+    match self.names_of(folder) {
+      OutsideRoot => return LeavesRoot
+      Unlisted => return NotSpelled
+      Listed(names) => if !names.contains(segment) { return NotSpelled }
     }
     folder = if folder.is_empty() { segment } else { folder + "/" + segment }
   }
-  true
+  Spelled
 }
 
 ///|
@@ -86,19 +143,27 @@ priv enum DocumentRead {
 /// that is a link, when its real path is in the workspace root. The bytes are
 /// decoded as UTF-8, and each byte sequence that is not valid becomes the
 /// replacement character.
+///
+/// The containment of each folder on the way is checked before its names are
+/// read, and the containment of the file before its kind is read, so a path
+/// through a link out of the workspace gives `Outside` whatever is there.
 async fn read_document(
   paths : NotesPaths,
   listings : Listings,
   path : @resource.WorkspacePath,
 ) -> DocumentRead noraise {
-  guard listings.spelled(path) &&
-    machine_path_of(paths.root, path.to_text()) is Some(file) else {
+  match listings.spelling(path) {
+    LeavesRoot => return Outside
+    NotSpelled => return NotThere
+    Spelled => ()
+  }
+  guard machine_path_of(paths.root, path.to_text()) is Some(file) else {
     return NotThere
   }
   try {
-    guard @fs.kind(file.to_string()) is Regular else { return NotThere }
     let real = real_path(file)
     guard paths.real_root.contains(real) else { return Outside }
+    guard @fs.kind(real.to_string()) is Regular else { return NotThere }
     match read_limited(real.to_string(), document_size_limit) {
       NoFile => NotThere
       OverLimit => Large
@@ -188,8 +253,9 @@ let standard_search_limits : SearchLimits = {
 }
 
 ///|
-/// Searches the workspace tree for the files with one of `extensions`, and
-/// gives each with the fingerprint of its text.
+/// Searches the workspace tree for the files whose extension key
+/// (`WorkspacePath::extension_key`, ASCII lower case) is one of `extensions`,
+/// and gives each with the fingerprint of its text.
 ///
 /// The search skips the folders that the discovery of knowledge bundles skips,
 /// and each folder whose name starts with `.`. It does not follow a link: an
@@ -213,7 +279,11 @@ async fn search_moved(
       break
     }
     folders += 1
-    guard machine_path_of(root, folder) is Some(folder_path) else { continue }
+    // A path that cannot be formed is a folder that the search does not see.
+    guard machine_path_of(root, folder) is Some(folder_path) else {
+      complete = false
+      continue
+    }
     let names = @fs.readdir(folder_path.to_string(), include_hidden=true) catch {
       _ => continue
     }
@@ -225,7 +295,10 @@ async fn search_moved(
     for name in names {
       let text = if folder.is_empty() { name } else { folder + "/" + name }
       let path = @resource.WorkspacePath(text) catch { _ => continue }
-      guard machine_path_of(root, text) is Some(entry) else { continue }
+      guard machine_path_of(root, text) is Some(entry) else {
+        complete = false
+        continue
+      }
       let kind = @fs.kind(entry.to_string(), follow_symlink=false) catch {
         _ => continue
       }
@@ -241,7 +314,7 @@ async fn search_moved(
           below.push((text, level + 1))
         }
         Regular => {
-          guard extensions.contains(path.extension()) else { continue }
+          guard extensions.contains(path.extension_key()) else { continue }
           files += 1
           if files > limits.files {
             complete = false
@@ -312,7 +385,7 @@ async fn binding_facts(
       TooLarge => continue
       Present(fingerprint) if fingerprint == binding.fingerprint() => continue
       Missing => {
-        let extension = path.extension()
+        let extension = path.extension_key()
         if !missing_extensions.contains(extension) {
           missing_extensions.push(extension)
         }
@@ -323,8 +396,10 @@ async fn binding_facts(
     for relocator in relocators {
       let listed : Map[@resource.WorkspacePath, ReadOnlyArray[String]] = Map([])
       for folder in relocator.folders_to_list(path) {
-        if listings.names_of(folder.to_text()) is Some(names) &&
-          listings.spelled(folder) {
+        // The folders on the way first: a folder below a link out of the
+        // workspace is not read.
+        if listings.spelling(folder) is Spelled &&
+          listings.names_of(folder.to_text()) is Listed(names) {
           listed[folder] = ReadOnlyArray::from_array(names)
         }
       }
