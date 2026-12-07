@@ -156,6 +156,23 @@ The range form leaves the `Comments` tab, because the composer replaces it. The 
 
 Alternative: show each thread inline under its line as well. Rejected for this change: the inserted rows would need the same offset rules in more places, and the `Comments` tab already lists the threads.
 
+### UI-4. Marks in Structured and Preview come from block line spans
+
+Ben reads the proposal in Preview. Ana's range thread quotes `` `commenting` `` on line 6. He wants to click the text and see her thread.
+
+The Markdown renderer (`apps/web/ui/markdown_view.mbt`) is our own pure parser. Its `MdBlock` values do not know their source lines now. The parser gets a line span for each block: the first and the last index in the lines that it parses. This is a small change, because the parser already walks the lines by index.
+
+The UI then maps each thread in four pure steps:
+
+1. **Anchor.** `anchor` gives the code-point range of the quote in the document text. Structured and Preview need that text, so the UI loads `read_document_text` for an in-workspace document in each mode, not only in Source. It is one request per document, the same as for Source now. If the server refuses it, no mode has marks, and the `Comments` tab still lists the threads.
+2. **Line.** The start of the range becomes a line index of the document text. The Knowledge Base renders `body_lines`, which has no frontmatter, so the UI subtracts the count of frontmatter lines (the lines of `source_lines` before the first line of `body_lines`). Review renders `source_lines`, so its offset is 0. A test checks this offset with a document that has frontmatter, because it is the step that is easiest to get wrong.
+3. **Block.** The block whose span holds that line gets the thread. A thread whose start line is in no rendered Markdown block gets no mark. This applies to the EARS requirement cards and the task list in Review, which are drawn from parsed data and not from lines.
+4. **Highlight or pin.** The UI parses the quote with the inline parser and joins its text, so `` `commenting` `` becomes `commenting` and `**full COGS**` becomes `full COGS`. When that plain text occurs exactly once in the joined text of the block, the renderer highlights it. The match can cross inline elements, for example from plain text into bold text. Then each text piece in the match gets its own `mark` element with the same thread id. In all other cases (no match, more than one match, or a quote across two list items), the block gets one pin in its margin. The pin counts the threads of the block that have no highlight. A click on the pin opens the first of them.
+
+A click on a highlight or a pin sends the same message as a Source mark click (UI-1). Structured and Preview still have no range selection. A new range comment comes only from Source, because the offsets of rendered text are not source offsets.
+
+Alternative: map rendered text back to source offsets, so that each quote is highlighted at its exact place. Rejected: the renderer would need a source position for each inline node, and the pin already covers the cases where a plain-text match fails.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |

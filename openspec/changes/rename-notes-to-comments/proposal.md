@@ -16,6 +16,7 @@ Example: Ana opens `docs/guide.md` in the Knowledge Base. The reader opens in `S
 - New: WHEN `.mission-control/notes.jsonl` exists, the server reports a problem that names it. A new server command, `convert_notes_log`, converts its lines into `.mission-control/comments.jsonl` and removes the old file. The `Comments` tab shows a `Convert` control on that problem. The server does not read the old file for any other purpose.
 - New: The comments of the open document move into their own `Comments` inspector tab in the Knowledge Base reader and in both Review document views. The tab label shows the count of open threads on the document. The `Links` and `Metadata` panels show only their own information again. The inspector can show more than one panel as tabs.
 - New: Inline composers add comments in the document. In `Source` mode, the add-comment control of a selection opens a composer below the selected line. In `Structured` mode, each section card (and each requirement card in Review) has an add-comment control that opens a composer in the card for a comment on the whole document. The range form moves out of the `Comments` tab into the Source composer.
+- New: Range comments also have marks in `Structured` and `Preview` mode. The rendered text of the quote is highlighted when it can be matched in its paragraph, list or table, and that block gets a pin in its margin when it cannot. A click on a mark or a pin opens the thread in the `Comments` tab, the same as in `Source`.
 - New: The Knowledge Base reader gets a `Structured` reading mode. It is the first and default mode, and it shows the document as section cards with diagrams, the same as Review's `Structured` mode for a Markdown document.
 
 ## Capabilities
@@ -51,7 +52,7 @@ Beads issues are made when the work starts. `tasks.md` names them.
 
 - The Knowledge Base `Structured` mode does not show the EARS requirement sheet or the task list. Knowledge Base documents do not carry parsed requirements or tasks.
 - The selected inspector tab is not kept after the page closes. The saved panel layout (`PanelDockConfig`) does not change.
-- Comment marks and range selection stay in `Source` mode only. `Structured` and `Preview` show no marks.
+- Range selection and new range comments stay in `Source` mode only, because rendered text has no source offsets. A highlight in `Structured` or `Preview` is a plain-text match, not an exact source position.
 - No other reader of `notes.jsonl` and no compatibility with the old command names. A client of v0.9.0 does not work with a server of this version.
 - The archived change `2026-12-07-add-resource-notes` and `CHANGELOG.md` do not change.
 - Unrelated uses of the word "note", for example release notes, the OKF concept type `Note`, the Mermaid `note` keyword, and folders that users call `notes`.

@@ -47,14 +47,22 @@
 - [ ] 6.2 Render the Source composer as a row below the last selected line, skipped by the selection offsets, and remove the range form from the `Comments` tab. Verify with tests in `apps/web/ui` that the offsets of a selection after the row are the same as without it, and that the inspector tab does not change.
 - [ ] 6.3 Render the add-comment control and the composer on the section cards of both Structured modes and on the Review requirement cards, with no control for a mounted document outside the workspace. Verify with view tests in `apps/web/knowledge` and `apps/web/review`.
 
-## 7. Integration
+## 7. Marks in Structured and Preview (UI-4)
 
-- [ ] 7.1 Build `pkgs/server/ui/bundle.mbt` with `mise run web:bundle` on the Linux machine, and verify that `mise run validate` passes there.
-- [ ] 7.2 Run the server with a workspace that has a v0.9.0 `notes.jsonl`. Record screenshots or a GIF of the Knowledge Base `Structured` mode, the `Comments` tab with its count, a mark click that selects the tab, the Source and Structured inline composers, and the `Convert` control before and after a conversion. Verify that the evidence shows each behavior.
-- [ ] 7.3 Run `mise run lint`, `mise run validate`, `mise run test`, `mise run test:browser` and `mise run test:launch`, and verify that each passes.
+<!-- Beads issue: to be created when the group starts. -->
+
+- [ ] 7.1 Give each `MdBlock` of the Markdown parser its source line span. Verify with property laws in `tests/web-laws` that the spans of the blocks are in order, do not overlap, and lie inside the parsed lines.
+- [ ] 7.2 Load `read_document_text` in each reading mode, and map anchored threads to blocks with the frontmatter offset of the Knowledge Base, the plain-text match of the quote, and the pin fallback. Verify with pure tests for a document with frontmatter, a quote with inline Markdown, a quote across two list items, two equal quotes in one block, an EARS requirement card, and a refused text load.
+- [ ] 7.3 Render the highlights (one `mark` for each text piece of a match across inline elements) and the margin pins in `render_md_preview` and `render_md_section_cards`, and send the mark-click message from both. Verify with view tests in `apps/web/ui`, `apps/web/review` and `apps/web/knowledge` that a click selects the `Comments` tab with the thread.
+
+## 8. Integration
+
+- [ ] 8.1 Build `pkgs/server/ui/bundle.mbt` with `mise run web:bundle` on the Linux machine, and verify that `mise run validate` passes there.
+- [ ] 8.2 Run the server with a workspace that has a v0.9.0 `notes.jsonl`. Record screenshots or a GIF of the Knowledge Base `Structured` mode, the `Comments` tab with its count, a mark click in Source and in Preview that selects the tab, a pin, the Source and Structured inline composers, and the `Convert` control before and after a conversion. Verify that the evidence shows each behavior.
+- [ ] 8.3 Run `mise run lint`, `mise run validate`, `mise run test`, `mise run test:browser` and `mise run test:launch`, and verify that each passes.
 
 ## Workflow follow-up
 
 - Run the code review of the branch and fix its findings before the pull request.
-- Open one pull request with the evidence of 7.2, and merge it after `ci-ok` passes.
+- Open one pull request with the evidence of 8.2, and merge it after `ci-ok` passes.
 - Archive the change, then cut the v0.10.0 release with highlights that name the breaking rename and the `Convert` control.

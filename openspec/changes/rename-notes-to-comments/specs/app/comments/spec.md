@@ -378,22 +378,49 @@ WHILE the Structured mode of Review or of the Knowledge Base reader shows an in-
 - **THEN** the section cards show no add-comment control
 
 ### Requirement: Thread marks select the Comments tab
-WHEN a user clicks a thread mark in Source mode, the UI SHALL select the `Comments` inspector tab, also when another inspector tab was selected, and SHALL open the inspector when it is collapsed.
+WHEN a user clicks a thread mark or a comment pin in Source, Structured, or Preview mode, the UI SHALL select the `Comments` inspector tab, also when another inspector tab was selected, SHALL open the inspector when it is collapsed, and SHALL bring the thread into view.
 
 #### Scenario: Clicking a mark opens a collapsed inspector
 - **WHEN** a user collapsed the inspector and clicks the mark of Ana's thread in Source mode
 - **THEN** the inspector opens with the `Comments` tab selected and Ana's thread in view
 
-### Requirement: Reading modes and orphaned range comment display
-WHILE a user views a document in the Structured or Preview mode of Review or of the Knowledge Base reader, the UI SHALL display range threads in the `Comments` tab with their quote and SHALL render no range marks or range selection controls in the document body. IF `anchor` returns `Orphaned` for a range thread of the open document, THEN the `Comments` tab SHALL display its quote with a notice stating that the text changed.
+#### Scenario: Clicking a mark in Preview opens the thread
+- **WHEN** a user reads `openspec/changes/add-thing/proposal.md` in Review's Preview mode with the `Metadata` tab selected and clicks the highlighted text of Ana's thread
+- **THEN** the inspector selects the `Comments` tab and brings Ana's thread into view
 
-#### Scenario: Structured and Preview modes show quotes without marks
-- **WHEN** Ana views `openspec/changes/add-thing/proposal.md` in Review's Structured or Preview mode, or views an in-workspace document in the Knowledge Base reader's Structured or Preview mode
-- **THEN** the `Comments` tab shows range threads with their quotes and the rendered document body has no range mark or range selection control
+### Requirement: Thread marks in Structured and Preview modes
+WHILE the Structured or Preview mode shows an in-workspace document whose text `read_document_text` returned, the UI SHALL mark each anchored range thread in the rendered block that holds the start of its range. WHEN the plain text of the quote occurs exactly once in the rendered text of that block, the UI SHALL highlight that text. Otherwise the UI SHALL show a pin in the margin of the block with its count of threads.
+
+#### Scenario: Quote with inline Markdown is highlighted in Preview
+- **WHEN** Ana's range thread quotes `` `commenting` `` on a line of a paragraph, and a user opens the document in Preview mode
+- **THEN** the rendered paragraph highlights the code text `commenting`, and the highlight is a mark of Ana's thread
+
+#### Scenario: Quote that cannot be matched gets a pin on its block
+- **WHEN** a range thread quotes text that starts in one list item and ends in the next, and a user opens the document in Structured mode
+- **THEN** the list that holds the start of the range has a pin in its margin that counts 1 thread, and the list has no highlight for that thread
+
+#### Scenario: Two threads in one block share a pin
+- **WHEN** two range threads in one paragraph quote the same word, which occurs twice in that paragraph
+- **THEN** the paragraph has one pin that counts 2 threads, and clicking the pin brings the first of the threads into view in the `Comments` tab
+
+#### Scenario: Range in a card that is not rendered Markdown has no mark
+- **WHEN** a range thread starts in a requirement of `openspec/changes/add-thing/specs/app/thing/spec.md`, and a user opens that spec in Review's Structured mode, which shows the requirement as an EARS requirement card
+- **THEN** the requirement card has no mark and no pin, and the `Comments` tab lists the thread with its quote
+
+#### Scenario: No marks when the text does not load
+- **WHEN** the server refuses `read_document_text` for a document, and a user opens it in Preview mode
+- **THEN** the rendered document has no mark and no pin, and the `Comments` tab lists its range threads with their quotes
+
+### Requirement: Reading modes and orphaned range comment display
+WHILE a user views a document in the Structured or Preview mode of Review or of the Knowledge Base reader, the UI SHALL display range threads in the `Comments` tab with their quote and SHALL render no range selection control in the document body. IF `anchor` returns `Orphaned` for a range thread of the open document, THEN the `Comments` tab SHALL display its quote with a notice stating that the text changed, and no mode SHALL mark it.
+
+#### Scenario: Structured and Preview modes have no range selection
+- **WHEN** Ana views `openspec/changes/add-thing/proposal.md` in Review's Structured or Preview mode, or views an in-workspace document in the Knowledge Base reader's Structured or Preview mode, and selects text
+- **THEN** the `Comments` tab shows range threads with their quotes and the rendered document body shows no add-comment control for the selection
 
 #### Scenario: Orphaned range comment states that the text changed
 - **WHEN** `"SHALL be at least 80"` is edited to `"SHALL be at least 85"` and the user opens the proposal
-- **THEN** the `Comments` tab displays Ana's thread with the quote `"SHALL be at least 80"` and states that the text changed
+- **THEN** the `Comments` tab displays Ana's thread with the quote `"SHALL be at least 80"` and states that the text changed, and no mode shows a mark or pin for it
 
 ### Requirement: Convert control for a v0.9.0 notes log
 WHILE a `WorkspaceComments` reply has the problem for `.mission-control/notes.jsonl`, the `Comments` tab and the `Comments` surface of Review SHALL show that problem with a `Convert` control. WHEN a user activates the control, the UI SHALL call `convert_notes_log` and SHALL show the reply. IF the server refuses the command, THEN the UI SHALL show the message of the server and SHALL keep the control.
