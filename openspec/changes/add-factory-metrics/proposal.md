@@ -1,0 +1,51 @@
+# Proposal
+
+## Why
+
+When many agents each open a pull request, the pull requests wait for CI and for each other. `SOFTWARE_FACTORY.md` gives a campaign flow for that case, and it tells an agent that works without a user to select a delivery flow from facts. No requirement holds these rules, and no tool gives the facts. An agent must estimate the load on CI, or read the pages of the runs one by one.
+
+Example: an agent starts three related changes at night and cannot ask the owner. It does not know if CI has a queue. A count by hand with `gh` on 2026-12-07 shows 158 runs of the CI workflow in 14 days, and 20 of them were cancelled. In one of these runs, two macOS jobs waited 346 seconds, got no machine, and were cancelled by the next push. The agent needs such numbers from one command, with one definition for each number.
+
+## What Changes
+
+- A new capability, `tooling/software-factory`, has the requirements for the guide of the software factory and for its delivery flows. `SOFTWARE_FACTORY.md` and the `Software factory` section of `AGENTS.md` exist before this change. The requirements record what a review or a test can check in them.
+- A new task script, `scripts/factory-metrics.mbtx`, with the mise task `factory:metrics`, reads the runs of the CI workflow and the open pull requests from GitHub and reports measurements for a window of days. It changes nothing in the repository and on GitHub.
+- The measurements are: the wait of a run before its first job starts, the time of a full run and of a light run, the wait of a job for a machine for each system of a runner, the jobs that got no machine, the number of runs for each pull request, the cancelled runs, the runs that are queued or in progress, and the open pull requests.
+- The script prints a text report for a person and, with `--json`, one JSON document for an agent. A report has numbers only. It has no name of a person and no name of a branch.
+- A test of the script reads `AGENTS.md` and `SOFTWARE_FACTORY.md`. It fails when the link to the guide is missing, or when the guide does not name the task and each measurement that the script reports.
+- The `Metrics` section of `SOFTWARE_FACTORY.md` changes: it names the task and each measurement, and it gives the rule for an agent without a user while the guide has no thresholds.
+
+Out of scope:
+
+- Thresholds for the measurements, a recommendation of a flow, and an automatic selection of a flow. The script reports numbers and makes no decision. The thresholds come in a later change, after the first reports give a baseline.
+- A dashboard, a stored history of reports, and a scheduled run of the script.
+- Runners that the project owns, and each change to `.github/workflows/ci.yml` or to the list of `ci-ok`.
+- A change to a requirement of `tooling/ci` or `tooling/release`.
+- Measurements of the Release, Site and other workflows.
+- Measurements of the cost in tokens of an agent.
+- A second try after a failed read from GitHub.
+
+## Capabilities
+
+### New Capabilities
+
+- `tooling/software-factory`: The guide of the software factory, the delivery flows, and the measurements of the CI load that an agent uses to select a flow.
+
+### Modified Capabilities
+
+None.
+
+## Tracking
+
+Beads issue `moonbase-1g5.6` tracks the planning artifacts of this change. Its epic is `moonbase-1g5`, the campaign for the resource read model, classification and scoring. The task groups get their own issues when the tasks are approved.
+
+## Impact
+
+- No published module changes. The change adds no package and no dependency to a module.
+- New files: `scripts/factory-metrics.mbtx` and `scripts/features/factory_metrics.feature`.
+- `.config/mise/config.toml`: the new task `factory:metrics`.
+- `SOFTWARE_FACTORY.md`: the `Metrics` section. `AGENTS.md` does not change.
+- The script needs the GitHub CLI `gh` with a login that can read the repository. mise does not pin `gh`. `scripts/release.mbtx` and `scripts/release-tools.mbtx` already use it in the same way.
+- CI: no new job. The job `test-scripts` runs `mise run test:scripts`, which finds the tests of the new script by its name. No job runs the script against GitHub.
+- The new files are code files for the scope of a CI run, so a pull request with them gets a full run.
+- No breaking change.
