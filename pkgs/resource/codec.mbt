@@ -236,6 +236,10 @@ fn decode_note(object : Map[String, Json]) -> Note raise DecodeFault {
   guard body.get("type") is Some(String("TextualBody")) else {
     raise rule_broken("the body is not of type TextualBody")
   }
+  // NOTE-1: the body of a note is Markdown.
+  guard body.get("format") is Some(String("text/markdown")) else {
+    raise rule_broken("the body is not of format text/markdown")
+  }
   let text = parsed("body", () => NoteBody(string_field(body, "value")))
   { id, target, body: text, }
 }
@@ -511,6 +515,8 @@ fn[E : Eq] dedupe_events(
 
 ///|
 /// Reads the lines of a log: each line one event, with a line feed after it.
+/// One byte order mark at the start of the log is not part of its first line:
+/// an editor can add it, and the lossy UTF-8 decoding of the shell keeps it.
 fn[E : Eq] read_log(
   text : String,
   log : LogKind,
@@ -521,6 +527,10 @@ fn[E : Eq] read_log(
 ) -> LogRead[E] {
   let events : Array[E] = []
   let problems : Array[Problem] = []
+  let text = match text.strip_prefix("\u{FEFF}") {
+    Some(rest) => rest
+    None => text[:]
+  }
   let parts = text.split("\n").collect()
   for index, part in parts {
     let number = index + 1

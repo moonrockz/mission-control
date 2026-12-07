@@ -272,7 +272,9 @@ fn sorted_paths(paths : Array[WorkspacePath]) -> ReadOnlyArray[WorkspacePath] {
 ///   extension of `L` that the search found and the files of the relocators
 ///   that exist and are at most 2 MiB, without the excluded paths. The search
 ///   of the shell reads the files of each missing extension together, so a file
-///   with another extension is never a move. Exactly one candidate of a complete
+///   with another extension is never a move. Extensions compare in ASCII lower
+///   case (`WorkspacePath::extension_key`), so `Guide.MD` to `Guide.md` is a
+///   move. Exactly one candidate of a complete
 ///   search is a move: bound there, repair pending. Otherwise the resource is
 ///   detached with the candidates, and an incomplete search adds a problem.
 ///
@@ -321,10 +323,10 @@ pub fn resolve_bindings(
         let found : Map[WorkspacePath, @text.Fingerprint] = Map([])
         let complete = match facts.search {
           Some(search) => {
-            let extension = last.extension()
+            let extension = last.extension_key()
             for file in search.files {
               if file.1 == logged &&
-                file.0.extension() == extension &&
+                file.0.extension_key() == extension &&
                 !excluded.contains(file.0) {
                 found[file.0] = file.1
               }
