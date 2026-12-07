@@ -59,9 +59,9 @@
 
 ## 8. Integration
 
-- [ ] 8.1 Build `pkgs/server/ui/bundle.mbt` with `mise run web:bundle` on the Linux machine, and verify that `mise run validate` passes there.
-- [ ] 8.2 Run the server with a workspace that has a v0.9.0 `notes.jsonl`. Record screenshots or a GIF of the Knowledge Base `Structured` mode, the `Comments` tab with its count, a mark click in Source and in Preview that selects the tab, a pin, the Source and Structured inline composers, and the `Convert` control before and after a conversion. Verify that the evidence shows each behavior.
-- [ ] 8.3 Run `mise run lint`, `mise run validate`, `mise run test`, `mise run test:browser` and `mise run test:launch`, and verify that each passes.
+- [x] 8.1 Build `pkgs/server/ui/bundle.mbt` with `mise run web:bundle` on the Linux machine, and verify that `mise run validate` passes there.
+- [x] 8.2 Run the server with a workspace that has a v0.9.0 `notes.jsonl`. Record screenshots or a GIF of the Knowledge Base `Structured` mode, the `Comments` tab with its count, a mark click in Source and in Preview that selects the tab, a pin, the Source and Structured inline composers, and the `Convert` control before and after a conversion. Verify that the evidence shows each behavior.
+- [x] 8.3 Run `mise run lint`, `mise run validate`, `mise run test`, `mise run test:browser` and `mise run test:launch`, and verify that each passes.
 
 ## Workflow follow-up
 
