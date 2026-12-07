@@ -6,6 +6,17 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.9.0] - 2026-12-07
+
+Reviewers can now add notes to a document or to a range of its text, reply to them, and resolve or reopen each thread. The notes are W3C Web Annotations in `.mission-control/notes.jsonl`, and `.mission-control/resources.jsonl` records where each document is, so the notes go into Git with the branch and stay on a document after it moves, for example when OpenSpec archives a change. The web UI shows them in a Notes section of the Knowledge Base and Review panels, on a Review Notes surface, and as marks in a new Source view. The new `moonrockz/resource` module has the formats, the readers and the rules for moved documents.
+
+### 🚀 Features
+
+- *(web)* Add 4-slot workbench dock, main-canvas config editor, palette prefixes, live KB, and Plan Intents catalog ([#76](https://github.com/moonrockz/mission-control/pull/76)) by @DamianReeves
+- Add notes on workspace documents and text ranges ([#81](https://github.com/moonrockz/mission-control/pull/81)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.8.0...v0.9.0
+
 ## [0.8.0] - 2026-12-06
 
 Mission Control 0.8.0 finds the knowledge bundles of a workspace and reads the

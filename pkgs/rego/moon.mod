@@ -1,6 +1,6 @@
 name = "moonrockz/rego"
 
-version = "0.8.0"
+version = "0.9.0"
 
 import {
   "moonbit-community/yaml@0.0.10",

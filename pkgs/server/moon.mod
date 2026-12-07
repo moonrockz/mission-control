@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-server"
 
-version = "0.8.0"
+version = "0.9.0"
 
 description = "The Mission Control server: instance folders, ports, folder paths and project rules"
 
@@ -13,12 +13,12 @@ keywords = [ "mission-control", "server", "instance" ]
 readme = "README.md"
 
 import {
-  "moonrockz/intent@0.8.0",
-  "moonrockz/okf@0.8.0",
-  "moonrockz/rdf@0.8.0",
-  "moonrockz/rego@0.8.0",
-  "moonrockz/resource@0.8.0",
-  "moonrockz/mission-control-contracts@0.8.0",
+  "moonrockz/intent@0.9.0",
+  "moonrockz/okf@0.9.0",
+  "moonrockz/rdf@0.9.0",
+  "moonrockz/rego@0.9.0",
+  "moonrockz/resource@0.9.0",
+  "moonrockz/mission-control-contracts@0.9.0",
   "moonrockz/moon-lander-config@0.17.0",
   "moonbit-community/proton_contract@0.11.1",
   "moonbit-community/toml@0.5.2",
