@@ -86,13 +86,15 @@ pub extend NoteRangeDraft with @debug.Debug::{to_repr}
 
 ///|
 /// What a notes command that writes did, so that its reply clears the right
-/// draft.
+/// draft. A write of a note has the text that it sent: the person can type
+/// while the server saves, and the reply clears only a draft that is still
+/// that text.
 #derive(Eq, Debug)
 pub(all) enum NoteWrite {
-  /// `add_note` with a `Document` or `Range` target.
-  NewThreadWrite
-  /// `add_note` with a `Reply` target.
-  ReplyWrite(@app.NoteId)
+  /// `add_note` with a `Document` or `Range` target, and the text it sent.
+  NewThreadWrite(String)
+  /// `add_note` with a `Reply` target, and the text it sent.
+  ReplyWrite(@app.NoteId, String)
   /// `set_thread_state`.
   ThreadStateWrite
   /// `attach_resource`.
@@ -109,8 +111,8 @@ pub extend NoteWrite with @debug.Debug::{to_repr}
 /// Gives the kind of write of an `add_note` request.
 pub fn NoteWrite::of_add_note(request : @app.AddNote) -> NoteWrite {
   match request.target {
-    Reply(note~) => ReplyWrite(note)
-    Document(..) | Range(..) => NewThreadWrite
+    Reply(note~) => ReplyWrite(note, request.text)
+    Document(..) | Range(..) => NewThreadWrite(request.text)
   }
 }
 
@@ -865,11 +867,14 @@ fn Model::take_note_written(
     writing: false,
     error: None,
   }
+  // The request sent the trimmed draft. A draft that the person changed while
+  // the server saved it stays.
   let notes = match write {
-    NewThreadWrite =>
+    NewThreadWrite(sent) if notes.draft.trim() == sent =>
       { ..notes, draft: "", draft_range: None, selection: None, }
-    ReplyWrite(thread) => notes.with_reply_draft(thread, "")
-    ThreadStateWrite | AttachWrite => notes
+    ReplyWrite(thread, sent) if notes.reply_draft(thread).trim() == sent =>
+      notes.with_reply_draft(thread, "")
+    NewThreadWrite(_) | ReplyWrite(_) | ThreadStateWrite | AttachWrite => notes
   }
   ({ ..self, notes, }, [])
 }

@@ -409,6 +409,28 @@ test "a reply and a change of state go to the server, and a reply clears its dra
 }
 
 ///|
+test "a draft that changes while the server saves it stays after the reply" {
+  let (view, workspace) = notes_view()
+  let thread = note_id(1)
+  view.send(NoteActionTaken(NewNoteTyped("Needs a diagram.")))
+  view.send(NoteActionTaken(NewNoteSubmitted))
+  view.send(NoteActionTaken(NewNoteTyped("Needs a diagram. And a table.")))
+  view.reply(
+    "add_note",
+    sample_notes(workspace, [range_thread(1, "SHALL be at least 80")]),
+  )
+  assert_eq(ready_panel(view.model).draft, "Needs a diagram. And a table.")
+  view.send(NoteActionTaken(ReplyTyped(thread, "Yes.")))
+  view.send(NoteActionTaken(ReplySubmitted(thread)))
+  view.send(NoteActionTaken(ReplyTyped(thread, "Yes. 80 is fine.")))
+  view.reply(
+    "add_note",
+    sample_notes(workspace, [range_thread(1, "SHALL be at least 80")]),
+  )
+  assert_eq(view.model.notes.reply_draft(thread), "Yes. 80 is fine.")
+}
+
+///|
 test "a refused write shows the reason, keeps the draft and reads the text again" {
   let (view, _) = notes_view()
   view.reply_text(proposal_text)

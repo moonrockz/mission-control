@@ -1769,8 +1769,8 @@ pub fn NoteRangeDraft::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NoteWrite {
-  NewThreadWrite
-  ReplyWrite(@app.NoteId)
+  NewThreadWrite(String)
+  ReplyWrite(@app.NoteId, String)
   ThreadStateWrite
   AttachWrite
 }
