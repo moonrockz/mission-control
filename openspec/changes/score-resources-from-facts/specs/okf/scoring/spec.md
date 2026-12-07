@@ -1,0 +1,246 @@
+# Spec Delta
+
+## Purpose
+
+Give each resource, each scored part of a resource and each container of resources a score and a grade, from the findings of the weighted rules of a rule plan, with a rubric that says how each score was made. The library does this without I/O, so the server, the CLI and a test get the same scores on each target.
+
+A running example, which the scenarios use. The spec `spec.md` has three requirements. The rule `openspec-requirement-no-scenario` has the weight 8, and the team rule `requirement-scenario-limit` has the weight 0.5.
+
+```text
+spec.md
+  Requirement: Show status       100
+  Requirement: Hide status        92    -8    openspec-requirement-no-scenario
+  Requirement: Refresh status   99.5    -0.5  requirement-scenario-limit
+  resource: mean of 100, 92 and 99.5 = 97.17, no finding on the resource itself, grade A
+
+change add-status
+  proposal.md 85, design.md 100, spec.md 97.17, tasks.md 100
+  container: mean = 95.54, lowest member 85, 4 scored members, grade A
+```
+
+## ADDED Requirements
+
+### Requirement: Points values
+The library SHALL accept a points value only when its text is a decimal number in plain notation that is zero or more and 100 or less. IF the text has a sign, an exponent or a character that is not a digit or the decimal point, THEN the library SHALL raise a typed error that names the text.
+
+#### Scenario: Decimal points
+- **WHEN** a caller makes points from the texts `8`, `0.5` and `0.125`
+- **THEN** the library accepts each text and keeps its exact value
+
+#### Scenario: Refused texts
+- **WHEN** a caller makes points from the texts `-1`, `1e2`, `101` and the empty text
+- **THEN** the library raises a typed error for each text
+
+### Requirement: Scoring rules
+The library SHALL treat each active rule of a rule plan that has a weight of more than zero as a scoring rule. The library SHALL give each finding of a scoring rule the weight of that rule as its points, and SHALL give each other finding zero points.
+
+#### Scenario: Rule without a weight
+- **WHEN** a rule plan has the rule `concept-missing-title` with the weight zero and that rule reports a finding
+- **THEN** the finding has zero points and the rule selects no target for a score
+
+#### Scenario: Two findings of one rule
+- **WHEN** a rule in profile code with the weight 0.5 reports two findings on one part
+- **THEN** each finding has 0.5 points and the part loses 1 point
+
+### Requirement: Targets of a scoring rule
+The library SHALL find the selected targets of each scoring rule in a resource view. A selected target SHALL be the resource or one part of the resource. WHEN a scoring rule that applies to a resource selects no part of that resource, the library SHALL give the rule the resource as its one selected target.
+
+#### Scenario: Rule that selects requirement parts
+- **WHEN** the rule `openspec-requirement-no-scenario` selects the requirement parts of `spec.md` of the running example
+- **THEN** the rule has three selected targets, one for each requirement
+
+#### Scenario: Rule without selected parts
+- **WHEN** a rule from a profile declares no scored part and its rule set applies to `proposal.md`
+- **THEN** the rule has `proposal.md` as its one selected target
+
+### Requirement: Part selection of a scoring rule
+The library SHALL take the selected parts of a pack rule from the key `part` of its selector. The library SHALL take the selected parts of a rule in profile code from the document types and the part facts that the rule declares. The library SHALL give no selected part to a pack rule without the key `part` and to a standalone Rego policy.
+
+#### Scenario: Pack rule with a part selector
+- **WHEN** the pack rule `requirement-scenario-limit` has `select: { type: Spec Delta, part: { type: Requirement } }`, the check `parts: { of: { type: Scenario }, min: 0, max: 3 }` and a weight
+- **THEN** the rule has the three requirement parts of `spec.md` as its selected targets
+
+#### Scenario: Rule in profile code
+- **WHEN** a rule in profile code declares the parts with the fact `type: Requirement` in documents of the type `Spec Delta`
+- **THEN** the rule has the three requirement parts of `spec.md` as its selected targets, and no part of `proposal.md`
+
+#### Scenario: Pack rule with a Rego check
+- **WHEN** a pack rule has `select: { type: Runbook }`, an embedded Rego check and the weight 2, and the rule reports one finding with a line in a runbook
+- **THEN** the runbook is the one selected target of the rule in that resource, and the finding takes 2 points from the resource and from no part
+
+### Requirement: Scoring parts from trusted facts
+The library SHALL select the scored parts of each scoring rule with only the facts that the layer of the rule trusts: the facts of that layer, of a higher layer, of the resource itself and of built-in code. The library SHALL apply this rule to a pack rule with a part selector and to a rule in profile code that declares its scored parts.
+
+#### Scenario: Sections that a bundle names requirements
+- **WHEN** a classifier of the bundle layer gives the fact `type: Requirement` to each section of `spec.md` of the running example, and the rule `openspec-requirement-no-scenario` of the policy root declares the parts with that fact
+- **THEN** the rule has the three requirements as its scored parts, and the resource has the score 97.17
+
+#### Scenario: Lists that a bundle names scenarios
+- **WHEN** a classifier of the bundle layer gives the fact `type: Scenario` to each list, `Hide status` has a list and no scenario, and a pack rule of the policy root has `select: { type: Spec Delta, part: { type: Requirement } }`, `parts: { of: { type: Scenario } }` and the weight 8
+- **THEN** the rule reports `Hide status`, and the part of `Hide status` stays a scored part with the score 92
+
+#### Scenario: Fact of the policy root
+- **WHEN** a classifier of a pack that the configuration names gives the fact `type: Step` to the list items of a runbook, and a scoring rule of the same pack selects the parts with that fact
+- **THEN** each such list item is a scored part of the rule
+
+### Requirement: Findings on targets
+The library SHALL attribute each finding of a scoring rule to the innermost selected part of that rule that has the part or the line of the finding. IF no selected part of that rule has the finding, THEN the library SHALL attribute the finding to the resource.
+
+#### Scenario: Finding with a line in a requirement
+- **WHEN** `openspec-requirement-no-scenario` reports a finding on the heading line of `Hide status`
+- **THEN** the finding is on the part of `Hide status` and not on the resource
+
+#### Scenario: Finding without a line
+- **WHEN** a scoring rule reports a finding for `proposal.md` with no line and no part
+- **THEN** the finding is on the resource `proposal.md`
+
+### Requirement: Score of a part
+The library SHALL give each part that at least one scoring rule selects a score of 100 minus the sum of the points of the findings on that part. IF the result is less than zero, THEN the library SHALL give the part the score zero.
+
+#### Scenario: Requirement with one finding
+- **WHEN** the part of `Hide status` has one finding with 8 points
+- **THEN** the part has the score 92
+
+#### Scenario: Part with more points than the base
+- **WHEN** a part has findings with 130 points in total
+- **THEN** the part has the score 0
+
+#### Scenario: Part that no scoring rule selects
+- **WHEN** no scoring rule selects the part of the heading `Purpose`
+- **THEN** the part is not a scored part and is not in the mean of its resource
+
+### Requirement: Score of a resource
+WHEN a resource has a scored part, the library SHALL give the resource the mean of the scores of its scored parts, rounded to two decimal places, minus the points of the findings on the resource itself. WHEN a resource has no scored part and a scoring rule selects the resource, the library SHALL give the resource 100 minus the points of the findings on the resource itself. IF a result is less than zero, THEN the library SHALL give the score zero.
+
+#### Scenario: Mean of three parts
+- **WHEN** the scored parts of `spec.md` have the scores 100, 92 and 99.5 and the resource itself has no finding
+- **THEN** the resource has the score 97.17
+
+#### Scenario: Size does not change the score
+- **WHEN** a spec has nine requirement parts and each part has one finding with 8 points
+- **THEN** the resource has the score 92, as a spec with one such requirement has
+
+#### Scenario: Resource with no scored part
+- **WHEN** a scoring rule with the weight 15 selects `proposal.md`, reports one finding on it, and no scoring rule selects a part of `proposal.md`
+- **THEN** the resource has the score 85
+
+#### Scenario: Finding on the resource itself
+- **WHEN** the mean of the scored parts of a resource is 97.17 and the resource itself has one finding with 0.125 points
+- **THEN** the resource has the score 97.045
+
+### Requirement: Containment facts
+The library SHALL define the containment fact of a resource as a fact about the full resource with the key `member-of`, whose value is the identifier of the container. The library SHALL hold the fact with the classification vocabulary of the resource views, as one statement with the predicate `urn:mc:fact:member-of` and a plain literal. The library SHALL give the fact the origin of built-in code.
+
+#### Scenario: Statement of a containment fact
+- **WHEN** a caller makes the containment fact of the container `urn:mc:intent:add-status-5f0c9a1b` for the view of `proposal.md`
+- **THEN** the classification has one statement whose subject is the IRI of the resource, whose predicate is `urn:mc:fact:member-of` and whose literal is `urn:mc:intent:add-status-5f0c9a1b`
+
+### Requirement: Members of a container
+The library SHALL take the resources that are members of a container from the containment facts of the resource views that have the origin of built-in code: a resource SHALL be a member of each container whose identifier is the value of such a fact of that resource. The library SHALL accept a resource and a container as a member of a container.
+
+#### Scenario: Documents of a change
+- **WHEN** the views of `proposal.md`, `design.md`, `spec.md` and `tasks.md` each have a containment fact with the identifier of the change `add-status`
+- **THEN** the container `add-status` has these four resources as its members
+
+#### Scenario: Resource without a containment fact
+- **WHEN** the view of a Knowledge Base document has no containment fact
+- **THEN** the document is a member of no container
+
+#### Scenario: Frontmatter field with the key of the fact
+- **WHEN** a document that is not in a live intent item has the frontmatter field `member-of` with the identifier of the change `add-status`
+- **THEN** the document is not a member of the container `add-status`, and the score of that container does not change
+
+#### Scenario: Containers as members
+- **WHEN** a caller gives the scorecards of two containers, with the scores 95.54 and 80, as the members of a third container
+- **THEN** the third container has the score 87.77 and two scored members
+
+### Requirement: Score of a container
+WHEN a container has a scored member, the library SHALL give the container the mean of the scores of its scored members, rounded to two decimal places, minus the points of the findings on the container itself. WHEN a container has no scored member and a scoring rule selects the container, the library SHALL give the container 100 minus the points of the findings on the container itself. IF a result is less than zero, THEN the library SHALL give the score zero.
+
+#### Scenario: Mean of four members
+- **WHEN** the members of `add-status` have the scores 85, 100, 97.17 and 100 and the container itself has no finding
+- **THEN** the container has the score 95.54
+
+#### Scenario: Mean is not cut to an integer
+- **WHEN** a container has two members with the scores 100 and 89
+- **THEN** the container has the score 94.5
+
+### Requirement: Rounding of a mean
+The library SHALL round each mean to two decimal places, with a tie away from zero. The library SHALL NOT round the result of a subtraction of points.
+
+#### Scenario: Mean exactly between two results
+- **WHEN** the scored parts of a resource have the scores 100 and 94.25
+- **THEN** the mean 97.125 gives the score 97.13
+
+#### Scenario: Subtraction after a mean
+- **WHEN** the mean of the scored parts of a resource is 97.17 and the resource itself has one finding with 0.125 points
+- **THEN** the score is 97.045 and has three decimal places
+
+### Requirement: Targets without a score
+IF no scoring rule selects a target and the target has no scored part and no scored member, THEN the library SHALL give the target no score. The library SHALL leave each target that has no score out of each mean.
+
+#### Scenario: Document that no rule scores
+- **WHEN** no scoring rule selects a Knowledge Base document or a part of it
+- **THEN** the document has no score and does not have the score 100
+
+#### Scenario: Container with one unscored member
+- **WHEN** a container has one member with the score 80 and one member with no score
+- **THEN** the container has the score 80 and one scored member
+
+#### Scenario: Container with no members
+- **WHEN** a container has no member and no scoring rule selects the container
+- **THEN** the container has no score
+
+### Requirement: Grades
+The library SHALL give each score a grade from the grade bands of the rubric, and SHALL compare the exact score with the bands. The library SHALL use the bands A from 90, B from 80, C from 70, D from 60, and F below 60.
+
+#### Scenario: Score just below a band
+- **WHEN** a target has the score 89.99
+- **THEN** the grade is B
+
+#### Scenario: Score at the start of a band
+- **WHEN** a target has the score 90
+- **THEN** the grade is A
+
+### Requirement: Lowest score and count
+The library SHALL give in the scorecard of a resource the lowest score of its scored parts and the number of its scored parts. The library SHALL give in the scorecard of a container the lowest score of its scored members and the number of its scored members.
+
+#### Scenario: Lowest member of a change
+- **WHEN** the members of `add-status` have the scores 85, 100, 97.17 and 100
+- **THEN** the scorecard of the container names `proposal.md` with the score 85 as the lowest member and has four scored members
+
+### Requirement: Error findings in a scorecard
+The library SHALL give in each scorecard the number of the findings with the severity error on the target, on its parts and on its members. The library SHALL count a finding with zero points in that number.
+
+#### Scenario: Error finding of a rule without a weight
+- **WHEN** a member of a container has one error finding of a rule with the weight zero
+- **THEN** the scorecard of the member and the scorecard of the container each have one error finding
+
+### Requirement: Rubric
+The library SHALL make a rubric from a rule plan. The rubric SHALL have the base score 100, the grade bands, the text of the formula for a part, a resource and a container, and each scoring rule with its weight, its default weight, its source, the layer that defines the rule and the layer that set the weight.
+
+#### Scenario: Weight that the configuration raised
+- **WHEN** a pack defines `requirement-scenario-limit` with the weight 0.25 and the configuration sets the weight 0.5
+- **THEN** the rubric lists the rule with the weight 0.5, the default weight 0.25, the pack as its source and the configuration as the layer that set the weight
+
+#### Scenario: Rule without a weight is not in the rubric
+- **WHEN** a rule plan has a rule with the weight zero
+- **THEN** the rubric does not list the rule
+
+### Requirement: Rubric digest
+The library SHALL make a digest of each rubric from the base score, the grade bands, the formula and the weight of each scoring rule in the order of the rule names. Each scorecard SHALL name the digest of the rubric that made its score.
+
+#### Scenario: Same rules in another order
+- **WHEN** two rule plans have the same scoring rules with the same weights and define them in a different order
+- **THEN** the two rubrics have the same digest
+
+#### Scenario: Changed weight
+- **WHEN** the weight of one scoring rule changes from 8 to 12
+- **THEN** the rubric has a different digest
+
+### Requirement: Same scores on each target
+The library SHALL compute each score with exact decimal arithmetic and without I/O. The library SHALL give the same scorecards for the same rule plan, resource views and findings on the wasm, wasm-gc, js and native targets.
+
+#### Scenario: Mean with a repeating fraction
+- **WHEN** a caller scores three parts with the scores 100, 92 and 99.5 on each of the four targets
+- **THEN** each target gives the score 97.17
