@@ -150,7 +150,7 @@ pub fn mockup_view(
 
   let doc_body = match read_mode {
     Source =>
-      code_viewer(
+      source_view(
         content.source_lines.iter().join("\n"),
         lang=Markdown,
         label="Line-numbered document source",

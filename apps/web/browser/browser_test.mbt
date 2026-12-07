@@ -4,6 +4,9 @@ test "browser adapters safely handle headless environment without DOM" {
   assert_eq(@browser.surface_mark(), "")
   assert_eq(@browser.instance_mark(), "")
   assert_eq(@browser.read_page_icon_href(), None)
+  assert_eq(@browser.read_source_selection("mc-missing-source"), None)
+  @browser.read_source_selection_cmd("mc-missing-source", _ => @cmd.none)
+  |> ignore
   assert_eq(@browser.stored_text("missing-key"), "")
   @browser.store_text("test-key", "value")
   @browser.copy_code_text("hello", "missing-btn")

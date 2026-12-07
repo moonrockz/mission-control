@@ -429,6 +429,15 @@ button.mc-change-trigger[aria-expanded="true"] { border-color:var(--mc-brand); b
 .mc-code-viewer[data-word-wrap="on"] .moonbit-line, .mc-shell-root[data-word-wrap="on"] .moonbit-line { width:100%; min-width:0; align-items:stretch; }
 .mc-code-viewer[data-word-wrap="on"] .moonbit-code, .mc-shell-root[data-word-wrap="on"] .moonbit-code { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
 .moonbit-skip { color:var(--rui-muted-foreground); font-style:italic; }
+/* Source view marks (`@ui.source_view`): a range of the text with a note. */
+.mc-source-mark { color:inherit; background:color-mix(in srgb,var(--rui-primary) 16%,transparent); box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--rui-primary) 55%,transparent); border-radius:2px; cursor:pointer; }
+.mc-source-mark .mc-source-mark { background:color-mix(in srgb,var(--rui-primary) 12%,transparent); }
+.mc-source-mark:hover { background:color-mix(in srgb,var(--rui-primary) 26%,transparent); }
+.mc-source-mark[data-selected="true"] { background:color-mix(in srgb,var(--rui-primary) 32%,transparent); box-shadow:inset 0 -2px 0 var(--rui-primary); }
+.mc-source-mark:focus-visible { outline:2px solid var(--rui-ring); outline-offset:1px; }
+.mc-source-add-note { grid-column:2; justify-self:start; appearance:none; display:inline-flex; align-items:center; gap:0.25rem; margin:0.15rem 0 0.3rem 0.875rem; border:1px solid var(--mc-brand-border); border-radius:0.3rem; background:var(--mc-brand-surface); color:var(--mc-brand-fg); font-family:var(--rui-font-sans); font-size:0.6875rem; font-weight:600; padding:0.15rem 0.5rem; cursor:pointer; line-height:1.35; user-select:none; -webkit-user-select:none; }
+.mc-source-add-note:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+.mc-source-add-note:focus-visible { outline:2px solid var(--rui-ring); outline-offset:1px; }
 /* Interactive CodeMirror 5 editor host & mechanics */
 .mc-studio-split { display:grid; grid-template-columns:minmax(18rem,1fr) minmax(28rem,1.85fr); gap:0.875rem; flex:1; min-height:24rem; }
 @media (max-width:64rem) { .mc-studio-split { grid-template-columns:1fr; min-height:0; } }

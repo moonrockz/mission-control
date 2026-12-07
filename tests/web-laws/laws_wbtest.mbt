@@ -1499,3 +1499,89 @@ test "law: Command Palette prefix parser classifies >, @, #, <Category>:, and pl
     seed=2026120602UL,
   )
 }
+
+///|
+#derive(Debug)
+priv struct SourceRangeCase {
+  pieces : ReadOnlyArray[UInt32]
+  a : UInt32
+  b : UInt32
+}
+
+///|
+/// Text pieces with line breaks, non-BMP characters (two UTF-16 code units)
+/// and a BMP accent, so lines and columns differ from code points.
+let source_pieces : ReadOnlyArray[String] = [
+  "a", "b", " ", "\n", "🚀", "é", "𝄞", "SHALL", "\n\n",
+]
+
+///|
+impl @quickcheck.Arbitrary for SourceRangeCase with fn arbitrary(size, state) {
+  let (first, rest, a, b) : (UInt32, Array[UInt32], UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
+    size, state,
+  )
+  { pieces: ReadOnlyArray::from_iter([first, ..rest].iter().take(40)), a, b, }
+}
+
+///|
+impl @shrink.Shrink for SourceRangeCase with fn shrink(self) {
+  @shrink.Shrink::shrink(self.pieces)
+  .filter(p => !p.is_empty())
+  .map(pieces => { ..self, pieces, })
+}
+
+///|
+test "law: Source view line and UTF-16 column points round-trip to code point ranges, and mark segments cover the range" {
+  @expect.for_all((case_ : SourceRangeCase) => {
+    let raw = case_.pieces
+      .map(p => source_pieces[pick(p, source_pieces.length())])
+      .join("")
+    let text = @text.document_text(raw)
+    let length = text.length()
+    guard length > 0 else { return }
+    let x = pick(case_.a, length + 1)
+    let y = pick(case_.b, length + 1)
+    let (start, end) = if x <= y { (x, y) } else { (y, x) }
+    guard start < end else { return }
+    let range = @text.TextRange(start~, end~) catch {
+      _ => abort("generated range must be valid")
+    }
+    let first = text.line_column_of(start) catch {
+      _ => abort("start must be in the text")
+    }
+    let last = text.line_column_of(end) catch {
+      _ => abort("end must be in the text")
+    }
+    let points : @ui.SourceSelectionPoints = { start: first, end: last, }
+    let reversed : @ui.SourceSelectionPoints = { start: last, end: first, }
+    let id = @ui.SourceMarkId("m")
+    let segments = @ui.source_mark_segments(text, [@ui.SourceMark(id~, range~)])
+    let covered = segments
+      .values()
+      .fold(init=0, (sum, line) => {
+        line.fold(init=sum, (acc, seg) => acc + seg.end - seg.start)
+      })
+    let slice = text.slice(range) catch { _ => abort("slice") }
+    let newlines = slice.iter().filter(c => c == '\n').count()
+    @expect.expect_all(s => {
+      s
+      .expect(
+        @ui.source_selection_range(text, points) == Some(range),
+        label="points of the range give the range",
+      )
+      .to_be_true()
+      s
+      .expect(
+        @ui.source_selection_range(text, reversed) == Some(range),
+        label="reversed points give the same range",
+      )
+      .to_be_true()
+      s
+      .expect(
+        covered,
+        label="segments cover the UTF-16 units of the range except line breaks",
+      )
+      .to_equal(slice.length() - newlines)
+    })
+  })
+}

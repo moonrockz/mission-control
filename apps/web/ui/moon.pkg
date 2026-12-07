@@ -13,11 +13,15 @@ import {
   "moonbit-community/rui",
   "moonbitlang/core/debug",
   "moonbitlang/editor/syntax" @ed_syntax,
+  "moonbitlang/editor/syntax/lang_moonbit" @ed_lang_moonbit,
+  "moonbitlang/editor/viewer/common/model" @ed_model,
+  "moonbitlang/editor/viewer/common/services" @ed_services,
   "moonbitlang/editor/viewer/html" @ed_html,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/theme",
+  "moonrockz/resource/text",
 }
 
 // `apps/web/moon.mod` restricts the web UI module to JavaScript.
