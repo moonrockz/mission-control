@@ -105,15 +105,15 @@ sequenceDiagram
 
 The steps in words:
 
-1. Check the kinds of `.mission-control`, `notes.jsonl`, `comments.jsonl` and `.gitattributes` without following links, with the rules of the other logs. `notes.jsonl` must be a regular file.
+1. Check the kinds of `.mission-control`, `notes.jsonl`, `comments.jsonl`, `resources.jsonl` and `.gitattributes` without following links, with the rules of the other logs. `notes.jsonl` must be a regular file.
 2. Read the bytes of `notes.jsonl` with the 16 MiB read limit.
 3. Decode the bytes as strict UTF-8. The lossy decoder of the other logs is not used here, because a replacement character would change bytes that the conversion then removes. Remove one byte order mark at the start.
 4. Split the text at `LF`, remove one `CR` at the end of each line, and skip the empty lines. An unterminated last line is a line like the others. (The v0.9.0 reader skipped it, but no v0.9.0 writer leaves one: `append_text` writes a line feed after each line. So such a line is the remains of a stopped write. If it is complete JSON, it is kept as the event; if not, the reader reports it, see the scenario of a truncated line.)
 5. Map each line with `convert_notes_line` (CONV-2).
-6. Read `comments.jsonl` with the same limit, and drop each mapped line that is already a line of it (equal text after the removal of a `CR`).
+6. Read `comments.jsonl` with the same limit, and drop each mapped line that is already a complete line of it (a line with a line feed after it; equal text after the removal of a `CR`). An unterminated last line does not count, because the reader skips it.
 7. Refuse when the append would make `comments.jsonl` larger than 16 MiB. Nothing is written.
 8. Add the `*.jsonl` line to `.gitattributes`, then append the lines that are left, in file order, with the `append_text` rule (a line feed first when the log does not end with one).
-9. Read the bytes of `notes.jsonl` again, with the same non-following check. Remove the file only when the bytes are the same as in step 2. If they changed (for example, Git checked out another branch), keep the file and add a problem that says to convert again.
+9. Read the bytes of `notes.jsonl` again, with the same non-following check. Remove the file only when the bytes are the same as in step 2. If they changed (for example, Git checked out another branch), keep the file and add a problem that says to convert again. The check makes the time short in which another program can append and lose its line, but it cannot close it (see Limits).
 10. Read `comments.jsonl` and `resources.jsonl`, and return `WorkspaceComments`.
 
 #### Refusals
@@ -133,13 +133,21 @@ Each step can stop, for example when the server stops or a disk is full. The ste
 
 - A stop before step 8 changed only `.gitattributes`, which the next write would also change.
 - A stop after step 8 left all lines in `comments.jsonl`. Step 6 drops all of them, so the retry appends nothing and removes the old file. The log does not get larger with each retry, so a retry cannot pass the size limit because of the earlier attempt.
-- A stop in step 8 can leave an incomplete last line in `comments.jsonl`. The retry appends a line feed first and then the lines that are not there, so the complete line is there once. The incomplete line becomes a damaged line that the reader reports. This is the same result as a stopped `add_comment`.
+- A stop in step 8 can leave an incomplete last line in `comments.jsonl`. The retry appends a line feed first and then the lines that are not complete lines of the log, so each line is there once as a complete line. An incomplete line becomes a damaged line that the reader reports. A complete event that had no line feed becomes a complete line, and its copy from the retry reads as the same event with no problem. This is the same result as a stopped `add_comment`.
+- The bytes of an incomplete last line count toward the size limit. If they make the retry pass 16 MiB, the retry is refused (see Limits).
 
 The server does not flush the files to the disk with `fsync`, the same as the other appends. After a power loss, the recovery above applies to what the disk kept.
 
 The conversion writes no `ResourceBound` repairs and makes no new identifiers. It is not a write command in the sense of the binding repair rule: it does not plan or append pending repairs or new fingerprints. The bindings in `resources.jsonl` do not change, because they name resources (`urn:mc:res:`), not comments. After the conversion, the identifier source reads `comments.jsonl`, so it starts after the largest converted identifier. A test with a fixed clock checks that the next `add_comment` makes a larger identifier.
 
 The removal in step 9 acts on the path that steps 1 and 9 checked. If the path becomes a link between the check and the removal, the removal acts on the link itself, not on its target. This is the same limit that the other metadata paths have.
+
+#### Limits
+
+These limits are accepted. The adversarial re-check showed each of them with a test, and each needs a second program or a log near 16 MiB:
+
+- **An append by another program at the time of the removal.** The workspace lock stops only writes of the same Mission Control server. A program that appends to `notes.jsonl` after the read of step 9 and before the removal loses its line. Mission Control cannot lock a file against other programs on each system. The only program that appends to `notes.jsonl` is a v0.9.0 server, and the user replaced it. The release notes say: stop each older Mission Control before you convert.
+- **A log near the size limit.** The mapping makes a line about 9 bytes longer. An old log near 16 MiB can be too large to convert, and a stop during the append near the limit can make the retry too large. The server refuses with a message that names the file and the limit, and changes no file. The user must make the log smaller by hand. This is the rule of the other logs: a log larger than 16 MiB is not read.
 
 ### CONV-2. A pure line mapping in `moonrockz/resource`
 
@@ -148,7 +156,7 @@ The mapping of one line is a pure function in `pkgs/resource`: `convert_notes_li
 For each line:
 
 1. Parse the line as JSON. If it is not an object with exactly one key `NoteAdded` or `ThreadStateSet` whose value is an object, return the line unchanged.
-2. For `NoteAdded`, rename the key to `CommentAdded` and the field `note` to `comment`.
+2. For `NoteAdded`, rename the key to `CommentAdded` and the field `note` to `comment`. Do this only when the event has an object field `note` and no field `comment`. Otherwise return the line unchanged: a `NoteAdded` with no `note` object is damaged, and a `comment` field next to `note` (an extension that the old decoder ignored) would collide with the new name. The reader then reports the line as an unknown event, so the text stays for a person to repair.
 3. Change the prefix `urn:mc:note:` to `urn:mc:comment:` in the string `comment.id`, in a string `comment.target` (the target of a reply), and in the string `thread`. The ULID text does not change. No other value changes, so `urn:mc:note:` in the body text stays.
 4. If steps 2 and 3 changed nothing (a line that is already in the new format), return the line unchanged. Otherwise write the edited JSON object as one line.
 
@@ -186,7 +194,12 @@ Branch A converts. Branch B, still on v0.9.0, appends Ben's reply to `notes.json
 
 For the second case, the comment log reader maps each line with `convert_notes_line` before it decodes the line. So Ben's raw reply reads as his comment, with no problem. If a raw line and its converted line are both in the log, they decode to equal events, and the reader keeps one, with no problem. This is the only place where the reader knows the old names. The writer never writes them.
 
-Acceptance tests in `tests/resource-acceptance` make both merges with real Git: one with a modify/delete conflict and one that Git merges as a rename. Each ends with the threads of both branches, each once.
+Acceptance tests in `tests/resource-acceptance` make both merges with real Git: one with a modify/delete conflict and one that Git merges as a rename. Each ends with the threads of both branches, each once. The re-check ran both merges with Git 2.56: the first gave `CONFLICT (modify/delete)`, and the second gave a rename (`R079`) with the raw line in `comments.jsonl`.
+
+Two limits come from the union merge of v0.9.0, not from this change, and stay:
+
+- Two servers on two branches can make the same event identifier when both clocks are at or before the largest identifier of the shared log. The reader keeps one of the two events and reports one problem for that identifier (the rule of v0.9.0). So "each once" holds only for events with different identifiers.
+- A union merge can make a log larger than 16 MiB, also from two logs that are each smaller. A rename merge after a conversion keeps the converted lines and the raw lines of the base, so the log can be about twice as large. The server then reports that the log is too large, as for each log larger than 16 MiB. Comment logs are small in practice (a thread is a few hundred bytes).
 
 Alternative: report a raw line as a problem with its own `Convert`. Rejected, because the log is append-only, so a converted copy cannot replace the raw line, and the problem would stay for all time.
 
@@ -223,8 +236,8 @@ v0.9.0 has one `draft : String` for the document form and the range form, and `d
 
 - `CommentRangeDraft` gets its own `text`. The range composer edits it. The document draft (`draft`) is only for a comment on the whole document. The Structured composer and the `Comments` tab form both edit it, so the text that Ben types in a card is also in the tab form.
 - The model has one place for the open composer: `InlineComposer` with the cases `NoComposer`, `RangeComposer` and `CardComposer(card id)`. Opening a composer on another card moves it with its text. Opening the range composer closes a card composer, and the reverse; each keeps its draft.
-- `NewThreadWrite` keeps the target and the sent text. When the reply comes, the UI clears and closes only the draft and composer of that target, and only when the draft text still equals the sent text. This keeps the rule of the v0.9.0 fix for a draft that changed while the server saved it.
-- A refusal keeps the composer open with its text and the message of the server. `Cancel` closes the composer, clears the text of its draft, and calls no command.
+- Each draft has a revision number. The UI makes it larger at each edit, at `Cancel` and when it opens a composer. `NewThreadWrite` keeps the workspace, the document, the target and the revision that it sent. When the reply comes, the UI clears and closes the draft and composer of that target only when the draft still has the sent revision. So a draft that changed while the server saved it stays, also when the user cancelled, opened the composer again and typed the same text, or changed only white space. This makes the rule of the v0.9.0 fix exact.
+- A refusal shows the message of the server in the composer when the composer of that target is still open with the sent revision, and keeps it open with its text. Otherwise (the user cancelled, moved the composer, or opened another document), the message shows in the `Comments` tab with the problems, and no composer opens or changes. The failure message of the write carries the write, so the reducer knows its target. `Cancel` closes the composer, clears the text of its draft, and calls no command.
 
 The range form leaves the `Comments` tab, because the composer replaces it. The tab keeps the form for a comment on the whole document, the reply forms and the thread controls.
 
@@ -253,7 +266,8 @@ Alternative: map rendered text back to source offsets, so that each quote is hig
 | Risk | Mitigation |
 | --- | --- |
 | A v0.9.0 client or server meets this version. The command names and the reply type differ, so the calls fail. | The CLI, the server and the web UI ship together in one bundle, so a user does not mix them. The release notes mark the change as breaking (`feat!:` and a `BREAKING CHANGE:` footer, which `scripts/release.mbtx` reads). |
-| A Git merge of a converting branch with a v0.9.0 branch. | CONV-3: a conflict brings back the `Convert` control, and a clean rename merge leaves raw lines that the reader accepts. Acceptance tests cover both. |
+| A Git merge of a converting branch with a v0.9.0 branch. | CONV-3: a conflict brings back the `Convert` control, and a clean rename merge leaves raw lines that the reader accepts. Acceptance tests cover both. Equal identifiers from two branches and a merged log larger than 16 MiB keep the v0.9.0 rules (CONV-3). |
+| Another program appends to `notes.jsonl` during the conversion. | The check before the removal makes the time short. The release notes say to stop each older Mission Control before the conversion (CONV-1 Limits). |
 | The writes are refused until the user converts. | The refusal names the file and the control. The conversion is one click, and the list and the text commands continue. |
 | A repository has a file at `.mission-control/notes.jsonl` that is not a v0.9.0 log. | The conversion copies each line it cannot map, so no text is lost, and the reader reports the lines as problems. A file that is not UTF-8 is refused, not changed. |
 | The comment log reader knows the old names (CONV-3). | It is one pure function with property laws. The writer never writes the old names. |

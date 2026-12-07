@@ -168,7 +168,7 @@ The server SHALL resolve the real path of `.mission-control/`, each log, `.missi
 WHEN the server prepares to read, create, or append metadata paths, the server SHALL inspect path kinds without following links and SHALL require `.mission-control/` to be a folder or missing and each log and `.mission-control/.gitattributes` to be a regular file or missing. The server SHALL refuse every other kind (existing or dangling symbolic links, Windows junctions, pipes, sockets, and wrong kinds); hard links outside the workspace are not protected.
 
 #### Scenario: Symbolic link or junction on logs, folder, or gitattributes refused before read or append
-- **WHEN** `.mission-control/`, `.mission-control/comments.jsonl`, `.mission-control/resources.jsonl`, `.mission-control/notes.jsonl`, or `.mission-control/.gitattributes` is a symbolic link (including a link to a file outside the workspace that does not yet exist) or a Windows junction
+- **WHEN** `.mission-control/`, `.mission-control/comments.jsonl`, `.mission-control/resources.jsonl`, or `.mission-control/.gitattributes` is a symbolic link (including a link to a file outside the workspace that does not yet exist) or a Windows junction
 - **THEN** the server detects the kind without following links, refuses the command, and creates or modifies no file
 
 #### Scenario: Wrong file kind on logs, folder, or gitattributes refused
@@ -187,7 +187,7 @@ IF a log file exceeds 16 MiB, THEN the server SHALL skip reading that file, SHAL
 - **THEN** both complete with one valid JSONL line per event and no interleaved bytes
 
 ### Requirement: Problem for a v0.9.0 notes log
-WHEN a path `.mission-control/notes.jsonl` exists in a workspace, the server SHALL add one problem that names it to each `WorkspaceComments` reply, SHALL set `notes_log` to `NotesLogFound` for a regular file and to `NotesLogBlocked` for each other path kind, and SHALL refuse `add_comment`, `set_thread_state`, and `attach_resource` with a message that names the file. The server SHALL NOT read the file except in `convert_notes_log`.
+WHEN a path `.mission-control/notes.jsonl` exists in a workspace, the server SHALL add one problem that names it to each `WorkspaceComments` reply, SHALL set `notes_log` to `NotesLogFound` for a regular file and to `NotesLogBlocked` for each other path kind without a refusal of `list_workspace_comments`, and SHALL refuse `add_comment`, `set_thread_state`, and `attach_resource` with a message that names the file. The server SHALL NOT read the file except in `convert_notes_log`.
 
 #### Scenario: Old notes log is reported and not read
 - **WHEN** `.mission-control/notes.jsonl` holds Ana's v0.9.0 `NoteAdded` line, `.mission-control/comments.jsonl` does not exist, and a client calls `list_workspace_comments`
@@ -252,7 +252,7 @@ IF `convert_notes_log` finds no `.mission-control/notes.jsonl`, finds a metadata
 - **THEN** the server refuses the command, and `.mission-control/comments.jsonl`, `.mission-control/notes.jsonl`, and `.mission-control/.gitattributes` do not change
 
 ### Requirement: Git merge of a converted branch
-WHEN a Git merge joins a branch that converted `.mission-control/notes.jsonl` with a branch that appended to it, the server SHALL show the thread of each line of both branches once: from the v0.9.0 lines that the merge put into `.mission-control/comments.jsonl`, or after one more `convert_notes_log` when the merge result keeps `.mission-control/notes.jsonl`.
+WHEN a Git merge joins a branch that converted `.mission-control/notes.jsonl` with a branch that appended to it, the server SHALL show once each event of both branches that has its own identifier: from the v0.9.0 lines that the merge put into `.mission-control/comments.jsonl`, or after one more `convert_notes_log` when the merge result keeps `.mission-control/notes.jsonl`.
 
 #### Scenario: Modify and delete conflict keeps the old log
 - **WHEN** branch A converts the log, branch B appends Ben's `NoteAdded` reply to `.mission-control/notes.jsonl`, Git reports a modify/delete conflict on merge, and the user keeps the file of branch B
@@ -402,7 +402,7 @@ WHEN a user activates the add-comment control of a Source mode selection, the UI
 - **THEN** the selection helper gives the same line and the same offsets as it gives with no composer open
 
 ### Requirement: Composer drafts and replies
-The UI SHALL keep the text of the range composer apart from the text of the document comment form, and SHALL keep one composer open at a time. WHEN an `add_comment` reply arrives, the UI SHALL clear and close only the draft and composer of the target that the request sent, and only when that draft text still equals the sent text. WHEN the server refuses the request, the UI SHALL keep the composer open with its text and SHALL show the message of the server.
+The UI SHALL keep the text of the range composer apart from the text of the document comment form, and SHALL keep one composer open at a time. WHEN an `add_comment` reply arrives, the UI SHALL clear and close only the draft and composer of the sent target, and only when that draft has the sent revision. WHEN the server refuses the request, the UI SHALL show the message in that composer if it is open with the sent revision, and otherwise in the `Comments` tab.
 
 #### Scenario: A reply clears only the draft that it sent
 - **WHEN** a user submits a range comment from the Source composer, switches to Structured mode, and types in the composer of a section card before the reply arrives
@@ -411,6 +411,14 @@ The UI SHALL keep the text of the range composer apart from the text of the docu
 #### Scenario: A draft that changed during the save stays
 - **WHEN** a user submits a document comment from a card composer and types more text in it before the reply arrives
 - **THEN** the reply keeps the composer open with the changed text
+
+#### Scenario: Same text typed again after Cancel stays
+- **WHEN** a user submits `"Is this step still needed?"` from a card composer, activates `Cancel`, opens the composer again, and types the same text before the reply arrives
+- **THEN** the reply keeps the composer open with the typed text
+
+#### Scenario: Refusal after the composer moved
+- **WHEN** a user submits a range comment, activates `Cancel` before the reply, and the server refuses the request
+- **THEN** the `Comments` tab shows the message of the server, and no composer opens
 
 ### Requirement: Inline document comment composer in Structured mode
 WHILE the Structured mode of Review or of the Knowledge Base reader shows an in-workspace document, the UI SHALL show an add-comment control on each section card and each requirement card. WHEN a user activates it, the UI SHALL open a composer in that card. WHEN the user submits it, the UI SHALL call `add_comment` with the `Document` target of the open document.
