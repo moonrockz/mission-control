@@ -55,7 +55,7 @@
 <!-- Add the beads issue ID here once tracker items are created. -->
 
 - [x] 7.1 Document workspace notes, text-range notes, `.mission-control/` log files, and `.mission-control/.gitattributes` in `README.md` and `docs/guides/`, and run `mise run web:bundle` to update `pkgs/server/ui/bundle.mbt` (UI-1, UI-2); verify `mise run validate:web-bundle` passes.
-- [ ] 7.2 Run browser checks (`mise run test:browser`), code review against `CODING_STANDARDS.md` and `.agents/skills/code-review/SKILL.md`, and full pre-push verification (`mise run check`) (TEST-1).
+- [x] 7.2 Run browser checks (`mise run test:browser`), code review against `CODING_STANDARDS.md` and `.agents/skills/code-review/SKILL.md`, and full pre-push verification (`mise run check`) (TEST-1).
 
 ## Workflow follow-up
 
