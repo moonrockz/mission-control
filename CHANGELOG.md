@@ -8,7 +8,7 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.9.0] - 2026-12-07
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+Reviewers can now add notes to a document or to a range of its text, reply to them, and resolve or reopen each thread. The notes are W3C Web Annotations in `.mission-control/notes.jsonl`, and `.mission-control/resources.jsonl` records where each document is, so the notes go into Git with the branch and stay on a document after it moves, for example when OpenSpec archives a change. The web UI shows them in a Notes section of the Knowledge Base and Review panels, on a Review Notes surface, and as marks in a new Source view. The new `moonrockz/resource` module has the formats, the readers and the rules for moved documents.
 
 ### 🚀 Features
 
