@@ -635,6 +635,7 @@ pub fn WorkspacePath::WorkspacePath(String) -> Self raise PathError
 pub fn WorkspacePath::compare(Self, Self) -> Int32
 pub fn WorkspacePath::equal(Self, Self) -> Bool
 pub fn WorkspacePath::extension(Self) -> String
+pub fn WorkspacePath::extension_key(Self) -> String
 pub fn WorkspacePath::hash_combine(Self, Hasher) -> Unit
 pub fn WorkspacePath::join(Self, String) -> Self raise PathError
 pub fn WorkspacePath::not_equal(Self, Self) -> Bool

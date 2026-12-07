@@ -353,6 +353,10 @@ test "WorkspacePath refuses paths that leave the workspace or are not portable" 
     s.expect(rule("C:/b")).to_equal(Some(InvalidCharacter))
     s.expect(path("docs/Guide.md").extension()).to_equal(".md")
     s.expect(path("docs/.hidden").extension()).to_equal("")
+    s.expect(path("docs/Guide.MD").extension()).to_equal(".MD")
+    s.expect(path("docs/Guide.MD").extension_key()).to_equal(".md")
+    s.expect(path("docs/Guide.Ünï").extension_key()).to_equal(".Ünï")
+    s.expect(path("docs/README").extension_key()).to_equal("")
   })
 }
 
@@ -527,6 +531,59 @@ test "the reader skips lines it cannot read, with a problem for each" {
       (4, InvalidJson),
       (5, RuleBroken("the value of body is not valid")),
       (6, IncompleteLine),
+    ])
+  })
+}
+
+///|
+test "the readers skip one byte order mark at the start of a log" {
+  let ana = comment(
+    "01jf2m00000000000000000001", "01jf2m00000000000000000003", "01jf2k00000000000000000001",
+  )
+  let bound = binding(
+    "01jf2p00000000000000000001", "01jf2k00000000000000000001", "docs/guide.md",
+    "9f3c0a17b2d44e01",
+  )
+  let notes = @resource.read_note_log("\u{FEFF}" + ana.to_line() + "\r\n")
+  let bindings = @resource.read_binding_log("\u{FEFF}" + bound.to_line() + "\n")
+  // A second mark is text of the line, not a mark of the log.
+  let twice = @resource.read_note_log("\u{FEFF}\u{FEFF}" + ana.to_line() + "\n")
+  @expect.expect_all(s => {
+    s.expect(notes.events()).to_equal([ana])
+    s.expect(notes.problems()).to_equal([])
+    s.expect(bindings.events()).to_equal([bound])
+    s.expect(bindings.problems()).to_equal([])
+    s.expect(twice.events()).to_equal([])
+    s
+    .expect(twice.problems())
+    .to_equal([UnreadableLine(log=NoteLog, line=1, fault=InvalidJson)])
+  })
+}
+
+///|
+test "the reader skips a note whose body is not of format text/markdown" {
+  let ana = comment(
+    "01jf2m00000000000000000001", "01jf2m00000000000000000003", "01jf2k00000000000000000001",
+  )
+  let format = "\"format\":\"text/markdown\","
+  let plain = ana
+    .to_line()
+    .replace(old=format, new="\"format\":\"text/plain\",")
+  let missing = ana.to_line().replace(old=format, new="")
+  let text = [ana.to_line(), plain, missing, ""].join("\n")
+  let read = @resource.read_note_log(text)
+  let rule = @resource.LineFault::RuleBroken(
+    "the body is not of format text/markdown",
+  )
+  @expect.expect_all(s => {
+    s.expect(plain == ana.to_line()).to_equal(false)
+    s.expect(missing == ana.to_line()).to_equal(false)
+    s.expect(read.events()).to_equal([ana])
+    s
+    .expect(read.problems())
+    .to_equal([
+      UnreadableLine(log=NoteLog, line=2, fault=rule),
+      UnreadableLine(log=NoteLog, line=3, fault=rule),
     ])
   })
 }
@@ -1230,13 +1287,58 @@ test "resolve_bindings takes a search candidate only with the extension of the l
     search=@resource.SearchResult(
       [
         (path("notes/proposal.txt"), fp("9f3c0a17b2d44e01")),
-        (path("notes/proposal.MD"), fp("9f3c0a17b2d44e01")),
+        (path("notes/proposal.markdown"), fp("9f3c0a17b2d44e01")),
+        (path("moved/proposal.md"), fp("9f3c0a17b2d44e01")),
+      ],
+      complete=true,
+    ),
+  )
+  // The extension compares in ASCII lower case: a change of only the case of
+  // the extension is a move.
+  let other_case = resolve_one(
+    log,
+    files=[],
+    search=@resource.SearchResult(
+      [
+        (path("notes/proposal.txt"), fp("9f3c0a17b2d44e01")),
+        (path("openspec/changes/add-thing/proposal.MD"), fp("9f3c0a17b2d44e01")),
+      ],
+      complete=true,
+    ),
+  )
+  let two_cases = resolve_one(
+    log,
+    files=[],
+    search=@resource.SearchResult(
+      [
+        (path("notes/proposal.Md"), fp("9f3c0a17b2d44e01")),
         (path("moved/proposal.md"), fp("9f3c0a17b2d44e01")),
       ],
       complete=true,
     ),
   )
   @expect.expect_all(s => {
+    s
+    .expect(other_case.get(res(resource_a)))
+    .to_equal(
+      Some(
+        Bound(
+          path=path("openspec/changes/add-thing/proposal.MD"),
+          fingerprint=fp("9f3c0a17b2d44e01"),
+          pending=true,
+        ),
+      ),
+    )
+    s
+    .expect(two_cases.get(res(resource_a)))
+    .to_equal(
+      Some(
+        Detached(last=Some(path(proposal)), candidates=[
+          path("moved/proposal.md"),
+          path("notes/proposal.Md"),
+        ]),
+      ),
+    )
     s
     .expect(other_extension.get(res(resource_a)))
     .to_equal(Some(Detached(last=Some(path(proposal)), candidates=[])))

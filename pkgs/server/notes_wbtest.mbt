@@ -1582,3 +1582,130 @@ async test "identifiers start after the largest identifier of a losing duplicate
     assert_true(note.id().ulid() > dropped)
   })
 }
+
+///|
+async test "a log that starts with a byte order mark keeps its first line" {
+  with_notes(async fn(notes) {
+    notes.write(proposal_path, proposal_text)
+    notes.add(document(proposal_path), "Is this floor too strict?") |> ignore
+    // An editor saved each log with a byte order mark.
+    for name in ["notes.jsonl", "resources.jsonl"] {
+      let text = notes.meta(name)
+      notes.write(".mission-control/" + name, "\u{FEFF}" + text)
+    }
+    let reply = notes.list()
+    assert_eq(document_paths(reply), [proposal_path])
+    assert_eq(reply.documents[0].threads.length(), 1)
+    assert_eq(reply.detached.length(), 0)
+    assert_eq(reply.problems, [])
+  })
+}
+
+///|
+async test "a change of only the case of an extension is a move" {
+  with_notes(async fn(notes) {
+    notes.write("docs/Guide.MD", "# Guide\n")
+    notes.add(document("docs/Guide.MD"), "Note on the guide") |> ignore
+    @fs.rename(notes.at("docs/Guide.MD"), notes.at("docs/Guide.md"))
+    let reply = notes.list()
+    assert_eq(document_paths(reply), ["docs/Guide.md"])
+    assert_eq(reply.detached.length(), 0)
+    assert_eq(reply.problems, [])
+  })
+}
+
+///|
+async test "a path through a folder link out of the workspace tells nothing of the files there" {
+  // A folder link: a symbolic link on Linux and macOS, and a junction on
+  // Windows, which needs no privilege.
+  with_notes(async fn(notes) {
+    let outside = below(notes.folder, "outside")
+    @fs.mkdir(outside)
+    @fs.write_file(below(outside, "secret.md"), "# Secret\n")
+    @fs.mkdir(below(outside, "folder"))
+    @fs.write_file(below(below(outside, "folder"), "deeper.md"), "# Deeper\n")
+    @fs.symlink(target=outside, notes.at("escape"))
+    notes.write("docs/real.md", "# Real\n")
+    @fs.symlink(target=notes.at("docs"), notes.at("linked"))
+    // A file, another spelling, a missing file, a folder, and a file below a
+    // folder: each gives the same refusal.
+    for
+      path in [
+        "escape/secret.md", "escape/Secret.md", "escape/missing.md", "escape/folder",
+        "escape/folder/deeper.md", "escape/missing/deeper.md",
+      ] {
+      let expected = "Refused to access outside workspace root: \{path} escapes workspace."
+      let read : @app.ReadDocumentText = { workspace: notes.workspace, path, }
+      assert_eq(notes.refusal(@app.read_document_text, read), expected)
+      let add : @app.AddNote = {
+        workspace: notes.workspace,
+        target: document(path),
+        text: "Note",
+      }
+      assert_eq(notes.refusal(@app.add_note, add), expected)
+    }
+    // The listings that the relocators use do not read the folder outside.
+    let paths = NotesPaths(@core.FolderPath(notes.root, test_platform()))
+    let listings = Listings(paths)
+    assert_true(listings.names_of("escape") is OutsideRoot)
+    assert_true(listings.names_of("escape/folder") is OutsideRoot)
+    assert_true(listings.names_of("linked") is Listed(["real.md"]))
+    assert_true(listings.names_of("") is Listed(_))
+    assert_true(listings.names_of("missing") is Unlisted)
+  })
+}
+
+///|
+test "a workspace path of any length is a path of the machine" {
+  let root = @core.FolderPath("/work/ws", Linux) catch {
+    _ => abort("a valid root")
+  }
+  let folder = "a".repeat(70)
+  let long = [folder, folder, folder, folder, "guide.md"].join("/")
+  assert_true(long.length() > 256)
+  assert_eq(
+    machine_path_of(root, long).map(path => path.to_string()),
+    Some("/work/ws/" + long),
+  )
+  assert_eq(
+    machine_path_of(root, "").map(path => path.to_string()),
+    Some("/work/ws"),
+  )
+  // A name longer than 256 code points is on no file system.
+  assert_eq(machine_path_of(root, "docs/" + "a".repeat(257)), None)
+}
+
+///|
+async test "a document whose path is longer than 256 characters takes notes and can move" {
+  let folder = "a".repeat(70)
+  let long = [folder, folder, folder, folder, "guide.md"].join("/")
+  let moved = [folder, folder, folder, "b".repeat(70), "guide.md"].join("/")
+  assert_true(long.length() > 256)
+  with_notes(async fn(notes) {
+    // Windows makes a path longer than 260 characters only when long paths
+    // are on for the machine (error 3 or 206 otherwise). Linux and macOS run
+    // the test.
+    notes.write(long, "# Guide\n") catch {
+      @os_error.OSError(3 | 206, ..) if @async.platform is Windows => {
+        println(
+          "skip: Windows refused a path longer than 260 characters; the test of a long path runs on Linux and macOS",
+        )
+        return
+      }
+      error => raise error
+    }
+    let reply = notes.add(document(long), "Note on a deep guide")
+    assert_eq(document_paths(reply), [long])
+    let read : @app.DocumentText = notes.call(@app.read_document_text, {
+      workspace: notes.workspace,
+      path: long,
+    })
+    assert_eq(read.text, "# Guide\n")
+    // The file moves to another folder with a long path: the search finds it.
+    notes.write(moved, "# Guide\n")
+    @fs.remove(notes.at(long))
+    let reply = notes.list()
+    assert_eq(document_paths(reply), [moved])
+    assert_eq(reply.problems, [])
+  })
+}

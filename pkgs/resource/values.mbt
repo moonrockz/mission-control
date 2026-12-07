@@ -439,6 +439,23 @@ pub fn WorkspacePath::extension(self : WorkspacePath) -> String {
 }
 
 ///|
+/// The extension of the last segment in ASCII lower case, such as `.md` for
+/// `Guide.MD`. Two paths have the same extension when their keys are equal, so
+/// a change of only the case of the extension does not change the kind of the
+/// file. A letter outside ASCII keeps its case, on each system.
+pub fn WorkspacePath::extension_key(self : WorkspacePath) -> String {
+  let buf = StringBuilder()
+  for ch in self.extension() {
+    if ch >= 'A' && ch <= 'Z' {
+      buf.write_char((ch.to_int() + 32).unsafe_to_char())
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  buf.to_string()
+}
+
+///|
 /// The path `child` in the folder of this path.
 pub fn WorkspacePath::join(
   self : WorkspacePath,

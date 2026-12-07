@@ -47,7 +47,7 @@ async fn read_notes_state(
   limits~ : SearchLimits,
 ) -> NotesState raise Refusal {
   paths.check()
-  let listings = Listings(paths.root)
+  let listings = Listings(paths)
   let blocked : Array[String] = []
   let extra : Array[String] = []
   let logged_largest : Array[@resource.Ulid] = []
@@ -368,7 +368,7 @@ async fn App::read_document_text(
   let root = self.resolve_workspace_root(request.workspace)
   let paths = NotesPaths(root)
   let path = request_path(request.path)
-  let (text, fingerprint) = command_document(paths, Listings(root), path)
+  let (text, fingerprint) = command_document(paths, Listings(paths), path)
   { text: text.as_str(), fingerprint: fingerprint.as_str(), }
 }
 
