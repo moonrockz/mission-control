@@ -10,7 +10,7 @@ Example, for the requirement `Score floor` in a spec delta whose resource has th
 | --- | --- |
 | The full resource | `type: Spec Delta` |
 | The part `0.0` | `type: Requirement`, `name: Score floor` |
-| The range 120 to 154 in the part `0.0.0` | `ears-role: trigger` |
+| The range of the words `WHEN a score is below the floor` in the part `0.0.0` | `ears-role: trigger` |
 
 Each fact has an origin: the resource itself, built-in code, or a rule layer. A rule or a classifier of a layer reads only the facts that the layer trusts, so a lower layer cannot change what a higher layer reads.
 
@@ -41,8 +41,8 @@ The classification SHALL hold each fact as one RDF statement for each origin of 
 The IRI of the full resource SHALL be the IRI of the subject. The IRI of a part SHALL be the IRI of the subject with the fragment `part=` and the part key. The IRI of a range SHALL be the IRI of its part with `&char=`, the start of the range, a comma and the end of the range.
 
 #### Scenario: Range in a part
-- **WHEN** the subject has the IRI `urn:mc:res:01jf2k00000000000000000000` and a fact is about the range 120 to 154 in the part `0.0.0`
-- **THEN** the subject of its statement is `urn:mc:res:01jf2k00000000000000000000#part=0.0.0&char=120,154`
+- **WHEN** the subject has the IRI `urn:mc:res:01jf2k00000000000000000000` and a fact is about the range 66 to 97 in the part `0.0.0.0`
+- **THEN** the subject of its statement is `urn:mc:res:01jf2k00000000000000000000#part=0.0.0.0&char=66,97`
 
 ### Requirement: Fact keys and types
 The library SHALL give each fact key the IRI `urn:mc:fact:` followed by the key in percent encoding. The library SHALL hold a fact with the key `type` as an `rdf:type` statement whose object is the IRI `urn:mc:type:` followed by the type name in percent encoding. The library SHALL hold the value of each other fact as a plain literal.
@@ -117,8 +117,15 @@ The library SHALL make no resource identifier and no binding event when it makes
 - **WHEN** a caller makes a view of a document that has no binding and then asks the view for its resource identifier
 - **THEN** the view gives no identifier, and the caller has no binding event to append
 
+### Requirement: Classification of one text
+A classification SHALL hold the subject and the fingerprint of the text that its facts are about.
+
+#### Scenario: Classification of a spec delta
+- **WHEN** a caller makes the empty classification for a subject and for the fingerprint of the text of a spec delta
+- **THEN** the classification gives that subject and that fingerprint, and it has no fact
+
 ### Requirement: Classification merge
-The library SHALL merge two classifications of one subject into the set of the facts of both, and SHALL keep each origin of each fact. The merge SHALL be associative, commutative and idempotent, and the empty classification of the subject SHALL be its identity. IF two classifications have different subjects, THEN the merge SHALL return a typed error.
+The library SHALL merge two classifications of one subject and one fingerprint into the set of the facts of both, and SHALL keep each origin of each fact. The merge SHALL be associative, commutative and idempotent, and the empty classification of that subject and fingerprint SHALL be its identity. IF two classifications have different subjects or different fingerprints, THEN the merge SHALL return a typed error.
 
 #### Scenario: Same fact from two classifiers
 - **WHEN** two classifications of one subject each have the fact `type: Requirement` about the part `0.0`, with the built-in origin
@@ -132,12 +139,27 @@ The library SHALL merge two classifications of one subject into the set of the f
 - **WHEN** a caller merges the classifications of two different subjects
 - **THEN** the merge returns an error that names the two subjects
 
+#### Scenario: Two texts of one document
+- **WHEN** a classification has the fact `type: Note` about the part `0.0` of a document, the document gets a new paragraph before that part, and a caller merges that classification with a classification of the new text
+- **THEN** the merge returns an error that names the two fingerprints, and no fact moves to the new paragraph
+
 ### Requirement: Resource view
 The resource view SHALL hold the subject, the fingerprint of the text, the outline and the classification of one resource. The library SHALL give two resource views the same identity only when their subjects are equal and their fingerprints are equal.
 
 #### Scenario: Text changes
 - **WHEN** a document gets a new line and a caller makes a second view of it
 - **THEN** the two views have the same subject and different fingerprints, so they have different identities
+
+#### Scenario: Same text and a different classifier
+- **WHEN** two callers make a view of one text of one document, and only the second caller gives a classifier
+- **THEN** the two views have the same identity, and the second view has facts that the first view does not have
+
+### Requirement: Classification of a view
+IF a caller makes a resource view from a classification whose subject or fingerprint is not the subject or the fingerprint of the view, THEN the library SHALL return a typed error and SHALL make no view.
+
+#### Scenario: Classification of an earlier text
+- **WHEN** a caller makes a view of the edited text of a document with the classification of the text before the edit
+- **THEN** the library returns an error that names the two fingerprints
 
 ### Requirement: Current view
 WHEN a caller gives the fingerprint of a text to a resource view, the resource view SHALL say that it is current only when that fingerprint is equal to its own fingerprint.
@@ -165,7 +187,7 @@ The resource view SHALL give the parts that have a given type, in the order of t
 - **THEN** the caller gets the part `0.0.1` one time, and the origins of the fact are the policy root and the bundle layer of `team-x`
 
 ### Requirement: Trusted facts of a view
-WHEN a caller asks a resource view for the facts that an origin trusts, the resource view SHALL give a view with the same subject, the same fingerprint and the same outline, and with only the facts that the origin trusts. The library SHALL give, for the merge of two classifications, the same trusted facts as the merge of the trusted facts of each classification.
+WHEN a caller asks a resource view for the facts that an origin trusts, the resource view SHALL give a view with the same subject, the same fingerprint and the same outline, with only the facts that the origin trusts, and with only those origins of each fact that the origin trusts. The library SHALL give, for the merge of two classifications, the same trusted facts as the merge of the trusted facts of each classification.
 
 #### Scenario: View for the policy root
 - **WHEN** a view has the fact `type: Requirement` with the built-in origin and the fact `type: Scenario` with the origin of the bundle layer of `team-x`, and a caller asks for the facts that the policy root trusts
@@ -175,6 +197,10 @@ WHEN a caller asks a resource view for the facts that an origin trusts, the reso
 - **WHEN** a caller asks a view for the facts that the command line trusts
 - **THEN** the result has each fact of the view
 
+#### Scenario: Fact with two origins for the policy root
+- **WHEN** a view has the fact `type: Scenario` about the part `0.0.1` with the origin of the policy root and with the origin of the bundle layer of `team-x`, and a caller asks for the facts that the policy root trusts
+- **THEN** the result has that fact with one origin, the policy root
+
 ### Requirement: Classifier contract
 The library SHALL define an open classifier contract. A classifier SHALL get the subject, the text, the outline and those facts of the classifiers before it that its origin trusts, and SHALL give facts about that subject.
 
@@ -183,7 +209,7 @@ The library SHALL define an open classifier contract. A classifier SHALL get the
 - **THEN** the view builder runs that classifier with no change to `moonrockz/resource`
 
 ### Requirement: Classifier order
-The view builder SHALL run the classifiers in the order that the caller gives. The view builder SHALL give each classifier only those facts of the caller and of the classifiers before it that the origin of the classifier trusts. The view builder SHALL give equal views for equal inputs.
+The view builder SHALL run the classifiers in the order that the caller gives. The view builder SHALL give each classifier only those facts of the caller and of the classifiers before it that the origin of the classifier trusts. The view builder SHALL give equal views for an equal subject, an equal text, equal facts of the caller and equal classifiers with equal origins.
 
 #### Scenario: Second classifier reads the first
 - **WHEN** the first classifier gives the fact `type: Requirement` about the part `0.0`, the second classifier marks sentences only in parts of the type `Requirement`, and the two classifiers have the built-in origin
@@ -195,7 +221,7 @@ The view builder SHALL run the classifiers in the order that the caller gives. T
 
 #### Scenario: Classifier of a lower layer changes nothing for a higher layer
 - **WHEN** a caller makes one view with a classifier of the command line and one view without it
-- **THEN** the facts that the policy root trusts are equal in the two views
+- **THEN** the facts that the policy root trusts, with their origins, are equal in the two views
 
 ### Requirement: Fact origin from the view builder
 The view builder SHALL take one origin from the caller for each classifier and for each fact that the caller gives. The view builder SHALL give each fact of a classifier the origin of that classifier. A classifier SHALL NOT give an origin to a fact.

@@ -148,11 +148,11 @@ A profile SHALL be able to give classifiers in code. The library SHALL run the c
 - **THEN** the profile builds with no change and gives no classifier
 
 ### Requirement: Facts from metadata
-The library SHALL give, as facts about the full resource of a document, one fact for the type of the document, one fact for each tag, and one fact for each value of each other frontmatter field and of each derived field.
+The library SHALL give, as facts about the full resource of a document, one fact for the type of the document, one fact for each tag, and one fact for each value of each other field of its metadata. The metadata of a document SHALL be its frontmatter or, for a document without a frontmatter block, the fields that a profile derives.
 
-#### Scenario: Frontmatter and derived type
-- **WHEN** a document has the frontmatter `status: accepted` and a profile derives the type `Decision` from its path
-- **THEN** the full resource has the facts `type: Decision` and `status: accepted`
+#### Scenario: Document with frontmatter and spec delta without frontmatter
+- **WHEN** the document `decisions/0001-gates.md` has the frontmatter `type: Decision` and `status: accepted`, and the spec delta `openspec/changes/add-thing/specs/app/gates/spec.md` has no frontmatter block and the OpenSpec profile derives the type `Spec Delta` from its path
+- **THEN** the full resource of the first document has the facts `type: Decision` and `status: accepted`, and the full resource of the spec delta has the fact `type: Spec Delta`
 
 ### Requirement: Fact origin of metadata
 The library SHALL give each fact from the frontmatter of a document the origin of the resource itself. The library SHALL give each fact from a field that a profile derives the built-in origin.
@@ -177,14 +177,18 @@ WHEN a caller gives the EARS classifier a range of requirement text in a part, t
 
 #### Scenario: Two sentences
 - **WHEN** the requirement text is `WHEN a score is below the floor, the gate SHALL fail. Score floors are good.`
-- **THEN** the range of the first sentence has the fact `ears-pattern: event-driven`, and the range of the second sentence has the fact `ears-problem: missing-shall`
+- **THEN** the range of the first sentence has the fact `ears-pattern: event-driven`, and the range of the second sentence has the fact `ears-problem: expected-system`
+
+#### Scenario: Sentence without a modal verb
+- **WHEN** the requirement text is `The gate is ready.`
+- **THEN** the range of the sentence has the fact `ears-problem: missing-shall`
 
 ### Requirement: EARS role facts
 WHEN a sentence parses, the EARS classifier SHALL give one fact with the key `ears-role` about the range of each role of the sentence. The value SHALL be `precondition`, `trigger`, `feature`, `system`, `modal` or `response`. Each range SHALL be a range of the text of the document.
 
 #### Scenario: Roles of an event-driven sentence
 - **WHEN** the requirement text is `WHEN a score is below the floor, the gate SHALL fail.`
-- **THEN** the words `WHEN a score is below the floor` have the fact `ears-role: trigger`, the words `the gate` have `ears-role: system`, the word `SHALL` has `ears-role: modal`, and the word `fail` has `ears-role: response`
+- **THEN** the words `WHEN a score is below the floor` have the fact `ears-role: trigger`, the words `the gate` have `ears-role: system`, the word `SHALL` has `ears-role: modal`, and the text `fail.`, with its period, has `ears-role: response`
 
 #### Scenario: Emphasis marks in the source
 - **WHEN** the source of the sentence is `**WHEN** a score is below the floor, the gate SHALL fail.`

@@ -61,12 +61,53 @@ The server SHALL make the view with the structure provider for the path, the fac
 - **WHEN** a client invokes `read_resource_view` for `docs/guide.md`, which has the heading `## purpose`
 - **THEN** the part of that section has the fact `type: Purpose`
 
+### Requirement: Pure view function of the server
+The server SHALL make each resource view with one pure function that takes the text of a document and a prepared context: the subject, the classifiers with their origins, the project lexicon and the facts of the caller. The pure function SHALL read no file. The server SHALL call that function for `read_resource_view`, and for each other operation of the server that needs the view of a text that the operation already has.
+
+#### Scenario: Function without a workspace folder
+- **WHEN** a test gives the function the text of a spec delta and a context without a project lexicon, and no workspace folder exists
+- **THEN** the function gives the view of that text, with the fingerprint of that text
+
+#### Scenario: Same text and same context
+- **WHEN** a caller gives the function the same text and the same context two times
+- **THEN** the two views are equal
+
+### Requirement: Bounded reads for a resource view
+The server SHALL read each file that it needs for a resource view, which is the document, the project lexicon `openspec/ears.yaml` and the binding log, with a read that checks that the real path of the file is in the workspace and that the file is not larger than the limit of that read, before it reads the content.
+
+#### Scenario: Lexicon that is a link out of the workspace
+- **WHEN** `openspec/ears.yaml` is a symbolic link to a file outside the workspace, and a client invokes `read_resource_view` for a specification
+- **THEN** the server reads no content of that file, and the reply has a problem that names `openspec/ears.yaml`
+
+### Requirement: Project lexicon of a resource view
+IF the lexicon file `openspec/ears.yaml` is absent, THEN the server SHALL make the view without a project lexicon and with no problem. IF the server cannot read the lexicon file, refuses it because its real path is outside the workspace or because it is larger than 2 MiB, or finds that it is not a valid lexicon, THEN the server SHALL make the view without a project lexicon and SHALL reply with a problem that names the file.
+
+#### Scenario: Valid lexicon
+- **WHEN** `openspec/ears.yaml` has the system noun `Mission Control`, and a requirement of a specification has the sentence `Mission Control SHALL publish one version.`
+- **THEN** the range of that sentence has the fact `ears-pattern: ubiquitous`, and the reply has no problem
+
+#### Scenario: Absent lexicon
+- **WHEN** the workspace has no file `openspec/ears.yaml`, and a requirement of a specification has the sentence `Mission Control SHALL publish one version.`
+- **THEN** the range of that sentence has a fact with the key `ears-problem`, and the reply has no problem
+
+#### Scenario: Lexicon that is not valid
+- **WHEN** `openspec/ears.yaml` is not valid YAML
+- **THEN** the reply has the parts and the facts of the document without a project lexicon, and a problem that names `openspec/ears.yaml`
+
+#### Scenario: Lexicon over the limit
+- **WHEN** `openspec/ears.yaml` is a file of 3 MiB
+- **THEN** the reply has the parts and the facts of the document without a project lexicon, and a problem that names `openspec/ears.yaml` and the limit of 2 MiB
+
 ### Requirement: Fact origin in the resource view reply
-The server SHALL give each fact of the reply one time, with each origin of the fact. The server SHALL give the origin of the resource itself to each fact from the frontmatter of the document, and the built-in origin to each other fact.
+The server SHALL give each fact of the reply one time, with each origin that the resource view has for the fact. The server SHALL add no origin to a fact and SHALL remove no origin from a fact.
 
 #### Scenario: Origins of a guide
 - **WHEN** a client invokes `read_resource_view` for `docs/guide.md`, which has the frontmatter `type: Guide` and the heading `## Purpose`
 - **THEN** the fact `type: Guide` has the origin of the resource itself, and the fact `type: Purpose` has the built-in origin
+
+#### Scenario: Same fact from two built-in classifiers
+- **WHEN** a client invokes `read_resource_view` for a specification with the heading `## Purpose`, and the base rule of the server and the OpenSpec profile each give the fact `type: Purpose` about that section
+- **THEN** the reply has that fact one time, with one origin, the built-in origin
 
 ### Requirement: Problems of a resource view
 IF the structure provider returns an error for the document, THEN the server SHALL reply with a view without parts and with a problem that names the error.
@@ -76,7 +117,7 @@ IF the structure provider returns an error for the document, THEN the server SHA
 - **THEN** the reply has no part and one problem that names the frontmatter
 
 ### Requirement: Structured mode from the resource view
-WHILE a user views a document of the workspace tree in the Structured mode of Review or of the Knowledge Base reader, the UI SHALL make the section cards of the document from the parts of its resource view: one card for each section of level 2, and one card with the title `Overview` for the parts that are in no section of level 2. The UI SHALL draw each card from the lines of the text that `read_document_text` returned.
+WHILE a user views a document of the workspace tree in the Structured mode of Review or of the Knowledge Base reader, the UI SHALL make the section cards of the document from the parts of its resource view: one card for each section of level 2 that has a line with text below its heading, and one card with the title `Overview` for the parts that are in no section of level 2. The UI SHALL draw each card from the lines of the text that `read_document_text` returned.
 
 #### Scenario: Design document in Review
 - **WHEN** a user opens `design.md` of a change in the Structured mode of Review
@@ -85,6 +126,21 @@ WHILE a user views a document of the workspace tree in the Structured mode of Re
 #### Scenario: Guide with frontmatter in the Knowledge Base reader
 - **WHEN** a user opens `docs/guide.md`, which has frontmatter, a paragraph below its title and two `##` sections, in the Structured mode of the Knowledge Base reader
 - **THEN** the reader shows the card `Overview` with the paragraph and one card for each of the two sections, and no card shows the frontmatter
+
+#### Scenario: Section without text
+- **WHEN** a document ends with the heading `## Open items` and has no line with text below that heading
+- **THEN** the UI shows no card for the section `Open items`
+
+### Requirement: Section cards beside requirement cards
+WHILE the UI shows requirement cards for a document, the UI SHALL draw the lines of each requirement card in no section card. The UI SHALL show a section card for a section of level 2 that has requirement cards only when the section has a line with text, below its heading, that is in no requirement card. The UI SHALL show that section card before the requirement cards of the section.
+
+#### Scenario: Section with only requirements
+- **WHEN** the section `ADDED Requirements` of a spec delta has two requirements and no other text, and a user opens the spec delta in the Structured mode of Review
+- **THEN** the UI shows two requirement cards and no section card for `ADDED Requirements`
+
+#### Scenario: Text before the first requirement
+- **WHEN** the section `ADDED Requirements` has the paragraph `These requirements replace the gate rules.` and then the requirement `Score floor`
+- **THEN** the UI shows the section card `ADDED Requirements` with that paragraph and the tag `Delta Section`, and then the requirement card `Score floor`
 
 ### Requirement: Tags from facts
 The UI SHALL show, on each section card that it makes from a part, one tag for each type fact of that part, with the type name as the text of the tag. The UI SHALL show the same tag for a fact of each origin.
@@ -105,8 +161,8 @@ The UI SHALL show, on each section card that it makes from a part, one tag for e
 - **WHEN** the view of a document has the fact `type: Step` about a section of level 2, with the built-in origin and the origin of the policy root
 - **THEN** the card of that section has one tag `Step`
 
-### Requirement: Requirement cards from parts
-WHILE a user views a document that has parts of the type `Requirement` in the Structured mode of Review, the UI SHALL show one requirement card for each such part, with its name, with the operation of its delta section, and with one scenario card for each of its parts of the type `Scenario`. The UI SHALL show one row in a scenario card for each part of the type `Clause`, with the keyword and the text that the facts give.
+### Requirement: Requirement cards from the structured content
+WHILE a user views a document in the Structured mode of Review, the UI SHALL show one requirement card for each part that has the type `Requirement` and a name among the facts that the built-in origin trusts, with its name and the operation of its delta section. The UI SHALL show in that card one scenario card for each of its parts with the type `Scenario` among those facts, and one row in a scenario card for each part of the type `Clause`, with the keyword and the text that the facts give.
 
 #### Scenario: Modified requirement
 - **WHEN** a spec delta has the requirement `Score floor` in the section `MODIFIED Requirements`, with two scenarios
@@ -116,15 +172,23 @@ WHILE a user views a document that has parts of the type `Requirement` in the St
 - **WHEN** a scenario has the item `- **WHEN** a score is 80 and the floor is 95`, and the view has the fact `keyword: WHEN` about the item and the fact `clause-role: text` about the range of `a score is 80 and the floor is 95`
 - **THEN** the scenario card has one row with the keyword `WHEN` and the text `a score is 80 and the floor is 95`
 
+#### Scenario: Requirement heading without a name
+- **WHEN** the section `ADDED Requirements` has the heading `### Requirement:` with no name and a paragraph below it, and then the requirement `Score floor`
+- **THEN** the UI shows one requirement card, for `Score floor`, and the paragraph is in the section card `ADDED Requirements`
+
+#### Scenario: Requirement type from a pack of a bundle
+- **WHEN** the view of a document has the fact `type: Requirement` about the section `Notes` of level 2, with only the origin of the bundle layer of `team-x`
+- **THEN** the UI shows no requirement card for `Notes`, and the section card `Notes` has the tag `Requirement`
+
 #### Scenario: Spec delta in the Knowledge Base reader
 - **WHEN** a user opens a spec delta in the Structured mode of the Knowledge Base reader
 - **THEN** the reader shows section cards and no requirement card, and the card `ADDED Requirements` has the tag `Delta Section`
 
 ### Requirement: EARS highlights from facts
-WHILE a user views a document that has parts of the type `Requirement` in the Structured mode of Review, the UI SHALL show the EARS pattern badge of each requirement from its `ears-pattern` facts, SHALL highlight each range that has an `ears-role` fact, and SHALL mark each sentence that has an `ears-problem` fact. The UI SHALL NOT parse the text of a requirement with the EARS grammar.
+WHILE the UI shows a requirement card in the Structured mode of Review, the UI SHALL show the EARS pattern badge of the requirement from its `ears-pattern` facts, SHALL highlight each range that has an `ears-role` fact, and SHALL mark each sentence that has an `ears-problem` fact. The UI SHALL NOT parse the text of a requirement with the EARS grammar.
 
 #### Scenario: Sentence that is not EARS
-- **WHEN** a requirement has the sentence `Score floors are good.`, and the view has the fact `ears-problem: missing-shall` about its range
+- **WHEN** a requirement has the sentence `Score floors are good.`, and the view has the fact `ears-problem: expected-system` about its range
 - **THEN** the UI marks the sentence as not EARS and shows no pattern badge for it
 
 ### Requirement: Comment controls and marks on cards from parts

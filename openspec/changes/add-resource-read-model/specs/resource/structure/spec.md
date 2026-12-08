@@ -51,7 +51,7 @@ The outline SHALL be an ordered tree of parts. Each part SHALL have a part key t
 - **THEN** the third of them has the key `0.2`, and `0.2` sorts after `0.1` and before `1`
 
 ### Requirement: Part kinds
-Each part SHALL have one part kind. The part kind SHALL be a section with a level, a paragraph, a list, a list item, a table, a code block, a quote, or a custom kind with a name.
+Each part SHALL have one part kind. The part kind SHALL be a section with a level, a heading with a level, a paragraph, a list, a list item, a table, a code block, a quote, or a custom kind with a name.
 
 #### Scenario: Kind that the list does not have
 - **WHEN** a provider for a format with slides gives a part for a slide
@@ -71,6 +71,17 @@ WHEN the selectors of a part and of its parent are ranges of text, the outline S
 - **WHEN** a provider gives a part with the range 40 to 60 below a parent with the range 10 to 50
 - **THEN** the outline returns an error that names the key of the part
 
+### Requirement: Text in no part
+The library SHALL accept an outline that has no part. The library SHALL accept an outline in which a range of the text of the resource is in no part.
+
+#### Scenario: Text between two parts
+- **WHEN** a provider gives two parts at the root with the ranges 0 to 10 and 12 to 20, for a text of 30 code points
+- **THEN** the outline has the two parts, and the code points from 10 to 12 and from 20 to 30 are in no part
+
+#### Scenario: Outline of an empty text
+- **WHEN** a provider gives no part for an empty text
+- **THEN** the library makes an outline without parts and returns no error
+
 ### Requirement: Section titles
 A part of the kind section SHALL have a title. A part of each other kind SHALL have no title.
 
@@ -86,11 +97,22 @@ A structure provider SHALL give equal outlines for equal texts.
 - **THEN** the two outlines are equal, with equal keys, kinds, titles and selectors
 
 ### Requirement: Markdown sections
-The Markdown provider SHALL make a section for each heading of the text. The section SHALL start at its heading and SHALL end before the next heading with the same number of `#` marks or with fewer `#` marks, or at the end of the text. A section that starts inside a different section SHALL be a part of that section.
+The Markdown provider SHALL make a section for each heading that is a direct child of the document. The section SHALL start at its heading and SHALL end before the next such heading with the same level number or a smaller level number, or at the end of the text. A section that starts inside a different section SHALL be a part of that section.
 
 #### Scenario: Three headings
 - **WHEN** a text has the headings `## A`, `### B` and `## C` in this order
 - **THEN** the outline has the sections `A` and `C` at the root, and the section `B` is a part of `A`
+
+### Requirement: Markdown headings in a quote or a list item
+The Markdown provider SHALL make no section for a heading in a block quote or in a list item. The Markdown provider SHALL make, for such a heading, a part of the kind heading with the level of the heading, as a part of that block quote or list item.
+
+#### Scenario: Heading in a block quote
+- **WHEN** a text has the lines `> preface`, `>`, `> ## Quoted` and `> body`, then an empty line and the line `outside`
+- **THEN** the outline has a quote part and then a paragraph part at the root, the quote part has a paragraph, a heading of level 2 and a paragraph as its parts, and the outline has no section
+
+#### Scenario: Heading in a list item
+- **WHEN** a list item has the paragraph `item`, then the heading `## In item` and then the paragraph `text`
+- **THEN** the list item part has a paragraph, a heading of level 2 and a paragraph as its parts, and the outline has no section
 
 ### Requirement: Markdown section titles
 The Markdown provider SHALL give, as the title of a section, the source text of its heading after the `#` marks, without white space at the start and at the end.
@@ -100,11 +122,40 @@ The Markdown provider SHALL give, as the title of a section, the source text of 
 - **THEN** the title of the section is ``Requirement: `Score` floor``, with the backticks
 
 ### Requirement: Markdown blocks
-The Markdown provider SHALL make a part for each paragraph, list, list item, table, code block and block quote of the text. Each of these parts SHALL be a part of the section that contains it, or a part at the root when no section contains it.
+The Markdown provider SHALL make a part for each paragraph, list, list item, table, code block and block quote of the text. Each of these parts SHALL be a part of the nearest section, list, list item or block quote that contains it, or a part at the root when none contains it.
 
 #### Scenario: List in a section
 - **WHEN** the section `Scenario: Low score` has a list with two items
 - **THEN** the section has one list part, and the list part has two list item parts
+
+#### Scenario: Paragraph in a list item
+- **WHEN** a list has the item `- **WHEN** a score is 80`
+- **THEN** the list item part has one paragraph part
+
+### Requirement: Markdown tables
+The Markdown provider SHALL make one part of the kind table for a table of the text, and SHALL make no paragraph part for the lines of that table.
+
+#### Scenario: Table in a section
+- **WHEN** a section has a table with a header row, a delimiter row and one more row
+- **THEN** the section has one table part and no paragraph part for those three lines
+
+### Requirement: Markdown blocks without a part
+The Markdown provider SHALL make no part for an HTML block, a thematic break, a link reference definition, a math block or a footnote definition.
+
+#### Scenario: Thematic break between two paragraphs
+- **WHEN** a section has a paragraph, an empty line, the line `***`, an empty line and a second paragraph
+- **THEN** the section has two paragraph parts, and the line `***` is in no part
+
+### Requirement: Markdown ranges of lists and list items
+The Markdown provider SHALL give a list item the range from the start of its first block to the end of its last block, without the list marker. The Markdown provider SHALL give each part that has parts a range that holds the range of each of its parts.
+
+#### Scenario: List item without its marker
+- **WHEN** a list has the item `- **WHEN** a score is 80`
+- **THEN** the range of the list item part starts at the first `*` mark and ends after `80`
+
+#### Scenario: List item with a later block
+- **WHEN** a list has one item with the paragraph `item`, then the heading `## In item` and then the paragraph `text`
+- **THEN** the range of the list part and the range of the list item part end at the end of `text`
 
 ### Requirement: Heading marks in a code block
 The Markdown provider SHALL NOT make a section from a line inside a code block.
@@ -119,6 +170,10 @@ The Markdown provider SHALL make no part for the frontmatter block of a document
 #### Scenario: Document with frontmatter
 - **WHEN** a document has a frontmatter block of 40 code points and then the heading `# Title`
 - **THEN** the outline has one section, and its range starts at 40
+
+#### Scenario: Document with only frontmatter
+- **WHEN** a document has a frontmatter block and no other line
+- **THEN** the outline has no part, and the provider returns no error
 
 ### Requirement: Ranges in the text of comments
 The Markdown provider SHALL give each range in code points of the text of the document, without a byte order mark at the start and with each `CRLF` as `LF`.

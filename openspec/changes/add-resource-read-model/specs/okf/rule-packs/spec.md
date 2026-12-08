@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Rule selectors
-The library SHALL select the documents for a pack rule by the facts about each document, with the keys `type`, `status`, `tag` and `bundle`, and SHALL match each other key as a frontmatter field or a derived field. A document SHALL match a selector only when it matches every key. A rule without a selector SHALL apply to every concept.
+The library SHALL select the documents for a pack rule with the keys `type`, `status`, `tag` and `bundle`, and SHALL match each other key as a frontmatter field or a derived field. A document SHALL match a selector only when it matches every key. A rule without a selector SHALL apply to every concept.
 
 #### Scenario: Two keys
 - **WHEN** a rule has `select: { type: Decision, status: accepted }`
@@ -15,8 +15,46 @@ The library SHALL select the documents for a pack rule by the facts about each d
 
 ## ADDED Requirements
 
+### Requirement: Document keys of a selector
+The library SHALL match the key `status` of a selector with the effective status of a document, which has the status default of its bundle. The library SHALL match the key `bundle` with the label of the bundle of the document, and SHALL match a value without a qualifier also with the name of that bundle. The library SHALL compare the values of the keys of a selector without letter case.
+
+#### Scenario: Status from the default of the bundle
+- **WHEN** a rule has `select: { status: stable }`, and a concept has no `status` field in a bundle whose status default is `stable`
+- **THEN** the rule applies to that concept
+
+#### Scenario: Bundle without a status default
+- **WHEN** a rule has `select: { status: stable }`, and a concept has no `status` field in a bundle that has no status default
+- **THEN** the rule does not apply to that concept
+
+#### Scenario: Bundle name without a qualifier
+- **WHEN** a rule has `select: { bundle: api }`, and the bundles `design/api` and `ops/api` each have one concept
+- **THEN** the rule applies to the two concepts
+
+#### Scenario: Bundle label with a qualifier
+- **WHEN** a rule has `select: { bundle: design/api }`, and the bundles `design/api` and `ops/api` each have one concept
+- **THEN** the rule applies only to the concept of `design/api`
+
+### Requirement: Document selection by facts
+WHERE a fact that a rule counts is about the full resource of a document, is not from the metadata of that document, and has the key and the value of a key of the selector of the rule, the document SHALL also match that key. A fact from the metadata of a document SHALL add no match. IF no classifier and no caller gives a fact about the full resource of a document, THEN the selector SHALL match that document only by its metadata, its effective status and its bundle.
+
+#### Scenario: Fact of a classifier of a profile
+- **WHEN** a classifier of a profile gives the fact `tag: reviewed` about the full resource of a concept whose frontmatter does not have that tag, and a rule has `select: { tag: reviewed }`
+- **THEN** the rule applies to that concept
+
+#### Scenario: Frontmatter field with the name of a selector key
+- **WHEN** a concept of the bundle `ops` has the frontmatter field `bundle: design`, and a rule has `select: { bundle: design }`
+- **THEN** the rule does not apply to that concept
+
+#### Scenario: Fact of a lower layer
+- **WHEN** a classifier with the origin of the bundle layer of `team-x` gives the fact `tag: reviewed` about the full resource of a concept, and a rule of the configuration without the permit has `select: { tag: reviewed }`
+- **THEN** the rule does not apply to that concept
+
+#### Scenario: Packs of this repository
+- **WHEN** a caller validates each pack fixture with no classifier that gives a fact about a full resource
+- **THEN** each selector selects the documents that it selected before this change
+
 ### Requirement: Part selectors of a rule
-WHERE the selector of a pack rule has the key `part` with a mapping of facts, the library SHALL select, in each document that matches the other keys of the selector, each part that has every one of those facts among the facts that the rule trusts. Each finding of the rule SHALL have the path of the document and the line where the part starts.
+WHERE the selector of a pack rule has the key `part` with a mapping of facts, the library SHALL select, in each document that matches the other keys of the selector, each part that has every one of those facts among the facts that the rule counts. Each finding of the rule SHALL have the path of the document and the line where the part starts.
 
 #### Scenario: Requirements of spec deltas
 - **WHEN** a rule has `select: { type: Spec Delta, part: { type: Requirement } }` and a spec delta has two parts of the type `Requirement`
@@ -27,7 +65,7 @@ WHERE the selector of a pack rule has the key `part` with a mapping of facts, th
 - **THEN** the library matches `part` as a frontmatter field, as it did before this change
 
 ### Requirement: Required parts check
-WHEN a pack rule has `parts: { of: FACTS, min: N, max: M }`, the library SHALL count, for each target of the rule, the parts inside the target that have every one of the facts among the facts that the rule trusts, and SHALL report each target whose count is less than the minimum or more than the maximum. The minimum SHALL default to 1 and the maximum SHALL default to no limit.
+WHEN a pack rule has `parts: { of: FACTS, min: N, max: M }`, the library SHALL count, for each target of the rule, the parts inside the target that have every one of the facts among the facts that the rule counts, and SHALL report each target whose count is less than the minimum or more than the maximum. The minimum SHALL default to 1 and the maximum SHALL default to no limit.
 
 #### Scenario: Requirement without a scenario
 - **WHEN** a rule has `select: { part: { type: Requirement } }` and `parts: { of: { type: Scenario } }`, and the requirement `Score floor` on line 12 has no scenario
@@ -45,7 +83,7 @@ IF a pack rule has a part selector and a check that cannot read a part, THEN the
 - **THEN** the parse raises an error that names the rule and `unique`
 
 ### Requirement: Trusted facts of a rule
-The library SHALL count a fact for the selector and for the check of a rule only when the rule trusts the fact. A rule SHALL trust a fact of the resource itself, a fact of built-in code, a fact of the layer that defines the rule, and a fact of each layer above that layer. The order of the layers SHALL be the policy root, then the bundle layer of a bundle, then the command line.
+The library SHALL give each rule one set of facts that the rule counts, and SHALL read the selector and each check of the rule only from that set. A rule without the permit SHALL count a fact only with an origin that the layer of the rule trusts: the resource itself, built-in code, the layer that defines the rule, and each layer above that layer. The order of the layers SHALL be the policy root, then the bundle layer of a bundle, then the command line.
 
 #### Scenario: Classifier of a bundle and a rule of the configuration
 - **WHEN** a pack of the configuration has the rule `requirement-needs-scenario` with `select: { part: { type: Requirement } }` and `parts: { of: { type: Scenario } }`, a classifier rule of the bundle `team-x` gives the type `Scenario` to each list in a requirement, and the requirement `Score floor` of `team-x` has a list and no scenario
@@ -67,12 +105,27 @@ The library SHALL count a fact for the selector and for the check of a rule only
 - **WHEN** a pack of the configuration, a pack of a bundle and a pack on the command line each have a rule with `select: { type: Decision }`
 - **THEN** each of the three rules selects each document whose frontmatter has `type: Decision`
 
+#### Scenario: Fact with two origins
+- **WHEN** a classifier rule of the configuration and a classifier rule of the bundle `team-x` each give the type `Scenario` to one list of the requirement `Score floor`
+- **THEN** the rule `requirement-needs-scenario` of the configuration counts that list
+
+### Requirement: Classifiers of a lower layer and a rule without the permit
+IF a rule does not have the permit, THEN the library SHALL give the same selected targets, the same pass or fail result for each target and the same severity for each finding of the rule with and without each classifier of a layer below the layer that defines the rule.
+
+#### Scenario: Two runs of a rule of the configuration
+- **WHEN** a caller validates the bundle `team-x` one time with its classifier rule `each-list-is-a-scenario` and one time without it, and the rule `requirement-needs-scenario` of the configuration has no permit
+- **THEN** the rule selects the same requirements and reports `Score floor` with the same severity in the two runs
+
 ### Requirement: Trusted facts permit of a rule
-WHERE a pack rule has `trust-lower-facts: true`, or the policy root names the rule in its list of rules that trust the facts of lower layers, the rule SHALL also trust each fact of each layer below the layer that defines the rule. The library SHALL read the key `trust-lower-facts` in a pack of each layer. IF the key has a value that is not `true` or `false`, THEN the parse SHALL raise a typed error that names the rule and the key.
+WHERE a pack rule has `trust-lower-facts: true`, or the policy root names the rule in its list of rules that trust the facts of lower layers, the rule SHALL count each fact of the view, in its selector and in each of its checks. The library SHALL read the key `trust-lower-facts` in a pack of each layer. IF the key has a value that is not `true` or `false`, THEN the parse SHALL raise a typed error that names the rule and the key.
 
 #### Scenario: Permit in a pack of the configuration
 - **WHEN** the rule `requirement-needs-scenario` in a pack of the configuration has `trust-lower-facts: true`, and a classifier rule of the bundle `team-x` gives the type `Scenario` to the one list of the requirement `Score floor`
 - **THEN** the rule reports no finding for `Score floor`
+
+#### Scenario: Selector and check with the permit
+- **WHEN** the rule `requirement-needs-scenario` of the configuration has the permit, and classifier rules of the bundle `team-x` give the type `Requirement` to the section `Notes` and the type `Scenario` to a list in that section
+- **THEN** the rule selects the section `Notes` and counts that list, so it reports no finding for `Notes`
 
 #### Scenario: Permit by the name of the rule
 - **WHEN** the policy root names `requirement-needs-scenario` in its list of rules that trust the facts of lower layers, and the pack of the rule does not have the key
@@ -87,11 +140,15 @@ WHERE a pack rule has `trust-lower-facts: true`, or the policy root names the ru
 - **THEN** the parse raises an error that names the rule and `trust-lower-facts`
 
 ### Requirement: Trusted facts note in a finding
-IF the check `parts` reports a target, and more parts in the target have the facts of the check only with facts that the rule does not trust, THEN the finding SHALL name the number of those parts and the origins of those facts.
+IF the check `parts` reports a target, and more parts in the target have the facts of the check only with facts that the rule does not count, THEN the finding SHALL name the number of those parts and the origins of those facts. The library SHALL make this note after the check gives its result, and the note SHALL change no result of the rule.
 
 #### Scenario: List that a bundle named
 - **WHEN** the rule `requirement-needs-scenario` of the configuration reports the requirement `Score floor`, and a classifier rule of the bundle `team-x` gave the type `Scenario` to one list of that requirement
 - **THEN** the finding says that 1 more part has the facts from the bundle `team-x`, and that the rule does not trust them
+
+#### Scenario: Same finding without the classifier rule
+- **WHEN** the same rule reports `Score floor`, and the bundle `team-x` has no classifier rule
+- **THEN** the finding has the same target and the same severity, and it has no note
 
 ### Requirement: Trusted facts in merge results
 The library SHALL return from a merge, for each active rule, the layer that defines the rule and whether the rule has the permit for the facts of lower layers.
