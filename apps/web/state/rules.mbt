@@ -39,19 +39,117 @@ pub fn PolicyKey::PolicyKey(raw : String) -> PolicyKey raise PolicyKeyError {
 }
 
 ///|
-/// Derives a `PolicyKey` from a decoded wire policy entry.
-/// Falls back to the policy name when a test fixture leaves `key` empty.
-pub fn PolicyKey::of_wire(raw : String) -> PolicyKey {
-  if !raw.trim().is_empty() && !has_control_char(raw) {
-    { value: raw, }
-  } else {
-    { value: "unknown", }
+/// Parses a `PolicyKey` from a decoded wire value, returning `None` when blank
+/// or containing control characters.
+pub fn PolicyKey::of_wire(raw : String) -> PolicyKey? {
+  Some(PolicyKey(raw)) catch {
+    _ => None
   }
 }
 
 ///|
 /// Returns the raw policy key string.
 pub fn PolicyKey::as_str(self : PolicyKey) -> String {
+  self.value
+}
+
+///|
+/// Error raised when a raw string cannot form a `RuleName`.
+#derive(Eq, Debug)
+pub suberror RuleNameError {
+  Empty
+  ContainsControlChar(String)
+}
+
+///|
+pub extend RuleNameError with Eq::{equal, not_equal}
+
+///|
+pub extend RuleNameError with @debug.Debug::{to_repr}
+
+///|
+/// Validated name identifying one rule in a rule plan (UI-2).
+#derive(Eq, Debug)
+pub struct RuleName {
+  priv value : String
+}
+
+///|
+pub extend RuleName with Eq::{equal, not_equal}
+
+///|
+pub extend RuleName with @debug.Debug::{to_repr}
+
+///|
+/// Parses a non-empty rule name without control characters.
+pub fn RuleName::RuleName(raw : String) -> RuleName raise RuleNameError {
+  guard !raw.trim().is_empty() else { raise Empty }
+  guard !has_control_char(raw) else { raise ContainsControlChar(raw) }
+  { value: raw, }
+}
+
+///|
+/// Parses a `RuleName` from a decoded wire value, returning `None` when blank
+/// or containing control characters.
+pub fn RuleName::of_wire(raw : String) -> RuleName? {
+  Some(RuleName(raw)) catch {
+    _ => None
+  }
+}
+
+///|
+/// Returns the raw rule name string.
+pub fn RuleName::as_str(self : RuleName) -> String {
+  self.value
+}
+
+///|
+/// Error raised when a raw string cannot form a `GateName`.
+#derive(Eq, Debug)
+pub suberror GateNameError {
+  Empty
+  ContainsControlChar(String)
+}
+
+///|
+pub extend GateNameError with Eq::{equal, not_equal}
+
+///|
+pub extend GateNameError with @debug.Debug::{to_repr}
+
+///|
+/// Validated name identifying one gate in a gate policy (UI-2).
+#derive(Eq, Debug)
+pub struct GateName {
+  priv value : String
+}
+
+///|
+pub extend GateName with Eq::{equal, not_equal}
+
+///|
+pub extend GateName with @debug.Debug::{to_repr}
+
+///|
+/// Parses a non-empty gate name without control characters.
+pub fn GateName::GateName(raw : String) -> GateName raise GateNameError {
+  guard !raw.trim().is_empty() else { raise Empty }
+  guard !has_control_char(raw) else { raise ContainsControlChar(raw) }
+  { value: raw, }
+}
+
+///|
+/// Parses a `GateName` from a decoded wire value, returning `None` when blank
+/// or containing control characters.
+pub fn GateName::of_wire(raw : String) -> GateName? {
+  Some(GateName(raw)) catch {
+    _ => None
+  }
+}
+
+///|
+/// Returns the raw gate name string.
+pub fn GateName::as_str(self : GateName) -> String {
   self.value
 }
 
@@ -194,7 +292,7 @@ pub fn RuleTab::move_tab(self : RuleTab, key : String) -> RuleTab? {
 #derive(Eq, Debug)
 pub struct SelectedRule {
   policy : PolicyKey
-  name : String
+  name : RuleName
 }
 
 ///|
@@ -207,15 +305,19 @@ pub extend SelectedRule with @debug.Debug::{to_repr}
 /// Constructs a `SelectedRule` from a policy key and rule name.
 pub fn SelectedRule::SelectedRule(
   policy~ : PolicyKey,
-  name~ : String,
+  name~ : RuleName,
 ) -> SelectedRule {
   { policy, name, }
 }
 
 ///|
-/// Constructs a `SelectedRule` from a planned wire rule.
-pub fn SelectedRule::of_rule(rule : @app.WirePlannedRule) -> SelectedRule {
-  { policy: PolicyKey::of_wire(rule.policy), name: rule.name, }
+/// Parses a `SelectedRule` from a planned wire rule, returning `None` when
+/// either the policy key or rule name is invalid.
+pub fn SelectedRule::of_rule(rule : @app.WirePlannedRule) -> SelectedRule? {
+  match (PolicyKey::of_wire(rule.policy), RuleName::of_wire(rule.name)) {
+    (Some(policy), Some(name)) => Some({ policy, name, })
+    _ => None
+  }
 }
 
 ///|
@@ -224,7 +326,7 @@ pub fn SelectedRule::matches(
   self : SelectedRule,
   rule : @app.WirePlannedRule,
 ) -> Bool {
-  self.policy.as_str() == rule.policy && self.name == rule.name
+  self.policy.as_str() == rule.policy && self.name.as_str() == rule.name
 }
 
 ///|
@@ -553,7 +655,9 @@ pub fn policy_options(
   let opts : Array[PolicyChoice] = [AllRules]
   for group in policy_groups(plan) {
     for p in group.policies {
-      opts.push(Policy(PolicyKey::of_wire(p.key)))
+      if PolicyKey::of_wire(p.key) is Some(pk) {
+        opts.push(Policy(pk))
+      }
     }
   }
   ReadOnlyArray::from_array(opts[:])
@@ -568,7 +672,12 @@ pub fn target_scope_for_policy(
   current_scope : @app.WireRuleScope,
 ) -> @app.WireRuleScope {
   match policy.layer {
-    BundleLayer(label~) =>
+    BundleLayer(label~) => {
+      for b in plan.bundles {
+        if policy.in_bundle_plans.contains(b.source) {
+          return Bundle(source=b.source)
+        }
+      }
       match policy.in_bundle_plans.get(0) {
         Some(source) => Bundle(source~)
         None => {
@@ -586,21 +695,22 @@ pub fn target_scope_for_policy(
           current_scope
         }
       }
+    }
     PolicyRoot =>
       if policy.in_root_plan || policy.kind is (Configuration | GatePolicy) {
         PolicyRoot
       } else {
         // VIEW-11: policy is absent from the root plan (e.g. `okf-v0.2`).
-        // Keep the current bundle scope if it already has this policy;
-        // otherwise open the first bundle in `in_bundle_plans`.
-        match current_scope {
-          Bundle(source~) if policy.in_bundle_plans.contains(source) =>
-            current_scope
-          _ =>
-            match policy.in_bundle_plans.get(0) {
-              Some(first) => Bundle(source=first)
-              None => PolicyRoot
-            }
+        // Open the first bundle in `plan.bundles` order whose plan has this
+        // policy, falling back to `in_bundle_plans[0]` and then `PolicyRoot`.
+        for b in plan.bundles {
+          if policy.in_bundle_plans.contains(b.source) {
+            return Bundle(source=b.source)
+          }
+        }
+        match policy.in_bundle_plans.get(0) {
+          Some(first) => Bundle(source=first)
+          None => PolicyRoot
         }
       }
   }
@@ -618,13 +728,13 @@ pub fn rules_policy_option_id(choice : PolicyChoice) -> String {
 ///|
 /// Returns the deterministic DOM element ID for a rule option in the listbox.
 pub fn rules_rule_option_id(selected : SelectedRule) -> String {
-  "mc-rules-rule-\{sanitize_action_key(selected.policy.as_str() + "::" + selected.name)}"
+  "mc-rules-rule-\{sanitize_action_key(selected.policy.as_str() + "::" + selected.name.as_str())}"
 }
 
 ///|
 /// Returns the deterministic DOM element ID for a gate option in the listbox.
-pub fn rules_gate_option_id(name : String) -> String {
-  "mc-rules-gate-\{sanitize_action_key(name)}"
+pub fn rules_gate_option_id(name : GateName) -> String {
+  "mc-rules-gate-\{sanitize_action_key(name.as_str())}"
 }
 
 ///|
@@ -724,8 +834,8 @@ pub fn rules_gate_key_msg(
   alt~ : Bool,
   meta~ : Bool,
   shift~ : Bool,
-  options : ReadOnlyArray[String],
-  current : String?,
+  options : ReadOnlyArray[GateName],
+  current : GateName?,
 ) -> Msg? {
   guard !composing && !ctrl && !alt && !meta && !shift else { return None }
   guard !options.is_empty() else { return None }
@@ -775,7 +885,7 @@ pub struct RulePlansState {
   scope : @app.WireRuleScope
   policy : PolicyChoice
   selected_rule : SelectedRule?
-  selected_gate : String?
+  selected_gate : GateName?
   filter : RuleFilter
   tab : RuleTab
   focused_list : RulesListFocus
@@ -977,10 +1087,19 @@ fn reconcile_selection_with_plan(
   }
   if is_gate_policy {
     let had_gate = state.selected_gate is Some(_)
-    let next_gate : String? = match state.selected_gate {
-      Some(name) if plan.gates.gates.iter().any(g => g.name == name) =>
+    let next_gate : GateName? = match state.selected_gate {
+      Some(name) if plan.gates.gates.iter().any(g => g.name == name.as_str()) =>
         Some(name)
-      _ => plan.gates.gates.get(0).map(g => g.name)
+      _ => {
+        let mut first : GateName? = None
+        for g in plan.gates.gates {
+          if GateName::of_wire(g.name) is Some(gn) {
+            first = Some(gn)
+            break
+          }
+        }
+        first
+      }
     }
     let gate_removed = had_gate && next_gate != state.selected_gate
     (
@@ -993,7 +1112,16 @@ fn reconcile_selection_with_plan(
     let had_rule = state.selected_rule is Some(_)
     let next_rule : SelectedRule? = match state.selected_rule {
       Some(sr) if proj.rows.iter().any(r => sr.matches(r)) => Some(sr)
-      _ => proj.rows.get(0).map(SelectedRule::of_rule)
+      _ => {
+        let mut first : SelectedRule? = None
+        for r in proj.rows {
+          if SelectedRule::of_rule(r) is Some(sr) {
+            first = Some(sr)
+            break
+          }
+        }
+        first
+      }
     }
     let rule_removed = had_rule && next_rule != state.selected_rule
     (
@@ -1056,6 +1184,15 @@ fn Model::choose_rule_policy(
   move_focus~ : Bool,
 ) -> (Model, Array[Effect]) {
   let rp = self.rule_plans
+  if choice == rp.policy {
+    if move_focus {
+      return (
+        { ..self, rule_plans: { ..rp, focused_list: PolicyListFocus, }, },
+        [Focus(RulesPolicyOption(choice))],
+      )
+    }
+    return (self, [])
+  }
   let target_scope : @app.WireRuleScope = match choice {
     AllRules => rp.scope
     Policy(pk) =>
@@ -1205,6 +1342,12 @@ fn Model::apply_rule_plan_reply(
   }
   let notice = match load {
     RulePlanUndecodable => Some(rule_plan_decode_notice())
+    RulePlanReady(_) =>
+      if self.notice == Some(rule_plan_decode_notice()) {
+        None
+      } else {
+        self.notice
+      }
     _ => self.notice
   }
   match load {
@@ -1221,21 +1364,28 @@ fn Model::apply_rule_plan_reply(
         Some(p) => p.kind is GatePolicy
         None => false
       }
-      if policy_removed &&
-        (stored.focused_list is PolicyListFocus || !item_removed) {
-        effects.push(Focus(RulesPolicyOption(reconciled.policy)))
-      } else if item_removed {
-        if is_gate_policy {
-          match reconciled.selected_gate {
-            Some(gate_name) => effects.push(Focus(RulesGateOption(gate_name)))
-            None => effects.push(Focus(RulesListHeading))
+      match stored.focused_list {
+        PolicyListFocus =>
+          if policy_removed {
+            effects.push(Focus(RulesPolicyOption(reconciled.policy)))
           }
-        } else {
-          match reconciled.selected_rule {
-            Some(sr) => effects.push(Focus(RulesRuleOption(sr)))
-            None => effects.push(Focus(RulesListHeading))
+        RuleListFocus | NoRulesListFocus =>
+          if item_removed {
+            if is_gate_policy {
+              match reconciled.selected_gate {
+                Some(gate_name) =>
+                  effects.push(Focus(RulesGateOption(gate_name)))
+                None => effects.push(Focus(RulesListHeading))
+              }
+            } else {
+              match reconciled.selected_rule {
+                Some(sr) => effects.push(Focus(RulesRuleOption(sr)))
+                None => effects.push(Focus(RulesListHeading))
+              }
+            }
+          } else if policy_removed {
+            effects.push(Focus(RulesPolicyOption(reconciled.policy)))
           }
-        }
       }
       ({ ..self, rule_plans: reconciled, notice, }, effects)
     }

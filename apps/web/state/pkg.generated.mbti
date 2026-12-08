@@ -178,9 +178,9 @@ pub fn rules_detail_panel_id(RuleTab) -> String
 
 pub fn rules_detail_tab_id(RuleTab) -> String
 
-pub fn rules_gate_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, ReadOnlyArray[String], String?) -> Msg?
+pub fn rules_gate_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, ReadOnlyArray[GateName], GateName?) -> Msg?
 
-pub fn rules_gate_option_id(String) -> String
+pub fn rules_gate_option_id(GateName) -> String
 
 pub let rules_list_heading_id : String
 
@@ -282,6 +282,15 @@ pub fn ConceptLabelError::not_equal(Self, Self) -> Bool
 pub fn ConceptLabelError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub suberror GateNameError {
+  Empty
+  ContainsControlChar(String)
+}
+pub fn GateNameError::equal(Self, Self) -> Bool
+pub fn GateNameError::not_equal(Self, Self) -> Bool
+pub fn GateNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror LocalConceptIdError {
   NonPositive(Int32)
 }
@@ -297,6 +306,15 @@ pub suberror PolicyKeyError {
 pub fn PolicyKeyError::equal(Self, Self) -> Bool
 pub fn PolicyKeyError::not_equal(Self, Self) -> Bool
 pub fn PolicyKeyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror RuleNameError {
+  Empty
+  ContainsControlChar(String)
+}
+pub fn RuleNameError::equal(Self, Self) -> Bool
+pub fn RuleNameError::not_equal(Self, Self) -> Bool
+pub fn RuleNameError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub suberror ScoreError {
@@ -1145,7 +1163,7 @@ pub(all) enum FocusTarget {
   SettingsTestVoiceButton
   RulesPolicyOption(PolicyChoice)
   RulesRuleOption(SelectedRule)
-  RulesGateOption(String)
+  RulesGateOption(GateName)
   RulesListHeading
   RulesDetailHeading
   RulesDetailTab(RuleTab)
@@ -1175,6 +1193,17 @@ pub fn GateEvaluation::equal(Self, Self) -> Bool
 pub fn GateEvaluation::not_equal(Self, Self) -> Bool
 pub fn GateEvaluation::open_count(Self) -> Int32
 pub fn GateEvaluation::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct GateName {
+  // private fields
+}
+pub fn GateName::GateName(String) -> Self raise GateNameError
+pub fn GateName::as_str(Self) -> String
+pub fn GateName::equal(Self, Self) -> Bool
+pub fn GateName::not_equal(Self, Self) -> Bool
+pub fn GateName::of_wire(String) -> Self?
+pub fn GateName::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GateSource {
@@ -1916,11 +1945,11 @@ pub(all) enum Msg {
   RulesRefreshRequested
   RulesFilterChosen(RuleFilter)
   RulesRuleSelected(SelectedRule)
-  RulesGateSelected(String)
+  RulesGateSelected(GateName)
   RulesTabChosen(RuleTab)
   RulesPolicyKeyMoved(PolicyChoice)
   RulesRuleKeyMoved(SelectedRule)
-  RulesGateKeyMoved(String)
+  RulesGateKeyMoved(GateName)
   RulesDetailFocused
   RulesTabKeyMoved(RuleTab)
   RulesListFocused(RulesListFocus)
@@ -2145,7 +2174,7 @@ pub fn PolicyKey::PolicyKey(String) -> Self raise PolicyKeyError
 pub fn PolicyKey::as_str(Self) -> String
 pub fn PolicyKey::equal(Self, Self) -> Bool
 pub fn PolicyKey::not_equal(Self, Self) -> Bool
-pub fn PolicyKey::of_wire(String) -> Self
+pub fn PolicyKey::of_wire(String) -> Self?
 pub fn PolicyKey::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -2338,6 +2367,17 @@ pub fn RuleListProjection::not_equal(Self, Self) -> Bool
 pub fn RuleListProjection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct RuleName {
+  // private fields
+}
+pub fn RuleName::RuleName(String) -> Self raise RuleNameError
+pub fn RuleName::as_str(Self) -> String
+pub fn RuleName::equal(Self, Self) -> Bool
+pub fn RuleName::not_equal(Self, Self) -> Bool
+pub fn RuleName::of_wire(String) -> Self?
+pub fn RuleName::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RulePlanLoad {
   RulePlanLoading
   RulePlanReady(@app.WorkspaceRulePlan)
@@ -2367,7 +2407,7 @@ pub struct RulePlansState {
   scope : @app.WireRuleScope
   policy : PolicyChoice
   selected_rule : SelectedRule?
-  selected_gate : String?
+  selected_gate : GateName?
   filter : RuleFilter
   tab : RuleTab
   focused_list : RulesListFocus
@@ -2496,13 +2536,13 @@ pub fn SecondarySidebarWidth::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct SelectedRule {
   policy : PolicyKey
-  name : String
+  name : RuleName
 }
-pub fn SelectedRule::SelectedRule(policy~ : PolicyKey, name~ : String) -> Self
+pub fn SelectedRule::SelectedRule(policy~ : PolicyKey, name~ : RuleName) -> Self
 pub fn SelectedRule::equal(Self, Self) -> Bool
 pub fn SelectedRule::matches(Self, @app.WirePlannedRule) -> Bool
 pub fn SelectedRule::not_equal(Self, Self) -> Bool
-pub fn SelectedRule::of_rule(@app.WirePlannedRule) -> Self
+pub fn SelectedRule::of_rule(@app.WirePlannedRule) -> Self?
 pub fn SelectedRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)

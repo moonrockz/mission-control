@@ -325,20 +325,22 @@ fn policies_dock_panel(
     ),
   ]
   for group in groups {
-    let group_opts = group.policies
-      .iter()
-      .map(p => {
-        let pk = @state.PolicyKey::of_wire(p.key)
-        let is_sel = selected == Policy(pk)
-        let count_text = policy_count_summary(p, gate_count)
+    let group_opts : Array[@html.Html] = []
+    for p in group.policies {
+      guard @state.PolicyKey::of_wire(p.key) is Some(pk) else { continue }
+      let is_sel = selected == Policy(pk)
+      let count_text = policy_count_summary(p, gate_count)
+      group_opts.push(
         @html.option(
-          value=p.key,
+          value=pk.as_str(),
           selected=is_sel,
           "\{p.name} — \{policy_kind_label(p.kind)} (\{count_text})",
-        )
-      })
-      .collect()
-    picker_children.push(@html.optgroup(label=group.label, group_opts))
+        ),
+      )
+    }
+    if !group_opts.is_empty() {
+      picker_children.push(@html.optgroup(label=group.label, group_opts))
+    }
   }
   let narrow_picker = @html.div(class="mc-rules-policy-picker", [
     @html.select(
@@ -349,7 +351,10 @@ fn policies_dock_panel(
         if raw == "__all__" {
           emit(RulesPolicyChosen(AllRules))
         } else {
-          emit(RulesPolicyChosen(Policy(@state.PolicyKey::of_wire(raw))))
+          match @state.PolicyKey::of_wire(raw) {
+            Some(pk) => emit(RulesPolicyChosen(Policy(pk)))
+            None => @cmd.none
+          }
         }
       }),
       picker_children,
@@ -407,7 +412,7 @@ fn policies_dock_panel(
       ),
     ]
     for p in group.policies {
-      let pk = @state.PolicyKey::of_wire(p.key)
+      guard @state.PolicyKey::of_wire(p.key) is Some(pk) else { continue }
       let choice : @state.PolicyChoice = Policy(pk)
       let is_sel = selected == choice
       let kind_text = policy_kind_label(p.kind)
@@ -558,12 +563,12 @@ fn policy_score_note(policy : @app.WirePolicy) -> Array[@html.Html] {
         MergeRules | Configuration | BundleSettings | GatePolicy => ()
         Profile | BuiltInRuleSet | RulePack | RegoPolicy =>
           if policy.rules_can_have_weight {
-            notes.push(
-              @html.p(
-                class="mc-rules-score-note",
-                "The policy root names this \{policy_kind_lower(policy.kind)}, so its rules can have a weight.",
-              ),
-            )
+            let note = if policy.in_root_plan {
+              "The policy root names this \{policy_kind_lower(policy.kind)}, so its rules can have a weight."
+            } else {
+              "The rules of this \{policy_kind_lower(policy.kind)} can have a weight."
+            }
+            notes.push(@html.p(class="mc-rules-score-note", note))
           }
       }
   }
@@ -705,16 +710,17 @@ fn policy_header_view(
             ),
           )
         }
+        let matches_policy_path = (path : String) => {
+          match policy.files {
+            Some(fs) => fs.contains(path) || path == policy.name
+            None => path == policy.name
+          }
+        }
         let cfg_problems = plan.problems
           .iter()
           .filter(prob => {
             match prob {
-              Setting(..) => true
-              File(path~, ..) =>
-                match policy.files {
-                  Some(fs) => fs.contains(path) || path == policy.name
-                  None => path == policy.name
-                }
+              Setting(path~, ..) | File(path~, ..) => matches_policy_path(path)
               _ => false
             }
           })
@@ -788,12 +794,12 @@ fn filter_chips_view(
 ///|
 fn rule_row_view(
   rule : @app.WirePlannedRule,
+  sel : @state.SelectedRule,
   is_selected : Bool,
   all_options : ReadOnlyArray[@state.SelectedRule],
   current : @state.SelectedRule?,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let sel = @state.SelectedRule::of_rule(rule)
   let inactive = @state.is_inactive_rule(rule)
   let refused = @state.rule_has_refused_replacement(rule)
   let sev_text = severity_label(rule.severity)
@@ -871,19 +877,26 @@ fn rule_listbox_view(
   selected : @state.SelectedRule?,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  if rows.is_empty() {
+  let parsed_rows : Array[(@app.WirePlannedRule, @state.SelectedRule)] = []
+  let option_arr : Array[@state.SelectedRule] = []
+  for rule in rows {
+    if @state.SelectedRule::of_rule(rule) is Some(sel) {
+      parsed_rows.push((rule, sel))
+      option_arr.push(sel)
+    }
+  }
+  if parsed_rows.is_empty() {
     return @html.div(class="mc-rules-empty", "No rules match this filter.")
   }
-  let option_ids = ReadOnlyArray::from_array(
-    rows.iter().map(@state.SelectedRule::of_rule).collect()[:],
-  )
+  let option_ids = ReadOnlyArray::from_array(option_arr[:])
   let active_sel = match selected {
     Some(s) if option_ids.contains(s) => Some(s)
     _ => option_ids.get(0)
   }
   let items : Array[@html.Html] = []
   let mut last_policy : String? = None
-  for rule in rows {
+  for pair in parsed_rows {
+    let (rule, sel) = pair
     if choice is AllRules && last_policy != Some(rule.policy) {
       last_policy = Some(rule.policy)
       let (kind_text, name_text) = match
@@ -902,11 +915,8 @@ fn rule_listbox_view(
         ),
       )
     }
-    let is_sel = match active_sel {
-      Some(s) => s.matches(rule)
-      None => false
-    }
-    items.push(rule_row_view(rule, is_sel, option_ids, active_sel, emit))
+    let is_sel = active_sel == Some(sel)
+    items.push(rule_row_view(rule, sel, is_sel, option_ids, active_sel, emit))
   }
   @html.div(
     class="mc-rules-listbox",
@@ -918,23 +928,30 @@ fn rule_listbox_view(
 ///|
 fn gate_listbox_view(
   gates : ReadOnlyArray[@app.WireGateEntry],
-  selected_name : String?,
+  selected_name : @state.GateName?,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  if gates.is_empty() {
+  let parsed_gates : Array[(@app.WireGateEntry, @state.GateName)] = []
+  let name_arr : Array[@state.GateName] = []
+  for gate in gates {
+    if @state.GateName::of_wire(gate.name) is Some(gn) {
+      parsed_gates.push((gate, gn))
+      name_arr.push(gn)
+    }
+  }
+  if parsed_gates.is_empty() {
     return @html.div(class="mc-rules-empty", "No gates in this policy.")
   }
-  let names = ReadOnlyArray::from_array(
-    gates.iter().map(g => g.name).collect()[:],
-  )
+  let names = ReadOnlyArray::from_array(name_arr[:])
   let active_name = match selected_name {
     Some(n) if names.contains(n) => Some(n)
     _ => names.get(0)
   }
-  let items = gates
+  let items = parsed_gates
     .iter()
-    .map(gate => {
-      let is_sel = active_name == Some(gate.name)
+    .map(pair => {
+      let (gate, gate_name) = pair
+      let is_sel = active_name == Some(gate_name)
       let (dot_cls, dot_label, trail) = match gate.failing {
         Evaluated(failing_items) =>
           if failing_items.is_empty() {
@@ -950,7 +967,7 @@ fn gate_listbox_view(
           ("mc-rules-sev-dot warning", "unavailable", "unavailable")
       }
       @html.button(
-        id=@state.rules_gate_option_id(gate.name),
+        id=@state.rules_gate_option_id(gate_name),
         type_="button",
         class="mc-rules-row",
         attrs=@html.Attrs::build()
@@ -977,7 +994,7 @@ fn gate_listbox_view(
               None => @cmd.none
             }
           }),
-        on_click=emit(RulesGateSelected(gate.name)),
+        on_click=emit(RulesGateSelected(gate_name)),
         [
           @html.span(
             class=dot_cls,
@@ -1395,11 +1412,11 @@ fn rule_detail_pane(
 ///|
 fn gate_detail_pane(
   gates : ReadOnlyArray[@app.WireGateEntry],
-  selected_name : String?,
+  selected_name : @state.GateName?,
 ) -> @html.Html {
   let active = match selected_name {
     Some(n) =>
-      match gates.iter().find_first(g => g.name == n) {
+      match gates.iter().find_first(g => g.name == n.as_str()) {
         Some(found) => Some(found)
         None => gates.get(0)
       }
@@ -1480,10 +1497,10 @@ fn problems_banner_view(plan : @app.WorkspaceRulePlan) -> @html.Html {
 }
 
 ///|
-fn notice_card_with_refresh(
+fn notice_card_with_actions(
   title : String,
   body : String,
-  emit : @cmd.Emit[Msg],
+  actions : Array[@html.Html],
 ) -> @html.Html {
   @html.div(
     class="mc-rules-notice-wrap",
@@ -1500,7 +1517,10 @@ fn notice_card_with_refresh(
           title,
         ),
         @html.p(class="mc-rules-desc", body),
-        @html.div([refresh_button_view(emit)]),
+        @html.div(
+          style=["display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center"],
+          actions,
+        ),
       ],
     ),
   )
@@ -1531,27 +1551,54 @@ fn rules_workbench(model : Model, emit : @cmd.Emit[Msg]) -> PerspectiveView {
   }
   let rp = model.rule_plans
   match model.active_rule_plan_load() {
-    Some(RulePlanTooLarge(limit_bytes~, size_bytes~, policies~, rules~)) =>
+    Some(RulePlanTooLarge(limit_bytes~, size_bytes~, policies~, rules~)) => {
       // Spec: show a notice with limit, size, policies and rules, and NO pane.
+      let actions : Array[@html.Html] = [refresh_button_view(emit)]
+      if rp.scope is Bundle(_) {
+        actions.push(
+          @html.button(
+            id="mc-rules-back-to-root",
+            type_="button",
+            class="mc-rules-refresh-btn",
+            on_click=emit(RulesScopeChosen(PolicyRoot)),
+            "Policy root",
+          ),
+        )
+      }
       PerspectiveView::of_canvas(
-        notice_card_with_refresh(
+        notice_card_with_actions(
           "Rule plan is too large for a reply",
           "This rule plan has \{policies} \{plural_word(policies, "policy", "policies")} and \{rules} \{plural_word(rules, "rule", "rules")} (\{size_bytes} bytes), which exceeds the reply limit of \{limit_bytes} bytes.",
-          emit,
+          actions,
         ),
       )
-    Some(RulePlanUndecodable) =>
-      PerspectiveView::of_canvas(
-        notice_card_with_refresh(
+    }
+    Some(RulePlanUndecodable) => {
+      let nav = model
+        .known_rule_plan()
+        .map(known => policies_dock_panel(known, rp.policy, emit))
+      {
+        navigation: nav,
+        canvas: notice_card_with_actions(
           "Could not read rule plan",
           @state.rule_plan_decode_notice(),
-          emit,
+          [refresh_button_view(emit)],
         ),
-      )
-    Some(RulePlanRefused(reason)) =>
-      PerspectiveView::of_canvas(
-        notice_card_with_refresh("Rule plan unavailable", reason, emit),
-      )
+        inspector: [],
+      }
+    }
+    Some(RulePlanRefused(reason)) => {
+      let nav = model
+        .known_rule_plan()
+        .map(known => policies_dock_panel(known, rp.policy, emit))
+      {
+        navigation: nav,
+        canvas: notice_card_with_actions("Rule plan unavailable", reason, [
+          refresh_button_view(emit),
+        ]),
+        inspector: [],
+      }
+    }
     None | Some(RulePlanLoading) => {
       let nav = model
         .known_rule_plan()
