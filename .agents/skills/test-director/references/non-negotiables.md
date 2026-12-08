@@ -44,3 +44,14 @@ These rules apply in **every** verification mode (`Strict`, `Focused`, `Rapid Pr
 - Enter `Focused` or `Rapid Prototyping` only on an explicit user signal. Agents must never silently downgrade the verification level on their own.
 - When working in `Focused` or `Rapid Prototyping` mode, explicitly list the selected capability set or slice, the checks you ran, and every check you deferred.
 - Graduate back to `Strict` mode before pushing to a pull request, merging, or ticking an OpenSpec task complete.
+
+### Campaign flow exception
+
+The campaign flow of `SOFTWARE_FACTORY.md` delivers a group of changes through one integration branch for each landing wave. It has one exception to the graduation rule above. It has no exception to a different invariant in this file.
+
+- The yes of the user to the question at the start of a campaign is the explicit signal for `Focused` or `Rapid Prototyping` mode on the working branches of that campaign. In `Focused` mode, the capability set of a working branch is the capabilities of its change.
+- A merge of a working branch into the integration branch of its landing wave is not the merge that needs `Strict`. The working branch can merge with the checks of its mode, when its change is complete and reviewed, and you reported each deferred check.
+- The integration branch graduates to `Strict` mode before its pull request opens, and again before each later push to that pull request. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. No deferred check of a working branch stays open after that.
+- Tick an OpenSpec task complete only after the integration branch that has its code passes `Strict`.
+- A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml` (`mise run lint`, `mise run validate` and `mise run test`). The exception does not change the hook.
+- Without a yes to the campaign flow, the exception does not apply, and each merge needs `Strict`.

@@ -16,6 +16,7 @@ Keep context focused by reading these references when your task enters their are
 | Working inside `apps/web/` (Rabbita UI sub-packages, purity, SVG assets, bundle) | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
 | Visual direction, typography, and aesthetic craft for web UI | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
+| Planning a campaign of more than one change, selecting a delivery flow, or changing how the guidance, skills, agents and automation fit together | [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) |
 | Repository layout and module overview | [README.md](README.md) |
 | Module responsibilities, target rules, ports, and workspace boundaries | [docs/guides/product-layout.md](docs/guides/product-layout.md) |
 | Releases, versioning, publish lists, and tools CLI releases | [docs/guides/release-process.md](docs/guides/release-process.md) |
@@ -48,7 +49,7 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 ## CI checks
 
 - `ci-ok` is the only check that a merge into `main` needs. It includes each CI job except the smoke tests on macOS, because GitHub often has no free macOS machine. Add each new job of `ci.yml` to `needs` of `ci-ok`. `scripts/ci-scope.mbtx` tests this list.
-- `.github/workflows/smoke-tests.yml` has the tests that are different on each system. CI runs them for Linux and Windows in `smoke-tests`, and for macOS in `smoke-tests-macos`. A failure on macOS does not stop a merge, but it stops the next release. Look at it before you merge.
+- `.github/workflows/smoke-tests.yml` has the tests that are different on each system. CI runs them for Linux and Windows in `smoke-tests`, and for macOS in `smoke-tests-macos`. A failure on macOS does not stop a merge. The Release workflow runs the smoke tests for macOS and Windows again on the release commit, and the publication needs them to pass. Look at a macOS failure before you merge.
 - A run without new code runs only lint and validate, and skips each other job. A run has no new code when it changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`, or when the same code already passed in the same pull request. `.github/actions/scope` decides this, and each job reads the answer in its `if`. A pull request from a fork with code always runs in full.
 - After a revert on `main`, update each open branch that has the reverted commits before you merge it. Its old result can be from a light run.
 - Push a tick in `tasks.md` after the checks of the code passed, not before. A new push cancels the older run, and code without a result runs again.
@@ -60,6 +61,14 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 - Commits use Conventional Commits, in plain English, with no AI attribution and no `Co-Authored-By` lines.
 - Run `mise run format` before you commit MoonBit code.
 - Production modules go under `pkgs/` for libraries or `apps/` for executables. Acceptance and law suites go under `tests/`. Add every module to `moon.work` (see [docs/guides/product-layout.md](docs/guides/product-layout.md) for module rules and the `apps/desktop-host` exception).
+
+## Software factory
+
+The software factory is the guidance, the skills, the agents and the automation of this repository. [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) is its map, and it is the single source of truth for the delivery flows. Change the rules of a flow in that file. When a requirement or a scenario of `tooling/software-factory` in `openspec/specs/` also states the rule, change it in the same pull request.
+
+- The standard flow is the default: one change, one branch, one pull request.
+- A campaign is a group of related changes that you deliver together. At the start of a campaign, ask the user if it uses the campaign flow: one requirements pull request, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing. When the answer is yes, propose the wave plan for the owner to approve. Do not select that flow without an answer.
+- When no user is available, decide with the metrics rule in that file.
 
 ## Design conversations
 
@@ -126,7 +135,7 @@ For web UI work in `apps/web/`, read [apps/web/AGENTS.md](apps/web/AGENTS.md) an
 
 ## Test director agent
 
-For testing strategy, mode selection, and verification commands, read [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md). `Strict` mode is always the default; opt-in `Focused` mode (selected capability set without full integration/E2E) and `Rapid Prototyping` mode (fast inner loop) require an explicit user signal and must graduate back to `Strict` mode before a pull request, merge, or ticked OpenSpec task. `.agents/skills/test-director/` is the single source of truth for Mission Control testing discipline (routing non-negotiable invariants, Strict mode gates, Focused capability rules, Rapid Prototyping inner-loop rules, and the suite/command catalog to `.agents/skills/test-director/references/*`). Every agent wrapper and per-tool skill only points to those files; change rules only under `.agents/skills/test-director/`.
+For testing strategy, mode selection, and verification commands, read [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md). `Strict` mode is always the default; opt-in `Focused` mode (selected capability set without full integration/E2E) and `Rapid Prototyping` mode (fast inner loop) require an explicit user signal and must graduate back to `Strict` mode before a pull request, merge, or ticked OpenSpec task. The campaign flow has one exception, for a merge of a working branch into the integration branch of its landing wave (section 6 of `.agents/skills/test-director/references/non-negotiables.md`). `.agents/skills/test-director/` is the single source of truth for Mission Control testing discipline (routing non-negotiable invariants, Strict mode gates, Focused capability rules, Rapid Prototyping inner-loop rules, and the suite/command catalog to `.agents/skills/test-director/references/*`). Every agent wrapper and per-tool skill only points to those files; change rules only under `.agents/skills/test-director/`.
 
 | Agent | Test director agent | Test director skill |
 | --- | --- | --- |

@@ -1,0 +1,159 @@
+# Software factory
+
+The software factory is the guidance, the skills, the agents and the automation that people and AI agents use to change Mission Control. Each part has its own file, and that file is the source of truth for its rules.
+
+This file is the map of the parts. It is the source of truth for one subject, the delivery flows.
+
+## Parts
+
+| Part | What it does | Where |
+| --- | --- | --- |
+| Entry guidance | Tells an agent which file to read for a task | [AGENTS.md](AGENTS.md). `CLAUDE.md` imports it |
+| Coding standards | The rules for architecture, domain types, tests, task scripts and platforms | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
+| Domain language | The terms of the product | [CONTEXT.md](CONTEXT.md) |
+| Skills | The method for one kind of work | `.agents/skills/<name>/SKILL.md`. Each tool has a wrapper that points to it |
+| Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `ui-designer`, `test-director` | The agent tables in [AGENTS.md](AGENTS.md) |
+| Requirements and designs | The requirements that the team keeps, and the changes to them | `openspec/` and the OpenSpec skills |
+| Working documents | Specs, plans and scratch output that nobody commits | `.dev/` |
+| Work tracking | The issues of the work in progress, with their dependencies | `.beads/` and the `bd` command |
+| Tasks | Each check and each build as one command, the same on your machine and in CI | `.config/mise/config.toml` and `scripts/*.mbtx` |
+| Git hooks | Run the checks before a commit and before a push | `lefthook.yml` |
+| CI | Runs the checks for a pull request and for `main`. `ci-ok` is the gate for a merge | `.github/workflows/`, and "CI checks" in [AGENTS.md](AGENTS.md) |
+| Releases | The version, the changelog and the publication | [docs/guides/release-process.md](docs/guides/release-process.md) |
+
+## Stages of a change
+
+A change goes through these stages. Each skill states its own gate, so this table does not repeat it.
+
+| Stage | Skill, agent or task |
+| --- | --- |
+| Explore the problem | `openspec-explore` |
+| Write the proposal, the design, the requirements and the tasks | `openspec-propose` |
+| Try to prove the proposal wrong | `adversarial-review` |
+| Build and test | `openspec-apply-change`, `test-director`, `ui-design` |
+| Compare the diff with the standards | `code-review` |
+| Land the code on `main` | A pull request and `ci-ok` |
+| Move the requirements into the main specs | `openspec-archive-change` |
+| Publish | The release process |
+
+## Delivery flows
+
+A delivery flow is the path of the work from a branch to `main`.
+
+CI runs for a pull request to `main`, for `main` and for the merge queue. It does not run for a branch that has no pull request. So the number of pull requests sets the load on CI and on the reviewers.
+
+### Standard flow
+
+One change has one branch and one pull request. This is the default. Use it for a single change, for a fix, and for work that is not a part of a campaign.
+
+### Campaign flow
+
+A campaign is a group of related changes that one or more agents make in the same period and deliver together.
+
+When many agents each open a pull request, the pull requests wait for CI and for each other. Then the queue sets the delivery time, and the work does not. The campaign flow keeps the work on branches, where no CI run is necessary, and delivers it in a small number of pull requests. The work sets that number, through the landing waves.
+
+A landing wave is a group of changes of the campaign that land together in one integration pull request. Each change in a wave needs only `main` or a different change of the same wave.
+
+```mermaid
+flowchart LR
+  R["Pull request: requirements"] --> M1["main"]
+  M1 --> IA["Integration branch of wave A"]
+  IA --> PA["Pull request: wave A"]
+  PA --> M2["main"]
+  M2 --> IB["Integration branch of wave B"]
+  IB --> PB["Pull request: wave B"]
+  PB --> M3["main"]
+  M3 --> P3["Pull request: release"]
+```
+
+| Pull request | Contents | Cost in CI |
+| --- | --- | --- |
+| Requirements, one | The OpenSpec changes of the campaign: proposals, designs, delta specs and tasks | A light run of lint and validate for each push, when the pull request changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`. When it also changes a different file, the same runs as an integration pull request |
+| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived | A full run for the first push. A later push gets a light run only when the pull request comes from a branch of this repository and the same code already passed in this pull request. The code of a run includes `main`, so a move of `main` gives a full run. A pull request from a fork always gets a full run |
+| Release, one | The release pull request, with the document updates and the archive of each change that no wave archived | The same as an integration pull request |
+
+CI keeps a separate record for the macOS smoke tests. A later push with code that passed can thus still run them, until they passed for that code. Such a run skips most jobs and still takes minutes.
+
+Each merge also starts one run for the push to `main`. That run is a full run when the merge has code, and a light run when the merge has only requirement files. CI keeps the record of the code that passed only for a pull request, so the run for `main` does not use it.
+
+A campaign with one wave has three pull requests. Each more wave adds one pull request, and thus a minimum of two full CI runs: one for the pull request and one for the push to `main`. A fix that is not related to the campaign uses the standard flow.
+
+A file of the factory is code for CI. A requirements pull request that also changes `SOFTWARE_FACTORY.md`, `AGENTS.md`, a skill, or a different file outside `openspec/changes/`, `openspec/specs/` and `openspec/ears.yaml` gets a full run, and its merge gets a full run for `main`. Estimate the cost of a campaign from the files that its pull requests change.
+
+#### Wave plan
+
+- At the start of the campaign, the agent proposes the waves, from the dependencies between the changes and the size of each change. The owner approves the plan, and the issue of the campaign records it.
+- Use one wave, unless one of these is true:
+  - Other changes need a change on `main` early, so that they can build on it.
+  - The diff of one wave is too large for one review.
+- A change of a later wave can change the requirements of a change of an earlier wave with a normal `MODIFIED` block, because the earlier wave archived it on `main`.
+- When the plan changes during the campaign, the agent asks the owner again and updates the record.
+
+#### Branches
+
+- Make the integration branch of the first wave from `main` after the requirements pull request merges. Make the integration branch of each later wave from `main` after the pull request of the wave before it merges. If work starts before that merge, rebase it on `main` after the merge.
+- Make one working branch for each change, from the integration branch of its wave. When a change needs a different change of the same wave, start its branch from the branch of that change.
+- Merge a working branch into the integration branch when its change is complete and reviewed. Merge often, because a conflict between two changes is smaller when you find it early.
+- Do not merge a generated file by hand. After a merge into the integration branch, run the task that makes the file, for example `mise run web:bundle`, and commit the result.
+
+#### Checks
+
+- A yes to the question at the start of a campaign is the explicit signal that [test-director](.agents/skills/test-director/SKILL.md) needs. After a yes, a working branch can use `Focused` mode for the capabilities of its change, or `Rapid Prototyping` mode. Report the mode and each check that you defer, as that skill tells you.
+- A merge of a working branch into the integration branch of its wave is not the merge that needs `Strict`. The testing skill has this exception for the campaign flow, in section 6 of its [invariants](.agents/skills/test-director/references/non-negotiables.md). Each other invariant of that file applies to a working branch.
+- A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml`: lint, validate and test. The campaign flow does not change the hook. No CI run starts for that push, because the branch has no pull request to `main`.
+- The landing is strict. The integration branch of a wave graduates to `Strict` mode before its pull request opens. It passes the [pre-push and pre-PR gate](.agents/skills/test-director/references/strict-mode.md), which includes `mise run check`. The same rule applies to each later push.
+- Tick a task in `tasks.md` after its code passes `Strict`. Put the ticks into the first push of the integration pull request of its wave, because a later push cancels a run that is in progress.
+- A task must not need text in the description of a pull request, because the description does not exist before the first push. Record a measurement or other evidence of a task in the issue of the campaign, and verify it there. The description of the pull request then copies it.
+- Look at `smoke-tests-macos` before you merge an integration pull request. Its failure does not stop the merge. The Release workflow runs the smoke tests for macOS and Windows again on the release commit, and the publication needs them to pass. A fault that the pull request showed thus stops the release until it is corrected.
+
+#### Reviews
+
+- The adversarial review of a change comes before its first task. Do it before the requirements pull request opens when you can. A finding then changes the requirements before they merge. Run one review of each change, not more rounds: the section "Number of reviews" of `.agents/skills/adversarial-review/SKILL.md` gives the rule.
+- The code review of a change comes before its working branch merges into the integration branch. The reviewer then reads the diff of one change, not the diff of the wave.
+- Requirements can change after the requirements pull request merges. Put the update into the integration pull request of the wave of the change, with the code that caused it.
+
+#### Releases
+
+- The release pull request is the pull request that `mise run release:prepare` opens. Add the document updates and the archives as commits on its branch. Push them, then run `mise run release:refresh`.
+- The release pull request has the title `chore(release): vX.Y.Z`, so its contents get no line of their own in the changelog. Code that needs a line goes into an integration pull request.
+- Merge an integration pull request with a squash merge. It gives one line in the changelog for its wave. Write its title for the changelog, and name each change in the highlights of the release.
+
+### Start of a campaign
+
+When the work has more than one change, ask the user before the first task:
+
+> Does this campaign use the campaign flow? It has one requirements pull request, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing.
+
+When the answer is yes, propose the wave plan and ask the owner to approve it. Record the answer and the plan in the issue that tracks the campaign.
+
+Do not select the campaign flow without an answer. An agent that works without a user decides with the metrics below.
+
+## Execution environments
+
+GitHub is not the only place that can run a check. Each check is a mise task or a plain command, so a user can run it on a machine without GitHub.
+
+Some users have a shared environment for agents, such as Rex, Orca, T3 Code or Herdr, with machines of more than one system. An agent in such an environment can run a scenario on a machine of the system that the scenario needs. This helps most for macOS, because GitHub often has no free macOS machine and cancels a job that waits for 15 minutes.
+
+- `.github/workflows/smoke-tests.yml` lists the tests that are different on each system. Each `run` step there is a command that you can run on a machine of that system.
+- In the campaign flow, a run on a different system is an option and not a gate. Use it when a change touches code that is different on each system, or when the queue for a macOS machine is long. See the [cross-platform rules](CODING_STANDARDS.md#6-cross-platform-rules).
+- The run becomes a gate when the user asks for strict checks on each system.
+- Say in the pull request which systems you used, and for which commit.
+- Such a run is evidence for the pull request. It does not replace a CI job. `ci-ok` stays the gate for a merge, and the smoke tests of the Release workflow for macOS and Windows stay the gate for a publication.
+- The machines of one user are not a resource of the project. Ask the user which systems are available. Do not write the name of a machine into this file, a requirement or a script.
+
+## Metrics
+
+An agent that works without a user needs facts to select a flow. The facts come from one script that the team maintains. An estimate is not sufficient.
+
+- The script is `scripts/factory-metrics.mbtx`, with a mise task. It is not in the repository at this time. It comes with the first campaign.
+- It measures the time that a run waits before it starts, the time that a run takes, the number of runs for each pull request, the number of open pull requests, and the wait for a macOS machine.
+- This file has no thresholds at this time. The first results of the script give the baseline, and the thresholds come after that.
+- While this file has no thresholds, an agent without a user uses the standard flow. The exception is a campaign for which the owner already selected the campaign flow. When the script is in the repository, the agent also runs it and records the report in the issue of the campaign.
+- When a campaign shows that a rule in this file is incorrect or missing, change the rule in the release pull request of that campaign. When a new measurement is necessary, add it to the script.
+
+## Changes to the factory
+
+- Change a rule only in its source of truth. This file points to the rule and does not copy it.
+- Some rules of the delivery flows are also in a requirement or a scenario of `tooling/software-factory` in `openspec/specs/`. When you change such a rule, change the requirement in the same pull request.
+- When you add a part, such as a skill, an agent, a group of tasks or a workflow, add it to the table of parts.
+- A new skill or agent also needs a wrapper for each tool. The agent tables in [AGENTS.md](AGENTS.md) list the wrappers.
