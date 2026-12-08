@@ -121,7 +121,7 @@ IF the structure provider returns an error for the document, THEN the server SHA
 - **THEN** the problem of the first reply has the kind no outline, and the problem of the second reply has the kind of an input that the server did not use, with the path `openspec/ears.yaml`
 
 ### Requirement: Structured mode from the resource view
-WHILE a user views a document of the workspace tree in the Structured mode of Review or of the Knowledge Base reader, the UI SHALL make the section cards of the document from the parts of its resource view: one card for each section of level 2 that has a line with text below its heading, and one card with the title `Overview` for the parts that are in no section of level 2. The UI SHALL draw each card from the lines of the text that `read_document_text` returned.
+WHILE a user views a document of the workspace tree in the Structured mode of Review or of the Knowledge Base reader, the UI SHALL make the section cards of the document from the parts of its resource view: one card for each section of level 2 that has a line with text below its heading, and one card with the title `Overview` for each run of lines with text that are in no card of a part. The UI SHALL draw each card from the lines of the text that `read_document_text` returned.
 
 #### Scenario: Design document in Review
 - **WHEN** a user opens `design.md` of a change in the Structured mode of Review
@@ -134,6 +134,10 @@ WHILE a user views a document of the workspace tree in the Structured mode of Re
 #### Scenario: Section without text
 - **WHEN** a document ends with the heading `## Open items` and has no line with text below that heading
 - **THEN** the UI shows no card for the section `Open items`
+
+#### Scenario: Thematic break only
+- **WHEN** a user opens, in Structured mode, a document whose only line is `***`
+- **THEN** the UI shows one card `Overview` with the thematic break and the add-comment control
 
 ### Requirement: Section cards beside requirement cards
 WHILE the UI shows requirement cards for a document, the UI SHALL draw the lines of each requirement card in no section card. The UI SHALL show a section card for a section of level 2 that has requirement cards only when the section has a line with text, below its heading, that is in no requirement card. The UI SHALL show that section card before the requirement cards of the section.
@@ -226,7 +230,7 @@ The UI SHALL draw the cards, the tags and the highlights of a resource view only
 - **THEN** the cards stay on the screen during the load, and the composer stays open in the card `Definition` with the typed text
 
 ### Requirement: Document without a resource view
-IF the server refuses `read_document_text` or `read_resource_view` for a document, the reply to `read_resource_view` has no outline, or the UI cannot decode that reply, THEN the UI SHALL show the section cards of Structured mode from the lines that came with the document, without tags and without highlights, and SHALL show a notice that the classification is not available for the document.
+IF the server refuses `read_document_text` or `read_resource_view` for a document, the reply to `read_resource_view` has no outline or breaks a rule of the view, or the UI cannot decode that reply, THEN the UI SHALL show the section cards of Structured mode from the lines that came with the document, without tags and highlights, and a notice that the classification is not available. The notice for a reply that the UI cannot decode SHALL say to load the page again.
 
 #### Scenario: Removed file
 - **WHEN** a user views a document in Structured mode and the file is removed from the workspace
@@ -238,7 +242,11 @@ IF the server refuses `read_document_text` or `read_resource_view` for a documen
 
 #### Scenario: Reply that the UI cannot decode
 - **WHEN** the reply to `read_resource_view` has a part with the key `0..1`
-- **THEN** the UI shows the cards from the lines that came with the document, with no tag, and the notice
+- **THEN** the UI shows the cards from the lines that came with the document, with no tag, and a notice that says to load the page again
+
+#### Scenario: Range after the end of the text
+- **WHEN** the text of a document is `x`, and the reply to `read_resource_view` has the fingerprint of that text and one part with the range 0 to 2
+- **THEN** the UI makes no view, and it shows the cards from the lines that came with the document, with no tag, and the notice
 
 ### Requirement: Resource view with a problem
 IF the reply to `read_resource_view` has an outline and one or more problems, THEN the UI SHALL keep the resource view of the reply, SHALL draw the cards, the tags and the highlights from that view, and SHALL show a notice that names each problem of the reply.

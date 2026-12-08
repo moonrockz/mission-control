@@ -65,7 +65,7 @@ Out of scope:
 ## Impact
 
 - `moonrockz/resource`: a new package, `moonrockz/resource/view`, pure, on four targets. No new dependency of the module.
-- `moonrockz/okf`: a new dependency on `moonrockz/resource`. New packages for the Markdown provider and the classifiers. `moonrockz/okf/packs` reads the key `classify`, the selector key `part`, the check `parts` and the rule key `trust-lower-facts`, and `PolicyLayer` and `PlannedRule` get a field for the permit. `moonrockz/okf/openspec` gets the built-in classifiers and the projection `SpecModel::of_view`. `parse_spec` stays.
+- `moonrockz/okf`: a new dependency on `moonrockz/resource`. New packages for the Markdown provider and the classifiers. `moonrockz/okf/packs` reads the key `classify`, the selector key `part`, the check `parts` and the rule key `trust-lower-facts`, `PolicyLayer` and `PlannedRule` get a field for the permit, and `Finding` and `Issue` get the key of a part. `moonrockz/okf/openspec` gets the built-in classifiers and the projection `SpecModel::of_view`. `parse_spec` stays.
 - `moonrockz/ears`: a parsed requirement gives the ranges of its roles. No current function changes.
 - `moonrockz/mission-control-contracts`: the command `read_resource_view` and its wire types.
 - `moonrockz/mission-control-server`: the operation for the command, a pure function in `pkgs/server/core` that makes a view from a text and a context, and the base classifier rule. The OpenSpec parser of the server stays.

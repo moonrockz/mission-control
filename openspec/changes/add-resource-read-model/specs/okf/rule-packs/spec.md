@@ -45,6 +45,10 @@ WHERE a fact that a rule counts is about the full resource of a document, is not
 - **WHEN** a concept of the bundle `ops` has the frontmatter field `bundle: design`, and a rule has `select: { bundle: design }`
 - **THEN** the rule does not apply to that concept
 
+#### Scenario: Derived field and a fact of the caller
+- **WHEN** a profile derives the field `bundle: design` for a concept of the bundle `ops`, the caller gives the fact `bundle: design` about its full resource with the built-in origin, and a rule has `select: { bundle: design }`
+- **THEN** the rule applies to that concept, and it does not apply to that concept in a run without the fact of the caller
+
 #### Scenario: Fact of a lower layer
 - **WHEN** a classifier with the origin of the bundle layer of `team-x` gives the fact `tag: reviewed` about the full resource of a concept, and a rule of the configuration without the permit has `select: { tag: reviewed }`
 - **THEN** the rule does not apply to that concept
@@ -54,11 +58,19 @@ WHERE a fact that a rule counts is about the full resource of a document, is not
 - **THEN** each selector selects the documents that it selected before this change
 
 ### Requirement: Part selectors of a rule
-WHERE the selector of a pack rule has the key `part` with a mapping of facts, the library SHALL select, in each document that matches the other keys of the selector, each part that has every one of those facts among the facts that the rule counts. Each finding of the rule SHALL have the path of the document and the line where the part starts.
+WHERE the selector of a pack rule has the key `part` with a mapping of facts, the library SHALL select, in each document that matches the other keys of the selector, each part that has every one of those facts among the facts that the rule counts. Each finding of the rule SHALL have the path of the document and the key of the part. A finding SHALL have the line where the part starts when the part has a range of text, and SHALL have no line when the part has a selector in a named scheme.
 
 #### Scenario: Requirements of spec deltas
 - **WHEN** a rule has `select: { type: Spec Delta, part: { type: Requirement } }` and a spec delta has two parts of the type `Requirement`
 - **THEN** the rule has two targets in that document, one for each requirement
+
+#### Scenario: Two parts on one line
+- **WHEN** a rule selects a list and its first list item, which start on one line, and reports each of them
+- **THEN** the two findings have the same line and different part keys
+
+#### Scenario: Part with a selector in a named scheme
+- **WHEN** a provider gives a part with the scheme `office.selector/1`, and a rule that selects that part reports it
+- **THEN** the finding has the path of the document and the key of the part, and it has no line
 
 #### Scenario: Part key with a text value
 - **WHEN** a rule has `select: { part: intro }`
@@ -83,7 +95,7 @@ IF a pack rule has a part selector and a check that cannot read a part, THEN the
 - **THEN** the parse raises an error that names the rule and `unique`
 
 ### Requirement: Trusted facts of a rule
-The library SHALL give each rule one set of facts that the rule counts, and SHALL read the selector and each check of the rule only from that set. A rule without the permit SHALL count a fact only with an origin that the layer of the rule trusts: the resource itself, built-in code, the layer that defines the rule, and each layer above that layer. The order of the layers SHALL be the policy root, then the bundle layer of a bundle, then the command line.
+The library SHALL give each rule one set of facts that the rule counts, and SHALL read each fact for the selector and for each check of the rule only from that set. A rule without the permit SHALL count a fact only with an origin that the layer of the rule trusts: the resource itself, built-in code, the layer that defines the rule, and each layer above that layer. The order of the layers SHALL be the policy root, then the bundle layer of a bundle, then the command line.
 
 #### Scenario: Classifier of a bundle and a rule of the configuration
 - **WHEN** a pack of the configuration has the rule `requirement-needs-scenario` with `select: { part: { type: Requirement } }` and `parts: { of: { type: Scenario } }`, a classifier rule of the bundle `team-x` gives the type `Scenario` to each list in a requirement, and the requirement `Score floor` of `team-x` has a list and no scenario
@@ -108,6 +120,13 @@ The library SHALL give each rule one set of facts that the rule counts, and SHAL
 #### Scenario: Fact with two origins
 - **WHEN** a classifier rule of the configuration and a classifier rule of the bundle `team-x` each give the type `Scenario` to one list of the requirement `Score floor`
 - **THEN** the rule `requirement-needs-scenario` of the configuration counts that list
+
+### Requirement: Other inputs of a rule
+The selector and each check of a pack rule SHALL keep the inputs that they read before this change: the document, its bundle with its status default, and the link graph of the bundle. The check `links` SHALL match its key `to` with the metadata, the effective status and the bundle of each destination document, and SHALL read no fact for that key.
+
+#### Scenario: Link to a document whose type changes
+- **WHEN** a rule has `links: { to: { type: Intent }, min: 1 }`, and the type of the one linked document changes from `Intent` to `Note` with no change to the source document
+- **THEN** the rule reports the source document after the change and not before it
 
 ### Requirement: Classifiers of a lower layer and a rule without the permit
 IF a rule does not have the permit, THEN the library SHALL give the same selected targets, the same pass or fail result for each target and the same severity for each finding of the rule with and without each classifier of a layer below the layer that defines the rule.

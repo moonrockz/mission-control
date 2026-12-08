@@ -6,7 +6,7 @@ See [proposal.md](proposal.md) for the motivation and the scope.
 
 Observed in the code at the time of this design:
 
-- `parse_spec` (`pkgs/okf/openspec/model.mbt:280`) reads a specification line by line. A line that starts with `#` marks is a heading for it, also inside a fenced code block. Three of the 64 main specifications have such a line in the Purpose section (`rego/syntax`, `okf/rego-rules`, `cli/downloads`), and `parse_spec` drops it from the purpose. It also reads a clause line and a `FROM:` or `TO:` line in a code block (lines 434 and 406), and a `#` line with spaces before it is a heading for it (`heading`, line 158).
+- `parse_spec` (`pkgs/okf/openspec/model.mbt:280`) reads a specification line by line. A line that starts with `#` marks is a heading for it, also inside a fenced code block. Three of the 64 main specifications have such a line in the Purpose section (`rego/syntax`, `okf/rego-rules`, `cli/downloads`), and `parse_spec` drops it from the purpose. It also reads a clause line and a `FROM:` or `TO:` line in a code block (lines 434 and 406), and a `#` line with spaces before it is a heading for it (`heading`, line 158). A heading of level 3 that is not a requirement heading does not end a requirement for it: in a probe on 2026-12-07, `### Notes` after the text of the requirement `Save` was in the text of `Save`, and the scenario `Example` after it was a scenario of `Save`.
 - The server has a second parser, `extract_requirements` (`pkgs/server/core/openspec_adapter.mbt:249`). It does not call `parse_spec`, it joins the lines of a requirement with a space, and it keeps no position.
 - The web UI parses a third time. `split_md_sections` (`apps/web/ui/markdown_view.mbt:425`) splits at `##` headings, `render_md_section_cards` has the word `PURPOSE` in its code (line 788), and `analyze_requirement_text` (`apps/web/review/ears_view.mbt:78`) calls `@ears.parse_block` with the OpenSpec dialect only, so it does not know the project lexicon. `infer_fallback_pattern` (line 36) guesses a pattern for a sentence that does not parse.
 - A pack rule selects documents with `Selector::matches`, which gives each key to `@okf.Filter::matches` on `doc.metadata()` (`pkgs/okf/packs/pack.mbt:119`, `pkgs/okf/query.mbt:21`). The metadata has the frontmatter and the fields that a profile derives. `Filter::matches` reads more than the metadata: the key `status` matches the effective status, with the default of the bundle, and the key `bundle` matches the label of the bundle of the document, or its name for a label without a qualifier. It compares text without letter case, and `Selector::matches` selects only concepts. A selector value must be text; a mapping is a parse error.
@@ -14,7 +14,7 @@ Observed in the code at the time of this design:
 - Each method of `@okf.Profile` has a default (`pkgs/okf/profile.mbt:26`), so a new method breaks no profile.
 - The `openspec` profile derives the types `Specification`, `Change`, `Design`, `Tasks` and `Spec Delta` from the path of a file. `Requirement` and `Scenario` are types of native documents (`pkgs/okf/openspec/types.mbt:226`).
 - `moonrockz/mdc` gives a tree with source positions (`Document::source_range`, `Document::body_offset`), and `@mdc.parse` raises a typed error for a frontmatter block that is not valid. A probe on `main` gave these facts. With the default `strict=true`, a table is a paragraph, and with `strict=false` it is a table (`ExtTable`). A heading in a block quote or in a list item is a block of that container: for the text `> preface`, `>`, `> ## Quoted`, `> body`, an empty line and `outside`, the quote has the range 2 to 30, the heading 14 to 23, and the paragraph `outside` 32 to 39. A list item is not a block: the children of a list are the blocks of its items, and the range of a list can end before a later block of an item. A text with only a frontmatter block has no block.
-- `moonrockz/ears` gives the source range of each sentence. It gives each role of a sentence as text, with no range. Its errors have a position in the sentence, so the parser knows the offsets. That the parser can also give a range for each role is an assumption; task 3.1 checks it first. For `WHEN a score is below the floor, the gate SHALL fail.`, the library gives the trigger `a score is below the floor` without its keyword, the determiner `the` and the system `gate` as two values, and the response `fail.` with the period. It gives the text of a role with each run of white space as one space, and it gives `negated` apart from the verb `SHALL`.
+- `moonrockz/ears` gives the source range of each sentence. It gives each role of a sentence as text, with no range. Its errors have a position in the sentence, so the parser knows the offsets. That the parser can also give a range for each role is an assumption; task 3.1 checks it first. For `WHEN a score is below the floor, the gate SHALL fail.`, the library gives the trigger `a score is below the floor` without its keyword, the determiner `the` and the system `gate` as two values, and the response `fail.` with the period. It gives the text of a role with each run of white space as one space, and it gives `negated` apart from the verb `SHALL`. The project lexicon changes the typed result and not the words: with the OpenSpec dialect, `The store SHALL save.` has the subject `Determined(opener="The", system="store")`, and with the lexicon `systems: [The store]` it has `Noun("The store")` (a probe on 2026-12-07). For `It` in `The store SHALL list files. It SHALL sort them by path.`, the library gives the resolved system `store`.
 - `moonrockz/okf` does not depend on `moonrockz/resource`. `moonrockz/resource` depends on `moonrockz/rdf`. `scripts/publish.mbtx` publishes `moonrockz/resource` before `moonrockz/okf`.
 - The server builds no rule plan. Only `kb validate` does (`apps/cli/command/validate.mbt:530`), with the settings of the CLI. The server does not read `openspec/ears.yaml` at this time. `pkgs/server/core` imports no package for files, and `read_document` (`pkgs/server/comments_documents.mbt:150`) is the bounded read of a file of the workspace: it gives the text, or `NotThere`, `Outside`, `Large` or `Unreadable`. The `openspec` profile already tells a lexicon file that is absent from one that is not valid, and it parses without a lexicon that is not valid (`pkgs/okf/openspec/ears.mbt:40`).
 - The rule layers have a fixed order: the policy root, then the bundle layer of the bundle, then the command line. `LayerOrigin` has its cases in this order, "from the broadest to the most specific" (`pkgs/okf/packs/layers.mbt:2`). `RulePlan::merge` adds the built-in rule sets and the sources of the configuration with the layer `PolicyRoot` (lines 501 and 504), and then applies the layers in the order of the caller (line 521). `kb validate` makes one plan for each bundle and gives `[layer, command_line]` (`apps/cli/command/validate.mbt:609`). The stricter-only test is the same for the two lower layers (`layers.mbt:446`, `:468`). A bundle layer has no layer of a parent bundle above it.
@@ -59,7 +59,7 @@ Ana opens it in the Structured mode of Review. The design follows the text to th
 - One place finds the parts of a document, and each other place refers to them.
 - A team names the parts of its documents in a rule pack, with no MoonBit code.
 - A layer cannot make a rule of a higher layer weaker with a classifier, unless the owner of that rule permits it (TRUST-1).
-- The answer to "is this sentence EARS, and which words have which role" is made one time, with the project lexicon, and the UI shows that answer.
+- The answer to "is this sentence EARS, and which words have which role" is made one time for the UI, with the project lexicon, and the UI shows that answer. The projection of OSP-2 parses the same text again with the same dialects, because the facts do not hold the typed EARS model.
 - The decisions are in pure code that tests run on four targets without I/O.
 
 **Non-Goals:**
@@ -81,7 +81,7 @@ pub(open) trait StructureProvider {
 }
 ```
 
-The registry holds at most one provider for a media type and finds the provider of a path by its extension, in ASCII lower case, as the search for moved files does. A resource without a provider gets an outline without parts and no error, because facts about the full resource are still useful and a later change gives a score to each resource.
+The registry holds at most one provider for a media type and finds the provider of a path by its extension, in ASCII lower case, as the search for moved files does. It also refuses a provider that names an extension, in ASCII lower case, that a provider of the registry already names, with a typed error that names the extension. Without this rule, two media types that both name `md` give two answers for `guide.MD`, and two hosts can choose two different outlines for one path. A resource without a provider gets an outline without parts and no error, because facts about the full resource are still useful and a later change gives a score to each resource.
 
 Classifiers and scorers get the outline and cannot change it. They add facts and findings.
 
@@ -91,7 +91,10 @@ Alternative: each classifier finds its own parts. This is the current state: thr
 
 ```moonbit
 /// The parts of one resource, as its provider found them.
-pub struct Outline { priv parts : ReadOnlyArray[Part] }
+pub struct Outline {
+  priv text_length : Int             // code points of the text; each range ends at or before it
+  priv parts : ReadOnlyArray[Part]
+}
 
 /// One part: a section, a paragraph, a list item, a table.
 pub struct Part {
@@ -120,7 +123,9 @@ The outline of the worked example:
 
 The text has 217 code points, so "the end" is 217. These ranges, and each other value of the worked example in this design and in the spec deltas, come from a run of the code of `main` on this text (task 6.4).
 
-A `PartKey` is the index of the part at each level. It has a total order, which is the order of the text. It is not an identity: a new paragraph before `0.0.0.0` moves each key after it. A key is thus valid only together with the fingerprint of the text (VIEW-1). The `Outline` constructor refuses parts whose ranges are not nested and in order, so each consumer can rely on that.
+A `PartKey` is the index of the part at each level. It has a total order, which is the order of the text. It is not an identity: a new paragraph before `0.0.0.0` moves each key after it. A key is thus valid only together with the fingerprint of the text (VIEW-1). The `Outline` constructor takes the length of the text in code points. It refuses parts whose ranges are not nested and in order, and a range that ends after the end of the text, so each consumer can rely on that. A valid fingerprint and nested ranges do not give the second limit: for the text `x`, one root part at 0 to 2 is nested and in order. The UI makes the outline of a reply with the length of the text of its pair (UI-2).
+
+`outline.digest()` gives an `OutlineDigest`: a fingerprint of the key, the kind, the title and the selector of each part, in the order of the outline. A classification holds the digest of the outline that its part keys are about (FACT-3).
 
 Not each character of a text is in a part. The frontmatter block is in no part, and the white space between two parts is in no part. An outline can have no part: a text with only a frontmatter block, and an empty text, have such an outline.
 
@@ -152,7 +157,7 @@ The Markdown provider is in `moonrockz/okf`, in a new package, because `moonrock
 - a part of the kind heading, with no section and no title, for a heading in a block quote or in a list item. It is a part of that quote or list item;
 - a part for each paragraph, list, list item, table, code block and block quote. The blocks of a quote and of a list item are its parts;
 - a list item for each child of a list in the tree, which is one block or one group of blocks. Its range is from the start of its first block to the end of its last block, so it does not have the list marker;
-- no part for each other block: an HTML block, a thematic break, a link reference definition, a math block and a footnote definition;
+- no part for each other block: an HTML block, a thematic break, a link reference definition, a math block and a footnote definition. Such a block has no part of its own, and the range of the section that holds it still holds its characters;
 - no part for the frontmatter block, but ranges that count its characters, so a range is a range of the text of the file.
 
 The range of a part that has parts is the smallest range that holds its own source range and the ranges of its parts. Without this rule, a list whose source range ends before a later block of an item breaks the rule of the `Outline` constructor (Context).
@@ -225,13 +230,23 @@ Alternative: IRIs below `https://mission-control.local/`. That base is for thing
 pub struct Classification {
   priv subject : Subject
   priv fingerprint : @text.Fingerprint  // the text that the part keys and the ranges are about
+  priv outline : OutlineDigest          // the outline that the part keys are about
   priv statements : @rdf.Dataset
+  priv asserted : @rdf.Dataset          // the statements about the full resource that are not from the metadata
 }
 ```
 
-`Classification::empty(subject, fingerprint)` and `merge` make a commutative, idempotent monoid for one subject and one fingerprint. A merge of two subjects, or of two fingerprints, is a typed error, and the laws apply to one fingerprint. The wrapper keeps the dataset private, so a later change can add an index without a change for the callers.
+`Classification::empty(subject, fingerprint, outline)` and `merge` make a commutative, idempotent monoid for one subject, one fingerprint and one outline digest. A merge of two subjects, of two fingerprints or of two outline digests is a typed error, and the laws apply to one fingerprint and one outline. The wrapper keeps the dataset private, so a later change can add an index without a change for the callers.
 
 The fingerprint is necessary because a part key is a place in one text (STR-2). Without it, the fact `type: Note` about the part `0.0` of a text is, after a new paragraph before that part, a fact about the new paragraph, and a merge accepts it. The constructor of a view also refuses a classification of a different subject or fingerprint (VIEW-1).
+
+The outline digest is necessary for the same reason. Two registries can each have a different Markdown provider. For the text `A`, an empty line and `B`, one provider can give the key `0` to `A`, and a second provider can give it to `B`. The two outlines are valid, so a fact about `Part(0)` from the first view fits the second view and shows on the wrong paragraph. With the digest, the merge and the constructor of a view refuse it. Cost: a classification that has only facts about the full resource, which need no outline, is also refused for a different outline. No caller of this change merges classifications of two outlines.
+
+#### Facts from the metadata and asserted facts
+
+A selector must tell the facts from the metadata of a document from the facts about the full resource that a classifier or a caller asserts (RULE-1). The dataset cannot always do that. A profile can derive the field `bundle: design` for a document, with the origin `BuiltIn`, and a caller can give the fact `bundle: design` about the full resource, also with the origin `BuiltIn`. The two are one quad, and the set union keeps one.
+
+The classification thus also holds the set of asserted statements: each statement about the full resource that a classifier or a caller gave, in the graph of its origin. Each asserted statement is also in `statements`, so the queries and `origins_of` do not change. A statement from the metadata is only in `statements`. The view builder takes the facts from the metadata apart from the other facts of the caller. `merge` makes the union of each of the two sets, and `trusted_by` filters the two sets with one rule, so the laws do not change. `view.asserted_values(key)` gives the values of a key in the asserted facts about the full resource. In the example, the asserted set has the fact of the caller. A document with only the derived field has an empty asserted set.
 
 Each statement is in the named graph of its origin (TRUST-1), and no statement is in the default graph. The merge is still the set union of the quads, so the laws do not change.
 
@@ -247,13 +262,13 @@ pub struct ResourceView {
 }
 ```
 
-The identity of a view is the subject and the fingerprint. `view.is_current(fingerprint)` tells a caller that has a text if the view is about that text. The constructor refuses a fact about a part that the outline does not have, a range outside its part, and a classification whose subject or fingerprint is not that of the view (FACT-3).
+The identity of a view is the subject and the fingerprint. `view.is_current(fingerprint)` tells a caller that has a text if the view is about that text. The constructor refuses a fact about a part that the outline does not have, a range outside its part, and a classification whose subject, fingerprint or outline digest is not that of the view (FACT-3).
 
 The identity says which text of which resource a view is about. It does not say that two views have the same facts. The facts of a view depend on the text and on its context: the metadata, which a profile can derive from the path of the document, the facts of the caller, and the classifiers with their origins. Two callers with a different context, such as `kb validate` with the packs of a team and the server of this change, give two views with one identity and different facts. "Equal inputs give equal views" thus means an equal subject, an equal text and an equal context.
 
 The helpers are the read path for each consumer: `view.parts_with(type_="Requirement")`, `view.value_of(target, key)`, `view.ranges_in(part_key, key="ears-role")`. A consumer does not read the dataset. A query gives a fact one time, also when the fact has two origins. `view.origins_of(target, key, value)` gives the origins of a fact, and `view.trusted_by(origin)` gives the view that a layer trusts, with only the origins that the layer trusts (TRUST-1). A rule and a classifier read only such a view.
 
-The view keeps no copy of the text. A consumer that needs the words of a part gives the text, as `SpecModel::of_view(view, text)` does (OSP-2).
+The view keeps no copy of the text. A consumer that needs the words of a part gives the text, as `SpecModel::of_view(view, text, dialects?)` does (OSP-2).
 
 A view is made for each read and is not stored. The cost is one parse of the document for each request. A document is at most 2 MiB (SRV-1).
 
@@ -303,7 +318,15 @@ pub(open) trait Classifier {
 }
 ```
 
-`ClassifierInput` has the subject, the text, the outline and the facts so far that the origin of the classifier trusts (TRUST-1). A `Fact` is a target, a key and a value, with no origin. The tiers are the three cases of `RuleSource`: a classifier rule in a YAML pack, a Rego policy, and MoonBit code. This change has the first and the third. `add-rego-classifier-tier` adds the second.
+`ClassifierInput` has the subject, the text, the outline and the facts so far that the origin of the classifier trusts (TRUST-1). It is a concrete struct with readers, and it has one operation that makes a copy:
+
+```moonbit
+/// A copy with the same subject, text and outline, and each fact except the facts of `key`.
+/// The input does not change.
+pub fn ClassifierInput::without_key(self : ClassifierInput, key : FactKey) -> ClassifierInput
+```
+
+A wrapper in a different package can thus remove the facts of a reserved key and give the copy to a classifier that it does not change. `add-rego-classifier-tier` hides the `classifier-problem` facts from each classifier in this way. A `Fact` is a target, a key and a value, with no origin. The tiers are the three cases of `RuleSource`: a classifier rule in a YAML pack, a Rego policy, and MoonBit code. This change has the first and the third. `add-rego-classifier-tier` adds the second.
 
 The view builder runs the classifiers in one pass, in the order of the rule layers and, in a source, in the order of the source. The caller gives one origin for each classifier. The view builder gives that origin to each fact of the classifier, and it gives the classifier only those facts of the caller and of the classifiers before it that the origin trusts. A classifier of the policy root thus does not see a fact of a bundle layer, and a classifier of that bundle layer sees the facts of the policy root. There is no second pass, so the result does not depend on a fixed point, and the same subject, text and context give the same view (VIEW-1).
 
@@ -336,7 +359,7 @@ The EARS classifier is in `moonrockz/okf`. A profile gives it the ranges of requ
 
 Two things make this more than a call to `@ears.parse_block`:
 
-- `moonrockz/ears` must give the range of each role. This change adds that to the parsed requirement (`ears/parsing`). The range of a precondition, of the trigger and of the feature starts at the keyword of its clause, and the range of the system starts at its determiner, because these are the words that the UI highlights as one clause. The range of the response has its final period, as the text of the response has (Context).
+- `moonrockz/ears` must give the range of each role. This change adds that to the parsed requirement (`ears/parsing`). The range of a precondition, of the trigger and of the feature starts at the keyword of its clause, and the range of the system starts at its determiner, because these are the words that the UI highlights as one clause. The range of the response has its final period, as the text of the response has (Context). For a pronoun as the system, such as `It` in `The store SHALL list files. It SHALL sort them by path.`, the range of the system is the written pronoun, and the library gives the resolved system `store` apart from it.
 - `parse_spec` removes list markers and `**` marks before it parses (`ears_line`). The classifier does the same, and it keeps a map from each character of the cleaned text to its place in the text of the document. A role range is then a range of the source text, and the UI can highlight the words in the document.
 
 The names of the problems are the cases of `@ears.ParseError` in kebab case. With the OpenSpec dialect, `Score floors are good.` gives `expected-system`, and `The gate is ready.` gives `missing-shall`.
@@ -345,11 +368,11 @@ The names of the problems are the cases of `@ears.ParseError` in kebab case. Wit
 
 The owner decided the document part of a selector on 2026-12-07. The keys that select documents (`type`, `status`, `tag`, `bundle`, and each other key as a field) keep the behavior of `Filter::matches`: the effective status with the default of the bundle, the name of a bundle without its qualifier, text without letter case, and concepts only (Context). The code path for these keys does not change.
 
-A document also matches such a key when a fact about the full resource, which the rule counts (TRUST-1) and which is not from the metadata of the document, has that key and value. `Filter::matches` already reads the metadata, so a fact from the metadata adds no match. A frontmatter field with the name `bundle` or `tag` thus does not put a document into a bundle or give it a tag. `moonrockz/okf` makes the facts from the metadata in one function, so it can tell them from the other facts.
+A document also matches such a key when a fact about the full resource, which the rule counts (TRUST-1) and which is not from the metadata of the document, has that key and value. `Filter::matches` already reads the metadata, so a fact from the metadata adds no match. A frontmatter field with the name `bundle` or `tag` thus does not put a document into a bundle or give it a tag. `moonrockz/okf` makes the facts from the metadata in one function and gives them to the view builder apart from the other facts, so the fact path reads only the asserted facts of the view (`view.asserted_values`, FACT-3). A derived field and an equal fact of a caller thus stay two things.
 
 The law: with no fact about a full resource other than the facts from the metadata, the documents of a selector are the documents of `Filter::matches`. This is the state of each pack of `main`, and of this change: a classifier rule in a pack gives facts about parts only (CLS-2), and no built-in classifier gives a fact about a full resource. The fact path is for a classifier in code, for a fact of the caller, and for the Rego tier.
 
-The key `in` of a classifier rule is a selector for documents. It follows the same two rules, with the facts that the origin of the classifier rule trusts.
+The key `in` of a classifier rule is a selector for documents. It follows the same two rules, with the facts that the origin of the classifier rule trusts. It gets the same document and bundle as the selector of a rule, so its key `status` matches the effective status with the status default of the bundle, and its key `bundle` matches the label of the bundle.
 
 An earlier version of this design selected documents only by the facts from the metadata. Those facts do not have the effective status and the label of the bundle, so a concept without a written status in a bundle with the default `stable` lost the match of `status: stable`.
 
@@ -361,7 +384,11 @@ A new key, `part`, with a mapping of facts, selects parts:
   parts: { of: { type: Scenario } }
 ```
 
-The new check `parts` counts the parts inside a target that have the given facts, with `min` and `max` as the `links` check has them. It works for a document and for a part. A finding for a part has the line where the part starts. A rule with a part selector and a check that cannot read a part is a parse error. In this change only `parts` can read a part.
+The new check `parts` counts the parts inside a target that have the given facts, with `min` and `max` as the `links` check has them. It works for a document and for a part. A rule with a part selector and a check that cannot read a part is a parse error. In this change only `parts` can read a part.
+
+A finding for a part has the key of the part and, for a part with a text range, the line where the part starts. A part with a selector in a named scheme has no line, because the library does not read that selector (STR-3), and its key still names the target. Two selected parts can start on one line, such as a list and its first item, so a reader of findings, such as the score of `score-resources-from-facts`, uses the key and not the line. `Finding` and `Issue` of `moonrockz/okf` get the field `part : PartKey?`. The output of `kb validate` prints the line as now.
+
+The other inputs of a check do not change. The check `links` reads the link graph of the bundle, finds each destination document and matches `links.to` with `Filter::matches` on that document, its effective status and its bundle, as on `main`. In this change `links.to` reads no fact, so no view of a destination document is necessary. A later change that lets `links.to` read facts says which view of the destination gives them.
 
 The part selector and the checks of a rule read the facts that the rule counts (TRUST-1). The rule of the example is in a pack of the policy root, so it counts the `Requirement` and `Scenario` facts of the `openspec` profile, and it does not count a `Scenario` fact from a classifier rule of a bundle.
 
@@ -444,7 +471,7 @@ The relation is reflexive and transitive. Two bundle layers do not trust each ot
 
 `view.trusted_by(origin)` gives a view with the same subject, fingerprint and outline. It filters each origin statement, and not each fact: a fact stays when `origin` trusts at least one of its origins, and it keeps only those origins. A fact with the origins `PolicyRoot` and `BundleLayer(team-x)`, read by the policy root, has only the origin `PolicyRoot`. With a filter of full facts, `origins_of` on the trusted view tells a rule of the policy root that a classifier of `team-x` ran.
 
-- A planned rule has one effective trust: the trust of the layer that defines it (`PlannedRule.defined_in`), or each fact when the rule has the permit (below). `PlannedRule::counted_facts(view)` gives the view with that trust, and its facts are the facts that the rule counts. The fact path of the document selector (RULE-1), the part selector and each check of the rule, `parts` included, read only that view. `moonrockz/okf/packs` has no other read path for the decision of a rule. A later reader of facts for a rule, such as the scored parts of `score-resources-from-facts`, uses the same function, so validation and a score do not select different parts for one rule.
+- A planned rule has one effective trust: the trust of the layer that defines it (`PlannedRule.defined_in`), or each fact when the rule has the permit (below). `PlannedRule::counted_facts(view)` gives the view with that trust, and its facts are the facts that the rule counts. The fact path of the document selector (RULE-1), the part selector and each check of the rule, `parts` included, read each fact only from that view. `moonrockz/okf/packs` has no other read path for a fact in the decision of a rule. The other inputs of a check stay: the document, its bundle with its status default, and the link graph (RULE-1). A later reader of facts for a rule, such as the scored parts of `score-resources-from-facts`, uses the same function, so validation and a score do not select different parts for one rule.
 - The view builder gives a classifier the facts so far through the same filter, with the origin that the caller gave for the classifier (CLS-1). Without this, a classifier rule of the policy root with `inside: { type: Scenario }` can make a fact of the policy root from a fact of `team-x`.
 - A classifier returns facts with no origin, and the view builder adds the origin (CLS-1). A classifier thus cannot state the origin of a different layer.
 
@@ -528,12 +555,15 @@ The requirement text for the EARS classifier is the text from the end of the hea
 
 ### OSP-2. A comparison with `parse_spec` proves the view
 
-`SpecModel::of_view(view, text)` is a projection of the view to the type that `parse_spec` returns. `parse_spec` is the reference. The test makes the two values for each specification and each spec delta below `openspec/` and in the fixtures, and requires that they are equal.
+`SpecModel::of_view(view, text, dialects?)` is a projection of the view to the type that `parse_spec` returns, with the same optional dialects as `parse_spec`. `parse_spec` is the reference. The test makes the two values for each specification and each spec delta below `openspec/` and in the fixtures, and requires that they are equal.
 
-The two are equal only for a text that meets two conditions:
+The facts do not hold the typed EARS model. `The store SHALL save.` has two different subjects with and without the lexicon `systems: [The store]` (Context), and the two views have the same facts: the same pattern, and the same ranges for the system, the modal verb and the response. The requirement `EARS sentences in the view` of `okf/openspec` requires the typed result. The projection thus parses the requirement text that the view marks with `@ears.parse_block` and the dialects of its caller, as `add-rego-classifier-tier` also says. A caller gives the dialects that the EARS classifier of the view had: the OpenSpec dialect and the project lexicon. Cost: the EARS parser runs two times for a requirement when a caller makes the view and then the projection. A fixture parses `The store SHALL save.` with the two lexicons, and the two projections are equal to `parse_spec` with the same dialects.
+
+The two are equal only for a text that meets three conditions:
 
 - Each line that `parse_spec` reads as a heading is a Markdown heading that is a direct child of the document, and each such Markdown heading is such a line. `parse_spec` reads as a heading each line that has, after its spaces, one to six `#` marks and then a space or the end of the line (Context).
 - Each line that `parse_spec` reads as a clause of a scenario is the first line of a list item.
+- Each other heading that `parse_spec` reads in a requirement has a level of 4 or more, and of 5 or more in a scenario. `parse_spec` keeps such a heading in the text of the requirement or of the scenario (Context), and in Markdown a heading of the same level or of a smaller level ends the section.
 
 For a different text the view is correct and `parse_spec` is not, as for the three Purpose sections in the Context. Each intended difference has a name and a fixture:
 
@@ -543,10 +573,13 @@ For a different text the view is correct and `parse_spec` is not, as for the thr
 | `clause-in-code` | The line `- **THEN** this is example code` in a fenced code block below the clauses of a scenario | A clause of the scenario | Code, and no clause |
 | `heading-in-list-item` | The line `## Notes`, after two spaces, in a list item of a requirement | A heading of level 2, which ends the requirement and its delta section | A part of the kind heading in the list item, and no section (STR-4) |
 | `underlined-heading` | The line `Purpose` with a line of `-` marks below it | Not a heading | A section of level 2 |
+| `sibling-heading` | The line `### Notes` after the text of the requirement `Save`, then the line `Keep this.` and the scenario `Example` | The text of `Save` has `### Notes` and `Keep this.`, and `Example` is a scenario of `Save` | The section `Notes` ends `Save`, and `Example` is a part of `Notes`. In Review, `Notes` and `Example` show in the section card of the delta section (UI-3) |
 
 The test finds the texts that do not meet the conditions from the Markdown tree and from the two line rules of `parse_spec`. It prints each of them with the name of its difference, and the count, so a reader sees how much the comparison covers. A text that meets the conditions and gives two different values fails the test. A text that does not meet them and has no name in the table also fails. A new difference thus needs a decision, a row and a fixture.
 
-A line scan of the 256 `spec.md` files below `openspec/` on 2026-12-07 found six texts with the difference `heading-in-code` and no text with one of the other three. The scan follows only fenced code blocks, so it is an estimate. For the other three, the fixtures are the only test.
+A named difference does not remove a full text from the comparison. The test finds the place of each difference: the purpose, the requirement or the scenario whose lines hold the line of the difference. It compares the rest of the two models: each requirement and each scenario by name and line, and the purpose when it holds no difference. A fixture has a `heading-in-code` difference in its Purpose section and an ordinary requirement later in the file, and the test fails when the projection drops that requirement.
+
+A line scan of the 256 `spec.md` files below `openspec/` on 2026-12-07 found six texts with the difference `heading-in-code` and no text with `clause-in-code`, `heading-in-list-item` or `underlined-heading`. A second scan of the 261 `spec.md` files on the same day found no text with `sibling-heading`. The scans follow only fenced code blocks, so they are an estimate. For the other four, the fixtures are the only test.
 
 The projection reads only the facts that the built-in origin trusts: the facts of built-in code and of the resource itself (TRUST-1). A classifier rule of a pack does not change the structured content, in each layer. If it did, a bundle could add a requirement or a scenario to the model that the OpenSpec checks read, and the trust rule would have no effect for those checks.
 
@@ -698,7 +731,7 @@ A sentence that does not parse has no guessed badge after this change. It has th
 On `main`, the reply of `read_document_text` is the one text of a document that has positions: Source mode draws it, and the marks of Structured and Preview show only when the drawn lines are its lines (Context). The view joins this rule and adds no second rule.
 
 - In Structured mode, the UI asks for the text and for the view of a document in the workspace tree. `ensure_open_document_text` gets this third reason for a load, after the Source view and a thread on a range.
-- The UI makes a pair of a text and a view only when `view.is_current(@text.fingerprint(text))` is true. It draws the cards from the lines of the text of the pair, and not from the lines of the document payload. A range of a part is thus a range of the text on the screen.
+- The UI keeps a decoded reply, and makes its `ResourceView` only when it has a text of the same fingerprint. It gives the outline the length of that text, so a reply with a range after the end of the text makes no view (UI-5). The UI makes a pair of a text and a view only when `view.is_current(@text.fingerprint(text))` is true. It draws the cards from the lines of the text of the pair, and not from the lines of the document payload. A range of a part is thus a range of the text on the screen.
 - The lines that Structured mode draws are then the lines of a `read_document_text` reply. The condition of `app/comments` for marks (the rendered lines are equal to the lines of that text) is true with no change to `prose_marks_of`. In the Knowledge Base reader, the frontmatter offset of a pair is 0, because the UI draws lines of the full text, and the outline has no part for the frontmatter block.
 - When the two replies have different fingerprints, the UI draws nothing from that view and asks for the two again, one time. If they are different again, it waits for the next load of the workspace.
 - The UI drops the text at each new load of the workspace and after a refused write (Context). It then asks for the text and the view again, and it keeps the last pair on the screen until the new pair comes. Without this rule, each new load draws the cards of UI-5 for a moment, and a composer in a card loses its place. While the new text loads, the marks hide, as on `main`.
@@ -730,16 +763,16 @@ The key of the part identifies a card. The card of the part `0.1` has the id `pa
 
 A part and a block of the renderer meet in the lines of the text:
 
-- A part with a `TextSpan` selector has a line span: from the line of its first code point to the line of its last code point (`DocumentText::line_column_of`).
+- A part with a `TextSpan` selector has a line span: from the line of its first code point to the line of its last code point (`DocumentText::line_column_of`). A range with no code point, such as 5 to 5, has one line: the line that holds its start. A part with a `Scheme` selector has no line span and no card.
 - The renderer parses the lines of the text one time, as now. Each block has its `MdLineSpan` in the same lines.
-- A block is in the requirement card whose line span holds the first line of the block. When no requirement card holds that line, the block is in the section card whose line span holds it. The line of the heading of the part is the title line of the card, and the body does not draw it.
+- A block is in the requirement card whose line span holds the first line of the block. When no requirement card holds that line, the block is in the section card whose line span holds it. When no card of a part holds that line, the block is in the `Overview` card of its run. The line of the heading of the part is the title line of the card, and the body does not draw it.
 
 The cards, in the order of the text:
 
 | Card | Part | Title |
 | --- | --- | --- |
 | Section card | A section of level 2 that has a line with text, below its heading, that is in no requirement card | The title of the part |
-| Section card | Each run of parts that are in no section of level 2 and in no requirement card. A heading of level 1 at the start of the text is the title of the document and is not drawn | `Overview` |
+| Section card | Each run of rendered blocks that are in no section card of level 2 and in no requirement card. A run can have no part of its own: a thematic break has no part (STR-4), and two paragraphs are two parts with no common parent. The id of the card is `overview-<n>`, with `n` the index of the run in the text, so it is not the id of a part. A heading of level 1 at the start of the text is the title of the document and is not drawn | `Overview` |
 | Requirement card, in Review | A requirement of the structured content (UI-1) | The `name` fact |
 
 The first row has two results:
@@ -747,7 +780,7 @@ The first row has two results:
 - A section of level 2 with no line of text below its heading has no card, as on `main` (`split_md_sections`).
 - In Review, a section of level 2 that has only requirement cards has no section card. When it also has text in no requirement card, such as a paragraph before its first requirement or a `### Requirement:` heading with no name and the text below it, it has a section card with that text. The section card is before the requirement cards of the section. On `main`, Review does not show that text (Context). A reviewer must be able to read each line of a specification in Structured mode, so this change shows it. The owner decided this on 2026-12-07.
 
-For a text with at most one heading of level 1 and no requirement card, these are the section cards that `split_md_sections` makes on `main`. A test compares the two for the fixtures.
+For a text with at most one heading of level 1, no requirement card, and only headings that the two parsers read in the same way (headings with `#` marks that are direct children of the document, and no `#` line in a code block), these are the section cards that `split_md_sections` makes on `main`. A test compares the two for the fixtures. The fixtures include the one line `***`, and two paragraphs with no heading: each gives one `Overview` card with the add-comment control, as on `main`. For the line `Purpose` with a line of `-` marks below it and then a paragraph, `main` gives one `Overview` card and this change gives the card `Purpose` (`underlined-heading`, OSP-2).
 
 In a requirement card, the UI draws the source text of each sentence range and of each role range with the inline renderer, so `**WHEN**` in the source shows as bold text. A scenario card has one row for each part of the type `Clause`: the `keyword` fact is the chip, and the range with the fact `clause-role: text` is the text (OSP-1). The UI does not look for the keyword in the text.
 
@@ -772,7 +805,8 @@ When the cards of a document change between the cards of a pair and the cards of
 | The first text and the first view of the document are not there yet | The section cards from the lines of the document payload, as on `main`, with no tag |
 | The server refuses one of the two commands, for example for a removed file | The same cards, and a notice with the message of the server |
 | The reply has no outline: it has a `NoOutline` problem, for example for frontmatter that is not valid | The same cards, and a notice with the problem |
-| The UI cannot decode the reply, or cannot make a view from it | The same cards, and a notice that the classification is not available |
+| The UI cannot decode the reply | The same cards, and a notice that says to load the page again. The owner decided this for each reply that the UI cannot decode on 2026-12-07 |
+| The reply breaks a rule of the view, for example a range after the end of the text | The same cards, and a notice that the classification is not available |
 | The reply has an outline and a problem, for example for a lexicon file that is not valid or for a binding log that the server cannot read | The cards, the tags and the highlights of the view (UI-1), and a notice that names each problem |
 | The document is from a mount outside the workspace tree | The same cards as in the first row, with no notice. The UI sends no command |
 
@@ -788,14 +822,14 @@ In Review, a specification without a view shows its requirements as Markdown tex
 
 ### TEST-1. Laws for the model, and the worked example as acceptance
 
-- `tests/resource-laws`: nested and ordered ranges of an outline; the order of part keys; the monoid laws of `merge` for one subject and one fingerprint, with facts of more than one origin; a merge and a view refuse a classification of a different subject or fingerprint; the view refuses a fact outside the outline; an equal subject, an equal text and an equal context give equal views. For TRUST-1: the trust relation is reflexive and transitive, each origin trusts `OfResource` and `BuiltIn`, and `CommandLine` trusts each origin; `view.trusted_by(o)` has only origins that `o` trusts; the trusted facts of a merge are the merge of the trusted facts; and `view.trusted_by(o)` is the same, with the origins of each fact, with and without a classifier whose origin `o` does not trust.
-- `tests/ears-laws`: each role range is inside the range of its requirement, and the role ranges of one requirement are in the order of the text and do not overlap. The text of a role range, with each run of white space as one space, has the text that the library gives for the role: the range of the response is equal to it, the range of the modal verb starts with it, and the range of each other role ends with it.
+- `tests/resource-laws`: nested and ordered ranges of an outline; the order of part keys; the monoid laws of `merge` for one subject and one fingerprint, with facts of more than one origin; a merge and a view refuse a classification of a different subject, fingerprint or outline digest; the outline refuses a range after the end of the text; the view refuses a fact outside the outline; the asserted set of a merge is the union of the asserted sets, and a fact from the metadata and an equal fact of a caller give one fact and one asserted fact; `input.without_key(k)` has each fact of the input except the facts of `k`, with the same subject, text and outline, and the input does not change; an equal subject, an equal text and an equal context give equal views. For TRUST-1: the trust relation is reflexive and transitive, each origin trusts `OfResource` and `BuiltIn`, and `CommandLine` trusts each origin; `view.trusted_by(o)` has only origins that `o` trusts; the trusted facts of a merge are the merge of the trusted facts; and `view.trusted_by(o)` is the same, with the origins of each fact, with and without a classifier whose origin `o` does not trust.
+- `tests/ears-laws`: each role range is inside the range of its requirement, and the role ranges of one requirement are in the order of the text and do not overlap. The text of a role range, with each run of white space as one space, has the text that the library gives for the role: the range of the response is equal to it, the range of the modal verb starts with it, and the range of each other role ends with it. The one exception is a pronoun as the system: its range is the written pronoun, and the test checks the resolved system apart from the range.
 - `tests/okf-laws`: for a generated Markdown text, with headings in block quotes and in list items and with tables, the ranges of the parts are nested, and the text of a section starts with its heading. With no fact about a full resource other than the facts from the metadata, a selector selects the documents of `Filter::matches`, for a rule of each layer, with generated bundles that have a status default and a label with a qualifier. For a rule without the permit, the selected targets, the pass or fail results and the severities are the same with and without the classifiers of a lower layer. The role ranges of the EARS classifier are ranges of the source text.
-- `tests/okf-acceptance`: the pack `team-runbooks` of the `okf/classifiers` capability, with a fixture, and the rule `requirement-needs-scenario`. The example of TRUST-1, with the bundle `team-x`: the rule of the policy root reports the requirement, a rule of the bundle counts the lists, and the rule of the policy root counts them with the permit in the pack and with the permit in the configuration. One scenario is only about the note of a finding: the note is there with the classifier rule of `team-x` and is not there without it, and the result and the severity are the same.
+- `tests/okf-acceptance`, on JS and native, which are the targets of that package: the pack `team-runbooks` of the `okf/classifiers` capability, with a fixture, and the rule `requirement-needs-scenario`. The example of TRUST-1, with the bundle `team-x`: the rule of the policy root reports the requirement, a rule of the bundle counts the lists, and the rule of the policy root counts them with the permit in the pack and with the permit in the configuration. One scenario is only about the note of a finding: the note is there with the classifier rule of `team-x` and is not there without it, and the result and the severity are the same.
 - `tests/cli-acceptance`: `kb validate` with `kb.trust_lower_facts` in the configuration, and with the same key in a bundle layer.
-- `tests/okf-openspec-acceptance`: the comparison of OSP-2, with one fixture for each named difference, and the worked example. The test of the worked example checks each value of the example that this design and the spec deltas give: the ranges of the outline, the fingerprint, the role ranges and the names of the EARS problems.
+- `tests/okf-openspec-acceptance`: the comparison of OSP-2, with one fixture for each named difference, a fixture with a named difference and an ordinary requirement, the fixture with two lexicons, and the worked example. The test of the worked example checks each value of the example that this design and the spec deltas give: the ranges of the outline, the fingerprint, the role ranges and the names of the EARS problems.
 - `pkgs/server`: the pure function with a text and a context and no workspace folder; the command with each case of the lexicon file, with the facts of the view without the lexicon; the kind of each problem; and the origins of the view in the reply.
-- `apps/web` and `tests/web-laws`: the cards from parts against the cards of `split_md_sections` for the fixtures; a section without text; a requirements section with a paragraph before its first requirement; a requirement heading without a name; a part that only a bundle layer names a `Requirement`; the names of the requirement cards against the expected names of the fixtures of OSP-2; tags and highlights from a view; the add-comment control, the composer, the marks and the pins on cards from parts, with a document that has frontmatter; the pair of a text and a view, with replies of different fingerprints and with a new load of the workspace; and each case of UI-5, with a view that stays for a lexicon file that is not valid and for a binding log that the server cannot read, and a view that goes for a reply with no outline and for a reply that the UI cannot decode.
+- `apps/web` and `tests/web-laws`: the cards from parts against the cards of `split_md_sections` for the fixtures, which include the one line `***` and two paragraphs with no heading; the card `Purpose` for a heading with a line of `-` marks below it; a section without text; a requirements section with a paragraph before its first requirement; a requirement heading without a name; a part that only a bundle layer names a `Requirement`; the names of the requirement cards against the expected names of the fixtures of OSP-2; tags and highlights from a view; the add-comment control, the composer, the marks and the pins on cards from parts, with a document that has frontmatter; the pair of a text and a view, with replies of different fingerprints and with a new load of the workspace; and each case of UI-5, with a view that stays for a lexicon file that is not valid and for a binding log that the server cannot read, and a view that goes for a reply with no outline, for a reply that the UI cannot decode and for a reply with a range after the end of the text.
 
 ## Risks / Trade-offs
 
@@ -804,6 +838,7 @@ In Review, a specification without a view shows its requirements as Markdown tex
 | The comparison covers less than all texts, because `parse_spec` reads a line in a code block or in a list item as a heading or as a clause | The test prints each text that it does not compare, with the name of its difference, and their count (OSP-2). A different result for a text with no named difference fails the test. A line scan on 2026-12-07 found three of the 64 main specifications and three spec deltas of archived changes, each with a `#` line in a fenced code block |
 | `moonrockz/ears` cannot give role ranges without a large change | Task 3.1 is first in its group. If it fails, the classifier gives sentence facts only, and the UI keeps the highlight of the roles for a later change. The owner decides before the group continues |
 | The map from the cleaned text to the source text is wrong for a mark that `ears_line` does not know | A law in `tests/okf-laws` requires that the text of each role range, without marks and with each run of white space as one space, has the text of the role (TEST-1) |
+| The projection parses the EARS text of a requirement a second time, after the EARS classifier of the view | The typed EARS model is not in the facts (OSP-2). The parse is of the requirement text only, and the same dialects give the same result |
 | A view for each request parses a document of up to 2 MiB two times, with the text command | The two commands are for one open document. A later change can add a cache. Its key needs the subject, the fingerprint and the context of the view, because the identity of VIEW-1 does not say that the facts are equal |
 | Two commands give a text and a view of two different file contents | The fingerprints show it, and the UI loads again (UI-2) |
 | The renderer of the UI and `@mdc` split an unusual text in different ways | The parts decide the cards, the titles and the tags, and a block is in one card by its first line (UI-3). A test compares the cards from parts with the cards of `split_md_sections` for the fixtures |

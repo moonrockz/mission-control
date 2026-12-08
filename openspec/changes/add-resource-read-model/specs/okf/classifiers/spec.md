@@ -76,11 +76,15 @@ WHERE a part pattern has the key `inside` with facts, the part pattern SHALL mat
 - **THEN** the pattern matches a code block in a section of the type `Step` and does not match a code block in a different section
 
 ### Requirement: Documents of a classifier rule
-WHERE a classifier rule has the key `in` with a selector, the classifier rule SHALL apply only to the documents that match the selector. A classifier rule without the key `in` SHALL apply to each document.
+WHERE a classifier rule has the key `in` with a selector, the classifier rule SHALL apply only to the documents that match the selector, with the effective status and the bundle of each document as for the selector of a rule. A classifier rule without the key `in` SHALL apply to each document.
 
 #### Scenario: Runbooks only
 - **WHEN** a classifier rule has `in: { type: Runbook }`
 - **THEN** the rule gives no fact about a part of a document of the type `Decision`
+
+#### Scenario: Status from the default of the bundle
+- **WHEN** a classifier rule has `in: { status: stable }`, and a concept has no `status` field in a bundle whose status default is `stable`
+- **THEN** the rule applies to the parts of that concept
 
 ### Requirement: Facts of a classifier rule
 WHEN a part matches the part pattern of a classifier rule, the library SHALL give that part each fact of the key `assert`, with each capture name in braces replaced by the text of the capture. IF the key `assert` uses a capture that no template of the rule has, THEN the parse SHALL raise a typed error that names the capture and the line.

@@ -11,7 +11,7 @@ The library SHALL give, for each parsed requirement, the range in the input of e
 
 #### Scenario: Pronoun as the system
 - **WHEN** a caller parses `The store SHALL list files. It SHALL sort them by path.`
-- **THEN** the system of the second requirement has the range of the word `It`
+- **THEN** the system of the second requirement has the range of the word `It`, and the resolved system of that requirement is `store`
 
 #### Scenario: Clause on two lines
 - **WHEN** a caller parses a requirement whose trigger clause has a line break and two spaces between two of its words

@@ -28,11 +28,19 @@ The OpenSpec profile SHALL give the EARS classifier, as the requirement text of 
 - **THEN** the view has the fact `ears-pattern: event-driven` about the range of that sentence, and no EARS fact about the text of the scenario
 
 ### Requirement: Structured content from the resource view
-The OpenSpec profile SHALL give the structured content of a specification or a spec delta from its resource view and its text. WHEN each heading line of the line parser is a Markdown heading that is a direct child of the document, each such Markdown heading is such a line, and each clause line of the line parser is the first line of a list item, the structured content from the view SHALL be equal to the structured content that the profile gives from the lines of the text.
+The OpenSpec profile SHALL give the structured content of a specification or a spec delta from its resource view, its text and the dialects of the caller, and SHALL parse the requirement text that the view marks with those dialects. WHEN a text meets the conditions of the comparison, the structured content from the view SHALL be equal to the structured content that the profile gives from the lines of the text with the same dialects.
 
 #### Scenario: Specifications of this repository
 - **WHEN** a test makes the structured content of each specification and each spec delta below `openspec/` in the two ways
 - **THEN** the two results are equal for each text that meets the condition, and the test lists each text that does not meet it, with the name of its difference
+
+#### Scenario: Two lexicons
+- **WHEN** the requirement `Save` has the sentence `The store SHALL save.`, and a test makes the structured content with the OpenSpec dialect and then with the lexicon `systems: [The store]`
+- **THEN** the subject of the sentence is `Determined(opener="The", system="store")` in the first result and `Noun("The store")` in the second, and each result is equal to the result from the lines with the same dialects
+
+#### Scenario: Named difference and an ordinary requirement
+- **WHEN** a specification has a `#` line in a fenced code block of its Purpose section and an ordinary requirement later in the file, and the projection drops that requirement
+- **THEN** the test fails and names the text
 
 #### Scenario: Renamed requirements
 - **WHEN** a spec delta has a `RENAMED Requirements` section with one `FROM:` line and one `TO:` line
@@ -42,8 +50,15 @@ The OpenSpec profile SHALL give the structured content of a specification or a s
 - **WHEN** the two results are different for a text that meets the condition
 - **THEN** the test fails and names the text
 
+### Requirement: Conditions of the comparison
+WHEN each heading line of the line parser is a Markdown heading that is a direct child of the document, each such Markdown heading is such a line, each clause line of the line parser is the first line of a list item, and each other heading that the line parser reads in a requirement has a level of 4 or more, or of 5 or more in a scenario, the comparison SHALL count the text as a text that meets its conditions.
+
+#### Scenario: Heading of level 5 in a scenario
+- **WHEN** the scenario `Low score` has the heading `##### Note` below its clauses, and the text has no other difference
+- **THEN** the comparison counts the text as a text that meets its conditions
+
 ### Requirement: Intended differences from the line parser
-WHEN a text has a heading line in a code block, a clause line in a code block, a heading line in a list item, or a heading with a line of `=` or `-` marks below it, the OpenSpec profile SHALL give the structured content from the view by the Markdown structure of the text, and not by the rules of the line parser.
+WHEN a text has a heading line in a code block, a clause line in a code block, a heading line in a list item, a heading with a line of `=` or `-` marks below it, or a heading in a requirement or a scenario with the level of that section or a smaller level, the OpenSpec profile SHALL give the structured content from the view by the Markdown structure of the text, and not by the rules of the line parser.
 
 #### Scenario: Comment line in a code block
 - **WHEN** the Purpose section of a specification has a fenced code block with the line `# METADATA`
@@ -60,6 +75,10 @@ WHEN a text has a heading line in a code block, a clause line in a code block, a
 #### Scenario: Heading with a line of marks below it
 - **WHEN** a specification has the line `Purpose`, then a line of `-` marks, and then a paragraph
 - **THEN** the structured content from the view has the text of that paragraph as its purpose
+
+#### Scenario: Heading that ends a requirement
+- **WHEN** the requirement `Save` has the sentence `The store SHALL save.`, then the heading `### Notes`, the line `Keep this.` and the scenario `Example`
+- **THEN** the requirement `Save` from the view has the text `The store SHALL save.` and no scenario, and the line parser gives `Save` the text with `### Notes` and `Keep this.` and the scenario `Example`
 
 ### Requirement: Trusted facts of the structured content
 The OpenSpec profile SHALL make the structured content of a specification or a spec delta only from the facts that the built-in origin trusts.

@@ -30,11 +30,15 @@ The provider registry SHALL hold at most one structure provider for each media t
 - **THEN** the registry returns an error that names `text/markdown`, and it keeps the first provider
 
 ### Requirement: Provider for a path
-A structure provider SHALL name the file extensions of its media type. WHEN a caller asks the provider registry for the provider of a path, the provider registry SHALL compare the extension of the path, in ASCII lower case, with the extensions of each provider.
+A structure provider SHALL name the file extensions of its media type. WHEN a caller asks the provider registry for the provider of a path, the provider registry SHALL compare the extension of the path, in ASCII lower case, with the extensions of each provider. IF a caller adds a provider that names an extension, in ASCII lower case, that a provider of the registry already names, THEN the provider registry SHALL return a typed error that names the extension and SHALL keep the first provider.
 
 #### Scenario: Extension in upper case
 - **WHEN** a caller asks for the provider of `docs/Guide.MD` and the Markdown provider names the extension `md`
 - **THEN** the registry gives the Markdown provider
+
+#### Scenario: Two media types with one extension
+- **WHEN** a caller adds a provider for `text/markdown` and then a provider for `text/x-team-markdown`, and each names the extension `md`
+- **THEN** the registry returns an error that names `md`, and it gives the provider for `text/markdown` for `guide.MD`
 
 ### Requirement: Resource without a provider
 IF the provider registry has no provider for a resource, THEN the library SHALL give an outline without parts for that resource.
@@ -70,6 +74,13 @@ WHEN the selectors of a part and of its parent are ranges of text, the outline S
 #### Scenario: Part outside its parent
 - **WHEN** a provider gives a part with the range 40 to 60 below a parent with the range 10 to 50
 - **THEN** the outline returns an error that names the key of the part
+
+### Requirement: Ranges inside the text
+The outline SHALL hold the length of the text of the resource in code points. IF a provider gives a part whose range ends after that length, THEN the outline SHALL return a typed error that names the part key.
+
+#### Scenario: Range after the end of the text
+- **WHEN** a provider gives one part at the root with the range 0 to 2 for the text `x`
+- **THEN** the outline returns an error that names the part `0`
 
 ### Requirement: Text in no part
 The library SHALL accept an outline that has no part. The library SHALL accept an outline in which a range of the text of the resource is in no part.
@@ -144,7 +155,7 @@ The Markdown provider SHALL make no part for an HTML block, a thematic break, a 
 
 #### Scenario: Thematic break between two paragraphs
 - **WHEN** a section has a paragraph, an empty line, the line `***`, an empty line and a second paragraph
-- **THEN** the section has two paragraph parts, and the line `***` is in no part
+- **THEN** the section has two paragraph parts and no part of its own for the line `***`, and the range of the section holds that line
 
 ### Requirement: Markdown ranges of lists and list items
 The Markdown provider SHALL give a list item the range from the start of its first block to the end of its last block, without the list marker. The Markdown provider SHALL give each part that has parts a range that holds the range of each of its parts.

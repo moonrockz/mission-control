@@ -118,14 +118,14 @@ The library SHALL make no resource identifier and no binding event when it makes
 - **THEN** the view gives no identifier, and the caller has no binding event to append
 
 ### Requirement: Classification of one text
-A classification SHALL hold the subject and the fingerprint of the text that its facts are about.
+A classification SHALL hold the subject, the fingerprint of the text and the digest of the outline that its facts are about. The digest of an outline SHALL be a fingerprint of the key, the kind, the title and the selector of each part, in the order of the outline.
 
 #### Scenario: Classification of a spec delta
-- **WHEN** a caller makes the empty classification for a subject and for the fingerprint of the text of a spec delta
-- **THEN** the classification gives that subject and that fingerprint, and it has no fact
+- **WHEN** a caller makes the empty classification for a subject, for the fingerprint of the text of a spec delta and for its outline
+- **THEN** the classification gives that subject, that fingerprint and the digest of that outline, and it has no fact
 
 ### Requirement: Classification merge
-The library SHALL merge two classifications of one subject and one fingerprint into the set of the facts of both, and SHALL keep each origin of each fact. The merge SHALL be associative, commutative and idempotent, and the empty classification of that subject and fingerprint SHALL be its identity. IF two classifications have different subjects or different fingerprints, THEN the merge SHALL return a typed error.
+The library SHALL merge two classifications of one subject, one fingerprint and one outline digest into the set of the facts of both, and SHALL keep each origin of each fact. The merge SHALL be associative, commutative and idempotent, and the empty classification of that subject, fingerprint and outline SHALL be its identity. IF two classifications have different subjects, fingerprints or outline digests, THEN the merge SHALL return a typed error.
 
 #### Scenario: Same fact from two classifiers
 - **WHEN** two classifications of one subject each have the fact `type: Requirement` about the part `0.0`, with the built-in origin
@@ -143,6 +143,10 @@ The library SHALL merge two classifications of one subject and one fingerprint i
 - **WHEN** a classification has the fact `type: Note` about the part `0.0` of a document, the document gets a new paragraph before that part, and a caller merges that classification with a classification of the new text
 - **THEN** the merge returns an error that names the two fingerprints, and no fact moves to the new paragraph
 
+#### Scenario: Two outlines of one text
+- **WHEN** two providers give the key `0` to different paragraphs of the text `A`, an empty line and `B`, and a caller merges a classification with a fact about the part `0` of the first outline and a classification of the second outline
+- **THEN** the merge returns an error that names the two outline digests
+
 ### Requirement: Resource view
 The resource view SHALL hold the subject, the fingerprint of the text, the outline and the classification of one resource. The library SHALL give two resource views the same identity only when their subjects are equal and their fingerprints are equal.
 
@@ -155,11 +159,26 @@ The resource view SHALL hold the subject, the fingerprint of the text, the outli
 - **THEN** the two views have the same identity, and the second view has facts that the first view does not have
 
 ### Requirement: Classification of a view
-IF a caller makes a resource view from a classification whose subject or fingerprint is not the subject or the fingerprint of the view, THEN the library SHALL return a typed error and SHALL make no view.
+IF a caller makes a resource view from a classification whose subject, fingerprint or outline digest is not the subject, the fingerprint or the digest of the outline of the view, THEN the library SHALL return a typed error and SHALL make no view.
 
 #### Scenario: Classification of an earlier text
 - **WHEN** a caller makes a view of the edited text of a document with the classification of the text before the edit
 - **THEN** the library returns an error that names the two fingerprints
+
+#### Scenario: Classification of a different outline
+- **WHEN** a caller makes a view from an outline and a classification of the same text with the digest of a different outline
+- **THEN** the library returns an error that names the two outline digests
+
+### Requirement: Asserted facts about the full resource
+The view builder SHALL take the facts from the metadata of a document apart from the other facts of the caller. The classification SHALL hold the set of the statements about the full resource that a classifier or the caller asserts, and no statement from the metadata in that set. The merge SHALL keep the union of the asserted sets, and the trusted facts of a view SHALL filter the asserted set with the rule for each other statement.
+
+#### Scenario: Derived field and an equal fact of the caller
+- **WHEN** a profile derives the field `bundle: design` for a document, and the caller gives the fact `bundle: design` about the full resource, each with the built-in origin
+- **THEN** the view has one fact `bundle: design`, and the asserted facts of the view have the value `design` for the key `bundle`
+
+#### Scenario: Derived field only
+- **WHEN** a profile derives the field `bundle: design` for a document, and no classifier and no caller gives a fact about the full resource
+- **THEN** the asserted facts of the view have no value for the key `bundle`
 
 ### Requirement: Current view
 WHEN a caller gives the fingerprint of a text to a resource view, the resource view SHALL say that it is current only when that fingerprint is equal to its own fingerprint.
@@ -207,6 +226,13 @@ The library SHALL define an open classifier contract. A classifier SHALL get the
 #### Scenario: Classifier in a different module
 - **WHEN** a module outside `moonrockz/resource` implements the contract
 - **THEN** the view builder runs that classifier with no change to `moonrockz/resource`
+
+### Requirement: Classifier input without a key
+The library SHALL give, for a classifier input and a fact key, a copy with the same subject, the same text, the same outline and each fact of the input except the facts of that key. The operation SHALL NOT change the input.
+
+#### Scenario: Wrapper in a different module
+- **WHEN** a module outside `moonrockz/resource` makes the copy of an input without the key `classifier-problem`, and gives the copy to a classifier in code that it does not change
+- **THEN** the classifier gets each fact of the input except the facts with the key `classifier-problem`, and the input still has those facts
 
 ### Requirement: Classifier order
 The view builder SHALL run the classifiers in the order that the caller gives. The view builder SHALL give each classifier only those facts of the caller and of the classifiers before it that the origin of the classifier trusts. The view builder SHALL give equal views for an equal subject, an equal text, equal facts of the caller and equal classifiers with equal origins.
