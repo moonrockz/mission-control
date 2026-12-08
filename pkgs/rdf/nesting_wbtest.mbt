@@ -239,9 +239,18 @@ test "JSON-LD nesting at the limit parses and one more level is refused" {
 /// Context documents `c0` to `c<count - 1>`. Each document nests `levels`
 /// property-scoped contexts, and the innermost one refers to the next
 /// document. The last document refers to no other document.
-fn chained_scoped_contexts(count : Int32, levels : Int32) -> ContextDocuments {
+fn chained_scoped_contexts(
+  count : Int32,
+  levels : Int32,
+  last_levels~ : Int32? = None,
+) -> ContextDocuments {
   let docs : Array[(String, String)] = []
   for i in 0..<count {
+    let levels = if i + 1 == count {
+      last_levels.unwrap_or(levels)
+    } else {
+      levels
+    }
     let buf = StringBuilder()
     buf.write_string("{")
     for _ in 0..<levels {
@@ -275,6 +284,28 @@ test "JSON-LD context processing deeper than the limit is refused" {
     .to_equal(None)
     s
     .expect(jsonld_error(doc, contexts=chained_scoped_contexts(6, levels)))
+    .to_equal(Some(JsonLd(Processing(code="invalid scoped context", line=1))))
+  })
+}
+
+///|
+test "JSON-LD context processing accepts 128 open calls and rejects the 129th" {
+  let doc = "{\"@context\": \"https://example.org/c0\",\n \"@id\": \"https://example.org/s\", \"p\": \"https://example.org/o\"}"
+  // Each document contributes one remote entry and 31 property-scoped
+  // entries. Four documents reach 128 open calls. One more scoped entry
+  // in the last document reaches 129; every individual JSON document
+  // remains below the JSON syntax nesting limit.
+  @expect.expect_all(s => {
+    s
+    .expect(jsonld_error(doc, contexts=chained_scoped_contexts(4, 31)))
+    .to_equal(None)
+    s
+    .expect(
+      jsonld_error(
+        doc,
+        contexts=chained_scoped_contexts(4, 31, last_levels=Some(32)),
+      ),
+    )
     .to_equal(Some(JsonLd(Processing(code="invalid scoped context", line=1))))
   })
 }

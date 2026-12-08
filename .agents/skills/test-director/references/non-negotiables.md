@@ -22,7 +22,7 @@ These rules apply in **every** verification mode (`Strict`, `Focused`, `Rapid Pr
 - Follow `CODING_STANDARDS.md` in both production code and test code:
   - Functional core / imperative shell.
   - Domain Modeling Made Functional (no primitive obsession; parse, do not validate; smart constructors; discriminated unions and typestate; immutable value graphs; separation of wire/persistence DTOs from core business types).
-  - Write task and test automation scripts in MoonBit as standalone `.mbtx` files under `scripts/`, never in bash or PowerShell.
+  - Write task and test automation scripts in MoonBit as standalone `.mbtx` files under `scripts/`, or under `checks/` for factory checks as the coding standards permit, never in bash or PowerShell.
 
 ## 4. Formatting before commit
 

@@ -49,10 +49,15 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply 
 
 - Run `mise run test:scripts` whenever you change `scripts/*.mbtx` or `scripts/features/*.feature`. Package-wide `moon test` excludes standalone `.mbtx` scripts, so `mise run test:scripts` is their test runner (on the `wasm` backend) and verifies shared script copies such as `ExitCode`.
 - Run `mise run validate:openspec` (included in `mise run validate`) whenever you touch `openspec/` or OpenSpec checks. It runs `openspec validate --all --strict` and `moon test tests/okf-openspec-acceptance --deny-warn --target js`.
+- Factory checks and fixtures live under `checks/`. Baseline validation (`validate:factory`, included in `validate`) checks their formatting, tests and repository behavior. Trial a draft explicitly with `mise run checks -- draft <id>`. See the [factory lifecycle](../../../../SOFTWARE_FACTORY.md#factory-check-lifecycle); a draft trial does not replace the Strict gate.
 
 ### 8. Docs site tests
 
 - Run `mise run test:site` when changing `apps/site/` or docs site generation.
+
+### 9. Declared contracts and formal proofs
+
+- When a change uses `declare` contracts or proof obligations, run the additional checks in [Compiler contracts and formal proofs](contracts-and-proofs.md). Include affected dependency contracts. These checks supplement the gate below.
 
 ## Pre-push and pre-PR gate
 
@@ -68,24 +73,19 @@ In the campaign flow of `SOFTWARE_FACTORY.md`, this gate applies to the integrat
    ```shell
    mise run format
    ```
-3. **Run lint and validate:**
-   ```shell
-   mise run lint
-   mise run validate
-   ```
-   (`mise run validate` checks workspace packages, version consistency, `web:assets` freshness, `web:bundle` freshness, `validate:openspec`, and `openspec:check`.)
-4. **Run the full CI parity gate:**
+3. **Run the full CI parity gate:**
    ```shell
    mise run check
    ```
    (`mise run check` executes `lint`, `validate`, `test` on all 4 targets, `test:launch` on `native` and `wasm`, `test:rego-wasm`, and `build`.)
-5. **Run cross-browser E2E checks when relevant:**
+   Do not run lint and validate separately as preliminary steps in the same uninterrupted gate. If a check fails or its relevant inputs change, correct the fault and rerun the affected checks. Record which checks passed for the resulting revision; an incomplete or failed run does not pass this gate. Existing git hooks and the `ci-ok` merge gate still apply.
+4. **Run cross-browser E2E checks when relevant:**
    ```shell
    mise run test:browser
    ```
-6. **Run task script tests when scripts changed:**
+5. **Run task script tests when scripts changed:**
    ```shell
    mise run test:scripts
    ```
-7. **Review the diff** against `.agents/skills/code-review/SKILL.md`.
-8. **CI note:** Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, because a new push cancels an in-flight CI run.
+6. **Review the diff** against `.agents/skills/code-review/SKILL.md`.
+7. **CI note:** Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, because a new push cancels an in-flight CI run.

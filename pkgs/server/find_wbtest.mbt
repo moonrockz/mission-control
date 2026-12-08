@@ -218,7 +218,9 @@ async test "find_all gives each server that runs, in the order of the names" {
 async test "find gives the server that starts when another one ends" {
   with_place(async fn(place) {
     let options = place.options()
-    with_next_server(options, start_next => {
+    // Model a replacement between looks: the instance lock stays held while
+    // the old record disappears and the replacement gets a new secret and port.
+    with_lock(options, () => {
       with_fake(Some(reply_text(503, "{\"error\":\"stops\"}")), old => {
         with_fake(Some(reply_text(200, dev_status)), next => {
           ignore(write_record(options, old.port))
@@ -229,7 +231,6 @@ async test "find gives the server that starts when another one ends" {
             old.wait_for_request()
             // The stop needs more time than a server that does not answer gets.
             @async.sleep(1300)
-            start_next()
             remove_made(options.folder.record())
             // The new server has the lock, and reads its files.
             @async.sleep(200)

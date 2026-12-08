@@ -1,0 +1,50 @@
+[
+  {
+    "name": "marker-only baseline survives a checkout",
+    "args": [], "stages": {"checks/baseline": [".gitkeep"]}, "faults": {},
+    "events": ["list checks/baseline"], "result": [0, 0]
+  },
+  {
+    "name": "missing baseline fails",
+    "args": [], "stages": {}, "faults": {},
+    "events": ["list checks/baseline"], "result": []
+  },
+  {
+    "name": "same-ID failed draft and malformed draft never loaded by baseline",
+    "args": [],
+    "stages": {"checks/baseline": ["route", ".gitkeep"], "checks/drafts": ["route", "INVALID"]},
+    "faults": {"checks/drafts/route": "Tests"},
+    "events": ["list checks/baseline", "prepare checks/baseline/route", "Format checks/baseline/route", "Tests checks/baseline/route", "Execute checks/baseline/route"],
+    "result": [1, 0]
+  },
+  {
+    "name": "explicit draft trial loads only that draft",
+    "args": ["draft", "route"],
+    "stages": {"checks/baseline": ["route"], "checks/drafts": ["route", "INVALID"]}, "faults": {},
+    "events": ["list checks/drafts", "prepare checks/drafts/route", "Format checks/drafts/route", "Tests checks/drafts/route", "Execute checks/drafts/route"],
+    "result": [1, 0]
+  },
+  {
+    "name": "each failed prerequisite stops dependents; independent failures accumulate in sorted order",
+    "args": [], "stages": {"checks/baseline": ["d", "b", "a", "c"]},
+    "faults": {"checks/baseline/a": "prepare", "checks/baseline/b": "Format", "checks/baseline/c": "Tests", "checks/baseline/d": "Execute"},
+    "events": ["list checks/baseline", "prepare checks/baseline/a", "prepare checks/baseline/b", "Format checks/baseline/b", "prepare checks/baseline/c", "Format checks/baseline/c", "Tests checks/baseline/c", "prepare checks/baseline/d", "Format checks/baseline/d", "Tests checks/baseline/d", "Execute checks/baseline/d"],
+    "result": [4, 4]
+  },
+  {
+    "name": "unknown draft fails",
+    "args": ["draft", "missing"], "stages": {"checks/drafts": [".gitkeep"]}, "faults": {},
+    "events": ["list checks/drafts"], "result": []
+  },
+  {
+    "name": "invalid baseline ID fails",
+    "args": [], "stages": {"checks/baseline": ["invalid_name"]}, "faults": {},
+    "events": ["list checks/baseline"], "result": [1, 1]
+  },
+  {
+    "name": "invalid entry does not hide a valid independent check",
+    "args": [], "stages": {"checks/baseline": ["bad_name", "good"]}, "faults": {},
+    "events": ["list checks/baseline", "prepare checks/baseline/good", "Format checks/baseline/good", "Tests checks/baseline/good", "Execute checks/baseline/good"],
+    "result": [2, 1]
+  }
+]

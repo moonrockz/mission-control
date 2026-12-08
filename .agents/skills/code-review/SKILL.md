@@ -81,7 +81,7 @@ validate; make invalid states unrepresentable.
 
 ### 2. Purity, boundaries and immutability
 
-- I/O outside boundary code (`scripts/`, `apps/` entrypoints, OKF store packages,
+- I/O outside boundary code (`scripts/`, standalone `checks/` entrypoints, `apps/` entrypoints, OKF store packages,
   `pkgs/server` excluding `core` and `backends/*`, and `tests/`). Library cores
   and pure sub-packages must stay pure.
 - Domain functions that read hidden state (process environment, clock, working
@@ -101,6 +101,10 @@ validate; make invalid states unrepresentable.
   limits).
 - Acceptance tests mutating shared state outside a scenario `World` or reaching
   into private internals instead of public APIs.
+- An API contract or pure invariant without the verification assessment that
+  the standards require, or proof evidence that exceeds its checked obligations
+  and assumptions. Use the testing skill's
+  [contracts and proofs reference](../test-director/references/contracts-and-proofs.md).
 
 ### 4. Public API, targets, warnings and errors
 
@@ -117,7 +121,7 @@ validate; make invalid states unrepresentable.
 ### 5. Task scripts (`.mbtx`)
 
 - New automation written in bash or PowerShell instead of a `.mbtx` script under
-  `scripts/`.
+  `scripts/`, or under `checks/` for a factory check as the standards permit.
 - Unfenced `import { ... }` blocks outside frontmatter `----`, unpinned import
   versions, shebang lines, raw CLI argument handling without parsing into types,
   or exit codes that bypass `ExitCode` (1 for failure, 2 for usage error).
@@ -168,6 +172,14 @@ or on ARM64.
 
 ## Report
 
+Run one code review of the recorded scope. Further rounds of the same review
+need the owner's request. Keep the adversarial review separate. Use
+[Number of reviews](../adversarial-review/SKILL.md#number-of-reviews) for the
+review record and new work outside that scope, and
+[Finding closure](../adversarial-review/SKILL.md#finding-closure) to verify
+corrections. Read the existing record before starting; a new context does not
+restart a completed review.
+
 Give findings in order of severity (`P0` / `P1` / `P2` / `P3`). For each finding
 give:
 
@@ -176,6 +188,7 @@ give:
 - The problem in one sentence, and a concrete case where it fails or misleads
 - The fix, for example the domain type, discriminated union, or smart constructor
   to add
+- The closure condition and the check that can test it
 
 Mark each finding as **confirmed** (you read the code or ran the check) or as a
 **question** (you need the author's intent). Do not praise and do not list style

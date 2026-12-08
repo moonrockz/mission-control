@@ -136,20 +136,51 @@ the author.
 
 ## Number of reviews
 
-A deterministic check is worth more than one more review. A test, a property
-law or a validator gives the same result each time it runs. A review gives new
-findings each time, and the count of findings does not go down with more
-rounds.
+Use a test, a property law, a formal proof, a validator or direct inspection to check a
+correction against its closure condition. Another review is not a substitute
+for that evidence.
 
-- Run one review of a piece of work. The author corrects the findings.
-- Do not run a second review of the same work to check the corrections. Run the
-  validators instead (`openspec validate --strict`, `mise run lint`,
-  `mise run validate`), and commit the corrected work when they pass.
-- When a correction cannot close a `P1` finding with evidence, add a task to
-  the work that names the finding and makes a test, a property law or a
-  validator for it. The implementation finds the remaining faults with these
-  checks.
-- Run a second review only when the owner asks for it.
+- Run one adversarial review of a piece of work. The code review has a separate
+  purpose and its own limit.
+- The author records the review kind, reviewer, checked revision or diff,
+  findings and closure evidence in the change, issue or pull request. Read that
+  record before starting a review, also when a new agent context resumes work.
+- Do not run another review of the same work to check corrections. Run another
+  round only when the owner asks for it.
+- Work added outside the recorded scope needs its first applicable review.
+  Limit that review to the new work and its effects on the reviewed work.
+  A correction that meets a recorded closure condition does not by itself
+  start a new review.
+
+## Finding closure
+
+For each finding, state the condition that closes it and the lowest-cost check
+that can test that condition. Use compilers, linters and validators for the
+mechanical rules they check. Use tests or direct evidence for behavior and
+review reasoning for requirements, assumptions and architectural consequences.
+For declared interfaces and formal proof obligations, follow the testing skill's
+[contracts and proofs reference](../test-director/references/contracts-and-proofs.md).
+
+- Distinguish **proposal structurally validated**, **behavior verified**, and
+  **unresolved**. OpenSpec validation establishes artifact structure; it does
+  not close a behavioral finding. A wording or structure finding can close
+  with the relevant document check or inspected location.
+- For a behavioral defect, prefer a regression test whose expectation comes
+  from the requirement, counterexample or an independent oracle. Where
+  practical, show that it fails before the fix and passes after it. If that is
+  not practical, record the limit and direct evidence that meets the closure
+  condition, or leave the finding unresolved.
+- Record the checked revision or diff, command or inspected `path:line`, result,
+  and relevant target or environment. If relevant source, dependencies,
+  configuration, toolchain or targets change, rerun the affected checks before
+  using that evidence to close the finding.
+- When a proposal finding needs implementation to test it, add a blocking task
+  that names the finding, closure condition and check. Keep the finding
+  unresolved until the evidence meets that condition. Do not proceed with work
+  that depends on an unproved design assumption as though it holds.
+- A review limit, a passing unrelated validator, or a new task never waives a
+  known blocker. Do not declare the affected work complete or land it while the
+  blocker remains unresolved.
 
 ## Report
 
@@ -168,5 +199,6 @@ For each `refuted` claim, give a finding in order of severity (`P0` / `P1` / `P2
 - The case that fails, with the steps to see it
 - The effect on the work
 - The smallest change that corrects it
+- The closure condition and the check that can test it
 
 Do not praise. If you find nothing, say so in one line after the table.

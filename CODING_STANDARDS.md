@@ -11,6 +11,7 @@ The automated and human review checklist that enforces these rules lives in [.ag
 - Return values, decisions, or explicit domain events from the core for the shell to execute.
 - Keep I/O strictly inside the boundary packages:
   - `scripts/` (`.mbtx` task scripts)
+  - `checks/` (standalone factory-check entrypoints; keep their parsing and decisions pure)
   - `apps/` (`apps/cli`, `apps/web`, `apps/desktop-host`, `apps/tools` entrypoints; keep pure sub-packages such as `apps/cli/command`, `apps/cli/request`, `apps/cli/output`, and `apps/desktop` free of I/O)
   - OKF store packages (`pkgs/okf/fs`, `fs/node`, `fs/browser`, `idb`, and later stores)
   - `pkgs/server` (excluding its pure `pkgs/server/core` and `pkgs/server/backends/*` packages)
@@ -73,6 +74,12 @@ Apply *Domain Modeling Made Functional* (DMMF). No primitive obsession. Parse, d
 
 Write task and automation scripts in MoonBit as standalone `.mbtx` files under `scripts/`, not as bash or PowerShell. One script works on every platform and uses the mise-pinned toolchain.
 
+Factory-check implementations are the location exception: put them and their
+fixtures under `checks/drafts/<id>/` or `checks/baseline/<id>/`. Keep their mise
+entrypoint in `scripts/checks.mbtx`. Follow the [factory lifecycle](SOFTWARE_FACTORY.md#factory-check-lifecycle).
+The same script conventions apply. The runner verifies each selected check's
+`ExitCode` copy without reading unselected drafts.
+
 - Run scripts with `moonx scripts/<name>.mbtx` and declare their tasks in `.config/mise/config.toml` (`run = "moonx scripts/<name>.mbtx"`).
 - Put the `import { ... }` block in frontmatter between two `----` lines at the start of the file, and place the doc comment after it (required to avoid `unfenced_import` warnings under `--deny-warn`).
 - Do not put a shebang line in a `.mbtx` file (keep the toml task declaration instead of a mise file task).
@@ -88,7 +95,9 @@ Write task and automation scripts in MoonBit as standalone `.mbtx` files under `
 - **Property-based laws:** Establish algebraic, domain, codec, and parser laws under `tests/<area>-laws/` using `moonrockz/expect`'s `for_all` and MoonBit QuickCheck. Generate valid domain inputs by construction, supply shrinkers that preserve validity, and set explicit seeds, case counts, and size limits so failures are reproducible across all four targets.
 - **Acceptance tests:** Write Gherkin acceptance tests with `moonrockz/moonspec` under `tests/<area>-acceptance/`. Exercise public APIs, describe observable behavior, and keep scenario state local to each `World`.
 - **Workspace layout:** Acceptance and law suites belong to the unpublished `tests` module. Declare target restrictions per package in `moon.pkg`; `scripts/test.mbtx` discovers packages recursively and respects `supported_targets`.
+- **Standalone factory checks:** Keep their scenario and regression fixtures beside the check under `fixtures/`, and runner fixtures under `checks/fixtures/`. Their tests are in the standalone `.mbtx` file because package-wide tests exclude these scripts. Use the runner's wasm test gate; no new workspace module is needed for a check.
 - **Verification modes and test execution:** Follow [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) for mode-based testing workflows (`Strict` default vs. opt-in `Focused` and `Rapid Prototyping`) and on-demand testing references.
+- **Compiler contracts and formal proofs:** When defining an API contract or a pure invariant, assess whether `declare` or `moon prove` adds a useful check and record the choice briefly. Use them when they add material verification value. Follow the testing skill's [contracts and proofs reference](.agents/skills/test-director/references/contracts-and-proofs.md) for selection, proof evidence, toolchain integration, and the runtime tests that remain necessary.
 
 ## 6. Cross-Platform Rules
 
