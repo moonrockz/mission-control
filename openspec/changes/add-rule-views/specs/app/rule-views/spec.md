@@ -33,11 +33,22 @@ IF the scope of `read_rule_plan` names a source ID that is not the source ID of 
 - **THEN** the server refuses the command with a message that names `urn:mc:src:no-such-bundle-00000000`
 
 ### Requirement: Bundles of a rule plan reply
-The server SHALL give in each reply of `read_rule_plan` each bundle of the workspace tree with its source ID, its location and whether it has a bundle layer, also for a bundle with no settings, no pack and no policy. The list SHALL be the same for each scope.
+The server SHALL give in each reply of `read_rule_plan` each bundle of the workspace tree with its source ID, its location and whether it has a bundle layer, also for a bundle with no settings, no pack and no policy. The server SHALL order the list by the location key of each bundle, in code point order. The list SHALL be the same for each scope.
 
 #### Scenario: Bundle without settings
 - **WHEN** the workspace tree has the bundle `design` with a bundle layer and the bundle `notes` with no settings
 - **THEN** the reply lists `design` with a bundle layer and `notes` without one, and the policies of the reply have no entry for `notes`
+
+#### Scenario: Order of the bundles
+- **WHEN** the workspace tree has the bundles `ops`, `design` and `design/api`
+- **THEN** the reply lists `design`, `design/api` and `ops`, in that order
+
+### Requirement: Plans of a policy
+The server SHALL give for each policy whether the plan of the policy root has it, and the source ID of each bundle whose plan has it, in the order of the bundles of the reply.
+
+#### Scenario: Built-in rule set of one OKF version
+- **WHEN** the plan of the policy root does not have `okf-v0.3`, and the plans of the bundles `new` and `next` have it
+- **THEN** the reply says that the plan of the policy root does not have `okf-v0.3`, and gives the source IDs of `new` and `next`, in that order
 
 ### Requirement: Policies of a workspace
 The server SHALL give in each reply of `read_rule_plan` each policy of the workspace with a key, its name, its kind, its layer and its number of rules: the configuration, each source of the policy root, each built-in rule set of a plan of the workspace, the rules of the merge itself, the gate policy, and the settings and each source of each bundle layer with its actual kind. The key SHALL be the same for one policy in each reply of the workspace. The list SHALL be the same for each scope.
@@ -236,7 +247,7 @@ The server SHALL give for each gate of the gate policy its name, its description
 - **THEN** the new reply gives no item that fails `Error Findings`
 
 ### Requirement: Bounded reads for a rule plan
-The server SHALL read each configuration, rule pack, standalone Rego policy, Rego test file and fixture file of `read_rule_plan` with the bounded reads of the policy files of a rule plan, inside the bundle or the workspace that owns it. IF a file is outside that bundle or workspace after the symbolic links are resolved, is not a regular file or is larger than the limit of its read, THEN the server SHALL read no content of that file, and the reply SHALL have a problem that names the file.
+The server SHALL read each project configuration file, rule pack, standalone Rego policy, Rego test file and fixture file with the bounded reads of the policy files of a rule plan, inside the bundle or the workspace that owns it. IF a file is outside that bundle or workspace after the symbolic links are resolved, is not a regular file or is larger than the limit of its read, THEN the server SHALL read no content of that file, and the reply SHALL have a problem that names the file.
 
 #### Scenario: Test file that is a link out of the workspace
 - **WHEN** `policies/review_test.rego` is a symbolic link to a file outside the workspace
@@ -301,11 +312,19 @@ WHEN a user selects a policy, the UI SHALL show a header with its kind, its laye
 - **THEN** the header shows `9f2c41e`, and the full digest is the accessible name and the title of that text
 
 ### Requirement: Filters of the rule list
-The UI SHALL show the filter chips `All`, `Scoring`, `Changed` and `Not active`, each with the number of rules of the selected entry that it shows. The chip `Scoring` SHALL show each active rule with an effective weight above zero, the chip `Changed` each rule that a layer asked to change, and the chip `Not active` each rule that is turned off or replaced. WHEN a filter hides the selected rule, the UI SHALL select the first rule that the filter shows.
+The UI SHALL show the filter chips `All`, `Scoring`, `Changed` and `Not active`, each with the number of rules of the selected entry that it shows. The chip `Scoring` SHALL show each active rule with an effective weight above zero, the chip `Changed` each rule with a change from a setting or with a replacement, and the chip `Not active` each rule that is turned off or replaced. WHEN a filter hides the selected rule, the UI SHALL select the first rule that the filter shows.
 
 #### Scenario: Counts of the chips
 - **WHEN** a user selects `rules/decisions.yaml`, and the configuration marks `decision-needs-owner` as overridable and changes the weight of `requirement-scenario-limit`
 - **THEN** the chips show `All 2`, `Scoring 2`, `Changed 2` and `Not active 0`
+
+#### Scenario: Marks that are not changes
+- **WHEN** `rules/decisions.yaml` gives `requirement-scenario-limit` the key `overridable: true`, the built-in rule set `advisory` marks `concept-missing-title` as overridable, and no setting and no replacement names either rule
+- **THEN** the chip `Changed` shows neither rule
+
+#### Scenario: Refused replacement in the chip
+- **WHEN** `All rules` shows the plan of the bundle `design`, and the merge refused the replacement of `openspec-requirement-no-shall` by `design-requirement-wording`
+- **THEN** the chip `Changed` shows the two rules
 
 #### Scenario: Weighted rules that do not run
 - **WHEN** the configuration gives `link-broken` the weight 8 and turns it off, and the bundle `design` replaces `decision-needs-owner`, with the weight 5, and `All rules` shows the plan of the bundle `design`
@@ -316,7 +335,7 @@ The UI SHALL show the filter chips `All`, `Scoring`, `Changed` and `Not active`,
 - **THEN** the rule list shows `frontmatter-unknown-key` and the detail shows `frontmatter-unknown-key`
 
 ### Requirement: All rules and the scope
-WHEN a user selects `All rules`, the UI SHALL show each rule of the plan of the current scope, grouped by policy in the merge order, and SHALL offer the scope of the policy root and of each bundle of the reply, also a bundle without a bundle layer. WHEN a user selects an entry of a bundle group, the UI SHALL use the plan of that bundle; for each other entry, the plan of the policy root.
+WHEN a user selects `All rules`, the UI SHALL show each rule of the plan of the current scope, grouped by policy in the merge order, and SHALL offer the scope of the policy root and of each bundle of the reply, also a bundle without a bundle layer. WHEN a user selects an entry of a bundle group, the UI SHALL use the plan of that bundle; for each other entry that the plan of the policy root has, the plan of the policy root.
 
 #### Scenario: Scope from a pack of a bundle
 - **WHEN** a user selects `rules/team-design.yaml`, and then selects `All rules`
@@ -329,6 +348,13 @@ WHEN a user selects `All rules`, the UI SHALL show each rule of the plan of the 
 #### Scenario: Scope of a bundle without settings
 - **WHEN** the reply lists the bundle `notes` with no bundle layer, and a user opens the scope choice of `All rules`
 - **THEN** the choice offers the policy root, `design` and `notes`
+
+### Requirement: Policy outside the plan of the policy root
+WHEN a user selects a policy that the plan of the policy root does not have, the UI SHALL use the plan of the first bundle in the bundle list of the reply whose plan has that policy, and SHALL show that bundle in the scope choice.
+
+#### Scenario: Policy that only the plans of bundles have
+- **WHEN** the plan of the policy root does not have `okf-v0.3`, the reply gives the bundles `new` and `next` for it, and a user selects `okf-v0.3`
+- **THEN** the UI uses the plan of the bundle `new`, and the scope choice shows `new`
 
 ### Requirement: Rule detail
 The UI SHALL show for the selected rule its name, the pills of its effective severity, of its weight or `no weight`, of its state when it is not active, `overridable` when the policy root marks it, and `replacement refused` when the merge refused its replacement, and the tabs `Rule`, `Layers` and `Findings` with the number of its findings.
@@ -361,11 +387,15 @@ The `Rule` tab SHALL show the description of the rule, a note for a rule that is
 - **THEN** the `Rule` tab of A in the plan of `design` shows that the merge refused the replacement by B, that A runs and that B does not run
 
 ### Requirement: Layers tab of the rule detail
-The `Layers` tab SHALL show what each layer of the reply did to the rule, in layer order: the policy that defines the rule with its default severity and weight, then each step of the reply, each with each change, the source of the request, and whether the merge applied it or refused it.
+The `Layers` tab SHALL show what each layer of the reply did to the rule, in layer order: the policy that defines the rule with its default severity and weight, then each step of the reply, each with each change, the source of the request, and whether the merge applied it or refused it. WHILE the scope is the policy root, the tab SHALL show no step of a bundle layer, and SHALL show a hint to select the scope of a bundle.
 
 #### Scenario: Weight of the configuration
 - **WHEN** a user selects `requirement-scenario-limit` in the plan of the policy root
 - **THEN** the `Layers` tab shows `rules/decisions.yaml` with info and the weight 0.25, and the policy root with the weight 0.5 from `kb.weight` of `mission-control.toml`, and no bundle layer
+
+#### Scenario: Hint in the scope of the policy root
+- **WHEN** the bundle layer of `design` raises the weight of `requirement-scenario-limit`, and a user opens the `Layers` tab of that rule in the plan of the policy root
+- **THEN** the tab shows no step of `design`, and shows the hint `Select the scope of a bundle to see its layer`
 
 #### Scenario: Overridable mark of the configuration
 - **WHEN** a user selects `decision-needs-owner` in the plan of the bundle `design`
@@ -382,12 +412,16 @@ The `Findings` tab SHALL show each finding of the reply for the rule with its su
 - **WHEN** a user selects `openspec-requirement-not-ears` with 120 findings
 - **THEN** the tab shows 50 findings and the text `and 70 more`
 
+#### Scenario: Bundle of a finding in the scope of the policy root
+- **WHEN** a user opens the `Findings` tab of `requirement-scenario-limit` in the plan of the policy root, and one of its findings has the bundle `design` as its scope of evaluation
+- **THEN** the tab shows `design` next to that finding
+
 #### Scenario: Finding about the configuration
 - **WHEN** a finding of `rule-override-refused` has a configuration subject with `mission-control.toml`
 - **THEN** the tab shows `mission-control.toml` as its subject, and no document link
 
 ### Requirement: Configuration entry of the policy list
-WHEN a user selects the configuration in the policy list, the UI SHALL show a header with each file of the configuration that has a setting, the number of changes and each problem of the settings, and SHALL show each rule with a change whose source is a setting of the policy root. The number of changes SHALL count only these rules.
+WHEN a user selects the configuration in the policy list, the UI SHALL show a header with each project configuration file of the workspace root that has a setting, the number of changes and each problem of the settings, and SHALL show each rule with a change whose source is a setting of the policy root. The number of changes SHALL count only these rules.
 
 #### Scenario: Changes of the configuration
 - **WHEN** the configuration raises `link-broken`, turns off `frontmatter-unknown-key`, marks `decision-needs-owner` as overridable and changes the weight of `requirement-scenario-limit`, and a user selects `mission-control.toml`
@@ -398,8 +432,12 @@ WHEN a user selects the configuration in the policy list, the UI SHALL show a he
 - **THEN** the configuration entry does not show `requirement-scenario-limit`, and does not count it as a change
 
 #### Scenario: Two files of the configuration
-- **WHEN** the project configuration sets the severity of `link-broken`, and a local file of the configuration turns off `frontmatter-unknown-key`
+- **WHEN** `mission-control.toml` sets the severity of `link-broken`, and `mission-control.local.toml` beside it turns off `frontmatter-unknown-key`
 - **THEN** the header names the two files, and the `Layers` tab of each rule names the file of its setting
+
+#### Scenario: Setting of the user file
+- **WHEN** the user configuration file gives `requirement-scenario-limit` the weight 3, and no project configuration file sets that weight
+- **THEN** the header does not name the user file, and the rule has its weight from the plan of the server
 
 ### Requirement: Merge entry of the policy list
 WHEN a user selects the entry `merge`, the UI SHALL show the rules of the merge itself from the reply: `rule-override-refused`, `rule-disabled`, `rule-pack-invalid` and `rego-classifier-failed`.

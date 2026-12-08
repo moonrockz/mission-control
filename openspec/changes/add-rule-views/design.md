@@ -105,21 +105,21 @@ Its requirements are all `ADDED`, so the archive order needs no copy of a requir
 
 `read_rule_plan` takes a workspace and a scope. The scope is the policy root, or one bundle of the workspace tree, named by its `SourceId` (`source_id_bundle`). The ID has the container, so a bundle of a mount at the same location as a bundle of the workspace tree has a different ID. A bundle of a mount has no plan in the server (SRV-1 of `score-resources-from-facts`), so the command refuses its ID, and it refuses an ID that names no bundle.
 
-The server calls the plan function of SRV-1 of `score-resources-from-facts`. For the policy root, that is the plan with no more specific layer, which a document in no bundle uses. For a bundle, it is the plan with the bundle layer of that bundle. The settings, the sources that the server adds, the order and the merge are the same as for a score, so the `Rules` view and the `Scoring` tab cannot disagree on a weight.
+The server calls the plan function of SRV-1 of `score-resources-from-facts`. For the policy root, that is the plan with no more specific layer, which a document in no bundle uses. For a bundle, it is the plan with the bundle layer of that bundle. The settings, the sources that the server adds, the order and the merge are the same as for a score, so the `Rules` view and the `Scoring` tab cannot disagree on a weight. The settings come only from the project configuration files of the workspace root, such as `mission-control.toml` and `mission-control.local.toml`. The server does not read the system file, the user file or the environment (decision 9 of the third batch of owner decisions of 2026-12-07, which `score-resources-from-facts` applies). So a setting of a user file is in a result of `kb validate` and not in the view.
 
 The reply has:
 
 | Part | Content |
 | --- | --- |
 | `scope` | The scope of the request |
-| `bundles` | Each bundle of the workspace tree with its `SourceId`, its location, its label and whether it has a bundle layer, also a bundle with no settings. The UI makes the scope choice from this list. The same for each scope |
+| `bundles` | Each bundle of the workspace tree with its `SourceId`, its location, its label and whether it has a bundle layer, also a bundle with no settings. The list is in the code point order of the location keys, so `design` comes before `design/api` and `ops`. This order is the meaning of "first bundle" in VIEW-11. The UI makes the scope choice from this list. The same for each scope |
 | `policies` | Each policy of the workspace with its key, the same for each scope (SRV-3) |
 | `rules` | Each planned rule of the scope, in the merge order, with its steps (LIB-1) and its findings (SRV-2) |
 | `gates` | The gate policy: its digest and each gate with its name, its description, whether `allow` needs it and its failing items (SRV-5) |
 | `problems` | The problems of the settings and of the files (SRV-4), the typed merge problems (LIB-1), and the issues of the merge |
 | `completeness` | `Complete`, or `Incomplete` with the work that a limit omitted (SRV-6) |
 
-The steps of a rule are the steps of the merge of the scope: the step of the policy root, and for a bundle scope the step of its bundle layer. The reply of the policy root has no step of a bundle layer, because the merge of the policy root has no bundle layer. A step of a sibling bundle would say a change that the plan of the policy root did not make. Open Question A asks how the view shows the results of the bundles in the scope of the policy root.
+The steps of a rule are the steps of the merge of the scope: the step of the policy root, and for a bundle scope the step of its bundle layer. The reply of the policy root has no step of a bundle layer, because the merge of the policy root has no bundle layer. A step of a sibling bundle would say a change that the plan of the policy root did not make. In the scope of the policy root, the `Layers` tab shows a hint to select the scope of a bundle, and the `Findings` tab shows the bundle of each finding (VIEW-10).
 
 The policy list is in each reply, so the first read fills all three panes. The UI then reads a second scope only when the user selects a policy of a different scope.
 
@@ -138,7 +138,7 @@ The server already runs validation with each plan for the scores (SRV-1 of `scor
 
 The server groups the findings by the identity of the rule: the key of the policy that defines it and its name. A name alone is not enough: two bundles with different OKF versions can each have a rule `frontmatter-invalid`, one of `okf-v0.2` and one of `okf-v0.3`. A rule of the policy root runs in each plan, so its findings for the policy root come from each bundle. A finding has the scope of its evaluation (the policy root or a bundle) and the points that its own plan gives it: a bundle layer can raise the weight of a scoring rule, so two findings of one rule can have different points. A finding of a rule with the weight zero has 0 points.
 
-The reply of the policy root has only the rules of the plan of the policy root. A finding of a rule that only the plan of a bundle has, such as a rule of one OKF version, is in the reply of that bundle, and not in the reply of the policy root. Open Question B asks which scope the view opens when a user selects such a set.
+The reply of the policy root has only the rules of the plan of the policy root. A finding of a rule that only the plan of a bundle has, such as a rule of one OKF version, is in the reply of that bundle, and not in the reply of the policy root. Each policy entry says whether the plan of the policy root has it (`in_root_plan`) and gives the source ID of each bundle whose plan has it, in the order of `bundles` (`in_bundle_plans`). When a user selects a policy that the plan of the policy root does not have, the view opens the plan of the first bundle of `in_bundle_plans` (VIEW-11).
 
 A finding has a subject and an optional line. The subject is a document with its path relative to the workspace, a policy file with its path, a configuration file with its path, or a different subject with a label. The line does not depend on the kind of subject: a document finding can have no line, and a parse error of a pack has the pack as its subject and a line. A Rego rule that reaches its step limit gives a finding with the policy file as its subject, no line and 0 points. This is the rule problem of `Scoring rules that did not run`, seen from the rule.
 
@@ -341,7 +341,7 @@ The contracts get `pkgs/contracts/app/rules.mbt` with these types. They are prop
 | `WireRuleScope` | `"PolicyRoot"` or `{"Bundle":{"source":"<SourceId>"}}` |
 | `WorkspaceRulePlan` | `scope`, `bundles`, `policies`, `rules`, `gates`, `problems`, `completeness` |
 | `WireRuleBundle` | `source : SourceId`, `location`, `label`, `has_layer : Bool` |
-| `WirePolicy` | `key`, `name`, `kind : WirePolicyKind`, `layer : WireRuleLayer`, `rule_count`, `change_count?`, `files?` (the files of a settings entry), `own_rules_weighted : Bool`, `replaces_scoring : [{"rule":"...","weight":"5"}]`, `check : WirePolicyCheck?`, `tests : WirePolicyTests?`, `digest?` |
+| `WirePolicy` | `key`, `name`, `kind : WirePolicyKind`, `layer : WireRuleLayer`, `rule_count`, `change_count?`, `files?` (the files of a settings entry), `own_rules_weighted : Bool`, `replaces_scoring : [{"rule":"...","weight":"5"}]`, `in_root_plan : Bool`, `in_bundle_plans : [SourceId]` (in the order of `bundles`), `check : WirePolicyCheck?`, `tests : WirePolicyTests?`, `digest?` |
 | `WirePolicyCheck` | `"Passed"` or `{"Failed":{"line":12,"message":"..."}}` |
 | `WirePolicyTests` | `"NoTests"`, `{"Ran":{"passed":6,"failed":0,"skipped":0,"errors":0}}`, `{"SuiteError":{"message":"..."}}` or `{"NotRun":"CheckFailed"}`, `{"NotRun":"InputUnavailable"}`, `{"NotRun":"LimitReached"}` |
 | `WirePlannedRule` | `name`, `description?`, `policy` (the key of its entry in `policies`), `defined_in : WireRuleLayer`, `default_severity`, `severity`, `severity_layer?`, `default_weight`, `weight`, `weight_layer?`, `state : WireRuleState`, `overridable`, `counted : WireCountedFacts`, `selector_text?`, `check_text`, `steps`, `finding_count`, `findings` |
@@ -415,7 +415,16 @@ o  Rule pack rules/decisions.yaml   Defines the rule: info, weight 0.25
 *  Policy root                      Weight 0.5 (kb.weight of mission-control.toml)
 ```
 
-The plan of the policy root has no bundle layer, so the tab has no line for a bundle (SRV-1). Each change names its source. A refused change shows as "Asked for the severity warning (bundle settings of design). Refused: the policy root does not mark the rule as overridable." A change that the merge cannot apply shows as "Asked to replace no-such-rule. Not applied: no rule has that name."
+The plan of the policy root has no bundle layer, so the tab has no line for a bundle (SRV-1). Below the steps, the tab shows the hint "Select the scope of a bundle to see its layer" (VIEW-10). In a bundle scope, the tab shows the step of that bundle layer and no hint.
+
+Each change names its source. A `Setting` source shows as "<key> of <file>", such as "kb.overridable of mission-control.toml". A `RuleDefinition` source shows as "definition in <path>", such as "definition in rules/team-design.yaml". A `Default` source shows as "default of <policy>", such as "default of advisory". An applied change shows its text and its source. In the plan of the bundle `design`, the tab of `decision-needs-owner` is:
+
+```text
+o  Rule pack rules/decisions.yaml   Defines the rule: warning, weight 5
+*  Policy root                      Marked the rule as overridable (kb.overridable of mission-control.toml)
+*  Bundle design                    Replaced by design-decision-needs-owner (definition in rules/team-design.yaml)
+```
+ A refused change shows as "Asked for the severity warning (bundle settings of design). Refused: the policy root does not mark the rule as overridable." A change that the merge cannot apply shows as "Asked to replace no-such-rule. Not applied: no rule has that name."
 
 The note of a refused replacement gives the result of the step, and then says which of the two named rules run, from their final states. In the example, both rules are active, so the note says that the two rules run. When a later rule C of the same bundle replaces the rule B that asked to replace a protected rule A, the note of A says that the merge refused the replacement by B, that A runs, and that B does not run.
 
@@ -452,7 +461,7 @@ pub(all) enum RuleTab {
 }
 ```
 
-These are proposed names of this change. The selection has the scope, the policy choice, the selected rule (the policy key and the name), the filter and the tab. One pure function gives the rows of the rule list and the count of each chip from a reply, a choice and a filter, so the chips and the rows cannot disagree. The chip `Scoring` uses the predicate of the rubric of `score-resources-from-facts`: an active rule with an effective weight above zero. A rule that is turned off or replaced is not a scoring rule, also with a weight.
+These are proposed names of this change. The selection has the scope, the policy choice, the selected rule (the policy key and the name), the filter and the tab. One pure function gives the rows of the rule list and the count of each chip from a reply, a choice and a filter, so the chips and the rows cannot disagree. The chip `Scoring` uses the predicate of the rubric of `score-resources-from-facts`: an active rule with an effective weight above zero. A rule that is turned off or replaced is not a scoring rule, also with a weight. The chip `Changed` counts a rule with a change whose source is a `Setting` of the policy root or of the bundle layer of the scope, applied or refused, or with a `Replaces` or `ReplacedBy` change, applied, refused or not applied. A `RuleDefinition` mark (`overridable: true`, `trust-lower-facts: true`) and a `Default` mark do not count (VIEW-12).
 
 Each read has a generation number. The model keeps, for each workspace and scope, the generation of the last request, and keeps a reply only when its generation is that number. A reply for a workspace that is not open goes.
 
@@ -460,6 +469,7 @@ Each read has a generation number. The model keeps, for each workspace and scope
 | --- | --- |
 | The view opens | Read the scope of the selection, the policy root by default, only when the model has no reply of that scope |
 | A policy of another scope | Change the scope, and read it only when the model has no reply of that scope |
+| A policy that the plan of the policy root does not have | Change the scope to the first bundle of `in_bundle_plans`, and read it only when the model has no reply of that scope (VIEW-11) |
 | `Refresh` | Read the scope again, with a new generation, also when the model has its reply |
 | A reply | Keep it only when its generation is the last of its workspace and scope. Keep the selected policy by its key, else select `All rules`. Keep the selected rule when the reply has it, else select the first row |
 | A filter | Keep the selected rule when the filter shows it, else select the first row |
@@ -497,7 +507,7 @@ Cost: the view switch of the two existing views changes its message. The diagnos
 
 The mockup shows the configuration and the gate policy as entries that a user cannot select. The owner decided these entries on 2026-12-07 (VIEW-2 to VIEW-5).
 
-- **The configuration**: the header names each file of the configuration that has a setting (`files`), such as the project file and a local file, the number of changes and each problem of the settings. The rule list shows each rule with a change whose source is a `Setting` of the policy root, applied or refused. A pack key `overridable: true` and a default of a built-in set are not settings, so the entry does not show or count them. The `Layers` tab shows them with their source.
+- **The configuration**: the header names each project configuration file of the workspace root that has a setting (`files`), such as `mission-control.toml` and `mission-control.local.toml`, and never a system file, a user file or the environment (SRV-1), the number of changes and each problem of the settings. The rule list shows each rule with a change whose source is a `Setting` of the policy root, applied or refused. A pack key `overridable: true` and a default of a built-in set are not settings, so the entry does not show or count them. The `Layers` tab shows them with their source.
 - **The settings of a bundle layer**: the same, for the `Setting` changes of that bundle layer, in the plan of that bundle. The group of a bundle layer has this entry when the layer has settings.
 - **The rules of the merge itself**: an entry `merge` of the group `Policy root`, with the rules of the catalog of the merge (SRV-3). The header has no sentence about who can change these rules: a pack of the policy root can replace a rule of the merge (RULE-4 of `score-resources-from-facts`), and the `Layers` tab of each rule shows what each layer did. A pack that does not pass its check gives one finding of `rule-pack-invalid` here, and its own entry has 0 rules.
 - **The gate policy**: the rule list shows each gate of the reply. The detail of a gate has its description, whether `allow` needs it, and each live intent item of `failing` (SRV-5). When `failing` is `Unavailable`, the detail says that the failing items are not available, and shows no item.
@@ -518,28 +528,39 @@ The owner decided each of these on 2026-12-07. Each was a choice of the mockup o
 | VIEW-8 | The header shows the first 7 hexadecimal digits of the digest, with the full text as the accessible name and the title. | A user cannot read the full digest without the title or a screen reader. |
 | VIEW-9 | The view has a `Refresh` control. It does not read the plan again on each change of a file of the workspace. | The view can show an old plan until the user selects `Refresh`. A read on each change can come later, when its cost is measured (task 4.5). |
 
-The third review changed how three of these decisions are made, not the decisions. VIEW-3: the failing items of a gate come from the reply (SRV-5), and the UI does not match a gate of the earlier `WireGateCheck` results by its name. VIEW-2 and VIEW-4: a settings entry shows only the changes whose source is a setting (UI-6).
+The third review changed how three of these decisions are made, not the decisions. VIEW-3: the failing items of a gate come from the reply (SRV-5), and the UI does not match a gate of the earlier `WireGateCheck` results by its name. VIEW-2 and VIEW-4: a settings entry shows only the changes whose source is a setting (UI-6). VIEW-12 makes the sources of VIEW-6 exact.
+
+### VIEW-10 to VIEW-12. Owner decisions after the third review
+
+The owner decided each of these on 2026-12-07 (decisions 10 to 12 of the third batch). Each was an open question of this design after the third review, and the owner accepted the recommendation of this design for each.
+
+| ID | Decision | Cost |
+| --- | --- | --- |
+| VIEW-10 | In the scope of the policy root, the `Layers` tab shows no step of a bundle layer. It shows the hint "Select the scope of a bundle to see its layer", and the `Findings` tab shows the bundle of each finding (its scope of evaluation). | To compare bundles, a user changes the scope one bundle at a time. |
+| VIEW-11 | When a user selects a policy that the plan of the policy root does not have, such as the rule set `okf-v0.3`, the view opens the plan of the first bundle whose plan has it. The first bundle is the first of `in_bundle_plans`, which is in the order of `bundles`: the code point order of the location keys. | Each policy entry has `in_root_plan` and `in_bundle_plans`. |
+| VIEW-12 | The chip `Changed` counts a rule with a change from a setting of the policy root or of the bundle layer of the scope, or with a replacement, applied, refused or not applied. A mark that the definition of the rule gives, and the overridable mark that a built-in rule set gives each of its rules, do not count. | A rule with only such a mark is not in `Changed`. Its `Layers` tab shows the mark with its source. |
 
 ### Corrections that change a screenshot
 
-The screenshots of the proposal stay as they are. These corrections change what they show:
+The screenshots of the proposal stay as they are. These corrections change what they show. Both screenshots show `All rules` in the plan of the bundle `design`.
 
 | Screenshot | Correction |
 | --- | --- |
-| `3-layers.png` | The step `Policy root` names the source of the mark, `kb.overridable` of `mission-control.toml` (LIB-1). The chip counts can change: `Scoring` does not count the replaced `decision-needs-owner` (UI-2), and `Changed` depends on Open Question C. |
-| `2-all-rules.png` | The chip counts can change for the same reasons. The note of the refused replacement stays true for this example. Its words differ only when a later rule replaces the rule that asked (UI-1). |
+| `2-all-rules.png` and `3-layers.png` | The chips are `All 17`, `Scoring 9`, `Changed 7` and `Not active 2`. `Scoring` is 9, not 10, because the replaced `decision-needs-owner` is not a scoring rule (UI-2). `Changed` stays 7 under VIEW-12: four settings and three rules with a replacement. The header of `All rules` has the scope choice with `design` selected (VIEW-1). The group `Policy root` has the entry `merge` (VIEW-5). |
+| `2-all-rules.png` | The `Rule` tab of `openspec-requirement-no-shall` has no `Applies to` line, because a rule of a profile has no selector text, and `Check` is "Check in the code of the profile openspec" (LIB-2). The note gives the step result and the final states: "design-requirement-wording (definition in rules/team-design.yaml) asked to replace this rule. Refused: the policy root does not mark the rule as overridable. This rule and design-requirement-wording run." |
+| `3-layers.png` | The steps are those of UI-1: the pill and the first step say `warning`, the step `Policy root` adds "(kb.overridable of mission-control.toml)", and the step `Bundle design` is "Replaced by design-decision-needs-owner (definition in rules/team-design.yaml)". The tab is `Findings 0`, not `Findings 1`: `decision-needs-owner` does not run in the bundle `design`, so it has no finding in that scope. |
 | `1-policy-and-rule.png` | No change. The pack is a source of the policy root, so its note says that its rules can change a score. |
 
-No screenshot shows the scope of the policy root with a bundle, the header of a bundle pack, or the failing items of a gate.
+No screenshot shows the scope of the policy root with a bundle, the hint of VIEW-10, the header of a bundle pack, or the failing items of a gate.
 
 ### TEST-1. Tests
 
 - `pkgs/okf/packs`: a test for each scenario of `Layer steps in merge results`, `Replacement steps in merge results`, `Merge problems in merge results`, `Counted facts in merge results` and `Selector and check text in merge results`, with targets that are later, absent and not active next to a replacement of the same layer and a protected replacement.
 - `tests/okf-laws`: the steps agree with the result (LIB-1); the same layers give the same steps; a refused or not applied change changes no value; each rule has one step for the policy root and one for each more specific layer of the merge; a target-side step exists only when the plan has the target.
 - `pkgs/contracts/app`: a round trip of a reply with each case of each union, and the decode failures of `Rule plan values on the wire` and `Rule plan references on the wire`, with the finding counts 0, 50 and 51.
-- `pkgs/server` and `pkgs/server/core`: the example as an operation test, with each scenario of `app/rule-views` for the server; two siblings with different decisions and a document in no bundle (SRV-1); equal locations in two containers; a bundle without settings; two OKF versions; fixtures that pass, are absent, cannot be read or are outside; a Rego policy with tests in its own text, a test file that is refused and a test file that does not compile, compared with `kb rules test`; gates from pass to fail and from fail to pass; a small limit of SRV-6.
-- `apps/web/state`, `apps/web/knowledge`, `apps/web/chrome`: the transitions of UI-2, with a policy added and removed before the selection, replies in the reverse order and a reply after a change of workspace; the key handlers of UI-3; the views of each state; and the palette.
-- `tests/web-laws`: the count of a chip is the number of rows that the chip shows; the rows of `Scoring` are the scoring rules of the rubric predicate; the selected rule is a row of the list, or the list is empty; the order of the rows is the merge order.
+- `pkgs/server` and `pkgs/server/core`: the example as an operation test, with each scenario of `app/rule-views` for the server; two siblings with different decisions and a document in no bundle (SRV-1); equal locations in two containers; a bundle without settings; the order of the bundles; two OKF versions with `in_root_plan` and `in_bundle_plans`; a weight in the user configuration file that is not in the plan; fixtures that pass, are absent, cannot be read or are outside; a Rego policy with tests in its own text, a test file that is refused and a test file that does not compile, compared with `kb rules test`; gates from pass to fail and from fail to pass; a small limit of SRV-6.
+- `apps/web/state`, `apps/web/knowledge`, `apps/web/chrome`: the transitions of UI-2, with a policy added and removed before the selection, replies in the reverse order, a reply after a change of workspace, and a policy that only the plans of two bundles have (VIEW-11); the chip `Changed` with a setting, a refused replacement, a pack mark and a built-in mark (VIEW-12); the hint of VIEW-10; the key handlers of UI-3; the views of each state; and the palette.
+- `tests/web-laws`: the count of a chip is the number of rows that the chip shows; the rows of `Scoring` are the scoring rules of the rubric predicate; a rule is in `Changed` only with a `Setting` change or a replacement; the selected rule is a row of the list, or the list is empty; the order of the rows is the merge order.
 - `tests/launch-browser/launch.spec.cjs`: a workspace with the packs of the example; open `Rules` with the keyboard, select `rules/team-design.yaml`, select `design-requirement-wording`, open `Layers`, and see the refused replacement; at 40rem, select the pack in the picker.
 
 ## Risks / Trade-offs
@@ -551,29 +572,11 @@ No screenshot shows the scope of the policy root with a bundle, the header of a 
 | The names and the forms of wave B in this design are from its planning artifacts, not from code. | Task 1.2 compares each row of the table in Context with the code on `main` after wave B and stops when one does not hold. |
 | The steps add a record to each merge. | A merge has tens of rules and at most a few layers. The steps are values that the merge already decides. |
 | The limit of 50 findings hides findings. | The tab shows the number of each finding and the number that it does not show. `kb validate` gives each finding. |
-| In the scope of the policy root, the view does not show what each bundle layer did to a rule. | The scope choice opens the plan of a bundle. Open Question A asks for more. |
+| In the scope of the policy root, the view does not show what each bundle layer did to a rule. | The hint of VIEW-10 tells the user to select a bundle scope, and the `Findings` tab shows the bundle of each finding. |
+| A setting of a user file changes `kb validate` and not the view. | The configuration entry names only the project files, and the guide of task 7.1 says so. |
 | A finding of a rule of the policy root can have different points in two bundles. | Each finding has its own points and its scope of evaluation, so the list shows what each finding costs and where. |
 | The fixture reads and the gate evaluation are new reads of the server. | They use the bounded reads of C14 and the inputs of the plan, with tests on Linux, macOS and Windows in CI. |
 | `KnowledgeViewChosen` goes, and a test or a saved navigation step can use it. | Navigation history keeps the view, not the message. The tests change with the action. |
-
-## Open Questions
-
-These choices change what a user sees, so this design does not decide them.
-
-**A. The results of the bundles in the scope of the policy root.** The reply of the policy root now has only the step of the policy root (SRV-1). Should the `Layers` tab of a rule of the policy root also show what each bundle does to it?
-
-- Recommendation: no section for the bundles. The tab shows the step of the policy root and a line "Select the scope of a bundle to see its layer", and each finding of the `Findings` tab names its scope of evaluation. Cost: to compare bundles, a user changes the scope one bundle at a time.
-- Option: a labelled section "In the bundles", with the result of the rule in the plan of each bundle. Cost: the reply of the policy root has a merge result for each bundle, and the view needs a second kind of line.
-
-**B. A set that only the plan of a bundle has.** The policy list has a built-in rule set such as `okf-v0.3` that the plan of the policy root does not have (SRV-3). Which scope opens when a user selects it?
-
-- Recommendation: the first bundle in the order of `bundles` whose plan has the set, with the scope choice to change it. Cost: the reply must say, for each policy, the bundles whose plan has it.
-- Option: the plan of the policy root, with the text that it has no rule of that set. Cost: the user must find a bundle with the scope choice.
-
-**C. The sources that the chip `Changed` counts.** Each step change now has its source (LIB-1). A rule of a built-in set has the overridable mark as a default, and a pack rule can have `overridable: true` or `trust-lower-facts: true` in its definition. VIEW-6 says that `Changed` counts a change of the policy root or of the bundle layer of the scope.
-
-- Recommendation: `Changed` counts a change whose source is a setting, and a replacement. It does not count a mark that the definition of the rule or a built-in default gives it. Cost: a rule with only such a mark is not in `Changed`, but its `Layers` tab shows the mark.
-- Option: `Changed` counts each step change. Cost: each rule of a built-in set is in `Changed`, also when no one changed it.
 
 ## Migration Plan
 
