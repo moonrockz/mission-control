@@ -19,7 +19,7 @@ classify:
 ## Requirements
 
 ### Requirement: Classifier rules in packs
-The library SHALL parse the key `classify` of a rule pack into a list of classifier rules, each with a name, a part pattern and the facts that it gives. IF a classifier rule breaks a rule of the format, THEN the library SHALL raise a typed error that names the broken rule and the line.
+The library SHALL parse the key `classify` of a rule pack into a list of classifier rules, each with a name and either a part pattern with the facts that it gives or a Rego module with its target rule and optional budget. IF a classifier rule breaks a rule of the format, THEN the library SHALL raise a typed error that names the broken rule and the line.
 
 #### Scenario: Valid pack
 - **WHEN** a caller parses the example pack of this capability
@@ -28,6 +28,10 @@ The library SHALL parse the key `classify` of a rule pack into a list of classif
 #### Scenario: Unknown key in a classifier rule
 - **WHEN** a classifier rule of the pack has the key `asserts` instead of `assert`
 - **THEN** the parse raises an error that names `asserts` and its line
+
+#### Scenario: Rego classifier rule in a pack
+- **WHEN** a classifier rule of a pack has the key `rego` with a valid Rego module that defines `facts`
+- **THEN** the pack parses and includes that Rego classifier rule at its position in `classify`
 
 ### Requirement: Classifier rule names
 The library SHALL accept the name of a classifier rule only when it is not empty, is in kebab case, and is not the name of another classifier rule or of a rule in the same pack.

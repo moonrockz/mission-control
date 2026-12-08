@@ -20,8 +20,12 @@ WHEN a user runs `mission-control kb rules list`, the command SHALL print each a
 WHEN a user runs `mission-control kb rules show RULE`, the command SHALL print the rule name, its description, its default and effective severity, its source, whether it is overridable, the rule that it replaces, and each layer that changed it. IF no active rule has that name, THEN the command SHALL print a message that names the rule and SHALL exit with 1.
 
 #### Scenario: Replaced rule
-- **WHEN** a bundle pack defines `design-decision-needs-owner` that replaces `decision-needs-owner`
+- **WHEN** the policy root marks `decision-needs-owner` as overridable, and a bundle pack defines `design-decision-needs-owner` that replaces `decision-needs-owner`
 - **THEN** `kb rules show design-decision-needs-owner` names `decision-needs-owner` as the rule that it replaces
+
+#### Scenario: Refused replacement
+- **WHEN** the policy root defines `decision-needs-owner` without the overridable mark, and a bundle pack defines `design-decision-needs-owner` with `replaces: decision-needs-owner`
+- **THEN** `kb rules show design-decision-needs-owner` prints no replaced rule, and `kb rules show decision-needs-owner` shows a rule that is active
 
 #### Scenario: Unknown rule
 - **WHEN** a user runs `mission-control kb rules show no-such-rule`
@@ -39,8 +43,16 @@ WHEN a user runs `mission-control kb rules check [PACK...]`, the command SHALL p
 - **THEN** the command reports a `rule-pack-invalid` finding with the line of that name and exits with 1
 
 #### Scenario: Invalid standalone Rego policy
-- **WHEN** a user runs `mission-control kb rules check rules/bad.rego` and the file has a Rego syntax error or missing `custom.okf.rule` metadata
+- **WHEN** a user runs `mission-control kb rules check rules/bad.rego` and the file has a Rego syntax error, or has no rule with `custom.okf.rule` metadata and no rule with `custom.okf.classifier` metadata
 - **THEN** the command reports a `rule-pack-invalid` finding naming `rules/bad.rego` and exits with 1
+
+#### Scenario: Standalone Rego policy with only classifiers
+- **WHEN** a user runs `mission-control kb rules check rules/risk.rego` and the only annotated rule of the file has `custom.okf.classifier: decision-risk`
+- **THEN** the command reports no finding and exits with 0
+
+#### Scenario: Check and classifier on one rule
+- **WHEN** a user runs `mission-control kb rules check rules/mixed.rego` and one `# METADATA` block of the file has `custom.okf.rule` and `custom.okf.classifier`
+- **THEN** the command reports a `rule-pack-invalid` finding that names `rules/mixed.rego` and the key `custom.okf.classifier`, and exits with 1
 
 ### Requirement: Rule pack tests
 WHEN a user runs `mission-control kb rules test [PACK...]`, the command SHALL run each fixture test case of each YAML rule pack (including packs with embedded `rego:` checks) and SHALL run every Rego `test_*` and `todo_test_*` rule of each standalone `.rego` policy file (compiling an adjacent `<stem>_test.rego` file when present) via the pure Rego test runner. The command SHALL exit with 1 when any test fails or errors.
