@@ -52,24 +52,66 @@ pub fn PolicyFileError::message(self : PolicyFileError) -> String {
 }
 
 ///|
-fn normalize_policy_path(path : String) -> String {
-  let slash = path.replace_all(old="\\", new="/")
-  // Normalize Windows drive letter to lowercase for case-insensitive root check.
-  let normalized = if slash.length() >= 2 && slash.code_unit_at(1) == 58 {
-    let drive = slash[:1].to_owned().to_lower()
-    drive + slash[1:].to_owned()
-  } else {
-    slash
+fn is_ascii_letter(cu : UInt16) -> Bool {
+  (cu >= 65 && cu <= 90) || (cu >= 97 && cu <= 122)
+}
+
+///|
+fn is_valid_unc_path(slash : String) -> Bool {
+  if !slash.has_prefix("//") {
+    return false
   }
-  let mut end = normalized.length()
-  while end > 1 && normalized.code_unit_at(end - 1) == 47 {
-    // Keep "c:/" intact.
-    if end == 3 && normalized.code_unit_at(1) == 58 {
+  let rest = slash[2:].to_owned()
+  let mut parts = 0
+  for seg in rest.split("/") {
+    if parts < 2 {
+      if seg.is_empty() {
+        return false
+      }
+      parts += 1
+    } else {
       break
     }
+  }
+  parts >= 2
+}
+
+///|
+fn normalize_policy_path(path : String) -> String? {
+  let slash = path.replace_all(old="\\", new="/")
+  if slash.is_empty() {
+    return None
+  }
+  if slash.has_prefix("//") {
+    if !is_valid_unc_path(slash) {
+      return None
+    }
+    let lowered = slash.to_lower()
+    let mut end = lowered.length()
+    while end > 2 && lowered.code_unit_at(end - 1) == 47 {
+      end -= 1
+    }
+    return Some(lowered[:end].to_owned())
+  }
+  if slash.length() >= 2 &&
+    is_ascii_letter(slash.code_unit_at(0)) &&
+    slash.code_unit_at(1) == 58 {
+    // Reject drive-relative paths like "C:" or "C:a.yaml".
+    if slash.length() < 3 || slash.code_unit_at(2) != 47 {
+      return None
+    }
+    let lowered = slash.to_lower()
+    let mut end = lowered.length()
+    while end > 3 && lowered.code_unit_at(end - 1) == 47 {
+      end -= 1
+    }
+    return Some(lowered[:end].to_owned())
+  }
+  let mut end = slash.length()
+  while end > 1 && slash.code_unit_at(end - 1) == 47 {
     end -= 1
   }
-  normalized[:end].to_owned()
+  Some(slash[:end].to_owned())
 }
 
 ///|
@@ -84,13 +126,11 @@ fn has_parent_segment(path : String) -> Bool {
 
 ///|
 /// True when canonical `real_path` is equal to or strictly inside `root`.
-/// Rejects empty paths and any unresolved `..` path segments.
+/// Rejects empty paths, bare `//` / `\\` roots, drive-relative Windows paths,
+/// and any unresolved `..` path segments.
 pub fn policy_path_contained_in(real_path : String, root : String) -> Bool {
-  let p = normalize_policy_path(real_path)
-  let r = normalize_policy_path(root)
-  if p.is_empty() || r.is_empty() {
-    return false
-  }
+  guard normalize_policy_path(real_path) is Some(p) else { return false }
+  guard normalize_policy_path(root) is Some(r) else { return false }
   if has_parent_segment(p) || has_parent_segment(r) {
     return false
   }
@@ -98,7 +138,7 @@ pub fn policy_path_contained_in(real_path : String, root : String) -> Bool {
     return true
   }
   if r == "/" {
-    return p.has_prefix("/")
+    return p.has_prefix("/") && !p.has_prefix("//")
   }
   if r.has_suffix("/") {
     p.has_prefix(r)

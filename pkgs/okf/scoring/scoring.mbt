@@ -593,7 +593,10 @@ fn part_line_span(
       let end_offset = if range.end() > range.start() {
         let last = range.end() - 1
         let raw = text.as_str()
-        if last >= 0 && last < raw.length() && raw.code_unit_at(last) == 10 {
+        let last_u16 = text.utf16_offset(last) catch { _ => -1 }
+        if last_u16 >= 0 &&
+          last_u16 < raw.length() &&
+          raw.code_unit_at(last_u16) == 10 {
           if last > range.start() {
             last - 1
           } else {
@@ -975,6 +978,7 @@ pub fn score_container(
 
   // Container's own findings (plus any non-document findings passed directly).
   let container_findings : Array[ScoredFinding] = []
+  let non_doc_groups : Map[(@okf.RuleName, String), (String, Int32)] = Map([])
   let mut container_pts = zero_decimal
   let mut container_selected = false
   let mut container_own_errors = 0
@@ -982,12 +986,19 @@ pub fn score_container(
     match f.subject {
       ProfileSubject(_) | ConfigSubject | PackSubject(_) =>
         if scoring_weights.contains(f.rule) && !@packs.is_merge_rule(f.rule) {
-          all_problems.push({
-            rule: Some(f.rule),
-            subject: subject_display_text(f.subject),
-            message: f.message,
-            finding_count: 1,
-          })
+          let subj = subject_display_text(f.subject)
+          let key = (f.rule, subj)
+          match non_doc_groups.get(key) {
+            Some((best_msg, cnt)) => {
+              let next_msg = if @okf.lexical_compare(f.message, best_msg) < 0 {
+                f.message
+              } else {
+                best_msg
+              }
+              non_doc_groups[key] = (next_msg, cnt + 1)
+            }
+            None => non_doc_groups[key] = (f.message, 1)
+          }
         }
       InBundle(_, _) | Stray(_) => {
         let is_merge = @packs.is_merge_rule(f.rule)
@@ -1020,6 +1031,16 @@ pub fn score_container(
         })
       }
     }
+  }
+  for key, val in non_doc_groups {
+    let (rule, subj) = key
+    let (best_msg, cnt) = val
+    all_problems.push({
+      rule: Some(rule),
+      subject: subj,
+      message: best_msg,
+      finding_count: cnt,
+    })
   }
   container_findings.sort_by(compare_scored_findings)
   let rule_problems = collapse_rule_problems(all_problems[:])

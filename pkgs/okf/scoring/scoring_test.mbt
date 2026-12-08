@@ -815,3 +815,101 @@ test "RuleProblem smart constructor rejects blank subject and non-positive findi
     s.expect(valid.finding_count).to_equal(1)
   })
 }
+
+///|
+test "part_line_span converts code-point offsets to UTF-16 for non-BMP emoji documents" {
+  // Line 1: "🚀\n" -> cp 0='🚀' (u16 0..1), cp 1='\n' (u16 2)
+  // Line 2: "a\n"  -> cp 2='a' (u16 3), cp 3='\n' (u16 4)
+  // Line 3: "b"    -> cp 4='b' (u16 5)
+  // Part covers lines 2..3: code-point range [2, 5), last cp = 4 ('b' on line 3).
+  // Without UTF-16 conversion, raw.code_unit_at(4) reads '\n' from line 2 and
+  // wrongly shrinks the part span to end on line 2.
+  let text = @text.document_text("🚀\na\nb")
+  let outline = @view.Outline(text_length=text.length(), parts=[
+    @view.Part(
+      key=pk("0"),
+      kind=Section(level=1),
+      title="Emoji section",
+      selector=@view.Selector::TextSpan(@text.TextRange(start=2, end=5)),
+    ),
+  ])
+  let view = @view.build_view(subject=subj("emoji.md"), text~, outline~)
+  let r_w = @okf.Rule(rn("r-emoji"), Warning, _ => []).with_weight(pts("10"))
+  let plan = @packs.RulePlan::merge(
+    [@okf.RuleSet("emoji", [r_w])],
+    @packs.PolicyLayer(),
+    [],
+  )
+  let card = @scoring.score_resource(
+    plan,
+    view,
+    text,
+    [
+      @okf.Finding(
+        severity=Warning,
+        rule=rn("r-emoji"),
+        subject=InBundle(bl("docs"), bp("/emoji.md")),
+        line=3,
+        message="finding on line 3",
+      ),
+    ],
+    [
+      @okf.RuleSelection(
+        rule=rn("r-emoji"),
+        selection=Parts(@okf.PartKeys(pk("0"))),
+      ),
+    ],
+  )
+  @expect.expect_all(s => {
+    s.expect(card.entries.length()).to_equal(1)
+    s.expect(card.entries[0].line).to_equal(Some(2))
+    s.expect(card.entries[0].findings.length()).to_equal(1)
+    s
+    .expect(card.entries[0].outcome)
+    .to_equal(@scoring.Outcome::Scored(score_of("90"), @scoring.A))
+    s.expect(card.findings.length()).to_equal(0)
+  })
+}
+
+///|
+test "score_container aggregates multiple direct non-document findings for the same rule and subject" {
+  let r_w = @okf.Rule(rn("r-pack-check"), Error, _ => []).with_weight(pts("10"))
+  let plan = @packs.RulePlan::merge(
+    [@okf.RuleSet("p", [r_w])],
+    @packs.PolicyLayer(),
+    [],
+  )
+  let rubric = @scoring.Rubric::of_plan(plan)
+  let container = @scoring.ContainerRef(id="urn:mc:workspace:test")
+  let card = @scoring.score_container(
+    rubric,
+    container,
+    [],
+    [
+      @okf.Finding(
+        severity=Error,
+        rule=rn("r-pack-check"),
+        subject=PackSubject("rules/custom.yaml"),
+        message="z second problem",
+      ),
+      @okf.Finding(
+        severity=Error,
+        rule=rn("r-pack-check"),
+        subject=PackSubject("rules/custom.yaml"),
+        message="a first problem",
+      ),
+      @okf.Finding(
+        severity=Error,
+        rule=rn("r-pack-check"),
+        subject=PackSubject("rules/custom.yaml"),
+        message="m third problem",
+      ),
+    ],
+    [],
+  )
+  @expect.expect_all(s => {
+    s.expect(card.rule_problems.length()).to_equal(1)
+    s.expect(card.rule_problems[0].finding_count).to_equal(3)
+    s.expect(card.rule_problems[0].message).to_equal("a first problem")
+  })
+}

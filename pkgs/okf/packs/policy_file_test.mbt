@@ -11,6 +11,46 @@ test "policy_path_contained_in rejects empty paths and unresolved parent segment
     s.expect(@packs.policy_path_contained_in("/etc/passwd", "")).to_be_false()
     s.expect(@packs.policy_path_contained_in("", "/ws")).to_be_false()
     s.expect(@packs.policy_path_contained_in("", "")).to_be_false()
+    // Reject bare UNC / double-slash roots and drive-relative Windows paths.
+    s.expect(@packs.policy_path_contained_in("/etc/passwd", "//")).to_be_false()
+    s
+    .expect(@packs.policy_path_contained_in("/etc/passwd", "\\\\"))
+    .to_be_false()
+    s
+    .expect(@packs.policy_path_contained_in("//server", "//server"))
+    .to_be_false()
+    s.expect(@packs.policy_path_contained_in("C:a.yaml", "C:/")).to_be_false()
+    // Windows drive and UNC paths are case-insensitive across all segments.
+    s
+    .expect(
+      @packs.policy_path_contained_in(
+        "C:\\Users\\Alice\\Repo\\rules\\a.yaml", "c:\\users\\alice\\repo",
+      ),
+    )
+    .to_be_true()
+    s
+    .expect(
+      @packs.policy_path_contained_in(
+        "C:\\Users\\Alice\\Repo2\\a.yaml", "C:\\Users\\Alice\\Repo",
+      ),
+    )
+    .to_be_false()
+    s
+    .expect(
+      @packs.policy_path_contained_in(
+        "\\\\SERVER\\Share\\Repo\\a.yaml", "\\\\server\\share\\repo",
+      ),
+    )
+    .to_be_true()
+    s
+    .expect(
+      @packs.policy_path_contained_in(
+        "\\\\SERVER\\Other\\Repo\\a.yaml", "\\\\server\\share",
+      ),
+    )
+    .to_be_false()
+    // POSIX paths stay case-sensitive.
+    s.expect(@packs.policy_path_contained_in("/WS/a.yaml", "/ws")).to_be_false()
   })
 }
 
