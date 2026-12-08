@@ -14,6 +14,7 @@ readme = "README.md"
 
 import {
   "moonrockz/intent@0.10.0",
+  "moonrockz/mdc@0.10.0",
   "moonrockz/okf@0.10.0",
   "moonrockz/rdf@0.10.0",
   "moonrockz/rego@0.10.0",

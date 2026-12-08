@@ -246,9 +246,66 @@ fn strip_scenario_marker(line : String, keyword : String) -> String? {
 }
 
 ///|
+
+///|
+/// Returns the zero-based closing delimiter line index of leading valid YAML
+/// frontmatter (matching `@mdc.Frontmatter` and `apps/web/ui`), or `None`.
+fn frontmatter_end_index(lines : Array[String]) -> Int32? {
+  guard lines.length() >= 2 else { return None }
+  let first_raw = match lines[0].strip_prefix("\u{FEFF}") {
+    Some(rest) => rest.to_owned()
+    None => lines[0]
+  }
+  guard first_raw.trim_end(chars=" \t") == "---" else { return None }
+  for i = 1; i < lines.length(); i = i + 1 {
+    let delimiter = lines[i].trim_end(chars=" \t")
+    if delimiter == "---" || delimiter == "..." {
+      let payload_lines : Array[String] = []
+      for k = 1; k < i; k = k + 1 {
+        payload_lines.push(lines[k])
+      }
+      let payload = payload_lines.join("\n")
+      let is_valid = try {
+        let _ = @mdc.Frontmatter::Frontmatter(payload)
+        true
+      } catch {
+        _ => false
+      }
+      return if is_valid { Some(i) } else { None }
+    }
+  }
+  None
+}
+
+///|
+/// Strips leading valid YAML frontmatter, fenced code blocks, and HTML comments
+/// (`<!-- ... -->`) outside matched inline code spans (including multiline
+/// spans within a paragraph) and quoted HTML tag attributes so commented-out
+/// or frontmatter-embedded requirements and tasks are never extracted as live
+
+///|
+/// Parses an ATX Markdown heading (`1..=6` `#` followed by space or tab) identically
+/// to the web UI parser so block boundaries and requirement extraction stay in sync.
+fn parse_atx_heading_line(trimmed : String) -> (Int32, String)? {
+  let mut level = 0
+  for ch in trimmed {
+    if ch == '#' && level < 6 {
+      level = level + 1
+    } else {
+      break
+    }
+  }
+  guard level > 0 else { return None }
+  let rest = trimmed[level:].to_owned()
+  guard rest.has_prefix(" ") || rest.has_prefix("\t") else { return None }
+  Some((level, rest.trim().to_owned()))
+}
+
+///|
 fn extract_requirements(
   lines : Array[String],
 ) -> Array[@intent.RequirementDelta] {
+  let visible_lines = visible_markdown_lines(lines)
   let out : Array[@intent.RequirementDelta] = []
   let mut current_kind : @intent.RequirementDeltaKind? = None
   let mut req_title : @intent.IntentTitle? = None
@@ -302,33 +359,47 @@ fn extract_requirements(
     }
   }
 
-  for line in lines {
+  for line in visible_lines {
     let trimmed = line.trim().to_owned()
-    if trimmed.strip_prefix("## ") is Some(heading) {
-      flush_requirement()
-      let h = heading.trim().to_owned()
-      current_kind = match h {
-        "ADDED Requirements" | "Requirements" => Some(Added)
-        "MODIFIED Requirements" => Some(Modified)
-        "REMOVED Requirements" => Some(Removed)
-        "RENAMED Requirements" => Some(Renamed)
-        _ => None
+    match parse_atx_heading_line(trimmed) {
+      Some((2, h)) => {
+        flush_requirement()
+        current_kind = match h {
+          "ADDED Requirements" | "Requirements" => Some(Added)
+          "MODIFIED Requirements" => Some(Modified)
+          "REMOVED Requirements" => Some(Removed)
+          "RENAMED Requirements" => Some(Renamed)
+          _ => None
+        }
+        continue
       }
-      continue
+      Some((3, h)) => {
+        if current_kind is None {
+          continue
+        }
+        if h.strip_prefix("Requirement:") is Some(rest) {
+          flush_requirement()
+          req_title = Some(
+            sanitize_title_text(rest.trim().to_owned(), "Requirement"),
+          )
+          continue
+        }
+      }
+      Some((4, h)) => {
+        if current_kind is None {
+          continue
+        }
+        if h.strip_prefix("Scenario:") is Some(rest) {
+          flush_scenario()
+          scen_title = Some(
+            sanitize_title_text(rest.trim().to_owned(), "Scenario"),
+          )
+          continue
+        }
+      }
+      _ => ()
     }
     if current_kind is None {
-      continue
-    }
-    if trimmed.strip_prefix("### Requirement:") is Some(rest) {
-      flush_requirement()
-      req_title = Some(
-        sanitize_title_text(rest.trim().to_owned(), "Requirement"),
-      )
-      continue
-    }
-    if trimmed.strip_prefix("#### Scenario:") is Some(rest) {
-      flush_scenario()
-      scen_title = Some(sanitize_title_text(rest.trim().to_owned(), "Scenario"))
       continue
     }
     if scen_title is Some(_) {
@@ -374,7 +445,7 @@ fn is_task_code(token : String) -> Bool {
 ///|
 fn extract_tasks(lines : Array[String]) -> Array[@intent.TaskItem] {
   let out : Array[@intent.TaskItem] = []
-  for line in lines {
+  for line in visible_markdown_lines(lines) {
     let trimmed = line.trim().to_owned()
     let (completed, rest) : (Bool, String) = if trimmed.strip_prefix("- [x] ")
       is Some(r) {
