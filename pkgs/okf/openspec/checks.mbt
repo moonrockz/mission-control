@@ -33,10 +33,51 @@ fn all_requirements(model : SpecModel) -> Array[Requirement] {
 ///|
 /// The model of a spec document, when its capability is a valid name.
 fn model_of(
+  ctx : @okf.ValidationContext,
+  bundle : @okf.Bundle,
   doc : @okf.Document,
   dialects : ArrayView[&@ears.Dialect],
 ) -> SpecModel? {
-  capability_of(doc).map(cap => parse_spec(cap, doc.prose_lines(), dialects~))
+  capability_of(doc).map(cap => {
+    let (view, text) = view_and_text_of(ctx, bundle, doc, dialects)
+    SpecModel::of_view(view, text, capability=cap, dialects~)
+  })
+}
+
+///|
+fn standalone_view_and_text(
+  doc : @okf.Document,
+  dialects : ArrayView[&@ears.Dialect],
+) -> (@view.ResourceView, @text.DocumentText) {
+  let text = @text.document_text(doc.text())
+  let ws_path = @resource.WorkspacePath(doc.store_path().to_string()) catch {
+    _ =>
+      @resource.WorkspacePath("openspec/spec.md") catch {
+        _ => abort("fallback workspace path is invalid")
+      }
+  }
+  let subject = @view.Subject::Unbound(
+    at=@resource.Location::InWorkspace(ws_path),
+  )
+  let classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
+  for c in openspec_classifiers(dialects~) {
+    classifiers.push((c, @view.FactOrigin::BuiltIn))
+  }
+  let view = (@okf.document_view(
+    doc,
+    subject~,
+    registry=@markdown.default_registry(),
+    classifiers=classifiers[:],
+  ) catch {
+    _ => {
+      let empty_outline = @view.Outline::empty_for(text)
+      let empty_view = @view.build_view(subject~, text~, outline=empty_outline) catch {
+        _ => abort("empty resource view failed")
+      }
+      @okf.DocumentViewOutcome(view=empty_view)
+    }
+  }).view()
+  (view, text)
 }
 
 ///|
@@ -49,40 +90,7 @@ fn view_and_text_of(
   let text = @text.document_text(doc.text())
   match ctx.view_of(bundle, doc) {
     Some(view) => (view, text)
-    None => {
-      let ws_path = @resource.WorkspacePath(doc.store_path().to_string()) catch {
-        _ =>
-          @resource.WorkspacePath("openspec/spec.md") catch {
-            _ => abort("fallback workspace path is invalid")
-          }
-      }
-      let subject = @view.Subject::Unbound(
-        at=@resource.Location::InWorkspace(ws_path),
-      )
-      let classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
-      for c in openspec_classifiers(dialects~) {
-        classifiers.push((c, @view.FactOrigin::BuiltIn))
-      }
-      let view = (@okf.document_view(
-        doc,
-        subject~,
-        registry=@markdown.default_registry(),
-        classifiers=classifiers[:],
-      ) catch {
-        _ => {
-          let empty_outline = @view.Outline::empty_for(text)
-          let empty_view = @view.build_view(
-            subject~,
-            text~,
-            outline=empty_outline,
-          ) catch {
-            _ => abort("empty resource view failed")
-          }
-          @okf.DocumentViewOutcome(view=empty_view)
-        }
-      }).view()
-      (view, text)
-    }
+    None => standalone_view_and_text(doc, dialects)
   }
 }
 
@@ -209,22 +217,67 @@ fn check_no_shall(
 }
 
 ///|
-fn check_scenario_headings(ctx : @okf.ValidationContext) -> Array[@okf.Issue] {
+fn first_line_of_part(part : @view.Part, text : @text.DocumentText) -> String {
+  match part.selector() {
+    TextSpan(range) => {
+      let raw = text.slice(range) catch { _ => "" }
+      raw.split("\n").next().map(v => v.to_owned()).unwrap_or("")
+    }
+    _ => ""
+  }
+}
+
+///|
+fn scenario_heading_violation(
+  part : @view.Part,
+  text : @text.DocumentText,
+) -> Bool {
+  match part.kind() {
+    Section(level~) =>
+      level != 4 &&
+      part.title().unwrap_or("").trim(chars=" \t").has_prefix("Scenario:")
+    Heading(level~) =>
+      if level == 4 {
+        false
+      } else {
+        let title = match part.title() {
+          Some(t) => t.trim(chars=" \t").to_owned()
+          None => {
+            let trimmed = first_line_of_part(part, text).trim(chars=" \t")
+            let mut i = 0
+            let n = trimmed.length()
+            while i < n && trimmed[i] == '#' {
+              i += 1
+            }
+            trimmed[i:].trim(chars=" \t").to_owned()
+          }
+        }
+        title.has_prefix("Scenario:")
+      }
+    ListItem =>
+      first_line_of_part(part, text).trim(chars=" \t").has_prefix("Scenario:")
+    Paragraph =>
+      first_line_of_part(part, text).trim(chars=" \t").has_prefix("**Scenario")
+    _ => false
+  }
+}
+
+///|
+fn check_scenario_headings(
+  ctx : @okf.ValidationContext,
+  dialects : ArrayView[&@ears.Dialect],
+) -> Array[@okf.Issue] {
   let out = []
   for pair in spec_docs(ctx) {
-    for line in pair.1.prose_lines() {
-      let t = line.1.trim(chars=" \t").to_owned()
-      let wrong = match heading(t) {
-        Some((level, text)) => level != 4 && text.has_prefix("Scenario:")
-        None => t.has_prefix("- Scenario:") || t.has_prefix("**Scenario")
-      }
-      if wrong {
+    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
+    for part in view.trusted_by(BuiltIn).outline().all_parts() {
+      if scenario_heading_violation(part, text) {
         out.push(
           @okf.Issue::at(
             pair.0,
             pair.1,
             "a scenario must use a `####` heading",
-            line=line.0,
+            line=part_start_line(text, part),
             hint="Write `#### Scenario: <name>`.",
           ),
         )
@@ -243,7 +296,7 @@ fn main_specs(
   let out : Map[CapabilityPath, SpecModel] = Map([])
   for pair in spec_docs(ctx) {
     if type_of(pair.1) is Some(Specification) {
-      match model_of(pair.1, dialects) {
+      match model_of(ctx, pair.0, pair.1, dialects) {
         Some(m) => out[m.capability] = m
         None => ()
       }
@@ -262,7 +315,7 @@ fn check_modified_unknown(
   for pair in spec_docs(ctx) {
     guard type_of(pair.1) is Some(SpecDelta) else { continue }
     guard !in_archived_change(pair.1) else { continue }
-    guard model_of(pair.1, dialects) is Some(m) else { continue }
+    guard model_of(ctx, pair.0, pair.1, dialects) is Some(m) else { continue }
     guard mains.get(m.capability) is Some(main) else { continue }
     for d in m.deltas {
       if d.op is (Modified | Removed) {
@@ -294,7 +347,7 @@ fn check_unknown_capability(
   for pair in spec_docs(ctx) {
     guard type_of(pair.1) is Some(SpecDelta) else { continue }
     guard !in_archived_change(pair.1) else { continue }
-    guard model_of(pair.1, dialects) is Some(m) else { continue }
+    guard model_of(ctx, pair.0, pair.1, dialects) is Some(m) else { continue }
     if !mains.contains(m.capability) &&
       m.deltas.iter().any(d => !(d.op is Added)) {
       out.push(
@@ -316,7 +369,7 @@ fn check_incomplete_renames(
 ) -> Array[@okf.Issue] {
   let out = []
   for pair in spec_docs(ctx) {
-    guard model_of(pair.1, dialects) is Some(m) else { continue }
+    guard model_of(ctx, pair.0, pair.1, dialects) is Some(m) else { continue }
     for d in m.deltas {
       for r in d.incomplete_renames {
         let issue = match r {
@@ -394,7 +447,9 @@ fn check_invalid_names(
     }
   }
   for pair in spec_docs(ctx) {
-    guard model_of(pair.1, dialects) is Some(model) else { continue }
+    guard model_of(ctx, pair.0, pair.1, dialects) is Some(model) else {
+      continue
+    }
     for line in model.unnamed_requirements {
       out.push(
         @okf.Issue::at(
@@ -458,7 +513,9 @@ pub fn openspec_checks(
       ctx => check_no_shall(ctx, dialects),
       weight="12",
     ).with_scored_parts(req_parts),
-    rule("openspec-scenario-heading", check_scenario_headings),
+    rule("openspec-scenario-heading", ctx => {
+      check_scenario_headings(ctx, dialects)
+    }),
     rule("openspec-modified-unknown", ctx => {
       check_modified_unknown(ctx, dialects)
     }),
@@ -546,20 +603,16 @@ fn select_active_tasks(
 }
 
 ///|
-fn has_prose_paragraph(lines : ArrayView[(Int32, String)]) -> Bool {
-  for pair in lines {
-    let trimmed = pair.1.trim().to_owned()
-    if trimmed.is_empty() {
-      continue
+fn has_prose_paragraph_in_parts(parts : ReadOnlyArray[@view.Part]) -> Bool {
+  for part in parts {
+    match part.kind() {
+      Paragraph => return true
+      Section(..) =>
+        if has_prose_paragraph_in_parts(part.parts()) {
+          return true
+        }
+      _ => ()
     }
-    if trimmed.has_prefix("#") ||
-      trimmed.has_prefix("- ") ||
-      trimmed.has_prefix("* ") ||
-      trimmed.has_prefix(">") ||
-      trimmed.has_prefix("|") {
-      continue
-    }
-    return true
   }
   false
 }
@@ -584,10 +637,14 @@ fn check_document_too_short(ctx : @okf.ValidationContext) -> Array[@okf.Issue] {
 }
 
 ///|
-fn check_document_no_summary(ctx : @okf.ValidationContext) -> Array[@okf.Issue] {
+fn check_document_no_summary(
+  ctx : @okf.ValidationContext,
+  dialects : ArrayView[&@ears.Dialect],
+) -> Array[@okf.Issue] {
   let out : Array[@okf.Issue] = []
   for pair in active_openspec_docs(ctx) {
-    if !has_prose_paragraph(pair.1.prose_lines()[:]) {
+    let (view, _) = view_and_text_of(ctx, pair.0, pair.1, dialects)
+    if !has_prose_paragraph_in_parts(view.trusted_by(BuiltIn).outline().parts()) {
       out.push(
         @okf.Issue::at(
           pair.0,
@@ -641,11 +698,15 @@ fn check_spec_no_requirements(
 }
 
 ///|
-fn check_tasks_no_items(ctx : @okf.ValidationContext) -> Array[@okf.Issue] {
+fn check_tasks_no_items(
+  ctx : @okf.ValidationContext,
+  dialects : ArrayView[&@ears.Dialect],
+) -> Array[@okf.Issue] {
   let out : Array[@okf.Issue] = []
   for pair in active_openspec_docs(ctx) {
     guard type_of(pair.1) is Some(TaskList) else { continue }
-    let groups = parse_tasks(pair.1.prose_lines()[:])
+    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
+    let groups = task_groups_of_view(view, text)
     if groups.iter().all(g => g.tasks.is_empty()) {
       out.push(
         @okf.Issue::at(
@@ -676,7 +737,7 @@ pub fn openspec_quality(
     ).with_scored_parts(select_active_openspec_doc),
     rule(
       "openspec-document-no-summary",
-      check_document_no_summary,
+      ctx => check_document_no_summary(ctx, dialects),
       severity=Warning,
       weight="8",
     ).with_scored_parts(select_active_openspec_doc),
@@ -688,7 +749,7 @@ pub fn openspec_quality(
     ).with_scored_parts(select_active_spec_delta),
     rule(
       "openspec-tasks-no-items",
-      check_tasks_no_items,
+      ctx => check_tasks_no_items(ctx, dialects),
       severity=Warning,
       weight="20",
     ).with_scored_parts(select_active_tasks),

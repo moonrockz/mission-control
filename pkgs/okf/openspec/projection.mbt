@@ -102,6 +102,40 @@ fn resolve_capability(
 }
 
 ///|
+fn code_block_line_ranges(
+  text : @text.DocumentText,
+  part : @view.Part,
+) -> Array[(Int32, Int32)] {
+  let out : Array[(Int32, Int32)] = []
+  for cb in collect_descendants(part, p => p.kind() is CodeBlock) {
+    if cb.selector() is TextSpan(r) && r.end() > r.start() {
+      let start_line = match
+        (Some(text.line_column_of(r.start()).line + 1) catch { _ => None }) {
+        Some(l) => l
+        None => continue
+      }
+      let end_line = match
+        (Some(text.line_column_of(r.end() - 1).line + 1) catch { _ => None }) {
+        Some(l) => l
+        None => start_line
+      }
+      out.push((start_line, end_line))
+    }
+  }
+  out
+}
+
+///|
+fn line_in_ranges(line : Int32, ranges : ArrayView[(Int32, Int32)]) -> Bool {
+  for r in ranges {
+    if line >= r.0 && line <= r.1 {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// Collects all descendants of `part` in document order that satisfy `pred`.
 fn collect_descendants(
   part : @view.Part,
@@ -288,12 +322,16 @@ pub fn SpecModel::of_view(
       unnamed.push(req_line)
       continue
     }
+    let cb_ranges = code_block_line_ranges(text, part)
     let raw_lines : Array[(Int32, String)] = match
       requirement_text_range(text, part, is_scenario) {
       Some(body_range) => {
         let u_start = text.utf16_offset(body_range.start()) catch { _ => 0 }
         let u_end = text.utf16_offset(body_range.end()) catch { _ => 0 }
         slice_numbered_lines(text, u_start, u_end)
+        .iter()
+        .filter(pair => !line_in_ranges(pair.0, cb_ranges[:]))
+        .collect()
       }
       None => []
     }

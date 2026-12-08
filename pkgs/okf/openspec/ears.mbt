@@ -145,28 +145,25 @@ fn check_not_ears(
       )
     }
   }
-  // Native Requirement concepts: the text is the body of the concept.
+  // Native Requirement concepts: project the requirement from the view.
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
     guard type_of(doc) is Some(RequirementConcept) else { continue }
-    guard capability_of(doc) is Some(cap) else { continue }
+    guard capability_of(doc) is Some(_) else { continue }
     guard requirement_of(doc, "requirement") is Some(name) else { continue }
     guard doc.metadata().line_of("requirement") is Some(line) else { continue }
-    let model = parse_spec(
-      cap,
-      [(line, "### Requirement: " + name.to_string())] + doc.prose_lines(),
-      dialects~,
-    )
-    for r in model.requirements {
-      report(bundle, doc, r)
-    }
+    let (view, text) = view_and_text_of(ctx, bundle, doc, dialects)
+    let r = native_requirement_of_view(view, text, name~, line~, dialects~)
+    report(bundle, doc, r)
   }
   for pair in spec_docs(ctx) {
     // An archived change is history, so its text is not checked.
     let archived = pair.1.metadata().text("state").bind(ChangeState::parse)
       is Some(Archived)
     guard !archived else { continue }
-    guard model_of(pair.1, dialects) is Some(model) else { continue }
+    guard model_of(ctx, pair.0, pair.1, dialects) is Some(model) else {
+      continue
+    }
     for r in all_requirements(model) {
       report(pair.0, pair.1, r)
     }
