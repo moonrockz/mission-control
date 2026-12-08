@@ -27,6 +27,26 @@ Out of scope:
 - A change to `kb rules list` and `kb rules show`.
 - A new perspective. The owner decided on 2026-12-07 that `Rules` is a view of `Knowledge`.
 
+## Mockups
+
+The owner selected this layout on 2026-12-07 from three mockups. The screenshots use sample data: some rule names, pack paths, counts and findings are invented. Where a screenshot and a requirement do not agree, the requirement is correct. The mockups do not show the narrow main area.
+
+A rule pack of the policy root is selected. The header of the pack shows its check, its tests and its digest. The `Rule` tab shows the rule `requirement-scenario-limit`, with the weight that the configuration changed.
+
+![The Rules view with the pack rules/decisions.yaml and the rule requirement-scenario-limit selected](mockups/1-policy-and-rule.png)
+
+`All rules` is selected. The rules are in groups by policy, and the chips filter them. The rule `openspec-requirement-no-shall` has a refused replacement, and the detail tells why the two rules run.
+
+![The Rules view with All rules selected and the rule openspec-requirement-no-shall in the detail](mockups/2-all-rules.png)
+
+The `Layers` tab shows what each layer did to the rule `decision-needs-owner`: the pack defines it, the policy root marks it as overridable, and the bundle `design` replaces it.
+
+![The Layers tab of the rule decision-needs-owner](mockups/3-layers.png)
+
+The `Findings` tab shows the findings of a rule of a standalone Rego policy now, with the document and the points of each finding.
+
+![The Findings tab of the rule review-open-question](mockups/4-findings.png)
+
 ## Capabilities
 
 ### New Capabilities
