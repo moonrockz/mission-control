@@ -5,4 +5,5 @@ import {
   "moonrockz/resource",
   "moonrockz/resource/store",
   "moonrockz/resource/text",
+  "moonrockz/resource/view",
 } for "wbtest"

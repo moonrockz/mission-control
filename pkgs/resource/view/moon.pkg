@@ -1,2 +1,11 @@
-// Package dependencies (moonrockz/resource, moonrockz/resource/text, moonrockz/rdf)
-// are added as types are introduced in Group 2 so --deny-warn stays clean.
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonrockz/rdf",
+  "moonrockz/resource",
+  "moonrockz/resource/text",
+}
+
+import {
+  "moonrockz/expect",
+} for "test"
