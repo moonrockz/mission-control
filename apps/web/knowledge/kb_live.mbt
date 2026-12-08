@@ -1327,12 +1327,8 @@ fn live_kb_ready_workbench(
               let sections = @ui.section_cards_from_view(pair.text, pair.view)
               let rendered_lines = ReadOnlyArray::from_array(pair.text.lines())
               let nodes : Array[@html.Html] = []
-              if !pair.problems.is_empty() {
-                nodes.push(
-                  @ui.render_view_notice(
-                    @state.StructuredNotice::InputProblems(pair.problems).message(),
-                  ),
-                )
+              if pair.input_notice() is Some(notice) {
+                nodes.push(@ui.render_view_notice(notice.message()))
               }
               if sections.is_empty() {
                 nodes.push(

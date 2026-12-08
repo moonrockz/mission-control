@@ -2,6 +2,35 @@
 // transitions for `read_resource_view` (UI-2, UI-4, UI-5).
 
 ///|
+/// One input that classification could not use (such as an invalid lexicon or
+/// unreadable binding log) alongside an otherwise valid outline.
+#derive(Eq, Debug)
+pub struct SkippedInput {
+  path : String
+  reason : String
+}
+
+///|
+pub extend SkippedInput with Eq::{equal, not_equal}
+
+///|
+pub extend SkippedInput with @debug.Debug::{to_repr}
+
+///|
+/// Error raised when a decoded `ResourceViewReply` violates a domain rule of
+/// `moonrockz/resource/view`.
+#derive(Eq, Debug)
+pub(all) suberror WireViewError {
+  InvalidWireView(String)
+}
+
+///|
+pub extend WireViewError with Eq::{equal, not_equal}
+
+///|
+pub extend WireViewError with @debug.Debug::{to_repr}
+
+///|
 /// One validated `(text, view)` pair whose fingerprints are equal, together
 /// with any `InputNotUsed` problems reported alongside the view.
 #derive(Eq, Debug)
@@ -9,7 +38,22 @@ pub struct ViewPair {
   key : CommentDocKey
   text : @text.DocumentText
   view : @view.ResourceView
-  problems : ReadOnlyArray[@app.WireViewProblem]
+  problems : ReadOnlyArray[SkippedInput]
+}
+
+///|
+/// Returns the non-empty `InputProblems` notice for this pair, if any inputs
+/// were skipped.
+pub fn ViewPair::input_notice(self : ViewPair) -> StructuredNotice? {
+  if self.problems.is_empty() {
+    None
+  } else {
+    let rest : Array[SkippedInput] = []
+    for i in 1..<self.problems.length() {
+      rest.push(self.problems[i])
+    }
+    Some(InputProblems(self.problems[0], ReadOnlyArray::from_array(rest[:])))
+  }
 }
 
 ///|
@@ -47,7 +91,7 @@ pub(all) enum StructuredNotice {
   /// The reply broke a domain rule of `moonrockz/resource/view`.
   ClassificationUnavailable(String)
   /// The view has an outline and one or more `InputNotUsed` problems.
-  InputProblems(ReadOnlyArray[@app.WireViewProblem])
+  InputProblems(SkippedInput, ReadOnlyArray[SkippedInput])
 }
 
 ///|
@@ -65,13 +109,10 @@ pub fn StructuredNotice::message(self : StructuredNotice) -> String {
     ReloadRequired(_) => "Classification is not available. Load the page again."
     ClassificationUnavailable(_) =>
       "Classification is not available for this document."
-    InputProblems(problems) => {
-      let parts : Array[String] = []
-      for p in problems {
-        match p {
-          InputNotUsed(path~, reason~) => parts.push("\{path}: \{reason}")
-          NoOutline(reason~) => parts.push(reason)
-        }
+    InputProblems(first, rest) => {
+      let parts : Array[String] = ["\{first.path}: \{first.reason}"]
+      for p in rest {
+        parts.push("\{p.path}: \{p.reason}")
       }
       "Some classification inputs were not used: " + parts.join("; ")
     }
@@ -106,6 +147,11 @@ pub struct ResourceViewsState {
   active_pair : ViewPair?
   notice : (CommentDocKey, StructuredNotice)?
   retried_key : CommentDocKey?
+  priv reconciled_source : (
+    CommentDocKey,
+    @text.DocumentText,
+    @app.ResourceViewReply,
+  )?
 }
 
 ///|
@@ -116,7 +162,13 @@ pub extend ResourceViewsState with @debug.Debug::{to_repr}
 
 ///|
 fn ResourceViewsState::initial() -> ResourceViewsState {
-  { loads: [], active_pair: None, notice: None, retried_key: None, }
+  {
+    loads: [],
+    active_pair: None,
+    notice: None,
+    retried_key: None,
+    reconciled_source: None,
+  }
 }
 
 ///|
@@ -191,40 +243,33 @@ pub fn Model::resource_view_load(
 pub fn view_from_wire(
   reply : @app.ResourceViewReply,
   text_length : Int32,
-) -> Result[@view.ResourceView, String] {
+) -> @view.ResourceView raise WireViewError {
   let loc_of = (wl : @app.WireLocation) => {
     match wl {
-      InWorkspace(path~) =>
-        try @resource.WorkspacePath(path) catch {
-          e => Err(@debug.to_string(e))
-        } noraise {
-          wp => Ok(@resource.Location::InWorkspace(wp))
+      InWorkspace(path~) => {
+        let wp = @resource.WorkspacePath(path) catch {
+          e => raise InvalidWireView(@debug.to_string(e))
         }
+        @resource.Location::InWorkspace(wp)
+      }
     }
   }
   let subject : @view.Subject = match reply.subject {
     Bound(id~, at~) => {
       let rid = @resource.ResourceId(id.to_string()) catch {
-        e => return Err(@debug.to_string(e))
+        e => raise InvalidWireView(@debug.to_string(e))
       }
-      match loc_of(at) {
-        Ok(loc) => Bound(id=rid, at=loc)
-        Err(e) => return Err(e)
-      }
+      Bound(id=rid, at=loc_of(at))
     }
-    Unbound(at~) =>
-      match loc_of(at) {
-        Ok(loc) => Unbound(at=loc)
-        Err(e) => return Err(e)
-      }
+    Unbound(at~) => Unbound(at=loc_of(at))
   }
   let fingerprint = @text.Fingerprint(reply.fingerprint) catch {
-    e => return Err(@debug.to_string(e))
+    e => raise InvalidWireView(@debug.to_string(e))
   }
   let flat_parts : Array[@view.FlatPart] = []
   for wp in reply.parts {
     let key = @view.PartKey(wp.key) catch {
-      e => return Err(@debug.to_string(e))
+      e => raise InvalidWireView(@debug.to_string(e))
     }
     let kind : @view.PartKind = match wp.kind {
       Section(level~) => Section(level~)
@@ -240,13 +285,13 @@ pub fn view_from_wire(
     let selector : @view.Selector = match wp.selector {
       TextSpan(start~, end~) => {
         let r = @text.TextRange(start~, end~) catch {
-          e => return Err(@debug.to_string(e))
+          e => raise InvalidWireView(@debug.to_string(e))
         }
         TextSpan(r)
       }
       Scheme(scheme~, value~) => {
         let sc = @view.SelectorScheme(scheme) catch {
-          e => return Err(@debug.to_string(e))
+          e => raise InvalidWireView(@debug.to_string(e))
         }
         Scheme(sc, value)
       }
@@ -254,7 +299,7 @@ pub fn view_from_wire(
     flat_parts.push(@view.FlatPart(key~, kind~, title?=wp.title, selector~))
   }
   let outline = @view.Outline::from_flat(text_length~, flat_parts=flat_parts[:]) catch {
-    e => return Err(@debug.to_string(e))
+    e => raise InvalidWireView(@debug.to_string(e))
   }
   let mut classification = @view.Classification::empty(
     subject~,
@@ -262,26 +307,37 @@ pub fn view_from_wire(
     outline=outline.digest(),
   )
   for wf in reply.facts {
+    if wf.origins.is_empty() {
+      raise InvalidWireView("fact must have at least one origin")
+    }
+    if !(wf.target is Whole) && !wf.asserted.is_empty() {
+      raise InvalidWireView("asserted origins are only allowed on Whole facts")
+    }
+    for ao in wf.asserted {
+      if !wf.origins.contains(ao) {
+        raise InvalidWireView("asserted origin must also appear in origins")
+      }
+    }
     let target : @view.Target = match wf.target {
       Whole => Whole
       Part(key~) => {
         let pk = @view.PartKey(key) catch {
-          e => return Err(@debug.to_string(e))
+          e => raise InvalidWireView(@debug.to_string(e))
         }
         @view.Target::Part(pk)
       }
       Within(key~, start~, end~) => {
         let pk = @view.PartKey(key) catch {
-          e => return Err(@debug.to_string(e))
+          e => raise InvalidWireView(@debug.to_string(e))
         }
         let r = @text.TextRange(start~, end~) catch {
-          e => return Err(@debug.to_string(e))
+          e => raise InvalidWireView(@debug.to_string(e))
         }
         Within(pk, r)
       }
     }
     let fk = @view.FactKey(wf.key) catch {
-      e => return Err(@debug.to_string(e))
+      e => raise InvalidWireView(@debug.to_string(e))
     }
     let fact = @view.Fact(target~, key=fk, value=wf.value)
     for wo in wf.origins {
@@ -291,7 +347,7 @@ pub fn view_from_wire(
         PolicyRoot => PolicyRoot
         BundleLayer(label~) => {
           let l = @view.LayerLabel(label) catch {
-            e => return Err(@debug.to_string(e))
+            e => raise InvalidWireView(@debug.to_string(e))
           }
           BundleLayer(l)
         }
@@ -305,12 +361,8 @@ pub fn view_from_wire(
       )
     }
   }
-  try
-    @view.ResourceView(subject~, fingerprint~, outline~, classification~)
-  catch {
-    e => Err(@debug.to_string(e))
-  } noraise {
-    v => Ok(v)
+  @view.ResourceView(subject~, fingerprint~, outline~, classification~) catch {
+    e => raise InvalidWireView(@debug.to_string(e))
   }
 }
 
@@ -323,7 +375,10 @@ fn Model::reconcile_open_resource_view(self : Model) -> Model {
   let rv = self.resource_views
   guard self.open_comment_document() is Some(WorkspaceDocument(key)) else {
     // Switched away from a workspace document (or to a mounted document).
-    if rv.active_pair is None && rv.notice is None && rv.retried_key is None {
+    if rv.active_pair is None &&
+      rv.notice is None &&
+      rv.retried_key is None &&
+      rv.reconciled_source is None {
       return self
     }
     return {
@@ -333,6 +388,7 @@ fn Model::reconcile_open_resource_view(self : Model) -> Model {
         active_pair: None,
         notice: None,
         retried_key: None,
+        reconciled_source: None,
       },
     }
   }
@@ -351,12 +407,24 @@ fn Model::reconcile_open_resource_view(self : Model) -> Model {
       Some(k) if k == key => Some(k)
       _ => None
     },
+    reconciled_source: match rv.reconciled_source {
+      Some((k, t, r)) if k == key => Some((k, t, r))
+      _ => None
+    },
   }
   let was_paired = rv.active_pair is Some(_)
-  let drop_pair_with_notice = (notice : StructuredNotice) => {
+  let drop_pair_with_notice = (
+    notice : StructuredNotice,
+    source : (CommentDocKey, @text.DocumentText, @app.ResourceViewReply)?,
+  ) => {
     let next = {
       ..self,
-      resource_views: { ..rv, active_pair: None, notice: Some((key, notice)), },
+      resource_views: {
+        ..rv,
+        active_pair: None,
+        notice: Some((key, notice)),
+        reconciled_source: source,
+      },
     }
     if was_paired {
       next.with_composer_closed()
@@ -369,24 +437,34 @@ fn Model::reconcile_open_resource_view(self : Model) -> Model {
   // Refusals and decode failures drop any pair immediately.
   match text_load {
     Some(TextRefused(reason)) =>
-      return drop_pair_with_notice(ViewUnavailable(reason))
+      return drop_pair_with_notice(ViewUnavailable(reason), None)
     _ => ()
   }
   match view_load {
     Some(ViewRefused(reason)) =>
-      return drop_pair_with_notice(ViewUnavailable(reason))
+      return drop_pair_with_notice(ViewUnavailable(reason), None)
     Some(ViewDecodeFailed(reason)) =>
-      return drop_pair_with_notice(ReloadRequired(reason))
+      return drop_pair_with_notice(ReloadRequired(reason), None)
     Some(ViewReply(reply)) => {
       // Check for NoOutline before pairing (NoOutline always drops the pair).
       for p in reply.problems {
         if p is NoOutline(reason~) {
-          return drop_pair_with_notice(OutlineUnavailable(reason))
+          return drop_pair_with_notice(OutlineUnavailable(reason), None)
         }
       }
       // Only convert to ResourceView once we have text of the same fingerprint.
       match text_load {
         Some(TextReady(text)) => {
+          // Short-circuit if this exact `(key, text, reply)` snapshot was
+          // already reconciled so unrelated UI messages do not re-hash or
+          // rebuild the RDF graph on every keystroke.
+          if rv.reconciled_source is Some((rk, rt, rr)) &&
+            rk == key &&
+            rt == text &&
+            rr == reply {
+            return { ..self, resource_views: rv, }
+          }
+          let src = Some((key, text, reply))
           let text_fp = @text.fingerprint(text)
           if reply.fingerprint != text_fp.as_str() {
             // Fingerprint mismatch: show nothing from this reply and retry
@@ -396,48 +474,52 @@ fn Model::reconcile_open_resource_view(self : Model) -> Model {
               let next_rv = {
                 ..rv.without_loads((k, _) => k == key),
                 retried_key: Some(key),
+                reconciled_source: None,
               }
               return { ..self, comments, resource_views: next_rv, }
             } else {
-              return { ..self, resource_views: rv, }
+              return {
+                ..self,
+                resource_views: { ..rv, reconciled_source: src, },
+              }
             }
           }
-          match view_from_wire(reply, text.length()) {
-            Err(err) =>
-              return drop_pair_with_notice(ClassificationUnavailable(err))
-            Ok(view) => {
-              if !view.is_current(text_fp) {
-                return drop_pair_with_notice(
-                  ClassificationUnavailable("fingerprint mismatch"),
-                )
-              }
-              let input_problems : Array[@app.WireViewProblem] = []
-              for p in reply.problems {
-                if p is InputNotUsed(..) {
-                  input_problems.push(p)
-                }
-              }
-              let pair : ViewPair = {
-                key,
-                text,
-                view,
-                problems: ReadOnlyArray::from_array(input_problems[:]),
-              }
-              let next = {
-                ..self,
-                resource_views: {
-                  ..rv,
-                  active_pair: Some(pair),
-                  notice: None,
-                  retried_key: None,
-                },
-              }
-              if !was_paired {
-                next.with_composer_closed()
-              } else {
-                next
-              }
+          let view = view_from_wire(reply, text.length()) catch {
+            InvalidWireView(err) =>
+              return drop_pair_with_notice(ClassificationUnavailable(err), src)
+          }
+          if !view.is_current(text_fp) {
+            return drop_pair_with_notice(
+              ClassificationUnavailable("fingerprint mismatch"),
+              src,
+            )
+          }
+          let input_problems : Array[SkippedInput] = []
+          for p in reply.problems {
+            if p is InputNotUsed(path~, reason~) {
+              input_problems.push({ path, reason, })
             }
+          }
+          let pair : ViewPair = {
+            key,
+            text,
+            view,
+            problems: ReadOnlyArray::from_array(input_problems[:]),
+          }
+          let next = {
+            ..self,
+            resource_views: {
+              ..rv,
+              active_pair: Some(pair),
+              notice: None,
+              retried_key: None,
+              reconciled_source: src,
+            },
+          }
+          if !was_paired {
+            next.with_composer_closed()
+          } else {
+            next
           }
         }
         _ => return { ..self, resource_views: rv, }

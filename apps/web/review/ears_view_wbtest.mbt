@@ -953,6 +953,136 @@ test "extract_view_requirements matches expected requirement and scenario names 
   )
   let reqs3 = extract_view_requirements(d3, v3)
   assert_eq(reqs3.map(r => (r.name, r.delta_op)), [("Alpha", Some("ADDED"))])
+
+  // 4. level-one-heading ends an earlier ADDED Requirements delta section,
+  // and heading-in-list-item / underlined-heading produce no false Requirement cards.
+  let c4 = "# Spec\n\n## ADDED Requirements\n\n### Requirement: First\n- ### Requirement: InList\n\n# Appendix\n\n### Requirement: OutsideDelta\nThe system SHALL log.\n"
+  let d4 = @text.document_text(c4)
+  let fp4 = @text.fingerprint(d4)
+  let d4_add = c4.find("## ADDED").unwrap()
+  let d4_first = c4.find("### Requirement: First").unwrap()
+  let d4_list = c4.find("- ### Requirement: InList").unwrap()
+  let d4_app = c4.find("# Appendix").unwrap()
+  let d4_out = c4.find("### Requirement: OutsideDelta").unwrap()
+  let o4 = @view.Outline::from_drafts(text_length=d4.length(), drafts=[
+    @view.PartDraft(
+      kind=Section(level=1),
+      title="Spec",
+      selector=TextSpan(@text.TextRange(start=0, end=d4_app)),
+      parts=[
+        @view.PartDraft(
+          kind=Section(level=2),
+          title="ADDED Requirements",
+          selector=TextSpan(@text.TextRange(start=d4_add, end=d4_app)),
+          parts=[
+            @view.PartDraft(
+              kind=Section(level=3),
+              title="Requirement: First",
+              selector=TextSpan(@text.TextRange(start=d4_first, end=d4_app)),
+              parts=[
+                @view.PartDraft(
+                  kind=List,
+                  selector=TextSpan(@text.TextRange(start=d4_list, end=d4_app)),
+                  parts=[
+                    @view.PartDraft(
+                      kind=ListItem,
+                      selector=TextSpan(
+                        @text.TextRange(start=d4_list + 2, end=d4_app),
+                      ),
+                      parts=[
+                        @view.PartDraft(
+                          kind=Heading(level=3),
+                          selector=TextSpan(
+                            @text.TextRange(start=d4_list + 2, end=d4_app),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+    @view.PartDraft(
+      kind=Section(level=1),
+      title="Appendix",
+      selector=TextSpan(@text.TextRange(start=d4_app, end=d4.length())),
+      parts=[
+        @view.PartDraft(
+          kind=Section(level=3),
+          title="Requirement: OutsideDelta",
+          selector=TextSpan(@text.TextRange(start=d4_out, end=d4.length())),
+        ),
+      ],
+    ),
+  ])
+  let cls4 = @view.Classification::empty(
+      subject~,
+      fingerprint=fp4,
+      outline=o4.digest(),
+    )
+    .with_fact(
+      @view.Fact(
+        target=@view.Target::Part(@view.PartKey("0.0")),
+        key=type_key,
+        value="Delta Section",
+      ),
+      BuiltIn,
+    )
+    .with_fact(
+      @view.Fact(
+        target=@view.Target::Part(@view.PartKey("0.0")),
+        key=op_key,
+        value="ADDED",
+      ),
+      BuiltIn,
+    )
+    .with_fact(
+      @view.Fact(
+        target=@view.Target::Part(@view.PartKey("0.0.0")),
+        key=type_key,
+        value="Requirement",
+      ),
+      BuiltIn,
+    )
+    .with_fact(
+      @view.Fact(
+        target=@view.Target::Part(@view.PartKey("0.0.0")),
+        key=name_key,
+        value="First",
+      ),
+      BuiltIn,
+    )
+    .with_fact(
+      @view.Fact(
+        target=@view.Target::Part(@view.PartKey("1.0")),
+        key=type_key,
+        value="Requirement",
+      ),
+      BuiltIn,
+    )
+    .with_fact(
+      @view.Fact(
+        target=@view.Target::Part(@view.PartKey("1.0")),
+        key=name_key,
+        value="OutsideDelta",
+      ),
+      BuiltIn,
+    )
+  let v4 = @view.ResourceView(
+    subject~,
+    fingerprint=fp4,
+    outline=o4,
+    classification=cls4,
+  )
+  let reqs4 = extract_view_requirements(d4, v4)
+  assert_eq(reqs4.map(r => (r.name, r.delta_op)), [
+    ("First", Some("ADDED")),
+    ("OutsideDelta", None),
+  ])
 }
 
 ///|

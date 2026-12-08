@@ -160,8 +160,6 @@ pub fn extract_view_requirements(
   let name_key = review_fact_key("name")
   let op_key = review_fact_key("operation")
   let pattern_key = review_fact_key("ears-pattern")
-  let kw_key = review_fact_key("keyword")
-  let clause_role_key = review_fact_key("clause-role")
   let out : Array[ViewRequirement] = []
   for part in trusted.outline().all_parts() {
     let target = @view.Target::Part(part.key())
@@ -180,44 +178,55 @@ pub fn extract_view_requirements(
       }
     }
     let pattern = trusted.value_of(target, pattern_key)
-    let scen_parts = collect_descendant_parts(part, p => {
-      trusted.has_fact(Part(p.key()), type_key, "Scenario")
-    })
-    let scenarios : Array[ViewScenario] = []
-    for sp in scen_parts {
-      let s_name = trusted.value_of(Part(sp.key()), name_key).unwrap_or("")
-      let clause_parts = collect_descendant_parts(sp, p => {
-        trusted.has_fact(Part(p.key()), type_key, "Clause")
-      })
-      let clauses : Array[(String, String)] = []
-      for cp in clause_parts {
-        let kw = trusted
-          .value_of(Part(cp.key()), kw_key)
-          .unwrap_or("")
-          .to_upper()
-        let mut clause_text = ""
-        for entry in trusted.ranges_in(cp.key(), clause_role_key) {
-          if entry.1 == "text" {
-            clause_text = text.slice(entry.0) catch { _ => "" }
-            break
-          }
-        }
-        clauses.push((kw, clause_text))
-      }
-      scenarios.push({
-        name: s_name,
-        clauses: ReadOnlyArray::from_array(clauses[:]),
-      })
-    }
+    let scenarios = extract_part_scenarios(text, trusted, part)
     out.push({
       part_key: part.key(),
       name: req_name,
       delta_op,
       pattern,
-      scenarios: ReadOnlyArray::from_array(scenarios[:]),
+      scenarios,
     })
   }
   ReadOnlyArray::from_array(out[:])
+}
+
+///|
+fn extract_part_scenarios(
+  text : @text.DocumentText,
+  trusted : @view.ResourceView,
+  req_part : @view.Part,
+) -> ReadOnlyArray[ViewScenario] {
+  let type_key = @view.FactKey::type_key()
+  let name_key = review_fact_key("name")
+  let kw_key = review_fact_key("keyword")
+  let clause_role_key = review_fact_key("clause-role")
+  let scen_parts = collect_descendant_parts(req_part, p => {
+    trusted.has_fact(Part(p.key()), type_key, "Scenario")
+  })
+  let scenarios : Array[ViewScenario] = []
+  for sp in scen_parts {
+    let s_name = trusted.value_of(Part(sp.key()), name_key).unwrap_or("")
+    let clause_parts = collect_descendant_parts(sp, p => {
+      trusted.has_fact(Part(p.key()), type_key, "Clause")
+    })
+    let clauses : Array[(String, String)] = []
+    for cp in clause_parts {
+      let kw = trusted.value_of(Part(cp.key()), kw_key).unwrap_or("").to_upper()
+      let mut clause_text = ""
+      for entry in trusted.ranges_in(cp.key(), clause_role_key) {
+        if entry.1 == "text" {
+          clause_text = text.slice(entry.0) catch { _ => "" }
+          break
+        }
+      }
+      clauses.push((kw, clause_text))
+    }
+    scenarios.push({
+      name: s_name,
+      clauses: ReadOnlyArray::from_array(clauses[:]),
+    })
+  }
+  ReadOnlyArray::from_array(scenarios[:])
 }
 
 ///|
@@ -309,9 +318,6 @@ fn render_requirement_card_from_view(
   let pattern_key = review_fact_key("ears-pattern")
   let problem_key = review_fact_key("ears-problem")
   let role_key = review_fact_key("ears-role")
-  let name_key = review_fact_key("name")
-  let kw_key = review_fact_key("keyword")
-  let clause_role_key = review_fact_key("clause-role")
   let part_pattern = trusted
     .value_of(@view.Target::Part(part_key), pattern_key)
     .bind(ears_pattern_info_of_name)
@@ -349,47 +355,23 @@ fn render_requirement_card_from_view(
   // Collect sentence facts, role facts, and scenarios from the requirement part.
   let sentence_items : Array[(Int32, ViewSentenceFact)] = []
   let role_items : Array[(@text.TextRange, String)] = []
-  let scenarios : Array[ViewScenario] = []
-  if trusted.outline().part(part_key) is Some(req_part) {
-    for k in non_scenario_part_keys(req_part, trusted, type_key) {
-      for pair in trusted.ranges_in(k, pattern_key) {
-        sentence_items.push((pair.0.start(), ValidSentence(pair.0)))
-      }
-      for pair in trusted.ranges_in(k, problem_key) {
-        sentence_items.push((pair.0.start(), ProblemSentence(pair.0, pair.1)))
-      }
-      for pair in trusted.ranges_in(k, role_key) {
-        role_items.push(pair)
-      }
-    }
-    let scen_parts = collect_descendant_parts(req_part, p => {
-      trusted.has_fact(Part(p.key()), type_key, "Scenario")
-    })
-    for sp in scen_parts {
-      let s_name = trusted.value_of(Part(sp.key()), name_key).unwrap_or("")
-      let clause_parts = collect_descendant_parts(sp, p => {
-        trusted.has_fact(Part(p.key()), type_key, "Clause")
-      })
-      let clauses : Array[(String, String)] = []
-      for cp in clause_parts {
-        let kw = trusted
-          .value_of(Part(cp.key()), kw_key)
-          .unwrap_or("")
-          .to_upper()
-        let mut clause_text = ""
-        for entry in trusted.ranges_in(cp.key(), clause_role_key) {
-          if entry.1 == "text" {
-            clause_text = text.slice(entry.0) catch { _ => "" }
-            break
-          }
+  let scenarios : ReadOnlyArray[ViewScenario] = match
+    trusted.outline().part(part_key) {
+    Some(req_part) => {
+      for k in non_scenario_part_keys(req_part, trusted, type_key) {
+        for pair in trusted.ranges_in(k, pattern_key) {
+          sentence_items.push((pair.0.start(), ValidSentence(pair.0)))
         }
-        clauses.push((kw, clause_text))
+        for pair in trusted.ranges_in(k, problem_key) {
+          sentence_items.push((pair.0.start(), ProblemSentence(pair.0, pair.1)))
+        }
+        for pair in trusted.ranges_in(k, role_key) {
+          role_items.push(pair)
+        }
       }
-      scenarios.push({
-        name: s_name,
-        clauses: ReadOnlyArray::from_array(clauses[:]),
-      })
+      extract_part_scenarios(text, trusted, req_part)
     }
+    None => []
   }
   sentence_items.sort_by((a, b) => a.0.compare(b.0))
 
@@ -445,7 +427,7 @@ fn render_requirement_card_from_view(
           },
         ),
       ]),
-      @html.fragment(scenarios.map(render_view_scenario_card)),
+      @html.fragment(scenarios.iter().map(render_view_scenario_card).collect()),
     ])
   } else {
     @html.nothing
@@ -509,7 +491,7 @@ fn render_ears_pattern_breakdown_from_view(
     if trusted.has_fact(target, type_key, "Requirement") &&
       trusted.value_of(target, name_key) is Some(n) &&
       !n.trim().is_empty() {
-      match trusted.value_of(target, pattern_key) {
+      match trusted.value_of(target, pattern_key).map(String::to_lower) {
         Some("ubiquitous") => ubiquitous += 1
         Some("event-driven") => event_driven += 1
         Some("state-driven") => state_driven += 1
@@ -575,12 +557,8 @@ pub fn render_review_structured_from_pair(
   let rendered_lines = ReadOnlyArray::from_array(pair.text.lines())
   let card_comments = review_card_comments(model, emit)
   let nodes : Array[@html.Html] = []
-  if !pair.problems.is_empty() {
-    nodes.push(
-      @ui.render_view_notice(
-        @state.StructuredNotice::InputProblems(pair.problems).message(),
-      ),
-    )
+  if pair.input_notice() is Some(notice) {
+    nodes.push(@ui.render_view_notice(notice.message()))
   }
   let mut req_idx = 0
   let mut sec_idx = 0

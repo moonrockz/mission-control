@@ -67,21 +67,26 @@ pub struct MdSection {
 }
 
 ///|
+/// Returns the card identifier (`part-<key>` or `overview-<n>`) when this
+/// section was built from a resource view.
 pub fn MdSection::card_id(self : MdSection) -> String? {
   self.card_id
 }
 
 ///|
+/// Returns the zero-based source line of the section heading, if any.
 pub fn MdSection::title_line(self : MdSection) -> Int32? {
   self.title_line
 }
 
 ///|
+/// Returns the deduplicated type tags rendered on this section card.
 pub fn MdSection::tags(self : MdSection) -> ReadOnlyArray[String] {
   self.tags
 }
 
 ///|
+/// Returns the source line span of each rendered block inside this section.
 pub fn MdSection::block_spans(self : MdSection) -> ReadOnlyArray[MdLineSpan] {
   ReadOnlyArray::from_array(self.blocks.map(b => b.span))
 }
@@ -697,8 +702,8 @@ fn render_md_block(
 }
 
 ///|
-/// Renders parsed `MdSection` entries as structured semantic section cards,
-/// highlighting `Purpose` sections so spec goals stand out cleanly.
+/// Renders parsed `MdSection` entries as structured section cards, showing one
+/// tag badge for each entry of `sec.tags`.
 pub fn render_md_section_cards(
   sections : ReadOnlyArray[MdSection],
   copy_prefix : String,

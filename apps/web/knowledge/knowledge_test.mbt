@@ -1175,7 +1175,8 @@ test "KB Structured mode renders a spec delta as section cards with Delta Sectio
   // KB renders section cards with Delta Section tag, NOT Review requirement cards!
   assert_true(delta_canvas.contains("data-card=\"part-0.0\""))
   assert_true(delta_canvas.contains(">Delta Section<"))
-  assert_false(delta_canvas.contains("mc-req-card"))
+  assert_false(delta_canvas.contains("mc-spec-req"))
+  assert_false(delta_canvas.contains("data-card=\"part-0.0.0\""))
 
   // Mounted document: no add-comment button, no view notice.
   let (mounted_m, _) = @state.step(m, LiveKbDocOpened(mount_doc_id))

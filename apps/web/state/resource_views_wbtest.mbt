@@ -121,11 +121,10 @@ test "InputNotUsed keeps the pair and notice; NoOutline, refusal, decode failure
     fail("InputNotUsed must keep the Paired view")
   }
   assert_eq(pair.problems.length(), 1)
-  assert_true(
-    StructuredNotice::InputProblems(pair.problems)
-    .message()
-    .contains("openspec/ears.yaml"),
-  )
+  guard pair.input_notice() is Some(notice) else {
+    fail("expected input_notice for InputNotUsed")
+  }
+  assert_true(notice.message().contains("openspec/ears.yaml"))
 
   // Open composer and type draft; then receive NoOutline -> drops pair, closes composer, keeps draft!
   view.send(CommentActionTaken(CardComposerOpened("part-0.0")))
