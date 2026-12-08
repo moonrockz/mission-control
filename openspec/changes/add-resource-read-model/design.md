@@ -560,7 +560,7 @@ The test reads the real `openspec/` folder. It is in `tests/okf-openspec-accepta
 
 `read_resource_view` takes a workspace and a path. It reads the document with `command_document`, the function of `read_document_text`, so it has the same containment, spelling and size checks, the same text and the same fingerprint. Its message for a file over 2 MiB does not name comments. It writes nothing, so it also runs while a v0.9.0 `notes.jsonl` stops the commands that write.
 
-The subject comes from the read-only binding resolution that `list_workspace_comments` uses, so a document that moved keeps its identifier. The subject is `Bound` when the resolution gives a resource for the file, with the smallest identifier when the file has more than one, as a new comment selects it. It is `Unbound` when the file has none. When the server cannot read the binding log (the path-kind rules and the 16 MiB limit of `app/comments`), the subject is `Unbound` and the reply has a problem.
+The subject comes from the read-only binding resolution that `list_workspace_comments` uses, so a document that moved keeps its identifier. The subject is `Bound` when the resolution gives a resource for the file, with the smallest identifier when the file has more than one, as a new comment selects it. It is `Unbound` when the file has none. When the server cannot read the binding log (the path-kind rules and the 16 MiB limit of `app/comments`), the subject is `Unbound` and the reply has a problem that names the log. The view then has the full outline and each fact, and the UI keeps it (UI-5).
 
 #### A pure function makes the view
 
@@ -604,7 +604,20 @@ This change has no rule plan in the server. `score-resources-from-facts` adds th
 | Is not a valid lexicon | With the OpenSpec dialect only | A problem that names the file and the error |
 | Is valid | With the lexicon | No problem |
 
-The `openspec` profile already parses without a lexicon that is not valid, and reports it (Context). A reply with a problem makes the UI show the cards of UI-5 with a notice, as for a binding log that the server cannot read. Cost: one lexicon file that is not valid removes the tags and the requirement cards of each OpenSpec document until a user corrects the file (Open Questions).
+The `openspec` profile already parses without a lexicon that is not valid, and reports it (Context). The view without the lexicon has the full outline and each fact that the classifiers give with the OpenSpec dialect only. Only the EARS facts can be different: a sentence whose system is only in the lexicon, such as `Mission Control SHALL publish one version.`, has the fact `ears-problem: expected-system` and no role fact. The UI keeps this view and shows a notice that names the file (UI-5).
+
+#### The problems of a reply
+
+A problem of a reply has a kind (`ViewProblem`):
+
+| Kind | When | The reply |
+| --- | --- | --- |
+| `NoOutline`, with a reason | The structure provider returned an error, for example for frontmatter that is not valid | Has no outline: it has no part |
+| `InputNotUsed`, with the path of a file and a reason | The server did not use a file that the view needs: the project lexicon or the binding log | Has the outline and the facts that the server made without that file |
+
+`{"NoOutline":{"reason":"..."}}` and `{"InputNotUsed":{"path":"openspec/ears.yaml","reason":"..."}}` are the JSON forms. A reply has no outline only when it has a `NoOutline` problem. An outline without parts and with no such problem is a correct outline, for example of a document with only frontmatter (STR-2). The UI needs the kind, because it keeps a view that has an outline and a problem (UI-5). A later change that adds a problem to the reply, such as a problem of the rule plan, gives it a kind that is not `NoOutline`.
+
+The pure function gives the `NoOutline` problem, because the provider runs in it. The shell gives each `InputNotUsed` problem, because the shell reads the files.
 
 #### The reply
 
@@ -640,7 +653,7 @@ The server runs no classifier of a layer in this change, so each fact of a reply
 
 The server does not read the rule packs of the workspace, because it has no rule plan (Context). Cost: a tag from a pack of a team is not in the web UI after this change. `kb validate` uses those packs. The server gets the rule plan when a later change needs it for scores.
 
-When the provider returns an error, the reply has no part and one problem.
+When the provider returns an error, the reply has no part and one problem of the kind `NoOutline`.
 
 The command does not read a document of a mount outside the workspace tree: `command_document` refuses a path that leaves the workspace root (UI-5).
 
@@ -689,7 +702,7 @@ On `main`, the reply of `read_document_text` is the one text of a document that 
 - The lines that Structured mode draws are then the lines of a `read_document_text` reply. The condition of `app/comments` for marks (the rendered lines are equal to the lines of that text) is true with no change to `prose_marks_of`. In the Knowledge Base reader, the frontmatter offset of a pair is 0, because the UI draws lines of the full text, and the outline has no part for the frontmatter block.
 - When the two replies have different fingerprints, the UI draws nothing from that view and asks for the two again, one time. If they are different again, it waits for the next load of the workspace.
 - The UI drops the text at each new load of the workspace and after a refused write (Context). It then asks for the text and the view again, and it keeps the last pair on the screen until the new pair comes. Without this rule, each new load draws the cards of UI-5 for a moment, and a composer in a card loses its place. While the new text loads, the marks hide, as on `main`.
-- The pair goes when a different document opens, or when a reply is a refusal or has a problem (UI-5).
+- The pair goes when a different document opens, when a reply is a refusal, when the reply has no outline, or when the UI cannot decode the reply (UI-5). A reply that has an outline and a problem makes a pair, and the UI shows a notice that names the problem.
 - Preview and Source do not read the view.
 
 #### Load of a Structured document
@@ -732,7 +745,7 @@ The cards, in the order of the text:
 The first row has two results:
 
 - A section of level 2 with no line of text below its heading has no card, as on `main` (`split_md_sections`).
-- In Review, a section of level 2 that has only requirement cards has no section card. When it also has text in no requirement card, such as a paragraph before its first requirement or a `### Requirement:` heading with no name and the text below it, it has a section card with that text. The section card is before the requirement cards of the section. On `main`, Review does not show that text (Context). A reviewer must be able to read each line of a specification in Structured mode, so this change shows it.
+- In Review, a section of level 2 that has only requirement cards has no section card. When it also has text in no requirement card, such as a paragraph before its first requirement or a `### Requirement:` heading with no name and the text below it, it has a section card with that text. The section card is before the requirement cards of the section. On `main`, Review does not show that text (Context). A reviewer must be able to read each line of a specification in Structured mode, so this change shows it. The owner decided this on 2026-12-07.
 
 For a text with at most one heading of level 1 and no requirement card, these are the section cards that `split_md_sections` makes on `main`. A test compares the two for the fixtures.
 
@@ -752,16 +765,22 @@ A requirement part has a range. The UI can thus put a pin on the requirement car
 
 When the cards of a document change between the cards of a pair and the cards of UI-5, an open card composer closes and its draft stays, as for a change of the reading mode on `main` (`with_composer_closed`).
 
-### UI-5. A document without a view keeps the cards of `main`, without tags
+### UI-5. A document without a view keeps the cards of `main`, without tags, and a view with a problem stays
 
 | Case | What Structured mode shows |
 | --- | --- |
 | The first text and the first view of the document are not there yet | The section cards from the lines of the document payload, as on `main`, with no tag |
 | The server refuses one of the two commands, for example for a removed file | The same cards, and a notice with the message of the server |
-| The reply has a problem, for example for frontmatter that is not valid | The same cards, and a notice with the problem |
-| The document is from a mount outside the workspace tree | The same cards, with no notice. The UI sends no command |
+| The reply has no outline: it has a `NoOutline` problem, for example for frontmatter that is not valid | The same cards, and a notice with the problem |
+| The UI cannot decode the reply, or cannot make a view from it | The same cards, and a notice that the classification is not available |
+| The reply has an outline and a problem, for example for a lexicon file that is not valid or for a binding log that the server cannot read | The cards, the tags and the highlights of the view (UI-1), and a notice that names each problem |
+| The document is from a mount outside the workspace tree | The same cards as in the first row, with no notice. The UI sends no command |
 
-In these cases the marks follow the rule of `main`: the lines of the payload against the lines of the text. The owner confirmed these cases on 2026-12-07.
+In the cases without a view, the marks follow the rule of `main`: the lines of the payload against the lines of the text.
+
+The owner decided the cases of a reply with a problem on 2026-12-07: the UI keeps the view when the reply has a problem and an outline, and it drops the view only when the reply has no outline or when the UI cannot decode the reply. This decision replaces the state that the owner confirmed earlier on 2026-12-07, in which each reply with a problem made the UI drop the view. With that state, one lexicon file that is not valid removed the tags and the requirement cards of each OpenSpec document. The owner confirmed the other cases on 2026-12-07.
+
+With a lexicon file that is not valid, the UI thus shows each card, each tag and each requirement card of an OpenSpec document. The EARS badges and highlights come from the facts of the OpenSpec dialect only (SRV-1), and the notice names `openspec/ears.yaml` and the error.
 
 A document from a mount has no text command and no comments, and a subject is a file of the workspace tree (Context, VIEW-2). A view of it needs a location for a file of a mount and a read command for that file, which is a change to a security boundary. This change does not add them. Cost: a section `Purpose` of a mounted document has the tag `PURPOSE` on `main` and no tag after this change. The owner decided on 2026-12-07 that a view of a mounted document is a later change. The issue `moonbase-4in` tracks it, with the score and the comments of a mounted document.
 
@@ -775,8 +794,8 @@ In Review, a specification without a view shows its requirements as Markdown tex
 - `tests/okf-acceptance`: the pack `team-runbooks` of the `okf/classifiers` capability, with a fixture, and the rule `requirement-needs-scenario`. The example of TRUST-1, with the bundle `team-x`: the rule of the policy root reports the requirement, a rule of the bundle counts the lists, and the rule of the policy root counts them with the permit in the pack and with the permit in the configuration. One scenario is only about the note of a finding: the note is there with the classifier rule of `team-x` and is not there without it, and the result and the severity are the same.
 - `tests/cli-acceptance`: `kb validate` with `kb.trust_lower_facts` in the configuration, and with the same key in a bundle layer.
 - `tests/okf-openspec-acceptance`: the comparison of OSP-2, with one fixture for each named difference, and the worked example. The test of the worked example checks each value of the example that this design and the spec deltas give: the ranges of the outline, the fingerprint, the role ranges and the names of the EARS problems.
-- `pkgs/server`: the pure function with a text and a context and no workspace folder; the command with each case of the lexicon file; and the origins of the view in the reply.
-- `apps/web` and `tests/web-laws`: the cards from parts against the cards of `split_md_sections` for the fixtures; a section without text; a requirements section with a paragraph before its first requirement; a requirement heading without a name; a part that only a bundle layer names a `Requirement`; the names of the requirement cards against the expected names of the fixtures of OSP-2; tags and highlights from a view; the add-comment control, the composer, the marks and the pins on cards from parts, with a document that has frontmatter; the pair of a text and a view, with replies of different fingerprints and with a new load of the workspace; and each case of UI-5.
+- `pkgs/server`: the pure function with a text and a context and no workspace folder; the command with each case of the lexicon file, with the facts of the view without the lexicon; the kind of each problem; and the origins of the view in the reply.
+- `apps/web` and `tests/web-laws`: the cards from parts against the cards of `split_md_sections` for the fixtures; a section without text; a requirements section with a paragraph before its first requirement; a requirement heading without a name; a part that only a bundle layer names a `Requirement`; the names of the requirement cards against the expected names of the fixtures of OSP-2; tags and highlights from a view; the add-comment control, the composer, the marks and the pins on cards from parts, with a document that has frontmatter; the pair of a text and a view, with replies of different fingerprints and with a new load of the workspace; and each case of UI-5, with a view that stays for a lexicon file that is not valid and for a binding log that the server cannot read, and a view that goes for a reply with no outline and for a reply that the UI cannot decode.
 
 ## Risks / Trade-offs
 
@@ -800,7 +819,7 @@ In Review, a specification without a view shows its requirements as Markdown tex
 | `moonrockz/okf` gets a dependency on `moonrockz/resource`, and through it on `moonrockz/rdf` | Both are pure and build on four targets. The publish order is already correct |
 | A requirement card and a count from the old payload do not agree for an unusual text | The cards and the projection use the same facts and the same rule for a name (UI-1), so they agree. In this change the payload still comes from the parser of the server, so the cards and the counts can be different for a text with a named difference of OSP-2. `add-rego-classifier-tier` fills the payload from the projection of the view, so the two then agree |
 | The UI and the projection have the rule for a requirement in two places, because `apps/web` does not link `moonrockz/okf` | The same fixtures, with the expected names of the requirements and the scenarios, are in the test of the projection and in the test of the cards (UI-1) |
-| A lexicon file that is not valid removes the view of each OpenSpec document from the UI | The notice names the file and the error, and `kb validate` reports the same file. Stated as a cost in SRV-1, with a question for the owner |
+| A lexicon file that is not valid changes the EARS facts of each OpenSpec document | The UI keeps the view and shows a notice that names the file and the error (UI-5, decided by the owner on 2026-12-07), and `kb validate` reports the same file |
 | With `strict=false`, the Markdown parser reads a math block and a footnote definition as blocks of their own | They get no part (STR-4). The text of a section and the lines of a card do not change, because they come from the range of the section |
 | A classification from an earlier text gets into a view of a later text | A classification has the fingerprint of its text, and the merge and the view refuse a different fingerprint with a typed error (FACT-3, VIEW-1) |
 
@@ -821,5 +840,3 @@ Rollback: the web UI and the server can go back to the earlier code, because `pa
 - A command of the CLI that prints the view of a file would help the author of a pack. It can come later, with no change to this design.
 - TRUST-1 closes the way around `Stricter-only layers` through a classifier. A second way is on `main`: a rule of a bundle layer with `replaces` turns off a rule of the policy root that is not overridable. The owner decided on 2026-12-07 that a replacement needs the overridable mark. The change `score-resources-from-facts` does this in wave B (its RULE-4), so the fault stays until that wave lands.
 - The ranges of the parts make a pin, and an exact highlight, on a requirement card possible (UI-4). It needs a `MODIFIED` block for `Thread marks in Structured and Preview modes` of `app/comments`. The owner decided on 2026-12-07 that this is a small change after the wave of this change lands.
-- A reply with a problem makes the UI drop the view (UI-5). For a binding log or a lexicon file that the server cannot use, the reply still has a complete outline and its facts. A recommendation for the owner: the UI keeps such a view and shows the notice, and it drops the view only when the provider gave no outline. This changes a UI state that the owner confirmed on 2026-12-07, so this change does not do it.
-- In Review, text of a requirements section that is in no requirement card shows in a section card before the requirement cards (UI-3). On `main` that text does not show. The owner can decide that it stays hidden.

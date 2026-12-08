@@ -99,7 +99,9 @@ pub fn Decimal::to_plain_string(self : Decimal) -> String
 
 The power of ten is an `Int32`, and the arithmetic adds and subtracts two of them with no check (see Context). The owner decided that this campaign does not correct the fault. The issue `moonbase-4of` tracks the correction: a power of ten with no limit, or a typed error at each operation that leaves the range.
 
-The requirements are true in a stated range: each power of ten, of the operands and of the result, has a magnitude of at most `1000000000`. The sum and the difference of two such powers fit in 32 bits. The margin of more than 147 million is for the digits that a canonical form or a division moves.
+Owner decision of 2026-12-07: the range of exact arithmetic is a power of ten with a magnitude of at most `1000000000`. This replaces the words "fits in an `Int32`" of the earlier decision of the same day.
+
+The requirements are true in this range: each power of ten, of the operands and of the result, has a magnitude of at most `1000000000`. The sum and the difference of two such powers fit in 32 bits. The margin of more than 147 million is for the digits that a canonical form or a division moves.
 
 The range is not "each power of ten that fits in 32 bits". The sum of `1e+1073741824` and `1e-1073741824` is wrong, and each of the three powers of ten fits. Inside the range, fourteen squarings of `1e32768` give `1e+536870912`, each square is greater than the square before it, and the product with the fourteenth square of `1e-32768` is `1`.
 
@@ -167,6 +169,8 @@ The reader refuses a JSON number. A `Json` value keeps a number as a `Double` wi
 
 For a power of ten from -7 through 20, the JSON string is the plain notation (TEXT-1), which is the form of `moonbitlang/x`. Outside this interval the string has an exponent, and `moonbitlang/x` writes none.
 
+Owner decision of 2026-12-07: the JSON writer keeps the canonical text only. A decimal such as `1e-32769` does not read back from its JSON, and this is accepted.
+
 The reader refuses an exponent of more than 32768, as the parser does, also in text that the module wrote. The text `0.`, then 32768 zeros, then `1` is valid for the parser. The writer gives `"1e-32769"` for its decimal, and the reader refuses that string. For a decimal with no limit, this is correct. A reader of text with an exponent needs a limit: the eleven characters `1e999999999` name a number with a thousand million digits, and its sum with `1` must hold each of them. The reader fails with an error, and it never gives a different value. A caller that needs each of its values to read back sets a limit on its own values. The change `score-resources-from-facts` does this: a points value has at most 6 decimal places, so each score is in the interval of TEXT-1.
 
 Alternative: the writer gives the plain notation of each decimal. Each decimal then reads back. But the JSON trait cannot fail, and a decimal with a large power of ten makes a string of that length.
@@ -222,6 +226,5 @@ No file format and no command changes, so a rollback is a revert of the commits.
 
 ## Open Questions
 
-- Is a magnitude of at most `1000000000` the range that the owner wants in the requirements? The decision of 2026-12-07 names each exponent that fits in an `Int32`. The sum in RANGE-1 shows that the requirement about addition is not true for that range.
 - Does a published consumer of `moonrockz/rego` match an error constructor through the value package, or give `round` or `trunc` as a function value? The answer changes only the text of the release note.
 - Does `tests/rego-laws` later use the generator of the module in place of `DecimalCase`? Both give valid decimals.

@@ -23,3 +23,14 @@ The contracts SHALL give each fact of a resource view reply one time, with the l
 #### Scenario: Fact without an origin
 - **WHEN** a caller decodes a reply in which a fact has `"origins": []`
 - **THEN** JSON decoding fails with a validation error
+
+### Requirement: Problem kinds of a resource view reply
+The contracts SHALL give each problem of a resource view reply one kind: no outline, with a reason, or an input that the server did not use, with the path of the input and a reason. IF a problem of a reply has a kind that is not one of these, THEN the JSON decoder of the contracts SHALL fail with a validation error.
+
+#### Scenario: Problems round-trip
+- **WHEN** the server encodes a reply with a problem of the kind no outline, and a reply with a problem of an input that the server did not use with the path `openspec/ears.yaml`, and the UI decodes them
+- **THEN** each decoded problem has the kind, the path and the reason that the server gave
+
+#### Scenario: Problem kind that is not known
+- **WHEN** a caller decodes a reply in which a problem has the kind `Other`
+- **THEN** JSON decoding fails with a validation error

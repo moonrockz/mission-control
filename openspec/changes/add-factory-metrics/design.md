@@ -177,7 +177,9 @@ A list is complete when the script has as many different identifiers as the firs
 - Open pull requests: the `totalCount` of the first page.
 - Closed pull requests: this list has no number for the window. It is complete when a pull request has its last change before the window, or the list has no next page.
 
-The script uses the number of the first page only. A later page can give the number 0 with no rows. When a list is not complete, or a read fails, the script prints no report and ends with the exit code 1. A report from a part of a list gives wrong medians, and a reader cannot see that. The script does not try a failed read a second time. A person or an agent starts it again.
+The script uses the number of the first page only. A later page can give the number 0 with no rows. When a list is not complete, or a read fails, the script prints no report and ends with the exit code 1. A report from a part of a list gives wrong medians, and a reader cannot see that.
+
+The owner decided on 2026-12-07 that a report stops at one failed read, with no second try. The person or the agent runs the script again. A report of the default window has about 165 reads, so one failed read stops it.
 
 The cost is one read for each run, for a run with at most 100 jobs. For the 158 runs of the default window, the trial took 29 seconds with 8 reads at the same time.
 
@@ -300,4 +302,3 @@ Alternative: a check of the full text of the guide. Each edit of the guide then 
 
 - Which measurements get a threshold, and which values. A later change decides this from the reports in the issues of the first campaigns.
 - If the thresholds need a minimum number of runs in the window. The same later change decides this.
-- If a report needs a second try for a failed read. One report of the default window now has about 165 reads, and one failure stops it. The proposal keeps the second try out of scope.

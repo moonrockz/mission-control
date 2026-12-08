@@ -119,7 +119,7 @@ The format of a policy file changes for a file that has the key. The first versi
 | A check rule and a separate classifier rule | Loads the check and no classifier, with no message | Loads the check and the classifier |
 | Only classifier rules | Refuses the file, because it exports no rule | Loads the classifiers |
 
-The refusal of the first row stays: one rule cannot be a check and a classifier. A test of task 2.2 records the middle column with the reader of `main`, before the reader changes, and a second test proves the right column. A pack with the key `rego` in a classifier rule has no silent case, because the pack parser of `add-resource-read-model` refuses an unknown key.
+The refusal of the first row stays: one rule cannot be a check and a classifier. The owner confirmed the refusal on 2026-12-07 as a breaking item of wave B, and `proposal.md` has its `BREAKING` line. A test of task 2.2 records the middle column with the reader of `main`, before the reader changes, and a second test proves the right column. A pack with the key `rego` in a classifier rule has no silent case, because the pack parser of `add-resource-read-model` refuses an unknown key.
 
 ### TIER-2. The input is one resource: trusted facts, parts, lines and ranges
 
@@ -214,9 +214,11 @@ A policy sets its own budget, and a plan can have many classifiers for each docu
 | Total steps for one view | 4000000 | The rest of the total is 0, or an evaluation needs more steps than the rest | `<name>: host limit of <n> steps for one view exceeded` | The pass. Each later Rego classifier of a pack or of a policy file fails in the same way |
 | Output of one classifier for one document | 10000 fact objects, and 1048576 code points in their keys and values | The decoder counts one more | `<name>: output has more than <n> fact objects`, or `<name>: output has more than <n> code points` | The pass |
 
+The owner accepted the three defaults on 2026-12-07 as first values, with no measurement behind them. Task 3.4 measures the Rego classifiers of this repository and records the numbers before wave B lands. If the measurement shows that a limit is too low, the limit changes in this design, in the scenario "Default values" and in the code before wave B lands.
+
 - A failure at a limit is a failure of TIER-5: no fact of that classifier, one fact `classifier-problem`, and the view is made. Validation reports the finding, the reply of `read_resource_view` has the fact, and the adapter records a `ParseProblem` diagnostic.
 - A budget above the limit is not an error at the load. A pack that loads in `kb validate` must also load in the server.
-- The total counts the effective budget of each classifier, and not the steps that the classifier used, because the VM gives no count of used steps (Context). The bound is safe, and a classifier with a large budget takes more of the total than it uses. With the defaults, 40 classifiers with the default budget run for one document.
+- The total counts the effective budget of each classifier, and not the steps that the classifier used, because the VM gives no count of used steps (Context). The bound is safe, and a classifier with a large budget takes more of the total than it uses. With the defaults, 40 classifiers with the default budget run for one document. The owner accepted on 2026-12-07 that the total counts granted budgets, and not used steps.
 - The total is for the Rego classifiers of packs and of policy files. A Rego classifier of a built-in profile has the budget that its profile sets, up to the limit for one classifier, and takes nothing from the total. Without this rule, a classifier of a bundle that runs before the profile uses the total, `openspec-renames` fails, and facts that each layer trusts go (LAYER-1). The classifiers run in the order of the layers, so a classifier takes steps only from the classifiers after it, which are of its own layer or of a lower layer.
 - The output limit is a limit on what the library keeps, and the decoder stops at the limit. A step count does not bound the memory of one evaluation in the VM (Risks).
 
@@ -399,7 +401,7 @@ Intended differences from `parse_spec` and `parse_tasks`:
 | An assumption A1 to A10 is false | Task 1.2 checks each one before the code. A false assumption changes this design with `openspec-update-change` |
 | TRUST-1 was written at the same time as this design, and its names can change | A7 and A8 state what this design needs, and this design names no type of TRUST-1. Task 1.2 checks the two against `add-resource-read-model` and against the code |
 | The default budget of 100000 steps is small for a long document | The key `budget`, up to the host limit. The failure is a finding, not silence. Each built-in classifier sets its budget, and a test runs it on a text ten times as long as the longest file below `openspec/` |
-| The defaults of LIMIT-1 are too low or too high | Task 3.4 finds the least budget with which each built-in classifier passes, for the longest file below `openspec/` and for the long text, and records the numbers in the issue of its group. The owner can change a default before the release (Open Questions) |
+| The defaults of LIMIT-1 are too low or too high | Task 3.4 finds the least budget with which each built-in classifier passes, for the longest file below `openspec/` and for the long text, and records the numbers in the issue of its group before wave B lands. A limit that the measurement shows as too low changes before wave B lands (LIMIT-1, owner decision of 2026-12-07) |
 | The total counts budgets and not used steps, so a pack with large budgets runs fewer classifiers than it could | The problem names the limit for one view. A later change can count the used steps (LIMIT-1) |
 | One evaluation uses much memory in the VM with few steps | Not bounded by this change. The text of a document has a read cap, and the output limit bounds what the library keeps |
 | A policy file that has the key `custom.okf.classifier` now changes its result | FMT-1 has each case, the guides name the key and the first version, and `pkgs/okf/README.md` names the breaking case |
@@ -444,5 +446,3 @@ To remove the tier, do these things with the reverse of the steps:
 - This design keeps the fields `requirements` and `tasks` of the document payload and fills them from the projection, because the counts of Plan, Build and Review read them and a removal changes a wire type. The design of `add-resource-read-model` says the same. The owner confirmed on 2026-12-07 that the fields stay. A later change can remove them.
 - The requirement `Classifier rules in packs` of `add-resource-read-model` says that each classifier rule has a part pattern. After this change, a rule has a pattern or a Rego module. It gets a `MODIFIED` block in the same way and at the same time as the requirement above.
 - The Purpose of `okf/rego-rules` names only validation rules. The text is not wrong, but it is not complete. Update it at the archive.
-- The defaults of LIMIT-1 are first values, with no measurement. The owner confirms them, or changes them with the numbers of task 3.4. Does a workspace need a setting that lowers a limit? This change has none.
-- The total for one view counts budgets, because the VM gives no count of used steps. Does a later change add that count to `moonrockz/rego`?

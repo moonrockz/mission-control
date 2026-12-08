@@ -80,7 +80,7 @@ The server SHALL read each file that it needs for a resource view, which is the 
 - **THEN** the server reads no content of that file, and the reply has a problem that names `openspec/ears.yaml`
 
 ### Requirement: Project lexicon of a resource view
-IF the lexicon file `openspec/ears.yaml` is absent, THEN the server SHALL make the view without a project lexicon and with no problem. IF the server cannot read the lexicon file, refuses it because its real path is outside the workspace or because it is larger than 2 MiB, or finds that it is not a valid lexicon, THEN the server SHALL make the view without a project lexicon and SHALL reply with a problem that names the file.
+IF the lexicon file `openspec/ears.yaml` is absent, THEN the server SHALL make the view without a project lexicon and with no problem. IF the server cannot read the lexicon file, refuses it because its real path is outside the workspace or because it is larger than 2 MiB, or finds that it is not a valid lexicon, THEN the server SHALL make the view without a project lexicon, with the full outline, and SHALL reply with a problem that names the file.
 
 #### Scenario: Valid lexicon
 - **WHEN** `openspec/ears.yaml` has the system noun `Mission Control`, and a requirement of a specification has the sentence `Mission Control SHALL publish one version.`
@@ -91,8 +91,8 @@ IF the lexicon file `openspec/ears.yaml` is absent, THEN the server SHALL make t
 - **THEN** the range of that sentence has a fact with the key `ears-problem`, and the reply has no problem
 
 #### Scenario: Lexicon that is not valid
-- **WHEN** `openspec/ears.yaml` is not valid YAML
-- **THEN** the reply has the parts and the facts of the document without a project lexicon, and a problem that names `openspec/ears.yaml`
+- **WHEN** `openspec/ears.yaml` is not valid YAML, and a requirement of a specification has the sentences `WHEN a score is below the floor, the gate SHALL fail.` and `Mission Control SHALL publish one version.`
+- **THEN** the reply has each part of the document, the facts from its metadata, each fact of the OpenSpec classifiers that is not an EARS fact, the fact `ears-pattern: event-driven` and the role facts of the first sentence, the fact `ears-problem: expected-system` and no role fact for the second sentence, and one problem that names `openspec/ears.yaml`
 
 #### Scenario: Lexicon over the limit
 - **WHEN** `openspec/ears.yaml` is a file of 3 MiB
@@ -110,11 +110,15 @@ The server SHALL give each fact of the reply one time, with each origin that the
 - **THEN** the reply has that fact one time, with one origin, the built-in origin
 
 ### Requirement: Problems of a resource view
-IF the structure provider returns an error for the document, THEN the server SHALL reply with a view without parts and with a problem that names the error.
+IF the structure provider returns an error for the document, THEN the server SHALL reply with a view without parts and with a problem of the kind no outline that names the error. The server SHALL give each other problem of a reply the kind of an input that the server did not use, with the path of that input. A reply that has only problems of that kind SHALL have the outline and the facts that the server made without the input.
 
 #### Scenario: Frontmatter that is not valid
 - **WHEN** a client invokes `read_resource_view` for a document whose frontmatter is not valid YAML
 - **THEN** the reply has no part and one problem that names the frontmatter
+
+#### Scenario: Kinds of two problems
+- **WHEN** a client invokes `read_resource_view` for a document whose frontmatter is not valid YAML, and for a specification in a workspace whose `openspec/ears.yaml` is not valid YAML
+- **THEN** the problem of the first reply has the kind no outline, and the problem of the second reply has the kind of an input that the server did not use, with the path `openspec/ears.yaml`
 
 ### Requirement: Structured mode from the resource view
 WHILE a user views a document of the workspace tree in the Structured mode of Review or of the Knowledge Base reader, the UI SHALL make the section cards of the document from the parts of its resource view: one card for each section of level 2 that has a line with text below its heading, and one card with the title `Overview` for the parts that are in no section of level 2. The UI SHALL draw each card from the lines of the text that `read_document_text` returned.
@@ -222,11 +226,30 @@ The UI SHALL draw the cards, the tags and the highlights of a resource view only
 - **THEN** the cards stay on the screen during the load, and the composer stays open in the card `Definition` with the typed text
 
 ### Requirement: Document without a resource view
-IF the server refuses `read_document_text` or `read_resource_view` for a document, or the reply to `read_resource_view` has a problem, THEN the UI SHALL show the section cards of Structured mode from the lines that came with the document, without tags and without highlights, and SHALL show a notice that the classification is not available for the document.
+IF the server refuses `read_document_text` or `read_resource_view` for a document, the reply to `read_resource_view` has no outline, or the UI cannot decode that reply, THEN the UI SHALL show the section cards of Structured mode from the lines that came with the document, without tags and without highlights, and SHALL show a notice that the classification is not available for the document.
 
 #### Scenario: Removed file
 - **WHEN** a user views a document in Structured mode and the file is removed from the workspace
 - **THEN** the UI shows the cards from the lines that it has, with no tag, and the notice
+
+#### Scenario: Reply without an outline
+- **WHEN** a user views a document whose frontmatter is not valid YAML in Structured mode, and the reply to `read_resource_view` has a problem of the kind no outline
+- **THEN** the UI shows the cards from the lines that came with the document, with no tag, and the notice with the problem
+
+#### Scenario: Reply that the UI cannot decode
+- **WHEN** the reply to `read_resource_view` has a part with the key `0..1`
+- **THEN** the UI shows the cards from the lines that came with the document, with no tag, and the notice
+
+### Requirement: Resource view with a problem
+IF the reply to `read_resource_view` has an outline and one or more problems, THEN the UI SHALL keep the resource view of the reply, SHALL draw the cards, the tags and the highlights from that view, and SHALL show a notice that names each problem of the reply.
+
+#### Scenario: Lexicon that is not valid
+- **WHEN** `openspec/ears.yaml` is not valid YAML, and a user opens, in the Structured mode of Review, a specification whose requirement `Publish` has the sentence `Mission Control SHALL publish one version.`
+- **THEN** the UI shows the section cards with their tags and the requirement card `Publish`, marks that sentence as not EARS, and shows a notice that names `openspec/ears.yaml`
+
+#### Scenario: Binding log that the server cannot read
+- **WHEN** `.mission-control/resources.jsonl` is a symbolic link, and a user opens `docs/guide.md`, which has the heading `## Purpose`, in the Structured mode of the Knowledge Base reader
+- **THEN** the card `Purpose` has the tag `Purpose`, and the UI shows a notice that names `.mission-control/resources.jsonl`
 
 ### Requirement: Document from a mount
 WHILE the Knowledge Base reader shows a document from a mount outside the workspace tree, the UI SHALL send no `read_resource_view` command for that document and SHALL show its section cards from the lines that came with the document, without tags.
