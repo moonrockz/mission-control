@@ -98,9 +98,9 @@ pub fn horizontal_splitter(id~ : String, extra_class? : String, title~ : String,
 
 pub fn inline_composer(ComposerView, (CommentAction) -> @cmd.Cmd) -> @html.Html
 
-pub fn is_scoring_line_linkable(ScoringPanelData, Int32?) -> Bool
-
 pub fn landing_section_header(String, expanded~ : Bool, on_toggle~ : @cmd.Cmd, trailing? : @html.Html) -> @html.Html
+
+pub fn linkable_scoring_line(ScoringPanelData, Int32?) -> SourceLine?
 
 pub fn loading_inline(String) -> @html.Html
 
@@ -146,7 +146,7 @@ pub let scoring_panel_id : String
 
 pub fn scoring_section(ScoringSection, (ScoringAction) -> @cmd.Cmd) -> @html.Html
 
-pub fn sdlc_decode_notice(String) -> String
+pub fn sdlc_decode_notice(SdlcWireCommand) -> String
 
 pub fn section_cards_from_view(@text.DocumentText, @view.ResourceView) -> ReadOnlyArray[MdSection]
 
@@ -205,6 +205,14 @@ pub(all) suberror LanguageTagError {
 pub fn LanguageTagError::equal(Self, Self) -> Bool
 pub fn LanguageTagError::not_equal(Self, Self) -> Bool
 pub fn LanguageTagError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror SourceLineError {
+  NonPositiveLine(Int32)
+}
+pub fn SourceLineError::equal(Self, Self) -> Bool
+pub fn SourceLineError::not_equal(Self, Self) -> Bool
+pub fn SourceLineError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub suberror VoiceUriError {
@@ -520,7 +528,7 @@ pub fn ReadingDuration::zero() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScoringAction {
-  LineChosen(Int32)
+  LineChosen(SourceLine)
   ContainerChosen(String)
   BackToDocumentChosen
 }
@@ -532,26 +540,52 @@ pub fn ScoringAction::to_repr(Self) -> @debug.Repr
 pub(all) struct ScoringPanelData {
   reply : @app.ScorecardReply
   document_grade : String?
-  text_fingerprint : String?
-  text_line_count : Int32?
-  fingerprint_stale : Bool
-  viewing_container : Bool
+  target : ScoringPanelTarget
 }
 pub fn ScoringPanelData::equal(Self, Self) -> Bool
 pub fn ScoringPanelData::not_equal(Self, Self) -> Bool
 pub fn ScoringPanelData::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ScoringPanelTarget {
+  DocumentTarget(text_fingerprint~ : String?, text_line_count~ : Int32?, fingerprint_stale~ : Bool)
+  ContainerTarget
+}
+pub fn ScoringPanelTarget::equal(Self, Self) -> Bool
+pub fn ScoringPanelTarget::not_equal(Self, Self) -> Bool
+pub fn ScoringPanelTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ScoringSection {
   ScoringUnavailableMount
-  ScoringLoading
-  ScoringRefused(String)
-  ScoringDecodeFailed(String)
+  ScoringLoading(target~ : ScoringSectionTarget)
+  ScoringRefused(String, target~ : ScoringSectionTarget)
+  ScoringDecodeFailed(String, target~ : ScoringSectionTarget)
   ScoringReady(ScoringPanelData)
 }
 pub fn ScoringSection::equal(Self, Self) -> Bool
 pub fn ScoringSection::not_equal(Self, Self) -> Bool
 pub fn ScoringSection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScoringSectionTarget {
+  ViewingDocument
+  ViewingContainer(document_grade~ : String?)
+}
+pub fn ScoringSectionTarget::equal(Self, Self) -> Bool
+pub fn ScoringSectionTarget::not_equal(Self, Self) -> Bool
+pub fn ScoringSectionTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SdlcWireCommand {
+  EvaluateWorkspaceSdlc
+  SaveWorkspaceWorkflow
+  ReadScorecard
+}
+pub fn SdlcWireCommand::equal(Self, Self) -> Bool
+pub fn SdlcWireCommand::not_equal(Self, Self) -> Bool
+pub fn SdlcWireCommand::to_repr(Self) -> @debug.Repr
+pub fn SdlcWireCommand::wire_name(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct SectionEstimate {
@@ -609,6 +643,18 @@ pub(all) enum SectionStep {
 pub fn SectionStep::equal(Self, Self) -> Bool
 pub fn SectionStep::not_equal(Self, Self) -> Bool
 pub fn SectionStep::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SourceLine {
+  // private fields
+}
+pub fn SourceLine::SourceLine(Int32) -> Self raise SourceLineError
+pub fn SourceLine::equal(Self, Self) -> Bool
+pub fn SourceLine::not_equal(Self, Self) -> Bool
+pub fn SourceLine::one_based(Self) -> Int32
+pub fn SourceLine::to_repr(Self) -> @debug.Repr
+pub fn SourceLine::to_string(Self) -> String
+pub fn SourceLine::zero_based(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub struct SourceMark {

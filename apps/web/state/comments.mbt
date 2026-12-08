@@ -795,8 +795,9 @@ fn Model::ensure_comments(
 
 ///|
 /// Asks the server for the text of the open document when the Source view
-/// shows it, when Structured mode shows it, or when one of its threads is on a
-/// range, and asks for the resource view in Structured mode.
+/// shows it, when Structured mode shows it, when one of its threads is on a
+/// range, or when the `Scoring` inspector tab is open, and asks for the
+/// resource view in Structured mode.
 fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
   guard self.connection is Connected else { return (self, []) }
   guard self.open_id() is Some(project) else { return (self, []) }
@@ -809,7 +810,8 @@ fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
   let effects : Array[Effect] = []
   let text_needed = self.shows_source() ||
     self.shows_structured() ||
-    self.document_threads(key).iter().any(thread => thread.range is Some(_))
+    self.document_threads(key).iter().any(thread => thread.range is Some(_)) ||
+    self.inspector_panel_id() == Some(@ui.scoring_panel_id)
   if text_needed && self.document_text_load(key) is None {
     comments = comments.with_text(key, TextLoading)
     effects.push(

@@ -141,9 +141,7 @@ fn TestApp::record_call(
         request: ws_ref.to_json().stringify(),
         success: raw => {
           decode_or_fail(raw, v => send(SdlcEvaluated(ws_ref.workspace, v)), msg => {
-            send(
-              SdlcDecodeFailed(ws_ref.workspace, "evaluate_workspace_sdlc", msg),
-            )
+            send(SdlcDecodeFailed(ws_ref.workspace, EvaluateWorkspaceSdlc, msg))
           })
         },
         failure: msg => send(SdlcFailed(ws_ref.workspace, msg)),
@@ -160,7 +158,7 @@ fn TestApp::record_call(
               send(
                 SdlcDecodeFailed(
                   req.workspace.workspace,
-                  "save_workspace_workflow",
+                  SaveWorkspaceWorkflow,
                   msg,
                 ),
               )

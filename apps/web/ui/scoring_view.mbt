@@ -34,20 +34,97 @@ pub fn format_outcome_exact(outcome : @app.WireScoreOutcome) -> String {
 }
 
 ///|
+/// Closed set of SDLC and scorecard wire commands whose decode failures produce
+/// a reload notice (WIRE-1).
+#derive(Eq, Debug)
+pub(all) enum SdlcWireCommand {
+  EvaluateWorkspaceSdlc
+  SaveWorkspaceWorkflow
+  ReadScorecard
+}
+
+///|
+pub extend SdlcWireCommand with Eq::{equal, not_equal}
+
+///|
+pub extend SdlcWireCommand with @debug.Debug::{to_repr}
+
+///|
+/// The RPC wire command name of `self`.
+pub fn SdlcWireCommand::wire_name(self : SdlcWireCommand) -> String {
+  match self {
+    EvaluateWorkspaceSdlc => "evaluate_workspace_sdlc"
+    SaveWorkspaceWorkflow => "save_workspace_workflow"
+    ReadScorecard => "read_scorecard"
+  }
+}
+
+///|
 /// Formats the decode-failure notice for `evaluate_workspace_sdlc`,
 /// `save_workspace_workflow`, or `read_scorecard`. Names the command, advises
 /// reloading the page, and never claims that a save failed (WIRE-1).
-pub fn sdlc_decode_notice(command : String) -> String {
-  "Could not read the reply of \{command}. Load the page again."
+pub fn sdlc_decode_notice(command : SdlcWireCommand) -> String {
+  "Could not read the reply of \{command.wire_name()}. Load the page again."
+}
+
+///|
+/// Failure raised when a raw line number is not a 1-based positive source line.
+#derive(Eq, Debug)
+pub suberror SourceLineError {
+  NonPositiveLine(Int32)
+}
+
+///|
+pub extend SourceLineError with Eq::{equal, not_equal}
+
+///|
+pub extend SourceLineError with @debug.Debug::{to_repr}
+
+///|
+/// A validated 1-based line number (`>= 1`) in a source document.
+#derive(Eq, Debug)
+pub struct SourceLine {
+  priv one_based : Int32
+}
+
+///|
+pub extend SourceLine with Eq::{equal, not_equal}
+
+///|
+pub extend SourceLine with @debug.Debug::{to_repr}
+
+///|
+/// Parses a 1-based source line number. Raises `NonPositiveLine` when `line < 1`.
+pub fn SourceLine::SourceLine(line : Int32) -> SourceLine raise SourceLineError {
+  guard line >= 1 else { raise NonPositiveLine(line) }
+  { one_based: line, }
+}
+
+///|
+/// The 1-based line number of `self`.
+pub fn SourceLine::one_based(self : SourceLine) -> Int32 {
+  self.one_based
+}
+
+///|
+/// The 0-based line index of `self` for `source_view` (`one_based - 1`).
+pub fn SourceLine::zero_based(self : SourceLine) -> Int32 {
+  self.one_based - 1
+}
+
+///|
+/// Formats the 1-based line number as decimal text.
+pub fn SourceLine::to_string(self : SourceLine) -> String {
+  self.one_based.to_string()
 }
 
 ///|
 /// User actions emitted from the `Scoring` inspector tab.
 #derive(Eq, Debug)
 pub(all) enum ScoringAction {
-  /// Activate a finding or scored part on 1-based file line `line` to jump to
-  /// Source mode while keeping `Scoring` selected (UI-3).
-  LineChosen(Int32)
+  /// Activate a finding or scored part on validated 1-based file line `line` to
+  /// jump to Source mode while keeping `Scoring` selected (UI-3).
+  LineChosen(SourceLine)
   /// Open the enclosing live intent item scorecard from the container line.
   ContainerChosen(String)
   /// Return from the container scorecard to the open document scorecard.
@@ -61,6 +138,29 @@ pub extend ScoringAction with Eq::{equal, not_equal}
 pub extend ScoringAction with @debug.Debug::{to_repr}
 
 ///|
+/// Whether the ready `Scoring` panel displays the open document's own scorecard
+/// or its enclosing container's scorecard. Separating the two targets makes
+/// container-mode fingerprint staleness or line linking unrepresentable.
+#derive(Eq, Debug)
+pub(all) enum ScoringPanelTarget {
+  /// Open document scorecard, carrying the reader's loaded text fingerprint,
+  /// line count, and whether the scorecard stayed stale after one reload.
+  DocumentTarget(
+    text_fingerprint~ : String?,
+    text_line_count~ : Int32?,
+    fingerprint_stale~ : Bool,
+  )
+  /// Enclosing live intent item scorecard.
+  ContainerTarget
+}
+
+///|
+pub extend ScoringPanelTarget with Eq::{equal, not_equal}
+
+///|
+pub extend ScoringPanelTarget with @debug.Debug::{to_repr}
+
+///|
 /// Ready-state view data for the `Scoring` inspector panel.
 #derive(Eq, Debug)
 pub(all) struct ScoringPanelData {
@@ -69,15 +169,8 @@ pub(all) struct ScoringPanelData {
   /// Grade of the open document (for the tab badge, even while inspecting its
   /// container). `None` when the open document is unscored.
   document_grade : String?
-  /// Fingerprint of the reader's loaded text for the open document, if loaded.
-  text_fingerprint : String?
-  /// Total number of lines in the reader's loaded text, if loaded.
-  text_line_count : Int32?
-  /// True when the document text and scorecard fingerprints remained different
-  /// after the single automatic reload (UI-3).
-  fingerprint_stale : Bool
-  /// True when currently inspecting the enclosing container's scorecard.
-  viewing_container : Bool
+  /// Whether this panel shows the open document or its enclosing container.
+  target : ScoringPanelTarget
 }
 
 ///|
@@ -87,17 +180,36 @@ pub extend ScoringPanelData with Eq::{equal, not_equal}
 pub extend ScoringPanelData with @debug.Debug::{to_repr}
 
 ///|
+/// Target context for non-ready `Scoring` states so container drill-down retains
+/// the open document's tab badge and `← Back to document` control while loading,
+/// refused, or failing decode.
+#derive(Eq, Debug)
+pub(all) enum ScoringSectionTarget {
+  /// Loading or reporting an error for the open document's scorecard.
+  ViewingDocument
+  /// Loading or reporting an error for the enclosing container's scorecard,
+  /// carrying the open document's grade for the tab badge.
+  ViewingContainer(document_grade~ : String?)
+}
+
+///|
+pub extend ScoringSectionTarget with Eq::{equal, not_equal}
+
+///|
+pub extend ScoringSectionTarget with @debug.Debug::{to_repr}
+
+///|
 /// States of the `Scoring` inspector tab, paralleling `CommentsSection`.
 #derive(Eq, Debug)
 pub(all) enum ScoringSection {
   /// Open document is from a mount outside the workspace tree.
   ScoringUnavailableMount
   /// Waiting for `read_scorecard`.
-  ScoringLoading
+  ScoringLoading(target~ : ScoringSectionTarget)
   /// Server refused `read_scorecard`.
-  ScoringRefused(String)
+  ScoringRefused(String, target~ : ScoringSectionTarget)
   /// UI could not decode the `read_scorecard` reply.
-  ScoringDecodeFailed(String)
+  ScoringDecodeFailed(String, target~ : ScoringSectionTarget)
   /// Scorecard loaded and ready to display.
   ScoringReady(ScoringPanelData)
 }
@@ -112,10 +224,14 @@ pub extend ScoringSection with @debug.Debug::{to_repr}
 fn scoring_tab_badge(section : ScoringSection) -> String {
   match section {
     ScoringReady(panel) => panel.document_grade.unwrap_or("")
+    ScoringLoading(target=ViewingContainer(document_grade~))
+    | ScoringRefused(_, target=ViewingContainer(document_grade~))
+    | ScoringDecodeFailed(_, target=ViewingContainer(document_grade~)) =>
+      document_grade.unwrap_or("")
     ScoringUnavailableMount
-    | ScoringLoading
-    | ScoringRefused(_)
-    | ScoringDecodeFailed(_) => ""
+    | ScoringLoading(target=ViewingDocument)
+    | ScoringRefused(_, target=ViewingDocument)
+    | ScoringDecodeFailed(_, target=ViewingDocument) => ""
   }
 }
 
@@ -138,28 +254,30 @@ fn severity_pill_class(sev : @app.WireFindingSeverity) -> String {
 }
 
 ///|
-/// True when a finding or scored part on 1-based `line_opt` may render as an
-/// interactive Source-jump control (UI-3):
-/// - Not viewing a container scorecard
+/// Returns the validated 1-based `SourceLine` when a finding or scored part on
+/// `line_opt` may render as an interactive Source-jump control (UI-3):
+/// - Target is a document scorecard (not a container)
 /// - Not in fingerprint-stale state
 /// - Scorecard has a document fingerprint equal to the reader text fingerprint
 /// - `line` is within `1..=text_line_count`.
-pub fn is_scoring_line_linkable(
+pub fn linkable_scoring_line(
   panel : ScoringPanelData,
   line_opt : Int32?,
-) -> Bool {
-  guard !panel.viewing_container && !panel.fingerprint_stale else {
-    return false
+) -> SourceLine? {
+  guard panel.target
+    is DocumentTarget(
+      text_fingerprint=Some(txt_fp),
+      text_line_count=Some(total),
+      fingerprint_stale=false,
+    ) else {
+    return None
   }
-  guard line_opt is Some(line) && line >= 1 else { return false }
-  guard panel.reply.fingerprint is Some(sc_fp) &&
-    panel.text_fingerprint is Some(txt_fp) &&
-    sc_fp == txt_fp else {
-    return false
+  guard panel.reply.fingerprint is Some(sc_fp) && sc_fp == txt_fp else {
+    return None
   }
-  match panel.text_line_count {
-    Some(total) => line <= total
-    None => false
+  guard line_opt is Some(raw) && raw <= total else { return None }
+  Some(SourceLine(raw)) catch {
+    _ => None
   }
 }
 
@@ -205,27 +323,27 @@ fn render_finding_row(
       finding.message,
     ),
   ]
-  if is_scoring_line_linkable(panel, finding.line) {
-    let target_line = finding.line.unwrap()
-    @html.button(
-      class="mc-scoring-link",
-      style=[
-        "display:flex;flex-wrap:wrap;align-items:baseline;gap:0.375rem;width:100%;text-align:left;background:transparent;border:none;padding:0.25rem 0.375rem;border-radius:0.375rem;cursor:pointer;color:inherit",
-      ],
-      attrs=@html.Attrs::build()
-        .data_set("scoring-line", target_line.to_string())
-        .title("Jump to line \{target_line} in Source"),
-      on_click=on(LineChosen(target_line)),
-      body,
-    )
-  } else {
-    @html.div(
-      class="mc-scoring-finding-text",
-      style=[
-        "display:flex;flex-wrap:wrap;align-items:baseline;gap:0.375rem;padding:0.25rem 0.375rem",
-      ],
-      body,
-    )
+  match linkable_scoring_line(panel, finding.line) {
+    Some(target_line) =>
+      @html.button(
+        class="mc-scoring-link",
+        style=[
+          "display:flex;flex-wrap:wrap;align-items:baseline;gap:0.375rem;width:100%;text-align:left;background:transparent;border:none;padding:0.25rem 0.375rem;border-radius:0.375rem;cursor:pointer;color:inherit",
+        ],
+        attrs=@html.Attrs::build()
+          .data_set("scoring-line", target_line.to_string())
+          .title("Jump to line \{target_line.to_string()} in Source"),
+        on_click=on(LineChosen(target_line)),
+        body,
+      )
+    None =>
+      @html.div(
+        class="mc-scoring-finding-text",
+        style=[
+          "display:flex;flex-wrap:wrap;align-items:baseline;gap:0.375rem;padding:0.25rem 0.375rem",
+        ],
+        body,
+      )
   }
 }
 
@@ -258,27 +376,27 @@ fn render_entry_block(
       ),
     )
   }
-  let header_row : @html.Html = if is_scoring_line_linkable(panel, entry.line) {
-    let target_line = entry.line.unwrap()
-    @html.button(
-      class="mc-scoring-link",
-      style=[
-        "display:flex;align-items:baseline;gap:0.5rem;width:100%;text-align:left;background:transparent;border:none;padding:0.25rem 0.375rem;border-radius:0.375rem;cursor:pointer;color:inherit;font-size:0.8125rem",
-      ],
-      attrs=@html.Attrs::build()
-        .data_set("scoring-entry-line", target_line.to_string())
-        .title("Jump to line \{target_line} in Source"),
-      on_click=on(LineChosen(target_line)),
-      header_children,
-    )
-  } else {
-    @html.div(
-      class="mc-scoring-entry-text",
-      style=[
-        "display:flex;align-items:baseline;gap:0.5rem;padding:0.25rem 0.375rem;font-size:0.8125rem",
-      ],
-      header_children,
-    )
+  let header_row : @html.Html = match linkable_scoring_line(panel, entry.line) {
+    Some(target_line) =>
+      @html.button(
+        class="mc-scoring-link",
+        style=[
+          "display:flex;align-items:baseline;gap:0.5rem;width:100%;text-align:left;background:transparent;border:none;padding:0.25rem 0.375rem;border-radius:0.375rem;cursor:pointer;color:inherit;font-size:0.8125rem",
+        ],
+        attrs=@html.Attrs::build()
+          .data_set("scoring-entry-line", target_line.to_string())
+          .title("Jump to line \{target_line.to_string()} in Source"),
+        on_click=on(LineChosen(target_line)),
+        header_children,
+      )
+    None =>
+      @html.div(
+        class="mc-scoring-entry-text",
+        style=[
+          "display:flex;align-items:baseline;gap:0.5rem;padding:0.25rem 0.375rem;font-size:0.8125rem",
+        ],
+        header_children,
+      )
   }
   let children : Array[@html.Html] = [header_row]
   if !entry.findings.is_empty() {
@@ -396,6 +514,18 @@ fn render_rubric(rubric : @app.WireRubric) -> @html.Html {
 }
 
 ///|
+fn back_to_document_button(on : (ScoringAction) -> @cmd.Cmd) -> @html.Html {
+  @html.button(
+    class="mc-btn-ghost",
+    style=[
+      "align-self:flex-start;font-size:0.75rem;padding:0.25rem 0.5rem;margin-bottom:0.25rem",
+    ],
+    on_click=on(BackToDocumentChosen),
+    "← Back to document",
+  )
+}
+
+///|
 /// Renders the body of the `Scoring` inspector panel.
 pub fn scoring_section(
   section : ScoringSection,
@@ -409,39 +539,53 @@ pub fn scoring_section(
           "A score is not available for this document, because it is from a mount outside the workspace.",
         ),
       ]
-    ScoringLoading =>
-      [@html.p(class="mc-comment-empty", "Loading scorecard…")]
-    ScoringRefused(message) =>
-      [
+    ScoringLoading(target~) => {
+      let nodes : Array[@html.Html] = []
+      if target is ViewingContainer(..) {
+        nodes.push(back_to_document_button(on))
+      }
+      nodes.push(@html.p(class="mc-comment-empty", "Loading scorecard…"))
+      nodes
+    }
+    ScoringRefused(message, target~) => {
+      let nodes : Array[@html.Html] = []
+      if target is ViewingContainer(..) {
+        nodes.push(back_to_document_button(on))
+      }
+      nodes.push(
         @html.p(
           class="mc-comment-error",
           attrs=@html.Attrs::build().role("alert"),
           message,
         ),
-      ]
-    ScoringDecodeFailed(message) =>
-      [
+      )
+      nodes
+    }
+    ScoringDecodeFailed(message, target~) => {
+      let nodes : Array[@html.Html] = []
+      if target is ViewingContainer(..) {
+        nodes.push(back_to_document_button(on))
+      }
+      nodes.push(
         @html.p(
           class="mc-comment-error",
           attrs=@html.Attrs::build().role("alert"),
           message,
         ),
-      ]
+      )
+      nodes
+    }
     ScoringReady(panel) => {
       let reply = panel.reply
+      let is_container = panel.target is ContainerTarget
+      let fingerprint_stale = match panel.target {
+        DocumentTarget(fingerprint_stale~, ..) => fingerprint_stale
+        ContainerTarget => false
+      }
       let nodes : Array[@html.Html] = []
 
-      if panel.viewing_container {
-        nodes.push(
-          @html.button(
-            class="mc-btn-ghost",
-            style=[
-              "align-self:flex-start;font-size:0.75rem;padding:0.25rem 0.5rem;margin-bottom:0.25rem",
-            ],
-            on_click=on(BackToDocumentChosen),
-            "← Back to document",
-          ),
-        )
+      if is_container {
+        nodes.push(back_to_document_button(on))
       }
 
       // Header: outcome badge (exact decimal text) or No score.
@@ -461,7 +605,7 @@ pub fn scoring_section(
           [
             @html.span(
               style=["font-weight:600;font-size:0.875rem"],
-              if panel.viewing_container {
+              if is_container {
                 "Container score"
               } else {
                 "Document score"
@@ -477,7 +621,7 @@ pub fn scoring_section(
           @html.p(
             class="mc-comment-empty",
             style=["margin:0.25rem 0"],
-            if panel.viewing_container {
+            if is_container {
               "No member of this item has a score."
             } else {
               "No scoring rule selects this document."
@@ -486,7 +630,7 @@ pub fn scoring_section(
         )
       }
 
-      if panel.fingerprint_stale {
+      if fingerprint_stale {
         nodes.push(
           @html.p(
             class="mc-comment-error",
@@ -499,6 +643,11 @@ pub fn scoring_section(
       // Rule problems BEFORE scored parts (SCORE-6, UI-1).
       if !reply.rule_problems.is_empty() {
         let count = reply.rule_problems.length()
+        let problem_noun = if count == 1 {
+          "rule problem"
+        } else {
+          "rule problems"
+        }
         let problem_rows : Array[@html.Html] = reply.rule_problems
           .iter()
           .map(rp => {
@@ -522,7 +671,7 @@ pub fn scoring_section(
             [
               @html.div(
                 style=["font-weight:600;font-size:0.75rem"],
-                "\{count} rule problem(s). The score is not complete.",
+                "\{count} \{problem_noun}. The score is not complete.",
               ),
               @html.ul(
                 style=[
@@ -537,10 +686,11 @@ pub fn scoring_section(
 
       // Scored entries (parts for document, members for container).
       if !reply.entries.is_empty() {
-        let kind_word = if panel.viewing_container {
-          "members"
-        } else {
-          "parts"
+        let kind_word = match (is_container, reply.scored_count == 1) {
+          (true, true) => "member"
+          (true, false) => "members"
+          (false, true) => "part"
+          (false, false) => "parts"
         }
         let summary_text = match reply.lowest {
           Some(low) =>
@@ -568,7 +718,7 @@ pub fn scoring_section(
 
       // Findings on the document / target itself.
       if reply.findings.is_empty() {
-        if !panel.viewing_container {
+        if !is_container {
           nodes.push(
             @html.div(
               style=[
@@ -585,7 +735,11 @@ pub fn scoring_section(
             [
               @html.div(
                 style=["font-size:0.75rem;font-weight:600"],
-                "Findings on the document",
+                if is_container {
+                  "Findings on the item"
+                } else {
+                  "Findings on the document"
+                },
               ),
               ..reply.findings.iter().map(f => render_finding_row(panel, f, on)),
             ],
@@ -594,11 +748,12 @@ pub fn scoring_section(
       }
 
       // Container summary line (when document belongs to a live intent item).
-      if !panel.viewing_container && reply.container is Some(c) {
+      if !is_container && reply.container is Some(c) {
         let low_part = match c.lowest_member_score {
           Some(l) => ", lowest \{l.to_string()}"
           None => ""
         }
+        let member_noun = if c.member_count == 1 { "member" } else { "members" }
         nodes.push(
           @html.button(
             class="mc-scoring-container-link",
@@ -610,7 +765,7 @@ pub fn scoring_section(
               @html.span(style=["font-weight:600"], "In \{c.label}"),
               @html.span(
                 style=["color:var(--rui-muted-foreground)"],
-                "\{format_outcome_exact(c.outcome)} · \{c.member_count} members\{low_part}",
+                "\{format_outcome_exact(c.outcome)} · \{c.member_count} \{member_noun}\{low_part}",
               ),
             ],
           ),

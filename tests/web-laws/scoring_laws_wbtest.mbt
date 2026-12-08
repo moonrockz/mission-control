@@ -27,7 +27,33 @@ impl @quickcheck.Arbitrary for ScoreSample with fn arbitrary(_size, rs) {
 }
 
 ///|
-impl @shrink.Shrink for ScoreSample
+impl @shrink.Shrink for ScoreSample with fn shrink(self) {
+  let m = self.micros
+  if m <= 0L {
+    return Iter::empty()
+  }
+  let candidates : Array[ScoreSample] = [{ micros: 0L, }]
+  let half = m / 2L
+  if half > 0L && half < m {
+    candidates.push({ micros: half, })
+  }
+  let whole_floor = m / 1_000_000L * 1_000_000L
+  if whole_floor > 0L && whole_floor < m && whole_floor != half {
+    candidates.push({ micros: whole_floor, })
+  }
+  let dec_floor = m / 100_000L * 100_000L
+  if dec_floor > 0L &&
+    dec_floor < m &&
+    dec_floor != half &&
+    dec_floor != whole_floor {
+    candidates.push({ micros: dec_floor, })
+  }
+  let pred = m - 1L
+  if pred > 0L && pred != half && pred != whole_floor && pred != dec_floor {
+    candidates.push({ micros: pred, })
+  }
+  candidates.iter()
+}
 
 ///|
 fn grade_rank(g : @scoring.Grade) -> Int32 {
@@ -52,25 +78,33 @@ fn decimal_from_micros(micros : Int64) -> @numerics.Decimal {
 
 ///|
 test "law: format_shown_score is never above exact score and never in a higher grade band" {
-  @expect.for_all((sample : ScoreSample) => {
-    let exact = decimal_from_micros(sample.micros)
-    let shown_text = @state.format_shown_score(exact)
-    let shown = try! @numerics.Decimal(shown_text)
-    let exact_score = @scoring.Score::from_points(
-      try! @okf.Points(exact.to_string()),
-    )
-    let shown_score = @scoring.Score::from_points(try! @okf.Points(shown_text))
-    let exact_grade = @scoring.Grade::of_score(exact_score)
-    let shown_grade = @scoring.Grade::of_score(shown_score)
-    @expect.expect_all(s => {
-      s.expect(shown <= exact).to_equal(true)
-      s
-      .expect(grade_rank(shown_grade) <= grade_rank(exact_grade))
-      .to_equal(true)
-      s.expect(shown_text.has_suffix(".0")).to_equal(false)
-      s.expect(shown == shown.trunc(places=1)).to_equal(true)
-    })
-  })
+  @expect.for_all(
+    (sample : ScoreSample) => {
+      let exact = decimal_from_micros(sample.micros)
+      let shown_text = @state.format_shown_score(exact)
+      let shown = try! @numerics.Decimal(shown_text)
+      let exact_score = @scoring.Score::from_points(
+        try! @okf.Points(exact.to_string()),
+      )
+      let shown_score = @scoring.Score::from_points(
+        try! @okf.Points(shown_text),
+      )
+      let exact_grade = @scoring.Grade::of_score(exact_score)
+      let shown_grade = @scoring.Grade::of_score(shown_score)
+      @expect.expect_all(s => {
+        s.expect(shown <= exact).to_equal(true)
+        s
+        .expect(grade_rank(shown_grade) <= grade_rank(exact_grade))
+        .to_equal(true)
+        s.expect(shown_text.has_suffix(".0")).to_equal(false)
+        s.expect(shown == shown.trunc(places=1)).to_equal(true)
+      })
+    },
+    count=200,
+    max_size=20,
+    max_shrinks=60,
+    seed=2026120801UL,
+  )
 }
 
 ///|

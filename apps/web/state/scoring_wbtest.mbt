@@ -86,12 +86,12 @@ test "decode failures of evaluate_workspace_sdlc, save_workspace_workflow, and r
   assert_false(eval_notice.to_lower().contains("save failed"))
   assert_eq(view.model.notice, Some(eval_notice))
 
-  // 2. Malformed reply to save_workspace_workflow.
-  view.send(
-    SdlcDecodeFailed(
-      ws, "save_workspace_workflow", "missing field rollup_outcome",
-    ),
+  // 2. Malformed reply to save_workspace_workflow through the actual RPC decode path.
+  view.send(PresetChosen(LightweightRfcV1))
+  assert_true(
+    view.waiting().contains(@app.wire_name("save_workspace_workflow")),
   )
+  (view.take("save_workspace_workflow").success)("{\"invalid\":true}")
   guard view.model.sdlc_load(ws) is Failed(save_notice) else {
     fail("expected Failed state on save_workspace_workflow decode error")
   }
@@ -104,12 +104,48 @@ test "decode failures of evaluate_workspace_sdlc, save_workspace_workflow, and r
   // 3. Malformed reply to read_scorecard.
   assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
   (view.take("read_scorecard").success)("{\"invalid\":true}")
-  guard view.model.scoring_section() is Some(ScoringDecodeFailed(sc_notice)) else {
+  guard view.model.scoring_section()
+    is Some(ScoringDecodeFailed(sc_notice, target=ViewingDocument)) else {
     fail("expected ScoringDecodeFailed on read_scorecard decode error")
   }
   assert_true(sc_notice.contains("read_scorecard"))
   assert_true(sc_notice.to_lower().contains("load the page again"))
   assert_false(sc_notice.to_lower().contains("save failed"))
+}
+
+///|
+test "save_workspace_workflow decode failure preserves existing Ready SDLC state while setting notice" {
+  let (view, ws) = comments_view()
+  let ready_eval : @app.WorkspaceSdlc = {
+    workspace: ws,
+    rollup_outcome: Scored(score=sc_dec("94"), grade=A),
+    workflow: {
+      preset: "openspec-sdlc-v1",
+      min_scorecard: 85,
+      require_security_gate: false,
+      source_origin: "default",
+    },
+    evaluations: [],
+    policy_notes: [],
+  }
+  view.reply("evaluate_workspace_sdlc", ready_eval)
+  assert_eq(view.model.sdlc_load(ws), Ready(ready_eval))
+
+  // Trigger save_workspace_workflow and return malformed JSON.
+  view.send(PresetChosen(LightweightRfcV1))
+  assert_true(
+    view.waiting().contains(@app.wire_name("save_workspace_workflow")),
+  )
+  (view.take("save_workspace_workflow").success)("{\"malformed\":true}")
+
+  // Existing Ready evaluation is preserved while the reload notice is set.
+  assert_eq(view.model.sdlc_load(ws), Ready(ready_eval))
+  guard view.model.notice is Some(save_notice) else {
+    fail("expected notice on save_workspace_workflow decode error")
+  }
+  assert_true(save_notice.contains("save_workspace_workflow"))
+  assert_true(save_notice.to_lower().contains("load the page again"))
+  assert_false(save_notice.to_lower().contains("save failed"))
 }
 
 ///|
@@ -123,7 +159,8 @@ test "line chosen in Scoring tab switches Structured mode to Source, keeps Scori
   assert_eq(view.model.inspector_panel_id(), Some(@ui.scoring_panel_id))
 
   // Activate finding on line 14.
-  let (next, effects) = step(view.model, ScoringActionTaken(LineChosen(14)))
+  let line14 = try! @ui.SourceLine(14)
+  let (next, effects) = step(view.model, ScoringActionTaken(LineChosen(line14)))
   assert_eq(next.read_mode, Source)
   assert_eq(next.inspector_panel_id(), Some(@ui.scoring_panel_id))
   assert_eq(next.focused_source_line(), Some(13))
@@ -156,8 +193,13 @@ test "fingerprint mismatch after text change disables controls, reloads once, th
   guard view.model.scoring_section() is Some(ScoringReady(data0)) else {
     fail("expected ScoringReady")
   }
-  assert_true(@ui.is_scoring_line_linkable(data0, Some(3)))
-  assert_false(data0.fingerprint_stale)
+  assert_eq(
+    @ui.linkable_scoring_line(data0, Some(3)),
+    Some(try! @ui.SourceLine(3)),
+  )
+  guard data0.target is DocumentTarget(fingerprint_stale=false, ..) else {
+    fail("expected non-stale DocumentTarget")
+  }
 
   // Reader receives updated text while scorecard still has old fingerprint.
   view.send(
@@ -170,7 +212,7 @@ test "fingerprint mismatch after text change disables controls, reloads once, th
   guard view.model.scoring_section() is Some(ScoringReady(data_mid)) else {
     fail("expected ScoringReady during mismatch reload")
   }
-  assert_false(@ui.is_scoring_line_linkable(data_mid, Some(3)))
+  assert_eq(@ui.linkable_scoring_line(data_mid, Some(3)), None)
   assert_true(view.waiting().contains(@app.wire_name("read_document_text")))
   assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
 
@@ -183,8 +225,13 @@ test "fingerprint mismatch after text change disables controls, reloads once, th
   guard view.model.scoring_section() is Some(ScoringReady(data_reloaded)) else {
     fail("expected ScoringReady after reload")
   }
-  assert_true(@ui.is_scoring_line_linkable(data_reloaded, Some(5)))
-  assert_false(data_reloaded.fingerprint_stale)
+  assert_eq(
+    @ui.linkable_scoring_line(data_reloaded, Some(5)),
+    Some(try! @ui.SourceLine(5)),
+  )
+  guard data_reloaded.target is DocumentTarget(fingerprint_stale=false, ..) else {
+    fail("expected non-stale DocumentTarget after reload")
+  }
 
   // Now simulate fingerprints that STAY different after the one retry.
   let text_v3 = "# Spec\n\nThird revision.\n"
@@ -205,10 +252,70 @@ test "fingerprint mismatch after text change disables controls, reloads once, th
   guard view.model.scoring_section() is Some(ScoringReady(data_stale)) else {
     fail("expected ScoringReady with stale flag")
   }
-  assert_true(data_stale.fingerprint_stale)
-  assert_false(@ui.is_scoring_line_linkable(data_stale, Some(3)))
+  guard data_stale.target is DocumentTarget(fingerprint_stale=true, ..) else {
+    fail("expected stale DocumentTarget")
+  }
+  assert_eq(@ui.linkable_scoring_line(data_stale, Some(3)), None)
   // No second reload was issued!
   assert_false(view.waiting().contains(@app.wire_name("read_scorecard")))
+}
+
+///|
+test "dropping and restoring WebSocket during fingerprint retry retries once on reconnect instead of marking stale" {
+  let (view, ws) = comments_view()
+  let key : CommentDocKey = { workspace: ws, path: proposal_path, }
+  let text_v1 = "# Spec\n\nFirst revision.\n"
+  let text_v2 = "# Spec\n\nSecond revision.\n"
+  view.reply_text(text_v1)
+  view.reply(
+    "read_scorecard",
+    test_doc_scorecard(proposal_path, text_v1, line=3),
+  )
+
+  // Trigger mismatch -> enters Retrying and queues text + scorecard reload.
+  view.send(
+    DocumentTextRead(key, {
+      text: text_v2,
+      fingerprint: @text.fingerprint(@text.document_text(text_v2)).as_str(),
+    }),
+  )
+  assert_true(view.waiting().contains(@app.wire_name("read_document_text")))
+  assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
+
+  // Drop WebSocket before retry replies arrive; clear pending test calls.
+  view.app.calls.clear()
+  view.send(ConnectionChanged(Reconnecting))
+  guard view.model.scoring_section() is Some(ScoringReady(data_dropped)) else {
+    fail("expected ScoringReady while reconnecting")
+  }
+  guard data_dropped.target is DocumentTarget(fingerprint_stale=false, ..) else {
+    fail("must not prematurely mark stale on disconnect during retry")
+  }
+
+  // Reconnect -> performs the one reload instead of marking stale!
+  view.send(ConnectionChanged(Connected))
+  assert_true(view.waiting().contains(@app.wire_name("read_document_text")))
+  assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
+  guard view.model.scoring_section() is Some(ScoringReady(data_reconnecting)) else {
+    fail("expected ScoringReady during post-reconnect retry")
+  }
+  guard data_reconnecting.target is DocumentTarget(fingerprint_stale=false, ..) else {
+    fail("must not mark stale before reconnect retry finishes")
+  }
+
+  // Reconnect retry returns matching text and scorecard -> linkable again.
+  view.reply_text(text_v2)
+  view.reply(
+    "read_scorecard",
+    test_doc_scorecard(proposal_path, text_v2, line=3),
+  )
+  guard view.model.scoring_section() is Some(ScoringReady(data_synced)) else {
+    fail("expected ScoringReady after reconnect retry")
+  }
+  assert_eq(
+    @ui.linkable_scoring_line(data_synced, Some(3)),
+    Some(try! @ui.SourceLine(3)),
+  )
 }
 
 ///|
@@ -217,11 +324,48 @@ test "container toggle opens item scorecard and back returns to document scoreca
   view.reply_text(proposal_text)
   view.reply("read_scorecard", test_doc_scorecard(proposal_path, proposal_text))
 
-  // Open container scorecard for add-status.
+  // Open container scorecard for add-status -> Loading preserves document grade and container target.
   view.send(ScoringActionTaken(ContainerChosen("add-status")))
   assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
+  assert_eq(
+    view.model.scoring_section(),
+    Some(ScoringLoading(target=ViewingContainer(document_grade=Some("A")))),
+  )
+
+  // Refused container scorecard preserves document grade and container target.
+  view.refuse("read_scorecard", "Item missing")
+  assert_eq(
+    view.model.scoring_section(),
+    Some(
+      ScoringRefused(
+        "Item missing",
+        target=ViewingContainer(document_grade=Some("A")),
+      ),
+    ),
+  )
+
+  // Decode failure on container scorecard also preserves document grade and container target.
+  view.send(ScoringActionTaken(BackToDocumentChosen))
+  view.send(ScoringActionTaken(ContainerChosen("add-other")))
+  assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
+  (view.take("read_scorecard").success)("{\"broken\":true}")
+  guard view.model.scoring_section()
+    is Some(
+      ScoringDecodeFailed(
+        container_decode_msg,
+        target=ViewingContainer(document_grade=Some("A")),
+      ),
+    ) else {
+    fail("expected container ScoringDecodeFailed with preserved document_grade")
+  }
+  assert_true(container_decode_msg.contains("read_scorecard"))
+
+  // Now load a Ready container scorecard for add-ready.
+  view.send(ScoringActionTaken(BackToDocumentChosen))
+  view.send(ScoringActionTaken(ContainerChosen("add-ready")))
+  assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
   let container_reply : @app.ScorecardReply = {
-    target: Item(item_id="add-status"),
+    target: Item(item_id="add-ready"),
     outcome: Scored(score=sc_dec("95.54"), grade=A),
     fingerprint: None,
     entries: [
@@ -245,15 +389,140 @@ test "container toggle opens item scorecard and back returns to document scoreca
   guard view.model.scoring_section() is Some(ScoringReady(container_data)) else {
     fail("expected container ScoringReady")
   }
-  assert_true(container_data.viewing_container)
-  assert_eq(container_data.reply.target, Item(item_id="add-status"))
+  assert_eq(container_data.target, ContainerTarget)
+  assert_eq(container_data.document_grade, Some("A"))
+  assert_eq(container_data.reply.target, Item(item_id="add-ready"))
 
   // Go back to document scorecard.
   view.send(ScoringActionTaken(BackToDocumentChosen))
   guard view.model.scoring_section() is Some(ScoringReady(doc_data)) else {
     fail("expected document ScoringReady after back")
   }
-  assert_false(doc_data.viewing_container)
+  guard doc_data.target is DocumentTarget(..) else {
+    fail("expected DocumentTarget after back")
+  }
+}
+
+///|
+test "Preview and KbPreview without range comments load document text when Scoring tab opens and link findings to Source" {
+  // 1. Review doc in Preview mode without range comments.
+  let (view, ws) = comments_view(threads=[])
+  // Open Review in Preview mode on a fresh doc with no loaded text.
+  let (preview_view, _pws) = {
+    let v = connected_view()
+    let p1 = project(1, "/code/payments")
+    let w1 = sample_workspace(1, "main", "/code/payments", branch="main")
+    v.send(HashChanged(ProjectRoute(p1.id)))
+    v.reply("open_project", p1)
+    v.reply(
+      "list_workspaces",
+      @app.ProjectWorkspaces::Populated(
+        @app.WorkspaceSet([w1], default_id=w1.id),
+      ),
+    )
+    v.reply("list_workspace_intent", comments_intent(w1.id))
+    v.reply("list_workspace_comments", sample_comments(w1.id, []))
+    v.send(ActionChosen(SetPerspective(Review)))
+    v.send(ReadModeChosen(Preview))
+    v.send(LiveIntentSelected("urn:mc:intent:add-thing-11111111"))
+    (v, w1.id)
+  }
+  assert_eq(preview_view.model.read_mode, Preview)
+  // Without range comments and without Scoring tab selected, text is not loaded yet.
+  assert_false(
+    preview_view.waiting().contains(@app.wire_name("read_document_text")),
+  )
+  preview_view.reply(
+    "read_scorecard",
+    test_doc_scorecard(proposal_path, proposal_text, line=3),
+  )
+  // Plain text while text is not loaded.
+  guard preview_view.model.scoring_section() is Some(ScoringReady(before_text)) else {
+    fail("expected ScoringReady before text loads")
+  }
+  assert_eq(@ui.linkable_scoring_line(before_text, Some(3)), None)
+
+  // Switch to Scoring tab -> issues read_document_text!
+  preview_view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
+  assert_true(
+    preview_view.waiting().contains(@app.wire_name("read_document_text")),
+  )
+  // Still plain text while loading.
+  guard preview_view.model.scoring_section()
+    is Some(ScoringReady(while_loading)) else {
+    fail("expected ScoringReady while text loads")
+  }
+  assert_eq(@ui.linkable_scoring_line(while_loading, Some(3)), None)
+
+  // Once text loads with matching fingerprint -> findings/parts link to Source at line - 1.
+  preview_view.reply_text(proposal_text)
+  guard preview_view.model.scoring_section() is Some(ScoringReady(after_text)) else {
+    fail("expected ScoringReady after text loads")
+  }
+  let line3 = try! @ui.SourceLine(3)
+  assert_eq(@ui.linkable_scoring_line(after_text, Some(3)), Some(line3))
+  let (jumped, effects) = step(
+    preview_view.model,
+    ScoringActionTaken(LineChosen(line3)),
+  )
+  assert_eq(jumped.read_mode, Source)
+  assert_eq(jumped.focused_source_line(), Some(2))
+  assert_true(effects.contains(ScrollToSourceLine(2)))
+
+  // 2. KB doc in KbPreview mode without range comments.
+  let kb_text = "# Intro\n\nOverview paragraph.\n"
+  let base_kb = kb_fixture(ws)
+  let setup_doc : @app.WireKnowledgeDocument = {
+    ..base_kb.documents[0],
+    id: "setup",
+    bundle_path: "/setup.md",
+    title: "setup",
+  }
+  let kb : @app.WorkspaceKnowledge = {
+    ..base_kb,
+    documents: [base_kb.documents[0], setup_doc, base_kb.documents[1]],
+  }
+  view.reply("list_workspace_knowledge", kb)
+  view.send(KbReadModeChosen(KbPreview))
+  view.app.calls.clear()
+  view.send(LiveKbDocOpened("intro"))
+  assert_eq(view.model.kb_read_mode, KbPreview)
+  assert_false(view.waiting().contains(@app.wire_name("read_document_text")))
+  view.reply(
+    "read_scorecard",
+    test_doc_scorecard("kb/intro.md", kb_text, line=3),
+  )
+
+  // Switch to Scoring tab -> issues read_document_text!
+  view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
+  assert_true(view.waiting().contains(@app.wire_name("read_document_text")))
+  // If text load is refused, findings stay plain text.
+  view.refuse("read_document_text", "File too large")
+  guard view.model.scoring_section() is Some(ScoringReady(after_refuse)) else {
+    fail("expected ScoringReady after text refusal")
+  }
+  assert_eq(@ui.linkable_scoring_line(after_refuse, Some(3)), None)
+
+  // On a second KB doc in KbPreview with Scoring already selected, text loads and links to KbSource.
+  view.app.calls.clear()
+  view.send(LiveKbDocSelected("setup"))
+  assert_true(view.waiting().contains(@app.wire_name("read_document_text")))
+  view.reply_text(kb_text)
+  view.reply(
+    "read_scorecard",
+    test_doc_scorecard("kb/setup.md", kb_text, line=3),
+  )
+  guard view.model.scoring_section() is Some(ScoringReady(kb_ready)) else {
+    fail("expected ScoringReady for KB doc")
+  }
+  assert_eq(@ui.linkable_scoring_line(kb_ready, Some(3)), Some(line3))
+  let (kb_jumped, kb_effects) = step(
+    view.model,
+    ScoringActionTaken(LineChosen(line3)),
+  )
+  assert_eq(kb_jumped.kb_read_mode, KbSource)
+  assert_eq(kb_jumped.focused_source_line(), Some(2))
+  assert_true(kb_effects.contains(ScrollToSourceLine(2)))
 }
 
 ///|

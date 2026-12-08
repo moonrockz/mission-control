@@ -123,11 +123,12 @@ test "Scoring tab renders worked example with exact scores, lowest part, finding
   let reply = worked_spec_reply("fp-1")
   let section : ScoringSection = ScoringReady({
     reply,
-    viewing_container: false,
     document_grade: Some("A"),
-    text_fingerprint: Some("fp-1"),
-    text_line_count: Some(30),
-    fingerprint_stale: false,
+    target: DocumentTarget(
+      text_fingerprint=Some("fp-1"),
+      text_line_count=Some(30),
+      fingerprint_stale=false,
+    ),
   })
   let panel = scoring_dock_panel(section, _ => @cmd.none)
   assert_eq(panel.id, "scoring")
@@ -168,16 +169,17 @@ test "Scoring tab renders rule problem with rule name and without rule name befo
   let html_with_rule = scoring_section(
     ScoringReady({
       reply: with_rule,
-      viewing_container: false,
       document_grade: Some("A"),
-      text_fingerprint: Some("fp-1"),
-      text_line_count: Some(30),
-      fingerprint_stale: false,
+      target: DocumentTarget(
+        text_fingerprint=Some("fp-1"),
+        text_line_count=Some(30),
+        fingerprint_stale=false,
+      ),
     }),
     _ => @cmd.none,
   ).render_to_string()
   assert_true(
-    html_with_rule.contains("1 rule problem(s). The score is not complete."),
+    html_with_rule.contains("1 rule problem. The score is not complete."),
   )
   assert_true(html_with_rule.contains("runbook-has-owner"))
   assert_true(html_with_rule.contains("rules/runbooks.rego"))
@@ -186,6 +188,40 @@ test "Scoring tab renders rule problem with rule name and without rule name befo
   let rp_idx = html_with_rule.find("mc-scoring-rule-problems").unwrap()
   let part_idx = html_with_rule.find("Requirement: Show status").unwrap()
   assert_true(rp_idx < part_idx)
+
+  // Two rule problems use the plural noun.
+  let with_two_rules = {
+    ..worked_spec_reply("fp-1"),
+    rule_problems: [
+      {
+        rule: Some("runbook-has-owner"),
+        subject: "rules/runbooks.rego",
+        message: "step limit reached",
+        count: 1,
+      },
+      {
+        rule: Some("runbook-has-owner"),
+        subject: "rules/other.rego",
+        message: "runtime error",
+        count: 1,
+      },
+    ],
+  }
+  let html_two_rules = scoring_section(
+    ScoringReady({
+      reply: with_two_rules,
+      document_grade: Some("A"),
+      target: DocumentTarget(
+        text_fingerprint=Some("fp-1"),
+        text_line_count=Some(30),
+        fingerprint_stale=false,
+      ),
+    }),
+    _ => @cmd.none,
+  ).render_to_string()
+  assert_true(
+    html_two_rules.contains("2 rule problems. The score is not complete."),
+  )
 
   // File-level problem with no rule name: must not say "a rule did not run".
   let without_rule = {
@@ -202,11 +238,12 @@ test "Scoring tab renders rule problem with rule name and without rule name befo
   let html_no_rule = scoring_section(
     ScoringReady({
       reply: without_rule,
-      viewing_container: false,
       document_grade: Some("A"),
-      text_fingerprint: Some("fp-1"),
-      text_line_count: Some(30),
-      fingerprint_stale: false,
+      target: DocumentTarget(
+        text_fingerprint=Some("fp-1"),
+        text_line_count=Some(30),
+        fingerprint_stale=false,
+      ),
     }),
     _ => @cmd.none,
   ).render_to_string()
@@ -235,11 +272,12 @@ test "Scoring tab handles unscored document, container view, mounted document, r
   let unscored_panel = scoring_dock_panel(
     ScoringReady({
       reply: unscored_reply,
-      viewing_container: false,
       document_grade: None,
-      text_fingerprint: Some("fp-g"),
-      text_line_count: Some(5),
-      fingerprint_stale: false,
+      target: DocumentTarget(
+        text_fingerprint=Some("fp-g"),
+        text_line_count=Some(5),
+        fingerprint_stale=false,
+      ),
     }),
     _ => @cmd.none,
   )
@@ -249,7 +287,7 @@ test "Scoring tab handles unscored document, container view, mounted document, r
   assert_true(unscored_html.contains("No scoring rule selects this document"))
   assert_true(unscored_html.contains("How this score is made"))
 
-  // Container view shows members, lowest member, count, and back control.
+  // Container view shows members, lowest member, count, item findings heading, and back control.
   let container_reply : @app.ScorecardReply = {
     target: Item(item_id="add-status"),
     outcome: Scored(score=dec("95.54"), grade=A),
@@ -282,27 +320,56 @@ test "Scoring tab handles unscored document, container view, mounted document, r
     ],
     scored_count: 4,
     lowest: Some({ label: "proposal.md", score: dec("85"), }),
-    findings: [],
+    findings: [
+      {
+        rule: "change-missing-tasks",
+        severity: Warning,
+        message: "Change item has an open blocker",
+        points: dec("4"),
+        document_path: None,
+        line: None,
+      },
+    ],
     error_findings: 0,
     container: None,
     rule_problems: [],
     problems: [],
     rubric: sample_rubric(),
   }
-  let container_html = scoring_section(
+  let container_panel = scoring_dock_panel(
     ScoringReady({
       reply: container_reply,
-      viewing_container: true,
       document_grade: Some("A"),
-      text_fingerprint: None,
-      text_line_count: None,
-      fingerprint_stale: false,
+      target: ContainerTarget,
     }),
     _ => @cmd.none,
-  ).render_to_string()
-  assert_true(container_html.contains("Back to document"))
+  )
+  assert_eq(container_panel.count, "A")
+  let container_html = @html.div(container_panel.content).render_to_string()
+  assert_true(container_html.contains("← Back to document"))
   assert_true(container_html.contains("4 scored members"))
   assert_true(container_html.contains("lowest 85 (proposal.md)"))
+  assert_true(container_html.contains("Findings on the item"))
+  assert_false(container_html.contains("Findings on the document"))
+
+  // Container Loading, Refused, and DecodeFailed states preserve document grade badge AND back button.
+  let container_target : ScoringSectionTarget = ViewingContainer(
+    document_grade=Some("B"),
+  )
+  for
+    section in [
+      ScoringLoading(target=container_target),
+      ScoringRefused("Container unavailable", target=container_target),
+      ScoringDecodeFailed(
+        sdlc_decode_notice(ReadScorecard),
+        target=container_target,
+      ),
+    ] {
+    let p = scoring_dock_panel(section, _ => @cmd.none)
+    assert_eq(p.count, "B")
+    let h = @html.div(p.content).render_to_string()
+    assert_true(h.contains("← Back to document"))
+  }
 
   // Mounted document: unavailable, no badge.
   let mount_panel = scoring_dock_panel(ScoringUnavailableMount, _ => @cmd.none)
@@ -311,25 +378,114 @@ test "Scoring tab handles unscored document, container view, mounted document, r
     @html.div(mount_panel.content).render_to_string().contains("not available"),
   )
 
-  // Refused scorecard shows server message and no score.
+  // Refused document scorecard shows server message, no score, and no back button.
   let refused_html = scoring_section(
-    ScoringRefused("Target path escapes workspace"),
+    ScoringRefused("Target path escapes workspace", target=ViewingDocument),
     _ => @cmd.none,
   ).render_to_string()
   assert_true(refused_html.contains("Target path escapes workspace"))
   assert_false(refused_html.contains("Document score"))
+  assert_false(refused_html.contains("Back to document"))
 
   // Decode notices name command, ask to load the page again, never claim save failed.
   for
     cmd in [
-      "evaluate_workspace_sdlc", "save_workspace_workflow", "read_scorecard",
+      SdlcWireCommand::EvaluateWorkspaceSdlc,
+      SaveWorkspaceWorkflow,
+      ReadScorecard,
     ] {
     let notice = sdlc_decode_notice(cmd)
-    assert_true(notice.contains(cmd))
+    assert_true(notice.contains(cmd.wire_name()))
     assert_true(notice.to_lower().contains("load the page again"))
     assert_false(notice.to_lower().contains("save failed"))
     assert_false(notice.to_lower().contains("not saved"))
   }
+}
+
+///|
+test "Scoring tab uses singular grammar for 1 part, 1 member, and 1 container member" {
+  let single_doc_reply : @app.ScorecardReply = {
+    target: Document(path="proposal.md"),
+    outcome: Scored(score=dec("92"), grade=A),
+    fingerprint: Some("fp-1"),
+    entries: [
+      {
+        label: "Only part",
+        outcome: Scored(score=dec("92"), grade=A),
+        line: Some(1),
+        findings: [],
+      },
+    ],
+    scored_count: 1,
+    lowest: Some({ label: "Only part", score: dec("92"), }),
+    findings: [],
+    error_findings: 0,
+    container: Some({
+      item_id: "solo-change",
+      label: "solo-change",
+      outcome: Scored(score=dec("92"), grade=A),
+      member_count: 1,
+      lowest_member_score: Some(dec("92")),
+    }),
+    rule_problems: [],
+    problems: [],
+    rubric: sample_rubric(),
+  }
+  let doc_html = scoring_section(
+    ScoringReady({
+      reply: single_doc_reply,
+      document_grade: Some("A"),
+      target: DocumentTarget(
+        text_fingerprint=Some("fp-1"),
+        text_line_count=Some(5),
+        fingerprint_stale=false,
+      ),
+    }),
+    _ => @cmd.none,
+  ).render_to_string()
+  assert_true(doc_html.contains("1 scored part, lowest 92 (Only part)"))
+  assert_true(doc_html.contains("· 1 member, lowest 92"))
+  assert_false(doc_html.contains("1 scored parts"))
+  assert_false(doc_html.contains("1 members"))
+
+  let single_container_html = scoring_section(
+    ScoringReady({
+      reply: { ..single_doc_reply, target: Item(item_id="solo-change"), },
+      document_grade: Some("A"),
+      target: ContainerTarget,
+    }),
+    _ => @cmd.none,
+  ).render_to_string()
+  assert_true(
+    single_container_html.contains("1 scored member, lowest 92 (Only part)"),
+  )
+  assert_false(single_container_html.contains("1 scored members"))
+}
+
+///|
+test "SourceLine smart constructor rejects non-positive lines and maps 1-based to 0-based" {
+  let line1 = try! SourceLine(1)
+  assert_eq(line1.one_based(), 1)
+  assert_eq(line1.zero_based(), 0)
+  assert_eq(line1.to_string(), "1")
+  let zero_rejected : Bool = match
+    (Ok(SourceLine(0)) catch {
+      NonPositiveLine(0) => Err(true)
+      _ => Err(false)
+    }) {
+    Err(true) => true
+    _ => false
+  }
+  assert_true(zero_rejected)
+  let neg_rejected : Bool = match
+    (Ok(SourceLine(-3)) catch {
+      NonPositiveLine(-3) => Err(true)
+      _ => Err(false)
+    }) {
+    Err(true) => true
+    _ => false
+  }
+  assert_true(neg_rejected)
 }
 
 ///|
@@ -375,11 +531,12 @@ test "Scoring tab linkability enforces fingerprint equality, presence of line, a
   let html = scoring_section(
     ScoringReady({
       reply: no_line_reply,
-      viewing_container: false,
       document_grade: Some("B"),
-      text_fingerprint: Some("fp-p"),
-      text_line_count: Some(3),
-      fingerprint_stale: false,
+      target: DocumentTarget(
+        text_fingerprint=Some("fp-p"),
+        text_line_count=Some(3),
+        fingerprint_stale=false,
+      ),
     }),
     _ => @cmd.none,
   ).render_to_string()
@@ -395,11 +552,12 @@ test "Scoring tab linkability enforces fingerprint equality, presence of line, a
   let no_text_html = scoring_section(
     ScoringReady({
       reply: worked_spec_reply("fp-1"),
-      viewing_container: false,
       document_grade: Some("A"),
-      text_fingerprint: None,
-      text_line_count: None,
-      fingerprint_stale: false,
+      target: DocumentTarget(
+        text_fingerprint=None,
+        text_line_count=None,
+        fingerprint_stale=false,
+      ),
     }),
     _ => @cmd.none,
   ).render_to_string()
@@ -410,11 +568,12 @@ test "Scoring tab linkability enforces fingerprint equality, presence of line, a
   let stale_html = scoring_section(
     ScoringReady({
       reply: worked_spec_reply("fp-old"),
-      viewing_container: false,
       document_grade: Some("A"),
-      text_fingerprint: Some("fp-new"),
-      text_line_count: Some(30),
-      fingerprint_stale: true,
+      target: DocumentTarget(
+        text_fingerprint=Some("fp-new"),
+        text_line_count=Some(30),
+        fingerprint_stale=true,
+      ),
     }),
     _ => @cmd.none,
   ).render_to_string()

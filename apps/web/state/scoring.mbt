@@ -11,11 +11,14 @@ pub fn format_shown_score(score : @numerics.Decimal) -> String {
 }
 
 ///|
+pub using @ui {type SdlcWireCommand, type SourceLine, type SourceLineError}
+
+///|
 /// Plain-English notice shown when the UI cannot decode the reply of
 /// `evaluate_workspace_sdlc`, `save_workspace_workflow`, or `read_scorecard`
 /// (WIRE-1). Names the command, asks the user to load the page again, and
 /// never claims that a save failed.
-pub fn sdlc_decode_notice(command : String) -> String {
+pub fn sdlc_decode_notice(command : SdlcWireCommand) -> String {
   @ui.sdlc_decode_notice(command)
 }
 
@@ -50,16 +53,24 @@ pub extend ScorecardLoad with Eq::{equal, not_equal}
 pub extend ScorecardLoad with @debug.Debug::{to_repr}
 
 ///|
+/// Reconciliation state between the open document's loaded text and its
+/// scorecard fingerprint: synced, running the single automatic reload, or
+/// persistently stale after that reload (UI-3).
+#derive(Eq, Debug)
+priv enum FingerprintSync {
+  Synced
+  Retrying(CommentDocKey, waiting_text~ : Bool, waiting_scorecard~ : Bool)
+  Stale(CommentDocKey)
+}
+
+///|
 /// Sub-state tracking `read_scorecard` loads, one-time fingerprint mismatch
 /// retry, container drill-down, and source-line focus for the `Scoring` tab.
 #derive(Eq, Debug)
 pub struct ScorecardsState {
   doc_loads : ReadOnlyArray[(CommentDocKey, ScorecardLoad)]
   item_loads : ReadOnlyArray[(ScorecardItemKey, ScorecardLoad)]
-  retried_key : CommentDocKey?
-  retry_waiting_text : Bool
-  retry_waiting_scorecard : Bool
-  stale_key : CommentDocKey?
+  priv fingerprint_sync : FingerprintSync
   viewing_container : (CommentDocKey, String)?
   focused_source_line : (CommentDocKey, Int32)?
 }
@@ -75,10 +86,7 @@ fn ScorecardsState::initial() -> ScorecardsState {
   {
     doc_loads: [],
     item_loads: [],
-    retried_key: None,
-    retry_waiting_text: false,
-    retry_waiting_scorecard: false,
-    stale_key: None,
+    fingerprint_sync: Synced,
     viewing_container: None,
     focused_source_line: None,
   }
@@ -177,20 +185,8 @@ fn ScorecardsState::without_workspace(
     ..self
     .without_doc_loads((k, _) => k.workspace == workspace)
     .without_item_loads((k, _) => k.workspace == workspace),
-    retried_key: match self.retried_key {
-      Some(k) if k.workspace == workspace => None
-      other => other
-    },
-    retry_waiting_text: match self.retried_key {
-      Some(k) if k.workspace == workspace => false
-      _ => self.retry_waiting_text
-    },
-    retry_waiting_scorecard: match self.retried_key {
-      Some(k) if k.workspace == workspace => false
-      _ => self.retry_waiting_scorecard
-    },
-    stale_key: match self.stale_key {
-      Some(k) if k.workspace == workspace => None
+    fingerprint_sync: match self.fingerprint_sync {
+      Retrying(k, ..) | Stale(k) if k.workspace == workspace => Synced
       other => other
     },
   }
@@ -202,9 +198,49 @@ fn ScorecardsState::clear_in_flight(self : ScorecardsState) -> ScorecardsState {
     ..self
     .without_doc_loads((_, load) => load is ScorecardLoading)
     .without_item_loads((_, load) => load is ScorecardLoading),
-    retry_waiting_text: false,
-    retry_waiting_scorecard: false,
+    fingerprint_sync: match self.fingerprint_sync {
+      Retrying(_, ..) => Synced
+      Synced | Stale(_) as other => other
+    },
   }
+}
+
+///|
+fn ScorecardsState::retry_text_settled(
+  self : ScorecardsState,
+  key : CommentDocKey,
+) -> ScorecardsState {
+  match self.fingerprint_sync {
+    Retrying(k, waiting_scorecard~, ..) if k == key =>
+      {
+        ..self,
+        fingerprint_sync: Retrying(k, waiting_text=false, waiting_scorecard~),
+      }
+    _ => self
+  }
+}
+
+///|
+fn ScorecardsState::retry_scorecard_settled(
+  self : ScorecardsState,
+  key : CommentDocKey,
+) -> ScorecardsState {
+  match self.fingerprint_sync {
+    Retrying(k, waiting_text~, ..) if k == key =>
+      {
+        ..self,
+        fingerprint_sync: Retrying(k, waiting_text~, waiting_scorecard=false),
+      }
+    _ => self
+  }
+}
+
+///|
+fn ScorecardsState::is_stale(
+  self : ScorecardsState,
+  key : CommentDocKey,
+) -> Bool {
+  self.fingerprint_sync == Stale(key)
 }
 
 ///|
@@ -247,10 +283,7 @@ pub fn Model::focused_source_line(self : Model) -> Int32? {
 fn Model::reconcile_open_scorecard(self : Model) -> (Model, Array[Effect]) {
   let sc = self.scorecards
   guard self.open_comment_document() is Some(WorkspaceDocument(key)) else {
-    if sc.retried_key is None &&
-      !sc.retry_waiting_text &&
-      !sc.retry_waiting_scorecard &&
-      sc.stale_key is None &&
+    if sc.fingerprint_sync is Synced &&
       sc.viewing_container is None &&
       sc.focused_source_line is None {
       return (self, [])
@@ -260,10 +293,7 @@ fn Model::reconcile_open_scorecard(self : Model) -> (Model, Array[Effect]) {
         ..self,
         scorecards: {
           ..sc,
-          retried_key: None,
-          retry_waiting_text: false,
-          retry_waiting_scorecard: false,
-          stale_key: None,
+          fingerprint_sync: Synced,
           viewing_container: None,
           focused_source_line: None,
         },
@@ -272,27 +302,11 @@ fn Model::reconcile_open_scorecard(self : Model) -> (Model, Array[Effect]) {
     )
   }
   // Drop transient state belonging to another document.
-  let same_retried = sc.retried_key == Some(key)
   let sc = {
     ..sc,
-    retried_key: if same_retried {
-      sc.retried_key
-    } else {
-      None
-    },
-    retry_waiting_text: if same_retried {
-      sc.retry_waiting_text
-    } else {
-      false
-    },
-    retry_waiting_scorecard: if same_retried {
-      sc.retry_waiting_scorecard
-    } else {
-      false
-    },
-    stale_key: match sc.stale_key {
-      Some(k) if k == key => Some(k)
-      _ => None
+    fingerprint_sync: match sc.fingerprint_sync {
+      Retrying(k, ..) | Stale(k) if k == key => sc.fingerprint_sync
+      _ => Synced
     },
     viewing_container: match sc.viewing_container {
       Some((k, id)) if k == key => Some((k, id))
@@ -308,53 +322,47 @@ fn Model::reconcile_open_scorecard(self : Model) -> (Model, Array[Effect]) {
       let text_fp = @text.fingerprint(text).as_str()
       match reply.fingerprint {
         Some(reply_fp) if reply_fp == text_fp =>
-          (
-            {
-              ..self,
-              scorecards: {
-                ..sc,
-                retried_key: None,
-                retry_waiting_text: false,
-                retry_waiting_scorecard: false,
-                stale_key: None,
-              },
-            },
-            [],
-          )
+          ({ ..self, scorecards: { ..sc, fingerprint_sync: Synced, }, }, [])
         Some(_) =>
           // Fingerprints differ.
-          if sc.retried_key != Some(key) {
-            if self.connection is Connected && self.open_id() is Some(project) {
-              let ws_ref : @app.WorkspaceRef = {
-                project,
-                workspace: key.workspace,
-              }
-              let next_sc = {
-                ..sc,
-                retried_key: Some(key),
-                retry_waiting_text: true,
-                retry_waiting_scorecard: true,
-                stale_key: None,
-              }
-              (
-                { ..self, scorecards: next_sc, },
-                [
-                  Call(ReadDocumentText({ workspace: ws_ref, path: key.path, })),
-                  Call(
-                    ReadScorecard({
-                      workspace: ws_ref,
-                      target: Document(path=key.path),
-                    }),
+          match sc.fingerprint_sync {
+            Synced =>
+              if self.connection is Connected && self.open_id() is Some(project) {
+                let ws_ref : @app.WorkspaceRef = {
+                  project,
+                  workspace: key.workspace,
+                }
+                let next_sc = {
+                  ..sc,
+                  fingerprint_sync: Retrying(
+                    key,
+                    waiting_text=true,
+                    waiting_scorecard=true,
                   ),
-                ],
+                }
+                (
+                  { ..self, scorecards: next_sc, },
+                  [
+                    Call(
+                      ReadDocumentText({ workspace: ws_ref, path: key.path, }),
+                    ),
+                    Call(
+                      ReadScorecard({
+                        workspace: ws_ref,
+                        target: Document(path=key.path),
+                      }),
+                    ),
+                  ],
+                )
+              } else {
+                ({ ..self, scorecards: sc, }, [])
+              }
+            Retrying(k, waiting_text=false, waiting_scorecard=false) if k == key =>
+              (
+                { ..self, scorecards: { ..sc, fingerprint_sync: Stale(key), }, },
+                [],
               )
-            } else {
-              ({ ..self, scorecards: sc, }, [])
-            }
-          } else if !sc.retry_waiting_text && !sc.retry_waiting_scorecard {
-            ({ ..self, scorecards: { ..sc, stale_key: Some(key), }, }, [])
-          } else {
-            ({ ..self, scorecards: sc, }, [])
+            Retrying(_, ..) | Stale(_) => ({ ..self, scorecards: sc, }, [])
           }
         None => ({ ..self, scorecards: sc, }, [])
       }
@@ -374,8 +382,7 @@ fn Model::take_scoring_action(
   }
   match action {
     LineChosen(line) => {
-      guard line >= 1 else { return (self, []) }
-      let line_index = line - 1
+      let line_index = line.zero_based()
       let read_mode : ReadMode = if self.perspective is Review {
         Source
       } else {
@@ -448,41 +455,43 @@ pub fn Model::scoring_section(self : Model) -> @ui.ScoringSection? {
         _ => (None, None)
       }
       match self.scorecards.viewing_container {
-        Some((ck, item_id)) if ck == key =>
+        Some((ck, item_id)) if ck == key => {
+          let target : @ui.ScoringSectionTarget = ViewingContainer(
+            document_grade~,
+          )
           match
             self.scorecards.item_load({ workspace: key.workspace, item_id, }) {
-            None | Some(ScorecardLoading) => Some(ScoringLoading)
-            Some(ScorecardRefused(msg)) => Some(ScoringRefused(msg))
-            Some(ScorecardDecodeFailed(msg)) => Some(ScoringDecodeFailed(msg))
+            None | Some(ScorecardLoading) => Some(ScoringLoading(target~))
+            Some(ScorecardRefused(msg)) => Some(ScoringRefused(msg, target~))
+            Some(ScorecardDecodeFailed(msg)) =>
+              Some(ScoringDecodeFailed(msg, target~))
             Some(ScorecardReady(reply)) =>
               Some(
-                ScoringReady({
-                  reply,
-                  viewing_container: true,
-                  document_grade,
-                  text_fingerprint: None,
-                  text_line_count: None,
-                  fingerprint_stale: false,
-                }),
+                ScoringReady({ reply, document_grade, target: ContainerTarget, }),
               )
           }
-        _ =>
+        }
+        _ => {
+          let target : @ui.ScoringSectionTarget = ViewingDocument
           match doc_load {
-            None | Some(ScorecardLoading) => Some(ScoringLoading)
-            Some(ScorecardRefused(msg)) => Some(ScoringRefused(msg))
-            Some(ScorecardDecodeFailed(msg)) => Some(ScoringDecodeFailed(msg))
+            None | Some(ScorecardLoading) => Some(ScoringLoading(target~))
+            Some(ScorecardRefused(msg)) => Some(ScoringRefused(msg, target~))
+            Some(ScorecardDecodeFailed(msg)) =>
+              Some(ScoringDecodeFailed(msg, target~))
             Some(ScorecardReady(reply)) =>
               Some(
                 ScoringReady({
                   reply,
-                  viewing_container: false,
                   document_grade,
-                  text_fingerprint,
-                  text_line_count,
-                  fingerprint_stale: self.scorecards.stale_key == Some(key),
+                  target: DocumentTarget(
+                    text_fingerprint~,
+                    text_line_count~,
+                    fingerprint_stale=self.scorecards.is_stale(key),
+                  ),
                 }),
               )
           }
+        }
       }
     }
   }

@@ -113,7 +113,7 @@ pub fn start_server_call(
               send(
                 @state.SdlcDecodeFailed(
                   ws_ref.workspace,
-                  "evaluate_workspace_sdlc",
+                  EvaluateWorkspaceSdlc,
                   message,
                 ),
               )
@@ -135,7 +135,7 @@ pub fn start_server_call(
               send(
                 @state.SdlcDecodeFailed(
                   req.workspace.workspace,
-                  "save_workspace_workflow",
+                  SaveWorkspaceWorkflow,
                   message,
                 ),
               )

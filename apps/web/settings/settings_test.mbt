@@ -119,3 +119,48 @@ test "mounts tab lists bundles under their mount and under the workspace" {
   inspect(workspace_bundle_at < mount_at, content="true")
   inspect(mount_at < mount_bundle_at, content="true")
 }
+
+///|
+test "active Settings screen shows visible role=alert notice on save_workspace_workflow decode failure" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000001")
+  let w1 : @app.Workspace = {
+    id: @app.WorkspaceId("urn:mc:ws:w-00000001"),
+    name: @app.WorkspaceName("main"),
+    path: "/code/payments",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project)),
+      WorkspacesListed(
+        project,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      OpenSettingsTab(Workflow),
+      SdlcDecodeFailed(w1.id, SaveWorkspaceWorkflow, "malformed json"),
+    ] {
+    model = @state.step(model, msg).0
+  }
+  assert_eq(model.settings, Open(Workflow))
+  let html = @settings.overlay(model, Workflow, emit).render_to_string()
+  assert_true(html.contains("role=\"alert\""))
+  assert_true(html.contains("save_workspace_workflow"))
+  assert_true(html.to_lower().contains("load the page again"))
+  assert_true(html.contains("Close the message"))
+  assert_false(html.to_lower().contains("save failed"))
+  assert_false(html.to_lower().contains("not saved"))
+}

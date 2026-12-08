@@ -58,7 +58,7 @@ pub fn redeem_token_js(String, (String) -> Unit) -> Unit
 
 pub fn replace_hash_cmd(String) -> @cmd.Cmd
 
-pub fn scroll_to_source_line_cmd(Int32) -> @cmd.Cmd
+pub fn scroll_to_source_line_cmd(Int32, root_id? : String) -> @cmd.Cmd
 
 pub fn scroll_to_speech_section_cmd(@ui.SectionIndex) -> @cmd.Cmd
 

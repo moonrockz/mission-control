@@ -1050,9 +1050,9 @@ fn main_area(
       has_inspector=!view.inspector.is_empty(),
       has_project=model.open_project() is Some(_),
     ),
-    match model.notice {
-      Some(text) => notice(text, emit)
-      None => @html.nothing
+    match (model.settings, model.notice) {
+      (Closed, Some(text)) => notice(text, emit)
+      _ => @html.nothing
     },
     main_content(model, emit, perspective_toggle~, perspective_view=view),
   ])

@@ -102,3 +102,39 @@ pub fn show_source_mark_cmd(root_id : String, mark_id : String) -> @cmd.Cmd {
     kind=@cmd.after_render,
   )
 }
+
+///|
+/// Scrolls the numbered source line `[data-line="<lineIndex>"]` inside the
+/// Source view `root_id` (falling back to `document`) into view, honoring
+/// `prefers-reduced-motion`.
+extern "js" fn scroll_to_source_line_js(
+  root_id : String,
+  line_index : Int32,
+) -> Unit =
+  #| (rootId, lineIndex) => {
+  #|   try {
+  #|     if (typeof document === "undefined") return;
+  #|     const scope = (rootId && document.getElementById(rootId)) || document;
+  #|     const el = scope.querySelector('[data-line="' + String(lineIndex) + '"]');
+  #|     if (el && typeof el.scrollIntoView === "function") {
+  #|       let reduce = false;
+  #|       if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+  #|         try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch {}
+  #|       }
+  #|       el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+  #|     }
+  #|   } catch {}
+  #| }
+
+///|
+/// Post-render command that scrolls a numbered source line inside the Source
+/// view `root_id` into view.
+pub fn scroll_to_source_line_cmd(
+  line_index : Int32,
+  root_id~ : String = @state.source_view_root_id,
+) -> @cmd.Cmd {
+  @cmd.custom_cmd(
+    _ => scroll_to_source_line_js(root_id, line_index),
+    kind=@cmd.after_render,
+  )
+}

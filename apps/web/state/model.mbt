@@ -275,7 +275,7 @@ pub extend KnowledgeLoad with Eq::{equal, not_equal}
 pub extend KnowledgeLoad with @debug.Debug::{to_repr}
 
 ///|
-/// Live DocumentScorer and Rego SDLC gate evaluation state for one workspace.
+/// Live scorecard and Rego SDLC gate evaluation state for one workspace.
 #derive(Eq, Debug)
 pub(all) enum SdlcLoad {
   Idle
@@ -500,7 +500,7 @@ pub struct Model {
   collapsed_kb_groups : ReadOnlyArray[String]
   /// Collapsed sections on the Knowledge Base and Review landing pages.
   collapsed_landing_sections : ReadOnlyArray[LandingSection]
-  /// Live DocumentScorer & Rego SDLC gate evaluation per workspace ID.
+  /// Live scorecard and Rego SDLC gate evaluation per workspace ID.
   sdlc : ReadOnlyArray[(@app.WorkspaceId, SdlcLoad)]
   /// Multi-workspace projects whose nested workspace list is collapsed in the sidebar.
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
@@ -1590,7 +1590,7 @@ pub(all) enum Msg {
   SdlcFailed(@app.WorkspaceId, String)
   /// The UI could not decode the reply of `evaluate_workspace_sdlc` or
   /// `save_workspace_workflow` (WIRE-1).
-  SdlcDecodeFailed(@app.WorkspaceId, String, String)
+  SdlcDecodeFailed(@app.WorkspaceId, SdlcWireCommand, String)
   /// A program asks the views of one kind to show a project.
   ProjectShown(@app.ShownProject)
   /// The server stops.
@@ -3704,7 +3704,7 @@ fn record_client_diagnostic(
     SdlcFailed(_, err) =>
       rec(ClientAction, Error, "rpc.evaluate_workspace_sdlc", err, false)
     SdlcDecodeFailed(_, command, err) =>
-      rec(ClientAction, Error, "rpc.\{command}", err, false)
+      rec(ClientAction, Error, "rpc.\{command.wire_name()}", err, false)
     LiveConceptAddFailed(err) =>
       rec(ClientAction, Error, "rpc.add_dictionary_concept", err, false)
     DiagnosticsFailed(err) =>
@@ -4678,11 +4678,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     CommentWriteFailed(_, write, message) =>
       model.take_comment_write_failed(write, message)
     DocumentTextRead(key, reply) => {
-      let scorecards = if model.scorecards.retried_key == Some(key) {
-        { ..model.scorecards, retry_waiting_text: false, }
-      } else {
-        model.scorecards
-      }
+      let scorecards = model.scorecards.retry_text_settled(key)
       (
         {
           ..model,
@@ -4699,11 +4695,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     }
     DocumentTextFailed(key, message) =>
       if model.connection is Connected {
-        let scorecards = if model.scorecards.retried_key == Some(key) {
-          { ..model.scorecards, retry_waiting_text: false, }
-        } else {
-          model.scorecards
-        }
+        let scorecards = model.scorecards.retry_text_settled(key)
         (
           {
             ..model,
@@ -4754,38 +4746,26 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         (model, [])
       }
     ScorecardRead(key, reply) => {
-      let sc = model.scorecards.with_doc_load(key, ScorecardReady(reply))
-      let sc = if sc.retried_key == Some(key) {
-        { ..sc, retry_waiting_scorecard: false, }
-      } else {
-        sc
-      }
+      let sc = model.scorecards
+        .with_doc_load(key, ScorecardReady(reply))
+        .retry_scorecard_settled(key)
       ({ ..model, scorecards: sc, }, [])
     }
     ScorecardFailed(key, message) =>
       if model.connection is Connected {
-        let sc = model.scorecards.with_doc_load(key, ScorecardRefused(message))
-        let sc = if sc.retried_key == Some(key) {
-          { ..sc, retry_waiting_scorecard: false, }
-        } else {
-          sc
-        }
+        let sc = model.scorecards
+          .with_doc_load(key, ScorecardRefused(message))
+          .retry_scorecard_settled(key)
         ({ ..model, scorecards: sc, }, [])
       } else {
         (model, [])
       }
     ScorecardDecodeFailed(key, _message) =>
       if model.connection is Connected {
-        let notice_text = sdlc_decode_notice("read_scorecard")
-        let sc = model.scorecards.with_doc_load(
-          key,
-          ScorecardDecodeFailed(notice_text),
-        )
-        let sc = if sc.retried_key == Some(key) {
-          { ..sc, retry_waiting_scorecard: false, }
-        } else {
-          sc
-        }
+        let notice_text = sdlc_decode_notice(ReadScorecard)
+        let sc = model.scorecards
+          .with_doc_load(key, ScorecardDecodeFailed(notice_text))
+          .retry_scorecard_settled(key)
         ({ ..model, scorecards: sc, notice: Some(notice_text), }, [])
       } else {
         (model, [])
@@ -4818,7 +4798,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
     ItemScorecardDecodeFailed(workspace, item_id, _message) =>
       if model.connection is Connected {
-        let notice_text = sdlc_decode_notice("read_scorecard")
+        let notice_text = sdlc_decode_notice(ReadScorecard)
         (
           {
             ..model,
@@ -4954,13 +4934,11 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     SdlcDecodeFailed(workspace, command, _message) =>
       if model.connection is Connected {
         let notice_text = sdlc_decode_notice(command)
-        (
-          {
-            ..model.with_sdlc_load(workspace, Failed(notice_text)),
-            notice: Some(notice_text),
-          },
-          [],
-        )
+        let next_model = match (command, model.sdlc_load(workspace)) {
+          (SaveWorkspaceWorkflow, Ready(_)) => model
+          _ => model.with_sdlc_load(workspace, Failed(notice_text))
+        }
+        ({ ..next_model, notice: Some(notice_text), }, [])
       } else {
         (model, [])
       }

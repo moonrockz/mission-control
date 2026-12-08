@@ -1191,3 +1191,98 @@ test "KB Structured mode renders a spec delta as section cards with Delta Sectio
   assert_false(mounted_canvas.contains("mc-card-comment-btn"))
   assert_false(mounted_canvas.contains("mc-view-notice"))
 }
+
+///|
+test "Knowledge Base inspector tab order is Links, Comments, Scoring with Links selected initially" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000004")
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000004")
+  let w1 : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("main"),
+    path: "/code/payments",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let bundle_id = @app.SourceId("urn:mc:src:kb-44444444")
+  let bundle_name = @app.SourceName("kb")
+  let doc_id = "urn:mc:src:kb-44444444:/guide.md"
+  let kb : @app.WorkspaceKnowledge = {
+    workspace: ws_id,
+    bundles: [
+      {
+        source: {
+          id: bundle_id,
+          name: bundle_name,
+          kind: Okf(version="0.3"),
+          container: Workspace,
+          location: Subpath(@app.TreePath("kb")),
+          path: "/code/payments/kb",
+          access: ReadWrite,
+          status: Available,
+          found_by: [@app.StrategyId::okf_scan()],
+        },
+        title: "KB",
+        description: "Guides.",
+        document_count: 1,
+      },
+    ],
+    documents: [
+      {
+        id: doc_id,
+        bundle_id,
+        bundle_name,
+        bundle_path: "/guide.md",
+        title: "Guide",
+        summary: "Guide summary.",
+        kind: Concept,
+        concept_type: None,
+        status: None,
+        trust_tier: HumanReviewed,
+        tags: [],
+        stale_after: None,
+        body_lines: ["# Guide", "", "Body text."],
+        source_lines: ["# Guide", "", "Body text."],
+        headings: [{ level: 1, text: "Guide", slug: "guide", line: 1, }],
+        outgoing_links: [],
+        incoming_links: [],
+      },
+    ],
+    problems: [],
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project)),
+      WorkspacesListed(
+        project,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      KnowledgeListed(ws_id, kb),
+      KnowledgeViewChosen(KnowledgeBase),
+      LiveKbDocOpened(doc_id),
+    ] {
+    model = @state.step(model, msg).0
+  }
+  let view = @knowledge.view(model, @state.MockupWorkspace::seed(), emit)
+  assert_eq(view.inspector.map(p => (p.id, p.label)), [
+    ("links", "Links"),
+    ("comments", "Comments"),
+    ("scoring", "Scoring"),
+  ])
+  assert_eq(
+    model.selected_inspector_panel(view.inspector).map(p => p.id),
+    Some("links"),
+  )
+}

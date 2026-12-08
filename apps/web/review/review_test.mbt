@@ -662,3 +662,103 @@ test "structured checklist cards include Add comment controls with stable card I
   assert_true(composing_html.contains("mc-card-composer"))
   assert_true(composing_html.contains("aria-expanded=\"true\""))
 }
+
+///|
+test "Review inspector tab order is Metadata, Comments, Scoring for both change documents and main specs" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000003")
+  let w1 : @app.Workspace = {
+    id: @app.WorkspaceId("urn:mc:ws:w-00000003"),
+    name: @app.WorkspaceName("main"),
+    path: "/code/orders",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let change_doc : @app.WirePacketDocument = {
+    step: 0,
+    role: Proposal,
+    title: "Proposal",
+    path: "openspec/changes/add-orders/proposal.md",
+    summary: "Order service proposal.",
+    source_lines: ["# Proposal", "", "Add order tracking."],
+    requirements: [],
+    tasks: [],
+  }
+  let spec_doc : @app.WirePacketDocument = {
+    step: 0,
+    role: MainSpec,
+    title: "Orders Spec",
+    path: "openspec/specs/orders/spec.md",
+    summary: "Orders specification.",
+    source_lines: ["# Orders", "", "## Requirements"],
+    requirements: [],
+    tasks: [],
+  }
+  let item : @app.WireIntentItem = {
+    id: "urn:mc:intent:add-orders-33333333",
+    slug: "add-orders",
+    title: "Add Orders",
+    adapter: @app.AdapterId::openspec(),
+    stage: "propose",
+    status: Active,
+    origin_path: "openspec/changes/add-orders",
+    task_progress: { completed: 0, total: 1, },
+    packet: { documents: [change_doc], },
+  }
+  let intent : @app.WorkspaceIntent = {
+    workspace: w1.id,
+    items: [item],
+    specs: [spec_doc],
+    diagnostics: [],
+  }
+  let mut base = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project)),
+      WorkspacesListed(
+        project,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      IntentListed(w1.id, intent),
+      ActionChosen(SetPerspective(Review)),
+    ] {
+    base = @state.step(base, msg).0
+  }
+
+  // Change document inspector tab order: Metadata, Comments, Scoring.
+  let (change_model, _) = @state.step(base, LivePacketOpened(item.id, 0))
+  let change_view = @review.live_view(change_model, intent, Structured, emit)
+  assert_eq(change_view.inspector.map(p => (p.id, p.label)), [
+    ("metadata", "Metadata"),
+    ("comments", "Comments"),
+    ("scoring", "Scoring"),
+  ])
+  assert_eq(
+    change_model.selected_inspector_panel(change_view.inspector).map(p => p.id),
+    Some("metadata"),
+  )
+
+  // Main spec inspector tab order: Metadata, Comments, Scoring.
+  let (spec_model, _) = @state.step(base, LiveSpecOpened(0))
+  let spec_view = @review.live_view(spec_model, intent, Structured, emit)
+  assert_eq(spec_view.inspector.map(p => (p.id, p.label)), [
+    ("metadata", "Metadata"),
+    ("comments", "Comments"),
+    ("scoring", "Scoring"),
+  ])
+  assert_eq(
+    spec_model.selected_inspector_panel(spec_view.inspector).map(p => p.id),
+    Some("metadata"),
+  )
+}

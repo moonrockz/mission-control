@@ -488,6 +488,7 @@ fn source_view(
       on_toggle_wrap~,
       on_copy~,
       fill~,
+      root_id=@state.source_view_root_id,
       focused_line?,
     )
   }

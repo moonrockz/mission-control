@@ -154,6 +154,7 @@ pub fn overlay(
       @html.div(
         class="mc-settings-main",
         Map([
+          ("settings-notice", settings_notice(model.notice, emit)),
           (
             match tab {
               Workflow => "settings-workflow"
@@ -171,6 +172,38 @@ pub fn overlay(
       ),
     ],
   )
+}
+
+///|
+/// Renders an active application notice inside the Settings overlay so
+/// `save_workspace_workflow` decode failures and other alerts stay visible and
+/// dismissible while the workspace behind Settings is `inert`.
+fn settings_notice(notice : String?, emit : @cmd.Emit[Msg]) -> @html.Html {
+  match notice {
+    None => @html.nothing
+    Some(text) =>
+      @html.div(
+        style=[
+          "display:flex;align-items:flex-start;gap:0.5rem;margin-bottom:1rem;padding:0.5rem 0.5rem 0.5rem 0.75rem;border:1px solid var(--rui-destructive-border);border-radius:var(--rui-radius);background:var(--rui-destructive-subtle);font-size:0.875rem;line-height:1.25rem;max-width:76rem;width:100%",
+        ],
+        attrs=@html.Attrs::build().role("alert"),
+        [
+          @html.span(
+            style=[
+              "flex:1;min-width:0;padding-block:0.25rem;overflow-wrap:anywhere",
+            ],
+            text,
+          ),
+          @rui.button(
+            variant=Ghost,
+            size=IconSm,
+            attrs=@html.Attrs::build().aria_label("Close the message"),
+            on_click=emit(NoticeDismissed),
+            @assets.decorative_icon(Close),
+          ),
+        ],
+      )
+  }
 }
 
 ///|
