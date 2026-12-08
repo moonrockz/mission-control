@@ -34,14 +34,41 @@ The owner requested delivery as a merged PR. The bounded correction below
 resolves `moonbase-mkj` without changing the existing RDF nesting contract.
 
 - [ ] 4.1 Extract context preparation from the recursive JSON-LD frame, verify the existing failing wasm regression and the supported depth boundary, run RDF and relevant conformance checks, and record first reviews of this correction.
-- [ ] 4.2 Complete the remaining Strict checks, publish the reviewed factory PR, and merge after the required checks pass. Record the merged SHA and close the implementation tracker. The owner authorized merge on 2026-12-08; deployment is not requested.
+- [ ] 4.2 Correct the server replacement fixtures, complete their first code review and the remaining Strict checks, and record closure evidence for delivery. The owner authorized merge on 2026-12-08; deployment is not requested.
 
 ## Workflow follow-up
 
-- Open one pull request through the standard flow after the gate passes. The owner authorized merging it on 2026-12-08. Deployment is outside this request.
+- Open one pull request through the standard flow after the gate passes, then merge after the required checks pass. Record the merged SHA in the implementation tracker and close it. The owner authorized merging it on 2026-12-08. Deployment is outside this request.
 - Archive through the normal OpenSpec workflow after review and verification.
 
 ## Verification evidence
+
+These records retain the outcomes of each checkpoint. Later delivery evidence
+supersedes earlier unresolved status only for the checks and findings it closes.
+
+### Server replacement fixture correction
+
+The full wasm suite failed twice at the test helper's immediate lock acquisition,
+`fake_wbtest.mbt:82`, on unchanged source. The isolated find scenario passed on
+that same source. Logs: `check-delivery.log`, `test-delivery.log`, and
+`find-retry.log` under `.dev/out/factory-verification/`. The underlying host
+lock-acquisition failure was not established; it is not evidence of a production
+locking defect.
+
+Both replacement scenarios now hold the instance lock throughout the record
+change, as their no-free-lock premise requires. The existing assertions still
+require the new secret, timely completion, and the expected request count. The
+first code review, fresh-context `server_fixture_code_review`, found no issues.
+It confirmed separate coverage of actual lock release and acquisition in
+`serve_wbtest.mbt:70` and real restart in `start_wbtest.mbt:478`. This bounded
+fixture correction needs no separate adversarial review. Earlier reviews were
+not repeated.
+
+Focused wasm runs passed both replacement scenarios. `mise run format` and
+`mise run lint` passed. The full corrected wasm suite passed all 1,623 tests and
+wasm-gc passed all 1,102 tests. JavaScript, native and the downstream gate stages
+remain in progress at this checkpoint. Logs: `find-lock-green.log`,
+`stop-lock-green.log`, `lint-lock-correction.log`, and `test-lock-correction.log`.
 
 ### Scope
 
@@ -133,8 +160,6 @@ changed. This work does not claim a full-gate pass, Windows/Linux runtime
 verification, or acceptance on main. No PR push, merge, deployment, archive,
 or task tick is included. Browser and Rego SDK reruns remain landing work under
 the cross-platform script rule; this local checkpoint does not waive them.
-
-### Adversarial review
 
 ### Delivery prerequisite review and focused evidence
 

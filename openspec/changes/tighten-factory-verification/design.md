@@ -145,6 +145,16 @@ This corrective scope receives its first applicable adversarial and code
 reviews. Existing factory reviews stay complete. No guidance splitting or
 additional factory feature is part of this delivery checkpoint.
 
+The subsequent full gate exposed a failure in the server test helper that closes
+one lock and immediately acquires another. The full wasm suite failed twice at
+that acquisition; the isolated scenario passed on the same source. The two
+callers model replacement with no observable free lock. They now use the existing
+`with_lock` helper throughout the record replacement. The find test still checks
+the replacement secret and response time after the old record disappears. The
+stop test still checks all five reply cases and the replacement secret transition.
+This fixture correction changes no production locking behavior. It receives its
+first code review and verification on both supported server targets.
+
 | Risk | Mitigation |
 | --- | --- |
 | Clearer guidance does not guarantee agent compliance | Describe this as guidance, not runtime enforcement. Defer live agent trials and grade actual artifacts and tool events when a later change adds them. |
