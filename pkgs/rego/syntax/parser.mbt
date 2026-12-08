@@ -927,6 +927,9 @@ fn Parser::some_has_in_ahead(self : Parser) -> Bool {
 
 ///|
 fn Parser::parse_some_expr(self : Parser) -> Unit {
+  if !self.enter_nesting() {
+    return
+  }
   if self.some_has_in_ahead() {
     let _ = self.builder.start_node(SomeIn)
     self.eat_all_trivia()
@@ -987,6 +990,7 @@ fn Parser::parse_some_expr(self : Parser) -> Unit {
     }
     self.builder.finish_node()
   }
+  self.leave_nesting()
 }
 
 ///|
@@ -1482,6 +1486,9 @@ fn Parser::parse_primary_term(self : Parser) -> Bool {
 
 ///|
 fn Parser::parse_template_string(self : Parser) -> Unit {
+  if !self.enter_nesting() {
+    return
+  }
   let _ = self.builder.start_node(TemplateString)
   let is_raw = self.peek_kind() is RawTemplateStringStart
   self.bump_raw() // '$"' or '$`'
@@ -1534,6 +1541,7 @@ fn Parser::parse_template_string(self : Parser) -> Unit {
     }
   }
   self.builder.finish_node()
+  self.leave_nesting()
 }
 
 ///|

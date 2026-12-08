@@ -20,6 +20,13 @@ fn loader_size(bytes : Int64) -> @packs.SourceByteSize {
 }
 
 ///|
+fn loader_count(n : Int32) -> @packs.ClassifierCount {
+  @packs.ClassifierCount(n) catch {
+    _ => abort("valid classifier count: \{n}")
+  }
+}
+
+///|
 fn loader_repeat_ascii(byte_count : Int32) -> String {
   let buf = StringBuilder(capacity=byte_count)
   for _ in 0..<byte_count {
@@ -85,6 +92,16 @@ test "SourceByteSize and PackOrigin reject invalid inputs at construction" {
   ) catch {
     e => Err(e)
   }
+  let neg_count : Result[@packs.ClassifierCount, @packs.ClassifierCountError] = Ok(
+    @packs.ClassifierCount(-1),
+  ) catch {
+    e => Err(e)
+  }
+  let zero_count : Result[@packs.ClassifierCount, @packs.ClassifierCountError] = Ok(
+    @packs.ClassifierCount(0),
+  ) catch {
+    e => Err(e)
+  }
 
   @expect.expect_all(s => {
     s
@@ -92,6 +109,10 @@ test "SourceByteSize and PackOrigin reject invalid inputs at construction" {
     .to_equal(Err(@packs.SourceByteSizeError::NegativeByteSize(-1L)))
     s.expect(zero_ok.map(sz => sz.bytes())).to_equal(Ok(0L))
     s.expect(blank_origin is Err(_)).to_be_true()
+    s
+    .expect(neg_count)
+    .to_equal(Err(@packs.ClassifierCountError::NegativeClassifierCount(-1)))
+    s.expect(zero_count.map(c => c.count())).to_equal(Ok(0))
   })
 }
 
@@ -146,7 +167,7 @@ test "loader enforces 256 source slot limit strictly in policy root, bundle, and
   let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
     let path = candidate.origin().to_string()
     compiled_paths.push(path)
-    Ok((path, 0))
+    Ok((path, loader_count(0)))
   })
 
   @expect.expect(result.admitted.length()).to_equal(256)
@@ -169,13 +190,7 @@ test "loader enforces 256 source slot limit strictly in policy root, bundle, and
     .to_equal(@packs.LayerOrigin::BundleLayer(ops))
     s.expect(refused.origin.to_string()).to_equal("cli/extra.rego")
     s.expect(refused.layer).to_equal(@packs.LayerOrigin::CommandLine)
-    s
-    .expect(refused.refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::TooManySources(
-        limit=@packs.admission_max_sources,
-      ),
-    )
+    s.expect(refused.refusal is TooManySources(limit=256)).to_be_true()
     s.expect(refused.message()).to_contain("cli/extra.rego")
     s.expect(refused.message()).to_contain("256")
     s.expect(result.failed_root_sources.length()).to_equal(0)
@@ -202,7 +217,7 @@ test "loader admits exact 262144 byte file and refuses 262145 byte file without 
     text,
   ) => {
     exact_compiles.push(candidate.origin().to_string())
-    Ok((text.length(), 0))
+    Ok((text.length(), loader_count(0)))
   })
 
   @expect.expect(exact_result.admitted.length()).to_equal(1)
@@ -231,7 +246,7 @@ test "loader admits exact 262144 byte file and refuses 262145 byte file without 
     _text,
   ) => {
     over_compiles.push(candidate.origin().to_string())
-    Ok(((), 0))
+    Ok(((), loader_count(0)))
   })
 
   @expect.expect(over_result.refused.length()).to_equal(1)
@@ -243,13 +258,13 @@ test "loader admits exact 262144 byte file and refuses 262145 byte file without 
     s.expect(over_result.failed_root_sources.length()).to_equal(1)
     s.expect(refused.origin.to_string()).to_equal("rules/too-big.rego")
     s
-    .expect(refused.refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::SourceTooLarge(
-        size_bytes=262145L,
-        limit_bytes=@packs.admission_max_source_bytes,
-      ),
+    .expect(
+      match refused.refusal {
+        SourceTooLarge(size~, limit_bytes=262144L) => size.bytes() == 262145L
+        _ => false
+      },
     )
+    .to_be_true()
     s.expect(refused.message()).to_contain("rules/too-big.rego")
     s.expect(refused.message()).to_contain("262144")
     s.expect(refused.message()).to_contain("262145")
@@ -312,7 +327,7 @@ test "loader re-checks UTF-8 byte length on exact and over-limit 2-byte, 3-byte,
   let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
     let path = candidate.origin().to_string()
     compile_paths.push(path)
-    Ok((path, 0))
+    Ok((path, loader_count(0)))
   })
 
   @expect.expect(result.admitted.length()).to_equal(2)
@@ -323,29 +338,29 @@ test "loader re-checks UTF-8 byte length on exact and over-limit 2-byte, 3-byte,
     .expect(compile_paths)
     .to_equal(["rules/exact-latin.rego", "rules/exact-emoji.rego"])
     s
-    .expect(result.refused[0].refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::SourceTooLarge(
-        size_bytes=262146L,
-        limit_bytes=262144L,
-      ),
+    .expect(
+      match result.refused[0].refusal {
+        SourceTooLarge(size~, limit_bytes=262144L) => size.bytes() == 262146L
+        _ => false
+      },
     )
+    .to_be_true()
     s
-    .expect(result.refused[1].refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::SourceTooLarge(
-        size_bytes=262146L,
-        limit_bytes=262144L,
-      ),
+    .expect(
+      match result.refused[1].refusal {
+        SourceTooLarge(size~, limit_bytes=262144L) => size.bytes() == 262146L
+        _ => false
+      },
     )
+    .to_be_true()
     s
-    .expect(result.refused[2].refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::SourceTooLarge(
-        size_bytes=262148L,
-        limit_bytes=262144L,
-      ),
+    .expect(
+      match result.refused[2].refusal {
+        SourceTooLarge(size~, limit_bytes=262144L) => size.bytes() == 262148L
+        _ => false
+      },
     )
+    .to_be_true()
   })
 }
 
@@ -365,7 +380,7 @@ test "loader refuses check-only YAML pack of 262145 bytes without reading" {
 
   let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
     compile_paths.push(candidate.origin().to_string())
-    Ok(((), 0))
+    Ok(((), loader_count(0)))
   })
 
   @expect.expect(result.refused.length()).to_equal(1)
@@ -376,13 +391,13 @@ test "loader refuses check-only YAML pack of 262145 bytes without reading" {
     s.expect(result.admitted.length()).to_equal(0)
     s.expect(refused.kind).to_equal(@packs.CandidateSourceKind::YamlPack)
     s
-    .expect(refused.refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::SourceTooLarge(
-        size_bytes=262145L,
-        limit_bytes=262144L,
-      ),
+    .expect(
+      match refused.refusal {
+        SourceTooLarge(size~, limit_bytes=262144L) => size.bytes() == 262145L
+        _ => false
+      },
     )
+    .to_be_true()
     s.expect(refused.message()).to_contain("packs/checks-only.yaml")
     s.expect(refused.message()).to_contain("262144")
   })
@@ -414,7 +429,7 @@ test "loader refuses 200 single-classifier files after 128 classifiers without c
     (candidate, _layer, _text) => {
       let path = candidate.origin().to_string()
       compile_paths.push(path)
-      Ok((path, 1))
+      Ok((path, loader_count(1)))
     },
   )
 
@@ -437,28 +452,30 @@ test "loader refuses 200 single-classifier files after 128 classifiers without c
     .expect(first_classifier_refusal.origin.to_string())
     .to_equal("rules/c-128.rego")
     s
-    .expect(first_classifier_refusal.refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::TooManyRegoClassifiers(count=129, limit=128),
+    .expect(
+      first_classifier_refusal.refusal
+      is TooManyRegoClassifiers(count=129, limit=128),
     )
+    .to_be_true()
     s.expect(first_classifier_refusal.message()).to_contain("rules/c-128.rego")
     s.expect(first_classifier_refusal.message()).to_contain("128")
     s
     .expect(last_classifier_refusal.origin.to_string())
     .to_equal("rules/c-255.rego")
     s
-    .expect(last_classifier_refusal.refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::TooManyRegoClassifiers(count=129, limit=128),
+    .expect(
+      last_classifier_refusal.refusal
+      is TooManyRegoClassifiers(count=129, limit=128),
     )
+    .to_be_true()
     s.expect(first_slot_refusal.origin.to_string()).to_equal("rules/c-256.rego")
     s
-    .expect(first_slot_refusal.refusal)
-    .to_equal(@packs.AdmissionRefusal::TooManySources(limit=256))
+    .expect(first_slot_refusal.refusal is TooManySources(limit=256))
+    .to_be_true()
     s.expect(last_slot_refusal.origin.to_string()).to_equal("rules/c-327.rego")
     s
-    .expect(last_slot_refusal.refusal)
-    .to_equal(@packs.AdmissionRefusal::TooManySources(limit=256))
+    .expect(last_slot_refusal.refusal is TooManySources(limit=256))
+    .to_be_true()
     s.expect(read_paths.contains("rules/c-256.rego")).to_be_false()
   })
 }
@@ -506,7 +523,7 @@ test "loader refuses whole source when classifier count jumps from 127 to 129 an
   let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
     let path = candidate.origin().to_string()
     compile_paths.push(path)
-    Ok((path, 0))
+    Ok((path, loader_count(0)))
   })
 
   @expect.expect(result.admitted.length()).to_equal(3)
@@ -515,17 +532,17 @@ test "loader refuses whole source when classifier count jumps from 127 to 129 an
     s
     .expect(compile_paths)
     .to_equal(["rules/base.rego", "rules/fits.rego", "rules/checks.yaml"])
-    s.expect(result.admitted[0].classifier_count).to_equal(127)
-    s.expect(result.admitted[1].classifier_count).to_equal(1)
-    s.expect(result.admitted[2].classifier_count).to_equal(0)
+    s.expect(result.admitted[0].classifier_count.count()).to_equal(127)
+    s.expect(result.admitted[1].classifier_count.count()).to_equal(1)
+    s.expect(result.admitted[2].classifier_count.count()).to_equal(0)
     s
     .expect(result.refused[0].origin.to_string())
     .to_equal("rules/overflow.rego")
     s
-    .expect(result.refused[0].refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::TooManyRegoClassifiers(count=129, limit=128),
+    .expect(
+      result.refused[0].refusal is TooManyRegoClassifiers(count=129, limit=128),
     )
+    .to_be_true()
   })
 }
 
@@ -600,7 +617,7 @@ test "loader evaluates policy root, bundles, then command line and tracks only p
     if path.has_suffix("broken.rego") {
       Err("syntax error")
     } else {
-      Ok((path, 128))
+      Ok((path, loader_count(128)))
     }
   })
 
@@ -618,13 +635,15 @@ test "loader evaluates policy root, bundles, then command line and tracks only p
       ("cli/broken.rego", @packs.LayerOrigin::CommandLine),
     ])
     s.expect(result.admitted[0].origin.to_string()).to_equal("bundle/ok.rego")
-    s.expect(result.admitted[0].classifier_count).to_equal(128)
+    s.expect(result.admitted[0].classifier_count.count()).to_equal(128)
     s
     .expect(result.failed_root_sources.map(r => r.origin.to_string()))
     .to_equal(["root/big.yaml", "root/unreadable.rego", "root/broken.rego"])
     s
-    .expect(result.failed_root_sources[1].refusal)
-    .to_equal(@packs.AdmissionRefusal::ReadFailed("permission denied"))
+    .expect(
+      result.failed_root_sources[1].refusal is ReadFailed("permission denied"),
+    )
+    .to_be_true()
     s
     .expect(result.failed_root_sources[1].message())
     .to_contain("root/unreadable.rego")
@@ -632,8 +651,11 @@ test "loader evaluates policy root, bundles, then command line and tracks only p
     .expect(result.failed_root_sources[1].message())
     .to_contain("permission denied")
     s
-    .expect(result.failed_root_sources[2].refusal)
-    .to_equal(@packs.AdmissionRefusal::ParseOrCompileFailed("syntax error"))
+    .expect(
+      result.failed_root_sources[2].refusal
+      is ParseOrCompileFailed("syntax error"),
+    )
+    .to_be_true()
     s
     .expect(result.failed_root_sources[2].message())
     .to_contain("root/broken.rego")
@@ -898,7 +920,7 @@ test "loader combines real standalone Rego and YAML pack metadata classifier cou
     (candidate, _layer, _text) => {
       let path = candidate.origin().to_string()
       compile_paths.push(path)
-      Ok((path, 1))
+      Ok((path, loader_count(1)))
     },
   )
 
@@ -910,10 +932,10 @@ test "loader combines real standalone Rego and YAML pack metadata classifier cou
     s.expect(compile_paths.contains("packs/two.yaml")).to_be_false()
     s.expect(result.refused[0].origin.to_string()).to_equal("packs/two.yaml")
     s
-    .expect(result.refused[0].refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::TooManyRegoClassifiers(count=129, limit=128),
+    .expect(
+      result.refused[0].refusal is TooManyRegoClassifiers(count=129, limit=128),
     )
+    .to_be_true()
   })
 }
 
@@ -999,10 +1021,10 @@ test "ADMIT-1 adversarial hardening: METADATA alias bomb, deep Rego/YAML nesting
     (candidate, _layer, _text) => {
       let path = candidate.origin().to_string()
       if path == "rules/base.rego" {
-        Ok((path, 127))
+        Ok((path, loader_count(127)))
       } else {
         // Compiler claims 2 actual classifiers even though pre-compile count was 0.
-        Ok((path, 2))
+        Ok((path, loader_count(2)))
       }
     },
   )
@@ -1020,9 +1042,39 @@ test "ADMIT-1 adversarial hardening: METADATA alias bomb, deep Rego/YAML nesting
     .expect(cap_result.refused[0].origin.to_string())
     .to_equal("rules/sneaky.rego")
     s
-    .expect(cap_result.refused[0].refusal)
-    .to_equal(
-      @packs.AdmissionRefusal::TooManyRegoClassifiers(count=129, limit=128),
+    .expect(
+      cap_result.refused[0].refusal
+      is TooManyRegoClassifiers(count=129, limit=128),
     )
+    .to_be_true()
+  })
+
+  // 5. Exact YAML nesting depth boundary: 64 passes parse_tree, 65 fails.
+  let make_yaml_depth = (depth : Int32) => {
+    let buf = StringBuilder(capacity=depth * 2 + 64)
+    buf.write_string(
+      "pack: depth-test\nclassify:\n  - name: c\n    rego: \"package p\\nfacts := []\"\n    nested: ",
+    )
+    // Outer mapping (1) + classify seq (2) + rule mapping (3) + seqs.
+    let seqs = depth - 3
+    for _ in 0..<seqs {
+      buf.write_char('[')
+    }
+    buf.write_char('1')
+    for _ in 0..<seqs {
+      buf.write_char(']')
+    }
+    buf.write_char('\n')
+    buf.to_string()
+  }
+  // At depth 64: parse_tree succeeds -> count_yaml_pack_rego_classifiers finds 1 classifier.
+  // At depth 65: parse_tree raises YamlError -> count_yaml_pack_rego_classifiers returns 0.
+  @expect.expect_all(s => {
+    s
+    .expect(@packs.count_yaml_pack_rego_classifiers(make_yaml_depth(64)))
+    .to_equal(1)
+    s
+    .expect(@packs.count_yaml_pack_rego_classifiers(make_yaml_depth(65)))
+    .to_equal(0)
   })
 }

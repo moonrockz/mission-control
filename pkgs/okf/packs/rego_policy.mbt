@@ -211,7 +211,6 @@ pub fn RegoExportedRule::line(self : RegoExportedRule) -> Int32 {
 ///|
 /// One OKF classifier exported by a standalone `.rego` policy via rule-scope
 /// `# METADATA` (`custom.okf.classifier`).
-#derive(Eq, Debug)
 struct RegoExportedClassifier {
   name : @okf.RuleName
   /// Free text for people.
@@ -219,6 +218,27 @@ struct RegoExportedClassifier {
   budget : @vm.StepBudget
   rego_path : ReadOnlyArray[String]
   line : Int32
+  compiled : CompiledRegoClassifier
+}
+
+///|
+pub impl Eq for RegoExportedClassifier with fn equal(self, other) {
+  self.name == other.name &&
+  self.description == other.description &&
+  self.budget == other.budget &&
+  self.rego_path == other.rego_path &&
+  self.line == other.line
+}
+
+///|
+pub impl @debug.Debug for RegoExportedClassifier with fn to_repr(self) {
+  @debug.Repr::ctor("RegoExportedClassifier", [
+    (Some("name"), @debug.Repr(self.name)),
+    (Some("description"), @debug.Repr(self.description)),
+    (Some("budget"), @debug.Repr(self.budget)),
+    (Some("rego_path"), @debug.Repr(self.rego_path)),
+    (Some("line"), @debug.Repr(self.line)),
+  ])
 }
 
 ///|
@@ -257,6 +277,15 @@ pub fn RegoExportedClassifier::rego_path(
 /// Returns the 1-based line number of the classifier's `# METADATA` block.
 pub fn RegoExportedClassifier::line(self : RegoExportedClassifier) -> Int32 {
   self.line
+}
+
+///|
+/// Returns the pre-validated `CompiledRegoClassifier` ready to be bound to a
+/// document view.
+pub fn RegoExportedClassifier::compiled(
+  self : RegoExportedClassifier,
+) -> CompiledRegoClassifier {
+  self.compiled
 }
 
 ///|
@@ -414,7 +443,15 @@ pub fn RegoPolicy::RegoPolicy(
   let exported : Array[RegoExportedRule] = []
   let exported_classifiers : Array[RegoExportedClassifier] = []
   let seen_names : Array[@okf.RuleName] = []
+  let rule_paths : Array[ReadOnlyArray[String]] = []
+  let classifier_paths : Array[ReadOnlyArray[String]] = []
   for ast_rule in mod.rules() {
+    // Collect all rule-scope annotations on this ast_rule so conflicts across
+    // multiple `# METADATA` blocks on the same rule cannot slip through.
+    let rule_anns : Array[(@ast.Annotation, @ast.MetadataValue?, Int32)] = []
+    let mut rule_label_on_rule : (String, Int32)? = None
+    let mut cls_label_on_rule : (String, Int32)? = None
+    let mut forbidden_on_rule : (String, Int32)? = None
     for ann in ast_rule.annotations() {
       let okf_meta = metadata_map_get(ann.custom(), "okf")
       let ann_line = ann.span().start().line()
@@ -425,21 +462,52 @@ pub fn RegoPolicy::RegoPolicy(
       if ann.scope() != @ast.AnnotationScope::Rule {
         continue
       }
+      rule_anns.push((ann, okf_meta, ann_line))
+      if metadata_map_get(okf_meta, "rule") is Some(rule_val) &&
+        rule_label_on_rule is None {
+        let label = match rule_val {
+          @ast.String(s) if !s.trim(chars=" \t\r\n").is_empty() => s
+          _ => origin_str
+        }
+        rule_label_on_rule = Some((label, ann_line))
+      }
+      if metadata_map_get(okf_meta, "classifier") is Some(cls_val) &&
+        cls_label_on_rule is None {
+        let label = match cls_val {
+          @ast.String(s) if !s.trim(chars=" \t\r\n").is_empty() => s
+          _ => origin_str
+        }
+        cls_label_on_rule = Some((label, ann_line))
+      }
+      for forbidden in ["severity", "overridable", "replaces"] {
+        if metadata_map_get(okf_meta, forbidden) is Some(_) &&
+          forbidden_on_rule is None {
+          forbidden_on_rule = Some((forbidden, ann_line))
+        }
+      }
+    }
+    if rule_label_on_rule is Some((r_label, r_line)) &&
+      cls_label_on_rule is Some(_) {
+      raise problem_at(
+        r_line,
+        InvalidRego(
+          r_label, "rule cannot declare both `custom.okf.rule` and `custom.okf.classifier`",
+        ),
+      )
+    }
+    if cls_label_on_rule is Some((c_label, _)) &&
+      forbidden_on_rule is Some((key, f_line)) {
+      raise problem_at(
+        f_line,
+        InvalidRego(c_label, "classifier cannot declare `custom.okf.\{key}`"),
+      )
+    }
+
+    for entry in rule_anns {
+      let (ann, okf_meta, ann_line) = entry
       let rule_opt = metadata_map_get(okf_meta, "rule")
       let cls_opt = metadata_map_get(okf_meta, "classifier")
       match (rule_opt, cls_opt) {
-        (Some(rule_val), Some(_)) => {
-          let label = match rule_val {
-            @ast.String(s) if !s.trim(chars=" \t\r\n").is_empty() => s
-            _ => origin_str
-          }
-          raise problem_at(
-            ann_line,
-            InvalidRego(
-              label, "rule cannot declare both `custom.okf.rule` and `custom.okf.classifier`",
-            ),
-          )
-        }
         (None, Some(cls_val)) => {
           guard cls_val is @ast.String(raw_name) else {
             raise problem_at(
@@ -455,29 +523,36 @@ pub fn RegoPolicy::RegoPolicy(
           if seen_names.contains(name) {
             raise problem_at(ann_line, DuplicateRule(raw_name))
           }
-          for forbidden in ["severity", "overridable", "replaces"] {
-            if metadata_map_get(okf_meta, forbidden) is Some(_) {
-              raise problem_at(
-                ann_line,
-                InvalidRego(
-                  raw_name,
-                  "classifier cannot declare `custom.okf.\{forbidden}`",
-                ),
-              )
-            }
-          }
           let budget = parse_rego_metadata_budget(okf_meta, raw_name, ann_line)
           let description = extract_annotation_description(ann)
           let full_path = resolve_exported_rule_path(
             pkg_segs, ast_rule, compiled, raw_name, ann_line,
           )
+          if rule_paths.contains(full_path) {
+            raise problem_at(
+              ann_line,
+              InvalidRego(
+                raw_name, "rule cannot be exported as both `custom.okf.rule` and `custom.okf.classifier`",
+              ),
+            )
+          }
+          let compiled_cls = CompiledRegoClassifier::from_compiled(
+            name~,
+            source=RegoClassifierSource::rule_file(origin),
+            policy=compiled,
+            rule_path=full_path[:],
+            own_budget=budget,
+            line=ann_line,
+          )
           seen_names.push(name)
+          classifier_paths.push(full_path)
           exported_classifiers.push({
             name,
             description,
             budget,
             rego_path: full_path,
             line: ann_line,
+            compiled: compiled_cls,
           })
         }
         (Some(rule_val), None) => {
@@ -542,7 +617,16 @@ pub fn RegoPolicy::RegoPolicy(
           let full_path = resolve_exported_rule_path(
             pkg_segs, ast_rule, compiled, raw_name, ann_line,
           )
+          if classifier_paths.contains(full_path) {
+            raise problem_at(
+              ann_line,
+              InvalidRego(
+                raw_name, "rule cannot be exported as both `custom.okf.rule` and `custom.okf.classifier`",
+              ),
+            )
+          }
           seen_names.push(name)
+          rule_paths.push(full_path)
           exported.push({
             name,
             severity: sev,
@@ -554,7 +638,7 @@ pub fn RegoPolicy::RegoPolicy(
             line: ann_line,
           })
         }
-        (None, None) => continue
+        _ => continue
       }
     }
   }
@@ -620,22 +704,13 @@ pub fn RegoPolicy::classifiers(
 }
 
 ///|
-/// Converts one exported Rego classifier into a compiled classifier ready to be
-/// bound to document views.
-pub fn RegoPolicy::classifier_to_compiled(
+/// Returns all pre-compiled OKF classifiers exported by this Rego policy, in
+/// source line order.
+pub fn RegoPolicy::compiled_classifiers(
   self : RegoPolicy,
-  exported : RegoExportedClassifier,
-) -> CompiledRegoClassifier {
-  CompiledRegoClassifier::from_compiled(
-    name=exported.name,
-    source=RegoClassifierSource::rule_file(self.origin),
-    policy=self.compiled,
-    rule_path=exported.rego_path[:],
-    own_budget=exported.budget,
-    line=exported.line,
-  ) catch {
-    _ => abort("validated RegoPolicy classifier always has a valid rule path")
-  }
+) -> ReadOnlyArray[CompiledRegoClassifier] {
+  let out = self.classifiers.map(c => c.compiled)
+  ReadOnlyArray::from_array(out)
 }
 
 ///|

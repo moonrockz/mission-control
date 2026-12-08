@@ -28,7 +28,7 @@ pub fn count_yaml_pack_rego_classifiers(String) -> Int32
 
 pub fn decode_rego_classifier_output(@value.Value, @view.Outline, @text.DocumentText, RegoClassifierLimits) -> ReadOnlyArray[@view.Fact] raise RegoClassifierDecodeError
 
-pub fn[T] load_plan_sources(PlanSourceCandidates, (CandidateSource, LayerOrigin, String) -> Result[(T, Int32), String]) -> PlanLoadResult[T]
+pub fn[T] load_plan_sources(PlanSourceCandidates, (CandidateSource, LayerOrigin, String) -> Result[(T, ClassifierCount), String]) -> PlanLoadResult[T]
 
 pub fn rego_input_of_context(@okf.ValidationContext, bundle_scope? : @okf.BundleLabel) -> @value.Value
 
@@ -43,6 +43,11 @@ pub fn selector_filter(String, String) -> @okf.Filter?
 pub fn without_classifier_problems(&@view.Classifier) -> &@view.Classifier
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClassifierCountError {
+  NegativeClassifierCount(Int32)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror PackError {
   PackError(line~ : Int32, problem~ : PackProblem)
@@ -99,9 +104,9 @@ pub(all) suberror SourceByteSizeError {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) enum AdmissionRefusal {
+pub enum AdmissionRefusal {
   TooManySources(limit~ : Int32)
-  SourceTooLarge(size_bytes~ : Int64, limit_bytes~ : Int64)
+  SourceTooLarge(size~ : SourceByteSize, limit_bytes~ : Int64)
   TooManyRegoClassifiers(count~ : Int32, limit~ : Int32)
   ReadFailed(String)
   ParseOrCompileFailed(String)
@@ -114,7 +119,7 @@ pub struct AdmittedSource[T] {
   layer : LayerOrigin
   kind : CandidateSourceKind
   compiled : T
-  classifier_count : Int32
+  classifier_count : ClassifierCount
 }
 
 type CandidateSource
@@ -140,6 +145,12 @@ pub enum Check {
   Parts(of~ : ReadOnlyArray[(@view.FactKey, String)], min~ : Int32, max~ : Int32?)
   Rego(RegoCheck)
 }
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type ClassifierCount
+pub fn ClassifierCount::ClassifierCount(Int32) -> Self raise ClassifierCountError
+pub fn ClassifierCount::count(Self) -> Int32
+pub fn ClassifierCount::zero() -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct ClassifierRule {
@@ -399,13 +410,15 @@ pub fn RegoClassifierSource::not_equal(Self, Self) -> Bool
 pub fn RegoClassifierSource::rule_file(PackOrigin) -> Self
 pub fn RegoClassifierSource::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
 type RegoExportedClassifier
 pub fn RegoExportedClassifier::budget(Self) -> @vm.StepBudget
+pub fn RegoExportedClassifier::compiled(Self) -> CompiledRegoClassifier
 pub fn RegoExportedClassifier::description(Self) -> String?
 pub fn RegoExportedClassifier::line(Self) -> Int32
 pub fn RegoExportedClassifier::name(Self) -> @okf.RuleName
 pub fn RegoExportedClassifier::rego_path(Self) -> ReadOnlyArray[String]
+pub impl Eq for RegoExportedClassifier
+pub impl @debug.Debug for RegoExportedClassifier
 
 #derive(Eq, @debug.Debug)
 type RegoExportedRule
@@ -419,9 +432,9 @@ pub fn RegoExportedRule::severity(Self) -> @okf.Severity
 
 type RegoPolicy
 pub fn RegoPolicy::RegoPolicy(PackOrigin, String) -> Self raise PackError
-pub fn RegoPolicy::classifier_to_compiled(Self, RegoExportedClassifier) -> CompiledRegoClassifier
 pub fn RegoPolicy::classifiers(Self) -> ReadOnlyArray[RegoExportedClassifier]
 pub fn RegoPolicy::compiled(Self) -> @compile.CompiledPolicy
+pub fn RegoPolicy::compiled_classifiers(Self) -> ReadOnlyArray[CompiledRegoClassifier]
 pub fn RegoPolicy::origin(Self) -> PackOrigin
 pub fn RegoPolicy::package_name(Self) -> String
 pub fn RegoPolicy::profile(Self) -> &@okf.Profile

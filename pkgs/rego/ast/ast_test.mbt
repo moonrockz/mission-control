@@ -222,3 +222,54 @@ test "lowers standalone queries and checks operator precedence grouping" {
     fail("expected &")
   }
 }
+
+///|
+test "METADATA YAML rejects aliases and enforces exact nesting depth 64 vs 65" {
+  // 1. YAML alias inside # METADATA raises AnnotationFailure(InvalidYaml).
+  let alias_src =
+    #|package p
+    #|# METADATA
+    #|# custom:
+    #|#   a: &a [1, 2]
+    #|#   b: *a
+    #|r := 1
+    #|
+  let alias_res : Result[@ast.Module, @ast.LowerError] = Ok(
+    @ast.lower_module(@syntax.parse_module_cst(alias_src)),
+  ) catch {
+    e => Err(e)
+  }
+  guard alias_res is Err(@ast.AnnotationFailure(@ast.InvalidYaml(message~, ..))) else {
+    fail("expected InvalidYaml for METADATA alias")
+  }
+  assert_true(message.contains("alias"))
+
+  // 2. Depth 64 (outer mapping + custom mapping + 62 nested sequences = 64) passes.
+  let make_nested_meta = (seq_depth : Int32) => {
+    let buf = StringBuilder(capacity=seq_depth * 2 + 80)
+    buf.write_string("package p\n# METADATA\n# custom:\n#   a: ")
+    for _ in 0..<seq_depth {
+      buf.write_char('[')
+    }
+    buf.write_char('1')
+    for _ in 0..<seq_depth {
+      buf.write_char(']')
+    }
+    buf.write_string("\nr := 1\n")
+    buf.to_string()
+  }
+  let ok_64 = @ast.lower_module(@syntax.parse_module_cst(make_nested_meta(62)))
+  assert_eq(ok_64.rules().length(), 1)
+
+  // 3. Depth 65 (outer mapping + custom mapping + 63 nested sequences = 65) fails.
+  let over_65 : Result[@ast.Module, @ast.LowerError] = Ok(
+    @ast.lower_module(@syntax.parse_module_cst(make_nested_meta(63))),
+  ) catch {
+    e => Err(e)
+  }
+  guard over_65
+    is Err(@ast.AnnotationFailure(@ast.InvalidYaml(message=msg65, ..))) else {
+    fail("expected InvalidYaml for METADATA depth 65")
+  }
+  assert_true(msg65.contains("nesting depth"))
+}

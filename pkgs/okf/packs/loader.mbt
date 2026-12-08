@@ -158,13 +158,49 @@ pub fn PlanSourceCandidates::command_line(
 }
 
 ///|
+/// Raised when constructing a `ClassifierCount` with a negative count.
+#derive(Eq, Debug)
+pub(all) suberror ClassifierCountError {
+  NegativeClassifierCount(Int32)
+}
+
+///|
+/// Non-negative number of Rego classifiers compiled from one rule source.
+#derive(Eq, Compare, Hash, Debug)
+struct ClassifierCount {
+  count : Int32
+}
+
+///|
+/// Creates a non-negative `ClassifierCount`. Raises `NegativeClassifierCount`
+/// when `count < 0`.
+pub fn ClassifierCount::ClassifierCount(
+  count : Int32,
+) -> ClassifierCount raise ClassifierCountError {
+  guard count >= 0 else { raise NegativeClassifierCount(count) }
+  { count, }
+}
+
+///|
+/// Returns a zero `ClassifierCount`.
+pub fn ClassifierCount::zero() -> ClassifierCount {
+  { count: 0, }
+}
+
+///|
+/// Returns the non-negative classifier count.
+pub fn ClassifierCount::count(self : ClassifierCount) -> Int32 {
+  self.count
+}
+
+///|
 /// The typed reason why the plan loader refused a candidate source.
 #derive(Eq, Debug)
-pub(all) enum AdmissionRefusal {
+pub enum AdmissionRefusal {
   /// The candidate exceeded the maximum number of sources in one rule plan.
   TooManySources(limit~ : Int32)
   /// The candidate text exceeded the maximum byte length for one source.
-  SourceTooLarge(size_bytes~ : Int64, limit_bytes~ : Int64)
+  SourceTooLarge(size~ : SourceByteSize, limit_bytes~ : Int64)
   /// Admitting the candidate would exceed the maximum number of Rego
   /// classifiers in one rule plan.
   TooManyRegoClassifiers(count~ : Int32, limit~ : Int32)
@@ -186,8 +222,8 @@ pub fn AdmissionRefusal::message(
   match self {
     TooManySources(limit~) =>
       "\{path}: rule plan exceeds the limit of \{limit} sources"
-    SourceTooLarge(size_bytes~, limit_bytes~) =>
-      "\{path}: source is \{size_bytes} bytes, which exceeds the limit of \{limit_bytes} bytes"
+    SourceTooLarge(size~, limit_bytes~) =>
+      "\{path}: source is \{size.bytes()} bytes, which exceeds the limit of \{limit_bytes} bytes"
     TooManyRegoClassifiers(count~, limit~) =>
       "\{path}: rule plan would have \{count} Rego classifiers, which exceeds the limit of \{limit} Rego classifiers"
     ReadFailed(reason) => "\{path}: source cannot be read: \{reason}"
@@ -238,7 +274,7 @@ pub struct AdmittedSource[T] {
   /// The compiled representation returned by the caller's compiler callback.
   compiled : T
   /// Number of Rego classifiers counted in this source.
-  classifier_count : Int32
+  classifier_count : ClassifierCount
 }
 
 ///|
@@ -354,7 +390,10 @@ fn[T] loader_admit_one(
   layer : LayerOrigin,
   slot_index : Int32,
   total_classifiers : Int32,
-  compile : (CandidateSource, LayerOrigin, String) -> Result[(T, Int32), String],
+  compile : (CandidateSource, LayerOrigin, String) -> Result[
+    (T, ClassifierCount),
+    String,
+  ],
   admitted : Array[AdmittedSource[T]],
   refused : Array[RefusedSource],
   failed_root_sources : Array[RefusedSource],
@@ -371,13 +410,12 @@ fn[T] loader_admit_one(
     return total_classifiers
   }
   // Rule 2: 262,144 byte limit checked before opening/reading.
-  let reported_bytes = candidate.size.bytes()
-  if reported_bytes > admission_max_source_bytes {
+  if candidate.size.bytes() > admission_max_source_bytes {
     loader_record_refusal(
       candidate,
       layer,
       SourceTooLarge(
-        size_bytes=reported_bytes,
+        size=candidate.size,
         limit_bytes=admission_max_source_bytes,
       ),
       refused,
@@ -401,13 +439,11 @@ fn[T] loader_admit_one(
   }
   let actual_bytes = loader_utf8_byte_len(text)
   if actual_bytes > admission_max_source_bytes {
+    let actual_size : SourceByteSize = { bytes: actual_bytes, }
     loader_record_refusal(
       candidate,
       layer,
-      SourceTooLarge(
-        size_bytes=actual_bytes,
-        limit_bytes=admission_max_source_bytes,
-      ),
+      SourceTooLarge(size=actual_size, limit_bytes=admission_max_source_bytes),
       refused,
       failed_root_sources,
     )
@@ -437,8 +473,8 @@ fn[T] loader_admit_one(
   // Rule 5: compile, verify actual compiled classifier count against the
   // 128-classifier cap, and commit only on success.
   match compile(candidate, layer, text) {
-    Ok((compiled, raw_actual)) => {
-      let actual_count = if raw_actual < 0 { 0 } else { raw_actual }
+    Ok((compiled, actual)) => {
+      let actual_count = actual.count()
       let effective_count = if actual_count > classifier_count {
         actual_count
       } else {
@@ -469,7 +505,7 @@ fn[T] loader_admit_one(
         layer,
         kind: candidate.kind,
         compiled,
-        classifier_count: effective_count,
+        classifier_count: { count: effective_count, },
       })
       total_classifiers + effective_count
     }
@@ -506,7 +542,10 @@ fn[T] loader_admit_one(
 ///    commits the classifier count only on success.
 pub fn[T] load_plan_sources(
   candidates : PlanSourceCandidates,
-  compile : (CandidateSource, LayerOrigin, String) -> Result[(T, Int32), String],
+  compile : (CandidateSource, LayerOrigin, String) -> Result[
+    (T, ClassifierCount),
+    String,
+  ],
 ) -> PlanLoadResult[T] {
   let admitted : Array[AdmittedSource[T]] = []
   let refused : Array[RefusedSource] = []

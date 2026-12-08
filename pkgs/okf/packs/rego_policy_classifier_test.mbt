@@ -75,7 +75,8 @@ test "FMT-1 after change: custom.okf.classifier standalone policy behaviors" {
       @expect.expect(policy.rules().length()).to_equal(1)
       @expect.expect(policy.classifiers().length()).to_equal(1)
       let cls = policy.classifiers()[0]
-      let compiled = policy.classifier_to_compiled(cls)
+      let compiled = cls.compiled()
+      let all_compiled = policy.compiled_classifiers()
       @expect.expect_all(s => {
         s
         .expect(policy.rules()[0].name().to_string())
@@ -86,6 +87,8 @@ test "FMT-1 after change: custom.okf.classifier standalone policy behaviors" {
         s.expect(compiled.name().to_string()).to_equal("decision-risk")
         s.expect(compiled.own_budget().limit()).to_equal(200000)
         s.expect(compiled.source_label()).to_equal("rules/mixed.rego")
+        s.expect(all_compiled.length()).to_equal(1)
+        s.expect(all_compiled[0].name().to_string()).to_equal("decision-risk")
       })
     }
     Invalid(_, PackError(problem~, ..)) =>
@@ -107,8 +110,9 @@ test "FMT-1 after change: custom.okf.classifier standalone policy behaviors" {
 }
 
 ///|
-test "RegoPolicy rejects forbidden classifier keys, invalid/duplicate names, functions, and ignores non-rule scopes" {
-  // Forbidden keys: severity, overridable, replaces.
+test "RegoPolicy rejects forbidden keys, multi-block/multi-clause conflicts, blank head segments, and budget/name boundaries" {
+  // Forbidden keys: severity, overridable, replaces (all checked inside one expect_all).
+  let forbidden_results : Array[(String, @packs.RegoPolicyLoad)] = []
   for
     forbidden in [
       ("severity", "error"),
@@ -125,18 +129,82 @@ test "RegoPolicy rejects forbidden classifier keys, invalid/duplicate names, fun
       $|#     \{key}: \{val}
       $|facts := []
       $|
-    match @packs.RegoPolicyLoad::read(rpc_origin("rules/bad.rego"), src) {
-      Invalid(_, PackError(problem=InvalidRego(name, msg), ..)) =>
-        @expect.expect_all(s => {
-          s.expect(name).to_equal("decision-risk")
-          s.expect(msg).to_contain("custom.okf.\{key}")
-        })
-      _ => fail("expected classifier with `\{key}` to fail")
-    }
+    forbidden_results.push(
+      (key, @packs.RegoPolicyLoad::read(rpc_origin("rules/bad.rego"), src)),
+    )
   }
 
-  // Classifier sharing name with a check rule in the same policy.
-  let dup_name_src =
+  // Two # METADATA blocks on one rule: one declares rule, one declares classifier.
+  let two_blocks_rule_and_cls =
+    #|package okf.twoblocks
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     rule: decision-needs-owner
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     classifier: decision-risk
+    #|facts contains f if { false; f := {} }
+    #|
+  let r_two_blocks = @packs.RegoPolicyLoad::read(
+    rpc_origin("rules/two-blocks.rego"),
+    two_blocks_rule_and_cls,
+  )
+
+  // Two # METADATA blocks on one rule: one declares classifier, one declares severity.
+  let two_blocks_cls_and_sev =
+    #|package okf.twoblocks2
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     classifier: decision-risk
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     severity: error
+    #|facts contains f if { false; f := {} }
+    #|
+  let r_two_blocks_sev = @packs.RegoPolicyLoad::read(
+    rpc_origin("rules/two-blocks-sev.rego"),
+    two_blocks_cls_and_sev,
+  )
+
+  // Two clauses of the same Rego rule path declaring rule and classifier.
+  let two_clauses_same_path =
+    #|package okf.twoclauses
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     rule: decision-needs-owner
+    #|facts contains f if { false; f := {} }
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     classifier: decision-risk
+    #|facts contains f if { false; f := {} }
+    #|
+  let r_two_clauses = @packs.RegoPolicyLoad::read(
+    rpc_origin("rules/two-clauses.rego"),
+    two_clauses_same_path,
+  )
+
+  // Blank bracket head segment `p[""]` is rejected at RegoPolicy construction (no abort).
+  let blank_head_seg =
+    #|package okf.blankseg
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     classifier: empty-seg
+    #|p[""] contains f if { false; f := {} }
+    #|
+  let r_blank_seg = @packs.RegoPolicyLoad::read(
+    rpc_origin("rules/blank-seg.rego"),
+    blank_head_seg,
+  )
+
+  // Classifier sharing name with a check rule, or duplicate classifier-classifier name.
+  let dup_rule_cls =
     #|package okf.dup
     #|# METADATA
     #|# custom:
@@ -149,42 +217,52 @@ test "RegoPolicy rejects forbidden classifier keys, invalid/duplicate names, fun
     #|#     classifier: decision-needs-owner
     #|facts := []
     #|
-  let dup_res = @packs.RegoPolicyLoad::read(
-    rpc_origin("rules/dup.rego"),
-    dup_name_src,
-  )
-
-  // Non-kebab-case classifier name.
-  let bad_name_src =
-    #|package okf.badname
+  let dup_cls_cls =
+    #|package okf.dup2
     #|# METADATA
     #|# custom:
     #|#   okf:
-    #|#     classifier: Bad_Name
-    #|facts := []
+    #|#     classifier: decision-risk
+    #|c1 := []
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     classifier: decision-risk
+    #|c2 := []
     #|
   let bad_name_res = @packs.RegoPolicyLoad::read(
     rpc_origin("rules/badname.rego"),
-    bad_name_src,
+    "package okf.badname\n# METADATA\n# custom:\n#   okf:\n#     classifier: Bad_Name\nfacts := []\n",
   )
-
-  // Parameterized function cannot be exported as a classifier.
-  let fn_cls_src =
-    #|package okf.fncls
-    #|# METADATA
-    #|# custom:
-    #|#   okf:
-    #|#     classifier: fn-classifier
-    #|helper(x) := x
-    #|
+  let empty_name_res = @packs.RegoPolicyLoad::read(
+    rpc_origin("rules/emptyname.rego"),
+    "package okf.emptyname\n# METADATA\n# custom:\n#   okf:\n#     classifier: \"\"\nfacts := []\n",
+  )
+  let non_string_name_res = @packs.RegoPolicyLoad::read(
+    rpc_origin("rules/nonstring.rego"),
+    "package okf.nonstring\n# METADATA\n# custom:\n#   okf:\n#     classifier: 42\nfacts := []\n",
+  )
   let fn_cls_res = @packs.RegoPolicyLoad::read(
     rpc_origin("rules/fn.rego"),
-    fn_cls_src,
+    "package okf.fncls\n# METADATA\n# custom:\n#   okf:\n#     classifier: fn-classifier\nhelper(x) := x\n",
   )
 
-  // Non-rule scope METADATA (`scope: document` / `scope: package`) with
-  // `custom.okf.classifier` is ignored by both count_rego_policy_classifiers
-  // and RegoPolicy (so the policy exports no rule or classifier).
+  // Budget exact boundaries: 0, -1, 1, 2147483647, 2147483648, non-integer.
+  let make_budget_policy = (b : String) => {
+    @packs.RegoPolicyLoad::read(
+      rpc_origin("rules/budget.rego"),
+      "package okf.b\n# METADATA\n# custom:\n#   okf:\n#     classifier: c\n#     budget: \{b}\nfacts := []\n",
+    )
+  }
+  let b_zero = make_budget_policy("0")
+  let b_neg = make_budget_policy("-1")
+  let b_one = make_budget_policy("1")
+  let b_max = make_budget_policy("2147483647")
+  let b_over = make_budget_policy("2147483648")
+  let b_str = make_budget_policy("\"fast\"")
+
+  // Non-rule scope METADATA (`scope: document`) with `custom.okf.classifier`
+  // is ignored identically by count_rego_policy_classifiers and RegoPolicy.
   let non_rule_scope_src =
     #|package okf.scopes
     #|import rego.v1
@@ -199,21 +277,68 @@ test "RegoPolicy rejects forbidden classifier keys, invalid/duplicate names, fun
     rpc_origin("rules/scopes.rego"),
     non_rule_scope_src,
   )
-
-  // Policy with neither rules nor classifiers still fails.
   let none_exported_res = @packs.RegoPolicyLoad::read(
     rpc_origin("rules/empty.rego"),
     "package okf.empty\nhelper := 1\n",
   )
 
   @expect.expect_all(s => {
+    for pair in forbidden_results {
+      let (key, res) = pair
+      let ok = match res {
+        Invalid(_, PackError(problem=InvalidRego(name, msg), ..)) =>
+          name == "decision-risk" && msg.contains("custom.okf.\{key}")
+        _ => false
+      }
+      s.expect(ok).to_be_true()
+    }
     s
     .expect(
-      dup_res
+      match r_two_blocks {
+        Invalid(_, PackError(problem=InvalidRego(name, msg), ..)) =>
+          name == "decision-needs-owner" &&
+          msg.contains("custom.okf.classifier")
+        _ => false
+      },
+    )
+    .to_be_true()
+    s
+    .expect(
+      match r_two_blocks_sev {
+        Invalid(_, PackError(problem=InvalidRego(name, msg), ..)) =>
+          name == "decision-risk" && msg.contains("custom.okf.severity")
+        _ => false
+      },
+    )
+    .to_be_true()
+    s
+    .expect(
+      match r_two_clauses {
+        Invalid(_, PackError(problem=InvalidRego(name, msg), ..)) =>
+          name == "decision-risk" && msg.contains("custom.okf.classifier")
+        _ => false
+      },
+    )
+    .to_be_true()
+    s
+    .expect(
+      r_blank_seg
+      is Invalid(_, PackError(problem=InvalidRego("empty-seg", _), ..)),
+    )
+    .to_be_true()
+    s
+    .expect(
+      @packs.RegoPolicyLoad::read(rpc_origin("rules/dup.rego"), dup_rule_cls)
       is Invalid(
         _,
         PackError(problem=DuplicateRule("decision-needs-owner"), ..),
       ),
+    )
+    .to_be_true()
+    s
+    .expect(
+      @packs.RegoPolicyLoad::read(rpc_origin("rules/dup2.rego"), dup_cls_cls)
+      is Invalid(_, PackError(problem=DuplicateRule("decision-risk"), ..)),
     )
     .to_be_true()
     s
@@ -224,9 +349,40 @@ test "RegoPolicy rejects forbidden classifier keys, invalid/duplicate names, fun
     .to_be_true()
     s
     .expect(
+      empty_name_res is Invalid(_, PackError(problem=InvalidRuleName(""), ..)),
+    )
+    .to_be_true()
+    s
+    .expect(
+      non_string_name_res
+      is Invalid(_, PackError(problem=InvalidRego(_, _), ..)),
+    )
+    .to_be_true()
+    s
+    .expect(
       fn_cls_res
       is Invalid(_, PackError(problem=InvalidRego("fn-classifier", _), ..)),
     )
+    .to_be_true()
+    s
+    .expect(b_zero is Invalid(_, PackError(problem=InvalidRego("c", _), ..)))
+    .to_be_true()
+    s
+    .expect(b_neg is Invalid(_, PackError(problem=InvalidRego("c", _), ..)))
+    .to_be_true()
+    s
+    .expect(b_one is Loaded(p) && p.classifiers()[0].budget().limit() == 1)
+    .to_be_true()
+    s
+    .expect(
+      b_max is Loaded(p) && p.classifiers()[0].budget().limit() == 2147483647,
+    )
+    .to_be_true()
+    s
+    .expect(b_over is Invalid(_, PackError(problem=InvalidRego("c", _), ..)))
+    .to_be_true()
+    s
+    .expect(b_str is Invalid(_, PackError(problem=InvalidRego("c", _), ..)))
     .to_be_true()
     s
     .expect(@packs.count_rego_policy_classifiers(non_rule_scope_src))
