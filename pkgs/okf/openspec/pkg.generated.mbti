@@ -34,6 +34,8 @@ pub fn parse_spec(CapabilityPath, ArrayView[(Int32, String)], dialects? : ArrayV
 
 pub fn parse_tasks(ArrayView[(Int32, String)]) -> Array[TaskGroup]
 
+pub fn task_groups_of_view(@view.ResourceView, @text.DocumentText) -> ReadOnlyArray[TaskGroup]
+
 pub fn view(@okf.Bundle, profile? : OpenSpecProfile) -> OpenSpecView
 
 // Errors
