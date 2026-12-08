@@ -523,3 +523,79 @@ test "views (CR-8, CR-9): ResumeBrief renders typed closure targets under 2 KB/3
   }
   assert_eq(run_trial(false), run_trial(true))
 }
+
+///|
+test "codec (AR-7): raw JSON rejects near-integer floats, overflow, and duplicate keys for loop_threshold and failures" {
+  let ok_open = "{\"ChangeOpened\":{\"change_id\":\"add-widget\",\"base_branch\":\"main\",\"openspec_change\":null,\"required_checks\":[],\"loop_threshold\":2147483647}}"
+  let decoded_open = @factory.decode_factory_event_raw_json(
+    @factory.event_type_change_opened_v1, ok_open,
+  )
+  assert_true(
+    decoded_open is ChangeOpened(loop_threshold~, ..) &&
+    loop_threshold.to_int() == 2147483647,
+  )
+  let bad_opens = [
+    "{\"ChangeOpened\":{\"change_id\":\"add-widget\",\"base_branch\":\"main\",\"openspec_change\":null,\"required_checks\":[],\"loop_threshold\":2.0000000000000001}}",
+    "{\"ChangeOpened\":{\"change_id\":\"add-widget\",\"base_branch\":\"main\",\"openspec_change\":null,\"required_checks\":[],\"loop_threshold\":2.5}}",
+    "{\"ChangeOpened\":{\"change_id\":\"add-widget\",\"base_branch\":\"main\",\"openspec_change\":null,\"required_checks\":[],\"loop_threshold\":2147483648}}",
+    "{\"ChangeOpened\":{\"change_id\":\"add-widget\",\"base_branch\":\"main\",\"openspec_change\":null,\"required_checks\":[],\"loop_threshold\":1,\"loop_threshold\":2}}",
+  ]
+  for raw in bad_opens {
+    let rejected = try {
+      ignore(
+        @factory.decode_factory_event_raw_json(
+          @factory.event_type_change_opened_v1, raw,
+        ),
+      )
+      false
+    } catch {
+      @eventing.CodecError::MalformedPayload(..) => true
+      _ => false
+    }
+    assert_true(rejected)
+  }
+
+  let ok_esc = "{\"SituationEscalated\":{\"situation_id\":\"S1\",\"reason\":{\"NonConvergingLoop\":{\"failures\":2147483647,\"input_digest\":\"d1\"}}}}"
+  let decoded_esc = @factory.decode_factory_event_raw_json(
+    @factory.event_type_situation_escalated_v1, ok_esc,
+  )
+  assert_true(
+    decoded_esc
+    is SituationEscalated(reason=NonConvergingLoop(failures=2147483647, ..), ..),
+  )
+  let bad_escs = [
+    "{\"SituationEscalated\":{\"situation_id\":\"S1\",\"reason\":{\"NonConvergingLoop\":{\"failures\":2.0000000000000001,\"input_digest\":\"d1\"}}}}",
+    "{\"SituationEscalated\":{\"situation_id\":\"S1\",\"reason\":{\"NonConvergingLoop\":{\"failures\":2147483648,\"input_digest\":\"d1\"}}}}",
+  ]
+  for raw in bad_escs {
+    let rejected = try {
+      ignore(
+        @factory.decode_factory_event_raw_json(
+          @factory.event_type_situation_escalated_v1, raw,
+        ),
+      )
+      false
+    } catch {
+      @eventing.CodecError::MalformedPayload(..) => true
+      _ => false
+    }
+    assert_true(rejected)
+  }
+}
+
+///|
+test "codec (AR-8): v1 EvidenceRecorded carrying v2-only addresses_situations is rejected" {
+  let raw_v1_with_v2_field = "{\"EvidenceRecorded\":{\"evidence_id\":\"ev-1\",\"check_name\":\"test:wasm\",\"kind\":\"Structural\",\"revision\":\"r1\",\"input_digest\":\"d1\",\"target_env\":\"wasm\",\"command_or_location\":\"moon test\",\"addresses_findings\":[],\"addresses_situations\":[\"S1\"],\"outcome\":\"Passed\"}}"
+  let rejected = try {
+    ignore(
+      @factory.decode_factory_event_raw_json(
+        @factory.event_type_evidence_recorded_v1, raw_v1_with_v2_field,
+      ),
+    )
+    false
+  } catch {
+    @eventing.CodecError::MalformedPayload(..) => true
+    _ => false
+  }
+  assert_true(rejected)
+}

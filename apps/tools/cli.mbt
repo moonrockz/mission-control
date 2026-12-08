@@ -61,6 +61,7 @@ pub enum Command {
   Help
   Version(Format)
   OpenSpec(OpenSpecCommand, @extension.RepositoryPath)
+  Factory(FactoryCommand)
 }
 
 ///|
@@ -72,6 +73,12 @@ pub suberror UsageError {
   ExtraArgument(String)
   UnexpectedArgument(String)
   MissingCommand
+  MissingFactoryCommand
+  MissingOptionValue(String)
+  MissingRequiredOption(String)
+  MissingRequiredArgument(String)
+  UnexpectedFactoryArgument(String)
+  InvalidFactoryArgument(field~ : String, message~ : String)
   InvalidRepository(String)
 }
 
@@ -86,6 +93,13 @@ pub fn UsageError::message(self : UsageError) -> String {
       "expected at most one repository path, found '\{text}'"
     UnexpectedArgument(text) => "version takes no argument, found '\{text}'"
     MissingCommand => "openspec needs a command: check, install or setup"
+    MissingFactoryCommand =>
+      "factory needs a command: open, close, record-review, authorize-review, close-finding, record-evidence, open-situation, record-attempt, escalate-situation, resolve-situation, can-attempt, brief, summary, health or sync"
+    MissingOptionValue(name) => "option '\{name}' requires a value"
+    MissingRequiredOption(name) => "missing required option '\{name}'"
+    MissingRequiredArgument(name) => "missing required argument '\{name}'"
+    UnexpectedFactoryArgument(text) => "unexpected argument '\{text}'"
+    InvalidFactoryArgument(field~, message~) => "invalid \{field}: \{message}"
     InvalidRepository(message) => message
   }
 }
@@ -98,6 +112,7 @@ pub fn usage() -> String {
     "  openspec check [--bundle] [--json] [REPOSITORY]  Check the html-design snapshot without writing",
     "  openspec install [REPOSITORY]                    Install or update html-design and its lock",
     "  openspec setup [REPOSITORY]                      Check the snapshot and regenerate the core agent skills",
+    "  factory <subcommand> [OPTIONS] [CHANGE]          Manage the factory situation and verification ledger",
     "  help                                             Print this help", "", "REPOSITORY is the repository root. The default is the current directory.",
     "--bundle also compares the lock tool version and the files with this binary.",
   ].join("\n")
@@ -176,6 +191,9 @@ pub fn parse(args : ArrayView[String]) -> Command raise UsageError {
       }
       OpenSpec(command, repository(path))
     }
+    ["factory"] => raise MissingFactoryCommand
+    ["factory", "help" | "--help" | "-h"] => Help
+    ["factory", .. rest] => Factory(parse_factory(rest))
     [name, ..] => raise UnknownCommand(name)
   }
 }

@@ -532,3 +532,110 @@ test "law (CR-7): codec round-trips generated events, upgrades v1->v2 preserving
     seed=0xFACC_0006UL,
   )
 }
+
+///|
+test "law (P1-2): merge_change_streams is idempotent, preserves disjoint appends, and rejects competing closes or tampered EventIds" {
+  @expect.for_all(
+    (input : TripleSeed) => {
+      let cid = @factory.ChangeId(slug_pool[pick(input.a, slug_pool.length())])
+      let d1 = @factory.InputDigest(
+        digest_pool[pick(input.b, digest_pool.length())],
+      )
+      let d2 = @factory.InputDigest(
+        digest_pool[(pick(input.b, digest_pool.length()) + 1) %
+        digest_pool.length()],
+      )
+      let open_item = @factory.IdentifiedEvent(
+        event_id=@eventing.EventId("ev-open"),
+        event=ChangeOpened(
+          change_id=cid,
+          base_branch=@factory.BranchName("main"),
+          openspec_change=None,
+          required_checks=@factory.RequiredCheckSet::empty(),
+          loop_threshold=@factory.LoopThreshold::default(),
+        ),
+      )
+      let sit_a = @factory.IdentifiedEvent(
+        event_id=@eventing.EventId("ev-sit-a"),
+        event=SituationOpened(
+          situation_id=@factory.SituationId("SA-\{pick(input.a, 50)}"),
+          kind=FlakyCheck,
+          summary=@factory.NonEmptyText("local situation"),
+          input_digest=d1,
+          check_name=None,
+        ),
+      )
+      let sit_b = @factory.IdentifiedEvent(
+        event_id=@eventing.EventId("ev-sit-b"),
+        event=SituationOpened(
+          situation_id=@factory.SituationId("SB-\{pick(input.c, 50)}"),
+          kind=EnvironmentFault,
+          summary=@factory.NonEmptyText("remote situation"),
+          input_digest=d2,
+          check_name=None,
+        ),
+      )
+      let local_stream : ReadOnlyArray[@factory.IdentifiedEvent] = [
+        open_item, sit_a,
+      ]
+      let remote_stream : ReadOnlyArray[@factory.IdentifiedEvent] = [
+        open_item, sit_b,
+      ]
+      // Idempotency
+      let self_merged = @factory.merge_change_streams(
+        local_stream, local_stream,
+      )
+      // Disjoint append preservation
+      let merged_disjoint = @factory.merge_change_streams(
+        local_stream, remote_stream,
+      )
+      // Competing closes rejected
+      let close_a = @factory.IdentifiedEvent(
+        event_id=@eventing.EventId("ev-close-a"),
+        event=ChangeClosed(
+          outcome=Merged(commit=@factory.Revision("abc1234"), pr_url=None),
+        ),
+      )
+      let close_b = @factory.IdentifiedEvent(
+        event_id=@eventing.EventId("ev-close-b"),
+        event=ChangeClosed(
+          outcome=Abandoned(reason=@factory.NonEmptyText("superseded")),
+        ),
+      )
+      let competing_closes = @factory.merge_change_streams(
+        [open_item, close_a],
+        [open_item, close_b],
+      )
+      // Tampered EventId payload rejected
+      let tampered = @factory.IdentifiedEvent(
+        event_id=@eventing.EventId("ev-sit-a"),
+        event=SituationOpened(
+          situation_id=@factory.SituationId("SA-tampered"),
+          kind=Blocker,
+          summary=@factory.NonEmptyText("tampered"),
+          input_digest=d2,
+          check_name=None,
+        ),
+      )
+      let tampered_res = @factory.merge_change_streams([open_item, sit_a], [
+        open_item, tampered,
+      ])
+      @expect.expect_all(s => {
+        s.expect(self_merged).to_equal(Ok(local_stream))
+        s.expect(merged_disjoint).to_equal(Ok([open_item, sit_b, sit_a]))
+        s
+        .expect(
+          competing_closes
+          is Err(InvariantViolation(rejection=ChangeAlreadyClosed, ..)),
+        )
+        .to_equal(true)
+        s
+        .expect(tampered_res is Err(ConflictingEventIdPayload(..)))
+        .to_equal(true)
+      })
+    },
+    count=80U,
+    max_size=20U,
+    seed=0xFACC_0007UL,
+  )
+}

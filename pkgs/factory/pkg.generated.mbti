@@ -12,6 +12,8 @@ pub fn can_attempt(ChangeState, SituationId, InputDigest) -> AttemptDecision
 
 pub fn change_state_view() -> @eventing.View[ChangeState, FactoryEvent]
 
+pub fn decode_factory_event_raw_json(@eventing.EventType, String, upcaster? : @eventing.Upcaster) -> FactoryEvent raise @eventing.CodecError
+
 pub fn escalation_reactor() -> @eventing.Reactor[FactoryEvent, FactoryReaction]
 
 pub fn evaluate_check(ChangeState, CheckName, CurrentInputs) -> CheckFreshness
@@ -50,9 +52,13 @@ pub fn factory_upcaster() -> @eventing.Upcaster
 
 pub fn fold_factory_health(ReadOnlyArray[ReadOnlyArray[FactoryEvent]]) -> FactoryHealth
 
+pub fn merge_change_streams(ReadOnlyArray[IdentifiedEvent], ReadOnlyArray[IdentifiedEvent], owner_policy? : OwnerPolicy) -> Result[ReadOnlyArray[IdentifiedEvent], StreamMergeConflict]
+
 pub fn project_pr_summary(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet) -> PrSummary
 
 pub fn project_resume_brief(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet) -> ResumeBrief
+
+pub fn validate_change_stream(ReadOnlyArray[IdentifiedEvent], owner_policy? : OwnerPolicy) -> Result[ChangeState, StreamMergeConflict]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -65,6 +71,7 @@ pub suberror ChangeIdError {
   ConsecutiveHyphens(input~ : String)
   ReservedDeviceName(input~ : String)
 }
+pub impl Show for ChangeIdError
 
 #derive(Eq, @debug.Debug)
 pub suberror IdentifierError {
@@ -72,17 +79,21 @@ pub suberror IdentifierError {
   SurroundingWhitespace(field~ : String, input~ : String)
   ControlCharacter(field~ : String, input~ : String)
   TooLong(field~ : String, input~ : String, max_length~ : Int32, actual_length~ : Int32)
+  InvalidFormat(field~ : String, input~ : String, reason~ : String)
 }
+pub impl Show for IdentifierError
 
 #derive(Eq, @debug.Debug)
 pub suberror LoopThresholdError {
   NonPositive(value~ : Int32)
 }
+pub impl Show for LoopThresholdError
 
 #derive(Eq, @debug.Debug)
 pub suberror NonEmptyTextError {
   Blank(field~ : String, input~ : String)
 }
+pub impl Show for NonEmptyTextError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -326,6 +337,14 @@ pub(all) enum FindingStatus {
   Closed(evidence_id~ : EvidenceId, note~ : String)
 }
 
+#derive(Eq, @debug.Debug)
+pub struct IdentifiedEvent {
+  // private fields
+}
+pub fn IdentifiedEvent::IdentifiedEvent(event_id~ : @eventing.EventId, event~ : FactoryEvent) -> Self
+pub fn IdentifiedEvent::event(Self) -> FactoryEvent
+pub fn IdentifiedEvent::event_id(Self) -> @eventing.EventId
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct InputDigest {
   // private fields
@@ -536,6 +555,15 @@ pub(all) enum SituationStatus {
   Open
   Escalated(reason~ : EscalationReason)
   Resolved(resolution~ : SituationResolution)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StreamMergeConflict {
+  DuplicateEventIdInInput(event_id~ : @eventing.EventId)
+  ConflictingEventIdPayload(event_id~ : @eventing.EventId)
+  OrderCycle(event_id~ : @eventing.EventId)
+  InvariantViolation(event_id~ : @eventing.EventId, rejection~ : FactoryRejection)
+  LoopThresholdCrossedWithoutEscalation(event_id~ : @eventing.EventId, situation_id~ : SituationId, input_digest~ : InputDigest)
 }
 
 #derive(Eq, @debug.Debug)

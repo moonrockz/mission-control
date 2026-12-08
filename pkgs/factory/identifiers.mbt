@@ -24,6 +24,7 @@ pub suberror IdentifierError {
     max_length~ : Int32,
     actual_length~ : Int32,
   )
+  InvalidFormat(field~ : String, input~ : String, reason~ : String)
 }
 
 ///|
@@ -38,6 +39,57 @@ pub suberror LoopThresholdError {
 #derive(Eq, @debug.Debug)
 pub suberror NonEmptyTextError {
   Blank(field~ : String, input~ : String)
+}
+
+///|
+pub impl Show for ChangeIdError with fn output(self, logger) {
+  let msg = match self {
+    Empty(..) => "change id must not be empty"
+    TooLong(max_length~, actual_length~, ..) =>
+      "change id exceeds \{max_length} characters (got \{actual_length})"
+    InvalidCharacter(input~, position~) =>
+      "change id '\{input}' contains invalid character at index \{position}"
+    MustStartWithLowerAsciiLetter(input~) =>
+      "change id '\{input}' must start with a lowercase ASCII letter"
+    TrailingHyphen(input~) => "change id '\{input}' must not end with '-'"
+    ConsecutiveHyphens(input~) => "change id '\{input}' must not contain '--'"
+    ReservedDeviceName(input~) =>
+      "change id '\{input}' is a reserved Windows device name"
+  }
+  logger.write_string(msg)
+}
+
+///|
+pub impl Show for IdentifierError with fn output(self, logger) {
+  let msg = match self {
+    Empty(field~, ..) => "\{field} must not be empty"
+    SurroundingWhitespace(field~, ..) =>
+      "\{field} must not have leading or trailing whitespace"
+    ControlCharacter(field~, ..) =>
+      "\{field} must not contain control characters"
+    TooLong(field~, max_length~, actual_length~, ..) =>
+      "\{field} exceeds \{max_length} characters (got \{actual_length})"
+    InvalidFormat(field~, input~, reason~) =>
+      "\{field} '\{input}' is invalid: \{reason}"
+  }
+  logger.write_string(msg)
+}
+
+///|
+pub impl Show for LoopThresholdError with fn output(self, logger) {
+  match self {
+    NonPositive(value~) =>
+      logger.write_string(
+        "loop threshold must be a positive integer (got \{value})",
+      )
+  }
+}
+
+///|
+pub impl Show for NonEmptyTextError with fn output(self, logger) {
+  match self {
+    Blank(field~, ..) => logger.write_string("\{field} must not be blank")
+  }
 }
 
 ///|
@@ -500,11 +552,109 @@ pub struct BranchName {
 }
 
 ///|
-/// Parse a `BranchName`.
+/// Validate Git branch-name rules matching `git check-ref-format --branch`
+/// (and `refs/heads/<name>`).
+fn validate_git_branch_name(input : String) -> String raise IdentifierError {
+  let clean = parse_identifier("BranchName", input)
+  if clean == "@" {
+    raise IdentifierError::InvalidFormat(
+      field="BranchName",
+      input~,
+      reason="must not be '@'",
+    )
+  }
+  if clean.has_prefix("-") {
+    raise IdentifierError::InvalidFormat(
+      field="BranchName",
+      input~,
+      reason="must not start with '-'",
+    )
+  }
+  if clean.has_prefix("/") || clean.has_suffix("/") {
+    raise IdentifierError::InvalidFormat(
+      field="BranchName",
+      input~,
+      reason="must not start or end with '/'",
+    )
+  }
+  if clean.has_suffix(".") {
+    raise IdentifierError::InvalidFormat(
+      field="BranchName",
+      input~,
+      reason="must not end with '.'",
+    )
+  }
+  if clean.contains("..") {
+    raise IdentifierError::InvalidFormat(
+      field="BranchName",
+      input~,
+      reason="must not contain '..'",
+    )
+  }
+  if clean.contains("@{") {
+    raise IdentifierError::InvalidFormat(
+      field="BranchName",
+      input~,
+      reason="must not contain '@{'",
+    )
+  }
+  if clean.contains("//") {
+    raise IdentifierError::InvalidFormat(
+      field="BranchName",
+      input~,
+      reason="must not contain '//'",
+    )
+  }
+  for ch in clean {
+    if ch == ' ' ||
+      ch == '\t' ||
+      ch == '~' ||
+      ch == '^' ||
+      ch == ':' ||
+      ch == '?' ||
+      ch == '*' ||
+      ch == '[' ||
+      ch == '\\' {
+      raise IdentifierError::InvalidFormat(
+        field="BranchName",
+        input~,
+        reason="contains forbidden Git ref character '\{ch}'",
+      )
+    }
+  }
+  for part_view in clean.split("/") {
+    let part = part_view.to_owned()
+    if part.is_empty() {
+      raise IdentifierError::InvalidFormat(
+        field="BranchName",
+        input~,
+        reason="contains empty path component",
+      )
+    }
+    if part.has_prefix(".") {
+      raise IdentifierError::InvalidFormat(
+        field="BranchName",
+        input~,
+        reason="path component must not start with '.'",
+      )
+    }
+    if part.has_suffix(".lock") {
+      raise IdentifierError::InvalidFormat(
+        field="BranchName",
+        input~,
+        reason="path component must not end with '.lock'",
+      )
+    }
+  }
+  clean
+}
+
+///|
+/// Parse a `BranchName` following Git branch reference format rules.
 pub fn BranchName::BranchName(
   input : String,
 ) -> BranchName raise IdentifierError {
-  { value: parse_identifier("BranchName", input), }
+  { value: validate_git_branch_name(input), }
 }
 
 ///|

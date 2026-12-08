@@ -24,6 +24,10 @@ async fn execute(command : Command) -> Outcome {
       @host.setup(repository)
       setup_outcome()
     }
+    Factory(_) =>
+      factory_failure_outcome([
+        "persistent factory ledger storage is pending publication of moonrockz/eventing-jsonl",
+      ])
   }
 }
 

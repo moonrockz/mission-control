@@ -2,24 +2,48 @@
 package "moonrockz/mission-control-tools"
 
 import {
+  "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts",
+  "moonrockz/mission-control-factory",
   "moonrockz/openspec-ext",
 }
 
 // Values
+pub fn change_dir_relative_path(@mission-control-factory.ChangeId) -> String
+
+pub fn change_log_relative_path(@mission-control-factory.ChangeId) -> String
+
 pub fn check_error_outcome(String, String, CheckScope, Format) -> Outcome
 
 pub fn check_level(CheckScope) -> @openspec-ext.CheckLevel
 
 pub fn check_outcome(String, Array[@openspec-ext.Problem], CheckScope, Format) -> Outcome
 
+pub fn factory_failure_outcome(Array[String]) -> Outcome
+
 pub fn failure_outcome(Array[String]) -> Outcome
+
+pub fn filter_git_local_env(Map[String, String], ReadOnlyArray[String], EnvHost) -> Map[String, String]
+
+pub fn format_factory_rejection(@mission-control-factory.FactoryRejection) -> String
+
+pub fn format_merge_conflict(@mission-control-factory.StreamMergeConflict) -> String
 
 pub fn help_outcome() -> Outcome
 
 pub fn install_outcome() -> Outcome
 
+pub fn is_path_contained_in(String, String, EnvHost) -> Bool
+
+pub fn ledger_git_prefix_args(String, String) -> ReadOnlyArray[String]
+
 pub fn parse(ArrayView[String]) -> Command raise UsageError
+
+pub fn parse_factory(ArrayView[String]) -> FactoryCommand raise UsageError
+
+pub fn parse_git_local_env_vars(Int32, String) -> Result[ReadOnlyArray[String], String]
+
+pub fn parse_input_digest_override(String) -> Result[(@mission-control-factory.CheckName, @mission-control-factory.InputDigest), String]
 
 pub fn setup_outcome() -> Outcome
 
@@ -41,6 +65,12 @@ pub suberror UsageError {
   ExtraArgument(String)
   UnexpectedArgument(String)
   MissingCommand
+  MissingFactoryCommand
+  MissingOptionValue(String)
+  MissingRequiredOption(String)
+  MissingRequiredArgument(String)
+  UnexpectedFactoryArgument(String)
+  InvalidFactoryArgument(field~ : String, message~ : String)
   InvalidRepository(String)
 }
 pub fn UsageError::message(Self) -> String
@@ -65,6 +95,13 @@ pub enum Command {
   Help
   Version(Format)
   OpenSpec(OpenSpecCommand, @openspec-ext.RepositoryPath)
+  Factory(FactoryCommand)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EnvHost {
+  Posix
+  Windows
 }
 
 #derive(Eq)
@@ -78,6 +115,42 @@ pub fn ExitCode::equal(Self, Self) -> Bool
 #deprecated
 pub fn ExitCode::not_equal(Self, Self) -> Bool
 pub fn ExitCode::to_int(Self) -> Int32
+
+pub(all) enum FactoryAction {
+  Open(change_id~ : @mission-control-factory.ChangeId, base_branch~ : @mission-control-factory.BranchName, openspec_change~ : @mission-control-factory.ChangeId?, required_checks~ : @mission-control-factory.RequiredCheckSet, loop_threshold~ : @mission-control-factory.LoopThreshold)
+  Close(change_id~ : @mission-control-factory.ChangeId, outcome~ : @mission-control-factory.ChangeCloseOutcome)
+  RecordReview(change_id~ : @mission-control-factory.ChangeId, review_id~ : @mission-control-factory.ReviewId, kind~ : @mission-control-factory.ReviewKind, scope_id~ : @mission-control-factory.ReviewScopeId, revision~ : @mission-control-factory.Revision, reviewer~ : @mission-control-factory.ReviewerIdentity, findings~ : ReadOnlyArray[@mission-control-factory.FindingOpened])
+  AuthorizeReview(change_id~ : @mission-control-factory.ChangeId, kind~ : @mission-control-factory.ReviewKind, scope_id~ : @mission-control-factory.ReviewScopeId, authorized_by~ : @mission-control-factory.OwnerIdentity, reason~ : @mission-control-factory.NonEmptyText)
+  CloseFinding(change_id~ : @mission-control-factory.ChangeId, finding_id~ : @mission-control-factory.FindingId, evidence_id~ : @mission-control-factory.EvidenceId, note~ : String, input_overrides~ : @mission-control-factory.CurrentInputs)
+  RecordEvidence(change_id~ : @mission-control-factory.ChangeId, evidence_id~ : @mission-control-factory.EvidenceId, check_name~ : @mission-control-factory.CheckName, kind~ : @mission-control-factory.RecordedEvidenceKind, revision~ : @mission-control-factory.Revision, input_digest~ : @mission-control-factory.InputDigest, target_env~ : String, command_or_location~ : String, addresses_findings~ : ReadOnlyArray[@mission-control-factory.FindingId], addresses_situations~ : ReadOnlyArray[@mission-control-factory.SituationId], outcome~ : @mission-control-factory.EvidenceOutcome)
+  OpenSituation(change_id~ : @mission-control-factory.ChangeId, situation_id~ : @mission-control-factory.SituationId, kind~ : @mission-control-factory.SituationKind, summary~ : @mission-control-factory.NonEmptyText, input_digest~ : @mission-control-factory.InputDigest, check_name~ : @mission-control-factory.CheckName?)
+  RecordAttempt(change_id~ : @mission-control-factory.ChangeId, situation_id~ : @mission-control-factory.SituationId, input_digest~ : @mission-control-factory.InputDigest, outcome~ : @mission-control-factory.AttemptOutcome)
+  EscalateSituation(change_id~ : @mission-control-factory.ChangeId, situation_id~ : @mission-control-factory.SituationId, reason~ : @mission-control-factory.EscalationReason)
+  ResolveSituation(change_id~ : @mission-control-factory.ChangeId, situation_id~ : @mission-control-factory.SituationId, resolution~ : @mission-control-factory.SituationResolution, input_overrides~ : @mission-control-factory.CurrentInputs)
+  CanAttempt(change_id~ : @mission-control-factory.ChangeId, situation_id~ : @mission-control-factory.SituationId, input_digest~ : @mission-control-factory.InputDigest, format~ : Format)
+  Brief(change_id~ : @mission-control-factory.ChangeId, extra_required_checks~ : @mission-control-factory.RequiredCheckSet, input_overrides~ : @mission-control-factory.CurrentInputs, format~ : Format)
+  Summary(change_id~ : @mission-control-factory.ChangeId, extra_required_checks~ : @mission-control-factory.RequiredCheckSet, input_overrides~ : @mission-control-factory.CurrentInputs, format~ : Format)
+  Health(format~ : Format)
+  Sync(remote~ : @mission-control-factory.BranchName, format~ : Format)
+}
+
+pub struct FactoryCommand {
+  // private fields
+}
+pub fn FactoryCommand::action(Self) -> FactoryAction
+pub fn FactoryCommand::context(Self) -> FactoryContext
+
+pub struct FactoryContext {
+  // private fields
+}
+pub fn FactoryContext::repository(Self) -> @openspec-ext.RepositoryPath
+pub fn FactoryContext::storage(Self) -> FactoryStorageOption
+
+pub(all) enum FactoryStorageOption {
+  Branch(branch_name~ : @mission-control-factory.BranchName)
+  Local(path~ : @openspec-ext.RepositoryPath)
+  InTree(path~ : @openspec-ext.RepositoryPath)
+}
 
 #derive(Eq)
 pub(all) enum Format {

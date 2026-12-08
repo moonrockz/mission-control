@@ -618,19 +618,71 @@ fn req_bool(
 }
 
 ///|
+/// Parse a strict base-10 integer string into `Int32`, rejecting any fractional
+/// part, exponent, leading `+`, or out-of-range value.
+fn parse_strict_int32_repr(
+  event_type : @eventing.EventType,
+  field : String,
+  raw : String,
+) -> Int32 raise @eventing.CodecError {
+  if raw.is_empty() {
+    raise malformed(event_type, "field must be exact integer: " + field)
+  }
+  let mut idx = 0
+  let negative = raw.has_prefix("-")
+  if negative {
+    idx = 1
+  }
+  if idx >= raw.length() {
+    raise malformed(event_type, "field must be exact integer: " + field)
+  }
+  let mut acc : Int64 = 0L
+  let limit : Int64 = if negative { 2147483648L } else { 2147483647L }
+  let chars = raw.to_array()
+  // Reject leading zeros on multi-digit integers (matches RFC 8259)
+  if chars.length() - idx > 1 && chars[idx] == '0' {
+    raise malformed(event_type, "field must be exact integer: " + field)
+  }
+  while idx < chars.length() {
+    let code = chars[idx].to_int()
+    if code < '0'.to_int() || code > '9'.to_int() {
+      raise malformed(event_type, "field must be exact integer: " + field)
+    }
+    let digit = (code - '0'.to_int()).to_int64()
+    acc = acc * 10L + digit
+    if acc > limit {
+      raise malformed(event_type, "field out of Int32 range: " + field)
+    }
+    idx += 1
+  }
+  if negative {
+    (-acc).to_int()
+  } else {
+    acc.to_int()
+  }
+}
+
+///|
 fn req_int(
   event_type : @eventing.EventType,
   obj : Map[String, @json.Json],
   field : String,
 ) -> Int32 raise @eventing.CodecError {
   match req_field(event_type, obj, field) {
-    Number(n, ..) => {
-      let i = n.to_int()
-      if i.to_double() != n {
-        raise malformed(event_type, "field must be integer: " + field)
+    Number(n, repr~) =>
+      match repr {
+        Some(raw) => parse_strict_int32_repr(event_type, field, raw)
+        None => {
+          if n < -2147483648.0 || n > 2147483647.0 {
+            raise malformed(event_type, "field out of Int32 range: " + field)
+          }
+          let i = n.to_int()
+          if i.to_double() != n {
+            raise malformed(event_type, "field must be integer: " + field)
+          }
+          i
+        }
       }
-      i
-    }
     _ => raise malformed(event_type, "field must be number: " + field)
   }
 }
@@ -1167,17 +1219,42 @@ pub fn factory_upcaster() -> @eventing.Upcaster {
     )
     let upgraded_inner : Map[String, @json.Json] = Map([])
     for k, v in inner {
+      if k == "addresses_situations" {
+        raise malformed(
+          event_type_evidence_recorded_v1, "v1 payload must not include v2-only field: addresses_situations",
+        )
+      }
       upgraded_inner[k] = v
     }
-    if upgraded_inner.get("addresses_situations") is None {
-      upgraded_inner["addresses_situations"] = @json.Json::array([])
-    }
+    upgraded_inner["addresses_situations"] = @json.Json::array([])
     let upgraded_outer = json_tagged(
       "EvidenceRecorded",
       @json.Json::object(upgraded_inner),
     )
     (event_type_evidence_recorded_v2, @eventing.Payload::Json(upgraded_outer))
   })
+}
+
+///|
+/// Parse raw JSON text strictly (rejecting duplicate object keys and preserving
+/// exact number tokens so near-integer floats like `2.0000000000000001` are
+/// rejected) and decode a `FactoryEvent` through `factory_event_codec`.
+pub fn decode_factory_event_raw_json(
+  event_type : @eventing.EventType,
+  raw_json : String,
+  upcaster~ : @eventing.Upcaster = @eventing.Upcaster::identity(),
+) -> FactoryEvent raise @eventing.CodecError {
+  let json = @json.parse(
+    raw_json,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
+    err => raise malformed(event_type, "invalid raw json: \{err}")
+  }
+  factory_event_codec(upcaster~).decode(
+    event_type,
+    @eventing.Payload::Json(json),
+  )
 }
 
 ///|

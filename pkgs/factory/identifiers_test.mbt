@@ -139,3 +139,24 @@ test "RequiredCheckSet and CurrentInputs canonicalize deterministically" {
   assert_eq(inputs.get(wasm), Some(d2))
   assert_eq(inputs.get(lint), Some(d1))
 }
+
+///|
+test "BranchName (AR-10) enforces Git ref format rules" {
+  for valid in ["main", "factory-ledger", "feat/a-b", "release/v0.10.0"] {
+    assert_eq(@factory.BranchName(valid).as_string(), valid)
+  }
+  let invalid = [
+    "feature..ledger", "-bad", "@", "a.lock", "a/.hidden", "a//b", "a/", "/a", "a@{b}",
+    "a~1", "a^2", "a:b", "a?b", "a*b", "a[b", "a\\b", "a.", "a b",
+  ]
+  for bad in invalid {
+    let rejected = try {
+      ignore(@factory.BranchName(bad))
+      false
+    } catch {
+      @factory.IdentifierError::InvalidFormat(field="BranchName", ..) => true
+      _ => false
+    }
+    assert_true(rejected)
+  }
+}
