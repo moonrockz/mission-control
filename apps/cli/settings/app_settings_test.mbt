@@ -74,7 +74,7 @@ fn[T] errors(
 ) -> Array[String] raise {
   match checked.settings {
     Ok(_) => []
-    Err(problems) => problems.iter().map(p => p.text(place)).collect()
+    Err(problems) => problems.iter().map(p => place.format_problem(p)).collect()
   }
 }
 
@@ -192,7 +192,7 @@ async test "an unknown key is a warning" {
   )
   let checked = config.download()
   assert_true(checked.settings is Ok(_))
-  assert_eq(checked.warnings.map(p => p.text(ana())), [
+  assert_eq(checked.warnings.map(p => ana().format_problem(p)), [
     "`download.prxy` is not a setting. (\{user_file})",
   ])
   // Only the commands that use the section have the warning.
@@ -260,8 +260,12 @@ async test "no text has the login for a proxy" {
     let (wrong, ignored) = config.problems()
     let problems = [..wrong, ..ignored]
     assert_eq(problems.length(), 1, msg=text)
-    assert_eq(problems[0].text(ana()).contains("secret"), false, msg=text)
-    assert_true(problems[0].text(ana()).contains(user_file), msg=text)
+    assert_eq(
+      ana().format_problem(problems[0]).contains("secret"),
+      false,
+      msg=text,
+    )
+    assert_true(ana().format_problem(problems[0]).contains(user_file), msg=text)
     assert_eq(config.settings(), [], msg=text)
     assert_eq(
       @debug.to_string(config.download()).contains("secret"),
@@ -352,7 +356,7 @@ async test "a file of a project cannot set the app" {
     let config = app_config("", files=[(file, text)], place~)
     let desktop = config.desktop()
     assert_eq(desktop.settings, Ok({ source: None, version: None, }))
-    assert_eq(desktop.warnings.map(p => p.text(place)), [
+    assert_eq(desktop.warnings.map(p => place.format_problem(p)), [
       "`desktop.source` has no effect in a file of a project. Put it into \{user_file}. (\{file})",
     ])
     assert_eq(config.settings(), [])
@@ -429,11 +433,11 @@ async test "Windows has its own places" {
   assert_eq(download.ca_file.map(p => p.to_string()), Some("C:\\ssl\\a.pem"))
   assert_eq(proxy_text(download, place), "http://proxy:1 ana:secret")
   assert_eq(ok(config.logging()).level, Error)
-  assert_eq(config.desktop().warnings.map(p => p.text(place)), [
+  assert_eq(config.desktop().warnings.map(p => place.format_problem(p)), [
     "`desktop.version` has no effect in a file of a project. Put it into C:\\Users\\ana\\AppData\\Roaming\\mission-control\\mission-control.yaml. (C:\\w\\mission-control.yaml)",
   ])
   let all = @settings.load_config(files, place.all_files())
-  assert_eq(@settings.KbSettings::of_config(all).0.uses.length(), 1)
+  assert_eq(@settings.kb_settings_of_config(all).0.uses.length(), 1)
 }
 
 ///|
@@ -507,7 +511,7 @@ async test "a project app setting suggests mission-control.toml when no user fil
   )
   let config = @settings.AppConfig::load(files, place)
   assert_eq(config.desktop().settings, Ok({ source: None, version: None, }))
-  assert_eq(config.desktop().warnings.map(p => p.text(place)), [
+  assert_eq(config.desktop().warnings.map(p => place.format_problem(p)), [
     "`desktop.source` has no effect in a file of a project. Put it into /home/ana/.config/mission-control/mission-control.toml. (/w/mission-control.toml)",
   ])
 }

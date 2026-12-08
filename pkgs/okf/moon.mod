@@ -5,6 +5,7 @@ version = "0.10.0"
 import {
   "moonrockz/mdc@0.10.0",
   "moonrockz/ears@0.10.0",
+  "moonrockz/numerics@0.10.0",
   "moonrockz/rego@0.10.0",
   "moonrockz/resource@0.10.0",
   "moonrockz/expect@0.7.0",

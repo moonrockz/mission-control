@@ -49,12 +49,32 @@ pub(all) enum RuleSource {
 }
 
 ///|
+/// A policy-root source or configuration file that could not be loaded for a
+/// rule plan.
+#derive(Eq, Debug)
+pub struct PlanProblem {
+  /// The display path of the file that failed to load.
+  file : String
+  /// Why the file failed to load. Free text for people.
+  reason : String
+}
+
+///|
+pub fn PlanProblem::PlanProblem(
+  file~ : String,
+  reason~ : String,
+) -> PlanProblem {
+  { file, reason, }
+}
+
+///|
 /// The policy root: the configuration. Only this layer marks rules as
 /// overridable or grants the lower-facts permit by rule name, and it can
 /// change any rule.
 struct PolicyLayer {
   sources : ReadOnlyArray[RuleSource]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
   disabled : ReadOnlyArray[@okf.RuleName]
   overridable : ReadOnlyArray[@okf.RuleName]
   trust_lower_facts : ReadOnlyArray[@okf.RuleName]
@@ -64,6 +84,7 @@ struct PolicyLayer {
 pub fn PolicyLayer::PolicyLayer(
   sources~ : ArrayView[RuleSource] = [],
   severities~ : ArrayView[(@okf.RuleName, @okf.Severity)] = [],
+  weights~ : ArrayView[(@okf.RuleName, @okf.Points)] = [],
   disabled~ : ArrayView[@okf.RuleName] = [],
   overridable~ : ArrayView[@okf.RuleName] = [],
   trust_lower_facts~ : ArrayView[@okf.RuleName] = [],
@@ -71,6 +92,7 @@ pub fn PolicyLayer::PolicyLayer(
   {
     sources: ReadOnlyArray::from_array(sources.to_owned()),
     severities: ReadOnlyArray::from_array(severities.to_owned()),
+    weights: ReadOnlyArray::from_array(weights.to_owned()),
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
     overridable: ReadOnlyArray::from_array(overridable.to_owned()),
     trust_lower_facts: ReadOnlyArray::from_array(trust_lower_facts.to_owned()),
@@ -79,12 +101,15 @@ pub fn PolicyLayer::PolicyLayer(
 
 ///|
 /// A layer below the policy root: a bundle layer or the command line. It can
-/// add rules, raise severities and replace rules. It can lower a severity or
-/// turn off a rule only when the policy root marks the rule as overridable.
+/// add rules (with weight zero), raise severities, raise weights of rules that
+/// are scoring rules at the policy root, and replace rules of the same layer.
+/// It can lower a severity, lower a weight, turn off a rule, or replace an
+/// inherited rule only when the policy root marks the rule as overridable.
 struct Layer {
   origin : LayerOrigin
   sources : ReadOnlyArray[RuleSource]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
   disabled : ReadOnlyArray[@okf.RuleName]
 }
 
@@ -94,12 +119,14 @@ pub fn Layer::bundle(
   label : @okf.BundleLabel,
   sources~ : ArrayView[RuleSource] = [],
   severities~ : ArrayView[(@okf.RuleName, @okf.Severity)] = [],
+  weights~ : ArrayView[(@okf.RuleName, @okf.Points)] = [],
   disabled~ : ArrayView[@okf.RuleName] = [],
 ) -> Layer {
   {
     origin: BundleLayer(label),
     sources: ReadOnlyArray::from_array(sources.to_owned()),
     severities: ReadOnlyArray::from_array(severities.to_owned()),
+    weights: ReadOnlyArray::from_array(weights.to_owned()),
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
   }
 }
@@ -109,12 +136,14 @@ pub fn Layer::bundle(
 pub fn Layer::command_line(
   sources~ : ArrayView[RuleSource] = [],
   severities~ : ArrayView[(@okf.RuleName, @okf.Severity)] = [],
+  weights~ : ArrayView[(@okf.RuleName, @okf.Points)] = [],
   disabled~ : ArrayView[@okf.RuleName] = [],
 ) -> Layer {
   {
     origin: CommandLine,
     sources: ReadOnlyArray::from_array(sources.to_owned()),
     severities: ReadOnlyArray::from_array(severities.to_owned()),
+    weights: ReadOnlyArray::from_array(weights.to_owned()),
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
   }
 }
@@ -137,6 +166,12 @@ pub struct PlannedRule {
   severity : @okf.Severity
   /// The layer that set the severity, or `None` for the default.
   severity_layer : LayerOrigin?
+  /// The weight that the rule source gives (zero when unset).
+  default_weight : @okf.Points
+  /// The effective weight after the layers.
+  weight : @okf.Points
+  /// The layer that set the effective weight, or `None` for the default.
+  weight_layer : LayerOrigin?
   /// The rule set, profile or pack path that defines the rule. Display text.
   source : String
   /// The layer that defines the rule.
@@ -172,10 +207,16 @@ pub fn PlannedRule::counted_facts(
 priv struct Draft {
   rule : @okf.Rule
   pack_rule : (PackRule, PackOrigin)?
+  is_rego : Bool
+  rego_bundle_scope : @okf.BundleLabel?
   description : String?
   default_severity : @okf.Severity
   mut severity : @okf.Severity
   mut severity_layer : LayerOrigin?
+  default_weight : @okf.Points
+  mut root_weight : @okf.Points
+  mut weight : @okf.Points
+  mut weight_layer : LayerOrigin?
   source : String
   defined_in : LayerOrigin
   overridable : Bool
@@ -191,12 +232,27 @@ fn Draft::active(self : Draft) -> Bool {
 }
 
 ///|
+/// An active rule entry stored inside `RulePlan` so validation and selection
+/// recording share the same view lookup and trust-filtered vocabulary.
+priv struct ActiveEntry {
+  rule : @okf.Rule
+  pack_rule : (PackRule, PackOrigin)?
+  is_rego : Bool
+  rego_bundle_scope : @okf.BundleLabel?
+  severity : @okf.Severity
+  weight : @okf.Points
+  defined_in : LayerOrigin
+  trusts_lower_facts : Bool
+  vocabulary : @okf.Vocabulary
+}
+
+///|
 /// The rules that a plan runs, the profiles that give vocabulary and other
 /// definitions, and the findings of the merge.
 struct RulePlan {
   rules : ReadOnlyArray[PlannedRule]
-  /// Each active rule with its effective severity.
-  active : ReadOnlyArray[@okf.Rule]
+  /// Active rule entries with effective severity, weight, and trusted vocabulary.
+  active_entries : ReadOnlyArray[ActiveEntry]
   profiles : ReadOnlyArray[&@okf.Profile]
   /// Ordered classifiers collected from all layers in layer order.
   classifiers : ReadOnlyArray[PlannedClassifier]
@@ -212,6 +268,44 @@ struct RulePlan {
   passed_disabled : ReadOnlyArray[@okf.RuleName]
   /// The merge findings, by rule name.
   issues : ReadOnlyArray[(@okf.RuleName, @okf.Issue)]
+  /// Policy-root rule packs or standalone Rego policies that did not load.
+  failed_root_sources : ReadOnlyArray[PlanProblem]
+  /// Configuration files that could not be read or parsed.
+  config_problems : ReadOnlyArray[PlanProblem]
+}
+
+///|
+/// The result of validating knowledge with a rule plan: the validation report
+/// and the selections recorded for each scoring rule on each document.
+struct PlanValidation {
+  report : @okf.Report
+  doc_selections : Map[@okf.DocKey, ReadOnlyArray[@okf.RuleSelection]]
+  stray_selections : Map[@okf.StorePath, ReadOnlyArray[@okf.RuleSelection]]
+}
+
+///|
+/// The sorted validation report of the run.
+pub fn PlanValidation::report(self : PlanValidation) -> @okf.Report {
+  self.report
+}
+
+///|
+/// The recorded selections of every scoring rule for the given bundle document.
+pub fn PlanValidation::selections_for(
+  self : PlanValidation,
+  key : @okf.DocKey,
+) -> ReadOnlyArray[@okf.RuleSelection] {
+  self.doc_selections.get(key).unwrap_or([])
+}
+
+///|
+/// The recorded selections of every scoring rule for a stray document outside
+/// any bundle.
+pub fn PlanValidation::selections_for_stray(
+  self : PlanValidation,
+  path : @okf.StorePath,
+) -> ReadOnlyArray[@okf.RuleSelection] {
+  self.stray_selections.get(path).unwrap_or([])
 }
 
 ///|
@@ -234,6 +328,12 @@ pub fn rule_disabled() -> @okf.RuleName {
 }
 
 ///|
+/// The rule that reports a Rego classifier that failed to run.
+pub fn rule_rego_classifier_failed() -> @okf.RuleName {
+  builtin_name("rego-classifier-failed")
+}
+
+///|
 /// The rules of the merge itself. Only the policy root can change them.
 fn policy_rules() -> Array[(@okf.RuleName, @okf.Severity)] {
   [
@@ -244,8 +344,20 @@ fn policy_rules() -> Array[(@okf.RuleName, @okf.Severity)] {
 }
 
 ///|
+/// True when `name` is one of the rules of the merge itself
+/// (`rule-override-refused`, `rule-disabled`, `rule-pack-invalid`, or
+/// `rego-classifier-failed`). Such rules never become scoring rules, never take
+/// points, and never create rule problems.
+pub fn is_merge_rule(name : @okf.RuleName) -> Bool {
+  name == rule_override_refused() ||
+  name == rule_disabled() ||
+  name == rule_pack_invalid() ||
+  name == rule_rego_classifier_failed()
+}
+
+///|
 fn is_policy_rule(name : @okf.RuleName) -> Bool {
-  policy_rules().iter().any(p => p.0 == name)
+  is_merge_rule(name)
 }
 
 ///|
@@ -333,12 +445,17 @@ impl @okf.Profile for DefinitionsOnly with fn severities(self) {
 priv struct Merge {
   drafts : Array[Draft]
   profiles : Array[&@okf.Profile]
+  /// Vocabulary sources tagged with their trust origin (`BuiltIn` for product
+  /// profiles; `layer.fact_origin()` for rule packs and standalone Rego).
+  vocab_sources : Array[(&@okf.Profile, @view.FactOrigin)]
   classifiers : Array[PlannedClassifier]
   overridable : Array[@okf.RuleName]
   trust_lower_facts : Array[@okf.RuleName]
+  replaced_policy_rules : Array[@okf.RuleName]
   passed_severities : Array[(@okf.RuleName, @okf.Severity)]
   passed_disabled : Array[@okf.RuleName]
   issues : Array[(@okf.RuleName, @okf.Issue)]
+  failed_root_sources : Array[PlanProblem]
 }
 
 ///|
@@ -352,15 +469,27 @@ fn Merge::refuse(self : Merge, message : String) -> Unit {
 }
 
 ///|
-/// Adds one rule of a layer. A rule with `replaces` turns off the named rule; a
-/// rule whose name is already in the plan is refused.
+/// Adds one rule of a layer.
+///
+/// Replacement follows RULE-4 in two steps:
+/// 1. The target must be an active rule earlier in the merge order (policy
+///    rules, built-in rule sets, policy root sources, then each lower layer's
+///    sources in order); otherwise `rule-pack-invalid` is reported.
+/// 2. The policy root may replace any active rule (including a policy rule);
+///    a lower layer may replace only a rule that the policy root marked as
+///    overridable or that the same layer defines, and never a policy rule.
+///    A refused replacement keeps the target active, adds the new rule with
+///    `replaces = None`, and reports `rule-override-refused`.
 fn Merge::add(
   self : Merge,
   rule : @okf.Rule,
   layer : LayerOrigin,
   source : String,
   pack_rule~ : (PackRule, PackOrigin)? = None,
+  is_rego~ : Bool = false,
+  rego_bundle_scope~ : @okf.BundleLabel? = None,
   default_severity~ : @okf.Severity = rule.severity(),
+  default_weight~ : @okf.Points = rule.weight(),
   description~ : String? = None,
   overridable~ : Bool = false,
   trust_lower_facts~ : Bool = false,
@@ -374,32 +503,89 @@ fn Merge::add(
     )
     return
   }
+  let mut effective_replaces : @okf.RuleName? = None
   if replaces is Some(old) {
-    match self.find(old) {
-      Some(target) if target.active() => target.replaced_by = Some(name)
-      _ => {
-        let message = "the rule `\{name}` replaces `\{old}`, but no active rule in a layer below has that name"
+    if is_policy_rule(old) {
+      if self.replaced_policy_rules.contains(old) ||
+        self.passed_disabled.contains(old) {
+        let message = "the rule `\{name}` replaces `\{old}`, but no active rule earlier in the merge order has that name"
         let issue = match pack {
           Some(path) => @okf.Issue::pack(path, message)
           None => @okf.Issue::config(message)
         }
         self.issues.push((rule_pack_invalid(), issue))
+      } else if layer is PolicyRoot {
+        self.replaced_policy_rules.push(old)
+        if !self.passed_disabled.contains(old) {
+          self.passed_disabled.push(old)
+        }
+        effective_replaces = Some(old)
+      } else {
+        self.refuse(
+          "\{layer.describe()} cannot replace `\{old}` with `\{name}`: only the configuration can replace a policy rule",
+        )
       }
+    } else {
+      match self.find(old) {
+        Some(target) if target.active() => {
+          let permitted = layer is PolicyRoot ||
+            target.overridable ||
+            target.defined_in == layer
+          if permitted {
+            target.replaced_by = Some(name)
+            effective_replaces = Some(old)
+          } else {
+            self.refuse(
+              "\{layer.describe()} cannot replace `\{old}` with `\{name}`: the configuration does not mark `\{old}` as overridable",
+            )
+          }
+        }
+        _ => {
+          let message = "the rule `\{name}` replaces `\{old}`, but no active rule earlier in the merge order has that name"
+          let issue = match pack {
+            Some(path) => @okf.Issue::pack(path, message)
+            None => @okf.Issue::config(message)
+          }
+          self.issues.push((rule_pack_invalid(), issue))
+        }
+      }
+    }
+  }
+  let initial_weight = match layer {
+    PolicyRoot =>
+      if is_policy_rule(name) {
+        @okf.Points::zero()
+      } else {
+        default_weight
+      }
+    BundleLayer(_) | CommandLine => {
+      if default_weight.is_positive() {
+        self.refuse(
+          "\{layer.describe()} cannot give `\{name}` a weight of \{default_weight}: only the configuration can make a scoring rule",
+        )
+      }
+      @okf.Points::zero()
     }
   }
   self.drafts.push({
     rule,
     pack_rule,
+    is_rego,
+    rego_bundle_scope,
     description,
     default_severity,
     severity: default_severity,
     severity_layer: None,
+    default_weight,
+    root_weight: initial_weight,
+    weight: initial_weight,
+    weight_layer: None,
     source,
     defined_in: layer,
     overridable: overridable || self.overridable.contains(name),
     trusts_lower_facts: trust_lower_facts ||
     self.trust_lower_facts.contains(name),
-    replaces,
+    replaces: effective_replaces,
     replaced_by: None,
     disabled_by: None,
   })
@@ -419,9 +605,11 @@ fn Merge::add_sources(
   for source in sources {
     match source {
       ProfileSource(profile) => {
-        self.profiles.push(({ inner: profile, } : DefinitionsOnly))
-        // A profile of the product always emits BuiltIn facts, even when named
-        // only by a bundle layer (TRUST-1).
+        let defs : &@okf.Profile = ({ inner: profile, } : DefinitionsOnly)
+        self.profiles.push(defs)
+        // A profile of the product always provides BuiltIn vocabulary and facts,
+        // even when named only by a bundle layer (RULE-2, TRUST-1).
+        self.vocab_sources.push((defs, @view.FactOrigin::BuiltIn))
         for c in profile.classifiers() {
           self.classifiers.push(CodeClassifier(c, BuiltIn, bundle_scope))
         }
@@ -435,13 +623,21 @@ fn Merge::add_sources(
               .find_first(p => p.0 == rule.name())
               .map(p => p.1)
               .unwrap_or(rule.severity())
-            self.add(rule, layer, profile.name(), default_severity~)
+            self.add(
+              rule,
+              layer,
+              profile.name(),
+              default_severity~,
+              default_weight=rule.weight(),
+            )
           }
         }
       }
       PackSource(Loaded(pack)) => {
-        self.profiles.push(({ inner: pack.profile(), } : DefinitionsOnly))
+        let defs : &@okf.Profile = ({ inner: pack.profile(), } : DefinitionsOnly)
+        self.profiles.push(defs)
         let fact_origin = layer.fact_origin()
+        self.vocab_sources.push((defs, fact_origin))
         for cr in pack.classifiers {
           self.classifiers.push(
             PackClassifierRule(cr, fact_origin, bundle_scope),
@@ -458,6 +654,7 @@ fn Merge::add_sources(
             layer,
             pack.origin.to_string(),
             pack_rule=Some((scoped, pack.origin)),
+            default_weight=scoped.weight,
             description=scoped.description,
             // Only the policy root grants overridability; a pack of a lower
             // layer cannot mark its own rule overridable.
@@ -470,14 +667,27 @@ fn Merge::add_sources(
         }
       }
       // An invalid pack keeps its own rule, which reports the problem.
-      PackSource(Invalid(_, _) as load) => self.profiles.push(load.profile())
+      PackSource(Invalid(origin, PackError(problem~, ..)) as load) => {
+        self.profiles.push(load.profile())
+        if layer is PolicyRoot {
+          self.failed_root_sources.push(
+            PlanProblem(file=origin.to_string(), reason=problem.message()),
+          )
+        }
+      }
       RegoSource(Loaded(policy)) => {
-        self.profiles.push(({ inner: policy.profile(), } : DefinitionsOnly))
+        let defs : &@okf.Profile = (
+          { inner: policy.profile(), } : DefinitionsOnly)
+        self.profiles.push(defs)
+        self.vocab_sources.push((defs, layer.fact_origin()))
         for rule in policy.rules {
           self.add(
             policy.rule_to_okf(rule, bundle_scope?),
             layer,
             policy.origin.to_string(),
+            is_rego=true,
+            rego_bundle_scope=bundle_scope,
+            default_weight=@okf.Points::zero(),
             description=rule.description,
             overridable=layer is PolicyRoot && rule.overridable,
             replaces=rule.replaces,
@@ -485,14 +695,21 @@ fn Merge::add_sources(
           )
         }
       }
-      RegoSource(Invalid(_, _) as load) => self.profiles.push(load.profile())
+      RegoSource(Invalid(origin, PackError(problem~, ..)) as load) => {
+        self.profiles.push(load.profile())
+        if layer is PolicyRoot {
+          self.failed_root_sources.push(
+            PlanProblem(file=origin.to_string(), reason=problem.message()),
+          )
+        }
+      }
     }
   }
 }
 
 ///|
-/// Applies the severity changes and the disabled rules of a layer below the
-/// policy root.
+/// Applies the severity changes, weight changes, and disabled rules of a layer
+/// below the policy root.
 fn Merge::apply_layer(self : Merge, layer : Layer) -> Unit {
   let who = layer.origin.describe()
   for pair in layer.severities {
@@ -511,6 +728,35 @@ fn Merge::apply_layer(self : Merge, layer : Layer) -> Unit {
     } else {
       self.refuse(
         "\{who} cannot lower `\{name}` from \{draft.severity.to_string()} to \{severity.to_string()}: the configuration does not mark it as overridable",
+      )
+    }
+  }
+  for pair in layer.weights {
+    let (name, weight) = pair
+    if is_policy_rule(name) {
+      self.refuse("\{who} cannot change `\{name}`; only the configuration can")
+      continue
+    }
+    guard self.find(name) is Some(draft) && draft.active() else {
+      self.refuse(
+        "\{who} sets the weight of `\{name}`, but no active rule has that name",
+      )
+      continue
+    }
+    if draft.root_weight.is_zero() {
+      if weight.is_positive() {
+        self.refuse(
+          "\{who} cannot give `\{name}` a weight of \{weight}: the configuration gives it weight 0",
+        )
+      }
+      continue
+    }
+    if weight >= draft.weight || draft.overridable {
+      draft.weight = weight
+      draft.weight_layer = Some(layer.origin)
+    } else {
+      self.refuse(
+        "\{who} cannot lower the weight of `\{name}` from \{draft.weight} to \{weight}: the configuration does not mark it as overridable",
       )
     }
   }
@@ -541,6 +787,24 @@ fn Merge::apply_layer(self : Merge, layer : Layer) -> Unit {
 }
 
 ///|
+/// Builds the trust-filtered vocabulary for one rule (RULE-2).
+fn vocabulary_for_rule(
+  vocab_sources : Array[(&@okf.Profile, @view.FactOrigin)],
+  defined_in : LayerOrigin,
+  trusts_lower_facts : Bool,
+) -> @okf.Vocabulary {
+  let rule_origin = defined_in.fact_origin()
+  let trusted : Array[&@okf.Profile] = []
+  for pair in vocab_sources {
+    let (profile, origin) = pair
+    if trusts_lower_facts || rule_origin.trusts(origin) {
+      trusted.push(profile)
+    }
+  }
+  @okf.Vocabulary::of_profiles(trusted[:])
+}
+
+///|
 /// Merges rule layers from the policy root to the most specific layer.
 /// `builtin` are the rule sets that always run, such as OKF conformance and
 /// the advisory rules; they are overridable. The same input always gives the
@@ -557,16 +821,25 @@ pub fn RulePlan::merge(
   let m : Merge = {
     drafts: [],
     profiles: [],
+    vocab_sources: [],
     classifiers: [],
     overridable: root.overridable.iter().collect(),
     trust_lower_facts: root.trust_lower_facts.iter().collect(),
+    replaced_policy_rules: [],
     passed_severities: [],
     passed_disabled: [],
     issues: [],
+    failed_root_sources: [],
   }
   for set in builtin {
     for rule in set.rules() {
-      m.add(rule, PolicyRoot, set.name(), overridable=true)
+      m.add(
+        rule,
+        PolicyRoot,
+        set.name(),
+        default_weight=rule.weight(),
+        overridable=true,
+      )
     }
   }
   m.add_sources(root.sources, PolicyRoot)
@@ -580,10 +853,24 @@ pub fn RulePlan::merge(
       None => m.passed_severities.push(pair)
     }
   }
+  for pair in root.weights {
+    let (rname, w) = pair
+    if is_policy_rule(rname) {
+      continue
+    }
+    if m.find(rname) is Some(draft) {
+      draft.weight = w
+      draft.root_weight = w
+      draft.weight_layer = Some(PolicyRoot)
+    }
+  }
   for name in root.disabled {
     match m.find(name) {
       Some(draft) => draft.disabled_by = Some(PolicyRoot)
-      None => m.passed_disabled.push(name)
+      None =>
+        if !m.passed_disabled.contains(name) {
+          m.passed_disabled.push(name)
+        }
     }
   }
   for layer in layers {
@@ -591,15 +878,15 @@ pub fn RulePlan::merge(
     m.apply_layer(layer)
   }
   let classifiers = ReadOnlyArray::from_array(m.classifiers[:])
-  let view_of = (bundle : @okf.Bundle, doc : @okf.Document) => {
-    build_document_view(bundle, doc, classifiers[:], registry, caller_facts).view()
-  }
   let rules = m.drafts.map(d => {
     name: d.rule.name(),
     description: d.description,
     default_severity: d.default_severity,
     severity: d.severity,
     severity_layer: d.severity_layer,
+    default_weight: d.default_weight,
+    weight: d.weight,
+    weight_layer: d.weight_layer,
     source: d.source,
     defined_in: d.defined_in,
     overridable: d.overridable,
@@ -608,26 +895,31 @@ pub fn RulePlan::merge(
     replaced_by: d.replaced_by,
     disabled_by: d.disabled_by,
   })
-  let active = m.drafts
+  let active_entries = m.drafts
     .iter()
     .filter(d => d.active())
     .map(d => {
-      let base = match d.pack_rule {
-        Some((pr, origin)) =>
-          pr.to_planned_rule(
-            origin,
-            d.defined_in,
-            d.trusts_lower_facts,
-            view_of,
-          )
-        None => d.rule
+      let vocab = vocabulary_for_rule(
+        m.vocab_sources,
+        d.defined_in,
+        d.trusts_lower_facts,
+      )
+      {
+        rule: d.rule,
+        pack_rule: d.pack_rule,
+        is_rego: d.is_rego,
+        rego_bundle_scope: d.rego_bundle_scope,
+        severity: d.severity,
+        weight: d.weight,
+        defined_in: d.defined_in,
+        trusts_lower_facts: d.trusts_lower_facts,
+        vocabulary: vocab,
       }
-      base.with_severity(d.severity)
     })
     .collect()
   {
     rules: ReadOnlyArray::from_array(rules),
-    active: ReadOnlyArray::from_array(active),
+    active_entries: ReadOnlyArray::from_array(active_entries),
     profiles: ReadOnlyArray::from_array(m.profiles),
     classifiers,
     registry,
@@ -635,6 +927,8 @@ pub fn RulePlan::merge(
     passed_severities: ReadOnlyArray::from_array(m.passed_severities),
     passed_disabled: ReadOnlyArray::from_array(m.passed_disabled),
     issues: ReadOnlyArray::from_array(m.issues),
+    failed_root_sources: ReadOnlyArray::from_array(m.failed_root_sources),
+    config_problems: [],
   }
 }
 
@@ -656,10 +950,90 @@ pub fn RulePlan::view_of(
 }
 
 ///|
+/// Returns the ordered `(classifier, origin)` pairs of this plan that apply to
+/// `bundle` and `doc` (or all unscoped classifiers when `bundle` is `None`).
+pub fn RulePlan::classifiers_for(
+  self : RulePlan,
+  bundle? : @okf.Bundle,
+  doc? : @okf.Document,
+) -> Array[(&@view.Classifier, @view.FactOrigin)] {
+  let out : Array[(&@view.Classifier, @view.FactOrigin)] = []
+  for entry in self.classifiers {
+    match entry {
+      CodeClassifier(c, origin, scope) =>
+        match (scope, bundle) {
+          (None, _) => out.push((c, origin))
+          (Some(lbl), Some(b)) if b.label() == lbl => out.push((c, origin))
+          _ => ()
+        }
+      PackClassifierRule(rule, origin, scope) =>
+        match (scope, bundle) {
+          (None, _) => out.push((rule.to_classifier(bundle?, doc?), origin))
+          (Some(lbl), Some(b)) if b.label() == lbl =>
+            out.push((rule.to_classifier(bundle?, doc?), origin))
+          _ => ()
+        }
+    }
+  }
+  out
+}
+
+///|
 /// Every rule of the plan, in the order the layers defined them, with the
 /// rules that do not run.
 pub fn RulePlan::rules(self : RulePlan) -> ReadOnlyArray[PlannedRule] {
   self.rules
+}
+
+///|
+/// Every active rule of the plan with an effective weight above zero, excluding
+/// rules of the merge itself.
+pub fn RulePlan::scoring_rules(self : RulePlan) -> ReadOnlyArray[PlannedRule] {
+  ReadOnlyArray::from_array(
+    self.rules
+    .iter()
+    .filter(r => r.active() && r.weight.is_positive() && !is_merge_rule(r.name))
+    .collect(),
+  )
+}
+
+///|
+/// Each rule pack or standalone Rego policy of the policy root that failed to
+/// load, parse, or compile.
+pub fn RulePlan::failed_root_sources(
+  self : RulePlan,
+) -> ReadOnlyArray[PlanProblem] {
+  self.failed_root_sources
+}
+
+///|
+/// Returns a copy of this plan recording a configuration file that could not
+/// be read or parsed.
+pub fn RulePlan::with_configuration_problem(
+  self : RulePlan,
+  file : String,
+  reason : String,
+) -> RulePlan {
+  let problem = PlanProblem(file~, reason~)
+  let next = self.config_problems.iter().collect()
+  if !next.contains(problem) {
+    next.push(problem)
+  }
+  { ..self, config_problems: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// All plan-level loading problems: failed policy-root sources followed by
+/// configuration problems.
+pub fn RulePlan::plan_problems(self : RulePlan) -> ReadOnlyArray[PlanProblem] {
+  let out : Array[PlanProblem] = []
+  for p in self.failed_root_sources {
+    out.push(p)
+  }
+  for p in self.config_problems {
+    out.push(p)
+  }
+  ReadOnlyArray::from_array(out)
 }
 
 ///|
@@ -677,9 +1051,30 @@ pub fn RulePlan::issues(
 }
 
 ///|
-/// The rule sets to validate with: the active rules at their effective
-/// severities, and the rules that report the merge findings.
-pub fn RulePlan::rule_sets(self : RulePlan) -> Array[@okf.RuleSet] {
+fn RulePlan::rule_sets_with_views(
+  self : RulePlan,
+  view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
+) -> Array[@okf.RuleSet] {
+  let active = self.active_entries
+    .iter()
+    .map(entry => {
+      let base = match entry.pack_rule {
+        Some((pr, origin)) =>
+          pr.to_planned_rule(
+            origin,
+            entry.defined_in,
+            entry.trusts_lower_facts,
+            view_of,
+          )
+        None => entry.rule
+      }
+      let vocab = entry.vocabulary
+      base
+      .with_severity(entry.severity)
+      .with_weight(entry.weight)
+      .map_context(ctx => ctx.with_vocabulary(vocab).with_views(view_of))
+    })
+    .collect()
   let issues = self.issues
   let policy = policy_rules().map(pair => {
     let (name, severity) = pair
@@ -687,10 +1082,170 @@ pub fn RulePlan::rule_sets(self : RulePlan) -> Array[@okf.RuleSet] {
       issues.iter().filter(p => p.0 == name).map(p => p.1).collect()
     })
   })
-  [
-    @okf.RuleSet("plan", self.active.iter().collect()),
-    @okf.RuleSet("policy", policy),
-  ]
+  [@okf.RuleSet("plan", active), @okf.RuleSet("policy", policy)]
+}
+
+///|
+/// The rule sets to validate with: the active rules at their effective
+/// severities and weights with trust-filtered vocabularies, and the rules that
+/// report the merge findings.
+pub fn RulePlan::rule_sets(self : RulePlan) -> Array[@okf.RuleSet] {
+  let cache : Map[@okf.DocKey, @view.ResourceView] = Map([])
+  let view_of = (bundle : @okf.Bundle, doc : @okf.Document) => {
+    let key = @okf.DocKey::of(bundle, doc)
+    match cache.get(key) {
+      Some(v) => v
+      None => {
+        let v = self.view_of(bundle, doc).view()
+        cache[key] = v
+        v
+      }
+    }
+  }
+  self.rule_sets_with_views(view_of)
+}
+
+///|
+/// Computes the `RuleSelection` of every scoring rule in this plan for one
+/// document of a bundle, given its full view and text.
+pub fn RulePlan::selections_for_document(
+  self : RulePlan,
+  bundle : @okf.Bundle,
+  doc : @okf.Document,
+  full_view : @view.ResourceView,
+  text : @text.DocumentText,
+) -> ReadOnlyArray[@okf.RuleSelection] {
+  let out : Array[@okf.RuleSelection] = []
+  for entry in self.active_entries {
+    let name = entry.rule.name()
+    guard entry.weight.is_positive() && !is_merge_rule(name) else { continue }
+    let counted = counted_facts_for(
+      entry.defined_in,
+      entry.trusts_lower_facts,
+      full_view,
+    )
+    let selection : @okf.Selection = match entry.pack_rule {
+      Some((pr, _)) =>
+        if !pr.selector.matches_with_view(bundle, doc, counted) {
+          NotSelected
+        } else {
+          match pr.selector.part {
+            None => Resource
+            Some(part_facts) => {
+              let matched = counted.parts_matching(part_facts[:])
+              if matched.is_empty() {
+                NotSelected
+              } else {
+                let rest : Array[@view.PartKey] = []
+                for i in 1..<matched.length() {
+                  rest.push(matched[i].key())
+                }
+                Parts(@okf.PartKeys(matched[0].key(), rest=rest[:]))
+              }
+            }
+          }
+        }
+      None =>
+        if entry.is_rego {
+          match entry.rego_bundle_scope {
+            Some(lbl) if lbl != bundle.label() => NotSelected
+            _ => Resource
+          }
+        } else {
+          entry.rule.scored_parts(counted, text)
+        }
+    }
+    out.push(@okf.RuleSelection(rule=name, selection~))
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+/// Computes the `RuleSelection` of every scoring rule in this plan for a stray
+/// document outside every bundle.
+pub fn RulePlan::selections_for_stray(
+  self : RulePlan,
+  full_view : @view.ResourceView,
+  text : @text.DocumentText,
+) -> ReadOnlyArray[@okf.RuleSelection] {
+  let out : Array[@okf.RuleSelection] = []
+  for entry in self.active_entries {
+    let name = entry.rule.name()
+    guard entry.weight.is_positive() && !is_merge_rule(name) else { continue }
+    let selection : @okf.Selection = match entry.pack_rule {
+      Some(_) => NotSelected
+      None =>
+        if entry.is_rego {
+          NotSelected
+        } else if entry.rule.has_scored_parts() {
+          let counted = counted_facts_for(
+            entry.defined_in,
+            entry.trusts_lower_facts,
+            full_view,
+          )
+          entry.rule.scored_parts(counted, text)
+        } else {
+          NotSelected
+        }
+    }
+    out.push(@okf.RuleSelection(rule=name, selection~))
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+/// Runs validation with this plan and records the `RuleSelection` of every
+/// scoring rule for every document, using a single view evaluation per document
+/// (or the caller-supplied `views` lookup).
+pub fn RulePlan::validate_with_selections(
+  self : RulePlan,
+  knowledge : @okf.Knowledge,
+  clock : &@okf.Clock,
+  resolver? : &@okf.LinkResolver,
+  views? : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
+  strays~ : ArrayView[(@okf.StorePath, @view.ResourceView, @text.DocumentText)] = [],
+) -> PlanValidation {
+  let cache : Map[@okf.DocKey, @view.ResourceView] = Map([])
+  let view_of = (bundle : @okf.Bundle, doc : @okf.Document) => {
+    let key = @okf.DocKey::of(bundle, doc)
+    match cache.get(key) {
+      Some(v) => v
+      None => {
+        let v = match views {
+          Some(lookup) => lookup(bundle, doc)
+          None => self.view_of(bundle, doc).view()
+        }
+        cache[key] = v
+        v
+      }
+    }
+  }
+  let report = @okf.validate(
+    knowledge,
+    self.rule_sets_with_views(view_of),
+    clock,
+    config=self.config(),
+    resolver?,
+    profiles=self.profiles(),
+  )
+  let doc_selections : Map[@okf.DocKey, ReadOnlyArray[@okf.RuleSelection]] = Map([],
+  )
+  for pair in knowledge.documents() {
+    let (bundle, doc) = pair
+    let key = @okf.DocKey::of(bundle, doc)
+    let full_view = view_of(bundle, doc)
+    let text = @text.document_text(doc.text())
+    doc_selections[key] = self.selections_for_document(
+      bundle, doc, full_view, text,
+    )
+  }
+  let stray_selections : Map[@okf.StorePath, ReadOnlyArray[@okf.RuleSelection]] = Map([],
+  )
+  for item in strays {
+    let (path, full_view, text) = item
+    stray_selections[path] = self.selections_for_stray(full_view, text)
+  }
+  { report, doc_selections, stray_selections, }
 }
 
 ///|
@@ -715,6 +1270,12 @@ pub extend LayerOrigin with Eq::{not_equal, equal}
 
 ///|
 pub extend LayerOrigin with @debug.Debug::{to_repr}
+
+///|
+pub extend PlanProblem with Eq::{not_equal, equal}
+
+///|
+pub extend PlanProblem with @debug.Debug::{to_repr}
 
 ///|
 pub extend PlannedRule with @debug.Debug::{to_repr}

@@ -478,7 +478,10 @@ fn live_sidebar_telemetry(
   }
   let live_grade : Grade? = match sdlc_opt {
     Some(sdlc) if !sdlc.evaluations.is_empty() =>
-      Some(parse_live_grade(sdlc.rollup_grade))
+      match sdlc.rollup_outcome {
+        Scored(grade~, ..) => Some(parse_live_grade(grade))
+        Unscored => None
+      }
     _ => None
   }
   let summary : WorkspaceSummary? = match intent_opt {
@@ -501,7 +504,7 @@ fn live_sidebar_telemetry(
           for ev in sdlc.evaluations {
             for doc in ev.documents {
               for f in doc.findings {
-                if f.severity == "warning" || f.severity == "error" {
+                if f.severity is Warning || f.severity is Error {
                   w += 1
                 }
               }

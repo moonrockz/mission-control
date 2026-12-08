@@ -121,6 +121,8 @@ pub(all) enum Icon {
   VolumeX
   /// A square stop mark, for stopping playback.
   Square
+  /// A gauge dial, for the scoring inspector tab.
+  Gauge
 }
 
 ///|
@@ -186,6 +188,7 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     Volume2,
     VolumeX,
     Square,
+    Gauge,
   ]
 }
 
@@ -247,6 +250,7 @@ pub fn Icon::svg_source(self : Icon) -> String {
     Volume2 => svg.icons.volume_2_svg
     VolumeX => svg.icons.volume_x_svg
     Square => svg.icons.square_svg
+    Gauge => svg.icons.gauge_svg
   }
 }
 

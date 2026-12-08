@@ -34,7 +34,7 @@ fn Writer::warn(
   place : @settings.SearchPlace,
 ) -> Unit {
   for problem in problems {
-    self.message("Warning: \{problem.text(place)}")
+    self.message("Warning: \{place.format_problem(problem)}")
   }
 }
 
@@ -90,6 +90,6 @@ async fn config_show(host : Host, format : @request.OutputFormat) -> Outcome {
   if errors.is_empty() {
     out.done(ExitCode::success())
   } else {
-    out.fail(errors.iter().map(error => error.text(place)).join("\n"))
+    out.fail(errors.iter().map(error => place.format_problem(error)).join("\n"))
   }
 }

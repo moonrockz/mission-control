@@ -174,7 +174,7 @@ fn Writer::wrong_settings(
   let texts = []
   for part in problems {
     for problem in part {
-      texts.push(problem.text(place))
+      texts.push(place.format_problem(problem))
     }
   }
   self.fail(texts.join("\n"))

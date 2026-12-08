@@ -184,7 +184,7 @@ pub fn mockup_view(
     .iter()
     .map(d => {
       let sc = d.score
-      let gr = sc.grade()
+      let gr = d.grade
       let active = d.id == doc.id
       let (role_mod, role_chip) = match d.id {
         Proposal => ("role-proposal", "Intent")
@@ -478,8 +478,8 @@ pub fn mockup_view(
                 [
                   @html.strong("\{doc.kind.label()} · \{active_item.title}"),
                   @html.span(
-                    class=grade_class(doc.score.grade()),
-                    "Grade \{doc.score.grade().label()} · \{doc.score.value()}",
+                    class=grade_class(doc.grade),
+                    "Grade \{doc.grade.label()} · \{doc.score.value()}",
                   ),
                 ],
               ),

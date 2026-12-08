@@ -326,8 +326,10 @@ fn[T] Section::checked(self : Section, settings : T) -> Checked[T] {
 
 ///|
 fn Raw::text(self : Raw, rule : String) -> String raise BrokenRule {
-  guard self is Text(text) else { raise BrokenRule(rule) }
-  text
+  match self {
+    Text(text) => text
+    _ => raise BrokenRule(rule)
+  }
 }
 
 ///|
@@ -487,14 +489,14 @@ pub fn AppConfig::problems(
 }
 
 ///|
-/// The problem with its file or variable, as text for people.
-pub fn SettingProblem::text(
-  self : SettingProblem,
-  place : SearchPlace,
+/// Formats a setting problem with its file or variable, as text for people.
+pub fn SearchPlace::format_problem(
+  self : SearchPlace,
+  problem : SettingProblem,
 ) -> String {
-  match self.origin {
-    Some(origin) => "\{self.message} (\{place.shown(origin)})"
-    None => self.message
+  match problem.origin {
+    Some(origin) => "\{problem.message} (\{self.shown(origin)})"
+    None => problem.message
   }
 }
 

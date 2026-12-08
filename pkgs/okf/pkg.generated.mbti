@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonrockz/ears",
   "moonrockz/mdc",
+  "moonrockz/numerics",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 }
@@ -142,6 +143,15 @@ pub(all) suberror PathError {
 pub fn PathError::equal(Self, Self) -> Bool
 pub fn PathError::not_equal(Self, Self) -> Bool
 pub fn PathError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PointsError {
+  InvalidPoints(text~ : String, rule~ : PointsRule)
+}
+pub fn PointsError::equal(Self, Self) -> Bool
+pub fn PointsError::not_equal(Self, Self) -> Bool
+pub fn PointsError::to_repr(Self) -> @debug.Repr
+pub impl Show for PointsError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ValueError {
@@ -611,6 +621,7 @@ pub struct Finding {
   message : String
   hint : String?
 }
+pub fn Finding::Finding(severity~ : Severity, rule~ : RuleName, subject~ : FindingSubject, line? : Int32, part? : @view.PartKey, message~ : String, hint? : String) -> Self
 pub fn Finding::equal(Self, Self) -> Bool
 pub fn Finding::not_equal(Self, Self) -> Bool
 pub fn Finding::to_repr(Self) -> @debug.Repr
@@ -1110,10 +1121,58 @@ pub fn Parameter::equal(Self, Self) -> Bool
 pub fn Parameter::not_equal(Self, Self) -> Bool
 pub fn Parameter::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+type PartKeys
+pub fn PartKeys::PartKeys(@view.PartKey, rest? : ArrayView[@view.PartKey]) -> Self
+pub fn PartKeys::contains(Self, @view.PartKey) -> Bool
+pub fn PartKeys::equal(Self, Self) -> Bool
+pub fn PartKeys::first(Self) -> @view.PartKey
+pub fn PartKeys::length(Self) -> Int32
+pub fn PartKeys::not_equal(Self, Self) -> Bool
+pub fn PartKeys::rest(Self) -> ReadOnlyArray[@view.PartKey]
+pub fn PartKeys::to_array(Self) -> Array[@view.PartKey]
+pub fn PartKeys::to_repr(Self) -> @debug.Repr
+
 type PathListResolver
 pub fn PathListResolver::PathListResolver(ArrayView[StorePath]) -> Self
 pub fn PathListResolver::exists(Self, StorePath) -> Bool
 pub impl LinkResolver for PathListResolver
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type Points
+pub fn Points::Points(String) -> Self raise PointsError
+pub fn Points::compare(Self, Self) -> Int32
+pub fn Points::equal(Self, Self) -> Bool
+pub fn Points::from_double(Double) -> Self raise PointsError
+pub fn Points::hash(Self) -> Int32
+pub fn Points::hash_combine(Self, Hasher) -> Unit
+pub fn Points::is_positive(Self) -> Bool
+pub fn Points::is_zero(Self) -> Bool
+pub fn Points::not_equal(Self, Self) -> Bool
+pub fn Points::op_ge(Self, Self) -> Bool
+pub fn Points::op_gt(Self, Self) -> Bool
+pub fn Points::op_le(Self, Self) -> Bool
+pub fn Points::op_lt(Self, Self) -> Bool
+pub fn Points::to_decimal(Self) -> @numerics.Decimal
+pub fn Points::to_repr(Self) -> @debug.Repr
+pub fn Points::to_string(Self) -> String
+pub fn Points::zero() -> Self
+pub impl Show for Points
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PointsRule {
+  Empty
+  SignNotAllowed
+  ExponentNotAllowed
+  LeadingOrTrailingDot
+  TooManyDecimalPlaces
+  ExceedsMaximum
+  TooManyDigits
+  InvalidSyntax
+}
+pub fn PointsRule::equal(Self, Self) -> Bool
+pub fn PointsRule::not_equal(Self, Self) -> Bool
+pub fn PointsRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProfileConflict {
@@ -1280,10 +1339,16 @@ pub fn Resolution::to_repr(Self) -> @debug.Repr
 
 type Rule
 pub fn Rule::Rule(RuleName, Severity, (ValidationContext) -> Array[Issue]) -> Self
+pub fn Rule::has_scored_parts(Self) -> Bool
+pub fn Rule::map_context(Self, (ValidationContext) -> ValidationContext) -> Self
 pub fn Rule::name(Self) -> RuleName
 pub fn Rule::run(Self, ValidationContext) -> Array[Issue]
+pub fn Rule::scored_parts(Self, @view.ResourceView, @text.DocumentText) -> Selection
 pub fn Rule::severity(Self) -> Severity
+pub fn Rule::weight(Self) -> Points
+pub fn Rule::with_scored_parts(Self, (@view.ResourceView, @text.DocumentText) -> Selection) -> Self
 pub fn Rule::with_severity(Self, Severity) -> Self
+pub fn Rule::with_weight(Self, Points) -> Self
 
 #derive(Eq, Hash, @debug.Debug)
 type RuleName
@@ -1302,6 +1367,16 @@ pub fn RuleName::to_repr(Self) -> @debug.Repr
 pub fn RuleName::to_string(Self) -> String
 pub impl Compare for RuleName
 pub impl Show for RuleName
+
+#derive(Eq, @debug.Debug)
+pub struct RuleSelection {
+  rule : RuleName
+  selection : Selection
+}
+pub fn RuleSelection::RuleSelection(rule~ : RuleName, selection~ : Selection) -> Self
+pub fn RuleSelection::equal(Self, Self) -> Bool
+pub fn RuleSelection::not_equal(Self, Self) -> Bool
+pub fn RuleSelection::to_repr(Self) -> @debug.Repr
 
 type RuleSet
 pub fn RuleSet::RuleSet(String, ArrayView[Rule]) -> Self
@@ -1371,6 +1446,16 @@ pub struct SectionContent {
 pub fn SectionContent::equal(Self, Self) -> Bool
 pub fn SectionContent::not_equal(Self, Self) -> Bool
 pub fn SectionContent::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Selection {
+  NotSelected
+  Resource
+  Parts(PartKeys)
+}
+pub fn Selection::equal(Self, Self) -> Bool
+pub fn Selection::not_equal(Self, Self) -> Bool
+pub fn Selection::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum Severity {
@@ -1582,7 +1667,11 @@ pub struct ValidationContext {
   options : Options
   vocabulary : Vocabulary
   profiles : ReadOnlyArray[&Profile]
+  // private fields
 }
+pub fn ValidationContext::view_of(Self, Bundle, Document) -> @view.ResourceView?
+pub fn ValidationContext::with_views(Self, (Bundle, Document) -> @view.ResourceView) -> Self
+pub fn ValidationContext::with_vocabulary(Self, Vocabulary) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Value {

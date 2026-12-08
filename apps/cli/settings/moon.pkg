@@ -1,7 +1,7 @@
 import {
   "moonrockz/okf",
+  "moonrockz/okf/packs",
   "moonrockz/okf/provider",
-  "moonrockz/mission-control-cli/request",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/mission-control-server/core",

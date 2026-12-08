@@ -478,3 +478,43 @@ pub extend OpenSpecProfile with @moonrockz/okf.Profile::{
 pub impl @okf.Profile for OpenSpecProfile with fn treats_as_asset(_, path) {
   path.segments().get(0) == Some("schemas") || path.name() == ".openspec.yaml"
 }
+
+///|
+/// Built-in rule source wrapper for the `openspec-quality` rule set.
+pub struct OpenSpecQualityProfile {
+  priv profile : OpenSpecProfile
+}
+
+///|
+pub fn OpenSpecQualityProfile::OpenSpecQualityProfile(
+  profile~ : OpenSpecProfile = OpenSpecProfile(),
+) -> OpenSpecQualityProfile {
+  { profile, }
+}
+
+///|
+pub impl @okf.Profile for OpenSpecQualityProfile with fn name(_) {
+  "openspec-quality"
+}
+
+///|
+pub impl @okf.Profile for OpenSpecQualityProfile with fn rule_sets(self) {
+  [openspec_quality(profile=self.profile)]
+}
+
+///|
+pub extend OpenSpecQualityProfile with @moonrockz/okf.Profile::{
+  name,
+  treats_as_asset,
+  options,
+  relations,
+  registers,
+  templates,
+  vocabulary,
+  severities,
+  reference_fields,
+  bundle_keys,
+  derive_metadata,
+  rule_sets,
+  classifiers,
+}

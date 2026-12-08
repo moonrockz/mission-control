@@ -1414,8 +1414,8 @@ async test "evaluate_workspace_sdlc and save_workspace_workflow evaluate Rego ga
       let eval1 : @app.WorkspaceSdlc = @json.from_json(
         app.call(@app.evaluate_workspace_sdlc.name(), ws_ref.to_json()),
       )
-      assert_eq(eval1.rollup_score, 100)
-      assert_eq(eval1.rollup_grade, "A")
+      let d100 = @numerics.Decimal::from_int(100)
+      assert_eq(eval1.rollup_outcome, Scored(score=d100, grade="A"))
       assert_eq(eval1.evaluations.length(), 1)
       assert_true(eval1.evaluations[0].gates_passed)
 

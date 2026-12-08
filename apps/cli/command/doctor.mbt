@@ -88,7 +88,10 @@ async fn doctor_run(host : Host, request : @request.DoctorRequest) -> Outcome {
         Ok(app_cfg) => {
           let (app_errors, app_warnings) = app_cfg.problems()
           if !app_errors.is_empty() {
-            let text = app_errors.iter().map(e => e.text(place)).join("; ")
+            let text = app_errors
+              .iter()
+              .map(e => place.format_problem(e))
+              .join("; ")
             checks.push({
               id: "app-config",
               category: "config",
@@ -99,7 +102,10 @@ async fn doctor_run(host : Host, request : @request.DoctorRequest) -> Outcome {
               ),
             })
           } else if !app_warnings.is_empty() {
-            let text = app_warnings.iter().map(w => w.text(place)).join("; ")
+            let text = app_warnings
+              .iter()
+              .map(w => place.format_problem(w))
+              .join("; ")
             checks.push({
               id: "app-config",
               category: "config",
@@ -127,7 +133,7 @@ async fn doctor_run(host : Host, request : @request.DoctorRequest) -> Outcome {
   let mounts = @settings.WorkspaceMountsConfig::load(host.config_files, place)
   let (mount_errors, mount_warnings) = mounts.problems()
   if !mount_errors.is_empty() {
-    let text = mount_errors.iter().map(e => e.text(place)).join("; ")
+    let text = mount_errors.iter().map(e => place.format_problem(e)).join("; ")
     checks.push({
       id: "workspace-mounts",
       category: "mounts",
@@ -138,7 +144,10 @@ async fn doctor_run(host : Host, request : @request.DoctorRequest) -> Outcome {
       ),
     })
   } else if !mount_warnings.is_empty() {
-    let text = mount_warnings.iter().map(w => w.text(place)).join("; ")
+    let text = mount_warnings
+      .iter()
+      .map(w => place.format_problem(w))
+      .join("; ")
     checks.push({
       id: "workspace-mounts",
       category: "mounts",

@@ -356,3 +356,28 @@ Feature: Configuration
     Then the findings include "warn config-invalid config"
     And the findings include "error requirement-needs-scenario /spec.md"
     And standard output mentions "x-mission-control.trust_lower_facts"
+
+  Scenario: Refused lower weight in a bundle
+    Given the file "mission-control.toml":
+      """
+      [kb]
+      use = ["./rules/house.yaml"]
+
+      [kb.weight]
+      decision-needs-owner = "8"
+      """
+    And the file "docs/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Design
+      description: Decisions
+      x-mission-control:
+        weight:
+          decision-needs-owner: 2
+      ---
+      * [Use YAML](/decisions/0001.md) - Use YAML
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn rule-override-refused config"
+    And standard output mentions "decision-needs-owner"

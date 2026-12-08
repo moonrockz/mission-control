@@ -326,14 +326,17 @@ test "a Review document of the workspace has a Comments tab after the Metadata t
   assert_eq(model.perspective, Review)
   for mode in [@state.ReadMode::Structured, Preview, Source] {
     let view = @review.live_view(model, intent, mode, emit)
-    guard view.inspector is [metadata, comments_panel] else {
-      fail("the reader has no Metadata and Comments panels")
+    guard view.inspector is [metadata, comments_panel, scoring_panel] else {
+      fail("the reader has no Metadata, Comments, and Scoring panels")
     }
     let metadata_html = @html.div(metadata.content).render_to_string()
     let comments_html = @html.div(comments_panel.content).render_to_string()
     assert_eq(metadata.id, "metadata")
     assert_eq(comments_panel.id, "comments")
     assert_eq(comments_panel.label, "Comments")
+    assert_eq(scoring_panel.id, "scoring")
+    assert_eq(scoring_panel.label, "Scoring")
+    assert_eq(scoring_panel.icon, Gauge)
     // Only the open thread is counted on the tab.
     assert_eq(comments_panel.count, "1")
     assert_true(metadata_html.contains("Requirements: "))

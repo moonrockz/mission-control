@@ -221,6 +221,15 @@ pub let read_resource_view : @proton_contract.Command[
 ] = @proton_contract.command("read_resource_view")
 
 ///|
+/// Gives the scorecard (outcome, entries, findings, rule problems, container
+/// summary, and rubric) of a document, a live intent item, or the workspace.
+/// It writes nothing.
+pub let read_scorecard : @proton_contract.Command[
+  ReadScorecardRequest,
+  ScorecardReply,
+] = @proton_contract.command("read_scorecard")
+
+///|
 /// Adds a comment on a document, on a range of its text or as a reply, and returns
 /// the refreshed `WorkspaceComments`.
 pub let add_comment : @proton_contract.Command[AddComment, WorkspaceComments] = @proton_contract.command(
@@ -408,6 +417,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_workspace_comments.name(),
   read_document_text.name(),
   read_resource_view.name(),
+  read_scorecard.name(),
   add_comment.name(),
   set_thread_state.name(),
   attach_resource.name(),

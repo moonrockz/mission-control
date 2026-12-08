@@ -8,6 +8,10 @@ import {
   "moonrockz/mission-control-web/ui",
 }
 
+import {
+  "moonrockz/numerics",
+} for "test"
+
 // `apps/web/moon.mod` restricts the web UI module to JavaScript.
 
 supported_targets = "js"

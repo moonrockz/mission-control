@@ -102,6 +102,14 @@ let _embed_close_svg : String =
   #|
 
 ///|
+let _embed_gauge_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M12 14l4-4" />
+  #|  <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+  #|</svg>
+  #|
+
+///|
 let _embed_pause_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
@@ -411,6 +419,7 @@ pub struct IconsFixture {
   check_svg : String
   clock_svg : String
   close_svg : String
+  gauge_svg : String
   pause_svg : String
   power_svg : String
   trash_svg : String
@@ -470,6 +479,7 @@ pub let svg : SvgFixture = {
     check_svg: _embed_check_svg,
     clock_svg: _embed_clock_svg,
     close_svg: _embed_close_svg,
+    gauge_svg: _embed_gauge_svg,
     pause_svg: _embed_pause_svg,
     power_svg: _embed_power_svg,
     trash_svg: _embed_trash_svg,

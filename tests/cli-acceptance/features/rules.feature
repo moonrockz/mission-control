@@ -57,7 +57,13 @@ Feature: kb rules and kb profiles
     And the "rule" records have the version "0.1.0"
 
   Scenario: Replaced rule
-    Given the file "docs/index.md":
+    Given the file "mission-control.yaml":
+      """
+      kb:
+        use: [./rules/decisions.yaml]
+        overridable: [decision-needs-owner]
+      """
+    And the file "docs/index.md":
       """
       ---
       okf_version: "0.3"
@@ -76,9 +82,70 @@ Feature: kb rules and kb profiles
           select: { type: Decision }
           require: { fields: [owner, reviewer] }
       """
-    When I run "mission-control kb rules show design-decision-needs-owner docs --use rules/decisions.yaml"
+    When I run "mission-control kb rules show design-decision-needs-owner docs"
     Then the exit code is 0
     And standard output has the line "  replaces: decision-needs-owner"
+
+  Scenario: Refused replacement
+    Given the file "mission-control.yaml":
+      """
+      kb:
+        use: [./rules/decisions.yaml]
+      """
+    And the file "docs/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Design
+      description: Decisions
+      x-mission-control:
+        use: [.rules/design.yaml]
+      ---
+      """
+    And the file "docs/.rules/design.yaml":
+      """
+      pack: design
+      rules:
+        - name: design-decision-needs-owner
+          replaces: decision-needs-owner
+          select: { type: Decision }
+          require: { fields: [owner, reviewer] }
+      """
+    When I run "mission-control kb rules show design-decision-needs-owner docs"
+    Then the exit code is 0
+    And standard output does not mention "replaces:"
+
+  Scenario: Replacement of a rule of the same bundle layer
+    Given the file "docs/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Design
+      description: Decisions
+      x-mission-control:
+        use: [.rules/dates.yaml, .rules/iso-dates.yaml]
+      ---
+      """
+    And the file "docs/.rules/dates.yaml":
+      """
+      pack: dates
+      rules:
+        - name: decision-needs-date
+          select: { type: Decision }
+          require: { fields: [date] }
+      """
+    And the file "docs/.rules/iso-dates.yaml":
+      """
+      pack: iso-dates
+      rules:
+        - name: decision-needs-iso-date
+          replaces: decision-needs-date
+          select: { type: Decision }
+          require: { fields: [iso-date] }
+      """
+    When I run "mission-control kb rules show decision-needs-iso-date docs"
+    Then the exit code is 0
+    And standard output has the line "  replaces: decision-needs-date"
 
   Scenario: Unknown rule
     When I run "mission-control kb rules show no-such-rule docs"

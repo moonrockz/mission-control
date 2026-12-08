@@ -421,3 +421,30 @@ pub fn scroll_to_speech_section_cmd(
     kind=@cmd.after_render,
   )
 }
+
+///|
+/// Scrolls the numbered source line `[data-line="<lineIndex>"]` into view,
+/// honoring `prefers-reduced-motion`.
+extern "js" fn scroll_to_source_line_js(line_index : Int32) -> Unit =
+  #| (lineIndex) => {
+  #|   try {
+  #|     if (typeof document === "undefined") return;
+  #|     const el = document.querySelector('[data-line="' + String(lineIndex) + '"]');
+  #|     if (el && typeof el.scrollIntoView === "function") {
+  #|       let reduce = false;
+  #|       if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+  #|         try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch {}
+  #|       }
+  #|       el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+  #|     }
+  #|   } catch {}
+  #| }
+
+///|
+/// Post-render command that scrolls a numbered source line into view.
+pub fn scroll_to_source_line_cmd(line_index : Int32) -> @cmd.Cmd {
+  @cmd.custom_cmd(
+    _ => scroll_to_source_line_js(line_index),
+    kind=@cmd.after_render,
+  )
+}

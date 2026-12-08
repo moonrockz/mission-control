@@ -143,9 +143,11 @@ test "a rule can replace an inherited rule" {
   let bundle_pack = pack_source(
     ".rules/decisions.yaml", "pack: design\nrules:\n  - name: design-decision-needs-owner\n    replaces: decision-needs-owner\n    select: { type: Decision }\n    require: { fields: [owner, reviewer] }\n",
   )
-  let plan = @packs.RulePlan::merge([], root(), [
-    @packs.Layer::bundle(design(), sources=[bundle_pack]),
-  ])
+  let plan = @packs.RulePlan::merge(
+    [],
+    root(overridable=[name("decision-needs-owner")]),
+    [@packs.Layer::bundle(design(), sources=[bundle_pack])],
+  )
   guard plan.rule(name("decision-needs-owner")) is Some(old) else {
     fail("old")
   }

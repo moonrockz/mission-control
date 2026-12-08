@@ -575,13 +575,16 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   }
   let (commented, _) = @state.step(shown, CommentsListed(w1.id, comments))
   guard @knowledge.view(commented, @state.MockupWorkspace::seed(), emit).inspector
-    is [commented_links, commented_comments] else {
-    fail("the reader has no Links and Comments panels")
+    is [commented_links, commented_comments, commented_scoring] else {
+    fail("the reader has no Links, Comments, and Scoring panels")
   }
   let links_html = @html.div(commented_links.content).render_to_string()
   let comments_html = @html.div(commented_comments.content).render_to_string()
   assert_eq(commented_links.id, "links")
   assert_eq(commented_comments.id, "comments")
+  assert_eq(commented_scoring.id, "scoring")
+  assert_eq(commented_scoring.label, "Scoring")
+  assert_eq(commented_scoring.icon, Gauge)
   assert_eq(commented_comments.label, "Comments")
   assert_eq(commented_comments.icon, MessageSquare)
   // The tab shows the number of open threads.
@@ -602,7 +605,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   }
   let (closed, _) = @state.step(shown, CommentsListed(w1.id, resolved))
   guard @knowledge.view(closed, @state.MockupWorkspace::seed(), emit).inspector
-    is [_, closed_comments] else {
+    is [_, closed_comments, _] else {
     fail("the reader has no Comments panel")
   }
   assert_eq(closed_comments.count, "")

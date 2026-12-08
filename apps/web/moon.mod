@@ -19,6 +19,7 @@ keywords = [ "mission-control", "rabbita", "web", "ui" ]
 import {
   "moonrockz/mdc@0.10.0",
   "moonrockz/mission-control-contracts@0.10.0",
+  "moonrockz/numerics@0.10.0",
   "moonrockz/resource@0.10.0",
   "moonbit-community/casefold@0.1.7",
   "moonbit-community/rabbita@0.18.0",

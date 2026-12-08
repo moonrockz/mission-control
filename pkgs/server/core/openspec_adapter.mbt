@@ -502,6 +502,61 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn adapter_id(
 }
 
 ///|
+/// Classifies a workspace-relative path into `(slug, role)` when it belongs to
+/// a live OpenSpec change (excluding `openspec/changes/archive/` and
+/// unrecognized files). Shared by the intent adapter, server scoring,
+/// `read_resource_view`, and `kb validate` (CONT-1).
+pub fn live_openspec_change_role(
+  rel_path : String,
+) -> (String, @intent.ArtifactRole)? {
+  guard rel_path.has_suffix(".md") else { return None }
+  guard rel_path.strip_prefix("openspec/changes/") is Some(rel_view) else {
+    return None
+  }
+  let rel = rel_view.to_owned()
+  guard rel.split_once("/") is Some((s, r)) else { return None }
+  let slug = s.to_owned()
+  let inner = r.to_owned()
+  if slug == "archive" || slug.is_empty() {
+    return None
+  }
+  let role : @intent.ArtifactRole = if inner == "proposal.md" {
+    Proposal
+  } else if inner == "design.md" {
+    Design
+  } else if inner == "tasks.md" {
+    Tasks
+  } else if inner.has_prefix("specs/") && inner.has_suffix("/spec.md") {
+    SpecDelta
+  } else {
+    return None
+  }
+  Some((slug, role))
+}
+
+///|
+/// Returns the canonical `IntentId` of the live OpenSpec change that owns
+/// `rel_path` in the workspace identified by `workspace_id`, or `None` when
+/// `rel_path` does not belong to a live change (CONT-1).
+pub fn live_intent_id_for_path(
+  workspace_id : @app.WorkspaceId,
+  rel_path : String,
+) -> @intent.IntentId? {
+  match live_openspec_change_role(rel_path) {
+    Some((slug, _)) =>
+      Some(
+        @intent.IntentId::for_origin(
+          workspace_urn=workspace_id.to_string(),
+          adapter=@intent.AdapterId::openspec(),
+          label=slug,
+          origin_key="openspec/changes/\{slug}",
+        ),
+      )
+    None => None
+  }
+}
+
+///|
 pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
   _self,
   workspace_urn~,
@@ -522,26 +577,8 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
       continue
     }
     let lines = split_markdown_lines(content)
-    if path_str.strip_prefix("openspec/changes/") is Some(rel_view) {
-      let rel = rel_view.to_owned()
-      let (slug, inner) = match rel.split_once("/") {
-        Some((s, r)) => (s.to_owned(), r.to_owned())
-        None => continue
-      }
-      if slug == "archive" || slug.is_empty() {
-        continue
-      }
-      let role : @intent.ArtifactRole = if inner == "proposal.md" {
-        Proposal
-      } else if inner == "design.md" {
-        Design
-      } else if inner == "tasks.md" {
-        Tasks
-      } else if inner.has_prefix("specs/") && inner.has_suffix("/spec.md") {
-        SpecDelta
-      } else {
-        continue
-      }
+    if live_openspec_change_role(path_str) is Some((slug, role)) {
+      let inner = path_str["openspec/changes/".length() + slug.length() + 1:].to_owned()
       let fallback_title = match role {
         Proposal => humanize_slug(slug)
         Design => "Design: " + humanize_slug(slug)

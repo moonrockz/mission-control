@@ -79,6 +79,7 @@ Out of scope:
 ### Modified Capabilities
 
 - `app/scorecards-and-sdlc`: The scorer pipeline goes. The server scores from the rule plan of the workspace, uses the classifier rules of its packs, states the containment facts of the live intent items from their paths, reports each scoring rule that did not run, gives the gates more input, has the command `read_scorecard`, and the UI has the `Scoring` inspector tab.
+- `app/resource-views`: `Classifiers of the server` includes each classifier of the rule plan of the document.
 - `okf/rule-packs`: A pack rule has a weight, and the layers merge weights. The rules of a merge have an order. A replacement names a rule that is earlier in that order, and a more specific layer needs the overridable mark for it, unless the same layer defines the rule. A rule without the permit for the facts of lower layers gets the vocabulary of a pack only from the layers that it trusts, and a profile of the product applies to each rule.
 - `okf/openspec`: Two OpenSpec checks get default weights and their scored parts, and the profile gets the rule set `openspec-quality`.
 - `cli/configuration`: The `kb` section and the bundle layer accept the key `weight`, as a text or as a number. A bundle layer source must be in the bundle root. A replacement is one of the changes that the stricter-only layers refuse.

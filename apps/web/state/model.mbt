@@ -639,6 +639,8 @@ pub struct Model {
   comments : CommentsState
   /// Resource views of workspace documents for Structured mode (UI-2, UI-5).
   resource_views : ResourceViewsState
+  /// Scorecards and `Scoring` tab state for workspace documents and items.
+  scorecards : ScorecardsState
 }
 
 ///|
@@ -789,6 +791,7 @@ pub fn Model::Model(
     next_mutation_id: 1L,
     comments: CommentsState::initial(),
     resource_views: ResourceViewsState::initial(),
+    scorecards: ScorecardsState::initial(),
   }
 }
 
@@ -1123,6 +1126,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     diagnostics: self.diagnostics.clear_in_flight(),
     comments: self.comments.clear_in_flight(),
     resource_views: self.resource_views.clear_in_flight(),
+    scorecards: self.scorecards.clear_in_flight(),
   }
 }
 
@@ -1580,10 +1584,13 @@ pub(all) enum Msg {
   LiveKbGroupToggled(String)
   /// Collapses or expands one section on the Knowledge Base or Review landing page.
   LandingSectionToggled(LandingSection)
-  /// The server returned live DocumentScorer & Rego SDLC evaluation for one workspace.
+  /// The server returned live scoring & Rego SDLC evaluation for one workspace.
   SdlcEvaluated(@app.WorkspaceId, @app.WorkspaceSdlc)
   /// Evaluating workspace SDLC failed on the server.
   SdlcFailed(@app.WorkspaceId, String)
+  /// The UI could not decode the reply of `evaluate_workspace_sdlc` or
+  /// `save_workspace_workflow` (WIRE-1).
+  SdlcDecodeFailed(@app.WorkspaceId, String, String)
   /// A program asks the views of one kind to show a project.
   ProjectShown(@app.ShownProject)
   /// The server stops.
@@ -1957,6 +1964,20 @@ pub(all) enum Msg {
   ResourceViewFailed(CommentDocKey, String)
   /// The UI could not decode the reply to `read_resource_view`.
   ResourceViewDecodeFailed(CommentDocKey, String)
+  /// The server returned the scorecard of a document (`read_scorecard`).
+  ScorecardRead(CommentDocKey, @app.ScorecardReply)
+  /// The server refused `read_scorecard` for a document.
+  ScorecardFailed(CommentDocKey, String)
+  /// The UI could not decode the reply to `read_scorecard` for a document.
+  ScorecardDecodeFailed(CommentDocKey, String)
+  /// The server returned the scorecard of a live intent item (`read_scorecard`).
+  ItemScorecardRead(@app.WorkspaceId, String, @app.ScorecardReply)
+  /// The server refused `read_scorecard` for a live intent item.
+  ItemScorecardFailed(@app.WorkspaceId, String, String)
+  /// The UI could not decode the reply to `read_scorecard` for a live intent item.
+  ItemScorecardDecodeFailed(@app.WorkspaceId, String, String)
+  /// The person activated an interactive control in the `Scoring` tab.
+  ScoringActionTaken(@ui.ScoringAction)
   /// The person did something with the comments.
   CommentActionTaken(@ui.CommentAction)
   /// The browser read the selection of the Source view.
@@ -2001,6 +2022,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
   ReadResourceView(@app.ReadResourceView)
+  ReadScorecard(@app.ReadScorecardRequest)
   AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
@@ -2139,6 +2161,8 @@ pub(all) enum Effect {
   StopSpeech
   /// Scrolls the currently spoken document section into view after render.
   ScrollToSpeechSection(@ui.SectionIndex)
+  /// Scrolls the Source view to the 0-based `data-line` index after render.
+  ScrollToSourceLine(Int32)
   /// Keeps the configurable brand identity for the next page of the same browser.
   StoreBrand(BrandConfig)
   /// Opens the browser file picker to upload a custom brand image.
@@ -3625,14 +3649,19 @@ fn record_client_diagnostic(
         "Failed saving configuration file: \{reason}",
         false,
       )
-    SdlcEvaluated(_, eval) =>
+    SdlcEvaluated(_, eval) => {
+      let score_text = match eval.rollup_outcome {
+        Scored(score~, grade~) => "\{grade} \{format_shown_score(score)}"
+        Unscored => "No score"
+      }
       rec(
         ClientAction,
         Info,
         "client.sdlc_evaluated",
-        "Evaluated SDLC gates (\{eval.evaluations.length()} items, score \{eval.rollup_score})",
+        "Evaluated SDLC gates (\{eval.evaluations.length()} items, \{score_text})",
         true,
       )
+    }
     ProjectAdded(added, ..) =>
       rec(
         ClientAction,
@@ -3674,6 +3703,8 @@ fn record_client_diagnostic(
       rec(ClientAction, Error, "rpc.list_workspace_knowledge", err, false)
     SdlcFailed(_, err) =>
       rec(ClientAction, Error, "rpc.evaluate_workspace_sdlc", err, false)
+    SdlcDecodeFailed(_, command, err) =>
+      rec(ClientAction, Error, "rpc.\{command}", err, false)
     LiveConceptAddFailed(err) =>
       rec(ClientAction, Error, "rpc.add_dictionary_concept", err, false)
     DiagnosticsFailed(err) =>
@@ -4221,9 +4252,12 @@ pub fn step(
   }
   let (next, effects) = step_alone(model, msg)
   let next = next.reconcile_open_resource_view()
+  let (next, scorecard_effects) = next.reconcile_open_scorecard()
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
   let (next, text_effects) = next.ensure_open_document_text()
-  let effects = [..effects, ..speech_effects, ..text_effects]
+  let effects = [
+    ..effects, ..scorecard_effects, ..speech_effects, ..text_effects,
+  ]
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, show) = next.keep_selection(before=model)
   (next, ReadOnlyArray::from_array([..effects, ..show]))
@@ -4366,7 +4400,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           other => other
         },
       }
-      ({ ..next, comments, resource_views, }, [])
+      let scorecards = next.scorecards.without_workspace(workspace)
+      ({ ..next, comments, resource_views, scorecards, }, [])
     }
     IntentFailed(workspace, message) =>
       if model.connection is Connected {
@@ -4542,7 +4577,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           other => other
         },
       }
-      ({ ..next, comments, resource_views, }, [])
+      let scorecards = next.scorecards.without_workspace(workspace)
+      ({ ..next, comments, resource_views, scorecards, }, [])
     }
     KnowledgeFailed(workspace, message) =>
       if model.connection is Connected {
@@ -4641,7 +4677,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       model.take_comment_written(workspace, write, reply)
     CommentWriteFailed(_, write, message) =>
       model.take_comment_write_failed(write, message)
-    DocumentTextRead(key, reply) =>
+    DocumentTextRead(key, reply) => {
+      let scorecards = if model.scorecards.retried_key == Some(key) {
+        { ..model.scorecards, retry_waiting_text: false, }
+      } else {
+        model.scorecards
+      }
       (
         {
           ..model,
@@ -4651,15 +4692,23 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             // change would turn its `CR LF` into `LF` and move the offsets.
             TextReady(@text.DocumentText::of_document_text(reply.text)),
           ),
+          scorecards,
         },
         [],
       )
+    }
     DocumentTextFailed(key, message) =>
       if model.connection is Connected {
+        let scorecards = if model.scorecards.retried_key == Some(key) {
+          { ..model.scorecards, retry_waiting_text: false, }
+        } else {
+          model.scorecards
+        }
         (
           {
             ..model,
             comments: model.comments.with_text(key, TextRefused(message)),
+            scorecards,
           },
           [],
         )
@@ -4704,6 +4753,87 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
+    ScorecardRead(key, reply) => {
+      let sc = model.scorecards.with_doc_load(key, ScorecardReady(reply))
+      let sc = if sc.retried_key == Some(key) {
+        { ..sc, retry_waiting_scorecard: false, }
+      } else {
+        sc
+      }
+      ({ ..model, scorecards: sc, }, [])
+    }
+    ScorecardFailed(key, message) =>
+      if model.connection is Connected {
+        let sc = model.scorecards.with_doc_load(key, ScorecardRefused(message))
+        let sc = if sc.retried_key == Some(key) {
+          { ..sc, retry_waiting_scorecard: false, }
+        } else {
+          sc
+        }
+        ({ ..model, scorecards: sc, }, [])
+      } else {
+        (model, [])
+      }
+    ScorecardDecodeFailed(key, _message) =>
+      if model.connection is Connected {
+        let notice_text = sdlc_decode_notice("read_scorecard")
+        let sc = model.scorecards.with_doc_load(
+          key,
+          ScorecardDecodeFailed(notice_text),
+        )
+        let sc = if sc.retried_key == Some(key) {
+          { ..sc, retry_waiting_scorecard: false, }
+        } else {
+          sc
+        }
+        ({ ..model, scorecards: sc, notice: Some(notice_text), }, [])
+      } else {
+        (model, [])
+      }
+    ItemScorecardRead(workspace, item_id, reply) =>
+      (
+        {
+          ..model,
+          scorecards: model.scorecards.with_item_load(
+            { workspace, item_id, },
+            ScorecardReady(reply),
+          ),
+        },
+        [],
+      )
+    ItemScorecardFailed(workspace, item_id, message) =>
+      if model.connection is Connected {
+        (
+          {
+            ..model,
+            scorecards: model.scorecards.with_item_load(
+              { workspace, item_id, },
+              ScorecardRefused(message),
+            ),
+          },
+          [],
+        )
+      } else {
+        (model, [])
+      }
+    ItemScorecardDecodeFailed(workspace, item_id, _message) =>
+      if model.connection is Connected {
+        let notice_text = sdlc_decode_notice("read_scorecard")
+        (
+          {
+            ..model,
+            scorecards: model.scorecards.with_item_load(
+              { workspace, item_id, },
+              ScorecardDecodeFailed(notice_text),
+            ),
+            notice: Some(notice_text),
+          },
+          [],
+        )
+      } else {
+        (model, [])
+      }
+    ScoringActionTaken(action) => model.take_scoring_action(action)
     CommentActionTaken(action) => model.take_comment_action(action)
     SourceSelectionRead(points) => model.take_source_selection(points)
     LiveKbDocSelected(doc_id) => {
@@ -4818,6 +4948,19 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     SdlcFailed(workspace, message) =>
       if model.connection is Connected {
         (model.with_sdlc_load(workspace, Failed(message)), [])
+      } else {
+        (model, [])
+      }
+    SdlcDecodeFailed(workspace, command, _message) =>
+      if model.connection is Connected {
+        let notice_text = sdlc_decode_notice(command)
+        (
+          {
+            ..model.with_sdlc_load(workspace, Failed(notice_text)),
+            notice: Some(notice_text),
+          },
+          [],
+        )
       } else {
         (model, [])
       }

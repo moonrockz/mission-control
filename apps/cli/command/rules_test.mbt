@@ -97,7 +97,9 @@ async test "rules show: a replaced rule and an unknown rule" {
   let index = "---\nokf_version: \"0.3\"\ntitle: Design\ndescription: D\nx-mission-control:\n  use: [.rules/design.yaml]\n---\n"
   let design = "pack: design\nrules:\n  - name: design-decision-needs-owner\n    replaces: decision-needs-owner\n    select: { type: Decision }\n    require: { fields: [owner, reviewer] }\n"
   let files = [
-    ("w/mission-control.yaml", "kb:\n  use: [./rules/house.yaml]\n"),
+    (
+      "w/mission-control.yaml", "kb:\n  use: [./rules/house.yaml]\n  overridable: [decision-needs-owner]\n",
+    ),
     ("w/rules/house.yaml", owner_pack),
     ("w/docs/index.md", index),
     ("w/docs/.rules/design.yaml", design),

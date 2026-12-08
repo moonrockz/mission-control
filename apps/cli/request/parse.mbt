@@ -135,7 +135,7 @@ fn parse_validate(
       "--format" => format = parse_format(r.value(arg, inline))
       "--strict" => strict = true
       "--stdin" => stdin = true
-      "--use" => uses.push(RuleSourceRef::parse(r.value(arg, inline)))
+      "--use" => uses.push(parse_use_ref(r.value(arg, inline)))
       "--select" => {
         let (key, value) = key_value(arg, r.value(arg, inline))
         match @packs.selector_filter(key, value) {

@@ -32,6 +32,8 @@ pub let openspec_classifier_pack_yaml : String
 
 pub fn openspec_classifiers(dialects? : ArrayView[&@ears.Dialect]) -> Array[&@view.Classifier]
 
+pub fn openspec_quality(profile? : OpenSpecProfile) -> @okf.RuleSet
+
 pub let openspec_types : ReadOnlyArray[OpenSpecType]
 
 pub fn parse_spec(CapabilityPath, ArrayView[(Int32, String)], dialects? : ArrayView[&@ears.Dialect]) -> SpecModel
@@ -187,6 +189,25 @@ pub fn OpenSpecProfile::templates(Self) -> Array[@okf.Template] raise @okf.Value
 pub fn OpenSpecProfile::treats_as_asset(Self, @okf.BundlePath) -> Bool
 pub fn OpenSpecProfile::vocabulary(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
 pub impl @okf.Profile for OpenSpecProfile
+
+pub struct OpenSpecQualityProfile {
+  // private fields
+}
+pub fn OpenSpecQualityProfile::OpenSpecQualityProfile(profile? : OpenSpecProfile) -> Self
+pub fn OpenSpecQualityProfile::bundle_keys(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
+pub fn OpenSpecQualityProfile::classifiers(Self) -> Array[&@view.Classifier]
+pub fn OpenSpecQualityProfile::derive_metadata(Self, @okf.Document) -> @okf.Fields?
+pub fn OpenSpecQualityProfile::name(Self) -> String
+pub fn OpenSpecQualityProfile::options(Self) -> @okf.Options?
+pub fn OpenSpecQualityProfile::reference_fields(Self) -> Array[@okf.ReferenceField] raise @okf.ValueError
+pub fn OpenSpecQualityProfile::registers(Self) -> Array[@okf.Register] raise @okf.ValueError
+pub fn OpenSpecQualityProfile::relations(Self, @okf.Bundle, @okf.Document) -> Array[@okf.Link]
+pub fn OpenSpecQualityProfile::rule_sets(Self) -> Array[@okf.RuleSet] raise @okf.ValueError
+pub fn OpenSpecQualityProfile::severities(Self) -> Array[(@okf.RuleName, @okf.Severity)] raise @okf.ValueError
+pub fn OpenSpecQualityProfile::templates(Self) -> Array[@okf.Template] raise @okf.ValueError
+pub fn OpenSpecQualityProfile::treats_as_asset(Self, @okf.BundlePath) -> Bool
+pub fn OpenSpecQualityProfile::vocabulary(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
+pub impl @okf.Profile for OpenSpecQualityProfile
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum OpenSpecType {

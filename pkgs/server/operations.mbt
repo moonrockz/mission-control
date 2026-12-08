@@ -87,6 +87,9 @@ priv struct App {
   mut waiting : @core.WaitingProject
   /// True after the first `stop_app`.
   mut stopping : Bool
+  /// Optional white-box test hook to inject a `@scoring.ScoringError` for a
+  /// specific workspace-relative document path.
+  scoring_error_hook : Ref[((String) -> @scoring.ScoringError?)?]
 }
 
 ///|
@@ -177,6 +180,7 @@ fn App::App(
     observed_workspaces: Map([]),
     waiting: @core.WaitingProject::none(),
     stopping: false,
+    scoring_error_hook: Ref(None),
   }
 }
 
@@ -231,6 +235,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_workspace_comments, App::list_workspace_comments),
   on(@app.read_document_text, App::read_document_text),
   on(@app.read_resource_view, App::read_resource_view),
+  on(@app.read_scorecard, App::read_scorecard),
   on(@app.add_comment, App::add_comment),
   on(@app.set_thread_state, App::set_thread_state),
   on(@app.attach_resource, App::attach_resource),
@@ -1003,16 +1008,7 @@ async fn App::evaluate_workspace_sdlc(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceSdlc raise Refusal {
-  let ws_root = self.resolve_workspace_root(target)
-  let intent = answer(
-    @core.inspect_workspace_intent(target.workspace, ws_root),
-    self.machine,
-  )
-  let dict = self.list_workspace_dictionary(target)
-  answer(
-    @core.inspect_workspace_sdlc(target.workspace, ws_root, intent, dict),
-    self.machine,
-  )
+  self.evaluate_all_scorecards(target).sdlc
 }
 
 ///|
@@ -1071,7 +1067,12 @@ async fn App::save_workspace_workflow(
         "Failed writing .mission-control/workflow.toml: \{reason_of(err)}",
       )
   }
-  self.evaluate_workspace_sdlc(request.workspace)
+  self.evaluate_workspace_sdlc(request.workspace) catch {
+    Refusal(msg) =>
+      raise Refusal(
+        "Workflow settings were saved to .mission-control/workflow.toml, but scores are not available: \{msg}",
+      )
+  }
 }
 
 ///|
