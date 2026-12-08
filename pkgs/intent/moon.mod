@@ -1,6 +1,6 @@
 name = "moonrockz/intent"
 
-version = "0.10.0"
+version = "0.11.0"
 
 import {
   "moonrockz/expect@0.7.0",

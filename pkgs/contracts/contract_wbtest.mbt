@@ -232,7 +232,7 @@ test "nouns list their commands in help order" {
 
 ///|
 test "version is the workspace version" {
-  inspect(version(), content="0.10.0")
+  inspect(version(), content="0.11.0")
 }
 
 ///|
