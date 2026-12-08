@@ -371,6 +371,38 @@ pub fn start_server_call(
           }
         },
       )
+    ReadRulePlan(ws_ref, scope, generation) =>
+      client.invoke_with_callbacks(
+        @app.read_rule_plan,
+        { workspace: ws_ref, scope, },
+        reply => {
+          send(@state.RulePlanRead(ws_ref.workspace, scope, generation, reply))
+        },
+        error => {
+          match error {
+            ResponseDecode(message~)
+            | InvalidContract(message~)
+            | EventDecode(message~) =>
+              send(
+                @state.RulePlanDecodeFailed(
+                  ws_ref.workspace,
+                  scope,
+                  generation,
+                  message,
+                ),
+              )
+            other =>
+              send(
+                @state.RulePlanFailed(
+                  ws_ref.workspace,
+                  scope,
+                  generation,
+                  failure_text(other),
+                ),
+              )
+          }
+        },
+      )
     AddComment(req, write) => {
       let ws = req.workspace.workspace
       client.invoke_with_callbacks(

@@ -993,3 +993,70 @@ async test "diagnostic_recorded subscription decodes live SignalR HubValue paylo
   assert_eq(failures, [])
   assert_eq(received, [expected])
 }
+
+///|
+async test "start_server_call dispatches read_rule_plan replies, decode failures, and refusals" {
+  let ws_ref : @app.WorkspaceRef = {
+    project: @app.ProjectId("urn:mc:proj:p-00000001"),
+    workspace: @app.WorkspaceId("urn:mc:ws:w-00000001"),
+  }
+  let reply_payload = @app.WireRulePlanReply::TooLarge(
+      limit_bytes=8388608L,
+      size_bytes=9300000L,
+      policies=40,
+      rules=40,
+    )
+    .to_json()
+    .stringify()
+  let mode = Ref(0)
+  let server = test_server(runs=true)
+  let connection = server.connection(open=body => {
+    body({
+      call: (name, _request) => {
+        if name.to_string() != "app:read_rule_plan" {
+          raise NoSuchMethod(name.to_string())
+        }
+        match mode.val {
+          0 => reply_payload
+          1 => "{\"Plan\":{\"broken\":true}}"
+          _ => raise ServerDown
+        }
+      },
+      listen: (_, _) => (),
+      lost: () => never(),
+    })
+  })
+  let got : Array[@state.Msg] = []
+  ignore(
+    states_of(connection, () => {
+      mode.val = 0
+      start_server_call(ReadRulePlan(ws_ref, PolicyRoot, 3), connection, msg => {
+        got.push(msg)
+      })
+      settle()
+      mode.val = 1
+      start_server_call(ReadRulePlan(ws_ref, PolicyRoot, 4), connection, msg => {
+        got.push(msg)
+      })
+      settle()
+      mode.val = 2
+      start_server_call(ReadRulePlan(ws_ref, PolicyRoot, 5), connection, msg => {
+        got.push(msg)
+      })
+      settle()
+    }),
+  )
+  assert_eq(got.length(), 3)
+  assert_true(
+    got[0]
+    is RulePlanRead(ws, PolicyRoot, 3, TooLarge(policies=40, rules=40, ..)) &&
+    ws == ws_ref.workspace,
+  )
+  assert_true(
+    got[1] is RulePlanDecodeFailed(ws, PolicyRoot, 4, _) &&
+    ws == ws_ref.workspace,
+  )
+  assert_true(
+    got[2] is RulePlanFailed(ws, PolicyRoot, 5, _) && ws == ws_ref.workspace,
+  )
+}

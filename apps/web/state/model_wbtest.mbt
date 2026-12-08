@@ -431,6 +431,27 @@ fn TestApp::record_call(
           }
         },
       })
+    ReadRulePlan(ws_ref, scope, generation) => {
+      let req : @app.ReadRulePlan = { workspace: ws_ref, scope, }
+      self.calls.push({
+        route: @app.wire_name("read_rule_plan"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(RulePlanRead(ws_ref.workspace, scope, generation, v)),
+            msg => {
+              send(
+                RulePlanDecodeFailed(ws_ref.workspace, scope, generation, msg),
+              )
+            },
+          )
+        },
+        failure: msg => {
+          send(RulePlanFailed(ws_ref.workspace, scope, generation, msg))
+        },
+      })
+    }
     AddComment(req, write) => {
       let ws = req.workspace.workspace
       self.calls.push({
@@ -1845,7 +1866,7 @@ test "Knowledge perspective navigates Dictionary and KB, adds local concepts, an
   assert_eq(view.model.dict_query, "")
 
   // Switch to Knowledge Base, verify filtered jump widens source/query, and navigate Back cleanly.
-  view.send(KnowledgeViewChosen(KnowledgeBase))
+  view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
   assert_eq(view.model.knowledge_view, KnowledgeBase)
   view.send(KbSourceChosen(Source(MountedRo)))
   view.send(KbQueryChanged("Runbook"))

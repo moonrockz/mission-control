@@ -116,7 +116,7 @@ test "top-level perspective composition wires Review Concept Peek and Knowledge 
   assert_true(dict_audit >= 3)
   assert_true(dict_backlink > 0)
 
-  model = @state.step(model, KnowledgeViewChosen(KnowledgeBase)).0
+  model = @state.step(model, ActionChosen(SetKnowledgeView(KnowledgeBase))).0
   let mut kb_term_jump = 0
   let mut kb_doc_select = 0
   perspective_view(

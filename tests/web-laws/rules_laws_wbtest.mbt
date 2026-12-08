@@ -1,0 +1,535 @@
+// Property-based domain laws for the Rules view projection, selection, and
+// generation ordering (TEST-1, Task 5.3).
+
+///|
+#derive(Debug)
+priv struct GeneratedRuleSpec {
+  policy_index : Int32
+  name_index : Int32
+  state_kind : Int32 // 0 = Active, 1 = TurnedOff, 2 = Replaced
+  weight_code : Int32 // 0 = 0, 1 = 0.25, 2 = 0.5, 3 = 5, 4 = 12
+  step_mask : Int32 // bitmask of generated step changes
+}
+
+///|
+#derive(Debug)
+priv struct GeneratedPlanSample {
+  rules : Array[GeneratedRuleSpec]
+  choice_index : Int32 // 0 = AllRules, 1..=N = policy index
+  filter_index : Int32 // 0..=3
+  select_index : Int32 // index into plan rules before filter/reply
+  gen_current : Int32 // 1..=6
+  gen_stale_delta : Int32 // 1..=5 (reply generation = gen_current - gen_stale_delta)
+}
+
+///|
+impl @quickcheck.Arbitrary for GeneratedRuleSpec with fn arbitrary(_size, rs) {
+  let a = rs.split().next_uint64()
+  let b = rs.split().next_uint64()
+  {
+    policy_index: (a % 5UL).to_int(),
+    name_index: ((a >> 8) % 24UL).to_int(),
+    state_kind: ((a >> 16) % 3UL).to_int(),
+    weight_code: (b % 5UL).to_int(),
+    step_mask: ((b >> 8) % 64UL).to_int(),
+  }
+}
+
+///|
+impl @quickcheck.Arbitrary for GeneratedPlanSample with fn arbitrary(size, rs) {
+  let count_bound = if size < 1 { 1 } else if size > 12 { 12 } else { size }
+  let r0 = rs.split().next_uint64()
+  let count = (r0 % (count_bound + 1).to_uint64()).to_int()
+  let rules : Array[GeneratedRuleSpec] = []
+  for _ in 0..<count {
+    rules.push(@quickcheck.Arbitrary::arbitrary(size, rs.split()))
+  }
+  let r1 = rs.split().next_uint64()
+  let r2 = rs.split().next_uint64()
+  {
+    rules,
+    choice_index: (r1 % 7UL).to_int(),
+    filter_index: ((r1 >> 8) % 4UL).to_int(),
+    select_index: ((r1 >> 16) % 16UL).to_int(),
+    gen_current: (r2 % 6UL + 1UL).to_int(),
+    gen_stale_delta: ((r2 >> 8) % 5UL + 1UL).to_int(),
+  }
+}
+
+///|
+impl @shrink.Shrink for GeneratedPlanSample with fn shrink(self) {
+  let out : Array[GeneratedPlanSample] = []
+  if !self.rules.is_empty() {
+    let shorter = self.rules.copy()
+    shorter.pop() |> ignore
+    out.push({ ..self, rules: shorter, })
+  }
+  if self.choice_index > 0 {
+    out.push({ ..self, choice_index: 0, })
+  }
+  if self.filter_index > 0 {
+    out.push({ ..self, filter_index: 0, })
+  }
+  out.iter()
+}
+
+///|
+fn law_decimal(code : Int32) -> @numerics.Decimal {
+  let text = match code {
+    0 => "0"
+    1 => "0.25"
+    2 => "0.5"
+    3 => "5"
+    _ => "12"
+  }
+  try! @numerics.Decimal(text)
+}
+
+///|
+fn law_filter(idx : Int32) -> @state.RuleFilter {
+  match idx % 4 {
+    0 => AnyRule
+    1 => ScoringRules
+    2 => ChangedRules
+    _ => InactiveRules
+  }
+}
+
+///|
+fn law_build_plan(
+  sample : GeneratedPlanSample,
+) -> (@app.WorkspaceRulePlan, @state.PolicyChoice) {
+  let bundle_src = try! @app.SourceId("urn:mc:src:design-11111111")
+  let policy_keys : Array[String] = [
+    "root:advisory", "root:openspec", "root:rules/decisions.yaml", "root:merge",
+    "bundle:urn:mc:src:design-11111111:rules/team-design.yaml",
+  ]
+  let policies : Array[@app.WirePolicy] = [
+    {
+      key: "root:mission-control.toml",
+      name: "mission-control.toml",
+      kind: Configuration,
+      layer: PolicyRoot,
+      declared_rule_count: 0,
+      change_count: Some(0),
+      files: Some(["mission-control.toml"]),
+      rules_can_have_weight: false,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [bundle_src],
+      file: None,
+    },
+    {
+      key: policy_keys[0],
+      name: "advisory",
+      kind: BuiltInRuleSet,
+      layer: PolicyRoot,
+      declared_rule_count: 3,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [bundle_src],
+      file: None,
+    },
+    {
+      key: policy_keys[1],
+      name: "openspec",
+      kind: Profile,
+      layer: PolicyRoot,
+      declared_rule_count: 3,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [bundle_src],
+      file: None,
+    },
+    {
+      key: policy_keys[2],
+      name: "rules/decisions.yaml",
+      kind: RulePack,
+      layer: PolicyRoot,
+      declared_rule_count: 2,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [bundle_src],
+      file: None,
+    },
+    {
+      key: policy_keys[3],
+      name: "merge",
+      kind: MergeRules,
+      layer: PolicyRoot,
+      declared_rule_count: 4,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: false,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [bundle_src],
+      file: None,
+    },
+    {
+      key: policy_keys[4],
+      name: "rules/team-design.yaml",
+      kind: RulePack,
+      layer: BundleLayer(label="design"),
+      declared_rule_count: 2,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: false,
+      replaces_scoring: [],
+      in_root_plan: false,
+      in_bundle_plans: [bundle_src],
+      file: None,
+    },
+  ]
+  let rules : Array[@app.WirePlannedRule] = []
+  let used_names : Map[String, Bool] = Map([])
+  for i, spec in sample.rules {
+    let p_idx = spec.policy_index % policy_keys.length()
+    let p_key = policy_keys[p_idx]
+    let raw_name = "rule-\{spec.name_index}-\{i}"
+    if used_names.contains(raw_name) {
+      continue
+    }
+    used_names[raw_name] = true
+    let is_merge = p_idx == 3
+    let is_bundle = p_idx == 4
+    let defined_in : @app.WireRuleLayer = if is_bundle {
+      BundleLayer(label="design")
+    } else {
+      PolicyRoot
+    }
+    let state : @app.WireRuleState = match spec.state_kind % 3 {
+      0 => Active
+      1 => TurnedOff(by=PolicyRoot)
+      _ => Replaced(by="other-rule")
+    }
+    let weight = if is_merge || is_bundle {
+      @numerics.Decimal::zero()
+    } else {
+      law_decimal(spec.weight_code)
+    }
+    let root_changes : Array[@app.WireStepChange] = []
+    let bundle_changes : Array[@app.WireStepChange] = []
+    let m = spec.step_mask
+    if (m & 1) != 0 {
+      root_changes.push({
+        change: SetSeverity(severity=Error),
+        source: Setting(file="mission-control.toml", key="kb.severity"),
+        result: Applied,
+      })
+    }
+    if (m & 2) != 0 {
+      root_changes.push({
+        change: MarkOverridable,
+        source: Default(source="advisory"),
+        result: Applied,
+      })
+    }
+    if (m & 4) != 0 {
+      root_changes.push({
+        change: PermitLowerFacts,
+        source: RuleDefinition(source="rules/decisions.yaml"),
+        result: Applied,
+      })
+    }
+    if (m & 8) != 0 {
+      bundle_changes.push({
+        change: Replaces(rule="target-rule"),
+        source: RuleDefinition(source="rules/team-design.yaml"),
+        result: Refused(NotOverridable),
+      })
+    }
+    if (m & 16) != 0 {
+      bundle_changes.push({
+        change: ReplacedBy(rule="replacer-rule"),
+        source: RuleDefinition(source="rules/team-design.yaml"),
+        result: Applied,
+      })
+    }
+    if (m & 32) != 0 {
+      bundle_changes.push({
+        change: SetWeight(weight=law_decimal(3)),
+        source: Setting(file="design/index.md", key="x-mission-control.weight"),
+        result: Refused(NoWeightAtRoot),
+      })
+    }
+    let steps : ReadOnlyArray[@app.WireLayerStep] = [
+      {
+        layer: PolicyRoot,
+        changes: ReadOnlyArray::from_array(root_changes[:]),
+      },
+      {
+        layer: BundleLayer(label="design"),
+        changes: ReadOnlyArray::from_array(bundle_changes[:]),
+      },
+    ]
+    rules.push({
+      name: raw_name,
+      description: Some("Rule \{raw_name}"),
+      policy: p_key,
+      defined_in,
+      default_severity: Warning,
+      severity: if (m & 1) != 0 {
+        Error
+      } else {
+        Warning
+      },
+      severity_layer: if (m & 1) != 0 {
+        Some(PolicyRoot)
+      } else {
+        None
+      },
+      default_weight: weight,
+      weight,
+      weight_layer: None,
+      state,
+      overridable: (m & 2) != 0,
+      counted: if is_merge {
+        MergeDecisions
+      } else {
+        TrustedBy(defined_in)
+      },
+      selector_text: None,
+      check_text: "Check in code",
+      steps,
+      finding_count: 0,
+      findings: [],
+    })
+  }
+  let plan : @app.WorkspaceRulePlan = {
+    scope: Bundle(source=bundle_src),
+    bundles: [
+      {
+        source: bundle_src,
+        location: "design",
+        label: "design",
+        has_layer: true,
+      },
+    ],
+    policies: ReadOnlyArray::from_array(policies[:]),
+    rules: ReadOnlyArray::from_array(rules[:]),
+    gates: { digest: "fnv1a64:0123456789abcdef", gates: [], },
+    problems: [],
+    completeness: Complete,
+  }
+  let choice : @state.PolicyChoice = match sample.choice_index % 7 {
+    0 => AllRules
+    i => Policy(@state.PolicyKey::of_wire(policies[i - 1].key))
+  }
+  (plan, choice)
+}
+
+///|
+test "law: chip counts match row counts, Scoring/Changed predicates, and merge order" {
+  @expect.for_all(
+    (sample : GeneratedPlanSample) => {
+      let (plan, choice) = law_build_plan(sample)
+      let all_proj = @state.project_rule_list(plan, choice, AnyRule)
+      let scoring_proj = @state.project_rule_list(plan, choice, ScoringRules)
+      let changed_proj = @state.project_rule_list(plan, choice, ChangedRules)
+      let inactive_proj = @state.project_rule_list(plan, choice, InactiveRules)
+      // Index of each rule in plan.rules (the canonical merge order).
+      let order_of = (rule : @app.WirePlannedRule) => {
+        let mut found = -1
+        for i, r in plan.rules {
+          if r.policy == rule.policy && r.name == rule.name {
+            found = i
+            break
+          }
+        }
+        found
+      }
+      let is_in_merge_order = (rows : ReadOnlyArray[@app.WirePlannedRule]) => {
+        let mut prev = -1
+        for r in rows {
+          let idx = order_of(r)
+          if idx <= prev {
+            return false
+          }
+          prev = idx
+        }
+        true
+      }
+      let expected_changed = (rule : @app.WirePlannedRule) => {
+        let mut has = false
+        for step in rule.steps {
+          for sc in step.changes {
+            if sc.source is Setting(..) ||
+              sc.change is (Replaces(..) | ReplacedBy(..)) {
+              has = true
+            }
+          }
+        }
+        has
+      }
+      @expect.expect_all(s => {
+        // 1. Chip count equals the number of rows shown by that chip.
+        s.expect(all_proj.counts.all).to_equal(all_proj.rows.length())
+        s.expect(all_proj.counts.scoring).to_equal(scoring_proj.rows.length())
+        s.expect(all_proj.counts.changed).to_equal(changed_proj.rows.length())
+        s.expect(all_proj.counts.inactive).to_equal(inactive_proj.rows.length())
+        // All four projections report identical chip counts for the same choice.
+        s.expect(scoring_proj.counts).to_equal(all_proj.counts)
+        s.expect(changed_proj.counts).to_equal(all_proj.counts)
+        s.expect(inactive_proj.counts).to_equal(all_proj.counts)
+        // 2. Scoring rows are exactly active rules with effective weight > 0.
+        for r in scoring_proj.rows {
+          s
+          .expect(r.state is Active && r.weight > @numerics.Decimal::zero())
+          .to_equal(true)
+        }
+        for r in all_proj.rows {
+          let in_scoring = scoring_proj.rows
+            .iter()
+            .any(sr => sr.policy == r.policy && sr.name == r.name)
+          s
+          .expect(in_scoring)
+          .to_equal(r.state is Active && r.weight > @numerics.Decimal::zero())
+        }
+        // 3. Changed rows are exactly rules with a Setting change or replacement.
+        for r in all_proj.rows {
+          let in_changed = changed_proj.rows
+            .iter()
+            .any(cr => cr.policy == r.policy && cr.name == r.name)
+          s.expect(in_changed).to_equal(expected_changed(r))
+        }
+        // 4. Every projection preserves merge order.
+        s.expect(is_in_merge_order(all_proj.rows)).to_equal(true)
+        s.expect(is_in_merge_order(scoring_proj.rows)).to_equal(true)
+        s.expect(is_in_merge_order(changed_proj.rows)).to_equal(true)
+        s.expect(is_in_merge_order(inactive_proj.rows)).to_equal(true)
+      })
+    },
+    count=160,
+    max_size=12,
+    max_shrinks=50,
+    seed=2026120802UL,
+  )
+}
+
+///|
+fn open_rules_model_for_law() -> (@state.Model, @app.WorkspaceId) {
+  let pid = try! @app.ProjectId("urn:mc:proj:p-00000001")
+  let ws_id = try! @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let proj : @app.Project = {
+    id: pid,
+    name: "demo",
+    title: try! @app.ProjectTitle("demo"),
+    caption: None,
+    parent: None,
+    path: "/code/demo",
+    folder: Present,
+    backend: @app.BackendId::folder(),
+    added: @app.UnixMillis::zero(),
+    opened: None,
+  }
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: try! @app.WorkspaceName("main"),
+    path: "/code/demo",
+    position: Unversioned,
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    opened: None,
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  let msgs : Array[@state.Msg] = [
+    ConnectionChanged(Connected),
+    ProjectsListed([proj]),
+    HashChanged(WorkspaceRoute(pid, ws_id)),
+    WorkspacesListed(
+      pid,
+      Populated(try! @app.WorkspaceSet([ws], default_id=ws_id)),
+    ),
+    ActionChosen(SetKnowledgeView(Rules)),
+  ]
+  for msg in msgs {
+    model = @state.step(model, msg).0
+  }
+  (model, ws_id)
+}
+
+///|
+test "law: selected rule is always a visible row or list is empty, and older generation reply changes no model" {
+  @expect.for_all(
+    (sample : GeneratedPlanSample) => {
+      let (plan, choice) = law_build_plan(sample)
+      let root_plan : @app.WorkspaceRulePlan = { ..plan, scope: PolicyRoot, }
+      let (base, ws_id) = open_rules_model_for_law()
+      // Drive generation to `sample.gen_current` via Refresh requests.
+      let mut model = base
+      for _ in 1..<sample.gen_current {
+        model = @state.step(model, RulesRefreshRequested).0
+      }
+      // Deliver current generation reply for PolicyRoot.
+      let (after_reply, _) = @state.step(
+        model,
+        RulePlanRead(ws_id, PolicyRoot, sample.gen_current, Plan(root_plan)),
+      )
+      // Select policy choice (only root-scoped policies stay in PolicyRoot) and filter.
+      let root_choice : @state.PolicyChoice = match choice {
+        Policy(pk) =>
+          match
+            root_plan.policies.iter().find_first(p => p.key == pk.as_str()) {
+            Some(p) if p.in_root_plan => Policy(pk)
+            _ => AllRules
+          }
+        AllRules => AllRules
+      }
+      let (after_policy, _) = @state.step(
+        after_reply,
+        RulesPolicyChosen(root_choice),
+      )
+      let filter = law_filter(sample.filter_index)
+      let (after_filter, _) = @state.step(
+        after_policy,
+        RulesFilterChosen(filter),
+      )
+      let proj = @state.project_rule_list(root_plan, root_choice, filter)
+      // Now send a stale reply with generation < sample.gen_current.
+      let stale_gen = sample.gen_current - sample.gen_stale_delta
+      let stale_plan : @app.WorkspaceRulePlan = {
+        ..root_plan,
+        rules: [],
+        problems: [File(path="stale.yaml", reason="stale")],
+      }
+      let (after_stale, stale_fx) = @state.step(
+        after_filter,
+        RulePlanRead(ws_id, PolicyRoot, stale_gen, Plan(stale_plan)),
+      )
+      @expect.expect_all(s => {
+        // 4. Selected rule is a row of the visible list, or the list is empty.
+        if proj.rows.is_empty() {
+          s.expect(after_filter.rule_plans.selected_rule).to_equal(None)
+        } else {
+          let is_member = match after_filter.rule_plans.selected_rule {
+            Some(sr) => proj.rows.iter().any(r => sr.matches(r))
+            None => false
+          }
+          s.expect(is_member).to_equal(true)
+        }
+        // 5. Older generation reply changes no model and emits no effects.
+        s.expect(after_stale).to_equal(after_filter)
+        s.expect(stale_fx.length()).to_equal(0)
+      })
+    },
+    count=120,
+    max_size=10,
+    max_shrinks=40,
+    seed=2026120803UL,
+  )
+}

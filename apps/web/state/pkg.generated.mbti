@@ -82,6 +82,12 @@ pub fn inspector_splitter_key(key~ : String, shift~ : Bool, InspectorWidth) -> M
 
 pub let inspector_width_key : String
 
+pub fn is_changed_rule(@app.WirePlannedRule) -> Bool
+
+pub fn is_inactive_rule(@app.WirePlannedRule) -> Bool
+
+pub fn is_scoring_rule(@app.WirePlannedRule) -> Bool
+
 pub fn kb_doc_matches_filter(KbDocument, KbSourceFilter, String) -> Bool
 
 pub fn kb_document(KbDocId) -> KbDocument
@@ -138,6 +144,10 @@ pub fn parse_route(String) -> Route
 
 pub let perspective_panel_id : String
 
+pub fn policy_groups(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyGroup]
+
+pub fn policy_options(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyChoice]
+
 pub let primary_sidebar_key : String
 
 pub let project_header_control_id : String
@@ -148,6 +158,8 @@ pub let project_header_key : String
 
 pub fn project_of_hash(String) -> @app.ProjectId?
 
+pub fn project_rule_list(@app.WorkspaceRulePlan, PolicyChoice, RuleFilter) -> RuleListProjection
+
 pub fn prose_marks_of(@text.DocumentText, ReadOnlyArray[@app.WireCommentThread], rendered~ : ReadOnlyArray[String], offset~ : Int32, focused~ : @app.CommentId?) -> ReadOnlyArray[@ui.ProseMark]
 
 pub fn reconnect_digit_id(Int32) -> String
@@ -155,6 +167,32 @@ pub fn reconnect_digit_id(Int32) -> String
 pub let reconnect_raw_input_id : String
 
 pub fn resolve_slot_role(ReadOnlyArray[DockPanelRole], DockPanelRole?) -> DockPanelRole?
+
+pub fn rule_has_refused_replacement(@app.WirePlannedRule) -> Bool
+
+pub fn rule_plan_decode_notice() -> String
+
+pub let rules_detail_heading_id : String
+
+pub fn rules_detail_panel_id(RuleTab) -> String
+
+pub fn rules_detail_tab_id(RuleTab) -> String
+
+pub fn rules_gate_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, ReadOnlyArray[String], String?) -> Msg?
+
+pub fn rules_gate_option_id(String) -> String
+
+pub let rules_list_heading_id : String
+
+pub fn rules_policy_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, ReadOnlyArray[PolicyChoice], PolicyChoice) -> Msg?
+
+pub fn rules_policy_option_id(PolicyChoice) -> String
+
+pub fn rules_rule_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, ReadOnlyArray[SelectedRule], SelectedRule?) -> Msg?
+
+pub fn rules_rule_option_id(SelectedRule) -> String
+
+pub fn rules_tab_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, RuleTab) -> Msg?
 
 pub fn sdlc_decode_notice(@ui.SdlcWireCommand) -> String
 
@@ -167,6 +205,10 @@ pub let secondary_sidebar_key : String
 pub let secondary_sidebar_width_key : String
 
 pub fn secondary_splitter_key(key~ : String, shift~ : Bool, SecondarySidebarWidth, placement? : @app.NavPanelPlacement) -> Msg?
+
+pub fn selected_policy_entry(@app.WorkspaceRulePlan, PolicyChoice) -> @app.WirePolicy?
+
+pub fn selected_rule_entry(ReadOnlyArray[@app.WirePlannedRule], SelectedRule?) -> @app.WirePlannedRule?
 
 pub let settings_back_id : String
 
@@ -185,6 +227,8 @@ pub fn stage_accent(StageId) -> String
 pub fn step(Model, Msg, now? : @app.UnixMillis?) -> (Model, ReadOnlyArray[Effect])
 
 pub fn studio_format_code_language(StudioFormat) -> @ui.CodeLanguage
+
+pub fn target_scope_for_policy(@app.WorkspaceRulePlan, @app.WirePolicy, @app.WireRuleScope) -> @app.WireRuleScope
 
 pub fn thread_place(@text.DocumentText?, @app.WireCommentThread) -> @ui.ThreadPlace
 
@@ -246,6 +290,15 @@ pub fn LocalConceptIdError::not_equal(Self, Self) -> Bool
 pub fn LocalConceptIdError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub suberror PolicyKeyError {
+  Empty
+  ContainsControlChar(String)
+}
+pub fn PolicyKeyError::equal(Self, Self) -> Bool
+pub fn PolicyKeyError::not_equal(Self, Self) -> Bool
+pub fn PolicyKeyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror ScoreError {
   BelowZero(Int32)
   AboveMax(Int32)
@@ -303,6 +356,7 @@ pub(all) enum Action {
   AddProject
   RemoveProject(@app.Project)
   SetPerspective(Perspective)
+  SetKnowledgeView(KnowledgeView)
   NavigateBack
   NavigateForward
   OpenSettings
@@ -372,6 +426,7 @@ pub(all) enum ActionId {
   AddId
   RemoveId(@app.ProjectId)
   PerspectiveId(Perspective)
+  KnowledgeViewId(KnowledgeView)
   NavigateBackId
   NavigateForwardId
   SettingsId
@@ -1088,6 +1143,12 @@ pub(all) enum FocusTarget {
   LiveItemTrigger(String)
   ReaderListenButton
   SettingsTestVoiceButton
+  RulesPolicyOption(PolicyChoice)
+  RulesRuleOption(SelectedRule)
+  RulesGateOption(String)
+  RulesListHeading
+  RulesDetailHeading
+  RulesDetailTab(RuleTab)
 }
 pub fn FocusTarget::equal(Self, Self) -> Bool
 pub fn FocusTarget::id(Self) -> String
@@ -1308,6 +1369,7 @@ pub fn KnowledgeLoad::to_repr(Self) -> @debug.Repr
 pub(all) enum KnowledgeView {
   Dictionary
   KnowledgeBase
+  Rules
 }
 pub fn KnowledgeView::equal(Self, Self) -> Bool
 pub fn KnowledgeView::label(Self) -> String
@@ -1528,6 +1590,7 @@ pub struct Model {
   comments : CommentsState
   resource_views : ResourceViewsState
   scorecards : ScorecardsState
+  rule_plans : RulePlansState
   // private fields
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig) -> Self
@@ -1541,6 +1604,7 @@ pub fn Model::active_live_knowledge(Self) -> @app.WorkspaceKnowledge?
 pub fn Model::active_live_sdlc(Self) -> @app.WorkspaceSdlc?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
 pub fn Model::active_narration_section(Self, @ui.DocumentKey) -> @ui.SectionIndex?
+pub fn Model::active_rule_plan_load(Self) -> RulePlanLoad?
 pub fn Model::active_sdlc_load(Self) -> SdlcLoad
 pub fn Model::active_sources_load(Self) -> SourcesLoad
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
@@ -1574,6 +1638,7 @@ pub fn Model::is_over(Self) -> Bool
 pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
 pub fn Model::item_scorecard_load(Self, @app.WorkspaceId, String) -> ScorecardLoad?
 pub fn Model::knowledge_load(Self, @app.WorkspaceId) -> KnowledgeLoad
+pub fn Model::known_rule_plan(Self) -> @app.WorkspaceRulePlan?
 pub fn Model::live_inspector_item_id(Self) -> String?
 pub fn Model::narration_view_status(Self, @ui.DocumentKey) -> @ui.NarrationViewStatus
 pub fn Model::not_equal(Self, Self) -> Bool
@@ -1593,6 +1658,7 @@ pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::resource_view_load(Self, CommentDocKey) -> ResourceViewLoad?
 pub fn Model::results(Self, String) -> Array[Action]
+pub fn Model::rule_plan_load(Self, @app.WorkspaceId, @app.WireRuleScope) -> RulePlanLoad?
 pub fn Model::scorecard_load(Self, CommentDocKey) -> ScorecardLoad?
 pub fn Model::scoring_section(Self) -> @ui.ScoringSection?
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
@@ -1693,7 +1759,6 @@ pub(all) enum Msg {
   PlanIntentsLayoutChosen(SpecsLayout)
   ReadModeChosen(ReadMode)
   ReviewDocChosen(ReviewDocId)
-  KnowledgeViewChosen(KnowledgeView)
   DictGraphChosen(NamedGraphFilter)
   DictFormatChosen(DictFormat)
   DictQueryChanged(String)
@@ -1843,6 +1908,22 @@ pub(all) enum Msg {
   CommentActionTaken(@ui.CommentAction)
   SourceSelectionRead(@ui.SourceSelectionPoints?)
   LiveKbDocOpened(String)
+  RulePlanRead(@app.WorkspaceId, @app.WireRuleScope, Int32, @app.WireRulePlanReply)
+  RulePlanFailed(@app.WorkspaceId, @app.WireRuleScope, Int32, String)
+  RulePlanDecodeFailed(@app.WorkspaceId, @app.WireRuleScope, Int32, String)
+  RulesPolicyChosen(PolicyChoice)
+  RulesScopeChosen(@app.WireRuleScope)
+  RulesRefreshRequested
+  RulesFilterChosen(RuleFilter)
+  RulesRuleSelected(SelectedRule)
+  RulesGateSelected(String)
+  RulesTabChosen(RuleTab)
+  RulesPolicyKeyMoved(PolicyChoice)
+  RulesRuleKeyMoved(SelectedRule)
+  RulesGateKeyMoved(String)
+  RulesDetailFocused
+  RulesTabKeyMoved(RuleTab)
+  RulesListFocused(RulesListFocus)
 }
 
 #derive(Eq, @debug.Debug)
@@ -2038,6 +2119,36 @@ pub fn PlanView::not_equal(Self, Self) -> Bool
 pub fn PlanView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PolicyChoice {
+  AllRules
+  Policy(PolicyKey)
+}
+pub fn PolicyChoice::equal(Self, Self) -> Bool
+pub fn PolicyChoice::not_equal(Self, Self) -> Bool
+pub fn PolicyChoice::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct PolicyGroup {
+  id : String
+  label : String
+  policies : ReadOnlyArray[@app.WirePolicy]
+}
+pub fn PolicyGroup::equal(Self, Self) -> Bool
+pub fn PolicyGroup::not_equal(Self, Self) -> Bool
+pub fn PolicyGroup::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct PolicyKey {
+  // private fields
+}
+pub fn PolicyKey::PolicyKey(String) -> Self raise PolicyKeyError
+pub fn PolicyKey::as_str(Self) -> String
+pub fn PolicyKey::equal(Self, Self) -> Bool
+pub fn PolicyKey::not_equal(Self, Self) -> Bool
+pub fn PolicyKey::of_wire(String) -> Self
+pub fn PolicyKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum PrimarySidebar {
   Shown
   Hidden
@@ -2192,6 +2303,103 @@ pub fn Route::to_repr(Self) -> @debug.Repr
 pub fn Route::workspace(Self) -> @app.WorkspaceId?
 
 #derive(Eq, @debug.Debug)
+pub struct RuleChipCounts {
+  all : Int32
+  scoring : Int32
+  changed : Int32
+  inactive : Int32
+}
+pub fn RuleChipCounts::equal(Self, Self) -> Bool
+pub fn RuleChipCounts::for_filter(Self, RuleFilter) -> Int32
+pub fn RuleChipCounts::not_equal(Self, Self) -> Bool
+pub fn RuleChipCounts::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuleFilter {
+  AnyRule
+  ScoringRules
+  ChangedRules
+  InactiveRules
+}
+pub fn RuleFilter::all() -> ReadOnlyArray[Self]
+pub fn RuleFilter::equal(Self, Self) -> Bool
+pub fn RuleFilter::label(Self) -> String
+pub fn RuleFilter::matches(Self, @app.WirePlannedRule) -> Bool
+pub fn RuleFilter::not_equal(Self, Self) -> Bool
+pub fn RuleFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RuleListProjection {
+  rows : ReadOnlyArray[@app.WirePlannedRule]
+  counts : RuleChipCounts
+}
+pub fn RuleListProjection::equal(Self, Self) -> Bool
+pub fn RuleListProjection::not_equal(Self, Self) -> Bool
+pub fn RuleListProjection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RulePlanLoad {
+  RulePlanLoading
+  RulePlanReady(@app.WorkspaceRulePlan)
+  RulePlanTooLarge(limit_bytes~ : Int64, size_bytes~ : Int64, policies~ : Int32, rules~ : Int32)
+  RulePlanRefused(String)
+  RulePlanUndecodable
+}
+pub fn RulePlanLoad::equal(Self, Self) -> Bool
+pub fn RulePlanLoad::not_equal(Self, Self) -> Bool
+pub fn RulePlanLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RulePlanScopeKey {
+  workspace : @app.WorkspaceId
+  scope : @app.WireRuleScope
+}
+pub fn RulePlanScopeKey::equal(Self, Self) -> Bool
+pub fn RulePlanScopeKey::not_equal(Self, Self) -> Bool
+pub fn RulePlanScopeKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RulePlansState {
+  workspace : @app.WorkspaceId?
+  loads : ReadOnlyArray[(RulePlanScopeKey, RulePlanLoad)]
+  generations : ReadOnlyArray[(RulePlanScopeKey, Int32)]
+  known_plan : @app.WorkspaceRulePlan?
+  scope : @app.WireRuleScope
+  policy : PolicyChoice
+  selected_rule : SelectedRule?
+  selected_gate : String?
+  filter : RuleFilter
+  tab : RuleTab
+  focused_list : RulesListFocus
+}
+pub fn RulePlansState::equal(Self, Self) -> Bool
+pub fn RulePlansState::not_equal(Self, Self) -> Bool
+pub fn RulePlansState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuleTab {
+  RuleTab
+  LayersTab
+  FindingsTab
+}
+pub fn RuleTab::all() -> ReadOnlyArray[Self]
+pub fn RuleTab::equal(Self, Self) -> Bool
+pub fn RuleTab::label(Self) -> String
+pub fn RuleTab::move_tab(Self, String) -> Self?
+pub fn RuleTab::not_equal(Self, Self) -> Bool
+pub fn RuleTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RulesListFocus {
+  NoRulesListFocus
+  PolicyListFocus
+  RuleListFocus
+}
+pub fn RulesListFocus::equal(Self, Self) -> Bool
+pub fn RulesListFocus::not_equal(Self, Self) -> Bool
+pub fn RulesListFocus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct Score {
   // private fields
 }
@@ -2286,6 +2494,18 @@ pub fn SecondarySidebarWidth::stored(Self) -> String
 pub fn SecondarySidebarWidth::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct SelectedRule {
+  policy : PolicyKey
+  name : String
+}
+pub fn SelectedRule::SelectedRule(policy~ : PolicyKey, name~ : String) -> Self
+pub fn SelectedRule::equal(Self, Self) -> Bool
+pub fn SelectedRule::matches(Self, @app.WirePlannedRule) -> Bool
+pub fn SelectedRule::not_equal(Self, Self) -> Bool
+pub fn SelectedRule::of_rule(@app.WirePlannedRule) -> Self
+pub fn SelectedRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SentThread {
   key : CommentDocKey
   target : @app.CommentTarget
@@ -2327,6 +2547,7 @@ pub(all) enum ServerCall {
   ReadDocumentText(@app.ReadDocumentText)
   ReadResourceView(@app.ReadResourceView)
   ReadScorecard(@app.ReadScorecardRequest)
+  ReadRulePlan(@app.WorkspaceRef, @app.WireRuleScope, Int32)
   AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
