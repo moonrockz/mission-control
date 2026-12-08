@@ -134,6 +134,23 @@ the author.
 - Do not edit files in the repository, push, or change the tracker. Put each
   experiment in a temporary folder outside the repository or in `.dev/out/`.
 
+## Number of reviews
+
+A deterministic check is worth more than one more review. A test, a property
+law or a validator gives the same result each time it runs. A review gives new
+findings each time, and the count of findings does not go down with more
+rounds.
+
+- Run one review of a piece of work. The author corrects the findings.
+- Do not run a second review of the same work to check the corrections. Run the
+  validators instead (`openspec validate --strict`, `mise run lint`,
+  `mise run validate`), and commit the corrected work when they pass.
+- When a correction cannot close a `P1` finding with evidence, add a task to
+  the work that names the finding and makes a test, a property law or a
+  validator for it. The implementation finds the remaining faults with these
+  checks.
+- Run a second review only when the owner asks for it.
+
 ## Report
 
 Start with one line: the work **holds**, **holds with conditions**, or **does not

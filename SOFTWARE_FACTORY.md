@@ -108,7 +108,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 
 #### Reviews
 
-- The adversarial review of a change comes before its first task. Do it before the requirements pull request opens when you can. A finding then changes the requirements before they merge.
+- The adversarial review of a change comes before its first task. Do it before the requirements pull request opens when you can. A finding then changes the requirements before they merge. Run one review of each change, not more rounds: the section "Number of reviews" of `.agents/skills/adversarial-review/SKILL.md` gives the rule.
 - The code review of a change comes before its working branch merges into the integration branch. The reviewer then reads the diff of one change, not the diff of the wave.
 - Requirements can change after the requirements pull request merges. Put the update into the integration pull request of the wave of the change, with the code that caused it.
 
