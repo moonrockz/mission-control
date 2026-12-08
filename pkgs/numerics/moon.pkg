@@ -1,10 +1,12 @@
 import {
   "moonbitlang/core/bigint",
+  "moonbitlang/core/json",
   "moonbitlang/core/string",
 }
 
 import {
   "moonrockz/numerics",
   "moonbitlang/core/bigint",
+  "moonbitlang/core/json",
   "moonbitlang/core/string",
 } for "test"

@@ -174,13 +174,29 @@ test "Limit on the digits of an integer: 10M-digit boundary, carry, rounding, an
     _ => fail("expected TooManyDigits for 10000001 nines")
   }
 
-  // Scenario: The canonical text has no limit (d2 * 10 = 10000000 '9's then '0')
+  // Scenario: The canonical text has no limit, and the plain notation has
   let times_ten = d2.mul(@numerics.Decimal("10"))
   let text = times_ten.to_string()
   assert_eq(text.length(), 10000001)
   assert_eq(text.code_unit_at(0).to_int(), 0x39)
   assert_eq(text.code_unit_at(9999999).to_int(), 0x39)
   assert_eq(text.code_unit_at(10000000).to_int(), 0x30)
+  try times_ten.to_plain_string() catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected TooManyDigits for to_plain_string, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for to_plain_string")
+  }
+
+  // Scenario: A divisor that grows when it is scaled
+  // u = 10^9999999, divide (9u + 1) by (u + 1) with -1 places -> 10
+  let nine_u_plus_1 = p_tenth.mul(@numerics.Decimal("9")).add(one)
+  let u_plus_1 = p_tenth.add(one)
+  assert_eq(
+    nine_u_plus_1.div_round(u_plus_1, places=-1),
+    @numerics.Decimal("10"),
+  )
 }
 
 ///|
@@ -433,4 +449,298 @@ test "Conversion to machine numbers" {
     Some(@bigint.BigInt::from_int(42)),
   )
   assert_eq(@numerics.Decimal("42.5").to_bigint(), None)
+}
+
+///|
+test "Rounding to decimal places" {
+  // An exact value rounds to two places
+  assert_eq(
+    @numerics.Decimal("97.125").round(places=2),
+    @numerics.Decimal("97.13"),
+  )
+  assert_eq(
+    @numerics.Decimal("97.124").round(places=2),
+    @numerics.Decimal("97.12"),
+  )
+
+  // A tie rounds away from zero
+  assert_eq(
+    @numerics.Decimal("2.345").round(places=2),
+    @numerics.Decimal("2.35"),
+  )
+  assert_eq(
+    @numerics.Decimal("-2.345").round(places=2),
+    @numerics.Decimal("-2.35"),
+  )
+  assert_eq(@numerics.Decimal("2.5").round(), @numerics.Decimal("3"))
+  assert_eq(@numerics.Decimal("-2.5").round(), @numerics.Decimal("-3"))
+
+  // More places than the decimal has
+  assert_eq(@numerics.Decimal("2.5").round(places=5), @numerics.Decimal("2.5"))
+
+  // A negative number of places rounds to tens and hundreds
+  assert_eq(
+    @numerics.Decimal("1250").round(places=-2),
+    @numerics.Decimal("1300"),
+  )
+  assert_eq(
+    @numerics.Decimal("1249").round(places=-2),
+    @numerics.Decimal("1200"),
+  )
+  assert_eq(@numerics.Decimal("49").round(places=-2), @numerics.Decimal("0"))
+  assert_eq(@numerics.Decimal("50").round(places=-2), @numerics.Decimal("100"))
+  assert_eq(
+    @numerics.Decimal("-50").round(places=-2),
+    @numerics.Decimal("-100"),
+  )
+
+  // The largest and the smallest number of places
+  assert_eq(
+    @numerics.Decimal("7.5").round(places=2147483647),
+    @numerics.Decimal("7.5"),
+  )
+  assert_eq(
+    @numerics.Decimal("7").round(places=-2147483648),
+    @numerics.Decimal("0"),
+  )
+}
+
+///|
+test "Truncation to decimal places" {
+  // Truncation never increases the magnitude
+  assert_eq(
+    @numerics.Decimal("95.669").trunc(places=1),
+    @numerics.Decimal("95.6"),
+  )
+  assert_eq(
+    @numerics.Decimal("-95.669").trunc(places=1),
+    @numerics.Decimal("-95.6"),
+  )
+  assert_eq(
+    @numerics.Decimal("99.999").trunc(places=2),
+    @numerics.Decimal("99.99"),
+  )
+
+  // Truncation with no number of places gives a whole number
+  assert_eq(@numerics.Decimal("95.669").trunc(), @numerics.Decimal("95"))
+
+  // Truncation to hundreds
+  assert_eq(
+    @numerics.Decimal("1299").trunc(places=-2),
+    @numerics.Decimal("1200"),
+  )
+  assert_eq(
+    @numerics.Decimal("-1299").trunc(places=-2),
+    @numerics.Decimal("-1200"),
+  )
+
+  // Extreme places values
+  assert_eq(
+    @numerics.Decimal("7.5").trunc(places=2147483647),
+    @numerics.Decimal("7.5"),
+  )
+  assert_eq(
+    @numerics.Decimal("7").trunc(places=-2147483648),
+    @numerics.Decimal("0"),
+  )
+}
+
+///|
+test "Division rounded to decimal places" {
+  // A mean of three scores
+  assert_eq(
+    @numerics.Decimal("287").div_round(@numerics.Decimal("3"), places=2),
+    @numerics.Decimal("95.67"),
+  )
+
+  // A quotient just below a tie is not rounded two times
+  let mut sum = @numerics.Decimal::zero()
+  let ninety = @numerics.Decimal("90")
+  for _ in 0..<30 {
+    sum = sum.add(ninety)
+  }
+  let last = @numerics.Decimal("89.845").sub(@numerics.Decimal("1e-60"))
+  sum = sum.add(last)
+  let count = @numerics.Decimal("31")
+  assert_eq(sum.div_round(count, places=2), @numerics.Decimal("89.99"))
+  // Verify two-step div + round would have double-rounded to 90
+  assert_eq(sum.div(count).round(places=2), @numerics.Decimal("90"))
+
+  // A tie rounds away from zero
+  assert_eq(
+    @numerics.Decimal("1").div_round(@numerics.Decimal("8"), places=2),
+    @numerics.Decimal("0.13"),
+  )
+  assert_eq(
+    @numerics.Decimal("-1").div_round(@numerics.Decimal("8"), places=2),
+    @numerics.Decimal("-0.13"),
+  )
+  assert_eq(
+    @numerics.Decimal("7").div_round(@numerics.Decimal("2"), places=0),
+    @numerics.Decimal("4"),
+  )
+  assert_eq(
+    @numerics.Decimal("-7").div_round(@numerics.Decimal("2"), places=0),
+    @numerics.Decimal("-4"),
+  )
+
+  // An exact quotient with fewer places
+  assert_eq(
+    @numerics.Decimal("1").div_round(@numerics.Decimal("4"), places=5),
+    @numerics.Decimal("0.25"),
+  )
+
+  // A negative number of places
+  assert_eq(
+    @numerics.Decimal("12345").div_round(@numerics.Decimal("1"), places=-2),
+    @numerics.Decimal("12300"),
+  )
+  assert_eq(
+    @numerics.Decimal("1250").div_round(@numerics.Decimal("1"), places=-2),
+    @numerics.Decimal("1300"),
+  )
+
+  // The result can be greater than the dividend of a division by one
+  assert_eq(
+    @numerics.Decimal("97.045").div_round(@numerics.Decimal("1"), places=2),
+    @numerics.Decimal("97.05"),
+  )
+  assert_eq(
+    @numerics.Decimal("97.045").div_round(@numerics.Decimal("1"), places=2),
+    @numerics.Decimal("97.045").round(places=2),
+  )
+
+  // An exact quotient with a very large number of places
+  assert_eq(
+    @numerics.Decimal("1").div_round(@numerics.Decimal("4"), places=2147483647),
+    @numerics.Decimal("0.25"),
+  )
+
+  // A quotient without an end with too many places
+  try
+    @numerics.Decimal("1").div_round(@numerics.Decimal("3"), places=10000000)
+  catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_true(digits > 10000000L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for 1/3 with 10000000 places")
+  }
+
+  // Division by zero with places
+  try @numerics.Decimal("1").div_round(@numerics.Decimal("0"), places=2) catch {
+    @numerics.DecimalError::DivisionByZero => ()
+    other => fail("expected DivisionByZero, got \{other}")
+  } noraise {
+    _ => fail("expected DivisionByZero")
+  }
+}
+
+///|
+test "Plain notation" {
+  // Plain notation has no exponent
+  assert_eq(
+    @numerics.Decimal("1e21").to_plain_string(),
+    "1000000000000000000000",
+  )
+  assert_eq(@numerics.Decimal("1e-8").to_plain_string(), "0.00000001")
+  assert_eq(@numerics.Decimal("-1e-8").to_plain_string(), "-0.00000001")
+
+  // Plain notation has no digits without a value
+  assert_eq(@numerics.Decimal("-12.50").to_plain_string(), "-12.5")
+  assert_eq(@numerics.Decimal("+.5").to_plain_string(), "0.5")
+  assert_eq(@numerics.Decimal("1e3").to_plain_string(), "1000")
+  assert_eq(@numerics.Decimal("0.0").to_plain_string(), "0")
+
+  // Plain notation reads back where the canonical text does not
+  let d = @numerics.Decimal("12345e32768")
+  let plain = d.to_plain_string()
+  assert_eq(plain.length(), 32773)
+  for i in 0..<plain.length() {
+    let c = plain.code_unit_at(i).to_int()
+    assert_true(c >= 0x30 && c <= 0x39)
+  }
+  assert_eq(@numerics.Decimal(plain), d)
+
+  // A value with at most six decimal places has one text
+  for text in ["0.000001", "95.67", "100"] {
+    let val = @numerics.Decimal(text)
+    assert_eq(val.to_plain_string(), text)
+    assert_eq(val.to_string(), text)
+  }
+
+  // Plain notation with too many digits
+  let mut pos = @numerics.Decimal("1e32768")
+  for _ in 0..<14 {
+    pos = pos.mul(pos)
+  }
+  try pos.to_plain_string() catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 536870913L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for 1e+536870912.to_plain_string()")
+  }
+}
+
+///|
+test "JSON form of a decimal" {
+  // A decimal becomes a JSON string
+  assert_eq(@numerics.Decimal("95.67").to_json(), Json::string("95.67"))
+
+  // A value with at most six decimal places has no exponent in JSON
+  for text in ["0.000001", "0.5", "100"] {
+    let d = @numerics.Decimal(text)
+    assert_eq(d.to_json(), Json::string(text))
+    assert_eq(d.to_json(), Json::string(d.to_plain_string()))
+  }
+
+  // The JSON form reads back to an equal decimal
+  let q = @numerics.Decimal("287").div(@numerics.Decimal("3"))
+  let round_tripped : @numerics.Decimal = @json.from_json(q.to_json())
+  assert_eq(round_tripped, q)
+
+  // Text that is not canonical is accepted
+  let d_half : @numerics.Decimal = @json.from_json(Json::string("0.50"))
+  assert_eq(d_half, @numerics.Decimal("0.5"))
+  let d_small : @numerics.Decimal = @json.from_json(Json::string("0.00000001"))
+  assert_eq(d_small, @numerics.Decimal("1e-8"))
+
+  // A JSON number is refused with a decode error whose path names the field
+  let obj_json = @json.parse("{\"score\": 0.5}")
+  try {
+    let _ : Map[String, @numerics.Decimal] = @json.from_json(obj_json)
+  } catch {
+    @json.JsonDecodeError((path, _)) =>
+      assert_true(path.to_string().contains("score"))
+  } noraise {
+    _ => fail("expected JsonDecodeError for JSON number in field `score`")
+  }
+
+  // A JSON string that is not a decimal is refused
+  try {
+    let _ : @numerics.Decimal = @json.from_json(Json::string("abc"))
+  } catch {
+    @json.JsonDecodeError(_) => ()
+  } noraise {
+    _ => fail("expected JsonDecodeError for \"abc\"")
+  }
+
+  // The reader refuses an exponent above the limit, also in text that the module wrote
+  let buf = StringBuilder(capacity=32771)
+  buf.write_string("0.")
+  for _ in 0..<32768 {
+    buf.write_char('0')
+  }
+  buf.write_char('1')
+  let tiny = @numerics.Decimal(buf.to_string())
+  let tiny_json = tiny.to_json()
+  assert_eq(tiny_json, Json::string("1e-32769"))
+  try {
+    let _ : @numerics.Decimal = @json.from_json(tiny_json)
+  } catch {
+    @json.JsonDecodeError(_) => ()
+  } noraise {
+    _ => fail("expected JsonDecodeError for \"1e-32769\"")
+  }
 }

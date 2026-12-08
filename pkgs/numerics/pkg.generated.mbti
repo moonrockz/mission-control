@@ -4,6 +4,7 @@ package "moonrockz/numerics"
 import {
   "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -29,6 +30,7 @@ pub fn Decimal::add(Self, Self) -> Self raise DecimalError
 pub fn Decimal::ceil(Self) -> Self
 pub fn Decimal::compare(Self, Self) -> Int32
 pub fn Decimal::div(Self, Self) -> Self raise DecimalError
+pub fn Decimal::div_round(Self, Self, places~ : Int32) -> Self raise DecimalError
 pub fn Decimal::floor(Self) -> Self
 pub fn Decimal::from_bigint(@bigint.BigInt) -> Self raise DecimalError
 pub fn Decimal::from_double(Double) -> Self raise DecimalError
@@ -41,17 +43,21 @@ pub fn Decimal::mul(Self, Self) -> Self raise DecimalError
 pub fn Decimal::neg(Self) -> Self
 pub fn Decimal::one() -> Self
 pub fn Decimal::rem(Self, Self) -> Self raise DecimalError
-pub fn Decimal::round(Self) -> Self
+pub fn Decimal::round(Self, places? : Int32) -> Self
 pub fn Decimal::sub(Self, Self) -> Self raise DecimalError
 pub fn Decimal::to_bigint(Self) -> @bigint.BigInt? raise DecimalError
 pub fn Decimal::to_double(Self) -> Double
 pub fn Decimal::to_int(Self) -> Int32?
 pub fn Decimal::to_int64(Self) -> Int64?
+pub fn Decimal::to_json(Self) -> @json.Json
+pub fn Decimal::to_plain_string(Self) -> String raise DecimalError
 pub fn Decimal::to_string(Self) -> String
-pub fn Decimal::trunc(Self) -> Self
+pub fn Decimal::trunc(Self, places? : Int32) -> Self
 pub fn Decimal::zero() -> Self
 pub impl Compare for Decimal
 pub impl Show for Decimal
+pub impl @json.FromJson for Decimal
+pub impl @json.ToJson for Decimal
 
 // Type aliases
 

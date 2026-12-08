@@ -601,6 +601,9 @@ pub fn Decimal::mul(
 /// digits (half away from zero). Raises `DivisionByZero` when `other` is zero,
 /// or `TooManyDigits` when the result coefficient would exceed `max_digits`
 /// decimal digits.
+///
+/// To divide and round directly to a fixed number of decimal places without
+/// double rounding, use `Decimal::div_round`.
 pub fn Decimal::div(
   self : Decimal,
   other : Decimal,
@@ -670,6 +673,138 @@ pub fn Decimal::div(
     q
   }
   Decimal::normalize_checked(neg, q_rounded, self.exp - other.exp - k)
+}
+
+///|
+/// Divides `self` by `other` and rounds the exact quotient once to `places`
+/// decimal places (half away from zero). Negative `places` rounds to tens,
+/// hundreds, and higher powers of ten.
+///
+/// Raises `DivisionByZero` when `other` is zero, or `TooManyDigits` when the
+/// scaled operand or rounded coefficient would exceed `max_digits` digits.
+pub fn Decimal::div_round(
+  self : Decimal,
+  other : Decimal,
+  places~ : Int32,
+) -> Decimal raise DecimalError {
+  if other.is_zero() {
+    raise DivisionByZero
+  }
+  if self.is_zero() {
+    return Decimal::zero()
+  }
+  let neg = self.neg != other.neg
+  let num = self.limbs
+  let den = other.limbs
+  // Fast path: if the exact quotient terminates (divisor has only factors of 2
+  // and 5 after cancellation) and fits within `max_digits`, return it directly
+  // when it has at most `places` decimal places, or round it once with `round`.
+  let (d_no2, twos) = limbs_strip_twos(den)
+  let (d, fives) = limbs_strip_fives(d_no2)
+  let (q0, rem0) = limbs_div_mod(num, d)
+  if rem0.is_empty() {
+    let target_exp = -places.to_int64()
+    if twos >= fives {
+      let extra_5 = twos - fives
+      let (q0_rem, cancel) = limbs_strip_twos_capped(q0, extra_5)
+      let p5_exp = extra_5 - cancel
+      let exact_exp = self.exp.to_int64() -
+        other.exp.to_int64() -
+        twos.to_int64() +
+        cancel.to_int64()
+      let min_digits = limbs_digit_len(q0_rem).to_int64() -
+        1L +
+        p5_exp.to_int64() * 698970004L / 1000000000L +
+        1L
+      if min_digits <= max_digits_i64 {
+        let scaled = if p5_exp > 0 {
+          limbs_mul(q0_rem, limbs_pow_u32(5U, p5_exp))
+        } else {
+          q0_rem
+        }
+        let exact = Decimal::normalize(neg, scaled, exact_exp.to_int())
+        if exact_exp >= target_exp {
+          let dlen = limbs_digit_len(exact.limbs)
+          if dlen > max_digits {
+            raise TooManyDigits(digits=dlen.to_int64())
+          }
+          return exact
+        }
+        let rounded = exact.round(places~)
+        let dlen = limbs_digit_len(rounded.limbs)
+        if dlen > max_digits {
+          raise TooManyDigits(digits=dlen.to_int64())
+        }
+        return rounded
+      } else if exact_exp >= target_exp {
+        raise TooManyDigits(digits=min_digits)
+      }
+    } else {
+      let extra_2 = fives - twos
+      let (q0_rem, cancel) = limbs_strip_fives_capped(q0, extra_2)
+      let p2_exp = extra_2 - cancel
+      let exact_exp = self.exp.to_int64() -
+        other.exp.to_int64() -
+        fives.to_int64() +
+        cancel.to_int64()
+      let min_digits = limbs_digit_len(q0_rem).to_int64() -
+        1L +
+        p2_exp.to_int64() * 301029995L / 1000000000L +
+        1L
+      if min_digits <= max_digits_i64 {
+        let scaled = if p2_exp > 0 {
+          limbs_mul(q0_rem, limbs_pow_u32(2U, p2_exp))
+        } else {
+          q0_rem
+        }
+        let exact = Decimal::normalize(neg, scaled, exact_exp.to_int())
+        if exact_exp >= target_exp {
+          let dlen = limbs_digit_len(exact.limbs)
+          if dlen > max_digits {
+            raise TooManyDigits(digits=dlen.to_int64())
+          }
+          return exact
+        }
+        let rounded = exact.round(places~)
+        let dlen = limbs_digit_len(rounded.limbs)
+        if dlen > max_digits {
+          raise TooManyDigits(digits=dlen.to_int64())
+        }
+        return rounded
+      } else if exact_exp >= target_exp {
+        raise TooManyDigits(digits=min_digits)
+      }
+    }
+  }
+  // General exact integer quotient and remainder for rounding once to `places`.
+  let shift = self.exp.to_int64() - other.exp.to_int64() + places.to_int64()
+  let num_len = limbs_digit_len(num).to_int64()
+  let den_len = limbs_digit_len(den).to_int64()
+  // If exact scaled ratio < 0.1 < 0.5, it rounds directly to zero with no scaling.
+  if num_len + shift < den_len - 1L {
+    return Decimal::zero()
+  }
+  let (scaled_num, scaled_den) = if shift >= 0L {
+    let scaled_num_len = num_len + shift
+    if scaled_num_len > max_digits_i64 {
+      raise TooManyDigits(digits=scaled_num_len)
+    }
+    (limbs_shift_left_digits(num, shift.to_int()), den)
+  } else {
+    let neg_shift = -shift
+    let scaled_den_len = den_len + neg_shift
+    if scaled_den_len > 2L * max_digits_i64 + 2L {
+      raise TooManyDigits(digits=scaled_den_len)
+    }
+    (num, limbs_shift_left_digits(den, neg_shift.to_int()))
+  }
+  let (q, rem) = limbs_div_mod(scaled_num, scaled_den)
+  let q_rounded = if limbs_cmp(rem, limbs_sub(scaled_den, rem)) >= 0 {
+    limbs_add_u32(q, 1U)
+  } else {
+    q
+  }
+  Decimal::normalize_checked(neg, q_rounded, -places)
 }
 
 ///|
@@ -748,49 +883,124 @@ pub fn Decimal::ceil(self : Decimal) -> Decimal {
 }
 
 ///|
-/// Rounds to the nearest integer, half away from zero (matching OPA `round`).
-pub fn Decimal::round(self : Decimal) -> Decimal {
-  if self.exp >= 0 {
+/// Rounds to `places` decimal places (default `0`, whole number), half away
+/// from zero (matching OPA `round`). Negative `places` rounds to tens,
+/// hundreds, and higher powers of ten. Total for all 32-bit `places`.
+///
+/// To divide and round to decimal places in one step without double rounding,
+/// use `Decimal::div_round`.
+pub fn Decimal::round(self : Decimal, places~ : Int32 = 0) -> Decimal {
+  if self.is_zero() {
     return self
   }
-  let drop = -self.exp.to_int64()
+  let drop = -self.exp.to_int64() - places.to_int64()
+  if drop <= 0L {
+    return self
+  }
   let dlen = limbs_digit_len(self.limbs).to_int64()
   if dlen < drop {
     return Decimal::zero()
   }
   let k = drop.to_int()
+  let result_exp = (self.exp.to_int64() + drop).to_int()
   let rounds_away = limbs_digit_at(self.limbs, k - 1) >= 5U
   if dlen == drop {
     return if rounds_away {
-      if self.neg {
-        Decimal::from_int(-1)
-      } else {
-        Decimal::one()
-      }
+      Decimal::normalize(self.neg, [1U], result_exp)
     } else {
       Decimal::zero()
     }
   }
   let q = limbs_div_pow10(self.limbs, k)
   if rounds_away {
-    Decimal::normalize(self.neg, limbs_add_u32(q, 1U), 0)
+    Decimal::normalize(self.neg, limbs_add_u32(q, 1U), result_exp)
   } else {
-    Decimal::normalize(self.neg, q, 0)
+    Decimal::normalize(self.neg, q, result_exp)
   }
 }
 
 ///|
-/// Truncates this decimal toward zero, discarding any fractional digits.
-pub fn Decimal::trunc(self : Decimal) -> Decimal {
-  if self.exp >= 0 {
+/// Truncates this decimal toward zero at `places` decimal places (default `0`,
+/// discarding fractional digits). Negative `places` truncates to tens,
+/// hundreds, and higher powers of ten. Total for all 32-bit `places`.
+pub fn Decimal::trunc(self : Decimal, places~ : Int32 = 0) -> Decimal {
+  if self.is_zero() {
     return self
   }
-  let drop = -self.exp.to_int64()
+  let drop = -self.exp.to_int64() - places.to_int64()
+  if drop <= 0L {
+    return self
+  }
   let dlen = limbs_digit_len(self.limbs).to_int64()
   if dlen <= drop {
     return Decimal::zero()
   }
-  Decimal::normalize(self.neg, limbs_div_pow10(self.limbs, drop.to_int()), 0)
+  let result_exp = (self.exp.to_int64() + drop).to_int()
+  Decimal::normalize(
+    self.neg,
+    limbs_div_pow10(self.limbs, drop.to_int()),
+    result_exp,
+  )
+}
+
+///|
+/// Formats the decimal in plain notation with no exponent (an optional `-`,
+/// digits, and an optional fraction, with no trailing fractional zeros).
+///
+/// Raises `TooManyDigits` when the plain text requires more than `max_digits`
+/// digit characters. For powers of ten from `-7` through `20` (where it does
+/// not raise), this equals `to_string()`.
+pub fn Decimal::to_plain_string(self : Decimal) -> String raise DecimalError {
+  if self.is_zero() {
+    return "0"
+  }
+  let dlen = limbs_digit_len(self.limbs).to_int64()
+  if self.exp >= 0 {
+    let total_digits = dlen + self.exp.to_int64()
+    if total_digits > max_digits_i64 {
+      raise TooManyDigits(digits=total_digits)
+    }
+    let cap = total_digits.to_int() + (if self.neg { 1 } else { 0 })
+    let buf = StringBuilder(capacity=cap)
+    if self.neg {
+      buf.write_char('-')
+    }
+    limbs_write_digits(self.limbs, buf)
+    for _ in 0..<self.exp {
+      buf.write_char('0')
+    }
+    return buf.to_string()
+  }
+  let frac = -self.exp.to_int64()
+  if frac < dlen {
+    let digits = limbs_to_digit_string(self.limbs)
+    let split = (dlen - frac).to_int()
+    let cap = dlen.to_int() + 1 + (if self.neg { 1 } else { 0 })
+    let buf = StringBuilder(capacity=cap)
+    if self.neg {
+      buf.write_char('-')
+    }
+    buf.write_string(digits[:split].to_owned())
+    buf.write_char('.')
+    buf.write_string(digits[split:].to_owned())
+    return buf.to_string()
+  }
+  let total_digits = 1L + frac
+  if total_digits > max_digits_i64 {
+    raise TooManyDigits(digits=total_digits)
+  }
+  let cap = total_digits.to_int() + 1 + (if self.neg { 1 } else { 0 })
+  let buf = StringBuilder(capacity=cap)
+  if self.neg {
+    buf.write_char('-')
+  }
+  buf.write_string("0.")
+  let leading_zeros = (frac - dlen).to_int()
+  for _ in 0..<leading_zeros {
+    buf.write_char('0')
+  }
+  limbs_write_digits(self.limbs, buf)
+  buf.to_string()
 }
 
 ///|
@@ -849,4 +1059,31 @@ pub fn Decimal::to_string(self : Decimal) -> String {
 ///|
 pub impl Show for Decimal with fn output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+/// Encodes this decimal as a JSON string containing its canonical text
+/// (`self.to_string()`), for example `"95.67"`.
+pub impl ToJson for Decimal with fn to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
+pub extend Decimal with ToJson::{to_json}
+
+///|
+/// Decodes a `Decimal` from a JSON string using `Decimal::Decimal`.
+///
+/// Refuses non-string JSON values (including JSON numbers) and any text that
+/// the parser refuses (including exponents with magnitude above 32768 and texts
+/// with more than `max_digits` digits), raising a `@json.JsonDecodeError` that
+/// carries the JSON path.
+pub impl @json.FromJson for Decimal with fn from_json(json, context) {
+  match json {
+    String(text) =>
+      Decimal::Decimal(text) catch {
+        err => raise context.error("Decimal::from_json: \{err}")
+      }
+    _ => raise context.error("Decimal::from_json: expected string")
+  }
 }
