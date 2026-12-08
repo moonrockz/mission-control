@@ -358,6 +358,22 @@ fn TestApp::record_call(
         failure: msg => send(DocumentTextFailed(key, msg)),
       })
     }
+    ReadResourceView(req) => {
+      let key : CommentDocKey = {
+        workspace: req.workspace.workspace,
+        path: req.path,
+      }
+      self.calls.push({
+        route: @app.wire_name("read_resource_view"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(ResourceViewRead(key, v)), msg => {
+            send(ResourceViewDecodeFailed(key, msg))
+          })
+        },
+        failure: msg => send(ResourceViewFailed(key, msg)),
+      })
+    }
     AddComment(req, write) => {
       let ws = req.workspace.workspace
       self.calls.push({

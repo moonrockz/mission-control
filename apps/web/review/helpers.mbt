@@ -30,7 +30,6 @@ using @ui {
   grade_badge_class,
   render_md_inline_text,
   side_panel_header,
-  split_spec_narrative_sections,
   status_notice_card,
 }
 
@@ -129,6 +128,31 @@ fn review_md_structured(
     card_comments?=review_card_comments(model, emit),
     marks?=review_prose_marks(model, emit, lines),
   )
+}
+
+///|
+/// Renders Structured mode of Review from the paired `(text, view)` when
+/// available, or from the payload lines with any UI-5 notice when unavailable.
+fn review_structured_doc(
+  source_lines : ReadOnlyArray[String],
+  id_prefix : String,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  diagram_host : @diagrams.DiagramHost,
+) -> @html.Html {
+  match model.structured_view_state() {
+    Paired(pair) =>
+      render_review_structured_from_pair(
+        pair, id_prefix, model, emit, diagram_host,
+      )
+    FallbackWithNotice(notice) =>
+      @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+        @ui.render_view_notice(notice.message()),
+        review_md_structured(source_lines, id_prefix, model, emit, diagram_host),
+      ])
+    FallbackOnly =>
+      review_md_structured(source_lines, id_prefix, model, emit, diagram_host)
+  }
 }
 
 ///|

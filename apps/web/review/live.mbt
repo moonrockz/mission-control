@@ -295,44 +295,13 @@ fn live_main_specs_review(
         diagram_host,
       )
     Structured =>
-      if !doc.requirements.is_empty() {
-        let (before_reqs, after_reqs) = split_spec_narrative_sections(
-          doc.source_lines,
-        )
-        let before_cards = review_md_section_cards(
-          before_reqs,
-          rendered=doc.source_lines,
-          "mc-live-spec-pre-\{spec_doc_key}",
-          model,
-          emit,
-          diagram_host,
-        )
-        let after_cards = review_md_section_cards(
-          after_reqs,
-          rendered=doc.source_lines,
-          "mc-live-spec-post-\{spec_doc_key}",
-          model,
-          emit,
-          diagram_host,
-        )
-        @html.div(class="mc-spec-sheet", [
-          @html.fragment(before_cards),
-          render_structured_spec_requirements(
-            doc.requirements,
-            is_delta=false,
-            card_comments?=review_card_comments(model, emit),
-          ),
-          @html.fragment(after_cards),
-        ])
-      } else {
-        review_md_structured(
-          doc.source_lines,
-          "mc-live-spec-struct-\{spec_doc_key}",
-          model,
-          emit,
-          diagram_host,
-        )
-      }
+      review_structured_doc(
+        doc.source_lines,
+        "mc-live-spec-struct-\{spec_doc_key}",
+        model,
+        emit,
+        diagram_host,
+      )
   }
   // Navigation dock panel for live main specifications.
   let navigation : DockPanel = {
@@ -427,7 +396,10 @@ fn live_main_specs_review(
             ]),
           ],
         ),
-        render_ears_pattern_breakdown(doc.requirements),
+        match model.structured_view_state() {
+          Paired(pair) => render_ears_pattern_breakdown_from_view(pair.view)
+          _ => @html.nothing
+        },
       ]),
     ],
   }
@@ -803,36 +775,7 @@ pub fn live_view(
         diagram_host,
       )
     Structured =>
-      if !doc.requirements.is_empty() {
-        let (before_reqs, after_reqs) = split_spec_narrative_sections(
-          doc.source_lines,
-        )
-        let before_cards = review_md_section_cards(
-          before_reqs,
-          rendered=doc.source_lines,
-          "mc-live-review-pre-\{review_doc_key}",
-          model,
-          emit,
-          diagram_host,
-        )
-        let after_cards = review_md_section_cards(
-          after_reqs,
-          rendered=doc.source_lines,
-          "mc-live-review-post-\{review_doc_key}",
-          model,
-          emit,
-          diagram_host,
-        )
-        @html.div(class="mc-spec-sheet", [
-          @html.fragment(before_cards),
-          render_structured_spec_requirements(
-            doc.requirements,
-            is_delta=true,
-            card_comments?=review_card_comments(model, emit),
-          ),
-          @html.fragment(after_cards),
-        ])
-      } else if !doc.tasks.is_empty() {
+      if !doc.tasks.is_empty() {
         @html.div(style=["display:flex;flex-direction:column;gap:0.5rem"], [
           @html.p(
             style=[
@@ -879,7 +822,7 @@ pub fn live_view(
           ),
         ])
       } else {
-        review_md_structured(
+        review_structured_doc(
           doc.source_lines,
           "mc-live-review-struct-\{review_doc_key}",
           model,
@@ -1023,7 +966,10 @@ pub fn live_view(
           ],
         ),
         rego_gate_card,
-        render_ears_pattern_breakdown(doc.requirements),
+        match model.structured_view_state() {
+          Paired(pair) => render_ears_pattern_breakdown_from_view(pair.view)
+          _ => @html.nothing
+        },
         if !intent.diagnostics.is_empty() {
           @html.div(
             class="mc-surface-card",

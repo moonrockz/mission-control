@@ -195,3 +195,20 @@ fn kb_prose_marks(
     on_click: id => emit(CommentActionTaken(SourceMarkChosen(id))),
   })
 }
+
+///|
+/// The highlights and pins of the threads of the open document when rendering
+/// from a paired `(text, view)` where the rendered lines are the full text
+/// lines (frontmatter offset 0).
+fn kb_pair_prose_marks(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  lines : ReadOnlyArray[String],
+) -> @ui.ProseMarks? {
+  let marks = model.prose_marks(lines, offset=0)
+  guard !marks.is_empty() else { return None }
+  Some({
+    marks,
+    on_click: id => emit(CommentActionTaken(SourceMarkChosen(id))),
+  })
+}

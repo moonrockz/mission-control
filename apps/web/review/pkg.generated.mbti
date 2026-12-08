@@ -4,13 +4,20 @@ package "moonrockz/mission-control-web/review"
 import {
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
+  "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/state",
   "moonrockz/mission-control-web/ui",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
 }
 
 // Values
+pub fn build_sentence_segments(@text.TextRange, ArrayView[(@text.TextRange, String)]) -> ReadOnlyArray[HighlightSegment]
+
+pub fn extract_view_requirements(@text.DocumentText, @view.ResourceView) -> ReadOnlyArray[ViewRequirement]
+
 pub fn intent_failed_view(@state.Model, String, @cmd.Emit[@state.Msg]) -> @ui.PerspectiveView
 
 pub fn live_comments_surface(@state.Model, @cmd.Emit[@state.Msg]) -> @ui.PerspectiveView
@@ -21,9 +28,40 @@ pub fn mockup_view(@state.Model, @state.MockupWorkspace, @state.ReviewDocId, @st
 
 pub fn read_mode_switch(@state.ReadMode, @cmd.Emit[@state.Msg]) -> @html.Html
 
+pub fn render_review_structured_from_pair(@state.ViewPair, String, @state.Model, @cmd.Emit[@state.Msg], @diagrams.DiagramHost) -> @html.Html
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct HighlightSegment {
+  range : @text.TextRange
+  role : String?
+}
+pub fn HighlightSegment::equal(Self, Self) -> Bool
+pub fn HighlightSegment::not_equal(Self, Self) -> Bool
+pub fn HighlightSegment::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ViewRequirement {
+  part_key : @view.PartKey
+  name : String
+  delta_op : String?
+  pattern : String?
+  scenarios : ReadOnlyArray[ViewScenario]
+}
+pub fn ViewRequirement::equal(Self, Self) -> Bool
+pub fn ViewRequirement::not_equal(Self, Self) -> Bool
+pub fn ViewRequirement::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ViewScenario {
+  name : String
+  clauses : ReadOnlyArray[(String, String)]
+}
+pub fn ViewScenario::equal(Self, Self) -> Bool
+pub fn ViewScenario::not_equal(Self, Self) -> Bool
+pub fn ViewScenario::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

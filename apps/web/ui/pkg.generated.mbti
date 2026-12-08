@@ -13,12 +13,15 @@ import {
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/theme",
   "moonrockz/resource/text",
+  "moonrockz/resource/view",
 }
 
 // Values
 pub fn brand_emblem_view(BrandEmblemKind) -> @html.Html
 
 pub fn brand_header_button(title~ : String, emblem~ : BrandEmblemKind, on_click~ : @cmd.Cmd) -> @html.Html
+
+pub fn build_structured_cards(@text.DocumentText, @view.ResourceView, include_requirements? : Bool) -> ReadOnlyArray[StructuredCard]
 
 pub fn bundle_kind_label(@app.BundleKind) -> String
 
@@ -70,8 +73,6 @@ pub fn horizontal_splitter(id~ : String, extra_class? : String, title~ : String,
 
 pub fn inline_composer(ComposerView, (CommentAction) -> @cmd.Cmd) -> @html.Html
 
-pub fn is_requirements_section_heading(String) -> Bool
-
 pub fn landing_section_header(String, expanded~ : Bool, on_toggle~ : @cmd.Cmd, trailing? : @html.Html) -> @html.Html
 
 pub fn loading_inline(String) -> @html.Html
@@ -86,6 +87,8 @@ pub fn notes_log_control(@app.NotesLog, writing~ : Bool, (CommentAction) -> @cmd
 
 pub fn open_thread_count(CommentsSection) -> String
 
+pub fn part_line_span(@text.DocumentText, @view.Part) -> MdLineSpan?
+
 pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @html.Html
 
 pub fn render_md_inline_text(String) -> @html.Html
@@ -95,6 +98,12 @@ pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, o
 pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks) -> Array[@html.Html]
 
 pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks) -> @html.Html
+
+pub fn render_view_notice(String) -> @html.Html
+
+pub fn rendered_body_block_spans_for_view(@text.DocumentText, @view.ResourceView) -> ReadOnlyArray[MdLineSpan]
+
+pub fn section_cards_from_view(@text.DocumentText, @view.ResourceView) -> ReadOnlyArray[MdSection]
 
 pub fn shortcut_kbd(String) -> @html.Html
 
@@ -111,8 +120,6 @@ pub fn source_selection_range(@text.DocumentText, SourceSelectionPoints) -> @tex
 pub fn source_view(@text.DocumentText, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool, root_id? : String, marks? : ReadOnlyArray[SourceMark], on_mark_click? : (SourceMarkId) -> @cmd.Cmd, on_selection_change? : @cmd.Cmd, selection? : @text.TextRange, on_add_comment? : (@text.TextRange) -> @cmd.Cmd, composer? : (@text.TextRange, @html.Html)) -> @html.Html
 
 pub fn split_md_sections(ReadOnlyArray[String]) -> ReadOnlyArray[MdSection]
-
-pub fn split_spec_narrative_sections(ReadOnlyArray[String]) -> (ReadOnlyArray[MdSection], ReadOnlyArray[MdSection])
 
 pub fn status_notice_card(String, String) -> @html.Html
 
@@ -296,7 +303,11 @@ pub struct MdSection {
   // private fields
 }
 pub fn MdSection::block_count(Self) -> Int32
+pub fn MdSection::block_spans(Self) -> ReadOnlyArray[MdLineSpan]
+pub fn MdSection::card_id(Self) -> String?
+pub fn MdSection::tags(Self) -> ReadOnlyArray[String]
 pub fn MdSection::title(Self) -> String
+pub fn MdSection::title_line(Self) -> Int32?
 
 pub(all) struct PerspectiveView {
   navigation : DockPanel?
@@ -363,6 +374,11 @@ pub fn SourceSelectionPoints::equal(Self, Self) -> Bool
 pub fn SourceSelectionPoints::not_equal(Self, Self) -> Bool
 pub fn SourceSelectionPoints::of_columns(start_line~ : Int32, start_column~ : Int32, end_line~ : Int32, end_column~ : Int32) -> Self
 pub fn SourceSelectionPoints::to_repr(Self) -> @debug.Repr
+
+pub(all) enum StructuredCard {
+  SectionCard(MdSection)
+  RequirementCard(part_key~ : @view.PartKey, name~ : String, delta_op~ : String?)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ThreadPlace {

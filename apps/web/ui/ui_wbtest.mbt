@@ -87,12 +87,12 @@ test "Markdown parser parses safe links, sections, and spec narrative splits" {
     "", "### Requirement: Validate amount", "The system SHALL reject negative amounts.",
     "", "## Architecture", "", "Layered verification boundary.",
   ]
-  let (before, after) = split_spec_narrative_sections(lines)
-  assert_eq(before.length(), 1)
-  assert_eq(before[0].title(), "Purpose")
-  assert_eq(before[0].block_count(), 2)
-  assert_eq(after.length(), 1)
-  assert_eq(after[0].title(), "Architecture")
+  let sections = split_md_sections(lines)
+  assert_eq(sections.length(), 3)
+  assert_eq(sections[0].title(), "Purpose")
+  assert_eq(sections[0].block_count(), 2)
+  assert_eq(sections[1].title(), "Requirements")
+  assert_eq(sections[2].title(), "Architecture")
 
   let _ = render_md_structured(lines, "test")
   let _ = render_md_preview(lines, "test")
